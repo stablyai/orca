@@ -252,10 +252,10 @@ export function redirectNativeChatEditDraft(scopeKey: string, destination: strin
 }
 
 export function isNativeChatEditDraft(scopeKey: string): boolean {
-  return scopeKey.startsWith('queued-edit:') || scopeKey.startsWith('agent-item-answer:')
+  return scopeKey.startsWith('queued-edit:')
 }
 
-/** Setup survives view close; queued edits and item replies require an open editor lease. */
+/** Setup survives view close; only queued edits require an open editor lease. */
 export function isNativeChatSetupDraft(scopeKey: string): boolean {
   return scopeKey.startsWith('agent-setup:')
 }

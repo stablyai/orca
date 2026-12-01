@@ -112,3 +112,18 @@ it('fades only, and not at all under reduced motion', () => {
     expect(node.className).not.toMatch(/slide-in|zoom-in|translate/)
   }
 })
+
+it('shows the latest same-ID edit at the existing calm deadline', () => {
+  vi.useFakeTimers()
+  const first = mail('first')
+  const original = mail('edited')
+  const { container, update } = renderFold([first, original])
+  const preview = () => container.querySelector('[data-native-chat-bot-fold-line]')?.textContent
+  update([first, { ...original, blocks: [{ type: 'text', text: 'First edit' }] }])
+  act(() => vi.advanceTimersByTime(1000))
+  update([first, { ...original, blocks: [{ type: 'text', text: 'Latest edit' }] }])
+  act(() => vi.advanceTimersByTime(499))
+  expect(preview()).toBe('Quill: Update edited')
+  act(() => vi.advanceTimersByTime(1))
+  expect(preview()).toBe('Quill: Latest edit')
+})

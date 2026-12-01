@@ -203,11 +203,7 @@ export function NativeChatMessageList({
     agent: session.agent
   })
   const { measureContent, typography } = useNativeChatRowTypography(contentRef)
-  const {
-    slots: allSlots,
-    liveLine,
-    forkPoint
-  } = useNativeChatTranscriptSlots({
+  const transcript = useNativeChatTranscriptSlots({
     timedRows,
     typography,
     agentName: session.agent,
@@ -233,6 +229,7 @@ export function NativeChatMessageList({
       waitingFor
     }
   })
+  const { slots: allSlots, liveLine, forkPoint, unfoldedForFind } = transcript
   useNativeChatSideChatForkPointReport(forkPoint)
   // A message waiting behind the live turn draws after that turn's live activity, not inside it.
   const { slots, waitingSlots } = useMemo(
@@ -256,6 +253,7 @@ export function NativeChatMessageList({
   const transcriptWindow = useNativeChatTranscriptWindow({
     scrollRef,
     slots,
+    unfoldedForFind,
     isVisible,
     // Rail jumps, diff reveals and subagent reveals share one mutually exclusive pin.
     revealIndex: navigationRequest.revealIndex,

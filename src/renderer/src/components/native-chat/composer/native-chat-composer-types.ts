@@ -61,7 +61,6 @@ export type NativeChatComposerProps = {
   paneKey: string
   /** Unsent-draft owner; defaults to paneKey, while structured chats share conversation scope. */
   draftScopeKey?: string
-  itemAnswerScopeKey?: string
   /** Specific split-pane PTY this chat view owns. */
   targetPtyId: string | null
   agent: AgentType

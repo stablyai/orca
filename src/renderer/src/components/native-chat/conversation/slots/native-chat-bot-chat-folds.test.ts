@@ -62,12 +62,18 @@ const moveNote = (id: string): NativeChatMessage =>
     entries: [{ ...ITEM, status: 'canceled', event: 'status', from: 'working', to: 'canceled' }]
   })
 
-const askNote = (id: string): NativeChatMessage =>
+const askNote = (id: string, questionId?: string): NativeChatMessage =>
   note(id, {
     noteId: id,
     by: 'bot',
     entries: [
-      { ...ITEM, status: 'working', event: 'commented', text: 'CSV or JSON?' },
+      {
+        ...ITEM,
+        status: 'working',
+        event: 'commented',
+        text: 'CSV or JSON?',
+        ...(questionId ? { question: { id: questionId, text: 'CSV or JSON?' } } : {})
+      },
       { ...ITEM, status: 'needs_you', event: 'status', from: 'working', to: 'needs_you' }
     ]
   })
@@ -80,10 +86,11 @@ function slotInput(
     botChat = true,
     workers = NO_WORKERS,
     timedRows,
-    foldedRequestMail
+    foldedRequestMail,
+    unfoldBotUpdates
   }: Pick<
     NativeChatTranscriptSlotsInput,
-    'botChat' | 'workers' | 'timedRows' | 'foldedRequestMail'
+    'botChat' | 'workers' | 'timedRows' | 'foldedRequestMail' | 'unfoldBotUpdates'
   > = {}
 ): NativeChatTranscriptSlotsInput {
   return {
@@ -99,6 +106,7 @@ function slotInput(
     workers,
     botAnswers: botChat,
     botChat,
+    unfoldBotUpdates,
     timedRows,
     foldedRequestMail
   }
@@ -131,6 +139,46 @@ it('leaves item bookkeeping out of a bot chat, and keeps it elsewhere', () => {
   const messages = [row('you', 'user', 'Watch the release.'), commentNote('n1'), moveNote('n2')]
   expect(shape(slotsOf(messages))).toEqual(['you'])
   expect(shape(slotsOf(messages, { botChat: false }))).toContain('n1')
+})
+
+it('pairs journal answers to the exact question and leaves ambiguous legacy notes neutral', () => {
+  const first = askNote('first-ask', 'e1')
+  const legacy = askNote('ambiguous-ask')
+  const current = askNote('current-ask', 'e4')
+  const answer = note('reply', {
+    noteId: 'reply',
+    by: 'owner',
+    entries: [{ ...ITEM, status: 'working', event: 'commented', text: 'CSV', answers: 'e4' }]
+  })
+  const cards = (messages: NativeChatMessage[]) =>
+    slotsOf(messages).flatMap((slot) => (slot.kind === 'message' ? (slot.needsYou ?? []) : []))
+  expect(cards([first, legacy, current]).map(({ kind }) => kind)).toEqual([
+    'unavailable',
+    'unavailable',
+    'open'
+  ])
+  expect(cards([first, legacy, current, answer])).toMatchObject([
+    { kind: 'unavailable', questionId: 'e1' },
+    { kind: 'unavailable', question: 'CSV or JSON?' },
+    { kind: 'answered', questionId: 'e4', answer: 'CSV' }
+  ])
+  expect(shape(slotsOf([current, answer]))).toEqual(['needs-you:item-7'])
+})
+
+it('exposes individual loaded update slots during Find and restores the fold key after closing', () => {
+  const transcript = createNativeChatStreamedTranscript()
+  const older = mail('previous-page')
+  const first = mail('first')
+  const second = mail('second')
+  const latest = [first, second]
+  const loaded = [older, ...latest]
+  const before = transcript(slotInput(latest), latest, latest).slots
+  expect(shape(before)).toEqual(['fold:first,second'])
+  const searching = transcript(slotInput(loaded, { unfoldBotUpdates: true }), loaded, loaded).slots
+  expect(shape(searching)).toEqual(['previous-page', 'first', 'second'])
+  const after = transcript(slotInput(loaded), loaded, loaded).slots
+  expect(shape(after)).toEqual(['fold:previous-page,first,second'])
+  expect(nativeChatSlotKey(after[0]!)).toBe(nativeChatSlotKey(before[0]!))
 })
 
 it('keeps one update plain and folds it with the second, in the same slot', () => {

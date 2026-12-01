@@ -25,16 +25,23 @@ const UPDATE_CARDS: ReadonlySet<NativeChatBotCardKind> = new Set(['memoryUpdated
 function byItem(entries: readonly BotItemNoteEntry[]): BotItemNoteEntry[][] {
   const items = new Map<string, BotItemNoteEntry[]>()
   for (const entry of entries) {
-    items.set(entry.uid, [...(items.get(entry.uid) ?? []), entry])
+    const group = items.get(entry.uid)
+    if (group) {
+      group.push(entry)
+    } else {
+      items.set(entry.uid, [entry])
+    }
   }
   return [...items.values()]
 }
 
 export type NativeChatBotAskedItem = BotItemNoteItem & {
-  questionEventId?: string
-  question?: string
-  legacyWriteEnd?: number
+  question: string
+  questionId?: string
 }
+
+export type NativeChatBotQuestionCard = NativeChatBotAskedItem &
+  ({ kind: 'open' | 'unavailable' } | { kind: 'answered'; answer: string })
 
 const askedByNote = new WeakMap<BotItemNoteView, readonly NativeChatBotAskedItem[]>()
 
@@ -49,31 +56,87 @@ export function nativeChatBotNoteAskedItems(
       note.by === 'owner'
         ? []
         : byItem(note.entries).flatMap((entries) => {
-            if (botAct(entries).act !== 'ask') {
-              return []
+            const exact = entries.flatMap((entry) =>
+              entry.event === 'commented' && entry.question
+                ? [
+                    {
+                      uid: entry.uid,
+                      number: entry.number,
+                      title: entry.title,
+                      status: entry.status,
+                      questionId: entry.question.id,
+                      question: entry.question.text
+                    }
+                  ]
+                : []
+            )
+            if (exact.length || botAct(entries).act !== 'ask') {
+              return exact
             }
             const last = entries.at(-1)!
             const comment = entries.findLast((entry) => entry.event === 'commented')
-            const legacyId = /^w(\d+)$/.exec(note.noteId)
             return [
               {
                 uid: last.uid,
                 number: last.number,
                 title: last.title,
                 status: last.status,
-                ...(comment?.event === 'commented'
-                  ? {
-                      question: comment.text,
-                      questionEventId: comment.eventId,
-                      legacyWriteEnd: legacyId ? Number(legacyId[1]) : undefined
-                    }
-                  : {})
+                question: comment?.event === 'commented' && comment.text ? comment.text : last.title
               }
             ]
           })
     askedByNote.set(note, asked)
   }
   return asked
+}
+
+/** Pair only recorded answers with their exact question on the same item. Later notes can
+ * supersede a question, but a legacy comment or status never proves it was answered. */
+export function nativeChatBotQuestionCards(
+  messages: readonly NativeChatMessage[]
+): ReadonlyMap<string, readonly NativeChatBotQuestionCard[]> {
+  const latest = new Map<string, string | null>()
+  const answers = new Map<string, Map<string, string>>()
+  for (const { botItemNote: note } of messages) {
+    if (!note) {
+      continue
+    }
+    for (const entry of note.entries) {
+      if (entry.event === 'status' && entry.to !== 'needs_you') {
+        latest.set(entry.uid, null)
+      }
+      if (note.by === 'owner' && entry.event === 'commented' && entry.answers) {
+        const byQuestion = answers.get(entry.uid) ?? new Map<string, string>()
+        byQuestion.set(entry.answers, entry.text)
+        answers.set(entry.uid, byQuestion)
+      }
+    }
+    for (const item of nativeChatBotNoteAskedItems(note)) {
+      latest.set(item.uid, item.questionId ?? null)
+    }
+  }
+  const cards = new Map<string, readonly NativeChatBotQuestionCard[]>()
+  for (const { id, botItemNote: note } of messages) {
+    const asked = note ? nativeChatBotNoteAskedItems(note) : []
+    if (asked.length) {
+      cards.set(
+        id,
+        asked.map((item) => {
+          const answer = item.questionId ? answers.get(item.uid)?.get(item.questionId) : undefined
+          return answer !== undefined
+            ? { ...item, kind: 'answered', answer }
+            : {
+                ...item,
+                kind:
+                  item.questionId && latest.get(item.uid) === item.questionId
+                    ? 'open'
+                    : 'unavailable'
+              }
+        })
+      )
+    }
+  }
+  return cards
 }
 
 /** What the bot's chat does with `message`, read from the row alone. A failed worker's mail is

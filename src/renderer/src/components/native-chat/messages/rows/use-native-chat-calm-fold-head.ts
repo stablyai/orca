@@ -3,7 +3,12 @@ import type { NativeChatMessage } from '../../../../../../shared/native-chat/nat
 
 /** The fold row changes at most this often during a burst; the newest state always lands. */
 export const NATIVE_CHAT_BOT_FOLD_CALM_MS = 1500
-type FoldHead = { count: number; newest: NativeChatMessage; previous?: NativeChatMessage }
+type FoldHead = {
+  count: number
+  newest: NativeChatMessage
+  previous?: NativeChatMessage
+  revision: number
+}
 
 /** The first head starts the calm interval. Later arrivals replace the value at its next deadline. */
 export function useNativeChatCalmFoldHead(
@@ -11,9 +16,9 @@ export function useNativeChatCalmFoldHead(
   newest: NativeChatMessage,
   calmMs = NATIVE_CHAT_BOT_FOLD_CALM_MS
 ): FoldHead {
-  const [shown, setShown] = useState<FoldHead>({ count, newest })
+  const [shown, setShown] = useState<FoldHead>({ count, newest, revision: 0 })
   const changedAt = useRef<number | undefined>(undefined)
-  const pending = shown.count !== count || shown.newest.id !== newest.id
+  const pending = shown.count !== count || shown.newest !== newest
   useEffect(() => {
     changedAt.current ??= Date.now()
     if (!pending) {
@@ -23,7 +28,12 @@ export function useNativeChatCalmFoldHead(
     const timer = setTimeout(
       () => {
         changedAt.current = Date.now()
-        setShown((current) => ({ count, newest, previous: current.newest }))
+        setShown((current) => ({
+          count,
+          newest,
+          previous: current.newest,
+          revision: current.revision + 1
+        }))
       },
       Math.max(0, changedAt.current + calmMs - Date.now())
     )

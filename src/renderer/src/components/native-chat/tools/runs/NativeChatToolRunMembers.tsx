@@ -61,14 +61,12 @@ export function NativeChatToolRunMembers<Member extends KeyedMember>({
   renderRow,
   measurementKey,
   revealRowKey,
-  findRowKeys,
   botUpdates = false
 }: {
   rows: readonly Member[]
   renderRow: (row: Member) => React.ReactNode
   measurementKey?: string
   revealRowKey?: string
-  findRowKeys?: readonly string[]
   botUpdates?: boolean
 }): React.JSX.Element {
   const membersRef = useRef<HTMLDivElement | null>(null)
@@ -85,22 +83,14 @@ export function NativeChatToolRunMembers<Member extends KeyedMember>({
     if (!botUpdates || !canWindow) {
       return undefined
     }
-    return [
-      ...new Set([
-        0,
-        ...[revealRowKey, ...(findRowKeys ?? [])].flatMap((key) => {
-          const index = key === undefined ? undefined : rowIndexByKey.get(key)
-          return index === undefined ? [] : [index]
-        })
-      ])
-    ].sort((a, b) => a - b)
-  }, [botUpdates, canWindow, findRowKeys, revealRowKey, rowIndexByKey])
+    const index = revealRowKey === undefined ? undefined : rowIndexByKey.get(revealRowKey)
+    return index ? [0, index] : [0]
+  }, [botUpdates, canWindow, revealRowKey, rowIndexByKey])
   const { rangeExtractor, retainInteractedRow, onFocusCapture, onBlurCapture } =
     useNativeChatToolRunPins({
       rows,
       rowIndexByKey,
       revealRowKey,
-      extraRowKeys: findRowKeys,
       drawsEveryRow,
       tracksSelection: !botUpdates && isVisible && transcriptScroll !== null,
       membersRef

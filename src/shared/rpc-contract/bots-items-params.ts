@@ -180,7 +180,7 @@ export const BotItemsOwnerShow = lazyZodSchema(() =>
  *  `requestId` only to a host advertising BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY. */
 export const BotItemsOwnerComment = lazyZodSchema(() =>
   z
-    .object({
+    .strictObject({
       ...Owner,
       item: Item,
       text: z.string(),
@@ -201,9 +201,7 @@ export const BotItemsOwnerComment = lazyZodSchema(() =>
       skills: z.array(SendSkillRef).min(1).max(MAX_SKILL_REFS).optional(),
       /** With `questionId`, the ask's lines (by index) this answer skips: they close unanswered. Only to a
        *  host advertising BOTS_ITEM_COMMENT_SKIPPED_RUNTIME_CAPABILITY. */
-      skipped: z.array(z.number().int().min(0).max(99)).min(1).max(100).optional(),
-      /** With `questionId`, the exact open line to answer. */
-      answerLine: z.number().int().min(0).max(99).optional()
+      skipped: z.array(z.number().int().min(0).max(99)).min(1).max(100).optional()
     })
     .refine((value) => value.text.trim() || value.images?.length, 'Missing text')
 )

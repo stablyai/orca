@@ -93,6 +93,4 @@ export type NativeChatComposerFieldProps = {
   workspaceFooter?: React.ReactNode
   /** Send opens `/btw` and `/side` drafts as side chats here. */
   sideChat?: boolean
-  /** Drawn first inside the composer: the question a Needs you Reply binds the draft to. */
-  replyChip?: React.ReactNode
 }

@@ -1,12 +1,7 @@
-// A bot's Home Chat with background updates folding, item bookkeeping left out and two Needs you cards,
-// on a stubbed item host so Reply, the chip and a quick reply round-trip. "Burst" adds twelve updates
-// 250 ms apart; "Ask" adds a question. Names and items are made up.
-import { useCallback, useEffect, useRef, useState } from 'react'
-import * as z from 'zod'
+import { useEffect, useRef, useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
 import type { BotItemNoteEntry } from '../../../../../shared/bots/bot-item-note'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
@@ -21,10 +16,12 @@ import { structuredAgentSessionDraftScopeKey } from '../drafts/native-chat-draft
 import { NativeChatComposer } from '../composer/NativeChatComposer'
 import type { NativeChatComposerHandle } from '../composer/native-chat-composer-types'
 import type { NativeChatStructuredComposerTransport } from '../composer/submit/native-chat-structured-composer-transport'
-import {
-  NativeChatItemAnswerScopeProvider,
-  useNativeChatItemAnswerPane
-} from './native-chat-item-answer-scope'
+import { useBotItemOpenRequest } from '@/components/bots/items/bot-item-open'
+import type { NativeChatMessageListHandle } from '../messages/actions/use-native-chat-reveal-latest'
+import { NativeChatFindBar } from '../viewport/find/NativeChatFindBar'
+import { useNativeChatFind } from '../viewport/find/use-native-chat-find'
+import { NativeChatToolRunWindowProvider } from '../tools/runs/native-chat-tool-run-window-context'
+import { targetBotLinkItem } from '@/lib/agent-session/open/bot-link-item-target'
 
 const bot: Bot = {
   id: 'pip',
@@ -81,9 +78,20 @@ function note(id: string, by: 'bot' | 'owner', entries: BotItemNoteEntry[]): Nat
 const EXPORT = { uid: 'item-7', number: 7, title: 'Export default' }
 const MERGE = { uid: 'item-8', number: 8, title: 'Merge timing' }
 
-function askNote(id: string, item: typeof EXPORT, question: string): NativeChatMessage {
+function askNote(
+  id: string,
+  item: typeof EXPORT,
+  question: string,
+  exact = true
+): NativeChatMessage {
   return note(id, 'bot', [
-    { ...item, status: 'working', event: 'commented', text: question, eventId: 'e2' },
+    {
+      ...item,
+      status: 'working',
+      event: 'commented',
+      text: question,
+      ...(exact ? { question: { id, text: question } } : {})
+    },
     { ...item, status: 'needs_you', event: 'status', from: 'working', to: 'needs_you' }
   ])
 }
@@ -113,6 +121,12 @@ function initialMessages(): NativeChatMessage[] {
     ]),
     ...UPDATES.slice(3).map(([sender, text], index) => update(`u-${index + 3}`, sender, text)),
     askNote('ask-1', EXPORT, 'CSV or JSON for the export default?'),
+    askNote(
+      'legacy-ask',
+      { uid: 'item-9', number: 9, title: 'Release notes' },
+      'Review the release notes?',
+      false
+    ),
     note('n-2', 'owner', [
       { ...MERGE, status: 'planned', event: 'status', from: 'working', to: 'planned' }
     ]),
@@ -121,126 +135,18 @@ function initialMessages(): NativeChatMessage[] {
   ]
 }
 
-// The item host the cards read and answer on.
-type Kept = { item: BotItem; events: BotItemEvent[] }
-const kept = new Map<string, Kept>()
-
-function keptItem(base: typeof EXPORT, question: string, options: string[]): Kept {
-  const ask = { questions: [{ prompt: question, options: options.map((label) => ({ label })) }] }
-  return {
-    item: {
-      ...base,
-      owner: { botId: bot.id, name: bot.name },
-      description: null,
-      doneMeans: null,
-      status: 'needs_you',
-      chat: { id: SESSION, kind: 'home', title: null },
-      madeBy: null,
-      question: { eventId: 'e2', text: question },
-      closeNote: null,
-      wait: null,
-      links: [],
-      version: 2,
-      lastEventId: 'e2',
-      othersLastEventId: 'e2',
-      snoozedUntil: null,
-      lastActivityAt: T0,
-      createdAt: T0,
-      updatedAt: T0,
-      closedAt: null
-    },
-    events: [
-      {
-        id: 'e2',
-        kind: 'commented',
-        actor: { kind: 'bot', botId: bot.id, chatId: SESSION },
-        data: { text: question, ask },
-        at: T0
-      }
-    ]
-  }
-}
-
-function resetItems(): void {
-  kept.set(EXPORT.uid, keptItem(EXPORT, 'CSV or JSON for the export default?', ['CSV', 'JSON']))
-  kept.set(MERGE.uid, keptItem(MERGE, 'Merge PR #4712 now, or after the 4 PM release train?', []))
-}
-
-function answer(uid: string, text: string): string {
-  const entry = kept.get(uid)!
-  const id = `e${entry.events.length + 2}`
-  entry.events = [
-    ...entry.events,
-    {
-      id,
-      kind: 'commented',
-      actor: { kind: 'owner' },
-      data: { text, answers: 'e2' },
-      at: Date.now()
-    }
-  ]
-  entry.item = { ...entry.item, status: 'working', question: null, lastEventId: id }
-  return id
-}
-
-const ItemParams = z.object({
-  item: z.string().optional(),
-  text: z.string().optional(),
-  after: z.string().optional(),
-  answerLine: z.number().optional(),
-  questionId: z.string().optional()
-})
-
 function setup(): void {
   publishBots([bot], { threadReplies: false, webhooks: false })
-  resetItems()
-  const call = window.api.runtime.call
-  window.api.runtime.call = async (request) => {
-    const parsed = ItemParams.safeParse(request.params ?? {})
-    const params = parsed.success ? parsed.data : {}
-    const reply = (result: unknown) => ({
-      id: 'fixture',
-      ok: true as const,
-      _meta: { runtimeId: 'fixture' },
-      result
-    })
-    if (request.method === 'bots.list') {
-      return reply({ bots: [bot], threadReplies: false, webhooks: false })
-    }
-    if (request.method === 'bots.items.owner.show' && params.item) {
-      const entry = kept.get(params.item)!
-      const after = params.after ? Number(params.after.slice(1)) : -1
-      return reply({
-        item: entry.item,
-        events: entry.events.filter((event) => Number(event.id.slice(1)) > after),
-        earlierCursor: null,
-        nextCursor: null
-      })
-    }
-    if (
-      request.method === 'bots.items.owner.comment' &&
-      params.item &&
-      params.text &&
-      params.questionId === 'e2' &&
-      params.answerLine === 0
-    ) {
-      return reply({ eventId: answer(params.item, params.text) })
-    }
-    return call(request)
-  }
 }
 
 function BotHomeQuiet({ height }: { height: number }): React.JSX.Element {
   const [messages, setMessages] = useState(initialMessages)
   const composer = useRef<NativeChatComposerHandle>(null)
-  const focusComposer = useCallback(() => {
-    composer.current?.focus()
-  }, [])
-  const answerScope = useNativeChatItemAnswerPane(
-    SESSION,
-    { conversationKey: 'fixture' },
-    focusComposer
-  )
+  const root = useRef<HTMLDivElement>(null)
+  const list = useRef<NativeChatMessageListHandle>(null)
+  const find = useNativeChatFind(true, root, composer, list)
+  const [opened, setOpened] = useState<string>()
+  useBotItemOpenRequest(bot, setOpened)
   const transport: NativeChatStructuredComposerTransport = {
     capturePresentation: () => () => true,
     send: (text) => {
@@ -283,24 +189,32 @@ function BotHomeQuiet({ height }: { height: number }): React.JSX.Element {
   const theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'
   return (
     <NativeChatVisualOwnerContext.Provider value={owner}>
-      <NativeChatItemAnswerScopeProvider scope={answerScope}>
+      <NativeChatToolRunWindowProvider find={find} isVisible>
         <div
-          className={`${NATIVE_CHAT_APPEARANCE_ROOT_CLASS} flex flex-col`}
+          ref={root}
+          onKeyDownCapture={find.onKeyDownCapture}
+          className={`${NATIVE_CHAT_APPEARANCE_ROOT_CLASS} relative flex flex-col`}
           style={nativeChatAppearanceStyle({ theme })}
         >
           <div className="flex flex-col" style={{ height }}>
-            <NativeChatMessageList session={session} isWorking={false} expandSignal={false} />
+            <NativeChatMessageList
+              ref={list}
+              session={session}
+              isWorking={false}
+              expandSignal={false}
+            />
             <NativeChatComposer
               ref={composer}
               terminalTabId={SESSION}
               paneKey={SESSION}
-              itemAnswerScopeKey={answerScope.draftScopeKey}
               draftScopeKey={structuredAgentSessionDraftScopeKey(SESSION)}
               targetPtyId={null}
               agent="claude"
               structuredTransport={transport}
             />
           </div>
+          {find.isOpen ? <NativeChatFindBar find={find} isVisible /> : null}
+          {opened ? <output data-fixture-opened-item="">{opened}</output> : null}
           <div className="flex gap-2 border-t border-border p-2 text-xs" data-fixture-controls="">
             <button
               type="button"
@@ -341,9 +255,34 @@ function BotHomeQuiet({ height }: { height: number }): React.JSX.Element {
             >
               Ask
             </button>
+            <button type="button" onClick={() => find.open?.()}>
+              Find
+            </button>
+            <button type="button" onClick={() => targetBotLinkItem(SESSION, 'u-4')}>
+              Reveal update
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setMessages((rows) => [
+                  ...rows,
+                  note('owner-answer', 'owner', [
+                    {
+                      ...EXPORT,
+                      status: 'working',
+                      event: 'commented',
+                      text: 'CSV',
+                      answers: 'ask-1'
+                    }
+                  ])
+                ])
+              }
+            >
+              Record answer
+            </button>
           </div>
         </div>
-      </NativeChatItemAnswerScopeProvider>
+      </NativeChatToolRunWindowProvider>
     </NativeChatVisualOwnerContext.Provider>
   )
 }

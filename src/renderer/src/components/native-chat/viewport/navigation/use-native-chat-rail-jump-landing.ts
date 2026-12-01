@@ -63,6 +63,7 @@ export function useNativeChatRailJumpLanding({
           )
         : null
       scrollMessageToTop(member ?? row, 'start', railJump.offset)
+      member?.focus({ preventScroll: true })
     }
     onActivate(railJump.messageId)
     release(null)

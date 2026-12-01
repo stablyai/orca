@@ -16,6 +16,7 @@ import { createNativeChatStreamedTranscript } from './native-chat-transcript-str
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'
 import { useBotRequestFoldedMail } from '../../bot-request-folded-mail'
+import { NativeChatFindOpenContext } from '../../tools/runs/native-chat-tool-run-window-context'
 import {
   useNativeChatBotAnswers,
   useNativeChatInBotChat
@@ -58,6 +59,7 @@ export function useNativeChatTranscriptSlots({
   slots: NativeChatTranscriptSlot[]
   forkPoint: NativeChatSideChatForkPoint | null
   liveLine: NativeChatLiveLine | null
+  unfoldedForFind: boolean
 } {
   const visualOwner = useContext(NativeChatVisualOwnerContext)
   const inSubagentSheet = useContext(NativeChatInSubagentSheet)
@@ -132,6 +134,8 @@ export function useNativeChatTranscriptSlots({
   const workers = useNativeChatWorkers()
   const botAnswers = useNativeChatBotAnswers()
   const botChat = useNativeChatInBotChat()
+  const findOpen = useContext(NativeChatFindOpenContext)
+  const unfoldedForFind = botChat && findOpen
   const foldedRequestMail = useBotRequestFoldedMail(botChat)
   const imageSources = visualOwner
     ? nativeChatVisualMarkdownImageSources
@@ -227,12 +231,14 @@ export function useNativeChatTranscriptSlots({
       botAnswers,
       botChat,
       usageLimitNoticeDraws,
+      unfoldBotUpdates: unfoldedForFind,
       foldedRequestMail,
       timedRows: botChat ? timedRows : undefined
     }),
     [
       botAnswers,
       botChat,
+      unfoldedForFind,
       foldedRequestMail,
       timedRows,
       leavingTurnKeys,
@@ -267,5 +273,5 @@ export function useNativeChatTranscriptSlots({
     leaving: leavingTurnKeys,
     setLeaving: setLeavingTurnKeys
   })
-  return { slots, forkPoint, liveLine }
+  return { slots, forkPoint, liveLine, unfoldedForFind }
 }

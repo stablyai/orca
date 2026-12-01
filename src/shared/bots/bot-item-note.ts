@@ -17,12 +17,18 @@ export type BotItemNoteChange =
   | { event: 'made' }
   | { event: 'status'; from: BotItemStatus; to: BotItemStatus; note?: string }
   | { event: 'edited'; fields: string[]; doneMeans?: string | null }
-  | { event: 'commented'; text: string; images?: BotItemCommentImage[] }
+  | {
+      event: 'commented'
+      text: string
+      images?: BotItemCommentImage[]
+      question?: { id: string; text: string }
+      answers?: string
+    }
   /** `names`: each new link's short name, read against the item's links when the note was made. */
   | { event: 'linked'; refs: string[]; names?: Record<string, string> }
 
 /** One item event, with the item as of that event (its status the one the chip shows). */
-export type BotItemNoteEntry = BotItemNoteItem & BotItemNoteChange & { eventId?: string }
+export type BotItemNoteEntry = BotItemNoteItem & BotItemNoteChange
 
 /** The bot's chat that made a change another chat's note shows; `title` as it was then. */
 export type BotItemNoteChat = { kind: 'chat'; chatId: string; title: string | null; home?: true }

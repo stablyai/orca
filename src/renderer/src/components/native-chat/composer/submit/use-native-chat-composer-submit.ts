@@ -32,7 +32,6 @@ import {
   type NativeChatComposerInput
 } from '../editor/native-chat-composer-input'
 
-import { useNativeChatItemAnswerSend } from '../../bot-items/native-chat-item-answer-send'
 import {
   admitNativeChatPastedText,
   resolveNativeChatPastedText
@@ -53,7 +52,6 @@ export function useNativeChatComposerSubmit(args: {
   structuredTransport?: NativeChatStructuredComposerTransport
   agent?: AgentType
   draftScopeKey: string
-  itemAnswerScopeKey?: string
   draft: string
   caret: number
   textareaRef: RefObject<NativeChatComposerInput | null>
@@ -73,7 +71,6 @@ export function useNativeChatComposerSubmit(args: {
   send: (intent?: NativeChatComposerSendIntent) => void
   goalMode: NativeChatComposerGoalMode
   messageDelivery: boolean
-  answerSending: boolean
 } {
   const { caret, disabled, draft, draftScopeKey, imageAttachments, sendPty, sendStructured } = args
   const held = args.held === true
@@ -82,20 +79,7 @@ export function useNativeChatComposerSubmit(args: {
   const threadGoal = structuredTransport?.threadGoal
   // Goal entry is part of the draft: it survives the chat view being released.
   const [entered, setEntered] = useNativeChatViewState(`goal-entry:${draftScopeKey}`, false)
-  // A Needs you card's Reply binds the draft to its question: sends go there, never to the agent.
-  const {
-    target: answerTarget,
-    sending: answerSending,
-    send: sendAnswer
-  } = useNativeChatItemAnswerSend({
-    itemAnswerScopeKey: args.itemAnswerScopeKey,
-    draftScopeKey,
-    draft,
-    hasAttachments: imageAttachments.length > 0,
-    transport: structuredTransport,
-    setCaret
-  })
-  const active = !answerTarget && entered && structuredTransport !== undefined
+  const active = entered && structuredTransport !== undefined
 
   const interceptPick = useCallback(
     <TItem extends NativeChatPickerItem>(pick: (item: TItem) => void) =>
@@ -108,7 +92,6 @@ export function useNativeChatComposerSubmit(args: {
           mode !== null &&
           structuredTransport?.optionSnapshot.some((entry) => entry.id === 'interactionMode')
         if (
-          answerTarget ||
           !structuredTransport ||
           (!modePick && !structuredAgentSessionPickEntersGoalMode(item, threadGoal !== undefined))
         ) {
@@ -146,7 +129,6 @@ export function useNativeChatComposerSubmit(args: {
       },
     [
       agent,
-      answerTarget,
       caret,
       draft,
       setCaret,
@@ -228,12 +210,6 @@ export function useNativeChatComposerSubmit(args: {
 
   const send = useCallback(
     (intent?: NativeChatComposerSendIntent) => {
-      if (answerTarget) {
-        if (!disabled && !answerSending) {
-          sendAnswer()
-        }
-        return
-      }
       // Before goal mode too: a navigation command must never become an objective.
       if (orcaCommands?.consume(draft)) {
         return
@@ -273,9 +249,6 @@ export function useNativeChatComposerSubmit(args: {
     },
     [
       active,
-      answerSending,
-      answerTarget,
-      sendAnswer,
       submitEmpty,
       orcaCommands,
       disabled,
@@ -296,10 +269,10 @@ export function useNativeChatComposerSubmit(args: {
 
   const exit = useCallback(() => setEntered(false), [setEntered])
   const goalMode = useMemo(() => ({ active, exit, interceptPick }), [active, exit, interceptPick])
-  const commandText =
-    !answerTarget && structuredTransport ? resolveNativeChatPastedText(draftScopeKey, draft) : draft
+  const commandText = structuredTransport
+    ? resolveNativeChatPastedText(draftScopeKey, draft)
+    : draft
   const messageDelivery =
-    !answerTarget &&
     !(active && threadGoal !== undefined) &&
     !orcaCommands?.matchesDraft(draft) &&
     !(
@@ -317,5 +290,5 @@ export function useNativeChatComposerSubmit(args: {
         structuredTransport.mcpPanel !== undefined
       )
     )
-  return { send, goalMode, messageDelivery, answerSending }
+  return { send, goalMode, messageDelivery }
 }

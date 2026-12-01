@@ -11,8 +11,8 @@ import { mailNoticeMessageIds } from '../../../../../../shared/bots/bot-request-
 import { anchorNativeChatTimedRows } from '../../../../../../shared/native-chat/transcript/native-chat-timed-row-anchors'
 import {
   nativeChatBotChatRowKind,
-  nativeChatBotNoteAskedItems,
-  type NativeChatBotAskedItem
+  nativeChatBotQuestionCards,
+  type NativeChatBotQuestionCard
 } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { nativeChatBotItemNoteClusters } from '../../bot-items/native-chat-bot-item-note-clusters'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
@@ -27,7 +27,7 @@ export type BotChatSlotFields = {
    *  the first. Two or more; a lone update has none. */
   updates?: readonly NativeChatMessage[]
   /** The items this note asked the owner about, drawn as Needs you cards. */
-  needsYou?: readonly NativeChatBotAskedItem[]
+  needsYou?: readonly NativeChatBotQuestionCard[]
   botUpdateKey?: string
 }
 
@@ -99,27 +99,31 @@ function foldSlot(members: readonly NativeChatMessageSlot[]): NativeChatMessageS
   }
 }
 
-/** A drawn ask note's slot as its Needs you cards. */
-function withNeedsYou(slot: NativeChatTranscriptSlot): NativeChatTranscriptSlot {
-  if (slot.kind !== 'message' || !slot.drawsMessage || !slot.message.botItemNote) {
-    return slot
-  }
-  const needsYou = nativeChatBotNoteAskedItems(slot.message.botItemNote)
-  return needsYou.length > 0 ? { ...slot, needsYou } : slot
-}
-
 /** How drawn slots group: a bot's chat shows its asks as cards and folds its background updates;
  *  elsewhere quiet item notes cluster. */
 export function nativeChatGroupedSlots(
   slots: readonly NativeChatTranscriptSlot[],
   input: Pick<
     NativeChatTranscriptSlotsInput,
-    'botChat' | 'workers' | 'typography' | 'foldedRequestMail' | 'timedRows'
+    | 'botChat'
+    | 'workers'
+    | 'typography'
+    | 'foldedRequestMail'
+    | 'timedRows'
+    | 'unfoldBotUpdates'
+    | 'messages'
   >
 ): NativeChatTranscriptSlot[] {
-  return input.botChat
-    ? nativeChatBotChatFolds(slots.map(withNeedsYou), input.workers ?? [], input)
-    : nativeChatBotItemNoteClusters(slots, input.typography)
+  if (!input.botChat) {
+    return nativeChatBotItemNoteClusters(slots, input.typography)
+  }
+  const cards = nativeChatBotQuestionCards(input.messages)
+  const withQuestions = slots.map((slot) => {
+    const needsYou =
+      slot.kind === 'message' && slot.drawsMessage ? cards.get(slot.message.id) : undefined
+    return needsYou ? { ...slot, needsYou } : slot
+  })
+  return nativeChatBotChatFolds(withQuestions, input.workers ?? [], input)
 }
 
 export function nativeChatBotTimedAnchors(
@@ -176,8 +180,12 @@ export function nativeChatBotChatFolds(
   workers: readonly OrchestrationSessionWorker[],
   {
     timedRows,
-    foldedRequestMail
-  }: Pick<NativeChatTranscriptSlotsInput, 'timedRows' | 'foldedRequestMail'> = {}
+    foldedRequestMail,
+    unfoldBotUpdates
+  }: Pick<
+    NativeChatTranscriptSlotsInput,
+    'timedRows' | 'foldedRequestMail' | 'unfoldBotUpdates'
+  > = {}
 ): NativeChatTranscriptSlot[] {
   const timedAnchors = nativeChatBotTimedAnchors(
     timedRows?.length
@@ -203,7 +211,11 @@ export function nativeChatBotChatFolds(
         // The request card already shows this mail. Keep its position as a boundary, with no row.
         continue
       }
-      members.push(slot)
+      if (unfoldBotUpdates) {
+        result.push({ ...slot, botUpdateKey: oldestId(slot.message) })
+      } else {
+        members.push(slot)
+      }
       continue
     }
     flush()

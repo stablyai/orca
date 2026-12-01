@@ -56,7 +56,7 @@ export function nativeChatShownRows(
   imageSources: NativeChatMarkdownImageSources
 ): { quiet: QuietTurns; leaving: QuietTurns; messages: readonly NativeChatMessage[] } {
   const { turnKeys, turnDiffs, openedPullRequests, workers = [] } = input
-  const notes = foldBotItemNotes(input.messages, turnKeys)
+  const notes = foldBotItemNotes(input.messages, turnKeys, !input.botChat)
   const rows = nativeChatGeneratedImageAnswers(
     input.botChat ? nativeChatBotChatShownRows(notes) : notes,
     turnKeys,
@@ -71,6 +71,7 @@ export function nativeChatShownRows(
     quiet,
     separatesEvents: timedAnchors
       ? (message) =>
+          input.unfoldBotUpdates === true ||
           timedAnchors.has(message.id) ||
           isHiddenBotRequestMail(message, input.foldedRequestMail) ||
           (message.from !== undefined && nativeChatBotChatRowKind(message) === 'kept')

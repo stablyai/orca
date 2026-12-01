@@ -3148,8 +3148,7 @@ html.native-shell .app-layout {
   }
 }
 
-/* A bot chat's Needs you card arriving: one amber flash of its outline. A fade only, kept under reduced
-   motion on purpose: it is how the owner sees that something needs them. */
+/* The previous bot update line stays in place as it fades out. */
 .native-chat-bot-fold-outgoing {
   animation: native-chat-bot-fold-outgoing 240ms both;
 }
@@ -3160,17 +3159,6 @@ html.native-shell .app-layout {
   }
   to {
     opacity: 0;
-  }
-}
-
-.native-chat-needs-you-flash {
-  animation: native-chat-needs-you-flash 900ms ease-out;
-}
-
-@keyframes native-chat-needs-you-flash {
-  0%,
-  35% {
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--agent-question) 55%, transparent);
   }
 }
 

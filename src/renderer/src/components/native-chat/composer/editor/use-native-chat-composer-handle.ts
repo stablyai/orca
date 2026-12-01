@@ -7,23 +7,6 @@ import { useNativeChatTypedInsertion } from './use-native-chat-typed-insertion'
 import { useNativeChatPastedTextFile } from '../../paste/use-native-chat-pasted-text-file'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { glowNativeChatComposer } from '../../native-chat-composer-glow'
-import type { NativeChatStructuredComposerTransport } from '../submit/native-chat-structured-composer-transport'
-
-export function pasteTargetKey(
-  paneKey: string,
-  replyDraftScopeKey: string | undefined,
-  ptyId: string | null,
-  transport?: NativeChatStructuredComposerTransport
-): string {
-  return JSON.stringify([
-    paneKey,
-    replyDraftScopeKey,
-    ptyId,
-    transport?.sessionId,
-    transport?.worktreeId,
-    transport?.runtimeEnvironmentId
-  ])
-}
 
 type UseNativeChatComposerHandleArgs = Parameters<typeof useNativeChatTypedInsertion>[0] &
   Omit<UseNativeChatComposerPasteArgs, 'insertTypedText'> & {

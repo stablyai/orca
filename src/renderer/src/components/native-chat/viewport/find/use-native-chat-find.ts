@@ -75,6 +75,8 @@ export function useNativeChatFind(
   const barRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const focusBeforeOpenRef = useRef<HTMLElement | null>(null)
+  const foldBeforeOpenRef = useRef<string | undefined>(undefined)
+  const restoreFocusFrame = useRef(0)
   const openedHereRef = useRef(false)
   useLayoutEffect(() => {
     focusBeforeOpenRef.current = null
@@ -99,6 +101,8 @@ export function useNativeChatFind(
     }
     const previous = focusBeforeOpenRef.current
     focusBeforeOpenRef.current = null
+    const foldKey = foldBeforeOpenRef.current
+    foldBeforeOpenRef.current = undefined
     const usable =
       previous?.isConnected && root.contains(previous) && !previous.closest('[hidden], [inert]')
         ? previous
@@ -111,6 +115,26 @@ export function useNativeChatFind(
       usable.focus({ preventScroll: true })
       return
     }
+    if (foldKey) {
+      restoreFocusFrame.current = requestAnimationFrame(() => {
+        const active = root.ownerDocument.activeElement
+        if (
+          !root.isConnected ||
+          (active && active !== root.ownerDocument.body && active !== root)
+        ) {
+          return
+        }
+        const toggle = root.querySelector<HTMLElement>(
+          `[data-native-chat-row-key="${CSS.escape(foldKey)}"] [data-native-chat-bot-fold-toggle]`
+        )
+        if (toggle) {
+          toggle.focus({ preventScroll: true })
+        } else if (!composerRef.current?.focus()) {
+          root.focus({ preventScroll: true })
+        }
+      })
+      return
+    }
     if (!composerRef.current?.focus()) {
       root.focus({ preventScroll: true })
     }
@@ -118,17 +142,22 @@ export function useNativeChatFind(
 
   const open = useCallback(
     (returnFocusTo = rootRef.current?.ownerDocument.activeElement) => {
+      cancelAnimationFrame(restoreFocusFrame.current)
       // A mounted input means the bar is open: refocus it, keeping the current match.
       if (inputRef.current) {
         focusInput(inputRef.current)
         return
       }
       focusBeforeOpenRef.current = returnFocusTo instanceof HTMLElement ? returnFocusTo : null
+      foldBeforeOpenRef.current = returnFocusTo?.matches('[data-native-chat-bot-fold-toggle]')
+        ? returnFocusTo.closest<HTMLElement>('[data-native-chat-row-key]')?.dataset.nativeChatRowKey
+        : undefined
       openedHereRef.current = true
       setIsOpen(true)
     },
     [rootRef, setIsOpen]
   )
+  useEffect(() => () => cancelAnimationFrame(restoreFocusFrame.current), [])
 
   useEffect(() => {
     // Out of scope in the web client: the browser's own find keeps Mod+F there.

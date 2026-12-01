@@ -13,7 +13,7 @@ export const NativeChatToolRunWindowContext = createContext<NativeChatToolRunWin
   isVisible: true,
   findActive: false
 })
-export const NativeChatFoldFindQuery = createContext('')
+export const NativeChatFindOpenContext = createContext(false)
 
 export function NativeChatToolRunWindowProvider({
   isVisible,
@@ -28,9 +28,9 @@ export function NativeChatToolRunWindowProvider({
   const facts = useMemo(() => ({ isVisible, findActive }), [findActive, isVisible])
   return (
     <NativeChatToolRunWindowContext.Provider value={facts}>
-      <NativeChatFoldFindQuery.Provider value={findActive ? find.query : ''}>
+      <NativeChatFindOpenContext.Provider value={isVisible && find.isOpen}>
         {children}
-      </NativeChatFoldFindQuery.Provider>
+      </NativeChatFindOpenContext.Provider>
     </NativeChatToolRunWindowContext.Provider>
   )
 }

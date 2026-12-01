@@ -18,20 +18,16 @@ import {
   NativeChatWaitingAgentMailRowsContext,
   type NativeChatWaitingAgentMail
 } from '@/components/native-chat/queue/NativeChatWaitingAgentMailActions'
-import { NativeChatItemAnswerScopeProvider } from '../../bot-items/native-chat-item-answer-scope'
-import type { NativeChatItemAnswerScope } from '../../bot-items/native-chat-item-answer-target'
 
 /** What the pane's transcript rows offer: rewind on prompts, fork on responses, the chat a
- *  "Forked from" divider opens, Steer and Delete on other agents' waiting mail, and the composer
- *  a Needs you card's Reply answers in. */
+ *  "Forked from" divider opens, and Steer and Delete on other agents' waiting mail. */
 export function NativeChatRowActionsProvider({
   pane,
   chat,
   forks,
-  answerScope,
   children
 }: {
-  pane: Pick<NativeChatStructuredViewProps, 'tabId' | 'agent' | 'target' | 'sessionId'>
+  pane: Pick<NativeChatStructuredViewProps, 'tabId' | 'agent' | 'target'>
   chat: {
     rewind: { surface: NativeChatRewindSurface | undefined }
     waitingAgentMail: NativeChatWaitingAgentMail
@@ -39,7 +35,6 @@ export function NativeChatRowActionsProvider({
   }
   /** The session's fork, shared with its `/fork` and `/btw` commands. */
   forks: NativeChatPaneForks
-  answerScope?: NativeChatItemAnswerScope
   children: React.ReactNode
 }): React.JSX.Element {
   const worktreeId = useNativeChatTabOwnerWorktreeId(pane.tabId)
@@ -72,13 +67,7 @@ export function NativeChatRowActionsProvider({
           <NativeChatForkedFromContext.Provider value={openSource}>
             <NativeChatWaitingAgentMailContext.Provider value={chat.waitingAgentMail}>
               <NativeChatWaitingAgentMailRowsContext.Provider value={chat.waitingAgentRows}>
-                {answerScope ? (
-                  <NativeChatItemAnswerScopeProvider scope={answerScope}>
-                    {children}
-                  </NativeChatItemAnswerScopeProvider>
-                ) : (
-                  children
-                )}
+                {children}
               </NativeChatWaitingAgentMailRowsContext.Provider>
             </NativeChatWaitingAgentMailContext.Provider>
           </NativeChatForkedFromContext.Provider>

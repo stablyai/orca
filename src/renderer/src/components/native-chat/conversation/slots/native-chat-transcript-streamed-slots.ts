@@ -237,6 +237,7 @@ export function createNativeChatStreamedTranscript(): (
     rows: readonly NativeChatMessage[]
     built: Built
   } | null = null
+  let grouped: readonly NativeChatTranscriptSlot[] = []
   // The last window's rows and slots: a window revising those rows in place patches only there.
   let last: { rows: readonly NativeChatMessage[]; slots: NativeChatTranscriptSlot[] } | null = null
   function build(
@@ -245,8 +246,9 @@ export function createNativeChatStreamedTranscript(): (
     t?: Translate
   ): Built {
     const built = buildNativeChatTranscript({ ...input, messages }, t)
-    if (input.botChat && base) {
-      retainBotUpdateKeys(built.slots, base.built.slots)
+    if (input.botChat && !input.unfoldBotUpdates) {
+      retainBotUpdateKeys(built.slots, grouped)
+      grouped = built.slots
     }
     return built
   }

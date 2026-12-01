@@ -2,13 +2,12 @@
 // the newest line and a chevron. Clicking opens the updates in place on a rail, where they stay until
 // clicked again. The row is one line whatever arrives, and changes calmly: at most once every 1.5s,
 // latest wins, its number fading up and its line crossfading, with no movement.
-import { memo, useCallback, useContext, useEffect, useId, useMemo, useState } from 'react'
+import { memo, useCallback, useContext, useId, useLayoutEffect, useMemo, useState } from 'react'
 import { Bot, ChevronRight, Zap } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
-import { NativeChatFoldFindQuery } from '../../tools/runs/native-chat-tool-run-window-context'
 import { NativeChatToolRunMembers } from '../../tools/runs/NativeChatToolRunMembers'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
 import {
@@ -20,7 +19,6 @@ import { NativeChatAgentMessageMark } from './NativeChatAgentMessageCard'
 import { nativeChatBotUpdateLine } from './native-chat-bot-update-line'
 import { useNativeChatCalmFoldHead } from './use-native-chat-calm-fold-head'
 
-const MAX_FIND_PINS = 8
 type FoldMember = { key: string; message: NativeChatMessage; focusable: true }
 const membersByMessage = new WeakMap<NativeChatMessage, FoldMember>()
 
@@ -63,12 +61,10 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
   const t = useTranslate()
   const detailsId = useId()
   const disclosureKey = foldKey ? `bot-fold:${foldKey}` : nativeChatBotFoldKey(updates)
-  const disclosure = useNativeChatDisclosure(disclosureKey, false)
+  const { open: disclosed, setOpen } = useNativeChatDisclosure(disclosureKey, false)
   const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
-  const query = useContext(NativeChatFoldFindQuery).trim().toLocaleLowerCase()
   const count = useMemo(() => nativeChatBotFoldCount(updates), [updates])
   const head = useNativeChatCalmFoldHead(count, updates.at(-1)!)
-  const [dismissedQuery, setDismissedQuery] = useState('')
   const [shownMember, setShownMember] = useState<string>()
   const revealKey =
     revealedMember || shownMember
@@ -77,35 +73,21 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
         )?.id
       : undefined
   // A navigation request lives one layout. Keep its member mounted after landing.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (revealedMember && revealKey) {
       setShownMember(revealedMember)
+      setOpen(true)
     }
-  }, [revealedMember, revealKey])
-  const matching = useMemo(() => {
-    const found: string[] = []
-    if (query && query !== dismissedQuery) {
-      for (const message of updates) {
-        // Mail cards render this same preview. Find verifies the resulting DOM range.
-        if (
-          message.from &&
-          !message.automationRun &&
-          nativeChatBotUpdateLine(message, t).line.toLocaleLowerCase().includes(query)
-        ) {
-          found.push(message.id)
-          if (found.length === MAX_FIND_PINS) {
-            break
-          }
-        }
-      }
-    }
-    return found
-  }, [query, dismissedQuery, t, updates])
-  const open = disclosure.open || revealKey !== undefined || matching.length > 0
+  }, [revealedMember, revealKey, setOpen])
+  const open = disclosed || revealKey !== undefined
   const members = useMemo(() => (open ? updates.map(memberOf) : []), [open, updates])
   const renderMember = useCallback(
     ({ message }: { message: NativeChatMessage }) => (
-      <div data-native-chat-bot-fold-member={message.id} className="min-h-5.5">
+      <div
+        tabIndex={-1}
+        data-native-chat-bot-fold-member={message.id}
+        className="min-h-5.5 rounded-sm focus-visible:ring-2 focus-visible:ring-ring"
+      >
         {renderUpdate(message)}
       </div>
     ),
@@ -117,6 +99,8 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
   })
   const lineText = sender ? `${sender}: ${line}` : line
   const previous = head.previous && nativeChatBotUpdateLine(head.previous, t)
+  const previousLine =
+    previous && (previous.sender ? `${previous.sender}: ${previous.line}` : previous.line)
   return (
     <div data-native-chat-bot-fold="" className="@container/agent-row w-full">
       <div
@@ -125,6 +109,7 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
       >
         <button
           type="button"
+          data-native-chat-bot-fold-toggle=""
           aria-expanded={open}
           aria-controls={open ? detailsId : undefined}
           className="absolute inset-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -133,10 +118,9 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
             if (!open) {
               transcriptScroll?.readerLeavesEnd()
             } else {
-              setDismissedQuery(query)
               setShownMember(undefined)
             }
-            disclosure.setOpen(!open)
+            setOpen(!open)
           }}
         >
           <span className="sr-only">{`${countText}: ${lineText}`}</span>
@@ -161,16 +145,16 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
           aria-hidden
           className="pointer-events-none relative min-w-0 max-w-[48ch] grow basis-0"
         >
-          {previous && head.previous?.id !== head.newest.id ? (
+          {previousLine && previousLine !== lineText ? (
             <span
-              key={`old:${head.newest.id}`}
+              key={`old:${head.revision}`}
               className="native-chat-bot-fold-outgoing absolute inset-0 truncate motion-reduce:hidden"
             >
-              {previous.sender ? `${previous.sender}: ${previous.line}` : previous.line}
+              {previousLine}
             </span>
           ) : null}
           <span
-            key={head.newest.id}
+            key={lineText}
             data-native-chat-bot-fold-line=""
             className="block truncate duration-240 animate-in fade-in-0 motion-reduce:animate-none"
           >
@@ -192,7 +176,6 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
             renderRow={renderMember}
             measurementKey={disclosureKey}
             revealRowKey={revealKey}
-            findRowKeys={matching}
             botUpdates
           />
         </div>
