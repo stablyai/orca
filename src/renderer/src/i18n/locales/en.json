@@ -31169,7 +31169,8 @@
         "placeholder": "Waiting on",
         "keep": "Cancel",
         "confirm": "Set Waiting"
-      }
+      },
+      "chatDeletedFallback": "Original chat was deleted. Opens Home Chat."
     },
     "search": {
       "open": "Search bots",
