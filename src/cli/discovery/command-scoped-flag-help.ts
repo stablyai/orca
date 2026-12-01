@@ -128,6 +128,9 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'orchestration check': {
     format: '--format               Also render the returned rows as local text'
   },
+  'orchestration send': {
+    for: '--for <msg_id>         With --to dispatch:<id> of a finished worker, link its follow-up to this question'
+  },
   'orchestration run-show': {
     removed: '--removed              List the Tasks, Dispatches and workers removed from this Run',
     cursor: '--cursor <cursor>      Cursor printed by the previous page of removed work'

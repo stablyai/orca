@@ -11,16 +11,36 @@ export function selectBareRecipientOwner(params: {
   /** A refusal for a terminal another Orca's Task holds; local owners above still take precedence. */
   legacyAttachment?: () => BareRecipientResolution | undefined
   ownerRunIds: () => string[]
+  /** Keyed O(1) membership check for `ownerRunIds()`, used to avoid enumerating history for gone-chat replies. */
+  ownsRunId?: (runId: string) => boolean
   /** The handle is a chat: while `fallback` can reach it, its former Runs only get mail sent in them. */
   chatRecipient: boolean
+  /** Reply routing: a gone chat never parks a reply in its retired or unrelated Runs. */
+  forReply?: boolean
   /** Whether the sender coordinates the named Run. */
   senderCoordinates?: (runId: string) => boolean
+  /** Whether the named Run currently has a non-null coordinator other than the gone chat. */
+  hasOtherCoordinator?: (runId: string) => boolean
   fallback: () => BareRecipientResolution
 }): BareRecipientResolution {
   const { handle } = params
+  let cachedChatReach: BareRecipientResolution | undefined
+  const getChatReach = (): BareRecipientResolution => (cachedChatReach ??= params.fallback())
   const boundRuns = params.boundRuns()
   const addressedRunId = params.explicitRunId ?? params.senderRunId
-  const boundRun = boundRuns.find((run) => run.id === addressedRunId) ?? boundRuns[0]
+  const candidateBoundRun = boundRuns.find((run) => run.id === addressedRunId) ?? boundRuns[0]
+  let boundRun: { id: string } | undefined = candidateBoundRun
+  if (candidateBoundRun && params.forReply && params.chatRecipient) {
+    const reach = getChatReach()
+    if (!reach.ok) {
+      boundRun =
+        reach.code !== 'session_caller_unknown' &&
+        candidateBoundRun.id === params.senderRunId &&
+        !params.senderCoordinates?.(candidateBoundRun.id)
+          ? candidateBoundRun
+          : undefined
+    }
+  }
   if (boundRun) {
     const mismatch = runMismatch(handle, boundRun.id, params.explicitRunId)
     return mismatch ?? { ok: true, to: `run:${boundRun.id}`, runId: boundRun.id }
@@ -44,9 +64,28 @@ export function selectBareRecipientOwner(params: {
     return legacyAttachment
   }
 
-  const owners = params.ownerRunIds()
-  const chatReach = owners.length > 0 && params.chatRecipient ? params.fallback() : undefined
   const senderRunId = params.senderRunId
+  // Gone-chat replies only ever consider `senderRunId`, so avoid enumerating all historical owners.
+  if (params.forReply && params.chatRecipient) {
+    const reach = getChatReach()
+    if (!reach.ok) {
+      const canFollowHandedOver =
+        senderRunId !== undefined &&
+        !params.senderCoordinates?.(senderRunId) &&
+        (params.hasOtherCoordinator?.(senderRunId) ?? false) &&
+        (params.ownsRunId
+          ? params.ownsRunId(senderRunId)
+          : params.ownerRunIds().includes(senderRunId))
+      if (canFollowHandedOver) {
+        const mismatch = runMismatch(handle, senderRunId, params.explicitRunId)
+        return mismatch ?? { ok: true, to: `run:${senderRunId}`, runId: senderRunId }
+      }
+      return reach
+    }
+  }
+
+  const owners = params.ownerRunIds()
+  const chatReach = owners.length > 0 && params.chatRecipient ? getChatReach() : cachedChatReach
   // runId is cleared so trg_messages_route_coordinator_mail does not rewrite the row to run:<id>.
   const handBack =
     chatReach?.ok &&
@@ -108,6 +147,25 @@ function ambiguous(handle: string, addresses: string[]): BareRecipientResolution
     message,
     warning: { code: 'recipient_ambiguous', recipient: handle, message }
   }
+}
+
+export function runHasOtherCoordinator(
+  run:
+    | {
+        legacy: number
+        coordinator_pane_key: string | null
+        coordinator_orca_session_id: string | null
+      }
+    | undefined,
+  closedSessionId: string | undefined
+): boolean {
+  return Boolean(
+    run &&
+    run.legacy === 0 &&
+    (run.coordinator_pane_key !== null ||
+      (run.coordinator_orca_session_id !== null &&
+        run.coordinator_orca_session_id !== closedSessionId))
+  )
 }
 
 export function runMismatch(

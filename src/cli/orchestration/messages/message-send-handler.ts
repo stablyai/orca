@@ -17,6 +17,7 @@ import { RuntimeClientError } from '../../runtime/connection/types'
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { WORKER_DONE_BLANK_BODY_ERROR } from '../../../shared/rpc-contract/orchestration/orchestration-params'
+import { ORCHESTRATION_SEND_FOR_QUESTION_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { requireWorkerDoneSettlement } from '../workers/orchestration-worker-settlement'
 import { getOptionalStructuredMessagePayload } from './message-payload'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
@@ -93,6 +94,16 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     }
     await refuseAgentServerRoute('send', ctx)
     await requirePeerMailCarrier(ctx)
+    const forQuestion = getOptionalStringFlag(flags, 'for')
+    if (forQuestion !== undefined) {
+      const { result: status } = await client.call<{ capabilities?: string[] }>('status.get')
+      if (!status.capabilities?.includes(ORCHESTRATION_SEND_FOR_QUESTION_RUNTIME_CAPABILITY)) {
+        throw new RuntimeClientError(
+          'capability_unsupported',
+          'The Orca running here is too old to link a follow-up with --for. Update or restart Orca, or start a worker with `orca orchestration worker-start --for <id>`. Nothing was sent.'
+        )
+      }
+    }
     const to = getOptionalStringFlag(flags, 'to')
     if (to) {
       rejectLifecycleGroupRecipient(type, to)
@@ -125,6 +136,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       to,
       chat: getOptionalStringFlag(flags, 'chat'),
       item: getOptionalStringFlag(flags, 'item'),
+      forQuestion,
       ...attachedFiles(flags, cwd),
       run: getOptionalStringFlag(flags, 'run'),
       on: getOptionalStringFlag(flags, 'on'),

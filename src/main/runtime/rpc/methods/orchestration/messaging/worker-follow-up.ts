@@ -62,8 +62,18 @@ export function planWorkerFollowUp(
   )
 }
 
-/** `send --to dispatch:<id> --item <n>`: new work for that item, which only a follow-up can take, so
- *  the item leaves the mail's params; item mail's `--file` never goes with it. */
+/** `send --to dispatch:<id> --item <n>` / `--for <msg>`: new work for that item or question, which
+ *  only a settled local follow-up can take. */
+export function splitFollowUpTargets<
+  P extends { item?: string; files?: string[]; forQuestion?: string }
+>(
+  to: string,
+  params: P
+): { forItem: string | undefined; forQuestion: string | undefined; params: P } {
+  const { forItem, params: itemParams } = splitForItem(to, params)
+  assertFollowUpForQuestion(itemParams.forQuestion, to.startsWith('dispatch:'))
+  return { forItem, forQuestion: itemParams.forQuestion, params: itemParams }
+}
 export function splitForItem<P extends { item?: string; files?: string[] }>(
   to: string,
   params: P
@@ -92,6 +102,30 @@ export function assertFollowUpForItem(forItem: string | undefined, followsUp: bo
       { effectsApplied: false }
     )
   }
+}
+
+/** `send --to dispatch: --for`: only a finished local worker's follow-up links to a question; a
+ *  working worker's report would answer for both. Refused before anything is sent. */
+export function assertFollowUpForQuestion(
+  forQuestion: string | undefined,
+  followsUp: boolean
+): void {
+  if (forQuestion !== undefined && !followsUp) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      "--for links a finished worker's follow-up on this computer to that question, and this send won't start one: the recipient isn't a finished local worker, is still working, runs on another computer, or another send just gave it work. Wait for its report, or start one with `orchestration worker-start --for <id>`. Nothing was sent.",
+      { effectsApplied: false }
+    )
+  }
+}
+
+export function assertFollowUpTargets(
+  forItem: string | undefined,
+  forQuestion: string | undefined,
+  followsUp: boolean
+): void {
+  assertFollowUpForItem(forItem, followsUp)
+  assertFollowUpForQuestion(forQuestion, followsUp)
 }
 
 /** A worker on one item, by its start or a link to any of its steps, never takes another's: its
@@ -164,6 +198,8 @@ export async function startWorkerFollowUp(args: {
   takesMailOf?: string
   /** `send --item <n>`: the follow-up is for that item, kept on its Dispatch as `worker-start --item`. */
   forItem?: string
+  /** `send --for <msg>`: the question the follow-up is started to answer, linked as `worker-start --for`. */
+  forQuestion?: string
 }): Promise<WorkerFollowUpOutcome> {
   const { ctx, db } = args
   const { latest, resource } = args.plan
@@ -185,7 +221,8 @@ export async function startWorkerFollowUp(args: {
         taskTitle: subject,
         ...(args.forItem !== undefined
           ? { origin: `${BOT_ITEM_ORIGIN_PREFIX}${args.forItem}` }
-          : {})
+          : {}),
+        ...(args.forQuestion !== undefined ? { forQuestion: args.forQuestion } : {})
       },
       // The send's own receipt is already pending; the follow-up only names what it accepted.
       { ...ctx, orchestrationMutation: undefined },

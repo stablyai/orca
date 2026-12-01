@@ -1,5 +1,10 @@
-import { selectBareRecipientOwner, runMismatch } from './recipient-owner-selection'
+import {
+  selectBareRecipientOwner,
+  runHasOtherCoordinator,
+  runMismatch
+} from './recipient-owner-selection'
 import type { LegacyAdoptedMailboxOwner } from '../../../../orchestration/db/runs/run-lookup'
+import { handleOwnsRunMailbox } from '../../../../orchestration/db/runs/run-coordinator-mail-routing'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type {
@@ -171,6 +176,7 @@ export function resolveReplyRecipient(params: {
   db: OrchestrationDb
   originalFrom: string
   originalRunId: string | undefined
+  senderCoordinates?: (runId: string) => boolean
   terminalRecipient: TerminalAgentRecipient
 }): { to: string; runId: string | undefined; warning?: SendRecipientWarning } {
   const { runtime, db, originalFrom, originalRunId } = params
@@ -193,6 +199,8 @@ export function resolveReplyRecipient(params: {
     db,
     handle: originalFrom,
     senderRunId: originalRunId,
+    senderCoordinates: params.senderCoordinates,
+    forReply: true,
     terminalRecipient: params.terminalRecipient
   })
   if (!recipient.ok) {
@@ -239,6 +247,8 @@ export function resolveBareOrchestrationRecipient(params: {
   /** `resolveTerminalAgentRecipient(handle)`, awaited first; omit only where the handle cannot
    *  name a terminal agent. */
   terminalRecipient?: TerminalAgentRecipient
+  /** Reply routing: a gone chat refuses instead of parking in retired or unrelated historical Runs. */
+  forReply?: boolean
   /** For mail coming home to this Orca's own sender, whose routing this refusal must not change. */
   keepLegacyAttachedRouting?: true
 }): BareRecipientResolution {
@@ -267,7 +277,9 @@ export function resolveBareOrchestrationRecipient(params: {
     dispatches,
     legacyAttachment: () => legacyAttachedRecipient(db, params, party.terminalHandle, paneKey),
     ownerRunIds: () => db.getRunMailboxOwnerIdsForHandle(handle, params.legacyAdoptedMailboxOwner),
+    ownsRunId: (runId) => handleOwnsRunMailbox(db, handle, runId, params.legacyAdoptedMailboxOwner),
     chatRecipient: session !== null && party.terminalHandle === null,
+    hasOtherCoordinator: (runId) => runHasOtherCoordinator(db.getRunRaw(runId), session?.sessionId),
     fallback: () => {
       if (session) {
         const refusal = refuseUndeliverableSessionRecipient(session, sessionStore, db, terminal)

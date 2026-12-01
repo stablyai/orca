@@ -78,8 +78,12 @@ export const ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY =
 /** `orchestration.taskUpdate` accepts worker-only passive `--note` updates on `dispatch_contexts`. */
 export const ORCHESTRATION_TASK_UPDATE_NOTE_RUNTIME_CAPABILITY =
   'orchestration.task-update-note.v1' as const
+/** `orchestration.send --to dispatch:<settled> --for <msg_id>` links a settled local follow-up to a question. */
+export const ORCHESTRATION_SEND_FOR_QUESTION_RUNTIME_CAPABILITY =
+  'orchestration.send-for-question.v1' as const
 
 export const ORCHESTRATION_RUNTIME_CAPABILITIES = [
+  ORCHESTRATION_SEND_FOR_QUESTION_RUNTIME_CAPABILITY,
   ORCHESTRATION_TASK_UPDATE_NOTE_RUNTIME_CAPABILITY,
   ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY,
   ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY,

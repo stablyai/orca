@@ -215,6 +215,16 @@ export function getCoordinatedRun(
   return run ? exposeRunTimestamps(run) : undefined
 }
 
+/** Keyed O(1) check for whether `caller` currently coordinates `runId` (non-legacy). */
+export function coordinatesRun(
+  this: OrchestrationDb,
+  caller: OrchestrationCoordinatorKey,
+  runId: string
+): boolean {
+  const run = this.getRunRaw(runId)
+  return Boolean(run && run.legacy === 0 && runBoundToCoordinator(run, caller))
+}
+
 /** Runs bound to this caller by pane or by Orca session id, newest (current) first; a caller without one matches as before. */
 export function runsBoundToCoordinator(
   this: OrchestrationDb,
@@ -276,6 +286,7 @@ export type RunLookupMethods = {
   runIdsWithPointerWorkBoundToPane: typeof runIdsWithPointerWorkBoundToPane
   getCurrentRunForCoordinator: typeof getCurrentRunForCoordinator
   getCoordinatedRun: typeof getCoordinatedRun
+  coordinatesRun: typeof coordinatesRun
   runsBoundToCoordinator: typeof runsBoundToCoordinator
   getRunRaw: typeof getRunRaw
   unbindOtherRunsForCoordinator: typeof unbindOtherRunsForCoordinator
@@ -294,6 +305,7 @@ export function attachRunLookup(ctor: { prototype: object }): void {
     runIdsWithPointerWorkBoundToPane,
     getCurrentRunForCoordinator,
     getCoordinatedRun,
+    coordinatesRun,
     runsBoundToCoordinator,
     getRunRaw,
     unbindOtherRunsForCoordinator,
