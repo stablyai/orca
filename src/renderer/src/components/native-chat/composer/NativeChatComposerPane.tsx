@@ -106,7 +106,6 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       { inputOwnedByCard, onPendingSendRetired: optimisticSendOutcome?.reject }
     )
 
-    // Why inputOwnedByCard: the hidden field can still hold keyboard focus for a frame.
     const [hasPty, disabled] = structuredTransport
       ? [true, !canSend || unavailableHint !== undefined]
       : [targetPtyId !== null, targetPtyId === null || !canSend || inputOwnedByCard]
@@ -200,7 +199,6 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       captureCopiedFiles: fileDrops.captureCopiedFiles,
       captureExternalPaths: fileDrops.captureExternalPaths,
       beginPendingImageAttachment: attachments.beginPendingImageAttachment,
-      // Settles into the scope cache, which outlives a composer a prompt card unmounted.
       resolvePendingImageAttachment: attachments.pendingChips.resolve,
       revealPendingImageAttachment: attachments.revealPendingImageAttachment,
       dropPendingImageAttachment: attachments.dropPendingImageAttachment,
@@ -338,7 +336,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         : goalMode.interceptPick(orcaCommands.interceptPick(dispatchPickerCommand)),
       dismissPicker: dismiss,
       interrupt: editSession?.cancel ?? (escapeStops ? interrupt : undefined),
-      blurOnEscape: inputOwnedByCard,
+      cancelPendingSends: inputOwnedByCard ? undefined : cancelPendingSends,
       send,
       hasAttachments: imageAttachments.length > 0,
       ...(!editSession && steerHead ? { steerHead } : {}),

@@ -40,8 +40,7 @@ export type UseNativeChatComposerKeyDownArgs = {
   dismissPicker: (triggerKey: string) => void
   /** Unset while Escape may not stop the turn; the Stop button still does. */
   interrupt: (() => void) | undefined
-  /** A hidden composer can retain focus briefly while a prompt card owns the input. */
-  blurOnEscape?: boolean
+  cancelPendingSends?: () => void
   send: (intent?: NativeChatComposerSendIntent) => void
   /** Cmd/Ctrl+Shift+Enter steers the head queued card, whatever the composer holds. */
   steerHead?: (() => boolean) | undefined
@@ -67,7 +66,7 @@ export function useNativeChatComposerKeyDown({
   dispatchPickerCommand,
   dismissPicker,
   interrupt,
-  blurOnEscape = false,
+  cancelPendingSends,
   send,
   steerHead,
   chordSteersHead = false,
@@ -141,9 +140,10 @@ export function useNativeChatComposerKeyDown({
       if (event.key === 'Escape') {
         event.preventDefault()
         if (!cancelNativeChatReplyFrom(event.target)) {
-          if (interrupt && !blurOnEscape) {
+          if (interrupt) {
             interrupt()
           } else {
+            cancelPendingSends?.()
             const transcript = event.currentTarget
               .closest<HTMLElement>('[data-native-chat-root]')
               ?.querySelector<HTMLElement>('[data-native-chat-scroll]')
@@ -230,7 +230,7 @@ export function useNativeChatComposerKeyDown({
       hasAttachments,
       inputRef,
       interrupt,
-      blurOnEscape,
+      cancelPendingSends,
       isComposing,
       mentionFiles,
       send,
