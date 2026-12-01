@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useStructuredAgentSession } from '../native-chat/session/structured/use-structured-agent-session'
 import {
@@ -8,6 +8,9 @@ import {
 } from '../../../../shared/bots/bot-group'
 import { botGroupMissingHistoryReason } from '../../../../shared/bots/bot-group-history-paging'
 import { NATIVE_CHAT_INITIAL_LIMIT } from '../native-chat/viewport/history/native-chat-pagination'
+
+const BOT_GROUP_OLDER_PAGE_RETRIES = 3
+const BOT_GROUP_OLDER_PAGE_RETRY_BASE_MS = 500
 export type BotGroupSession = ReturnType<typeof useStructuredAgentSession> & {
   groupTurnItems: ReturnType<typeof indexBotGroupJournal>
 }
@@ -45,25 +48,46 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
   const { readCurrent, hasOlder, loadingOlder, loadOlder } = controller
   const holdsQueuedMessage = controller.queuedMessages.holds
   const mountedRef = useRef(true)
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const [retryTick, setRetryTick] = useState(0)
   useEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
+      clearTimeout(retryTimerRef.current)
+      retryTimerRef.current = undefined
     }
   }, [])
   const autoPagingRef = useRef<{
     sessionId: string
     lastAttemptedSequence: number | null
-  }>({ sessionId: turn.sessionId, lastAttemptedSequence: null })
+    failedAttempts: number
+  }>({ sessionId: turn.sessionId, lastAttemptedSequence: null, failedAttempts: 0 })
   useEffect(() => {
     if (autoPagingRef.current.sessionId !== turn.sessionId) {
-      autoPagingRef.current = { sessionId: turn.sessionId, lastAttemptedSequence: null }
+      clearTimeout(retryTimerRef.current)
+      retryTimerRef.current = undefined
+      autoPagingRef.current = {
+        sessionId: turn.sessionId,
+        lastAttemptedSequence: null,
+        failedAttempts: 0
+      }
     }
     if (!readCurrent) {
+      clearTimeout(retryTimerRef.current)
+      retryTimerRef.current = undefined
       autoPagingRef.current.lastAttemptedSequence = null
+      autoPagingRef.current.failedAttempts = 0
       return
     }
     const oldestSequence = controller.journalItems[0]?.sequence ?? null
+    if (
+      oldestSequence !== null &&
+      autoPagingRef.current.lastAttemptedSequence !== null &&
+      autoPagingRef.current.lastAttemptedSequence !== oldestSequence
+    ) {
+      autoPagingRef.current.failedAttempts = 0
+    }
     if (
       !hasOlder ||
       loadingOlder ||
@@ -86,12 +110,28 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     autoPagingRef.current.lastAttemptedSequence = oldestSequence
     const requestSessionId = turn.sessionId
     void loadOlder().then((result) => {
-      if (
-        mountedRef.current &&
-        autoPagingRef.current.sessionId === requestSessionId &&
-        result === 'superseded'
-      ) {
+      if (!mountedRef.current || autoPagingRef.current.sessionId !== requestSessionId) {
+        return
+      }
+      if (result === 'superseded') {
         autoPagingRef.current.lastAttemptedSequence = null
+        return
+      }
+      if (
+        result === 'failed' &&
+        autoPagingRef.current.failedAttempts < BOT_GROUP_OLDER_PAGE_RETRIES
+      ) {
+        const attempt = autoPagingRef.current.failedAttempts
+        autoPagingRef.current.failedAttempts += 1
+        clearTimeout(retryTimerRef.current)
+        retryTimerRef.current = setTimeout(() => {
+          retryTimerRef.current = undefined
+          if (!mountedRef.current || autoPagingRef.current.sessionId !== requestSessionId) {
+            return
+          }
+          autoPagingRef.current.lastAttemptedSequence = null
+          setRetryTick((tick) => tick + 1)
+        }, BOT_GROUP_OLDER_PAGE_RETRY_BASE_MS * 2 ** attempt)
       }
     })
   }, [
@@ -99,6 +139,7 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     hasOlder,
     loadingOlder,
     loadOlder,
+    retryTick,
     turn.sessionId,
     turn.operationIds,
     turn.operationCreatedAt,

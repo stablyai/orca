@@ -7,6 +7,7 @@ import {
 import type Database from '../../sqlite/sync-database'
 import {
   AGENT_SESSION_HISTORY_MAX_LIMIT,
+  AGENT_SESSION_INITIAL_HISTORY_LIMIT,
   type AgentSessionHistoryPage,
   type AgentSessionHistoryRequest,
   type AgentSessionHistoryResult
@@ -255,7 +256,11 @@ function historyPage(
   }
   const window = selectJournalDomainHistoryWindow(db, where, prefix, end, limit, sources)
   const { groups, submissions } = materializeJournalDomainHistoryGroups(db, head, window, reader, {
-    tailBudget: request.direction === 'tail' || request.direction === 'hydrate',
+    tailBudget:
+      request.direction === 'hydrate' ||
+      (request.direction === 'tail' &&
+        request.scope !== 'own-agent' &&
+        limit <= AGENT_SESSION_INITIAL_HISTORY_LIMIT),
     queuedImages: Boolean(request.reader?.queuedImages)
   })
   const items = groups.toReversed().flat()
