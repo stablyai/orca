@@ -92,6 +92,7 @@ const storeLoader = (guardGen: boolean) => {
   const store = createStructuredAgentSessionReadSnapshotStore({
     emit: noop,
     observeActivity: noop,
+    canTrim: () => true,
     onHistoryWindow: noop,
     onSnapshotChanged: noop
   })
@@ -196,7 +197,7 @@ it('preserves return-to-live retry budget (STA-20599), filters pre-window catch-
       loadingOlder: false,
       olderHistoryGeneration: 0,
       initialHistoryAutoLoad: false,
-      providerSession: null
+      providerSession: undefined
     }),
     subscribe: () => noop,
     retain: () => noop,
@@ -204,7 +205,7 @@ it('preserves return-to-live retry budget (STA-20599), filters pre-window catch-
     loadOlder: vi.fn(async () => 'applied' as const),
     retainHistory: () => noop,
     trimHistory: noop,
-    admit: noop,
+    admit: async () => {},
     dispose: noop
   }
   callStructured.mockResolvedValueOnce({ ok: true, page: pageOf(1, 50, true) })

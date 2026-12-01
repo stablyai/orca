@@ -1,14 +1,5 @@
-import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-
-const DELTAS_SCHEMA = `
-CREATE TABLE IF NOT EXISTS journal_find_deltas (
-  session_id TEXT NOT NULL, epoch TEXT NOT NULL, item_id TEXT NOT NULL,
-  rev INTEGER NOT NULL, prev_rev INTEGER NOT NULL, delta TEXT NOT NULL,
-  PRIMARY KEY(session_id, epoch, item_id, rev)
-) WITHOUT ROWID;
-CREATE TRIGGER IF NOT EXISTS journal_find_deltas_removed AFTER DELETE ON journal_items
-BEGIN DELETE FROM journal_find_deltas WHERE session_id=OLD.session_id AND epoch=OLD.epoch AND item_id=OLD.item_id; END;`
+import type Database from '../../sqlite/sync-database'
+import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 
 const present = {
   deltas: new WeakSet<Database.Database>(),
@@ -19,11 +10,6 @@ const writerCache = new WeakMap<
   Database.Database,
   Map<string, { rev: number; text: string; skeleton: string }>
 >()
-
-export function ensureJournalFindDeltaSchema(db: Database.Database): void {
-  db.exec(DELTAS_SCHEMA)
-  present.deltas.add(db)
-}
 
 function has(db: Database.Database, set: WeakSet<Database.Database>, type: string, name: string) {
   if (set.has(db)) {
@@ -53,9 +39,10 @@ function singleTextOf(item: AgentJournalRenderItem) {
   ) {
     return null
   }
+  const { blocks: _blocks, ...bodyMeta } = body
   return {
     text: body.blocks[0].text,
-    skeleton: `${body.role}:${item.sequence}:${item.sequenceIndex ?? 0}:${body.metadata ? JSON.stringify(body.metadata) : ''}`
+    skeleton: `${item.sequence}:${item.sequenceIndex ?? 0}:${JSON.stringify(bodyMeta)}`
   }
 }
 

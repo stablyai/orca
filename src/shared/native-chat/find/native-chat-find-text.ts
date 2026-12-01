@@ -1,10 +1,8 @@
-import type { Nodes } from 'mdast'
 import remarkGfm from 'remark-gfm'
 import remarkParse from 'remark-parse'
 import remarkRehype from 'remark-rehype'
 import rehypeRaw from 'rehype-raw'
 import rehypeSanitize from 'rehype-sanitize'
-import type { Nodes as HtmlNodes } from 'hast'
 import { unified } from 'unified'
 import type { NativeChatMessage } from '../native-chat-types'
 import { nativeChatMessageCopyText } from '../transcript/messages/native-chat-message-copy-text'
@@ -137,7 +135,17 @@ export function nativeChatFindSourceText(message: NativeChatMessage): string | n
   return text.trim() ? text : null
 }
 
-function isRenderedMathNode(node: Nodes | HtmlNodes, inLink: boolean): boolean {
+type FindAstNode = {
+  type: string
+  value?: unknown
+  lang?: string | null
+  tagName?: string
+  properties?: { className?: unknown }
+  data?: { mathComplete?: unknown; mathSource?: unknown; orcaBotMention?: unknown }
+  children?: readonly FindAstNode[]
+}
+
+function isRenderedMathNode(node: FindAstNode, inLink: boolean): boolean {
   return (
     (node.type === 'inlineMath' && !inLink && node.data?.mathComplete === true) ||
     (node.type === 'code' && node.lang === 'math') ||
@@ -147,14 +155,16 @@ function isRenderedMathNode(node: Nodes | HtmlNodes, inLink: boolean): boolean {
   )
 }
 
-function isInlineWrapperNode(node: Nodes | HtmlNodes): boolean {
+function isInlineWrapperNode(node: FindAstNode): boolean {
   return node.type === 'element'
-    ? !HAST_BLOCK_CONTAINERS.has(node.tagName) && !/^h[1-6]$/.test(node.tagName)
+    ? typeof node.tagName === 'string' &&
+        !HAST_BLOCK_CONTAINERS.has(node.tagName) &&
+        !/^h[1-6]$/.test(node.tagName)
     : !BLOCK_CONTAINERS.has(node.type)
 }
 
 function collectSegments(
-  node: Nodes | HtmlNodes,
+  node: FindAstNode,
   segments: string[],
   plainFlags: boolean[],
   inLink = false,
@@ -173,25 +183,16 @@ function collectSegments(
     plainFlags.push(false)
     return
   }
-  if ('value' in node && typeof node.value === 'string') {
-    const data = 'data' in node ? node.data : undefined
+  if (typeof node.value === 'string') {
     segments.push(node.value)
-    plainFlags.push(
-      node.type === 'text' &&
-        !inInline &&
-        !(typeof data === 'object' && data !== null && 'orcaBotMention' in data)
-    )
+    plainFlags.push(node.type === 'text' && !inInline && !node.data?.orcaBotMention)
     return
   }
-  if ('children' in node) {
+  if (node.children) {
+    const childLink = inLink || node.type === 'link'
+    const childInline = inInline || isInlineWrapperNode(node)
     for (const child of node.children) {
-      collectSegments(
-        child,
-        segments,
-        plainFlags,
-        inLink || node.type === 'link',
-        inInline || isInlineWrapperNode(node)
-      )
+      collectSegments(child, segments, plainFlags, childLink, childInline)
     }
   }
 }

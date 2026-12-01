@@ -244,15 +244,16 @@ export function countNativeChatFindIncremental({
     return 0
   }
   const key = `${docKey}\0${foldedQuery}`
-  let c = cursors.get(key)
-  const reset =
-    !c ||
+  const existing = cursors.get(key)
+  let c: Cursor
+  if (
+    !existing ||
     delta === undefined ||
-    (c.unclosedBt && delta.includes('`')) ||
-    (c.hasContent &&
-      !c.fence &&
+    (existing.unclosedBt && delta.includes('`')) ||
+    (existing.hasContent &&
+      !existing.fence &&
       (delta.includes('\n[') || delta.includes('\n---') || delta.includes('\n===')))
-  if (reset) {
+  ) {
     c = { q: foldedQuery, count: 0, tail: '', ...ZERO }
     const blocks = splitStableMarkdownBlocks(readFullText())
     for (let i = 0; i < blocks.length - 1; i++) {
@@ -260,6 +261,7 @@ export function countNativeChatFindIncremental({
     }
     c.tail = blocks.at(-1) ?? ''
   } else {
+    c = existing
     c.tail += delta
   }
   advance(c)

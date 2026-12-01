@@ -30,7 +30,7 @@ import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
 import { readAgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-body-admission'
 import { AgentSessionJournalError } from './writing/journal-write-guards'
 import { foldJournalTurnTextTails } from './journal-text-tail'
-import { recordJournalFindTextDelta } from './database/journal-find-delta-schema'
+import { recordJournalFindTextDelta } from './journal-find-deltas'
 import { writeJournalDomainItemRow } from './journal-domain-item-row-write'
 import {
   hydrateJournalStoredItem,

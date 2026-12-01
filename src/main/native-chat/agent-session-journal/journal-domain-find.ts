@@ -24,7 +24,7 @@ import {
   currentJournalTailFoldedChars,
   hasJournalSearchablePositionIndex,
   readJournalFindTextDelta
-} from './database/journal-find-delta-schema'
+} from './journal-find-deltas'
 import { readJournalSqlProjection } from './journal-sql-read-transaction'
 import { readItemsByKindPage } from './journal-items-by-kind-page'
 import { journalContextEpoch } from './context-epochs/journal-context-epoch'
