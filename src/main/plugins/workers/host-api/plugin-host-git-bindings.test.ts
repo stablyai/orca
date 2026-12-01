@@ -1,14 +1,17 @@
 import { describe, expect, it, vi } from 'vitest'
+import { PLUGIN_GIT_HOST_HANDLERS } from './plugin-host-git-bindings'
 import {
-  PLUGIN_GIT_HOST_HANDLERS,
   projectGitHistoryAnswer,
   projectGitRefsAnswer,
   projectGitStatusAnswer
-} from './plugin-host-git-bindings'
+} from './plugin-host-git-projections'
 import { PLUGIN_GIT_SUBJECT_MAX_LENGTH } from '../../../../shared/plugins/workers/plugin-host-api-git'
-import { UNSCOPED_PLUGIN_HOST_CALL } from './plugin-host-call-scope'
+import { PluginHostCallError, UNSCOPED_PLUGIN_HOST_CALL } from './plugin-host-call-scope'
 import type { PluginHostMethodContext } from './plugin-host-method-bind'
 import type { PluginHostServices } from './plugin-host-method-bindings'
+import { BranchSwitchRefusedError } from '../../../git/worktrees/checkout/branch-switch'
+import { BranchSwitchCollisionError } from '../../../git/worktrees/checkout/branch-switch-target'
+import type { PluginRuntimeRpc } from './plugin-host-runtime-call'
 
 // The one mapping between the runtime history page and the plugin answer: statistics must survive
 // it, and a commit Git reports no diff for must stay null instead of a made-up zero.
@@ -143,4 +146,151 @@ it('TC-013-2 an over-long subject is cut before the answer leaves the host', () 
   })
 
   expect(answer.commits[0].subject).toHaveLength(PLUGIN_GIT_SUBJECT_MAX_LENGTH)
+})
+const startPoint = 'a'.repeat(40)
+
+/** The write binding plus the runtime call it makes, for one prepared call. */
+function gitWrite(
+  name: 'git.fetch' | 'git.pull' | 'git.createBranch' | 'git.switchBranch',
+  runtime: () => Promise<unknown>,
+  scope: PluginHostMethodContext['scope'] = UNSCOPED_PLUGIN_HOST_CALL
+) {
+  const runtimeRpc = vi.fn<PluginRuntimeRpc>(runtime)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the binding reads only the runtimeRpc service.
+  const services = { runtimeRpc } as unknown as PluginHostServices
+  const ctx: PluginHostMethodContext = {
+    pluginId: 'plugin-1',
+    surface: 'worker',
+    services,
+    scope
+  }
+  const prepare = (params: Record<string, unknown>) =>
+    PLUGIN_GIT_HOST_HANDLERS[name].prepare(params)
+  const run = async (params: Record<string, unknown>) => {
+    const prepared = prepare(params)
+    if (!prepared.ok) {
+      throw new Error(prepared.issue)
+    }
+    return prepared.execute(ctx)
+  }
+  return { runtimeRpc, prepare, run }
+}
+
+describe('Git writes', () => {
+  it('TC-008-1 fetches the root repository as an effect of the calling plugin', async () => {
+    const { runtimeRpc, run } = gitWrite('git.fetch', async () => ({ ok: true }))
+
+    await expect(run({ workspaceId: 'ws-1' })).resolves.toEqual({ value: { ok: true } })
+    expect(runtimeRpc).toHaveBeenCalledWith(
+      'git.fetch',
+      { worktree: 'id:ws-1' },
+      expect.objectContaining({ plugin: { key: 'plugin-1', name: 'plugin-1' } })
+    )
+    const options = runtimeRpc.mock.calls[0]?.[2]
+    expect(options?.plugin).toEqual({ key: 'plugin-1', name: 'plugin-1' })
+    expect(options?.beforeEffect).toBeTypeOf('function')
+    expect(() => options?.beforeEffect?.()).not.toThrow()
+  })
+
+  it('TC-008-1 pulls the root repository and answers ok', async () => {
+    const { runtimeRpc, run } = gitWrite('git.pull', async () => ({ ok: true }))
+
+    await expect(run({ workspaceId: 'ws-1' })).resolves.toEqual({ value: { ok: true } })
+    expect(runtimeRpc).toHaveBeenCalledWith('git.pull', { worktree: 'id:ws-1' }, expect.anything())
+  })
+
+  it('TC-008-1 creates the branch at the full commit id without switching', async () => {
+    const { runtimeRpc, run } = gitWrite('git.createBranch', async () => ({
+      outcome: 'landed',
+      branch: 'feature/x'
+    }))
+
+    await expect(run({ workspaceId: 'ws-1', name: 'feature/x', startPoint })).resolves.toEqual({
+      value: { ok: true, branch: 'feature/x' }
+    })
+    expect(runtimeRpc).toHaveBeenCalledWith(
+      'git.createBranch',
+      { worktree: 'id:ws-1', name: 'feature/x', startPoint },
+      expect.anything()
+    )
+  })
+
+  it('TC-008-2 refuses a branch creation the runtime did not land', async () => {
+    const { run } = gitWrite('git.createBranch', async () => ({
+      outcome: 'refused',
+      message: 'A branch named feature/x already exists'
+    }))
+
+    await expect(run({ workspaceId: 'ws-1', name: 'feature/x', startPoint })).rejects.toMatchObject(
+      {
+        code: 'action_failed',
+        message: 'A branch named feature/x already exists'
+      }
+    )
+  })
+
+  it('TC-008-1 switches to the local branch the call names', async () => {
+    const { runtimeRpc, run } = gitWrite('git.switchBranch', async () => ({
+      ok: true,
+      branch: 'feature/x'
+    }))
+
+    await expect(run({ workspaceId: 'ws-1', name: 'feature/x' })).resolves.toEqual({
+      value: { ok: true, branch: 'feature/x' }
+    })
+    expect(runtimeRpc).toHaveBeenCalledWith(
+      'git.switchBranch',
+      { worktree: 'id:ws-1', target: { kind: 'local', name: 'feature/x' } },
+      expect.anything()
+    )
+  })
+
+  it('TC-008-3 keeps the reason a branch switch was refused', async () => {
+    const refusal = new BranchSwitchRefusedError(
+      'Commit or stash the changes before switching branches.'
+    )
+    const { run } = gitWrite('git.switchBranch', async () => {
+      throw refusal
+    })
+
+    await expect(run({ workspaceId: 'ws-1', name: 'feature/x' })).rejects.toMatchObject({
+      code: 'action_failed',
+      message: refusal.message
+    })
+  })
+
+  it('TC-008-3 keeps the reason a branch name collided, even wrapped by the runtime', async () => {
+    const collision = new BranchSwitchCollisionError('feature/x')
+    // The in-process runtime answers a refusal with its code and keeps the thrown error as `cause`.
+    const { run } = gitWrite('git.switchBranch', async () => {
+      throw new Error(collision.message, { cause: collision })
+    })
+
+    await expect(run({ workspaceId: 'ws-1', name: 'feature/x' })).rejects.toMatchObject({
+      code: 'action_failed',
+      message: collision.message
+    })
+  })
+
+  it('TC-008-3 replaces any other runtime failure with the fixed wording', async () => {
+    const { run } = gitWrite('git.fetch', async () => {
+      throw new Error('dial tcp 10.0.0.1:443: connect: refused')
+    })
+
+    await expect(run({ workspaceId: 'ws-1' })).rejects.toMatchObject({
+      code: 'action_failed',
+      message: 'Orca could not complete this action'
+    })
+  })
+
+  it('TC-008-3 refuses a write once the plugin lost its approval, before running anything', async () => {
+    const { runtimeRpc, run } = gitWrite('git.fetch', async () => ({ ok: true }), {
+      assertActive: () => {
+        throw new PluginHostCallError('consent_required', 'plugin is no longer enabled')
+      }
+    })
+
+    await expect(run({ workspaceId: 'ws-1' })).rejects.toMatchObject({ code: 'consent_required' })
+    expect(runtimeRpc).not.toHaveBeenCalled()
+  })
 })
