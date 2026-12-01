@@ -30,7 +30,7 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorksp
       this.mobileSessionTabsNotifyCoalescer.flushAll()
       const removed = this.mobileSessionTabListeners.delete(subscription)
       this.clientHostedPageReconciliation.forgetObservation(clientNavigationId, subscription)
-      if (removed && clientKind !== 'mobile') {
+      if (removed) {
         this.releaseAgentSenderHistoryIfUnobserved()
       }
       if (this.mobileSessionTabListeners.size === 0) {
@@ -126,12 +126,7 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorksp
     ) {
       return true
     }
-    for (const { clientKind } of this.mobileSessionTabListeners) {
-      if (clientKind !== 'mobile') {
-        return true
-      }
-    }
-    return false
+    return this.mobileSessionTabListeners.size > 0
   }
 
   protected releaseAgentSenderHistoryIfUnobserved(): void {

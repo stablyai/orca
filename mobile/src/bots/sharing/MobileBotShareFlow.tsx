@@ -1,7 +1,6 @@
 // Share bot as a page of the bot's Settings: the bot as the link shows it, then either its contents and
 // Publish link, or its live link and what Update link would send. The desktop's BotShareFlow.
 import { useMemo, useState, type ReactNode } from 'react'
-import { Text, View } from 'react-native'
 import { CloudOff, Link2, ShieldAlert } from 'lucide-react-native'
 import { BOT_SHARE_ERRORS } from '../../../../src/shared/bots/bot-share-errors'
 import { botShareFlagSpot } from '../../../../src/shared/bots/bot-share-flag-spots'
@@ -13,12 +12,11 @@ import { useBackClaim } from '../../navigation/use-back-claim'
 import { useBottomDrawerModalHostBackClaim } from '../../components/bottom-drawer/bottom-drawer-modal-host-scope'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
-import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
-import { MobileBotAvatar } from '../MobileBotAvatar'
+import { BOT_HERO_FACE, BOT_INLINE_FACE } from '../MobileBotAvatar'
+import { MobileBotShareHero } from './MobileBotShareHero'
 import { MobileBotTextButton } from '../MobileBotTextButton'
 import {
   botShareDate,
@@ -60,7 +58,6 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const { client, bot, linkState } = props
   const { read, setLink, reread } = linkState
   const link = read.kind === 'read' ? read.link : null
@@ -230,17 +227,15 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
     <>
       <SheetHeader title={t('bots.share.title', 'Share bot')} onBack={props.onBack} />
       {props.banner}
-      <View style={styles.hero}>
-        <MobileBotAvatar avatar={props.avatar} size={link && !done ? 48 : 64} />
-        <Text style={styles.name} numberOfLines={2}>
-          {bot.name}
-        </Text>
-        {candidate ? (
-          <Text style={styles.purpose} numberOfLines={2}>
-            {candidate.bot.purpose || t('bots.share.noPurpose', 'No purpose yet')}
-          </Text>
-        ) : null}
-      </View>
+      <MobileBotShareHero
+        avatar={props.avatar}
+        faceSize={link && !done ? BOT_INLINE_FACE : BOT_HERO_FACE}
+        name={bot.name}
+        purpose={
+          candidate ? candidate.bot.purpose || t('bots.share.noPurpose', 'No purpose yet') : null
+        }
+        purposeLines={2}
+      />
       {read.kind === 'offline' ? (
         <SettingsSection>
           <ListRow
@@ -371,21 +366,3 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  hero: {
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.sm
-  },
-  name: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: colors.textPrimary,
-    marginTop: spacing.sm,
-    textAlign: 'center'
-  },
-  purpose: { fontSize: 14, lineHeight: 19, color: colors.textSecondary, textAlign: 'center' }
-}))

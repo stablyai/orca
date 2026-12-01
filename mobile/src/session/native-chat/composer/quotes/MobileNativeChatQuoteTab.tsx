@@ -85,6 +85,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     fontSize: typography.metaSize
   },
   pressed: {
-    backgroundColor: colors.bgRaised
+    backgroundColor: colors.translucentFill
   }
 }))
