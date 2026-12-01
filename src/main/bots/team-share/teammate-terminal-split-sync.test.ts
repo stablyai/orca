@@ -17,6 +17,9 @@ import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/rem
 import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
 import { rig, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
 import { openTerminal, startTerminalsOnTheHost, type Rig } from './teammate-terminals.test-support'
+import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
+
+withTeamSharingOn()
 
 afterEach(async () => {
   setTeammateViewHost(null)

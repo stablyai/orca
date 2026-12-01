@@ -1,4 +1,5 @@
 // A bot page's Chats tab: search (with a person filter on a shared bot) on top, then every chat as one folded row, its workers behind a chevron.
+import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -90,7 +91,9 @@ export function BotChatsTab({
   // Its server is down: the last read shows with its actions off until it's back.
   const offline = useBotHostOffline(bot.hostId)
   const connecting = useBotHostDown(bot.hostId) === 'connecting'
-  const people = useMemo(() => botChatPeople(bot), [bot])
+  // Sharing off: no one's chats to pick between, whatever share list is stored.
+  const offered = useTeamSharingOffered()
+  const people = useMemo(() => (offered ? botChatPeople(bot) : []), [bot, offered])
   const home = folderWorkspaceKey(bot.folderWorkspaceId)
   // While a teammate's workspace is active for this agent, their chats show too.
   const viewedAccountId = useAppStore((state) => {

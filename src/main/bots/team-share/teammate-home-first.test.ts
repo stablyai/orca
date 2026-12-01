@@ -13,6 +13,9 @@ import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../shared/workspace-sess
 import { physicalReload } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import { All, C, rig, settleTeammateRig, Tabs, TEAMMATE } from './teammate-tabs.test-support'
+import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
+
+withTeamSharingOn()
 
 afterEach(settleTeammateRig)
 

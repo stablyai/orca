@@ -17,6 +17,9 @@ import { botSharedWithAccount } from './team-share/bot-share-access'
 import { BotShareDeviceStore } from '../runtime/rpc/server/pairing/bot-share-device-store'
 import { connectorBots } from '../connector-cloud/connector-places'
 import { makeTestBot } from './bot.test-fixture'
+import { withTeamSharingOn } from './team-share/team-sharing-switch.test-fixture'
+
+withTeamSharingOn()
 
 const primitives = NODE_PAIRED_E2EE_PRIMITIVES
 const device = primitives.generateKeyPair()

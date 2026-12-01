@@ -54,7 +54,9 @@ export function BotSharingGroup({
 }): React.JSX.Element {
   const t = useTranslate()
   const { read } = useBotShareLink(bot, undefined, useOrcaCloudSignedOut())
-  const state = botSharingState(bot.shares, read.kind === 'read' ? read.link : undefined)
+  // Sharing off: the row tells only of the link, whatever share list is stored.
+  const shares = useTeamSharingOffered() ? bot.shares : undefined
+  const state = botSharingState(shares, read.kind === 'read' ? read.link : undefined)
   return (
     <SettingsInsetGroup>
       <SettingsInsetRow

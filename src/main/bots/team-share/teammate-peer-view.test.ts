@@ -39,6 +39,9 @@ import {
 import { peerViewEnded } from './teammate-peer-view-request'
 import { peerViewDeviceOfSocket } from './teammate-view-caller'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
+import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
+
+withTeamSharingOn()
 
 afterEach(async () => {
   setRuntimeBrowserCommandsFactory(null)
@@ -294,6 +297,20 @@ it('opens a new chat in the owner’s workspace apart from the same id in the te
   expect(own).not.toBe(inOwners)
   // Each id opens its own list's chat again.
   expect(await start(view.ok)).toBe(inOwners)
+})
+
+it('refuses every call of a signed-in teammate while sharing is off, and serves it again once back', async () => {
+  const r = await rig()
+  const view = await otherViews(r)
+  await view.ok('bots.list', {})
+  delete process.env.ORCA_TEST_TEAM_SHARING
+  expect(await view.call('bots.list', {})).toMatchObject({
+    ok: false,
+    error: { code: 'unauthorized' }
+  })
+  // Its device row was kept, so turning sharing back on needs no new pairing.
+  process.env.ORCA_TEST_TEAM_SHARING = '1'
+  await view.ok('bots.list', {})
 })
 
 it('forgets a view’s picks when its socket closes', async () => {

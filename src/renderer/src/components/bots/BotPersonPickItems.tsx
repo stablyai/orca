@@ -1,4 +1,5 @@
 // The person pick both Chats' and Items' filters open with: everyone, the viewer's own, or another person's.
+import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { Check, Users } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
@@ -40,7 +41,8 @@ export function botPersonPickName(
 export function useBotItemsPeople(bot: Bot): BotPersonPickLabelled[] | null {
   const t = useTranslate()
   const ownerLabel = useBotOwnPersonLabel(bot)
-  const entries = botPeoplePicker(bot, null)
+  const offered = useTeamSharingOffered()
+  const entries = offered ? botPeoplePicker(bot, null) : null
   if (!entries) {
     return null
   }

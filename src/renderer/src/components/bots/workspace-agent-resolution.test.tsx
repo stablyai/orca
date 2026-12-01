@@ -3,7 +3,7 @@
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import type React from 'react'
 import { act, fireEvent, render, renderHook } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -52,6 +52,7 @@ import {
 import { OWNER_UNMADE_HOME_ID } from '../../../../shared/bots/bot-chat-tree-homes'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import { offerTeamSharing } from '@/runtime/hosts/shared-bot-hosts/team-sharing-offered.test-fixture'
 
 const FOLDER_ID = 'home-1'
 const HOME = folderWorkspaceKey(FOLDER_ID)
@@ -362,7 +363,14 @@ function requestMethodOf(request: unknown): string {
     : ''
 }
 
+let stopSharing = (): void => {}
+// This account has sharing on, as main says it.
+beforeEach(async () => {
+  stopSharing = (await offerTeamSharing()).stop
+})
+
 afterEach(() => {
+  stopSharing()
   runtimeCompatibilityChecks.clear()
   publishBots([])
   useAppStore.setState(useAppStore.getInitialState(), true)

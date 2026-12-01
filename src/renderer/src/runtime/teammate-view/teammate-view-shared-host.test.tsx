@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // A teammate's window on a shared agent opens another teammate's workspace as the owner's window does,
 // once the agent's host says it lets one teammate act in another's; an older host offers nothing.
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import type { Bot } from '../../../../shared/bot-types'
@@ -23,6 +23,7 @@ import {
   endTeammateView,
   viewTeammateWorkspace
 } from './teammate-view-owner'
+import { offerTeamSharing } from '../hosts/shared-bot-hosts/team-sharing-offered.test-fixture'
 
 const HOST = 'shared-ivy'
 const HOME = 'folder:f1'
@@ -59,7 +60,14 @@ async function hostAnswers(capabilities: string[]): Promise<void> {
   await ensureRuntimeEnvironmentCompatible(HOST)
 }
 
+let stopSharing = (): void => {}
+// This account has sharing on, as main says it.
+beforeEach(async () => {
+  stopSharing = (await offerTeamSharing()).stop
+})
+
 afterEach(() => {
+  stopSharing()
   clearRuntimeCompatibilityCache()
   vi.unstubAllGlobals()
 })

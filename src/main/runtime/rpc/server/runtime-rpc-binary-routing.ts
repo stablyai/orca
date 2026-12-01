@@ -1,4 +1,5 @@
 import { botSharePersonName } from '../../../../shared/bots/bot-home-of'
+import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
 import type { WebSocket } from 'ws'
 import type { TerminalStreamFrame } from '../../../../shared/terminal/stream/terminal-stream-protocol'
 import { DeviceRegistry } from './pairing/device-registry'
@@ -169,7 +170,8 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
       deviceRegistry,
       botShareDevices: new BotShareDeviceStore(
         this.userDataPath,
-        (grant) => botSharedWithAccount(this.runtime.bots.list(), grant),
+        // Off, no teammate's device signs in or acts; its row stays stored.
+        (grant) => teamSharingOn() && botSharedWithAccount(this.runtime.bots.list(), grant),
         (grant) =>
           botSharePersonName(
             this.runtime.bots.list().find((bot) => bot.id === grant.botId) ?? {},

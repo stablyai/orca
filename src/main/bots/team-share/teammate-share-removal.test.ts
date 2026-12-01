@@ -20,6 +20,9 @@ import {
   servePagesHeadless
 } from './teammate-browser-pages.test-support'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
+import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
+
+withTeamSharingOn()
 
 afterEach(async () => {
   setRuntimeBrowserCommandsFactory(null)

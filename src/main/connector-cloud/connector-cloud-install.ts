@@ -1,4 +1,5 @@
 import { ConnectorBotPurposes } from './connector-bot-purposes'
+import { onTeamSharingSwitched, teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import type { ConnectorBotGoogle } from './connector-bot-google'
 import { CONNECTOR_CLOUD_MENTIONED_FEATURE } from '../../shared/connector-cloud-features'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
@@ -202,7 +203,8 @@ export function createConnectorCloud({
       shareDeclined: (delivery) =>
         answerBotShare(runtime.bots, { ...delivery, answer: 'declined' }, Date.now()),
       shareSend: {
-        hostKey: () => runtime.botShareDevices?.getE2EEPublicKey() ?? null,
+        hostKey: () =>
+          teamSharingOn() ? (runtime.botShareDevices?.getE2EEPublicKey() ?? null) : null,
         deliver: async (delivery) =>
           runtime.botShareDevices
             ? await runtime.botShareDevices.deliverBotShareHeldMessage(delivery)
@@ -211,11 +213,13 @@ export function createConnectorCloud({
       helloAnswered: (answer) => {
         webhooks.helloAnswered(answer)
         migratePlaces()
-        void markReachedBotShares(
-          runtime.bots,
-          runtime.botShareDevices?.reachedAccounts() ?? new Map(),
-          Date.now()
-        )
+        if (teamSharingOn()) {
+          void markReachedBotShares(
+            runtime.bots,
+            runtime.botShareDevices?.reachedAccounts() ?? new Map(),
+            Date.now()
+          )
+        }
       },
       wantsConnection: () =>
         hostNeedsConnector(
@@ -226,6 +230,8 @@ export function createConnectorCloud({
         // One hello per write, once Google's read has what it changed.
         runtime.onBotsWritten(() => void google.botsWritten(listener))
         runtime.onBotShareHostKeyReady(listener)
+        // Shares, the host key and whether to hold the connection all follow sharing on or off.
+        onTeamSharingSwitched(() => listener())
         runtime.onClientEvent(
           (event) => {
             if (event.type === 'reposChanged' || event.type === 'automationsChanged') {

@@ -28,6 +28,7 @@ import { DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES } from '../../runtime-clie
 import { viewCallParamsToHome } from './teammate-view-call-fingerprint'
 import { RuntimeBinaryMessageRouter } from '../../../runtime/rpc/server/runtime-binary-message-router'
 import { fingerprintAuthenticatedPairingCredential } from '../../../runtime/rpc/server/pairing/device-principal'
+import { onTeamSharingSwitched } from '../../../bots/team-share/team-sharing-switch'
 
 export type TeammateViewHost = {
   runtime: Pick<
@@ -67,8 +68,18 @@ export function setTeammateViewHost(next: TeammateViewHost | null): void {
     listener(() => false)
   }
   host = next
-  // A share that ends or is declined ends its views' streams, as its devices' sockets end.
-  stopWatchingShares = next?.runtime.onBotsWritten(() => endViewsWithoutShare(next)) ?? (() => {})
+  if (!next) {
+    stopWatchingShares = () => {}
+    return
+  }
+  // A share that ends or is declined ends its views' streams, as its devices' sockets end; sharing
+  // turned off ends them all.
+  const stopBots = next.runtime.onBotsWritten(() => endViewsWithoutShare(next))
+  const stopSwitch = onTeamSharingSwitched(() => endViewsWithoutShare(next))
+  stopWatchingShares = () => {
+    stopBots()
+    stopSwitch()
+  }
 }
 
 function endViewsWithoutShare(current: TeammateViewHost): void {

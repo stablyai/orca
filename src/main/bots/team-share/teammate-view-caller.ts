@@ -3,6 +3,7 @@
 // workspace by the window's key for it (`person:`) where the teammate's devices name the Home. Another
 // teammate's connection that names them (`teammateView` on its auth) is one more such device, its
 // viewer that teammate.
+import { teamSharingOn } from './team-sharing-switch'
 import type { Bot } from '../../../shared/bot-types'
 import { botShareUsable } from '../../../shared/bots/bot-team-shares'
 import {
@@ -127,12 +128,15 @@ export type TeammateViewCaller = {
   home: string
 }
 
-/** The caller a view's calls run as; null unless the agent is hosted here with that Home and its
- *  share with the account was accepted and is still usable, as a teammate's device needs. */
+/** The caller a view's calls run as; null unless sharing is on, the agent is hosted here with that
+ *  Home and its share with the account was accepted and is still usable, as a teammate's device needs. */
 export function teammateViewCaller(
   key: PersonWorkspaceKey,
   bots: readonly Pick<Bot, 'id' | 'folderWorkspaceId' | 'shares'>[]
 ): TeammateViewCaller | null {
+  if (!teamSharingOn()) {
+    return null
+  }
   const ref = parsePersonWorkspaceKey(key)
   const home = homeOfPersonWorkspace(key)
   const agent = ref ? bots.find((bot) => bot.id === ref.botId) : undefined

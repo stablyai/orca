@@ -72,17 +72,22 @@ export function hasRelayCredential(entry: SharedBotHostEntry | undefined, now: n
 export function keptSharedHostRegistry(
   store: SharedBotHostStore,
   listed: () => readonly SharedBotHostEntry[],
-  ready: () => Promise<void>
+  ready: () => Promise<void>,
+  /** Off, no kept share is reached (`teamSharingOn`). */
+  on: () => boolean = () => true
 ): SharedHostRegistry {
   return {
     host: (environmentId) => {
+      if (!on()) {
+        return null
+      }
       const entry = store.list().find((kept) => kept.environmentId === environmentId)
       return entry ? sharedHostOfEntry(store, entry) : sharedHostViewOf(store, environmentId)
     },
     // Those whose host has made its offer, as `host` answers them.
     environmentIds: () => listed().flatMap((entry) => (entry.offer ? [entry.environmentId] : [])),
     keptEnvironmentIds: () =>
-      store.readEveryShare() ? listed().map((entry) => entry.environmentId) : null,
+      on() && store.readEveryShare() ? listed().map((entry) => entry.environmentId) : null,
     ready
   }
 }

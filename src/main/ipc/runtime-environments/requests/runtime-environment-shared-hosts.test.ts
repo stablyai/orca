@@ -32,6 +32,9 @@ import type { MineShare } from '../../../bots/shared-with-me/shared-bot-pairing'
 import { callRuntimeEnvironment } from './runtime-environment-transport-routing'
 import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { Bot } from '../../../../shared/bot-types'
+import { withTeamSharingOn } from '../../../bots/team-share/team-sharing-switch.test-fixture'
+
+withTeamSharingOn()
 
 // The network edge: main's Relay dials reach the stand-in cell, as the fixture's own client does.
 const cell = vi.hoisted((): { url: string; dialed: string[] } => ({ url: '', dialed: [] }))

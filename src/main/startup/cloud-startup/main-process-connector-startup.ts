@@ -1,3 +1,4 @@
+import { teamSharingOn } from '../../bots/team-share/team-sharing-switch'
 import { app, ipcMain, powerMonitor } from 'electron'
 import { SharedBotHostStore } from '../../bots/shared-with-me/shared-bot-host-store'
 import { keptSharedHostRegistry } from '../../bots/shared-with-me/shared-bot-host-key'
@@ -46,7 +47,8 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
       keptSharedHostRegistry(
         kept,
         () => kept.list(),
-        () => loaded
+        () => loaded,
+        teamSharingOn
       )
     )
     return

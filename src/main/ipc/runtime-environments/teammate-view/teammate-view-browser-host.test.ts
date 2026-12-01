@@ -24,6 +24,9 @@ import { servePagesHeadless } from '../../../bots/team-share/teammate-browser-pa
 import { setRuntimeBrowserCommandsFactory } from '../../../runtime/browser/installation/runtime-browser-commands-factory'
 import { chatTabCommandsSettled } from '../../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
+import { withTeamSharingOn } from '../../../bots/team-share/team-sharing-switch.test-fixture'
+
+withTeamSharingOn()
 
 type WindowContentsRef = Pick<WebContents, 'id'>
 

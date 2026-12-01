@@ -17,6 +17,7 @@ import {
 import { sharedHostPhoneGrants } from '../../../ipc/runtime-environments/requests/runtime-environment-shared-hosts'
 import { defineMethod, type RpcContext } from '../core'
 import { SHARE_SELF } from '../../../../shared/bots/bot-share-rpc-methods'
+import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
 
 /** The calling teammate computer's share device: refused to a phone's own key and to anyone else. */
 function shareComputer(context: RpcContext): string {
@@ -26,7 +27,8 @@ function shareComputer(context: RpcContext): string {
     context.callerScope.viewedBy !== undefined ||
     context.callerScope.viewsOwnerList ||
     !context.pairedDeviceId ||
-    context.pairedDeviceParentId !== undefined
+    context.pairedDeviceParentId !== undefined ||
+    !teamSharingOn()
   ) {
     throw new Error('share_phone_refused')
   }
@@ -38,7 +40,8 @@ function ownPhone(context: RpcContext): string {
   if (
     context.callerScope?.kind !== 'mobile' ||
     context.callerScope.delegated ||
-    !context.pairedDeviceId
+    !context.pairedDeviceId ||
+    !teamSharingOn()
   ) {
     throw new Error(SHARED_BOTS_PHONE_ERRORS.refused)
   }

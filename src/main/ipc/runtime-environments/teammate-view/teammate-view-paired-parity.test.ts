@@ -40,6 +40,9 @@ import {
 } from '../../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
+import { withTeamSharingOn } from '../../../bots/team-share/team-sharing-switch.test-fixture'
+
+withTeamSharingOn()
 
 type WindowContentsRef = Pick<WebContents, 'id'>
 

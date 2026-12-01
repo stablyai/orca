@@ -69,6 +69,9 @@ import {
 } from '../../../../shared/bots/bot-share-phone'
 import { BOT_ITEM_OWNER_VIEWER } from '../../../bots/bot-item-author'
 import type { RpcContext } from '../../../runtime/rpc/core'
+import { withTeamSharingOn } from '../../../bots/team-share/team-sharing-switch.test-fixture'
+
+withTeamSharingOn()
 
 type WindowContentsRef = Pick<WebContents, 'id'>
 

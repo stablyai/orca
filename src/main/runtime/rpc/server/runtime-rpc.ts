@@ -3,6 +3,7 @@ import { RuntimeRpcMobilePairing } from './runtime-rpc-mobile-pairing'
 import { publishHostDescriptor } from '../../hosts/platform-probe/host-descriptor'
 import type { OrcaRuntimeRpcServerOptions } from './runtime-rpc-pairing-types'
 import { peerViewEnded } from '../../../bots/team-share/teammate-peer-view-request'
+import { onTeamSharingSwitched } from '../../../bots/team-share/team-sharing-switch'
 import {
   ORCAD_IDLE_STOP_CLOSE_CODE,
   ORCAD_IDLE_STOP_CLOSE_REASON
@@ -23,6 +24,12 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
     this.runtime.onBotsWritten(() => {
       const bots = this.runtime.bots.list()
       this.mobileSocketWiring?.closeSockets((socket) => peerViewEnded(socket.device, bots))
+    })
+    // Sharing off: every teammate's socket closes at once; their devices stay stored for when it's back.
+    onTeamSharingSwitched((on) => {
+      if (!on) {
+        this.mobileSocketWiring?.closeSockets((socket) => socket.device.botShare !== undefined)
+      }
     })
   }
 

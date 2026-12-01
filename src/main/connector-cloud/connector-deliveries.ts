@@ -5,6 +5,7 @@ import {
   type ConnectorConversation,
   type ConnectorDeliveryResult
 } from '../../shared/connectors/connector-cloud-contract'
+import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import {
   connectorThreadNote,
   type ConnectorMessageTiming
@@ -132,19 +133,21 @@ export function dispatchDelivery(
   if (delivery.kind === 'webhook_notice') {
     return doneOnly(deliveryId, machine.webhookNotice, delivery, 'webhook_not_found')
   }
+  // Sharing off: no share delivery runs (unsupported), so nothing is written; the cloud keeps it.
+  const shares: Partial<DispatchMachine> = teamSharingOn() ? machine : {}
   // Done once the bot's share list or the teammate's offer is written, so the share's next
   // delivery (an accept after its resolve) never runs before it.
   if (delivery.kind === 'share_resolved') {
-    return doneOnly(deliveryId, machine.shareResolved, delivery, UNKNOWN_SHARE_REFUSAL)
+    return doneOnly(deliveryId, shares.shareResolved, delivery, UNKNOWN_SHARE_REFUSAL)
   }
   if (delivery.kind === 'share_accept') {
-    return doneOnly(deliveryId, machine.shareAccept, delivery, UNKNOWN_SHARE_REFUSAL)
+    return doneOnly(deliveryId, shares.shareAccept, delivery, UNKNOWN_SHARE_REFUSAL)
   }
   if (delivery.kind === 'share_declined') {
-    return doneOnly(deliveryId, machine.shareDeclined, delivery, UNKNOWN_SHARE_REFUSAL)
+    return doneOnly(deliveryId, shares.shareDeclined, delivery, UNKNOWN_SHARE_REFUSAL)
   }
   if (delivery.kind === 'share_send') {
-    const take = machine.shareSend
+    const take = shares.shareSend
     // Done once the message is in the chat's journal, or refused with why.
     return take
       ? { deliveryId, received: false, done: settle(() => take.deliver(delivery)) }

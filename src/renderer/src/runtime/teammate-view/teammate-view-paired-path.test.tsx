@@ -63,6 +63,7 @@ import { useTabGroupTabCloseCommands } from '@/components/tab-group/workspace-mo
 import { subscribeRuntimeHostConnectionState } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { BROWSER_CLIENT_HOSTING_RUNTIME_CAPABILITIES } from '../../../../shared/browser/client-hosting/browser-client-hosting-eligibility'
 import { BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
+import { offerTeamSharing } from '../hosts/shared-bot-hosts/team-sharing-offered.test-fixture'
 
 const layoutOwner = vi.hoisted(() => ({ isMain: false }))
 vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
@@ -309,7 +310,14 @@ beforeEach(() => {
   layoutOwner.isMain = false
 })
 
+let stopSharing = (): void => {}
+// This account has sharing on, as main says it.
+beforeEach(async () => {
+  stopSharing = (await offerTeamSharing()).stop
+})
+
 afterEach(() => {
+  stopSharing()
   setLocalRuntimeCapabilitiesForTests(null)
   vi.unstubAllGlobals()
 })

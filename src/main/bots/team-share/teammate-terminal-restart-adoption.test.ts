@@ -27,6 +27,9 @@ import {
 } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import { rig, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
 import { openTerminal, startTerminalsOnTheHost, type Rig } from './teammate-terminals.test-support'
+import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
+
+withTeamSharingOn()
 
 const priorProvider = getLocalPtyProvider()
 afterEach(async () => {

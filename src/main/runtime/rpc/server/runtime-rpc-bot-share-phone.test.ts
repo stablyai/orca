@@ -23,6 +23,9 @@ import { SharedBotPhoneGrants } from '../../../bots/shared-with-me/shared-bot-ph
 import { setSharedHostsOwner } from '../../../ipc/runtime-environments/requests/runtime-environment-shared-hosts'
 import { BotSharePhoneCredentialOutbox } from '../../../bots/team-share/bot-share-phone-credentials'
 import * as secureWrite from '../../../../shared/secure-storage/secure-file-async-write'
+import { withTeamSharingOn } from '../../../bots/team-share/team-sharing-switch.test-fixture'
+
+withTeamSharingOn()
 
 const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64')
 const HASH = 'h'.repeat(43)
@@ -247,6 +250,27 @@ describe('a phone the share is gone for', () => {
     bot = { ...bot, shares: [] }
     expect(devices.lookupDeviceKey(deviceId).kind).toBe('refused')
     expect(devices.lookupDeviceKey(computer.deviceId).kind).toBe('refused')
+  })
+})
+
+describe('sharing off for this account', () => {
+  it('signs in no teammate device and answers no phone ask, every device row kept', async () => {
+    const computer = await teammateComputer()
+    const { deviceId } = await provision(computer, phoneAsk().params)
+    const devices = server.getBotShareDevices()!
+    delete process.env.ORCA_TEST_TEAM_SHARING
+
+    expect(devices.lookupDeviceKey(computer.deviceId).kind).toBe('refused')
+    expect(devices.lookupDeviceKey(deviceId).kind).toBe('refused')
+    await expect(
+      server.callAs(computer, 'botShare.provisionPhone', phoneAsk().params)
+    ).rejects.toThrow('share_phone_refused')
+    const list = await server.callAsPhone('phone-a', false, 'sharedBots.phone.list', null)
+    expect(list).toMatchObject({ ok: false, error: { message: 'shared_bot_phone_refused' } })
+    expect(devices.list().map((device) => device.deviceId)).toEqual([computer.deviceId, deviceId])
+
+    process.env.ORCA_TEST_TEAM_SHARING = '1'
+    expect(devices.lookupDeviceKey(computer.deviceId).kind).toBe('found')
   })
 })
 

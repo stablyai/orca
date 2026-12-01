@@ -22,6 +22,9 @@ import type { BotShareDevice } from './pairing/bot-share-device-store'
 import { OrcaRuntimeRpcServer } from './runtime-rpc'
 import type * as ChatSession from '../../../bots/bot-chat-session'
 import type * as ChatTreeHost from '../../../bots/bot-chat-tree-host'
+import { withTeamSharingOn } from '../../../bots/team-share/team-sharing-switch.test-fixture'
+
+withTeamSharingOn()
 
 // Making a chat needs a real agent: stood in for, recording whom it acts for as the real one does.
 const started = vi.hoisted(() => ({ count: 0 }))

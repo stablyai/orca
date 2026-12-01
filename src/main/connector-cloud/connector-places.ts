@@ -1,4 +1,5 @@
 // A place is the bot home a connector start runs in; its id names the bot with no lookup.
+import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import {
@@ -66,6 +67,10 @@ export const BOT_HELLO_BUDGET_BYTES = Math.floor(
 // Each as the contract reads it, at most its maxBotShares, so one bad record never voids the hello.
 // Absent when there are none, which the cloud reads as not shared.
 function sharedWith(shares: readonly BotShare[] | undefined): { sharedWith?: ConnectorBotShare[] } {
+  // Off, the cloud hears of no share, and keeps the ones it has as they are.
+  if (!teamSharingOn()) {
+    return {}
+  }
   const people = (shares ?? [])
     // A declined share is not shared: the cloud hears nothing of it.
     .filter((share) => share.kind !== 'account' || botShareUsable(share))

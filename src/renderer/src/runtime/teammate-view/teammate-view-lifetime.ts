@@ -1,5 +1,6 @@
-// How long the window stays on a teammate's workspace: until it leaves, or until their list is
-// refused or ends on the paired stream that draws it (access removed, an older host).
+// How long the window stays on a teammate's workspace: until it leaves, until their list is
+// refused or ends on the paired stream that draws it (access removed, an older host), or until
+// sharing is off for this account.
 import { useEffect } from 'react'
 import { useAppStore } from '@/store'
 import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
@@ -11,6 +12,10 @@ import {
 } from '../web-session-tabs-sync/subscriptions/session-tabs-stream-events'
 import { noteTeammateWorkspaceShown } from './teammate-tab-changes'
 import { endTeammateView } from './teammate-view-owner'
+import {
+  readTeamSharingOffered,
+  subscribeSharedBotHosts
+} from '../hosts/shared-bot-hosts/shared-bot-host-catalog'
 
 /** The teammate's workspace a stream on its view environment shows, if that is what it is. */
 function shownView({ environmentId, worktreeId }: SessionTabsStreamEnd) {
@@ -40,9 +45,17 @@ export function useTeammateViewLifetime(): void {
         noteTeammateWorkspaceShown(view, frame.tabIds)
       }
     })
+    const stopSharing = subscribeSharedBotHosts(() => {
+      const active = useAppStore.getState().activeWorktreeId
+      // Leaves only a view: endTeammateView keeps any other workspace.
+      if (!readTeamSharingOffered() && active) {
+        endTeammateView(active, 'list-gone')
+      }
+    })
     return () => {
       stopEnds()
       stopFrames()
+      stopSharing()
     }
   }, [])
 }

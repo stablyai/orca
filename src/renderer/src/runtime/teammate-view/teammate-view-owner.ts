@@ -43,6 +43,10 @@ import {
 } from '../rpc/compatibility/runtime-compatibility-cache'
 import { runtimeTargetEnvironmentId } from '../rpc/targets/runtime-client-target'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import {
+  readTeamSharingOffered,
+  subscribeSharedBotHosts
+} from '../hosts/shared-bot-hosts/shared-bot-host-catalog'
 
 export type TeammateViewEntry = 'people-row' | 'row-menu'
 export type TeammateViewExit = 'pick-self' | 'back' | 'escape' | 'agent-row' | 'list-gone'
@@ -50,8 +54,12 @@ export type TeammateViewExit = 'pick-self' | 'back' | 'escape' | 'agent-row' | '
 /** Whether this window can show a teammate's workspace for an agent: the owner's window on the host
  *  that runs it, when that host serves another person's list by name (an older one would answer with
  *  the owner's own list instead), or a teammate's window on an agent whose host lets one teammate
- *  act in another's workspace. Nothing is offered on an older host. */
+ *  act in another's workspace. Nothing is offered on an older host, nor while sharing is off for
+ *  this account. */
 export function canViewTeammates(bot: Pick<Bot, 'hostId' | 'shareViewer'>): boolean {
+  if (!readTeamSharingOffered()) {
+    return false
+  }
   if (bot.shareViewer !== undefined) {
     return sharedHostServesTeammateViews(bot)
   }
@@ -102,9 +110,11 @@ function hostServesTeammateLists(bot: Pick<Bot, 'shareViewer'>): boolean {
 function subscribeTeammateViewCapabilities(listener: () => void): () => void {
   const local = subscribeLocalRuntimeCapabilityObservation(listener)
   const remote = subscribeRuntimeCompatibilityStatus(() => listener())
+  const sharing = subscribeSharedBotHosts(listener)
   return () => {
     local()
     remote()
+    sharing()
   }
 }
 
