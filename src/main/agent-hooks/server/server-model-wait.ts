@@ -91,36 +91,15 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
       return
     }
     const paneKey = this.resolvePaneKeyAlias(event.paneKey)
-    const existing = this.modelWaits.get(paneKey)
-    // A cached replay after relay reconnect must not clear an active stall or reset `since`,
-    // but still applies lead tool-set updates so tools in flight are not misread as stalls.
-    if (event.isReplay === true && !TURN_ENDS.has(event.hookEventName) && existing) {
-      if (event.toolAgentId === undefined && !this.fromNestedSession(paneKey, event)) {
-        this.applyLeadToolUpdate(paneKey, existing, event, event.hookEventName)
-      }
+    // A cached replay after relay reconnect must not clear an active stall or reset `since`.
+    if (
+      event.isReplay === true &&
+      !TURN_ENDS.has(event.hookEventName) &&
+      this.modelWaits.has(paneKey)
+    ) {
       return
     }
     this.observeModelWaitHook(event, event.hookEventName)
-  }
-
-  private applyLeadToolUpdate(
-    paneKey: string,
-    wait: PaneModelWait,
-    event: ModelWaitHookEvent,
-    name: string
-  ): void {
-    if (name === 'PreToolUse') {
-      wait.tools.add(event.toolUseId ?? '')
-    } else if (TOOL_ENDS.has(name)) {
-      if (event.toolUseId === undefined) {
-        wait.tools.clear()
-      } else {
-        wait.tools.delete(event.toolUseId)
-      }
-    } else if (name === 'PostToolBatch') {
-      wait.tools.clear()
-      this.batchingPanes.add(paneKey)
-    }
   }
 
   protected observeModelWaitHook(event: ModelWaitHookEvent, name: string): void {
@@ -153,8 +132,17 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     if (lead && name === 'UserPromptSubmit') {
       wait.tools.clear()
       wait.turnKey = `${paneKey}:${now}`
-    } else if (lead) {
-      this.applyLeadToolUpdate(paneKey, wait, event, name)
+    } else if (lead && name === 'PreToolUse') {
+      wait.tools.add(event.toolUseId ?? '')
+    } else if (lead && TOOL_ENDS.has(name)) {
+      if (event.toolUseId === undefined) {
+        wait.tools.clear()
+      } else {
+        wait.tools.delete(event.toolUseId)
+      }
+    } else if (lead && name === 'PostToolBatch') {
+      wait.tools.clear()
+      this.batchingPanes.add(paneKey)
     }
   }
 

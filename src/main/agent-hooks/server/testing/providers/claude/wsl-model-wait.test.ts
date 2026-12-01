@@ -65,36 +65,6 @@ it('routes WSL-relayed Claude hooks through server-model-wait and clears on Stop
   expect(cleared).toBe(0)
   expect(observed[0].stillWaiting()).toBe(true)
 
-  // Reconnect replays of PreToolUse/PostToolUse still update open-tool state without resetting `since`.
-  relayClaude(
-    {
-      hook_event_name: 'PreToolUse',
-      tool_name: 'Bash',
-      tool_use_id: 'tool-replay-1',
-      tool_input: { command: 'pnpm build' }
-    },
-    { isReplay: true }
-  )
-  expect(cleared).toBe(0)
-  expect(observed[0].stillWaiting()).toBe(true)
-  await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS)
-  expect(observed).toHaveLength(2)
-  expect(observed[1].toolMaybeOpen).toBe(true)
-  expect(observed[1].since).toBe(observed[0].since)
-
-  relayClaude(
-    {
-      hook_event_name: 'PostToolUse',
-      tool_name: 'Bash',
-      tool_use_id: 'tool-replay-1',
-      tool_input: { command: 'pnpm build' }
-    },
-    { isReplay: true }
-  )
-  await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS)
-  expect(observed).toHaveLength(3)
-  expect(observed[2].toolMaybeOpen).toBe(false)
-
   // A subsequent fresh WSL tool hook clears the recorded wait and advances `since`.
   relayClaude({
     hook_event_name: 'PreToolUse',
@@ -108,7 +78,7 @@ it('routes WSL-relayed Claude hooks through server-model-wait and clears on Stop
   // Stop ends the model-wait timer so no further wait elapses.
   relayClaude({ hook_event_name: 'Stop' })
   await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS)
-  expect(observed).toHaveLength(3)
+  expect(observed).toHaveLength(1)
 })
 
 it('deletes batching pane keys when panes close without SessionEnd across create/remove cycles', async () => {
