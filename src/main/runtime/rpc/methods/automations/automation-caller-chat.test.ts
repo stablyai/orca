@@ -24,6 +24,12 @@ const THREAD = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 const CLEARED_THREAD = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
 const NOW = Date.parse('2030-01-01T12:00:00.000Z')
 
+type WaitParams = {
+  once?: { by: number }
+  callerSessionId?: string
+  bot?: AutomationBotTarget
+}
+
 it('saves a caller-bound wait by the stable chat ID using only keyed record reads', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'orca-automation-caller-chat-'))
   const db = new OrchestrationDb(':memory:')
@@ -75,7 +81,7 @@ it('saves a caller-bound wait by the stable chat ID using only keyed record read
     const runtime = runtimeFields as unknown as OrcaRuntimeService
     const dispatcher = new RpcDispatcher({ runtime, methods: AUTOMATION_METHODS })
     const target = { botId: bot.id, runsIn: 'chat', resultsTo: 'chat' } as const
-    const send = (params: object) =>
+    const send = (params: WaitParams) =>
       dispatcher.dispatch({
         id: 'request',
         authToken: 'test',
