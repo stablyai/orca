@@ -21756,7 +21756,6 @@
         "moreControls": "Weitere Chat-Steuerelemente",
         "exitPlanMode": "Planungsmodus verlassen",
         "permissionAppliesNextMessage": "{{saved}} gilt für deine nächste Nachricht; derzeit wird {{active}} verwendet",
-        "modelAndEffortValue": "{{model}} · {{effort}}",
         "modelAndEffort": "Modell und Denkaufwand",
         "modelsLoading": "Modelle werden geladen…",
         "signInForModels": "Anmelden, um die verfügbaren Modelle zu sehen.",

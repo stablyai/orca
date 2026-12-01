@@ -20512,7 +20512,6 @@
         "noOtherChats": "没有其他聊天",
         "retryChats": "重试",
         "permissionAppliesNextMessage": "{{saved}} 从下一条消息起生效；当前使用 {{active}}",
-        "modelAndEffortValue": "{{model}} · {{effort}}",
         "modelAndEffort": "模型和推理强度",
         "modelsLoading": "正在加载模型…",
         "signInForModels": "登录以查看你可以使用的模型",

@@ -21771,7 +21771,6 @@
         "noMatchingChats": "Eşleşen sohbet yok",
         "noOtherChats": "Başka sohbet yok",
         "retryChats": "Yeniden dene",
-        "modelAndEffortValue": "{{model}} · {{effort}}",
         "modelAndEffort": "Model ve akıl yürütme düzeyi",
         "modelsLoading": "Modeller yükleniyor…",
         "signInForModels": "Kullanabileceğiniz modelleri görmek için oturum açın."

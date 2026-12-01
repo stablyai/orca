@@ -146,6 +146,7 @@ export function renderTabBarItems({
         hasTabsToRight={index < items.length - 1}
         isActive={isActiveItem(item)}
         isExpanded={item.type === 'terminal' && expandedPaneByTabId[item.id] === true}
+        liveAgent={item.type === 'agent-session' ? tabAgentTypesByTabId[item.id] : undefined}
         dropIndicator={dropIndicatorByVisibleId.get(item.id) ?? null}
         includeTopTabBorder={includeTopTabBorder}
         canToggleViewMode={canToggleViewMode}
