@@ -31,7 +31,11 @@ import {
   validateAutomationDraft,
   type AutomationDraft
 } from './automation-draft'
-import { useAutomationEditorDraft } from './use-automation-editor-draft'
+import {
+  SECTION_FIELDS,
+  useAutomationEditorDraft,
+  type AutomationEditorSection
+} from './use-automation-editor-draft'
 import { useAutomationTargetDrafts } from './use-automation-target-drafts'
 import { useAutomationLeaveGuard, type AutomationLeaveSlot } from './AutomationEditorNavigation'
 import type { PresentAutomationSheet } from './AutomationSheets'
@@ -41,13 +45,7 @@ import { AutomationAdvancedRows, AutomationTimeZoneRow } from './AutomationAdvan
 import { automationErrorMessage, isAgentVerificationRefusal } from './automation-error'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 
-/** Which part of the editor a detail row opens; none opens all of it. */
-export type AutomationEditorSection = 'prompt' | 'where' | 'when'
-const SECTION_FIELDS: Record<AutomationEditorSection, readonly string[]> = {
-  prompt: ['prompt'],
-  where: ['setupId', 'workspaceMode', 'workspaceId', 'agentId', 'reuseSession'],
-  when: ['rrule', 'timezone']
-}
+export type { AutomationEditorSection } from './use-automation-editor-draft'
 
 export function AutomationEditor(props: {
   visible: boolean
