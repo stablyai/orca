@@ -93,10 +93,13 @@ export function readServerAsksSupport(
   if (current && current.pairing === pairingKey(server) && !options.fresh) {
     return current.read
   }
-  const entry = { pairing: pairingKey(server) } as SupportRead
-  entry.read = statusSupport(runtime, server, (platform) => {
-    entry.platform = platform
-  })
+  const entry: SupportRead = {
+    pairing: pairingKey(server),
+    // Called after the status read resolves, so `entry` is set by then.
+    read: statusSupport(runtime, server, (platform) => {
+      entry.platform = platform
+    })
+  }
   known.set(server.environmentId, entry)
   entry.read.then(
     (value) => {

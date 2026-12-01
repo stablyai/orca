@@ -39,7 +39,7 @@ export function PairedServerAgentAccessSwitch({
       detail={
         unsupported
           ? t('settings.pairedServerAccess.updateServer', 'Update Orca on {{server}}', { server })
-          : (hostPlatformDisplayName(platform as NodeJS.Platform | null | undefined) ?? undefined)
+          : (hostPlatformDisplayName(platform) ?? undefined)
       }
       end={
         <Switch
