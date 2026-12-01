@@ -40,7 +40,7 @@ export function SidebarBotsEmptyState({ onNewBot }: { onNewBot: () => void }): J
               {t('bots.section.emptyCardTitle', 'Your AI teammate')}
             </div>
           </div>
-          <div className="mt-2.5 flex flex-nowrap items-center gap-1.5">
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
             <Button type="button" size="xs" onClick={onNewBot}>
               <Plus />
               {t('bots.section.newBot', 'New bot')}
