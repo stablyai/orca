@@ -30,7 +30,10 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
     // Sharing off: every teammate's socket closes at once; their devices stay stored for when it's back.
     this.stopFollowingSharing = onTeamSharingSwitched((on) => {
       if (!on) {
-        this.mobileSocketWiring?.closeSockets((socket) => socket.device.botShare !== undefined)
+        this.mobileSocketWiring?.closeSockets(
+          (socket) =>
+            socket.device.botShare !== undefined || socket.device.teammateView !== undefined
+        )
       }
     })
   }

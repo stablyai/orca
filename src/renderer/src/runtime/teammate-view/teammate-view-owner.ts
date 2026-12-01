@@ -34,6 +34,7 @@ import { ensureRuntimeEnvironmentCompatible } from '../rpc/compatibility/runtime
 import { noteTeammateWorkspaceShown } from './teammate-tab-changes'
 import {
   BOTS_SHARE_OWNER_VIEW_CAPABILITY,
+  BOTS_SHARE_PAIRED_OWNER_VIEWS_CAPABILITY,
   BOTS_SHARE_TEAMMATE_VIEWS_CAPABILITY
 } from '../../../../shared/bot-runtime-capabilities'
 import { botTarget } from '@/lib/bot-hosts'
@@ -53,8 +54,9 @@ export type TeammateViewExit = 'pick-self' | 'back' | 'escape' | 'agent-row' | '
 
 /** Whether this window can show a teammate's workspace for an agent: the owner's window on the host
  *  that runs it, when that host serves another person's list by name (an older one would answer with
- *  the owner's own list instead), or a teammate's window on an agent whose host lets one teammate
- *  act in another's workspace. Nothing is offered on an older host, nor while sharing is off for
+ *  the owner's own list instead), the owner's window on another of his computers paired to that
+ *  host once it says it serves those, or a teammate's window on an agent whose host lets one
+ *  teammate act in another's workspace. Nothing is offered on an older host, nor while sharing is off for
  *  this account. */
 export function canViewTeammates(bot: Pick<Bot, 'hostId' | 'shareViewer'>): boolean {
   if (!readTeamSharingOffered()) {
@@ -62,6 +64,9 @@ export function canViewTeammates(bot: Pick<Bot, 'hostId' | 'shareViewer'>): bool
   }
   if (bot.shareViewer !== undefined) {
     return sharedHostServesTeammateViews(bot)
+  }
+  if (bot.hostId !== LOCAL_EXECUTION_HOST_ID) {
+    return pairedHostOfOwnersAgent(bot) !== null
   }
   return (
     bot.hostId === LOCAL_EXECUTION_HOST_ID &&
@@ -86,6 +91,16 @@ function sharedHostServesTeammateViews(
   )
 }
 
+/** The paired server running one of the owner's own agents, once it said it serves his paired
+ *  devices' views of his teammates; null for any other agent. */
+function pairedHostOfOwnersAgent(bot: Pick<Bot, 'hostId' | 'shareViewer'>): string | null {
+  return bot.shareViewer === undefined &&
+    bot.hostId !== LOCAL_EXECUTION_HOST_ID &&
+    sharedHostServesTeammateViews(bot, BOTS_SHARE_PAIRED_OWNER_VIEWS_CAPABILITY)
+    ? runtimeTargetEnvironmentId(botTarget(bot))
+    : null
+}
+
 /** Whether a teammate's window can open the owner's own workspace: its host says it serves that. */
 export function canViewOwner(bot: Pick<Bot, 'hostId' | 'shareViewer'>): boolean {
   return (
@@ -100,9 +115,10 @@ export function useCanViewOwner(bot: Pick<Bot, 'hostId' | 'shareViewer'>): boole
 }
 
 /** Opening a view waits for the host to have said it serves another person's list. */
-function hostServesTeammateLists(bot: Pick<Bot, 'shareViewer'>): boolean {
+function hostServesTeammateLists(bot: Pick<Bot, 'hostId' | 'shareViewer'>): boolean {
   return (
     bot.shareViewer !== undefined ||
+    bot.hostId !== LOCAL_EXECUTION_HOST_ID ||
     readLocalRuntimeCapabilities().includes(SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY)
   )
 }
@@ -158,8 +174,15 @@ export function viewTeammateWorkspace(
         }
       : state.teammateViewReturnTarget
   state.setTeammateViewReturnTarget(returnTarget)
+  // The owner's agent on another computer of his: main reaches the view there, named before any call.
+  const pairedHost = pairedHostOfOwnersAgent(bot)
+  const bound = pairedHost
+    ? window.api.runtimeEnvironments.bindTeammateView({ view, environmentId: pairedHost })
+    : Promise.resolve()
   // The status probe a paired call makes first, made now so the view's facts are known when drawn.
-  void ensureRuntimeEnvironmentCompatible(teammateViewOwner(view)).catch(() => null)
+  void bound
+    .then(() => ensureRuntimeEnvironmentCompatible(teammateViewOwner(view)))
+    .catch(() => null)
   state.setActiveWorktree(view, teammateViewHostId(view), { skipActivationSpawn: true })
   noteTeammateWorkspaceShown(view)
 }

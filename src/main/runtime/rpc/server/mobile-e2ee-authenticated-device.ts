@@ -7,6 +7,8 @@ export type E2EEAuthenticatedDevice = DevicePrincipal & {
   deviceToken?: string
   // A teammate's share device: it reaches this one bot's chats and nothing else.
   botShare?: BotShareGrant
-  // A share device's connection acting in another teammate's workspace (teammate-view-auth.ts).
+  // A connection acting in a teammate's workspace (teammate-view-auth.ts).
   teammateView?: TeammateViewAuth
+  // A phone paired through another computer: it never names a teammate's workspace.
+  parentDeviceId?: string
 }

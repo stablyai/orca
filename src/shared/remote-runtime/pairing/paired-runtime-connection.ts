@@ -1,6 +1,7 @@
 import type {
   PairedE2EEAuthCredential,
-  PairedE2EEDeviceKeyCredential
+  PairedE2EEDeviceKeyCredential,
+  PairedE2EETokenCredential
 } from '../e2ee/paired-e2ee-client-handshake'
 import type { PairingOffer } from './mobile-relay-pairing-offer'
 
@@ -33,6 +34,15 @@ export function pairedRuntimeConnectionFromOffer(
 // The token request envelopes still carry on the wire; a keyed socket carries none.
 export function pairedRuntimeConnectionToken(connection: PairedRuntimeConnection): string {
   return connection.credential.kind === 'token' ? connection.credential.deviceToken : ''
+}
+
+/** The token auth a pairing signs in with, with the teammate view its connection names. */
+export function pairedRuntimeTokenCredential(
+  connection: PairedRuntimeConnection
+): PairedE2EETokenCredential {
+  return connection.credential.kind === 'token'
+    ? connection.credential
+    : { kind: 'token', deviceToken: '' }
 }
 
 /** What names this pairing among the host's: its token, or its device key's id. */

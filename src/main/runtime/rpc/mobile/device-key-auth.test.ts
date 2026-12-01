@@ -381,7 +381,7 @@ describe('device-key authentication (host)', () => {
       })
     })
 
-    it('names another teammate’s workspace only from a share device, and closes when that view ends', async () => {
+    it('names another teammate’s workspace from a share device by person alone, and closes when that view ends', async () => {
       const dir = mkdtempSync(join(tmpdir(), 'orca-share-key-'))
       const registry = new DeviceRegistry(dir)
       const shares = shareStore(dir, sharedWithAlice)
@@ -433,6 +433,59 @@ describe('device-key authentication (host)', () => {
       wiring.closeSockets((socket) => socket.device.teammateView !== undefined)
       expect(view.ws.terminate).toHaveBeenCalled()
       expect(own.ws.terminate).not.toHaveBeenCalled()
+    })
+
+    it('lets the owner’s own paired devices name a teammate’s workspace with its agent, and no one else', async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'orca-owner-view-'))
+      const registry = new DeviceRegistry(dir)
+      const shares = shareStore(dir, sharedWithAlice)
+      const { connect } = harness(registry, undefined, shares)
+      const bobs = { accountId: 'acct-bob', botId: 'bot-1' }
+      const refused = { type: 'e2ee_error', error: { code: 'bad_auth' } }
+      const laptop = registry.addDevice('Laptop', 'runtime')
+      const byToken = (deviceToken: string, teammateView: unknown) => () => ({
+        deviceToken,
+        teammateView
+      })
+
+      const signedIn = connect(byToken(laptop.token, bobs))
+      expect(signedIn.reply).toMatchObject({ type: 'e2ee_authenticated' })
+      expect(signedIn.socket?.device.teammateView).toEqual(bobs)
+      // Not without naming the agent.
+      expect(connect(byToken(laptop.token, { accountId: 'acct-bob' })).reply).toEqual(refused)
+      // Not a phone paired through the laptop.
+      const [phone] = registry.upsertDelegatedMobileDevices(laptop, [
+        { phoneKey: 'phone-1', name: 'Phone' }
+      ])
+      expect(connect(byToken(phone!.token, bobs)).reply).toEqual(refused)
+      // Not a teammate's share device naming an agent: its share names it.
+      const key = nacl.sign.keyPair()
+      const share = await shares.add({
+        botId: 'bot-1',
+        accountId: 'acct-alice',
+        scope: 'runtime',
+        devicePublicKeyB64: Buffer.from(key.publicKey).toString('base64')
+      })
+      expect(
+        connect((hash) => ({
+          deviceId: share.deviceId,
+          deviceProofB64: sign(key, 'auth', hash),
+          teammateView: bobs
+        })).reply
+      ).toEqual(refused)
+      // The laptop's own key, once registered, names it too.
+      const paired = nacl.sign.keyPair()
+      const forked = registerSocketDeviceKey(registry, signedIn.socket!, {
+        devicePublicKeyB64: Buffer.from(paired.publicKey).toString('base64'),
+        deviceProofB64: sign(paired, 'register', signedIn.transcriptHashB64)
+      })
+      expect(
+        connect((hash) => ({
+          deviceId: forked.deviceId,
+          deviceProofB64: sign(paired, 'auth', hash),
+          teammateView: bobs
+        })).reply
+      ).toMatchObject({ type: 'e2ee_authenticated' })
     })
 
     it('signs a teammate’s computer in to another teammate’s workspace through its kept share', async () => {

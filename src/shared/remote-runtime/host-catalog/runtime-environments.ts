@@ -1,4 +1,5 @@
 import '../pairing/pairing'
+import { pairedTeammateViewAuth } from '../pairing/paired-teammate-views'
 import { PAIRING_OFFER_VERSION, type PairingOffer } from '../pairing/mobile-relay-pairing-offer'
 import {
   pairedRuntimeConnectionFromOffer,
@@ -162,7 +163,7 @@ export function isListedRemoteServer(
 type PreferredEndpointSource = Pick<
   KnownRuntimeEnvironment,
   'name' | 'endpoints' | 'preferredEndpointId' | 'pairedDeviceId'
->
+> & { id?: string }
 
 export function preferredEndpoint(environment: PreferredEndpointSource) {
   const endpoint =
@@ -178,7 +179,7 @@ export function getPreferredPairedRuntimeConnection(
   environment: PreferredEndpointSource
 ): PairedRuntimeConnection {
   const endpoint = preferredEndpoint(environment)
-  return (
+  const connection =
     sharedHostConnection(endpoint, environment.pairedDeviceId) ??
     pairedRuntimeConnectionFromOffer({
       endpoint: endpoint.endpoint,
@@ -186,7 +187,11 @@ export function getPreferredPairedRuntimeConnection(
       publicKeyB64: endpoint.publicKeyB64,
       pairedDeviceId: environment.pairedDeviceId
     })
-  )
+  // The owner's paired device viewing a teammate's workspace names it on its own connection there.
+  const teammateView = pairedTeammateViewAuth(environment.id)
+  return teammateView && connection.credential.kind === 'token'
+    ? { ...connection, credential: { ...connection.credential, teammateView } }
+    : connection
 }
 
 export function getPreferredPairingOffer(environment: PreferredEndpointSource): PairingOffer {

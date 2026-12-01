@@ -3,6 +3,7 @@
 // workspace by the window's key for it (`person:`) where the teammate's devices name the Home. Another
 // teammate's connection that names them (`teammateView` on its auth) is one more such device, its
 // viewer that teammate.
+import { pairedTeammateViewHost } from '../../../shared/remote-runtime/pairing/paired-teammate-views'
 import { teamSharingOn } from './team-sharing-switch'
 import type { Bot } from '../../../shared/bot-types'
 import { botShareUsable } from '../../../shared/bots/bot-team-shares'
@@ -30,7 +31,12 @@ const PEER_VIEW_DEVICE_PREFIX = 'peer-view:'
  *  that this computer answers in-process: the agent is hosted here. A view on an agent shared with
  *  this computer goes to its host, as that share's own calls do (shared-bot-host-key.ts). */
 export function isTeammateViewSelector(selector: string | null | undefined): boolean {
-  return typeof selector === 'string' && isTeammateViewOwner(selector) && !sharedHostKey(selector)
+  return (
+    typeof selector === 'string' &&
+    isTeammateViewOwner(selector) &&
+    !sharedHostKey(selector) &&
+    !pairedTeammateViewHost(selector)
+  )
 }
 
 /** The view's own device, whose picks are its own and are never saved. */
@@ -44,13 +50,15 @@ function peerViewDeviceId(viewerDeviceId: string, key: PersonWorkspaceKey): stri
   return `${PEER_VIEW_DEVICE_PREFIX}${encodeURIComponent(viewerDeviceId)}/${key}`
 }
 
-/** The device a share socket's view of another teammate runs on, read without their share (which
- *  may be gone): its picks end with the socket. Null for a socket that names no view. */
+/** The device a socket's view of a teammate runs on (a teammate's share socket, or an owner's
+ *  paired device naming the agent), read without their share (which may be gone): its picks end
+ *  with the socket. Null for a socket that names no view. */
 export function peerViewDeviceOfSocket(
   device: { deviceId: string; botShare?: { botId: string }; teammateView?: TeammateViewAuth },
   bots: readonly Pick<Bot, 'id' | 'folderWorkspaceId'>[]
 ): string | null {
-  const bot = device.botShare && bots.find((entry) => entry.id === device.botShare?.botId)
+  const botId = device.botShare?.botId ?? device.teammateView?.botId
+  const bot = botId !== undefined && bots.find((entry) => entry.id === botId)
   return bot && device.teammateView
     ? peerViewDeviceId(
         device.deviceId,
@@ -199,6 +207,27 @@ export function peerTeammateViewCaller(
         pairedDeviceId: peerViewDeviceId(viewerDeviceId, key)
       }
     : null
+}
+
+/** The caller an owner's own paired device naming a teammate's workspace runs as: the owner's view
+ *  of it, as his window here has it, on a device of its own beside his. Null unless that teammate's
+ *  share is accepted and usable (and sharing is on). */
+export function ownerDeviceViewCaller(
+  viewerDeviceId: string,
+  view: TeammateViewAuth,
+  bots: readonly Pick<Bot, 'id' | 'folderWorkspaceId' | 'shares'>[]
+): (TeammateViewCaller & { key: PersonWorkspaceKey }) | null {
+  const agent = bots.find((bot) => bot.id === view.botId)
+  if (!agent) {
+    return null
+  }
+  const key = personWorkspaceKey({
+    folderWorkspaceId: agent.folderWorkspaceId,
+    botId: agent.id,
+    accountId: view.accountId
+  })
+  const caller = teammateViewCaller(key, bots)
+  return caller ? { ...caller, key, pairedDeviceId: peerViewDeviceId(viewerDeviceId, key) } : null
 }
 
 /** Swaps one workspace for another wherever a value names a workspace, as an id or a selector. */

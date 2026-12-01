@@ -1,6 +1,7 @@
 import { withTestRelayReach } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
 import { clearRelayDialHolds } from '../connections/runtime-environment-relay-link'
 import { ipcMain } from 'electron'
+import { bindPairedTeammateView } from '../../../../shared/remote-runtime/pairing/paired-teammate-views'
 import {
   callFromWindow,
   type RecordRuntimeEnvironmentAnswer,
@@ -104,6 +105,11 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
       }
       return result
     }
+  )
+  ipcMain.handle(
+    'runtimeEnvironments:bindTeammateView',
+    (_event, args: { view: unknown; environmentId: unknown }) =>
+      void bindPairedTeammateView(args.view, args.environmentId)
   )
   ipcMain.handle('runtimeEnvironments:resolve', async (_event, args: { selector: string }) =>
     redactRuntimeEnvironment(await resolveEnvironment(getUserDataPath(), args.selector))

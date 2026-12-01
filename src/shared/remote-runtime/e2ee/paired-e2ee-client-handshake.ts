@@ -6,8 +6,14 @@ import { PairedE2EEV2ClientSession } from './paired-e2ee-v2-client-session'
 
 export type PairedE2EEFraming = 'legacy' | 'v2'
 
-// Device-key/ticket credentials signed over the v2 transcript join this union.
-export type PairedE2EEAuthCredential = { kind: 'token'; deviceToken: string }
+// Device-key/ticket credentials signed over the v2 transcript join this union. An owner's paired
+// device acting in a teammate's workspace names it (teammate-view-auth.ts); only v2 carries that.
+export type PairedE2EETokenCredential = {
+  kind: 'token'
+  deviceToken: string
+  teammateView?: TeammateViewAuth
+}
+export type PairedE2EEAuthCredential = PairedE2EETokenCredential
 
 // Sign the v2 auth transcript proof asynchronously so non-extractable WebCrypto keys can participate.
 export type PairedE2EEDeviceKeyCredential = {
@@ -128,7 +134,8 @@ function createLegacyHandshake(args: PairedE2EEClientHandshakeArgs): PairedE2EEC
     },
     transcriptHashB64: () => null,
     sealAuth: async (credential, options) => {
-      if (credential.kind !== 'token') {
+      // A view the legacy auth can't name must never sign in as the plain device.
+      if (credential.kind !== 'token' || credential.teammateView) {
         throw new Error('device-key credentials need E2EE v2')
       }
       if (!mayUseLegacy()) {
@@ -200,7 +207,8 @@ function createV2Handshake(args: PairedE2EEClientHandshakeArgs): PairedE2EEClien
         return session.sealText(
           serializeJson({
             ...pairedE2EEV2TokenAuth(transcriptHashB64, credential.deviceToken),
-            ...(capabilities ? { clientCapabilities: capabilities } : {})
+            ...(capabilities ? { clientCapabilities: capabilities } : {}),
+            ...(credential.teammateView ? { teammateView: credential.teammateView } : {})
           })
         )
       }

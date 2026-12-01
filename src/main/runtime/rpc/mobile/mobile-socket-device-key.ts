@@ -18,7 +18,8 @@ export type SocketDeviceStores = {
 export function toAuthenticatedDevice(device: DeviceEntry): E2EEAuthenticatedDevice {
   return {
     ...devicePrincipalOf(device),
-    ...(device.token !== undefined ? { deviceToken: device.token } : {})
+    ...(device.token !== undefined ? { deviceToken: device.token } : {}),
+    ...(device.parentDeviceId !== undefined ? { parentDeviceId: device.parentDeviceId } : {})
   }
 }
 

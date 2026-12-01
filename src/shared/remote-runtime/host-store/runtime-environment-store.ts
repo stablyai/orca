@@ -1,4 +1,5 @@
 import type * as core from './runtime-environment-store-operations'
+import { pairedTeammateViewHost } from '../pairing/paired-teammate-views'
 import { submitEnvironmentStoreCommand } from './runtime-environment-store-worker-client'
 import { sharedHostEnvironment } from '../pairing/shared-host-keys'
 
@@ -92,6 +93,11 @@ export async function resolveEnvironment(
   const sharedHost = sharedHostEnvironment(args[1])
   if (sharedHost) {
     return sharedHost
+  }
+  // The owner's view of a teammate's workspace on a paired server: that server, by the view's id.
+  const viewHost = pairedTeammateViewHost(args[1])
+  if (viewHost) {
+    return { ...(await resolveEnvironment(args[0], viewHost)), id: args[1] }
   }
   const reply = await submitEnvironmentStoreCommand({ operation: 'resolveEnvironment', args })
   if (reply.operation !== 'resolveEnvironment') {

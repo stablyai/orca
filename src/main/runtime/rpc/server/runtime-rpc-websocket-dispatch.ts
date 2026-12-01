@@ -16,7 +16,10 @@ import { MOBILE_RPC_METHOD_ROUTES } from './runtime-rpc-mobile-method-routing'
 import { isUntaggedTrackerCall, withDefaultScopeServer } from './runtime-rpc-mobile-tracker-methods'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { WorktreeRemove } from '../../../../shared/rpc-contract/workspaces/worktree-params'
-import { routePeerViewRequest } from '../../../bots/team-share/teammate-peer-view-request'
+import {
+  routeOwnerDeviceViewRequest,
+  routePeerViewRequest
+} from '../../../bots/team-share/teammate-peer-view-request'
 
 export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
   // Relay only to configured execution hosts; unreachable targets fail, never run locally. Return null after relay/reply.
@@ -214,7 +217,32 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
       return
     }
     const principal = devicePrincipalOf(device)
-    if (this.stagedReplies.answerRead(request, device.deviceId, reply)) {
+    // The owner's own device naming a teammate's workspace acts there as his window's view does.
+    const route = routeOwnerDeviceViewRequest(
+      request,
+      { deviceId: device.deviceId, view: authenticatedSocket?.device.teammateView },
+      this.runtime.bots.list()
+    )
+    if (route.kind === 'refused') {
+      reply(JSON.stringify(this.buildError(request.id, 'forbidden', 'unknown_tab_list_person')))
+      return
+    }
+    if (route.kind === 'quiet') {
+      return
+    }
+    const viewed = route.kind === 'view' ? route : null
+    if (this.stagedReplies.answerRead(request, viewed?.deviceId ?? device.deviceId, reply)) {
+      return
+    }
+    if (viewed) {
+      await this.dispatchForDevice(viewed.request, reply, sendBinary, ws, authenticatedSocket, {
+        deviceId: viewed.deviceId,
+        parentDeviceId: device.parentDeviceId,
+        scope: device.scope,
+        principal,
+        callerScope: viewed.callerScope,
+        view: viewed.view
+      })
       return
     }
     // Use authenticated scope for dispatcher permissions, never request scope.

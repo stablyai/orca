@@ -127,6 +127,8 @@ export type RuntimeApi = {
       selector: string
       pairingCode: string
     }) => Promise<VerifyAndAddRuntimeEnvironmentResult>
+    /** Names the paired server hosting the agent of a teammate view this window opens. */
+    bindTeammateView: (args: { view: string; environmentId: string }) => Promise<void>
     resolve: (args: { selector: string }) => Promise<PublicKnownRuntimeEnvironment>
     remove: (args: { selector: string }) => Promise<RuntimeEnvironmentRemoval>
     disconnect: (args: {

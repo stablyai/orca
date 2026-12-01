@@ -8,7 +8,11 @@ import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-s
 import type { RpcRequest } from '../../runtime/rpc/core'
 import { viewCallParamsToHome } from '../../ipc/runtime-environments/teammate-view/teammate-view-call-fingerprint'
 import { teammateViewWindowMode } from './teammate-rules'
-import { peerTeammateViewCaller, peerViewDeviceOfSocket } from './teammate-view-caller'
+import {
+  ownerDeviceViewCaller,
+  peerTeammateViewCaller,
+  peerViewDeviceOfSocket
+} from './teammate-view-caller'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { botSharedWithAccount } from './bot-share-access'
 
@@ -33,10 +37,30 @@ export function routePeerViewRequest(
   viewer: { scope: BotShareCallerScope; deviceId: string; view: TeammateViewAuth | undefined },
   bots: readonly Pick<Bot, 'id' | 'folderWorkspaceId' | 'shares'>[]
 ): PeerViewRoute {
-  if (!viewer.view) {
-    return { kind: 'own' }
-  }
-  const caller = peerTeammateViewCaller(viewer.scope, viewer.deviceId, viewer.view, bots)
+  return viewer.view
+    ? routeViewRequest(
+        request,
+        peerTeammateViewCaller(viewer.scope, viewer.deviceId, viewer.view, bots)
+      )
+    : { kind: 'own' }
+}
+
+/** An owner's own paired device whose connection names a teammate's workspace: each call runs as
+ *  his window's view of it does, on a device of its own beside his device. */
+export function routeOwnerDeviceViewRequest(
+  request: RpcRequest,
+  viewer: { deviceId: string; view: TeammateViewAuth | undefined },
+  bots: readonly Pick<Bot, 'id' | 'folderWorkspaceId' | 'shares'>[]
+): PeerViewRoute {
+  return viewer.view
+    ? routeViewRequest(request, ownerDeviceViewCaller(viewer.deviceId, viewer.view, bots))
+    : { kind: 'own' }
+}
+
+function routeViewRequest(
+  request: RpcRequest,
+  caller: ReturnType<typeof peerTeammateViewCaller>
+): PeerViewRoute {
   if (!caller) {
     return { kind: 'refused' }
   }
@@ -59,7 +83,7 @@ export function routePeerViewRequest(
   }
 }
 
-/** Whether a socket's view of another teammate's workspace no longer resolves (that share ended or was
+/** Whether a socket's view of a teammate's workspace no longer resolves (that share ended or was
  *  declined, or the viewer's own), so the socket closes; false for any socket that names no view. */
 export function peerViewEnded(
   device: {
@@ -69,8 +93,11 @@ export function peerViewEnded(
   },
   bots: readonly Pick<Bot, 'id' | 'folderWorkspaceId' | 'shares'>[]
 ): boolean {
-  if (!device.teammateView || !device.botShare) {
+  if (!device.teammateView) {
     return false
+  }
+  if (!device.botShare) {
+    return !ownerDeviceViewCaller(device.deviceId, device.teammateView, bots)
   }
   const viewer: BotShareCallerScope = { kind: 'bot-share', ...device.botShare, workspaceTier: true }
   return (

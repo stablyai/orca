@@ -12,7 +12,12 @@ import {
 } from '../../../../../shared/remote-runtime/pairing/teammate-view-auth'
 
 export type ClassifiedE2EEAuth =
-  | { kind: 'token'; deviceToken: string; clientCapabilities?: unknown }
+  | {
+      kind: 'token'
+      deviceToken: string
+      clientCapabilities?: unknown
+      teammateView?: TeammateViewAuth
+    }
   | {
       kind: 'device-key'
       deviceId: string
@@ -69,19 +74,22 @@ export function classifyE2EEAuth(
     return { kind: 'invalid' }
   }
   const keys = Object.keys(auth).sort()
-  // Why: runtime clients (desktop, CLI, web) carry capabilities on v2 token auth as on legacy.
+  const teammateView = 'teammateView' in auth ? parseTeammateViewAuth(auth.teammateView) : undefined
+  // Why: runtime clients (desktop, CLI, web) carry capabilities on v2 token auth as on legacy; an
+  // owner's paired device acting in a teammate's workspace names it (teammate-view-auth.ts).
   const tokenKeys = keys
     .filter((key) => !(v2TokenCapabilities && key === 'clientCapabilities'))
+    .filter((key) => !(teammateView && key === 'teammateView'))
     .join(',')
   if (tokenKeys === V2_TOKEN_KEYS && typeof auth.deviceToken === 'string' && auth.deviceToken) {
     return {
       kind: 'token',
       deviceToken: auth.deviceToken,
-      ...('clientCapabilities' in auth ? { clientCapabilities: auth.clientCapabilities } : {})
+      ...('clientCapabilities' in auth ? { clientCapabilities: auth.clientCapabilities } : {}),
+      ...(teammateView ? { teammateView } : {})
     }
   }
   const rest = keys.filter((key) => key !== 'type' && key !== 'v' && key !== 'transcriptHashB64')
-  const teammateView = 'teammateView' in auth ? parseTeammateViewAuth(auth.teammateView) : undefined
   if (
     teammateView !== null &&
     rest.every((key) => V2_DEVICE_KEY_KEYS.has(key)) &&
@@ -120,6 +128,7 @@ export function authenticateMobileE2EE<
   TDevice extends {
     deviceToken?: string
     scope?: string
+    parentDeviceId?: string
     botShare?: unknown
     teammateView?: TeammateViewAuth
   }
@@ -156,7 +165,14 @@ export function authenticateMobileE2EE<
     ) {
       return { ok: false, code: 'bad_auth' }
     }
-    return { ok: true, device, clientCapabilities: auth.clientCapabilities }
+    if (auth.teammateView && !mayViewTeammates(device, auth.teammateView)) {
+      return { ok: false, code: 'bad_auth' }
+    }
+    return {
+      ok: true,
+      device: auth.teammateView ? { ...device, teammateView: auth.teammateView } : device,
+      clientCapabilities: auth.clientCapabilities
+    }
   }
   if (auth.kind === 'invalid' || !args.resolveDeviceKey || !args.v2Session) {
     return { ok: false, code: 'bad_auth' }
@@ -183,8 +199,7 @@ export function authenticateMobileE2EE<
   if (!verified) {
     return { ok: false, code: 'bad_proof' }
   }
-  // Only a teammate's share device may act in another teammate's workspace (teammate-view-auth.ts).
-  if (auth.teammateView && !resolution.device.botShare) {
+  if (auth.teammateView && !mayViewTeammates(resolution.device, auth.teammateView)) {
     return { ok: false, code: 'bad_auth' }
   }
   return {
@@ -194,6 +209,23 @@ export function authenticateMobileE2EE<
       : resolution.device,
     clientCapabilities: auth.clientCapabilities
   }
+}
+
+/** Who may name a teammate's workspace for the connection (teammate-view-auth.ts): a teammate's
+ *  share device, by person alone (its share names the agent), or one of the owner's own paired
+ *  devices, naming the agent too; never a phone paired through another computer. */
+function mayViewTeammates(
+  device: { scope?: string; parentDeviceId?: string; botShare?: unknown },
+  view: TeammateViewAuth
+): boolean {
+  if (device.botShare) {
+    return view.botId === undefined
+  }
+  return (
+    view.botId !== undefined &&
+    (device.scope === 'runtime' ||
+      (device.scope === 'mobile' && device.parentDeviceId === undefined))
+  )
 }
 
 // Seal revocation so only the pinned host can make clients delete keys; storage failures must not become Unauthorized re-pair prompts.

@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { parsePairingCode } from '../../../../shared/remote-runtime/pairing/pairing'
 import {
   pairedRuntimeConnectionFromOffer,
-  pairedRuntimeConnectionToken
+  pairedRuntimeTokenCredential
 } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import {
   BinaryChannelOpcode,
@@ -119,7 +119,7 @@ async function connect(clientCapabilities: string[]) {
         phase = 'auth'
         void sendRemoteRuntimeTokenAuth({
           handshake,
-          deviceToken: pairedRuntimeConnectionToken(connection),
+          credential: pairedRuntimeTokenCredential(connection),
           clientCapabilities,
           stillAwaiting: () => true,
           send: (sealed) => ws.send(sealed),
@@ -154,7 +154,7 @@ async function connect(clientCapabilities: string[]) {
       socket.handshake.channel.sealText(
         JSON.stringify({
           id,
-          deviceToken: pairedRuntimeConnectionToken(connection),
+          credential: pairedRuntimeTokenCredential(connection),
           method,
           params: null,
           ...(binaryChannel === undefined ? {} : { binaryChannel })
