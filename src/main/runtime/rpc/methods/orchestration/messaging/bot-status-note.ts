@@ -228,7 +228,7 @@ function pickOne(open: OpenItems): BotItemRecord {
   if (items.length === 0) {
     throw new OrchestrationError(
       'invalid_argument',
-      "No open item to record this status on, so nothing was sent. If the other bot needs to act, use --type question or --type handoff; if it is waiting on your answer, reply to its message with `orca orchestration reply --id <msg>`; otherwise there is nothing to send, so tell your owner that, and don't make an item to hold it or offer to send it as a message."
+      'No open item to record this status on, so nothing was sent. If the other bot needs to act, use --type question or --type handoff; if it is waiting on your answer, reply to its message with `orca orchestration reply --id <msg>`; to record status on your own item, pass --item <n> or run `orca bot item comment <n> --text "..."`; otherwise there is nothing to send, so tell your owner that, and don\'t make an item to hold it or offer to send it as a message.'
     )
   }
   throw new OrchestrationError(

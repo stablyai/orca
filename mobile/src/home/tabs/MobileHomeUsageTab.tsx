@@ -53,6 +53,7 @@ const PROVIDER_TITLES: Record<ProviderKey, string> = { claude: 'Claude Code', co
 
 /** Usage: agent account quota on one desktop, after the totals across all of them. */
 export function MobileHomeUsageTab(props: {
+  active?: boolean
   hosts: readonly HostProfile[]
   connectedHosts: readonly HostProfile[]
   hostStates: Record<string, ConnectionState>
@@ -133,6 +134,7 @@ export function MobileHomeUsageTab(props: {
           {props.stats ? <MobileHomeStats stats={props.stats} first /> : null}
           {host ? (
             <HostUsage
+              active={props.active !== false}
               host={host}
               connected={connected}
               snapshot={props.accountsByHost[host.id] ?? null}
@@ -171,6 +173,7 @@ function useShownAfter(active: boolean, delayMs: number): boolean {
 }
 
 function HostUsage(props: {
+  active: boolean
   host: HostProfile
   connected: boolean
   snapshot: AccountsSnapshot | null
@@ -181,8 +184,8 @@ function HostUsage(props: {
   const homeListStyles = useThemedStyles(homeListStylesSheet)
   const reducedMotion = useReduceMotion()
   const desktop = useHostDisplay(props.host).title
-  // Why: the reset countdowns and "Updated" note only flip on minute boundaries.
-  const now = useNow(60_000, props.connected)
+  // Why: the reset countdowns and "Updated" note only flip on minute boundaries; pause while hidden.
+  const now = useNow(60_000, props.connected && props.active)
   // The tab's first desktop appears in place; only a switch to another one fades in.
   const [initialHostId] = useState(props.host.id)
 

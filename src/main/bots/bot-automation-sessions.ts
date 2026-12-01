@@ -120,7 +120,12 @@ export function botAutomationSessions(
   }
 }
 
-export function runtimeBotAutomationSessions(runtime: OrcaRuntimeService): BotAutomationSessions {
+/** `refuseDuringShutdown`: its new conversations cancel instead of installing the chat host once
+ *  the app or server is shutting down (Tidy-up's). */
+export function runtimeBotAutomationSessions(
+  runtime: OrcaRuntimeService,
+  options: { refuseDuringShutdown?: true } = {}
+): BotAutomationSessions {
   const sessions = botAutomationSessions({
     chats: runtimeBotChats(runtime),
     chatTakingMail: (bot, chatId) => botChatTakingMail(runtime, bot, chatId),
@@ -130,7 +135,8 @@ export function runtimeBotAutomationSessions(runtime: OrcaRuntimeService): BotAu
         background: true,
         actsFor,
         ...gates,
-        ...(sessionId ? { sessionId } : {})
+        ...(sessionId ? { sessionId } : {}),
+        ...options
       }),
     sendToGroupRoom: (bot, sessionId, text, run) =>
       sendBotGroupAutomationRun(runtimeBotGroups(runtime), bot, sessionId, text, run),
@@ -151,8 +157,7 @@ export function runtimeBotAutomationSessions(runtime: OrcaRuntimeService): BotAu
 
 /** A bot conversation's turn, stopped with the chat's own Stop; no installed host runs none. */
 export const botTurns = {
-  stop: async (sessionId: string): Promise<void> => {
-    await stopChat(getStructuredAgentSessionHost(), { sessionId })
-  },
+  stop: (sessionId: string, signal?: AbortSignal) =>
+    stopChat(getStructuredAgentSessionHost(), { sessionId }, signal),
   running: (sessionId: string): boolean => !chatIsIdle(getStructuredAgentSessionHost(), sessionId)
 }
