@@ -13,7 +13,11 @@ import {
   processesUnder,
   processLabel
 } from './workspace-copy-processes'
-import { planWorkspaceCopyRemoval, type RemovalPlan } from './workspace-copy-removal-preview'
+import {
+  planWorkspaceCopyRemoval,
+  readChildStreamWork,
+  type RemovalPlan
+} from './workspace-copy-removal-preview'
 import { resolveCopySource } from './workspace-copy-source'
 import { renameFileWithWindowsRetryAsync } from '../../file-write/windows-retry-file-operations'
 import type {
@@ -215,7 +219,9 @@ async function disposeChildStream(
   if (!child) {
     return { streamDeleted: false, note: null }
   }
-  if (child.submittedChanges === 0 || child.copiedUp) {
+  // Why re-read: the plan's count predates the teardown, and a submit can land meanwhile.
+  const work = await readChildStreamWork(host, child.stream, plan.source.root)
+  if (work.submittedChanges === 0 || work.copiedUp) {
     // Why a note: the client and folder are already gone, and deleting streams can be admin-only.
     const deleted = await host.p4(['stream', '-d', child.stream], { cwd: plan.source.root })
     return deleted.code === 0

@@ -34,6 +34,17 @@ async function linkedJobs(host: WorkspaceCopyHost, change: number, cwd: string):
   return records.map((record) => record.Job ?? '').filter(Boolean)
 }
 
+/** Whether the copy's own stream has submitted work, and whether its parent already has it. */
+export async function readChildStreamWork(
+  host: WorkspaceCopyHost,
+  stream: string,
+  cwd: string
+): Promise<{ submittedChanges: number; copiedUp: boolean }> {
+  const submittedChanges = await submittedChangeCount(host, stream, cwd)
+  const state = submittedChanges > 0 ? await streamIntegrationState(host, stream, cwd) : null
+  return { submittedChanges, copiedUp: state !== null && !state.toParent }
+}
+
 export type RemovalPlan = WorkspaceCopyRemovalPreview & {
   source: CopySource
   names: WorkspaceCopyNames
@@ -80,14 +91,10 @@ export async function planWorkspaceCopyRemoval(
   let childStream: WorkspaceCopyRemovalPreview['childStream'] = null
   if (stream && isCopyOwnStream(stream, name)) {
     const streamRecord = await findStream(host, stream, source.root)
-    const submittedChanges = await submittedChangeCount(host, stream, source.root)
-    const state =
-      submittedChanges > 0 ? await streamIntegrationState(host, stream, source.root) : null
     childStream = {
       stream,
-      submittedChanges,
-      parent: streamRecord?.Parent ?? null,
-      copiedUp: state !== null && !state.toParent
+      ...(await readChildStreamWork(host, stream, source.root)),
+      parent: streamRecord?.Parent ?? null
     }
   }
   const holders = folderExists ? await processesUnder(host, names.copyRoot) : []
