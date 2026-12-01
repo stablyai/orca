@@ -47,7 +47,7 @@ export function validatePinnedInstallPolicy(
     policyContext.emergencyFloor,
     currentVersion
   )
-  if (isTeamUpdatesDisabled(effectiveTeam)) {
+  if (isTeamUpdatesDisabled(effectiveTeam, currentVersion)) {
     return 'disabled'
   }
   if (!managesUpdates(effectiveTeam)) {

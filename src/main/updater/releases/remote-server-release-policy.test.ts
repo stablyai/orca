@@ -82,8 +82,8 @@ describe('applyClientUpdatePolicyToStatus', () => {
     expect(result).toBe(olderHost)
   })
 
-  it('marks pinned-capable hosts disabled when team policy disables updates', () => {
-    const host = makeStatus()
+  it('marks pinned-capable hosts disabled when team policy disables updates, unless below minimumVersion', () => {
+    const host = makeStatus({ appVersion: '2.0.0' })
     const result = applyClientUpdatePolicyToStatus(host, {
       teamPolicy: { orgIds: ['org'], disableUpdates: true },
       emergencyFloor: null,
@@ -91,6 +91,27 @@ describe('applyClientUpdatePolicyToStatus', () => {
       getUpdateDelayDays: () => 0
     })
     expect(result.remoteUpdateSupport).toEqual({
+      installMode: 'interactive',
+      automatic: false,
+      reason: 'updates-disabled-by-policy'
+    })
+
+    const belowMin = applyClientUpdatePolicyToStatus(host, {
+      teamPolicy: { orgIds: ['org'], disableUpdates: true, minimumVersion: '2.1.0' },
+      emergencyFloor: null,
+      memberChannel: null,
+      getUpdateDelayDays: () => 0
+    })
+    expect(belowMin).toBe(host)
+
+    const atMin = makeStatus({ appVersion: '2.1.0' })
+    const atMinResult = applyClientUpdatePolicyToStatus(atMin, {
+      teamPolicy: { orgIds: ['org'], disableUpdates: true, minimumVersion: '2.1.0' },
+      emergencyFloor: null,
+      memberChannel: null,
+      getUpdateDelayDays: () => 0
+    })
+    expect(atMinResult.remoteUpdateSupport).toEqual({
       installMode: 'interactive',
       automatic: false,
       reason: 'updates-disabled-by-policy'
@@ -183,6 +204,32 @@ describe('resolveRemoteServerReleaseTarget', () => {
       { fetchReleaseTags }
     )
     expect(emergency).toEqual({ kind: 'target', targetTag: 'v2.1.0', delayedUpdate: null })
+
+    const requiredMin = await resolveRemoteServerReleaseTarget(
+      { currentVersion: '2.0.0', hostPlatform: 'linux', installMode: 'interactive' },
+      {},
+      {
+        teamPolicy: { orgIds: ['org'], disableUpdates: true, minimumVersion: '2.1.0' },
+        emergencyFloor: null,
+        memberChannel: null,
+        getUpdateDelayDays: () => 0
+      },
+      { fetchReleaseTags }
+    )
+    expect(requiredMin).toEqual({ kind: 'target', targetTag: 'v2.1.0', delayedUpdate: null })
+
+    const atMinDisabled = await resolveRemoteServerReleaseTarget(
+      { currentVersion: '2.1.0', hostPlatform: 'linux', installMode: 'interactive' },
+      {},
+      {
+        teamPolicy: { orgIds: ['org'], disableUpdates: true, minimumVersion: '2.1.0' },
+        emergencyFloor: null,
+        memberChannel: null,
+        getUpdateDelayDays: () => 0
+      },
+      { fetchReleaseTags }
+    )
+    expect(atMinDisabled).toEqual({ kind: 'disabled' })
   })
 
   it('passes headless checksum requirement for supervised Linux orcad servers', async () => {
@@ -275,6 +322,27 @@ describe('validatePinnedInstallPolicy', () => {
     expect(
       validatePinnedInstallPolicy('2.0.0', '2.1.0', ctx({ orgIds: ['o'], minimumVersion: '2.1.0' }))
     ).toBe('allow')
+    expect(
+      validatePinnedInstallPolicy(
+        '2.0.0',
+        '2.1.0',
+        ctx({ orgIds: ['o'], disableUpdates: true, minimumVersion: '2.1.0' })
+      )
+    ).toBe('allow')
+    expect(
+      validatePinnedInstallPolicy(
+        '2.0.0',
+        '2.0.5',
+        ctx({ orgIds: ['o'], disableUpdates: true, minimumVersion: '2.1.0' })
+      )
+    ).toBe('policy-blocked')
+    expect(
+      validatePinnedInstallPolicy(
+        '2.1.0',
+        '2.2.0',
+        ctx({ orgIds: ['o'], disableUpdates: true, minimumVersion: '2.1.0' })
+      )
+    ).toBe('disabled')
   })
 })
 

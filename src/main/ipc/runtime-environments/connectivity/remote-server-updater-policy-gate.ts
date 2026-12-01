@@ -100,10 +100,11 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
     return cancelled(method, runtimeId)
   }
   if (!hostStatus) {
-    if (isTeamUpdatesDisabled(policyContext.teamPolicy)) {
+    const team = policyContext.teamPolicy
+    if (isTeamUpdatesDisabled(team) && !team?.minimumVersion) {
       return blockedByPolicy(method, runtimeId)
     }
-    return managesUpdates(policyContext.teamPolicy)
+    return managesUpdates(team)
       ? fail(
           method,
           'remote_update_policy_blocked',
@@ -120,7 +121,7 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
     hostStatus.capabilities?.includes(REMOTE_SERVER_UPDATE_PINNED_CAPABILITY) === true
   const hostRuntimeId = hostStatus.runtimeId
 
-  if (isTeamUpdatesDisabled(effectiveTeam)) {
+  if (isTeamUpdatesDisabled(effectiveTeam, currentVersion)) {
     return blockedByPolicy(method, hostRuntimeId)
   }
   if (!supportsPinned) {

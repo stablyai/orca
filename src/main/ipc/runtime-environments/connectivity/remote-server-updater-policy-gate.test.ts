@@ -151,24 +151,121 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
     })
   })
 
-  it('enforces disableUpdates on updater.check, updater.download, and updater.install even with an unmet minimumVersion', async () => {
-    for (const method of ['updater.check', 'updater.download', 'updater.install'] as const) {
-      const decision = await enforceRemoteServerUpdaterPolicy({
-        method,
-        params: method === 'updater.install' ? { expectedVersion: '2.1.0' } : {},
-        runtimeId: 'rt_host',
-        getPolicyContext: () => ({
-          teamPolicy: { orgIds: ['org'], disableUpdates: true, minimumVersion: '2.1.0' },
-          emergencyFloor: null,
-          memberChannel: null,
-          getUpdateDelayDays: () => 0
-        }),
-        getHostStatus: async () => hostStatus()
-      })
-      expect(decision.kind).toBe('respond')
-      if (decision.kind === 'respond' && !decision.response.ok) {
-        expect(decision.response.error.code).toBe('remote_update_policy_blocked')
+  it('allows disableUpdates with unmet minimumVersion through check, download, and install, blocks once at or above minimum, and keeps emergency floor override', async () => {
+    const teamPolicy = { orgIds: ['org'], disableUpdates: true, minimumVersion: '2.1.0' }
+    const belowMinPolicy = () => ({
+      teamPolicy,
+      emergencyFloor: null,
+      memberChannel: null,
+      getUpdateDelayDays: () => 0
+    })
+
+    // Server on 2.0.0 is below minimumVersion 2.1.0: check, download, and install 2.1.0 are allowed.
+    const checkBelow = await enforceRemoteServerUpdaterPolicy({
+      method: 'updater.check',
+      params: {},
+      runtimeId: 'rt_host',
+      getPolicyContext: belowMinPolicy,
+      getHostStatus: async () => hostStatus({ appVersion: '2.0.0' }),
+      deps: {
+        fetchReleaseTags: async () => ({ tags: ['v2.1.0'], state: 'ready' as const })
       }
+    })
+    expect(checkBelow).toEqual({
+      kind: 'forward',
+      params: { targetTag: 'v2.1.0' },
+      validatedRuntimeId: 'rt_host'
+    })
+
+    const downloadBelow = await enforceRemoteServerUpdaterPolicy({
+      method: 'updater.download',
+      params: {},
+      runtimeId: 'rt_host',
+      getPolicyContext: belowMinPolicy,
+      getHostStatus: async () => hostStatus({ appVersion: '2.0.0' })
+    })
+    expect(downloadBelow).toEqual({
+      kind: 'forward',
+      params: {},
+      validatedRuntimeId: 'rt_host'
+    })
+
+    const installBelow = await enforceRemoteServerUpdaterPolicy({
+      method: 'updater.install',
+      params: { expectedVersion: '2.1.0' },
+      runtimeId: 'rt_host',
+      getPolicyContext: belowMinPolicy,
+      getHostStatus: async () => hostStatus({ appVersion: '2.0.0' })
+    })
+    expect(installBelow).toEqual({
+      kind: 'forward',
+      params: { expectedVersion: '2.1.0' },
+      validatedRuntimeId: 'rt_host'
+    })
+
+    // Server already on 2.1.0 or 2.2.0 is blocked on check, download, and install.
+    for (const appVersion of ['2.1.0', '2.2.0']) {
+      for (const method of ['updater.check', 'updater.download', 'updater.install'] as const) {
+        const decision = await enforceRemoteServerUpdaterPolicy({
+          method,
+          params: method === 'updater.install' ? { expectedVersion: '2.3.0' } : {},
+          runtimeId: 'rt_host',
+          getPolicyContext: belowMinPolicy,
+          getHostStatus: async () => hostStatus({ appVersion })
+        })
+        expect(decision.kind).toBe('respond')
+        if (decision.kind === 'respond' && !decision.response.ok) {
+          expect(decision.response.error.code).toBe('remote_update_policy_blocked')
+        }
+      }
+    }
+
+    // Emergency floor overrides disableUpdates even when the server already meets minimumVersion.
+    const emergencyPolicy = () => ({
+      teamPolicy,
+      emergencyFloor: '2.2.0',
+      memberChannel: null,
+      getUpdateDelayDays: () => 0
+    })
+    const checkEmergency = await enforceRemoteServerUpdaterPolicy({
+      method: 'updater.check',
+      params: {},
+      runtimeId: 'rt_host',
+      getPolicyContext: emergencyPolicy,
+      getHostStatus: async () => hostStatus({ appVersion: '2.1.0' }),
+      deps: {
+        fetchReleaseTags: async () => ({ tags: ['v2.2.0'], state: 'ready' as const })
+      }
+    })
+    expect(checkEmergency).toEqual({
+      kind: 'forward',
+      params: { targetTag: 'v2.2.0' },
+      validatedRuntimeId: 'rt_host'
+    })
+    const installEmergency = await enforceRemoteServerUpdaterPolicy({
+      method: 'updater.install',
+      params: { expectedVersion: '2.2.0' },
+      runtimeId: 'rt_host',
+      getPolicyContext: emergencyPolicy,
+      getHostStatus: async () => hostStatus({ appVersion: '2.1.0' })
+    })
+    expect(installEmergency).toEqual({
+      kind: 'forward',
+      params: { expectedVersion: '2.2.0' },
+      validatedRuntimeId: 'rt_host'
+    })
+
+    // Unreadable host status still fails closed when disableUpdates + minimumVersion are set.
+    const missingHost = await enforceRemoteServerUpdaterPolicy({
+      method: 'updater.check',
+      params: {},
+      runtimeId: 'rt_host',
+      getPolicyContext: belowMinPolicy,
+      getHostStatus: async () => null
+    })
+    expect(missingHost.kind).toBe('respond')
+    if (missingHost.kind === 'respond' && !missingHost.response.ok) {
+      expect(missingHost.response.error.code).toBe('remote_update_policy_blocked')
     }
   })
 
@@ -538,5 +635,89 @@ describe('enforceRelayedUpdaterFrame', () => {
     }
     expect(typeof rewriteUpdaterStatusResultWithClientPolicy).toBe('function')
     expect(olderUpdaterResult.pinnedVersionSupported).toBeUndefined()
+
+    // Relayed phone updates honor disableUpdates + minimumVersion identically to desktop.
+    const relayMinPolicy = () => ({
+      teamPolicy: { orgIds: ['org'], disableUpdates: true, minimumVersion: '2.1.0' },
+      emergencyFloor: null,
+      memberChannel: null,
+      getUpdateDelayDays: () => 0
+    })
+    const relayCheckBelow = await enforceRelayedUpdaterFrame(
+      {
+        enforceUpdaterPolicy: async ({ method, params }) =>
+          enforceRemoteServerUpdaterPolicy({
+            method,
+            params,
+            runtimeId: 'rt_host',
+            getPolicyContext: relayMinPolicy,
+            getHostStatus: async () => hostStatus({ appVersion: '2.0.0' }),
+            deps: { fetchReleaseTags: async () => ({ tags: ['v2.1.0'], state: 'ready' as const }) }
+          })
+      },
+      host,
+      { id: 'req_rel_1', method: 'updater.check' },
+      JSON.stringify({ id: 'req_rel_1', method: 'updater.check', params: {} }),
+      link,
+      phone,
+      () => true
+    )
+    expect(relayCheckBelow).not.toBeNull()
+    expect(JSON.parse(relayCheckBelow!).params).toEqual({ targetTag: 'v2.1.0' })
+
+    const relayInstallBelow = await enforceRelayedUpdaterFrame(
+      {
+        enforceUpdaterPolicy: async ({ method, params }) =>
+          enforceRemoteServerUpdaterPolicy({
+            method,
+            params,
+            runtimeId: 'rt_host',
+            getPolicyContext: relayMinPolicy,
+            getHostStatus: async () => hostStatus({ appVersion: '2.0.0' })
+          })
+      },
+      host,
+      { id: 'req_rel_2', method: 'updater.install' },
+      JSON.stringify({
+        id: 'req_rel_2',
+        method: 'updater.install',
+        params: { expectedVersion: '2.1.0' }
+      }),
+      link,
+      phone,
+      () => true
+    )
+    expect(relayInstallBelow).not.toBeNull()
+    expect(JSON.parse(relayInstallBelow!).params).toEqual({ expectedVersion: '2.1.0' })
+
+    const relayRepliesAtMin: string[] = []
+    const relayBlockedAtMin = await enforceRelayedUpdaterFrame(
+      {
+        enforceUpdaterPolicy: async ({ method, params }) =>
+          enforceRemoteServerUpdaterPolicy({
+            method,
+            params,
+            runtimeId: 'rt_host',
+            getPolicyContext: relayMinPolicy,
+            getHostStatus: async () => hostStatus({ appVersion: '2.1.0' })
+          })
+      },
+      host,
+      { id: 'req_rel_3', method: 'updater.install' },
+      JSON.stringify({
+        id: 'req_rel_3',
+        method: 'updater.install',
+        params: { expectedVersion: '2.2.0' }
+      }),
+      link,
+      { reply: (frame: string) => relayRepliesAtMin.push(frame) },
+      () => true
+    )
+    expect(relayBlockedAtMin).toBeNull()
+    expect(JSON.parse(relayRepliesAtMin[0])).toMatchObject({
+      id: 'req_rel_3',
+      ok: false,
+      error: { code: 'remote_update_policy_blocked' }
+    })
   })
 })

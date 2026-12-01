@@ -113,7 +113,7 @@ function manualReasonForClientPolicy(
   if (!managesUpdates(effectiveTeam)) {
     return null
   }
-  return isTeamUpdatesDisabled(effectiveTeam)
+  return isTeamUpdatesDisabled(effectiveTeam, currentVersion)
     ? 'updates-disabled-by-policy'
     : supportsPinned
       ? null
@@ -205,7 +205,7 @@ export async function resolveRemoteServerReleaseTarget(
     return { kind: 'unavailable' }
   }
   const effectiveTeam = effectiveTeamPolicyForServer(policyContext, currentVersion)
-  if (isTeamUpdatesDisabled(effectiveTeam)) {
+  if (isTeamUpdatesDisabled(effectiveTeam, currentVersion)) {
     return { kind: 'disabled' }
   }
   const variant: UpdateCheckVariant = effectiveTeam?.updateChannel
