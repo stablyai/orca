@@ -726,6 +726,20 @@ it('keeps images and skills when updating or sending a reopened pick-several ans
     skills: [skill],
     skipped: [1]
   })
+
+  // Unchecking every row on an attachments-only answer keeps the image mark and skill intact.
+  posted.length = 0
+  const attachmentsOnly = botItemHeldAnswer('', [image], [skill])
+  act(() => hook.result.current.steps!.reopen(0))
+  act(() => {
+    expect(hook.result.current.steps!.send({ index: 0, words: attachmentsOnly })).toBe('sent')
+  })
+  expect(posted[0]).toMatchObject({
+    text: `${HOSTS} → [Image #1]`,
+    paths: [image],
+    skills: [skill],
+    skipped: [1]
+  })
 })
 
 it('does not retarget another line’s occupied draft when bind is called for a different line', () => {

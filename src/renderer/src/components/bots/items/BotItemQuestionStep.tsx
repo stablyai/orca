@@ -17,6 +17,7 @@ import {
   type BotItemQuestionShape
 } from '../../../../../shared/bots/bot-item-ask'
 import {
+  botItemHeldAnswer,
   botItemHeldAnswerIsReply,
   type BotItemHeldAnswer
 } from '../../../../../shared/bots/bot-item-held-answers'
@@ -144,12 +145,15 @@ export function BotItemQuestionStep({
   const setCheck = (index: number, next: ReadonlySet<string> | undefined): void =>
     setChecks((previous) => ({ ...previous, [index]: next }))
   /** The shown pick-several line's answer with updated words, keeping held images and skills. */
-  const shownAnswer = (words: string): string | BotItemHeldAnswer => {
+  const shownAnswer = (words: string): string | BotItemHeldAnswer | null => {
     const pick = shown !== undefined ? picks[shown] : null
-    return pick && (pick.images.length > 0 || pick.skills.length > 0)
-      ? { words, images: pick.images, skills: pick.skills }
-      : words
+    if (pick && (pick.images.length > 0 || pick.skills.length > 0)) {
+      const next = botItemHeldAnswer(words, pick.images, pick.skills)
+      return next.words ? next : pick
+    }
+    return words || null
   }
+  const shownNext = shown !== undefined && shownMulti ? shownAnswer(shownWords) : null
   // The line's pick again keeps it and folds the line, as a new pick does.
   const hold = (index: number, words: string | BotItemHeldAnswer): void => {
     steps.pick(index, words)
@@ -163,14 +167,14 @@ export function BotItemQuestionStep({
       return false
     }
     setCheck(shown, undefined)
-    if (!shownWords) {
+    const next = shownAnswer(shownWords)
+    if (!next) {
       if (shown === reopened && picks[shown]) {
         steps.pick(shown, '', true)
         return true
       }
       return false
     }
-    const next = shownAnswer(shownWords)
     if (
       typeof next === 'string'
         ? botItemHeldAnswerIsReply(picks[shown], next)
@@ -223,7 +227,7 @@ export function BotItemQuestionStep({
   const send = (): void => {
     const override =
       shown !== undefined && shownMulti && checks[shown] !== undefined
-        ? { index: shown, words: shownWords ? shownAnswer(shownWords) : null }
+        ? { index: shown, words: shownNext }
         : undefined
     if (steps.send(override) === 'sent' && shown !== undefined) {
       setCheck(shown, undefined)
@@ -257,9 +261,9 @@ export function BotItemQuestionStep({
   const hasHeld = (index: number): boolean =>
     Boolean(picks[index]) && (index !== reopened || !shape.decisions[index]!.multi)
   const count = shape.decisions.filter(
-    (_, index) => hasHeld(index) || answered[index] || (index === shown && Boolean(shownWords))
+    (_, index) => hasHeld(index) || answered[index] || (index === shown && Boolean(shownNext))
   ).length
-  const canSend = Boolean(shownWords) || lines.some(hasHeld)
+  const canSend = Boolean(shownNext) || lines.some(hasHeld)
   return (
     <>
       {shape.decisions.map((decision, index) => {
@@ -307,10 +311,9 @@ export function BotItemQuestionStep({
               }))
             }
             onSendChecked={() => {
-              if (checks[shown] === undefined && picks[shown]) {
-                hold(shown, picks[shown])
-              } else if (shownWords) {
-                hold(shown, shownAnswer(shownWords))
+              const next = checks[shown] === undefined && picks[shown] ? picks[shown] : shownNext
+              if (next) {
+                hold(shown, next)
               }
             }}
             onPick={(reply, edit) =>
