@@ -46,9 +46,9 @@ const CLEARED_ENV = [
   'HERMES_SESSION_CHAT_ID'
 ]
 
-let root: string
+let root: string | undefined
 let profile: string
-let server: Server
+let server: Server | undefined
 let script: Script = {}
 let frames: Frame[] = []
 let savedEnv: NodeJS.ProcessEnv
@@ -75,6 +75,8 @@ beforeAll(async () => {
       ? `\\\\.\\pipe\\orca-full-${randomUUID()}`
       : join(profile, 'runtime.sock')
   server = createServer((socket) => {
+    // A client that drops mid-frame must not crash the fixture.
+    socket.on('error', () => {})
     socket.setEncoding('utf8')
     let input = ''
     socket.on('data', (chunk: string) => {
@@ -112,8 +114,13 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  await new Promise<void>((resolve) => server.close(() => resolve()))
-  await rm(root, { recursive: true, force: true })
+  const listening = server
+  if (listening) {
+    await new Promise<void>((resolve) => listening.close(() => resolve()))
+  }
+  if (root) {
+    await rm(root, { recursive: true, force: true })
+  }
 })
 
 beforeEach(async () => {
@@ -125,6 +132,9 @@ beforeEach(async () => {
   process.env.ORCA_CLI_CWD = profile
   process.env.ORCA_CLI_COMMAND = 'orca'
   // A fresh home per case: the caller check must never read the real ~/.hermes.
+  if (!root) {
+    throw new Error('runtime fixture did not start')
+  }
   hermesHome = await mkdtemp(join(root, 'hermes-'))
   process.env.HERMES_HOME = hermesHome
   script = {}
@@ -300,6 +310,11 @@ describe('worker-stop returned failures', () => {
       err: 'error: stop_unknown: Stop of d1 is unconfirmed.'
     },
     {
+      name: 'stop_unknown with a null lastError uses the fallback',
+      receipt: { ...base, state: 'stop_unknown', lastError: null },
+      err: 'error: stop_unknown: Stop of d1 is unconfirmed.'
+    },
+    {
       name: 'an unconfirmed helper',
       receipt: {
         ...base,
@@ -327,11 +342,27 @@ describe('worker-stop returned failures', () => {
           expect(result.json().ok).toBe(false)
         }
         if (mode.length === 2) {
-          expect(result.json()).toMatchObject({ result: receipt, _meta: { runtimeId: RUNTIME_ID } })
+          expect(result.json()).toMatchObject({
+            id: result.targets[0]?.frameId,
+            result: receipt,
+            _meta: { runtimeId: RUNTIME_ID }
+          })
         }
       })
     }
   }
+
+  it('keeps an empty helperStopError a success', async () => {
+    script[STOP_TARGET] = () => receiptReply({ ...base, state: 'stopped', helperStopError: '' })
+    for (const mode of MODES) {
+      const result = await run(['worker-stop', '--dispatch', 'd1', ...mode])
+      expect(result.exitCode).toBeUndefined()
+      expect(result.err).toEqual([])
+      if (mode.includes('--json')) {
+        expect(result.json().ok).toBe(true)
+      }
+    }
+  })
 
   it('keeps warnings and kept-open or starting helpers a success', async () => {
     script[STOP_TARGET] = () =>
@@ -356,6 +387,42 @@ describe('worker-stop returned failures', () => {
   })
 })
 
+describe('host text on the stderr line', () => {
+  // Paired-host text can carry ESC and bare CR; stderr must show them escaped, never raw.
+  const hostile = '\x1b[31mred\x1b[0m\rspoof\r\nsecond line'
+  const escaped = '\\x1b[31mred\\x1b[0m\\x0dspoof'
+  for (const mode of MODES) {
+    it(`escapes a release lastError (${mode.join(' ') || 'text'})`, async () => {
+      script[RELEASE_TARGET] = () => receiptReply({ ...releaseUnknown, lastError: hostile })
+      const result = await run(['worker-release', '--dispatch', 'd1', ...mode])
+      expect(result.exitCode).toBe(1)
+      expect(result.err).toEqual([`error: release_unknown: ${escaped}`])
+      expect(result.err.join('')).not.toContain('\x1b')
+      expect(result.err.join('')).not.toContain('\r')
+      if (mode.includes('--json')) {
+        expect(result.json().ok).toBe(false)
+      }
+      if (mode.length === 2) {
+        expect(result.json()).toMatchObject({ result: { lastError: hostile } })
+      }
+    })
+
+    it(`escapes a helperStopError (${mode.join(' ') || 'text'})`, async () => {
+      script[STOP_TARGET] = () =>
+        receiptReply({
+          dispatchId: 'd1',
+          alreadySettled: false,
+          processAction: 'none',
+          state: 'stopped',
+          helperStopError: hostile
+        })
+      const result = await run(['worker-stop', '--dispatch', 'd1', ...mode])
+      expect(result.exitCode).toBe(1)
+      expect(result.err).toEqual([`error: helper_stop_unknown: ${escaped}`])
+    })
+  }
+})
+
 describe('request identity', () => {
   it('forwards an explicit retry ID once', async () => {
     script[RELEASE_TARGET] = () => receiptReply(releaseUnknown)
@@ -370,6 +437,7 @@ describe('request identity', () => {
     ])
     expect(result.targets).toHaveLength(1)
     expect(result.targets[0]?.requestId).toBe(EXPLICIT_ID)
+    expect(result.targets[0]?.requestId).not.toBe(result.targets[0]?.frameId)
     expect(result.json().ok).toBe(false)
   })
 
@@ -437,6 +505,8 @@ describe('thrown errors keep the error shape', () => {
     expect(result.exitCode).toBe(1)
     expect(result.sent).toEqual([])
     expect(result.json()).toMatchObject({ ok: false, error: { code: 'session_tool_caller_missing' } })
+    expect(result.json()).not.toHaveProperty('result')
+    expect(result.err).toEqual([])
   })
 
   for (const [name, answer, code] of [
@@ -456,6 +526,8 @@ describe('thrown errors keep the error shape', () => {
       expect(result.targets).toEqual([])
       expect(result.probes).toEqual([])
       expect(result.json()).toMatchObject({ ok: false, error: { code } })
+      expect(result.json()).not.toHaveProperty('result')
+      expect(result.err).toEqual([])
     })
   }
 
@@ -553,6 +625,8 @@ describe('thrown errors keep the error shape', () => {
     const output = result.json() as { error: { code: string; data?: { recovery?: unknown } } }
     expect(output.error.code).toBe('orchestration_migration_required')
     expect(output.error.data?.recovery).toBeUndefined()
+    expect(output).not.toHaveProperty('result')
+    expect(result.err).toEqual([])
   })
 })
 
