@@ -20,8 +20,30 @@ it('orders workspaces by their live activity stamp, not the stale record', () =>
     })),
     bindings: {
       tabsByWorktree: {
-        [older.id]: [{ id: 'tab-older', worktreeId: older.id, title: 'Terminal 1' } as never],
-        [newer.id]: [{ id: 'tab-newer', worktreeId: newer.id, title: 'Terminal 1' } as never]
+        [older.id]: [
+          {
+            id: 'tab-older',
+            ptyId: `pty-${older.id}`,
+            worktreeId: older.id,
+            title: 'Terminal 1',
+            customTitle: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 1
+          }
+        ],
+        [newer.id]: [
+          {
+            id: 'tab-newer',
+            ptyId: `pty-${newer.id}`,
+            worktreeId: newer.id,
+            title: 'Terminal 1',
+            customTitle: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 2
+          }
+        ]
       },
       ptyIdsByTabId: {
         'tab-older': [`pty-${older.id}`],
