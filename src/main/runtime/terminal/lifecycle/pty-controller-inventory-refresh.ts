@@ -29,8 +29,11 @@ import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { exitingPtyIdsOf } from '../adoption/unshown-live-terminal-placement'
 import { awaitReattachedTerminalPaint } from '../input/terminal-command-paint-record'
+import type { PtyProcessInfo } from '../../../providers/pty/process-info'
 
 export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInventory extends OrcaRuntimeWithPtyControllerInventoryListing {
+  protected adoptProgramPane(_session: PtyProcessInfo, _worktreeId: string): void {}
+
   protected async refreshPtyWorktreeRecordsWithControllerInventory(
     resolvedWorktrees: ResolvedWorktree[],
     targetWorktreeId: string | null = null,
@@ -210,6 +213,9 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
           ? { incarnationId: pty.incarnationId, pid: session.rootProcessId }
           : null
         pty.controllerTitle = session.title?.trim() || null
+        if (session.programSession && !session.exiting) {
+          this.adoptProgramPane(session, worktreeId)
+        }
         this.mainDaemonAttachments.reconcile(session.id)
       }
       // Do not serialize relay probes or let one throw abort inventory cleanup.

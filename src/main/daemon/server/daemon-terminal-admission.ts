@@ -83,8 +83,13 @@ export class DaemonTerminalAdmission {
     const attachOnly = payload.attachOnly === true
     const program =
       payload.program === undefined || attachOnly ? null : parsePtyProgramLaunch(payload.program)
-    // A malformed program never falls back to a shell running something else.
-    if (payload.program !== undefined && !attachOnly && !program) {
+    // A malformed program, or one mixed with shell inputs, never falls back to a shell.
+    const mixesShellInputs =
+      Boolean(payload.command) ||
+      payload.historySeed !== undefined ||
+      payload.historySeedTransferId !== undefined ||
+      payload.agentSessionEnsure !== undefined
+    if (payload.program !== undefined && !attachOnly && (!program || mixesShellInputs)) {
       throw new Error('Invalid program spawn')
     }
     if (!attachOnly && this.options.endpoint.hasLostOwnership()) {

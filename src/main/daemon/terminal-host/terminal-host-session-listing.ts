@@ -1,4 +1,5 @@
 import type { ClaimedAgentPtyOwnerRegistry } from '../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner'
+import { isProgramSession } from '../sessions/program-sessions'
 import type { Session } from '../sessions/session'
 import type { SessionInfo } from '../protocol/daemon-session-info'
 import type { WslGuestRoot } from '../../../shared/shell/wsl/wsl-guest-root-marker'
@@ -47,6 +48,7 @@ export function listLiveTerminalHostSessions(
       isAlive: true,
       ...(session.terminalHandle ? { terminalHandle: session.terminalHandle } : {}),
       ...(paneKey ? { paneKey } : {}),
+      ...(isProgramSession(session) ? { programSession: true as const } : {}),
       wslDistro: session.wslDistro,
       ...(wslGuestRoot ? { wslGuestRoot } : {}),
       pid: session.pid,

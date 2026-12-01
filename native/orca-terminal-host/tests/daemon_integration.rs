@@ -125,7 +125,7 @@ mod unix_tests {
             &mut ctrl_w,
             &json!({
                 "type": "hello",
-                "version": 67,
+                "version": 68,
                 "token": token,
                 "clientId": "client-1",
                 "role": "control"
@@ -145,7 +145,7 @@ mod unix_tests {
             &mut stream_s,
             &json!({
                 "type": "hello",
-                "version": 67,
+                "version": 68,
                 "token": token,
                 "clientId": "client-1",
                 "role": "stream",
@@ -548,27 +548,27 @@ mod unix_tests {
         let mut r_bad = BufReader::new(c_bad.try_clone().unwrap());
         send_json(
             &mut c_bad,
-            &json!({ "type": "hello", "version": 67, "token": token, "clientId": "stalled", "role": "control" }),
+            &json!({ "type": "hello", "version": 68, "token": token, "clientId": "stalled", "role": "control" }),
         );
         assert_eq!(read_json_line(&mut r_bad)["ok"], true);
         let mut s_bad = UnixStream::connect(&sock).unwrap();
         send_json(
             &mut s_bad,
-            &json!({ "type": "hello", "version": 67, "token": token, "clientId": "stalled", "role": "stream", "streamFraming": "binary-v1" }),
+            &json!({ "type": "hello", "version": 68, "token": token, "clientId": "stalled", "role": "stream", "streamFraming": "binary-v1" }),
         );
 
         let mut c_ok = UnixStream::connect(&sock).unwrap();
         let mut r_ok = BufReader::new(c_ok.try_clone().unwrap());
         send_json(
             &mut c_ok,
-            &json!({ "type": "hello", "version": 67, "token": token, "clientId": "healthy", "role": "control" }),
+            &json!({ "type": "hello", "version": 68, "token": token, "clientId": "healthy", "role": "control" }),
         );
         assert_eq!(read_json_line(&mut r_ok)["ok"], true);
         let mut s_ok = UnixStream::connect(&sock).unwrap();
         s_ok.set_read_timeout(Some(Duration::from_secs(8))).unwrap();
         send_json(
             &mut s_ok,
-            &json!({ "type": "hello", "version": 67, "token": token, "clientId": "healthy", "role": "stream", "streamFraming": "binary-v1" }),
+            &json!({ "type": "hello", "version": 68, "token": token, "clientId": "healthy", "role": "stream", "streamFraming": "binary-v1" }),
         );
         let mut hbuf = Vec::new();
         loop {
@@ -591,7 +591,7 @@ mod unix_tests {
                 let mut r = BufReader::new(s.try_clone().unwrap());
                 send_json(
                     &mut s,
-                    &json!({ "type": "hello", "version": 67, "token": tok_c, "clientId": format!("r-{idx}"), "role": "control" }),
+                    &json!({ "type": "hello", "version": 68, "token": tok_c, "clientId": format!("r-{idx}"), "role": "control" }),
                 );
                 let _ = read_json_line(&mut r);
                 send_json(
@@ -688,7 +688,7 @@ mod unix_tests {
             let mut r = BufReader::new(s.try_clone().unwrap());
             send_json(
                 &mut s,
-                &json!({ "type": "hello", "version": 67, "token": token, "clientId": cid, "role": "control" }),
+                &json!({ "type": "hello", "version": 68, "token": token, "clientId": cid, "role": "control" }),
             );
             assert_eq!(read_json_line(&mut r)["ok"], true);
             (s, r)
@@ -865,6 +865,103 @@ mod unix_tests {
         assert!(d3.0.wait().unwrap().success());
         let _ = fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn program_session_runs_exact_argv_and_env_and_reports_its_final_screen() {
+        let dir = unique_temp_dir("prog");
+        let sock = dir.join("d.sock");
+        let tok_path = dir.join("d.token");
+        let _daemon = GuardChild(
+            Command::new(env!("CARGO_BIN_EXE_orca-terminal-host"))
+                .args(["--socket", sock.to_str().unwrap(), "--token", tok_path.to_str().unwrap()])
+                .env("ORCA_PROGRAM_TEST_LEAK", "daemon-env")
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .expect("spawn orca-terminal-host"),
+        );
+        let token = wait_for_file(&tok_path, Duration::from_secs(5));
+        let mut ctrl_w = UnixStream::connect(&sock).expect("connect control");
+        let mut ctrl_r = BufReader::new(ctrl_w.try_clone().unwrap());
+        send_json(
+            &mut ctrl_w,
+            &json!({ "type": "hello", "version": 68, "token": token, "clientId": "p", "role": "control" }),
+        );
+        assert_eq!(read_json_line(&mut ctrl_r)["ok"], true);
+        let mut stream_s = UnixStream::connect(&sock).expect("connect stream");
+        stream_s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        send_json(
+            &mut stream_s,
+            &json!({ "type": "hello", "version": 68, "token": token, "clientId": "p", "role": "stream", "streamFraming": "binary-v1" }),
+        );
+        let mut b = [0u8; 1];
+        loop {
+            stream_s.read_exact(&mut b).unwrap();
+            if b[0] == b'\n' {
+                break;
+            }
+        }
+
+        // Malformed or shell-mixed programs never start anything.
+        for (id, program, extra) in [
+            ("bad-1", json!({ "file": "/bin/sh", "args": 5 }), json!({})),
+            ("bad-2", json!({ "file": "", "args": [] }), json!({})),
+            ("bad-3", json!({ "file": "/bin/sh", "args": [] }), json!({ "command": "echo hi" })),
+        ] {
+            let mut payload = json!({ "sessionId": id, "cols": 80, "rows": 24, "program": program });
+            for (k, v) in extra.as_object().unwrap() {
+                payload[k] = v.clone();
+            }
+            send_json(&mut ctrl_w, &json!({ "id": id, "type": "createOrAttach", "payload": payload }));
+            assert_eq!(read_json_line(&mut ctrl_r)["ok"], false, "{id} must be refused");
+        }
+        send_json(&mut ctrl_w, &json!({ "id": "l1", "type": "listSessions" }));
+        assert_eq!(read_json_line(&mut ctrl_r)["payload"]["sessions"].as_array().unwrap().len(), 0);
+
+        // The exact argv (including an empty argument), only the prepared env, and an early exit.
+        let script = "printf 'OUT|%s|%s|%s|%s' \"$1\" \"$2\" \"$KEPT\" \"${ORCA_PROGRAM_TEST_LEAK-none}${DROPPED-}\"; exit 3";
+        send_json(
+            &mut ctrl_w,
+            &json!({
+                "id": "p1",
+                "type": "createOrAttach",
+                "payload": {
+                    "sessionId": "prog-1",
+                    "cols": 80,
+                    "rows": 24,
+                    "cwd": dir.to_str().unwrap(),
+                    "env": { "KEPT": "yes", "DROPPED": "no" },
+                    "envToDelete": ["DROPPED"],
+                    "program": { "file": "/bin/sh", "args": ["-c", script, "sh", "a b", ""] }
+                }
+            }),
+        );
+        let created = read_json_line(&mut ctrl_r);
+        assert_eq!(created["ok"], true);
+        assert_eq!(created["payload"]["programSession"], true);
+        let inc = created["payload"]["incarnationId"].as_str().unwrap().to_string();
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let exit = loop {
+            assert!(Instant::now() < deadline, "no exit event");
+            let (kind, ev, _) = read_binary_frame(&mut stream_s);
+            if kind != 2 && ev["event"] == "exit" && ev["sessionId"] == "prog-1" {
+                break ev;
+            }
+        };
+        assert_eq!(exit["payload"]["code"], 3);
+        assert_eq!(exit["payload"]["incarnationId"], inc.as_str());
+        let completed = &exit["payload"]["completedOutput"];
+        assert!(
+            completed["data"].as_str().unwrap().contains("OUT|a b||yes|none"),
+            "unexpected final screen: {completed}"
+        );
+        assert_eq!(completed["truncated"], false);
+        assert_eq!(completed["cols"], 80);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
 }
 
 #[cfg(windows)]
@@ -957,7 +1054,7 @@ mod windows_tests {
         };
         let hello_c = format!(
             "{}\n",
-            json!({ "type": "hello", "version": 67, "token": token, "clientId": "win-1", "role": "control" })
+            json!({ "type": "hello", "version": 68, "token": token, "clientId": "win-1", "role": "control" })
         );
         ctrl.write_all(hello_c.as_bytes()).unwrap();
         assert_eq!(read_line_bytes(&mut ctrl)["ok"], true);
@@ -966,7 +1063,7 @@ mod windows_tests {
         let mut stream = Stream::connect(fs_name).expect("connect stream pipe");
         let hello_s = format!(
             "{}\n",
-            json!({ "type": "hello", "version": 67, "token": token, "clientId": "win-1", "role": "stream", "streamFraming": "binary-v1" })
+            json!({ "type": "hello", "version": 68, "token": token, "clientId": "win-1", "role": "stream", "streamFraming": "binary-v1" })
         );
         stream.write_all(hello_s.as_bytes()).unwrap();
         assert_eq!(read_line_bytes(&mut stream)["streamFraming"], "binary-v1");

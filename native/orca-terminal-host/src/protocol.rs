@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 
-pub const PROTOCOL_VERSION: u32 = 67;
+pub const PROTOCOL_VERSION: u32 = 68;
 pub const BINARY_STREAM_FRAMING: &str = "binary-v1";
 pub const NOTIFY_PREFIX: &str = "notify_";
 pub const DAEMON_EXIT_ENDPOINT_OCCUPIED: i32 = 20;
@@ -138,6 +138,51 @@ pub struct CreateOrAttachPayload {
     pub history_seed_transfer_id: Option<String>,
     #[serde(default)]
     pub agent_session_ensure: Option<AgentSessionEnsureRequest>,
+    /// v68: run this program as the PTY process instead of a shell.
+    #[serde(default)]
+    pub program: Option<ProgramLaunch>,
+}
+
+/// One exact program: an argv list, or a prequoted Windows command line.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(untagged)]
+pub enum ProgramArgs {
+    List(Vec<String>),
+    CommandLine(String),
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ProgramLaunch {
+    pub file: String,
+    pub args: ProgramArgs,
+}
+
+const MAX_PROGRAM_FIELD_LENGTH: usize = 32_768;
+const MAX_PROGRAM_ARGS: usize = 256;
+
+/// The same wire limits as the app's parser; a program never shares a request with shell inputs.
+pub fn validate_program_request(req: &CreateOrAttachPayload) -> Result<(), String> {
+    let Some(program) = req.program.as_ref() else {
+        return Ok(());
+    };
+    // Lengths in UTF-16 units, as the app counts them.
+    let units = |s: &str| s.encode_utf16().count();
+    let file_ok = !program.file.is_empty() && units(&program.file) <= MAX_PROGRAM_FIELD_LENGTH;
+    let args_ok = match &program.args {
+        ProgramArgs::CommandLine(line) => units(line) <= MAX_PROGRAM_FIELD_LENGTH,
+        ProgramArgs::List(args) => {
+            args.len() <= MAX_PROGRAM_ARGS
+                && args.iter().all(|a| units(a) <= MAX_PROGRAM_FIELD_LENGTH)
+        }
+    };
+    let shell_inputs = req.command.as_deref().is_some_and(|c| !c.is_empty())
+        || req.history_seed.is_some()
+        || req.history_seed_transfer_id.is_some()
+        || req.agent_session_ensure.is_some();
+    if !file_ok || !args_ok || shell_inputs {
+        return Err("Invalid program spawn".into());
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -236,6 +281,8 @@ pub struct SessionInfo {
     pub rows: u16,
     pub created_at: u64,
     pub agent_session_owners: Vec<Value>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub program_session: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]

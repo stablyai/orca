@@ -68,6 +68,7 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
                 ...(worktreeId ? { worktreeId } : {}),
                 ...(session.terminalHandle ? { terminalHandle: session.terminalHandle } : {}),
                 ...(session.paneKey ? { paneKey: session.paneKey } : {}),
+                ...(session.programSession ? { programSession: true as const } : {}),
                 ...(session.wslDistro !== undefined ? { wslDistro: session.wslDistro } : {}),
                 ...(session.wslGuestRoot ? { wslGuestRoot: session.wslGuestRoot } : {}),
                 ...(session.state === 'exiting' ? { exiting: true as const } : {}),

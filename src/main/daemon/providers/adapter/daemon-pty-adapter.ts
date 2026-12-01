@@ -211,7 +211,10 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
           exits.push({
             code: event.payload.code,
             ...(event.payload.incarnationId ? { incarnationId: event.payload.incarnationId } : {}),
-            ...(event.payload.cause ? { cause: event.payload.cause } : {})
+            ...(event.payload.cause ? { cause: event.payload.cause } : {}),
+            ...(event.payload.completedOutput
+              ? { completedOutput: event.payload.completedOutput }
+              : {})
           })
           operation.exitsBySessionId.set(event.sessionId, exits)
         }

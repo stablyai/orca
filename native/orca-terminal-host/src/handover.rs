@@ -45,6 +45,9 @@ pub struct HandoverSessionMeta {
     pub output_sequence: u64,
     #[serde(default)]
     pub agent_owners: Vec<HandoverAgentOwner>,
+    /// A program session stays one across handover, so its exit still carries its final screen.
+    #[serde(default)]
+    pub program_session: bool,
 }
 
 #[cfg(unix)]

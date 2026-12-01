@@ -11,6 +11,8 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { exactPtyProgram } from '../../../providers/pty/exact-pty-program'
+import type { PtyProcessInfo } from '../../../providers/pty/process-info'
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { WindowLayoutCommand } from '../layout/runtime-layout-apply'
 import type { OrcaRuntimeWithRegisterPty } from '../lifecycle/pty-registration'
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
@@ -106,6 +108,21 @@ export abstract class OrcaRuntimeWithProgramPanes extends OrcaRuntimeWithRelayHo
       void this.onPtyExit(ptyId, created.completedProgram.exitCode, incarnationId, {
         providerExitObserved: true
       })
+    }
+  }
+
+  /** After an app restart the daemon still reports a live program session; its pane stays one. */
+  protected override adoptProgramPane(session: PtyProcessInfo, worktreeId: string): void {
+    const pane = session.paneKey ? parsePaneKey(session.paneKey) : null
+    if (!pane || !session.incarnationId) {
+      return
+    }
+    const adopted = this.programPanes().adopt(
+      { worktreeId, tabId: pane.tabId, leafId: pane.leafId, ptyId: session.id },
+      session.incarnationId
+    )
+    if (adopted) {
+      this.mainDaemonAttachments.ensure(session.id)
     }
   }
 

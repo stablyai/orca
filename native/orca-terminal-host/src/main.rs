@@ -1,4 +1,5 @@
 mod cli;
+mod completed_output;
 mod emulator;
 mod endpoint;
 mod framing;

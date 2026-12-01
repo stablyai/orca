@@ -22,6 +22,8 @@ export type PtyProcessInfo = {
   terminalHandle?: string
   /** ORCA_PANE_KEY this PTY was spawned with, when the provider recorded it. */
   paneKey?: string
+  /** Runs one program; its pane keeps the final screen after it exits. */
+  programSession?: true
   /** Exact WSL owner reported by the PTY provider; null means native Windows. */
   wslDistro?: string | null
   /** A live WSL PTY's guest root shell, seen once at its launch; absent from older owners. */

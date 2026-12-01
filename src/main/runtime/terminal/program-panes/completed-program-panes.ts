@@ -86,6 +86,16 @@ export class CompletedProgramPanes {
     })
   }
 
+  /** A live program pane a restarted app finds on its daemon; one it already tracks is kept. */
+  adopt(pane: ProgramPane, incarnationId: string): boolean {
+    if (this.byPtyId.has(pane.ptyId)) {
+      return false
+    }
+    this.track(pane)
+    this.commit(pane.ptyId, { tabId: pane.tabId, incarnationId })
+    return true
+  }
+
   /** The create replied: binds its incarnation and the tab it landed in. */
   commit(ptyId: string, started: { tabId: string; incarnationId: string | null }): void {
     const record = this.byPtyId.get(ptyId)

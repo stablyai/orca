@@ -11,6 +11,7 @@ use crate::protocol::{
     HelloResponse, RpcEnvelope, RpcResponseErr, RpcResponseOk, BINARY_STREAM_FRAMING,
     MAX_TERMINAL_COLS, MAX_TERMINAL_ROWS, NOTIFY_PREFIX, PROTOCOL_VERSION,
 };
+use crate::protocol::validate_program_request;
 use crate::session::{ExitCallback, PtySession, StreamEvent, StreamSink};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, VecDeque};
@@ -110,15 +111,20 @@ impl DaemonState {
                     session_id,
                     code,
                     incarnation_id,
+                    completed_output,
                 } => {
+                    let mut exit = json!({
+                        "code": code,
+                        "incarnationId": incarnation_id
+                    });
+                    if let Some(output) = completed_output {
+                        exit["completedOutput"] = output.clone();
+                    }
                     let payload = json!({
                         "type": "event",
                         "event": "exit",
                         "sessionId": session_id,
-                        "payload": {
-                            "code": code,
-                            "incarnationId": incarnation_id
-                        }
+                        "payload": exit
                     });
                     encode_stream_event(client.framing, &payload)
                 }
@@ -882,6 +888,10 @@ fn dispatch_rpc(
             }
             if req.attach_only == Some(true) {
                 return (Err(format!("Session {} not found", req.session_id)), false);
+            }
+            // A malformed program never falls through to a shell launch.
+            if let Err(err) = validate_program_request(&req) {
+                return (Err(err), false);
             }
             let transferred_seed = req.history_seed_transfer_id.as_deref().and_then(|tid| {
                 state

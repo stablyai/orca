@@ -2,8 +2,10 @@ use crate::emulator::HeadlessEmulator;
 #[cfg(unix)]
 use crate::handover::{AdoptedChildKiller, HandoverSessionMeta};
 use crate::process_inspect;
+use crate::completed_output::fit_completed_output;
 use crate::protocol::{
-    CreateOrAttachPayload, PendingOutputRecord, SessionInfo, TakePendingOutputResult,
+    CreateOrAttachPayload, PendingOutputRecord, ProgramArgs, ProgramLaunch, SessionInfo,
+    TakePendingOutputResult,
     TerminalSnapshot, TerminalVisibleProjectionSnapshot, MAX_TERMINAL_COLS, MAX_TERMINAL_ROWS,
 };
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
@@ -34,6 +36,8 @@ pub enum StreamEvent {
         session_id: String,
         code: i32,
         incarnation_id: String,
+        /// A program session's final screen, captured by the owner before it releases the grid.
+        completed_output: Option<Value>,
     },
     SessionBackgroundMarker {
         session_id: String,
@@ -266,6 +270,8 @@ pub struct PtySession {
     pub pane_key: Option<String>,
     pub wsl_distro: Option<String>,
     pub history_seeded: bool,
+    /// Runs one program instead of a shell; its exit carries the final screen.
+    pub program: bool,
     launch_note: Mutex<Option<Value>>,
     attached_clients: Mutex<HashSet<(String, u64)>>,
     is_alive: AtomicBool,
@@ -300,35 +306,16 @@ impl PtySession {
             })
             .map_err(|err| format!("openpty failed: {err}"))?;
 
-        let wsl_distro = resolve_wsl_distro(req);
-        let (shell, shell_args) = resolve_shell(req, wsl_distro.as_deref());
-        let mut cmd = CommandBuilder::new(&shell);
-        for arg in &shell_args {
-            cmd.arg(arg);
-        }
-        if wsl_distro.is_none() {
-            if let Some(ref cwd) = req.cwd {
-                if !cwd.is_empty() {
-                    cmd.cwd(cwd);
-                }
-            }
-        }
-        if let Some(ref to_delete) = req.env_to_delete {
-            for key in to_delete {
-                cmd.env_remove(key);
-            }
-        }
-        cmd.env("TERM", "xterm-256color");
-        cmd.env("COLORTERM", "truecolor");
-        let mut pane_key = None;
-        if let Some(ref extra_env) = req.env {
-            for (k, v) in extra_env {
-                if k == "ORCA_PANE_KEY" {
-                    pane_key = Some(v.clone());
-                }
-                cmd.env(k, v);
-            }
-        }
+        let pane_key = req
+            .env
+            .as_ref()
+            .and_then(|env| env.get("ORCA_PANE_KEY").cloned());
+        let (cmd, wsl_distro) = if let Some(ref program) = req.program {
+            (program_command(req, program)?, None)
+        } else {
+            let wsl_distro = resolve_wsl_distro(req);
+            (shell_command(req, wsl_distro.as_deref()), wsl_distro)
+        };
 
         let mut child = pair
             .slave
@@ -425,6 +412,7 @@ impl PtySession {
             pane_key,
             wsl_distro,
             history_seeded,
+            program: req.program.is_some(),
             launch_note: Mutex::new(None),
             attached_clients: Mutex::new(HashSet::new()),
             is_alive: AtomicBool::new(true),
@@ -642,6 +630,8 @@ impl PtySession {
                     .and_then(|g| *g)
                     .unwrap_or(0);
                 session_ref.is_alive.store(false, Ordering::Release);
+                // Output is drained to EOF, so the grid holds the program's last screen.
+                let completed_output = session_ref.completed_output();
                 on_exit(&session_id, &incarnation_id);
                 // Drop the last Arc<PtySession> (freeing the VT grid) before returning pages to the OS.
                 drop(session_ref);
@@ -649,6 +639,7 @@ impl PtySession {
                     session_id,
                     code: exit_code,
                     incarnation_id,
+                    completed_output,
                 });
                 release_allocator_memory();
             });
@@ -746,6 +737,7 @@ impl PtySession {
             pane_key: meta.pane_key,
             wsl_distro: None,
             history_seeded: !meta.snapshot_ansi.is_empty(),
+            program: meta.program_session,
             launch_note: Mutex::new(meta.launch_note),
             attached_clients: Mutex::new(HashSet::new()),
             is_alive: AtomicBool::new(true),
@@ -886,12 +878,14 @@ impl PtySession {
                     });
                 }
                 session_ref.is_alive.store(false, Ordering::Release);
+                let completed_output = session_ref.completed_output();
                 on_exit(&session_id, &incarnation_id);
                 drop(session_ref);
                 sink(StreamEvent::Exit {
                     session_id,
                     code: 0,
                     incarnation_id,
+                    completed_output,
                 });
                 release_allocator_memory();
             });
@@ -951,6 +945,7 @@ impl PtySession {
             utf8_carry: Vec::new(),
             output_sequence: snap.output_sequence.unwrap_or(0),
             agent_owners: Vec::new(),
+            program_session: self.program,
         };
         Some((fd, meta))
     }
@@ -1381,7 +1376,13 @@ impl PtySession {
             rows,
             created_at: self.created_at,
             agent_session_owners,
+            program_session: self.program,
         }
+    }
+
+    fn completed_output(&self) -> Option<Value> {
+        self.program
+            .then(|| fit_completed_output(|rows| self.get_snapshot(Some(rows))))
     }
 
     pub fn create_or_attach_payload(&self, is_new: bool) -> Value {
@@ -1419,6 +1420,9 @@ impl PtySession {
             Value::String(self.incarnation_id.clone()),
         );
         obj.insert("cwdReadableByDaemon".into(), Value::Bool(true));
+        if self.program {
+            obj.insert("programSession".into(), Value::Bool(true));
+        }
         Value::Object(obj)
     }
 }
@@ -1640,6 +1644,101 @@ fn resolve_windows_shell_command_args(
         _ => Vec::new(),
     };
     (chosen, args)
+}
+
+fn shell_command(req: &CreateOrAttachPayload, wsl_distro: Option<&str>) -> CommandBuilder {
+    let (shell, shell_args) = resolve_shell(req, wsl_distro);
+    let mut cmd = CommandBuilder::new(&shell);
+    for arg in &shell_args {
+        cmd.arg(arg);
+    }
+    if wsl_distro.is_none() {
+        if let Some(cwd) = req.cwd.as_deref().filter(|c| !c.is_empty()) {
+            cmd.cwd(cwd);
+        }
+    }
+    if let Some(ref to_delete) = req.env_to_delete {
+        for key in to_delete {
+            cmd.env_remove(key);
+        }
+    }
+    cmd.env("TERM", "xterm-256color");
+    cmd.env("COLORTERM", "truecolor");
+    if let Some(ref extra_env) = req.env {
+        for (k, v) in extra_env {
+            cmd.env(k, v);
+        }
+    }
+    cmd
+}
+
+/// The prepared env is the program's whole environment: this host's env never fills a gap, the
+/// terminal's identity is added, and deletions apply last (case-insensitively on Windows).
+fn program_environment(req: &CreateOrAttachPayload) -> Vec<(String, String)> {
+    let mut env: Vec<(String, String)> = req
+        .env
+        .as_ref()
+        .map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+        .unwrap_or_default();
+    let fold = |key: &str| {
+        if cfg!(windows) {
+            key.to_ascii_uppercase()
+        } else {
+            key.to_string()
+        }
+    };
+    let mut set = |key: &str, value: String| {
+        env.retain(|(k, _)| fold(k) != fold(key));
+        env.push((key.to_string(), value));
+    };
+    let term = req
+        .env
+        .as_ref()
+        .and_then(|m| m.get("TERM"))
+        .filter(|t| !t.is_empty())
+        .cloned()
+        .unwrap_or_else(|| "xterm-256color".into());
+    set("TERM", term);
+    set("COLORTERM", "truecolor".into());
+    set("TERM_PROGRAM", "Orca".into());
+    let version = std::env::var("ORCA_APP_VERSION").unwrap_or_else(|_| "0.0.0-dev".into());
+    set("TERM_PROGRAM_VERSION", version);
+    let deleted: HashSet<String> = req
+        .env_to_delete
+        .iter()
+        .flatten()
+        .map(|k| fold(k))
+        .collect();
+    env.retain(|(k, _)| !deleted.contains(&fold(k)));
+    env
+}
+
+/// One exact program: no shell, login wrapper, WSL route or history seed.
+fn program_command(
+    req: &CreateOrAttachPayload,
+    program: &ProgramLaunch,
+) -> Result<CommandBuilder, String> {
+    let mut cmd = CommandBuilder::new(&program.file);
+    match &program.args {
+        ProgramArgs::List(args) => {
+            for arg in args {
+                cmd.arg(arg);
+            }
+        }
+        ProgramArgs::CommandLine(line) if line.is_empty() => {}
+        // This host has no way to hand a prequoted line to the console unchanged.
+        ProgramArgs::CommandLine(_) => {
+            return Err("pty_program_command_line_unsupported".into());
+        }
+    }
+    if let Some(cwd) = req.cwd.as_deref().filter(|c| !c.is_empty()) {
+        cmd.cwd(cwd);
+    }
+    cmd.env_clear();
+    for (k, v) in program_environment(req) {
+        cmd.env(k, v);
+    }
+    Ok(cmd)
 }
 
 fn resolve_shell(req: &CreateOrAttachPayload, wsl_distro: Option<&str>) -> (String, Vec<String>) {

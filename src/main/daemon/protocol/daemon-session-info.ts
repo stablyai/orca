@@ -12,6 +12,8 @@ export type SessionInfo = {
   terminalHandle?: string
   /** ORCA_PANE_KEY the PTY was spawned with; absent from daemons that predate it. */
   paneKey?: string
+  /** The session runs one program instead of a shell; absent from daemons before v68. */
+  programSession?: true
   wslDistro?: string | null
   /** Seen once in a WSL session's launch output; volatile metadata of this incarnation. */
   wslGuestRoot?: WslGuestRoot

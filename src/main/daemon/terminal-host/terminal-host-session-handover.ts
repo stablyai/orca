@@ -2,6 +2,7 @@ import { spawnProcess } from '@orca/process-host'
 import type { ClaimedAgentPtyOwnerRegistry } from '../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner'
 import type { Session } from '../sessions/session'
 import { getSessionSpawnPaneKey } from './terminal-host-session-listing'
+import { isProgramSession } from '../sessions/program-sessions'
 
 /** Transfers all live Unix PTY master FDs to a target `orca-terminal-host` via SCM_RIGHTS without killing children. */
 export async function exportTerminalHostSessions(
@@ -46,7 +47,8 @@ export async function exportTerminalHostSessions(
         scrollbackAnsi: snap?.scrollbackAnsi ?? '',
         rehydrateSequences: snap?.rehydrateSequences ?? '',
         outputSequence: snap?.outputSequence ?? 0,
-        agentOwners
+        agentOwners,
+        programSession: isProgramSession(session)
       }
     })
   }
