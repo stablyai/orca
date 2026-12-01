@@ -3,9 +3,21 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/class-names'
 
 export function isSidebarLabelTruncated(
-  element: Pick<HTMLElement, 'clientWidth' | 'scrollWidth'>
+  element: Pick<HTMLElement, 'clientWidth' | 'scrollWidth'> &
+    Partial<Pick<HTMLElement, 'clientHeight' | 'scrollHeight'>>,
+  options?: { checkVerticalTruncation?: boolean }
 ): boolean {
-  return element.scrollWidth > element.clientWidth
+  if (element.scrollWidth > element.clientWidth) {
+    return true
+  }
+  if (
+    options?.checkVerticalTruncation &&
+    element.scrollHeight !== undefined &&
+    element.clientHeight !== undefined
+  ) {
+    return element.scrollHeight > element.clientHeight + 1
+  }
+  return false
 }
 
 type TruncatedSidebarLabelVariant = 'default' | 'meta'
@@ -23,6 +35,7 @@ type TruncatedSidebarLabelProps = {
   tooltipEnabled?: boolean
   tooltipSide?: 'top' | 'right' | 'bottom' | 'left'
   tooltipSideOffset?: number
+  checkVerticalTruncation?: boolean
 }
 
 export function TruncatedSidebarLabel({
@@ -31,17 +44,23 @@ export function TruncatedSidebarLabel({
   variant = 'default',
   tooltipEnabled = true,
   tooltipSide = 'right',
-  tooltipSideOffset = 8
+  tooltipSideOffset = 8,
+  checkVerticalTruncation = false
 }: TruncatedSidebarLabelProps): React.JSX.Element {
   const nodeRef = React.useRef<HTMLSpanElement | null>(null)
   const resizeObserverRef = React.useRef<ResizeObserver | null>(null)
   const removeResizeListenerRef = React.useRef<(() => void) | null>(null)
   const [truncated, setTruncated] = useState(false)
 
-  const measureTruncated = useCallback((element: HTMLSpanElement | null) => {
-    const nextTruncated = element ? isSidebarLabelTruncated(element) : false
-    setTruncated((current) => (current === nextTruncated ? current : nextTruncated))
-  }, [])
+  const measureTruncated = useCallback(
+    (element: HTMLSpanElement | null) => {
+      const nextTruncated = element
+        ? isSidebarLabelTruncated(element, { checkVerticalTruncation })
+        : false
+      setTruncated((current) => (current === nextTruncated ? current : nextTruncated))
+    },
+    [checkVerticalTruncation]
+  )
 
   const handleRef = useCallback(
     (node: HTMLSpanElement | null): void => {
