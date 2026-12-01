@@ -121,6 +121,18 @@ export function useStatusBarOrcaMemory({
     )
   }, [onSnapshot])
 
+  // The one due rule, read both when the timer arms and when it fires: a refresh is due once the reading
+  // is 2 minutes old and no request of any kind went out in the last STATUS_BAR_ORCA_MEMORY_DUE_RETRY_MS.
+  const msUntilDue = useCallback(
+    (sampledAt: number): number =>
+      Math.max(
+        sampledAt + STATUS_BAR_ORCA_MEMORY_REFRESH_DUE_MS - Date.now(),
+        lastRequestAt.current + STATUS_BAR_ORCA_MEMORY_DUE_RETRY_MS - performance.now(),
+        0
+      ),
+    []
+  )
+
   // Declared before the timer effect, so on focus its request is recorded before the timer arms.
   useEffect(() => {
     if (active) {
@@ -153,13 +165,7 @@ export function useStatusBarOrcaMemory({
       STATUS_BAR_MEMORY_MAX_AGE_MS,
       sampledAt + STATUS_BAR_MEMORY_MAX_AGE_MS - now
     )
-    const dueIn = active
-      ? Math.max(
-          sampledAt + STATUS_BAR_ORCA_MEMORY_REFRESH_DUE_MS - now,
-          lastRequestAt.current + STATUS_BAR_ORCA_MEMORY_DUE_RETRY_MS - performance.now(),
-          0
-        )
-      : Number.POSITIVE_INFINITY
+    const dueIn = active ? msUntilDue(sampledAt) : Number.POSITIVE_INFINITY
     if (hideIn <= dueIn) {
       const timer = setTimeout(
         () => {
@@ -173,11 +179,15 @@ export function useStatusBarOrcaMemory({
       return () => clearTimeout(timer)
     }
     const timer = setTimeout(() => {
-      void refresh()
+      // A hover or focus request since arming moved the deadline: re-arm without sending. The hide
+      // deadline is recomputed on re-arm, so this never delays it.
+      if (msUntilDue(sampledAt) === 0) {
+        void refresh()
+      }
       setDueTick((tick) => tick + 1)
     }, dueIn)
     return () => clearTimeout(timer)
-  }, [sampledAt, active, refresh, dueTick])
+  }, [sampledAt, active, refresh, dueTick, msUntilDue])
 
   // Why gated here: a hover on an inactive window must start nothing, not even IPC.
   const onLookedAt = useCallback((): void => {

@@ -175,6 +175,44 @@ describe('cadence', () => {
     expect(hook.result.current.label).toBeNull()
   })
 
+  it.each([
+    [
+      'a hover',
+      (hook: { result: { current: Result } }) => {
+        act(() => hook.result.current.onLookedAt())
+      }
+    ],
+    [
+      'a refocus',
+      () => {
+        act(() => api.setActive(false))
+        act(() => api.setActive(true))
+      }
+    ]
+  ])(
+    '%s 20 s before the armed due time moves the due request to 60 s after it',
+    async (_kind, lookAgain) => {
+      const shown = snapshotOf(GB)
+      // Answered from main's cache: the reading stays the same.
+      answer = () => Promise.resolve(shown)
+      const { hook } = mount({ enabled: true, sample: sampleOf(shown) })
+      await focus()
+      expect(api.reads).toHaveBeenCalledTimes(1)
+      // The due timer is armed for 2:00; at 1:40 the user looks again.
+      await advanceFakeTime(100_000)
+      lookAgain(hook)
+      await advanceFakeTime()
+      expect(api.reads).toHaveBeenCalledTimes(2)
+      // At 2:00 the armed timer fires but the live deadline is now 2:40: nothing sent.
+      await advanceFakeTime(20_000)
+      await advanceFakeTime(39_000)
+      expect(api.reads).toHaveBeenCalledTimes(2)
+      await advanceFakeTime(1_000)
+      expect(api.reads).toHaveBeenCalledTimes(3)
+      expect(hook.result.current.label).toBe('1.0 GB')
+    }
+  )
+
   it('waking after the hide sends exactly one request, and the figure stays hidden', async () => {
     const { hook } = mount({ enabled: true, sample: sampleOf(snapshotOf(GB)) })
     await focus()
