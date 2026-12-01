@@ -86,8 +86,8 @@ import { ProviderRelayCarriedWork } from './provider-relay-carried-work'
 import { relayedManagedProcess } from './relayed-managed-process'
 import {
   endUnattachedProviderRelaySpawn,
-  settleUnclaimedProviderRelays
-} from './provider-relay-orphans'
+  settleUnattachedProviderRelaySpawn
+} from './provider-relay-unattached-spawns'
 import { isNewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 import {
   refuseMovedProviderRelayFront,
@@ -264,7 +264,8 @@ export async function launchRelayedProviderProcess(
 ): Promise<RelayedProviderProcess | null> {
   handedBack.delete(relay.chatKey)
   forgetProviderRelayRunPlacement(relay.chatKey)
-  await settleUnclaimedProviderRelays(relay.chatKey)
+  // An agent spawned for this chat whose first attach failed may still run: none starts beside it.
+  await settleUnattachedProviderRelaySpawn(relay.chatKey)
   if (relay.attach) {
     return attachSharedRelay(relay.attach, relay)
   }
@@ -296,12 +297,8 @@ async function launchRelayed(
     throw new KeptProviderRelayUnreachableError(relay.chatKey)
   }
   const kept = relay.only === 'spawn' ? null : await reattachListed(relay)
-  if (kept) {
+  if (kept || relay.only === 'reattach') {
     return kept
-  }
-  await settleUnclaimedProviderRelays(relay.chatKey, true)
-  if (relay.only === 'reattach') {
-    return null
   }
   const client = await connectedRelayClient(await installed.current().catch(() => null))
   // An agent given one daemon start's tool front never runs under another start.
@@ -318,8 +315,9 @@ async function launchRelayed(
   ) {
     return null
   }
-  // Its identity is read before the spawn: a disconnect clears it, and only it proves that start gone.
-  const [channel, spawnedBy] = [providerRelayChannel(client), client.getDaemonIdentity()]
+  const channel = providerRelayChannel(client)
+  // Read before the spawn: a disconnect clears it, and only it can prove the spawn's daemon gone.
+  const spawnedBy = client.getDaemonIdentity()
   let spawned: Awaited<ReturnType<ProviderRelayChannel['spawn']>>
   try {
     const { chatKey, markers, keep } = relay
@@ -343,6 +341,7 @@ async function launchRelayed(
   try {
     await child.start(0)
   } catch {
+    // Throws while the spawned agent may still run; only one proven gone lets the caller start its own.
     await endUnattachedProviderRelaySpawn(relay, channel, spawned, spawnedBy)
     return null
   }

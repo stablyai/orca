@@ -7,7 +7,6 @@ import { isNewerDaemonRelayClient } from '../daemon/providers/routing/daemon-new
 import { spawnTokenFromEnvironBlock } from '../runtime/agent-session/ownership/agent-session-spawn-token-readback'
 import { serveKeptToolGrants } from '../bots/tool-relay/kept-tool-grants'
 import { scheduleProviderRelayRelist } from './provider-relay-relist'
-import { claimListedProviderRelay, noteListedProviderRelays } from './provider-relay-orphans'
 import { providerRelayRunAskUnfenced, providerRelayRunUnknown } from './provider-relay-run-verdicts'
 export {
   beginProviderRelayRunAsk,
@@ -273,7 +272,6 @@ function instanceListing(client: DaemonClient, instance: string, fresh: boolean)
         return null
       }
       entry.keep = () => keep(channel, result.relays)
-      noteListedProviderRelays(channel, result.relays, instance)
       entry.answered = true
       entry.answer = new Map(result.relays.map((info) => [info.relayId, info]))
       return entry.answer
@@ -366,7 +364,6 @@ export function providerRelayListedIdleStopped(instance: string, relayId: string
 }
 
 export function forgetKeptProviderRelay(chatKey: string, relay: KeptProviderRelay): void {
-  claimListedProviderRelay(chatKey, relay.info.relayId)
   if (listed.get(chatKey) === relay) {
     listed.delete(chatKey)
     spawnTokens.delete(chatKey)

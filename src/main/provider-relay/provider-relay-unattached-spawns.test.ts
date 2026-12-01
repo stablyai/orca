@@ -8,11 +8,9 @@ import { ProviderRelayChannel } from './provider-relay-channel'
 import { KeptProviderRelayUnreachableError } from './provider-relay-kept-rebind'
 import { registerSharedProviderRelayAgent } from './provider-relay-shared-agents'
 import {
-  claimListedProviderRelay,
   endUnattachedProviderRelaySpawn,
-  noteListedProviderRelays,
-  settleUnclaimedProviderRelays
-} from './provider-relay-orphans'
+  settleUnattachedProviderRelaySpawn
+} from './provider-relay-unattached-spawns'
 
 // An agent the daemon spawned whose first attach failed holds its chat until proven gone, so the
 // caller never starts a second agent beside one that may still run.
@@ -89,20 +87,20 @@ it('closes the spawned agent and lets the chat start only once its daemon lists 
     endUnattachedProviderRelaySpawn(LAUNCH, channel, spawned, identity())
   ).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
   expect(requests).toEqual(['relayClose', 'relayList'])
-  await expect(settleUnclaimedProviderRelays(CHAT)).rejects.toBeInstanceOf(
+  await expect(settleUnattachedProviderRelaySpawn(CHAT)).rejects.toBeInstanceOf(
     KeptProviderRelayUnreachableError
   )
 
   listed = [relay({ code: 0, signal: null })]
-  await settleUnclaimedProviderRelays(CHAT)
+  await settleUnattachedProviderRelaySpawn(CHAT)
   requests.length = 0
-  await settleUnclaimedProviderRelays(CHAT)
+  await settleUnattachedProviderRelaySpawn(CHAT)
   expect(requests).toEqual([])
 
   state.closeFails = false
   listed = []
   await endUnattachedProviderRelaySpawn(LAUNCH, channel, spawned, identity())
-  await settleUnclaimedProviderRelays(CHAT)
+  await settleUnattachedProviderRelaySpawn(CHAT)
 })
 
 it('after its daemon start is replaced, holds the chat until its agent is proven gone too', async () => {
@@ -118,38 +116,13 @@ it('after its daemon start is replaced, holds the chat until its agent is proven
 
   // The replacing start never knew this relay: its listing proves nothing about the old agent.
   state.instance = 'start-b'
-  await expect(settleUnclaimedProviderRelays(CHAT)).rejects.toBeInstanceOf(
+  await expect(settleUnattachedProviderRelaySpawn(CHAT)).rejects.toBeInstanceOf(
     KeptProviderRelayUnreachableError
   )
   const child = children.pop()!
   child.kill('SIGKILL')
   await once(child, 'exit')
-  await settleUnclaimedProviderRelays(CHAT)
-})
-
-it('a running agent a daemon listed for the chat that no run claimed holds its launches', async () => {
-  const other = { ...relay(null), relayId: 'relay-other', chatKey: 'another-chat' }
-  let listed = [relay(null), other]
-  const state = { instance: 'start-a', pid: process.pid, listed: () => listed, closeFails: true }
-  const { channel, requests } = daemon(state)
-  const taken = { ...relay(null), relayId: 'relay-taken', attached: true }
-  noteListedProviderRelays(channel, [...listed, taken], 'start-a')
-
-  await expect(settleUnclaimedProviderRelays(CHAT, true)).rejects.toBeInstanceOf(
-    KeptProviderRelayUnreachableError
-  )
-  expect(requests).toEqual(['relayClose', 'relayList'])
-  listed = [other]
-  await settleUnclaimedProviderRelays(CHAT, true)
-  requests.length = 0
-  await settleUnclaimedProviderRelays(CHAT, true)
-  expect(requests).toEqual([])
-
-  // The chat's placed agent, reattached here, is its run and never ended as an orphan.
-  noteListedProviderRelays(channel, [relay(null)], 'start-a')
-  claimListedProviderRelay(CHAT, 'relay-1')
-  await settleUnclaimedProviderRelays(CHAT, true)
-  expect(requests).toEqual([])
+  await settleUnattachedProviderRelaySpawn(CHAT)
 })
 
 it('a failed shared-agent spawn refuses but holds no chat', async () => {
@@ -160,6 +133,6 @@ it('a failed shared-agent spawn refuses but holds no chat', async () => {
     endUnattachedProviderRelaySpawn(SHARED_LAUNCH, channel, spawned, identity())
   ).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
   requests.length = 0
-  await settleUnclaimedProviderRelays(CHAT)
+  await settleUnattachedProviderRelaySpawn(CHAT)
   expect(requests).toEqual([])
 })
