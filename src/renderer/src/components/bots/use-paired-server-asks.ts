@@ -10,6 +10,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { createBotHostRead, useBotHostRead } from './use-bot-host-read'
+import { isPairedServerAskHeld } from './paired-server-held-asks'
 
 const NO_CARDS: readonly PairedServerAskCard[] = []
 
@@ -129,8 +130,5 @@ export function useHeldPairedServerAsk(
     [hostId]
   )
   const cards = useSyncExternalStore(subscribeHost, readHost, readHost)
-  return (
-    messageId !== undefined &&
-    cards.some((card) => (card.waitingMessageIds ?? [card.messageId]).includes(messageId))
-  )
+  return messageId !== undefined && isPairedServerAskHeld(cards, messageId)
 }
