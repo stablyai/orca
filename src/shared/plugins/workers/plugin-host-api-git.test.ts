@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest'
-import { PLUGIN_GIT_API } from './plugin-host-api-git'
+import {
+  PLUGIN_GIT_API,
+  PLUGIN_GIT_MAX_LIMIT,
+  PLUGIN_GIT_SUBJECT_MAX_LENGTH
+} from './plugin-host-api-git'
+import { GIT_HISTORY_MAX_LIMIT } from '../../git/history/git-history-types'
 import { PLUGIN_HOST_API_MINOR } from './plugin-host-api'
 import { PLUGIN_HOST_API_MINOR_SINCE } from './plugin-host-api-releases'
 import { PLUGIN_HOST_API_1_14_SINCE } from './plugin-host-api-1-14'
@@ -131,5 +136,60 @@ it('TC-007-1 takes a workspace and repository and bounds every remote name and U
   )
   expect(
     spec.result.safeParse({ remotes: [{ name: 'origin', url: 'u'.repeat(4097) }] }).success
+  ).toBe(false)
+})
+
+it('TC-011-1 git.refs reports a worktree flag and never the checkout path', () => {
+  const spec = PLUGIN_GIT_API['git.refs']
+
+  const ref = {
+    id: 'refs/heads/main',
+    name: 'main',
+    revision: 'a'.repeat(40),
+    category: 'branches'
+  }
+  expect(spec.result.safeParse({ refs: [{ ...ref, worktree: true }] }).success).toBe(true)
+  expect(spec.result.safeParse({ refs: [{ ...ref, worktree: false }] }).success).toBe(true)
+  // The old field carried the host path; a plugin must not be able to learn it.
+  expect(
+    spec.result.safeParse({ refs: [{ ...ref, worktreePath: '/Users/dev/app' }] }).success
+  ).toBe(false)
+  expect(spec.result.safeParse({ refs: [ref] }).success).toBe(false)
+})
+
+it('TC-012-1 the public history limit is the runtime cap, not a second number', () => {
+  expect(PLUGIN_GIT_MAX_LIMIT).toBe(GIT_HISTORY_MAX_LIMIT)
+
+  const params = PLUGIN_GIT_API['git.history'].params
+  expect(
+    params.safeParse({ workspaceId: 'ws-1', repo: '', limit: GIT_HISTORY_MAX_LIMIT }).success
+  ).toBe(true)
+  expect(
+    params.safeParse({ workspaceId: 'ws-1', repo: '', limit: GIT_HISTORY_MAX_LIMIT + 1 }).success
+  ).toBe(false)
+})
+
+it('TC-013-1 an over-long subject is cut to the length the result accepts', () => {
+  const spec = PLUGIN_GIT_API['git.history']
+  const commit = {
+    sha: 'a'.repeat(40),
+    parents: [],
+    author: null,
+    timestamp: null,
+    refs: [],
+    statistics: null
+  }
+
+  expect(
+    spec.result.safeParse({
+      commits: [{ ...commit, subject: 's'.repeat(PLUGIN_GIT_SUBJECT_MAX_LENGTH) }],
+      hasMore: false
+    }).success
+  ).toBe(true)
+  expect(
+    spec.result.safeParse({
+      commits: [{ ...commit, subject: 's'.repeat(PLUGIN_GIT_SUBJECT_MAX_LENGTH + 1) }],
+      hasMore: false
+    }).success
   ).toBe(false)
 })

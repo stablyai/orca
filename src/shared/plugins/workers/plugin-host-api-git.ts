@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isGitHistoryRefName } from '../../git/history/git-history-revisions'
+import { GIT_HISTORY_MAX_LIMIT } from '../../git/history/git-history-types'
 import { spec, WORKER_ONLY } from './plugin-host-method-spec'
 
 /**
@@ -17,8 +18,11 @@ import { spec, WORKER_ONLY } from './plugin-host-method-spec'
 
 export const PLUGIN_GIT_WORKSPACE_ID_MAX_LENGTH = 1024
 export const PLUGIN_GIT_REPO_PATH_MAX_LENGTH = 4096
-export const PLUGIN_GIT_MAX_LIMIT = 500
+/** The runtime caps a history page at {@link GIT_HISTORY_MAX_LIMIT}; one bound, derived, so they cannot drift. */
+export const PLUGIN_GIT_MAX_LIMIT = GIT_HISTORY_MAX_LIMIT
 export const PLUGIN_GIT_MAX_SKIP = 100_000
+/** Subject length the result accepts; a longer one is cut to this before it leaves the host. */
+export const PLUGIN_GIT_SUBJECT_MAX_LENGTH = 4096
 
 const workspaceId = lazyZodSchema(() => z.string().min(1).max(PLUGIN_GIT_WORKSPACE_ID_MAX_LENGTH))
 /** A workspace-root-relative repository path; the binding refuses `..` and absolute paths. */
@@ -73,7 +77,7 @@ const historyResult = lazyZodSchema(() =>
         author: z.string().max(512).nullable(),
         /** Epoch milliseconds of the commit, as the host's history rows carry it. */
         timestamp: z.number().finite().nullable(),
-        subject: z.string().max(4096),
+        subject: z.string().max(PLUGIN_GIT_SUBJECT_MAX_LENGTH),
         refs: z.array(z.string().max(1024)).max(256),
         /** Diff stat; null when not requested or Git reports none (merge, empty commit). */
         statistics: z
@@ -102,8 +106,8 @@ const refsResult = lazyZodSchema(() =>
         revision: z.string().max(128).nullable(),
         /** `branch`, `remote` or `tag`: what kind of ref it is. */
         category: z.string().max(64).nullable(),
-        /** The worktree root that has this ref checked out, when one has. */
-        worktreePath: z.string().max(PLUGIN_GIT_REPO_PATH_MAX_LENGTH).nullable()
+        /** Whether a worktree has this ref checked out. The path itself stays on the host. */
+        worktree: z.boolean()
       })
     )
   })

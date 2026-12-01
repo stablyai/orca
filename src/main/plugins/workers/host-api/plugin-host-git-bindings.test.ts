@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   PLUGIN_GIT_HOST_HANDLERS,
   projectGitHistoryAnswer,
+  projectGitRefsAnswer,
   projectGitStatusAnswer
 } from './plugin-host-git-bindings'
+import { PLUGIN_GIT_SUBJECT_MAX_LENGTH } from '../../../../shared/plugins/workers/plugin-host-api-git'
 import { UNSCOPED_PLUGIN_HOST_CALL } from './plugin-host-call-scope'
 import type { PluginHostMethodContext } from './plugin-host-method-bind'
 import type { PluginHostServices } from './plugin-host-method-bindings'
@@ -114,4 +116,31 @@ describe('git.remotes', () => {
     })
     expect(runtimeRpc).not.toHaveBeenCalled()
   })
+})
+
+it('TC-011-2 git.refs keeps the host checkout path out of the plugin answer', () => {
+  const answer = projectGitRefsAnswer([
+    {
+      id: 'refs/heads/main',
+      name: 'main',
+      revision: 'a'.repeat(40),
+      category: 'branches',
+      worktreePath: '/Users/dev/app'
+    },
+    { id: 'refs/heads/feat', name: 'feat', revision: 'b'.repeat(40), category: 'branches' }
+  ])
+
+  expect(answer.refs[0]).toMatchObject({ name: 'main', worktree: true })
+  expect(answer.refs[1]).toMatchObject({ name: 'feat', worktree: false })
+  expect(JSON.stringify(answer)).not.toContain('/Users/dev/app')
+})
+
+it('TC-013-2 an over-long subject is cut before the answer leaves the host', () => {
+  const long = 's'.repeat(PLUGIN_GIT_SUBJECT_MAX_LENGTH + 50)
+  const answer = projectGitHistoryAnswer({
+    items: [{ id: 'a'.repeat(40), parentIds: [], subject: long, references: [] }],
+    hasMore: false
+  })
+
+  expect(answer.commits[0].subject).toHaveLength(PLUGIN_GIT_SUBJECT_MAX_LENGTH)
 })
