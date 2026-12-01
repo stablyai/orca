@@ -17,8 +17,12 @@ import {
 } from 'react-native'
 import type { NativeChatVisualDirective } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
 import { isMobileMermaidLanguage } from './mobile-mermaid-language'
+import { renderMobileMarkdownCarouselCode } from './MobileMarkdownImageCarousel'
 import { mobileMathMeasureText } from '../math/mobile-markdown-math-nodes'
-import { mobileMarkdownTableColumnWidths } from './mobile-markdown-table-columns'
+import {
+  mobileMarkdownTableColumnWidths,
+  TABLE_MEASURED_TEXT_SIZE
+} from './mobile-markdown-table-columns'
 import {
   mobileMarkdownCardPlaceholderIndex,
   mobileMarkdownVisualPlaceholderIndex
@@ -74,7 +78,8 @@ export type ParagraphText = { style: StyleProp<TextStyle>; selectable: boolean }
 
 function renderCode(node: Code, key: number, ctx: MarkdownBlockContext): ReactNode {
   // Keep streaming/unclosed Mermaid fences as code; per-tick WebView mounts would reload document up to 20x/sec. Render diagram only once complete.
-  if (isMobileMermaidLanguage(node.lang ?? undefined) && !ctx.growing && codeFenceClosed(node)) {
+  const closed = codeFenceClosed(node)
+  if (!ctx.growing && closed && isMobileMermaidLanguage(node.lang ?? undefined)) {
     const occurrence = ctx.mermaidOccurrences.get(node.value) ?? 0
     ctx.mermaidOccurrences.set(node.value, occurrence + 1)
     return (
@@ -82,13 +87,19 @@ function renderCode(node: Code, key: number, ctx: MarkdownBlockContext): ReactNo
     )
   }
   return (
-    <MobileMarkdownCodeBlock
-      key={key}
-      code={node.value}
-      language={node.lang ?? undefined}
-      textScale={ctx.textScale}
-      sourceLine={node.position?.start.line}
-    />
+    (!ctx.growing && closed
+      ? renderMobileMarkdownCarouselCode(node.lang, node.value, key, ctx.renderImage)
+      : null) ?? (
+      <MobileMarkdownCodeBlock
+        key={key}
+        code={node.value}
+        language={node.lang ?? undefined}
+        codeText={ctx.styles.codeText}
+        textScale={ctx.textScale}
+        sourceLine={node.position?.start.line}
+        streaming={ctx.growing && !closed}
+      />
+    )
   )
 }
 
@@ -96,6 +107,7 @@ function renderList(node: List, key: number, ctx: MarkdownBlockContext, depth: n
   const { styles, colors } = ctx
   const nested = mobileMarkdownNestedBlocks(node, depth)
   const itemText: ParagraphText = { style: ctx.listText, selectable: true }
+  const markerSize = styles.markerIcon.width * ctx.textScale
   // Numbers end on one edge, in a column as wide as the longest, so every item's text starts together.
   const lastNumber = (node.start ?? 1) + node.children.length - 1
   const numbers = node.ordered
@@ -129,9 +141,9 @@ function renderList(node: List, key: number, ctx: MarkdownBlockContext, depth: n
               ]}
             >
               {item.checked ? (
-                <SquareCheck size={14 * ctx.textScale} color={colors.accentBlue} strokeWidth={2} />
+                <SquareCheck size={markerSize} color={colors.accentBlue} strokeWidth={2} />
               ) : (
-                <Square size={14 * ctx.textScale} color={colors.textSecondary} strokeWidth={2} />
+                <Square size={markerSize} color={colors.textSecondary} strokeWidth={2} />
               )}
             </View>
           )}
@@ -158,7 +170,7 @@ function renderTable(node: Table, key: number, ctx: MarkdownBlockContext): React
   // Rows lay out independently, so a shared width per column is what lines them up.
   const columnWidths = mobileMarkdownTableColumnWidths(
     rows.map((cells) => cells.map(cellText)),
-    ctx.textScale
+    (ctx.textScale * styles.tableCell.fontSize) / TABLE_MEASURED_TEXT_SIZE
   )
   // A table keeps its own dark surface, so its spans keep the default palette.
   const cellCtx = { ...ctx, tone: DEFAULT_MARKDOWN_TONE }
@@ -273,6 +285,7 @@ function renderBlock(
           selectable
           style={[
             styles.heading,
+            depth === 0 && key > 0 ? styles.headingSpacing : null,
             node.depth === 1 ? styles.headingTitle : node.depth === 2 ? styles.headingLarge : null,
             scaledMarkdownText(
               node.depth === 1
@@ -293,7 +306,12 @@ function renderBlock(
     case 'blockquote':
       // A GitHub alert's body is ordinary text, not a muted quote.
       return node.data?.callout ? (
-        <MobileMarkdownCallout key={key} kind={node.data.callout} textScale={ctx.textScale}>
+        <MobileMarkdownCallout
+          key={key}
+          kind={node.data.callout}
+          styles={styles}
+          textScale={ctx.textScale}
+        >
           {renderBlocks(nested!.nodes, ctx, { style: text.style, selectable: true }, nested!.depth)}
         </MobileMarkdownCallout>
       ) : (

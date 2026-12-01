@@ -17,6 +17,7 @@ import type {
 } from '../../platform/media-picking/media-picker-contract'
 
 const MOBILE_IMAGE_READ_CHUNK_BYTES = 256 * 1024
+export const MOBILE_IMAGE_LIBRARY_SELECTION_LIMIT = 10
 
 /** Library picks that agents and the page's canvas can read: HEIC arrives as JPEG on both platforms. */
 export function agentReadableLibraryImageOptions(): ImagePicker.ImagePickerOptions {
@@ -101,18 +102,25 @@ async function* pickFromLibrary(
     mediaTypes: ['images'],
     base64: false,
     allowsMultipleSelection: multiple,
-    ...(multiple ? { selectionLimit: 0, orderedSelection: true } : {}),
+    ...(multiple
+      ? { selectionLimit: MOBILE_IMAGE_LIBRARY_SELECTION_LIMIT, orderedSelection: true }
+      : {}),
     ...agentReadableLibraryImageOptions()
   })
   if (result.canceled) {
     return
   }
+  let yielded = 0
   for (const asset of result.assets) {
+    if (multiple && yielded >= MOBILE_IMAGE_LIBRARY_SELECTION_LIMIT) {
+      break
+    }
     if (!asset.uri) {
       continue
     }
     const base64 = await readUriAsBase64(asset.uri, asset.fileSize, createFile)
     if (base64) {
+      yielded += 1
       yield { base64, uri: asset.uri }
     }
   }

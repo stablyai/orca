@@ -168,7 +168,8 @@ export async function launchAgentInWebHostTab(args: {
               resolveHostAgentStartupShell({
                 platform,
                 isRemote: true,
-                hostTerminalWindowsShell: status?.terminalWindowsShell
+                hostTerminalWindowsShell: status?.terminalWindowsShell,
+                gitBashAvailable: status?.gitBashAvailable
               })
             const permissionMode = readLaunchPermissionChoice(args.sessionOptions)
             const authoredArgs =

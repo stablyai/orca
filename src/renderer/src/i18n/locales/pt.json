@@ -1710,7 +1710,8 @@
         "gitBlameKeywordBlame": "blame",
         "gitBlameKeywordAuthor": "autor",
         "gitBlameKeywordCommit": "commit",
-        "gitBlameToggleDescription": "Mostrar o autor e a idade da linha do cursor. Clique para abrir o commit."
+        "gitBlameToggleDescription": "Mostrar o autor e a idade da linha do cursor. Clique para abrir o commit.",
+        "antigravityToggleDescription": "Desativado por padrão. Não tem suporte oficial do Antigravity; ative a seu critério."
       },
       "menuBarIcon": {
         "description": "Mantém um atalho do Orca e um indicador de atividade na barra de menus do macOS.",
@@ -2146,7 +2147,6 @@
       "saveFailed": "Não foi possível salvar as configurações dos agentes. Verifique a conexão com o host e tente novamente.",
       "hostDefaults": "Padrões para novos agentes no host selecionado.",
       "save": "Salvar",
-      "clearDefault": "Limpar agente padrão",
       "autoUnsupported": "Aprovar por mim requer uma versão mais recente do Orca neste host.",
       "permissionsDescription": "O que os agentes podem fazer sem pedir sua aprovação. Agentes com argumentos de inicialização personalizados os mantêm.",
       "permissionsAutoDescription": "<agents>Agentes compatíveis</agents> aprovam ações seguras por conta própria.",
@@ -2229,7 +2229,6 @@
       "agentActions": "Ações de {{agent}}",
       "showAgentDetails": "Mostrar detalhes de {{agent}}",
       "hideAgentDetails": "Ocultar detalhes de {{agent}}",
-      "defaultAutoBadge": "Padrão · Auto",
       "newAgentsTitle": "Novos agentes",
       "defaultSurfaceServerDescription": "O padrão para os agentes que o próprio {{host}} inicia, como pela CLI ou por workers de orquestração. Os agentes que você abre neste computador seguem a escolha de Este computador.",
       "permissionMixed": "Misto",
@@ -2589,21 +2588,11 @@
     "updateDelay": {
       "description": "Aguarde esse número de dias após a publicação de uma versão para que o Orca a ofereça.",
       "none": "Nenhum",
-      "heldTitle": "Orca {{version}} está em espera",
-      "progress": "Tempo até o Orca {{version}} ficar disponível",
       "skipDelayOnceHint": "Verifique este lançamento agora. Sua configuração de atraso permanece a mesma.",
-      "upToDateWithHeld": "Você está usando a versão mais recente disponível. Uma versão mais nova ficará disponível em {{date}}.",
-      "heldReleaseReady": "Uma versão mais recente está pronta. Verifique se há atualizações para obtê-la.",
       "keywordDelay": "atraso",
       "keywordCooldown": "intervalo",
       "keywordSecurity": "segurança",
-      "availableSoon": "Disponível para você {{relative}}",
-      "availableOn": "Disponível para você em {{date}} ({{relative}})",
-      "clearedTitle": "Orca {{version}} está pronto",
-      "released": "Lançado {{released}}",
       "1b4d825e0e": "Atraso de atualização",
-      "ab7e864374": "Sobre o atraso de atualização",
-      "ee1d96f74a": "Ignorar o atraso uma vez",
       "teamManaged": "Definido pela sua equipe"
     },
     "groupHooks": {
@@ -3010,7 +2999,6 @@
     "automaticUpdates": {
       "title": "Atualizações automáticas",
       "description": "Nas instalações compatíveis para computador, o Orca baixa as atualizações elegíveis durante as verificações programadas e reinicia automaticamente para instalá-las.",
-      "info": "Sobre as atualizações automáticas",
       "saveFailed": "Não foi possível salvar a configuração de atualizações automáticas."
     },
     "cloudConsole": {
@@ -3193,8 +3181,76 @@
         "add": "Adicionar um servidor para este repositório",
         "files": "Dos arquivos deste repositório",
         "open": "Abrir {{file}}"
+      }
+    },
+    "about": {
+      "star": {
+        "starred": "Com estrela"
       },
-      "unreadable": "O login ou a chave salvos não podem ser abertos neste computador"
+      "servers": {
+        "readyCount": "{{value0}} prontos",
+        "updateAll": "Atualizar tudo",
+        "title": "Servidores",
+        "otherCount": "{{value0}} outros",
+        "confirmOne": "Reiniciar {{name}}?",
+        "confirmMany": "Reiniciar {{count}} servidores?",
+        "liveMayDrop": "Sessões ativas podem cair.",
+        "sessionsMayDrop": "Sessões podem cair",
+        "restartCount": "Reiniciar {{count}}?",
+        "restartOne": "Reiniciar?",
+        "updateOne": "Atualizar {{name}}",
+        "retryOne": "Tentar {{name}} de novo",
+        "updatingCount": "{{value0}} atualizando",
+        "failedCount": "{{value0}} com falha",
+        "failed": "Falhou",
+        "retryAll": "Repetir todos",
+        "manualHelp": "Atualização manual de {{name}}",
+        "updateAllNarrow": "Tudo",
+        "retryAllNarrow": "Repetir"
+      },
+      "status": {
+        "browserBlockGuidance": "Encerre o processo do navegador (PID {{pids}}) e tente de novo. O servidor dele continua em execução.",
+        "browserBlockGuidanceMany": "Encerre os processos do navegador (PIDs {{pids}}) e tente de novo. Os servidores continuam em execução.",
+        "blocked": "Bloqueado",
+        "heldNarrow": "{{version}} em {{date}}",
+        "notes": "Notas",
+        "checking": "Verificando…",
+        "upToDate": "Atualizado",
+        "heldUntil": "{{version}} em espera até {{date}}",
+        "available": "{{version}} disponível",
+        "latestForMac": "Mais recente para este Mac",
+        "ready": "{{version}} pronta",
+        "installing": "Instalando {{version}}…",
+        "installOnQuit": "Saia para instalar",
+        "installBlocked": "Instalação bloqueada",
+        "updateFailed": "Falha na atualização",
+        "checkFailed": "Falha na verificação",
+        "failed": "Falhou",
+        "hideDetails": "Ocultar detalhes",
+        "showDetails": "Mostrar detalhes",
+        "hide": "Ocultar",
+        "details": "Detalhes",
+        "copyDetails": "Copiar detalhes",
+        "copied": "Copiado",
+        "copyFailed": "Não foi possível copiar os detalhes.",
+        "downloadingPercent": "Baixando {{percent}}"
+      },
+      "action": {
+        "checkHeldNow": "Verificar {{version}} agora. Sua configuração de atraso continua a mesma.",
+        "check": "Verificar",
+        "update": "Atualizar",
+        "retry": "Repetir",
+        "skipDelay": "Pular atraso",
+        "restart": "Reiniciar",
+        "checkForUpdates": "Verificar atualizações"
+      },
+      "channel": {
+        "unknownVersion": "O Orca {{version}} não é uma versão de lançamento, então o canal não pode ser alterado aqui.",
+        "running": "Em execução",
+        "title": "Canal",
+        "switch": "Alternar",
+        "unvetted": "Versões não verificadas podem falhar; é possível voltar a uma versão anterior."
+      }
     }
   },
   "auto": {
@@ -4843,7 +4899,8 @@
             "museUsageMenu": "Uso do Muse",
             "staleCodexSessions_many": "{{count}} sessões do Codex ainda estão na conta antiga.",
             "signedOutAccounts": "Desconectado",
-            "addAnotherAccount": "Adicionar outra conta…"
+            "addAnotherAccount": "Adicionar outra conta…",
+            "antigravityUsageMenu": "Uso do Antigravity"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Conectar uma conta",
@@ -5295,9 +5352,8 @@
             "showUsed": "Mostrar uso consumido"
           },
           "AntigravityUsageNoticeRow": {
-            "notShownCompact": "Não exibido",
-            "notShown": "Não exibido, conforme as orientações do Google",
-            "why": "Para seguir as orientações do Google, o Orca não lê a cota em tempo real do Antigravity. Você ainda verá um aviso quando ela acabar."
+            "aboutAria": "Sobre o uso do Antigravity",
+            "whyOptIn": "Desativado por padrão. O Antigravity continua funcionando normalmente no Orca com isso desativado."
           }
         }
       },
@@ -6067,7 +6123,11 @@
               "format": "formato",
               "template": "modelo",
               "placeholder": "marcador"
-            }
+            },
+            "ba1f9d39a6": "Uso do Antigravity",
+            "antigravityUsageDescription": "Mostrar uso do Antigravity na barra de status (desativado por padrão, opcional).",
+            "antigravityKeyword": "antigravity",
+            "51b0ccd6a2": "google"
           }
         },
         "repository": {
@@ -6385,9 +6445,6 @@
           "repair": "Parear novamente…",
           "serverAccessRevoked": "Acesso revogado",
           "pairedTwice": "Mesmo servidor que {{value0}}, pareado duas vezes. Remova um para que os projetos dele possam ser editados.",
-          "removeDefaultServerDescription": "Este servidor é o host padrão para novos projetos. Escolha outro em Novos projetos abrem em antes de removê-lo. As sessões existentes do host permanecem como estão.",
-          "connectedNewProjectsHint": "Conectado a {{value0}}. Para criar novos projetos lá por padrão, escolha-o em Novos projetos abrem em.",
-          "removeDefaultServerBlocked": "Este servidor é o host padrão para novos projetos. Escolha outro em Novos projetos abrem em antes de removê-lo.",
           "serverReplaced": "{{value0}} não é o servidor Orca pareado com este computador: o Orca se conecta ao host como outro usuário SSH ou o servidor foi reinstalado. Abra o menu ⋯ aqui e escolha Esquecer…; depois conecte o host SSH para parear com o servidor atual.",
           "6f303a89a3": "Alternar Servidor",
           "4ae8a4a381": "Remover Servidor"
@@ -7321,8 +7378,6 @@
           "0d9e293a02": "Atualizar",
           "c9b33eb5c0": "Atualizando…",
           "13647f9f80": "Reler o PATH do shell e detectar novamente os agentes instalados",
-          "24e032fa34": "Padrão",
-          "5f986a9b92": "Definir como padrão",
           "cfb3f35775": "Argumentos",
           "6f99bf5dd0": "Nenhum argumento padrão",
           "8fbe1f37c1": "Ambiente",
@@ -8774,22 +8829,10 @@
           "keywordCloud": "nuvem"
         },
         "GeneralUpdateSettingsSection": {
-          "8a52ca1d02": "Notas de versão",
           "02dc082e70": "Não foi possível iniciar o download da atualização.",
           "ceb579abaf": "Verifica atualizações do app e instala uma versão mais recente do Orca.",
-          "bd79d412f0": "Falha na verificação de atualização. {{value0}}",
-          "b9ad70c30d": "Erro de atualização. {{value0}}",
-          "f40d88390d": "Você está na versão mais recente.",
-          "31fd7150cf": "Verificando atualizações...",
-          "d69a09b672": "As atualizações são verificadas automaticamente na inicialização.",
           "6d27bd46e3": "Verificar Atualizações",
-          "downloadUpdate": "Baixar atualização",
-          "restartToUpdate": "Reiniciar para atualizar",
-          "versionAvailable": "A versão {{version}} está disponível.",
-          "externallyManagedVersionAvailable": "A versão {{version}} está disponível. Atualize o Orca pelo gerenciador de pacotes do sistema. O Orca não pode instalar essa versão por conta própria.",
-          "versionReadyToInstall": "A versão {{version}} está pronta para instalar.",
-          "versionInstalling": "Instalando a versão {{version}}.",
-          "downloadingVersion": "Baixando a versão {{version}} ({{percent}}%)…"
+          "externallyManagedVersionAvailable": "A versão {{version}} está disponível. Atualize o Orca pelo gerenciador de pacotes do sistema. O Orca não pode instalar essa versão por conta própria."
         },
         "SourceControlAiActionRecipeDefaults": {
           "2576299196": "args",
@@ -8976,7 +9019,8 @@
           "liveTabs": "{{value0}} abas ativas",
           "livePaneOne": "1 painel ativo",
           "livePanes": "{{value0}} painéis ativos",
-          "dca6780b3a": "Atualizar Servidores Orca Remotos"
+          "dca6780b3a": "Atualizar Servidores Orca Remotos",
+          "refreshFailed": "Não foi possível verificar os servidores pareados."
         },
         "PluginInstallDialog": {
           "localRequired": "Digite o caminho da pasta do plugin.",
@@ -9029,32 +9073,18 @@
         },
         "ReleaseChannelSection": {
           "switchFailed": "Não foi possível mudar para essa versão.",
-          "title": "Canal de atualização",
-          "description": "Mude de canal de atualização ou escolha uma versão publicada, inclusive uma anterior. Versões não verificadas podem falhar.",
-          "devOnly": "Somente dev",
-          "adhocWarning": "As versões para Windows não são assinadas. Quem gerou a versão pode deixar de mantê-la. Tenha uma versão estável à mão.",
           "loadingBuilds": "Carregando versões…",
           "noBuilds": "Nenhuma versão encontrada",
           "refresh": "Atualizar lista de versões",
-          "switchTo": "Mudar de versão",
-          "alreadyRunning": "Esta é a versão em uso.",
           "willSwitch": "{{value0}} → {{value1}}",
           "webUnavailable": "Só é possível mudar de versão no aplicativo para computador.",
-          "devChannelUnsupportedAria": "{{value0}} (somente {{value1}})",
-          "devChannelUnsupported": "As versões do canal “{{value0}}” estão disponíveis apenas para {{value1}}. No Linux, use {{stable}} ou {{rc}}.",
           "downloadInstaller": "Baixar instalador",
           "manualInstallHint": "As versões do canal “{{value0}}” não são assinadas no Windows. O atualizador do aplicativo não consegue instalá-las sobre uma versão assinada. Execute o instalador baixado uma vez. O Windows vai avisar sobre um editor desconhecido. Depois, você pode mudar de versão aqui, inclusive voltar ao canal “{{stable}}”.",
-          "cacheHint": "A lista de versões fica em cache por 5 minutos. Atualize a lista para procurar novas versões.",
           "stableLabel": "Estável",
-          "stableDescription": "Versões estáveis para uso geral.",
           "rcLabel": "RC",
-          "rcDescription": "Versões candidatas publicadas antes de uma versão estável.",
           "hourlyLabel": "Por hora",
-          "hourlyDescription": "Versão gerada a cada hora a partir de main.",
           "adhocLabel": "Pontual",
-          "adhocDescription": "Versões pontuais de uma branch para experimentar alterações antes de integrá-las.",
-          "devChannelPlatforms": "macOS e Windows",
-          "scheduledWarning": "Essas versões são publicadas sem testes obrigatórios. As versões para Windows não são assinadas. Tenha uma versão estável à mão."
+          "devChannelPlatforms": "macOS e Windows"
         },
         "ManageSessionsSection": {
           "33c2a1e1b4": "Encerrar sessão {{value0}}",
@@ -9453,14 +9483,8 @@
           "ee110e1830": "Nenhuma ref base padrão"
         },
         "GeneralSupportSection": {
-          "af7d9f4396": "Obrigado pelo apoio!",
           "6922c1fa2b": "Dar estrela ao Orca no GitHub",
-          "511782265b": "Apoie o projeto com uma estrela no GitHub.",
-          "55a87e5fd1": "Apoiar o Orca",
-          "964acc6bb4": "Dar Estrela",
-          "397719bee5": "Dando estrela...",
-          "cb65c75b11": "Abrindo...",
-          "f2d4f877b2": "Abrir GitHub"
+          "964acc6bb4": "Dar Estrela"
         },
         "MobileEmulatorAgentControlRow": {
           "8af7a8bc38": "Os comandos têm como alvo o emulador ativo da worktree atual. As coordenadas são normalizadas de 0 a 1.",
@@ -9507,8 +9531,7 @@
           "headlessServeHelp": "As atualizações remotas estão desativadas: este servidor executa orca serve sem um supervisor de atualização, então não consegue reiniciar em uma nova versão. Atualize o Orca no servidor e reinicie o serviço.",
           "systemPackageHelp": "As atualizações remotas estão desativadas: o Orca neste servidor foi instalado por um pacote do sistema ou outro instalador que precisa atualizá-lo. Atualize-o da mesma forma que foi instalado, por exemplo com apt ou dnf para um .deb ou .rpm.",
           "devBuildHelp": "As atualizações remotas estão desativadas: este servidor executa uma versão de desenvolvimento. Atualize-a a partir do checkout do código-fonte.",
-          "legacyHelp": "Atualize este servidor manualmente uma vez para habilitar atualizações remotas.",
-          "managedOverSshHelp": "Este desktop atualiza este servidor por SSH. Use Atualizar na linha dele em Servidores remotos do Orca."
+          "legacyHelp": "Atualize este servidor manualmente uma vez para habilitar atualizações remotas."
         },
         "BrowserProfileRow": {
           "8e636cae25": "Perfil \"{{value0}}\" removido.",
@@ -9701,15 +9724,12 @@
         },
         "GeneralRemoteServerUpdates": {
           "serverCount": "{{value0}} servidores pareados",
-          "availableCount": "{{value0}} prontos para atualizar",
           "currentCount": "{{value0}} atualizados",
           "manualCount": "{{value0}} manual(is)",
           "offlineCount": "{{value0}} off-line",
           "description": "Verifique e atualize servidores Orca pareados a partir deste cliente.",
-          "updating": "Atualizando servidores…",
           "serverCountOne": "1 servidor pareado",
           "fdd271abf0": "Servidores Orca Remotos",
-          "e4e5937469": "Verificar Atualizações",
           "newerCount": "{{value0}} com versão mais recente que a deste aplicativo"
         },
         "BrowserTerminalLinkActionsSetting": {
@@ -10205,9 +10225,7 @@
         "providerAccountScope": {
           "remoteServer": "Servidor remoto: {{value0}}",
           "remoteServerRateLimit": "O orçamento de API do {{value0}} é obtido da CLI neste servidor remoto. Use Configurações > Servidores Orca Remotos > Avançado para ver outro orçamento de runtime padrão.",
-          "localRateLimit": "O orçamento de API do {{value0}} é obtido da CLI neste cliente de desktop. Use Configurações > Servidores Orca Remotos > Avançado para ver orçamentos pertencentes ao servidor.",
-          "remoteServerCredentialsNewProjects": "As credenciais e verificações de conta deste provedor são gerenciadas por este servidor remoto. Para usar outro host, altere Configurações > Servidores Orca remotos > Novos projetos abrem em.",
-          "localCredentialsNewProjects": "As credenciais e verificações de conta deste provedor são gerenciadas por este cliente desktop. Para usar um servidor, altere Configurações > Servidores Orca remotos > Novos projetos abrem em."
+          "localRateLimit": "O orçamento de API do {{value0}} é obtido da CLI neste cliente de desktop. Use Configurações > Servidores Orca Remotos > Avançado para ver orçamentos pertencentes ao servidor."
         },
         "PluginVmRecipeConsentPreview": {
           "create": "Criar",
@@ -10639,7 +10657,6 @@
             "stopIncomplete": "Não concluído: o Orca não conseguiu confirmar que o servidor atual foi encerrado, então não iniciou a atualização. Verifique o orcad.log na pasta de instalação do servidor, em ~/.orca-remote no host, antes de tentar novamente.",
             "rollbackStopIncomplete": "Não concluído: o Orca não conseguiu confirmar que o servidor atual foi encerrado, então não fez a reversão. Verifique o orcad.log na pasta de instalação do servidor, em ~/.orca-remote no host, antes de tentar novamente.",
             "failed": "O Orca não conseguiu concluir esta ação no servidor. Tente novamente.",
-            "defaultServer": "Não concluído: este servidor é o host padrão para novos projetos. Escolha outro em Novos projetos são abertos em antes de pará-lo.",
             "wslMoveRunning": "Não concluído: um projeto está sendo movido para este servidor. O Orca o atualiza quando a movimentação terminar.",
             "recoveryRequired": "Não concluído: uma atualização ou parada interrompida está bloqueando este host. Use Recuperar ou Cancelar parada, se o Orca oferecer, e tente novamente.",
             "snapshotSpace": "Não concluído: este host não tem espaço para a cópia que o Orca faz antes de atualizar. Libere espaço no host e tente novamente.",
@@ -10950,20 +10967,15 @@
           "sshTunnelChip": "Túnel SSH",
           "sshDialogTitle": "Conectar {{name}} por SSH",
           "sshDialogDescription": "Use quando o servidor não puder ser acessado diretamente. O Orca abre um túnel por um host SSH.",
-          "defaultHostLabel": "Novos projetos são abertos em",
           "thisComputer": "Este computador",
-          "defaultHostHelp": "Os projetos existentes permanecem onde estão.",
-          "defaultHostWebHelp": "Este navegador abre novos projetos no servidor escolhido.",
           "updateAll": "Atualizar todos",
           "updatesCount_other": "{{count}} atualizações disponíveis",
-          "shareRowHint": "Permita que outro Orca se conecte aqui.",
           "manageShare": "Gerenciar",
           "share": "Compartilhar",
           "serversCaption": "Servidores",
           "updatesCount_one": "{{count}} atualização disponível",
           "updatesCount_many": "{{count}} atualizações disponíveis",
           "addServer": "Adicionar servidor",
-          "moreWaysToAdd": "Mais formas de adicionar um servidor",
           "pasteAccessLink": "Colar link de acesso",
           "checkForUpdates": "Verificar atualizações",
           "movePaused": "Movimentação pausada",
@@ -10976,9 +10988,7 @@
           "loopbackTip": "Um endereço 127.0.0.1 funciona apenas por um túnel SSH.",
           "lastSeen": "Visto pela última vez {{when}}",
           "retry": "Tentar novamente",
-          "pasteAccessLinkHelp": "Pareie com o Orca já em execução em outra máquina.",
           "cloudVm": "VM na nuvem",
-          "cloudVmHelp": "Criada para cada espaço de trabalho a partir de uma receita de ambiente.",
           "addDescriptionShort": "Cole o link de acesso de Compartilhar este computador na outra máquina.",
           "installHostPlaceholder": "Escolha um host SSH sem Orca",
           "oneActiveLink": "1 link ativo",
@@ -10987,11 +10997,9 @@
           "shownAs": "Exibido para outras pessoas como {{name}}",
           "editName": "Editar",
           "close": "Fechar",
-          "noSavedServers": "Nenhum servidor salvo",
           "hideError": "Ocultar erro",
           "showError": "Exibir erro",
           "neverConnected": "Nunca conectado",
-          "defaultHostEmptyLine": "Novos projetos são abertos neste computador até você adicionar um servidor.",
           "installNamePlaceholder": "Mesmo nome do host SSH",
           "setUpDone": "O Orca está configurado em {{name}}.",
           "settingUpInBackground": "Configurando o Orca em {{name}} em segundo plano. Ele aparece na lista quando estiver pronto.",
@@ -11569,7 +11577,7 @@
             "reset": "tempo até a redefinição, por exemplo, 3h 15m",
             "resetAt": "horário da redefinição, por exemplo, 20:50",
             "optional": "omitido quando um marcador dentro do grupo está vazio",
-            "namedUsagePools": "cotas de uso nomeadas, como as do plano do Cursor"
+            "namedUsagePools": "pools de uso nomeados, ex.: pools de plano do Antigravity e Cursor"
           }
         },
         "RepositoryRemoveProjectSection": {
@@ -12395,8 +12403,8 @@
               },
               "content": {
                 "status": {
-                  "3f425c239c": "Nenhuma alteração nesta branch",
-                  "640f6fdb36": "Este espaço de trabalho está limpo e esta branch não tem alterações adiante de {{value0}}",
+                  "3f425c239c": "Sem alterações",
+                  "640f6fdb36": "Nada à frente de {{value0}}",
                   "8deb86bbec": "base",
                   "978eba351e": "O texto de busca é muito grande",
                   "0bce43409f": "Use um filtro de arquivo mais curto.",
@@ -13976,6 +13984,8 @@
           "vmRecipeChangedBody": "<code>orca.yaml</code> mudou desde sua última aprovação. Revise novamente antes da execução que antecede o provisionamento de uma VM.",
           "setupRunBody": "O <code>orca.yaml</code> deste repositório é executado na sua máquina ao criar este espaço de trabalho. Execute somente se você confiar em <repo/>.",
           "archiveRunBody": "O <code>orca.yaml</code> deste repositório é executado na sua máquina ao remover este espaço de trabalho. Execute somente se você confiar em <repo/>.",
+          "archiveSharedFolderRunBody": "Todos os espaços de trabalho deste projeto compartilham a pasta <folder/>. O script de arquivamento do <code>orca.yaml</code> deste projeto é executado nela ao remover este espaço de trabalho. Execute somente se você confiar em <repo/>.",
+          "archiveSharedFolderChangedBody": "<code>orca.yaml</code> mudou desde sua última aprovação. Todos os espaços de trabalho deste projeto compartilham a pasta <folder/>, e o script de arquivamento é executado nela ao remover este espaço de trabalho.",
           "issueCommandRunBody": "O <code>orca.yaml</code> deste repositório é executado na sua máquina ao iniciar este espaço de trabalho com uma issue vinculada. Execute somente se você confiar em <repo/>.",
           "vmRecipeRunBody": "O <code>orca.yaml</code> deste repositório é executado na sua máquina antes de provisionar uma VM. Execute somente se você confiar em <repo/>.",
           "newSetupScript": "Novo script de configuração",
@@ -14115,14 +14125,17 @@
             "ref": {
               "suggestion": {
                 "toast": {
-                  "670864ab52": "Mantendo {{value0}} local atualizado",
                   "84c62e4d7f": "Não foi possível ativar {{value0}}",
                   "442552c656": "Abra as Configurações e tente novamente.",
-                  "34a03a6565": "Manter {{value0}} atualizado",
-                  "4a18052018": "{{value0}} local está atrás de {{value1}}",
-                  "staleLocalBranch_one": "Sua nova worktree está atualizada, mas a branch local {{branch}} está {{count}} commit atrás, então os diffs da IA podem usar um histórico desatualizado na comparação. Deixe o Orca mantê-la atualizada automaticamente. Altere isso a qualquer momento em <settings>Configurações › {{setting}}</settings>",
-                  "staleLocalBranch_other": "Sua nova worktree está atualizada, mas a branch local {{branch}} está {{count}} commits atrás, então os diffs da IA podem usar um histórico desatualizado na comparação. Deixe o Orca mantê-la atualizada automaticamente. Altere isso a qualquer momento em <settings>Configurações › {{setting}}</settings>",
-                  "staleLocalBranch_many": "Sua nova worktree está atualizada, mas a branch local {{branch}} está {{count}} commits atrás, então os diffs da IA podem usar um histórico desatualizado na comparação. Deixe o Orca mantê-la atualizada automaticamente. Altere isso a qualquer momento em <settings>Configurações › {{setting}}</settings>"
+                  "dismiss": "Dispensar",
+                  "confirmedTitle": "Sincronização automática ativada",
+                  "confirmedBody": "O Orca atualiza {{branch}} quando você cria um workspace. <settings>Configurações</settings>",
+                  "promptTitle": "Manter {{branch}} atualizado?",
+                  "promptBody_one": "O {{branch}} local está <count>{{count}} commit atrás</count>. O Orca pode sincronizá-lo para manter os diffs de IA precisos.",
+                  "promptBody_other": "O {{branch}} local está <count>{{count}} commits atrás</count>. O Orca pode sincronizá-lo para manter os diffs de IA precisos.",
+                  "promptBody_many": "O {{branch}} local está <count>{{count}} commits atrás</count>. O Orca pode sincronizá-lo para manter os diffs de IA precisos.",
+                  "notNow": "Agora não",
+                  "keepUpToDate": "Manter atualizado"
                 }
               }
             }
@@ -14235,11 +14248,6 @@
         "RepoScanUnavailableIndicator": {
           "title": "Falha na varredura de worktree para {{value0}}",
           "retry": "Tentar varredura novamente",
-          "retained": "As worktrees existentes são mantidas até que uma varredura seja bem-sucedida. Clique para tentar novamente.",
-          "xcodeLicense": "As ferramentas de desenvolvedor da Apple exigem aceitação de licença antes que o Git possa ser executado.",
-          "developerTools": "As ferramentas de linha de comando para desenvolvedores da Apple estão faltando ou indisponíveis.",
-          "architectureMismatch": "Um executável relacionado ao Git não pôde ser executado porque sua arquitetura de CPU é incompatível com este host de execução. Instale o Git e as ferramentas relacionadas para a arquitetura do host.",
-          "copyDiagnostics": "Copiar diagnósticos",
           "wslStoppedTitle": "A distribuição WSL {{value0}} está parada",
           "wslUnverifiableTitle": "Não foi possível confirmar que a distribuição WSL {{value0}} está em execução",
           "wslRetained": "Mostrando as worktrees que o Orca já conhecia. Elas são atualizadas quando o Orca vê a distribuição em execução.",
@@ -15100,8 +15108,12 @@
           "docLinkAmbiguous": "O link do documento é ambíguo",
           "docLinkNotFound": "Documento não encontrado"
         },
+        "MarkdownImageCarousel": {
+          "label": "Carrossel de imagens",
+          "roledescription": "carrossel",
+          "unavailable": "Imagem indisponível"
+        },
         "EditorPanelHeader": {
-          "fb8331694e": "Abrir Pré-visualização ao Lado",
           "4157f3cbf3": "Abrir Pré-visualização de Markdown",
           "269ce4842b": "Copiar Caminho Relativo",
           "7c08a1f990": "Copiar Caminho",
@@ -19211,17 +19223,9 @@
           "TabBarQuickCommandsButton": {
             "a2c7a33831": "Comando",
             "20bbd75896": "Nenhum comando",
-            "b82e237a4b": "Mais comandos rápidos",
-            "85482c57bc": "Executar comando rápido",
-            "b775303755": "Executar comando rápido: {{value0}}",
             "196593b6a9": "Remover {{value0}}",
             "15529ede69": "Editar {{value0}}",
-            "1d411fb6a5": "Salvar um comando rápido para este repositório",
-            "8f1e971966": "Adicionar comando rápido",
             "3220e2da27": "Este comando rápido será removido da sua lista salva.",
-            "37e1bb90ce": "Executar: {{value0}}",
-            "77ac113df0": "Iniciar {{value0}}: {{value1}}",
-            "7b1c9d6ae1": "Executar",
             "be8f0ff166": "Excluir",
             "f3a8c2d1e7": "Buscar comandos rápidos...",
             "b4e7f9a2c1": "Nenhum comando corresponde",
@@ -19325,10 +19329,6 @@
           "EditorFileTabCloseButton": {
             "4655cf570e": "Fechar aba"
           },
-          "TabBarQuickCommandAddActions": {
-            "45a2f36d51": "Comando",
-            "b856c833ae": "Comando em {{value0}}"
-          },
           "TabBarQuickCommandHostLoadStatus": {
             "82e294f3ca": "Host indisponível",
             "7c129b08ff": "Carregando host…"
@@ -19371,7 +19371,9 @@
           "TabGroupPanel": {
             "814fb04c43": "Carregando editor...",
             "9acaf92093": "Ações do Painel",
-            "closePaneColumn": "Fechar painel dividido"
+            "closePaneColumn": "Fechar painel dividido",
+            "addCommand": "Adicionar comando…",
+            "addCommandOnHost": "Adicionar comando em {{value0}}…"
           },
           "AiVaultSessionDropLayer": {
             "dropOntoTerminalPane": "Solte em um painel de terminal para retomar esta sessão.",
@@ -20301,7 +20303,9 @@
                 "e7a0d1897e": "Início",
                 "6bd8dff42a": "Girar",
                 "81b3571a07": "Conectar",
-                "868c0f2938": "Processando…"
+                "868c0f2938": "Processando…",
+                "statusConnected": "Conectado",
+                "statusNotConnected": "Não conectado"
               }
             },
             "screen": {
@@ -20530,7 +20534,6 @@
         "f58b5c57a6": "Novo:",
         "ec8fe71cfc": "Atualizar",
         "44324ef542": "Notas da versão",
-        "fdd4a364fa": "As sessões não serão interrompidas.",
         "05ad78a6d1": "O Orca v{{value0}} está pronto.",
         "318d3b4bc7": "Descartar atualização",
         "9abc59f814": "Atualização Disponível",
@@ -20578,8 +20581,7 @@
           "statusDownloading": "Baixando atualização",
           "statusDownloaded": "Atualização pronta para instalar",
           "statusError": "Erro na atualização"
-        },
-        "b3b02a9d84": "Tentar Novamente"
+        }
       },
       "LinearIssueWorkspace": {
         "ad5dec37b7": "Pré-visualize, edite e comece a trabalhar a partir da issue selecionada.",
@@ -22324,6 +22326,8 @@
       },
       "agentSurface": {
         "chat": {
+          "shortLabel": "Bate-papo",
+          "shortDescription": "Mensagens e diffs formatados",
           "label": "Interface de chat",
           "description": "Os agentes respondem em um chat, com mensagens e diffs formatados.",
           "recommended": "Recomendado",
@@ -22331,6 +22335,7 @@
           "noneDetected": "Nenhum dos agentes detectados funciona na interface de chat."
         },
         "terminal": {
+          "shortDescription": "A CLI de cada agente",
           "label": "Terminal",
           "description": "A CLI própria de cada agente, como é distribuída. Funciona com todos os agentes de CLI."
         },
@@ -22402,6 +22407,8 @@
         "historyItemTooLarge": "Esta parte do chat era grande demais para ser exibida.",
         "continuedOutside": "Continuou fora deste chat.",
         "continuedOutsideRewound": "Continuou fora deste chat. As respostas anteriores acima não fazem mais parte do histórico desta conversa.",
+        "antigravityOutdated": "Sua Antigravity CLI é anterior à versão 1.5.15. Um subagente em segundo plano pode ser interrompido quando este chat fica ocioso, e um comando em segundo plano concluído pode não aparecer até a sua próxima mensagem. Execute \"agy update\" e inicie um novo chat.",
+        "antigravityUpdated": "Antigravity CLI atualizada. Inicie um novo chat para usar a nova versão.",
         "stoppedBeforeStart": "Interrompido manualmente",
         "dismiss": "Dispensar",
         "copyError": "Copiar erro",
@@ -22804,13 +22811,7 @@
         "stateUnverifiableCount": "Status indisponível: {{value0}}",
         "stateWaitingCount": "Aguardando: {{value0}}",
         "stateWorkingCount": "Trabalhando: {{value0}}",
-        "openAgent": "Abrir {{value0}}",
-        "needsAttention_one": "{{count}} precisa de atenção",
-        "needsAttention_other": "{{count}} precisam de atenção",
-        "needsAttention_many": "{{count}} precisam de atenção",
-        "workerBadge": "Worker",
-        "subagentBadge": "Subagente",
-        "nameInMessage": "Adicionar {{name}} à mensagem"
+        "openAgent": "Abrir {{value0}}"
       },
       "jumpToLatest": "Ir para o mais recente",
       "toggle": {
@@ -24072,22 +24073,12 @@
         "statusCanContinueAtAuto": "Você pode continuar em {{time}}. O Orca continuará este chat em {{autoTime}}.",
         "statusCanContinueAtNoAuto": "Você pode continuar em {{time}}. O Orca não continuará este chat automaticamente.",
         "statusCanContinueAt": "Você pode continuar em {{time}}.",
-        "resetUnknown": "Horário de redefinição desconhecido",
-        "continuesAt": "Continua em {{time}}",
-        "autoContinuesAt": "Continua automaticamente em {{time}}",
         "srSummary": "{{sentence}} {{status}}",
         "accountOutOfQuota": "{{account}} está sem cota até {{time}}",
         "statusAccountOutOfQuota": "{{account}} está sem cota até {{time}}.",
         "unnamedAccountOutOfQuota": "Essa conta está sem cota até {{time}}",
         "statusUnnamedAccountOutOfQuota": "Essa conta está sem cota até {{time}}.",
-        "canContinueAt": "Pode continuar em {{time}}",
-        "titleWeeklyReached": "{{agent}} atingiu o limite semanal",
-        "titleExtraUsageReached": "{{agent}} atingiu o limite de uso extra",
-        "titleUsageReached": "{{agent}} atingiu o limite de uso",
-        "statusHasUsageAuto": "{{agent}} tem uso disponível novamente. O Orca continuará este chat em {{time}}.",
         "statusHasUsage": "{{agent}} tem uso disponível novamente.",
-        "titleHasUsage": "{{agent}} tem uso disponível novamente",
-        "statusCanContinueNowAuto": "{{agent}} já pode continuar. O Orca continuará este chat em {{time}}.",
         "statusCanContinueNow": "{{agent}} já pode continuar.",
         "titleCanContinueNow": "{{agent}} já pode continuar",
         "turnOnAutoContinue": "Continuar automaticamente na redefinição"
@@ -24195,21 +24186,15 @@
         "clearFailedWorkers": "Limpar workers com falha",
         "mixedCount": "{{workers}} · {{commands}}",
         "mixedCountSpoken": "{{workers}}, {{commands}}",
-        "elsewhereChip_one": "{{count}} em outro chat",
-        "elsewhereChip_other": "{{count}} em outros chats",
-        "elsewhereChip_many": "{{count}} em outros chats",
+        "elsewhereRow_one": "{{chat}}, {{count}} worker em execução, abre o chat",
+        "elsewhereRowStatic_one": "{{chat}}, {{count}} worker em execução",
+        "elsewhereRow_other": "{{chat}}, {{count}} workers em execução, abre o chat",
+        "elsewhereRowStatic_other": "{{chat}}, {{count}} workers em execução",
+        "elsewhereRow_many": "{{chat}}, {{count}} workers em execução, abre o chat",
+        "elsewhereRowStatic_many": "{{chat}}, {{count}} workers em execução",
         "elsewhereSpoken_one": "{{count}} worker em execução em outros chats",
         "elsewhereSpoken_other": "{{count}} workers em execução em outros chats",
         "elsewhereSpoken_many": "{{count}} workers em execução em outros chats",
-        "elsewhereMoreSpoken_one": "mais {{count}} em execução em outros chats",
-        "elsewhereMoreSpoken_other": "mais {{count}} em execução em outros chats",
-        "elsewhereMoreSpoken_many": "mais {{count}} em execução em outros chats",
-        "elsewhereRow_one": "{{chat}}, {{count}} em execução, abre o chat",
-        "elsewhereRowStatic_one": "{{chat}}, {{count}} em execução",
-        "elsewhereRow_other": "{{chat}}, {{count}} em execução, abre o chat",
-        "elsewhereRowStatic_other": "{{chat}}, {{count}} em execução",
-        "elsewhereRow_many": "{{chat}}, {{count}} em execução, abre o chat",
-        "elsewhereRowStatic_many": "{{chat}}, {{count}} em execução",
         "moreChats_one": "+{{count}} chat",
         "moreChats_other": "+{{count}} chats",
         "moreChats_many": "+{{count}} chats",
@@ -24297,7 +24282,6 @@
         "close": "Fechar",
         "loading": "Carregando…",
         "notRunning": "Conectam ao enviar sua próxima mensagem",
-        "unsupported": "Atualize o Orca no host deste chat para gerenciá-los aqui",
         "readFailed": "Erro ao carregar",
         "retry": "Recarregar",
         "empty": "Nenhum configurado para este chat",
@@ -25439,6 +25423,11 @@
       "TerminalRendering": {
         "boldBrightTitle": "Texto em negrito com cores brilhantes",
         "boldBrightDescription": "Desenha o texto em negrito com a variante brilhante das oito cores ANSI básicas. Desative para manter as cores normais."
+      },
+      "terminalThemes": {
+        "serverDescription": "Temas de terminal usados por {{host}} para celulares e terminais sem interface.",
+        "serverLoadFailed": "Não foi possível carregar os temas de terminal de {{host}}.",
+        "retry": "Tentar novamente"
       }
     },
     "jiraIssueAssigneeField": {
@@ -25658,43 +25647,10 @@
       }
     },
     "orchestrationCrew": {
-      "mentionAll": "Mencionar todos",
-      "mentionInMessage": "Mencionar na mensagem",
-      "mentionRejected": "O terminal não aceitou a referência do agente. Tente novamente.",
-      "title": "Orquestração",
-      "sendingUnavailable": "Envio indisponível",
-      "workers_one": "{{count}} agente executor",
-      "workers_other": "{{count}} agentes executores",
-      "managedBy": "Gerenciado por",
-      "managing": "Gerenciando",
-      "talkingWith": "Conversando com",
-      "collapse": "Recolher painel de orquestração",
-      "show": "Mostrar orquestração: {{counts}}",
-      "summary": "Orquestração: {{counts}}",
-      "needsYou_one": "{{count}} precisa de você",
-      "needsYou_other": "{{count}} precisam de você",
-      "waitingPrefix": "Aguardando você · ",
-      "noTask": "Nenhuma tarefa compartilhada",
-      "open": "Abrir {{name}}",
-      "openChat": "Abrir o chat desse agente",
-      "copiedAddress": "Endereço de {{name}} copiado",
-      "copyAddress": "Copiar endereço",
-      "showDetails": "Mostrar a tarefa e a resposta de {{name}}",
-      "task": "Tarefa",
       "terminalExited": "Este terminal foi encerrado.",
       "openOnHost": "Abra este agente em {{host}}.",
       "cannotLocate": "Este host não pode localizar este agente. Tente novamente.",
-      "reply": "Responder",
-      "noReply": "Ainda sem resposta",
-      "taskFailed": "Falhou",
-      "youPreview": "Você: {{preview}}",
-      "composerUnavailable": "A caixa de mensagem não pode receber uma menção agora",
-      "mentionTip": "Mencionar {{name}}",
-      "mentionAgent": "Mencione {{name}}:",
-      "more": "Mais para {{name}}",
-      "openFailed": "{{name}}: {{detail}}",
-      "workers_many": "{{count}} agentes executores",
-      "needsYou_many": "{{count}} precisam de você"
+      "openFailed": "{{name}}: {{detail}}"
     },
     "dictation": {
       "stoppedAfterSilenceSeconds": "Parado após {{seconds}} segundos de silêncio",
@@ -26220,6 +26176,10 @@
         "freshRestarts_many": "{{count}} sessões iniciam novas conversas, porque o Orca não sabe em quais elas estavam.",
         "bodyFreshCount_many": "{{count}} delas iniciam novas conversas, porque o Orca não sabe em quais elas estavam.",
         "body_many": "{{count}} sessões do Antigravity ainda estão em execução em {{previous}}. Ao reiniciar, cada conversa continua em {{next}}. As sessões ocupadas interrompem o que estão fazendo e reiniciam agora."
+      },
+      "usageMeter": {
+        "title": "Mostrar uso do Antigravity",
+        "description": "Não tem suporte oficial do Antigravity. Ative a seu critério."
       }
     },
     "claude": {
@@ -26982,7 +26942,6 @@
       "binding": "Aba",
       "idCopied": "ID da sessão do Orca copiado",
       "unassigned": "Não atribuído",
-      "thisComputer": "Este computador",
       "retry": "Tentar novamente",
       "ownerAbsent": "Ausente",
       "ownerPresent": "Presente",
@@ -26999,29 +26958,18 @@
       "observationTime": "Horário da observação",
       "goToTerminal": "Ir para o terminal",
       "checkingTabs": "Verificando abas…",
-      "detailsNamed": "Detalhes para {{terminal}}",
       "copyId": "Copiar ID da sessão do Orca",
       "ending": "Encerrando…",
-      "localOwnedCount_one": "{{count}} PTY do Orca neste computador",
-      "lastProcess": "Último processo visto: {{process}}",
-      "localOwnedCount_other": "{{count}} PTYs do Orca neste computador",
-      "localOwnedCount_many": "{{count}} PTYs do Orca neste computador",
       "loading": "Carregando terminais…",
       "endNamed": "Encerrar {{terminal}}",
       "openNamed": "Abrir {{terminal}}",
-      "withoutTab": "{{count}} sem aba",
       "observedTime": "Última observação: {{time}}",
       "noLocalOrcaPtys": "Nenhum PTY local do Orca",
       "endShort": "Encerrar",
       "endHint": "Encerrar este terminal e seus processos filhos.",
       "attached": "Um cliente agora está conectado a este terminal. Atualize antes de tentar novamente.",
       "claimed": "Um agente assumiu este terminal. Atualize antes de tentar novamente.",
-      "failed": "Não foi possível verificar: os terminais locais não puderam ser atualizados. São mostrados os últimos terminais observados.",
-      "unverifiableEnd": "Não foi possível verificar: o host não confirmou o resultado. O terminal pode ainda estar em execução.",
-      "selectAll": "Selecionar todos os terminais",
-      "selectAllShort": "Selecionar todos",
-      "endSelected": "Encerrar selecionados ({{count}})",
-      "selectNamed": "Selecionar {{terminal}}"
+      "unverifiableEnd": "Não foi possível verificar: o host não confirmou o resultado. O terminal pode ainda estar em execução."
     },
     "resources": "Recursos",
     "refresh": "Atualizar",
@@ -27044,7 +26992,8 @@
   },
   "browserTab": {
     "agentDriving": "Um agente está usando esta página",
-    "controlledByHost": "Controlada por {{host}}"
+    "controlledByHost": "Controlada por {{host}}",
+    "pendingPrompt": "A página aguarda uma resposta"
   },
   "quitAndStopAllSessions": {
     "title": "Sair Completamente",
@@ -27841,7 +27790,12 @@
       "botsOffByTeam": "Os bots foram desativados pela sua equipe, então o Orca ignorou esta execução.",
       "botMissing": "O bot com que esta automação é executada não existe mais.",
       "botFolderMissing": "A pasta do bot não está mais disponível.",
-      "botPaused": "{{bot}} está pausado, então o Orca pulou esta execução."
+      "botPaused": "{{bot}} está pausado, então o Orca pulou esta execução.",
+      "earlierRunQueued": "Uma execução agendada anterior ainda aguardava para iniciar, então o Orca pulou esta.",
+      "precheckDidNotExit": "A pré-verificação não terminou em {{seconds}} s.",
+      "newWorkspaceDidNotStart": "O novo espaço de trabalho e seu agente não iniciaram em {{seconds}} s.",
+      "chatDidNotTakeRun": "O chat do agente não recebeu esta execução em {{seconds}} s.",
+      "terminalDidNotStart": "O terminal do agente não iniciou em {{seconds}} s."
     },
     "extraAgentArgs": {
       "errors": {
@@ -29574,6 +29528,7 @@
         "changeAnswer": "{{question}}: {{answer}}. Alterar resposta",
         "heldImagesLimit": "Suas respostas vão como um único comentário, que aceita até {{max}} imagens. Envie primeiro as respostas guardadas até agora ou remova algumas.",
         "heldSkillsLimit": "Suas respostas vão como um único comentário, que aceita até {{max}} habilidades. Envie primeiro as respostas guardadas até agora ou remova algumas.",
+        "heldTextLimit": "Suas respostas vão como um único comentário, que aceita até {{max}} caracteres. Encurte uma resposta e tente novamente.",
         "recommended": "Recomendado",
         "suggested": "Sugerida"
       },
@@ -29615,7 +29570,11 @@
           "linkedMany": "{{chat}} vinculou {{count}} links a {{items}}",
           "linked": "{{chat}} vinculou {{link}} a {{items}}"
         },
-        "anotherChat": "Outro chat"
+        "anotherChat": "Outro chat",
+        "forBotLead": "Para",
+        "forBot": "Para {{name}}",
+        "itemUpdate": "Atualização do item",
+        "itemUpdateForBot": "Atualização do item, para {{name}}"
       },
       "comment": {
         "add": "Adicione um comentário…",
@@ -29819,7 +29778,6 @@
       "moreMatches_other": "Mais {{count}} correspondências. Digite mais do nome para refinar a busca.",
       "moreMatches_many": "Mais {{count}} correspondências. Digite mais do nome para refinar a busca.",
       "searchFailed": "Não foi possível buscar os chats deste bot.",
-      "showEightMoreWorkers": "Mostrar mais 8 workers",
       "showMoreWorkers_one": "Mostrar mais {{count}} worker",
       "showMoreWorkers_other": "Mostrar mais {{count}} workers",
       "showMoreWorkers_many": "Mostrar mais {{count}} workers",
@@ -30200,6 +30158,7 @@
         "rateLimited": "Tentativas demais. Espere um minuto e tente de novo.",
         "slackUnavailable": "O Slack não respondeu. Tente de novo.",
         "slackRefused": "O Slack se recusou a configurar o app.",
+        "slackRefusedReason": "O Slack se recusou a configurar o app: {{reason}}",
         "unknownBot": "O Orca Cloud ainda não viu este bot. Tente de novo em um minuto.",
         "wrongWorkspace": "O app deste bot no Slack está em outro workspace. Remova-o do Slack primeiro.",
         "notInstalled": "Adicione este bot ao Slack primeiro.",
@@ -30533,7 +30492,7 @@
       "title": "Bots",
       "newBot": "Novo bot",
       "emptyCardTitle": "Seu colega de equipe de IA",
-      "emptyTemplates": "Modelos",
+      "emptySkip": "Pular",
       "expand": "Expandir bots",
       "collapse": "Recolher bots",
       "summary": "{{action}}, {{total}} bots, {{attention}} precisam de você, {{unread}} não lidos, {{working}} trabalhando",
@@ -31454,7 +31413,9 @@
       "updateHost": "Atualize o Orca em {{host}} para entrar em apps",
       "updateServer": "Atualize o Orca no servidor para entrar em apps",
       "updateHostShort": "Atualize o Orca em {{host}}",
-      "updateServerShort": "Atualize o Orca no servidor"
+      "updateServerShort": "Atualize o Orca no servidor",
+      "keyMissing": "A chave salva está faltando",
+      "enterKey": "Inserir chave"
     },
     "workspaces": {
       "showMore": "Mostrar mais {{count}}",
@@ -32061,5 +32022,25 @@
     "itemNeedsYou": "Precisa de você",
     "accessContextExpires": "Solicitação de acesso · {{source}} · Expira em {{left}}",
     "toDo": "A fazer"
+  },
+  "antigravity": {
+    "usage": {
+      "toast": {
+        "enabledTitle": "Uso do Antigravity ativado",
+        "enabledDescription": "Desative quando quiser no menu de uso.",
+        "disabledTitle": "Uso do Antigravity desativado",
+        "disabledDescription": "O Antigravity continua funcionando normalmente no Orca."
+      },
+      "disclaimer": {
+        "title": "Mostrar uso do Antigravity neste dispositivo?",
+        "body": "Consultar o uso do Antigravity por aplicativos externos não tem suporte oficial, por isso fica desativado por padrão. Ativá-lo salva essa escolha neste dispositivo e verifica a conta agy conectada aqui; hosts remotos mantêm a própria configuração.",
+        "reassure": "O Antigravity continua funcionando normalmente no Orca com isso desativado.",
+        "cancel": "Cancelar",
+        "confirm": "Ativar"
+      },
+      "submenuNote": "Sem suporte oficial. Ativado a seu critério.",
+      "turnOff": "Desativar uso",
+      "turnOnAction": "Ativar…"
+    }
   }
 }

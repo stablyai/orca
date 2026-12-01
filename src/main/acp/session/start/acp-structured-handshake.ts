@@ -16,9 +16,9 @@ import {
   ACP_REOPEN_FAILED,
   acpListedSessionFolder,
   acpReopenTakeover,
-  acpSessionOtherFolder,
-  acpSessionNotRestoredRow
+  acpSessionOtherFolder
 } from './acp-session-reopen-failure'
+import { acpStartWarningRows } from './acp-start-warning-rows'
 import { catchUpAcpHistory } from '../../history/acp-history-catch-up'
 import type { AcpLoadHistoryFrame } from '../../history/acp-history-replay'
 import { ACP_HANDLE_TRANSPORT, acpAgentName } from '../acp-structured-agent-definitions'
@@ -61,6 +61,7 @@ type AcpHandshakeInput = {
   onSettled: AcpStructuredTurnsDeps['settle']
   onSessionLost: AcpStructuredTurnsDeps['sessionLost']
   poisoned?: { has: (id: string) => boolean; clear: (id: string) => void }
+  onCancelTimeout?: AcpStructuredTurnsDeps['onCancelTimeout']
 }
 
 export async function initializeAcpStructuredSession(
@@ -97,6 +98,7 @@ export async function initializeAcpStructuredSession(
   })
   const setup = {
     authMethodId,
+    ...(spec.authMethodBeforeSession ? { authenticateBeforeSession: true } : {}),
     authMethodUnavailableMessage: spec.authMethodUnavailableMessage,
     resumePreference: spec.resumePreference
   }
@@ -274,10 +276,9 @@ export async function initializeAcpStructuredSession(
   if (connection.exited || connection.closed) {
     throw new Error(connection.stderrTail() || `${spec.command} exited while starting`)
   }
-  // Include warning rows missed by earlier failed starts.
-  const lost = [...(resume?.lossKeys ?? []), ...(takeover?.replaces ? [takeover.replaces.key] : [])]
-  for (const key of lost) {
-    liveLane.apply(acpSessionNotRestoredRow(key, started.sessionId, agentName))
+  const warnings = acpStartWarningRows(launch, takeover, initialized, started.sessionId)
+  if (warnings.length > 0) {
+    reading.apply(warnings)
   }
   assertStarting()
   child.resumed = started.kind !== 'new'
@@ -293,6 +294,8 @@ export async function initializeAcpStructuredSession(
     now,
     settle: onSettled,
     sessionLost: input.onSessionLost,
+    cancelGraceMs: deps.stopGraceMs,
+    onCancelTimeout: input.onCancelTimeout,
     modelRefusal: (error) => acpNoModelSelected(spec.dialect, options, error)
   })
   if (deferredPermission !== undefined) {

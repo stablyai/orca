@@ -26,7 +26,12 @@ export type BackendDocumentAdmission = z.infer<typeof BackendDocumentAdmissionSc
 export type BackendDocumentBinding = z.infer<typeof BackendDocumentAdmissionSchema>['document'] & {
   incarnation: string
 }
-export type BackendPortDelivery = { token: string; incarnation: string }
+export type BackendPortDelivery = {
+  token: string
+  incarnation?: string
+  error?: string
+  fatal?: boolean
+}
 export type BackendConnectionStatus = { connected: boolean; unavailable?: boolean }
 export type BackendConnectionDetail = { initial?: boolean; unavailable?: boolean }
 export type BackendConnectionListener = (

@@ -31,6 +31,7 @@ import {
 import { structuredAgentSessionBlocksTooLarge } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { botItemMailImageBlocks } from './bot-item-mail-images'
 import type { BotItemReportFact } from '../../../../../shared/bots/bot-item-report-hint'
+import type { BotItemOwner } from '../../../../../shared/bots/bot-item-owner'
 
 export type MailSourceMessage = Pick<
   MessageRow,
@@ -45,6 +46,8 @@ export function structuredMailSource(input: {
   senderSnapshot: SenderSnapshotResolver
   /** The chat reading it, so an answer to a thread ask it passed on goes back to that thread. */
   sessionId?: string
+  /** Owning bot of Orca-authored item mail, read synchronously from persisted payload metadata. */
+  itemOwner?: BotItemOwner | null
 }): AgentMessageSource & { orchestration: OrchestrationMailNotice } {
   const groups = new Map<
     string,
@@ -146,7 +149,8 @@ export function structuredMailSource(input: {
         messageId: message.id,
         runId: message.run_id,
         from: message.from_handle
-      }))
+      })),
+      ...(input.itemOwner ? { itemOwner: input.itemOwner } : {})
     }
   }
 }
@@ -166,6 +170,8 @@ export function structuredMailMessage(input: {
   followUp: ReportFollowUpAction | undefined
   /** The open item a finished worker was started for: guidance after the report, kept out of its content. */
   reportItem?: BotItemReportFact | null
+  /** Owning bot of Orca-authored item mail, read synchronously from persisted payload metadata. */
+  itemOwner?: BotItemOwner | null
   /** The chat reading it. */
   sessionId?: string
   /** The reading chat's bound conversation and whether its answer to this mail lands there. */
@@ -231,7 +237,7 @@ export function structuredMailMessage(input: {
  *  stays in Orca also carries the agent status and mail rule; owner item mail and mail answered in a
  *  thread never do, so a person's instruction never reads as "answer only if asked".
  *  Returns the fullest note first, then one without the rule. */
-function withConversationNotes(
+export function withConversationNotes(
   text: string,
   from: ReturnType<typeof structuredMailSource>,
   {

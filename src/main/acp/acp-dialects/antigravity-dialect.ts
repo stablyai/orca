@@ -263,6 +263,8 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
     warnedApproval(method, params),
   // Calls past WaitMsBeforeAsync, subagents and schedules finish after end_turn (#40447).
   reactiveWakeups: true,
+  // Older releases end the turn while subagents run; before 1.5.10 results wait for a prompt (#52194).
+  outdatedBelow: { version: '1.5.15', notice: 'antigravity-outdated' },
   normalizeToolUpdate,
   promptErrorDetail,
   sessionLost: (error, sessionId) => {

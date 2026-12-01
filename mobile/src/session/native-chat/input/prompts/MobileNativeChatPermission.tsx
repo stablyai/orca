@@ -4,17 +4,11 @@ import { ChevronDown, ShieldQuestion } from 'lucide-react-native'
 import { approvalDetailPreview } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-detail-preview'
 import { approvalBlockedPathToShow } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-blocked-path'
 import { readShellApprovalDetail } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
-import { MobileNativeChatCardHeaderAction } from './MobileNativeChatCardHeaderAction'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { useMobilePendingControl } from '../../../../components/controls/use-mobile-pending-control'
 import { MobileNativeChatMarkdown } from '../../transcript/message-content/MobileNativeChatMarkdown'
-import { stylesSheet as markdownStylesSheet } from '../../../../components/markdown/mobile-markdown-styles'
-import {
-  pressedStyle,
-  spacing,
-  typography,
-  type MobileColorScheme
-} from '../../../../theme/mobile-theme'
+import { ListGroup, LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
+import { pressedStyle, radii, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -32,13 +26,22 @@ import {
   openUrlRequestPage
 } from './MobileNativeChatUrlRequest'
 import { structuredApprovalOptionId } from './mobile-structured-agent-prompts'
-import { ASK_CHOICE_RADIUS, mobileNativeChatAskStylesSheet } from './MobileNativeChatAsk.styles'
+import {
+  ASK_CARD_PADDING,
+  mobileNativeChatAskStylesSheet,
+  PROMPT_CARD_TEXT_INSET,
+  TITLE_GLYPH_SIZE
+} from './MobileNativeChatAsk.styles'
+import {
+  MobileNativeChatPromptCardNotNow,
+  MobileNativeChatPromptCardTitle
+} from './MobileNativeChatPromptCardTitle'
 
-// Option sends are keyed by their payload; the header's cancel by a key no payload can take.
+// Option sends are keyed by their payload; the footer's cancel by a key no payload can take.
 const CANCEL = '\0cancel'
 
 /** Every approval on the phone (the agent's own, a worker's, a paired server's): the ask card's
- *  shell, the request in the chat's code style, and the answers stacked under it. */
+ *  anatomy, the request in the chat's code style, and the answers as rows of one group. */
 function MobileNativeChatPermissionImpl({
   permission,
   onRespond,
@@ -84,6 +87,15 @@ function MobileNativeChatPermissionImpl({
         : structuredApprovalOptionId(option.send) === URL_APPROVAL_DECLINE_OPTION_ID
           ? t('chat.urlRequest.decline', 'Decline')
           : option.label
+  const respond = (option: MobileChatPermission['options'][number], opensUrl: boolean) =>
+    void run(option.send, () => {
+      // Opened only by the press the send admits, still inside the tap.
+      if (opensUrl) {
+        openUrlRequestPage(url!)
+      }
+      return onRespond(option.send)
+    })
+  const cancel = onCancel && (() => void run(CANCEL, () => onCancel(permission.prompt)))
   return (
     <View
       testID="native-chat-approval-card"
@@ -91,23 +103,14 @@ function MobileNativeChatPermissionImpl({
       onLayout={answersFloor.onCardLayout}
     >
       <ScrollView style={askStyles.scroll} nestedScrollEnabled>
-        <View style={askStyles.questionRow}>
-          <ShieldQuestion
-            size={ICON_SIZE}
-            color={colors.textSecondary}
-            strokeWidth={2}
-            style={styles.icon}
-          />
-          {/* Plain text, sized as the ask card's question: a tool or server name is never markup. */}
-          <Text style={[askStyles.questionText, styles.title]}>{title}</Text>
-          <MobileNativeChatCardHeaderAction
-            prompt={permission.prompt}
-            onCancel={onCancel && (() => run(CANCEL, () => onCancel(permission.prompt)))}
-            onCollapse={onCollapse}
-            disabled={submitting}
-            cancelPending={pending === CANCEL}
-          />
-        </View>
+        <MobileNativeChatPromptCardTitle
+          icon={
+            <ShieldQuestion size={TITLE_GLYPH_SIZE} color={colors.textPrimary} strokeWidth={2} />
+          }
+        >
+          {/* Plain text: a tool or server name is never markup. */}
+          <Text style={askStyles.title}>{title}</Text>
+        </MobileNativeChatPromptCardTitle>
         <MobileNativeChatPermissionContext
           permission={permission}
           newerSubject={newerSubject}
@@ -123,55 +126,65 @@ function MobileNativeChatPermissionImpl({
         onContentSizeChange={answersFloor.onAnswersSize}
         nestedScrollEnabled
       >
-        {notice ? (
-          <Text style={styles.notice} accessibilityRole="alert">
-            {notice}
-          </Text>
-        ) : null}
-        {permission.options.map((option, index) => {
-          const isPrimary = index === 0 && !permission.neutralOptions
-          const opensUrl =
-            url !== null && structuredApprovalOptionId(option.send) === URL_APPROVAL_OPEN_OPTION_ID
-          const unopenable = opensUrl && !canOpenUrlRequestPage(url)
-          return (
-            <MobilePendingButton
-              key={`${option.send}:${option.label}`}
-              label={optionLabel(option)}
-              numberOfLines={0}
-              style={[askStyles.next, styles.answer, !isPrimary && askStyles.nextSkip]}
-              labelStyle={[
-                askStyles.nextText,
-                styles.answerText,
-                !isPrimary && askStyles.nextSkipText,
-                option.declines && styles.declineText
-              ]}
-              spinnerColor={isPrimary ? colors.bgBase : colors.textPrimary}
-              pending={pending === option.send}
-              disabled={submitting || newerSubject || unopenable}
-              onPress={() =>
-                void run(option.send, () => {
-                  // Opened only by the press the send admits, still inside the tap.
-                  if (opensUrl) {
-                    openUrlRequestPage(url)
-                  }
-                  return onRespond(option.send)
-                })
-              }
-            />
-          )
-        })}
-        {permission.options.length === 0 && onAnswerInTerminal ? (
-          <Pressable
-            accessibilityRole="button"
-            style={({ pressed }) => [askStyles.next, styles.answer, pressed && pressedStyle]}
-            onPress={onAnswerInTerminal}
-          >
-            <Text style={[askStyles.nextText, styles.answerText]}>
-              {t('chat.promptCard.answerInTerminal', 'Answer in terminal')}
-            </Text>
-          </Pressable>
+        {permission.options.length > 0 || onAnswerInTerminal ? (
+          <ListGroup style={askStyles.group}>
+            {permission.options.map((option) => {
+              const opensUrl =
+                url !== null &&
+                structuredApprovalOptionId(option.send) === URL_APPROVAL_OPEN_OPTION_ID
+              return (
+                <MobilePendingButton
+                  key={`${option.send}:${option.label}`}
+                  label={optionLabel(option)}
+                  style={askStyles.row}
+                  contentStyle={askStyles.rowBody}
+                  spinnerColor={colors.textPrimary}
+                  pending={pending === option.send}
+                  disabled={submitting || newerSubject || (opensUrl && !canOpenUrlRequestPage(url))}
+                  onPress={() => respond(option, opensUrl)}
+                >
+                  <Text
+                    style={[askStyles.rowTitle, option.declines && askStyles.rowTitleDestructive]}
+                  >
+                    {optionLabel(option)}
+                  </Text>
+                </MobilePendingButton>
+              )
+            })}
+            {permission.options.length === 0 && onAnswerInTerminal ? (
+              <Pressable
+                key="terminal"
+                accessibilityRole="button"
+                style={({ pressed }) => [askStyles.row, pressed && pressedStyle]}
+                onPress={onAnswerInTerminal}
+              >
+                <Text style={askStyles.rowTitle}>
+                  {t('chat.promptCard.answerInTerminal', 'Answer in terminal')}
+                </Text>
+              </Pressable>
+            ) : null}
+          </ListGroup>
         ) : null}
       </ScrollView>
+      {onCollapse || cancel || notice ? (
+        <View style={[askStyles.footer, styles.footer]}>
+          <MobileNativeChatPromptCardNotNow
+            // Folding writes nothing; a card that can't fold offers its cancel, which stops the turn.
+            onFold={onCollapse}
+            onCancel={cancel}
+            cancelStops
+            pending={pending === CANCEL}
+            disabled={submitting}
+          />
+          {notice ? (
+            <Text style={askStyles.notice} accessibilityRole="alert">
+              {notice}
+            </Text>
+          ) : null}
+        </View>
+      ) : (
+        <View style={styles.bottomPad} />
+      )}
     </View>
   )
 }
@@ -233,7 +246,7 @@ function MobileNativeChatPermissionContext({
         </Text>
       ) : null}
       {isPlanApprovalSubject(permission.subject) ? (
-        <View>
+        <View style={styles.plan}>
           <MobileNativeChatMarkdown content={permission.subject.text} />
           {permission.subject.filePath ? (
             <Text style={styles.planFile}>
@@ -253,9 +266,9 @@ function MobileNativeChatPermissionContext({
           onOpenWorker={onOpenWorker}
           note={note}
         />
-      ) : (
-        note
-      )}
+      ) : note ? (
+        <View style={styles.note}>{note}</View>
+      ) : null}
       {newerSubject ? (
         <Text testID="native-chat-approval-needs-newer-orca" style={styles.line}>
           {t('chat.permission.newerVersionRequired', 'This request needs a newer version of Orca.')}
@@ -306,7 +319,7 @@ function MobileNativeChatPermissionDetail({
           {otherArguments}
         </Text>
       ) : null}
-      {note}
+      {note ? <View style={styles.note}>{note}</View> : null}
       {hasMore ? (
         <Pressable
           accessibilityRole="button"
@@ -341,70 +354,44 @@ function MobileNativeChatPermissionDetail({
   )
 }
 
-const ICON_SIZE = 16
-
-function markdownLineHeight(scheme: MobileColorScheme): number {
-  const { paragraph } = markdownStylesSheet.resolve(scheme)
-  return (paragraph.lineHeight * typography.bodySize) / paragraph.fontSize
-}
-
-const stylesSheet = themedStyleSheet((colors, scheme) => ({
-  // Centred on the title's first line, as the question text sits in its row.
-  icon: { marginTop: 13 },
-  title: {
-    color: colors.textPrimary,
-    fontSize: typography.bodySize,
-    lineHeight: markdownLineHeight(scheme),
-    fontWeight: '500'
+const stylesSheet = themedStyleSheet((colors) => ({
+  content: { gap: spacing.xsm, marginTop: spacing.xxs },
+  // Words sit on the title's text edge; the command and a plan take the card's width.
+  line: {
+    ...type.rowSubtitle,
+    color: colors.textSecondary,
+    paddingLeft: PROMPT_CARD_TEXT_INSET,
+    paddingRight: LIST_ROW_PADDING
   },
-  content: { gap: 6, marginBottom: 6 },
-  line: { color: colors.textSecondary, fontSize: 13, lineHeight: 18 },
   lineLabel: { color: colors.textPrimary, fontWeight: '600' },
+  plan: { paddingHorizontal: LIST_ROW_PADDING },
+  note: { paddingLeft: PROMPT_CARD_TEXT_INSET, paddingRight: LIST_ROW_PADDING },
   codeBox: {
-    paddingVertical: 10,
+    paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
-    borderRadius: ASK_CHOICE_RADIUS,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
+    borderRadius: radii.control,
     backgroundColor: colors.bgRaised
   },
-  code: {
-    color: colors.textPrimary,
-    fontFamily: typography.monoFamily,
-    fontSize: 12,
-    lineHeight: 17
-  },
-  otherArguments: {
-    color: colors.textMuted,
-    fontFamily: typography.monoFamily,
-    fontSize: 12,
-    lineHeight: 17
-  },
+  code: { ...type.codeDense, color: colors.textPrimary },
+  otherArguments: { ...type.codeDense, color: colors.textMuted },
   planFile: {
+    ...type.codeDense,
     marginTop: spacing.sm,
-    color: colors.textSecondary,
-    fontFamily: typography.monoFamily,
-    fontSize: typography.metaSize,
-    lineHeight: 17
+    color: colors.textSecondary
   },
   detailsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xxs,
-    alignSelf: 'flex-start'
+    alignSelf: 'flex-start',
+    marginLeft: PROMPT_CARD_TEXT_INSET
   },
-  detailsText: { color: colors.textSecondary, fontSize: typography.metaSize, fontWeight: '600' },
+  detailsText: { ...type.buttonCompact, color: colors.textSecondary },
   chevronOpen: { transform: [{ rotate: '180deg' }] },
-  openWorker: { color: colors.textPrimary, fontSize: 13, fontWeight: '600' },
+  openWorker: { ...type.buttonCompact, color: colors.textPrimary },
   answersScroll: { flexGrow: 0, flexShrink: 1 },
-  answers: {
-    gap: 6,
-    paddingTop: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.md
-  },
-  answer: { alignItems: 'center' },
-  answerText: { textAlign: 'center' },
-  declineText: { color: colors.statusRed },
-  notice: { color: colors.statusRed, fontSize: typography.metaSize, lineHeight: 17 }
+  answers: { paddingHorizontal: ASK_CARD_PADDING },
+  // The bar's own gap above the rows' group is the answers' scroll edge.
+  footer: { marginTop: spacing.sm },
+  bottomPad: { height: ASK_CARD_PADDING }
 }))

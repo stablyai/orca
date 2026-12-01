@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
+import { resolveMainBundleDir } from '../../worker-threads/worker-thread-entry-path'
 import { redactBrowserHistorySnapshot } from '../../../shared/browser/navigation/browser-history-redaction'
 import { redactBrowserMetadata } from '../../../shared/browser/browser-metadata-redaction'
 import { redactKagiSessionToken } from '../../../shared/browser/navigation/browser-url'
@@ -93,7 +94,7 @@ export class OffscreenBrowserBackend implements BrowserBackend {
         ...ORCA_BROWSER_GUEST_WEB_PREFERENCES,
         partition,
         // Reports typed form input, so Memory Saver keeps these pages as it keeps desktop ones.
-        preload: join(__dirname, 'browser-offscreen-page-preload.js'),
+        preload: join(resolveMainBundleDir(__dirname), 'browser-offscreen-page-preload.js'),
         // A hidden window on a headless display has no surface to draw into, so captures came back blank.
         offscreen: true,
         sandbox: true,

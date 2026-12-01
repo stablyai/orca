@@ -5,10 +5,12 @@ import { themedStyleSheet, themedStyles } from '../../theme/themed-styles'
 /** Lifts the 13pt base to 14pt body text for documents (file preview, PR bodies); headings scale with it. */
 export const MOBILE_MARKDOWN_DOCUMENT_SCALE = 14 / 13
 
+// Typed as number so the chat ramp can set its own gaps.
+const BLOCK_GAP: number = spacing.lg
+const LIST_GAP: number = spacing.sm
+
 export const stylesSheet = themedStyleSheet((colors) => ({
-  root: {
-    gap: spacing.lg
-  },
+  root: { gap: BLOCK_GAP },
   paragraph: {
     fontSize: 13,
     lineHeight: 21,
@@ -95,14 +97,15 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     lineHeight: 21,
     color: colors.textSecondary
   },
+  // Unclipped, so the header's 44 pt targets reach past its 32 pt line; the code scrolls in its own view.
   codeBlock: {
-    backgroundColor: colors.editorSurface,
+    backgroundColor: colors.chatPanel,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
-    borderRadius: radii.surface,
-    overflow: 'hidden'
+    borderRadius: radii.surface
   },
   codeHeader: {
+    zIndex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -133,14 +136,15 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     flex: 1,
     paddingLeft: spacing.md
   },
+  // 32 pt boxes 12 apart, so their 44 pt targets meet without overlapping.
   codeActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs
+    gap: spacing.md
   },
   codeWrapButton: {
-    width: 24,
-    height: 24,
+    width: spacing.xxl,
+    height: spacing.xxl,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radii.control
@@ -220,9 +224,7 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     fontWeight: '700',
     backgroundColor: colors.bgRaised
   },
-  list: {
-    gap: spacing.sm
-  },
+  list: { gap: LIST_GAP },
   listItem: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -254,7 +256,11 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     marginVertical: spacing.sm,
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.borderSubtle
-  }
+  },
+  // A callout's mark and a task's box: the width is the glyph size.
+  markerIcon: { width: 14 },
+  // Room around a heading after other blocks: none in the compact ramp.
+  headingSpacing: {}
 }))
 
 /** A style's size and line height under the reader's zoom and line spacing; null at 1x, where the sheet holds. */
