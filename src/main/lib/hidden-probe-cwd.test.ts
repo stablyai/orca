@@ -354,6 +354,22 @@ describe('hidden-probe-cwd cache and recovery', () => {
     expect(actualFs.existsSync(cachedCwd)).toBe(true)
   })
 
+  it('shares in-flight recovery when concurrent probes hit the same vanished folder', async () => {
+    const root = join(tempDir, 'concurrent-recovery')
+    const cwd = resolveHiddenProbeCwd({ userDataPath: root })
+    actualFs.rmSync(cwd, { recursive: true, force: true })
+
+    const enoent = Object.assign(new Error('spawn codex ENOENT'), { code: 'ENOENT' })
+    const [first, second] = await Promise.all([
+      recoverHiddenProbeCwd(cwd, enoent),
+      recoverHiddenProbeCwd(cwd, enoent)
+    ])
+
+    expect(first).toBe(cwd)
+    expect(second).toBe(cwd)
+    expect(actualFs.existsSync(cwd)).toBe(true)
+  })
+
   it('does not invalidate or recover on ENOENT when the cached folder still exists', async () => {
     const root = join(tempDir, 'executable-missing')
     const cwd = resolveHiddenProbeCwd({ userDataPath: root })

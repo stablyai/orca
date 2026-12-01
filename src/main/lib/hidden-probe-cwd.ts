@@ -18,6 +18,8 @@ type CachedHiddenProbeCwd = {
 
 // Memoized per resolved root target path so probes make zero sync fs calls after the first resolve.
 const cachedHiddenProbeCwds = new Map<string, CachedHiddenProbeCwd>()
+// Shared per vanished realCwd so concurrent probes failing on the same deleted folder all retry.
+const inFlightRecoveries = new Map<string, Promise<string | null>>()
 
 // Never let hidden Claude discovery start at a filesystem root; bound cwd to userData or tmpdir (runaway-cpu-hidden-usage-pty-design.md).
 function resolveUserDataRoot(userDataPath?: string | null): string {
@@ -105,11 +107,19 @@ export async function recoverHiddenProbeCwd(
   if (!cwd || !isSpawnEnoentError(error)) {
     return null
   }
+  const existingInFlight = inFlightRecoveries.get(cwd)
+  if (existingInFlight) {
+    return existingInFlight
+  }
   const match = findCachedHiddenProbeCwd(cwd)
   if (!match) {
     return null
   }
   if (await isDirectoryPresent(cwd)) {
+    const concurrent = inFlightRecoveries.get(cwd)
+    if (concurrent) {
+      return concurrent
+    }
     const latest = cachedHiddenProbeCwds.get(match.targetCwd)
     if (
       latest?.recoveredAt !== null &&
@@ -120,14 +130,24 @@ export async function recoverHiddenProbeCwd(
     }
     return null
   }
-  cachedHiddenProbeCwds.delete(match.targetCwd)
-  try {
-    const realCwd = await ensureSafeHiddenProbeCwdAsync(match.targetCwd)
-    cachedHiddenProbeCwds.set(match.targetCwd, { realCwd, recoveredAt: performance.now() })
-    return realCwd
-  } catch {
-    return null
+  const concurrent = inFlightRecoveries.get(cwd)
+  if (concurrent) {
+    return concurrent
   }
+  cachedHiddenProbeCwds.delete(match.targetCwd)
+  const recovery = (async (): Promise<string | null> => {
+    try {
+      const realCwd = await ensureSafeHiddenProbeCwdAsync(match.targetCwd)
+      cachedHiddenProbeCwds.set(match.targetCwd, { realCwd, recoveredAt: performance.now() })
+      return realCwd
+    } catch {
+      return null
+    } finally {
+      inFlightRecoveries.delete(cwd)
+    }
+  })()
+  inFlightRecoveries.set(cwd, recovery)
+  return recovery
 }
 
 /** Runs an async probe and retries once if a cached hidden probe cwd vanished before spawn. */
