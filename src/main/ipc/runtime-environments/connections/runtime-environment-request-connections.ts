@@ -101,10 +101,13 @@ export function sendRemoteRuntimeConnectionRequest<TResult>(
   const wasReady = connection.isReady()
   const response = connection.request<TResult>(method, params, timeoutMs, signal)
   // A request that opened the socket leaves it ready for work that waits on a ready connection.
-  void response.then(
-    () => !wasReady && connection.isReady() && noteRemoteRuntimeConnectionReady(environmentId),
-    () => undefined
-  )
+  // Noted however the request ends: one aborted after the socket opened still left it ready.
+  const noteIfOpened = (): void => {
+    if (!wasReady && connection.isReady()) {
+      noteRemoteRuntimeConnectionReady(environmentId)
+    }
+  }
+  void response.then(noteIfOpened, noteIfOpened)
   return response
 }
 

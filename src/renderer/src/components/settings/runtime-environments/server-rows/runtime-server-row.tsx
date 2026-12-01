@@ -301,8 +301,10 @@ export function RuntimeServerRow({
             serverName={environment.name}
             checked={agentAccess.access === 'allowed'}
             unsupported={
-              pairedServerAccessUnsupported(agentAccess, details?.runtimeStatus?.capabilities) ===
-              true
+              pairedServerAccessUnsupported(
+                agentAccess,
+                row.effectiveDetails?.runtimeStatus?.capabilities
+              ) === true
             }
             onCheckedChange={(allowed) => onAgentAccessChange?.(environment.id, allowed)}
           />

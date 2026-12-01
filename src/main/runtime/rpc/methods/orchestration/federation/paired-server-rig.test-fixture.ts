@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, vi } from 'vitest'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../../../shared/schema/lazy-zod-schema'
 import {
   ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY,
   ORCHESTRATION_CONTRACT_VERSION
@@ -23,7 +24,7 @@ import { PAIRED_SERVER_ASKS_METHODS } from '../../paired-server-asks/paired-serv
 import { makeTestBot } from '../../../../../bots/bot.test-fixture'
 import { DOCS_CHAT, RANGER_THREAD, withChat } from '../messaging/bot-recipient.test-fixture'
 
-const PullParams = z.record(z.string(), z.unknown())
+const PullParams = lazyZodSchema(() => z.record(z.string(), z.unknown()))
 // The asker is a chat on the server; Docs is a bot on this computer.
 export const ASKER = `orca_session_id:${RANGER_THREAD}`
 export const DOCS_HOME = `orca_session_id:${DOCS_CHAT}`
