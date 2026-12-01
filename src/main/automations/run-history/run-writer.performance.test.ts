@@ -215,7 +215,7 @@ it('awaits durable flush on retry and concurrent cancel until persisted, then sk
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: run update reads and writes only these fields.
     state: {
       automations: [],
-      automationRuns: [{ ...run(0), status: 'running' }]
+      automationRuns: [{ ...run(0), status: 'dispatching' }]
     } as unknown as PersistedState,
     flush: () => {},
     recordManualRun: () => {},
@@ -292,9 +292,15 @@ it('awaits durable flush on retry and concurrent cancel until persisted, then sk
       concurrentAnnouncements++
     }
   )
+  let concurrentCommits = 0
   const concurrentService = {
-    markDispatchResult: (result: Parameters<typeof concurrentWriter.updateRun>[0]) =>
-      concurrentWriter.updateRun(result)
+    markDispatchResult: async (result: Parameters<typeof concurrentWriter.commitRun>[0]) => {
+      const { run: updated, committed } = await concurrentWriter.commitRun(result)
+      if (committed) {
+        concurrentCommits++
+      }
+      return updated
+    }
   }
 
   let secondResolved = false
@@ -314,4 +320,5 @@ it('awaits durable flush on retry and concurrent cancel until persisted, then sk
   expect(r2.status).toBe('dispatch_failed')
   expect(concurrentPersisted).toBe('dispatch_failed')
   expect(concurrentAnnouncements).toBe(1)
+  expect(concurrentCommits).toBe(1)
 })

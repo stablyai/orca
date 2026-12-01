@@ -16,10 +16,6 @@ export function automationRunResultIgnored(run: AutomationRun): boolean {
   return ignoredRunResults.has(run)
 }
 
-export function clearAutomationRunResultIgnored(run: AutomationRun): void {
-  ignoredRunResults.delete(run)
-}
-
 export function markAutomationRunUnflushed(run: AutomationRun): void {
   unflushedRunResults.add(run)
 }

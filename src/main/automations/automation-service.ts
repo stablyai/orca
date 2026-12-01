@@ -1,7 +1,6 @@
 import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
 import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch-cancelled-error'
 import type { Store } from '../persistence/loading-store/store'
-import { automationRunResultIgnored } from '../persistence/scheduling-automations/automation-run-ignored-results'
 import {
   isFinalAutomationRunStatus,
   type AutomationDispatchResult,
@@ -209,8 +208,8 @@ export class AutomationService {
   }
 
   async markDispatchResult(result: AutomationDispatchResult): Promise<AutomationRun> {
-    const run = await this.runs.updateRun(result)
-    if (automationRunResultIgnored(run)) {
+    const { run, committed } = await this.runs.commitRun(result)
+    if (!committed) {
       return run
     }
     clearAutomationDispatchTokens(run.automationId, run.id)
