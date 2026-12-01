@@ -29,6 +29,10 @@ export class AcknowledgedWorkspaceSessionEntries {
   private readonly byHost = new Map<ExecutionHostId, Map<string, unknown>>()
   // Keys main stored differently, per host and field: they go again even when the window's value didn't change.
   private readonly unsettled = new Map<ExecutionHostId, Map<string, Set<string>>>()
+  // Per-host baseline mutations (whole/keyed ack or host/field forget), so another host's forget never drops this host's baseline.
+  private readonly hostRevisions = new Map<ExecutionHostId, number>()
+  // Per-host, per-field forgetEntries version, so a keyed ack doesn't clear keys normalized while it was in flight.
+  private readonly entryForgetVersions = new Map<ExecutionHostId, Map<string, number>>()
   // A whole-session write replaces main's copy; an acknowledgement that started before it is stale.
   private generation = 0
   // Field records this class copied, so a keyed acknowledgement may set keys in them in place.
@@ -37,6 +41,10 @@ export class AcknowledgedWorkspaceSessionEntries {
   // Inputs whose whole-path output main holds as this window built it, under `settledRouting`.
   private readonly settled = new Map<string, SettledInput>()
   private settledRouting: RoutingGeneration | null = null
+
+  private bumpHostRevision(hostId: ExecutionHostId): void {
+    this.hostRevisions.set(hostId, (this.hostRevisions.get(hostId) ?? 0) + 1)
+  }
 
   diff(hostId: ExecutionHostId, slice: WorkspaceSessionPatch): WorkspaceSessionEntriesDiff {
     const acknowledged = this.byHost.get(hostId)
@@ -87,10 +95,13 @@ export class AcknowledgedWorkspaceSessionEntries {
           this.byHost.set(hostId, host)
         }
         const unsettled = this.unsettled.get(hostId)
+        const entryForgets = this.entryForgetVersions.get(hostId)
         for (const field of fields) {
           host.set(field, sliceFields[field])
           unsettled?.delete(field)
+          entryForgets?.delete(field)
         }
+        this.bumpHostRevision(hostId)
       }
     }
   }
@@ -102,10 +113,12 @@ export class AcknowledgedWorkspaceSessionEntries {
     fieldEntries: WorkspaceSessionFieldEntries
   ): WorkspaceSessionEntriesDiff | null {
     const acknowledged = this.byHost.get(hostId)
-    const forgets = this.forgets
+    const generation = this.generation
+    const hostRevision = this.hostRevisions.get(hostId) ?? 0
+    const entryForgets = this.entryForgetVersions.get(hostId)
     const patch: WorkspaceSessionEntriesPatch = { fields: {}, entries: {} }
     // Only changed keys are acknowledged: an unchanged field's baseline already matches main.
-    const sent: [string, Record<string, unknown>][] = []
+    const sent: [string, Record<string, unknown>, number][] = []
     for (const [field, values] of Object.entries(fieldEntries)) {
       const previous = acknowledged?.get(field)
       if (!isWorkspaceSessionRecord(previous)) {
@@ -122,7 +135,7 @@ export class AcknowledgedWorkspaceSessionEntries {
       }
       if (changed) {
         Reflect.set(patch.entries, field, { set, remove: [] })
-        sent.push([field, set])
+        sent.push([field, set, entryForgets?.get(field) ?? 0])
       }
     }
     return {
@@ -133,16 +146,25 @@ export class AcknowledgedWorkspaceSessionEntries {
           return
         }
         const unsettled = this.unsettled.get(hostId)
-        if (forgets !== this.forgets) {
-          // A forget landed meanwhile (maybe another host's): main took these keys, but merging them
-          // into a copy that may be stale is unsafe, so these fields go whole next time.
+        const currentEntryForgets = this.entryForgetVersions.get(hostId)
+        if (
+          generation !== this.generation ||
+          hostRevision !== (this.hostRevisions.get(hostId) ?? 0)
+        ) {
+          // This host's baseline changed or was forgotten meanwhile: merging into a stale copy is
+          // unsafe, so only these fields go whole next time.
           for (const [field] of sent) {
             host.delete(field)
             unsettled?.delete(field)
+            currentEntryForgets?.delete(field)
+          }
+          if (sent.length > 0) {
+            this.bumpHostRevision(hostId)
           }
           return
         }
-        for (const [field, values] of sent) {
+        let mutated = false
+        for (const [field, values, entryForgetVersion] of sent) {
           const record = host.get(field)
           if (!isWorkspaceSessionRecord(record)) {
             continue
@@ -152,8 +174,9 @@ export class AcknowledgedWorkspaceSessionEntries {
           this.owned.add(owned)
           host.set(field, owned)
           Object.assign(owned, values)
+          mutated = true
           const resend = unsettled?.get(field)
-          if (resend) {
+          if (resend && (currentEntryForgets?.get(field) ?? 0) === entryForgetVersion) {
             for (const key of Object.keys(values)) {
               resend.delete(key)
             }
@@ -161,6 +184,9 @@ export class AcknowledgedWorkspaceSessionEntries {
               unsettled?.delete(field)
             }
           }
+        }
+        if (mutated) {
+          this.bumpHostRevision(hostId)
         }
       }
     }
@@ -249,17 +275,24 @@ export class AcknowledgedWorkspaceSessionEntries {
     if (hostId === undefined) {
       this.byHost.clear()
       this.unsettled.clear()
+      this.hostRevisions.clear()
+      this.entryForgetVersions.clear()
       this.generation += 1
     } else if (fields) {
       const host = this.byHost.get(hostId)
       const unsettled = this.unsettled.get(hostId)
+      const entryForgets = this.entryForgetVersions.get(hostId)
       for (const field of fields) {
         host?.delete(field)
         unsettled?.delete(field)
+        entryForgets?.delete(field)
       }
+      this.bumpHostRevision(hostId)
     } else {
       this.byHost.delete(hostId)
       this.unsettled.delete(hostId)
+      this.entryForgetVersions.delete(hostId)
+      this.bumpHostRevision(hostId)
     }
   }
 
@@ -274,10 +307,14 @@ export class AcknowledgedWorkspaceSessionEntries {
     }
     const affectedFields: string[] = []
     let unsettled = this.unsettled.get(hostId)
+    let entryForgets = this.entryForgetVersions.get(hostId)
+    let droppedField = false
     for (const [field, keys] of Object.entries(entries)) {
       if (!isWorkspaceSessionRecord(host.get(field))) {
         host.delete(field)
         unsettled?.delete(field)
+        entryForgets?.delete(field)
+        droppedField = true
         affectedFields.push(field)
         continue
       }
@@ -294,6 +331,14 @@ export class AcknowledgedWorkspaceSessionEntries {
         resend.add(key)
       }
       unsettled.set(field, resend)
+      if (!entryForgets) {
+        entryForgets = new Map()
+        this.entryForgetVersions.set(hostId, entryForgets)
+      }
+      entryForgets.set(field, (entryForgets.get(field) ?? 0) + 1)
+    }
+    if (droppedField) {
+      this.bumpHostRevision(hostId)
     }
     if (affectedFields.length > 0) {
       this.forgets += 1

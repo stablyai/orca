@@ -120,6 +120,18 @@ async function workForTitleChanges(size: number) {
     }))
     await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
 
+    // Metadata-only catalog refreshes (git HEAD/branch/dirty, repo displayName) must not invalidate routing.
+    store.setState((state) => ({
+      repos: state.repos.map((repo) => ({ ...repo, displayName: 'Renamed Display Only' })),
+      worktreesByRepo: {
+        ...state.worktreesByRepo,
+        [TEST_REPO.id]: (state.worktreesByRepo[TEST_REPO.id] ?? []).map((wt, index) =>
+          index === 0 ? { ...wt, head: 'bbbb1111', branch: 'refs/heads/feat', isDirty: true } : wt
+        )
+      }
+    }))
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+
     const deepCompares = vi.spyOn(structuralEquality, 'structuralValuesEqual')
     const routedKeys = vi.spyOn(sessionRoutingFor(store.getState()), 'hostIdByWorktreeId')
     const slotSignatureBuilds = vi.spyOn(launchPersistence, 'structuredLaunchSlotSignatures')

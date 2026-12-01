@@ -23,7 +23,7 @@ import {
 } from '../ownership/worktree-catalog-ownership-equality'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { endUnifiedTabSave } from './workspace-session-launch-slots'
-import { SESSION_ROUTING_FIELDS } from './workspace-session-host-routing'
+import { SESSION_NON_CATALOG_ROUTING_FIELDS } from './workspace-session-host-routing'
 
 type TabsByWorktree = AppState['tabsByWorktree']
 type UnifiedTabsByWorktree = AppState['unifiedTabsByWorktree']
@@ -240,9 +240,11 @@ export function createSessionWriteSubscriber({
       return
     }
     if (
-      SESSION_ROUTING_FIELDS.some((field, index) => state[field] !== prevRoutingInputs?.[index])
+      SESSION_NON_CATALOG_ROUTING_FIELDS.some(
+        (field, index) => state[field] !== prevRoutingInputs?.[index]
+      )
     ) {
-      prevRoutingInputs = SESSION_ROUTING_FIELDS.map((field) => state[field])
+      prevRoutingInputs = SESSION_NON_CATALOG_ROUTING_FIELDS.map((field) => state[field])
       // Owed keys were judged under the old routing; the whole path re-splits them.
       for (const field of pendingChangedFields.keys()) {
         markPending(field, 'whole')
@@ -296,6 +298,12 @@ export function createSessionWriteSubscriber({
       return
     }
     prev = next
+    if (changedFields.includes('repos') || changedFields.includes('worktreesByRepo')) {
+      // Catalog ownership changed; owed keys were judged under the old routing.
+      for (const field of pendingChangedFields.keys()) {
+        markPending(field, 'whole')
+      }
+    }
     for (const [field, scope] of changedScopes) {
       markPending(field, scope)
     }

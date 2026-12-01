@@ -21,6 +21,10 @@ import {
 import type { HostIdByWorktreeId } from './workspace-session-host-split'
 import { indexWorkspaceRuntimeHostOwnership } from '../ownership/workspace-runtime-host-ownership'
 import {
+  sameRepoSessionOwnership,
+  sameWorktreeOwnershipBuckets
+} from '../ownership/worktree-catalog-ownership-equality'
+import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -162,11 +166,9 @@ export function buildHostSessionRouting(state: RoutingState): HostSessionRouting
   return { hostIdByWorktreeId, claims }
 }
 
-/** Routing reads only these (the last two shape which partitions a write reaches): while they keep
- *  their identities, so does the routing. */
-export const SESSION_ROUTING_FIELDS = [
-  'repos',
-  'worktreesByRepo',
+/** Non-catalog routing inputs (repos and worktreesByRepo are compared by ownership projection so
+ *  routine git/HEAD metadata refreshes keep the same routing generation). */
+export const SESSION_NON_CATALOG_ROUTING_FIELDS = [
   'folderWorkspaces',
   'projectGroups',
   'contestedPrimaryHostBySessionKey',
@@ -175,29 +177,51 @@ export const SESSION_ROUTING_FIELDS = [
   'contestedHostWorkspaceSessions'
 ] as const satisfies readonly (keyof HostPersistenceState)[]
 
-function sessionRoutingInputs(state: HostPersistenceState): readonly unknown[] {
-  return SESSION_ROUTING_FIELDS.map((field) => state[field])
+type CachedRouting = {
+  repos: HostPersistenceState['repos']
+  worktreesByRepo: HostPersistenceState['worktreesByRepo']
+  rest: readonly unknown[]
+  routing: HostSessionRouting
 }
 
-let cachedRouting: { inputs: readonly unknown[]; routing: HostSessionRouting } | null = null
+let cachedRouting: CachedRouting | null = null
 
-/** One routing per input identities: its identity is the routing generation keyed writes check. */
+/** One routing per ownership-equivalent inputs: its identity is the routing generation keyed writes check. */
 export function sessionRoutingFor(state: HostPersistenceState): HostSessionRouting {
-  const inputs = sessionRoutingInputs(state)
-  if (!cachedRouting || inputs.some((input, index) => input !== cachedRouting?.inputs[index])) {
-    // Only routing's own inputs: the cache must not keep a whole store snapshot alive.
-    const { repos, worktreesByRepo, folderWorkspaces, projectGroups } = state
-    const routing = buildHostSessionRouting({
-      repos,
-      worktreesByRepo,
-      folderWorkspaces,
-      projectGroups,
-      contestedPrimaryHostBySessionKey: state.contestedPrimaryHostBySessionKey,
-      restoredRuntimeHostIdByWorkspaceSessionKey: state.restoredRuntimeHostIdByWorkspaceSessionKey
-    })
-    cachedRouting = { inputs, routing }
+  const worktreesByRepo = selectWorktreesByRepo(state)
+  if (cachedRouting) {
+    const restUnchanged = SESSION_NON_CATALOG_ROUTING_FIELDS.every(
+      (field, index) => state[field] === cachedRouting!.rest[index]
+    )
+    if (
+      restUnchanged &&
+      (state.repos === cachedRouting.repos ||
+        sameRepoSessionOwnership(cachedRouting.repos, state.repos)) &&
+      (worktreesByRepo === cachedRouting.worktreesByRepo ||
+        sameWorktreeOwnershipBuckets(cachedRouting.worktreesByRepo, worktreesByRepo))
+    ) {
+      cachedRouting.repos = state.repos
+      cachedRouting.worktreesByRepo = worktreesByRepo
+      return cachedRouting.routing
+    }
   }
-  return cachedRouting.routing
+  // Only routing's own inputs: the cache must not keep a whole store snapshot alive.
+  const { repos, folderWorkspaces, projectGroups } = state
+  const routing = buildHostSessionRouting({
+    repos,
+    worktreesByRepo,
+    folderWorkspaces,
+    projectGroups,
+    contestedPrimaryHostBySessionKey: state.contestedPrimaryHostBySessionKey,
+    restoredRuntimeHostIdByWorkspaceSessionKey: state.restoredRuntimeHostIdByWorkspaceSessionKey
+  })
+  cachedRouting = {
+    repos,
+    worktreesByRepo,
+    rest: SESSION_NON_CATALOG_ROUTING_FIELDS.map((field) => state[field]),
+    routing
+  }
+  return routing
 }
 
 export function buildHostIdByWorktreeId(state: RoutingState): HostIdByWorktreeId {
