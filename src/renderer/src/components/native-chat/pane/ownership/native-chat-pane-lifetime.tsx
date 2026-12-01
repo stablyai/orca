@@ -67,34 +67,67 @@ class PaneLifetime {
     return () => {
       queueMicrotask(() => {
         if (generation === this.generation) {
-          for (const [id, connection] of this.connections) {
-            this.remove(id, connection)
-          }
+          this.disposeAllSync()
         }
       })
+    }
+  }
+
+  /** Synchronously disposes every live connection when a slot swaps to another conversation. */
+  disposeAllSync = (): void => {
+    for (const [id, connection] of this.connections) {
+      this.remove(id, connection)
     }
   }
 }
 
 const Lifetime = createContext<PaneLifetime | null>(null)
+const PaneVisible = createContext(true)
+
+/** Whether the enclosing chat pane is currently visible (false while hidden under Activity). */
+export function useNativeChatPaneVisible(): boolean {
+  return useContext(PaneVisible)
+}
 
 /** Own only conversation lifetimes here; subscriptions and DOM effects stay inside Activity. */
 export function NativeChatPaneLifetime({
   isVisible,
+  conversationKey,
   children
 }: {
   isVisible: boolean
+  /** Identifies the chat occupying this slot; changing it releases the previous chat's lifetime effects without remounting. */
+  conversationKey?: string
   children: React.ReactNode
 }) {
-  const [owner] = useState(() => new PaneLifetime())
+  const [ownerState, setOwnerState] = useState(() => ({
+    key: conversationKey,
+    owner: new PaneLifetime()
+  }))
+  let owner = ownerState.owner
+  if (ownerState.key !== conversationKey) {
+    owner = new PaneLifetime()
+    setOwnerState({ key: conversationKey, owner })
+  }
+  const committedOwnerRef = useRef(owner)
+  // Dispose an outgoing conversation's connections synchronously on slot swap, before the incoming chat's effects run.
   useLayoutEffect(() => {
+    const previous = committedOwnerRef.current
+    if (previous !== owner) {
+      committedOwnerRef.current = owner
+      previous.disposeAllSync()
+    }
     owner.setVisible(isVisible)
   }, [isVisible, owner])
   useEffect(() => owner.retain(), [owner])
   useEffect(() => {
     queueMicrotask(owner.prune)
   }, [isVisible, owner])
-  return <Lifetime value={owner}>{children}</Lifetime>
+  return (
+    <Lifetime value={owner}>
+      <PaneVisible value={isVisible}>{children}</PaneVisible>
+    </Lifetime>
+  )
 }
 
 export function useNativeChatPaneLifetimeEffect(setup: EffectCallback) {

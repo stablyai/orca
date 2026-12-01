@@ -87,8 +87,14 @@ export function startPalettePointerDrag({
       topMinRef.current
     )
     // Why straight to the style: one state write per drag, not one render per pointer move.
-    palette.style.left = `${previewLeft}px`
-    palette.style.top = `${previewTop}px`
+    const nextLeft = `${previewLeft}px`
+    const nextTop = `${previewTop}px`
+    if (palette.style.left !== nextLeft) {
+      palette.style.left = nextLeft
+    }
+    if (palette.style.top !== nextTop) {
+      palette.style.top = nextTop
+    }
   }
   const onUp = (upEvent: PointerEvent): void => {
     if (upEvent.pointerId === pointerId) {

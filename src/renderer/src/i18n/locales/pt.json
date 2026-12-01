@@ -2147,7 +2147,6 @@
       "saveFailed": "Não foi possível salvar as configurações dos agentes. Verifique a conexão com o host e tente novamente.",
       "hostDefaults": "Padrões para novos agentes no host selecionado.",
       "save": "Salvar",
-      "clearDefault": "Limpar agente padrão",
       "autoUnsupported": "Aprovar por mim requer uma versão mais recente do Orca neste host.",
       "permissionsDescription": "O que os agentes podem fazer sem pedir sua aprovação. Agentes com argumentos de inicialização personalizados os mantêm.",
       "permissionsAutoDescription": "<agents>Agentes compatíveis</agents> aprovam ações seguras por conta própria.",
@@ -2230,7 +2229,6 @@
       "agentActions": "Ações de {{agent}}",
       "showAgentDetails": "Mostrar detalhes de {{agent}}",
       "hideAgentDetails": "Ocultar detalhes de {{agent}}",
-      "defaultAutoBadge": "Padrão · Auto",
       "newAgentsTitle": "Novos agentes",
       "defaultSurfaceServerDescription": "O padrão para os agentes que o próprio {{host}} inicia, como pela CLI ou por workers de orquestração. Os agentes que você abre neste computador seguem a escolha de Este computador.",
       "permissionMixed": "Misto",
@@ -7322,8 +7320,6 @@
           "0d9e293a02": "Atualizar",
           "c9b33eb5c0": "Atualizando…",
           "13647f9f80": "Reler o PATH do shell e detectar novamente os agentes instalados",
-          "24e032fa34": "Padrão",
-          "5f986a9b92": "Definir como padrão",
           "cfb3f35775": "Argumentos",
           "6f99bf5dd0": "Nenhum argumento padrão",
           "8fbe1f37c1": "Ambiente",
@@ -29811,7 +29807,6 @@
       "moreMatches_other": "Mais {{count}} correspondências. Digite mais do nome para refinar a busca.",
       "moreMatches_many": "Mais {{count}} correspondências. Digite mais do nome para refinar a busca.",
       "searchFailed": "Não foi possível buscar os chats deste bot.",
-      "showEightMoreWorkers": "Mostrar mais 8 workers",
       "showMoreWorkers_one": "Mostrar mais {{count}} worker",
       "showMoreWorkers_other": "Mostrar mais {{count}} workers",
       "showMoreWorkers_many": "Mostrar mais {{count}} workers",
@@ -32066,8 +32061,8 @@
         "disabledDescription": "O Antigravity continua funcionando normalmente no Orca."
       },
       "disclaimer": {
-        "title": "Mostrar uso do Antigravity?",
-        "body": "Consultar o uso do Antigravity por aplicativos externos não tem suporte oficial, por isso fica desativado por padrão. Ative apenas se estiver confortável com isso.",
+        "title": "Mostrar uso do Antigravity neste dispositivo?",
+        "body": "Consultar o uso do Antigravity por aplicativos externos não tem suporte oficial, por isso fica desativado por padrão. Ativá-lo salva essa escolha neste dispositivo e verifica a conta agy conectada aqui; hosts remotos mantêm a própria configuração.",
         "reassure": "O Antigravity continua funcionando normalmente no Orca com isso desativado.",
         "cancel": "Cancelar",
         "confirm": "Ativar"

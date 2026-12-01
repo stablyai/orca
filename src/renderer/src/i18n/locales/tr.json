@@ -1259,7 +1259,6 @@
       "defaultOpensAsChat": "Sohbet",
       "defaultOpensAsCli": "CLI",
       "save": "Kaydet",
-      "clearDefault": "Varsayılan ajanı temizle",
       "autoUnsupported": "“Benim yerime onayla” için bu ana makinede daha yeni bir Orca sürümü gerekir.",
       "permissionsDescription": "Ajanların size sormadan ne kadar işlem yapabileceği. Özel başlatma argümanları olan ajanlar bunları korur.",
       "permissionsAutoDescription": "<agents>Desteklenen ajanlar</agents> güvenli işlemleri kendileri onaylar.",
@@ -1334,7 +1333,6 @@
       "agentActions": "{{agent}} işlemleri",
       "showAgentDetails": "{{agent}} ayrıntılarını göster",
       "hideAgentDetails": "{{agent}} ayrıntılarını gizle",
-      "defaultAutoBadge": "Varsayılan · Otomatik",
       "newAgentsTitle": "Yeni ajanlar",
       "defaultSurfaceServerDescription": "{{host}} cihazının CLI veya orkestrasyon işçileri üzerinden kendi başlattığı ajanlar için varsayılan ayar. Bu bilgisayardan açtığınız ajanlar, Bu bilgisayar seçeneğindeki ayarı kullanır."
     },
@@ -9192,8 +9190,6 @@
           "0d9e293a02": "Yenile",
           "c9b33eb5c0": "Yenileniyor…",
           "13647f9f80": "Kabuk PATH'inizi yeniden okuyun ve yüklü ajanları yeniden algılayın",
-          "24e032fa34": "Varsayılan",
-          "5f986a9b92": "Varsayılan olarak ayarla",
           "cfb3f35775": "Bağımsız değişkenler",
           "6f99bf5dd0": "Varsayılan bağımsız değişken yok",
           "8fbe1f37c1": "Ortam",
@@ -28924,7 +28920,6 @@
       "moreMatches_one": "{{count}} eşleşme daha var. Sonuçları daraltmak için adın daha fazla harfini yazın.",
       "moreMatches_other": "{{count}} eşleşme daha var. Sonuçları daraltmak için adın daha fazla harfini yazın.",
       "searchFailed": "Bu botun sohbetlerinde arama yapılamadı.",
-      "showEightMoreWorkers": "8 alt ajan daha göster",
       "showMoreWorkers_one": "{{count}} çalışan daha göster",
       "showMoreWorkers_other": "{{count}} çalışan daha göster",
       "runningCount": "{{count}} çalışıyor",
@@ -31574,8 +31569,8 @@
         "disabledDescription": "Antigravity, Orca içinde normal şekilde çalışmaya devam eder."
       },
       "disclaimer": {
-        "title": "Antigravity kullanımı gösterilsin mi?",
-        "body": "Dış uygulamalardan Antigravity kullanımını kontrol etmek resmi olarak desteklenmediğinden varsayılan olarak kapalıdır. Yalnızca sizin için uygunsa açın.",
+        "title": "Bu cihazda Antigravity kullanımı gösterilsin mi?",
+        "body": "Dış uygulamalardan Antigravity kullanımını kontrol etmek resmi olarak desteklenmediğinden varsayılan olarak kapalıdır. Açıldığında bu tercih bu cihazda kaydedilir ve burada oturum açmış agy hesabı kontrol edilir; uzak sunucular kendi ayarlarını korur.",
         "reassure": "Bu kapalıyken de Antigravity, Orca içinde normal şekilde çalışır.",
         "cancel": "İptal",
         "confirm": "Aç"

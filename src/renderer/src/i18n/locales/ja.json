@@ -512,7 +512,6 @@
       "defaultOpensAsChat": "チャット",
       "defaultOpensAsCli": "CLI",
       "save": "保存",
-      "clearDefault": "デフォルトの Agent をクリア",
       "customArgsBadge": "カスタム",
       "rowPermissions": "権限",
       "otherAgentsPermissionsLabel": "他の Agent の権限",
@@ -590,7 +589,6 @@
       "agentActions": "{{agent}} の操作",
       "showAgentDetails": "{{agent}} の詳細を表示",
       "hideAgentDetails": "{{agent}} の詳細を非表示",
-      "defaultAutoBadge": "デフォルト · 自動",
       "newAgentsTitle": "新しい Agent",
       "defaultSurfaceServerDescription": "{{host}} が自ら起動する Agent（CLI やオーケストレーションのワーカーからの起動など）のデフォルトです。このコンピュータから開く Agent は「このコンピュータ」の選択に従います。"
     },
@@ -8284,8 +8282,6 @@
           "0d9e293a02": "更新",
           "c9b33eb5c0": "更新中…",
           "13647f9f80": "シェルの PATH を再読み取り、インストールされている Agent を再検出します",
-          "24e032fa34": "デフォルト",
-          "5f986a9b92": "デフォルトとして設定",
           "cfb3f35775": "引数",
           "6f99bf5dd0": "デフォルト引数なし",
           "8fbe1f37c1": "環境",
@@ -28889,7 +28885,6 @@
       "search": "チャットとワーカーを検索",
       "empty": "サイドチャット、Slack と Linear のスレッド、オートメーションの実行がここに表示されます。それぞれが開始したワーカーも一緒に表示されます。",
       "searchRetry": "再試行",
-      "showEightMoreWorkers": "さらに 8 件のワーカーを表示",
       "showMoreWorkers_other": "さらに {{count}} 件のワーカーを表示",
       "runningCount": "実行中 {{count}} 件",
       "showMoreCount": "さらに {{count}} 件を表示",
@@ -30750,8 +30745,8 @@
         "disabledDescription": "Orca上でAntigravityは引き続き通常通り動作します。"
       },
       "disclaimer": {
-        "title": "Antigravityの使用状況を表示しますか？",
-        "body": "外部アプリからAntigravityの使用状況を確認する機能は公式にサポートされていないため、デフォルトでオフになっています。差し支えない場合のみオンにしてください。",
+        "title": "このデバイスでAntigravityの使用状況を表示しますか？",
+        "body": "外部アプリからAntigravityの使用状況を確認する機能は公式にサポートされていないため、デフォルトでオフになっています。オンにするとこの設定がこのデバイスに保存され、ここでサインインしているagyアカウントが確認されます。リモートホストは独自の設定を保持します。",
         "reassure": "オフのままでも、Orca上でAntigravityは通常通り動作します。",
         "cancel": "キャンセル",
         "confirm": "オンにする"

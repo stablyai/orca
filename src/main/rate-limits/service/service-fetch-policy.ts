@@ -39,10 +39,6 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
     return this.antigravityUsageEnabledResolver?.() ?? false
   }
 
-  protected antigravityUsageFetchSignal(signal: AbortSignal): AbortSignal {
-    return AbortSignal.any([signal, this.antigravityUsageAbortController.signal])
-  }
-
   protected claudeUsageFetchSignal(signal: AbortSignal): AbortSignal {
     return AbortSignal.any([signal, this.claudeUsageAbortController.signal])
   }

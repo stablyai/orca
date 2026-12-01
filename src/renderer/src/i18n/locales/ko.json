@@ -512,7 +512,6 @@
       "defaultOpensAsChat": "채팅",
       "defaultOpensAsCli": "CLI",
       "save": "저장",
-      "clearDefault": "기본 에이전트 지우기",
       "customArgsBadge": "사용자 지정",
       "rowPermissions": "권한",
       "permissionsAutoDescription": "<agents>지원되는 에이전트</agents>는 안전한 작업을 스스로 승인합니다.",
@@ -590,7 +589,6 @@
       "agentActions": "{{agent}} 작업",
       "showAgentDetails": "{{agent}} 세부 정보 표시",
       "hideAgentDetails": "{{agent}} 세부 정보 숨기기",
-      "defaultAutoBadge": "기본값 · 자동",
       "newAgentsTitle": "새 에이전트",
       "defaultSurfaceServerDescription": "{{host}}이(가) CLI나 오케스트레이션 워커 등으로 직접 시작하는 에이전트의 기본값입니다. 이 컴퓨터에서 여는 에이전트는 이 컴퓨터의 선택을 따릅니다."
     },
@@ -8405,8 +8403,6 @@
           "0d9e293a02": "새로고침",
           "c9b33eb5c0": "새로고침 중…",
           "13647f9f80": "셸 PATH를 다시 읽고 설치된 에이전트를 다시 감지합니다",
-          "24e032fa34": "기본",
-          "5f986a9b92": "기본값으로 설정",
           "cfb3f35775": "인수",
           "6f99bf5dd0": "기본 인수 없음",
           "8fbe1f37c1": "환경",
@@ -29577,7 +29573,6 @@
       "search": "채팅 및 워커 검색",
       "empty": "사이드 채팅, Slack 및 Linear 스레드, 자동화 실행이 각각 시작한 워커와 함께 여기에 표시됩니다.",
       "searchRetry": "다시 시도하세요",
-      "showEightMoreWorkers": "워커 8개 더 보기",
       "showMoreWorkers_other": "워커 {{count}}개 더 보기",
       "runningCount": "{{count}}개 실행 중",
       "showMoreCount": "{{count}}개 더 보기",
@@ -31526,8 +31521,8 @@
         "disabledDescription": "Orca에서 Antigravity는 계속 정상적으로 작동합니다."
       },
       "disclaimer": {
-        "title": "Antigravity 사용량을 표시할까요?",
-        "body": "외부 앱에서 Antigravity 사용량을 확인하는 기능은 공식 지원되지 않아 기본적으로 꺼져 있습니다. 괜찮으신 경우에만 켜세요.",
+        "title": "이 기기에서 Antigravity 사용량을 표시할까요?",
+        "body": "외부 앱에서 Antigravity 사용량을 확인하는 기능은 공식 지원되지 않아 기본적으로 꺼져 있습니다. 켜면 이 선택이 이 기기에 저장되고 여기에 로그인된 agy 계정을 확인합니다. 원격 호스트는 각자의 설정을 유지합니다.",
         "reassure": "꺼 두어도 Orca에서 Antigravity는 정상적으로 작동합니다.",
         "cancel": "취소",
         "confirm": "켜기"

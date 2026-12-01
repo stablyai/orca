@@ -1259,7 +1259,6 @@
       "defaultOpensAsChat": "Chat",
       "defaultOpensAsCli": "CLI",
       "save": "Speichern",
-      "clearDefault": "Standardagent-Auswahl aufheben",
       "autoUnsupported": "„Genehmigen lassen“ erfordert eine neuere Orca-Version auf diesem Host.",
       "permissionsDescription": "Legt fest, wie viel Agenten ohne Rückfrage tun dürfen. Agenten mit benutzerdefinierten Startargumenten behalten diese bei.",
       "permissionsAutoDescription": "<agents>Unterstützte Agenten</agents> genehmigen sichere Aktionen selbstständig.",
@@ -1334,7 +1333,6 @@
       "agentActions": "Aktionen für {{agent}}",
       "showAgentDetails": "Details zu {{agent}} anzeigen",
       "hideAgentDetails": "Details zu {{agent}} ausblenden",
-      "defaultAutoBadge": "Standard · Auto",
       "newAgentsTitle": "Neue Agenten",
       "defaultSurfaceServerDescription": "Der Standard für Agenten, die {{host}} selbst startet, etwa über seine CLI oder Orchestrierungs-Worker. Agenten, die du von diesem Computer aus öffnest, folgen der Auswahl für „Dieser Computer“."
     },
@@ -9189,8 +9187,6 @@
           "0d9e293a02": "Aktualisieren",
           "c9b33eb5c0": "Wird aktualisiert…",
           "13647f9f80": "PATH der Shell erneut einlesen und installierte Agenten erneut ermitteln",
-          "24e032fa34": "Standard",
-          "5f986a9b92": "Als Standard festlegen",
           "cfb3f35775": "Argumente",
           "6f99bf5dd0": "Keine Standardargumente",
           "8fbe1f37c1": "Umgebung",
@@ -28984,7 +28980,6 @@
       "search": "Chats und Worker durchsuchen",
       "empty": "Nebenchats, Slack- und Linear-Threads sowie Automatisierungsläufe erscheinen hier, jeweils mit den Workern, die sie starten.",
       "searchRetry": "Erneut versuchen",
-      "showEightMoreWorkers": "8 weitere Worker anzeigen",
       "showMoreWorkers_one": "{{count}} weiteren Worker anzeigen",
       "showMoreWorkers_other": "{{count}} weitere Worker anzeigen",
       "runningCount": "{{count}} laufend",
@@ -31152,8 +31147,8 @@
         "disabledDescription": "Antigravity funktioniert in Orca weiterhin normal."
       },
       "disclaimer": {
-        "title": "Antigravity-Nutzung anzeigen?",
-        "body": "Das Abfragen der Antigravity-Nutzung aus externen Apps wird nicht offiziell unterstützt und ist daher standardmäßig deaktiviert. Aktivieren Sie es nur, wenn Sie damit einverstanden sind.",
+        "title": "Antigravity-Nutzung auf diesem Gerät anzeigen?",
+        "body": "Das Abfragen der Antigravity-Nutzung aus externen Apps wird nicht offiziell unterstützt und ist daher standardmäßig deaktiviert. Wenn Sie dies aktivieren, wird die Auswahl auf diesem Gerät gespeichert und das hier angemeldete agy-Konto abgefragt; Remote-Hosts behalten ihre eigene Einstellung.",
         "reassure": "Antigravity funktioniert in Orca auch ohne diese Option normal.",
         "cancel": "Abbrechen",
         "confirm": "Aktivieren"

@@ -64,8 +64,6 @@ export function agentCopyCardRows(args: {
       rowId: copy.id,
       label: copy.name,
       isEnabled: !copy.disabled,
-      defaultMark: null,
-      isSavedDefault: false,
       onSetEnabled: (enabled) => void copies.setEnabled(copy.id, enabled).catch(() => {}),
       opensAs: row.opensAs && {
         ...row.opensAs,

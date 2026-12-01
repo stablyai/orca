@@ -512,7 +512,6 @@
       "defaultOpensAsChat": "Chat",
       "defaultOpensAsCli": "CLI",
       "save": "Guardar",
-      "clearDefault": "Borrar agente predeterminado",
       "customArgsBadge": "Personalizado",
       "rowPermissions": "Permisos",
       "otherAgentsPermissions": "Otros agentes",
@@ -595,7 +594,6 @@
       "agentActions": "Acciones de {{agent}}",
       "showAgentDetails": "Mostrar detalles de {{agent}}",
       "hideAgentDetails": "Ocultar detalles de {{agent}}",
-      "defaultAutoBadge": "Predet. · Auto",
       "newAgentsTitle": "Agentes nuevos",
       "defaultSurfaceServerDescription": "El valor predeterminado para los agentes que {{host}} inicia por sí mismo, como desde su CLI o los trabajadores de orquestación. Los agentes que abres desde este equipo siguen la elección de Este equipo."
     },
@@ -8583,8 +8581,6 @@
           "0d9e293a02": "Refrescar",
           "c9b33eb5c0": "Actualizando…",
           "13647f9f80": "Vuelve a leer PATH de tu shell y vuelve a detectar los Agents instalados",
-          "24e032fa34": "Predeterminado",
-          "5f986a9b92": "Establecer como predeterminado",
           "cfb3f35775": "Argumentos",
           "6f99bf5dd0": "Sin argumentos predeterminados",
           "8fbe1f37c1": "Entorno",
@@ -29703,7 +29699,6 @@
       "search": "Buscar chats y trabajadores",
       "empty": "Aquí aparecen los chats laterales, los hilos de Slack y Linear y las ejecuciones de automatizaciones, cada uno con los trabajadores que inicia.",
       "searchRetry": "Probar de nuevo",
-      "showEightMoreWorkers": "Mostrar 8 trabajadores más",
       "showMoreWorkers_one": "Mostrar {{count}} trabajador más",
       "showMoreWorkers_other": "Mostrar {{count}} trabajadores más",
       "showMoreWorkers_many": "Mostrar {{count}} trabajadores más",
@@ -31644,8 +31639,8 @@
         "disabledDescription": "Antigravity sigue funcionando con normalidad en Orca."
       },
       "disclaimer": {
-        "title": "¿Mostrar el uso de Antigravity?",
-        "body": "Consultar el uso de Antigravity desde aplicaciones externas no cuenta con soporte oficial, por lo que está desactivado de forma predeterminada. Actívalo solo si te sientes cómodo con eso.",
+        "title": "¿Mostrar el uso de Antigravity en este dispositivo?",
+        "body": "Consultar el uso de Antigravity desde aplicaciones externas no cuenta con soporte oficial, por lo que está desactivado de forma predeterminada. Activarlo guarda esta preferencia en este dispositivo y consulta la cuenta de agy iniciada aquí; los hosts remotos mantienen su propia configuración.",
         "reassure": "Antigravity sigue funcionando con normalidad en Orca con esto desactivado.",
         "cancel": "Cancelar",
         "confirm": "Activar"
