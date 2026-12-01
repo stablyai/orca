@@ -4,6 +4,7 @@ import {
   resolveLocalWindowsTerminalRuntimeOptions,
   type LocalWindowsTerminalRuntimeOptions
 } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
+import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
 import {
   canonicalizeWindowsShellOverride,
   resolveWindowsShellStartupFamily
@@ -25,7 +26,10 @@ export function resolveLaunchHookShell(inputs: LaunchShellInputs): AgentStartupS
   if (process.platform !== 'win32') {
     return 'posix'
   }
-  // Why no sshLoginShell: it only swaps one PowerShell binary for another, so the family is the same.
+  // Why unknown: a managed SSH host may swap in its OpenSSH login shell, which resolving would need a blocking file read to learn.
+  if (!inputs.plannedPty && process.env[ORCAD_MANAGED_ACTIVATION_ROOT_ENV]) {
+    return 'unknown'
+  }
   const { shellOverride } =
     inputs.plannedPty ??
     resolveLocalWindowsTerminalRuntimeOptions({
