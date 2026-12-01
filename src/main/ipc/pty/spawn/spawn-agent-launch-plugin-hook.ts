@@ -29,7 +29,7 @@ type AgentSpawnArgs = {
 export async function applyAgentLaunchPluginHook<Args extends AgentSpawnArgs>(
   args: Args,
   runtime: { ensureStructuredAgentSessionHost(): Promise<void> } | undefined,
-  resolveShell: () => AgentStartupShell
+  resolveShell: () => AgentStartupShell | 'unknown'
 ): Promise<Args> {
   const { launchAgent, command } = args
   if (
@@ -47,7 +47,7 @@ export async function applyAgentLaunchPluginHook<Args extends AgentSpawnArgs>(
     ? workspaceKindForWorktreeId(physicalWorkspaceOf(args.worktreeId))
     : null
   const shell = resolveShell()
-  const argv = launchCommandArgv(command, shell)
+  const argv = shell === 'unknown' ? null : launchCommandArgv(command, shell)
   const decided = await runPluginHook(
     'agent.launch.before',
     PLUGIN_HOOK_SPECS['agent.launch.before'].payload,
@@ -66,7 +66,7 @@ export async function applyAgentLaunchPluginHook<Args extends AgentSpawnArgs>(
   const argvChanged =
     decided.argv !== undefined && JSON.stringify(decided.argv) !== JSON.stringify(argv)
   const finalCommand =
-    decided.command === command && argvChanged && decided.argv
+    decided.command === command && argv && argvChanged && decided.argv && shell !== 'unknown'
       ? buildShellCommandFromArgv(decided.argv, shell)
       : decided.command
   if (finalCommand !== command) {
