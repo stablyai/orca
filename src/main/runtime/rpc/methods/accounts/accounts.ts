@@ -183,7 +183,8 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     name: 'accounts.consumeZcodeResetCredit',
     permission: 'accounts-admin',
     params: ConsumeZcodeResetCreditParams,
-    handler: async (params, { runtime }) => runtime.consumeZcodeResetCredit(params.resetType)
+    handler: async (params, { runtime }) =>
+      runtime.consumeZcodeResetCredit(params.resetType, params.expectedScope)
   }),
   defineMethod({
     name: 'accounts.removeClaude',

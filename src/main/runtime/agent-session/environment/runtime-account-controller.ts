@@ -275,8 +275,8 @@ export class RuntimeAccountController {
     return { outcome: result.outcome, scope: result.scope, snapshot }
   }
 
-  async consumeZcodeResetCredit(resetType: ZcodeResetType) {
-    await this.requireServices().zcodeResetCredits.consumeCurrent(resetType)
+  async consumeZcodeResetCredit(resetType: ZcodeResetType, expectedScope: string) {
+    await this.requireServices().zcodeResetCredits.consumeCurrent(resetType, expectedScope)
     return { snapshot: await this.getSnapshot() }
   }
 

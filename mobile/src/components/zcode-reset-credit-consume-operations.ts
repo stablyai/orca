@@ -2,15 +2,7 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/r
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 import * as z from 'zod'
 
-/**
- * Spending one zcode rate-limit reset (重置卡).
- *
- * `require-result-or-throw-message` for the same reason as the Codex redeem next door: the
- * confirm sheet shows the host's own sentence. Unlike Codex there is no client key or scope —
- * the host coordinator owns the idempotency key and zcode has one implicit account — so the
- * decoded reply is just the refreshed accounts snapshot, which `decodeZcodeResetResult`
- * (zcode-reset-credit.ts) checks.
- */
+/** The host owns retry keys; the caller echoes the inventory scope and decodes the snapshot. */
 export const zcodeResetCreditConsume = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'accounts.zcode-reset-credit',

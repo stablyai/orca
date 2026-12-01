@@ -67,16 +67,12 @@
         "$rpc": "null"
       }
     },
-    "82bfab9533fb": {
+    "61010d520466": {
       "name": "accounts.consumeZcodeResetCredit#1",
       "ordinal": 2,
-      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"accounts.consumeZcodeResetCredit\",\"params\":{\"resetType\":\"FIVE_HOUR\"}}"
+      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"accounts.consumeZcodeResetCredit\",\"params\":{\"resetType\":\"FIVE_HOUR\",\"expectedScope\":\"v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}}"
     },
-    "9270aeb7d9c6": {
-      "status": "pending",
-      "startedAt": 0
-    },
-    "987b15dbc028": {
+    "8ae11c0ebbcc": {
       "name": "accounts.consumeZcodeResetCredit#1",
       "ordinal": 1,
       "args": [
@@ -87,6 +83,7 @@
         {
           "name": "params",
           "value": {
+            "expectedScope": "v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
             "resetType": "FIVE_HOUR"
           }
         },
@@ -102,7 +99,11 @@
         "startedAt": 0
       }
     },
-    "bdfd2e282e9e": {
+    "9270aeb7d9c6": {
+      "status": "pending",
+      "startedAt": 0
+    },
+    "e885aca4b7d6": {
       "name": "accounts.consumeZcodeResetCredit#1",
       "ordinal": 1,
       "args": [
@@ -113,6 +114,7 @@
         {
           "name": "params",
           "value": {
+            "expectedScope": "v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
             "resetType": "FIVE_HOUR"
           }
         },
@@ -241,8 +243,8 @@
       {
         "id": "requested",
         "observation": {
-          "sender": ["987b15dbc028"],
-          "payloads": ["82bfab9533fb"],
+          "sender": ["8ae11c0ebbcc"],
+          "payloads": ["61010d520466"],
           "settlements": {
             "confirm": "9270aeb7d9c6"
           },
@@ -253,8 +255,8 @@
       {
         "id": "consumed",
         "observation": {
-          "sender": ["bdfd2e282e9e"],
-          "payloads": ["82bfab9533fb"],
+          "sender": ["e885aca4b7d6"],
+          "payloads": ["61010d520466"],
           "settlements": {
             "confirm": "e978fd14e3a9"
           },

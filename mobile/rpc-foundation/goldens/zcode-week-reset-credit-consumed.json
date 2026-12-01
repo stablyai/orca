@@ -4,78 +4,7 @@
   "family": "components.zcode-reset-credit",
   "namedDeltas": [],
   "values": {
-    "0a07efb53f1e": {
-      "settled": {
-        "$rpc": "null"
-      }
-    },
-    "23bbdda8bca4": {
-      "status": "fulfilled",
-      "startedAt": 0,
-      "settledAt": 0,
-      "value": {
-        "claude": {
-          "accounts": [],
-          "activeAccountId": {
-            "$rpc": "null"
-          }
-        },
-        "codex": {
-          "accounts": [],
-          "activeAccountId": {
-            "$rpc": "null"
-          }
-        },
-        "rateLimits": {
-          "claude": {
-            "$rpc": "null"
-          },
-          "claudeTarget": {
-            "runtime": "host",
-            "wslDistro": {
-              "$rpc": "null"
-            }
-          },
-          "codex": {
-            "$rpc": "null"
-          },
-          "codexTarget": {
-            "runtime": "host",
-            "wslDistro": {
-              "$rpc": "null"
-            }
-          },
-          "inactiveClaudeAccounts": [],
-          "inactiveCodexAccounts": [],
-          "zcode": {
-            "error": {
-              "$rpc": "null"
-            },
-            "provider": "zcode",
-            "rateLimitResetCredits": {
-              "availableCount": 1,
-              "weekAvailableCount": 0
-            },
-            "session": {
-              "$rpc": "null"
-            },
-            "status": "ok",
-            "updatedAt": 1700000000000,
-            "weekly": {
-              "resetDescription": {
-                "$rpc": "null"
-              },
-              "resetsAt": {
-                "$rpc": "null"
-              },
-              "usedPercent": 0,
-              "windowMinutes": 10080
-            }
-          }
-        }
-      }
-    },
-    "3a7a7623560c": {
+    "014a7d6354b2": {
       "name": "accounts.consumeZcodeResetCredit#1",
       "ordinal": 1,
       "args": [
@@ -86,6 +15,34 @@
         {
           "name": "params",
           "value": {
+            "expectedScope": "v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "resetType": "WEEK"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 90000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "pending",
+        "startedAt": 0
+      }
+    },
+    "09335f8b2c93": {
+      "name": "accounts.consumeZcodeResetCredit#1",
+      "ordinal": 1,
+      "args": [
+        {
+          "name": "method",
+          "value": "accounts.consumeZcodeResetCredit"
+        },
+        {
+          "name": "params",
+          "value": {
+            "expectedScope": "v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
             "resetType": "WEEK"
           }
         },
@@ -157,40 +114,85 @@
         }
       }
     },
-    "42bed913f832": {
-      "name": "accounts.consumeZcodeResetCredit#1",
-      "ordinal": 1,
-      "args": [
-        {
-          "name": "method",
-          "value": "accounts.consumeZcodeResetCredit"
-        },
-        {
-          "name": "params",
-          "value": {
-            "resetType": "WEEK"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "timeoutMs": 90000
-          }
-        }
-      ],
-      "settlement": {
-        "status": "pending",
-        "startedAt": 0
+    "0a07efb53f1e": {
+      "settled": {
+        "$rpc": "null"
       }
     },
-    "5b9a4a44014b": {
-      "name": "accounts.consumeZcodeResetCredit#1",
-      "ordinal": 2,
-      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"accounts.consumeZcodeResetCredit\",\"params\":{\"resetType\":\"WEEK\"}}"
+    "23bbdda8bca4": {
+      "status": "fulfilled",
+      "startedAt": 0,
+      "settledAt": 0,
+      "value": {
+        "claude": {
+          "accounts": [],
+          "activeAccountId": {
+            "$rpc": "null"
+          }
+        },
+        "codex": {
+          "accounts": [],
+          "activeAccountId": {
+            "$rpc": "null"
+          }
+        },
+        "rateLimits": {
+          "claude": {
+            "$rpc": "null"
+          },
+          "claudeTarget": {
+            "runtime": "host",
+            "wslDistro": {
+              "$rpc": "null"
+            }
+          },
+          "codex": {
+            "$rpc": "null"
+          },
+          "codexTarget": {
+            "runtime": "host",
+            "wslDistro": {
+              "$rpc": "null"
+            }
+          },
+          "inactiveClaudeAccounts": [],
+          "inactiveCodexAccounts": [],
+          "zcode": {
+            "error": {
+              "$rpc": "null"
+            },
+            "provider": "zcode",
+            "rateLimitResetCredits": {
+              "availableCount": 1,
+              "weekAvailableCount": 0
+            },
+            "session": {
+              "$rpc": "null"
+            },
+            "status": "ok",
+            "updatedAt": 1700000000000,
+            "weekly": {
+              "resetDescription": {
+                "$rpc": "null"
+              },
+              "resetsAt": {
+                "$rpc": "null"
+              },
+              "usedPercent": 0,
+              "windowMinutes": 10080
+            }
+          }
+        }
+      }
     },
     "9270aeb7d9c6": {
       "status": "pending",
       "startedAt": 0
+    },
+    "d9a8ff500c47": {
+      "name": "accounts.consumeZcodeResetCredit#1",
+      "ordinal": 2,
+      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"accounts.consumeZcodeResetCredit\",\"params\":{\"resetType\":\"WEEK\",\"expectedScope\":\"v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}}"
     },
     "ed0b23627542": {
       "settled": {
@@ -265,8 +267,8 @@
       {
         "id": "requested",
         "observation": {
-          "sender": ["42bed913f832"],
-          "payloads": ["5b9a4a44014b"],
+          "sender": ["014a7d6354b2"],
+          "payloads": ["d9a8ff500c47"],
           "settlements": {
             "confirm": "9270aeb7d9c6"
           },
@@ -277,8 +279,8 @@
       {
         "id": "consumed",
         "observation": {
-          "sender": ["3a7a7623560c"],
-          "payloads": ["5b9a4a44014b"],
+          "sender": ["09335f8b2c93"],
+          "payloads": ["d9a8ff500c47"],
           "settlements": {
             "confirm": "23bbdda8bca4"
           },

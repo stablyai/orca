@@ -7,10 +7,9 @@ import type * as zcodeResetCredit from '../../../components/zcode-reset-credit'
 
 const ACCOUNT_REVISION = 1_700_000_000_000
 
-/**
- * The inventory the scenario spends from. The request carries no client key or scope — the host
- * coordinator owns the idempotency key — so the wire bytes are fully determined by the card type.
- */
+const CONFIRMATION_SCOPE = 'v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+
+/** The host owns the idempotency key; the phone echoes the inventory's confirmation scope. */
 const ZCODE_ACCOUNTS = mountFixture<AccountsSnapshot>({
   claude: { accounts: [], activeAccountId: null },
   codex: { accounts: [], activeAccountId: null },
@@ -21,7 +20,7 @@ const ZCODE_ACCOUNTS = mountFixture<AccountsSnapshot>({
       provider: 'zcode',
       session: null,
       weekly: null,
-      rateLimitResetCredits: { availableCount: 1 },
+      rateLimitResetCredits: { availableCount: 1, confirmationScope: CONFIRMATION_SCOPE },
       updatedAt: ACCOUNT_REVISION,
       error: null,
       status: 'ok'
@@ -42,7 +41,7 @@ export function zcodeResetCreditMountAdapters(
       )
       // Why: decode here too — a fixture the product's own reader refuses must not record.
       modules
-        .load<typeof accountsSnapshot>('mobile/src/components/accounts-snapshot.ts')
+        .load<typeof accountsSnapshot>('mobile/src/accounts/accounts-snapshot.ts')
         .decodeAccountsSnapshot(ZCODE_ACCOUNTS)
       let settled: unknown = null
       return {
@@ -51,7 +50,7 @@ export function zcodeResetCreditMountAdapters(
             throw new Error(`Unknown rate-limit reset action: ${name}`)
           }
           const resetType = args.resetType === 'WEEK' ? 'WEEK' : 'FIVE_HOUR'
-          const pending = card.requestZcodeResetCredit(client, resetType)
+          const pending = card.requestZcodeResetCredit(client, resetType, CONFIRMATION_SCOPE)
           void pending.then(
             (refreshed) => {
               settled = { resetType, snapshot: refreshed }

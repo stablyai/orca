@@ -9265,7 +9265,8 @@
         {
           "complete": "accounts.consumeZcodeResetCredit#1",
           "params": {
-            "resetType": "FIVE_HOUR"
+            "resetType": "FIVE_HOUR",
+            "expectedScope": "v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
           },
           "reply": {
             "ok": true,
@@ -9326,7 +9327,8 @@
         {
           "complete": "accounts.consumeZcodeResetCredit#1",
           "params": {
-            "resetType": "WEEK"
+            "resetType": "WEEK",
+            "expectedScope": "v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
           },
           "reply": {
             "ok": true,

@@ -1,53 +1,42 @@
-import { describe, expect, it, vi } from 'vitest'
-import { requestZcodeResetCredit } from './zcode-reset-credit'
+import { expect, it } from 'vitest'
+import { decodeZcodeResetResult } from './zcode-reset-credit'
+import { ConsumeZcodeResetCreditParams } from '../../../src/shared/rpc-contract/accounts/accounts-params'
 
-const REFRESHED_SNAPSHOT = {
-  claude: { accounts: [], activeAccountId: null },
-  codex: { accounts: [], activeAccountId: null },
-  rateLimits: {
-    claude: null,
-    codex: null,
-    claudeTarget: { runtime: 'host', wslDistro: null },
-    codexTarget: { runtime: 'host', wslDistro: null },
-    inactiveClaudeAccounts: [],
-    inactiveCodexAccounts: []
-  }
-}
-
-describe('requestZcodeResetCredit', () => {
-  function reply(result: unknown) {
-    return vi.fn().mockResolvedValue({
-      id: 'request-1',
-      ok: true,
-      result,
-      _meta: { runtimeId: 'runtime-1' }
-    })
-  }
-
-  it('sends only the reset type with a 90s timeout and returns the refreshed snapshot', async () => {
-    const sendRequest = reply({ snapshot: REFRESHED_SNAPSHOT })
-
-    await expect(requestZcodeResetCredit({ sendRequest }, 'FIVE_HOUR')).resolves.toEqual(
-      REFRESHED_SNAPSHOT
-    )
-    expect(sendRequest).toHaveBeenCalledWith(
-      'accounts.consumeZcodeResetCredit',
-      { resetType: 'FIVE_HOUR' },
-      { timeoutMs: 90_000 }
-    )
+it('rejects unbound reset mutations and keeps the confirmation scope through decoding', () => {
+  const scope = 'v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+  expect(ConsumeZcodeResetCreditParams.safeParse({ resetType: 'FIVE_HOUR' }).success).toBe(false)
+  expect(
+    ConsumeZcodeResetCreditParams.safeParse({ resetType: 'WEEK', expectedScope: '' }).success
+  ).toBe(false)
+  expect(ConsumeZcodeResetCreditParams.parse({ resetType: 'WEEK', expectedScope: scope })).toEqual({
+    resetType: 'WEEK',
+    expectedScope: scope
   })
-
-  it('surfaces the host sentence and refuses a reply without a snapshot', async () => {
-    const lost = vi.fn().mockRejectedValue(new Error('gateway 502'))
-    await expect(requestZcodeResetCredit({ sendRequest: lost }, 'FIVE_HOUR')).rejects.toThrow(
-      'gateway 502'
-    )
-
-    await expect(
-      requestZcodeResetCredit({ sendRequest: reply({ used: true }) }, 'FIVE_HOUR')
-    ).rejects.toThrow('Invalid reset response from host')
-    await expect(
-      requestZcodeResetCredit({ sendRequest: reply(null) }, 'FIVE_HOUR')
-    ).rejects.toThrow('Invalid reset response from host')
+  const snapshot = {
+    claude: { accounts: [], activeAccountId: null },
+    codex: { accounts: [], activeAccountId: null },
+    rateLimits: {
+      claude: null,
+      codex: null,
+      zcode: {
+        provider: 'zcode',
+        session: null,
+        weekly: null,
+        rateLimitResetCredits: { availableCount: 1, confirmationScope: scope },
+        updatedAt: 1,
+        error: null,
+        status: 'ok'
+      },
+      claudeTarget: { runtime: 'host', wslDistro: null },
+      codexTarget: { runtime: 'host', wslDistro: null },
+      inactiveClaudeAccounts: [],
+      inactiveCodexAccounts: []
+    }
+  }
+  expect(decodeZcodeResetResult({ snapshot }).rateLimits.zcode?.rateLimitResetCredits).toEqual({
+    availableCount: 1,
+    confirmationScope: scope
   })
+  expect(() => decodeZcodeResetResult({ used: true })).toThrow('Invalid reset response from host')
+  expect(() => decodeZcodeResetResult({ snapshot: null })).toThrow()
 })

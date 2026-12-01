@@ -30,7 +30,11 @@ const RateLimitResetCreditsSchema = z
     credits: z.array(RateLimitResetCreditSchema).optional(),
     // Why: the GLM plan reports its weekly-window pool beside the five-hour one.
     weekAvailableCount: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
-    weekNextExpiresAt: TimestampSchema.nullable().optional()
+    weekNextExpiresAt: TimestampSchema.nullable().optional(),
+    confirmationScope: z
+      .string()
+      .regex(/^v1:[A-Za-z0-9_-]{43}$/)
+      .optional()
   })
   .passthrough()
 

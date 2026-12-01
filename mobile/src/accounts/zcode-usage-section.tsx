@@ -36,15 +36,16 @@ export function ZcodeUsageSection({
   onNotice: (notice: { title: string; message: string }) => void
 }) {
   const t = useMobileTranslation()
+  const activeUsage = snapshot ? getActiveProviderRateLimits(snapshot, 'zcode') : null
   const { supported, resetting, confirmReset, confirmation, acceptReset, cancelReset } =
     useZcodeResetCreditAction({
       client,
       connected,
-      accountMutationBusy: busyAccountId !== null,
+      accountMutationBusy: busyAccountId !== null || activeUsage?.status !== 'ok',
+      confirmationScope: activeUsage?.rateLimitResetCredits?.confirmationScope,
       onSnapshot,
       onNotice
     })
-  const activeUsage = snapshot ? getActiveProviderRateLimits(snapshot, 'zcode') : null
   if (!snapshot || !hasActiveProviderUsage(activeUsage)) {
     return null
   }

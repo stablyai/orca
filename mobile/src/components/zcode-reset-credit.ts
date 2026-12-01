@@ -92,7 +92,7 @@ export function getZcodeResetCreditSuccessCopy(resetType: ZcodeResetCreditType):
 
 const zcodeResetResultSchema = z.looseObject({ snapshot: z.unknown() })
 
-function decodeZcodeResetResult(value: unknown): AccountsSnapshot {
+export function decodeZcodeResetResult(value: unknown): AccountsSnapshot {
   const parsed = zcodeResetResultSchema.safeParse(value)
   if (!parsed.success) {
     throw new Error('Invalid reset response from host')
@@ -107,11 +107,12 @@ function decodeZcodeResetResult(value: unknown): AccountsSnapshot {
  */
 export async function requestZcodeResetCredit(
   client: MobileZcodeResetCreditRpcSender,
-  resetType: ZcodeResetCreditType
+  resetType: ZcodeResetCreditType,
+  expectedScope: string
 ): Promise<AccountsSnapshot> {
   const response = await zcodeResetCreditConsume.request(
     client,
-    { resetType },
+    { resetType, expectedScope },
     {
       timeoutMs: RESET_RPC_TIMEOUT_MS
     }
