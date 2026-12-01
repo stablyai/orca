@@ -71,7 +71,7 @@ export async function getCnbReviewFiles(
     throw new Error('The CNB review repository changed. Refresh the review.')
   }
   return filesSchema.parse(
-    await cnbRequest(`${pullPath(repo)}/${context.number}/files`, getCnbReviewToken())
+    await cnbRequest(`${pullPath(repo)}/${context.number}/files`, await getCnbReviewToken())
   )
 }
 
@@ -206,7 +206,7 @@ export async function findOpenCnbReview(input: ForgeReviewForBranchInput) {
   if (!repo) {
     throw new Error('Could not verify the CNB repository for this branch')
   }
-  const pull = await findPullByBranch(repo, input, getCnbReviewToken(), 'open')
+  const pull = await findPullByBranch(repo, input, await getCnbReviewToken(), 'open')
   return pull ? { number: pull.number, url: pullUrl(repo, pull.number) } : null
 }
 
@@ -219,7 +219,7 @@ export const cnbForgeProvider = {
     if (!repo) {
       return null
     }
-    const token = getCnbReviewToken()
+    const token = await getCnbReviewToken()
     if (input.linkedReviewNumber) {
       const linked = await lookupByNumber(repo, input.linkedReviewNumber, token)
       if (linked) {
@@ -236,11 +236,11 @@ export const cnbForgeProvider = {
   },
   async getReviewByNumber(input) {
     const repo = await resolveRepository(input)
-    return repo ? lookupByNumber(repo, input.number, getCnbReviewToken()) : null
+    return repo ? lookupByNumber(repo, input.number, await getCnbReviewToken()) : null
   },
   async createReview(repoPath, input, executionHostId, options) {
     const repo = await resolveRepository({ ...options, repoPath, executionHostId })
-    const token = getCnbReviewToken()
+    const token = await getCnbReviewToken()
     if (input.draft) {
       return {
         ok: false,

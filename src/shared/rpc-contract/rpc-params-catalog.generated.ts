@@ -879,6 +879,7 @@ import {
   SkillsGetInstallProgressParams
 } from './skills/skills-params'
 import { BitbucketConnectParams } from './source-control/bitbucket-params'
+import { CnbSaveReviewTokenParams } from './source-control/cnb-credential-params'
 import {
   GitAbortOperation,
   GitBlame,
@@ -1596,6 +1597,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'clipboard.commitImageUpload': CommitImageUpload,
   'clipboard.saveImageAsTempFile': SaveImageAsTempFile,
   'clipboard.startImageUpload': StartImageUpload,
+  'cnb.clearReviewToken': null,
+  'cnb.saveReviewToken': CnbSaveReviewTokenParams,
   'computer.capabilities': ComputerCapabilitiesParams,
   'computer.click': Click,
   'computer.drag': DragOfComputerSchemasParams,

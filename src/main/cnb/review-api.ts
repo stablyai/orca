@@ -5,7 +5,7 @@ import {
   HostedReviewApiRequestError,
   requestHostedReviewJson
 } from '../source-control/hosted-review-api-request'
-import { getCnbReviewToken } from '../host/cnb-review-credential'
+import { cnbReviewCredentialSetupHint, getCnbReviewToken } from '../host/cnb-review-credential'
 
 const scopesSchema = lazyZodSchema(() => z.object({ scopes: z.array(z.string()).nullish() }))
 
@@ -53,7 +53,7 @@ export async function cnbRequest(
 }
 
 export async function getCnbReviewScopes(): Promise<string[]> {
-  const token = getCnbReviewToken()
+  const token = await getCnbReviewToken()
   return token
     ? (scopesSchema.parse(await cnbRequest('user/token/introspect', token)).scopes ?? [])
     : []
@@ -66,7 +66,7 @@ export function cnbCreateFailure(error: unknown): CreateHostedReviewResult {
       ok: false,
       code: 'auth_required',
       reason: 'auth_required',
-      error: 'Update CNB access in Settings > Integrations.'
+      error: cnbReviewCredentialSetupHint()
     }
   }
   if (status === 409) {

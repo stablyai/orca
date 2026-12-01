@@ -131,7 +131,7 @@ export async function isProviderAuthenticated(
 ): Promise<boolean> {
   if (provider === 'cnb') {
     const { getCnbReviewToken } = await import('../host/cnb-review-credential')
-    return !!getCnbReviewToken()
+    return !!(await getCnbReviewToken())
   }
   if (provider === 'azure-devops') {
     return (
