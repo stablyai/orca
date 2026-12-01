@@ -1,6 +1,5 @@
 import {
   app,
-  clipboard,
   dialog,
   type BrowserWindow,
   type MessageBoxOptions,
@@ -12,7 +11,6 @@ import type { UpdateCheckOptions } from '../../../shared/updater/update-status-t
 import type { AppMenuQuitHandlers } from '../../menu/app-menu-quit-item'
 import type { createWebContentsTimedFlag } from './web-contents-timed-flag'
 import { recordCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
-import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { isQuittingForUpdate, loadUpdaterService } from '../../updater/updater-service-slot'
 import {
   createSystemTray,
@@ -30,16 +28,7 @@ import { quitTeardownStartGate } from '../quit/quit-teardown-start-gate'
 import { getDashboardPopoutWindow } from '../../window/dashboard-popout-window'
 import { getWorkspaceSpaceWindow } from '../../window/workspace-space-window'
 import { markUserQuitWindowClose } from '../../window/main-window/user-quit-window-close'
-import { loadMainWindow } from '../../window/createMainWindow'
-import {
-  describeInstallDirAclPoison,
-  isBlockingInstallDirAclRepairInFlight
-} from '../windows-install-permissions/windows-install-dir-acl-recovery'
-import {
-  presentRendererRecoveryPrompt,
-  type RendererRecoveryPromptFailure
-} from '../../window/renderer-recovery/renderer-recovery-prompt'
-import { probeRendererLaunchCapacity } from '../../window/renderer-recovery/renderer-launch-failure-probe'
+import { isBlockingInstallDirAclRepairInFlight } from '../windows-install-permissions/windows-install-dir-acl-recovery'
 import {
   confirmQuitAndStopAllSessions,
   explainStopAllSessionsUnavailable
@@ -57,7 +46,13 @@ export function setMainWindowOpener(
   openWindow = opener
 }
 
+const isWindowRevealBlocked = (): boolean =>
+  isQuittingForUpdate() || quitTeardownStartGate.hasStarted()
+
 export function focusExistingWindow(request: DesktopActivationRequest = {}): void {
+  if (isQuittingForUpdate()) {
+    return
+  }
   focusExistingMainWindow({
     app,
     background: request.background === true,
@@ -72,15 +67,16 @@ export function focusExistingWindow(request: DesktopActivationRequest = {}): voi
 }
 
 export function showMainWindowFromTray(): void {
+  if (isWindowRevealBlocked()) {
+    return
+  }
   if (state.mainWindow && !state.mainWindow.isDestroyed()) {
     safelyRevealWindow(state.mainWindow)
     return
   }
-  if (!isQuittingForUpdate()) {
-    void Promise.resolve(openWindow()).catch((error: unknown) =>
-      console.warn('[window] Failed to open main window', error)
-    )
-  }
+  void Promise.resolve(openWindow()).catch((error: unknown) =>
+    console.warn('[window] Failed to open main window', error)
+  )
 }
 
 /** Shows the main window and sends it a one-shot intent, also queued for a renderer that mounts later. */
@@ -89,6 +85,9 @@ function sendOneShotToMainWindow(
   pending: ReturnType<typeof createWebContentsTimedFlag>,
   durationMs: number
 ): boolean {
+  if (isWindowRevealBlocked()) {
+    return false
+  }
   showMainWindowFromTray()
   const targetWindow = state.mainWindow && !state.mainWindow.isDestroyed() ? state.mainWindow : null
   if (!targetWindow) {
@@ -138,7 +137,9 @@ let quitAndStopAllSessionsConfirming = false
 // The renderer that consumed the request; only it may then ask main to quit.
 let stoppingAllSessionsWebContentsId: number | null = null
 
-function showMessageBoxOnMainWindow(options: MessageBoxOptions): Promise<MessageBoxReturnValue> {
+export function showMessageBoxOnMainWindow(
+  options: MessageBoxOptions
+): Promise<MessageBoxReturnValue> {
   const window = state.mainWindow && !state.mainWindow.isDestroyed() ? state.mainWindow : undefined
   return window ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options)
 }
@@ -150,7 +151,7 @@ function showMessageBoxOnMainWindow(options: MessageBoxOptions): Promise<Message
  */
 export function quitAndStopAllSessionsFromUserCommand(): void {
   // Why: under orca serve a user Quit only closes the windows (#15537), so this would never quit.
-  if (state.isServeMode || quitAndStopAllSessionsConfirming) {
+  if (state.isServeMode || quitAndStopAllSessionsConfirming || isQuittingForUpdate()) {
     return
   }
   quitAndStopAllSessionsConfirming = true
@@ -234,6 +235,9 @@ export function getSystemTrayOptions(): SystemTrayOptions | null {
     onOpen: showMainWindowFromTray,
     onOpenSettings: openSettingsFromSystemMenu,
     onCheckForUpdates: () => {
+      if (isQuittingForUpdate()) {
+        return
+      }
       showMainWindowFromTray()
       runUserInitiatedUpdateCheck()
     },
@@ -254,7 +258,7 @@ export function getAppMenuQuitHandlers(): AppMenuQuitHandlers {
 export function syncMacMenuBarIcon(showMenuBarIcon: boolean, onCreated?: () => void): void {
   void loadCachedRolloutConfig().then(() => {
     const options = process.platform === 'darwin' && !state.isServeMode && getSystemTrayOptions()
-    if (options && !state.isQuitting) {
+    if (options && !state.isQuitting && !isQuittingForUpdate()) {
       setMacMenuBarIconVisible(showMenuBarIcon, { ...options, onCreated })
     }
   })
@@ -266,7 +270,13 @@ export function createSystemTrayDeferred(
 ): () => void {
   let trayCreated = false
   return () => {
-    if (trayCreated || window.isDestroyed() || state.isQuitting || !state.store) {
+    if (
+      trayCreated ||
+      window.isDestroyed() ||
+      state.isQuitting ||
+      isQuittingForUpdate() ||
+      !state.store
+    ) {
       return
     }
     trayCreated = true
@@ -282,6 +292,9 @@ export function createSystemTrayDeferred(
 }
 
 function resolveMenuTargetRenderer(targetWindow?: BrowserWindow | null): WebContents | undefined {
+  if (isWindowRevealBlocked()) {
+    return undefined
+  }
   const invokingWindow = targetWindow && !targetWindow.isDestroyed() ? targetWindow : undefined
   const isCompanion =
     invokingWindow &&
@@ -312,36 +325,4 @@ export function sendOpenCrashReport(targetWindow?: BrowserWindow | null): void {
 
 export function sendOpenWorktreePalette(targetWindow?: BrowserWindow | null): void {
   resolveMenuTargetRenderer(targetWindow)?.send('ui:toggleWorktreePalette', { openOnly: true })
-}
-
-// After automatic recovery stops, only main-process dialogs can offer retry/quit on a blank window.
-export async function showRendererRecoveryPrompt(
-  recentRecoveryCount: number,
-  failure?: RendererRecoveryPromptFailure,
-  retry?: () => void,
-  availableCommitMB?: number
-): Promise<void> {
-  await presentRendererRecoveryPrompt({
-    recentRecoveryCount,
-    ...(failure ? { failure } : {}),
-    ...(availableCommitMB === undefined ? {} : { availableCommitMB }),
-    isQuitting: () => state.isQuitting,
-    diagnose: describeInstallDirAclPoison,
-    probeLaunchCapacity: () => probeRendererLaunchCapacity(),
-    showMessageBox: showMessageBoxOnMainWindow,
-    copyToClipboard: (text) => clipboard.writeText(text),
-    reload: () => {
-      if (!state.mainWindow || state.mainWindow.isDestroyed()) {
-        return
-      }
-      recordDurableCrashBreadcrumb('renderer_recovery_manual_retry')
-      // Keep the breaker open after manual retry; watchdog stalled retries so the default Reload cannot return users to a silent hang.
-      if (retry) {
-        retry()
-        return
-      }
-      loadMainWindow(state.mainWindow)
-    },
-    quit: quitFromUserCommand
-  })
 }
