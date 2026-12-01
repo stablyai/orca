@@ -4,11 +4,34 @@ import {
   keptProviderRelay,
   keptProviderRelayUnread
 } from './provider-relay-launch-inventory'
+import { providerRelayRunGate } from './provider-relay-run-liveness'
 import { forgetKeptSharedToolChat } from '../runtime/agent-session/environment/shared-tool-process-callers'
 import {
   sharedProviderRelayChatDropped,
   sharedProviderRelayDropped
 } from './provider-relay-shared-agents'
+
+/** Awaits closing an unopened dedicated kept relay before chat deletion commits. */
+export async function stopListedDedicatedProviderRelay(chatKey: string): Promise<boolean> {
+  const relay = keptProviderRelay(chatKey)
+  if (!relay) {
+    return (await providerRelayRunGate(chatKey, 'gone')) === 'gone'
+  }
+  if (sharedProviderRelayDropped(relay.info.agent)) {
+    return true
+  }
+  if (relay.info.exit === null) {
+    try {
+      await relay.channel.close(relay.info.relayId)
+    } catch {
+      return false
+    }
+  }
+  forgetKeptSharedToolChat(chatKey)
+  forgetKeptProviderRelay(chatKey, relay)
+  forgetProviderRelayRunVerdict(chatKey)
+  return true
+}
 
 /** Ended relays found at launch are dropped once their chat cold-resumes. */
 /** `keepUnread`: output no app took stays with the daemon (it expires there); a deleted chat drops it. */

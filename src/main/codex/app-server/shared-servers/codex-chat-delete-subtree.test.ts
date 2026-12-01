@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type {
   CodexAppServerConnection,
   CodexAppServerConnectionHandlers
@@ -6,14 +6,19 @@ import type {
 import { CodexSharedServer } from './codex-shared-server'
 import { CodexSharedServerPool } from './codex-shared-server-pool'
 import { stopUnopenedKeptCodexChat } from './codex-shared-server-writer-stop'
-import { stopCodexDedicatedSubtree } from './codex-thread-subtree-stop'
+import { discoverCodexLoadedSubtree, stopCodexDedicatedSubtree } from './codex-thread-subtree-stop'
 import { chat, launch, startThread } from './codex-shared-server-pool-fixture'
 
 type FakeThread = {
   parentThreadId: string | null
   runningTurnId: string | null
+  /** Whether the thread is currently loaded in Codex memory (defaults to true). */
+  loaded?: boolean
+  agentPath?: string
   /** Next turn started by Codex's subagent mailbox immediately after the first interrupt settles. */
   mailboxFollowUpTurnId?: string | null
+  /** New child thread spawned when a specific turnId is interrupted. */
+  spawnOnInterrupt?: { turnId: string; childId: string; childTurnId: string }
   /** True simulates a turn that ignores turn/interrupt (never emits turn/completed). */
   ignoreInterrupt?: boolean
 }
@@ -22,7 +27,9 @@ function scriptedCodexServer(initialThreads: Record<string, FakeThread>) {
   const threads = new Map<string, FakeThread>(
     Object.entries(initialThreads).map(([id, state]) => [id, { ...state }])
   )
-  const loaded = new Set<string>(threads.keys())
+  const loaded = new Set<string>(
+    [...threads.entries()].filter(([, state]) => state.loaded !== false).map(([id]) => id)
+  )
   const requests: { method: string; params?: Record<string, unknown> }[] = []
   let handlers: CodexAppServerConnectionHandlers = {}
   let nextThread = 1
@@ -53,7 +60,14 @@ function scriptedCodexServer(initialThreads: Record<string, FakeThread>) {
           thread: {
             id: threadId,
             source: entry?.parentThreadId
-              ? { subAgent: { thread_spawn: { parent_thread_id: entry.parentThreadId } } }
+              ? {
+                  subAgent: {
+                    thread_spawn: {
+                      parent_thread_id: entry.parentThreadId,
+                      ...(entry.agentPath ? { agent_path: entry.agentPath } : {})
+                    }
+                  }
+                }
               : null
           }
         }
@@ -77,6 +91,12 @@ function scriptedCodexServer(initialThreads: Record<string, FakeThread>) {
           if (entry.mailboxFollowUpTurnId) {
             entry.runningTurnId = entry.mailboxFollowUpTurnId
             entry.mailboxFollowUpTurnId = null
+          }
+          if (entry.spawnOnInterrupt?.turnId === turnId) {
+            const { childId, childTurnId } = entry.spawnOnInterrupt
+            entry.spawnOnInterrupt = undefined
+            threads.set(childId, { parentThreadId: threadId, runningTurnId: childTurnId })
+            loaded.add(childId)
           }
         }
       } else if (method === 'thread/backgroundTerminals/list') {
@@ -258,5 +278,89 @@ describe('Codex chat delete subtree stop and unsubscribe', () => {
     const methods = fake.requests.map((r) => r.method)
     expect(methods).not.toContain('thread/archive')
     expect(methods).not.toContain('thread/delete')
+  })
+
+  it('walks unloaded intermediate ancestors, preserves spawn labels, and refuses late-spawned work or overlapping deletes', async () => {
+    const fake = scriptedCodexServer({
+      'kept-root': { parentThreadId: null, runningTurnId: 'turn-root' },
+      'kept-middle': { parentThreadId: 'kept-root', runningTurnId: null, loaded: false },
+      'kept-leaf': {
+        parentThreadId: 'kept-middle',
+        runningTurnId: 'turn-leaf',
+        agentPath: '/root/worker_a',
+        mailboxFollowUpTurnId: 'turn-leaf-2',
+        spawnOnInterrupt: { turnId: 'turn-leaf-2', childId: 'late-child', childTurnId: 'turn-late' }
+      }
+    })
+    const server = new CodexSharedServer(
+      { key: 'k2', launch: launch(), chatEnv: {} },
+      () => {},
+      fake.connect,
+      async () => true
+    )
+    await server.ready
+    Object.assign(server.physicalConnection!, { relay: { reattached: true } })
+
+    // Overlapping unopened deletes coalesce onto one proof; late-spawned child after pass 2 fails proof.
+    const [first, second] = await Promise.all([
+      stopUnopenedKeptCodexChat(server, {
+        sessionId: 'kept-deep',
+        workload: 'w-deep',
+        rootThreadIds: ['kept-root']
+      }),
+      stopUnopenedKeptCodexChat(server, {
+        sessionId: 'kept-deep',
+        workload: 'w-deep',
+        rootThreadIds: ['kept-root']
+      })
+    ])
+    expect(first).toBe(false)
+    expect(second).toBe(false)
+    expect(server.leases.size).toBe(0)
+    expect(server.keep.spawnSources.get('kept-leaf')).toEqual({
+      parentThreadId: 'kept-middle',
+      label: 'worker_a'
+    })
+
+    // Retry finishes stopping the late-spawned child and unsubscribes every loaded thread.
+    expect(
+      await stopUnopenedKeptCodexChat(server, {
+        sessionId: 'kept-deep',
+        workload: 'w-deep',
+        rootThreadIds: ['kept-root']
+      })
+    ).toBe(true)
+    expect(fake.threads.get('kept-leaf')!.runningTurnId).toBeNull()
+    expect(fake.threads.get('late-child')!.runningTurnId).toBeNull()
+    expect(fake.loaded.size).toBe(0)
+  })
+
+  it('enforces overall phase deadline during dedicated subtree discovery', async () => {
+    vi.useFakeTimers()
+    try {
+      let readCalls = 0
+      const reads: Pick<CodexAppServerConnection, 'request'> = {
+        request: async (method) => {
+          if (method === 'thread/loaded/list') {
+            return {
+              data: ['root', ...Array.from({ length: 12 }, (_, i) => `t-${i}`)],
+              nextCursor: null
+            }
+          }
+          readCalls += 1
+          // ast-grep-ignore: test-no-real-time-wait -- driven by vi.useFakeTimers() to test deadline cutoff
+          await new Promise((resolve) => setTimeout(resolve, 600))
+          throw new Error('timeout')
+        }
+      }
+      const pending = discoverCodexLoadedSubtree({ reads, roots: ['root'], timeoutMs: 500 })
+      await vi.advanceTimersByTimeAsync(2_000)
+      const result = await pending
+      expect(result.ok).toBe(false)
+      // At 500ms timeout (1000ms total deadline) and 600ms per read, only the first 2 waves of 4 start.
+      expect(readCalls).toBeLessThanOrEqual(8)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

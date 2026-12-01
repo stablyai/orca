@@ -18,7 +18,12 @@ import { getStructuredAgentSessionHost } from '../agent-session-wire/host/struct
 import { withdrawClientAsksOf } from '../../runtime/orchestration/federation/client-asks/client-ask-queue'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'
 import { retireChatRuns } from '../../runtime/orchestration/db/runs/retired-coordinator-runs'
-import { dropListedProviderRelay } from '../../provider-relay/app-provider-relays'
+import {
+  dropListedProviderRelay,
+  keptProviderRelay,
+  stopListedDedicatedProviderRelay
+} from '../../provider-relay/app-provider-relays'
+import { providerRelayPlacedRun } from '../../provider-relay/provider-relay-placed-records'
 import { codexPooledRunFromRecord } from '../../codex/app-server/shared-servers/codex-shared-server-kept-runs'
 import { sharedCodexServerPool } from '../../codex/app-server/shared-servers/codex-shared-server-pool'
 import { holdClosedStructuredAgentSessionSends } from '../agent-session-wire/delivery/structured-agent-session-queued-pause'
@@ -173,6 +178,12 @@ async function stopChat(
         })
         if (!stopped) {
           console.warn('[chat-delete] could not stop kept Codex chat on shared server', sessionId)
+          return false
+        }
+      } else if (providerRelayPlacedRun(current) || keptProviderRelay(sessionId)) {
+        const stopped = await stopListedDedicatedProviderRelay(sessionId)
+        if (!stopped) {
+          console.warn('[chat-delete] could not stop kept dedicated Codex chat', sessionId)
           return false
         }
       }

@@ -117,8 +117,13 @@ export async function stopCodexLeaseWriter(
       const turnId = turns.runningOn(threadId)
       return turnId && !interrupted.has(turnId) ? [{ threadId, turnId }] : []
     })
-    await Promise.all(
-      running.map(async ({ threadId, turnId }) => {
+    if (running.length === 0) {
+      break
+    }
+    await mapSettledWithConcurrency(
+      running,
+      CODEX_SHARED_METADATA_READS,
+      async ({ threadId, turnId }) => {
         interrupted.add(turnId)
         const ended = turns.waitUntil(
           () => turns.runningOn(threadId) !== turnId,
@@ -133,17 +138,15 @@ export async function stopCodexLeaseWriter(
           }
         )
         await ended
-      })
+      }
     )
-    // After interrupting at least one turn, re-check the subtree once in case Codex's subagent
-    // mailbox started a queued follow-up turn or a child spawned right before the interrupt.
-    if (pass === 0 && running.length > 0) {
-      const rechecked = await discoverAndClaimSubtree(reads, lease, requestTimeoutMs, writerOptions)
-      const reseeded =
-        rechecked.ok &&
-        (await seedRunningCodexTurns(reads, rechecked.loadedSubtree, turns, requestTimeoutMs))
-      recheckOk = reseeded
-    }
+    // Re-check after every interrupt pass (including the final pass) so any follow-up turn or
+    // late-spawning child is either interrupted on pass 1 or fails quiescence proof on pass 2.
+    const rechecked = await discoverAndClaimSubtree(reads, lease, requestTimeoutMs, writerOptions)
+    const reseeded =
+      rechecked.ok &&
+      (await seedRunningCodexTurns(reads, rechecked.loadedSubtree, turns, requestTimeoutMs))
+    recheckOk = recheckOk && reseeded
   }
   const readsOk = seeded && abandonedSeeded && recheckOk
   // A read that failed may fail again: a retry waits for a change, or a slow timer.
@@ -180,10 +183,40 @@ export function stopSharedServerLeaseWriter(
   )
 }
 
+/** In-flight unopened-kept delete teardowns per server so concurrent deletes join one proof. */
+const inFlightKeptDeletes = new WeakMap<CodexSharedServer, Map<string, Promise<boolean>>>()
+
 /** Stops an unopened kept chat's threads on a shared server (delete before tab reopen): interrupts
  *  its loaded root + subagent subtree, stops its workload commands, unsubscribes its threads, and
- *  retires its kept-run entry. False when turn-stop proof failed (retryable). */
-export async function stopUnopenedKeptCodexChat(
+ *  retires its kept-run entry. False when turn-stop proof failed or another lease owns a root. */
+export function stopUnopenedKeptCodexChat(
+  server: CodexSharedServer,
+  input: { sessionId: string; workload: string; rootThreadIds: readonly string[] }
+): Promise<boolean> {
+  if (server.exited) {
+    server.keep.partEnded(input.sessionId, input.workload)
+    return Promise.resolve(true)
+  }
+  const key = `${input.sessionId}\0${input.workload}`
+  let active = inFlightKeptDeletes.get(server)
+  if (!active) {
+    active = new Map()
+    inFlightKeptDeletes.set(server, active)
+  }
+  const existing = active.get(key)
+  if (existing) {
+    return existing
+  }
+  const run = runUnopenedKeptDelete(server, input).finally(() => {
+    if (active.get(key) === run) {
+      active.delete(key)
+    }
+  })
+  active.set(key, run)
+  return run
+}
+
+async function runUnopenedKeptDelete(
   server: CodexSharedServer,
   input: { sessionId: string; workload: string; rootThreadIds: readonly string[] }
 ): Promise<boolean> {
@@ -193,10 +226,19 @@ export async function stopUnopenedKeptCodexChat(
   }
   const lease = new CodexSharedServerLease(server, {}, input.sessionId, {}, input.workload, true)
   server.leases.add(lease)
+  lease.beginDeleteRelease()
   for (const threadId of input.rootThreadIds) {
-    if (threadId && !server.router.heldByOther(threadId, lease)) {
-      server.router.claim(threadId, lease, false, true)
+    if (!threadId) {
+      continue
     }
+    if (server.router.heldByOther(threadId, lease)) {
+      lease.endQuietly()
+      server.router.leave(lease)
+      server.leases.delete(lease)
+      server.ended()
+      return false
+    }
+    server.router.claim(threadId, lease, false, true)
   }
   const result = await server
     .release(lease)
