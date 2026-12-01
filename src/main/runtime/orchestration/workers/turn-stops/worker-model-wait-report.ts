@@ -10,6 +10,7 @@ import {
   type WorkerTurnStopReportDeps
 } from './worker-turn-stop-report'
 import { redactFailure } from './worker-turn-stop-wording'
+import { recordWorkerModelWaitStall } from './worker-model-wait-stalls'
 
 /** A worker's turn is still open but its model is not answering. Neither notice stops or settles anything. */
 export type WorkerModelWaitNotice = {
@@ -18,11 +19,14 @@ export type WorkerModelWaitNotice = {
   kind: 'retrying' | 'waiting'
   /** The turn or stretch the notice is about: a second notice of the same one is a no-op. */
   stretchKey: string
-  /** What the worker last showed: the retry's words, or its screen's status line. */
+  /** A chat worker's retry words, from its journal. A terminal worker sends none: its screen
+   *  can show anything. */
   lastSeen?: string
   waitedMs?: number
   /** Claude's transcript shows no model request since its last tool returned, at this time. */
   toolReturnedAt?: number
+  /** Receives a disposer that removes this recorded stall when its owning watch clears or ends. */
+  onStallRecorded?: (clear: () => void) => void
 }
 
 export const WORKER_MODEL_WAIT_MS = 10 * 60_000
@@ -45,6 +49,16 @@ export function reportWorkerModelWait(
     (target.kind === 'local' && !isOpen(db, dispatchId))
   ) {
     return false
+  }
+  if (notice.kind === 'waiting' && notice.onStallRecorded) {
+    const since = notice.toolReturnedAt ?? Date.now() - (notice.waitedMs ?? WORKER_MODEL_WAIT_MS)
+    const clear = recordWorkerModelWaitStall(
+      dispatchId,
+      notice.toolReturnedAt === undefined
+        ? { since }
+        : { since, toolReturnedAt: notice.toolReturnedAt }
+    )
+    notice.onStallRecorded(clear)
   }
   const id = stopReportId(dispatchId, `model-${notice.kind}:${notice.stretchKey}`)
   const subject =

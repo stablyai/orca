@@ -251,10 +251,10 @@ export default function NewWorkspaceComposerCard(
           )
           return
         }
-        const response = await window.api.runtimeEnvironments.getStatus({
+        // Why: only an explicit connect lifts the sign-in gate, so a password host can prompt.
+        const response = await window.api.runtimeEnvironments.connect({
           selector: action.environmentId,
-          timeoutMs: 15_000,
-          force: true
+          timeoutMs: 15_000
         })
         unwrapRuntimeRpcResult<RuntimeStatus>(response)
         await useAppStore.getState().readRuntimeHostStatusSnapshots()

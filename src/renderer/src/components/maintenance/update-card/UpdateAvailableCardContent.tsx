@@ -1,6 +1,7 @@
 import { X } from 'lucide-react'
 import type { ChangelogData } from '../../../../../shared/updater/update-status-types'
 import { Button } from '../../ui/button'
+import { useAppStore } from '../../../store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
@@ -132,6 +133,8 @@ export function UpdateAvailableSimpleContent({
   externallyManaged?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  // The one-time tip carries the continuity note until seen; don't repeat it here.
+  const reassuranceSeen = useAppStore((state) => state.updateReassuranceSeen)
   return (
     <div className="flex flex-col gap-2.5 p-3.5">
       <div className="flex items-start justify-between gap-2">
@@ -156,9 +159,14 @@ export function UpdateAvailableSimpleContent({
       {externallyManaged ? (
         <ExternallyManagedNote />
       ) : (
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          {t('auto.components.UpdateCard.fdd4a364fa', "Sessions won't be interrupted.")}
-        </p>
+        reassuranceSeen && (
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            {t(
+              'auto.components.UpdateCard.b1d867f4fb',
+              "Your terminal sessions won't be interrupted during the update."
+            )}
+          </p>
+        )
       )}
       {releaseUrl && (
         <button

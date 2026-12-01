@@ -5,7 +5,7 @@ import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusI
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
-import { formatShortTimeAgo } from '@/lib/time-format/short-time-ago'
+import { formatShortTimeAgo } from '../../../../shared/time-format/short-time-ago'
 import { cn } from '@/lib/class-names'
 import { useBotUsageLimitStopIndex } from './use-bot-usage-limit-stops'
 import { UsageLimitStopMark } from './BotUsageLimitMark'
@@ -24,6 +24,7 @@ import {
   botChatPlace,
   chatsTabWorkers
 } from '../../../../shared/bots/bot-chat-tree-view'
+import { shownRowCount } from '../../../../shared/list-overflow'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../shared/connectors/external-conversation-link'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
@@ -355,7 +356,7 @@ export function BotChatTreeGroup({
                 ? [
                     {
                       label: t('bots.chats.showMoreCount', 'Show {{count}} more', {
-                        count: Math.min(more, CHAT_TREE_CAPS.step)
+                        count: shownRowCount(more, CHAT_TREE_CAPS.step)
                       }),
                       onClick: showMore
                     }

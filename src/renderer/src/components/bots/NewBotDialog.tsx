@@ -3,7 +3,7 @@
 import React, { useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
-import { LayoutTemplate } from 'lucide-react'
+import { useManageHostsSettingsAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import {
   AddRemoteHostDialog,
   type AddRemoteHostMode
@@ -13,7 +13,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
@@ -25,6 +24,7 @@ import { handleScreenFormSubmitKey } from '@/lib/keyboard/screen-submit-shortcut
 import { BOT_NAME_MAX_LENGTH, type Bot, type BotAgent } from '../../../../shared/bot-types'
 import { botCreateErrorMessage } from './bot-presentation'
 import { BotRunsOnPicker } from './BotRunsOnPicker'
+import { NewBotDialogFooter } from './NewBotDialogFooter'
 import { BotImportNudge } from './BotImportNudge'
 import { openCreatedBot } from './bot-create-open'
 import { NewBotPictureButton } from './NewBotPictureButton'
@@ -37,10 +37,10 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { useBotAgentSetup } from './use-bot-agent-setup'
+import { botAgentChoices } from '../../../../shared/bots/bot-agent-choices'
 import { proposalCreateParams, type BotProposal } from '../../../../shared/bots/bot-proposal'
 import { BOTS_TEMPLATES_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { useBotHostHas } from '@/lib/bot-host-status'
-import { Button } from '@/components/ui/button'
 import { DEFAULT_BOT_AVATAR_COLOR } from '../../../../shared/bots/bot-avatar-color'
 import { botTemplate, type BotTemplateSkill } from '../../../../shared/bots/bot-templates'
 import { botTemplateWord } from '../../../../shared/bots/bot-template-text'
@@ -48,7 +48,6 @@ import { NewBotTemplateParts } from './NewBotTemplateParts'
 import type { BotCreateParams } from '../../../../shared/rpc-contract/bots-params'
 import { NewBotProposalFields, NewBotTakesOver } from './NewBotProposalFields'
 import { NewBotPurposeField } from './NewBotPurposeField'
-import { BotCreateButton } from './BotCreateButton'
 import { BARE_HEADING_CLASS, FIELD_ERROR, keyboardNavMarkerHandlers } from './new-bot-bare-fields'
 import { openBotTemplates } from './templates/bot-templates-open'
 import { pictureTintFor } from './avatar-picture-tint'
@@ -56,6 +55,7 @@ import {
   canonicalDraft,
   draftOf,
   editedProposal,
+  hasUnsavedNewBotDraft,
   identityTooLong,
   shownDraft,
   shownTemplateIdentity
@@ -69,7 +69,7 @@ import {
   sharedPicturePng,
   type NewBotShareSource
 } from './sharing/new-bot-from-share'
-import { NewBotShareBack, useShareOrigin } from './sharing/NewBotFromShareParts'
+import { useShareOrigin } from './sharing/NewBotFromShareParts'
 
 export function NewBotDialog({
   open,
@@ -78,6 +78,7 @@ export function NewBotDialog({
   initialName,
   initialPurpose,
   initialAgent,
+  agentAskedBy,
   takingOver,
   proposal,
   fromOffer,
@@ -98,6 +99,9 @@ export function NewBotDialog({
   initialPurpose?: string
   /** The agent picked at first, when this computer has it. */
   initialAgent?: BotAgent
+  /** The bot whose card asked for `initialAgent`: a hint under Agent says so, and says when this
+   *  computer can't run it, until the owner picks one. */
+  agentAskedBy?: string
   /** Made in Hand to bot: `onCreated` sends its first turn, once the workspace moved, even when its
    *  page could not open. */
   takingOver?: true
@@ -140,7 +144,8 @@ export function NewBotDialog({
   const name = typedName ?? (fromShare ? freeBotName(fromShare.review.bot.name, hostBots) : '')
   const menu = useNewBotAgentMenu(hostId, open)
   // A bot from someone else's link starts on Ask, whatever the owner's chats do.
-  const agentSetup = useBotAgentSetup(menu, hostId, initialAgent, fromShare && 'ask')
+  const runnable = agentAskedBy ? botAgentChoices(menu.model, undefined, true) : undefined
+  const agentSetup = useBotAgentSetup(menu, hostId, initialAgent, fromShare && 'ask', runnable)
   const [creating, setCreating] = useState(false)
   const createInFlight = useRef(false)
   const [submitted, setSubmitted] = useState(false)
@@ -165,6 +170,11 @@ export function NewBotDialog({
     () => new Set(template?.skills ?? [])
   )
 
+  const hasUnsavedDraft = hasUnsavedNewBotDraft(
+    { typedName, draft, setupDirty: picture.dirty || agentSetup.dirty, skills: kept },
+    { proposal, fromShare: fromShare !== undefined, initialName, initialPurpose }
+  )
+
   const close = (made?: Bot): void => {
     setSubmitted(false)
     setName(fromShare ? null : (proposal?.name ?? ''))
@@ -178,6 +188,7 @@ export function NewBotDialog({
     hostChoice.reset()
     onOpenChange(false, made)
   }
+  const handleManageHosts = useManageHostsSettingsAction(hasUnsavedDraft, close)
   const handleOpenChange = (next: boolean): void => {
     if (createInFlight.current) {
       return
@@ -371,15 +382,21 @@ export function NewBotDialog({
               )}
             </div>
             <BotRunsOnPicker
-              variant="fields"
               hostChoice={hostChoice}
               setup={agentSetup.setup}
               model={menu.model}
               choices={menu.choices}
               onSetupChange={agentSetup.setSetup}
               keptPermission={agentSetup.intent}
+              chatDefault={agentSetup.chatDefault}
               onAddHost={hosts ? undefined : setAddHostMode}
+              onManageHosts={handleManageHosts}
               showSubmitFeedback={submitted}
+              agentAsked={
+                agentAskedBy && initialAgent && agentSetup.initial
+                  ? { by: agentAskedBy, agent: initialAgent, on: agentSetup.initial }
+                  : undefined
+              }
             />
             {template ? <NewBotTakesOver worktrees={proposal?.worktrees} /> : null}
             {template ? (
@@ -388,15 +405,9 @@ export function NewBotDialog({
                 packages={templatePackages}
                 hostLabel={submitted && blocked ? undefined : label}
                 kept={kept}
-                onKeptChange={(skill, on) => {
-                  const next = new Set(kept)
-                  if (on) {
-                    next.add(skill)
-                  } else {
-                    next.delete(skill)
-                  }
-                  setKept(next)
-                }}
+                onKeptChange={(skill, on) =>
+                  setKept(new Set(on ? [...kept, skill] : [...kept].filter((s) => s !== skill)))
+                }
               />
             ) : proposal ? (
               <div className="border-t border-border pt-4">
@@ -408,27 +419,19 @@ export function NewBotDialog({
               </div>
             ) : null}
           </div>
-          <DialogFooter className="mt-0 shrink-0">
-            {/* It closes this dialog, so it shows only before anything is typed. */}
-            {showTemplateLink ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  close()
-                  openBotTemplates()
-                }}
-              >
-                <LayoutTemplate aria-hidden />
-                {t('bots.new.fromTemplate', 'Template')}
-              </Button>
-            ) : null}
-            {fromShare ? <NewBotShareBack source={fromShare} disabled={creating} /> : null}
-            <BotCreateButton type="submit" busy={creating} disabled={creating || hostChoice.busy}>
-              {t('bots.new.create', 'Create')}
-            </BotCreateButton>
-          </DialogFooter>
+          <NewBotDialogFooter
+            onTemplate={
+              showTemplateLink
+                ? () => {
+                    close()
+                    openBotTemplates()
+                  }
+                : undefined
+            }
+            shareSource={fromShare}
+            creating={creating}
+            hostBusy={hostChoice.busy}
+          />
         </form>
       </DialogContent>
       {addHostMode ? (

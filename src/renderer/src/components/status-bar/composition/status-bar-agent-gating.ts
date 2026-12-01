@@ -5,8 +5,8 @@ import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-ty
 const CLI_GATED_ITEMS: ReadonlySet<StatusBarItem> = new Set([
   'claude',
   'codex',
-  'kimi',
   'antigravity',
+  'kimi',
   'grok',
   'zcode',
   'muse'

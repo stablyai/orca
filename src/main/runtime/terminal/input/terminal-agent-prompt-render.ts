@@ -7,6 +7,7 @@ import type { RuntimeTerminalPromptSubmit } from '../../../../shared/terminal/ru
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { isCompleteAgentPromptDraft } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import { readTerminalComposerTypedText } from '../../../../shared/terminal/input/terminal-composer-draft'
+import { hasCachedUnexpectedLaunchComposerText } from '../wait/launch-unexpected-composer-text'
 const CLAUDE_AGENT_PROMPT_RENDER_TIMEOUT_MS = 8000
 
 const CLAUDE_AGENT_PROMPT_RENDER_QUIET_MS = 1500
@@ -191,11 +192,27 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
   }
 
   /** The user's text in a composer the screen model has fully caught up on; null when unknown. */
-  private readCaughtUpComposerTypedText(ptyId: string): string | null {
+  protected readCaughtUpComposerTypedText(ptyId: string): string | null {
     const state = this.readWholeScreenModel(ptyId)
     return state && state.outputSequence === this.getPtyOutputSequence(ptyId)
       ? readTerminalComposerTypedText(state.emulator.getCursorLineContext())
       : null
+  }
+
+  protected hasUnexpectedLaunchComposerText(
+    ptyId: string,
+    readScreen?: () => readonly string[] | null
+  ): boolean {
+    const state = this.readWholeScreenModel(ptyId)
+    return hasCachedUnexpectedLaunchComposerText({
+      state,
+      appliedSize: state?.emulator.getAppliedSize() ?? null,
+      ptyOutputSequence: this.getPtyOutputSequence(ptyId),
+      awaitingUserInput: this.isPtyAwaitingUserInput(ptyId),
+      agent: this.getPaneAgentForTuiIdle(ptyId),
+      readScreenLines: () => readScreen?.() ?? this.readRuledScreen(ptyId)?.lines ?? null,
+      readTypedText: () => this.readCaughtUpComposerTypedText(ptyId)
+    })
   }
 
   waitForTerminal(

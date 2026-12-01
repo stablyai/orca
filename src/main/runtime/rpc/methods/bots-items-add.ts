@@ -13,8 +13,11 @@ import {
   type BotItemLinkInput
 } from '../../../bots/bot-items-input'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
+import type { BotRequestAsker } from '../../../../shared/bots/bot-acts-for'
 import type { RpcContext } from '../core'
-import { readBotTurnOrigin } from './orchestration/messaging/bot-turn-origin'
+import type { BotItemWriter } from './bots-items-caller'
+import { readBotTurnStart } from './orchestration/messaging/bot-turn-origin'
+import { keptAskers } from './bots-items-close-acts-for'
 import { botChatAddress } from './orchestration/messaging/bot-chat-address'
 import { sendToBot } from './orchestration/messaging/bot-request-send'
 import {
@@ -33,7 +36,7 @@ export async function addItem(
   const writer = writerOf(params, context)
   const store = runtime.botItems.store()
   const typed = (params.links ?? []).map(parseItemLink)
-  const startedIn = await originUrl(context, writer.sessionId)
+  const { startedIn, actsFor } = await turnStart(context, writer)
   const links = uniqueBotItemLinks(startedIn ? withOrigin(typed, startedIn) : typed)
   const target = params.forBot
     ? botNamed(params.forBot, writer.bot, runtime.bots.list())
@@ -44,7 +47,8 @@ export async function addItem(
     ...(params.doneMeans !== undefined ? { doneMeans: params.doneMeans } : {}),
     status: params.status ?? 'planned',
     links,
-    ...(startedIn ? { startedIn } : {})
+    ...(startedIn ? { startedIn } : {}),
+    ...(actsFor ? { actsFor } : {})
   }
   if (target.id === writer.bot.id && params.chat === undefined) {
     const outcome = await store.add(
@@ -89,21 +93,26 @@ export async function addItem(
 }
 
 /** The thread, issue or pull request the calling turn's work started in, so its result goes back
- *  there; none when the turn can't be read, which never stops the add. */
-async function originUrl(context: RpcContext, sessionId: string): Promise<string | null> {
+ *  there, and whom the turn acts for when that is firm, so a close keeps whom the item was added
+ *  for; neither when the turn can't be read, which never stops the add. */
+async function turnStart(
+  context: RpcContext,
+  writer: Pick<BotItemWriter, 'sessionId' | 'actor'>
+): Promise<{ startedIn: string | null; actsFor: BotRequestAsker[] | null }> {
   try {
-    const origin = await readBotTurnOrigin(
+    const { place, actsFor } = await readBotTurnStart(
       context.runtime,
       context.runtime.getOrchestrationDb(),
-      sessionId
+      writer.sessionId,
+      writer.actor.chatId
     )
-    return origin?.url ?? null
+    return { startedIn: place?.url ?? null, actsFor: actsFor && keptAskers(actsFor) }
   } catch (error) {
-    // A newest turn only the whole conversation's sends could place: no origin, as designed.
+    // A newest turn only the whole conversation's sends could place: neither, as designed.
     if (!(error instanceof Error && error.name === 'JournalWindowNotIndexed')) {
       console.warn('[bots] could not read where an item started', error)
     }
-    return null
+    return { startedIn: null, actsFor: null }
   }
 }
 

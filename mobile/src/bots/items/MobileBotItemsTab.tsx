@@ -8,6 +8,7 @@ import { Inbox } from 'lucide-react-native'
 import {
   BOT_ITEM_GROUP_IDS,
   BOT_ITEM_GROUP_ROWS,
+  botItemGroupNextStep,
   BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT,
   filterBotItems,
   groupBotItems,
@@ -32,9 +33,8 @@ import {
   LIST_LEADING_INSET
 } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { colors, feedback, radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { MobileBotTextButton } from '../MobileBotTextButton'
 import type { PhoneBot } from '../host-bots-operations'
 import { MobileBotItemsAllClear } from './MobileBotItemsAllClear'
@@ -44,6 +44,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { openPhoneAsk, type PhoneAsk, type PhoneAskOpeners } from './phone-needs-you-asks'
 import type { BotItemSheet } from './MobileBotItemSheets'
 import type { PhoneBotItems } from './use-phone-bot-items'
+import { shownRowCount } from '../../../../src/shared/list-overflow'
 
 export function MobileBotItemsTab({
   bot,
@@ -89,7 +90,7 @@ export function MobileBotItemsTab({
   client: RpcClient | null
   showToast: (message: string) => void
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { read } = items
   const botName = bot.name
@@ -192,7 +193,9 @@ export function MobileBotItemsTab({
         onPress={() =>
           selecting ? toggle(item) : onOpen(item, botItemWalkOf(groups, closedTotal, item.uid))
         }
-        onLongPress={() => (selecting ? toggle(item) : setSheet({ kind: 'row', item }))}
+        onLongPress={(anchor) =>
+          selecting ? toggle(item) : setSheet({ kind: 'row', item, anchor })
+        }
       />
     )
     // Paused and offline say so elsewhere, as on the desktop.
@@ -251,6 +254,7 @@ export function MobileBotItemsTab({
 
 /** A re-read that failed, over the last good list it keeps up. */
 export function ReadFailed({ onRetry }: { onRetry: () => void }) {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   return (
     <ListGroup style={styles.failed}>
@@ -282,6 +286,7 @@ export function ItemGroup({
   renderItem: (item: BotItem) => ReactNode
   onCancelAll: (() => void) | null
 }) {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [folded, setFolded] = useState(BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT.has(id))
   const [shown, setShown] = useState(BOT_ITEM_GROUP_ROWS)
@@ -290,28 +295,40 @@ export function ItemGroup({
     return null
   }
   const fresh = id === 'closed' ? items.filter(isUnseen) : []
-  const more = total - Math.min(shown, items.length)
+  const listed = Math.min(items.length, shownRowCount(total, shown))
+  const more = total - listed
   const showMore = async () => {
-    if (shown + BOT_ITEM_GROUP_ROWS > items.length && onMoreClosed) {
+    const next = botItemGroupNextStep({
+      shown,
+      step: BOT_ITEM_GROUP_ROWS,
+      loaded: items.length,
+      total
+    })
+    if (next.read && onMoreClosed) {
       setReading(true)
       await onMoreClosed().catch(() => {})
       setReading(false)
     }
-    setShown(shown + BOT_ITEM_GROUP_ROWS)
+    setShown(next.shown)
   }
   return (
     <View>
       <SectionHeader
-        title={`${botItemGroupName(id, t)} ${total}`}
+        title={botItemGroupName(id, t)}
+        count={total}
+        accessibilityLabel={`${botItemGroupName(id, t)} ${total}`}
         expanded={!folded}
         onToggle={() => setFolded(!folded)}
-        trailing={
+        action={
           onCancelAll && !folded ? (
             <MobileBotTextButton
               label={t('bots.items.stale.cancelAll', 'Cancel all')}
               onPress={onCancelAll}
             />
-          ) : fresh.length > 0 && folded ? (
+          ) : undefined
+        }
+        trailing={
+          fresh.length > 0 && folded ? (
             <View style={styles.fresh}>
               <View style={styles.unseen} />
               <Text style={styles.freshText}>
@@ -324,7 +341,7 @@ export function ItemGroup({
       {folded ? null : (
         <ListGroup separatorInset={LIST_LEADING_INSET}>
           {[
-            ...items.slice(0, shown).map(renderItem),
+            ...items.slice(0, listed).map(renderItem),
             ...(more > 0
               ? [
                   <ListRow
@@ -343,7 +360,7 @@ export function ItemGroup({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   unseen: {
     width: 6,
     height: 6,

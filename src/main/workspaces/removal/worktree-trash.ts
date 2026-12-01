@@ -1,8 +1,8 @@
-// Drain legacy trash left by interrupted background deletion; current releases create none.
+// Rename worktrees aside to a unique same-volume sibling before recursive deletion, and sweep crash leftovers.
 
-import { lstat, readdir, rmdir } from 'node:fs/promises'
+import { lstat, readdir, readdirWithFileTypes, rmdir } from '../../filesystem/asar-transparent-fs'
 import { join } from 'node:path'
-import { removeHostTree } from '../../filesystem/host-tree-removal'
+import { removeHostTree, toHostRemovalPath } from '../../filesystem/host-tree-removal'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import {
   computeWorkspaceRoot,
@@ -12,45 +12,119 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 import type { Repo } from '../../../shared/repository/repo-types'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { getRepoRoutingConnectionId } from '../../../shared/execution-host/execution-host'
+import { getPathOps } from './worktree-removal-home-guard'
+import { protectedRollbackPaths, WORKTREE_TRASH_SIBLING_PATTERN } from './worktree-trash-rename'
+
+export {
+  createWorktreeTrashSiblingPath,
+  isWorktreeTrashPath,
+  removeWorktreeTrashPath,
+  renameDirectoryToWorktreeTrash,
+  WORKTREE_TRASH_SIBLING_PREFIX,
+  type WorktreeTrashRenameVerification
+} from './worktree-trash-rename'
 
 export const WORKTREE_TRASH_DIR_NAME = '.orca-worktree-trash'
 
-// Only names produced by the retired rename scheme qualify for cleanup.
+// Only names produced by the retired rename scheme qualify for legacy cleanup.
 const TRASH_ENTRY_PATTERN = /^wt-\d+-[0-9a-f]{8}$/
+const LEGACY_TRASH_SWEEP_MAX_CONTAINERS = 200
 
-const TRASH_SWEEP_MAX_CONTAINERS = 200
+export type SweepWorktreeTrashOptions = {
+  tryClaim?: (trashPath: string) => (() => void) | null
+  signal?: AbortSignal
+}
 
-/** Delete only legacy generated entries inside known trash roots. */
+/** Delete leftover sibling `.orca-trash-*` directories and legacy trash entries from prior runs. */
 export async function sweepStaleWorktreeTrash(
-  workspaceRoots: readonly string[]
+  workspaceRoots: readonly string[],
+  options: SweepWorktreeTrashOptions = {}
 ): Promise<{ removed: number }> {
   let removed = 0
-  for (const trashRoot of await collectExistingTrashRoots(workspaceRoots)) {
-    let entries: string[]
+  const { tryClaim, signal } = options
+  const { parentDirs, legacyTrashRoots } = await collectTrashSweepTargets(workspaceRoots)
+  for (const parentDir of parentDirs) {
+    if (signal?.aborted) {
+      break
+    }
+    let entries
     try {
-      const trashRootStat = await lstat(trashRoot)
-      if (!trashRootStat.isDirectory() || trashRootStat.isSymbolicLink()) {
-        continue
-      }
-      entries = await readdir(trashRoot)
+      entries = await readdirWithFileTypes(toHostRemovalPath(parentDir))
     } catch {
       continue
     }
     for (const entry of entries) {
+      if (signal?.aborted) {
+        break
+      }
+      if (
+        !WORKTREE_TRASH_SIBLING_PATTERN.test(entry.name) ||
+        entry.isSymbolicLink() ||
+        !entry.isDirectory()
+      ) {
+        continue
+      }
+      const entryPath = join(parentDir, entry.name)
+      const hostEntryPath = toHostRemovalPath(entryPath)
+      if (protectedRollbackPaths.has(hostEntryPath)) {
+        continue
+      }
+      const releaseClaim = tryClaim ? tryClaim(entryPath) : () => {}
+      if (!releaseClaim) {
+        continue
+      }
+      try {
+        const entryStat = await lstat(hostEntryPath)
+        if (!entryStat.isDirectory() || entryStat.isSymbolicLink()) {
+          continue
+        }
+        await removeHostTree(entryPath, { signal })
+        removed += 1
+      } catch (error) {
+        if (!signal?.aborted) {
+          console.warn(`[worktrees] Failed to sweep leftover worktree at ${entryPath}`, error)
+        }
+      } finally {
+        releaseClaim()
+      }
+    }
+  }
+  for (const trashRoot of legacyTrashRoots) {
+    if (signal?.aborted) {
+      break
+    }
+    let entries: string[]
+    try {
+      const trashRootStat = await lstat(toHostRemovalPath(trashRoot))
+      if (!trashRootStat.isDirectory() || trashRootStat.isSymbolicLink()) {
+        continue
+      }
+      entries = await readdir(toHostRemovalPath(trashRoot))
+    } catch {
+      continue
+    }
+    for (const entry of entries) {
+      if (signal?.aborted) {
+        break
+      }
       if (!TRASH_ENTRY_PATTERN.test(entry)) {
         continue
       }
       try {
-        await removeHostTree(join(trashRoot, entry))
+        await removeHostTree(join(trashRoot, entry), { signal })
         removed += 1
       } catch (error) {
-        console.warn(
-          `[worktrees] Failed to sweep leftover worktree at ${trashRoot}/${entry}`,
-          error
-        )
+        if (!signal?.aborted) {
+          console.warn(
+            `[worktrees] Failed to sweep leftover worktree at ${trashRoot}/${entry}`,
+            error
+          )
+        }
       }
     }
-    await rmdir(trashRoot).catch(() => {})
+    if (!signal?.aborted) {
+      await rmdir(toHostRemovalPath(trashRoot)).catch(() => {})
+    }
   }
   if (removed > 0) {
     console.log(`[worktrees] Swept ${removed} leftover worktree director(ies) from a previous run`)
@@ -58,28 +132,46 @@ export async function sweepStaleWorktreeTrash(
   return { removed }
 }
 
-/** Trash roots are beside worktrees: flat at the root, or one level down for nested layout. */
-async function collectExistingTrashRoots(workspaceRoots: readonly string[]): Promise<string[]> {
-  const trashRoots = new Set<string>()
+/** Sweep every supplied root directly for sibling trash; keep legacy one-level-down discovery for older trash roots. */
+async function collectTrashSweepTargets(workspaceRoots: readonly string[]): Promise<{
+  parentDirs: string[]
+  legacyTrashRoots: string[]
+}> {
+  const parentDirs = new Set<string>()
+  const legacyTrashRoots = new Set<string>()
   for (const workspaceRoot of new Set(workspaceRoots)) {
-    trashRoots.add(join(workspaceRoot, WORKTREE_TRASH_DIR_NAME))
-    let containers: string[] = []
+    parentDirs.add(workspaceRoot)
+    legacyTrashRoots.add(join(workspaceRoot, WORKTREE_TRASH_DIR_NAME))
+    let entries
     try {
-      containers = (await readdir(workspaceRoot, { withFileTypes: true }))
-        .filter((entry) => entry.isDirectory() && entry.name !== WORKTREE_TRASH_DIR_NAME)
-        .slice(0, TRASH_SWEEP_MAX_CONTAINERS)
-        .map((entry) => entry.name)
+      entries = await readdirWithFileTypes(toHostRemovalPath(workspaceRoot))
     } catch {
       continue
     }
-    for (const container of containers) {
-      trashRoots.add(join(workspaceRoot, container, WORKTREE_TRASH_DIR_NAME))
+    let containerCount = 0
+    for (const entry of entries) {
+      if (containerCount >= LEGACY_TRASH_SWEEP_MAX_CONTAINERS) {
+        break
+      }
+      if (
+        !entry.isDirectory() ||
+        entry.isSymbolicLink() ||
+        entry.name === WORKTREE_TRASH_DIR_NAME ||
+        WORKTREE_TRASH_SIBLING_PATTERN.test(entry.name)
+      ) {
+        continue
+      }
+      containerCount += 1
+      legacyTrashRoots.add(join(workspaceRoot, entry.name, WORKTREE_TRASH_DIR_NAME))
     }
   }
-  return [...trashRoots]
+  return {
+    parentDirs: [...parentDirs],
+    legacyTrashRoots: [...legacyTrashRoots]
+  }
 }
 
-/** Workspace roots of local git repos — the only places Orca ever created worktree trash. */
+/** Workspace roots and known nested repo containers of local git repos — every place Orca creates worktree trash. */
 export function collectWorktreeTrashSweepRoots(
   repos: readonly Repo[],
   settings: Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces'>
@@ -93,6 +185,11 @@ export function collectWorktreeTrashSweepRoots(
       const workspaceRoot = computeWorkspaceRoot(repo.path, getWorktreePathSettings(repo, settings))
       if (!parseWslPath(workspaceRoot)) {
         roots.add(workspaceRoot)
+        const pathOps = getPathOps(repo.path)
+        const repoName = pathOps.basename(repo.path).replace(/\.git$/, '')
+        if (repoName && repoName !== '.' && repoName !== '..') {
+          roots.add(pathOps.join(workspaceRoot, repoName))
+        }
       }
     } catch {
       // A repo with an unusable configured base path simply has no trash root to sweep.
