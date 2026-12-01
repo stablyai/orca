@@ -8,7 +8,8 @@ import type * as ReplyStoreModule from './native-chat-reply-target'
 import type * as HandBackModule from '../../session/structured/delivery/structured-agent-session-message-hand-back'
 import { withNativeChatReplyContext } from './native-chat-reply-quote'
 
-type ReplyStore = typeof ReplyStoreModule & {
+type ReplyStore = typeof ReplyStoreModule
+type HandBackWindow = ReplyStore & {
   /** The real path that returns a refused send's words to its box, in this window. */
   handBack: typeof HandBackModule.returnMessageToComposer
   draftText: (scopeKey: string) => string
@@ -27,18 +28,23 @@ const windows: ReplyStore[] = []
 /** A fresh window: its own module instance, over the shared storage. */
 async function openWindow(): Promise<ReplyStore> {
   vi.resetModules()
-  const reply = await import('./native-chat-reply-target')
+  const store = await import('./native-chat-reply-target')
+  windows.push(store)
+  return store
+}
+
+/** A fresh window that also has the hand-back path, imported with its reply store. */
+async function openHandBackWindow(): Promise<HandBackWindow> {
+  const store = await openWindow()
   const { returnMessageToComposer } =
     await import('../../session/structured/delivery/structured-agent-session-message-hand-back')
   const { readNativeChatComposerDraft } =
     await import('../../drafts/native-chat-composer-draft-store')
-  const store: ReplyStore = {
-    ...reply,
+  return {
+    ...store,
     handBack: returnMessageToComposer,
     draftText: (scopeKey) => readNativeChatComposerDraft(scopeKey).text
   }
-  windows.push(store)
-  return store
 }
 
 /** Runs one window's save and returns the event the other windows get for it, built as the browser
@@ -226,7 +232,7 @@ it('with storage unreadable when an event arrives, a window still takes the chan
 })
 
 /** A refused send in `win`: takes the reply it quoted as the send does, and returns its words. */
-function sendQuoted(win: ReplyStore, scopeKey: string, words: string) {
+function sendQuoted(win: HandBackWindow, scopeKey: string, words: string) {
   const taken = win.readNativeChatReplyTarget(scopeKey)!
   const takenAt = win.nativeChatReplyCustody(scopeKey)
   const text = withNativeChatReplyContext(words, taken, 'Codex')
@@ -253,7 +259,7 @@ it.each(['pick', 'pick then cancel'] as const)(
   async (choice) => {
     const first = await openWindow()
     saveIn(() => first.setNativeChatReplyTarget(CHAT, reply('a')))
-    const second = await openWindow()
+    const second = await openHandBackWindow()
     expect(second.readNativeChatReplyTarget(CHAT)?.id).toBe('a')
     const send = sendQuoted(second, CHAT, 'Why?')
     if (choice === 'pick') {
@@ -273,7 +279,7 @@ it.each(['pick', 'pick then cancel'] as const)(
 it('a refused send handed back before another window’s newer pick arrives never saves over it', async () => {
   const first = await openWindow()
   saveIn(() => first.setNativeChatReplyTarget(CHAT, reply('a')))
-  const second = await openWindow()
+  const second = await openHandBackWindow()
   expect(second.readNativeChatReplyTarget(CHAT)?.id).toBe('a')
   const send = sendQuoted(second, CHAT, 'Why?')
   const late = saveIn(() => first.setNativeChatReplyTarget(CHAT, reply('b')))
@@ -288,7 +294,7 @@ it('a refused send handed back before another window’s newer pick arrives neve
 it('a refused send handed back with nothing decided since gets its quote back as the strip', async () => {
   const first = await openWindow()
   saveIn(() => first.setNativeChatReplyTarget(CHAT, reply('a')))
-  const second = await openWindow()
+  const second = await openHandBackWindow()
   expect(second.readNativeChatReplyTarget(CHAT)?.id).toBe('a')
   const send = sendQuoted(second, CHAT, 'Why?')
   expect(send.refused()).toBe(true)
