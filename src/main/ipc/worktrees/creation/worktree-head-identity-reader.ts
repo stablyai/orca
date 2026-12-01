@@ -2,8 +2,20 @@ import { readdir, readFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import type { WorktreeHeadIdentity } from '../../../../shared/worktree/types'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import {
+  BACKGROUND_WORKTREE_FS_CONCURRENCY,
+  BACKGROUND_WORKTREE_FS_PRIORITY,
+  withBackgroundWorktreeFsSlot
+} from '../../../lib/worktree-background-fs-semaphore'
 import { ownRetainedString } from '../../../../shared/text/own-retained-string'
-import { isSafeRefName, parsePackedRefsContent } from './packed-refs-parser'
+import {
+  createPackedRefsLookup,
+  decodeTrimmedUtf8Buffer,
+  emptyPackedRefsLookup,
+  isSafeRefName,
+  joinLeafPath as joinLeaf,
+  type PackedRefsLookup
+} from './packed-refs-parser'
 import {
   FULL_HEAD_IDENTITY_SCOPE,
   headIdentityEntryKey,
@@ -13,8 +25,8 @@ import {
 // Keep refresh spawn-free: bounded metadata reads avoid Git subprocess pressure on terminal input.
 
 const MAX_SYMREF_DEPTH = 5
-// Bound parallel metadata reads without serial WSL/UNC round trips per worktree.
-const HEAD_IDENTITY_READ_CONCURRENCY = 8
+// Share the global background FS semaphore so bulk rebaselines cannot saturate Node's 4-thread libuv pool.
+const HEAD_IDENTITY_READ_CONCURRENCY = BACKGROUND_WORKTREE_FS_CONCURRENCY
 
 /** Cache scoped identities; unresolved reads must retry rather than becoming permanent misses. */
 export type WorktreeHeadIdentityCache = {
@@ -53,18 +65,18 @@ type Unreadable = typeof UNREADABLE
 
 async function readTrimmedFile(path: string): Promise<string | null | Unreadable> {
   try {
-    return (await readFile(path, 'utf8')).trim()
+    return decodeTrimmedUtf8Buffer(await readFile(path))
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === 'ENOENT' ? null : UNREADABLE
   }
 }
 
-async function readPackedRefs(commonDirPath: string): Promise<Map<string, string> | Unreadable> {
-  const content = await readTrimmedFile(join(commonDirPath, 'packed-refs'))
-  if (content === UNREADABLE) {
-    return UNREADABLE
+async function readPackedRefs(commonDirPath: string): Promise<PackedRefsLookup | Unreadable> {
+  try {
+    return createPackedRefsLookup(await readFile(joinLeaf(commonDirPath, 'packed-refs')))
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ENOENT' ? emptyPackedRefsLookup() : UNREADABLE
   }
-  return content === null ? new Map() : parsePackedRefsContent(content)
 }
 
 // Only SHA-1/SHA-256 object IDs may leave this reader, bounding malformed-repo output.
@@ -78,7 +90,7 @@ function asObjectId(value: string | null | undefined): string | null {
 async function resolveRefToOid(
   commonDirPath: string,
   ref: string,
-  packedRefs: () => Promise<Map<string, string> | Unreadable>
+  packedRefs: () => Promise<PackedRefsLookup | Unreadable>
 ): Promise<string | null | Unreadable> {
   let current = ref
   for (let depth = 0; depth < MAX_SYMREF_DEPTH; depth++) {
@@ -106,7 +118,7 @@ async function readHeadIdentity(
   commonDirPath: string,
   headFilePath: string,
   worktreePath: string,
-  packedRefs: () => Promise<Map<string, string> | Unreadable>,
+  packedRefs: () => Promise<PackedRefsLookup | Unreadable>,
   resolved: ResolvedRefOids
 ): Promise<WorktreeHeadIdentity | null | Unreadable> {
   const head = await readTrimmedFile(headFilePath)
@@ -136,12 +148,13 @@ async function readHeadIdentity(
 
 async function readLinkedEntryIdentity(
   commonDirPath: string,
+  worktreesDir: string,
   entryName: string,
-  packedRefs: () => Promise<Map<string, string> | Unreadable>,
+  packedRefs: () => Promise<PackedRefsLookup | Unreadable>,
   resolved: ResolvedRefOids
 ): Promise<WorktreeHeadIdentity | null | Unreadable> {
-  const entryPath = join(commonDirPath, 'worktrees', entryName)
-  const gitdirContent = await readTrimmedFile(join(entryPath, 'gitdir'))
+  const entryPath = joinLeaf(worktreesDir, entryName)
+  const gitdirContent = await readTrimmedFile(joinLeaf(entryPath, 'gitdir'))
   if (gitdirContent === UNREADABLE) {
     return UNREADABLE
   }
@@ -153,7 +166,7 @@ async function readLinkedEntryIdentity(
   const gitdirAbsolute = isAbsolute(gitdirContent) ? gitdirContent : join(entryPath, gitdirContent)
   return readHeadIdentity(
     commonDirPath,
-    join(entryPath, 'HEAD'),
+    joinLeaf(entryPath, 'HEAD'),
     dirname(gitdirAbsolute),
     packedRefs,
     resolved
@@ -216,8 +229,8 @@ export async function readGitCommonHeadIdentities(
   cache: WorktreeHeadIdentityCache = createWorktreeHeadIdentityCache(),
   scope: WorktreeHeadIdentityScope = FULL_HEAD_IDENTITY_SCOPE
 ): Promise<GitCommonHeadIdentityRead> {
-  let packedRefsPromise: Promise<Map<string, string> | Unreadable> | null = null
-  const packedRefs = (): Promise<Map<string, string> | Unreadable> =>
+  let packedRefsPromise: Promise<PackedRefsLookup | Unreadable> | null = null
+  const packedRefs = (): Promise<PackedRefsLookup | Unreadable> =>
     (packedRefsPromise ??= readPackedRefs(commonDirPath))
   const resolved: ResolvedRefOids = new Map()
 
@@ -289,8 +302,12 @@ export async function readGitCommonHeadIdentities(
       scope.entryNames.has(entryKeys[index])
   )
   // Bound libuv fanout; publish in listing order rather than completion order.
+  const worktreesDir = joinLeaf(commonDirPath, 'worktrees')
   const reads = await mapWithConcurrency(staleNames, HEAD_IDENTITY_READ_CONCURRENCY, (name) =>
-    readLinkedEntryIdentity(commonDirPath, name, packedRefs, resolved)
+    withBackgroundWorktreeFsSlot(
+      () => readLinkedEntryIdentity(commonDirPath, worktreesDir, name, packedRefs, resolved),
+      { priority: BACKGROUND_WORKTREE_FS_PRIORITY.background, scopeKey: commonDirPath }
+    )
   )
   const headlessEntryKeys = new Set<string>()
   staleNames.forEach((name, index) => {

@@ -54,15 +54,37 @@ function mergeNewestFirst(first: ActivityEvent[], second: ActivityEvent[]): Acti
   return merged
 }
 
-export function capActivityEvents(events: ActivityEvent[]): ActivityEvent[] {
+export type CappedActivityEvents = {
+  events: ActivityEvent[]
+  /** Capped non-working events in newest-first order, reusable when only working events change. */
+  history: ActivityEvent[]
+  /** Working events in source order before sorting. */
+  working: ActivityEvent[]
+}
+
+export function mergeActivityEventsWithHistory(
+  history: ActivityEvent[],
+  workingInSourceOrder: ActivityEvent[]
+): ActivityEvent[] {
+  return mergeNewestFirst(history, [...workingInSourceOrder].sort(newestFirst))
+}
+
+export function capActivityEventsWithHistory(events: ActivityEvent[]): CappedActivityEvents {
   // Live turns already have uncapped snapshots; they must not evict retained history.
   const working = events.filter((event) => event.state === 'working')
   const heads = paneHeadIndexes(events)
   if (heads.length >= ACTIVITY_EVENTS_CAP) {
-    // The reserve pass below fills the whole budget with the newest pane heads, so sorting only heads gives the same result.
+    // The reserve pass fills the history budget with pane heads, so older history needs no sorting.
     heads.sort((a, b) => events[b].observedAt - events[a].observedAt || a - b)
-    const capped = heads.slice(0, ACTIVITY_EVENTS_CAP).map((index) => events[index])
-    return mergeNewestFirst(capped, working.sort(newestFirst))
+    // Unread pane heads must remain reachable even after read panes fill the history budget.
+    const history = heads
+      .filter((index, rank) => rank < ACTIVITY_EVENTS_CAP || events[index].unread)
+      .map((index) => events[index])
+    return {
+      events: mergeActivityEventsWithHistory(history, working),
+      history,
+      working
+    }
   }
   const sorted = events
     .filter((event) => event.state !== 'working')
@@ -99,5 +121,14 @@ export function capActivityEvents(events: ActivityEvent[]): ActivityEvent[] {
     includedEventIds.add(event.id)
     capped.push(event)
   }
-  return [...capped, ...working].sort(newestFirst)
+  const history = capped.sort(newestFirst)
+  return {
+    events: mergeActivityEventsWithHistory(history, working),
+    history,
+    working
+  }
+}
+
+export function capActivityEvents(events: ActivityEvent[]): ActivityEvent[] {
+  return capActivityEventsWithHistory(events).events
 }
