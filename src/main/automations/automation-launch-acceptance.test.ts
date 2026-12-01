@@ -22,7 +22,8 @@ import {
   bot,
   failThenWake,
   hold,
-  storeWith
+  storeWith,
+  TURN_ENDED
 } from './automation-launch.test-fixture'
 
 vi.mock('electron', () => ({
@@ -305,12 +306,31 @@ describe('a launch counts as taken once its agent has the prompt', () => {
     const { service, store, automation, results } = await identityChatRun(
       idleChatHost(Promise.resolve(), started.held)
     )
+    const refused = {
+      outcome: 'failure',
+      message: '',
+      error: 'The agent could not start.'
+    } as const
+    // The run's turn ends as its chat settles the send: refused once its agent fails to start.
+    results.watch = async () => ({
+      next: async () => ((await started.held) === 'rejected' ? refused : TURN_ENDED),
+      dispose: () => {}
+    })
+    results.deliver.mockImplementation(async ({ ended }) =>
+      'outcome' in ended && ended.outcome === 'failure'
+        ? { status: 'dispatch_failed', error: ended.error ?? null }
+        : { status: 'completed' }
+    )
 
-    await failThenWake(service, store, automation.id, LIMIT, started.release)
+    const atLimit = await failThenWake(service, store, automation.id, LIMIT, started.release)
 
     // The run took the launch at its limit, so its turn watch alone reports the refusal.
+    expect(atLimit?.status).toBe('dispatched')
     expect(results.deliver).toHaveBeenCalledTimes(1)
+    expect(results.deliver.mock.calls[0]?.[0].ended).toEqual(refused)
     expect(results.couldNotStart).not.toHaveBeenCalled()
+    const run = store.listAutomationRuns(automation.id).find((entry) => entry.id === atLimit?.id)
+    expect(run).toMatchObject({ status: 'dispatch_failed', error: 'The agent could not start.' })
     service.stop()
   })
 

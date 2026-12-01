@@ -2,7 +2,7 @@
 import { createStore } from '../persistence/persistence-test-harness'
 import { expect, vi, type Mock } from 'vitest'
 import type { AutomationService } from './automation-service'
-import { createBotAutomationDispatcher } from './bot-automation-launch'
+import { createBotAutomationDispatcher, type BotRunResults } from './bot-automation-launch'
 import { botAutomationSessions } from '../bots/bot-automation-sessions'
 import type { botChatSessions } from '../bots/bot-chat-session'
 import { sendBotGroupAutomationRun } from '../bots/bot-group-automation-run'
@@ -87,7 +87,7 @@ export function agentIdentityDispatcher(
   dispatcher: AutomationBotLauncher
   results: {
     watch: () => Promise<BotTurnWatch>
-    deliver: Mock<() => Promise<{ status: 'completed' }>>
+    deliver: Mock<BotRunResults['deliver']>
     couldNotStart: Mock<() => void>
   }
 } {
@@ -108,7 +108,7 @@ export function agentIdentityDispatcher(
   }
   const results = {
     watch: async (): Promise<BotTurnWatch> => ({ next: async () => TURN_ENDED, dispose: () => {} }),
-    deliver: vi.fn(async () => ({ status: 'completed' as const })),
+    deliver: vi.fn<BotRunResults['deliver']>(async () => ({ status: 'completed' })),
     couldNotStart: vi.fn()
   }
   return { dispatcher: createBotAutomationDispatcher(sessions, results), results }
