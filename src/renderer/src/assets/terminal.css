@@ -491,6 +491,18 @@
   opacity: 0.5;
 }
 
+/* The disabled rule above ties the chromeless hide rule and wins on source order; keep it hidden too. */
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .pane-title-bar[data-chromeless][data-active-pane] .pane-title-split-trigger:disabled {
+    opacity: 0;
+  }
+
+  .pane-title-bar[data-chromeless]:hover .pane-title-split-trigger:disabled,
+  .pane-title-bar[data-chromeless]:focus-within .pane-title-split-trigger:disabled {
+    opacity: 0.5;
+  }
+}
+
 .pane-title-bar:hover .pane-title-close,
 .pane-title-bar:focus-within .pane-title-close,
 .pane-title-close:focus-visible {
