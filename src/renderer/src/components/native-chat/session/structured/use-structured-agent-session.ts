@@ -77,8 +77,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     target,
     isVisible: args.isVisible,
     enabled: transportEnabled,
-    agentName: structuredAgentLabel(agent),
-    fullInitialHistory: args.fullInitialHistory
+    agentName: structuredAgentLabel(agent)
   })
   const commandMenu = useStructuredAgentSessionCommandMenu(
     target,

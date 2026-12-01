@@ -52,8 +52,6 @@ export type StructuredAgentSessionReadEffects = {
   subscribeRetryNow: (retry: () => void) => () => void
   /** This reader draws reply and reasoning text, so the host may send it live text while shown. */
   showsReplyText?: boolean
-  /** Keep the full 300-row initial hydration window instead of the bounded 75-row tail. */
-  fullInitialHistory?: boolean
 }
 
 /** Whether any active reader of a chat draws its reply text, and when that changes. */

@@ -10,9 +10,8 @@ export function useStructuredAgentSessionTransport(args: {
   isVisible: boolean
   enabled: boolean
   agentName?: string
-  fullInitialHistory?: boolean
 }) {
-  const { agentName, enabled, fullInitialHistory, isVisible, sessionId, target } = args
+  const { agentName, enabled, isVisible, sessionId, target } = args
   const providerVisible = isVisible && enabled
   useStructuredAgentSessionHold({
     sessionId,
@@ -25,8 +24,7 @@ export function useStructuredAgentSessionTransport(args: {
     sessionId,
     target,
     isVisible: providerVisible,
-    showsReplyText: true,
-    fullInitialHistory
+    showsReplyText: true
   })
   const stateRef = useRef(read.state)
   const mutation = useStructuredAgentSessionMutate({
