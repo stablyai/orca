@@ -6,10 +6,12 @@ import {
 } from '../../../../orchestration/federation/client-asks/client-ask-listeners'
 import {
   getPairedServerAccess,
+  getPairedServerAsk,
   holdPairedServerAsk
 } from '../../../../orchestration/db/federation/paired-server-asks-store'
 import type { PairedServerAsks } from '../../../../orchestration/federation/paired-server-asks/paired-server-asks-pull'
 import { activePairedServerAsks } from '../../../../orchestration/federation/paired-server-asks/paired-server-asks-loop'
+import { admitPairedServerAsks } from '../../../../orchestration/federation/paired-server-asks/paired-server-ask-admission'
 import { settleRemovedPairedServer } from '../../../../orchestration/federation/peer-mail/paired-server-changes'
 import {
   forgetPairedServerAsksOf,
@@ -241,6 +243,27 @@ describe('agents on a paired server messaging an agent on this computer', () => 
 
     await vi.waitFor(() => expect(askerMail()).toEqual([BLOCKED]))
     expect(await cards()).toEqual([])
+  })
+
+  it('turning the switch off declines admitted asks not yet delivered, and none is delivered later', async () => {
+    await listening()
+    const sent = await ask()
+    await vi.waitFor(async () => expect(await cards()).toHaveLength(1))
+    const db = rig.computer.db
+    const row = getPairedServerAsk(db, sent.message.id)!
+    // Admitted, then its delivery failed and left it waiting for the next pass.
+    db.db
+      .prepare("UPDATE paired_server_asks SET state = 'admit' WHERE message_id = ?")
+      .run(row.message_id)
+
+    await setAccess(false)
+    await vi.waitFor(() => expect(askerMail()).toEqual([BLOCKED]))
+    expect(getPairedServerAsk(db, row.message_id)).toBeUndefined()
+
+    holdPairedServerAsk(db, { ...row, state: 'admit' })
+    await admitPairedServerAsks(rig.computer.runtime)
+    expect(getPairedServerAsk(db, row.message_id)).toBeUndefined()
+    expect(db.getUnreadMessages(DOCS_HOME)).toEqual([])
   })
 
   it('declines an ask for an agent that is not here or is paused, naming it', async () => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { ownBotHost } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
@@ -56,9 +56,17 @@ export function usePairedServerAgentAccess(
   setAccess: (environmentId: string, allowed: boolean) => void
 } {
   const [servers, setServers] = useState(NO_SERVERS)
+  // Only the latest read lands, so a slow earlier one never undoes a switch just flipped.
+  const latestRead = useRef(0)
+  // Writes go one at a time, so a quick off-then-on keeps the last choice.
+  const writes = useRef<Promise<unknown>>(Promise.resolve())
   const read = useCallback(() => {
+    const readId = ++latestRead.current
     callRuntimeRpc(ownBotHost().target, 'pairedServerAsks.servers', {})
       .then((result) => {
+        if (readId !== latestRead.current) {
+          return
+        }
         const parsed = PairedServerServersResult.parse(result).servers
         setServers(new Map(parsed.map((server) => [server.environmentId, server])))
       })
@@ -88,7 +96,9 @@ export function usePairedServerAgentAccess(
             })
           : current
       })
-      setPairedServerAgentAccess(environmentId, allowed)
+      latestRead.current += 1
+      writes.current = writes.current
+        .then(() => setPairedServerAgentAccess(environmentId, allowed))
         .catch((error: unknown) =>
           toast.error(error instanceof Error ? error.message : String(error))
         )

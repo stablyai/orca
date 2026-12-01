@@ -29571,7 +29571,7 @@
       "permissionTool": "Разрешение · {{tool}}",
       "whereItRuns": "{{need}} · откройте там, где он запущен",
       "pairedAsk": "{{from}} хочет написать {{name}}",
-      "pairedAskThisServer": "этот сервер",
+      "pairedAskThisServer": "этом сервере",
       "pairedServerAccess": "Разрешить агентам на {{server}} писать ботам на этом компьютере?"
     },
     "panel": {

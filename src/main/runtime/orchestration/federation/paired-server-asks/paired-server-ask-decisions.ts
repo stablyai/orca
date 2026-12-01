@@ -12,6 +12,7 @@ import {
 import { toSafeDisplayLine } from '../../../../../shared/text/display-text-safety'
 import { declineHeldPairedServerAsk } from './paired-server-ask-import'
 import { admitPairedServerAsksNow } from './paired-server-asks-loop'
+import { isPairedServerAskAdmitting } from './paired-server-ask-admission'
 import { notifyPairedServerCardsChanged } from './paired-server-card-notices'
 
 export type PairedServerDecision = 'allow' | 'not_now' | 'once' | 'always' | 'deny'
@@ -52,7 +53,12 @@ function applyAccess(
       admitPairedServerCardsOf(db, route.serverKey)
       return true
     }
-    for (const row of listPairedServerAsks(db, { state: 'card', serverKey: route.serverKey })) {
+    // Admitted but not yet delivered goes too; one delivering now is the admission pass's.
+    const held = [
+      ...listPairedServerAsks(db, { state: 'card', serverKey: route.serverKey }),
+      ...listPairedServerAsks(db, { state: 'admit', serverKey: route.serverKey })
+    ].filter((row) => !isPairedServerAskAdmitting(row.message_id))
+    for (const row of held) {
       declineHeldPairedServerAsk(runtime, row, { kind: 'server_blocked', serverName })
     }
     return true

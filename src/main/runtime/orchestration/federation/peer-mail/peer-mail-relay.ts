@@ -57,6 +57,8 @@ export class PeerMailRelay {
   private readonly loops = new Map<string, Loop>()
   private readonly answers = new Map<string, PeerServerAnswerStatus>()
   private unwatch: (() => void) | null = null
+  // Advanced by stop(), so a watch's announcement still in flight never starts a loop after it.
+  private generation = 0
 
   constructor(
     private readonly runtime: OrcaRuntimeService,
@@ -68,9 +70,12 @@ export class PeerMailRelay {
     if (!transport) {
       return
     }
-    this.unwatch ??= asksLoop.watchPairedServers(this.runtime, transport, (id, o) =>
-      this.ensure(id, o)
-    )
+    const generation = this.generation
+    this.unwatch ??= asksLoop.watchPairedServers(this.runtime, transport, (id, o) => {
+      if (generation === this.generation) {
+        this.ensure(id, o)
+      }
+    })
     const db = this.runtime.getOrchestrationDb()
     for (const environmentId of targetEnvironmentId === undefined
       ? peerMailRelayEnvironments(db)
@@ -107,6 +112,7 @@ export class PeerMailRelay {
   }
 
   stop(): void {
+    this.generation += 1
     this.unwatch?.()
     this.unwatch = null
     for (const loop of this.loops.values()) {
