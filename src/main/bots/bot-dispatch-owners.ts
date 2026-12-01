@@ -13,8 +13,10 @@ export class BotDispatchOwners {
 
   constructor(
     private readonly discover: () => boolean,
-    private readonly canDiscover: () => boolean,
-    private readonly changed: (scope: BotChangeScope) => void
+    private readonly deps: {
+      records: () => object | null
+      changed: (scope: BotChangeScope) => void
+    }
   ) {}
 
   add(botId: string, dispatchId: string): void {
@@ -72,7 +74,7 @@ export class BotDispatchOwners {
     } else if (
       !this.discovered &&
       !(readBots === this.catalogSize && followingRecords) &&
-      this.canDiscover()
+      this.deps.records()
     ) {
       // Discover unread bots once, after the write, then reuse the index for later notes.
       if (this.pending.size === 0) {
@@ -103,7 +105,7 @@ export class BotDispatchOwners {
 
   private notice(owners: ReadonlySet<string>): void {
     if (owners.size > 0) {
-      this.changed({ botIds: [...owners], kinds: ['workers'] })
+      this.deps.changed({ botIds: [...owners], kinds: ['workers'] })
     }
   }
 

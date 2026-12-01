@@ -66,11 +66,7 @@ export class BotChatTreeIndex {
   readonly drift = { count: 0, fullChecks: 0, fullCheckMs: 0, cheapCheckMs: 0 }
 
   constructor(private readonly deps: BotChatTreeIndexDeps) {
-    this.dispatchOwners = new BotDispatchOwners(
-      () => this.readEveryBot(),
-      () => deps.records() !== null,
-      deps.changed
-    )
+    this.dispatchOwners = new BotDispatchOwners(() => this.readEveryBot(), deps)
     this.fullChecks = new BotChatTreeFullChecks({
       ...(deps.idle ? { idle: deps.idle } : {}),
       now: () => deps.now?.() ?? Date.now(),

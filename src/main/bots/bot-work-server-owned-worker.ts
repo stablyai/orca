@@ -6,9 +6,9 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   getRemoteDispatch,
   isRemoteDispatchTerminal,
-  remoteDispatchProgress,
   type RemoteDispatchRow
 } from '../runtime/orchestration/db/remote-owned/remote-dispatch-records'
+import { remoteDispatchProgress } from '../runtime/orchestration/db/remote-owned/remote-dispatch-progress'
 import { getRemoteRunLink } from '../runtime/orchestration/db/remote-owned/remote-run-links'
 import { exposeUtcTimestamp } from '../runtime/orchestration/db/utc-timestamp'
 import { remoteServerName } from '../runtime/orchestration/federation/remote-owned/remote-owned-reads'

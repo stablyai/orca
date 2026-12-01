@@ -16,10 +16,10 @@ import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-run
 import {
   abandonRemoteDispatchStop,
   isRemoteDispatchTerminal,
-  recordRemoteDispatchProgress,
   recordRemoteDispatchReport,
   recordRemoteDispatchState
 } from './remote-dispatch-records'
+import { recordRemoteDispatchProgress } from './remote-dispatch-progress'
 import { adoptRemoteAttempt, currentRemoteAttempt } from './remote-placements'
 import { noteRemoteRunLinkPeerRun } from './remote-placement-hold'
 import { recordMessageSenderDispatch } from '../messages/message-sender-dispatch'

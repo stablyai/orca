@@ -3,9 +3,9 @@ import { exposeUtcTimestamp } from '../../db/utc-timestamp'
 import {
   countRemoteDispatches,
   listRemoteDispatches,
-  remoteDispatchProgress,
   type RemoteDispatchRow
 } from '../../db/remote-owned/remote-dispatch-records'
+import { remoteDispatchProgress } from '../../db/remote-owned/remote-dispatch-progress'
 import { getRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import type { PeerServerAnswerStatus } from '../peer-mail/peer-mail-relay'
 
