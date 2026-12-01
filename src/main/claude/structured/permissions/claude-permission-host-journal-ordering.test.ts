@@ -255,12 +255,18 @@ it('places prompt before fallback warning through real host, SQLite journal, and
     // Same-session second turn dedupes the warning.
     await first.sendPrompt('second prompt')
     await eventually(async () => {
+      expect(first.sentMessages).toHaveLength(2)
       const items = await first.readItems()
       expect(items.some((item) => hasPromptText(item, 'second prompt'))).toBe(true)
       const warnings = items.filter(
         (item) => item.body.kind === 'status' && item.body.text === AUTO_SETTINGS_WARNING
       )
       expect(warnings).toHaveLength(1)
+    })
+    await eventually(async () => {
+      const session = first.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)
+      const pending = await session?.journal.reads.pendingSubmissions()
+      expect(pending).toEqual([])
     })
   } finally {
     await first.close()
@@ -282,6 +288,7 @@ it('places prompt before fallback warning through real host, SQLite journal, and
 
     await second.sendPrompt('third prompt after restart')
     await eventually(async () => {
+      expect(second.sentMessages).toHaveLength(1)
       const items = await second.readItems()
       const prompt = items.find((item) => hasPromptText(item, 'third prompt after restart'))
       const warnings = items.filter(
@@ -290,6 +297,11 @@ it('places prompt before fallback warning through real host, SQLite journal, and
       expect(prompt).toBeDefined()
       expect(warnings).toHaveLength(2)
       expect(prompt!.sequence).toBeLessThan(warnings[1].sequence)
+    })
+    await eventually(async () => {
+      const session = second.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)
+      const pending = await session?.journal.reads.pendingSubmissions()
+      expect(pending).toEqual([])
     })
   } finally {
     await second.close()
@@ -304,6 +316,7 @@ it('places prompt before fallback warning through real host, SQLite journal, and
   try {
     await third.sendPrompt('fourth prompt recovered')
     await eventually(async () => {
+      expect(third.sentMessages).toHaveLength(1)
       const items = await third.readItems()
       expect(items.some((item) => hasPromptText(item, 'fourth prompt recovered'))).toBe(true)
       const statusRows = items.filter((item) => item.body.kind === 'status')
