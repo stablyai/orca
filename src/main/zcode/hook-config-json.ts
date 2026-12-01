@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { isBlankFileContent } from '../../shared/file-content/blank-file-content'
 import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { isZCodeHooksEnabled, readZCodeEventMap, type ZCodeConfig } from './hook-settings'
 
@@ -45,6 +46,10 @@ export function readZCodeConfigSource(configPath: string): ZCodeConfigSource | n
   } catch (error) {
     // Only definitive absence is a fresh install; unreadable files must never be replaced by stub configs.
     return isDefinitiveAbsence(error) ? { text: null, config: {} } : null
+  }
+  // A crash can leave the file blank, but it still exists, so install keeps editing it instead of skipping it.
+  if (isBlankFileContent(text)) {
+    return { text: '', config: {} }
   }
   return toZCodeConfigSource(text, `ZCode ${basename(configPath)}`)
 }

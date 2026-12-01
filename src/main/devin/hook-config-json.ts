@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { isBlankFileContent } from '../../shared/file-content/blank-file-content'
 import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import type { HooksConfig } from '../agent-hooks/installation/configuration/hook-config-schema'
 
@@ -11,7 +12,7 @@ export function readDevinHooksConfig(configPath: string): HooksConfig | null {
 
   try {
     const text = readFileSync(configPath, 'utf-8')
-    return parseDevinHooksConfigText(text, 'Devin config.json')
+    return isBlankFileContent(text) ? {} : parseDevinHooksConfigText(text, 'Devin config.json')
   } catch {
     return null
   }
@@ -29,6 +30,9 @@ export function readDevinHooksSource(
     text = readFileSync(configPath, 'utf-8')
   } catch {
     return null
+  }
+  if (isBlankFileContent(text)) {
+    return { text: null, config: {} }
   }
   const config = parseDevinHooksConfigText(text, 'Devin config.json')
   return config === null ? null : { text, config }
