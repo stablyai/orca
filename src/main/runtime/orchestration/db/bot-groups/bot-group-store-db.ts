@@ -55,7 +55,8 @@ function indexRemoteAsks(conn: OrchestrationDbConnection): boolean {
       )
       .get()
     if (!dropsRows) {
-      conn.db.exec(`CREATE TRIGGER bot_group_messages_drop_remote_asks AFTER DELETE ON bot_group_messages
+      conn.db
+        .exec(`CREATE TRIGGER bot_group_messages_drop_remote_asks AFTER DELETE ON bot_group_messages
           BEGIN DELETE FROM bot_group_remote_asks WHERE message_id = OLD.id; END;
         DELETE FROM bot_group_remote_asks WHERE message_id NOT IN (SELECT id FROM bot_group_messages);`)
     }
