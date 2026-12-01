@@ -199,7 +199,7 @@ export class BotItemTurnRouter<TBot extends Pick<Bot, 'id' | 'paused'> = Bot> {
     )
     const replyText =
       outcome === 'failed'
-        ? (turn?.error?.trim() || turn?.reply.trim() || 'Item work turn could not finish.')
+        ? turn?.error?.trim() || turn?.reply.trim() || 'Item work turn could not finish.'
         : (turn?.reply.trim() ?? '')
     for (const delivery of matched) {
       const owesNote =

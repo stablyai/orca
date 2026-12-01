@@ -132,8 +132,7 @@ export function runtimeBotItemTurnRouter(runtime: OrcaRuntimeService): BotItemTu
       }
       const history = await host.history({ sessionId, direction: 'tail' })
       return (
-        history.ok &&
-        history.page.queuedMessages?.some((card) => card.state === 'waiting') === true
+        history.ok && history.page.queuedMessages?.some((card) => card.state === 'waiting') === true
       )
     },
     readTurn: async (sessionId, turnId) => {
