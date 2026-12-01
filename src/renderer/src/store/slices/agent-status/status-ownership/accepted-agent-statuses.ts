@@ -120,6 +120,10 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
     return this.moved.has(key)
   }
 
+  hasSessionTab(tabId: string): boolean {
+    return this.sessionTabIndex.hasTab(this.rows, this.pending, this.moved, tabId)
+  }
+
   sessionKeysForTab(tabId: string): Iterable<string> {
     return this.sessionTabIndex.keysForTab(this.rows, this.pending, this.moved, tabId)
   }

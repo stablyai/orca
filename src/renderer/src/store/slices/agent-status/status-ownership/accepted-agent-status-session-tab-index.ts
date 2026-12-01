@@ -59,6 +59,7 @@ export function collectSessionRevisionChanges(
 export class AcceptedAgentStatusSessionTabIndex {
   private built = false
   private readonly keysByTab = new Map<string, Set<string>>()
+  private readonly orderedKeysByTab = new Map<string, readonly string[]>()
   private readonly tabByKey = new Map<string, string>()
   private readonly rankByKey = new Map<string, number>()
   private nextRank = 0
@@ -70,6 +71,7 @@ export class AcceptedAgentStatusSessionTabIndex {
       return
     }
     this.tabByKey.delete(key)
+    this.orderedKeysByTab.delete(prevTabId)
     const bucket = this.keysByTab.get(prevTabId)
     if (!bucket) {
       return
@@ -82,6 +84,7 @@ export class AcceptedAgentStatusSessionTabIndex {
 
   private attachKey(key: string, tabId: string): void {
     this.tabByKey.set(key, tabId)
+    this.orderedKeysByTab.delete(tabId)
     let bucket = this.keysByTab.get(tabId)
     if (!bucket) {
       bucket = new Set()
@@ -96,6 +99,7 @@ export class AcceptedAgentStatusSessionTabIndex {
     }
     this.built = true
     this.keysByTab.clear()
+    this.orderedKeysByTab.clear()
     this.tabByKey.clear()
     this.rankByKey.clear()
     this.nextRank = 0
@@ -136,6 +140,32 @@ export class AcceptedAgentStatusSessionTabIndex {
     }
   }
 
+  hasTab(
+    rows: ReadonlyMap<string, AgentStatusEntry>,
+    pending: ReadonlyMap<string, AgentStatusEntry | null> | null,
+    moved: ReadonlySet<string>,
+    tabId: string
+  ): boolean {
+    this.ensureBuilt(rows)
+    if (!pending || pending.size === 0) {
+      return this.keysByTab.has(tabId)
+    }
+    const bucket = this.keysByTab.get(tabId)
+    if (bucket) {
+      for (const key of bucket) {
+        if (!moved.has(key) && !pending.has(key)) {
+          return true
+        }
+      }
+    }
+    for (const value of pending.values()) {
+      if (value?.providerSession?.id && sessionTabIdOf(value) === tabId) {
+        return true
+      }
+    }
+    return false
+  }
+
   keysForTab(
     rows: ReadonlyMap<string, AgentStatusEntry>,
     pending: ReadonlyMap<string, AgentStatusEntry | null> | null,
@@ -151,7 +181,12 @@ export class AcceptedAgentStatusSessionTabIndex {
       if (bucket.size === 1) {
         return bucket
       }
-      return [...bucket].sort((a, b) => this.rankByKey.get(a)! - this.rankByKey.get(b)!)
+      let ordered = this.orderedKeysByTab.get(tabId)
+      if (!ordered) {
+        ordered = [...bucket].sort((a, b) => this.rankByKey.get(a)! - this.rankByKey.get(b)!)
+        this.orderedKeysByTab.set(tabId, ordered)
+      }
+      return ordered
     }
     const base: string[] = []
     for (const key of this.keysByTab.get(tabId) ?? []) {

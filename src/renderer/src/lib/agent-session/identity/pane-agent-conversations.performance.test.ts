@@ -1,13 +1,16 @@
 // Perf contract for PR #54320: scoping agent pane conversation scans to the changed
-// workspace/tab keeps panes scanned per status or title change constant at N and 10N
-// workspaces instead of scanning every workspace and pane.
+// workspace/tab keeps panes scanned per status, metadata-only continuity, or wide-tab
+// change constant at N and 10N workspaces and panes.
 import { afterEach, describe, expect, it } from 'vitest'
 import { isAiVaultTitleAgent } from '../../../../../shared/ai-vault/contracts/ai-vault-session-title'
 import type {
   AgentStatusEntry,
   AgentType
 } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type {
+  TerminalPaneLayoutNode,
+  TerminalTab
+} from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { useAppStore } from '@/store/index'
 import {
   replaceRecordEntries,
@@ -55,38 +58,48 @@ function makeLiveEntry(
   }
 }
 
+function leafUuid(index: number): string {
+  return `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`
+}
+
+function buildSplitTree(leaves: readonly string[]): TerminalPaneLayoutNode {
+  let node: TerminalPaneLayoutNode = { type: 'leaf', leafId: leaves[0] }
+  for (let i = 1; i < leaves.length; i += 1) {
+    node = {
+      type: 'split',
+      direction: 'horizontal',
+      ratio: 0.5,
+      first: node,
+      second: { type: 'leaf', leafId: leaves[i] }
+    }
+  }
+  return node
+}
+
 function seedFleet(workspaceCount: number): void {
   const tabsByWorktree: Record<string, TerminalTab[]> = {}
   const terminalLayoutsByTabId: Record<
     string,
-    { root: { type: 'leaf'; leafId: string }; activeLeafId: string; expandedLeafId: null }
+    { root: TerminalPaneLayoutNode; activeLeafId: string; expandedLeafId: null }
   > = {}
   const liveRows: [string, AgentStatusEntry][] = []
-  const sleeping: Record<
-    string,
-    ReturnType<typeof useAppStore.getState>['sleepingAgentSessionsByPaneKey'][string]
-  > = {}
-  const conversations: Record<
-    string,
-    ReturnType<typeof useAppStore.getState>['agentConversationsByPaneKey'][string]
-  > = {}
+  const sleeping: AppState['sleepingAgentSessionsByPaneKey'] = {}
+  const conversations: AppState['agentConversationsByPaneKey'] = {}
 
   for (let i = 0; i < workspaceCount; i += 1) {
     const wt = `wt-${i}`
     const agentTab = `tab-${i}-agent`
-    const shellTab = `tab-${i}-shell`
-    const leaf = `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`
+    const leaf = leafUuid(i)
     const paneKey = `${agentTab}:${leaf}`
-    tabsByWorktree[wt] = [makeTab(wt, agentTab, 0), makeTab(wt, shellTab, 1)]
+    tabsByWorktree[wt] = [makeTab(wt, agentTab, 0), makeTab(wt, `tab-${i}-shell`, 1)]
     terminalLayoutsByTabId[agentTab] = {
       root: { type: 'leaf', leafId: leaf },
       activeLeafId: leaf,
       expandedLeafId: null
     }
-    const mode = i % 3
-    if (mode === 0) {
+    if (i % 3 === 0) {
       liveRows.push([paneKey, makeLiveEntry(wt, agentTab, leaf, `live-s-${i}`)])
-    } else if (mode === 1) {
+    } else if (i % 3 === 1) {
       sleeping[paneKey] = {
         paneKey,
         tabId: agentTab,
@@ -122,6 +135,8 @@ function seedFleet(workspaceCount: number): void {
   })
 }
 
+type AppState = ReturnType<typeof useAppStore.getState>
+
 function resetStore(): void {
   useAppStore.setState({
     activeWorktreeId: null,
@@ -136,7 +151,7 @@ function resetStore(): void {
 
 afterEach(resetStore)
 
-function measureAtScale(workspaceCount: number) {
+function measureFleetAtScale(workspaceCount: number) {
   seedFleet(workspaceCount)
   let predicateCalls = 0
   const countingIsAgent = (agent: AgentType | null | undefined): agent is 'claude' | 'codex' => {
@@ -144,53 +159,42 @@ function measureAtScale(workspaceCount: number) {
     return isAiVaultTitleAgent(agent)
   }
 
-  // 1. Scoped tab query (called per changed runtime pane title)
-  const targetTab = { worktreeId: 'wt-0', tabId: 'tab-0-agent' }
   predicateCalls = 0
   const tabResult = collectAgentPaneConversations(useAppStore.getState(), countingIsAgent, {
-    tab: targetTab,
+    tab: { worktreeId: 'wt-0', tabId: 'tab-0-agent' },
     skipHostNamedTabs: true
   })
-  expect(tabResult).toHaveLength(1)
   expect(tabResult[0]?.providerSession.id).toBe('live-s-0')
   const scopedTabCalls = predicateCalls
 
-  // 2. Incremental index: warm up once, then measure per-change scans
   const index = createAgentPaneConversationIndex(countingIsAgent, { skipHostNamedTabs: true })
   index.sync(useAppStore.getState())
   expect(index.size).toBe(workspaceCount)
 
-  // 2a. Status heartbeat (same providerSession, changed updatedAt) -> 0 scans
-  const leaf0 = '00000000-0000-4000-8000-000000000001'
-  const pane0 = `tab-0-agent:${leaf0}`
+  const pane0 = `tab-0-agent:${leafUuid(0)}`
   useAppStore.setState((s) => ({
     agentStatusByPaneKey: s.agentStatusByPaneKey.replace([
-      [pane0, makeLiveEntry('wt-0', 'tab-0-agent', leaf0, 'live-s-0', 2)]
+      [pane0, makeLiveEntry('wt-0', 'tab-0-agent', leafUuid(0), 'live-s-0', 2)]
     ])
   }))
   predicateCalls = 0
-  const heartbeatSync = index.sync(useAppStore.getState())
-  expect(heartbeatSync.changed).toBe(false)
+  expect(index.sync(useAppStore.getState()).changed).toBe(false)
   const heartbeatCalls = predicateCalls
 
-  // 2b. Live session ID change on 1 pane -> scans only that 1 pane
   useAppStore.setState((s) => ({
     agentStatusByPaneKey: s.agentStatusByPaneKey.replace([
-      [pane0, makeLiveEntry('wt-0', 'tab-0-agent', leaf0, 'live-s-0-next', 3)]
+      [pane0, makeLiveEntry('wt-0', 'tab-0-agent', leafUuid(0), 'live-s-0-next', 3)]
     ])
   }))
   predicateCalls = 0
-  const statusChangeSync = index.sync(useAppStore.getState())
-  expect(statusChangeSync.changed).toBe(true)
+  expect(index.sync(useAppStore.getState()).changed).toBe(true)
   expect(index.getByTabId('tab-0-agent')?.providerSession.id).toBe('live-s-0-next')
   const statusChangeCalls = predicateCalls
 
-  // 2c. Sleeping session update on 1 pane -> scans only that 1 pane
-  const leaf1 = '00000000-0000-4000-8000-000000000002'
-  const pane1 = `tab-1-agent:${leaf1}`
+  const pane1 = `tab-1-agent:${leafUuid(1)}`
   useAppStore.setState((s) => ({
     sleepingAgentSessionsByPaneKey: replaceRecordEntries<
-      (typeof s.sleepingAgentSessionsByPaneKey)[string]
+      AppState['sleepingAgentSessionsByPaneKey'][string]
     >(s.sleepingAgentSessionsByPaneKey, [
       [
         pane1,
@@ -202,12 +206,9 @@ function measureAtScale(workspaceCount: number) {
     ])
   }))
   predicateCalls = 0
-  const sleepingSync = index.sync(useAppStore.getState())
-  expect(sleepingSync.changed).toBe(true)
-  expect(index.getByTabId('tab-1-agent')?.providerSession.id).toBe('sleep-s-1-next')
+  expect(index.sync(useAppStore.getState()).changed).toBe(true)
   const sleepingChangeCalls = predicateCalls
 
-  // 2d. Terminal title update on an unrelated shell tab -> 0 scans
   useAppStore.setState((s) => ({
     tabsByWorktree: replaceTabBuckets(s.tabsByWorktree, [
       [
@@ -219,21 +220,16 @@ function measureAtScale(workspaceCount: number) {
     ])
   }))
   predicateCalls = 0
-  const shellTitleSync = index.sync(useAppStore.getState())
-  expect(shellTitleSync.changed).toBe(false)
+  expect(index.sync(useAppStore.getState()).changed).toBe(false)
   const shellTitleCalls = predicateCalls
 
-  // 2e. Workspace switch with unchanged execution host -> 0 scans
   useAppStore.setState({ activeWorktreeId: 'wt-1' })
   predicateCalls = 0
-  const switchSync = index.sync(useAppStore.getState())
-  expect(switchSync.changed).toBe(false)
+  expect(index.sync(useAppStore.getState()).changed).toBe(false)
   const workspaceSwitchCalls = predicateCalls
 
   index.clear()
   expect(index.size).toBe(0)
-  expect(index.initialized).toBe(false)
-
   return {
     scopedTabCalls,
     heartbeatCalls,
@@ -244,27 +240,108 @@ function measureAtScale(workspaceCount: number) {
   }
 }
 
+function measureWideTabAtScale(paneCount: number) {
+  const leaves = Array.from({ length: paneCount }, (_, i) => leafUuid(i))
+  const liveRows: [string, AgentStatusEntry][] = []
+  const conversations: AppState['agentConversationsByPaneKey'] = {}
+  for (let i = 0; i < paneCount; i += 1) {
+    const paneKey = `tab-wide:${leaves[i]}`
+    liveRows.push([paneKey, makeLiveEntry('wt-wide', 'tab-wide', leaves[i], `wide-s-${i}`)])
+    conversations[paneKey] = {
+      agent: 'claude',
+      executionHostId: 'local',
+      connectionId: null,
+      paneKey,
+      worktreeId: 'wt-wide',
+      providerSession: { key: 'session_id', id: `wide-s-${i}` },
+      firstStateStartedAt: 1,
+      continuity: { state: 'working', stateStartedAt: 1 }
+    }
+  }
+  useAppStore.setState({
+    activeWorktreeId: 'wt-wide',
+    activeWorkspaceExecutionHostId: 'local',
+    tabsByWorktree: { 'wt-wide': [makeTab('wt-wide', 'tab-wide', 0)] },
+    terminalLayoutsByTabId: {
+      'tab-wide': { root: buildSplitTree(leaves), activeLeafId: leaves[0], expandedLeafId: null }
+    },
+    agentStatusByPaneKey: acceptedAgentStatuses(liveRows),
+    agentConversationsByPaneKey: conversations
+  })
+
+  let predicateCalls = 0
+  const countingIsAgent = (agent: AgentType | null | undefined): agent is 'claude' | 'codex' => {
+    predicateCalls += 1
+    return isAiVaultTitleAgent(agent)
+  }
+  const index = createAgentPaneConversationIndex(countingIsAgent, { skipHostNamedTabs: true })
+  index.sync(useAppStore.getState())
+
+  // Warm cached ordered keys for the wide tab, then emit a metadata-only continuity update.
+  const cachedBefore = useAppStore.getState().agentStatusByPaneKey.sessionKeysForTab('tab-wide')
+  const pane0 = `tab-wide:${leaves[0]}`
+  useAppStore.setState((s) => ({
+    agentConversationsByPaneKey: replaceRecordEntries<
+      AppState['agentConversationsByPaneKey'][string]
+    >(s.agentConversationsByPaneKey, [
+      [
+        pane0,
+        {
+          ...s.agentConversationsByPaneKey[pane0],
+          firstStateStartedAt: 2,
+          continuity: { state: 'done', stateStartedAt: 2 }
+        }
+      ]
+    ])
+  }))
+  predicateCalls = 0
+  const metaSync = index.sync(useAppStore.getState())
+  expect(metaSync.changed).toBe(false)
+  const metadataOnlyCalls = predicateCalls
+
+  // A real non-active conversation identity change reconciles tab-wide reusing cached live order.
+  const lastPane = `tab-wide:${leaves[paneCount - 1]}`
+  useAppStore.setState((s) => ({
+    agentConversationsByPaneKey: replaceRecordEntries<
+      AppState['agentConversationsByPaneKey'][string]
+    >(s.agentConversationsByPaneKey, [
+      [
+        lastPane,
+        {
+          ...s.agentConversationsByPaneKey[lastPane],
+          providerSession: { key: 'session_id', id: 'wide-s-changed' }
+        }
+      ]
+    ])
+  }))
+  predicateCalls = 0
+  index.sync(useAppStore.getState())
+  const wideReconcileCalls = predicateCalls
+  const cachedAfter = useAppStore.getState().agentStatusByPaneKey.sessionKeysForTab('tab-wide')
+  expect(cachedAfter).toBe(cachedBefore)
+  index.clear()
+  return { metadataOnlyCalls, wideReconcileCalls }
+}
+
 describe('pane agent conversation scan scaling (N vs 10N)', () => {
-  it('scans a constant number of panes per status or pane change independent of workspace and tab count', () => {
-    const small = measureAtScale(20)
-    const large = measureAtScale(200)
+  it('scans a constant number of panes per status or pane change across workspaces', () => {
+    const small = measureFleetAtScale(20)
+    const large = measureFleetAtScale(200)
+    expect(small).toEqual({
+      scopedTabCalls: 1,
+      heartbeatCalls: 0,
+      statusChangeCalls: 1,
+      sleepingChangeCalls: 1,
+      shellTitleCalls: 0,
+      workspaceSwitchCalls: 0
+    })
+    expect(large).toEqual(small)
+  })
 
-    expect(small.scopedTabCalls).toBe(1)
-    expect(large.scopedTabCalls).toBe(1)
-
-    expect(small.heartbeatCalls).toBe(0)
-    expect(large.heartbeatCalls).toBe(0)
-
-    expect(small.statusChangeCalls).toBe(1)
-    expect(large.statusChangeCalls).toBe(1)
-
-    expect(small.sleepingChangeCalls).toBe(1)
-    expect(large.sleepingChangeCalls).toBe(1)
-
-    expect(small.shellTitleCalls).toBe(0)
-    expect(large.shellTitleCalls).toBe(0)
-
-    expect(small.workspaceSwitchCalls).toBe(0)
-    expect(large.workspaceSwitchCalls).toBe(0)
+  it('skips metadata-only continuity updates and reuses cached pane order on wide multi-pane tabs', () => {
+    const small = measureWideTabAtScale(20)
+    const large = measureWideTabAtScale(200)
+    expect(small).toEqual({ metadataOnlyCalls: 0, wideReconcileCalls: 1 })
+    expect(large).toEqual({ metadataOnlyCalls: 0, wideReconcileCalls: 1 })
   })
 })

@@ -8,6 +8,8 @@ import {
   conversationIdentityTabId,
   findLastTabWithId,
   resolveTabAgentPaneConversation,
+  sameConversationIdentityFact,
+  sameSleepingRecordFact,
   sleepingRecordTabId,
   tabIdFromPaneKey,
   type AgentPaneConversation,
@@ -16,10 +18,13 @@ import {
 
 export { findLastTabWithId, type AgentPaneConversation } from './pane-tab-conversation-resolution'
 
-const sharedSleepingIndex =
-  createPaneRecordTabIndex<AppState['sleepingAgentSessionsByPaneKey'][string]>(sleepingRecordTabId)
-const sharedConversationIndex =
-  createPaneRecordTabIndex<AgentPaneConversationIdentity>(conversationIdentityTabId)
+const sharedSleepingIndex = createPaneRecordTabIndex<
+  AppState['sleepingAgentSessionsByPaneKey'][string]
+>(sleepingRecordTabId, sameSleepingRecordFact)
+const sharedConversationIndex = createPaneRecordTabIndex<AgentPaneConversationIdentity>(
+  conversationIdentityTabId,
+  sameConversationIdentityFact
+)
 
 function sharedSources(state: AppState): TabConversationRecordSources {
   return {

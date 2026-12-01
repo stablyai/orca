@@ -16,6 +16,8 @@ import {
   conversationIdentityTabId,
   findLastTabWithId,
   resolveTabAgentPaneConversation,
+  sameConversationIdentityFact,
+  sameSleepingRecordFact,
   sleepingRecordTabId,
   type AgentPaneConversation,
   type TabConversationRecordSources
@@ -45,13 +47,6 @@ export type AgentPaneConversationIndex<Agent extends AgentType> = {
   readonly initialized: boolean
   readonly size: number
   clear(): void
-}
-
-function hasAnyItem(items: Iterable<string>): boolean {
-  for (const _item of items) {
-    return true
-  }
-  return false
 }
 
 function addToBucket(map: Map<string, Set<string>>, key: string, value: string): void {
@@ -90,12 +85,14 @@ export function createAgentPaneConversationIndex<Agent extends AgentType>(
 
   const sleepingIndex = includeSleeping
     ? createPaneRecordTabIndex<AppState['sleepingAgentSessionsByPaneKey'][string]>(
-        sleepingRecordTabId
+        sleepingRecordTabId,
+        sameSleepingRecordFact
       )
     : null
   const conversationIndex = includeLastReported
     ? createPaneRecordTabIndex<AppState['agentConversationsByPaneKey'][string]>(
-        conversationIdentityTabId
+        conversationIdentityTabId,
+        sameConversationIdentityFact
       )
     : null
 
@@ -137,15 +134,9 @@ export function createAgentPaneConversationIndex<Agent extends AgentType>(
   }
 
   const hasCandidateForTab = (state: AppState, tabId: string): boolean =>
-    hasAnyItem(state.agentStatusByPaneKey.sessionKeysForTab(tabId)) ||
-    Boolean(
-      sleepingIndex &&
-      hasAnyItem(sleepingIndex.keysForTab(state.sleepingAgentSessionsByPaneKey, tabId))
-    ) ||
-    Boolean(
-      conversationIndex &&
-      hasAnyItem(conversationIndex.keysForTab(state.agentConversationsByPaneKey, tabId))
-    )
+    state.agentStatusByPaneKey.hasSessionTab(tabId) ||
+    Boolean(sleepingIndex?.hasTab(state.sleepingAgentSessionsByPaneKey, tabId)) ||
+    Boolean(conversationIndex?.hasTab(state.agentConversationsByPaneKey, tabId))
 
   const makeSources = (state: AppState): TabConversationRecordSources => ({
     sleepingKeysForTab: (tabId) =>

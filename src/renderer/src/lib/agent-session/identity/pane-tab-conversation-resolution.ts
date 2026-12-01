@@ -106,11 +106,42 @@ export function sleepingRecordTabId(
   return record.providerSession?.id ? tabIdFromPaneKey(paneKey, record.tabId) : null
 }
 
+export function sameSleepingRecordFact(
+  left: AppState['sleepingAgentSessionsByPaneKey'][string],
+  right: AppState['sleepingAgentSessionsByPaneKey'][string]
+): boolean {
+  return (
+    left.agent === right.agent &&
+    left.paneKey === right.paneKey &&
+    left.tabId === right.tabId &&
+    left.worktreeId === right.worktreeId &&
+    left.providerSession?.key === right.providerSession?.key &&
+    left.providerSession?.id === right.providerSession?.id &&
+    left.providerSession?.transcriptPath === right.providerSession?.transcriptPath
+  )
+}
+
 export function conversationIdentityTabId(
   _paneKey: string,
   identity: AgentPaneConversationIdentity
 ): string | null {
   return identity.providerSession?.id ? (parsePaneKey(identity.paneKey)?.tabId ?? null) : null
+}
+
+export function sameConversationIdentityFact(
+  left: AgentPaneConversationIdentity,
+  right: AgentPaneConversationIdentity
+): boolean {
+  return (
+    left.agent === right.agent &&
+    left.paneKey === right.paneKey &&
+    left.worktreeId === right.worktreeId &&
+    left.executionHostId === right.executionHostId &&
+    left.connectionId === right.connectionId &&
+    left.providerSession?.key === right.providerSession?.key &&
+    left.providerSession?.id === right.providerSession?.id &&
+    left.providerSession?.transcriptPath === right.providerSession?.transcriptPath
+  )
 }
 
 function liveCandidateFields(entry: AgentStatusEntry) {

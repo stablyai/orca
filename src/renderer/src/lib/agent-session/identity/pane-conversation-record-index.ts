@@ -8,6 +8,7 @@ const EMPTY_RECORD: Readonly<Record<string, never>> = {}
 export type PaneRecordTabIndex<T> = {
   /** Updates from the last seen record to `record`, returning touched tab IDs or null on full resync. */
   sync(record: Readonly<Record<string, T>> | undefined): ReadonlySet<string> | null
+  hasTab(record: Readonly<Record<string, T>> | undefined, tabId: string): boolean
   keysForTab(record: Readonly<Record<string, T>> | undefined, tabId: string): Iterable<string>
   tabIds(record: Readonly<Record<string, T>> | undefined): Iterable<string>
   clear(): void
@@ -15,16 +16,26 @@ export type PaneRecordTabIndex<T> = {
 
 /** Incremental per-tab index over a pane-keyed record, preserving Object.values() tie-break order. */
 export function createPaneRecordTabIndex<T>(
-  tabIdOf: (paneKey: string, value: T) => string | null
+  tabIdOf: (paneKey: string, value: T) => string | null,
+  equalValue?: (left: T, right: T) => boolean
 ): PaneRecordTabIndex<T> {
   // WeakRef ensures module-shared indexes never retain superseded store snapshots after tabs close.
   let sourceRef: WeakRef<Readonly<Record<string, T>>> | null = null
   let currentToken: object | null = null
   let generation = 0
   const keysByTabId = new Map<string, Set<string>>()
+  const orderedKeysByTabId = new Map<string, readonly string[]>()
   const tabIdByKey = new Map<string, string>()
   const rankByKey = new Map<string, number>()
   let nextRank = 0
+
+  const resetMaps = (): void => {
+    keysByTabId.clear()
+    orderedKeysByTabId.clear()
+    tabIdByKey.clear()
+    rankByKey.clear()
+    nextRank = 0
+  }
 
   const cleanupRegistry =
     typeof FinalizationRegistry === 'function'
@@ -32,10 +43,7 @@ export function createPaneRecordTabIndex<T>(
           if (tokenGeneration === generation) {
             sourceRef = null
             currentToken = null
-            keysByTabId.clear()
-            tabIdByKey.clear()
-            rankByKey.clear()
-            nextRank = 0
+            resetMaps()
           }
         })
       : null
@@ -69,6 +77,7 @@ export function createPaneRecordTabIndex<T>(
       return null
     }
     tabIdByKey.delete(key)
+    orderedKeysByTabId.delete(prevTab)
     const bucket = keysByTabId.get(prevTab)
     if (bucket) {
       bucket.delete(key)
@@ -81,6 +90,7 @@ export function createPaneRecordTabIndex<T>(
 
   const attachKey = (key: string, tabId: string): void => {
     tabIdByKey.set(key, tabId)
+    orderedKeysByTabId.delete(tabId)
     let bucket = keysByTabId.get(tabId)
     if (!bucket) {
       bucket = new Set()
@@ -120,7 +130,11 @@ export function createPaneRecordTabIndex<T>(
           if (changes.deleted.has(key) || addedSet?.has(key)) {
             continue
           }
+          const prevValue = source[key]
           const value = current[key]
+          if (prevValue !== undefined && value !== undefined && equalValue?.(prevValue, value)) {
+            continue
+          }
           const oldTab = tabIdByKey.get(key) ?? null
           const nextTab = value !== undefined ? tabIdOf(key, value) : null
           if (oldTab !== nextTab) {
@@ -142,10 +156,7 @@ export function createPaneRecordTabIndex<T>(
         return changedTabs
       }
     }
-    keysByTabId.clear()
-    tabIdByKey.clear()
-    rankByKey.clear()
-    nextRank = 0
+    resetMaps()
     for (const [key, value] of Object.entries(current)) {
       rankByKey.set(key, nextRank++)
       const tabId = value !== undefined ? tabIdOf(key, value) : null
@@ -159,6 +170,10 @@ export function createPaneRecordTabIndex<T>(
 
   return {
     sync,
+    hasTab(record, tabId) {
+      sync(record)
+      return keysByTabId.has(tabId)
+    },
     keysForTab(record, tabId) {
       sync(record)
       const bucket = keysByTabId.get(tabId)
@@ -168,7 +183,12 @@ export function createPaneRecordTabIndex<T>(
       if (bucket.size === 1) {
         return bucket
       }
-      return [...bucket].sort(compareKeys)
+      let ordered = orderedKeysByTabId.get(tabId)
+      if (!ordered) {
+        ordered = [...bucket].sort(compareKeys)
+        orderedKeysByTabId.set(tabId, ordered)
+      }
+      return ordered
     },
     tabIds(record) {
       sync(record)
@@ -181,10 +201,7 @@ export function createPaneRecordTabIndex<T>(
       }
       generation += 1
       sourceRef = null
-      keysByTabId.clear()
-      tabIdByKey.clear()
-      rankByKey.clear()
-      nextRank = 0
+      resetMaps()
     }
   }
 }
