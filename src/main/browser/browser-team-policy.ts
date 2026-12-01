@@ -20,6 +20,7 @@ const HUMAN_VIEWER_BROWSER_RPC_METHODS = new Set<string>([
   'browser.fileChooserAnswer',
   'browser.keyboardInsertText',
   'browser.keypress',
+  'browser.type',
   'browser.mouseClick',
   'browser.mouseDown',
   'browser.mouseMove',

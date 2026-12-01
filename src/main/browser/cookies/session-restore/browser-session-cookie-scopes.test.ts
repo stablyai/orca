@@ -1,0 +1,246 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { Cookie } from 'electron'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { setSecretStore } from '../../../../shared/secure-storage/secret-store'
+import { requireCdpCookies, type CdpCookie } from '../browser-cdp-cookie'
+import { cdpCookieScopeKey } from '../browser-cookie-clear-store'
+import { planBrowserPartitionCookieCopy } from '../browser-partition-cookie-copy'
+import {
+  exactCookieIdentity,
+  groupByScope,
+  savedCookiesAfterChanges,
+  withoutObservedUnrestored,
+  withUnrestoredCookies,
+  type ScopeChange
+} from './browser-session-cookie-scopes'
+import {
+  configureBrowserSessionCookieSnapshots,
+  readSessionCookieSnapshot,
+  snapshotPath,
+  writeSessionCookieSnapshot
+} from './browser-session-cookie-snapshot-file'
+
+function sessionCookie(overrides: Partial<CdpCookie> = {}): CdpCookie {
+  return {
+    name: 'sid',
+    value: 'old',
+    domain: 'example.com',
+    path: '/',
+    secure: true,
+    httpOnly: false,
+    session: true,
+    ...overrides
+  }
+}
+
+function liveCookie(overrides: Partial<Cookie> = {}): Cookie {
+  return {
+    name: 'sid',
+    value: 'live',
+    domain: 'example.com',
+    hostOnly: true,
+    path: '/',
+    secure: true,
+    httpOnly: false,
+    session: true,
+    sameSite: 'unspecified',
+    ...overrides
+  }
+}
+
+describe('exact cookie identity through quit and inventory (C5.1 / C5.7)', () => {
+  it('quit preserves restored siblings in a changed multi-member scope while live session cookies remain', () => {
+    const unpartitioned = sessionCookie({ value: 'u1' })
+    const partitioned = sessionCookie({
+      value: 'p1',
+      partitionKey: { topLevelSite: 'https://a.example', hasCrossSiteAncestor: false }
+    })
+    const key = cdpCookieScopeKey(unpartitioned)!
+    const saved = groupByScope([unpartitioned, partitioned], cdpCookieScopeKey)
+    const changed = new Map<string, ScopeChange>([[key, 'value']])
+    const live = [liveCookie({ value: 'u2' }), liveCookie({ value: 'p1' })]
+
+    const result = savedCookiesAfterChanges(saved, changed, live, { preserveUncertain: true })
+
+    expect(result.certain).toBe(false)
+    expect(result.cookies.map((c) => [c.value, c.partitionKey?.topLevelSite])).toEqual([
+      ['u1', undefined],
+      ['p1', 'https://a.example']
+    ])
+  })
+
+  it('quit drops a changed multi-member scope when no live session cookies remain (sign-out sticks)', () => {
+    const unpartitioned = sessionCookie({ value: 'u1' })
+    const partitioned = sessionCookie({
+      value: 'p1',
+      partitionKey: { topLevelSite: 'https://a.example', hasCrossSiteAncestor: false }
+    })
+    const key = cdpCookieScopeKey(unpartitioned)!
+    const saved = groupByScope([unpartitioned, partitioned], cdpCookieScopeKey)
+    const changed = new Map<string, ScopeChange>([[key, 'other']])
+
+    const result = savedCookiesAfterChanges(saved, changed, [], { preserveUncertain: true })
+
+    expect(result.cookies).toEqual([])
+  })
+
+  it('quit drops a lone saved cookie that was removed and set again (a sign-out and a new sign-in)', () => {
+    const saved = groupByScope([sessionCookie({ value: 'account-a' })], cdpCookieScopeKey)
+    const key = cdpCookieScopeKey(sessionCookie())!
+    const changed = new Map<string, ScopeChange>([[key, 'other']])
+
+    const result = savedCookiesAfterChanges(saved, changed, [liveCookie({ value: 'account-b' })], {
+      preserveUncertain: true
+    })
+
+    expect(result.cookies).toEqual([])
+  })
+
+  it('quit does not copy a partitionless singleton Electron row value into an unrestored unpartitioned cookie', () => {
+    const unrestoredCookie = sessionCookie({ value: 'saved-unpartitioned' })
+    const key = cdpCookieScopeKey(unrestoredCookie)!
+    const unrestored = new Map([[key, [unrestoredCookie]]])
+    const saved = new Map([[key, [unrestoredCookie]]])
+    const liveAll = [liveCookie({ value: 'from-partitioned-twin' })]
+
+    const result = withUnrestoredCookies([], unrestored, { liveAll, saved })
+
+    expect(result).toEqual([unrestoredCookie])
+  })
+
+  it('quit settles an unrestored unpartitioned session cookie when a persistent cookie replaces it', () => {
+    const unrestoredCookie = sessionCookie({ value: 'old-session' })
+    const key = cdpCookieScopeKey(unrestoredCookie)!
+    const unrestored = new Map([[key, [unrestoredCookie]]])
+    const saved = new Map([[key, [unrestoredCookie]]])
+    const liveAll = [liveCookie({ value: 'new-persistent', session: false, expirationDate: 9e9 })]
+
+    const result = withUnrestoredCookies([], unrestored, { liveAll, saved })
+
+    expect(result).toEqual([])
+  })
+
+  it('a distinct same-scope opaque-partition row does not match or settle an unrestored opaque cookie', () => {
+    const opaqueSaved = sessionCookie({ value: 'opaque-1', partitionKeyOpaque: true })
+    const opaqueLive = sessionCookie({
+      value: 'opaque-2',
+      session: false,
+      partitionKeyOpaque: true
+    })
+    const key = cdpCookieScopeKey(opaqueSaved)!
+    const unrestored = new Map([[key, [opaqueSaved]]])
+
+    expect(withoutObservedUnrestored(unrestored, [opaqueLive]).get(key)).toEqual([opaqueSaved])
+  })
+})
+
+describe('row validation and snapshot preservation (C5.2)', () => {
+  let dir: string
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'orca-cookie-validation-'))
+    configureBrowserSessionCookieSnapshots(dir)
+    setSecretStore({
+      isEncryptionAvailable: () => true,
+      encryptString: (text) => Buffer.from(text, 'utf8'),
+      decryptString: (cipher) => cipher.toString('utf8'),
+      describeProtectionGap: () => null
+    })
+  })
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  const invalidRows: unknown[] = [
+    { name: 'sid', value: 'v', session: true },
+    { name: 'sid', value: 'v', domain: '', session: true },
+    { name: 'sid', value: 'v', domain: 'example.com', session: true, partitionKey: {} },
+    { name: 'sid', value: 'v', domain: 'example.com', session: true, partitionKey: [] },
+    {
+      name: 'sid',
+      value: 'v',
+      domain: 'example.com',
+      session: true,
+      partitionKey: { topLevelSite: '', hasCrossSiteAncestor: false }
+    },
+    {
+      name: 'sid',
+      value: 'v',
+      domain: 'example.com',
+      session: true,
+      partitionKey: { topLevelSite: 'https://a.example' }
+    },
+    { name: 'sid', value: 'v', domain: 'example.com', session: true, partitionKey: null },
+    { name: 'sid', value: 'v', domain: 'example.com', session: true, expires: Number.NaN }
+  ]
+
+  for (const row of invalidRows) {
+    it(`requireCdpCookies rejects malformed row ${JSON.stringify(row)}`, () => {
+      expect(() => requireCdpCookies({ cookies: [row] })).toThrow('cdp_cookies_reply_invalid')
+    })
+  }
+
+  it('requireCdpCookies accepts a valid empty inventory and valid partitioned/opaque rows', () => {
+    expect(requireCdpCookies({ cookies: [] })).toEqual([])
+    const valid = [
+      sessionCookie(),
+      sessionCookie({
+        partitionKey: { topLevelSite: 'https://a.example', hasCrossSiteAncestor: false }
+      }),
+      sessionCookie({ partitionKeyOpaque: true })
+    ]
+    expect(requireCdpCookies({ cookies: valid })).toEqual(valid)
+  })
+
+  it('requireCdpCookies keeps a jar readable when it holds well-formed cookies nothing here can key', () => {
+    const unkeyable = [
+      sessionCookie({ domain: 'example.com.' }),
+      sessionCookie({
+        partitionKey: { topLevelSite: 'chrome-extension://abcdef', hasCrossSiteAncestor: false }
+      })
+    ]
+
+    expect(requireCdpCookies({ cookies: unkeyable })).toEqual(unkeyable)
+    expect(unkeyable.map(exactCookieIdentity)).toEqual([null, null])
+  })
+
+  it('planBrowserPartitionCookieCopy rejects malformed destination rows instead of skipping reservation', () => {
+    const source = [sessionCookie({ value: 'from-source' })]
+    const malformedDestination = [{ name: 'sid', value: 'dest', domain: '', session: true }]
+
+    expect(() => planBrowserPartitionCookieCopy(source, malformedDestination)).toThrow(
+      'browser_partition_cookie_destination_invalid'
+    )
+  })
+
+  it('snapshot reader preserves mixed valid+malformed files as unread and writer rejects unusable input', async () => {
+    const file = snapshotPath('mixed')
+    await writeSessionCookieSnapshot(file, [sessionCookie()])
+    const validBytes = readFileSync(file)
+
+    await expect(
+      writeSessionCookieSnapshot(file, [{ name: 'bad', value: 'v', domain: '', session: true }])
+    ).rejects.toThrow('browser_session_cookies_invalid')
+    expect(readFileSync(file)).toEqual(validBytes)
+
+    // Write a mixed-row v1 snapshot payload directly to simulate legacy/partial corruption.
+    const mixedPayload = JSON.stringify({
+      format: 'orca-browser-session-cookies-v1',
+      cookies: Buffer.from(
+        JSON.stringify([
+          sessionCookie(),
+          { name: 'broken', value: 'x', domain: '', session: true }
+        ]),
+        'utf8'
+      ).toString('base64')
+    })
+    const { writeFileSync } = await import('node:fs')
+    writeFileSync(file, mixedPayload)
+
+    // Mixed rows must return null (unread/preserved), never silently drop the malformed row.
+    expect(await readSessionCookieSnapshot(file)).toBeNull()
+  })
+})

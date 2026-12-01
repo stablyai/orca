@@ -434,7 +434,8 @@
       "copyFailed": "复制失败",
       "copyMessage": "复制消息",
       "selectText": "选择文本",
-      "rewind": "回溯到此处"
+      "rewind": "回溯到此处",
+      "title": "消息"
     },
     "nativeChatImageViewer": {
       "closeImage": "关闭图片",
@@ -1338,6 +1339,7 @@
       }
     },
     "messageTime": {
+      "today": "今天 {{time}}",
       "yesterday": "昨天 {{time}}"
     },
     "pairedServerAsk": {
@@ -1406,6 +1408,11 @@
     },
     "authFailedBannerActions": {
       "repair": "重新配对"
+    },
+    "desktopLinkPairing": {
+      "message": "此手机使用了适用于其他 Orca 应用的链接进行配对，因此其聊天已隐藏。请使用电脑上“设置” → “移动端”中的二维码重新配对，或在服务器上运行 orca pair --mobile。",
+      "repair": "重新配对",
+      "title": "此手机上的聊天已隐藏"
     },
     "codexResetCredit": {
       "alreadyAppliedTitle": "已执行重置",
@@ -1537,7 +1544,6 @@
       "editFileNote": "编辑文件备注",
       "stale": "已过时",
       "untracked": "未跟踪",
-      "notStaged": "未暂存",
       "viewed": "已查看",
       "renamedFrom": "重命名自 {{oldPath}}",
       "threadsWhenInSync_one": "此分支与 PR 一致后，它的 GitHub 评论会显示在这里",
@@ -1566,7 +1572,8 @@
       "deletedLine": "已删除行",
       "deletedLineNumber": "第 {{number}} 行（已删除）",
       "editNoteOnLine": "编辑第 {{number}} 行的备注",
-      "selectLine": "选择第 {{number}} 行"
+      "selectLine": "选择第 {{number}} 行",
+      "fileLine": "第 {{number}} 行，{{text}}"
     },
     "dragReorderRow": {
       "dragToReorder": "拖动以调整顺序",
@@ -1593,9 +1600,7 @@
       "dismissNotice": "关闭通知"
     },
     "htmlPreview": {
-      "preview": "预览",
       "previewRenderedHtml": "预览渲染后的 HTML",
-      "source": "源码",
       "title": "HTML 预览",
       "viewHtmlSource": "查看 HTML 源码"
     },
@@ -1876,7 +1881,6 @@
       "title": "文件",
       "search": "跳转到文件",
       "noMatches": "没有匹配的文件",
-      "current": "当前",
       "viewedFile": "{{path}} 已查看"
     },
     "native-chat": {
@@ -2343,8 +2347,6 @@
       "unconfirmed": "无法确认上传。请检查文件夹。"
     },
     "fileMarkdownPreview": {
-      "copyLoadedSource": "复制已加载的 Markdown 源码",
-      "copySource": "复制 Markdown 源码",
       "previewMode": "预览",
       "sourceMode": "源码",
       "viewPreview": "查看渲染后的 Markdown 预览",
@@ -2405,11 +2407,13 @@
       "notUtf8": "此文件不是 UTF-8 文本，无法在这里保存",
       "cannotOverwrite": "磁盘上的文件已无法在这里编辑",
       "tooLargeToSave": "文件过大，无法从手机保存",
-      "title": "预览"
+      "title": "预览",
+      "fileActions": "更多文件操作"
     },
     "filePreviewSourceText": {
-      "previewLabel": "文件预览",
-      "truncatedNote": "预览已截断。文件大小：{{size}}"
+      "truncatedNote": "预览已截断。文件大小：{{size}}",
+      "lineNotLoaded": "第 {{line}} 行不在已加载的部分。显示末尾。",
+      "linePastEnd": "第 {{line}} 行超出文件末尾。显示末尾。"
     },
     "markdownPreviewImage": {
       "expandFallback": "放大图片",
@@ -2430,6 +2434,10 @@
       "discard": "放弃",
       "restore": "恢复",
       "unsavedFrom": "{{time}} 的未保存编辑"
+    },
+    "filePreviewActions": {
+      "openInSession": "在会话中打开",
+      "saveFirst": "请先保存更改"
     }
   },
   "home": {
@@ -3288,8 +3296,7 @@
       "workflow": "后台工作流程"
     },
     "browserTabActionSheet": {
-      "hardReload": "硬刷新",
-      "title": "浏览器"
+      "hardReload": "硬刷新"
     },
     "bulkCloseSheetActions": {
       "closeOtherTabs": "关闭其他标签页"
@@ -3338,9 +3345,6 @@
       "branch": "分支",
       "staged": "已暂存",
       "unstaged": "未暂存",
-      "positionUncommitted": "未提交 {{position}}/{{count}}",
-      "positionInCommit": "此提交中 {{position}}/{{count}}",
-      "positionViewed": "{{position}}/{{count}} · 已查看 {{viewedCount}}",
       "commitFiles_one": "{{count}} 个文件",
       "commitFiles_other": "{{count}} 个文件",
       "uncommittedFiles_one": "{{count}} 个未提交",
@@ -3520,8 +3524,7 @@
       "sourceControl": "源代码管理",
       "itemsNeedYou": "事项，{{count}} 个需要你",
       "quickCommands": "快捷命令",
-      "items": "事项",
-      "textSize": "文字大小"
+      "items": "事项"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "智能体历史记录",
@@ -3687,8 +3690,6 @@
       "discard": "放弃",
       "discardChanges": "放弃更改",
       "discardMessage": "是否用桌面上的最新文件替换手机草稿？",
-      "file": "文件",
-      "markdown": "Markdown",
       "markdownNote": "Markdown 笔记",
       "newTab": "新标签页",
       "notesCopied": "注释已复制",
@@ -3709,7 +3710,10 @@
       "terminalName": "终端名称",
       "allowAutoClose": "允许自动关闭",
       "agents": "智能体",
-      "renameTerminalFailed": "无法重命名终端。{{reason}}"
+      "renameTerminalFailed": "无法重命名终端。{{reason}}",
+      "renameChat": "重命名聊天",
+      "chatName": "聊天名称",
+      "renameChatFailed": "无法重命名聊天。{{reason}}"
     },
     "sourceControlLaunchAgent": {
       "noEnabledAgent": "此工作区主机上未检测到已启用的 AI 智能体",
@@ -3762,7 +3766,8 @@
     },
     "useCloseActions": {
       "closeFailed": "无法关闭标签页。请重试",
-      "closeFailedDesktopNotReady": "无法关闭标签页。电脑上的 Orca 仍在加载，请稍后重试"
+      "closeFailedDesktopNotReady": "无法关闭标签页。电脑上的 Orca 仍在加载，请稍后重试",
+      "chatNameEmpty": "聊天名称不能为空"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "浏览器命令执行失败",
@@ -3818,7 +3823,6 @@
     },
     "useMarkdownActions": {
       "copyFailed": "无法复制",
-      "copyPathFailed": "无法复制路径",
       "markdownTitle": "Markdown",
       "pathCopied": "路径已复制",
       "saveFailed": "保存失败",
@@ -4103,11 +4107,6 @@
       "closeTab": "关闭标签页"
     },
     "tabRows": {
-      "browser": "浏览器",
-      "markdown": "Markdown 笔记",
-      "file": "文件",
-      "chat": "聊天",
-      "terminal": "终端",
       "asks": "提问",
       "allowTool": "允许 {{tool}}？"
     },
@@ -4118,14 +4117,6 @@
       "hint": "显示所有标签页",
       "needYou_one": "{{count}} 个需要你",
       "needYou_other": "{{count}} 个需要你"
-    },
-    "textSizeSheet": {
-      "chatTitle": "聊天文字",
-      "size": "大小",
-      "moreChat": "更多文字设置",
-      "terminalTitle": "终端文字",
-      "pointsAndColumns": "{{points}} · {{count}} 列",
-      "moreTerminal": "更多终端设置"
     },
     "browserProfile": {
       "title": "配置文件",
@@ -5707,8 +5698,6 @@
       "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "原始代理窗格已无法打开。已保存的输出仍保留在此处",
       "allRuns": "所有运行",
       "scheduledFor": "计划时间",
-      "capturedTruncated": "捕获于 {{date}} · 输出已被主机截断",
-      "capturedDate": "捕获于 {{date}}",
       "openAgent": "打开代理",
       "retryHistory": "重试历史记录",
       "fullOutputUnavailable": "无法加载完整输出",
@@ -5854,7 +5843,8 @@
       "precheckDidNotExit": "预检未在 {{seconds}} 秒内退出。",
       "newWorkspaceDidNotStart": "新工作区及其代理未在 {{seconds}} 秒内启动。",
       "chatDidNotTakeRun": "代理的聊天未在 {{seconds}} 秒内接收此运行。",
-      "terminalDidNotStart": "代理的终端未在 {{seconds}} 秒内启动。"
+      "terminalDidNotStart": "代理的终端未在 {{seconds}} 秒内启动。",
+      "runCancelled": "在 Orca 确认其完成之前已取消。"
     },
     "botTarget": {
       "fieldLabel": "Bot 或项目",
@@ -6091,6 +6081,7 @@
           "kimiCredentialsUnreadable": "无法读取 Kimi 凭据",
           "kimiUsageRequestFailed": "Kimi 用量请求失败",
           "grokUsageRequestFailed": "Grok 用量请求失败",
+          "grokBuild2UsageUnsupported": "使用 Grok Build 2.0 登录时暂时无法查看 Grok 用量",
           "rpcTimeout": "RPC 超时",
           "rpcFailed": "RPC 失败",
           "signInWithChatgpt": "请使用 ChatGPT 登录",
@@ -6251,18 +6242,15 @@
       "looked": "巡视于 {{time}}",
       "yesterdayAt": "昨天 {{time}}",
       "looking": "正在巡视…",
-      "start": "开始",
       "dismiss": "忽略",
       "dismissTitle": "忽略 {{title}}",
-      "showMore_one": "再显示 {{count}} 条",
-      "showMore_other": "再显示 {{count}} 个",
+      "openSource": "打开 {{source}}",
       "empty": "上次巡视没有建议",
       "notYet": "{{name}} 还没有巡视过。可以在设置中立即巡视，它每天也会自行巡视几次",
       "startFailed": "该建议已不在列表中",
       "lookNowRunning": "已在巡视中",
       "lookNowPaused": "开启此 bot 后才能巡视",
       "lookNowFailed": "无法开始巡视。请重试",
-      "showMore": "再显示 {{count}} 个",
       "newInUpNext": "建议中有 {{count}} 条新内容"
     },
     "lookAround": {
@@ -7904,6 +7892,7 @@
     },
     "composio": {
       "viaComposio": "通过 Composio",
+      "viaComposioLine": "通过 Composio",
       "group": "通过 Composio 使用更多应用",
       "showMore": "显示更多",
       "loading": "正在读取 Composio 应用…",
@@ -8228,6 +8217,7 @@
     "homeFile": {
       "offline": "{{host}} 恢复连接后即可打开 {{file}}",
       "retry": "重试",
+      "readFailed": "无法读取{{name}}",
       "reading": "正在读取 {{file}}…"
     },
     "soul": {
@@ -8674,6 +8664,7 @@
     },
     "sections": {
       "needsYou": "需要你",
+      "failed": "失败",
       "working": "工作中",
       "done": "已完成",
       "offline": "离线",

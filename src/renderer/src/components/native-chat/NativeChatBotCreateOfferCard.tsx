@@ -43,11 +43,14 @@ import {
 } from '../../../../shared/bots/bot-create-offer-view'
 import { botTemplateText } from '../../../../shared/bots/bot-template-text'
 import type { BotCardCopyValues } from '../../../../shared/native-chat/bot-cards/bot-card-copy'
-import { NativeChatCardFrame, NativeChatCardStatus } from './NativeChatCardFrame'
+import {
+  NativeChatCardActions,
+  NativeChatCardFrame,
+  NativeChatCardStatus
+} from './NativeChatCardFrame'
 import { NativeChatCardFact } from './NativeChatAutomationCardDetails'
 import { NativeChatExpandable } from './messages/disclosure/NativeChatExpandable'
 import { NativeChatEventOpenButton } from './messages/events/NativeChatEventOpenButton'
-import { NativeChatOfferActions, useNativeChatOffer } from './NativeChatOfferActions'
 import { useNativeChatDisclosure } from './messages/disclosure/native-chat-disclosure-store'
 import { useNativeChatViewGuard } from './pane/ownership/native-chat-view-memory'
 
@@ -171,7 +174,6 @@ function OfferCard({ offer, proposer, bots, messageId, state }: OfferCardProps):
   const t = useTranslate()
   const say = sayWith(t)
   useTranslation()
-  const answering = useNativeChatOffer(proposer.id, messageId)
   const { proposal } = offer
   // Kept with the chat tab: a card released mid-create returns still creating.
   const [creating, setCreating] = useNativeChatViewGuard(`bot-create:${messageId}`, false)
@@ -295,8 +297,7 @@ function OfferCard({ offer, proposer, bots, messageId, state }: OfferCardProps):
         }
         footer={
           view.open === null ? undefined : (
-            <NativeChatOfferActions
-              offer={answering}
+            <NativeChatCardActions
               start={
                 view.open.actions === 'rename' ? undefined : (
                   <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>
@@ -320,7 +321,7 @@ function OfferCard({ offer, proposer, bots, messageId, state }: OfferCardProps):
                   {say('create')}
                 </Button>
               )}
-            </NativeChatOfferActions>
+            </NativeChatCardActions>
           )
         }
       >

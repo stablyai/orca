@@ -3,6 +3,8 @@ import { disposeDesktopBrowserBridgeControl } from '../../ipc/browser/desktop-br
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import {
   finishQuitTeardown,
+  quitDataStoreDeadlineMs,
+  quitDiagnosticsDeadlineMs,
   quitTeardownDeadlineMs,
   quitWorkerStoreDeadlineMs,
   type NamedQuitTeardown
@@ -172,6 +174,7 @@ function installWillQuitHandler(): void {
               closeBrowserExtensionProfileStateStore()
             ])
           },
+          dataStoreDeadlineMs: quitDataStoreDeadlineMs(updateQuitInProgress),
           closeWorkerStores: async () => {
             const { closeEnvironmentStore } =
               await import('../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client')
@@ -183,18 +186,18 @@ function installWillQuitHandler(): void {
               import('../../telemetry/client'),
               import('../../observability/index')
             ])
-            await shutdownTelemetry()
-            await shutdownObservability()
-          }
+            await Promise.allSettled([shutdownTelemetry(), shutdownObservability()])
+          },
+          diagnosticsDeadlineMs: quitDiagnosticsDeadlineMs(updateQuitInProgress)
         })
         // Last: nothing reads the orchestration database again. Returns free pages (about 0.1 s), and on a
-        // desktop quit converts a small legacy file (2.5 s at most, 3 tries per file); not on Windows updates, whose exit
-        // watchdog leaves no room for it. Only after teardowns all fulfilled.
+        // normal desktop quit converts a small legacy file (2.5 s at most, 3 tries per file); skipped during
+        // update restarts so the 8 s exit watchdog has room and the updating bundle is not re-spawned.
         if (teardownsFulfilled && !isDevParentShutdownRequested()) {
           const { maintainOrchestrationDbAtQuit } =
             await import('../../runtime/orchestration/db/maintenance/orchestration-db-incremental-conversion')
           await maintainOrchestrationDbAtQuit(state.core.runtime, {
-            convert: !state.isServeMode && !(updateQuitInProgress && process.platform === 'win32')
+            convert: !state.isServeMode && !updateQuitInProgress
           })
         }
       } catch (error) {

@@ -41,8 +41,7 @@ export const SESSION_TAB_METHODS = [
         runtime,
         projectSessionTabsForClient(
           await runtime.listMobileSessionTabs(params.worktree, pairedDeviceId, {
-            includeInitialSurfaceLaunch: true,
-            includeAgentSenders: clientKind !== 'mobile'
+            includeInitialSurfaceLaunch: true
           }),
           clientKind,
           clientCapabilities,
@@ -213,9 +212,7 @@ export const SESSION_TAB_METHODS = [
         if (released) {
           return
         }
-        const initial = await runtime.listMobileSessionTabs(params.worktree, pairedDeviceId, {
-          includeAgentSenders: clientKind !== 'mobile'
-        })
+        const initial = await runtime.listMobileSessionTabs(params.worktree, pairedDeviceId)
         if (released) {
           return
         }

@@ -27,7 +27,7 @@ import { ListRow } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { openExternalLink } from '../../platform/external-links/external-link'
-import { spacing, typography } from '../../theme/mobile-theme'
+import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { prStateColor } from '../../worktree/row-presentation/WorktreeMetaGlyphs'
@@ -277,5 +277,5 @@ export function MobileBotItemLinkRow({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   trail: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  label: { fontSize: typography.metaSize, color: colors.textMuted, fontVariant: ['tabular-nums'] }
+  label: { ...type.meta, color: colors.textMuted }
 }))
