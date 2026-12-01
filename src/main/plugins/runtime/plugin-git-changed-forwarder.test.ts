@@ -16,14 +16,17 @@ function change(repoId: string, worktreeIds?: string[]): GitChangedEvent {
   return { type: 'gitStatusChanged', repoId, ...(worktreeIds ? { worktreeIds } : {}) }
 }
 
-function setup(options: { wants?: boolean } = {}) {
+function setup(options: { wants?: boolean; repoWorktreeIds?: string[] | null } = {}) {
   const emitted: { event: string; payload: unknown }[] = []
   const forwarder = createPluginGitChangedForwarder({
     events: {
       wantsEvent: () => options.wants ?? true,
       emitEvent: (event, payload) => emitted.push({ event, payload })
     },
-    resolveWorkspaceId: (worktreeId) => workspaceIds.get(worktreeId) ?? null
+    resolveWorkspaceId: (worktreeId) => workspaceIds.get(worktreeId) ?? null,
+    ...(options.repoWorktreeIds !== undefined && {
+      resolveRepoWorktreeIds: () => options.repoWorktreeIds ?? null
+    })
   })
   return { forwarder, emitted }
 }
@@ -77,11 +80,47 @@ describe('plugin-git-changed-forwarder', () => {
     forwarder.dispose()
   })
 
-  it('TC-003-5 边界：事件未点名工作树时（任何检出都可能变了）不猜，不发布', async () => {
+  it('TC-003-5 边界：事件未点名工作树且无可列出检出时不猜，不发布', async () => {
     const { forwarder, emitted } = setup()
     forwarder.forward(change('repo1'))
     await vi.advanceTimersByTimeAsync(300)
     expect(emitted).toEqual([])
+    forwarder.dispose()
+  })
+
+  it('TC-003-7 边界：同一窗口内第二个检出的事件不能被丢弃（并集发布）', async () => {
+    const { forwarder, emitted } = setup()
+    forwarder.forward(change('repo1', ['repo1::/Users/dev/app']))
+    await vi.advanceTimersByTimeAsync(100)
+    forwarder.forward(change('repo1', ['repo1::/Users/dev/other']))
+    await vi.advanceTimersByTimeAsync(300)
+    expect(emitted.map((entry) => entry.payload)).toEqual([
+      { workspaceId: 'identity:wt2:local:inst-1', repoId: 'repo1' },
+      { workspaceId: 'identity:wt2:local:inst-2', repoId: 'repo1' }
+    ])
+    forwarder.dispose()
+  })
+
+  it('TC-003-8 正常：未点名工作树时通知该仓库已列出的全部检出', async () => {
+    const { forwarder, emitted } = setup({
+      repoWorktreeIds: ['repo1::/Users/dev/app', 'repo1::/Users/dev/other']
+    })
+    forwarder.forward(change('repo1'))
+    await vi.advanceTimersByTimeAsync(300)
+    expect(emitted.map((entry) => entry.payload)).toEqual([
+      { workspaceId: 'identity:wt2:local:inst-1', repoId: 'repo1' },
+      { workspaceId: 'identity:wt2:local:inst-2', repoId: 'repo1' }
+    ])
+    forwarder.dispose()
+  })
+
+  it('TC-003-9 边界：未点名事件与已点名事件落在同一窗口时合并为一次并集发布', async () => {
+    const { forwarder, emitted } = setup({ repoWorktreeIds: ['repo1::/Users/dev/app'] })
+    forwarder.forward(change('repo1', ['repo1::/Users/dev/other']))
+    await vi.advanceTimersByTimeAsync(50)
+    forwarder.forward(change('repo1'))
+    await vi.advanceTimersByTimeAsync(300)
+    expect(emitted).toHaveLength(2)
     forwarder.dispose()
   })
 
