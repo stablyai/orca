@@ -9,6 +9,8 @@ import type {
 
 import { botGroupOfRoomMailAddress } from '../../../../shared/bots/bot-group-room-mail'
 import { questionAnswerWaitPrefix } from '../../orchestration/mailbox/questions/question-answer-delivery'
+import { EMPTY_TAIL_LINE_RING, EMPTY_TRANSCRIPT_LINE_RING } from '../output/tail/terminal-line-ring'
+import { readTerminalTailPreview } from '../output/tail/terminal-tail-state'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 const DISCONNECTED_PTY_RECORD_MAX = 128
 
@@ -80,16 +82,19 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
     if (pty.connected) {
       return
     }
+    // Materialize the last preview before releasing the retained tail rings.
+    const keptPreview = readTerminalTailPreview(pty)
     // Keep disconnected records addressable for status/exit, but release their transcripts.
     pty.releasedLinesTotal = Math.max(pty.releasedLinesTotal ?? 0, pty.tailLinesTotal)
-    pty.tailBuffer = []
-    pty.tailTranscriptBuffer = []
+    pty.tailBuffer = EMPTY_TAIL_LINE_RING
+    pty.tailTranscriptBuffer = EMPTY_TRANSCRIPT_LINE_RING
     pty.tailTranscriptChars = 0
     pty.tailPartialLine = ''
     pty.tailPendingAnsi = ''
     pty.tailRedrawCursor = null
     pty.tailTruncated = false
     pty.tailLinesTotal = 0
+    pty.tailPreview = keptPreview
     pty.waitBlockedAt = null
     // Empty tails invalidate cached wait scans before resumed output.
     pty.tailWaitState = undefined
