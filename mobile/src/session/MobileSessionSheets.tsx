@@ -6,7 +6,7 @@ import { MobileSessionTerminalLayoutSheet } from '../terminal/session/pane-layou
 import { QuickCommandsSheet } from '../terminal/quick-commands/QuickCommandsSheet'
 import { triggerError } from '../platform/haptics/haptics'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
-import { MobileTerminalRenameModal } from '../terminal/session/tab-actions/MobileTerminalRenameModal'
+import { MobileSessionTabRenameModal } from './tabs/MobileSessionTabRenameModal'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { CustomKeyModal } from '../terminal/shortcuts/settings/CustomKeyModal'
 import { MobileDictationSetupSheet } from '../dictation/setup/MobileDictationSetupSheet'
@@ -172,7 +172,7 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
         onCancel={() => setDiscardMarkdownTarget(null)}
       />
       <ConfirmModal {...bulkCloseConfirm} />
-      <MobileTerminalRenameModal controller={controller} />
+      <MobileSessionTabRenameModal controller={controller} />
       <CustomKeyModal
         visible={showCustomKeyModal}
         onClose={() => setShowCustomKeyModal(false)}

@@ -3729,7 +3729,10 @@
       "terminalName": "터미널 이름",
       "allowAutoClose": "자동 닫기 허용",
       "agents": "에이전트",
-      "renameTerminalFailed": "터미널 이름을 변경하지 못했습니다. {{reason}}"
+      "renameTerminalFailed": "터미널 이름을 변경하지 못했습니다. {{reason}}",
+      "renameChat": "채팅 이름 바꾸기",
+      "chatName": "채팅 이름",
+      "renameChatFailed": "채팅 이름을 변경하지 못했습니다. {{reason}}"
     },
     "sourceControlLaunchAgent": {
       "noEnabledAgent": "이 워크스페이스 호스트에서는 활성화된 AI 에이전트가 감지되지 않았습니다.",
@@ -3782,7 +3785,8 @@
     },
     "useCloseActions": {
       "closeFailed": "탭을 닫지 못했습니다. 다시 시도하세요.",
-      "closeFailedDesktopNotReady": "탭을 닫지 못했습니다. 컴퓨터에서 Orca를 아직 불러오는 중입니다. 잠시 후 다시 시도하세요."
+      "closeFailedDesktopNotReady": "탭을 닫지 못했습니다. 컴퓨터에서 Orca를 아직 불러오는 중입니다. 잠시 후 다시 시도하세요.",
+      "chatNameEmpty": "채팅 이름은 비워 둘 수 없습니다"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "브라우저 명령 실행에 실패했습니다.",

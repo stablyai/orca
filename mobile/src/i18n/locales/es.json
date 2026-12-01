@@ -3824,6 +3824,9 @@
       "allowAutoClose": "Permitir cierre automático",
       "agents": "Agentes",
       "renameTerminalFailed": "No se pudo cambiar el nombre del terminal. {{reason}}",
+      "renameChat": "Renombrar chat",
+      "chatName": "Nombre del chat",
+      "renameChatFailed": "No se pudo cambiar el nombre del chat. {{reason}}",
       "cli": "CLI",
       "cliOnly": "Solo CLI",
       "saveChangesTo": "¿Guardar los cambios de {{name}}?",
@@ -3886,7 +3889,8 @@
     },
     "useCloseActions": {
       "closeFailed": "No se pudo cerrar la pestaña. Inténtalo de nuevo.",
-      "closeFailedDesktopNotReady": "No se pudo cerrar la pestaña. Orca todavía se está cargando en tu ordenador. Vuelve a intentarlo en un momento."
+      "closeFailedDesktopNotReady": "No se pudo cerrar la pestaña. Orca todavía se está cargando en tu ordenador. Vuelve a intentarlo en un momento.",
+      "chatNameEmpty": "El nombre del chat no puede estar vacío"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "No se pudo ejecutar el comando del navegador",

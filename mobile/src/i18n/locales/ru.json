@@ -3940,6 +3940,9 @@
       "allowAutoClose": "Разрешить автоматическое закрытие",
       "agents": "Агенты",
       "renameTerminalFailed": "Не удалось переименовать терминал. {{reason}}",
+      "renameChat": "Переименовать чат",
+      "chatName": "Название чата",
+      "renameChatFailed": "Не удалось переименовать чат. {{reason}}",
       "cli": "CLI",
       "cliOnly": "Только CLI",
       "saveChangesTo": "Сохранить изменения в заметке «{{name}}»?",
@@ -4002,7 +4005,8 @@
     },
     "useCloseActions": {
       "closeFailed": "Не удалось закрыть вкладку. Попробуйте ещё раз.",
-      "closeFailedDesktopNotReady": "Не удалось закрыть вкладку. Orca на компьютере ещё загружается. Попробуйте ещё раз через минуту."
+      "closeFailedDesktopNotReady": "Не удалось закрыть вкладку. Orca на компьютере ещё загружается. Попробуйте ещё раз через минуту.",
+      "chatNameEmpty": "Название чата не может быть пустым"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "Не удалось выполнить команду браузера",

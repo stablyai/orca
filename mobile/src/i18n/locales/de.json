@@ -3717,7 +3717,10 @@
       "terminalName": "Terminal-Name",
       "allowAutoClose": "Automatisches Schließen erlauben",
       "agents": "Agenten",
-      "renameTerminalFailed": "Das Terminal konnte nicht umbenannt werden. {{reason}}"
+      "renameTerminalFailed": "Das Terminal konnte nicht umbenannt werden. {{reason}}",
+      "renameChat": "Chat umbenennen",
+      "chatName": "Chat-Name",
+      "renameChatFailed": "Der Chat konnte nicht umbenannt werden. {{reason}}"
     },
     "sourceControlLaunchAgent": {
       "noEnabledAgent": "Auf dem Host dieses Arbeitsbereichs wurde kein aktivierter KI-Agent erkannt.",
@@ -3770,7 +3773,8 @@
     },
     "useCloseActions": {
       "closeFailed": "Der Tab konnte nicht geschlossen werden. Versuche es erneut.",
-      "closeFailedDesktopNotReady": "Der Tab konnte nicht geschlossen werden. Orca wird auf deinem Computer noch geladen. Versuche es gleich noch einmal."
+      "closeFailedDesktopNotReady": "Der Tab konnte nicht geschlossen werden. Orca wird auf deinem Computer noch geladen. Versuche es gleich noch einmal.",
+      "chatNameEmpty": "Ein Chat-Name darf nicht leer sein"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "Browser-Befehl fehlgeschlagen",

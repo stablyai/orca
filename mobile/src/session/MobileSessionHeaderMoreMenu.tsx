@@ -5,6 +5,7 @@ import {
   Columns2,
   Copy,
   FileText,
+  Pencil,
   RefreshCw,
   RotateCw,
   SquareChevronRight
@@ -25,6 +26,8 @@ import { useWorkspaceOnPairedHost } from '../navigation/workspace-execution-host
 import { isTerminalPhoneDisplayMode } from '../terminal/session/pane-layout/terminal-phone-display-mode'
 import { getMobileTerminalActionSheetActions } from '../terminal/session/tab-actions/mobile-terminal-action-sheet-actions'
 import { useMobileAllowAutoCloseActions, workerSubjectOf } from './tabs/mobile-worker-auto-close'
+import { AGENT_SESSION_PHONE_RENAME_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 
 type Props = {
   controller: MobileSessionController
@@ -53,6 +56,8 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
     handleOpenQuickCommands
   } = controller
   const workspaceOnPairedHost = useWorkspaceOnPairedHost()
+  // Hosts that can't take a phone's rename leave the row out.
+  const renamesChats = useRouteCapability(AGENT_SESSION_PHONE_RENAME_RUNTIME_CAPABILITY)
   const tabActionsDisabled = createTabBusy || connState !== 'connected'
   // Asked only while the menu shows, as the sheet it replaced asked only once opened.
   const workerActions = useMobileAllowAutoCloseActions(
@@ -147,7 +152,21 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
             })
           : []
       case 'agent-session':
-        return continueIn
+        return [
+          ...continueIn,
+          ...(renamesChats
+            ? [
+                {
+                  id: 'rename',
+                  label: t('session.terminalActionSheetActions.rename', 'Rename'),
+                  icon: Pencil,
+                  closeBeforePress: true,
+                  onPress: () =>
+                    controller.setRenameTarget({ sessionId: tab.sessionId, title: tab.title })
+                }
+              ]
+            : [])
+        ]
       case 'markdown':
       case 'file': {
         const doc = tab.type === 'markdown' ? controller.markdownDocs.get(tab.id) : undefined
