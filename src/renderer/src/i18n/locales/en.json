@@ -35060,7 +35060,7 @@
       "approvalCheck": "Different-approver check",
       "ciIsolation": "CI on bot PRs",
       "baseline": "Checked at {{sha}}",
-      "claudeVersion": "Claude Code {{version}}"
+      "claudeVersion": "Claude {{version}}"
     },
     "takeover": {
       "confirmTitle": "Take over “{{task}}”?",
@@ -35118,7 +35118,7 @@
       "mfa": "Your team requires two-step sign-in. Set it up in your Orca account first.",
       "notFound": "Not found on Orca Cloud, or not available there yet.",
       "notAvailableYet": "Not available on Orca Cloud yet.",
-      "takenOver": "Someone has taken over this worktree.",
+      "takenOver": "Someone has taken over this workspace.",
       "paused": "The bot is paused."
     },
     "mergeBlocker": {

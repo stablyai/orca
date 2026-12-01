@@ -141,7 +141,7 @@
 2 src/main/browser/agent-browser/session-routing/agent-browser-bridge-state.ts
 2 src/main/browser/client-hosts/leases/browser-host-client-identity.ts
 1 src/main/browser/client-hosts/lifecycle/browser-client-host-id.ts
-1 src/main/browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime.ts
+1 src/main/browser/client-hosts/lifecycle/orca-cloud-loopback-only-route.ts # moved from paired-runtime-browser-client-host-runtime.ts (max-lines split, 16df5db6)
 3 src/main/browser/cookies/browser-cookie-import.ts
 12 src/main/browser/cookies/chromium/chromium-cookie-snapshot.ts
 2 src/main/browser/cookies/chromium/finalize-import.ts
@@ -918,7 +918,7 @@
 21 src/main/orca-profiles/cloud-session/profile-cloud-session-owner.ts
 6 src/main/orca-profiles/cloud-session/profile-cloud-session-refresh.ts
 6 src/main/orca-profiles/cloud-session/profile-cloud-session-store.ts
-8 src/main/orca-profiles/orca-account-service.ts # +1 openConsole: click-time console link reads the profile index once
+7 src/main/orca-profiles/orca-account-service.ts
 1 src/main/orca-profiles/profile-account-user-id.ts
 21 src/main/orca-profiles/profile-index-store.ts # writeRollingFileBackup replaces copyFileSync (main-sync-fs 12 -> 11)
 1 src/main/orca-profiles/profile-storage-paths.ts
