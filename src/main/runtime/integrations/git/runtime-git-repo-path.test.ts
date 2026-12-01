@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm, symlink } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -14,6 +14,11 @@ async function makeRoot(): Promise<string> {
   return root
 }
 
+/** A directory that is the top level of its own repository, by the `.git` entry alone. */
+async function makeRepoDir(dir: string): Promise<void> {
+  await mkdir(join(dir, '.git'), { recursive: true })
+}
+
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
@@ -22,7 +27,7 @@ describe('gitRepoRootFor', () => {
   it('TC-009-1 正常：相对路径拼到工作区根下', async () => {
     const root = await makeRoot()
     const nested = join(root, 'packages', 'cli')
-    await mkdir(nested, { recursive: true })
+    await makeRepoDir(nested)
 
     await expect(gitRepoRootFor(root, 'packages/cli')).resolves.toBe(await realpath(nested))
   })
@@ -30,7 +35,7 @@ describe('gitRepoRootFor', () => {
   it('TC-009-2 边界：缺省与空串都读工作区自身；根尾斜杠被归一', async () => {
     const root = await makeRoot()
     const sub = join(root, 'sub')
-    await mkdir(sub)
+    await makeRepoDir(sub)
 
     await expect(gitRepoRootFor(root, undefined)).resolves.toBe(root)
     await expect(gitRepoRootFor(root, '')).resolves.toBe(root)
@@ -61,7 +66,7 @@ describe('gitRepoRootFor', () => {
   it('TC-009-6 正常：区内符号链接指向区内时通过，并返回真实目录', async () => {
     const root = await makeRoot()
     const target = join(root, 'packages', 'app')
-    await mkdir(target, { recursive: true })
+    await makeRepoDir(target)
     await symlink(target, join(root, 'app-link'))
 
     await expect(gitRepoRootFor(root, 'app-link')).resolves.toBe(await realpath(target))
@@ -70,5 +75,23 @@ describe('gitRepoRootFor', () => {
   it('TC-009-7 异常：不存在的仓库路径拒绝，不静默放行', async () => {
     const root = await makeRoot()
     await expect(gitRepoRootFor(root, 'missing')).rejects.toThrow('invalid_repo_path')
+  })
+
+  it('TC-009-8 异常：工作区内的普通子目录不是仓库根，拒绝而不是回落到外层仓库', async () => {
+    const root = await makeRoot()
+    await mkdir(join(root, 'plain', 'sub'), { recursive: true })
+
+    // Git run there would walk up to the enclosing repository and report that repository's view.
+    await expect(gitRepoRootFor(root, 'plain')).rejects.toThrow('invalid_repo_path')
+    await expect(gitRepoRootFor(root, 'plain/sub')).rejects.toThrow('invalid_repo_path')
+  })
+
+  it('TC-009-9 正常：带 .git 文件的链接工作树目录算仓库根', async () => {
+    const root = await makeRoot()
+    const linked = join(root, 'linked')
+    await mkdir(linked, { recursive: true })
+    await writeFile(join(linked, '.git'), `gitdir: ${join(root, '.git-real')}\n`)
+
+    await expect(gitRepoRootFor(root, 'linked')).resolves.toBe(await realpath(linked))
   })
 })
