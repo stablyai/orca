@@ -419,6 +419,8 @@
     "hostStatus": {
       "continuedOutside": "このチャットの外で続けられました。",
       "continuedOutsideRewound": "このチャットの外で続けられました。上の以前の返信は、この会話の履歴にはもうありません。",
+      "antigravityOutdated": "Antigravity CLI が 1.5.15 より古いため、このチャットがアイドル状態になるとバックグラウンドのサブ Agentが停止される可能性があり、終了したバックグラウンドコマンドは次のメッセージを送るまで表示されないことがあります。\"agy update\" を実行してから、新規チャットを開始してください。",
+      "antigravityUpdated": "Antigravity CLI を更新しました。新しいバージョンを使うには新規チャットを開始してください。",
       "historyItemTooLarge": "チャットのこの部分は大きすぎるため表示できません。",
       "historyRepaired": "このチャットの履歴の一部を読み込めませんでした。"
     },
@@ -1614,6 +1616,11 @@
       "disableLineWrap": "行の折り返しを無効にする",
       "codeLabel": "コード"
     },
+    "markdownCarousel": {
+      "label": "画像カルーセル",
+      "previous": "前の画像",
+      "next": "次の画像"
+    },
     "markdownCallout": {
       "note": "メモ",
       "tip": "ヒント",
@@ -1723,6 +1730,8 @@
       "runArchiveTitle": "{{repoName}} のアーカイブスクリプトを実行しますか？",
       "archiveScriptChangedTitle": "{{repoName}} のアーカイブスクリプトが変更されました",
       "archiveDescription": "このリポジトリの orca.yaml は、ワークスペースの削除前に実行されます。このリポジトリを信頼できる場合にのみ実行してください。",
+      "archiveSharedFolderDescription": "このプロジェクトのすべてのワークスペースはフォルダー {{folder}} を共有しています。このプロジェクトの orca.yaml のアーカイブスクリプトは、ワークスペースの削除前にそこで実行されます。このプロジェクトを信頼できる場合にのみ実行してください。",
+      "archiveSharedFolderUnnamedDescription": "このプロジェクトのすべてのワークスペースは 1 つのフォルダーを共有しています。このプロジェクトの orca.yaml のアーカイブスクリプトは、ワークスペースの削除前にそこで実行されます。このプロジェクトを信頼できる場合にのみ実行してください。",
       "archiveScriptLabel": "アーカイブスクリプト",
       "newArchiveScriptLabel": "新規アーカイブスクリプト",
       "runOnce": "今回だけ実行",
@@ -5528,7 +5537,7 @@
       "downloadingLatestApp": "最新のアプリをダウンロードしています",
       "hostProfileUnreadable": "このデバイスでこのホストの情報を読み取れませんでした。再試行してください。",
       "isolationUnavailable": "このデバイスの WebView が古すぎるため、ワークスペースを安全に開けません。",
-      "isolationUnavailableAndroid": "Orca には Android System WebView または Chrome 101 以降が必要です。Play ストアから更新するか、「開発者向けオプション」>「WebView 実装」で 101 以降のものを選択してください。",
+      "isolationUnavailableAndroid": "Orca には Android System WebView または Chrome 99 以降が必要です。Play ストアから更新するか、「開発者向けオプション」>「WebView 実装」で 99 以降のものを選択してください。",
       "webViewInUse": "このデバイスでは {{name}} {{version}} が使用されています。",
       "openingWorkspace": "ワークスペースを開いています",
       "renderProcessGone": "ワークスペースが応答しなくなりました。",
@@ -7062,6 +7071,7 @@
       "signInMissing": "{{agent}} はサインインしていません",
       "signInHeld": "{{agent}} が管理",
       "wontStart": "起動しません",
+      "keyMissing": "保存されたキーがありません",
       "unconfirmed": "未確認",
       "checkAgain": "再確認",
       "uses": "使用",
@@ -7766,6 +7776,7 @@
         "rateLimited": "試行回数が多すぎます。1 分ほど待ってから、もう一度お試しください。",
         "slackUnavailable": "Slack から応答がありませんでした。もう一度お試しください。",
         "slackRefused": "Slack がアプリのセットアップを拒否しました。",
+        "slackRefusedReason": "Slack がアプリのセットアップを拒否しました: {{reason}}",
         "unknownBot": "Orca Cloud はまだこのボットを認識していません。1 分ほどしてから、もう一度お試しください。",
         "wrongWorkspace": "このボットの Slack アプリは別のワークスペースにあります。先に Slack から削除してください。",
         "notInstalled": "先にこのボットを Slack に追加してください。",
@@ -8269,7 +8280,6 @@
     "fromPlugins": "プラグインから",
     "inYourAgents": "Agent の設定内",
     "needsSignIn": "サインインが必要",
-    "wontStart": "起動しません",
     "signIn": "サインイン",
     "projectsOnly": "{{projects}} のみ",
     "moreFor": "{{name}} のその他の操作",
@@ -8319,8 +8329,7 @@
     "workspacesCount": "{{count}} 件のワークスペース",
     "workspacesAllButCount": "{{count}} 件以外すべて",
     "headerMissing": "このサーバーを追加するには、{{header}} を入力してください。",
-    "servers": "サーバー",
-    "unreadable": "保存されたサインインまたはキーを開けません。もう一度サインインしてください。"
+    "servers": "サーバー"
   },
   "hostFolders": {
     "chooseFolderTitle": "フォルダーを選択",

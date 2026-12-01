@@ -72,6 +72,9 @@ export function applyRemoveWorktreeSuccessState(
         worktreeWorkspaceKey(worktreeId)
       ]),
       runtimePaneTitlesByTabId: omitByTabId(s.runtimePaneTitlesByTabId),
+      runtimePaneTitleAuthoritativeRevisionByTabId: omitByTabId(
+        s.runtimePaneTitleAuthoritativeRevisionByTabId
+      ),
       automaticAgentResumeClaimsByTabId: omitByTabId(s.automaticAgentResumeClaimsByTabId),
       nativeChatLaunchPromptByTabId: omitByTabId(s.nativeChatLaunchPromptByTabId),
       nativeChatLaunchDraftByTabId: omitByTabId(s.nativeChatLaunchDraftByTabId),

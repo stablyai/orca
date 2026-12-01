@@ -23,6 +23,8 @@ import { agentCliUpdateRun, agentCliUpdatesCheck } from './agent-cli-update-oper
 /** A computer's CLIs as Edit computer shows them; `done` keeps "Updated to" rows until the screen opens again. */
 export type HostAgentCliUpdates = AgentCliUpdateHost & {
   done: Partial<Record<AgentCliUpdateAgent, string>>
+  /** Agents updated during this app session; persists across Edit computer visits until a check sees them behind again. */
+  updated?: Partial<Record<AgentCliUpdateAgent, true>>
 }
 
 // Reopening Edit computer soon after reuses the answer; the host reads up to 17 CLI versions per check.
@@ -166,10 +168,23 @@ function checkEntry(
           }
         }
         const runsChanged = Object.keys(runs).length !== Object.keys(host.runs).length
-        if (!runsChanged && sameAgentCliUpdates(host.updates, updates)) {
+        const staleUpdated =
+          host.updated !== undefined && updates.some((u) => host.updated?.[u.agent])
+        if (!runsChanged && !staleUpdated && sameAgentCliUpdates(host.updates, updates)) {
           return host
         }
-        return { ...host, updates, runs }
+        const nextUpdated = host.updated ? { ...host.updated } : undefined
+        if (nextUpdated) {
+          for (const update of updates) {
+            delete nextUpdated[update.agent]
+          }
+        }
+        return {
+          updates,
+          runs,
+          done: host.done,
+          ...(nextUpdated && Object.keys(nextUpdated).length > 0 ? { updated: nextUpdated } : {})
+        }
       })
     })
     .catch(() => {
@@ -205,7 +220,8 @@ function settleRun(
     return {
       updates: host.updates.filter((u) => u.agent !== agent),
       runs,
-      done: { ...host.done, [agent]: target }
+      done: { ...host.done, [agent]: target },
+      updated: { ...host.updated, [agent]: true }
     }
   })
   return null

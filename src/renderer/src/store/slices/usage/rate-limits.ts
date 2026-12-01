@@ -14,7 +14,7 @@ export type RateLimitSlice = {
   refreshClaudeRateLimitsForTarget: (target: RateLimitRuntimeTarget) => Promise<void>
   refreshCodexRateLimitsForTarget: (target: RateLimitRuntimeTarget) => Promise<void>
   consumeCodexRateLimitResetCredit: () => Promise<void>
-  consumeZcodeResetCredit: (resetType?: 'FIVE_HOUR' | 'WEEK') => Promise<void>
+  consumeZcodeResetCredit: (resetType: 'FIVE_HOUR' | 'WEEK', expectedScope: string) => Promise<void>
   fetchInactiveClaudeAccountUsage: () => Promise<void>
   fetchInactiveCodexAccountUsage: () => Promise<void>
   setRateLimitsFromPush: (state: RateLimitState) => void
@@ -120,9 +120,9 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
     }
   },
 
-  consumeZcodeResetCredit: async (resetType) => {
+  consumeZcodeResetCredit: async (resetType, expectedScope) => {
     try {
-      const result = await window.api.rateLimits.consumeZcodeResetCredit(resetType)
+      const result = await window.api.rateLimits.consumeZcodeResetCredit(resetType, expectedScope)
       set({ rateLimits: result.state })
     } catch (error) {
       console.error('Failed to consume the zcode rate-limit reset:', error)

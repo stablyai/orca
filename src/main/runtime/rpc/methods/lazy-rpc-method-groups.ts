@@ -218,8 +218,7 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
   ),
   prefixRpcMethodGroup(
     ['worktree.'],
-    async () => (await import('./workspaces/worktree')).WORKTREE_METHODS,
-    { exactNames: ['workspaceCleanup.scan'] }
+    async () => (await import('./workspaces/worktree')).WORKTREE_METHODS
   ),
   prefixRpcMethodGroup(
     ['workspaceCleanup.'],

@@ -745,6 +745,8 @@
     "hostStatus": {
       "continuedOutside": "이 채팅 밖에서 이어졌습니다.",
       "continuedOutsideRewound": "이 채팅 밖에서 이어졌습니다. 위의 이전 답변은 더 이상 이 대화 기록에 없습니다.",
+      "antigravityOutdated": "Antigravity CLI가 1.5.15보다 오래된 버전입니다. 이 채팅이 유휴 상태가 되면 백그라운드 하위 에이전트가 중지될 수 있고, 완료된 백그라운드 명령은 다음 메시지를 보낸 후에야 표시될 수 있습니다. \"agy update\"를 실행한 다음 새 채팅을 시작하세요.",
+      "antigravityUpdated": "Antigravity CLI가 업데이트되었습니다. 새 버전을 사용하려면 새 채팅을 시작하세요.",
       "historyItemTooLarge": "채팅의 이 부분은 너무 커서 표시할 수 없습니다.",
       "historyRepaired": "이 채팅 기록의 일부를 불러올 수 없습니다."
     },
@@ -1158,7 +1160,8 @@
       "textAttachment": "텍스트 첨부 파일",
       "byteSize": "{{size}}바이트",
       "saveUpdate": "저장 기능은 휴대전화 업데이트에서 제공될 예정입니다.",
-      "fullCopySaveUpdate": "이 첨부 파일의 전체 복사와 저장 기능은 휴대전화 업데이트에서 제공될 예정입니다."
+      "fullCopySaveUpdate": "이 첨부 파일의 전체 복사와 저장 기능은 휴대전화 업데이트에서 제공될 예정입니다.",
+      "hostUpdateFeature": "텍스트 첨부 파일을 사용하려면 더 최신 버전이 필요합니다."
     },
     "agentMessage": {
       "open": "{{name}} 열기",
@@ -1456,6 +1459,7 @@
     "dictationSetupSheet": {
       "description": "여기서 모델을 다운로드하거나 선택하고 페어링된 컴퓨터의 받아쓰기를 활성화할 수 있습니다.",
       "download": "다운로드",
+      "hostUpdateFeature": "음성 받아쓰기를 사용하려면 더 최신 버전이 필요합니다.",
       "downloadFailed": "다운로드 실패",
       "downloadModel": "{{model}} 다운로드",
       "enabled": "받아쓰기 활성화",
@@ -1614,6 +1618,11 @@
       "disableLineWrap": "줄 바꿈 끄기",
       "codeLabel": "코드"
     },
+    "markdownCarousel": {
+      "label": "이미지 캐러셀",
+      "previous": "이전 이미지",
+      "next": "다음 이미지"
+    },
     "markdownCallout": {
       "note": "참고",
       "tip": "팁",
@@ -1688,6 +1697,7 @@
       "openGitHubReleases": "GitHub Releases 열기",
       "refreshRecoveryNote": "이 메시지가 계속 표시되면 이 호스트를 제거한 후 다시 페어링하세요.",
       "refreshWorkspaceBody": "이 호스트용으로 캐시된 워크스페이스가 호스트에서 요구하는 버전보다 오래되었습니다. 이 호스트에 다시 연결하여 최신 버전을 다운로드하세요.",
+      "desktopUpdateFeature": "이 휴대폰을 사용하려면 컴퓨터에 더 최신 버전의 Orca가 필요합니다. 컴퓨터에서 Orca를 열고 업데이트를 확인하세요.",
       "refreshWorkspaceTitle": "모바일 워크스페이스 새로고침",
       "updateMobileTitle": "Orca 모바일 업데이트",
       "updateRecoveryNote": "이미 업데이트하셨습니까? 호스트 화면으로 돌아가 연결을 새로고침하세요. 이 메시지가 계속 표시되면 이 호스트를 제거한 후 다시 페어링하세요.",
@@ -1723,6 +1733,8 @@
       "runArchiveTitle": "{{repoName}}의 아카이브 스크립트를 실행하시겠습니까?",
       "archiveScriptChangedTitle": "{{repoName}}의 아카이브 스크립트가 변경됨",
       "archiveDescription": "워크스페이스가 삭제되기 전에 이 저장소의 orca.yaml이 실행됩니다. 이 저장소를 신뢰하는 경우에만 실행하세요.",
+      "archiveSharedFolderDescription": "이 프로젝트의 모든 워크스페이스는 폴더 {{folder}}를 공유합니다. 이 프로젝트의 orca.yaml 아카이브 스크립트는 워크스페이스가 삭제되기 전에 그 폴더에서 실행됩니다. 이 프로젝트를 신뢰하는 경우에만 실행하세요.",
+      "archiveSharedFolderUnnamedDescription": "이 프로젝트의 모든 워크스페이스는 하나의 폴더를 공유합니다. 이 프로젝트의 orca.yaml 아카이브 스크립트는 워크스페이스가 삭제되기 전에 그 폴더에서 실행됩니다. 이 프로젝트를 신뢰하는 경우에만 실행하세요.",
       "archiveScriptLabel": "아카이브 스크립트",
       "newArchiveScriptLabel": "새 아카이브 스크립트",
       "runOnce": "한 번만 실행",
@@ -2109,6 +2121,7 @@
     "troubleshootView": {
       "commonIssues": "일반적인 문제",
       "allGood": "모두 정상",
+      "problems_one": "문제 {{count}}개",
       "problems_other": "문제 {{count}}개",
       "runCheck": "확인 실행",
       "checkAgain": "다시 확인",
@@ -2181,6 +2194,7 @@
     "setup": {
       "alreadyActive": "컴퓨터나 다른 휴대폰에서 이미 받아쓰기를 사용 중입니다. 여러 기기에서 동시에 받아쓰려면 컴퓨터의 Orca를 업데이트하세요.",
       "cloudModelNeedsKey": "OpenAI 키 필요",
+      "inUseNeedsUpdate": "다른 기기에서 이미 받아쓰기를 사용 중입니다. 두 기기에서 모두 받아쓰려면 {{update}}.",
       "deleteFailed": "모델을 삭제하지 못했습니다.",
       "desktopUpdateRequired": "모바일 음성 설정을 사용하려면 페어링된 데스크톱의 Orca 앱을 업데이트하세요.",
       "downloadFailed": "다운로드를 시작하지 못했습니다.",
@@ -2598,8 +2612,16 @@
       "moreRestart": "외 {{number}}개",
       "sshTerminal": "SSH 터미널",
       "chat": "채팅",
+      "terminals_one": "터미널 {{count}}개",
       "terminals_other": "터미널 {{count}}개",
       "upToDate": "최신 상태",
+      "alreadyCurrent": "Orca가 최신 상태입니다",
+      "serverUpdateAnyway": "그래도 {{server}} 업데이트를 진행할까요?",
+      "updateAnyway": "그래도 업데이트",
+      "notNow": "나중에",
+      "updateAnywayUncounted": "Orca가 이 호스트의 터미널 수를 확인하지 못했습니다. 이 호스트에서 터미널 데몬이 실행 중이지 않을 때만 업데이트가 진행되며, Orca 서버가 직접 실행하는 터미널은 종료됩니다.",
+      "updateAnywayCounted": "이 호스트에서 터미널이 실행 중입니다. 터미널은 업데이트 중에도 계속 실행되고, Orca 서버가 다시 시작되면 해당 창이 다시 연결됩니다.",
+      "serverUpdatedTo": "{{server}}: {{version}}(으)로 업데이트됨",
       "updateComputerFirst": "{{computer}}을(를) 먼저 업데이트하세요"
     },
     "updateNotice": {
@@ -3187,6 +3209,9 @@
       "keysModeLabel": "키 모드: 입력 내용이 터미널로 바로 전송됩니다. 메시지 모드로 전환",
       "messageModeLabel": "메시지 모드: 작성한 뒤 전송합니다. 키 모드로 전환",
       "moreKeys": "더 많은 키와 작업",
+      "latchOnce": "다음 키 한 번",
+      "latchLocked": "고정됨",
+      "latchWithState": "{{key}}, {{state}}",
       "showKeyboard": "키보드 표시",
       "pasteFromClipboard": "클립보드에서 붙여넣기"
     },
@@ -3287,7 +3312,9 @@
       "closeOtherTabs": "다른 탭 닫기"
     },
     "bulkTabClose": {
+      "titleOthers_one": "다른 탭 {{count}}개를 닫을까요?",
       "titleOthers_other": "다른 탭 {{count}}개를 닫을까요?",
+      "confirm_one": "탭 {{count}}개 닫기",
       "confirm_other": "탭 {{count}}개 닫기"
     },
     "commandDock": {
@@ -3956,6 +3983,7 @@
       "startNewChat": "계속하려면 새 채팅을 시작하세요.",
       "terminalAgentHoldsChat": "이 채팅은 아직 터미널 에이전트에서 열려 있습니다.",
       "tryAgain": "다시 시도하세요.",
+      "requestLimit": "Orca가 요청 한도에 도달했습니다.",
       "tryAgainComposerSend": "다시 보내세요.",
       "turnActive": "에이전트가 아직 응답 중입니다.",
       "unreachable": "Orca가 에이전트에 연결하지 못했습니다.",
@@ -4007,6 +4035,7 @@
       "deleteWord": "단어 삭제",
       "deleteLine": "줄 시작까지 삭제",
       "shortcuts": "단축키",
+      "functionKeys": "기능 키",
       "add": "추가"
     },
     "terminalPaneView": {
@@ -4087,7 +4116,9 @@
       "stopWorking": "{{title}}이(가) 아직 작업 중입니다. 탭을 닫으면 중지됩니다.",
       "stopConfirm": "중지하고 닫기",
       "olderCount": "오래된 탭 {{count}}개",
+      "closeFinished_one": "완료된 탭 {{count}}개 닫기",
       "closeFinished_other": "완료된 탭 {{count}}개 닫기",
+      "closeFinishedTitle_one": "완료된 탭 {{count}}개를 닫을까요?",
       "closeFinishedTitle_other": "완료된 탭 {{count}}개를 닫을까요?"
     },
     "tabMenu": {
@@ -4124,6 +4155,7 @@
       "tabCount": "탭 {{count}}개",
       "actionsHint": "이 탭의 작업을 표시합니다",
       "hint": "모든 탭 표시",
+      "needYou_one": "확인 필요 {{count}}개",
       "needYou_other": "확인 필요 {{count}}개"
     },
     "textSizeSheet": {
@@ -4319,6 +4351,7 @@
       "runsOn": "{{name}}에서 실행",
       "dictationOffFooter": "채팅과 터미널에서 타이핑 대신 말로 입력하세요.",
       "swipeToDelete": "다운로드한 모델을 삭제하려면 왼쪽으로 미세요.",
+      "hostUpdateFeature": "음성 설정을 사용하려면 더 최신 버전이 필요합니다.",
       "title": "음성",
       "toggleMode": "토글",
       "updateFailed": "업데이트하지 못했습니다."
@@ -5538,7 +5571,7 @@
       "downloadingLatestApp": "최신 앱 다운로드 중",
       "hostProfileUnreadable": "기기에서 이 호스트 정보를 읽지 못했습니다. 다시 시도하세요.",
       "isolationUnavailable": "이 기기의 WebView 버전이 너무 오래되어 워크스페이스를 안전하게 열 수 없습니다.",
-      "isolationUnavailableAndroid": "Orca를 사용하려면 버전 101 이상의 Android System WebView 또는 Chrome이 필요합니다. Play 스토어에서 업데이트하거나 개발자 옵션 > WebView 구현에서 더 최신 버전을 선택하세요.",
+      "isolationUnavailableAndroid": "Orca를 사용하려면 버전 99 이상의 Android System WebView 또는 Chrome이 필요합니다. Play 스토어에서 업데이트하거나 개발자 옵션 > WebView 구현에서 더 최신 버전을 선택하세요.",
       "webViewInUse": "이 기기의 WebView는 {{name}} {{version}}입니다.",
       "openingWorkspace": "워크스페이스 여는 중",
       "renderProcessGone": "워크스페이스가 응답하지 않습니다.",
@@ -5550,7 +5583,8 @@
       "updateMessage": "이 화면을 사용하려면 휴대폰 또는 {{host}}의 Orca를 최신 버전으로 업데이트해야 합니다.",
       "updateMessageNoHost": "이 화면을 사용하려면 Orca를 최신 버전으로 업데이트해야 합니다.",
       "serverTitle": "이 서버에 연결할 수 없음",
-      "serverMessage": "휴대폰에서 {{host}}을(를) 통해 이 워크스페이스의 서버에 연결할 수 없습니다."
+      "serverMessage": "휴대폰에서 {{host}}을(를) 통해 이 워크스페이스의 서버에 연결할 수 없습니다.",
+      "updateFeature": "이 화면을 사용하려면 더 최신 버전이 필요합니다."
     }
   },
   "workspace": {
@@ -5742,7 +5776,9 @@
       "advanced": "고급",
       "none": "없음",
       "catchUpNever": "안 함",
+      "catchUpHours_one": "{{count}}시간 이내",
       "catchUpHours_other": "{{count}}시간 이내",
+      "catchUpMinutes_one": "{{count}}분 이내",
       "catchUpMinutes_other": "{{count}}분 이내",
       "timeoutMinutes": "{{count}}분",
       "timeoutSeconds": "{{count}}초",
@@ -6182,6 +6218,7 @@
       "readFailed": "{{host}}의 봇을 불러오지 못했습니다.",
       "updateToSee": "봇을 보려면 {{host}}의 Orca를 업데이트하세요.",
       "showMore": "{{count}}개 더 보기",
+      "showMoreBots_one": "봇 {{count}}개 더 보기",
       "showMoreBots_other": "봇 {{count}}개 더 보기"
     },
     "chat": {
@@ -6309,6 +6346,7 @@
         "rateLimited": "시도 횟수가 너무 많습니다. 1분 뒤에 다시 시도하세요.",
         "slackUnavailable": "Slack이 응답하지 않았습니다. 다시 시도하세요.",
         "slackRefused": "Slack이 앱 설정을 거부했습니다.",
+        "slackRefusedReason": "Slack이 앱 설정을 거부했습니다: {{reason}}",
         "unknownBot": "Orca Cloud에 아직 이 봇이 등록되지 않았습니다. 1분 뒤에 다시 시도하세요.",
         "wrongWorkspace": "이 봇의 Slack 앱은 다른 워크스페이스에 있습니다. 먼저 Slack에서 제거하세요.",
         "notInstalled": "먼저 이 봇을 Slack에 추가하세요.",
@@ -6747,6 +6785,7 @@
       "start": "시작",
       "dismiss": "닫기",
       "dismissTitle": "{{title}} 닫기",
+      "showMore_one": "{{count}}개 더 보기",
       "showMore_other": "{{count}}개 더 보기",
       "empty": "마지막 둘러보기에서 나온 제안이 없습니다.",
       "notYet": "{{name}}이(가) 아직 둘러보지 않았습니다. 설정의 지금 둘러보기로 바로 시작할 수 있으며, 하루에 몇 번 스스로 둘러보기도 합니다.",
@@ -7383,6 +7422,7 @@
         "done": "완료",
         "canceled": "취소됨"
       },
+      "needYouCount_one": "확인 필요 항목 {{count}}개",
       "needYouCount_other": "확인 필요 항목 {{count}}개",
       "homeChat": "홈 채팅",
       "chatFallback": "채팅",
@@ -7494,6 +7534,7 @@
       "pill": {
         "moveTo": "이동",
         "clear": "선택 해제",
+        "moveCount_one": "항목 {{count}}개 이동",
         "moveCount_other": "항목 {{count}}개 이동"
       },
       "menu": {
@@ -7504,6 +7545,7 @@
         "cancelShort": "취소"
       },
       "stale": {
+        "confirm_one": "오래된 항목 {{count}}개를 취소할까요?",
         "confirm_other": "오래된 항목 {{count}}개를 취소할까요?",
         "confirmWhy": "삭제되는 것은 없습니다. 봇에 보내는 이유: “{{reason}}”",
         "reason": "{{count}}일 동안 활동이 없습니다.",
@@ -7538,6 +7580,7 @@
         "movedOne": "{{status}}(으)로 이동함: {{title}}",
         "movedMany": "항목 {{count}}개를 {{status}}(으)로 이동함",
         "doneFailed": "완료로 표시하지 못했습니다: {{why}}",
+        "moveFailed_one": "이동하지 못했습니다: {{why}}",
         "moveFailed_other": "항목 {{count}}개를 이동하지 못했습니다: {{why}}",
         "snoozeFailed": "다시 알림을 설정하지 못했습니다: {{why}}",
         "unsnoozedOne": "다시 알림 해제함: {{title}}",
@@ -7970,6 +8013,7 @@
       "signInMissing": "{{agent}}이(가) 로그인되지 않음",
       "signInHeld": "{{agent}}이(가) 관리",
       "wontStart": "시작되지 않음",
+      "keyMissing": "저장된 키가 없습니다",
       "unconfirmed": "확인되지 않음",
       "checkAgain": "다시 확인",
       "uses": "사용",
@@ -8210,7 +8254,9 @@
       "kindSide": "사이드 채팅",
       "replyingState": "답변 중",
       "showEightMoreWorkers": "워커 8개 더 보기",
+      "showMoreWorkers_one": "워커 {{count}}개 더 보기",
       "showMoreWorkers_other": "워커 {{count}}개 더 보기",
+      "moreMatches_one": "{{count}}개 더 일치합니다. 범위를 좁히려면 이름을 더 입력해 검색하세요.",
       "moreMatches_other": "{{count}}개 더 일치합니다. 범위를 좁히려면 이름을 더 입력해 검색하세요.",
       "readFailedTitle": "채팅을 불러오지 못함",
       "runningCount": "{{count}}개 실행 중",
@@ -8219,6 +8265,7 @@
       "delete": "채팅 삭제"
     },
     "panel": {
+      "needYou_one": "확인 필요 {{count}}개",
       "needYou_other": "확인 필요 {{count}}개",
       "working": "{{count}}개 작업 중",
       "itemsNeedYou": "항목, {{count}}개 확인 필요",
@@ -8703,7 +8750,6 @@
     "fromPlugins": "플러그인 제공",
     "inYourAgents": "내 에이전트에 있는 서버",
     "needsSignIn": "로그인 필요",
-    "wontStart": "시작되지 않음",
     "signIn": "로그인",
     "projectsOnly": "{{projects}}에서만",
     "moreFor": "{{name}} 작업 더 보기",
@@ -8753,8 +8799,7 @@
     "workspacesCount": "워크스페이스 {{count}}개",
     "workspacesAllButCount": "{{count}}개 제외 전체",
     "headerMissing": "이 서버를 추가하려면 {{header}} 값을 입력하세요.",
-    "servers": "서버",
-    "unreadable": "저장된 로그인 또는 키를 열 수 없습니다. 다시 로그인하세요."
+    "servers": "서버"
   },
   "hostFolders": {
     "chooseFolderTitle": "폴더 선택",

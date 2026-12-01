@@ -164,8 +164,12 @@ export function openQuestionReminder(
   const worker = record
     ? undefined
     : (db.getQuestionRaw(id)?.dispatch_id ?? getRemoteOwnedQuestion(db, id)?.dispatch_id)
+  // Only the sender column: the row's body and payload can be large.
+  const from = record
+    ? db.db.prepare('SELECT from_handle FROM messages WHERE id = ?').get(id)?.from_handle
+    : undefined
   const asker = record
-    ? botRequestSenderName(record)
+    ? botRequestSenderName(record, typeof from === 'string' ? from : '')
     : worker
       ? `your worker on Dispatch ${worker}`
       : 'another agent'

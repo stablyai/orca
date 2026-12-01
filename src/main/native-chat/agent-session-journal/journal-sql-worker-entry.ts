@@ -14,18 +14,12 @@ import {
 } from './database/journal-domain-database'
 import { JournalCheckpointOwner } from './database/journal-checkpoint-owner'
 import { journalWalWriterRelief } from './database/journal-wal-writer-relief'
-import { JournalSqlBatch, JournalSqlBatchError } from './journal-sql-batch'
+import { JournalSqlBatch } from './journal-sql-batch'
 import { JournalSqlCommand } from './journal-sql-command'
-import {
-  applyJournalSqlWriteRequest,
-  journalSqlWriteDurability,
-  type JournalSqlCommitResponse,
-  type JournalSqlWriteContext,
-  type JournalSqlWriteRequest
-} from './journal-sql-write-request'
+import type { JournalSqlWriteContext, JournalSqlWriteRequest } from './journal-sql-write-request'
+import { runJournalSqlWorkerWrites } from './journal-sql-worker-writes'
 import { journalSqlFailure } from './journal-sql-failure'
 import type { JournalSqlRequest, JournalSqlResponse } from './journal-sql-protocol'
-import { assertJournalWritable } from './writing/journal-write-guards'
 import { tryFoldJournalTextTails } from './journal-text-tail'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
 import { JournalSqlQueueClock, journalSqlTimedGate } from './journal-sql-writer-timing'
@@ -163,7 +157,6 @@ function reply(response: JournalSqlResponse): void {
   port.postMessage(response)
 }
 
-type TimedResponse = JournalSqlCommitResponse | Extract<JournalSqlResponse, { type: 'failed' }>
 /** Bound ready work before opening a transaction, then yield after its acknowledgements. */
 async function drain(): Promise<void> {
   const head = queue.peek()
@@ -195,7 +188,14 @@ async function drain(): Promise<void> {
           JSON.stringify(operation.destination) ===
             JSON.stringify(legacyDestinationIdentity(workerData.filename)))
     }
-    let { responses, rolledBack } = await runWrites(context, batch, writes, urgent)
+    const writeResult = await runJournalSqlWorkerWrites(context, batch, writes, {
+      urgent,
+      readOnly,
+      fault
+    })
+    fault = writeResult.fault
+    let { responses } = writeResult
+    const { rolledBack } = writeResult
     // A whole-transaction failure (a full disk) sends each write back alone, so only its cause fails.
     const runMs = performance.now() - startedAt - gate.ms
     if (rolledBack && writes.length > 1) {
@@ -225,6 +225,10 @@ async function drain(): Promise<void> {
   for (const request of retried ? [] : pending) {
     clock.forget(request.id)
   }
+  if (parking && !queue.hasBulk) {
+    // A send that promoted every bulk write must not leave its old WAL wait rechecking.
+    parking.release(false)
+  }
   if (close) {
     try {
       if (!readOnly && db) {
@@ -247,55 +251,6 @@ async function drain(): Promise<void> {
     }
   }
   scheduleNextDrain()
-}
-
-async function runWrites(
-  context: JournalSqlWriteContext,
-  writer: JournalSqlBatch,
-  list: JournalSqlWriteRequest[],
-  urgent: boolean
-): Promise<{ responses: TimedResponse[]; rolledBack: boolean }> {
-  try {
-    if (fault) {
-      throw fault
-    }
-    assertJournalWritable(readOnly, 'database')
-    const result = await writer.run(
-      list,
-      (request) => applyJournalSqlWriteRequest(context, request),
-      journalSqlWriteDurability(list),
-      urgent
-    )
-    forks!.acknowledge()
-    // All acknowledged commits precede a fault notice; it never retracts a successful COMMIT.
-    return {
-      rolledBack: false,
-      responses: result.outcomes.map((outcome, index) =>
-        outcome.committed
-          ? outcome.value
-          : {
-              type: 'failed',
-              id: list[index]!.id,
-              outcome: 'rolled-back',
-              error: journalSqlFailure(outcome.error)
-            }
-      )
-    }
-  } catch (error) {
-    forks?.rollback()
-    const outcome = error instanceof JournalSqlBatchError ? error.outcome : 'not-dispatched'
-    fault ??= writer.fault
-    return {
-      rolledBack: outcome === 'rolled-back',
-      responses: list.map((request) => ({
-        type: 'failed',
-        id: request.id,
-        outcome,
-        fatal: fault !== undefined,
-        error: journalSqlFailure(error)
-      }))
-    }
-  }
 }
 
 function scheduleIdleShrink(): void {

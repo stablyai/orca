@@ -1113,7 +1113,7 @@
   "webShell": {
     "shellStateScreen": {
       "isolationUnavailable": "This device's WebView is too old to open the workspace safely.",
-      "isolationUnavailableAndroid": "Orca needs Android System WebView or Chrome 101 or newer. Update it from the Play Store, or pick a newer one in Developer options > WebView implementation.",
+      "isolationUnavailableAndroid": "Orca needs Android System WebView or Chrome 99 or newer. Update it from the Play Store, or pick a newer one in Developer options > WebView implementation.",
       "webViewInUse": "This device has {{name}} {{version}}.",
       "downloadFailed": "The latest app could not be downloaded from this host.",
       "hostProfileUnreadable": "Could not read this host on your device. Try again.",
@@ -1600,6 +1600,8 @@
       "runArchiveTitle": "Run archive script from {{repoName}}?",
       "archiveScriptChangedTitle": "{{repoName}}'s archive script changed",
       "archiveDescription": "This repository's orca.yaml runs before the workspace is deleted. Only run it if you trust this repository.",
+      "archiveSharedFolderDescription": "Every workspace in this project shares the folder {{folder}}. This project's orca.yaml archive script runs there before the workspace is deleted. Only run it if you trust this project.",
+      "archiveSharedFolderUnnamedDescription": "Every workspace in this project shares one folder. This project's orca.yaml archive script runs there before the workspace is deleted. Only run it if you trust this project.",
       "archiveScriptLabel": "Archive script",
       "newArchiveScriptLabel": "New archive script",
       "runOnce": "Run once",
@@ -1711,6 +1713,11 @@
       "wrapLines": "Wrap lines",
       "disableLineWrap": "Disable line wrap",
       "codeLabel": "Code"
+    },
+    "markdownCarousel": {
+      "label": "Image carousel",
+      "previous": "Previous image",
+      "next": "Next image"
     },
     "markdownCallout": {
       "note": "Note",
@@ -3767,7 +3774,9 @@
       "historyRepaired": "Part of this chat's history couldn't be loaded.",
       "historyItemTooLarge": "This part of the chat was too large to show.",
       "continuedOutside": "Continued outside this chat.",
-      "continuedOutsideRewound": "Continued outside this chat. Earlier replies above are no longer in this conversation's history."
+      "continuedOutsideRewound": "Continued outside this chat. Earlier replies above are no longer in this conversation's history.",
+      "antigravityOutdated": "Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run \"agy update\", then start a new chat.",
+      "antigravityUpdated": "Antigravity CLI updated. Start a new chat to use the new version."
     },
     "orcaStop": {
       "update": "Orca on {{machine}} restarted for an update while this response was in progress.",
@@ -4119,7 +4128,8 @@
       "pasteHint": "When the browser lands on a page that won't load, copy its address and paste it here.",
       "manage": "Manage MCP servers",
       "stillFailing": "Still failing after reconnecting.",
-      "needsNewerOrca": "Update Orca on {{host}} to manage MCP servers here."
+      "needsNewerOrca": "Update Orca on {{host}} to manage MCP servers here.",
+      "pasteHintCopyLink": "The browser couldn't open automatically. Tap Copy link, open it in your browser, then paste the final address back here."
     },
     "selectionQuote": {
       "action": "Quote",
@@ -7191,6 +7201,7 @@
       "back": "Back to Tools",
       "problem": "Problem",
       "wontStart": "Won’t start",
+      "keyMissing": "Saved key is missing",
       "unconfirmed": "Not confirmed",
       "checkAgain": "Check again",
       "uses": "Uses",
@@ -7355,6 +7366,7 @@
         "rateLimited": "Too many tries. Wait a minute, then try again.",
         "slackUnavailable": "Slack did not answer. Try again.",
         "slackRefused": "Slack refused to set up the app.",
+        "slackRefusedReason": "Slack refused to set up the app: {{reason}}",
         "unknownBot": "Orca Cloud has not seen this bot yet. Try again in a minute.",
         "wrongWorkspace": "This bot’s Slack app is in another workspace. Remove it from Slack first.",
         "notInstalled": "Add this bot to Slack first.",
@@ -8763,7 +8775,6 @@
     "fromPlugins": "From plugins",
     "inYourAgents": "In your agents",
     "needsSignIn": "Needs sign-in",
-    "wontStart": "Won’t start",
     "signIn": "Sign in",
     "projectsOnly": "{{projects}} only",
     "moreFor": "More for {{name}}",
@@ -8814,7 +8825,36 @@
     "workspacesAllButCount": "All but {{count}}",
     "headerMissing": "Fill in {{header}} to add this server.",
     "servers": "Servers",
-    "unreadable": "Saved sign-in or key can’t be opened. Sign in again."
+    "headerTokenPlaceholder": "Paste token ({{prefix}} added)",
+    "headerPrefixHint": "Paste your token ({{prefix}} is added automatically)",
+    "envVar": "Environment variable",
+    "envName": "Name",
+    "envValue": "Value",
+    "commandFailed": "Command not found",
+    "cantReach": "Can’t reach {{host}}",
+    "credentials": "Credentials",
+    "unreadableCommand": "Saved environment values can’t be opened. Re-enter them below.",
+    "reenterHeader": "Re-enter header",
+    "reenterEnv": "Re-enter environment value",
+    "turnAllOff": "Turn all off",
+    "connecting": "Connecting to {{host}}…",
+    "addedMany": "Added {{count}} servers",
+    "workspacesAddedLater": "Workspaces added later",
+    "appliesBusy_one": "Applies to new sessions · {{count}} busy session",
+    "appliesBusy_other": "Applies to new sessions · {{count}} busy sessions",
+    "appliesWithBusy": "Applies to new sessions · {{count}} busy",
+    "restartSessions_one": "Restart {{count}} session",
+    "restartSessions_other": "Restart {{count}} sessions",
+    "restartSkippedOnly_one": "Couldn’t restart {{count}} session (busy or closed)",
+    "restartSkippedOnly_other": "Couldn’t restart {{count}} sessions (busy or closed)",
+    "restartNoneLeft": "No sessions needed a restart",
+    "restartedWithSkipped_one": "Restarted {{count}} session · {{skipped}} skipped",
+    "restartedWithSkipped_other": "Restarted {{count}} sessions · {{skipped}} skipped",
+    "restarted_one": "Restarted {{count}} session",
+    "restarted_other": "Restarted {{count}} sessions",
+    "workspacesCount_one": "{{count}} workspace",
+    "workspacesCount_other": "{{count}} workspaces",
+    "unreadableHttp": "Saved sign-in or key can’t be opened. Sign in again, or re-enter its header below."
   },
   "hostFolders": {
     "chooseFolderTitle": "Choose a folder",

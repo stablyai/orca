@@ -118,6 +118,8 @@ export type ProviderRateLimits = {
   /** Available earned Codex rate-limit reset credits, if reported. The week pool rides the
    *  optional fields — zcode's GLM plan issues weekly-window cards from the same endpoint. */
   rateLimitResetCredits?: {
+    /** Opaque ZCode host/account binding; absence keeps older hosts read-only. */
+    confirmationScope?: string
     availableCount: number
     /** Total earned reset credits, including spent or expired credits, if reported. */
     totalEarnedCount?: number

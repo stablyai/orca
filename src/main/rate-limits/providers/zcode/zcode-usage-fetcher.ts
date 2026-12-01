@@ -19,6 +19,7 @@ import {
   type ZcodePlanSite
 } from '../../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import { fetchZcodeResetCredits, readZcodeResetAccountId } from '../../../zcode/zcode-reset-credits'
+import { zcodeResetCreditScope } from '../../../zcode/zcode-reset-credit-scope'
 
 const API_TIMEOUT_MS = 15_000
 
@@ -192,7 +193,14 @@ export async function fetchZcodeRateLimits(
   }
   return {
     ...result,
-    ...(rateLimitResetCredits ? { rateLimitResetCredits } : {}),
+    ...(rateLimitResetCredits
+      ? {
+          rateLimitResetCredits: {
+            ...rateLimitResetCredits,
+            ...(resetAccountId ? { confirmationScope: zcodeResetCreditScope(resetAccountId) } : {})
+          }
+        }
+      : {}),
     usageMetadata: { ...result.usageMetadata, credentialSource: source }
   }
 }

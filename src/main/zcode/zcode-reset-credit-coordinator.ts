@@ -8,6 +8,7 @@ import type { Store } from '../persistence/loading-store/store'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import { zcodeCredentialStorePath } from '../rate-limits/providers/zcode/zcode-usage-credentials'
 import { readZcodeResetAccountId, type ZcodeResetType } from './zcode-reset-credits'
+import { zcodeResetCreditScope } from './zcode-reset-credit-scope'
 
 type ZcodeResetCreditCoordinatorDependencies = {
   store: Pick<Store, 'getZcodeResetCreditAttempts' | 'replaceZcodeResetCreditAttemptsAndFlush'>
@@ -32,11 +33,15 @@ export class ZcodeResetCreditCoordinator {
   constructor(private readonly dependencies: ZcodeResetCreditCoordinatorDependencies) {}
 
   async consumeCurrent(
-    resetType: ZcodeResetType
+    resetType: ZcodeResetType,
+    expectedScope: string
   ): Promise<Awaited<ReturnType<RateLimitService['consumeZcodeResetCredit']>>> {
     const accountId = await (this.dependencies.readAccountId ?? readCurrentAccountId)()
     if (!accountId) {
       throw new Error('zcode reset-credit account identity is unavailable')
+    }
+    if (expectedScope !== zcodeResetCreditScope(accountId)) {
+      throw new Error('The ZCode reset confirmation is stale. Refresh usage and confirm again.')
     }
     // Why: a second window (or a double click) on the same account joins the in-flight
     // redemption, while an account switch must never inherit another account's result.

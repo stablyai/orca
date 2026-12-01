@@ -13,7 +13,6 @@ import { codexToolProblems, isTakenByCodexStdio } from './bot-tools-codex'
 import { redactBotToolText } from './bot-tool-redaction'
 import { readBotToolServers } from './bot-tools-file'
 import {
-  claudeSignInFolder,
   codexSession,
   codexStdioToolNames,
   codexThread,
@@ -21,6 +20,7 @@ import {
   type BotToolsCli,
   type BotToolsHome
 } from './bot-tools-host'
+import { claudeSignInFolder } from './bot-tools-claude-sign-in-folder'
 import { cliWithLaunchTools } from './bot-launch-tools'
 import { advanceBotToolsEpoch } from './bot-tools-revision'
 

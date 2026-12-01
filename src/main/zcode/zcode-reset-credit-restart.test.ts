@@ -10,6 +10,7 @@ import {
 } from '../persistence/persistence-test-harness'
 import { createEmptyRateLimitState } from '../../shared/agent-usage/rate-limits/rate-limit-state-factory'
 import { ZcodeResetCreditCoordinator } from './zcode-reset-credit-coordinator'
+import { zcodeResetCreditScope } from './zcode-reset-credit-scope'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -65,7 +66,9 @@ it('reuses the durably saved redemption after a lost reply and reopening the pro
     rateLimits,
     readAccountId: () => accountId
   })
-  await expect(first.consumeCurrent('FIVE_HOUR')).rejects.toThrow('reply lost')
+  await expect(first.consumeCurrent('FIVE_HOUR', zcodeResetCreditScope(accountId))).rejects.toThrow(
+    'reply lost'
+  )
   await closeTestStores()
 
   const recovered = new ZcodeResetCreditCoordinator({
@@ -74,13 +77,38 @@ it('reuses the durably saved redemption after a lost reply and reopening the pro
     readAccountId: () => accountId
   })
   accountId = 'account-b'
-  await expect(recovered.consumeCurrent('FIVE_HOUR')).rejects.toThrow('another CLI account')
+  await expect(
+    recovered.consumeCurrent('FIVE_HOUR', zcodeResetCreditScope(accountId))
+  ).rejects.toThrow('another CLI account')
   expect(requests).toBe(1)
   accountId = 'account-a'
-  await recovered.consumeCurrent('FIVE_HOUR')
+  await recovered.consumeCurrent('FIVE_HOUR', zcodeResetCreditScope(accountId))
   expect(requests).toBe(2)
   expect(spent).toBe(1)
   await closeTestStores()
 
   expect(createStore().getZcodeResetCreditAttempts()).toEqual({ version: 2, pending: [] })
+})
+
+it('refuses a confirmation shown for another account before persisting or spending', async () => {
+  const store = createStore()
+  let requests = 0
+  const coordinator = new ZcodeResetCreditCoordinator({
+    store,
+    readAccountId: () => 'account-b',
+    rateLimits: {
+      consumeZcodeResetCredit: async () => {
+        requests++
+        return createEmptyRateLimitState()
+      }
+    }
+  })
+  await expect(
+    coordinator.consumeCurrent('FIVE_HOUR', zcodeResetCreditScope('account-a'))
+  ).rejects.toThrow('confirmation is stale')
+  await expect(coordinator.consumeCurrent('WEEK', '')).rejects.toThrow('confirmation is stale')
+  expect(requests).toBe(0)
+  expect(store.getZcodeResetCreditAttempts()).toEqual({ version: 2, pending: [] })
+  await coordinator.consumeCurrent('FIVE_HOUR', zcodeResetCreditScope('account-b'))
+  expect(requests).toBe(1)
 })
