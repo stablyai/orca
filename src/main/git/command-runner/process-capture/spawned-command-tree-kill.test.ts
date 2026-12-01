@@ -12,9 +12,15 @@ import type * as WorkerChildModule from '../../../worker-thread-child-process/wo
 import { readOrcaChromiumProcessPids } from '../../../pty/process-retirement/orca-chromium-process-pids'
 import {
   isWindowsProcessStartTimeAvailable,
-  readWindowsProcessCreationTime
+  readWindowsProcessCreationTime,
+  readWindowsProcessIdentityTableFresh,
+  type WindowsProcessIdentityRow
 } from '../../../windows/windows-process-table'
-import { killAbandonedWorkerChildTree, killSpawnedCommandTree } from './spawned-command-tree-kill'
+import {
+  endAbandonedWorkerChild,
+  killAbandonedWorkerChildTree,
+  killSpawnedCommandTree
+} from './spawned-command-tree-kill'
 
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof ChildProcessModule>()
@@ -26,7 +32,8 @@ vi.mock('../../../pty/process-retirement/orca-chromium-process-pids', () => ({
 }))
 vi.mock('../../../windows/windows-process-table', () => ({
   isWindowsProcessStartTimeAvailable: vi.fn(() => false),
-  readWindowsProcessCreationTime: vi.fn((): number | null => null)
+  readWindowsProcessCreationTime: vi.fn((): number | null => null),
+  readWindowsProcessIdentityTableFresh: vi.fn(async (): Promise<WindowsProcessIdentityRow[]> => [])
 }))
 // The process worker's entry is build output absent from src/; a worker-hosted taskkill is faked per test.
 vi.mock(
@@ -47,6 +54,7 @@ afterEach(() => {
   vi.mocked(readOrcaChromiumProcessPids).mockImplementation(() => new Set())
   vi.mocked(isWindowsProcessStartTimeAvailable).mockImplementation(() => false)
   vi.mocked(readWindowsProcessCreationTime).mockImplementation(() => null)
+  vi.mocked(readWindowsProcessIdentityTableFresh).mockImplementation(async () => [])
   root?.kill('SIGKILL')
   root = null
 })
@@ -557,4 +565,107 @@ it('refuses the post-loss rerun and raw root kill when own-Chromium metrics are 
   ).toEqual([])
   expect(realRoot.exitCode ?? realRoot.signalCode).toBeNull()
   rawKill.mockRestore()
+})
+
+const BOUND_ROOT_CREATED_MS = 1_700_000_000_000
+const REUSED_PID_CREATED_MS = 1_700_000_050_000
+
+/** A Git writer whose worker died after binding its root's creation time; the live test process now holds that pid. */
+async function abandonWriterOnReusedPid(
+  table: () => WindowsProcessIdentityRow[] | Promise<WindowsProcessIdentityRow[]>,
+  boundCreationTimeMs: number | null = BOUND_ROOT_CREATED_MS
+): Promise<{
+  occupantPid: number
+  terminated: () => boolean
+  rawKill: ReturnType<typeof vi.spyOn>
+}> {
+  const occupant = await startRoot()
+  const occupantPid = occupant.pid!
+  vi.mocked(spawn).mockClear()
+  vi.mocked(isWindowsProcessStartTimeAvailable).mockReturnValue(true)
+  vi.mocked(readWindowsProcessCreationTime).mockImplementation((pid) =>
+    pid === occupantPid ? REUSED_PID_CREATED_MS : null
+  )
+  vi.mocked(readWindowsProcessIdentityTableFresh).mockImplementation(async () => table())
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  const writer = new WorkerThreadChildProcess(30, () => false)
+  writer.receive({
+    type: 'spawn',
+    id: 30,
+    pid: occupantPid,
+    creationTimeMs: boundCreationTimeMs
+  })
+  const rawKill = vi.spyOn(process, 'kill')
+  let ended = false
+  endAbandonedWorkerChild(writer, undefined, () => {
+    ended = true
+  })
+  await vi.advanceTimersByTimeAsync(0)
+  return { occupantPid, terminated: () => ended, rawKill }
+}
+
+function occupantRow(pid: number): WindowsProcessIdentityRow {
+  return { pid, ppid: 4, name: 'svchost.exe', creationTimeMs: REUSED_PID_CREATED_MS }
+}
+
+// A refused kill of a reused pid proves the root ended; the writer's fences must not wait for the unrelated process to exit.
+it('ends an abandoned writer once its pid names a different process, without signaling it', async () => {
+  const { terminated, rawKill } = await abandonWriterOnReusedPid(() => [occupantRow(root!.pid!)])
+
+  expect(terminated()).toBe(true)
+  expect(vi.mocked(spawn)).not.toHaveBeenCalled()
+  expect(rawKill.mock.calls.filter(([, signal]) => signal !== 0)).toEqual([])
+  expect(root?.exitCode ?? root?.signalCode).toBeNull()
+  rawKill.mockRestore()
+})
+
+// Git's real git.exe can outlive its cmd shim root; a reused root pid must not retire a still-running writer.
+it('keeps an abandoned writer fenced while a child of its original root still runs', async () => {
+  let rows: WindowsProcessIdentityRow[] = []
+  const { occupantPid, terminated, rawKill } = await abandonWriterOnReusedPid(() => rows)
+  const occupantChild = {
+    pid: 9_101,
+    ppid: occupantPid,
+    name: 'conhost.exe',
+    creationTimeMs: REUSED_PID_CREATED_MS + 1
+  }
+  const originalChild = {
+    pid: 9_102,
+    ppid: occupantPid,
+    name: 'git.exe',
+    creationTimeMs: BOUND_ROOT_CREATED_MS + 5
+  }
+  rows = [occupantRow(occupantPid), occupantChild, originalChild]
+  await vi.advanceTimersByTimeAsync(120_000)
+  expect(terminated()).toBe(false)
+
+  rows = [occupantRow(occupantPid), occupantChild]
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(terminated()).toBe(true)
+  expect(rawKill.mock.calls.filter(([, signal]) => signal !== 0)).toEqual([])
+  rawKill.mockRestore()
+})
+
+// Only a readable, different creation time is proof; anything unreadable keeps the fence until ESRCH.
+it('keeps an abandoned writer fenced when its pid identity cannot be verified', async () => {
+  const unverifiable: [() => WindowsProcessIdentityRow[], number | null][] = [
+    [() => [], BOUND_ROOT_CREATED_MS],
+    [() => [{ ...occupantRow(root!.pid!), creationTimeMs: undefined }], BOUND_ROOT_CREATED_MS],
+    [
+      () => {
+        throw new Error('windows process table is unreadable')
+      },
+      BOUND_ROOT_CREATED_MS
+    ],
+    [() => [occupantRow(root!.pid!)], null]
+  ]
+  for (const [table, bound] of unverifiable) {
+    const { terminated, rawKill } = await abandonWriterOnReusedPid(table, bound)
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(terminated()).toBe(false)
+    rawKill.mockRestore()
+    root?.kill('SIGKILL')
+    vi.useRealTimers()
+  }
 })
