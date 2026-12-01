@@ -168,8 +168,8 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
         (await loadUpdaterService()).checkForRemoteServerUpdate(runtimeId, options),
       download: async (runtimeId) =>
         (await loadUpdaterService()).downloadRemoteServerUpdate(runtimeId),
-      install: async (runtimeId) =>
-        (await loadUpdaterService()).installRemoteServerUpdate(runtimeId)
+      install: async (runtimeId, options) =>
+        (await loadUpdaterService()).installRemoteServerUpdate(runtimeId, options)
     },
     state.isServeMode ? 'unsupported-headless-serve' : 'interactive'
   )

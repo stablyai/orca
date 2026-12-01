@@ -137,6 +137,28 @@ export function failure(id: string, code: string, message: string): string {
   return JSON.stringify({ id, ok: false, error: { code, message }, _meta: { runtimeId: null } })
 }
 
+export function replyForwardFailure(
+  link: RelayLink,
+  request: { id: string; method: string },
+  error: unknown,
+  githubUnsupportedCode: string
+): void {
+  const reply = link.replies.text(
+    failure(
+      request.id,
+      request.method === 'browser.tabCreate' ||
+        request.method === 'status.get' ||
+        (error instanceof Error && error.message === githubUnsupportedCode)
+        ? 'remote_runtime_unavailable'
+        : 'runtime_source_mismatch',
+      error instanceof Error ? error.message : 'Unable to confirm the executing Orca server.'
+    )
+  )
+  if (reply) {
+    link.phone.reply(reply)
+  }
+}
+
 /** One deadline for everything a link does after its server is prepared (grant sync, then the
  *  socket), so a phone's request is answered within its own deadline. */
 export function relaySetupDeadline(budgetMs: number): {

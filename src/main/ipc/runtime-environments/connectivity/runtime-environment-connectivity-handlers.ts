@@ -53,6 +53,8 @@ import {
   isHostSpawnFencedForWslMoveUndo,
   wslMoveUndoSpawnFencedResponse
 } from '../../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-undo-spawn-fence'
+import { getActiveTeamCapabilities } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
+import type { RemoteServerPolicySettingsReader } from '../../../updater/releases/remote-server-release-policy'
 
 export function registerRuntimeEnvironmentConnectivityHandlers({
   store,
@@ -139,13 +141,17 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
 
 export function registerRuntimeEnvironmentPassiveHandlers(
   getUserDataPath: () => string,
-  recordAnswer?: RecordRuntimeEnvironmentAnswer
+  recordAnswer?: RecordRuntimeEnvironmentAnswer,
+  settingsReader?: RemoteServerPolicySettingsReader
 ): void {
-  registerPassiveStatusHandler(getUserDataPath)
-  registerPassiveCallHandler(getUserDataPath, recordAnswer)
+  registerPassiveStatusHandler(getUserDataPath, settingsReader)
+  registerPassiveCallHandler(getUserDataPath, recordAnswer, settingsReader)
 }
 
-function registerPassiveStatusHandler(getUserDataPath: () => string): void {
+function registerPassiveStatusHandler(
+  getUserDataPath: () => string,
+  settingsReader?: RemoteServerPolicySettingsReader
+): void {
   ipcMain.handle(
     'runtimeEnvironments:getStatus',
     async (
@@ -163,9 +169,19 @@ function registerPassiveStatusHandler(getUserDataPath: () => string): void {
         { observeOnly: args.observeOnly, force: args.force }
       )
       observeWslOrcadHostResponse(environment.id, 'status.get', response)
-      return isRuntimeEnvironmentManuallyDisconnected(environment.id)
-        ? manuallyDisconnectedResponse(environment)
-        : response
+      if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
+        return manuallyDisconnectedResponse(environment)
+      }
+      if (
+        response.ok &&
+        response.result.remoteUpdateSupport?.automatic &&
+        getActiveTeamCapabilities()?.teamPolicy !== undefined
+      ) {
+        const { gateStatusResponseWithClientPolicy } =
+          await import('./remote-server-updater-policy-gate')
+        return gateStatusResponseWithClientPolicy(response, settingsReader)
+      }
+      return response
     }
   )
 }
@@ -178,7 +194,8 @@ type RecordRuntimeEnvironmentAnswer = (
 
 function registerPassiveCallHandler(
   getUserDataPath: () => string,
-  recordAnswer?: RecordRuntimeEnvironmentAnswer
+  recordAnswer?: RecordRuntimeEnvironmentAnswer,
+  settingsReader?: RemoteServerPolicySettingsReader
 ): void {
   ipcMain.handle(
     'runtimeEnvironments:call',
@@ -204,16 +221,39 @@ function registerPassiveCallHandler(
       if (isHostSpawnFencedForWslMoveUndo(environment.id, args.method)) {
         return wslMoveUndoSpawnFencedResponse(environment, args.method)
       }
+      let callParams = args.params
+      if (args.method === 'updater.check' || args.method === 'updater.install') {
+        const { dispatchRemoteServerUpdaterPolicy } =
+          await import('./remote-server-updater-policy-gate')
+        const decision = await dispatchRemoteServerUpdaterPolicy({
+          userDataPath: getUserDataPath(),
+          environmentId: environment.id,
+          runtimeId: environment.runtimeId,
+          expectedPairingRevision: args.expectedEnvironmentPairingRevision,
+          expectedRuntimeId: args.expectedEnvironmentRuntimeId,
+          method: args.method,
+          params: args.params,
+          settingsReader,
+          wake: args.wake === true
+        })
+        if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
+          return manuallyDisconnectedResponse(environment)
+        }
+        if (decision.kind === 'respond') {
+          return decision.response
+        }
+        callParams = decision.params
+      }
       void desktopChatCreationHistory(getUserDataPath()).recordCreate(
         environment.id,
         args.method,
-        args.params
+        callParams
       )
       // Every renderer request to a paired host passes this account environment boundary.
       const accounts = await withWslOrcadAccountEnv({
         environmentId: environment.id,
         method: args.method,
-        params: args.params,
+        params: callParams,
         hostSupports: (capability) =>
           wslOrcadHostSupports(environment.id, capability, () =>
             callRuntimeEnvironment(

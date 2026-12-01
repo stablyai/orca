@@ -11,6 +11,7 @@ import {
   linkKey,
   RelayLink,
   relayError,
+  replyForwardFailure,
   unavailable,
   type OpenedRelayLink,
   type RelayedPhone
@@ -18,7 +19,11 @@ import {
 import { DelegatedPhoneGrantCache, type ListRelayedPhones } from './delegated-phone-grant-cache'
 import type { RelayedPhoneServers } from './relayed-phone-servers'
 import { localHostedBrowserPageRequest } from './hosted-browser-page-route'
-import type { MobileDesktopRelayHost, MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
+import {
+  enforceRelayedUpdaterFrame,
+  type MobileDesktopRelayHost,
+  type MobileDesktopRelayHosts
+} from './mobile-desktop-relay-hosts'
 import { RELAYED_STREAM_CARRIERS } from './relayed-stream-carriers'
 import {
   declareRelayedPhoneCapabilities,
@@ -108,7 +113,7 @@ export class MobileDesktopRelay {
         if (!this.isCurrent(link)) {
           return
         }
-        const outgoing = withRelayedDesktopDefaults(
+        let outgoing = withRelayedDesktopDefaults(
           rewriteRelayedPhoneRequest(frame, phone.deviceToken, hostToken),
           request.method,
           environmentId,
@@ -119,6 +124,19 @@ export class MobileDesktopRelay {
           if (request.method === 'status.get') {
             await this.options.prepareBrowserHost?.(host)
           }
+          const gated = await enforceRelayedUpdaterFrame(
+            this.options.hosts,
+            host,
+            request,
+            outgoing,
+            link,
+            phone,
+            () => this.isCurrent(link)
+          )
+          if (gated === null) {
+            return
+          }
+          outgoing = gated
           if (
             request.method === 'browser.tabCreate' &&
             (await createRelayedBrowserTab({
@@ -149,22 +167,7 @@ export class MobileDesktopRelay {
           }
         } catch (error) {
           if (this.isCurrent(link)) {
-            const reply = link.replies.text(
-              failure(
-                request.id,
-                request.method === 'browser.tabCreate' ||
-                  request.method === 'status.get' ||
-                  (error instanceof Error && error.message === GITHUB_EXACT_OPERATION_UNSUPPORTED)
-                  ? 'remote_runtime_unavailable'
-                  : 'runtime_source_mismatch',
-                error instanceof Error
-                  ? error.message
-                  : 'Unable to confirm the executing Orca server.'
-              )
-            )
-            if (reply) {
-              phone.reply(reply)
-            }
+            replyForwardFailure(link, request, error, GITHUB_EXACT_OPERATION_UNSUPPORTED)
           }
           return
         }

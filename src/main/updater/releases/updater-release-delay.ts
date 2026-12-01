@@ -66,6 +66,19 @@ export function toDelayedUpdate(
   }
 }
 
+export function mergeDatedReleaseTags(
+  feedTags: DatedReleaseTag[],
+  olderTags: DatedReleaseTag[]
+): DatedReleaseTag[] {
+  const byTag = new Map<string, DatedReleaseTag>()
+  for (const entry of [...feedTags, ...olderTags]) {
+    if (!byTag.has(entry.tag)) {
+      byTag.set(entry.tag, entry)
+    }
+  }
+  return [...byTag.values()].sort((left, right) => compareVersions(right.version, left.version))
+}
+
 /** Wake when a held release clears, unless the routine daily check comes first. */
 export function getDelayedUpdateWakeDelayMs(
   delayedUpdate: DelayedUpdate,

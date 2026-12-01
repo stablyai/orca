@@ -40,6 +40,7 @@ import { watchRuntimeEnvironmentChanges } from './watch-runtime-environment-chan
 import { getRuntimeEnvironmentRegistryRoot } from '../catalog/runtime-environment-registry-root'
 import { recipeVmServerState } from '../managed-orcad/runtime-environment-recipe-vm-wake'
 import { RECIPE_VM_PHONE_OPEN_HOLD_MS } from '../../../../shared/remote-runtime/recipe-vm-wake'
+import type { RemoteServerPolicySettingsReader } from '../../../updater/releases/remote-server-release-policy'
 
 const retirementListeners = new Set<(environmentId: string) => void>()
 
@@ -87,7 +88,9 @@ function desktopWslHostFlags(reach: WslHostPhoneReach | null): {
 }
 
 /** Relay requests use exact saved environment IDs. */
-export function createRuntimeEnvironmentMobileRelayHosts(): MobileDesktopRelayHosts {
+export function createRuntimeEnvironmentMobileRelayHosts(
+  getSettingsReader?: () => RemoteServerPolicySettingsReader | null | undefined
+): MobileDesktopRelayHosts {
   const userDataPath = getRuntimeEnvironmentRegistryRoot()
   return {
     list: async () => {
@@ -179,6 +182,20 @@ export function createRuntimeEnvironmentMobileRelayHosts(): MobileDesktopRelayHo
             : {})
         }
       ),
+    enforceUpdaterPolicy: async ({ host, method, params, signal }) => {
+      const { dispatchRemoteServerUpdaterPolicy } =
+        await import('../connectivity/remote-server-updater-policy-gate')
+      return dispatchRemoteServerUpdaterPolicy({
+        userDataPath,
+        environmentId: host.environmentId,
+        runtimeId: null,
+        expectedPairingRevision: host.pairingRevision,
+        method,
+        params,
+        settingsReader: getSettingsReader?.(),
+        signal
+      })
+    },
     serverStateForOpening: async (environmentId) =>
       await recipeVmServerState(userDataPath, environmentId),
     userDisconnects: runtimeEnvironmentManualDisconnectCount,

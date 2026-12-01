@@ -20,7 +20,10 @@ import {
   waitForReplacementRuntime,
   type RemoteServerRuntimeIdentity
 } from './remote-server-restart-wait'
-import { pollRemoteServerUpdater } from './remote-server-updater-polling'
+import {
+  pollRemoteServerUpdater,
+  RemoteServerUpdaterStatusError
+} from './remote-server-updater-polling'
 
 /** What the stages need: an id-and-version status read is enough to see the replacement process. */
 export type RemoteServerUpdateStageTransport = Omit<
@@ -79,20 +82,33 @@ export async function downloadRemoteServerUpdate(
         includePerfPrerelease:
           entry.targetVersion !== null && isPerfPrereleaseAppVersion(entry.targetVersion)
       }
-      await transport.check(entry.environmentId, options.checkOptions ?? inferredCheckOptions)
-      from = await pollRemoteServerUpdater(
+      const first = await transport.check(
         entry.environmentId,
-        transport,
-        timing,
-        (snapshot) =>
-          snapshot.status.state === 'available' || snapshot.status.state === 'not-available',
-        () => undefined
+        options.checkOptions ?? inferredCheckOptions
       )
+      if (first.status.state === 'error') {
+        throw new RemoteServerUpdaterStatusError(first.status)
+      }
+      from =
+        first.status.state === 'available' || first.status.state === 'not-available'
+          ? first
+          : await pollRemoteServerUpdater(
+              entry.environmentId,
+              transport,
+              timing,
+              (snapshot) =>
+                snapshot.status.state === 'available' || snapshot.status.state === 'not-available',
+              () => undefined
+            )
       if (from.status.state === 'not-available') {
         const status = await transport.getRuntimeStatus(entry.environmentId, 10_000)
         const currentVersion = status.appVersion?.trim() ?? ''
         if (!hasReachedAppVersion(currentVersion, entry.targetVersion)) {
-          throw new Error('remote_update_requested_version_unavailable')
+          throw new Error(
+            from.status.delayedUpdate
+              ? 'remote_update_policy_blocked'
+              : 'remote_update_requested_version_unavailable'
+          )
         }
         next = {
           ...next,
@@ -166,7 +182,13 @@ export async function installRemoteServerUpdate(
   const timing = options.timing ?? DEFAULT_REMOTE_SERVER_UPDATE_TIMING
   let next: RemoteServerUpdateEntry = { ...entry, error: null }
   try {
-    const install = options.install ?? (await transport.install(entry.environmentId))
+    const expectedVersion = entry.targetVersion?.trim() || undefined
+    const install =
+      options.install ??
+      (await transport.install(
+        entry.environmentId,
+        expectedVersion ? { expectedVersion } : undefined
+      ))
     next = {
       ...next,
       phase: 'restarting',

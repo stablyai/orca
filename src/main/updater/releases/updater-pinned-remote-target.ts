@@ -1,0 +1,122 @@
+import { normalizeTagToVersion, type ReleaseChannel } from '../../../shared/updater/release-channel'
+import { updateDelayDaysToMs } from '../../../shared/updater/update-delay'
+import type { DelayedUpdate } from '../../../shared/updater/update-status-types'
+import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
+import type { UpdateCheckVariant } from '../lifecycle/updater-types'
+import { isHeldForDaemonProtocol } from './updater-daemon-protocol-hold'
+import { compareVersions, isPrereleaseVersion, isValidVersion } from './updater-fallback'
+import { fetchNewerReleaseTagsWithReadiness, isPerfPrereleaseTag } from './updater-prerelease-feed'
+import { toDelayedUpdate } from './updater-release-delay'
+import {
+  managesUpdates,
+  releaseSelectionPolicy,
+  type TeamUpdatePolicy
+} from './updater-release-policy'
+import { getPlatformManifestStatus, type PlatformManifestStatus } from './updater-release-readiness'
+
+export type HostPinnedTargetResult =
+  | { kind: 'ready'; tag: string; includePrerelease: boolean; delayedUpdate: DelayedUpdate | null }
+  | { kind: 'not-available'; delayedUpdate: DelayedUpdate | null }
+  | { kind: 'invalid-tag'; tag: string }
+  | { kind: 'not-ready'; channel: UpdateCheckVariant }
+  | { kind: 'unavailable' }
+  | { kind: 'daemon-protocol-held'; tag: string }
+
+/** Host-side validation of an exact client-pinned targetTag; probes only that tag's manifest once. */
+export async function resolveHostPinnedRemoteTarget(options: {
+  rawTag: string
+  currentVersion: string
+  variant: UpdateCheckVariant
+  team: TeamUpdatePolicy | undefined
+  includePrereleaseActive: boolean
+  memberChannel: ReleaseChannel | null
+  getUpdateDelayDays: (() => number) | null
+  isStillActive: () => boolean
+  probeManifest?: (tag: string) => Promise<PlatformManifestStatus>
+  fetchAgeTags?: typeof fetchNewerReleaseTagsWithReadiness
+  runningDaemonProtocolVersion?: number
+}): Promise<HostPinnedTargetResult> {
+  const tag = options.rawTag.trim()
+  const version = normalizeTagToVersion(tag)
+  if (!isValidVersion(version)) {
+    return { kind: 'invalid-tag', tag }
+  }
+  if (compareVersions(version, options.currentVersion) <= 0) {
+    return { kind: 'not-available', delayedUpdate: null }
+  }
+  const isPrerelease = isPrereleaseVersion(version)
+  const isPerf = isPerfPrereleaseTag(tag)
+  let includePrerelease = isPrerelease
+  let delayedUpdate: DelayedUpdate | null = null
+  if (managesUpdates(options.team)) {
+    const selection = releaseSelectionPolicy({
+      team: options.team,
+      variant: options.variant,
+      version: options.currentVersion,
+      includePrerelease: options.includePrereleaseActive || isPrerelease,
+      memberChannel: options.memberChannel,
+      ignoreDelay: false,
+      getUpdateDelayDays: options.getUpdateDelayDays
+    })
+    includePrerelease = selection.includePrerelease
+    if (
+      isPerf ||
+      (isPrerelease && !selection.includePrerelease) ||
+      (selection.minimumVersion && compareVersions(version, selection.minimumVersion) < 0)
+    ) {
+      return { kind: 'not-available', delayedUpdate: null }
+    }
+    if (selection.delayDays > 0) {
+      const fetchAge = options.fetchAgeTags ?? fetchNewerReleaseTagsWithReadiness
+      // Age check only: skip probing unrelated manifests when the target tag is already pinned.
+      const ageResult = await fetchAge(options.currentVersion, 1, {
+        includePrerelease: selection.includePrerelease,
+        ...(selection.minimumVersion ? { minimumVersion: selection.minimumVersion } : {}),
+        minReleaseAgeMs: updateDelayDaysToMs(selection.delayDays),
+        probeManifestStatus: async () => ({ readiness: 'ready', daemonProtocolVersion: null }),
+        skipDaemonProtocolHold: true
+      })
+      if (!options.isStillActive()) {
+        return { kind: 'not-available', delayedUpdate: null }
+      }
+      delayedUpdate = toDelayedUpdate(ageResult.releaseDelay?.heldRelease, selection.delayDays)
+      if (!ageResult.releaseDelay) {
+        return { kind: 'unavailable' }
+      }
+      const allowedByMinimum =
+        selection.minimumVersion !== undefined && ageResult.tags.includes(tag)
+      if (!ageResult.releaseDelay.isTagOldEnough(tag) && !allowedByMinimum) {
+        return { kind: 'not-available', delayedUpdate }
+      }
+    }
+  } else if (isPerf && options.variant !== 'perf') {
+    return { kind: 'not-available', delayedUpdate: null }
+  }
+  if (!options.isStillActive()) {
+    return { kind: 'not-available', delayedUpdate }
+  }
+  const manifest = await (options.probeManifest ?? getPlatformManifestStatus)(tag)
+  if (!options.isStillActive()) {
+    return { kind: 'not-available', delayedUpdate }
+  }
+  if (manifest.readiness === 'not-ready') {
+    return {
+      kind: 'not-ready',
+      channel: isPerf ? 'perf' : isPrerelease ? 'prerelease' : 'default'
+    }
+  }
+  if (manifest.readiness === 'unavailable') {
+    return { kind: 'unavailable' }
+  }
+  if (
+    isHeldForDaemonProtocol(
+      options.currentVersion,
+      options.runningDaemonProtocolVersion ?? PROTOCOL_VERSION,
+      version,
+      manifest
+    )
+  ) {
+    return { kind: 'daemon-protocol-held', tag }
+  }
+  return { kind: 'ready', tag, includePrerelease, delayedUpdate }
+}
