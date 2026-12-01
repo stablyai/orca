@@ -1,5 +1,7 @@
 /** Low-level SQLite BEGIN EXCLUSIVE handle for the kernel-released runtime-owner lock. */
+import { watch, type FSWatcher } from 'node:fs'
 import { mkdir, open, stat } from 'node:fs/promises'
+import { basename } from 'node:path'
 import process from 'node:process'
 import type { DatabaseSync } from 'node:sqlite'
 import { hasErrorCode } from '../../daemon/endpoint/identity/daemon-process-inspection'
@@ -68,7 +70,8 @@ export async function openRuntimeOwnerLock(
   const DatabaseSyncCtor = loadDatabaseSync()
   const db = new DatabaseSyncCtor(lockPath)
   try {
-    db.exec('PRAGMA busy_timeout = 250; BEGIN EXCLUSIVE;')
+    // Non-blocking lock check; acquireRuntimeOwnerLock handles retries asynchronously.
+    db.exec('PRAGMA busy_timeout = 0; BEGIN EXCLUSIVE;')
     const identity = await stat(lockPath, { bigint: true })
     return {
       db,
@@ -83,4 +86,73 @@ export async function openRuntimeOwnerLock(
     }
     throw cause
   }
+}
+
+/**
+ * Event-driven inode watch on `lockPath`'s directory (zero idle timer wakeups).
+ * Closing another descriptor for the same inode releases SQLite's POSIX locks, so stat by path only.
+ */
+export function watchRuntimeOwnerLockInode(
+  userDataPath: string,
+  lockPath: string,
+  expectedIdentity: { dev: bigint; ino: bigint },
+  onLost: () => void
+): () => void {
+  const lockFileName = basename(lockPath)
+  let stopped = false
+  let checking = false
+  let pendingRecheck = false
+  let watcher: FSWatcher | null = null
+
+  const stop = (): void => {
+    stopped = true
+    watcher?.close()
+    watcher = null
+  }
+
+  const verify = (): void => {
+    if (stopped) {
+      return
+    }
+    if (checking) {
+      pendingRecheck = true
+      return
+    }
+    checking = true
+    pendingRecheck = false
+    void statOptionalBigInt(lockPath)
+      .then((current) => {
+        if (
+          !stopped &&
+          (current === undefined ||
+            current.dev !== expectedIdentity.dev ||
+            current.ino !== expectedIdentity.ino)
+        ) {
+          stop()
+          onLost()
+        }
+      })
+      .catch(() => {
+        // Transient stat errors do not prove replacement.
+      })
+      .finally(() => {
+        checking = false
+        if (pendingRecheck && !stopped) {
+          verify()
+        }
+      })
+  }
+
+  try {
+    watcher = watch(userDataPath, { persistent: false }, (_eventType, filename) => {
+      if (!filename || filename.toString() === lockFileName) {
+        verify()
+      }
+    })
+    watcher.on('error', verify)
+  } catch {
+    // Directory watch unavailable; the OS still enforces the SQLite lock until exit.
+  }
+
+  return stop
 }

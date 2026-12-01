@@ -63,6 +63,16 @@ type NewerGeneration = { client: NewerDaemonRelayClient; instance: string | null
 
 /** By protocol; bounded by the newer generations held at launch. */
 const generations = new Map<number, NewerGeneration>()
+let ownershipLost = false
+
+/** Permanently fence all cached newer-daemon relay clients and block creating new ones. */
+export function fenceNewerDaemonRelayClients(): void {
+  ownershipLost = true
+  for (const generation of generations.values()) {
+    generation.client.fence()
+  }
+  generations.clear()
+}
 
 // "Reopen terminals" must not stop a newer daemon while an agent this app attached reads through it.
 installNewerDaemonRelayingCheck((protocolVersion) => {
@@ -75,6 +85,9 @@ installNewerDaemonRelayingCheck((protocolVersion) => {
  * Connected only when a chat's run names it (the run gate connects it then), and kept until quit.
  */
 export function newerDaemonRelayClients(): DaemonClient[] {
+  if (ownershipLost) {
+    return []
+  }
   const { runtimeDir, protocols, instances } = heldNewerDaemonGenerations()
   if (protocols.length === 0 && generations.size === 0) {
     return []

@@ -204,14 +204,8 @@ export class DaemonClient {
       this.connectedListeners.eachIsolated((listener) => listener())
     } catch (error) {
       cleanupPendingListeners()
-      this.controlSocket?.destroy()
-      this.streamSocket?.destroy()
-      this.controlSocket = null
-      this.streamSocket = null
-      this.connected = false
-      this.daemonIdentity = null
-      this.visibleProjectionSnapshots = false
       this.disconnectArmed = false
+      this.resetConnectionState()
       throw error
     }
   }
@@ -298,8 +292,12 @@ export class DaemonClient {
 
   /** Permanently disconnect and block future reconnects after losing runtime ownership. */
   fence(): void {
+    const hadActiveConnection = this.connected || this.disconnectArmed
     this.fenced = true
     this.disconnect()
+    if (hadActiveConnection) {
+      this.disconnectedListeners.each((listener) => listener())
+    }
   }
 
   disconnect(): void {
@@ -330,21 +328,19 @@ export class DaemonClient {
     this.disconnectedListeners.each((listener) => listener())
   }
 
-  private resetConnectionState(reason: string): void {
+  private resetConnectionState(rejectReason?: string): void {
     this.connected = false
     this.daemonIdentity = null
     this.visibleProjectionSnapshots = false
-    this.cleanupActiveSocketListeners()
-    this.pendingRequests.rejectAll(reason)
+    const cleanup = this.cleanupSocketListeners
+    this.cleanupSocketListeners = null
+    cleanup?.()
+    if (rejectReason) {
+      this.pendingRequests.rejectAll(rejectReason)
+    }
     this.controlSocket?.destroy()
     this.streamSocket?.destroy()
     this.controlSocket = null
     this.streamSocket = null
-  }
-
-  private cleanupActiveSocketListeners(): void {
-    const cleanup = this.cleanupSocketListeners
-    this.cleanupSocketListeners = null
-    cleanup?.()
   }
 }

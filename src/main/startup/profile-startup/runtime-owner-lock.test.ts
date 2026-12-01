@@ -13,6 +13,12 @@ import { isProcessAlive } from '../../daemon/endpoint/identity/daemon-process-in
 import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../../shared/app-lifecycle/launch/single-instance-exit-code'
 import { DaemonClient } from '../../daemon/transport/client/daemon-client'
 import { DaemonPtyAdapter } from '../../daemon/providers/adapter/daemon-pty-adapter'
+import {
+  fenceDaemonOwnershipLoss,
+  getDaemonProvider,
+  getProviderRelayHostClients,
+  replaceDaemonProvider
+} from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { acquireDesktopProfileInstanceLock } from './desktop-profile-instance-lock'
 import {
   acquireRuntimeOwnerLock,
@@ -269,12 +275,11 @@ describe('runtime-owner lock invariants (§11)', () => {
     }
   })
 
-  it('detects lock file replacement via watchdog and permanently fences DaemonClient on loss', async () => {
+  it('detects lock file replacement via fs.watch and permanently fences DaemonClient on loss', async () => {
     const profile = makeProfileRoot()
     let lostCount = 0
     const acquired = await acquireRuntimeOwnerLock(profile, {
       waitBudgetMs: 0,
-      watchdogIntervalMs: 25,
       onExclusivityLost: () => {
         lostCount += 1
       },
@@ -310,6 +315,16 @@ describe('runtime-owner lock invariants (§11)', () => {
     })
     adapter.fenceOwnershipLoss()
     await expect(adapter.listProcesses()).rejects.toThrow('Daemon owner lock lost')
+
+    fenceDaemonOwnershipLoss()
+    const postFenceAdapter = new DaemonPtyAdapter({
+      socketPath: join(tmpdir(), 'nonexistent-post-fence.sock'),
+      tokenPath: join(tmpdir(), 'nonexistent-post-fence.token')
+    })
+    replaceDaemonProvider(postFenceAdapter)
+    expect(getDaemonProvider()).toBeNull()
+    expect(getProviderRelayHostClients()).toEqual([])
+    await expect(postFenceAdapter.listProcesses()).rejects.toThrow('Daemon owner lock lost')
   })
 
   it('fails closed on every profile-lock and runtime-owner lock error', async () => {

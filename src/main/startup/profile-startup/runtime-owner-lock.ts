@@ -32,7 +32,7 @@ import {
 import {
   isSqliteBusyError,
   openRuntimeOwnerLock,
-  statOptionalBigInt,
+  watchRuntimeOwnerLockInode,
   type OpenedOwnerLock
 } from './runtime-owner-sqlite-handle'
 
@@ -46,7 +46,6 @@ export {
 export const RUNTIME_OWNER_LOCK_FILE = 'runtime-owner.sqlite'
 
 const DEFAULT_WAIT_POLL_MS = 250
-const DEFAULT_WATCHDOG_INTERVAL_MS = 5_000
 const DEFAULT_REAP_EXIT_WAIT_MS = 5_000
 
 export type RuntimeOwnerLock = {
@@ -65,7 +64,6 @@ export type AcquireRuntimeOwnerLockOptions = {
   onExclusivityLost?: () => void
   waitBudgetMs?: number
   pollIntervalMs?: number
-  watchdogIntervalMs?: number
   reapExitWaitMs?: number
   signal?: AbortSignal
   write?: StartupDiagnosticSink
@@ -264,33 +262,7 @@ export async function acquireRuntimeOwnerLock(
     options.onExclusivityLost?.()
   }
 
-  // Closing another descriptor for this inode releases SQLite's POSIX locks; stat by path only.
-  const watchdogIntervalMs = options.watchdogIntervalMs ?? DEFAULT_WATCHDOG_INTERVAL_MS
-  let checking = false
-  const watchdog = setInterval(() => {
-    if (checking || released || lostNotified) {
-      return
-    }
-    checking = true
-    void statOptionalBigInt(lockPath)
-      .then((current) => {
-        if (
-          current === undefined ||
-          current.dev !== opened.identity.dev ||
-          current.ino !== opened.identity.ino
-        ) {
-          clearInterval(watchdog)
-          notifyLost()
-        }
-      })
-      .catch(() => {
-        // Transient stat errors do not prove replacement; retry on the next tick.
-      })
-      .finally(() => {
-        checking = false
-      })
-  }, watchdogIntervalMs)
-  watchdog.unref()
+  const stopWatch = watchRuntimeOwnerLockInode(userDataPath, lockPath, opened.identity, notifyLost)
 
   const lock: RuntimeOwnerLock = {
     path: lockPath,
@@ -302,7 +274,7 @@ export async function acquireRuntimeOwnerLock(
       }
       released = true
       process.off('exit', onProcessExit)
-      clearInterval(watchdog)
+      stopWatch()
       removeRuntimeOwnerRecordIfOwnedSync(recordPath, record.nonce)
       try {
         opened.db.close()

@@ -23,7 +23,13 @@ import {
   getLegacyDaemonAdapters,
   type DaemonProvider
 } from './daemon-provider-routing'
-import { getDaemonProvider, getDaemonSpawner, replaceDaemonProvider } from './daemon-provider-state'
+import {
+  getDaemonProvider,
+  getDaemonSpawner,
+  isDaemonOwnershipLost,
+  replaceDaemonProvider
+} from './daemon-provider-state'
+import { DaemonProtocolError } from '../../protocol/daemon-errors'
 import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import type { DaemonRespawnReason } from '../adapter/daemon-pty-adapter-options'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
@@ -66,6 +72,9 @@ async function runRestartDaemon(
   expectedDaemonPid?: number,
   endpointMayBeGone = false
 ): Promise<RestartDaemonResult> {
+  if (isDaemonOwnershipLost()) {
+    throw new DaemonProtocolError('Daemon owner lock lost')
+  }
   const currentSpawner = getDaemonSpawner()
   const currentAdapter = getDaemonProvider()
   if (!currentSpawner || !currentAdapter) {
@@ -118,16 +127,27 @@ async function runRestartDaemon(
   let info: Awaited<ReturnType<DaemonSpawner['ensureRunning']>>
   let killedRelayCount = 0
   try {
+    if (isDaemonOwnershipLost()) {
+      throw new DaemonProtocolError('Daemon owner lock lost')
+    }
     killedRelayCount =
       (await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, expectedDaemonPid))
         .killedRelayCount ?? 0
-
+    if (isDaemonOwnershipLost()) {
+      throw new DaemonProtocolError('Daemon owner lock lost')
+    }
     // Reuse the spawner captured by long-lived respawn closures.
     currentSpawner.resetHandle()
     info = await currentSpawner.ensureRunning()
+    if (isDaemonOwnershipLost()) {
+      releaseDaemonAdoptionLease(currentSpawner.getHandle())
+      throw new DaemonProtocolError('Daemon owner lock lost')
+    }
   } catch (error) {
     // The old provider remains authoritative until swap; restore its bindings when relaunch fails.
-    rebindLocalProviderListeners()
+    if (!isDaemonOwnershipLost()) {
+      rebindLocalProviderListeners()
+    }
     throw error
   }
 
@@ -173,22 +193,41 @@ async function runRestartDaemon(
     if (newProvider instanceof DaemonPtyRouter) {
       await newProvider.discoverLegacySessions()
     }
+    if (isDaemonOwnershipLost()) {
+      newCurrent.fenceOwnershipLoss()
+      for (const legacy of legacyAdapters) {
+        legacy.fenceOwnershipLoss()
+      }
+      throw new DaemonProtocolError('Daemon owner lock lost')
+    }
   } catch (error) {
     let cleanupError: unknown
     try {
       if (newProvider instanceof DaemonPtyRouter) {
         newProvider.disposeRouterOnly()
       }
-      await cleanupFailedDaemonAdoption(currentSpawner, newCurrent)
+      if (!isDaemonOwnershipLost()) {
+        await cleanupFailedDaemonAdoption(currentSpawner, newCurrent)
+      }
     } catch (caught) {
       cleanupError = caught
     }
     // Adoption failed before swap; restore the old provider's renderer bindings.
-    rebindLocalProviderListeners()
+    if (!isDaemonOwnershipLost()) {
+      rebindLocalProviderListeners()
+    }
     if (cleanupError) {
       throw new AggregateError([error, cleanupError], 'Daemon restart and cleanup both failed')
     }
     throw error
+  }
+
+  if (isDaemonOwnershipLost()) {
+    newCurrent.fenceOwnershipLoss()
+    for (const legacy of legacyAdapters) {
+      legacy.fenceOwnershipLoss()
+    }
+    throw new DaemonProtocolError('Daemon owner lock lost')
   }
 
   // Dispose only old subscriptions after adoption; full disposal would kill shared legacy adapters.

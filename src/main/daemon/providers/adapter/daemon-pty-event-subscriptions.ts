@@ -201,6 +201,9 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
   }
 
   private reopenAfterRefusedIdleRetirement(): void {
+    if (this.ownershipFenced) {
+      return
+    }
     this.idleRetirementState = 'open'
     this.idleRetirementAdmissionClosed = false
     this.respawnAdoptionClosed = false

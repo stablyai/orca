@@ -6,7 +6,10 @@ import {
 } from '../../../memory/local-daemon-pid'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
-import { newerDaemonRelayClients } from '../routing/daemon-newer-protocol-relay-clients'
+import {
+  fenceNewerDaemonRelayClients,
+  newerDaemonRelayClients
+} from '../routing/daemon-newer-protocol-relay-clients'
 import { getDaemonRuntimeDir as getRuntimeDir } from '../../launch/daemon-launch-paths'
 import { readDaemonPidRecord as readDaemonPidRecordAt } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import type { ParsedDaemonPid } from '../../endpoint/identity/daemon-pid-file-parse'
@@ -44,6 +47,7 @@ export function isDaemonOwnershipLost(): boolean {
 /** Permanently disconnect any installed daemon adapter and block future daemon connections. */
 export function fenceDaemonOwnershipLoss(): void {
   ownershipLost = true
+  fenceNewerDaemonRelayClients()
   if (adapter) {
     fenceProviderOwnershipLoss(adapter)
     adapter = null
@@ -143,6 +147,10 @@ export async function getCurrentDaemonMacTccAttributionHealth(): Promise<MacDaem
 
 // Keep module state and the quit-time provider reference in sync.
 export function replaceDaemonProvider(newAdapter: DaemonProvider): void {
+  if (ownershipLost) {
+    fenceProviderOwnershipLoss(newAdapter)
+    return
+  }
   adapter = newAdapter
   setLocalPtyProvider(newAdapter)
 }
@@ -263,6 +271,9 @@ export function getProviderRelayHostClient(): DaemonClient | null {
 
 /** Every daemon generation's relay-capable client, current first, then newer ones (relays only). */
 export function getProviderRelayHostClients(): DaemonClient[] {
+  if (ownershipLost) {
+    return []
+  }
   // A failed daemon start still leaves newer daemons found before it reachable for their chats.
   if (!adapter) {
     return newerDaemonRelayClients()
