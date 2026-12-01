@@ -13,7 +13,8 @@ export function foldBotStatus(status: WorktreeStatus, paused: boolean): BotRowSt
   if (status === 'working' || status === 'monitoring') {
     return 'working'
   }
-  if (status === 'failed' || status === 'unconfirmed') {
+  // Why: a paused bot keeps its paused glyph; failed/unconfirmed only outrank an unpaused bot's quiet state.
+  if (!paused && (status === 'failed' || status === 'unconfirmed')) {
     return status
   }
   return paused ? 'inactive' : 'active'

@@ -28,6 +28,10 @@ const states: [string, BotAvatarBadgeState][] = [
   ['Working, Needs you items', { status: 'working', sleeping: false, attention: true }],
   ['Failed, Needs you items', { status: 'failed', sleeping: false, attention: true }],
   [
+    'Couldn’t confirm, Needs you items',
+    { status: 'unconfirmed', sleeping: false, attention: true }
+  ],
+  [
     'Usage limit, Needs you items',
     {
       status: 'active',
