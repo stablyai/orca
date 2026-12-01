@@ -41,6 +41,8 @@ export type NativeChatDetachedPosition = {
   key: string
   position: NativeChatReadingPosition | null
   stale?: true
+  /** A frame since the reader's first scroll found them away from the newest rows. */
+  away?: true
 }
 
 /** Captures where the reader is on each scrolled frame, for the chat tab and transcript shown, while `tabId` is set. */
@@ -70,7 +72,12 @@ export function useNativeChatDetachedPosition(
             latest.current.waitingMessageIdAt
           )
         : null
-      cachedRef.current = { tabId, key, position }
+      const previous = cachedRef.current
+      const wasAway = previous?.tabId === tabId && previous.key === key && previous.away === true
+      cachedRef.current =
+        wasAway || position !== null
+          ? { tabId, key, position, away: true }
+          : { tabId, key, position }
     }
     const onScroll = (): void => {
       if (frame === 0) {

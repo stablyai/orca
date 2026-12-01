@@ -165,7 +165,8 @@ export function useNativeChatReadingPosition({
               latest.current.waitingMessageIdAt
             )
           : null
-      if (next === null && gesture && kept && (restoring || kept.deferred)) {
+      // Only a reader who actually left the newest rows and came back retires it; a wheel at the end moves nothing.
+      if (next === null && gesture && own?.away && kept && (restoring || kept.deferred)) {
         // The reader went back to the newest rows themselves: the old bookmark has done its job.
         updateEntry({ tab, life, key, epoch: kept.epoch }, () => undefined)
         return
@@ -314,10 +315,14 @@ export function useNativeChatReadingPosition({
       const restoring = restoringRef.current
       restoringRef.current = null
       freshMountRef.current = false
+      const first = !gestureRef.current
       gestureRef.current = true
       const cached = cachedDetachedRef.current
       if (cached) {
-        cachedDetachedRef.current = { ...cached, stale: true }
+        // The first scroll starts a new movement: whether it leaves the newest rows is seen from here on.
+        cachedDetachedRef.current = first
+          ? { tabId: cached.tabId, key: cached.key, position: cached.position, stale: true }
+          : { ...cached, stale: true }
       }
       const kept = tab ? readEntry(tab, key) : undefined
       if (!tab || !kept) {

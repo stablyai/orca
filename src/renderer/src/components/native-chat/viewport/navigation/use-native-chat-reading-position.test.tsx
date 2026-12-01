@@ -462,8 +462,8 @@ it('a reader who scrolls before a queued retry frame keeps the bookmark waiting,
   view.rerender({ tab: A, isVisible: true, host: chat })
   await settle()
   expect(chat.reads).toBe(1)
-  // The reader scrolled and left at the newest rows, which retires the bookmark.
-  expect(entry(A)).toBeUndefined()
+  // A scroll that never left the newest rows keeps the bookmark.
+  expect(entry(A)).toMatchObject({ messageId: 'deep', deferred: true })
 })
 
 it('a spent bookmark does not jump on a later reveal just because its row was loaded meanwhile', async () => {
@@ -486,15 +486,27 @@ it('a spent bookmark does not jump on a later reveal just because its row was lo
   expect(entry(A)).toMatchObject({ messageId: 'deep', pages: 3, deferred: true })
 })
 
-it('a reader who returns to the newest rows themselves retires the bookmark; a later return reads nothing', async () => {
+it('a wheel or scroll key that never leaves the newest rows keeps the bookmark; going up and back down retires it', async () => {
   for (const pages of [1, 3]) {
+    const rows = rowsAway()
     const chat = host(5)
     bookmark(A, pages)
-    const view = render({ tab: A, isVisible: true, host: chat })
+    const view = render({ tab: A, isVisible: true, host: chat, rows, atEnd: true })
     await settle()
-    // The reader scrolls (a restore may still be reading) and ends at the newest rows.
+    // A wheel or End key at the newest rows: input, but nothing moves.
     act(() => view.result.current.scrollByReader())
-    view.rerender({ tab: A, isVisible: false, host: chat })
+    view.rerender({ tab: A, isVisible: false, host: chat, rows, atEnd: true })
+    expect(entry(A)).toMatchObject({ messageId: 'deep', deferred: true })
+    view.rerender({ tab: A, isVisible: true, host: chat, rows, atEnd: true })
+    await settle()
+    // Up into older rows, then back down to the newest ones.
+    act(() => view.result.current.scrollByReader())
+    view.rerender({ tab: A, isVisible: true, host: chat, rows, atEnd: false })
+    rows.dispatchEvent(new Event('scroll'))
+    act(() => view.result.current.scrollByReader())
+    view.rerender({ tab: A, isVisible: true, host: chat, rows, atEnd: true })
+    rows.dispatchEvent(new Event('scroll'))
+    view.rerender({ tab: A, isVisible: false, host: chat, rows, atEnd: true })
     expect(entry(A)).toBeUndefined()
     view.unmount()
     const reads = chat.reads

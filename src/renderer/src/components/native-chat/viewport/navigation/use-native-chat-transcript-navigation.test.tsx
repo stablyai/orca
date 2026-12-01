@@ -15,6 +15,7 @@ import {
   releaseNativeChatViewTabs,
   writeNativeChatViewMemory
 } from '../../pane/ownership/native-chat-view-memory'
+import { useBotLinkItemTarget } from '@/lib/agent-session/open/bot-link-item-target'
 import {
   useNativeChatNavigation,
   useNativeChatNavigationRequest
@@ -278,8 +279,8 @@ it('a subagent view whose queued restore retry gave way to the reader opens norm
   await settle()
   // No restore retry: the superseded read, then the subagent's own paging to its spawn and the exhausted read.
   expect(deep.reads).toBe(10)
-  // The reader scrolled and left at the newest rows, which retires the bookmark.
-  expect(entry()).toBeUndefined()
+  // The reader's scroll never left the newest rows, so the bookmark still waits.
+  expect(entry()).toMatchObject({ messageId: 'deep', pages: 0, deferred: true })
 })
 
 it('a rail pick, Jump to latest or a send supersedes a restore and its queued retry; only the newest-rows moves retire the bookmark', async () => {
@@ -341,4 +342,22 @@ it('a spent bookmark lands on a later return once its row is loaded, even when s
   await settle()
   expect(entry()).toBeUndefined()
   expect(again.spies.release).not.toHaveBeenCalled()
+})
+
+it('a bot link supersedes a restore and its queued retry, and lands as it always did', async () => {
+  const frames: FrameRequestCallback[] = []
+  vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame))
+  const deep = chat(5, 8, 1)
+  bookmark()
+  renderNavigation({ chat: deep })
+  await settle()
+  expect(frames).toHaveLength(1)
+  // A link to a row already loaded.
+  act(() => useBotLinkItemTarget.setState({ target: { sessionId: 'session', itemId: 'end' } }))
+  await settle()
+  act(() => frames[0](0))
+  await settle()
+  expect(deep.reads).toBe(1)
+  expect(useBotLinkItemTarget.getState().target).toBeNull()
+  expect(entry()).toMatchObject({ messageId: 'deep', deferred: true })
 })

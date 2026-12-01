@@ -6,7 +6,7 @@ import {
 } from '@/lib/agent-session/open/bot-link-item-target'
 // One navigation at a time — a rail pick or a diff reveal — pinned until it lands; rail picks and a subagent view's history page through one cancellable history loop.
 
-import { useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { latestAgentSessionContextClearSequence } from '../../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
 import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSubagentRoster } from '../../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
@@ -141,6 +141,10 @@ export function useNativeChatNavigation({
   )
   // Whether the bookmark restore took the history hold for its reads, so its give-up can let it go.
   const restoreHoldRef = useRef(false)
+  // Another chat or transcript shown: a hold the previous restore took is no longer this one's to release.
+  useLayoutEffect(() => {
+    restoreHoldRef.current = false
+  }, [restoreIdentity])
   const historyJump = useNativeChatHistoryJump({
     step: (target) => {
       if (target.kind === 'item') {
@@ -187,7 +191,10 @@ export function useNativeChatNavigation({
     waitingMessageIdAt: (index) => nativeChatSlotKeyAt(waitingSlots, index),
     jumpTo: ({ messageId, offset }, settled, budget, identity) =>
       startHistoryJump({ kind: 'item', id: messageId, offset, budget, identity }, (result) => {
-        if (result === 'missing' || result === 'failed' || result === 'deferred') {
+        if (result === 'landed') {
+          // A landing leaves the reader browsing there; the hold is theirs now.
+          restoreHoldRef.current = false
+        } else if (result === 'missing' || result === 'failed' || result === 'deferred') {
           restoreHoldRef.current = false
           releaseHistory()
           if (subagentId === null) {
@@ -252,9 +259,10 @@ export function useNativeChatNavigation({
   useEffect(() => {
     if (isVisible && ready && linkTarget && linkTarget.sessionId === sessionId) {
       const itemId = linkTarget.itemId
+      // A link is an explicit navigation: any restore and its queued retry give way to it.
+      takeNavigation(false)
       if (itemId === undefined) {
         consumeBotLinkItem(linkTarget)
-        beginNavigation()
         scrollToBottom()
         return
       }
@@ -276,7 +284,7 @@ export function useNativeChatNavigation({
     linkTarget,
     sessionId,
     startHistoryJump,
-    beginNavigation,
+    takeNavigation,
     releaseHistory,
     scrollToBottom
   ])
