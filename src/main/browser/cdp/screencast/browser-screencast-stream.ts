@@ -179,7 +179,8 @@ export async function startBrowserScreencast(
       // Skip stopping lanes so a departing viewport owner cannot swallow the metrics update.
       const [first, ...rest] = Array.from(lanes).filter((lane) => !lane.isStopped())
       if (!first) {
-        await viewport.applyDeviceMetricsOverride()
+        // Behind any departing lane's capture: one finishing late would re-apply the old metrics.
+        await runExclusiveCapture(viewport.applyDeviceMetricsOverride)
         return
       }
       const firstFrame = first.reemulate()
