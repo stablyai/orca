@@ -23,6 +23,7 @@ import {
   BridgeTerminalKeyRailSchema
 } from '../native-capabilities/bridge-terminal-key'
 import { BRIDGE_ID_PATTERN, idSchema, methodSchema, versionSchema } from './bridge-frame-fields'
+import { tryReadBinaryEventMessage } from './bridge-binary-event-reader'
 
 import {
   isPageStorageKey,
@@ -335,17 +336,22 @@ export function readBridgeClientMessage(raw: string): BridgeRead<BridgeClientMes
 }
 
 export function readBridgeHostMessage(raw: string): BridgeRead<BridgeHostMessage> {
-  return readMessage(raw, BridgeHostMessageSchema, 'shell-to-page')
+  return readMessage(raw, BridgeHostMessageSchema, 'shell-to-page', tryReadBinaryEventMessage)
 }
 
 function readMessage<TMessage>(
   raw: string,
   schema: z.ZodType<TMessage>,
-  direction: BridgeDirection
+  direction: BridgeDirection,
+  fastPath?: (value: unknown) => TMessage | null | undefined
 ): BridgeRead<TMessage> {
   const framed = parseBridgeMessage(raw, direction)
   if (!framed.ok) {
     return framed
+  }
+  const fast = fastPath?.(framed.message)
+  if (fast !== undefined) {
+    return fast ? { ok: true, message: fast } : { ok: false, refusal: 'unrecognised-message' }
   }
   const parsed = schema.safeParse(framed.message)
   return parsed.success
