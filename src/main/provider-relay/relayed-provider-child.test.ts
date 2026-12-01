@@ -684,4 +684,156 @@ describe('relayed provider child', () => {
     expect(attaches).toBeGreaterThanOrEqual(2)
     expect(received).toEqual([1, 2, 3, 4, 5, 6])
   })
+
+  it('preserves valid tail-reattach replay when consecutive relayPending records coalesce before attach reply', async () => {
+    const spool: { seq: number; line: string }[] = []
+    let attaches = 0
+    const req3 = JSON.stringify({ id: 30, method: 'approve-a', pad: 'p'.repeat(180) })
+    const req4 = JSON.stringify({ id: 40, method: 'approve-b', pad: 'p'.repeat(180) })
+    const relay = fakeProviderRelayChannel({
+      attach: async (_relayId, fromSeq) => {
+        attaches += 1
+        if (attaches === 1) {
+          return EMPTY_RELAY_ATTACH
+        }
+        // Stream frames arrive before the control reply: consecutive relayPending records coalesce.
+        relay.sink().line('relayPending', 3, req3)
+        relay.sink().line('relayPending', 4, req4)
+        for (const entry of spool) {
+          if (entry.seq > fromSeq) {
+            relay.sink().line('relayData', entry.seq, entry.line)
+          }
+        }
+        await new Promise((resolve) => setImmediate(resolve))
+        return {
+          ...EMPTY_RELAY_ATTACH,
+          replayThroughSeq: spool.at(-1)?.seq ?? 0,
+          pending: [3, 4],
+          exit: { code: 0, signal: null }
+        }
+      }
+    })
+    const child = new RelayedProviderChild({
+      channel: relay.channel,
+      relayId: 'r-coalesced-pending-replay',
+      pid: 112,
+      policy,
+      passWhileHeld: () => false,
+      heldMaxChars: 256,
+      heldMaxEntries: 10
+    })
+    const received: string[] = []
+    const reader = createProviderRecordReader({
+      stdout: child.stdout,
+      onRecord: (record) => {
+        const n = jsonProperty(record, 'n')
+        const id = jsonProperty(record, 'id')
+        received.push(n !== undefined ? `n:${String(n)}` : `req:${String(id)}`)
+        if (n === 1) {
+          reader.pause()
+        }
+      },
+      onRejected: () => {},
+      onFatal: () => {}
+    })
+
+    await child.start(0)
+    await turns()
+    const send = (seq: number, line: string) => {
+      spool.push({ seq, line })
+      relay.sink().line('relayData', seq, line)
+    }
+    send(1, JSON.stringify({ n: 1, pad: 'a'.repeat(100) }))
+    send(2, JSON.stringify({ n: 2, pad: 'a'.repeat(100) }))
+    child.releaseOutput()
+    await turns()
+    send(3, req3)
+    send(4, req4)
+    send(5, JSON.stringify({ n: 5, pad: 'a'.repeat(20) }))
+    send(6, JSON.stringify({ n: 6, pad: 'a'.repeat(20) }))
+    relay.sink().exit({ code: 0, signal: null })
+    await turns()
+    expect(child.exited).toBeNull()
+
+    reader.resume()
+    await new Promise((resolve) => child.once('close', resolve))
+
+    expect(attaches).toBe(2)
+    expect(child.outcomeLost).toBeUndefined()
+    expect(child.exited).toEqual({ code: 0, signal: null })
+    expect(received).toEqual(['n:1', 'n:2', 'req:30', 'req:40', 'n:5', 'n:6'])
+  })
+
+  it('admits an oversized first spool record after a relayPending preamble without outcomeLost', async () => {
+    const spool: { seq: number; line: string }[] = []
+    const attachFromSeqs: number[] = []
+    const pendingReq = JSON.stringify({ id: 99, method: 'approve' })
+    const relay = fakeProviderRelayChannel({
+      attach: async (_relayId, fromSeq) => {
+        attachFromSeqs.push(fromSeq)
+        if (attachFromSeqs.length > 1) {
+          relay.sink().line('relayPending', 99, pendingReq)
+          for (const entry of spool) {
+            if (entry.seq > fromSeq) {
+              relay.sink().line('relayData', entry.seq, entry.line)
+            }
+          }
+        }
+        return {
+          ...EMPTY_RELAY_ATTACH,
+          replayThroughSeq: spool.at(-1)?.seq ?? 0,
+          pending: attachFromSeqs.length > 1 ? [99] : [],
+          exit: attachFromSeqs.length > 1 ? { code: 0, signal: null } : null
+        }
+      }
+    })
+    const child = new RelayedProviderChild({
+      channel: relay.channel,
+      relayId: 'r-pending-oversized',
+      pid: 113,
+      policy,
+      passWhileHeld: () => false,
+      heldMaxChars: 128,
+      heldMaxEntries: 4
+    })
+    const received: string[] = []
+    const reader = createProviderRecordReader({
+      stdout: child.stdout,
+      onRecord: (record) => {
+        const n = jsonProperty(record, 'n')
+        const id = jsonProperty(record, 'id')
+        received.push(n !== undefined ? `n:${String(n)}` : `req:${String(id)}`)
+        if (n === 1) {
+          reader.pause()
+        }
+      },
+      onRejected: () => {},
+      onFatal: () => {}
+    })
+
+    await child.start(0)
+    await turns()
+    const send = (seq: number, padLen: number) => {
+      const line = JSON.stringify({ n: seq, pad: 'z'.repeat(padLen) })
+      spool.push({ seq, line })
+      relay.sink().line('relayData', seq, line)
+    }
+    send(1, 10)
+    send(2, 10)
+    child.releaseOutput()
+    await turns()
+    send(3, 300)
+    send(4, 10)
+    relay.sink().exit({ code: 0, signal: null })
+    await turns()
+    expect(child.exited).toBeNull()
+
+    reader.resume()
+    await new Promise((resolve) => child.once('close', resolve))
+
+    expect(attachFromSeqs).toEqual([0, 2, 3])
+    expect(child.outcomeLost).toBeUndefined()
+    expect(child.exited).toEqual({ code: 0, signal: null })
+    expect(received).toEqual(['n:1', 'n:2', 'req:99', 'n:3', 'n:4'])
+  })
 })
