@@ -42,7 +42,6 @@ export function useMobileSessionAccessorySelection(scope: MobileSessionTerminalI
     setTerminalKeyboardMetrics,
     setSelectModeActive,
     setCanPaste,
-    toastSeqRef,
     ptyModesRef,
     initialModesSeenRef,
     terminalRefs,
@@ -132,7 +131,6 @@ export function useMobileSessionAccessorySelection(scope: MobileSessionTerminalI
         return
       }
       // Clear xterm only on real route detach; client churn during mount must not wipe an active subscription.
-      toastSeqRef.current += 1
       clearTerminalCache()
       clearToastHideTimer()
       clearDelayedActionTimers()
