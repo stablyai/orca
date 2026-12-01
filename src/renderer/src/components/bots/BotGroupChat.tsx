@@ -97,7 +97,6 @@ export function BotGroupChat({
     isVisible
   )
   const transcriptLoading = !data && readError === null
-  const transcriptError = readError ?? earlierError
   const group = data?.group ?? found
   const fileContexts = useBotGroupFileContexts(bots, group, tabId)
   const roomContext = (group && fileContexts.get(group.id)) ?? null
@@ -367,8 +366,11 @@ export function BotGroupChat({
           canSend={Boolean(group)}
           onStop={() => stop()}
           notices={[
-            ...(transcriptError
-              ? [{ key: 'bot-group-read-error', kind: 'error' as const, text: transcriptError }]
+            ...(readError
+              ? [{ key: 'bot-group-read-error', kind: 'error' as const, text: readError }]
+              : []),
+            ...(earlierError
+              ? [{ key: 'bot-group-earlier-error', kind: 'error' as const, text: earlierError }]
               : []),
             ...(composerError
               ? [{ key: 'bot-group-composer-error', kind: 'error' as const, text: composerError }]
