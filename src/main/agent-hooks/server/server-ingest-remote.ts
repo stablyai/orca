@@ -177,8 +177,8 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       hasExplicitPrompt: envelope.hasExplicitPrompt === true,
       opensTurn,
       launchToken: envelope.launchToken,
+      // Relays strip unproven processes, so a missing process is not proof the host is rootless.
       processRooted: remoteRootProof.rooted === true,
-      rootEvidenceUnavailable: !agentPresence?.process,
       retainedLaunchTokenHash
     })
     if (statusDisposition === 'suppress') {

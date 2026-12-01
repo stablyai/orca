@@ -125,43 +125,6 @@ describe('tokenless Claude adoption across launch-token fences', () => {
     ])
   })
 
-  it('lifts a restart token fence when foreground process detection proves a new run', async () => {
-    server.setHookRootEvidenceReader(async () => ({ verdict: 'unknown' }))
-    await establishTokenFence()
-
-    server.ingestTerminalStatus({
-      paneKey: PANE,
-      tabId: 'tab-1',
-      worktreeId: 'wt-1',
-      connectionId: null,
-      origin: 'process',
-      payload: { state: 'working', prompt: '', agentType: 'claude' }
-    })
-
-    const stop = await postHookEvent(
-      server,
-      buildBody({
-        hook_event_name: 'Stop',
-        session_id: MANUAL_SESSION,
-        transcript_path: MANUAL_TRANSCRIPT
-      })
-    )
-    expect(stop.status).toBe(204)
-
-    expect(server.getStatusSnapshot()).toEqual([
-      expect.objectContaining({
-        paneKey: PANE,
-        agentType: 'claude',
-        state: 'done',
-        providerSession: expect.objectContaining({
-          key: 'session_id',
-          id: MANUAL_SESSION,
-          transcriptPath: MANUAL_TRANSCRIPT
-        })
-      })
-    ])
-  })
-
   it('keeps stale mismatched-token and unrooted tokenless hooks suppressed behind the fence', async () => {
     server.setHookRootEvidenceReader(async () => ({ verdict: 'unknown' }))
     await establishTokenFence('fresh-token')
@@ -282,6 +245,20 @@ describe('tokenless Claude adoption across launch-token fences', () => {
           process: { pid: 6100, platform: 'linux', startTime: 'birth-6100' }
         },
         providerSession: { key: 'session_id', id: 'unrooted-remote-session' },
+        payload: { state: 'done', prompt: '', agentType: 'claude', sessionBoundary: true }
+      },
+      conn
+    )
+    // Relays strip a process they could not prove, so a process-less SessionStart is not rootless-host proof.
+    server.ingestRemote(
+      {
+        paneKey: PANE,
+        tabId: 'tab-1',
+        worktreeId: 'wt-1',
+        source: 'claude',
+        hookEventName: 'SessionStart',
+        agentPresence: { agent: 'claude' },
+        providerSession: { key: 'session_id', id: 'stripped-remote-session' },
         payload: { state: 'done', prompt: '', agentType: 'claude', sessionBoundary: true }
       },
       conn

@@ -127,11 +127,10 @@ export abstract class AgentHookServerStatusDisposition extends AgentHookServerCo
       }
       if (event && tokenFence) {
         if (event.processNewTurn === true) {
-          if (!tokenFence.allowRetainedOwner) {
-            this.restartedStatusLaunchTokenHashByPaneKey.delete(ownerPaneKey)
-            return 'accept'
-          }
-          return event.retainedLaunchTokenHash === tokenFence.hash ? 'accept' : 'suppress'
+          // Admit the run without lifting the fence: argv carries no token, so stale hooks stay fenced.
+          return !tokenFence.allowRetainedOwner || event.retainedLaunchTokenHash === tokenFence.hash
+            ? 'accept'
+            : 'suppress'
         }
         const launchToken = event.launchToken?.trim()
         if (
