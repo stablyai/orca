@@ -155,6 +155,7 @@ async function openAntigravityChat(
     poisoned?: boolean
     returnOldId?: boolean
     modelOffered?: boolean
+    currentModelId?: string
     lossKeys?: readonly { key: string; reason: string }[]
     cursor?: string
   } = {}
@@ -175,7 +176,7 @@ async function openAntigravityChat(
   )
   agent.on('session/resume', (frame) =>
     agent.reply(frame, {
-      models: { currentModelId: available, availableModels }
+      models: { currentModelId: input.currentModelId ?? savedModel, availableModels }
     })
   )
   agent.on('session/new', (frame) =>
@@ -308,13 +309,14 @@ describe('an Antigravity chat open', () => {
 
   it('preserves replacedBackend across reopen so a stale unavailable model stays skipped', async () => {
     const { options } = await openAntigravityChat({
+      currentModelId: 'gemini-4-neon-high',
       cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high"}',
       lossKeys: [{ key: 'prior-key', reason: 'backend-changed' }]
     })
     expect(options.replacedBackend).toBe(true)
     const writes: string[] = []
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option application reads only spec and options.
-    const session = { spec: ANTIGRAVITY_LAUNCH_SPEC, options } as AcpStructuredSession
+    const session = { spec: ANTIGRAVITY_LAUNCH_SPEC, options } as unknown as AcpStructuredSession
     await expect(
       applyAcpMessageOptions(
         session,

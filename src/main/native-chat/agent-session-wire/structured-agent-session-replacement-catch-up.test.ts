@@ -211,10 +211,11 @@ it('prepares replacement catch-up outside continueInput rebind serialization', a
       }
     })
     try {
-      await journal.appendItem({ provider: 'orca', clientMessageId: 'earlier' }, msg('Earlier turn'), {
-        fence: 1,
-        turnScope: AGENT_JOURNAL_THREAD_SCOPE
-      })
+      await journal.appendItem(
+        { provider: 'orca', clientMessageId: 'earlier' },
+        msg('Earlier turn'),
+        { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
       const sub: AgentJournalSubmission = {
         clientMessageId: 'send-1',
         fence: 1,

@@ -138,14 +138,11 @@ function consumeReplyBudget(
   bytes: number,
   hasAny: boolean
 ): boolean {
-  if (!budget) {
-    return true
+  const fits = !budget || !hasAny || budget.remainingBytes >= bytes
+  if (budget && fits) {
+    budget.remainingBytes -= bytes
   }
-  if (hasAny && budget.remainingBytes < bytes) {
-    return false
-  }
-  budget.remainingBytes -= bytes
-  return true
+  return fits
 }
 
 /** One query page of an export: the chat's sends first so retained items keep their delivery state. */
@@ -183,7 +180,9 @@ function readJournalDomainContinuationPage(
     let budgeted = false
     for (const row of rows) {
       const json = String(row.payload_json)
-      if (!consumeReplyBudget(budget, Buffer.byteLength(json, 'utf8'), prior + submissions.length > 0)) {
+      if (
+        !consumeReplyBudget(budget, Buffer.byteLength(json, 'utf8'), prior + submissions.length > 0)
+      ) {
         budgeted = true
         break
       }
@@ -214,13 +213,7 @@ function readJournalDomainContinuationPage(
     const parsed: AgentJournalRenderItem = JSON.parse(json)
     const stored = hasJournalStoredOutput(parsed)
     const restoredBytes = stored ? journalStoredRowRestoredBytes(json, parsed) : null
-    const item = hydrateJournalStoredItem(
-      db,
-      prefix,
-      parsed,
-      row.output_blob,
-      row.item_owner_json
-    )
+    const item = hydrateJournalStoredItem(db, prefix, parsed, row.output_blob, row.item_owner_json)
     const taken = stored ? cutStoredContinuedField(item, restoredBytes) : takeContinuedField(item)
     const itemBytes = Buffer.byteLength(stored ? JSON.stringify(item) : json, 'utf8')
     if (!consumeReplyBudget(budget, itemBytes, prior + items.length > 0)) {
