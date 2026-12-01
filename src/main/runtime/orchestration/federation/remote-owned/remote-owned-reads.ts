@@ -3,6 +3,7 @@ import { exposeUtcTimestamp } from '../../db/utc-timestamp'
 import {
   countRemoteDispatches,
   listRemoteDispatches,
+  remoteDispatchProgress,
   type RemoteDispatchRow
 } from '../../db/remote-owned/remote-dispatch-records'
 import { getRemoteRunLink } from '../../db/remote-owned/remote-run-links'
@@ -58,6 +59,7 @@ export async function remoteServerName(
  * only: the worker's output stays on its server (worker-read), and a prompt wait arrives as mail.
  */
 export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDispatchRow) {
+  const progress = remoteDispatchProgress(record)
   const link = getRemoteRunLink(runtime.getOrchestrationDb(), record.conversation_id)
   const server = await remoteWorkerServer(
     record,
@@ -80,8 +82,8 @@ export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDisp
       task_id: record.task_id,
       status: record.status,
       lastFailure: record.last_failure,
-      progressNote: record.progress_note,
-      progressUpdatedAt: exposeUtcTimestamp(record.progress_updated_at),
+      progressNote: progress?.note ?? null,
+      progressUpdatedAt: exposeUtcTimestamp(progress?.updatedAt ?? null),
       followUpOf: null
     },
     worker: {

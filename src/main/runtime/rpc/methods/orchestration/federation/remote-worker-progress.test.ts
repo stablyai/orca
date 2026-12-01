@@ -22,6 +22,9 @@ it('relays a paired worker status as progress at home and still wakes for action
   const harness = createOrchestrationRpcHarness()
   const server = harness.setup(false)
   const dispatcher = new RpcDispatcher({ runtime: server.runtime, methods: ORCHESTRATION_METHODS })
+  const idlePull = Promise.withResolvers<void>()
+  const pulls = new AbortController()
+  let pullCount = 0
   const runtime = new OrcaRuntimeService(null, undefined, {
     orchestrationEnvironmentTransport: {
       resolve: () => paired,
@@ -34,18 +37,21 @@ it('relays a paired worker status as progress at home and still wakes for action
             _meta: { runtimeId: server.runtime.getRuntimeId() }
           }
         }
+        const isIdlePull = method === 'orchestration.peerMailPull' && ++pullCount === 2
         return dispatcher.dispatch(
           {
             id: method,
             authToken: 'home',
             method,
-            params: method === 'orchestration.peerMailPull' ? { waitMs: 20 } : params,
+            params,
             orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION
           },
           {
             authenticatedCallerFingerprint: pairing,
             pairedDeviceId: 'device_home',
-            clientKind: 'runtime'
+            clientKind: 'runtime',
+            signal: pulls.signal,
+            ...(isIdlePull ? { beforeInvoke: () => setImmediate(idlePull.resolve) } : {})
           }
         )
       }
@@ -101,8 +107,9 @@ it('relays a paired worker status as progress at home and still wakes for action
       { runtime: server.runtime }
     )
   try {
-    await send({ type: 'status', subject: 'Compiling', body: 'Step 2 of 3' })
     computer.runtime.ensureOrchestrationPeerMailRelay()
+    await idlePull.promise
+    await send({ type: 'status', subject: 'Compiling', body: 'Step 2 of 3' })
     await vi.waitFor(() =>
       expect(getRemoteDispatch(computer.db, dispatch.id)).toMatchObject({
         progress_note: 'Compiling: Step 2 of 3',
@@ -136,11 +143,19 @@ it('relays a paired worker status as progress at home and still wakes for action
       [`run:${home.id}`, 'escalation'],
       [`run:${home.id}`, 'worker_done']
     ])
+    // An older build stores the terminal transition without clearing the new columns.
+    computer.db.db
+      .prepare('UPDATE remote_dispatches SET progress_note = ? WHERE dispatch_id = ?')
+      .run('Old note', dispatch.id)
+    await expect(
+      remoteWorkerShow(computer.runtime, getRemoteDispatch(computer.db, dispatch.id)!)
+    ).resolves.toMatchObject({ dispatch: { progressNote: null } })
   } finally {
     terminal.mockRestore()
     incarnation.mockRestore()
     wakes.mockRestore()
     computer.runtime.stopOrchestrationFederationRelay()
+    pulls.abort()
     computer.db.close()
     harness.cleanup()
   }

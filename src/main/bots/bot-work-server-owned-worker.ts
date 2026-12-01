@@ -6,6 +6,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   getRemoteDispatch,
   isRemoteDispatchTerminal,
+  remoteDispatchProgress,
   type RemoteDispatchRow
 } from '../runtime/orchestration/db/remote-owned/remote-dispatch-records'
 import { getRemoteRunLink } from '../runtime/orchestration/db/remote-owned/remote-run-links'
@@ -54,6 +55,7 @@ export async function readServerOwnedWorker(
   }
   const link = getRemoteRunLink(db, record.conversation_id)
   const state = workerState(record, link?.state !== 'closed')
+  const progress = remoteDispatchProgress(record)
   const display = buildOrchestrationTaskDisplayMetadata({
     spec: task.spec,
     taskTitle: task.task_title,
@@ -65,10 +67,10 @@ export async function readServerOwnedWorker(
     title: display.taskTitle || display.displayName || record.task_id,
     agent: record.agent,
     state,
-    ...(record.progress_note
+    ...(progress
       ? {
-          progressNote: record.progress_note,
-          progressUpdatedAt: record.progress_updated_at ? epochMs(record.progress_updated_at) : null
+          progressNote: progress.note,
+          progressUpdatedAt: progress.updatedAt ? epochMs(progress.updatedAt) : null
         }
       : {}),
     stopped: record.worker_state === 'stopped' || record.worker_state === 'abandoned',

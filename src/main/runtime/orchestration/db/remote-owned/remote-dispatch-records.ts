@@ -61,6 +61,17 @@ export function isRemoteDispatchActive(record: Pick<RemoteDispatchRow, 'status'>
   return ACTIVE_DISPATCH_STATUSES.includes(record.status)
 }
 
+export function remoteDispatchProgress(
+  record: RemoteDispatchRow
+): { note: string; updatedAt: string | null } | null {
+  return record.status === 'dispatched' &&
+    !record.task_settled_here &&
+    !isRemoteDispatchTerminal(record) &&
+    record.progress_note
+    ? { note: record.progress_note, updatedAt: record.progress_updated_at }
+    : null
+}
+
 export function getRemoteDispatch(
   db: OrchestrationDb,
   dispatchId: string

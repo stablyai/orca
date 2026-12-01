@@ -47,7 +47,7 @@ export type BotChatTreeIndexDeps = {
 
 export class BotChatTreeIndex {
   private readonly entries = new Map<string, BotChatTreeEntry>()
-  private readonly dispatchOwners = new BotDispatchOwners()
+  private readonly dispatchOwners: BotDispatchOwners
   private readonly records = new BotHomeRecords((changes, tabsChanged) =>
     this.recordsChanged(changes, tabsChanged)
   )
@@ -66,6 +66,11 @@ export class BotChatTreeIndex {
   readonly drift = { count: 0, fullChecks: 0, fullCheckMs: 0, cheapCheckMs: 0 }
 
   constructor(private readonly deps: BotChatTreeIndexDeps) {
+    this.dispatchOwners = new BotDispatchOwners(
+      () => this.readEveryBot(),
+      () => deps.records() !== null,
+      deps.changed
+    )
     this.fullChecks = new BotChatTreeFullChecks({
       ...(deps.idle ? { idle: deps.idle } : {}),
       now: () => deps.now?.() ?? Date.now(),
@@ -165,7 +170,7 @@ export class BotChatTreeIndex {
   }
 
   botCatalogChanged(): void {
-    this.dispatchOwners.catalogSize = undefined
+    this.dispatchOwners.forgetCatalog()
   }
 
   /** A store opened again or a database swapped: every base rebuilds, and every bot is due a full check. */
@@ -283,9 +288,8 @@ export class BotChatTreeIndex {
     return this.find((entry) => entry.build.placement.has(dispatchId))
   }
 
-  /** Known owners without reading unrelated bots. Undefined when an unread bot could own it. */
-  knownDispatchOwners(dispatchId: string): ReadonlySet<string> | undefined {
-    return this.dispatchOwners.get(dispatchId, this.entries.size, this.records.following)
+  workerProgressChanged(dispatchId: string): void {
+    this.dispatchOwners.progress(dispatchId, this.entries.size, this.records.following)
   }
 
   botOfWorktree(worktreeId: string): string | null {

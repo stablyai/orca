@@ -17,6 +17,7 @@ it.each([10, 100])(
     const bots = Array.from({ length: count }, (_, i) => makeTestBot({ id: `bot-${i}` }))
     const owner = bots.at(-1)!
     const listBots = vi.fn(() => bots)
+    const changed = vi.fn()
     const reader = {
       getRecord: () => null,
       listRecords: () => [],
@@ -46,7 +47,7 @@ it.each([10, 100])(
         automationById: new Map(),
         runs: []
       }),
-      changed: () => {}
+      changed
     })
     const checks = vi.spyOn(BotDispatchPlacement.prototype, 'has')
     try {
@@ -62,17 +63,33 @@ it.each([10, 100])(
       await Promise.resolve()
       listBots.mockClear()
       checks.mockClear()
+      changed.mockClear()
 
-      expect([...index.knownDispatchOwners(dispatch.id)!]).toEqual([owner.id])
-      expect(index.knownDispatchOwners('missing')?.size).toBe(0)
+      index.workerProgressChanged(dispatch.id)
+      index.workerProgressChanged('outside-bots')
+      await Promise.resolve()
+      expect(changed.mock.calls).toEqual([[{ botIds: [owner.id], kinds: ['workers'] }]])
       expect(checks).toHaveBeenCalledTimes(0)
       expect(listBots).toHaveBeenCalledTimes(0)
 
       bots.pop()
       index.base(bots[0]!)
-      expect(index.knownDispatchOwners(dispatch.id)?.size).toBe(0)
+      changed.mockClear()
+      bots.push(makeTestBot({ id: 'unread-bot' }))
       index.botCatalogChanged()
-      expect(index.knownDispatchOwners(dispatch.id)).toBeUndefined()
+      index.workerProgressChanged(dispatch.id)
+      await Promise.resolve()
+      expect(changed).not.toHaveBeenCalled()
+
+      listBots.mockClear()
+      checks.mockClear()
+      for (let i = 0; i < count; i += 1) {
+        index.workerProgressChanged(dispatch.id)
+        await Promise.resolve()
+      }
+      expect(changed).not.toHaveBeenCalled()
+      expect(checks).not.toHaveBeenCalled()
+      expect(listBots).not.toHaveBeenCalled()
     } finally {
       checks.mockRestore()
       index.dispose()
