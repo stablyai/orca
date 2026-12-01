@@ -1,15 +1,17 @@
 type PaneTimer = { timer: ReturnType<typeof setTimeout>; paneKey: string }
+/** `lateMs`: how long after its due time the timer ran; a host sleep makes it large. */
+type PaneTimerRun = (paneKey: string, lateMs: number) => void
 
 /** One unref'd timer per pane; remints move the callback to its current key. */
 export class PaneTimers {
   private readonly byPaneKey = new Map<string, PaneTimer>()
 
-  defer(paneKey: string, delayMs: number, run: (paneKey: string) => void): void {
+  defer(paneKey: string, delayMs: number, run: PaneTimerRun): void {
     this.cancel(paneKey)
     this.start(paneKey, delayMs, run)
   }
 
-  deferUnlessPending(paneKey: string, delayMs: number, run: (paneKey: string) => void): void {
+  deferUnlessPending(paneKey: string, delayMs: number, run: PaneTimerRun): void {
     if (!this.byPaneKey.has(paneKey)) {
       this.start(paneKey, delayMs, run)
     }
@@ -41,13 +43,14 @@ export class PaneTimers {
     this.byPaneKey.clear()
   }
 
-  private start(paneKey: string, delayMs: number, run: (paneKey: string) => void): void {
+  private start(paneKey: string, delayMs: number, run: PaneTimerRun): void {
+    const dueAt = Date.now() + Math.max(0, delayMs)
     const entry: PaneTimer = {
       paneKey,
       timer: setTimeout(
         () => {
           this.byPaneKey.delete(entry.paneKey)
-          run(entry.paneKey)
+          run(entry.paneKey, Date.now() - dueAt)
         },
         Math.max(0, delayMs)
       )

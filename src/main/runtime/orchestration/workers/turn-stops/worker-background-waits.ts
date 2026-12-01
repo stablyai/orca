@@ -118,6 +118,7 @@ export class WorkerBackgroundWaits {
     }
     if (recorded.paneKey) {
       this.waitingSince.set(recorded.paneKey, recorded.since)
+      this.quiet.arm(recorded.paneKey, recorded.since, recorded.commands ?? [])
       if (recorded.commands?.length) {
         this.waitCommands.set(recorded.paneKey, recorded.commands)
       }
@@ -134,6 +135,7 @@ export class WorkerBackgroundWaits {
     if (!row || !failed) {
       return false
     }
+    this.quiet.clear(paneKey)
     if (this.failedSince.get(paneKey) === failed.since) {
       return true
     }

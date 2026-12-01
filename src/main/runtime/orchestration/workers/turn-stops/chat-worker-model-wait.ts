@@ -2,10 +2,16 @@
  *  journal subscription and one timer. Every journal change restarts the stopwatch except a retry row,
  *  so a retry still going is waiting too; a running root tool call, or a prompt waiting on a person,
  *  pauses it. Nothing is read when the timer fires: the changes already said what is open. */
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
-import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
+import { hostJournal, type ChatModelWaitJournal } from './chat-model-wait-journal'
+import {
+  holdHostSleepWatch,
+  hostSleptSince,
+  markHostSleep,
+  type HostSleepMark
+} from '../../../../power/host-sleep-gap'
 import {
   reportWorkerModelWait,
   WORKER_QUIET_TOOL_WAIT_MS,
@@ -14,38 +20,7 @@ import {
 } from './worker-model-wait-report'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 
-export type ChatModelWaitJournal = {
-  /** Calls `onItems` with the ids each commit changed, or null when the journal was replaced
-   *  (nothing seen before still holds); returns the unsubscribe. */
-  observe: (sessionId: string, onItems: (itemIds: readonly string[] | null) => void) => () => void
-  item: (sessionId: string, itemId: string) => Promise<AgentJournalRenderItem | null>
-}
-
-const hostJournal: ChatModelWaitJournal = {
-  observe: (sessionId, onItems) => {
-    const host = getStructuredAgentSessionHost()
-    if (!host) {
-      return () => {}
-    }
-    return host.observeConversationPublications(sessionId, {
-      next: (publication) => {
-        if (publication.kind === 'reset') {
-          onItems(null)
-          return
-        }
-        const ids = publication.commit?.items.flatMap((item) => (item.deleted ? [] : [item.itemId]))
-        if (ids?.length) {
-          onItems(ids)
-        }
-      },
-      error: (error) =>
-        console.warn('[orchestration] chat model-wait watch failed', sessionId, error)
-    })
-  },
-  // The host's item read serves any item, not only approvals.
-  item: async (sessionId, itemId) =>
-    (await getStructuredAgentSessionHost()?.approvalPrompt(sessionId, itemId)) ?? null
-}
+export type { ChatModelWaitJournal } from './chat-model-wait-journal'
 
 type Watch = {
   turnKey: string
@@ -53,8 +28,8 @@ type Watch = {
   turnId?: string
   /** Host clock at the last journal change that was not a retry row. */
   activityAt: number
-  /** Root tool calls are quiet only until their next streamed output. */
-  tools: Map<string, { startedAt: number; lastOutputAt: number; name?: string }>
+  /** Root tool calls are quiet only until their next streamed output; a host sleep moves `quietFrom`. */
+  tools: Map<string, { startedAt: number; lastOutputAt: number; quietFrom: number; name?: string }>
   /** Prompts wait on a person and are covered by the approval watch. */
   paused: Set<string>
   /** Items whose revisions never matter here (messages, reasoning, the turn row): no read needed. */
@@ -67,6 +42,11 @@ type Watch = {
   generation: number
   /** Disposers for recorded stall entries owned by this watch. */
   clearStalls: Set<() => void>
+  /** Taken when the timer was armed: a host sleep since then is no tool silence. */
+  sleepMark?: HostSleepMark
+  releaseSleepWatch: () => void
+  /** The quiet-tool stretch already in mail: unchanged, it is not reported again. */
+  reportedQuietKey?: string
   cancelTimer: () => void
   unsubscribe: () => void
 }
@@ -114,6 +94,7 @@ export class ChatWorkerModelWait {
       retried: false,
       generation: 0,
       clearStalls: new Set(),
+      releaseSleepWatch: holdHostSleepWatch(),
       cancelTimer: () => {},
       unsubscribe: () => {}
     }
@@ -137,6 +118,7 @@ export class ChatWorkerModelWait {
       this.watches.delete(sessionId)
       this.clearWatchStalls(watch)
       watch.cancelTimer()
+      watch.releaseSleepWatch()
       watch.unsubscribe()
     }
   }
@@ -232,6 +214,7 @@ export class ChatWorkerModelWait {
         watch.tools.set(itemId, {
           startedAt: prior?.startedAt ?? watch.activityAt,
           lastOutputAt: watch.activityAt,
+          quietFrom: watch.activityAt,
           ...(body.name ? { name: body.name } : {})
         })
       } else {
@@ -252,6 +235,7 @@ export class ChatWorkerModelWait {
   }
 
   private arm(sessionId: string, watch: Watch, delayMs: number): void {
+    watch.sleepMark = markHostSleep(delayMs, this.now())
     watch.cancelTimer = this.setTimer(() => this.elapsed(sessionId, watch), delayMs)
   }
 
@@ -264,23 +248,38 @@ export class ChatWorkerModelWait {
       this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
       return
     }
-    const quietTool = [...watch.tools.values()].sort((a, b) => a.lastOutputAt - b.lastOutputAt)[0]
+    if (watch.tools.size > 0 && watch.sleepMark && hostSleptSince(watch.sleepMark, this.now())) {
+      const now = this.now()
+      for (const tool of watch.tools.values()) {
+        tool.quietFrom = now
+      }
+      watch.reportedQuietKey = undefined
+      this.clearWatchStalls(watch)
+    }
+    const quietTool = [...watch.tools.values()].sort((a, b) => a.quietFrom - b.quietFrom)[0]
     if (quietTool) {
-      const waited = this.now() - quietTool.lastOutputAt
+      const waited = this.now() - quietTool.quietFrom
       if (waited < WORKER_QUIET_TOOL_WAIT_MS) {
         this.arm(sessionId, watch, WORKER_QUIET_TOOL_WAIT_MS - waited)
         return
       }
+      const stretchKey = `${watch.turnKey}:tool:${quietTool.startedAt}:${quietTool.lastOutputAt}`
+      if (watch.reportedQuietKey === stretchKey) {
+        this.arm(sessionId, watch, WORKER_QUIET_TOOL_WAIT_MS)
+        return
+      }
       const reported = this.report(sessionId, {
         kind: 'tool-quiet',
-        stretchKey: `${watch.turnKey}:tool:${quietTool.startedAt}:${quietTool.lastOutputAt}`,
+        stretchKey,
         waitedMs: waited,
         ...(quietTool.name ? { toolName: quietTool.name } : {}),
         ...(watch.clearStalls.size === 0
           ? { onStallRecorded: (clear: () => void) => watch.clearStalls.add(clear) }
           : {})
       })
-      if (!reported) {
+      if (reported) {
+        watch.reportedQuietKey = stretchKey
+      } else {
         this.clearWatchStalls(watch)
       }
       this.arm(sessionId, watch, WORKER_QUIET_TOOL_WAIT_MS)

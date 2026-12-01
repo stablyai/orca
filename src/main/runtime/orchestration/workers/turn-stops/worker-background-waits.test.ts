@@ -8,6 +8,8 @@ import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
+import { publishSystemResume, publishSystemSuspend } from '../../../../power/system-power-lifecycle'
+import { readWorkerModelWaitStall } from './worker-model-wait-stalls'
 import { WorkerBackgroundWaits } from './worker-background-waits'
 import { chatWaitsOnBackground } from './worker-background-wait-rows'
 import { SELF_WAKE_FALLBACK_MS, chatBackgroundExitWake } from './chat-worker-background-wake'
@@ -347,6 +349,112 @@ describe('a worker waiting on its own background task', () => {
     row = leadWorkingRow(TURN_END + 121 * MINUTE)
     restarted.observe({ kind: 'observed', paneKey: PANE, workspace: null, phase: 'working', at: 4 })
     expect(readWorkerPresence(db, dispatchId)?.presence).toBe('working')
+  })
+
+  describe('the quiet background-wait watchdog', () => {
+    const quietMail = () =>
+      escalations().filter((m) => m.body.includes('no tool output on ./rig/soak.sh 3'))
+
+    /** Runs timers in order, each when due, as an awake process would. */
+    function advanceAwake(to: number): void {
+      for (;;) {
+        const next = timers.filter((t) => !t.cancelled && t.at <= to).sort((a, b) => a.at - b.at)[0]
+        if (!next) {
+          break
+        }
+        advanceTo(next.at)
+      }
+      vi.setSystemTime(to)
+    }
+
+    it('keeps the watchdog for a wait restored across a restart', () => {
+      row = heldRow(TURN_END)
+      startOrca().observe({
+        kind: 'observed',
+        paneKey: PANE,
+        workspace: null,
+        phase: 'working',
+        at: 0
+      })
+      for (const timer of timers) {
+        timer.cancelled = true
+      }
+      const restarted = startOrca('incarnation_after_restart')
+      restarted.arm(db, dispatchId)
+      restarted.observe({
+        kind: 'observed',
+        paneKey: PANE,
+        workspace: null,
+        phase: 'working',
+        at: 1
+      })
+      advanceAwake(TURN_END + 16 * MINUTE)
+      expect(quietMail()).toHaveLength(1)
+      expect(readWorkerModelWaitStall(dispatchId)).toBeDefined()
+
+      // A failed lead turn under the still-running task ends the quiet stall it owned.
+      const failedAt = TURN_END + 17 * MINUTE
+      row = {
+        ...heldRow(failedAt),
+        mainAgent: { state: 'done', outcome: 'failure', stateStartedAt: failedAt }
+      }
+      restarted.observe({
+        kind: 'observed',
+        paneKey: PANE,
+        workspace: null,
+        phase: 'working',
+        at: 2
+      })
+      expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
+    })
+
+    it('does not count a host sleep as quiet time', () => {
+      row = heldRow(TURN_END)
+      startOrca().observe({
+        kind: 'observed',
+        paneKey: PANE,
+        workspace: null,
+        phase: 'working',
+        at: 0
+      })
+      advanceAwake(TURN_END + MINUTE)
+      publishSystemSuspend()
+      vi.setSystemTime(TURN_END + 8 * 60 * MINUTE)
+      publishSystemResume()
+      const woke = Date.now()
+      advanceTo(woke)
+      expect(quietMail()).toEqual([])
+      advanceAwake(woke + 14 * MINUTE)
+      expect(quietMail()).toEqual([])
+      advanceAwake(woke + 16 * MINUTE)
+      expect(quietMail()).toHaveLength(1)
+    })
+
+    it('stays silent while the worker is gone or asking a person', () => {
+      row = heldRow(TURN_END)
+      startOrca().observe({
+        kind: 'observed',
+        paneKey: PANE,
+        workspace: null,
+        phase: 'working',
+        at: 0
+      })
+      const target = { kind: 'local' as const, dispatch: db.getDispatchContextById(dispatchId)! }
+      observeWorker(
+        db,
+        target,
+        {
+          presence: 'at-rest',
+          fence: 'prompt:1',
+          legacyStopKey: 'prompt:1',
+          rest: { from: HANDLE, reason: 'needs-input', lastOutput: undefined }
+        },
+        { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
+      )
+      expect(readWorkerPresence(db, dispatchId)?.presence).toBe('prompt')
+      advanceAwake(TURN_END + 16 * MINUTE)
+      expect(quietMail()).toEqual([])
+    })
   })
 
   describe('a chat worker whose background task ends while its chat is idle', () => {

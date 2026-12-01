@@ -177,7 +177,7 @@ export function botActiveWorkSection(
           worker,
           worker.state === 'working'
             ? worker.modelWait
-              ? `working (quiet ${Math.max(0, Math.round((now - worker.modelWait.since) / 60_000))}m${worker.modelWait.toolName ? ` on ${worker.modelWait.toolName}` : ''})`
+              ? `working (quiet since ${new Date(worker.modelWait.since).toISOString().slice(11, 16)} UTC${worker.modelWait.toolName ? ` on ${worker.modelWait.toolName}` : ''})`
               : 'working'
             : worker.state === null
               ? "state can't be read"

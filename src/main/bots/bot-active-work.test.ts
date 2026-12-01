@@ -190,3 +190,27 @@ describe('an owner chat whose own items are in Needs you', () => {
     expect(say([asking(5, 'chat-side')])).toBeNull()
   })
 })
+
+describe('a quiet worker in live work', () => {
+  it('keeps the section key while the same stall goes on, and changes it when the stall does', () => {
+    const since = Date.UTC(2026, 11, 1, 14, 5)
+    const quiet = (modelWait?: { since: number; toolName?: string }) => ({
+      id: 'w1',
+      title: 'Run the soak',
+      agent: 'claude',
+      state: 'working' as const,
+      dispatchId: 'ctx_1',
+      workspace: null,
+      server: null,
+      pr: null,
+      startedAt: since,
+      source: { source: 'app' as const, title: null },
+      ...(modelWait ? { modelWait } : {})
+    })
+    const keyAt = (now: number, modelWait?: { since: number; toolName?: string }) =>
+      botActiveWorkSection([], [quiet(modelWait)], { now }).key
+    const stall = { since, toolName: 'Bash' }
+    expect(keyAt(since + 16 * 60_000, stall)).toBe(keyAt(since + 75 * 60_000, stall))
+    expect(keyAt(since + 16 * 60_000, stall)).not.toBe(keyAt(since + 16 * 60_000))
+  })
+})

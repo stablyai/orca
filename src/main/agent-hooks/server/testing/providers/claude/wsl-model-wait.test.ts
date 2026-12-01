@@ -5,6 +5,11 @@ import { buildRelayHookEnvelope } from '../../../../../../wsl-guest/agent-hooks/
 import { AgentHookServer } from '../../../agent-hook-server'
 import { TERMINAL_MODEL_WAIT_MS, type TerminalModelWait } from '../../../server-model-wait'
 import { buildBody } from '../../server.test-fixtures'
+import {
+  publishSystemResume,
+  publishSystemSuspend
+} from '../../../../../power/system-power-lifecycle'
+import { WORKER_QUIET_TOOL_WAIT_MS } from '../../../../../runtime/orchestration/workers/turn-stops/worker-model-wait-report'
 
 vi.mock('../../../../../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../../../../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
@@ -137,4 +142,70 @@ it('deletes batching pane keys when panes close without SessionEnd across create
   await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS)
   expect(observedPanes).toHaveLength(20)
   expect(observedPanes.every((entry) => entry.toolMaybeOpen)).toBe(true)
+})
+
+function quietPaneServer(keep: boolean) {
+  const host = createHookListenerState()
+  const server = new AgentHookServer()
+  const checks: TerminalModelWait[] = []
+  server.setTerminalPaneLifecycle({
+    ownsProcess: () => true,
+    isStopping: () => false,
+    isReversibleStop: () => false,
+    isPlaced: () => true,
+    modelWaitElapsed: async (_paneKey, wait) => {
+      checks.push(wait)
+      return keep
+    }
+  })
+  const relay = (fields: Record<string, unknown>) => {
+    const event = normalizeHookPayload(
+      host,
+      'claude',
+      buildBody({ session_id: 'wsl-session-1', ...fields }),
+      'production'
+    )
+    server.ingestRemote(buildRelayHookEnvelope(event!, 'claude'), 'wsl:Ubuntu')
+  }
+  return { checks, relay }
+}
+
+it('looks at an unchanged stalled pane once per wait period, not back to back', async () => {
+  const { checks, relay } = quietPaneServer(true)
+  relay({ hook_event_name: 'UserPromptSubmit', prompt: 'run' })
+  await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS * 7)
+  expect(checks).toHaveLength(7)
+})
+
+it('starts an open tool’s quiet stopwatch over after a host sleep', async () => {
+  const { checks, relay } = quietPaneServer(true)
+  relay({ hook_event_name: 'UserPromptSubmit', prompt: 'run' })
+  relay({
+    hook_event_name: 'PreToolUse',
+    tool_name: 'Bash',
+    tool_use_id: 'tool-1',
+    tool_input: { command: 'pnpm build' }
+  })
+  await vi.advanceTimersByTimeAsync(60_000)
+  publishSystemSuspend()
+  vi.setSystemTime(Date.now() + 8 * 60 * 60_000)
+  publishSystemResume()
+  const woke = Date.now()
+  // The timer due before the sleep runs on wake and finds no quiet time yet.
+  await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS)
+  expect(checks).toEqual([])
+  await vi.advanceTimersByTimeAsync(WORKER_QUIET_TOOL_WAIT_MS)
+  expect(checks).toHaveLength(1)
+  expect(checks[0].quietFrom).toBeGreaterThanOrEqual(woke)
+})
+
+it('drops a screen check that a host sleep interrupted', async () => {
+  const { checks, relay } = quietPaneServer(true)
+  relay({ hook_event_name: 'UserPromptSubmit', prompt: 'run' })
+  await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS)
+  expect(checks).toHaveLength(1)
+  expect(checks[0].stillWaiting()).toBe(true)
+  publishSystemSuspend()
+  publishSystemResume()
+  expect(checks[0].stillWaiting()).toBe(false)
 })

@@ -44,10 +44,16 @@ export function reportWorkerModelWait(
   deps: WorkerTurnStopReportDeps
 ): boolean {
   const dispatchId = workerTurnStopDispatchId(target)
-  const presence = readWorkerPresence(db, dispatchId)?.presence
+  const presence = readWorkerPresence(db, dispatchId)
   // At rest or gone, the worker's own report says what happened; a stop the coordinator asked for is no news.
   if (
-    (presence !== undefined && presence !== 'working' && notice.kind !== 'tool-quiet') ||
+    (presence &&
+      presence.presence !== 'working' &&
+      !(
+        notice.kind === 'tool-quiet' &&
+        presence.presence === 'resting' &&
+        presence.fence?.startsWith('background:')
+      )) ||
     db.isWorkerStopRequested(dispatchId) ||
     (target.kind === 'local' && !isOpen(db, dispatchId))
   ) {

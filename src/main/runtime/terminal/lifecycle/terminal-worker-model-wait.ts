@@ -62,7 +62,7 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
       return true
     }
     const toolQuiet = wait.toolMaybeOpen && claudeToolRunsOnScreen(after)
-    if (toolQuiet && Date.now() - wait.since < WORKER_QUIET_TOOL_WAIT_MS) {
+    if (toolQuiet && Date.now() - (wait.quietFrom ?? wait.since) < WORKER_QUIET_TOOL_WAIT_MS) {
       return true
     }
     const currentTarget = this.modelWaitTarget(handle, paneKey)
@@ -138,7 +138,9 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
         from: handle,
         kind: toolQuiet ? 'tool-quiet' : 'waiting',
         stretchKey: `${wait.turnKey}:${wait.since}`,
-        waitedMs: Math.max(Date.now() - wait.since, toolQuiet ? WORKER_QUIET_TOOL_WAIT_MS : 0),
+        waitedMs: toolQuiet
+          ? Math.max(Date.now() - (wait.quietFrom ?? wait.since), WORKER_QUIET_TOOL_WAIT_MS)
+          : Date.now() - wait.since,
         ...(toolQuiet ? { toolName: 'tool' } : {}),
         ...(toolReturnedAt !== null ? { toolReturnedAt } : {}),
         ...(recordStall

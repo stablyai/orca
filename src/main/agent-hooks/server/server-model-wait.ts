@@ -5,6 +5,15 @@ import { AgentHookServerIngestNormalization } from './server-ingest-normalizatio
 import type { IncomingAgentHookEvent, NormalizedLocalHook } from './server-types'
 import { isValidPaneKey, paneCacheKeyMatchesTab } from './server-status-identity'
 import { WORKER_QUIET_TOOL_WAIT_MS } from '../../runtime/orchestration/workers/turn-stops/worker-model-wait-report'
+import { hostSleptSince, markHostSleep } from '../../power/host-sleep-gap'
+import {
+  clearWaitStall,
+  endPaneModelWait,
+  newPaneModelWait,
+  restartQuiet,
+  restartStretch,
+  type PaneModelWait
+} from './pane-model-wait'
 
 type ModelWaitHookEvent = Pick<
   AgentHookEventPayload | IncomingAgentHookEvent,
@@ -15,6 +24,8 @@ type ModelWaitHookEvent = Pick<
 export type TerminalModelWait = {
   /** The pane's last hook: the stopwatch's start. */
   since: number
+  /** Start of an open tool's quiet stretch, when a host sleep moved it past `since`. */
+  quietFrom?: number
   turnKey: string
   /** A lead tool looks open, but this Claude never sent PostToolBatch, which closes tools whose
    *  PostToolUse never came (older Claude, or one long run): only the screen can say it still runs. */
@@ -32,20 +43,6 @@ export type TerminalModelWait = {
 }
 
 export const TERMINAL_MODEL_WAIT_MS = 10 * 60_000
-
-type PaneModelWait = {
-  paneKey: string
-  tools: Set<string>
-  since: number
-  turnKey: string
-  /** The lead's Claude session: a nested `claude -p` in its Bash tool shares the pane key. */
-  session?: string
-  transcriptPath?: string
-  /** The stretch (its `since`) whose transcript was read. */
-  transcriptReadSince?: number
-  /** Disposer for this pane's recorded model-wait stall entry, if any. */
-  clearStall?: () => void
-}
 
 const TURN_ENDS = new Set(['Stop', 'StopFailure', 'SessionEnd'])
 const TOOL_ENDS = new Set(['PostToolUse', 'PostToolUseFailure'])
@@ -125,7 +122,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     }
     const wait = this.startModelWait(paneKey, now)
     clearWaitStall(wait)
-    wait.since = now
+    restartStretch(wait, now)
     wait.session = session ?? wait.session
     if (lead) {
       wait.transcriptPath = event.providerSession?.transcriptPath ?? wait.transcriptPath
@@ -181,7 +178,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
       return
     }
     this.modelWaits.delete(from)
-    clearWaitStall(this.modelWaits.get(toPaneKey))
+    endPaneModelWait(this.modelWaits.get(toPaneKey))
     wait.paneKey = toPaneKey
     this.modelWaits.set(toPaneKey, wait)
     this.modelWaitTimers.move(from, toPaneKey)
@@ -189,8 +186,8 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     this.modelWaitTimers.deferUnlessPending(
       toPaneKey,
       wait.since + TERMINAL_MODEL_WAIT_MS - Date.now(),
-      (key) => {
-        void this.modelWaitElapsed(key)
+      (key, lateMs) => {
+        void this.modelWaitElapsed(key, lateMs)
       }
     )
   }
@@ -213,7 +210,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
   }
 
   protected clearModelWaits(): void {
-    this.modelWaits.forEach(clearWaitStall)
+    this.modelWaits.forEach(endPaneModelWait)
     this.modelWaits.clear()
     this.modelWaitTimers.clear()
     this.batchingPanes.clear()
@@ -221,35 +218,38 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
 
   /** One timer per pane: a hook only moves `since`, and the timer finds the rest when it runs. */
   private startModelWait(paneKey: string, now: number): PaneModelWait {
-    const wait = this.modelWaits.get(paneKey) ?? {
-      paneKey,
-      tools: new Set<string>(),
-      since: now,
-      turnKey: `${paneKey}:${now}`
-    }
+    const wait = this.modelWaits.get(paneKey) ?? newPaneModelWait(paneKey, now)
     this.modelWaits.set(paneKey, wait)
-    this.modelWaitTimers.deferUnlessPending(paneKey, TERMINAL_MODEL_WAIT_MS, (key) => {
-      void this.modelWaitElapsed(key)
+    this.modelWaitTimers.deferUnlessPending(paneKey, TERMINAL_MODEL_WAIT_MS, (key, lateMs) => {
+      void this.modelWaitElapsed(key, lateMs)
     })
     return wait
   }
 
   private endModelWait(paneKey: string): void {
-    clearWaitStall(this.modelWaits.get(paneKey))
+    endPaneModelWait(this.modelWaits.get(paneKey))
     this.modelWaits.delete(paneKey)
     this.modelWaitTimers.cancel(paneKey)
   }
 
-  private async modelWaitElapsed(paneKey: string): Promise<void> {
+  private async modelWaitElapsed(paneKey: string, lateMs = 0): Promise<void> {
     const wait = this.modelWaits.get(paneKey)
     if (!wait) {
       return
     }
     const rearm = (delayMs: number) =>
-      this.modelWaitTimers.deferUnlessPending(paneKey, delayMs, (key) => {
-        void this.modelWaitElapsed(key)
+      this.modelWaitTimers.deferUnlessPending(paneKey, delayMs, (key, late) => {
+        void this.modelWaitElapsed(key, late)
       })
     const limit = wait.tools.size > 0 ? WORKER_QUIET_TOOL_WAIT_MS : TERMINAL_MODEL_WAIT_MS
+    // A tool's quiet stretch does not count host sleep: it starts over from the wake.
+    const now = Date.now()
+    if (wait.tools.size > 0 && hostSleptSince({ ...wait.quietMark, dueAt: now - lateMs }, now)) {
+      clearWaitStall(wait)
+      restartQuiet(wait, now)
+      rearm(limit)
+      return
+    }
     const remaining = wait.since + TERMINAL_MODEL_WAIT_MS - Date.now()
     if (remaining > 0) {
       rearm(remaining)
@@ -262,16 +262,22 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
       return this.endModelWait(paneKey)
     }
     const { since } = wait
+    // A sleep during the screen looks makes them, and the quiet time, prove nothing.
+    const lookMark = markHostSleep(Number.POSITIVE_INFINITY)
     const check = this.terminalPaneLifecycle?.modelWaitElapsed
     const keep = check
       ? await check(paneKey, {
           since,
+          quietFrom: wait.quietFrom,
           turnKey: wait.turnKey,
           toolMaybeOpen: wait.tools.size > 0,
-          stillWaiting: () => this.modelWaits.get(wait.paneKey) === wait && wait.since === since,
+          stillWaiting: () =>
+            this.modelWaits.get(wait.paneKey) === wait &&
+            wait.since === since &&
+            !hostSleptSince(lookMark),
           toolSeenRunning: () => {
             clearWaitStall(wait)
-            wait.since = Date.now()
+            restartStretch(wait, Date.now())
           },
           ...(wait.transcriptPath ? { transcriptPath: wait.transcriptPath } : {}),
           firstTranscriptLook: () => {
@@ -294,7 +300,8 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     }
     // No worker on the pane: nothing to tell anyone until its next hook.
     if (keep) {
-      rearm(Math.max(0, wait.since + limit - Date.now()))
+      const next = (wait.tools.size > 0 ? wait.quietFrom : wait.since) + limit - Date.now()
+      rearm(next > 0 ? next : limit)
     } else {
       this.endModelWait(paneKey)
     }
@@ -304,13 +311,5 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     const known = this.modelWaits.get(paneKey)
     const session = event.providerSession?.id
     return Boolean(known?.session && session && session !== known.session && known.tools.size > 0)
-  }
-}
-
-function clearWaitStall(wait: PaneModelWait | undefined): void {
-  const clear = wait?.clearStall
-  if (clear) {
-    wait.clearStall = undefined
-    clear()
   }
 }

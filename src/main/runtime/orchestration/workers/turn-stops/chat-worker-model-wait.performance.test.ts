@@ -86,3 +86,53 @@ it('reads a streaming tool row once per read in flight, not once per commit', as
   watch.dispose()
   db.close()
 })
+
+// A quiet tool already in mail is not reported again on every quiet period: each attempt reads
+// the Dispatch, presence and mailbox for nothing.
+it('stops reporting a quiet tool once its stretch is in mail', async () => {
+  const db = new OrchestrationDb(':memory:')
+  const run = db.createRun({
+    objective: 'ship',
+    coordinatorHandle: 'term_coordinator',
+    coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
+  })
+  createRootDispatch(
+    db,
+    db.createTask({ spec: 'work', runId: run.id }).id,
+    formatOrcaSessionAddress(SESSION)
+  )
+  const feed: { onItems?: (ids: readonly string[] | null) => void } = {}
+  const journal: ChatModelWaitJournal = {
+    observe: (_sessionId, listener) => {
+      feed.onItems = listener
+      return () => {}
+    },
+    item: async (_sessionId, itemId) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the watch reads only these fields.
+      ({
+        itemId,
+        body: { kind: 'tool-call', name: 'Bash', input: { command: 'make' }, state: 'running' }
+      }) as AgentJournalRenderItem
+  }
+  let dbReads = 0
+  const watch = new ChatWorkerModelWait(
+    {
+      getDb: () => {
+        dbReads += 1
+        return db
+      },
+      notify: () => {},
+      isWaitingForMail: () => false
+    },
+    journal
+  )
+  watch.observe(SESSION, 'working')
+  feed.onItems?.(['tool-1'])
+  await vi.advanceTimersByTimeAsync(16 * MINUTE)
+  expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(1)
+  const afterReport = dbReads
+  await vi.advanceTimersByTimeAsync(120 * MINUTE)
+  expect(dbReads).toBe(afterReport)
+  watch.dispose()
+  db.close()
+})

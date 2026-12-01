@@ -13,6 +13,7 @@ import '../../db/attempt-outcome-projection'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
 import { ChatWorkerModelWait, type ChatModelWaitJournal } from './chat-worker-model-wait'
 import { readWorkerModelWaitStall, workerModelWaitStallCount } from './worker-model-wait-stalls'
+import { publishSystemResume, publishSystemSuspend } from '../../../../power/system-power-lifecycle'
 
 const SESSION = testOrcaSessionId('3e9a6c21-4b7d-4f58-8a02-6d1c9e4b7f13')
 const MINUTE = 60_000
@@ -124,6 +125,25 @@ it('wakes the coordinator once after a running tool is quiet for fifteen minutes
   expect(worker.db.getUnreadRunMailbox(worker.run.id, 100, ['escalation'])).toHaveLength(1)
   await worker.write('tool-1', toolCall('running'))
   expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
+  watch.dispose()
+  worker.db.close()
+})
+
+it('does not count a host sleep as a running tool’s quiet time', async () => {
+  const worker = chatWorker()
+  openDispatch(worker.db, worker.run.id)
+  const watch = worker.watch()
+  watch.observe(SESSION, 'working')
+  await worker.write('tool-1', toolCall('running'))
+  await vi.advanceTimersByTimeAsync(MINUTE)
+  publishSystemSuspend()
+  vi.setSystemTime(Date.now() + 8 * 60 * MINUTE)
+  publishSystemResume()
+  const mail = () => worker.db.getUnreadRunMailbox(worker.run.id, 100, ['escalation'])
+  await vi.advanceTimersByTimeAsync(14 * MINUTE)
+  expect(mail()).toEqual([])
+  await vi.advanceTimersByTimeAsync(16 * MINUTE)
+  expect(mail()).toHaveLength(1)
   watch.dispose()
   worker.db.close()
 })
