@@ -64,6 +64,7 @@ describe('updateWorktreeGitIdentity', () => {
         linkedBitbucketPR: null,
         linkedAzureDevOpsPR: null,
         linkedGiteaPR: null,
+        linkedPluginReview: null,
         pushTarget: undefined
       }
     })
@@ -98,59 +99,65 @@ describe('updateWorktreeGitIdentity', () => {
         linkedBitbucketPR: null,
         linkedAzureDevOpsPR: null,
         linkedGiteaPR: null,
+        linkedPluginReview: null,
         pushTarget: undefined
       }
     })
   })
 
-  it('does not persist a delayed branch-switch clear over a newer manual relink', async () => {
-    const store = createTestStore()
-    const existing = makeWorktree({
-      id: 'repo1::/path/wt1',
-      repoId: 'repo1',
-      path: '/path/wt1',
-      branch: 'refs/heads/stack/one',
-      linkedPR: 101
-    })
-    let resolveClearPersist!: () => void
-    const clearPersisted = new Promise<void>((resolve) => {
-      resolveClearPersist = resolve
-    })
-    mockApi.worktrees.updateMeta.mockImplementation(async ({ updates }) => {
-      if (
-        updates.linkedPR === null &&
-        updates.linkedGitLabMR === null &&
-        updates.linkedBitbucketPR === null &&
-        updates.linkedAzureDevOpsPR === null &&
-        updates.linkedGiteaPR === null
-      ) {
-        await clearPersisted
-      }
-    })
-
-    store.setState({ worktreesByRepo: { repo1: [existing] } } as Partial<AppState>)
-
-    store.getState().updateWorktreeGitIdentity('repo1::/path/wt1', {
-      branch: 'refs/heads/stack/two'
-    })
-    await Promise.resolve()
-    await store.getState().updateWorktreeMeta('repo1::/path/wt1', { linkedGitLabMR: 202 })
-    resolveClearPersist()
-
-    await vi.waitFor(() => {
-      expect(mockApi.worktrees.updateMeta).toHaveBeenLastCalledWith({
-        worktreeId: 'repo1::/path/wt1',
-        updates: {
-          linkedPR: null,
-          linkedGitLabMR: 202,
-          linkedBitbucketPR: null,
-          linkedAzureDevOpsPR: null,
-          linkedGiteaPR: null,
-          pushTarget: undefined
+  it.each([{ linkedGitLabMR: 202 }, { linkedPluginReview: { corpforge: 202 } }])(
+    'preserves a newer manual relink %j after a delayed branch-switch clear',
+    async (relink) => {
+      const store = createTestStore()
+      const existing = makeWorktree({
+        id: 'repo1::/path/wt1',
+        repoId: 'repo1',
+        path: '/path/wt1',
+        branch: 'refs/heads/stack/one',
+        linkedPR: 101
+      })
+      let resolveClearPersist!: () => void
+      const clearPersisted = new Promise<void>((resolve) => {
+        resolveClearPersist = resolve
+      })
+      mockApi.worktrees.updateMeta.mockImplementation(async ({ updates }) => {
+        if (
+          updates.linkedPR === null &&
+          updates.linkedGitLabMR === null &&
+          updates.linkedBitbucketPR === null &&
+          updates.linkedAzureDevOpsPR === null &&
+          updates.linkedGiteaPR === null
+        ) {
+          await clearPersisted
         }
       })
-    })
-  })
+
+      store.setState({ worktreesByRepo: { repo1: [existing] } } as Partial<AppState>)
+
+      store.getState().updateWorktreeGitIdentity('repo1::/path/wt1', {
+        branch: 'refs/heads/stack/two'
+      })
+      await Promise.resolve()
+      await store.getState().updateWorktreeMeta('repo1::/path/wt1', relink)
+      resolveClearPersist()
+
+      await vi.waitFor(() => {
+        expect(mockApi.worktrees.updateMeta).toHaveBeenLastCalledWith({
+          worktreeId: 'repo1::/path/wt1',
+          updates: {
+            linkedPR: null,
+            linkedGitLabMR: null,
+            linkedBitbucketPR: null,
+            linkedAzureDevOpsPR: null,
+            linkedGiteaPR: null,
+            linkedPluginReview: null,
+            pushTarget: undefined,
+            ...relink
+          }
+        })
+      })
+    }
+  )
 
   it('does not persist a delayed branch-switch clear over a newer push target update', async () => {
     const store = createTestStore()
@@ -194,6 +201,7 @@ describe('updateWorktreeGitIdentity', () => {
           linkedBitbucketPR: null,
           linkedAzureDevOpsPR: null,
           linkedGiteaPR: null,
+          linkedPluginReview: null,
           pushTarget: nextPushTarget
         }
       })
@@ -246,6 +254,7 @@ describe('updateWorktreeGitIdentity', () => {
         linkedBitbucketPR: null,
         linkedAzureDevOpsPR: null,
         linkedGiteaPR: null,
+        linkedPluginReview: null,
         pushTarget: undefined
       }
     })
@@ -307,6 +316,7 @@ describe('updateWorktreeGitIdentity', () => {
         linkedBitbucketPR: null,
         linkedAzureDevOpsPR: null,
         linkedGiteaPR: null,
+        linkedPluginReview: null,
         pushTarget: undefined
       }
     })
@@ -356,6 +366,7 @@ describe('updateWorktreeGitIdentity', () => {
         linkedBitbucketPR: null,
         linkedAzureDevOpsPR: null,
         linkedGiteaPR: null,
+        linkedPluginReview: null,
         pushTarget: undefined
       }
     })
@@ -396,6 +407,7 @@ describe('updateWorktreeGitIdentity', () => {
           linkedBitbucketPR: null,
           linkedAzureDevOpsPR: null,
           linkedGiteaPR: null,
+          linkedPluginReview: null,
           pushTarget: undefined
         }
       })

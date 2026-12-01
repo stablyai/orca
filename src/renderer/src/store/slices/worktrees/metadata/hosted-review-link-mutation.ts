@@ -40,10 +40,12 @@ export const hostedReviewLinkClearTombstonesByWorktreeId = new Map<
 >()
 export const hostedReviewLinkWorktreeIdAliases = new Map<string, string>()
 
-export function hasHostedReviewLinks(worktree: Worktree): boolean {
+export function hasHostedReviewLinks(
+  worktree: Partial<Pick<Worktree, HostedReviewLinkKey | 'linkedPluginReview'>>
+): boolean {
   return (
     HOSTED_REVIEW_LINK_KEYS.some((key) => worktree[key] != null) ||
-    (worktree.linkedPluginReview ?? null) !== null
+    Object.keys(worktree.linkedPluginReview ?? {}).length > 0
   )
 }
 
@@ -157,18 +159,19 @@ export function resetHostedReviewLinkMutationGenerationForTests(): void {
 }
 
 export function hostedReviewLinksAreCleared(worktree: Worktree): boolean {
-  return HOSTED_REVIEW_LINK_KEYS.every((key) => worktree[key] == null) && !worktree.pushTarget
+  return !hasHostedReviewLinks(worktree) && !worktree.pushTarget
 }
 
 export function getHostedReviewLinkUpdates(
   worktree: Worktree
-): Pick<WorktreeMeta, HostedReviewLinkKey | 'pushTarget'> {
+): Pick<WorktreeMeta, HostedReviewLinkKey | 'pushTarget' | 'linkedPluginReview'> {
   return {
     linkedPR: worktree.linkedPR ?? null,
     linkedGitLabMR: worktree.linkedGitLabMR ?? null,
     linkedBitbucketPR: worktree.linkedBitbucketPR ?? null,
     linkedAzureDevOpsPR: worktree.linkedAzureDevOpsPR ?? null,
     linkedGiteaPR: worktree.linkedGiteaPR ?? null,
+    linkedPluginReview: worktree.linkedPluginReview ?? null,
     pushTarget: worktree.pushTarget
   }
 }
@@ -197,9 +200,7 @@ export function sanitizeHostedReviewLinksForBranchClear<
 >(worktree: T, currentWorktrees?: readonly T[]): T {
   const hostedReviewWorktreeId = resolveHostedReviewLinkWorktreeId(worktree.id)
   const tombstone = hostedReviewLinkClearTombstonesByWorktreeId.get(hostedReviewWorktreeId)
-  const hasBranchScopedContext =
-    HOSTED_REVIEW_LINK_KEYS.some((key) => worktree[key] != null) ||
-    worktree.pushTarget !== undefined
+  const hasBranchScopedContext = hasHostedReviewLinks(worktree) || worktree.pushTarget !== undefined
   if (
     !tombstone ||
     tombstone.generation !== getHostedReviewLinkMutationGeneration(hostedReviewWorktreeId) ||
@@ -213,11 +214,7 @@ export function sanitizeHostedReviewLinksForBranchClear<
       resolveHostedReviewLinkWorktreeId(entry.id) === hostedReviewWorktreeId
   )
   const currentClean =
-    current &&
-    !HOSTED_REVIEW_LINK_KEYS.some((key) => current[key] != null) &&
-    current.pushTarget === undefined
-      ? current
-      : null
+    current && !hasHostedReviewLinks(current) && current.pushTarget === undefined ? current : null
   const guardBranch = currentClean ? currentClean.branch : tombstone.branch
   const guardHead = currentClean ? currentClean.head : tombstone.head
   return {

@@ -169,6 +169,7 @@ describe('worktree remote runtime mutations', () => {
       linkedBitbucketPR: null,
       linkedAzureDevOpsPR: null,
       linkedGiteaPR: null,
+      linkedPluginReview: null,
       force: true
     })
 

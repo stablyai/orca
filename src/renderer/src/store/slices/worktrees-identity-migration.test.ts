@@ -227,6 +227,7 @@ describe('migrateWorktreeIdentity', () => {
           linkedBitbucketPR: null,
           linkedAzureDevOpsPR: null,
           linkedGiteaPR: null,
+          linkedPluginReview: null,
           pushTarget: undefined
         }
       })
@@ -366,6 +367,7 @@ describe('migrateWorktreeIdentity', () => {
           linkedBitbucketPR: null,
           linkedAzureDevOpsPR: null,
           linkedGiteaPR: null,
+          linkedPluginReview: null,
           pushTarget: undefined
         }
       })
@@ -424,6 +426,7 @@ describe('migrateWorktreeIdentity', () => {
           linkedBitbucketPR: null,
           linkedAzureDevOpsPR: null,
           linkedGiteaPR: null,
+          linkedPluginReview: null,
           pushTarget: undefined
         }
       })

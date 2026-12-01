@@ -46,9 +46,14 @@ describe('hostFromRemoteUrl', () => {
     )
   })
 
-  it('normalizes default ports (443, 80) away via URL.host convention', () => {
-    expect(hostFromRemoteUrl('https://git.corp.example:443/acme/app.git')).toBe('git.corp.example')
-    expect(hostFromRemoteUrl('http://git.corp.example:80/acme/app.git')).toBe('git.corp.example')
+  it('preserves explicit default ports and ignores port-like text outside the host', () => {
+    expect(hostFromRemoteUrl('https://git.corp.example:443/acme/app.git')).toBe(
+      'git.corp.example:443'
+    )
+    expect(hostFromRemoteUrl('http://git.corp.example:80/acme/app.git')).toBe('git.corp.example:80')
+    expect(hostFromRemoteUrl('https://user:443@git.corp.example/acme/app:443')).toBe(
+      'git.corp.example'
+    )
   })
 
   it('returns null for unparseable inputs', () => {

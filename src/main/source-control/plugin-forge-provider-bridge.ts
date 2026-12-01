@@ -14,8 +14,10 @@ export function hostFromRemoteUrl(remoteUrl: string): string | null {
     try {
       const url = new URL(trimmed)
       const host = url.hostname.toLowerCase()
-      const port = url.port ? `:${url.port}` : ''
-      return `${host}${port}`
+      // URL.port strips explicit default ports, but manifest hosts match the port exactly.
+      const authority = trimmed.slice(trimmed.indexOf('://') + 3).split(/[/?#\\]/, 1)[0]
+      const port = url.port || authority?.match(/:(\d+)$/)?.[1]
+      return port ? `${host}:${port}` : host
     } catch {
       return null
     }
