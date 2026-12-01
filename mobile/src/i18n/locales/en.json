@@ -1125,7 +1125,14 @@
       "openingWorkspace": "Opening workspace",
       "checkingHost": "Checking host",
       "downloadingLatestApp": "Downloading the latest app",
-      "downloadProgressFromHost": "from {{host}} · {{progress}}"
+      "downloadProgressFromHost": "from {{host}} · {{progress}}",
+      "sameBuildFailed": "Your computer is still serving the same app build. Update Orca on your computer or check diagnostics.",
+      "generationUnreadableDetail": "The cached app files could not be read.",
+      "pageFaultDetail": "The app ran into an error while opening.",
+      "documentLoadTimeoutDetail": "The app took too long to load.",
+      "pageReadyTimeoutDetail": "The app loaded, but did not finish starting.",
+      "documentLoadFailedDetail": "The page could not be loaded.",
+      "diagnostics": "Diagnostics"
     },
     "pageRouteUnavailable": {
       "updateTitle": "Update Orca",
@@ -1137,6 +1144,11 @@
     },
     "downloadProgress": {
       "megabytes": "{{received}} of {{total}} MB"
+    },
+    "iosTooOld": {
+      "update": "Orca needs iOS {{version}} or newer. Update it in Settings > General > Software Update.",
+      "cannotUpdate": "Orca needs iOS {{version}} or newer, which this device can’t install.",
+      "noUpdateOffered": "If no update is offered, Orca can’t run on this device."
     }
   },
   "navigation": {
@@ -3983,6 +3995,8 @@
     },
     "agentMessage": {
       "open": "Open {{name}}",
+      "foldedCount": "{{count}} messages",
+      "foldedSinglePreview": "{{subject}}, and {{more}} more",
       "row": {
         "started": "Started",
         "forItems": "for",
@@ -4181,7 +4195,15 @@
         "dismiss": "Dismiss",
         "notSent": "Couldn't send that to the bot. Try again.",
         "notNow": "Not now",
-        "heading": "New bot"
+        "heading": "New bot",
+        "runsOn": "Runs on {{agent}}",
+        "runsOnLike": "Runs on {{agent}}, like {{bot}}",
+        "asksFor": "Asks for {{agent}}",
+        "agentUnavailable": "Asks for {{agent}} · {{reason}}. Edit to pick an agent.",
+        "notOnComputer": "Not on {{computer}}",
+        "checkFailed": "Couldn’t check {{computer}}",
+        "agentOff": "Off in Agent settings on {{computer}}",
+        "cantRunOn": "Can’t run on {{computer}}"
       },
       "toolAdded": {
         "added": "Added",
@@ -5893,7 +5915,9 @@
       "botsOffOn": "Bots are off on {{host}}",
       "updateDesktopFirst": "Update Orca on {{host}} first",
       "checking": "Checking…",
-      "longerPurposeNeedsNewerOrca": "What it’s for is over 200 characters. Shorten it, or update for longer ones."
+      "longerPurposeNeedsNewerOrca": "What it’s for is over 200 characters. Shorten it, or update for longer ones.",
+      "agentAsked": "{{bot}} asked for {{agent}}.",
+      "agentAskedUnavailableOn": "{{bot}} asked for {{agent}}, which {{computer}} can’t run."
     },
     "connectorOffer": {
       "connected": "Connected",
@@ -6582,7 +6606,11 @@
           "linked": "{{chat}} linked {{link}} to {{items}}"
         },
         "anotherChat": "Another chat",
-        "anotherAgent": "Another agent"
+        "anotherAgent": "Another agent",
+        "forBotLead": "For",
+        "forBot": "For {{name}}",
+        "itemUpdate": "Item update",
+        "itemUpdateForBot": "Item update, for {{name}}"
       },
       "status": {
         "planned": "Planned",
@@ -6782,7 +6810,8 @@
         "skipped": "Skipped",
         "notNow": "Not now",
         "heldImagesLimit": "Your answers go as one comment, which takes up to {{max}} photos. Remove some and try again.",
-        "heldSkillsLimit": "Your answers go as one comment, which takes up to {{max}} skills. Remove some and try again."
+        "heldSkillsLimit": "Your answers go as one comment, which takes up to {{max}} skills. Remove some and try again.",
+        "heldTextLimit": "Your answers go as one comment, which takes up to {{max}} characters. Shorten an answer and try again."
       },
       "readFailedClosedPage": "Couldn’t read more closed items.",
       "skillLimit": "Message not sent. Keep at most {{limit}} selected skill files and try again."
@@ -7383,6 +7412,8 @@
         "createShort": "Create",
         "settingUp": "Setting up your Slack app…",
         "readyTitle": "Your Slack app is ready",
+        "prepare": "Continue to set up this bot’s Slack app, then approve it in Slack.",
+        "continue": "Continue setup",
         "readyDetail": "Approve it in Slack to finish. If your workspace needs an admin to approve new apps, {{name}} joins once they do.",
         "approve": "Approve in Slack",
         "waiting": "Waiting for Slack…",
@@ -7433,7 +7464,7 @@
         "label": "Configuration refresh token",
         "paste": "Paste",
         "accessPasted": "That is the Access Token. Copy the Refresh Token, the one next to it.",
-        "kept": "Orca Cloud keeps this token encrypted, so your next bots in this workspace need one click.",
+        "kept": "Orca Cloud keeps this token encrypted so your next bots in this workspace can reuse it.",
         "step2Title": "Pick the workspace",
         "step3Title": "Paste the Refresh Token"
       },
@@ -8369,7 +8400,12 @@
       "botsOffByTeam": "Bots are turned off by your team, so Orca skipped this run.",
       "botMissing": "The bot this automation runs as no longer exists.",
       "botFolderMissing": "The bot's folder is no longer available.",
-      "botPaused": "{{bot}} is paused, so Orca skipped this run."
+      "botPaused": "{{bot}} is paused, so Orca skipped this run.",
+      "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Orca skipped this one.",
+      "precheckDidNotExit": "Precheck did not exit within {{seconds}} s.",
+      "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",
+      "chatDidNotTakeRun": "The agent's chat did not take this run within {{seconds}} s.",
+      "terminalDidNotStart": "The agent's terminal did not start within {{seconds}} s."
     },
     "botTarget": {
       "fieldLabel": "Bot or project",
@@ -8834,7 +8870,8 @@
     "cantReach": "Can’t reach {{host}}",
     "credentials": "Credentials",
     "unreadableCommand": "Saved environment values can’t be opened. Re-enter them below.",
-    "reenterHeader": "Re-enter header",
+    "reenterHeader": "Re-enter headers",
+    "reenterHeadersNote": "Saving replaces all saved headers for this server. Enter every header it requires before saving.",
     "reenterEnv": "Re-enter environment value",
     "turnAllOff": "Turn all off",
     "connecting": "Connecting to {{host}}…",
@@ -8854,7 +8891,7 @@
     "restarted_other": "Restarted {{count}} sessions",
     "workspacesCount_one": "{{count}} workspace",
     "workspacesCount_other": "{{count}} workspaces",
-    "unreadableHttp": "Saved sign-in or key can’t be opened. Sign in again, or re-enter its header below."
+    "unreadableHttp": "Saved sign-in or key can’t be opened. Sign in again, or re-enter its headers below."
   },
   "hostFolders": {
     "chooseFolderTitle": "Choose a folder",

@@ -183,7 +183,8 @@ export async function botToolProblems(
   // whose saved login is lost is known without a check, which would only meet the relay's refusal.
   signal?.throwIfAborted()
   const reader = await readBotToolCredentialsReader(cli.folder, scoped)
-  const lost = lostBotToolLoginProblems(scoped, await lostBotToolLogins(reader, scoped))
+  const lost = lostBotToolLoginProblems(scoped, await lostBotToolLogins(reader, scoped, signal))
+  signal?.throwIfAborted()
   const taken = { ...lost, ...codexTakenToolProblems(scoped, ownerStdioNames) }
   const skipCred = (id: string | undefined) =>
     Boolean(id && (reader.oauth(id) || reader.unreadable(id)))
