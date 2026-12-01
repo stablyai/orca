@@ -33,12 +33,18 @@ import { refuseUndeliverableSessionRecipientWith } from './orchestration/messagi
 import { namedOrCallerBot } from './bots-caller-bot'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
+import {
+  agentPendingApproval,
+  type AgentPendingApproval
+} from '../../../../shared/agent-session/requests/prompts/agent-session-pending-approval'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
   isBotBackgroundRun,
   type BotBackgroundRuns
 } from '../../../bots/bot-background-run-records'
 
+type PendingApprovalOf = (sessionId: string) => AgentPendingApproval | null
 const BOT_CHATS_METHOD = defineMethod({
   name: 'bots.chats',
   permission: 'workspace',
@@ -49,12 +55,13 @@ const BOT_CHATS_METHOD = defineMethod({
     const { bot, caller } = namedOrCallerBot(params, context)
     // With the agent named, the claim only marks which row is the asking chat, so a paired client's
     // counts; a teammate's client asks from none (they reach every chat, rule 1).
-    const asking = botShareScopeOf(context)
+    const shareScope = botShareScopeOf(context)
+    const asking = shareScope
       ? undefined
       : (caller ?? (params.botId ? params.callerSessionId : undefined))
     return {
       bot: bot.name,
-      chats: await readBotChats(runtime, bot, asking ?? null, params.all ?? false)
+      chats: await readBotChats(runtime, bot, asking ?? null, params.all ?? false, !shareScope)
     }
   }
 })
@@ -146,16 +153,19 @@ export async function readBotChats(
   >,
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
-  all = false
+  all = false,
+  includePendingApproval = false
 ): Promise<BotChatRow[]> {
   // The records live in the chat host, which opens lazily.
   await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  const chatHost = includePendingApproval ? getStructuredAgentSessionHost() : null
   const rows = listBotChats(
     readAgentSessionRecordStore(),
     runtime.getOrchestrationDb(),
     bot,
     callerSessionId,
-    runtime.lookAround
+    runtime.lookAround,
+    (sessionId) => agentPendingApproval(chatHost?.publishedWork(sessionId)?.actionablePrompts)
   )
   return all ? rows : rows.filter((row) => !row.closed)
 }
@@ -282,7 +292,8 @@ export function listBotChats(
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
   /** Look around and Tidy-up run as conversations in the bot's home, but are never chats. */
-  backgroundRuns: BotBackgroundRuns
+  backgroundRuns: BotBackgroundRuns,
+  pendingApproval?: PendingApprovalOf
 ): BotChatRow[] {
   if (!store) {
     return []
@@ -292,7 +303,8 @@ export function listBotChats(
     store,
     bot,
     callerSessionId,
-    backgroundRuns
+    backgroundRuns,
+    pendingApproval
   )
 }
 
@@ -303,7 +315,9 @@ export function listBotChatsWith(
   store: AgentSessionRecordReader,
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
-  backgroundRuns: BotBackgroundRuns
+  backgroundRuns: BotBackgroundRuns,
+  /** A live chat's oldest approval waiting on a person, by its current session id. */
+  pendingApproval?: PendingApprovalOf
 ): BotChatRow[] {
   // A /clear keeps the conversation's address at its root, so each lineage is listed once, by that.
   const root = createCanonicalOrcaSessionResolver(store)
@@ -328,12 +342,14 @@ export function listBotChatsWith(
       }
       // The delivery check itself, so a picker lists exactly the chats mail would reach.
       const refusal = refuseUndeliverableSessionRecipientWith(context, recipient, store)
+      const approval = refusal ? null : pendingApproval?.(record.sessionId)
       return [
         {
           ...row,
           self: row.id === self,
           closed: refusal !== null,
-          ...(refusal ? { reason: refusal.unreachable ?? 'unverifiable' } : {})
+          ...(refusal ? { reason: refusal.unreachable ?? 'unverifiable' } : {}),
+          ...(approval ? { pendingApproval: approval } : {})
         }
       ]
     })
