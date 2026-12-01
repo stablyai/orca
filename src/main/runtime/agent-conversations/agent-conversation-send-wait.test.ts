@@ -788,3 +788,58 @@ it('preserves local short-RPC connection headroom and aborts queued receipt read
     reason: 'unread'
   })
 })
+
+it('returns within the deadline under reader contention and propagates abort into host.currentWork', async () => {
+  const { send, dispatch, rig: current } = await start()
+  const sent = receiptOf(await send(REQUEST_A, 'contended running turn'))
+  await eventually(async () =>
+    expect((await current.submission(sent.chat.operationId))?.handedOverAt).toBeDefined()
+  )
+  await current.settleAccepted(sent.chat.operationId, 'contended-turn')
+  await writeTurn(current, sent.chat.operationId, 'contended-turn', 'running')
+
+  // Case 1: Once the initial running verdict is read, block any subsequent read; deadline must still return promptly.
+  const realReads = current.host.journalReads
+  let readCalls = 0
+  const readsSpy = vi.spyOn(current.host, 'journalReads').mockImplementation(async (id) => {
+    readCalls += 1
+    if (readCalls === 1) {
+      return realReads(id)
+    }
+    return new Promise(() => {})
+  })
+  const timedOut = resultOf<AgentWaitResult>(
+    await dispatch('agent.wait', { requestId: REQUEST_A, timeoutMs: 120 })
+  )
+  expect(timedOut).toMatchObject({ status: 'timed_out', stage: 'turn_running' })
+  expect(readCalls).toBe(1)
+  readsSpy.mockRestore()
+
+  // Case 2: Aborting a wait while host.currentWork is in flight propagates AbortSignal and withdraws it.
+  let workSignal: AbortSignal | undefined
+  vi.spyOn(current.host, 'currentWork').mockImplementationOnce(
+    (_id, options) =>
+      new Promise((_resolve, reject) => {
+        workSignal = options?.signal
+        options?.signal?.addEventListener(
+          'abort',
+          () => reject(new DOMException('Aborted', 'AbortError')),
+          { once: true }
+        )
+      })
+  )
+  const controller = new AbortController()
+  const aborted = dispatch(
+    'agent.wait',
+    { requestId: REQUEST_A, timeoutMs: 60_000 },
+    {},
+    { signal: controller.signal }
+  )
+  await vi.waitFor(() => expect(workSignal).toBeDefined())
+  controller.abort()
+  expect(workSignal?.aborted).toBe(true)
+  expect(resultOf<AgentWaitResult>(await aborted)).toMatchObject({
+    status: 'unproven',
+    reason: 'unread'
+  })
+})

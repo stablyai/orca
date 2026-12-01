@@ -147,7 +147,7 @@ export async function watchAgentSend(
     let lastTimedOut: Extract<WaitVerdict, { status: 'timed_out' }> | null = null
     for (;;) {
       const before = changes
-      const verdict = await readOrUnread(host, chat, false, readController.signal)
+      const verdict = await readOrUnread(host, chat, true, readController.signal)
       if (signal?.aborted) {
         return lastTimedOut ?? verdict
       }
@@ -169,10 +169,7 @@ export async function watchAgentSend(
           (next) => (wake = next)
         ))
       ) {
-        if (signal?.aborted || lastTimedOut.stage !== 'turn_running') {
-          return lastTimedOut
-        }
-        return await readOrUnread(host, chat, true, signal)
+        return lastTimedOut
       }
     }
   } finally {

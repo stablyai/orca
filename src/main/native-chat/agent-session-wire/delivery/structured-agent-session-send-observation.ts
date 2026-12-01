@@ -86,7 +86,7 @@ export async function observeStructuredSend(
     // Only the live agent's actionable prompts count: read from currentWork without rescanning tool history.
     asking: async (turnItemId) => {
       signal?.throwIfAborted()
-      const work = await host.currentWork(sessionId)
+      const work = await host.currentWork(sessionId, options)
       signal?.throwIfAborted()
       if (work === null) {
         return null

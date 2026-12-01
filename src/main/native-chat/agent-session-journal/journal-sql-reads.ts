@@ -103,7 +103,7 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   }>
   generation(input?: JournalGenerationRead): Promise<JournalGenerationResult>
   observer(input: JournalObserverRead): Promise<JournalObserverResult>
-  work(input: JournalSqlWorkRead): Promise<JournalSqlWorkResult>
+  work(input: JournalSqlWorkRead, options?: { signal?: AbortSignal }): Promise<JournalSqlWorkResult>
   /** The saved latest Stop, without the host's settlement overlay. */
   latestStop(): Promise<JournalLatestStop | null>
   latestAcceptedSendUnopened(): Promise<boolean>
@@ -225,7 +225,7 @@ export function journalSqlReads(
     projectedStopNotes: async (afterOrdinal = -1, limit = 128) =>
       read({ kind: 'projected-stop-notes', afterOrdinal, limit }),
     generation: async (input = {}) => (await read({ kind: 'generation', input })).generation,
-    work: async (input) => (await read({ kind: 'work', input })).answer,
+    work: async (input, options) => (await read({ kind: 'work', input }, options)).answer,
     observer: async (input) => (await read({ kind: 'observer', input })).observation,
     latestStop: async () => (await read({ kind: 'latest-stop' })).stop,
     latestAcceptedSendUnopened: async () =>
