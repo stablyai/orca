@@ -1,5 +1,6 @@
 import type { Readable } from 'node:stream'
-import type { ProviderRelayAckFlags } from './relayed-provider-cut-keys'
+import { jsonProperty } from '../../shared/json-stream/json-value-property'
+import { relayAckFlags, type ProviderRelayAckFlags } from './relayed-provider-cut-keys'
 
 /**
  * The provider's view of its open streamed items: it sees every agent line with its seq before the
@@ -92,5 +93,159 @@ export class RelayedProviderAckQueue {
     this.waiting = next
     this.running = next.done
     return next.done
+  }
+}
+
+export type RelayAckPlan = {
+  target: number
+  keepFrom: number | null
+  heldFrom: number | null
+  names: boolean
+  unsaved: boolean
+  idle: boolean
+}
+
+/** Computes the next ack's cursor, keep floor, and idle state from the output's current progress. */
+export function planRelayAck(state: {
+  force: boolean
+  ackFloor: ProviderRelayAckFloor | undefined
+  heldFirstAfter: (releasedThrough: number) => number | null
+  takenThrough: number
+  deliveredSeq: number
+  releasedThrough: number
+  keptFrom: number | null
+  ackedSeq: number
+  savedSeq: number
+  askedThrough: number
+  pendingCut: boolean
+}): RelayAckPlan {
+  const { force, ackFloor, releasedThrough, keptFrom, ackedSeq, savedSeq, askedThrough } = state
+  const held = force && !ackFloor?.keepsHeldReplay
+  const heldFrom = held ? state.heldFirstAfter(releasedThrough) : null
+  const target = Math.max(state.takenThrough, heldFrom === null ? 0 : state.deliveredSeq)
+  const floor = ackFloor?.floor(target, releasedThrough) ?? null
+  const usable = floor !== null && floor > releasedThrough && floor <= target
+  const keepAt = usable ? Math.min(floor, heldFrom ?? floor) : heldFrom
+  const releasing = force && keptFrom !== null && heldFrom === null
+  const keepFrom = keepAt !== null && !releasing ? keepAt : null
+  const names = ackFloor?.namesEveryAck === true
+  const unsaved = names && savedSeq < Math.min(target, askedThrough)
+  const idle = target <= ackedSeq && keepFrom === keptFrom && !state.pendingCut
+  return { target, keepFrom, heldFrom, names, unsaved, idle }
+}
+
+/** Resolves once `ready()` is true or after `timeoutMs`, registering `setWake` while waiting. */
+export function awaitRelayCondition(
+  ready: () => boolean,
+  timeoutMs: number,
+  setWake: (wake: (() => void) | null) => void
+): Promise<void> {
+  if (ready()) {
+    return Promise.resolve()
+  }
+  return new Promise<void>((resolve) => {
+    const done = (): void => {
+      clearTimeout(timer)
+      setWake(null)
+      resolve()
+    }
+    const timer = setTimeout(done, timeoutMs)
+    timer.unref?.()
+    setWake(() => void (ready() && done()))
+  })
+}
+
+const seqOf = (value: unknown): number => (typeof value === 'number' ? value : 0)
+
+async function sendRelayAck(args: {
+  ack: RelayedProviderOutputOptions['ack']
+  ackFloor: ProviderRelayAckFloor | undefined
+  cut: boolean
+  spooled: boolean
+  keepFrom: number | null
+  target: number
+  savedSeq: number
+}): Promise<number> {
+  const { ack, ackFloor, cut, spooled, keepFrom, target, savedSeq } = args
+  const flags = relayAckFlags(ackFloor, cut, spooled, keepFrom, target, savedSeq)
+  const reply = await (keepFrom === null && Object.keys(flags).length === 0
+    ? ack(target)
+    : ack(target, keepFrom ?? undefined, flags))
+  const acked = seqOf(jsonProperty(reply, 'ackedThrough'))
+  const truncated = seqOf(jsonProperty(reply, 'truncatedThrough'))
+  return Math.max(keepFrom !== null && acked >= keepFrom ? acked : 0, truncated)
+}
+
+export type RelayAckCursor = {
+  ackedSeq: number
+  savedSeq: number
+  keptFrom: number | null
+  releasedThrough: number
+  askedThrough: number
+  pendingCut: boolean
+}
+
+export async function runRelayAck(args: {
+  force: boolean
+  options: RelayedProviderOutputOptions
+  cursor: RelayAckCursor
+  heldFirstAfter: (releasedThrough: number) => number | null
+  takenThrough: () => number
+  deliveredSeq: number
+  stopped: () => boolean
+  scheduleAck: () => void
+}): Promise<void> {
+  const { force, options, cursor, deliveredSeq } = args
+  const plan = planRelayAck({
+    force,
+    ackFloor: options.ackFloor,
+    heldFirstAfter: args.heldFirstAfter,
+    takenThrough: args.takenThrough(),
+    deliveredSeq,
+    releasedThrough: cursor.releasedThrough,
+    keptFrom: cursor.keptFrom,
+    ackedSeq: cursor.ackedSeq,
+    savedSeq: cursor.savedSeq,
+    askedThrough: cursor.askedThrough,
+    pendingCut: cursor.pendingCut
+  })
+  if ((plan.idle && !plan.unsaved) || args.stopped()) {
+    return
+  }
+  await new Promise((resolve) => setImmediate(resolve))
+  try {
+    const owed = force || plan.unsaved || cursor.ackedSeq < cursor.askedThrough
+    const taken = args.takenThrough()
+    const durable = (await options.durable?.(owed)) !== false
+    if (!durable && (plan.keepFrom === null || plan.names)) {
+      return
+    }
+    cursor.savedSeq = Math.max(cursor.savedSeq, durable && owed ? Math.min(plan.target, taken) : 0)
+    cursor.pendingCut ||= options.ackFloor?.tookCut?.() === true
+    const cut = cursor.pendingCut || (force && plan.keepFrom === null && cursor.keptFrom !== null)
+    const released = await sendRelayAck({
+      ack: options.ack,
+      ackFloor: options.ackFloor,
+      cut,
+      spooled: plan.heldFrom !== null || !durable,
+      keepFrom: plan.keepFrom,
+      target: plan.target,
+      savedSeq: cursor.savedSeq
+    })
+    cursor.ackedSeq = Math.max(cursor.ackedSeq, plan.target)
+    cursor.pendingCut = false
+    cursor.keptFrom = plan.keepFrom
+    if (force && plan.keepFrom === null) {
+      cursor.releasedThrough = Math.max(cursor.releasedThrough, plan.target)
+      options.ackFloor?.released?.(plan.target)
+    }
+    if (released > cursor.releasedThrough) {
+      cursor.releasedThrough = released
+      options.ackFloor?.released?.(released)
+      cursor.pendingCut = true
+      args.scheduleAck()
+    }
+  } catch {
+    // Unacked output is replayed on the next attach; a later ack covers it.
   }
 }

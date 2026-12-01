@@ -108,6 +108,10 @@ export function startHeldReplayPump(options: {
         finish(false)
         return
       }
+      if (!options.held()?.more) {
+        finish(true)
+        return
+      }
       if (stdout.isPaused()) {
         waitingForConsumer = true
         options.onStalled?.()

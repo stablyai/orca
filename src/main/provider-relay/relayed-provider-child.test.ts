@@ -455,4 +455,157 @@ describe('relayed provider child', () => {
       vi.useRealTimers()
     }
   })
+
+  it('emits exit when daemon exits after stdout closes during held replay', async () => {
+    const relay = fakeProviderRelayChannel({
+      attach: async () => EMPTY_RELAY_ATTACH
+    })
+    const child = new RelayedProviderChild({
+      channel: relay.channel,
+      relayId: 'r-stdout-close-exit',
+      pid: 101,
+      policy,
+      passWhileHeld: () => false,
+      exitDrainWaitMs: 30
+    })
+    const exitEvents: { code: number | null; signal: NodeJS.Signals | null }[] = []
+    child.on('exit', (code: number | null, signal: NodeJS.Signals | null) => {
+      exitEvents.push({ code, signal })
+    })
+
+    let chunks = 0
+    child.stdout.on('data', () => {
+      chunks += 1
+      if (chunks === 1) {
+        child.stdout.destroy()
+      }
+    })
+
+    await child.start(0)
+    await turns()
+    for (let seq = 1; seq <= 10; seq += 1) {
+      relay.sink().line('relayData', seq, JSON.stringify({ seq }))
+    }
+
+    child.releaseOutput()
+    await turns()
+
+    relay.sink().exit({ code: 0, signal: null })
+    await turns()
+
+    expect(child.exited).toEqual({ code: 0, signal: null })
+    expect(exitEvents).toEqual([{ code: 0, signal: null }])
+  })
+
+  it('preserves local held-cut continuation created before attach() resolves', async () => {
+    const codexDelta = (seq: number) =>
+      JSON.stringify({
+        method: 'item/agentMessage/delta',
+        params: { threadId: 't1', itemId: 'm', delta: `${seq}:${'a'.repeat(180)}` }
+      })
+    const relay = fakeProviderRelayChannel({
+      attach: async () => {
+        relay.sink().line(
+          'relayData',
+          1,
+          JSON.stringify({
+            method: 'item/started',
+            params: {
+              threadId: 't1',
+              item: { id: 'm', type: 'agentMessage', status: 'inProgress' }
+            }
+          })
+        )
+        for (let seq = 2; seq <= 12; seq += 1) {
+          relay.sink().line('relayData', seq, codexDelta(seq))
+        }
+        return {
+          ...EMPTY_RELAY_ATTACH,
+          replayThroughSeq: 12
+        }
+      }
+    })
+
+    const child = new RelayedProviderChild({
+      channel: relay.channel,
+      relayId: 'r-early-cut',
+      pid: 105,
+      policy,
+      passWhileHeld: () => false,
+      continuation: CODEX_RELAY_ITEM_CONTINUATION,
+      heldMaxChars: 512
+    })
+
+    const emittedItemIds: string[] = []
+    createProviderRecordReader({
+      stdout: child.stdout,
+      onRecord: (record) => {
+        if (jsonProperty(record, 'method') === 'item/agentMessage/delta') {
+          const itemId = jsonProperty(jsonProperty(record, 'params'), 'itemId')
+          if (typeof itemId === 'string') {
+            emittedItemIds.push(itemId)
+          }
+        }
+      },
+      onRejected: () => {},
+      onFatal: () => {}
+    })
+
+    await child.start(0)
+    child.releaseOutput()
+    await turns()
+
+    expect(emittedItemIds.length).toBeGreaterThan(0)
+    expect(emittedItemIds.every((id) => codexRelayContinuedItemId(id) !== null)).toBe(true)
+  })
+
+  it('prevents a parked-exit timeout from ending the child during detach handoff', async () => {
+    vi.useFakeTimers()
+    try {
+      const relay = fakeProviderRelayChannel({
+        attach: async () => EMPTY_RELAY_ATTACH,
+        detach: async () => {}
+      })
+      let resolveDurable!: (ok: boolean) => void
+      const child = new RelayedProviderChild({
+        channel: relay.channel,
+        relayId: 'r-detach-race',
+        pid: 109,
+        policy,
+        passWhileHeld: () => false,
+        exitDrainWaitMs: 25,
+        durable: () => new Promise<boolean>((resolve) => (resolveDurable = resolve))
+      })
+      const events: string[] = []
+      child.on('exit', () => events.push('exit'))
+      child.on('handedOff', () => events.push('handedOff'))
+
+      const reader = createProviderRecordReader({
+        stdout: child.stdout,
+        onRecord: () => reader.pause(),
+        onRejected: () => {},
+        onFatal: () => {}
+      })
+      await child.start(0)
+      await vi.advanceTimersByTimeAsync(0)
+      relay.sink().line('relayData', 1, JSON.stringify({ n: 1 }))
+      relay.sink().line('relayData', 2, JSON.stringify({ n: 2 }))
+      child.releaseOutput()
+      await vi.advanceTimersByTimeAsync(0)
+
+      // Park exit while stalled, then start detach before the parked-exit timeout fires.
+      relay.sink().exit({ code: 0, signal: null })
+      const detaching = child.detach(policy(), 100)
+      await vi.advanceTimersByTimeAsync(60)
+      resolveDurable(true)
+      await vi.advanceTimersByTimeAsync(60)
+      await detaching
+
+      expect(child.handedOff).toBe(true)
+      expect(child.exited).toBeNull()
+      expect(events).toEqual(['handedOff'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

@@ -66,6 +66,12 @@ export class RelayedProviderParkedExit {
     }
   }
 
+  rearmIfStalled(): void {
+    if (this.releasing && this.stalled && this.parked) {
+      this.arm()
+    }
+  }
+
   private arm(): void {
     if (this.timer !== null || !this.parked) {
       return

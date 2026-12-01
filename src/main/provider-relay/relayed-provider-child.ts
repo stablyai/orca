@@ -6,50 +6,27 @@ import type {
   ProviderRelayDetachPolicy,
   ProviderRelayExit
 } from '../daemon/protocol/daemon-provider-relay-protocol'
-import type { ProviderRelayChannel } from './provider-relay-channel'
 import {
   createRelayedStdin,
   createRelayedStdout,
   sendRelayedChunks,
   sendRelayedInput,
+  type RelayedProviderChildOptions,
   type RelayState
 } from './relayed-provider-input'
-import { RelayedProviderOutput, type ProviderRelayAckFloor } from './relayed-provider-output'
+import { RelayedProviderOutput } from './relayed-provider-output'
 import type { ProviderRelayRecordTaking } from './relayed-provider-consumption'
-import {
-  attachContinuation,
-  RelayedProviderContinuation,
-  type ProviderRelayItemContinuation
-} from './relayed-provider-continuation'
+import { attachContinuation, RelayedProviderContinuation } from './relayed-provider-continuation'
 import {
   EXIT_AFTER_OUTPUT_WAIT_MS,
   finalizeRelayedExit,
   RelayedProviderParkedExit
 } from './relayed-provider-exit'
 
+export type { RelayedProviderChildOptions }
+
 /** How long an attach waits for its preamble's stream events after the reply. */
 const PREAMBLE_WAIT_MS = 10_000
-
-export type RelayedProviderChildOptions = {
-  channel: ProviderRelayChannel
-  relayId: string
-  pid: number
-  /** Read at each attach and detach, so a settings change applies to the next one. */
-  policy: () => ProviderRelayDetachPolicy
-  /** During quit a dropped stream is the hand-off itself, not a fault to recover from. */
-  quitting?: () => boolean
-  /** Acks wait for it; false (streamed text not saved yet) skips the ack unless `force` saved it. */
-  durable?: (force: boolean) => Promise<boolean>
-  /** Holds output until `releaseOutput()`, except the lines this lets through (answers to new requests). */
-  passWhileHeld?: (line: string) => boolean
-  ackFloor?: ProviderRelayAckFloor
-  /** Re-keys items a cap-cut replay starts inside, so they never overwrite their saved rows. */
-  continuation?: ProviderRelayItemContinuation
-  /** Cap for held output before the oldest half is cut; defaults to `HELD_MAX_CHARS`. */
-  heldMaxChars?: number
-  /** How long a paused reader/replay may delay an exit before teardown; defaults to `EXIT_AFTER_OUTPUT_WAIT_MS`. */
-  exitDrainWaitMs?: number
-}
 
 /**
  * An agent the terminal daemon owns, seen through the relay as a child process: stdout is the
@@ -195,7 +172,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     void this.output.release().then(() => {
       const parked = this.parkedExit.take()
       if (parked) {
-        this.end(parked.exit, parked.lost, this.output.holding)
+        this.end(parked.exit, parked.lost, this.output.holding || this.output.aborted)
       }
     })
   }
@@ -252,11 +229,18 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
       return
     }
     this.handingOff = true
+    this.parkedExit.clear()
     // Nothing more is read first: a line read during the last ack would be saved but not acked.
     this.unbindRelay()
-    await this.settle(true, waitMs)
+    try {
+      await this.settle(true, waitMs)
+    } catch (error) {
+      this.handingOff = false
+      this.parkedExit.rearmIfStalled()
+      throw error
+    }
     this.state = 'detached'
-    this.parkedExit.clear()
+    this.parkedExit.take()
     this.output.stop()
     this.emit(RELAYED_CHILD_HANDED_OFF)
     await this.options.channel.detach(
@@ -328,7 +312,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
   }
 
   private end(exit: ProviderRelayExit, lost: boolean, force = false): void {
-    if (this.state === 'exited' || this.state === 'detached') {
+    if (this.state === 'exited' || this.handedOff) {
       return
     }
     // Output held for a reattach waits for its chat: the end comes after it, never before the chat exists.
@@ -346,7 +330,8 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     if (lost) {
       this.outcomeLost = true
     }
-    const waitMs = force ? 0 : (this.options.exitDrainWaitMs ?? EXIT_AFTER_OUTPUT_WAIT_MS)
+    const immediate = force || this.output.aborted
+    const waitMs = immediate ? 0 : (this.options.exitDrainWaitMs ?? EXIT_AFTER_OUTPUT_WAIT_MS)
     this.signalCode = finalizeRelayedExit({
       child: this,
       stdout: this.stdout,

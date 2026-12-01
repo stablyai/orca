@@ -1,7 +1,10 @@
 import { Readable } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
 import { RelayedProviderOutput } from './relayed-provider-output'
-import { cutHeldOutput } from './relayed-provider-held-output'
+import { RelayedProviderHeldOutput, cutHeldOutput } from './relayed-provider-held-output'
+import { attachContinuation } from './relayed-provider-continuation'
+import { EMPTY_RELAY_ATTACH } from './fake-provider-relay-channel.test-fixture'
+import { CODEX_RELAY_ITEM_CONTINUATION } from '../codex/app-server/codex-relay-item-continuation'
 import { jsonProperty } from '../../shared/json-stream/json-value-property'
 import { createProviderRecordReader } from '../provider-process/provider-record-reader'
 
@@ -561,14 +564,22 @@ describe('relayed provider output', () => {
 
     const seen: string[] = []
     stdout.setEncoding('utf8')
-    while (output.holding || stdout.readableLength > 0) {
-      const chunk: unknown = stdout.read()
-      if (typeof chunk === 'string') {
-        seen.push(...chunk.split('\n').filter(Boolean))
+    const maxAttempts = total * 4
+    let attempts = 0
+    try {
+      while ((output.holding || stdout.readableLength > 0) && attempts < maxAttempts) {
+        const chunk: unknown = stdout.read()
+        if (typeof chunk === 'string') {
+          seen.push(...chunk.split('\n').filter(Boolean))
+        }
+        attempts += 1
+        await settle()
       }
-      await settle()
+      expect(output.holding).toBe(false)
+      await released
+    } finally {
+      output.stop()
     }
-    await released
     expect(seen).toHaveLength(total)
     expect(
       seen.every((line, index) => line.startsWith(`line-${String(index + 1).padStart(2, '0')}-`))
@@ -655,5 +666,158 @@ describe('relayed provider output', () => {
     expect(seen.filter((id) => id === 'req-first')).toHaveLength(1)
     expect(seen).toContain('req-held')
     expect(seen.at(-1)).toBe('d25')
+  })
+
+  it('does not redeliver pending request on reconnect after it was already handed on', async () => {
+    const stdout = new Readable({ read() {} })
+    const delivered: string[] = []
+    const req7 = JSON.stringify({ id: 7, method: 'ask' })
+    stdout.on('data', (chunk: Buffer) => {
+      for (const line of chunk.toString().split('\n').filter(Boolean)) {
+        delivered.push(line)
+        if (line === req7) {
+          stdout.pause()
+        }
+      }
+    })
+
+    const output = new RelayedProviderOutput({
+      stdout,
+      passWhileHeld: () => false,
+      ack: async () => {}
+    })
+    output.restartAt(0)
+    output.line('relayPending', 7, req7)
+    output.line('relayData', 8, JSON.stringify({ n: 8 }))
+
+    await settle()
+    void output.release()
+    await settle()
+
+    expect(delivered.filter((line) => line === req7)).toHaveLength(1)
+    expect(output.holding).toBe(true)
+
+    output.restartAt()
+    expect(output.deliveredPending.has(7)).toBe(true)
+
+    output.line('relayPending', 7, req7)
+    stdout.resume()
+    await output.release()
+    await settle()
+
+    expect(delivered.filter((line) => line === req7)).toHaveLength(1)
+  })
+
+  it('releases consumed payload references immediately in RelayedProviderHeldOutput during slow drain', () => {
+    const windowSize = 128
+    const lineChars = 16 * 1024
+    const held = new RelayedProviderHeldOutput(windowSize * lineChars)
+    const makeLine = (seq: number): string => `${seq}:${'x'.repeat(lineChars - `${seq}:`.length)}`
+
+    for (let seq = 1; seq <= windowSize; seq += 1) {
+      expect(held.hold(seq, makeLine(seq), true)).toBeNull()
+    }
+    for (let turn = 1; turn <= 1_024; turn += 1) {
+      expect(held.next()).toBeDefined()
+      expect(held.hold(windowSize + turn, makeLine(windowSize + turn), true)).toBeNull()
+    }
+
+    expect(held.retainedEntries).toBe(windowSize)
+    expect(held.retainedConsumedSlots).toBe(0)
+  })
+
+  it('preserves savedThrough boundary and untouched started items across extendCut', () => {
+    const namedKey = JSON.stringify(['t1', 'm'])
+    const delta = (itemId: string, seq: number) =>
+      JSON.stringify({
+        method: 'item/agentMessage/delta',
+        params: { threadId: 't1', itemId, delta: `${seq}:body` }
+      })
+    const continuation = attachContinuation(CODEX_RELAY_ITEM_CONTINUATION, 'r-cut', 10, {
+      ...EMPTY_RELAY_ATTACH,
+      replayThroughSeq: 25,
+      truncatedThrough: 10,
+      cutKeys: [namedKey],
+      savedThrough: 20
+    })
+    expect(continuation).not.toBeNull()
+
+    // Deliver a start for an unrelated item `u` before the local held cut.
+    continuation!.lines(
+      11,
+      JSON.stringify({
+        method: 'item/started',
+        params: { threadId: 't1', item: { id: 'u', type: 'agentMessage', status: 'inProgress' } }
+      }),
+      undefined
+    )
+
+    // Cut drops only deltas for `m`; `u` is untouched and `m`'s lines 16..20 are still saved.
+    continuation!.extendCut(15, [delta('m', 14), delta('m', 15)])
+
+    for (let seq = 16; seq <= 20; seq += 1) {
+      expect(continuation!.lines(seq, delta('m', seq), undefined)).toEqual([])
+    }
+    // Untouched item `u` keeps its original row identity (not rekeyed to a continuation).
+    const uOut = continuation!.lines(21, delta('u', 21), undefined)
+    expect(uOut).toEqual([delta('u', 21)])
+  })
+
+  it('finishes empty held release immediately even when stdout is paused', async () => {
+    const stdout = new Readable({ read() {} })
+    stdout.pause()
+    const output = new RelayedProviderOutput({
+      stdout,
+      passWhileHeld: () => false,
+      ack: async () => {}
+    })
+    await output.release()
+    expect(output.holding).toBe(false)
+  })
+
+  it('stops between physical writes of an expanded continuation completion', async () => {
+    const stdout = new Readable({ read() {} })
+    const pushed: string[] = []
+    const output = new RelayedProviderOutput({
+      stdout,
+      passWhileHeld: () => false,
+      ack: async () => {}
+    })
+    stdout.on('data', (chunk: Buffer) => {
+      for (const line of chunk.toString().split('\n').filter(Boolean)) {
+        pushed.push(line)
+        if (pushed.length === 2) {
+          output.stop()
+        }
+      }
+    })
+    await settle()
+    const continuation = attachContinuation(CODEX_RELAY_ITEM_CONTINUATION, 'r-exp', 1, {
+      ...EMPTY_RELAY_ATTACH,
+      replayThroughSeq: 5,
+      truncatedThrough: 1
+    })
+    output.continueWith(continuation)
+    output.restartAt(1)
+    output.line(
+      'relayData',
+      2,
+      JSON.stringify({
+        method: 'item/agentMessage/delta',
+        params: { threadId: 't1', itemId: 'm', delta: 'part' }
+      })
+    )
+    output.line(
+      'relayData',
+      3,
+      JSON.stringify({
+        method: 'item/completed',
+        params: { threadId: 't1', item: { id: 'm', type: 'agentMessage', text: 'full' } }
+      })
+    )
+    await output.release()
+    await settle()
+    // 1 delta + 1st record of the 3-record completion expansion, then stopped before the remaining 2.
+    expect(pushed).toHaveLength(2)
   })
 })

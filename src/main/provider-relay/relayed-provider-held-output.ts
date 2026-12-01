@@ -3,8 +3,8 @@ const HELD_MAX_CHARS = 64 * 1024 * 1024
 /** Bounds retained entry objects when lines are tiny or blank. */
 const HELD_MAX_ENTRIES = 131_072
 
-/** `seq` null is a held request; `line` '' only advances the cursor. */
-export type HeldOutputLine = { seq: number | null; line: string }
+/** `seq` null is a held request (with `pendingSeq`); `line` '' only advances the cursor. */
+export type HeldOutputLine = { seq: number | null; line: string; pendingSeq?: number }
 
 /**
  * A reopen that never finishes can't grow main's memory for good: past the cap the oldest held
@@ -51,11 +51,11 @@ export function cutHeldOutput(
 
 /** Output held until the chat is ready, handed on in order by `next()`. */
 export class RelayedProviderHeldOutput {
-  private lines: HeldOutputLine[] = []
+  private lines: (HeldOutputLine | undefined)[] = []
   private releasedTo = 0
   private chars = 0
   private dataEntries = 0
-  /** Requests held, not yet handed on: a reconnect that drops them must have them asked again. */
+  /** Requests still in the queue (not yet handed on by `next()`): a reconnect that drops them must ask again. */
   private readonly pending = new Set<number>()
 
   constructor(
@@ -71,9 +71,20 @@ export class RelayedProviderHeldOutput {
     return this.lines.length - this.releasedTo
   }
 
+  /** Consumed slots before `releasedTo` that still hold a payload reference (should stay 0). */
+  get retainedConsumedSlots(): number {
+    let count = 0
+    for (let i = 0; i < this.releasedTo; i += 1) {
+      if (this.lines[i] !== undefined) {
+        count += 1
+      }
+    }
+    return count
+  }
+
   holdRequest(pendingSeq: number, line: string): void {
     this.pending.add(pendingSeq)
-    this.lines.push({ seq: null, line })
+    this.lines.push({ seq: null, line, pendingSeq })
   }
 
   /** A line, or (`line` '') only the cursor; past the cap the oldest goes, returning the cut seq and dropped lines. */
@@ -100,7 +111,13 @@ export class RelayedProviderHeldOutput {
     if (!mayCut || (this.chars <= this.maxChars && this.dataEntries <= this.maxEntries)) {
       return null
     }
-    const unreleased = this.releasedTo > 0 ? this.lines.slice(this.releasedTo) : this.lines
+    const unreleased: HeldOutputLine[] = []
+    for (let i = this.releasedTo; i < this.lines.length; i += 1) {
+      const entry = this.lines[i]
+      if (entry) {
+        unreleased.push(entry)
+      }
+    }
     const dropped: string[] = []
     const cut = cutHeldOutput(unreleased, this.chars, this.maxChars, this.maxEntries, (item) => {
       dropped.push(item)
@@ -119,7 +136,13 @@ export class RelayedProviderHeldOutput {
     if (this.releasedTo >= this.lines.length) {
       return undefined
     }
-    const entry = this.lines[this.releasedTo++]!
+    const index = this.releasedTo
+    const entry = this.lines[index]!
+    this.lines[index] = undefined
+    this.releasedTo = index + 1
+    if (entry.pendingSeq !== undefined) {
+      this.pending.delete(entry.pendingSeq)
+    }
     if (entry.seq !== null) {
       this.chars -= entry.line.length
       this.dataEntries -= 1

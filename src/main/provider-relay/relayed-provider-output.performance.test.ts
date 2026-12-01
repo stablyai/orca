@@ -1,8 +1,8 @@
-// Backpressure and cancellation contract: pausing or stopping a held replay mid-release bounds
-// subsequent stdout pushes, buffered stream bytes, and retained held characters independently of
-// total replay length at N and 10N, while resuming preserves exact ordering and unread durability.
+// Backpressure and cancellation contract (PR #53826): pausing or stopping a held replay mid-release
+// bounds subsequent stdout pushes, buffered stream bytes, and retained held characters independently
+// of total replay length at N and 10N, while resuming preserves exact ordering and unread durability.
 import { Readable } from 'node:stream'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { jsonProperty } from '../../shared/json-stream/json-value-property'
 import { createProviderRecordReader } from '../provider-process/provider-record-reader'
 import {
@@ -13,7 +13,18 @@ import {
 import { RelayedProviderContinuation } from './relayed-provider-continuation'
 import { RelayedProviderOutput } from './relayed-provider-output'
 
-const settle = () => new Promise((resolve) => setImmediate(resolve))
+const settle = () => vi.advanceTimersByTimeAsync(1)
+
+async function settlePromise<T>(promise: Promise<T>): Promise<T> {
+  let done = false
+  const tracked = promise.finally(() => {
+    done = true
+  })
+  for (let i = 0; !done && i < 500; i += 1) {
+    await settle()
+  }
+  return tracked
+}
 
 async function drainTurns(turns = 10): Promise<void> {
   for (let i = 0; i < turns; i += 1) {
@@ -22,6 +33,13 @@ async function drainTurns(turns = 10): Promise<void> {
 }
 
 describe('relayed provider output replay pump performance contract', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setImmediate', 'clearImmediate'] })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
   it('bounds pushes and retained stream bytes when paused mid-replay at N and 10N', async () => {
     const pad = 'p'.repeat(512)
     const results: { pushesWhilePaused: number; bufferedWhilePaused: number }[] = []
@@ -63,17 +81,17 @@ describe('relayed provider output replay pump performance contract', () => {
         bufferedWhilePaused: stdout.readableLength
       })
       expect(taken).toEqual([1])
-      await output.settle()
+      await settlePromise(output.settle())
       expect(acks).toEqual([1])
 
       reader.resume()
-      await released
+      await settlePromise(released)
       await settle()
       expect(taken).toHaveLength(total)
       expect(taken[0]).toBe(1)
       expect(taken[total - 1]).toBe(total)
       expect(taken.every((n, index) => n === index + 1)).toBe(true)
-      await output.settle()
+      await settlePromise(output.settle())
       expect(acks).toEqual([1, total])
     }
 
@@ -204,10 +222,10 @@ describe('relayed provider output replay pump performance contract', () => {
       expect(output.heldEntries()).toBeLessThanOrEqual(3)
 
       reader.resume()
-      await released
+      await settlePromise(released)
       await settle()
       expect(taken).toEqual([1, 2, tailSeq])
-      await output.settle()
+      await settlePromise(output.settle())
       expect(acks.at(-1)).toBe(tailSeq)
     }
 
@@ -320,7 +338,7 @@ describe('relayed provider output replay pump performance contract', () => {
       }
       output.line('relayData', seq++, completed('active'))
       reader.resume()
-      await released
+      await settlePromise(released)
       await settle()
       expect(retiredItems.has('active')).toBe(true)
       expect(previousItem !== null && retiredItems.has(previousItem)).toBe(true)
@@ -376,8 +394,8 @@ describe('relayed provider output replay pump performance contract', () => {
         } else {
           stdout.destroy()
         }
-        await released
-        await output.settle()
+        await settlePromise(released)
+        await settlePromise(output.settle())
         expect(output.heldEntries()).toBe(0)
         expect(output.heldChars()).toBe(0)
         expect(acks.every((seq) => seq <= 1)).toBe(true)

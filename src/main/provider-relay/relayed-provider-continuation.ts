@@ -56,6 +56,8 @@ export class RelayedProviderContinuation {
   private readonly moved = new Map<string, string>()
   /** Named items not yet seen: one may resume after the replay, while its open work runs. */
   private readonly awaited: Set<string>
+  /** Named items whose lines through `savedThrough` are already in the journal (preserved across held cuts). */
+  private savedKeys: ReadonlySet<string> | null
 
   constructor(
     private readonly hook: ProviderRelayItemContinuation,
@@ -67,6 +69,7 @@ export class RelayedProviderContinuation {
     /** Lines through here are saved: a named item's are dropped rather than shown again. */
     private savedThrough = 0
   ) {
+    this.savedKeys = cutKeys
     const awaits = (key: string) => key !== RELAY_CUT_KEYS_OVERFLOW && (hook.awaits?.(key) ?? true)
     const resumable = open !== null || hook.mayResume?.() === true
     this.awaited = new Set(resumable ? [...(cutKeys ?? [])].filter(awaits) : [])
@@ -77,28 +80,44 @@ export class RelayedProviderContinuation {
     return this.moved.size
   }
 
+  /** Merges an attach-derived continuation into an already active local held-cut continuation. */
+  mergeAttach(attach: RelayedProviderContinuation): void {
+    this.cutThrough = Math.max(this.cutThrough, attach.cutThrough)
+    this.replayThrough = Math.max(this.replayThrough, attach.replayThrough)
+    if (attach.savedThrough > this.savedThrough) {
+      this.savedThrough = attach.savedThrough
+      this.savedKeys = attach.savedKeys
+    } else if (attach.savedKeys && !this.savedKeys) {
+      this.savedKeys = attach.savedKeys
+    }
+  }
+
   /** Extends this continuation across another held-output cut while retiring items completed or restarted in the dropped prefix. */
   extendCut(through: number, droppedLines?: readonly string[]): void {
     this.cutThrough = Math.max(this.cutThrough, through)
     this.replayThrough = Math.max(this.replayThrough, through)
     this.open = null
     this.cutKeys = null
-    this.savedThrough = 0
     this.awaited.clear()
-    this.started.clear()
     this.sinceMoved = 0
     this.pruned = false
-    if (droppedLines && (this.moved.size > 0 || this.continuedInPlace.size > 0)) {
-      for (const line of droppedLines) {
-        if (this.moved.size === 0 && this.continuedInPlace.size === 0) {
-          break
-        }
-        const item = this.hook.item(line)
-        if (item && (item.end || item.start)) {
-          this.moved.delete(item.key)
-          this.whole.delete(item.key)
-          this.continuedInPlace.delete(item.key)
-        }
+    if (!droppedLines) {
+      this.started.clear()
+      return
+    }
+    if (this.moved.size === 0 && this.continuedInPlace.size === 0 && this.started.size === 0) {
+      return
+    }
+    for (const line of droppedLines) {
+      if (this.moved.size === 0 && this.continuedInPlace.size === 0 && this.started.size === 0) {
+        break
+      }
+      const item = this.hook.item(line)
+      if (item && (item.end || item.start)) {
+        this.started.delete(item.key)
+        this.moved.delete(item.key)
+        this.whole.delete(item.key)
+        this.continuedInPlace.delete(item.key)
       }
     }
   }
@@ -154,7 +173,11 @@ export class RelayedProviderContinuation {
     const item = this.hook.item(line)
     const keys = this.cutKeys
     const named = !keys || keys.has(item?.key ?? '') || keys.has(RELAY_CUT_KEYS_OVERFLOW)
-    if (item && keys && named && seq <= this.savedThrough && !this.started.has(item.key)) {
+    const savedKeys = this.savedKeys
+    const savedNamed =
+      savedKeys !== null &&
+      (savedKeys.has(item?.key ?? '') || savedKeys.has(RELAY_CUT_KEYS_OVERFLOW))
+    if (item && savedNamed && seq <= this.savedThrough && !this.started.has(item.key)) {
       // Its row holds this line already; the rest of it, if any, continues on its own row.
       return []
     }
