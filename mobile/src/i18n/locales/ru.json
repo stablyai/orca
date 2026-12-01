@@ -6421,6 +6421,7 @@
           "kimiCredentialsUnreadable": "Не удалось прочитать учётные данные Kimi",
           "kimiUsageRequestFailed": "Запрос использования Kimi не выполнен",
           "grokUsageRequestFailed": "Запрос использования Grok не выполнен",
+          "grokBuild2UsageUnsupported": "Данные об использовании Grok пока недоступны при входе через Grok Build 2.0",
           "rpcTimeout": "Тайм-аут RPC",
           "rpcFailed": "Сбой RPC",
           "signInWithChatgpt": "Войти через ChatGPT",

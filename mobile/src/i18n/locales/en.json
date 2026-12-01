@@ -8649,6 +8649,7 @@
           "kimiCredentialsUnreadable": "Unable to read Kimi credentials",
           "kimiUsageRequestFailed": "Kimi usage request failed",
           "grokUsageRequestFailed": "Grok usage request failed",
+          "grokBuild2UsageUnsupported": "Grok usage is not available yet for Grok Build 2.0 sign-ins",
           "rpcTimeout": "RPC timeout",
           "rpcFailed": "RPC failed",
           "signInWithChatgpt": "Sign in with ChatGPT",

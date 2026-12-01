@@ -3047,6 +3047,7 @@
           "grokAuthUnreadable": "Impossible de lire le fichier d'authentification Grok",
           "grokBillingConfigMissing": "La réponse de facturation Grok ne contenait pas de configuration",
           "grokBillingUsageMissing": "La réponse de facturation Grok ne contenait pas l'utilisation des crédits",
+          "grokBuild2UsageUnsupported": "L'utilisation de Grok n'est pas encore disponible pour les connexions Grok Build 2.0",
           "grokNotSignedIn": "Non connecté à Grok — exécutez grok login",
           "grokSignInExpired": "La connexion Grok a expiré — exécutez grok sur l'ordinateur où tourne Orca ; connectez-vous si on vous le demande. Aucun message de chat n'est nécessaire.",
           "grokUsageFailedHttp": "Échec de la requête d'utilisation Grok (HTTP {{status}})",

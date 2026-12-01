@@ -6095,6 +6095,7 @@
           "kimiCredentialsUnreadable": "无法读取 Kimi 凭据",
           "kimiUsageRequestFailed": "Kimi 用量请求失败",
           "grokUsageRequestFailed": "Grok 用量请求失败",
+          "grokBuild2UsageUnsupported": "使用 Grok Build 2.0 登录时暂时无法查看 Grok 用量",
           "rpcTimeout": "RPC 超时",
           "rpcFailed": "RPC 失败",
           "signInWithChatgpt": "请使用 ChatGPT 登录",

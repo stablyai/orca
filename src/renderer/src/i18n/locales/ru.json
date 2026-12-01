@@ -3530,6 +3530,7 @@
           "grokAuthUnreadable": "Не удалось прочитать файл аутентификации Grok",
           "grokBillingConfigMissing": "Ответ биллинга Grok не содержит конфигурации",
           "grokBillingUsageMissing": "Ответ биллинга Grok не содержит данных об использовании кредитов",
+          "grokBuild2UsageUnsupported": "Данные об использовании Grok пока недоступны при входе через Grok Build 2.0",
           "grokNotSignedIn": "Вход в Grok не выполнен — выполните grok login",
           "grokSignInExpired": "Срок действия входа в Grok истёк — запустите grok на компьютере, где работает Orca, и войдите, если будет предложено. Отправлять сообщение в чат не нужно.",
           "grokUsageFailedHttp": "Запрос использования Grok не выполнен (HTTP {{status}})",

@@ -6103,6 +6103,7 @@
           "kimiCredentialsUnreadable": "Kimi-Zugangsdaten konnten nicht gelesen werden",
           "kimiUsageRequestFailed": "Kimi-Nutzungsanfrage fehlgeschlagen",
           "grokUsageRequestFailed": "Grok-Nutzungsanfrage fehlgeschlagen",
+          "grokBuild2UsageUnsupported": "Grok-Nutzung ist für Anmeldungen über Grok Build 2.0 noch nicht verfügbar",
           "rpcTimeout": "RPC-Zeitüberschreitung",
           "rpcFailed": "RPC fehlgeschlagen",
           "signInWithChatgpt": "Mit ChatGPT anmelden",
