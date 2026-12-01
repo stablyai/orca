@@ -1,0 +1,4 @@
+#!/usr/bin/env php
+<?php
+
+// Fixture marker: an artisan file next to composer.json makes this a Laravel app.

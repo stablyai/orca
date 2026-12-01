@@ -1,0 +1,12 @@
+{
+  "name": "orca/lsp-laravel-fixture",
+  "require": {
+    "php": "^8.2",
+    "laravel/framework": "^11.0"
+  },
+  "autoload": {
+    "psr-4": {
+      "App\\": "app/"
+    }
+  }
+}

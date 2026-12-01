@@ -104,6 +104,26 @@ const LEGACY_NAVIGATIONS: Navigation[] = [
   }
 ]
 
+const ORDER_TOTALS: Target = { file: 'app/Services/OrderTotals.php', line: 5 }
+const BASE_CONTROLLER: Target = { file: 'app/Http/Controllers/Controller.php', line: 5 }
+// Why: each target has a decoy copy in a folder Laravel generates; if Intelephense indexes it, F12 opens a two-file peek.
+const LARAVEL_NAVIGATIONS: Navigation[] = [
+  {
+    title: 'class from `new` (decoy in storage/framework/views)',
+    origin: 'app/Http/Controllers/OrderController.php',
+    lineText: 'new OrderTotals',
+    token: 'OrderTotals',
+    expected: { phpactor: ORDER_TOTALS, intelephense: ORDER_TOTALS }
+  },
+  {
+    title: 'base class from `extends` (decoy in bootstrap/cache)',
+    origin: 'app/Http/Controllers/OrderController.php',
+    lineText: 'extends Controller',
+    token: 'Controller',
+    expected: { phpactor: BASE_CONTROLLER, intelephense: BASE_CONTROLLER }
+  }
+]
+
 function isOnPath(executable: string): boolean {
   const extensions = process.platform === 'win32' ? ['.exe', '.cmd', '.bat', ''] : ['']
   return (process.env.PATH ?? '')
@@ -252,3 +272,9 @@ for (const serverId of PHP_SERVERS) {
 }
 
 registerNavigationTests(fixtureTest('php-legacy-project'), 'php-legacy-project', LEGACY_NAVIGATIONS)
+
+registerNavigationTests(
+  fixtureTest('php-laravel-project'),
+  'php-laravel-project',
+  LARAVEL_NAVIGATIONS
+)
