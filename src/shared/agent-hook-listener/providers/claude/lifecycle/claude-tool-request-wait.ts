@@ -92,8 +92,17 @@ export function claudeStateBeforeWait(
     ...(previousLead.failure ? { failure: previousLead.failure } : {}),
     stateStartedAt: previousLead.stateStartedAt,
     ...(previousLead.taskWakeupTurn ? { taskWakeupTurn: true as const } : {}),
+    ...(previousLead.turnOrigin ? { turnOrigin: previousLead.turnOrigin } : {}),
     ...(previousLead.turnCompletedAt !== undefined
       ? { turnCompletedAt: previousLead.turnCompletedAt }
+      : {}),
+    // A held end waits out the child's prompt and is released once the wait gives the lead back.
+    ...(previousLead.unclassifiedTurnCompletedAt !== undefined
+      ? { unclassifiedTurnCompletedAt: previousLead.unclassifiedTurnCompletedAt }
+      : {}),
+    ...(previousLead.endedTurnId !== undefined ? { endedTurnId: previousLead.endedTurnId } : {}),
+    ...(previousLead.endedTurnEvent !== undefined
+      ? { endedTurnEvent: previousLead.endedTurnEvent }
       : {})
   }
 }

@@ -9,7 +9,9 @@ export function installAgentTurnWorktreeActivity(): () => void {
       event.restoredUnconfirmed ||
       event.programStatusOnly ||
       event.identityOnly ||
-      event.providerSessionOnly
+      event.providerSessionOnly ||
+      // A timer's completion stamp is no agent work in the worktree.
+      event.turnCompletionOnly
     ) {
       return
     }

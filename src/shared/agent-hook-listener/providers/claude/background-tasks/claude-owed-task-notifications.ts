@@ -165,7 +165,7 @@ export function oweClaudeShellTaskNotifications(
   now: number
 ): void {
   for (const [id, task] of tasks) {
-    if (task.kind === 'shell' && !runningShellIds.has(id)) {
+    if (task.kind === 'shell' && task.settled !== true && !runningShellIds.has(id)) {
       if (task.listedOnly) {
         tasks.delete(id)
       } else {
@@ -224,13 +224,16 @@ function dropExpiredClaudeOwedTaskNotifications(
   mainAgentIdleSince: number,
   now: number
 ): void {
-  for (const [id, task] of tasks) {
+  for (const [, task] of tasks) {
     if (
       task.launchUnconfirmed !== true &&
       task.notificationOwedAt !== undefined &&
       claudeOwedTaskNotificationExpiry(task.notificationOwedAt, mainAgentIdleSince) <= now
     ) {
-      stopOwingClaudeTaskNotification(tasks, id, task)
+      // Keep settled shell ids until delivery or eviction so a late notification still classifies as a wakeup.
+      task.notificationOwedAt = undefined
+      task.settled = true
+      task.awaitsAgents = undefined
     }
   }
 }
@@ -276,7 +279,7 @@ function claudeOwedTaskNotificationKinds(tasks: ClaudeLaunchedBackgroundTasks | 
 /** A recorded worker wait lives from launch until its notification is delivered, stopped or given up on. */
 export function claudeTasksAwaitAgents(tasks: ClaudeLaunchedBackgroundTasks | undefined): boolean {
   for (const task of tasks?.values() ?? []) {
-    if (task.awaitsAgents) {
+    if (task.settled !== true && task.awaitsAgents) {
       return true
     }
   }

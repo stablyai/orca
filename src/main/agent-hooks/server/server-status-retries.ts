@@ -82,7 +82,8 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
   protected override commitStatusRowMutation(
     before: EnrichedAgentHookEventPayload | null | undefined,
     after: EnrichedAgentHookEventPayload | null | undefined,
-    emit = true
+    emit = true,
+    turnCompletionOnly?: true
   ): boolean {
     const hook = this.observedLocalHook
     // Held/restated rows retain their stamp; only a newly admitted typed hook owns observation.
@@ -92,7 +93,7 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
         this.claudeHelperKills.schedule(after, hook.receivedAt)
       }
     }
-    return super.commitStatusRowMutation(before, after, emit)
+    return super.commitStatusRowMutation(before, after, emit, turnCompletionOnly)
   }
 
   protected activateClaudeHelperObservations(): void {

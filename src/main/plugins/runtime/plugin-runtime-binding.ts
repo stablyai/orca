@@ -2,6 +2,7 @@ import type { PluginEventName } from '../../../shared/plugins/contributions/plug
 import type { AgentStatusOrchestrationContext } from '../../../shared/agent-status/contracts/agent-status-types'
 import { savedWorkspaceCatalog } from '../../persistence/profile-save-domains'
 import type { PluginAgentStatusChangedPayload } from '../../../shared/plugins/events/plugin-events'
+import type { EnrichedAgentHookEventPayload } from '../../agent-hooks/server/server-types'
 import { PLUGIN_WORKSPACE_TERMINAL_LIMIT } from '../../../shared/plugins/workers/plugin-host-api-workspace-context'
 import type { PluginRuntimeDelegate } from '../workers/host-api/plugin-host-service-bindings'
 import type { PluginService } from '../plugin-service'
@@ -194,6 +195,28 @@ export function createPluginAgentStatusForwarder(
       void drain()
     }
   }
+}
+
+/** Forward each enriched status the projection admits to interested plugins. A turn's completion stamp alone
+ *  changes nothing plugins see, so it never reaches the forwarder or its terminal listing. */
+export function installPluginAgentStatusForwarding(
+  delegate: PluginRuntimeDelegate,
+  events: PluginEvents,
+  hookServer: {
+    subscribeEnrichedStatus(listener: (enriched: EnrichedAgentHookEventPayload) => void): () => void
+  },
+  project: (enriched: EnrichedAgentHookEventPayload) => PluginAgentStatusChangedPayload | null
+): void {
+  const forward = createPluginAgentStatusForwarder(delegate, events)
+  hookServer.subscribeEnrichedStatus((enriched) => {
+    if (enriched.turnCompletionOnly) {
+      return
+    }
+    const payload = project(enriched)
+    if (payload) {
+      forward(payload, enriched.terminalHandle)
+    }
+  })
 }
 
 /**

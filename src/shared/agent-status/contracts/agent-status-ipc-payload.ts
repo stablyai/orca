@@ -97,6 +97,8 @@ export type AgentStatusIpcPayload = ParsedAgentStatusPayload & {
   programStatus?: ProgramStatusFacet
   /** Only `programStatus` changed: readers patch the facet and treat nothing else as news. */
   programStatusOnly?: true
+  /** Only the turn's completion stamp changed: completion readers take it; readers that show no stamp skip it. */
+  turnCompletionOnly?: true
   /** The terminal agent's Orca id on its execution host; null when that host can name this
    *  conversation but has not yet (Copy retries); absent from older hosts and unnameable rows. */
   orcaSessionId?: string | null

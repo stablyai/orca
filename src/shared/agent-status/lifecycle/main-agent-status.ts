@@ -12,6 +12,8 @@ export type AgentMainAgentStatus = {
   failure?: AgentTurnFailure
   /** A user’s Stop is ending the working turn. Structured hosts publish it; readers display it without storing it. */
   stopping?: true
+  /** The agent started this turn itself to handle a finished background task; its end is no news to the person. */
+  taskWakeup?: true
   /** When the main agent’s state began (ms); the row’s stateStartedAt dates its combined state and can differ while children run. */
   stateStartedAt: number
 }
@@ -53,6 +55,17 @@ export function mainAgentStatusEqual(
     a.failure?.error === b.failure?.error &&
     a.failure?.message === b.failure?.message &&
     a.stopping === b.stopping &&
+    a.taskWakeup === b.taskWakeup &&
     a.stateStartedAt === b.stateStartedAt
   )
+}
+
+/** The agent started this turn for its own finished background task and it has not failed: neither its start nor its end is news. */
+export function isQuietTaskWakeup(row: { mainAgent?: AgentMainAgentStatus }): boolean {
+  return row.mainAgent?.taskWakeup === true && row.mainAgent.outcome !== 'failure'
+}
+
+/** The lead already works again, so a turn-end stamp the row carries ended an earlier turn, not this one. */
+export function leadWorksPastStampedEnd(row: { mainAgent?: AgentMainAgentStatus }): boolean {
+  return row.mainAgent !== undefined && row.mainAgent.state !== 'done'
 }

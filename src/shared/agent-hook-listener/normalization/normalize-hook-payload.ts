@@ -237,13 +237,15 @@ export function normalizeHookPayload(
     source,
     eventName: turnOrder.eventName,
     opensTurn: turnOrder.opensTurn,
+    isReplay: options.isReplay,
     promptText: extractedPrompt.text,
     paneKey,
     hookPayload: turnOrder.hookPayload,
     envelope: record,
     extractedPrompt,
     previousOpenCodeMainAgent: options.previousOpenCodeMainAgent,
-    antigravityTranscriptOrigin
+    antigravityTranscriptOrigin,
+    committedStatusByPaneKey: options.bindingStatusByPaneKey
   })
   const providerSessionOnly =
     (source === 'pi' || source === 'prime-agent' || source === 'jcode') &&
@@ -302,9 +304,7 @@ export function normalizeHookPayload(
         : undefined,
     toolAgentType: readString(hookPayloadRecord, 'agent_type'),
     ...(source === 'claude'
-      ? {
-          claudeRunningNonAgentTask: claudeRowHasUnlistedLiveWork(state, paneKey)
-        }
+      ? { claudeRunningNonAgentTask: claudeRowHasUnlistedLiveWork(state, paneKey) }
       : {}),
     ...(claudeBatchSettledRequests ? { claudeSettledRequests: claudeBatchSettledRequests } : {}),
     ...(providerSession ? { providerSession } : {}),

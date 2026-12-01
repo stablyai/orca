@@ -115,7 +115,8 @@ export abstract class AgentHookServerRowOwnership extends AgentHookServerListene
   protected commitStatusRowMutation(
     before: EnrichedAgentHookEventPayload | null | undefined,
     after: EnrichedAgentHookEventPayload | null | undefined,
-    emit = true
+    emit = true,
+    turnCompletionOnly?: true
   ): boolean {
     if (
       before?.terminalHandle &&
@@ -136,7 +137,8 @@ export abstract class AgentHookServerRowOwnership extends AgentHookServerListene
     }
     this.notifyStatusRowMutationListeners({
       before: toMutationIdentity(before),
-      after: toMutationIdentity(after)
+      after: toMutationIdentity(after),
+      ...(turnCompletionOnly ? { turnCompletionOnly } : {})
     })
     return true
   }
@@ -146,10 +148,11 @@ export abstract class AgentHookServerRowOwnership extends AgentHookServerListene
   protected commitAppliedStatusRow(
     before: EnrichedAgentHookEventPayload | null | undefined,
     row: EnrichedAgentHookEventPayload,
-    fromAgentHook: boolean
+    fromAgentHook: boolean,
+    turnCompletionOnly?: true
   ): void {
     if (
-      this.commitStatusRowMutation(before, row) ||
+      this.commitStatusRowMutation(before, row, true, turnCompletionOnly) ||
       !fromAgentHook ||
       !row.hookEventName ||
       row.isReplay === true ||

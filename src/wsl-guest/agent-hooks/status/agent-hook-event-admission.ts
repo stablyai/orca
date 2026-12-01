@@ -124,6 +124,7 @@ export function applyRelayHookEvent(
     turnEndedAt: _turnEndedAt,
     turnEndDisposition: _turnEndDisposition,
     hostTurn: _hostTurn,
+    turnCompletionOnly,
     ...unflagged
   } = revised
   const event: AgentHookEventPayload = {
@@ -164,7 +165,16 @@ export function applyRelayHookEvent(
     ...(claudeSettledRequests ? { claudeSettledRequests } : {})
   })
   options.onAccepted?.(event)
-  host.forward(buildRelayHookEnvelope(event, source, env, version, options))
+  // The stamp-only mark rides this delivery; the cached row later restatements spread never keeps it.
+  host.forward(
+    buildRelayHookEnvelope(
+      turnCompletionOnly ? { ...event, turnCompletionOnly } : event,
+      source,
+      env,
+      version,
+      options
+    )
+  )
   const sender = incoming.agentPresence?.process
   const owner = event.agentPresence
   // Why: a live hook proves its own process alive; only another process's hook casts doubt on the owner.

@@ -24,6 +24,7 @@ import {
   parseWorkspaceKey
 } from '../../../shared/workspace/identity/workspace-scope'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
+import { getConnectionExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
   OrcaRuntimeWithTerminalWorkerRestartResume,
   unrefTimer
@@ -123,12 +124,12 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
   private readonly externalConversations = installExternalConversations(this.store, this)
 
   // The sidebar feed's activity facts already announce row changes when it is on.
-  private readonly worktreeRowsChanges = ORCA_SIDEBAR_INPUTS_IS_MAIN
+  private readonly rowsChanges = ORCA_SIDEBAR_INPUTS_IS_MAIN
     ? null
     : new WorktreeRowsChanges((event) => this.emitClientEvent(event))
 
   protected onTitleAgentStatusChanged(): void {
-    this.worktreeRowsChanges?.changed()
+    this.rowsChanges?.changed()
   }
 
   /** The connector seam; null (no store) refuses every connector call. */
@@ -293,7 +294,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     const detachTransitions = this.agentTransitions.attach(store)
     const detachCrew = watchHookRowsForCrews(store, this.crewChanges, this.crewStatusFreshness)
     this.crewChanges.notify(new Set(['status', 'names']))
-    const detachRows = store.subscribeStatusRowMutations(() => this.worktreeRowsChanges?.changed())
+    const detachRows = store.subscribeStatusRowMutations((m) => this.rowsChanges?.changed(m))
     const subscribe = store.subscribeEnrichedStatus?.bind(store)
     const detachTitles = subscribe
       ? subscribeHookStatusTitles({ subscribeEnrichedStatus: subscribe }, this)
@@ -313,21 +314,22 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
   ): TerminalAgentWorkspaceLabels {
     const store = this.store
     const tabId = parsePaneKey(paneKey)?.tabId
+    const row = this.agentTransitions.latestRow(paneKey)
     const fallback =
-      (tabId ? this.tabs.get(tabId)?.title?.trim() : undefined) ||
-      this.agentTransitions.latestRow(paneKey)?.agentType ||
-      'workspace'
+      (tabId ? this.tabs.get(tabId)?.title?.trim() : undefined) || row?.agentType || 'workspace'
     const scope = parseWorkspaceKey(worktreeId)
+    // Keyed reads only: every announced finish reaches here, so no scan of the fleet's workspaces.
     if (scope?.type === 'folder') {
-      const folder = store?.getFolderWorkspaces?.().find((f) => f.id === scope.folderWorkspaceId)
-      const group = folder
-        ? store?.getProjectGroups?.().find((item) => item.id === folder.projectGroupId)
-        : undefined
+      const folder = store?.getFolderWorkspace?.(scope.folderWorkspaceId)
+      const group = folder ? store?.getProjectGroup?.(folder.projectGroupId) : undefined
       return { repoLabel: group?.name, worktreeLabel: folder?.name || fallback }
     }
     const id = scope?.type === 'worktree' ? scope.worktreeId : worktreeId
     // Catalog changes empty the listing cache; persisted metadata remains available.
-    const listed = this.resolvedWorktrees.peek()?.worktrees.find((item) => item.id === id)
+    const listed = this.resolvedWorktrees.lookup(
+      getConnectionExecutionHostId(row?.connectionId),
+      id
+    )
     const meta = listed ? undefined : store?.getWorktreeMeta(id)
     const repoId = listed?.repoId ?? (meta ? getRepoIdFromWorktreeId(id) : undefined)
     const repo = repoId ? store?.getRepo(repoId) : undefined
