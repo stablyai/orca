@@ -13,6 +13,7 @@ import { createRuntimeEnvironmentMobileRelayHosts } from '../../ipc/runtime-envi
 import { getDesktopRelayStatus } from '../cloud-startup/main-process-relay-status'
 import { startMainProcessRelayService } from '../cloud-startup/main-process-relay-startup'
 import type { ServeOptions } from '../serve-launch/serve-options'
+import { startAgentcookieSessionSync } from './main-process-agentcookie-sync'
 import {
   bindTerminalRuntimeStartupServices,
   startTerminalRuntimeStartupServices
@@ -155,6 +156,7 @@ async function launchDesktopMode(
       showRuntimeRpcStartupFailureDialog(win, runtimeRpcStartResult.error)
     })
   }
+  startAgentcookieSessionSync()
   // Register before proxy await so concurrent token mints wait rather than fail provider_missing; installer requests are already guarded.
   startMainProcessRelayService(runtimeRpc)
   connectMainProcessConnectorCloud()
