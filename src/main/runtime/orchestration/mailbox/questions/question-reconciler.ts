@@ -59,7 +59,8 @@ export class QuestionReconciler {
     private readonly deps: QuestionReconcilerDeps
   ) {}
 
-  /** Listens for the database's edges; `decide` picks the takers held from before to decide now. */
+  /** Listens for the database's edges; `decide` picks the takers held from before to decide now.
+   *  Once per instance: its stop is final, and a later start is unsupported (make a new one). */
   start(decide: (taker: string) => boolean = () => true): () => void {
     const stop = listenForQuestionEdges((edge) => this.onEdge(edge))
     this.decideAll(decide)

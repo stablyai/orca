@@ -270,7 +270,14 @@ describe("a bot question whose taker's own worker is still running", () => {
     await settle(reconciler)
     expect(told).toEqual([])
 
-    vi.advanceTimersByTime(BOUND_MS + 1000)
+    // Still held 9.5 minutes in, decided again then, so a shorter bound fails here.
+    vi.advanceTimersByTime(570_000)
+    reconciler.decideAll()
+    await settle(reconciler)
+    expect(told).toEqual([])
+    expect(awaiting(id)).toBe(1)
+
+    vi.advanceTimersByTime(31_000)
     await settle(reconciler)
     expect(told).toHaveLength(1)
     expect(awaiting(id)).toBeNull()
