@@ -116,6 +116,27 @@ vi.mock('./backend-bootstrap', () => ({
 }))
 
 import { BackendSupervisor } from './backend-supervisor'
+import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
+
+const emptyStore: UsageWorktreeSource = {
+  getRepos: () => [],
+  getAllWorktreeMeta: () => ({}),
+  getRememberedWorktreeDisplayNames: () => new Map(),
+  whenLoaded: () => Promise.resolve()
+}
+
+function isBootstrapPort(
+  value: unknown
+): value is EventEmitter & { postMessage(msg: unknown): void } {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'on' in value &&
+    typeof value.on === 'function' &&
+    'postMessage' in value &&
+    typeof value.postMessage === 'function'
+  )
+}
 
 describe('BackendSupervisor crash detection without idle heartbeat', () => {
   beforeEach(() => {
@@ -130,18 +151,16 @@ describe('BackendSupervisor crash detection without idle heartbeat', () => {
   })
 
   it('detects a backend crash via utilityProcess exit with zero idle heartbeat polling', async () => {
-    const supervisor = new BackendSupervisor(
-      { getRepos: () => [], getWorktrees: () => [] } as never,
-      { stallTimeoutMs: 5_000 }
-    )
+    const supervisor = new BackendSupervisor(emptyStore, { stallTimeoutMs: 5_000 })
 
     // Kick off backend via a control call and immediately resolve it from the backend port.
     const callPromise = supervisor.callControl('claudeUsage:getSummary', {})
     const child = state.children[0]
     expect(child).toBeDefined()
 
-    const bootstrapPort = child.posted[0]?.ports[0] as EventEmitter & {
-      postMessage(msg: unknown): void
+    const bootstrapPort = child.posted[0]?.ports[0]
+    if (!isBootstrapPort(bootstrapPort)) {
+      throw new Error('Expected bootstrap port to be transferred to backend child.')
     }
     bootstrapPort.on('message', (event: { data: { id?: string; method?: string } }) => {
       if (event.data?.id && event.data.method === 'claudeUsage:getSummary') {
@@ -181,10 +200,10 @@ describe('BackendSupervisor crash detection without idle heartbeat', () => {
   })
 
   it('kills a wedged backend when an in-flight control RPC fails the liveness probe', async () => {
-    const supervisor = new BackendSupervisor(
-      { getRepos: () => [], getWorktrees: () => [] } as never,
-      { stallTimeoutMs: 5_000, probeTimeoutMs: 1_000 }
-    )
+    const supervisor = new BackendSupervisor(emptyStore, {
+      stallTimeoutMs: 5_000,
+      probeTimeoutMs: 1_000
+    })
 
     const hangingCall = supervisor.callControl('claudeUsage:getSummary', {})
     const child = state.children[0]

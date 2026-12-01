@@ -36,17 +36,21 @@ function validateLimit(limit: number, label: string): number {
 }
 
 function unrefTimer(timer: ReturnType<typeof setTimeout>): void {
-  if (typeof timer === 'object' && timer !== null && 'unref' in timer) {
-    const candidate = timer as { unref?: () => void }
-    candidate.unref?.()
+  if (
+    typeof timer === 'object' &&
+    timer !== null &&
+    'unref' in timer &&
+    typeof timer.unref === 'function'
+  ) {
+    timer.unref()
   }
 }
 
 export function readRpcControlField(message: unknown, field: string): string | null {
-  if (!message || typeof message !== 'object' || !(field in message)) {
+  if (!message || typeof message !== 'object') {
     return null
   }
-  const value = (message as Record<string, unknown>)[field]
+  const value: unknown = Object.getOwnPropertyDescriptor(message, field)?.value
   return typeof value === 'string' ? value : null
 }
 

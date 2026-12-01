@@ -14,11 +14,22 @@ import {
   type BackendPortIpcRenderer
 } from '../../preload/backend/acquire-backend-port'
 import { BackendDocumentPortBroker } from './backend-document-port-broker'
-import type { MessagePortMain, WebContents, WebFrameMain } from 'electron'
+import type { MessagePortMain, UtilityProcess, WebContents, WebFrameMain } from 'electron'
 
-type MockPortPair = {
-  backendSide: MessagePortMain & { closed: boolean; toBackendPort(): BackendPort }
-  rendererSide: MessagePort & { closed: boolean; toBackendPort(): BackendPort }
+type MockBackendPort = MessagePortMain & { closed: boolean; toBackendPort(): BackendPort }
+type MockRendererPort = MessagePort & { closed: boolean; toBackendPort(): BackendPort }
+type MockPortPair = { backendSide: MockBackendPort; rendererSide: MockRendererPort }
+
+function toMessagePortMain(port: unknown): MessagePortMain {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Test double implements the MessagePortMain methods exercised by BackendDocumentPortBroker.
+  return port as MessagePortMain
+}
+
+function toUtilityChild(child: {
+  postMessage: (message: BackendDocumentAdmission, ports?: MessagePortMain[]) => void
+}): UtilityProcess {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Broker only invokes postMessage on the child handle.
+  return child as unknown as UtilityProcess
 }
 
 function createMockPortPair(): MockPortPair {
@@ -43,6 +54,7 @@ function createMockPortPair(): MockPortPair {
     }
   }
 
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal in-memory MessagePortMain double for broker tests.
   const backendSide = {
     closed: false,
     postMessage(message: unknown) {
@@ -53,8 +65,9 @@ function createMockPortPair(): MockPortPair {
         if (closed) {
           return
         }
+        const event = new MessageEvent('message', { data: message })
         for (const fn of Array.from(rendererListeners)) {
-          fn({ data: message } as MessageEvent)
+          fn(event)
         }
       })
     },
@@ -75,8 +88,15 @@ function createMockPortPair(): MockPortPair {
         close: closeAll
       }
     }
-  } as unknown as MockPortPair['backendSide']
+  } as unknown as MockBackendPort
 
+  const listenerMap = new WeakMap<EventListenerOrEventListenerObject, () => void>()
+  const messageListenerMap = new WeakMap<
+    EventListenerOrEventListenerObject,
+    (event: MessageEvent) => void
+  >()
+
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal in-memory MessagePort double for preload acquisition tests.
   const rendererSide = {
     closed: false,
     postMessage(message: unknown) {
@@ -96,18 +116,28 @@ function createMockPortPair(): MockPortPair {
     close: closeAll,
     addEventListener(type: string, listener: EventListenerOrEventListenerObject) {
       if (type === 'message' && typeof listener === 'function') {
-        rendererListeners.add(listener as (event: MessageEvent) => void)
+        const wrapped = (event: MessageEvent): void => listener(event)
+        messageListenerMap.set(listener, wrapped)
+        rendererListeners.add(wrapped)
       }
       if (type === 'close' && typeof listener === 'function') {
-        rendererClose.add(listener as () => void)
+        const wrapped = (): void => listener(new Event('close'))
+        listenerMap.set(listener, wrapped)
+        rendererClose.add(wrapped)
       }
     },
     removeEventListener(type: string, listener: EventListenerOrEventListenerObject) {
-      if (type === 'message' && typeof listener === 'function') {
-        rendererListeners.delete(listener as (event: MessageEvent) => void)
+      if (type === 'message') {
+        const wrapped = messageListenerMap.get(listener)
+        if (wrapped) {
+          rendererListeners.delete(wrapped)
+        }
       }
-      if (type === 'close' && typeof listener === 'function') {
-        rendererClose.delete(listener as () => void)
+      if (type === 'close') {
+        const wrapped = listenerMap.get(listener)
+        if (wrapped) {
+          rendererClose.delete(wrapped)
+        }
       }
     },
     toBackendPort(): BackendPort {
@@ -125,7 +155,7 @@ function createMockPortPair(): MockPortPair {
         close: closeAll
       }
     }
-  } as unknown as MockPortPair['rendererSide']
+  } as unknown as MockRendererPort
 
   return { backendSide, rendererSide }
 }
@@ -136,6 +166,7 @@ function createFakeContents(id: number, frameToken: string) {
   const frameMessages: { channel: string; data: unknown; ports: unknown[] }[] = []
   let currentToken = frameToken
 
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal WebFrameMain test double exposing frameToken and postMessage.
   const frame = {
     get frameToken() {
       return currentToken
@@ -146,6 +177,7 @@ function createFakeContents(id: number, frameToken: string) {
     }
   } as unknown as WebFrameMain
 
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal WebContents EventEmitter test double for broker lifecycle tests.
   const contents = Object.assign(emitter, {
     id,
     mainFrame: frame,
@@ -163,6 +195,26 @@ function createFakeContents(id: number, frameToken: string) {
   return { contents, frame, frameMessages }
 }
 
+function hasToBackendPort(value: unknown): value is { toBackendPort(): BackendPort } {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'toBackendPort' in value &&
+    typeof value.toBackendPort === 'function'
+  )
+}
+
+function isDocReply(value: unknown): value is { docId: string; method: string } {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'docId' in value &&
+    typeof value.docId === 'string' &&
+    'method' in value &&
+    typeof value.method === 'string'
+  )
+}
+
 describe('per-document MessagePort lifecycle', () => {
   it('brokers nonce-correlated ports end-to-end and retires peers on navigation, replacement, and close', async () => {
     const incarnation = 'backend-inc-1'
@@ -172,12 +224,15 @@ describe('per-document MessagePort lifecycle', () => {
       method
     }))
 
-    const child = {
+    const child = toUtilityChild({
       postMessage: vi.fn((message: BackendDocumentAdmission, ports?: MessagePortMain[]) => {
-        const pairPort = ports?.[0] as unknown as MockPortPair['backendSide']
+        const pairPort = ports?.[0]
+        if (!hasToBackendPort(pairPort)) {
+          throw new Error('Expected mock backend port.')
+        }
         peers.admit(message, pairPort.toBackendPort())
       })
-    }
+    })
 
     const broker = new BackendDocumentPortBroker({
       isDesiredRunning: () => true,
@@ -186,8 +241,8 @@ describe('per-document MessagePort lifecycle', () => {
         retiredIds.push(id)
         peers.retire(id)
       },
-      acquireReady: () => ({ ready: Promise.resolve(), child: child as never }),
-      getCurrentChild: () => child as never,
+      acquireReady: () => ({ ready: Promise.resolve(), child }),
+      getCurrentChild: () => child,
       getIncarnation: () => incarnation,
       admitRequest: (event, token, purpose) => ({
         sender: event.sender,
@@ -198,10 +253,7 @@ describe('per-document MessagePort lifecycle', () => {
       }),
       createMessageChannel: () => {
         const pair = createMockPortPair()
-        return {
-          port1: pair.backendSide,
-          port2: pair.rendererSide as unknown as MessagePortMain
-        }
+        return { port1: pair.backendSide, port2: toMessagePortMain(pair.rendererSide) }
       }
     })
 
@@ -220,16 +272,19 @@ describe('per-document MessagePort lifecycle', () => {
     expect(broker.size).toBe(1)
     expect(peers.size).toBe(1)
 
+    if (!hasToBackendPort(acquired.port)) {
+      throw new Error('Expected mock renderer port.')
+    }
     const rpc = new BackendPortRpc(
-      (acquired.port as unknown as MockPortPair['rendererSide']).toBackendPort(),
+      acquired.port.toBackendPort(),
       'renderer',
       async () => null,
       undefined,
       acquired.incarnation
     )
-    const firstReply = (await rpc.call('claudeUsage:getSummary')) as {
-      docId: string
-      method: string
+    const firstReply = await rpc.call('claudeUsage:getSummary')
+    if (!isDocReply(firstReply)) {
+      throw new Error('Expected document reply payload.')
     }
     expect(firstReply.method).toBe('claudeUsage:getSummary')
     expect(peers.has(firstReply.docId)).toBe(true)
@@ -282,7 +337,7 @@ describe('per-document MessagePort lifecycle', () => {
   it('retires the backend peer and closes ports when frame delivery throws', async () => {
     const retiredIds: string[] = []
     const pair = createMockPortPair()
-    const child = { postMessage: vi.fn() }
+    const child = toUtilityChild({ postMessage: vi.fn() })
     const { contents, frame } = createFakeContents(7, 'frame-token-err')
     frame.postMessage = () => {
       throw new Error('Render frame was disposed')
@@ -292,8 +347,8 @@ describe('per-document MessagePort lifecycle', () => {
       isDesiredRunning: () => true,
       onActivity: () => {},
       onDocumentRetired: (id) => retiredIds.push(id),
-      acquireReady: () => ({ ready: Promise.resolve(), child: child as never }),
-      getCurrentChild: () => child as never,
+      acquireReady: () => ({ ready: Promise.resolve(), child }),
+      getCurrentChild: () => child,
       getIncarnation: () => 'inc-err',
       admitRequest: (event, token, purpose) => ({
         sender: event.sender,
@@ -304,7 +359,7 @@ describe('per-document MessagePort lifecycle', () => {
       }),
       createMessageChannel: () => ({
         port1: pair.backendSide,
-        port2: pair.rendererSide as unknown as MessagePortMain
+        port2: toMessagePortMain(pair.rendererSide)
       })
     })
 
@@ -323,7 +378,7 @@ describe('per-document MessagePort lifecycle', () => {
 
   it('retires a throwing frame during notifyConnectionChanged and still notifies remaining windows', async () => {
     const retiredIds: string[] = []
-    const child = { postMessage: vi.fn() }
+    const child = toUtilityChild({ postMessage: vi.fn() })
     const first = createFakeContents(10, 'frame-10')
     const second = createFakeContents(11, 'frame-11')
 
@@ -331,8 +386,8 @@ describe('per-document MessagePort lifecycle', () => {
       isDesiredRunning: () => true,
       onActivity: () => {},
       onDocumentRetired: (id) => retiredIds.push(id),
-      acquireReady: () => ({ ready: Promise.resolve(), child: child as never }),
-      getCurrentChild: () => child as never,
+      acquireReady: () => ({ ready: Promise.resolve(), child }),
+      getCurrentChild: () => child,
       getIncarnation: () => 'inc-notify',
       admitRequest: (event, token, purpose) => ({
         sender: event.sender,
@@ -343,10 +398,7 @@ describe('per-document MessagePort lifecycle', () => {
       }),
       createMessageChannel: () => {
         const pair = createMockPortPair()
-        return {
-          port1: pair.backendSide,
-          port2: pair.rendererSide as unknown as MessagePortMain
-        }
+        return { port1: pair.backendSide, port2: toMessagePortMain(pair.rendererSide) }
       }
     })
 
