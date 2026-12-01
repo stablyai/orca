@@ -13,7 +13,10 @@ import type { AuthenticatedMobileSocket } from '../../runtime/rpc/mobile/mobile-
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { remoteRuntimeClientCapabilities } from '../../../shared/remote-runtime/remote-runtime-client-capabilities'
 import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
-import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
+import {
+  OWNER_VIEW_ACCOUNT,
+  personWorkspaceKey
+} from '../../../shared/workspace/identity/person-workspace-key'
 import { structuredAgentSessionCreateParams } from '../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import {
@@ -35,6 +38,7 @@ import {
 } from './teammate-tabs.test-support'
 import { peerViewEnded } from './teammate-peer-view-request'
 import { peerViewDeviceOfSocket } from './teammate-view-caller'
+import { ownerWindowProbe } from './owner-window-probe.test-support'
 
 afterEach(async () => {
   setRuntimeBrowserCommandsFactory(null)
@@ -109,7 +113,11 @@ async function otherViews(
     expect(answer, `${method} ${JSON.stringify(answer)}`).toMatchObject({ ok: true })
     return answer.result
   }
-  const K = personWorkspaceKey({ folderWorkspaceId: r.folderId, ...TEAMMATE })
+  const K = personWorkspaceKey({
+    folderWorkspaceId: r.folderId,
+    botId: TEAMMATE.botId,
+    accountId: viewed
+  })
   return { call, ok, K, worktree: `id:${K}`, device: socket.device, server, socket }
 }
 
@@ -326,4 +334,67 @@ it('refuses a teammate’s forced invite or remove, on their own connection or a
     expect(await view.call(method, params), method).toMatchObject({ ok: false })
   }
   expect(JSON.stringify(r.runtime.bots.list()[0]!.shares)).toBe(sharesBefore)
+})
+
+it('lands a teammate’s acts in the owner’s own workspace in his list, as theirs, his window and picks as they were', async () => {
+  const r = await rig()
+  startTerminalsOnTheHost(r)
+  await r.reveal('owner-desk', O)
+  await chatTabCommandsSettled()
+  const hostActive = async () => (await r.runtime.listMobileSessionTabs(r.workspace)).activeTabId
+  const ownerPicks = () =>
+    JSON.stringify(
+      Object.entries(r.runtime['clientSessionTabSelections'].serialize()).filter(([device]) =>
+        device.startsWith('owner-')
+      )
+    )
+  const active = await hostActive()
+  const picks = ownerPicks()
+  const mates = JSON.stringify((await r.list('mate-desk')).tabs)
+  const probe = ownerWindowProbe(r.runtime, r.profile, r.workspace)
+  const view = await otherViews(r, OWNER_VIEW_ACCOUNT)
+  try {
+    const listed = Frame.parse(await view.ok('session.tabs.list', { worktree: view.worktree }))
+    expect(listed.worktree).toBe(view.K)
+    expect(listed.tabs.some((tab) => tab.sessionId === O)).toBe(true)
+    const terminal = Created.parse(
+      await view.ok('session.tabs.createTerminal', { worktree: view.worktree })
+    )
+    const sessionId = randomUUID()
+    await view.ok(
+      'agentSession.create',
+      structuredAgentSessionCreateParams({
+        sessionId,
+        worktree: view.worktree,
+        agent: 'codex',
+        randomUuid: randomUUID
+      })
+    )
+    await chatTabCommandsSettled()
+    // His list holds them, for him to see; the chat is Other's.
+    const owners = (await r.list('owner-desk')).tabs
+    expect(owners.some((tab) => tab.id === terminal.tab.id)).toBe(true)
+    expect(owners.some((tab) => tab.sessionId === sessionId)).toBe(true)
+    expect(r.runtime.getOrchestrationDb().getBotConversationActsFor(sessionId)).toMatchObject({
+      actsFor: [{ kind: 'person', userId: OTHER.accountId }],
+      listHolder: 'owner'
+    })
+    expect(r.runtime.chatTabPerson(sessionId)).toBe('owner')
+
+    // Nothing moved, focused or reselected his window, and Mate's list is as it was.
+    expect(await hostActive()).toBe(active)
+    expect(ownerPicks()).toBe(picks)
+    // His window gets the new tabs (revealTerminalSession adds one, unfocused) and nothing that moves it.
+    const moves = new Set([
+      'activateWorktree',
+      'focusTerminal',
+      'focusEditorTab',
+      'openFile',
+      'openDiff'
+    ])
+    expect(probe.relays.filter((relay) => moves.has(relay.name))).toEqual([])
+    expect(JSON.stringify((await r.list('mate-desk')).tabs)).toBe(mates)
+  } finally {
+    probe.close()
+  }
 })

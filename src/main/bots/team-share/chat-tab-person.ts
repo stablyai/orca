@@ -137,8 +137,9 @@ function starterHomeOf(starter: string): BotHomeOf {
   return { accountId: starter.startsWith('account:') ? starter.slice('account:'.length) : '' }
 }
 
-/** The teammate's list a chat was made in by someone it does not act for (the owner viewing their
- *  workspace, `listHolder`): theirs while they may have a Home, else no one's, never the owner's. */
+/** The list a chat was made in by someone it does not act for (`listHolder`): a teammate's, by the
+ *  owner or another teammate viewing it, theirs while they may have a Home, else no one's; the
+ *  owner's, by a teammate viewing his. */
 function listedTabPerson(
   sources: BotConversationActsForSources,
   home: Pick<Bot, 'id' | 'shares'>,
@@ -150,6 +151,9 @@ function listedTabPerson(
   )?.listHolder
   if (holder === undefined) {
     return undefined
+  }
+  if (holder === 'owner') {
+    return 'owner'
   }
   const teammate = isTeammateTabList(holder) ? tabListTeammate(holder) : null
   return teammate?.botId === home.id && botHomeOpenable(home, teammate)

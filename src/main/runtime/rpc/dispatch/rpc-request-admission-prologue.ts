@@ -154,7 +154,9 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
     if (bucket === undefined) {
       // Their Home is in their own list before any tab-list call of theirs reads or writes it; the
       // owner's view of their list opens nothing for them.
-      return method.name.startsWith('session.tabs.') && callerScope.viewedBy === undefined
+      return method.name.startsWith('session.tabs.') &&
+        callerScope.viewedBy === undefined &&
+        !callerScope.viewsOwnerList
         ? teammateHomeFirst(runtime, callerScope).then(() => admitTeammate(undefined, false))
         : admitTeammate(undefined, false)
     }

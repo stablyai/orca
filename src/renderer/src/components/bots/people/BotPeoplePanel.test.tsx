@@ -8,6 +8,7 @@ import { BotSharesSchema } from '../../../../../shared/bots/bot-team-shares'
 import { BotConnectorPageRow } from '../BotConnectorPageRow'
 import { removeBotTeamShare } from '../team-share/bot-team-share-rpc'
 import BotPeoplePanel from './BotPeoplePanel'
+import { OWNER_VIEW_ACCOUNT } from '../../../../../shared/workspace/identity/person-workspace-key'
 
 vi.mock('../BotConnectorPageRow', async (importOriginal) => {
   const actual: { BotConnectorPageRow: typeof BotConnectorPageRow } = await importOriginal()
@@ -144,7 +145,7 @@ describe('BotPeoplePanel', () => {
     expect(removeBotTeamShare).toHaveBeenCalledWith(agent, 's-alice')
   })
 
-  it('shows a teammate the same people by name, each opening as the owner’s do, and no way to ask or remove anyone', async () => {
+  it('shows a teammate the same people by name, the owner too, each opening as the owner’s do, and no way to ask or remove anyone', async () => {
     shown = mateCopy
     await mount()
     const rows = vi.mocked(BotConnectorPageRow).mock.calls.map(([props]) => ({
@@ -155,12 +156,15 @@ describe('BotPeoplePanel', () => {
     // Pat was asked but is not in yet: only the owner sees who was asked.
     expect(rows.slice(-3)).toEqual([
       { name: 'Alice Chen', description: 'You', opens: true },
-      { name: 'Jo Kim', description: 'Owner', opens: false },
+      { name: 'Jo Kim', description: 'Owner', opens: true },
       { name: 'Bo Park', description: null, opens: true }
     ])
     expect(screen.queryByRole('button', { name: 'Add' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Bo Park' }))
     expect(viewTeammateWorkspace).toHaveBeenCalledWith(mateCopy, 'a2', 'people-row')
+    // The owner's own workspace opens the same way.
+    fireEvent.click(screen.getByRole('button', { name: 'Jo Kim' }))
+    expect(viewTeammateWorkspace).toHaveBeenCalledWith(mateCopy, OWNER_VIEW_ACCOUNT, 'people-row')
     await act(async () => {
       fireEvent.contextMenu(screen.getByRole('button', { name: 'Bo Park' }))
     })

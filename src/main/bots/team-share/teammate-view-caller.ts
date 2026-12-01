@@ -8,9 +8,11 @@ import { botShareUsable } from '../../../shared/bots/bot-team-shares'
 import {
   homeOfPersonWorkspace,
   parsePersonWorkspaceKey,
+  OWNER_VIEW_ACCOUNT,
   personWorkspaceKey,
   type PersonWorkspaceKey
 } from '../../../shared/workspace/identity/person-workspace-key'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { isTeammateViewOwner } from '../../../shared/workspace/identity/teammate-view-owner-name'
 import type {
   BotShareCallerScope,
@@ -92,7 +94,10 @@ export function teammateOfViewDevice(
     ? deviceId.slice(VIEW_DEVICE_PREFIX.length)
     : parsePeerViewDevice(deviceId)?.key
   const ref = key ? parsePersonWorkspaceKey(key) : null
-  return ref ? { botId: ref.botId, accountId: ref.accountId } : null
+  // A view of the owner's own workspace is a device of no teammate's: it reads and writes his list.
+  return ref && ref.accountId !== OWNER_VIEW_ACCOUNT
+    ? { botId: ref.botId, accountId: ref.accountId }
+    : null
 }
 
 export function isOwnersView(scope: RpcCallerScope | undefined): boolean {
@@ -172,6 +177,15 @@ export function peerTeammateViewCaller(
     botId: agent.id,
     accountId: view.accountId
   })
+  if (view.accountId === OWNER_VIEW_ACCOUNT) {
+    // The owner's own workspace: his list, the viewer acting as themselves.
+    return {
+      key,
+      home: folderWorkspaceKey(agent.folderWorkspaceId),
+      callerScope: { ...viewer, viewsOwnerList: true },
+      pairedDeviceId: peerViewDeviceId(viewerDeviceId, key)
+    }
+  }
   const caller = teammateViewCaller(key, bots)
   return caller
     ? {

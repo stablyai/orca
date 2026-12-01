@@ -1,5 +1,6 @@
 // Whose Home Chat an agent's chat is: each person the agent works with has one. The owner's pointer is
 // Bot.chatSessionId; a teammate's is homeSessionId on their account share. The only module that knows.
+import { OWNER_VIEW_ACCOUNT } from '../workspace/identity/person-workspace-key'
 import type { Bot } from '../bot-types'
 import type { AutomationBotTarget } from '../automation-bot-target'
 import {
@@ -140,8 +141,8 @@ export function sameBotHome(left: BotHomeOf, right: BotHomeOf): boolean {
 export const BOT_TEAMMATE_FALLBACK_NAME = 'Teammate'
 
 /** A teammate by name alone, as their share row names them; on a teammate's copy, which has no
- *  share list, as its host named them (`shareViewer`). Never their email, which other teammates may
- *  read wherever this name goes: unnamed, `BOT_TEAMMATE_FALLBACK_NAME`. */
+ *  share list, as its host named them (`shareViewer`), the owner too (`OWNER_VIEW_ACCOUNT`). Never
+ *  their email, which other teammates may read wherever this name goes: unnamed, a fallback. */
 export function botSharePersonName(
   bot: Pick<Bot, 'shares'> & Partial<Pick<Bot, 'shareViewer'>>,
   accountId: string
@@ -149,9 +150,11 @@ export function botSharePersonName(
   const share = bot.shares?.find(
     (entry): entry is BotAccountShare => entry.kind === 'account' && entry.accountId === accountId
   )
+  const viewer = bot.shareViewer
   return (
     share?.name ||
-    bot.shareViewer?.teammates.find((person) => person.accountId === accountId)?.name ||
+    (accountId === OWNER_VIEW_ACCOUNT ? viewer?.ownerName || BOT_OWNER_FALLBACK_NAME : undefined) ||
+    viewer?.teammates.find((person) => person.accountId === accountId)?.name ||
     BOT_TEAMMATE_FALLBACK_NAME
   )
 }

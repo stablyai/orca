@@ -77,7 +77,7 @@ export function stampHomeChatActsFor(
   const bot =
     bots.find((entry) => folderWorkspaceKey(entry.folderWorkspaceId) === workspaceId) ??
     (teammate ? bots.find((entry) => entry.id === teammate.botId) : undefined)
-  if (!bot || (teammate && teammate.botId !== bot.id)) {
+  if (!bot || (teammate && teammate.botId !== bot.id) || (!teammate && author === 'owner')) {
     return
   }
   // Only a new chat takes a stamp; the store is read once a Home claims it.
@@ -88,7 +88,7 @@ export function stampHomeChatActsFor(
   }
   runtime.getOrchestrationDb().recordBotConversationActsFor(
     sessionId,
-    teammate && author
+    author
       ? {
           actsFor:
             author === 'owner'
@@ -105,9 +105,13 @@ export function stampHomeChatActsFor(
 /** Whom a new chat is by when that is not whose list it lands in. */
 export type ChatAuthor = NonNullable<BotShareCallerScope['viewedBy']>
 
-/** A call's `ChatAuthor`: whoever views a teammate's workspace, the owner or another teammate. */
+/** A call's `ChatAuthor`: whoever views someone else's workspace: the owner or a teammate viewing a
+ *  teammate's, a teammate viewing the owner's. */
 export function chatAuthorOf(scope: RpcCallerScope | undefined): ChatAuthor | undefined {
-  return scope?.kind === 'bot-share' ? scope.viewedBy : undefined
+  if (scope?.kind !== 'bot-share') {
+    return undefined
+  }
+  return scope.viewsOwnerList ? { accountId: scope.accountId } : scope.viewedBy
 }
 
 /** A worker chat's stamp, written as it is created (`stampHomeChatActsFor`), from its Run's starter

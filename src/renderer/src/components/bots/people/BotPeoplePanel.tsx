@@ -14,6 +14,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import { botChatPeople } from '../../../../../shared/bots/bot-chat-people'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
+  OWNER_VIEW_ACCOUNT,
   personWorkspaceKey,
   type PersonWorkspaceKey
 } from '../../../../../shared/workspace/identity/person-workspace-key'
@@ -201,7 +202,7 @@ function PeopleList({
   bot: Bot
   teammates: readonly (Teammate & { shareId?: string })[]
   you: { name: string; searchName: string; description: string }
-  /** On a teammate's window: the owner, listed as one more person. */
+  /** On a teammate's window: the owner, whose own workspace opens as anyone's does. */
   owner?: { name: string } | null
   /** Inviting and removing people: the owner's alone. */
   manage: PeopleManage | null
@@ -213,7 +214,17 @@ function PeopleList({
     botTarget(bot)
   )
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
-  const viewed = teammates.find((person) => person.key === activeWorktreeId)?.key
+  const ownerKey = owner
+    ? personWorkspaceKey({
+        folderWorkspaceId: bot.folderWorkspaceId,
+        botId: bot.id,
+        accountId: OWNER_VIEW_ACCOUNT
+      })
+    : null
+  const viewed =
+    ownerKey === activeWorktreeId
+      ? ownerKey
+      : teammates.find((person) => person.key === activeWorktreeId)?.key
   const waiting = manage?.waiting ?? []
   if (teammates.length === 0 && waiting.length === 0 && !owner) {
     return (
@@ -282,8 +293,16 @@ function PeopleList({
               rowKey="owner"
               name={owner.name}
               description={t('bots.teamShare.owner', 'Owner')}
-              onOpen={null}
-              actions={[]}
+              selected={viewed === ownerKey}
+              onOpen={() => viewTeammateWorkspace(bot, OWNER_VIEW_ACCOUNT, 'people-row')}
+              actions={[
+                {
+                  key: 'view',
+                  label: viewTabs,
+                  icon: <ArrowRight />,
+                  onSelect: () => viewTeammateWorkspace(bot, OWNER_VIEW_ACCOUNT, 'row-menu')
+                }
+              ]}
             />
           ) : null}
           {shown.map((person) => (

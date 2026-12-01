@@ -22,8 +22,9 @@
 //     (`callerTabPerson`, read from the request's scope at the handler), a system write about a chat
 //     the chat's stamp (`chatTabPerson`: whom it acts for, written once when it starts), the host's
 //     own terminals and saved tabs `HOST_STATE_PERSON`. `homeTabListOf` names the list it lands in:
-//     a teammate's own in their agent's Home, the host's everywhere else, so the owner's list only
-//     ever takes owner writes. A teammate's Home list holds their chats and the terminals, pages and
+//     a teammate's own in their agent's Home, the host's everywhere else, so the owner's list takes
+//     owner writes, and a teammate's only on their view of his own workspace (`viewsOwnerList`),
+//     where their tabs land in his list unfocused, as in a worker workspace. A teammate's Home list holds their chats and the terminals, pages and
 //     files they open there. Their list holds each before it starts; a terminal's PTY record and a
 //     page's record take the stamp (`holder`) when made, and every door that places a tab in a host
 //     list or window reads it (the host's snapshot store, pane admission, orphan adoption, restored
@@ -286,7 +287,7 @@ export function splitFocuses(
 }
 
 export function callerTabPerson(scope: RpcCallerScope | undefined): TabPerson {
-  return scope?.kind === 'bot-share' ? teammateTabListKey(scope) : 'owner'
+  return scope?.kind === 'bot-share' && !scope.viewsOwnerList ? teammateTabListKey(scope) : 'owner'
 }
 
 /** Whom a new chat's tab is for, named by its creator before the chat exists: a person, or no one

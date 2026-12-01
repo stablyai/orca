@@ -27,6 +27,9 @@ export type BotShareCallerScope = {
   /** A view of this teammate's workspace (teammate-view-caller.ts): calls land in their list, but
    *  the viewer acts: the host's own window, or another teammate's connection. */
   viewedBy?: 'owner' | { accountId: string }
+  /** This teammate's view of the owner's own workspace in the agent's Home: its tab writes land in
+   *  the host's list, as in a worker workspace, the teammate acting. */
+  viewsOwnerList?: true
 }
 
 export const OWNER_RPC_CALLER_SCOPE: RpcCallerScope = { kind: 'owner' }

@@ -51,8 +51,10 @@ async function writesHostTabsInOwnHome(
   const named = namedWorktree(params)
   return (
     named === 'none' ||
+    // A view of the owner's own workspace writes the host's list there, as a worker workspace's.
     (writesHostTabList(methodName) &&
       named !== 'new' &&
+      !scope.viewsOwnerList &&
       (await context.runtime.namesTeammateHome(named.worktree, scope)))
   )
 }
