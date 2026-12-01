@@ -148,24 +148,38 @@ export async function fetchCopilotRateLimits(
       return fail('error', 'usage-unavailable', 'Copilot usage refresh was cancelled.')
     }
     const cached = await (options.readUser ?? readCopilotCliUser)()
+    if (cached?.configRead === 'read-error' || cached?.configRead === 'parse-error') {
+      return fail(
+        'error',
+        'usage-unavailable',
+        cached.configRead === 'parse-error'
+          ? 'Copilot config.json could not be parsed'
+          : 'Copilot config.json could not be read'
+      )
+    }
     attemptedLogin = cached?.configLogin ?? null
-    const updatedAt = now()
-    const cachedCurrent = currentMapping(
-      cached?.payload != null ? mapCopilotUsagePayload(cached.payload) : null,
-      updatedAt
-    )
+    const observedAt =
+      typeof cached?.retrievedAt === 'number' && Number.isFinite(cached.retrievedAt)
+        ? cached.retrievedAt
+        : null
+    // No stored time is not this poll. Expiry still uses the poll clock, so a window that
+    // reset after the cache was written does not stay current.
+    const cachedCurrent =
+      cached?.payload != null && observedAt !== null
+        ? currentMapping(mapCopilotUsagePayload(cached.payload), now())
+        : null
+    const login = readPayloadLogin(cached?.payload)
     // Chat or completions alone are not the chip's AIC reading, so they do not skip gh.
-    if (cachedCurrent && hasAic(cachedCurrent)) {
-      const hit = limitsFromMapping(cachedCurrent, updatedAt, readPayloadLogin(cached?.payload))
+    if (cachedCurrent && observedAt !== null && hasAic(cachedCurrent)) {
+      const hit = limitsFromMapping(cachedCurrent, observedAt, login)
       if (hit) {
         return hit
       }
     }
-    const cachedLimits = limitsFromMapping(
-      cachedCurrent,
-      updatedAt,
-      readPayloadLogin(cached?.payload)
-    )
+    const cachedLimits =
+      cachedCurrent && observedAt !== null
+        ? limitsFromMapping(cachedCurrent, observedAt, login)
+        : null
     const env = await resolveEnvironment()
     const program = await resolve('gh', {
       platform: options.platform ?? process.platform,

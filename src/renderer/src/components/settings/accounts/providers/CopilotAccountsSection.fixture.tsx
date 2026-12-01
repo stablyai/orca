@@ -9,7 +9,8 @@ const ACCOUNT: CopilotAccountStatus = {
   signedIn: true,
   login: 'octocat',
   planType: 'pro',
-  error: null
+  error: null,
+  configRead: 'ok'
 }
 
 function usage(login: string | null): ProviderRateLimits {

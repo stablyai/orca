@@ -15,7 +15,8 @@ const ACCOUNT: CopilotAccountStatus = {
   signedIn: true,
   login: 'octocat',
   planType: 'pro',
-  error: null
+  error: null,
+  configRead: 'ok'
 }
 
 function usage(login: string | null): ProviderRateLimits {
@@ -87,7 +88,8 @@ it('shows a read error instead of the signed-out guidance and keeps the AIC valu
         signedIn: false,
         login: null,
         planType: null,
-        error: 'Unable to read Copilot sign-in'
+        error: 'Unable to read Copilot sign-in',
+        configRead: 'read-error'
       }}
       usage={usage('octocat')}
     />
@@ -101,7 +103,13 @@ it('shows a read error instead of the signed-out guidance and keeps the AIC valu
 it('shows the signed-out guidance only after a successful read with no login', () => {
   const { container } = render(
     <CopilotAccountsSection
-      status={{ signedIn: false, login: null, planType: null, error: null }}
+      status={{
+        signedIn: false,
+        login: null,
+        planType: null,
+        error: null,
+        configRead: 'ok'
+      }}
       usage={usage(null)}
     />
   )
@@ -115,8 +123,20 @@ it('re-reads sign-in after a refresh that keeps the previous usage', async () =>
   const previousLimits = useAppStore.getState().rateLimits
   const getStatus = vi
     .fn()
-    .mockResolvedValueOnce({ signedIn: true, login: 'a', planType: null, error: null })
-    .mockResolvedValueOnce({ signedIn: true, login: 'b', planType: null, error: null })
+    .mockResolvedValueOnce({
+      signedIn: true,
+      login: 'a',
+      planType: null,
+      error: null,
+      configRead: 'ok'
+    })
+    .mockResolvedValueOnce({
+      signedIn: true,
+      login: 'b',
+      planType: null,
+      error: null,
+      configRead: 'ok'
+    })
   Reflect.set(window, 'api', {
     ...previousApi,
     copilotAccounts: {

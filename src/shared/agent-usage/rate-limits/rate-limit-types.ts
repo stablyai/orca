@@ -179,12 +179,16 @@ export type GrokAccountStatus = {
   error: string | null
 }
 
+/** A finished config.json read, including no login. Failures are not the signed-out state. */
+export type CopilotConfigRead = 'ok' | 'read-error' | 'parse-error'
+
 export type CopilotAccountStatus = {
   signedIn: boolean
   /** GitHub login of the Copilot CLI account. Never a token. */
   login: string | null
   planType: string | null
   error: string | null
+  configRead: CopilotConfigRead
 }
 
 export type CursorAccountStatus = {

@@ -1,13 +1,41 @@
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import type {
+  CopilotAccountStatus,
+  CopilotConfigRead
+} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export type CopilotCliUserRead = {
-  /** Matching CLI cache entry, or null when that login has none. */
-  payload: unknown | null
-  /** Login from config.json. Null when that file names no login, including when it cannot be read. */
+  /** Matching CLI cache entry. Null when that login has none. */
+  payload: unknown
+  /** Login from config.json when the read finished. Null when that file names no login. */
   configLogin: string | null
+  /** When the CLI stored this cache entry, in ms. Null when the entry has no usable time. */
+  retrievedAt: number | null
+  /** A read or parse failure is not "no login". Callers must not fall through on those. */
+  configRead: CopilotConfigRead
 }
+
+type CacheEntry = {
+  response: unknown
+  login: string | null
+  sortAt: number
+  retrievedAt: number | null
+}
+
+type TextRead =
+  | { kind: 'missing' }
+  | { kind: 'read-error'; code: string }
+  | { kind: 'text'; text: string }
+
+type JsonRead =
+  | { kind: 'missing' }
+  | { kind: 'read-error'; code: string }
+  | { kind: 'parse-error' }
+  | { kind: 'ok'; value: unknown }
+
+const CONFIG_PARSE_ERROR = 'Copilot config.json could not be parsed'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -45,27 +73,52 @@ export function copilotCacheHome(): string {
   return join(xdg || join(homedir(), '.cache'), 'copilot')
 }
 
-/** Picks the configured Copilot CLI login. Allowance is the fallback only when no login is set. */
-export function selectCopilotCliUserPayload(cache: unknown, login: string | null): unknown {
+function cacheEntries(cache: unknown): CacheEntry[] {
   if (!isRecord(cache) || !isRecord(cache.copilotUserCache)) {
-    return null
+    return []
   }
-  const entries = Object.values(cache.copilotUserCache).flatMap((entry) => {
+  return Object.values(cache.copilotUserCache).flatMap((entry) => {
     if (!isRecord(entry) || !isRecord(entry.response)) {
       return []
     }
-    const retrievedAt = typeof entry.retrievedAt === 'string' ? Date.parse(entry.retrievedAt) : 0
+    const parsed =
+      typeof entry.retrievedAt === 'string' ? Date.parse(entry.retrievedAt) : Number.NaN
+    const retrievedAt = Number.isFinite(parsed) ? parsed : null
     const entryLogin = typeof entry.response.login === 'string' ? entry.response.login : null
-    return [{ response: entry.response, login: entryLogin, retrievedAt }]
+    return [
+      {
+        response: entry.response,
+        login: entryLogin,
+        sortAt: retrievedAt ?? 0,
+        retrievedAt
+      }
+    ]
   })
+}
+
+/** The selected entry keeps its stored time. An unparseable time sorts last and is not an observation. */
+function selectCopilotCliUserEntry(
+  cache: unknown,
+  login: string | null
+): { response: unknown; retrievedAt: number | null } {
+  const entries = cacheEntries(cache)
   if (login) {
-    return entries.find((entry) => entry.login === login)?.response ?? null
+    const found = entries.find((entry) => entry.login === login)
+    return found
+      ? { response: found.response, retrievedAt: found.retrievedAt }
+      : { response: null, retrievedAt: null }
   }
-  return (
-    entries
-      .filter((entry) => premiumEntitlement(entry.response) > 0)
-      .sort((left, right) => right.retrievedAt - left.retrievedAt)[0]?.response ?? null
-  )
+  const newest = entries
+    .filter((entry) => premiumEntitlement(entry.response) > 0)
+    .sort((left, right) => right.sortAt - left.sortAt)[0]
+  return newest
+    ? { response: newest.response, retrievedAt: newest.retrievedAt }
+    : { response: null, retrievedAt: null }
+}
+
+/** Picks the configured Copilot CLI login. Allowance is the fallback only when no login is set. */
+export function selectCopilotCliUserPayload(cache: unknown, login: string | null): unknown {
+  return selectCopilotCliUserEntry(cache, login).response ?? null
 }
 
 export function copilotAccountFromFiles(
@@ -89,41 +142,105 @@ function loginFromConfig(config: unknown): string | null {
   return typeof config.lastLoggedInUser.login === 'string' ? config.lastLoggedInUser.login : null
 }
 
-function parseJsonObject(text: string): unknown {
-  const start = text.indexOf('{')
-  if (start === -1) {
-    return null
+function errorCode(error: unknown): string {
+  if (typeof error === 'object' && error !== null && 'code' in error) {
+    const code = error.code
+    if (typeof code === 'string' && code) {
+      return code
+    }
   }
+  return 'unknown'
+}
+
+async function readTextFile(path: string): Promise<TextRead> {
   try {
-    return JSON.parse(text.slice(start))
-  } catch {
-    return null
+    return { kind: 'text', text: await readFile(path, 'utf8') }
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') {
+      return { kind: 'missing' }
+    }
+    return { kind: 'read-error', code: errorCode(error) }
   }
 }
 
+/** Missing is not a parse failure. A file with no JSON object, or broken JSON, is. */
+function parseJsonObject(text: string): { ok: true; value: unknown } | { ok: false } {
+  const start = text.indexOf('{')
+  if (start === -1) {
+    return { ok: false }
+  }
+  try {
+    return { ok: true, value: JSON.parse(text.slice(start)) }
+  } catch {
+    return { ok: false }
+  }
+}
+
+async function readJsonFile(path: string): Promise<JsonRead> {
+  const read = await readTextFile(path)
+  if (read.kind !== 'text') {
+    return read
+  }
+  const parsed = parseJsonObject(read.text)
+  return parsed.ok ? { kind: 'ok', value: parsed.value } : { kind: 'parse-error' }
+}
+
+function failedAccount(
+  configRead: Exclude<CopilotConfigRead, 'ok'>,
+  error: string
+): CopilotAccountStatus {
+  return { signedIn: false, login: null, planType: null, error, configRead }
+}
+
+function configReadError(code: string): string {
+  return `Copilot config.json could not be read (${code})`
+}
+
 /** Login and plan only. The quota fetch uses the same files and still omits tokens. */
-export async function readCopilotCliAccount(): Promise<{
-  signedIn: boolean
-  login: string | null
-  planType: string | null
-}> {
-  const [cacheText, configText] = await Promise.all([
-    readFile(join(copilotCacheHome(), 'copilot-user-cache.json'), 'utf8').catch(() => ''),
-    readFile(join(copilotConfigHome(), 'config.json'), 'utf8').catch(() => '')
+export async function readCopilotCliAccount(): Promise<CopilotAccountStatus> {
+  const [cache, config] = await Promise.all([
+    readJsonFile(join(copilotCacheHome(), 'copilot-user-cache.json')),
+    readJsonFile(join(copilotConfigHome(), 'config.json'))
   ])
-  return copilotAccountFromFiles(parseJsonObject(configText), parseJsonObject(cacheText))
+  if (config.kind === 'read-error') {
+    return failedAccount('read-error', configReadError(config.code))
+  }
+  if (config.kind === 'parse-error') {
+    return failedAccount('parse-error', CONFIG_PARSE_ERROR)
+  }
+  return {
+    ...copilotAccountFromFiles(
+      config.kind === 'ok' ? config.value : null,
+      cache.kind === 'ok' ? cache.value : null
+    ),
+    error: null,
+    configRead: 'ok'
+  }
 }
 
 /** The CLI user cache, not `gh`, because those can be different GitHub accounts. */
 export async function readCopilotCliUser(): Promise<CopilotCliUserRead | null> {
-  const [cacheText, configText] = await Promise.all([
-    readFile(join(copilotCacheHome(), 'copilot-user-cache.json'), 'utf8').catch(() => ''),
-    readFile(join(copilotConfigHome(), 'config.json'), 'utf8').catch(() => '')
+  const [cache, config] = await Promise.all([
+    readJsonFile(join(copilotCacheHome(), 'copilot-user-cache.json')),
+    readJsonFile(join(copilotConfigHome(), 'config.json'))
   ])
-  const configLogin = loginFromConfig(parseJsonObject(configText))
-  const payload = selectCopilotCliUserPayload(parseJsonObject(cacheText), configLogin)
-  if (!payload && configLogin === null) {
+  if (config.kind === 'read-error' || config.kind === 'parse-error') {
+    return {
+      payload: null,
+      configLogin: null,
+      retrievedAt: null,
+      configRead: config.kind
+    }
+  }
+  const configLogin = loginFromConfig(config.kind === 'ok' ? config.value : null)
+  const selected = selectCopilotCliUserEntry(cache.kind === 'ok' ? cache.value : null, configLogin)
+  if ((selected.response === null || selected.response === undefined) && configLogin === null) {
     return null
   }
-  return { payload: payload ?? null, configLogin }
+  return {
+    payload: selected.response,
+    configLogin,
+    retrievedAt: selected.retrievedAt,
+    configRead: 'ok'
+  }
 }

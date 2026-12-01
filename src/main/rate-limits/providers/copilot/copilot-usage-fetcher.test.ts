@@ -1,6 +1,18 @@
 import type { ProcessResult, ProcessSpec } from '@orca/process-host/process-spec'
 import { expect, it } from 'vitest'
+import type { CopilotCliUserRead } from './copilot-cli-user-cache'
 import { fetchCopilotRateLimits, type FetchCopilotRateLimitsOptions } from './copilot-usage-fetcher'
+
+const OBSERVED_AT = 1_650_000_000_000
+const POLLED_AT = 1_700_000_000_000
+
+function cliCache(
+  configLogin: string | null,
+  payload: unknown,
+  retrievedAt: number | null = OBSERVED_AT
+): CopilotCliUserRead {
+  return { payload, configLogin, retrievedAt, configRead: 'ok' }
+}
 
 const FIXTURE = {
   login: 'gh-user',
@@ -28,7 +40,7 @@ function harness(outcome: ProcessResult): {
       resolveCommand: async () => 'gh',
       resolveEnvironment: async () => ({ PATH: '/usr/bin' }),
       resolveCwd: () => 'C:/tmp',
-      now: () => 1_700_000_000_000,
+      now: () => POLLED_AT,
       readUser: async () => null
     }
   }
@@ -56,6 +68,7 @@ it('reads Copilot quotas through gh api without a live call', async () => {
   expect(result.buckets?.map((bucket) => bucket.name)).toEqual(['Chat', 'Completions'])
   expect(result.session).toMatchObject({ usedPercent: 0, resetsAt: Date.parse('2026-12-01') })
   expect(result.error).toBeNull()
+  expect(result.updatedAt).toBe(POLLED_AT)
 })
 
 it('uses the Copilot CLI account instead of a different gh login', async () => {
@@ -69,9 +82,8 @@ it('uses the Copilot CLI account instead of a different gh login', async () => {
 
   const result = await fetchCopilotRateLimits({
     ...options,
-    readUser: async () => ({
-      configLogin: 'cli-user',
-      payload: {
+    readUser: async () =>
+      cliCache('cli-user', {
         login: 'cli-user',
         copilot_plan: 'business',
         quota_reset_date: '2026-12-01',
@@ -85,11 +97,11 @@ it('uses the Copilot CLI account instead of a different gh login', async () => {
           chat: { entitlement: 0, remaining: 0, percent_remaining: 100, unlimited: true },
           completions: { entitlement: 0, remaining: 0, percent_remaining: 100, unlimited: true }
         }
-      }
-    })
+      })
   })
 
   expect(calls).toEqual([])
+  expect(result.updatedAt).toBe(OBSERVED_AT)
   expect(result.usageMetadata?.copilotLogin).toBe('cli-user')
   expect(result.buckets?.map((bucket) => bucket.name)).toEqual(['AIC', 'Chat', 'Completions'])
   expect(result.session).toMatchObject({ usedPercent: 93.3 })
@@ -145,10 +157,11 @@ it('does not show a different gh account when a Copilot CLI login is set', async
   })
   const result = await fetchCopilotRateLimits({
     ...options,
-    readUser: async () => ({ payload: null, configLogin: 'cli-user' })
+    readUser: async () => cliCache('cli-user', null, null)
   })
   expect(calls).toHaveLength(1)
   expect(result.status).toBe('unavailable')
+  expect(result.updatedAt).toBe(POLLED_AT)
   expect(result.buckets).toBeUndefined()
   expect(result.usageMetadata?.copilotLogin).toBe('cli-user')
 })
@@ -163,9 +176,10 @@ it('accepts gh when that login is the configured Copilot CLI login', async () =>
   })
   const result = await fetchCopilotRateLimits({
     ...options,
-    readUser: async () => ({ payload: null, configLogin: 'cli-user' })
+    readUser: async () => cliCache('cli-user', null, null)
   })
   expect(result.status).toBe('ok')
+  expect(result.updatedAt).toBe(POLLED_AT)
   expect(result.usageMetadata?.copilotLogin).toBe('cli-user')
   expect(result.buckets?.map((bucket) => bucket.name)).toContain('AIC')
 })
@@ -180,24 +194,27 @@ it('does not publish an expired CLI window as a current reading', async () => {
   })
   const result = await fetchCopilotRateLimits({
     ...options,
-    readUser: async () => ({
-      configLogin: null,
-      payload: {
-        login: 'cli-user',
-        quota_reset_date: '2020-01-01',
-        quota_snapshots: {
-          premium_interactions: {
-            entitlement: 6500,
-            remaining: 440,
-            percent_remaining: 6.7,
-            unlimited: false
+    readUser: async () =>
+      cliCache(
+        null,
+        {
+          login: 'cli-user',
+          quota_reset_date: '2020-01-01',
+          quota_snapshots: {
+            premium_interactions: {
+              entitlement: 6500,
+              remaining: 440,
+              percent_remaining: 6.7,
+              unlimited: false
+            }
           }
-        }
-      }
-    })
+        },
+        Date.parse('2021-01-01T00:00:00.000Z')
+      )
   })
   expect(calls).toHaveLength(1)
   expect(result.status).toBe('ok')
+  expect(result.updatedAt).toBe(POLLED_AT)
   expect(result.usageMetadata?.copilotLogin).toBe('gh-user')
   expect(result.session?.usedPercent).toBe(0)
   expect(result.buckets?.map((bucket) => bucket.name)).toEqual(['Chat', 'Completions'])
@@ -226,19 +243,18 @@ it('does not treat Chat alone as the AIC reading that skips gh', async () => {
   })
   const result = await fetchCopilotRateLimits({
     ...options,
-    readUser: async () => ({
-      configLogin: null,
-      payload: {
+    readUser: async () =>
+      cliCache(null, {
         login: 'cli-user',
         quota_reset_date: '2026-12-01',
         quota_snapshots: {
           premium_interactions: { entitlement: 0, remaining: 0, unlimited: false },
           chat: { entitlement: 100, remaining: 40, percent_remaining: 40, unlimited: false }
         }
-      }
-    })
+      })
   })
   expect(calls).toHaveLength(1)
+  expect(result.updatedAt).toBe(POLLED_AT)
   expect(result.usageMetadata?.copilotLogin).toBe('gh-user')
   expect(result.buckets?.map((bucket) => bucket.name)).toContain('AIC')
 })
@@ -253,19 +269,18 @@ it('keeps the CLI Chat reading when gh belongs to a different login', async () =
   })
   const result = await fetchCopilotRateLimits({
     ...options,
-    readUser: async () => ({
-      configLogin: 'cli-user',
-      payload: {
+    readUser: async () =>
+      cliCache('cli-user', {
         login: 'cli-user',
         quota_reset_date: '2026-12-01',
         quota_snapshots: {
           chat: { entitlement: 100, remaining: 40, percent_remaining: 40, unlimited: false }
         }
-      }
-    })
+      })
   })
   expect(calls).toHaveLength(1)
   expect(result.status).toBe('ok')
+  expect(result.updatedAt).toBe(OBSERVED_AT)
   expect(result.usageMetadata?.copilotLogin).toBe('cli-user')
   expect(result.buckets?.map((bucket) => bucket.name)).toEqual(['Chat'])
 })
@@ -281,10 +296,121 @@ it('records the CLI login it tried when the fallback cannot run', async () => {
   const result = await fetchCopilotRateLimits({
     ...options,
     resolveCommand: async () => null,
-    readUser: async () => ({ payload: null, configLogin: 'next-user' })
+    readUser: async () => cliCache('next-user', null, null)
   })
   expect(result).toMatchObject({
     status: 'unavailable',
     usageMetadata: { failureKind: 'cli-unavailable', copilotLogin: 'next-user' }
   })
+})
+
+it('does not ask gh when config.json cannot be read or parsed', async () => {
+  const { calls, options } = harness({
+    code: 0,
+    signal: null,
+    stdout: JSON.stringify(GH_WITH_AIC),
+    stderr: '',
+    timedOut: false
+  })
+  const unread = await fetchCopilotRateLimits({
+    ...options,
+    readUser: async () => ({
+      payload: null,
+      configLogin: null,
+      retrievedAt: null,
+      configRead: 'read-error'
+    })
+  })
+  const unparsed = await fetchCopilotRateLimits({
+    ...options,
+    readUser: async () => ({
+      payload: { login: 'cli-user' },
+      configLogin: 'cli-user',
+      retrievedAt: OBSERVED_AT,
+      configRead: 'parse-error'
+    })
+  })
+  expect(calls).toEqual([])
+  expect(unread.usageMetadata?.copilotLogin).toBeUndefined()
+  expect(unparsed.usageMetadata?.copilotLogin).toBeUndefined()
+  expect(unread).toMatchObject({
+    status: 'error',
+    error: 'Copilot config.json could not be read',
+    usageMetadata: { failureKind: 'usage-unavailable' }
+  })
+  expect(unparsed).toMatchObject({
+    status: 'error',
+    error: 'Copilot config.json could not be parsed'
+  })
+})
+
+it('drops a cache window that reset after it was stored and before this poll', async () => {
+  const retrievedAt = Date.parse('2020-06-01T00:00:00.000Z')
+  const { calls, options } = harness({
+    code: 0,
+    signal: null,
+    stdout: JSON.stringify(FIXTURE),
+    stderr: '',
+    timedOut: false
+  })
+  const result = await fetchCopilotRateLimits({
+    ...options,
+    readUser: async () =>
+      cliCache(
+        null,
+        {
+          login: 'cli-user',
+          quota_reset_date: '2022-06-01',
+          quota_snapshots: {
+            premium_interactions: {
+              entitlement: 6500,
+              remaining: 440,
+              percent_remaining: 6.7,
+              unlimited: false
+            }
+          }
+        },
+        retrievedAt
+      )
+  })
+  expect(calls).toHaveLength(1)
+  expect(result.status).toBe('ok')
+  expect(result.updatedAt).toBe(POLLED_AT)
+  expect(result.updatedAt).not.toBe(retrievedAt)
+  expect(result.usageMetadata?.copilotLogin).toBe('gh-user')
+})
+
+it('does not publish a cache entry that has no retrieval time', async () => {
+  const { calls, options } = harness({
+    code: 0,
+    signal: null,
+    stdout: JSON.stringify(GH_WITH_AIC),
+    stderr: '',
+    timedOut: false
+  })
+  const result = await fetchCopilotRateLimits({
+    ...options,
+    readUser: async () =>
+      cliCache(
+        'cli-user',
+        {
+          login: 'cli-user',
+          quota_reset_date: '2026-12-01',
+          quota_snapshots: {
+            premium_interactions: {
+              entitlement: 6500,
+              remaining: 440,
+              percent_remaining: 6.7,
+              unlimited: false
+            }
+          }
+        },
+        null
+      )
+  })
+  expect(calls).toHaveLength(1)
+  expect(result.status).toBe('unavailable')
+  expect(result.buckets).toBeUndefined()
+  expect(result.updatedAt).toBe(POLLED_AT)
+  expect(result.usageMetadata?.copilotLogin).toBe('cli-user')
 })

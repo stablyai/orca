@@ -83,7 +83,8 @@ export function CopilotAccountsSection({
         signedIn: false,
         login: null,
         planType: null,
-        error: error instanceof Error ? error.message : 'Unable to read Copilot sign-in'
+        error: error instanceof Error ? error.message : 'Unable to read Copilot sign-in',
+        configRead: 'read-error'
       })
     }
   }, [])

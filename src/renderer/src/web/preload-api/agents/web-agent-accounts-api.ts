@@ -86,6 +86,7 @@ export function createCopilotAccountsApi(): NonNullable<Partial<PreloadApi>['cop
         signedIn: false,
         login: null,
         planType: null,
+        configRead: 'read-error',
         error: translate(
           'auto.components.web.preloadApi.copilotAccounts.hostOnly',
           'Copilot sign-in details are only readable on the computer running Orca.'
