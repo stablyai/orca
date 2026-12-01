@@ -3,7 +3,6 @@
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
 import { runtimeBotGroups } from '../../../../../bots/bot-group-runtime'
 import { randomUUID } from 'node:crypto'
-import type { z } from 'zod'
 import { runtimeBotChats } from '../../../../../bots/bot-chat-session'
 import {
   failureHeldChat,
@@ -27,7 +26,7 @@ import { OrchestrationError } from '../../../../orchestration/orchestration-erro
 import type { RunRow } from '../../../../orchestration/db/orchestration-records'
 import type { RpcContext } from '../../../core'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import type { SendParams } from './send-params'
+import type { SendParamsInput } from './send-params'
 import {
   botAddressReach,
   readActingSender,
@@ -49,11 +48,6 @@ import { sessionCallerOf } from '../../../../orchestration/addressing/orchestrat
 import { handoffMailbox } from '../../../../orchestration/dock/worker-dock-delegations'
 import { statusNoteInstead } from './bot-status-note'
 
-type SendParamsInput = Pick<
-  z.infer<typeof SendParams>,
-  'subject' | 'body' | 'type' | 'priority' | 'threadId' | 'item'
->
-
 /** Mail that reaches a bot, by any address, is held to who the sending turn is for; null for other mail. */
 export async function sendToBot(
   context: RpcContext,
@@ -68,6 +62,8 @@ export async function sendToBot(
     messageId?: string
     /** The recipient isn't woken until the caller runs `nudge`: an item it names is made first. */
     holdNudge?: boolean
+    /** `item add --for --from-item`: the request the named item was made for, which this one joins. */
+    fromItemKey?: string
   } & Pick<SendBotRequestArgs, 'senderSnapshot' | 'pairedSender' | 'images' | 'onAdmitted'>
 ): Promise<{ receipt: unknown; nudge: () => void } | null> {
   const { runtime } = context
@@ -98,7 +94,7 @@ export async function sendToBot(
     db,
     ...mail,
     receiving,
-    acting,
+    acting: mail.fromItemKey ? { ...acting, fromItemKey: mail.fromItemKey } : acting,
     senderRunId: mail.routing.run?.id,
     senderPaneKey: mail.sender.paneKey ?? undefined,
     recordMutationReceipt: context.recordMutationReceipt,
@@ -149,7 +145,7 @@ async function admitBotRequestMail(
   asked: Pick<BotRequestRecord, 'askedInConversation'>
 ): Promise<unknown> {
   const { runtime, db, params, receiving, acting } = args
-  const chain = botRequestChain(db, acting.sessionId, acting.turn)
+  const chain = botRequestChain(db, acting.sessionId, acting.turn, acting)
   /** Checked now and again just before storing, after every wait, against the bot as it is then. */
   const check = () => {
     const bot = runtime.bots.list().find((entry) => entry.id === receiving.bot.id)
@@ -202,6 +198,7 @@ async function admitBotRequestMail(
     askers: requestAskersOf(acting.turn),
     askedBy: acting.turn.askedBy,
     request: groupScope?.originalHumanInstruction ?? acting.turn.request,
+    start: chain.start,
     conversation: acting.conversation,
     ...(acting.triggeredBy ? { triggeredBy: acting.triggeredBy } : {}),
     ...(acting.turn.origin ? { origin: acting.turn.origin } : {}),

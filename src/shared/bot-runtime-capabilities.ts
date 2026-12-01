@@ -117,6 +117,10 @@ export const BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY = 'bots.offer-answer.v1' as co
 // would make the bot on its proposer's agent, so the CLI sends it only where this is advertised.
 export const BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY = 'bots.create-offer-agent.v1' as const
 
+// Host files an item under the request one of its bot's own items was made for (bots.items.add `fromItem`); an
+// older host drops the field and makes the item on its own, so the CLI sends it only where advertised.
+export const BOTS_ITEM_FROM_ITEM_RUNTIME_CAPABILITY = 'bots.item-from-item.v1' as const
+
 export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_GROUPS_RUNTIME_CAPABILITY,
   BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY,
@@ -147,5 +151,6 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY,
   BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY,
   CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY,
-  BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY
+  BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY,
+  BOTS_ITEM_FROM_ITEM_RUNTIME_CAPABILITY
 ] as const

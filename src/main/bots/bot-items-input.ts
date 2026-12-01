@@ -5,6 +5,7 @@ import {
   type BotItemActor,
   type BotItemCommentImage,
   type BotItemLinkKind,
+  type BotItemOrigin,
   type BotItemStatus
 } from '../../shared/bots/bot-items'
 import { BotItemAskSchema, botItemAskText, type BotItemAsk } from '../../shared/bots/bot-item-ask'
@@ -36,6 +37,10 @@ export type BotItemAddInput = {
   startedIn?: string
   /** Whom the adding turn acted for, when its read was firm; a close keeps it (see `madeActsFor`). */
   actsFor?: readonly BotRequestAsker[]
+  /** The request the adding turn acted on, kept on its `made` event. */
+  origin?: BotItemOrigin
+  /** `--from-item`: the item whose work this one comes from, kept on its `made` event. */
+  fromItem?: { uid: string }
 }
 
 export type BotItemSetInput = {

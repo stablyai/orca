@@ -19,6 +19,7 @@ export const BOT_ITEMS_OPS = [
   'needsYou',
   'viewRows',
   'showRows',
+  'originsOf',
   'closes',
   'add',
   'set',
