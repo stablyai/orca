@@ -136,7 +136,13 @@ export function BotSquadDialog({
                   count: selectedKeys.length
                 })}
               </Label>
-              <div className="scrollbar-sleek flex max-h-56 flex-col gap-0.5 overflow-y-auto rounded-md border border-border p-1">
+              <div
+                role="group"
+                aria-label={t('bots.squads.membersLabel', 'Members ({{count}})', {
+                  count: selectedKeys.length
+                })}
+                className="scrollbar-sleek flex max-h-56 flex-col gap-0.5 overflow-y-auto rounded-md border border-border p-1"
+              >
                 {bots.map((bot) => {
                   const key = botSidebarEntryKey(bot)
                   const checked = selectedSet.has(key)
@@ -147,6 +153,8 @@ export function BotSquadDialog({
                     <button
                       key={key}
                       type="button"
+                      role="checkbox"
+                      aria-checked={checked}
                       className={cn(
                         'flex w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs transition-colors',
                         checked ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/50'
@@ -180,9 +188,15 @@ export function BotSquadDialog({
           {groups.length > 0 ? (
             <div className="flex flex-col gap-1.5">
               <Label>{t('bots.squads.chatLabel', 'Linked Squad Chat (optional)')}</Label>
-              <div className="scrollbar-sleek flex max-h-32 flex-col gap-0.5 overflow-y-auto rounded-md border border-border p-1">
+              <div
+                role="radiogroup"
+                aria-label={t('bots.squads.chatLabel', 'Linked Squad Chat (optional)')}
+                className="scrollbar-sleek flex max-h-32 flex-col gap-0.5 overflow-y-auto rounded-md border border-border p-1"
+              >
                 <button
                   type="button"
+                  role="radio"
+                  aria-checked={selectedGroupKey === null}
                   className={cn(
                     'flex w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs transition-colors',
                     selectedGroupKey === null
@@ -203,6 +217,8 @@ export function BotSquadDialog({
                     <button
                       key={key}
                       type="button"
+                      role="radio"
+                      aria-checked={active}
                       className={cn(
                         'flex w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs transition-colors',
                         active ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/50'

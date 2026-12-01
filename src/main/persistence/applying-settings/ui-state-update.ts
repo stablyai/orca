@@ -14,6 +14,7 @@ import { normalizeStatusBarUsageMode } from '../../../shared/status-bar/status-b
 import { normalizeStatusBarUsageFormat } from '../../../shared/status-bar/status-bar-usage-format'
 import { clampMarkdownTocPanelWidth } from '../../../shared/editor/markdown/markdown-toc-panel-width'
 import { normalizeSidebarBotsHeight } from '../../../shared/sidebar-bots-height'
+import { normalizeBotSquadFolds, normalizeBotSquads } from '../../../shared/bots/bot-squads'
 import { clampCombinedDiffFileTreeWidth } from '../../../shared/source-control/diff/combined-diff-file-tree-width'
 import {
   normalizeExecutionHostScope,
@@ -123,6 +124,12 @@ export function updatePersistedUI(
     projectOrderBy: sanitizedUpdates.projectOrderBy
       ? normalizeProjectOrderBy(sanitizedUpdates.projectOrderBy)
       : normalizeProjectOrderBy(operations.state.ui?.projectOrderBy),
+    ...(durableUpdates.botSquads !== undefined
+      ? { botSquads: normalizeBotSquads(durableUpdates.botSquads) }
+      : {}),
+    ...(durableUpdates.botSquadFolds !== undefined
+      ? { botSquadFolds: normalizeBotSquadFolds(durableUpdates.botSquadFolds) }
+      : {}),
     activeView: currentUI.activeView,
     rightSidebarTab: nextRightSidebarTab,
     rightSidebarExplorerView: nextRightSidebarExplorerView,

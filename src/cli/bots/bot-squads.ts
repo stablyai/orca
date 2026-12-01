@@ -10,13 +10,21 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { callBots, findBot, type BotsListResult } from './bot'
 
 function formatSquad(squad: BotSquad, botNamesById: ReadonlyMap<string, string>): string {
-  const members = squad.memberKeys.map((key) => {
+  const resolved: string[] = []
+  let unresolvedCount = 0
+  for (const key of squad.memberKeys) {
     const bareId = key.includes('/') ? key.slice(key.indexOf('/') + 1) : key
-    return botNamesById.get(bareId) ?? key
-  })
-  const count = members.length
-  const head = `${squad.name} (${count} ${count === 1 ? 'bot' : 'bots'})  id: ${squad.id}`
-  return count > 0 ? `${head}\n  Members: ${members.join(', ')}` : head
+    const name = botNamesById.get(bareId)
+    if (name) {
+      resolved.push(name)
+    } else {
+      unresolvedCount += 1
+    }
+  }
+  const count = resolved.length
+  const extra = unresolvedCount > 0 ? `, +${unresolvedCount} unavailable` : ''
+  const head = `${squad.name} (${count} ${count === 1 ? 'bot' : 'bots'}${extra})  id: ${squad.id}`
+  return count > 0 ? `${head}\n  Members: ${resolved.join(', ')}` : head
 }
 
 export const BOT_SQUAD_HANDLERS: Record<string, CommandHandler> = {
@@ -82,12 +90,18 @@ export const BOT_SQUAD_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const bot = await findBot(client, botSelector)
-    const result = await callBots<{ squads: BotSquad[] }>(client, 'bots.squads.assign', {
-      botKey: bot.id,
-      squad: none ? null : squad!
-    })
-    printResult(result, json, () =>
-      none ? `Moved "${bot.name}" to top level.` : `Assigned "${bot.name}" to squad "${squad}".`
+    const result = await callBots<{ squad: BotSquad | null; squads: BotSquad[] }>(
+      client,
+      'bots.squads.assign',
+      {
+        botKey: bot.id,
+        squad: none ? null : squad!
+      }
+    )
+    printResult(result, json, ({ squad: resolvedSquad }) =>
+      none
+        ? `Moved "${bot.name}" to top level.`
+        : `Assigned "${bot.name}" to squad "${resolvedSquad?.name ?? squad}".`
     )
   }
 }

@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   assignBotToSquad,
+  BOT_SQUAD_MAX_COUNT,
+  BOT_SQUAD_MAX_MEMBERS,
   createBotSquad,
   deleteBotSquad,
   linkBotSquadGroup,
   normalizeBotSquadFolds,
+  normalizeBotSquadName,
   normalizeBotSquads,
   pruneBotSquadFolds,
   updateBotSquadMembers,
@@ -125,6 +128,66 @@ describe('bot-squads normalization & invariants', () => {
         remaining
       )
     ).toEqual({ 'sq-moodio': 'open' })
+  })
+
+  it('preserves source membership when moving a bot into a full target squad and enforces max squad cap', () => {
+    const fullMembers = Array.from({ length: BOT_SQUAD_MAX_MEMBERS }, (_, i) => `local/m-${i}`)
+    const squads: BotSquad[] = [
+      { id: 'sq-source', name: 'Source', memberKeys: ['local/mover'], createdAt: 100 },
+      { id: 'sq-full', name: 'Full', memberKeys: fullMembers, createdAt: 200 }
+    ]
+
+    // Moving a bot from sq-source into a full sq-full must not eject it from sq-source.
+    const afterFullMove = assignBotToSquad(squads, 'local/mover', 'sq-full')
+    expect(afterFullMove.find((s) => s.id === 'sq-source')?.memberKeys).toEqual(['local/mover'])
+    expect(afterFullMove.find((s) => s.id === 'sq-full')?.memberKeys).toHaveLength(
+      BOT_SQUAD_MAX_MEMBERS
+    )
+
+    // createBotSquad enforces BOT_SQUAD_MAX_COUNT without dropping existing squads.
+    const atCap: BotSquad[] = Array.from({ length: BOT_SQUAD_MAX_COUNT }, (_, i) => ({
+      id: `sq-${i}`,
+      name: `Squad ${i}`,
+      memberKeys: [],
+      createdAt: i
+    }))
+    const afterCreateAtCap = createBotSquad(atCap, {
+      id: 'sq-overflow',
+      name: 'Overflow',
+      now: 999
+    })
+    expect(afterCreateAtCap).toHaveLength(BOT_SQUAD_MAX_COUNT)
+    expect(afterCreateAtCap.some((s) => s.id === 'sq-overflow')).toBe(false)
+    expect(afterCreateAtCap[BOT_SQUAD_MAX_COUNT - 1]?.id).toBe(`sq-${BOT_SQUAD_MAX_COUNT - 1}`)
+  })
+
+  it('rejects Unicode format characters and prototype-polluting keys', () => {
+    expect(normalizeBotSquadName('Team\u200BZeroWidth')).toBeNull()
+    expect(normalizeBotSquadName('Team\u202ERtlOverride')).toBeNull()
+
+    const normalized = normalizeBotSquads([
+      { id: '__proto__', name: 'BadProto', memberKeys: ['local/a'], createdAt: 1 },
+      { id: 'constructor', name: 'BadCtor', memberKeys: ['local/b'], createdAt: 2 },
+      { id: 'prototype', name: 'BadPrototype', memberKeys: ['local/c'], createdAt: 3 },
+      {
+        id: 'sq-clean',
+        name: 'Clean Squad',
+        memberKeys: ['__proto__', 'constructor', 'local/ok', 'local/bad\u200B'],
+        groupKey: 'prototype',
+        createdAt: 4
+      }
+    ])
+    expect(normalized).toEqual([
+      { id: 'sq-clean', name: 'Clean Squad', memberKeys: ['local/ok'], createdAt: 4 }
+    ])
+
+    const folds = normalizeBotSquadFolds({
+      constructor: 'folded',
+      prototype: 'open',
+      'sq\u200B': 'folded',
+      'sq-clean': 'folded'
+    })
+    expect(Object.keys(folds)).toEqual(['sq-clean'])
   })
 })
 

@@ -27,7 +27,10 @@ export function isBotSquadEntryId(entryId: string): boolean {
   return entryId.startsWith(BOT_SQUAD_ENTRY_PREFIX)
 }
 
-/** Trims and rejects empty, over-long, or control-character squad names. */
+const DISALLOWED_CHARS = /[\p{Cc}\p{Cf}]/u
+const DISALLOWED_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype'])
+
+/** Trims and rejects empty, over-long, control, or format-character squad names. */
 export function normalizeBotSquadName(raw: unknown): string | null {
   if (typeof raw !== 'string') {
     return null
@@ -36,7 +39,7 @@ export function normalizeBotSquadName(raw: unknown): string | null {
   if (
     trimmed.length === 0 ||
     trimmed.length > BOT_SQUAD_NAME_MAX_LENGTH ||
-    /\p{Cc}/u.test(trimmed)
+    DISALLOWED_CHARS.test(trimmed)
   ) {
     return null
   }
@@ -48,7 +51,9 @@ function normalizeEntryKey(raw: unknown): string | null {
     return null
   }
   const trimmed = raw.trim()
-  return trimmed.length > 0 && !/\p{Cc}/u.test(trimmed) ? trimmed : null
+  return trimmed.length > 0 && !DISALLOWED_KEYS.has(trimmed) && !DISALLOWED_CHARS.test(trimmed)
+    ? trimmed
+    : null
 }
 
 /** Drops malformed records and guarantees exclusive bot and linked-group membership across squads. */
@@ -125,8 +130,9 @@ export function normalizeBotSquadFolds(value: unknown): Record<string, BotSquadF
   }
   const result: Record<string, BotSquadFold> = {}
   for (const [key, fold] of Object.entries(value)) {
-    if (key && (fold === 'open' || fold === 'folded')) {
-      result[key] = fold
+    const normalizedKey = normalizeEntryKey(key)
+    if (normalizedKey && (fold === 'open' || fold === 'folded')) {
+      result[normalizedKey] = fold
     }
   }
   return result
@@ -203,6 +209,9 @@ export function createBotSquad(
     now?: number
   }
 ): BotSquad[] {
+  if (squads.length >= BOT_SQUAD_MAX_COUNT) {
+    return [...squads]
+  }
   const id = normalizeEntryKey(input.id)
   const name = normalizeBotSquadName(input.name)
   if (!id || !name || squads.some((squad) => squad.id === id)) {
@@ -270,15 +279,19 @@ export function assignBotToSquad(
   if (!normalizedKey) {
     return [...squads]
   }
-  if (targetSquadId !== null && !squads.some((squad) => squad.id === targetSquadId)) {
-    return [...squads]
+  if (targetSquadId !== null) {
+    const target = squads.find((squad) => squad.id === targetSquadId)
+    if (
+      !target ||
+      (!target.memberKeys.includes(normalizedKey) &&
+        target.memberKeys.length >= BOT_SQUAD_MAX_MEMBERS)
+    ) {
+      return [...squads]
+    }
   }
   return squads.map((squad) => {
     const without = squad.memberKeys.filter((key) => key !== normalizedKey)
     if (squad.id === targetSquadId) {
-      if (without.length >= BOT_SQUAD_MAX_MEMBERS) {
-        return squad
-      }
       return { ...squad, memberKeys: [...without, normalizedKey] }
     }
     return without.length === squad.memberKeys.length ? squad : { ...squad, memberKeys: without }

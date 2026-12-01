@@ -41,9 +41,10 @@ import { botOwnSkillsView, linkBotOwnSkills } from '../../../bots/bot-own-skills
 import { botHomeFolder } from '../../../bots/bot-home'
 import { listedBotsFacts } from './bots-list-facts'
 import { normalizeBotSidebarView } from '../../../../shared/bots/bot-sidebar-view'
-import { normalizeBotSquads, squadForBotKey } from '../../../../shared/bots/bot-squads'
+import { squadForBotKey } from '../../../../shared/bots/bot-squads'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
+import { readRuntimeBotSquads, removeDeletedBotFromSquads } from './bots-squads'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
 import { refuseUnsavedFolderDrafts } from '../../repositories/folder-workspace-deletion'
 
@@ -129,7 +130,7 @@ export const BOT_METHODS = [
         ...listing,
         // The host's Bot options and Squads, so a phone lists its bots as this sidebar does.
         botSidebarView: normalizeBotSidebarView(ui?.botSidebarView),
-        botSquads: normalizeBotSquads(ui?.botSquads),
+        botSquads: readRuntimeBotSquads(runtime),
         ...(listing.bots.length > 0 ? await listedBotsFacts(runtime) : {}),
         ...(webhooks ? { webhooks: webhooks.advertised() } : {}),
         ...(runtime.getConnectorCloud()?.botListFacts() ?? {
@@ -163,12 +164,7 @@ export const BOT_METHODS = [
               return rosters
             })
           : null
-      let squads: ReturnType<typeof normalizeBotSquads> = []
-      try {
-        squads = normalizeBotSquads(runtime.getUIState().botSquads)
-      } catch {
-        // Minimal runtimes or detached stores may not expose UI state during roster reads.
-      }
+      const squads = readRuntimeBotSquads(runtime)
       const own = await Promise.all(
         (await runtime.bots.roster()).map(async (rosterEntry) => {
           const bot = records.find((record) => record.id === rosterEntry.id)
@@ -290,6 +286,7 @@ export const BOT_METHODS = [
       }
       await dropUnreadBotRequests(runtime, params.botId, 'deleted')
       googleSetupRuns().forget(params.botId)
+      removeDeletedBotFromSquads(runtime, params.botId)
       return deleted
     }
   }),

@@ -67,6 +67,7 @@ export function MobileBotSquadRow({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   row: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: spacing.lg,
