@@ -164,7 +164,7 @@ export function createClaudeCliFlagSupport(
     now: () => number
     managedRefusalTtlMs?: number
     /** Terminal panes keep Orca's plugins away from an account policy refuses them for. */
-    onAccountRefused?: (account: string) => void
+    onAccountRefused?: (account: { folder: string; explicit: boolean }) => void
   } = {
     probe: probeClaudeCliVersion,
     keyOf: claudeBinaryKey,
@@ -294,7 +294,10 @@ export function createClaudeCliFlagSupport(
         const facts = touch(key)
         if (perAccount) {
           const account = defaultClaudeConfigDir(launch.env)
-          deps.onAccountRefused?.(account)
+          deps.onAccountRefused?.({
+            folder: account,
+            explicit: Boolean(launch.env.CLAUDE_CONFIG_DIR?.trim())
+          })
           const expiresAt = deps.now() + managedRefusalTtlMs
           const accountRefused = facts.refusedByAccount.get(account) ?? new Map<string, number>()
           facts.refusedByAccount.set(account, accountRefused)

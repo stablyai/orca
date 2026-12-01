@@ -3,10 +3,15 @@ import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-a
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import {
   claudeAccountRefusals,
+  type ClaudeRefusalAccount,
   type ClaudeRefusalHost
 } from '../../../claude/cli-capabilities/claude-account-refusals'
 import { defaultClaudeConfigDir } from '../../../claude/structured/launch/claude-config-dir-pin'
 import { getClaudeHookPluginDir } from '../../../claude/hooks/claude-hook-plugin'
+import { getSelectedClaudeAccountIdForTarget } from '../../../claude-accounts/selection/runtime-selection'
+import { wslClaudeProfile } from '../../../claude-accounts/profiles/wsl/claude-profile-wsl-paths'
+import { getCachedWslHome } from '../../../wsl/discovery/wsl-home-cache'
+import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import type { BuildPtyHostEnvOptions } from './types'
 
 /** Drop an inherited Orca plugin path (named by `markerKey`) so a nested Orca's panes don't load another Orca's plugin. */
@@ -44,11 +49,14 @@ export function applyClaudeAgentViewEnv(
     opts.claudeSubagentNavigationEnabled === false
       ? undefined
       : getClaudeAgentViewService(opts.userDataPath).read(env.CLAUDE_CONFIG_DIR)
-  const account = defaultClaudeConfigDir(env)
+  const account = {
+    folder: defaultClaudeConfigDir(env),
+    explicit: Boolean(env.CLAUDE_CONFIG_DIR?.trim())
+  }
   applyClaudeRefusedConfigDirsEnv(
     env,
     'local',
-    { folder: account, explicit: Boolean(env.CLAUDE_CONFIG_DIR?.trim()) },
+    account,
     cached?.pluginDir ?? getClaudeHookPluginDir(opts.userDataPath)
   )
   if (!cached) {
@@ -70,21 +78,37 @@ export function applyClaudeAgentViewEnv(
   env.ORCA_CLAUDE_CONFIG_DIR = cached.configDir
 }
 
-/** A guest path names a guest account; otherwise the pane runs the relay's default one. */
+/** The pane's guest account: its own guest CLAUDE_CONFIG_DIR, else the profile Orca selected, else the relay's default. */
 export function applyWslClaudeRefusedConfigDirsEnv(
   env: Record<string, string>,
-  view: { pluginDir: string; configDir: string; distro: string }
+  view: { pluginDir: string; configDir: string; distro: string },
+  opts: Pick<BuildPtyHostEnvOptions, 'claudeAccountSelection'>
 ): void {
-  const explicit = env.CLAUDE_CONFIG_DIR?.startsWith('/') === true
-  const folder = explicit ? env.CLAUDE_CONFIG_DIR : view.configDir
   const host = `wsl:${view.distro}`
-  applyClaudeRefusedConfigDirsEnv(env, host, { folder, explicit }, view.pluginDir)
-  // Like local panes, so a guest shell without Orca's claude wrapper (sh, dash) still loads the view;
-  // host entries are Windows paths a guest Claude cannot load.
-  if (claudeAccountRefusals.isRefused(host, folder)) {
+  const accountId = opts.claudeAccountSelection
+    ? getSelectedClaudeAccountIdForTarget(opts.claudeAccountSelection, {
+        runtime: 'wsl',
+        wslDistro: view.distro
+      })
+    : null
+  const guestHome = parseWslUncPath(getCachedWslHome(view.distro) ?? '')?.linuxPath
+  const account = env.CLAUDE_CONFIG_DIR?.startsWith('/')
+    ? { folder: env.CLAUDE_CONFIG_DIR, explicit: true }
+    : accountId && guestHome
+      ? { folder: wslClaudeProfile(guestHome, view.distro, accountId).profile.home, explicit: true }
+      : { folder: view.configDir, explicit: false }
+  applyClaudeRefusedConfigDirsEnv(env, host, account, view.pluginDir)
+  // Like local panes, so a guest shell without Orca's claude wrapper (sh, dash) still loads the view.
+  // Only a guest-form list is the pane's own; a host list names Windows folders.
+  const own = env.CLAUDE_CODE_PLUGIN_DIRS?.startsWith('/')
+    ? env.CLAUDE_CODE_PLUGIN_DIRS.split(':').filter((dir) => dir && dir !== view.pluginDir)
+    : undefined
+  if (!claudeAccountRefusals.isRefused(host, account)) {
+    env.CLAUDE_CODE_PLUGIN_DIRS = [...(own ?? []), view.pluginDir].join(':')
+  } else if (own?.length) {
+    env.CLAUDE_CODE_PLUGIN_DIRS = own.join(':')
+  } else if (own) {
     delete env.CLAUDE_CODE_PLUGIN_DIRS
-  } else {
-    env.CLAUDE_CODE_PLUGIN_DIRS = view.pluginDir
   }
 }
 
@@ -92,7 +116,7 @@ export function applyWslClaudeRefusedConfigDirsEnv(
 function applyClaudeRefusedConfigDirsEnv(
   env: Record<string, string>,
   host: ClaudeRefusalHost,
-  account: { folder: string; explicit: boolean },
+  account: ClaudeRefusalAccount,
   pluginDir: string
 ): void {
   claudeAccountRefusals.ensureProbed(host, account, pluginDir)

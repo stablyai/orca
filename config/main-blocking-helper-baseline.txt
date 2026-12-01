@@ -1465,7 +1465,7 @@
 1 src/main/wsl/execution/wsl-interop-health.ts
 2 src/main/wsl/execution/wsl-interop-spawn-directory.ts
 2 src/main/wsl/execution/wsl-node-runtime-prefetch.ts
-4 src/main/wsl/execution/wsl-runner.ts
+3 src/main/wsl/execution/wsl-runner.ts
 2 src/main/wsl/filesystem/unc-path-access.ts
 4 src/main/wsl/filesystem/wsl-automount-root.ts
 1 src/main/wsl/filesystem/wsl-drive-project-new-default.ts

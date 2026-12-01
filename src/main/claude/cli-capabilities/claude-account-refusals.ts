@@ -25,12 +25,14 @@ const NO_INPUT = /input must be provided/i
 
 /** `local`, or `wsl:<distro name>` with the default distro resolved to its name. */
 export type ClaudeRefusalHost = string
+/** An explicit CLAUDE_CONFIG_DIR is another Claude identity (state file, Keychain item) than the implicit default. */
+export type ClaudeRefusalAccount = { folder: string; explicit: boolean }
 type Verdict = 'refused' | 'allowed' | 'unknown'
 
 /** `current` turns false once the account is forgotten or Orca quits; check it before starting the child. */
 export type ClaudeAccountProbe = (
   host: ClaudeRefusalHost,
-  account: { folder: string; explicit: boolean },
+  account: ClaudeRefusalAccount,
   pluginDir: string,
   current: () => boolean
 ) => Promise<string | null>
@@ -47,10 +49,14 @@ export function createClaudeAccountRefusals(deps: {
   const forgotten = new Set<string>()
   let active = 0
   let disposed = false
-  const keyOf = (host: ClaudeRefusalHost, folder: string) => {
+  const keyOf = (host: ClaudeRefusalHost, { folder, explicit }: ClaudeRefusalAccount) => {
     const trimmed = folder.replace(/(?<=.)[\\/]+$/, '')
     // Windows names one folder in any case and with either separator.
-    return `${host}\n${host === 'local' && process.platform === 'win32' ? trimmed.toLowerCase().replaceAll('/', '\\') : trimmed}`
+    const spelled =
+      host === 'local' && process.platform === 'win32'
+        ? trimmed.toLowerCase().replaceAll('/', '\\')
+        : trimmed
+    return `${host}\n${explicit ? 'explicit' : 'implicit'}\n${spelled}`
   }
   const remember = (key: string, verdict: Verdict) => {
     known.delete(key)
@@ -65,7 +71,10 @@ export function createClaudeAccountRefusals(deps: {
   }
   const fresh = (key: string) => {
     const entry = known.get(key)
-    if (!entry || deps.now() >= entry.expiresAt) {
+    // A refusal stays in force while its re-probe runs, so a known account never fails a launch on expiry.
+    const live =
+      entry && (deps.now() < entry.expiresAt || (entry.verdict === 'refused' && running.has(key)))
+    if (!entry || !live) {
       return undefined
     }
     // Reads keep an account in use from eviction.
@@ -99,15 +108,18 @@ export function createClaudeAccountRefusals(deps: {
           : NO_INPUT.test(output)
             ? 'allowed'
             : 'unknown'
-    // An inconclusive probe must not clear a refusal native chat learned meanwhile.
-    if (current() && !(verdict === 'unknown' && fresh(key) === 'refused')) {
-      remember(key, verdict)
+    // An inconclusive probe never clears a refusal, whether native chat learned it meanwhile or it is being re-proved.
+    if (current()) {
+      remember(
+        key,
+        verdict === 'unknown' && known.get(key)?.verdict === 'refused' ? 'refused' : verdict
+      )
     }
   }
   const run = async (
     key: string,
     host: ClaudeRefusalHost,
-    account: { folder: string; explicit: boolean },
+    account: ClaudeRefusalAccount,
     pluginDir: string
   ) => {
     const current = () => !disposed && !forgotten.has(key)
@@ -127,29 +139,47 @@ export function createClaudeAccountRefusals(deps: {
     settle(key, current, output)
   }
 
+  const forgetKey = async (key: string) => {
+    forgotten.add(key)
+    queued.get(key)?.(false)
+    queued.delete(key)
+    const probe = running.get(key)
+    if (probe) {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      await Promise.race([
+        probe,
+        new Promise((resolve) => (timer = setTimeout(resolve, PROBE_TIMEOUT_MS)))
+      ])
+      clearTimeout(timer)
+    }
+    if (!running.has(key)) {
+      forgotten.delete(key)
+    }
+    known.delete(key)
+  }
+
   return {
-    isRefused: (host: ClaudeRefusalHost, folder: string) =>
-      fresh(keyOf(host, folder)) === 'refused',
-    /** This host's refused folders, as the store keys them. */
-    refusedFolders: (host: ClaudeRefusalHost): string[] =>
-      [...known.keys()]
-        .filter((key) => key.startsWith(`${host}\n`) && fresh(key) === 'refused')
-        .map((key) => key.slice(host.length + 1)),
-    recordRefused: (host: ClaudeRefusalHost, folder: string) =>
-      remember(keyOf(host, folder), 'refused'),
+    isRefused: (host: ClaudeRefusalHost, account: ClaudeRefusalAccount) =>
+      fresh(keyOf(host, account)) === 'refused',
+    /** This host's refused folders, as the store keys them; a wrapper cannot tell the identities apart. */
+    refusedFolders: (host: ClaudeRefusalHost): string[] => [
+      ...new Set(
+        [...known.keys()]
+          .filter((key) => key.startsWith(`${host}\n`) && fresh(key) === 'refused')
+          .map((key) => key.slice(key.indexOf('\n', host.length + 1) + 1))
+      )
+    ],
+    recordRefused: (host: ClaudeRefusalHost, account: ClaudeRefusalAccount) =>
+      remember(keyOf(host, account), 'refused'),
     /** Fire-and-forget; one probe per account at a time, and launches never wait for it. */
-    ensureProbed: (
-      host: ClaudeRefusalHost,
-      account: { folder: string; explicit: boolean },
-      pluginDir: string
-    ) => {
-      const key = keyOf(host, account.folder)
+    ensureProbed: (host: ClaudeRefusalHost, account: ClaudeRefusalAccount, pluginDir: string) => {
+      const key = keyOf(host, account)
       if (disposed || fresh(key) !== undefined || running.has(key)) {
         return
       }
       const probe = run(key, host, account, pluginDir)
         .catch(() => {
-          if (fresh(key) !== 'refused') {
+          if (known.get(key)?.verdict !== 'refused') {
             remember(key, 'unknown')
           }
         })
@@ -161,23 +191,9 @@ export function createClaudeAccountRefusals(deps: {
     },
     /** Before an account folder is deleted, so a probe cannot recreate it. */
     forget: async (host: ClaudeRefusalHost, folder: string) => {
-      const key = keyOf(host, folder)
-      forgotten.add(key)
-      queued.get(key)?.(false)
-      queued.delete(key)
-      const probe = running.get(key)
-      if (probe) {
-        let timer: ReturnType<typeof setTimeout> | undefined
-        await Promise.race([
-          probe,
-          new Promise((resolve) => (timer = setTimeout(resolve, PROBE_TIMEOUT_MS)))
-        ])
-        clearTimeout(timer)
-      }
-      if (!running.has(key)) {
-        forgotten.delete(key)
-      }
-      known.delete(key)
+      await Promise.all(
+        [true, false].map((explicit) => forgetKey(keyOf(host, { folder, explicit })))
+      )
     },
     /** On committed quit: queued probes never start; started ones finish on their own timeout. */
     dispose: () => {
@@ -214,7 +230,7 @@ const WSL_PROBE_SCRIPT =
 
 async function probeClaudeAccount(
   host: ClaudeRefusalHost,
-  { folder, explicit }: { folder: string; explicit: boolean },
+  { folder, explicit }: ClaudeRefusalAccount,
   pluginDir: string,
   current: () => boolean
 ): Promise<string | null> {

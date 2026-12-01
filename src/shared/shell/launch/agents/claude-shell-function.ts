@@ -17,17 +17,20 @@ if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && 
   # Policy that refuses plugins for the account ($2, else $1, else the default) refuses the launch, so drop Orca's.
   function __orca_claude_hook_plugin {
     local __orca_plugin="\${${CLAUDE_HOOK_PLUGIN_DIR_ENV}:-}" __orca_view="\${ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR:-}" __orca_sep=':'
-    local __orca_account="\${2:-\${1:-\${HOME:-}/.claude}}" __orca_rest __orca_dir __orca_nl=$'\\n'
+    local __orca_account="\${2:-\${1:-\${HOME:-}/.claude}}" __orca_rest __orca_dir __orca_trim __orca_nl=$'\\n'
+    # Why: Orca's own entries may carry trailing separators, as may the account.
+    local __orca_pt="\${__orca_plugin%"\${__orca_plugin##*[!/\\\\]}"}" __orca_vt="\${__orca_view%"\${__orca_view##*[!/\\\\]}"}"
     __orca_claude_plugins="\${CLAUDE_CODE_PLUGIN_DIRS:-}"
     # Why: a Windows path means a Windows Claude, which splits this list on semicolons; Git Bash (bash 4+) compares any case.
-    case "$__orca_plugin$__orca_view" in [A-Za-z]:*) __orca_sep=';'; __orca_account="\${__orca_account,,}"; __orca_account="\${__orca_account//\\//}" ;; esac
+    case "$__orca_plugin$__orca_view" in [A-Za-z]:*) __orca_sep=';'; __orca_account="\${__orca_account,,}"; __orca_account="\${__orca_account//\\\\//}" ;; esac
     __orca_account="\${__orca_account%"\${__orca_account##*[!/]}"}"
     case "$__orca_nl\${ORCA_CLAUDE_REFUSED_CONFIG_DIRS:-}$__orca_nl" in *"$__orca_nl$__orca_account$__orca_nl"*)
       __orca_rest="$__orca_claude_plugins$__orca_sep" __orca_claude_plugins=
       while [ -n "$__orca_rest" ]; do
         __orca_dir="\${__orca_rest%%"$__orca_sep"*}" __orca_rest="\${__orca_rest#*"$__orca_sep"}"
-        [ -z "$__orca_dir" ] || { [ -n "$__orca_plugin" ] && [ "\${__orca_dir%/}" = "\${__orca_plugin%/}" ]; } ||
-          { [ -n "$__orca_view" ] && [ "\${__orca_dir%/}" = "\${__orca_view%/}" ]; } ||
+        __orca_trim="\${__orca_dir%"\${__orca_dir##*[!/\\\\]}"}"
+        [ -z "$__orca_dir" ] || { [ -n "$__orca_pt" ] && [ "$__orca_trim" = "$__orca_pt" ]; } ||
+          { [ -n "$__orca_vt" ] && [ "$__orca_trim" = "$__orca_vt" ]; } ||
           __orca_claude_plugins="\${__orca_claude_plugins:+$__orca_claude_plugins$__orca_sep}$__orca_dir"
       done
       return 0 ;;
@@ -100,7 +103,7 @@ if test "$__orca_claude_type" = file; and begin; test -n "$ORCA_CLAUDE_PROFILE_P
     set -l dirs (string split -n -- $sep "$CLAUDE_CODE_PLUGIN_DIRS")
     if contains -- (string trim -r -c / -- $account) (string split -n \\n -- "$ORCA_CLAUDE_REFUSED_CONFIG_DIRS")
       set -l kept
-      for dir in $dirs; contains -- (string trim -r -c / -- $dir) (string trim -r -c / -- $plugin $view); or set -a kept $dir; end
+      for dir in $dirs; contains -- (string trim -r -c '/\\\\' -- $dir) (string trim -r -c '/\\\\' -- $plugin $view); or set -a kept $dir; end
       string join -- $sep $kept
       return 0
     end
@@ -197,11 +200,13 @@ function Global:claude {
         $orcaOwn = @($env:ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR, $orcaPlugin)
         $cfg = if ($orcaConfig) { $orcaConfig } else { Join-Path $HOME .claude }
         $refused = @("$env:ORCA_CLAUDE_REFUSED_CONFIG_DIRS" -split "\`n") -contains ($cfg -replace '/', '\\').TrimEnd('\\')
+        $had = "$env:CLAUDE_CODE_PLUGIN_DIRS".Split($sep) -contains $orcaPlugin
         $plugins = @("$env:CLAUDE_CODE_PLUGIN_DIRS".Split($sep) | Where-Object { $_ -and $orcaOwn -notcontains $_.TrimEnd('\\/') })
         if (-not $refused -and $env:ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR) { $plugins += $env:ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR }
-        if (-not $refused -and $orcaPlugin -and $orcaConfig -and $orcaConfig -ne $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR -and
+        # Why $had first: an Orca plugin already listed stays without rereading settings.
+        if (-not $refused -and $orcaPlugin -and ($had -or ($orcaConfig -and $orcaConfig -ne $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR -and
             (Test-Path -LiteralPath (Join-Path $orcaPlugin 'hooks/hooks.json') -PathType Leaf) -and
-            -not (Select-String -Quiet -Pattern '${CLAUDE_MANAGED_HOOK_COMMAND_PATTERN}' -LiteralPath (Join-Path $orcaConfig 'settings.json') -ErrorAction SilentlyContinue)) {
+            -not (Select-String -Quiet -Pattern '${CLAUDE_MANAGED_HOOK_COMMAND_PATTERN}' -LiteralPath (Join-Path $orcaConfig 'settings.json') -ErrorAction SilentlyContinue)))) {
             $plugins += $orcaPlugin
         }
         $env:CLAUDE_CODE_PLUGIN_DIRS = $plugins -join $sep

@@ -150,7 +150,7 @@ export function buildPtyHostEnv(
       if (claude) {
         baseEnv.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR = claude.pluginDir
         baseEnv.ORCA_CLAUDE_CONFIG_DIR = claude.configDir
-        claudeAgentView.applyWslClaudeRefusedConfigDirsEnv(baseEnv, claude)
+        claudeAgentView.applyWslClaudeRefusedConfigDirsEnv(baseEnv, claude, opts)
       }
       // OpenCode must load status hooks from its guest-resident overlay.
       const opencodeOverlayDir = openCodeAgent

@@ -45,7 +45,7 @@ describe.each(shells)('$shell claude wrapper', ({ shell, path, wrapper }) => {
           env: {
             PATH: `${bin}:/usr/bin:/bin`,
             HOME: root,
-            CLAUDE_CODE_PLUGIN_DIRS: `/user/one:/orca/view:/user/two`,
+            CLAUDE_CODE_PLUGIN_DIRS: `/user/one:/orca/view//:/user/two`,
             ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR: '/orca/view',
             [CLAUDE_HOOK_PLUGIN_DIR_ENV]: hook,
             ORCA_CLAUDE_REFUSED_CONFIG_DIRS: `/elsewhere\n${root}/refused`
@@ -55,7 +55,7 @@ describe.each(shells)('$shell claude wrapper', ({ shell, path, wrapper }) => {
       expect(result.stderr).toBe('')
       expect(result.stdout.trim().split('\n')).toEqual([
         '/user/one:/user/two',
-        `/user/one:/orca/view:/user/two:${hook}`
+        `/user/one:/orca/view//:/user/two:/orca/view:${hook}`
       ])
     }
   )
