@@ -43,9 +43,7 @@ const LIST = defineMethod({
     const cursor = parseCursor(params.cursor)
     const link = params.link !== undefined ? parseItemLink(params.link) : undefined
     const now = Date.now()
-    const cutoffAt = effectiveCatchUp
-      ? (params.since ?? now - 24 * 60 * 60 * 1000)
-      : undefined
+    const cutoffAt = effectiveCatchUp ? (params.since ?? now - 24 * 60 * 60 * 1000) : undefined
     const applySqlSince =
       params.since !== undefined || (effectiveCatchUp && !params.statuses?.length)
     const store = runtime.botItems.store()

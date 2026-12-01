@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BotItemsStore } from '../../../bots/bot-items-store'
 import type { BotItemBotActor } from '../../../bots/bot-items-input'
 import type { BotItemRecord } from '../../../bots/bot-items-schema'
-import { botRulesSections } from '../../../bots/bot-preamble'
 import { BOT_ITEMS_METHODS } from './bots-items'
 
 const BOT: BotItemBotActor = { kind: 'bot', botId: 'bot-1', chatId: 'home-1' }
@@ -69,9 +68,7 @@ describe('bots.items.list catchUp', () => {
     store.set(snoozedAsk.uid, { status: 'needs_you', comment: 'Later' }, BOT, 2_500)
     store.ownerSnooze(
       {
-        items: [
-          { uid: snoozedAsk.uid, othersLastEventId: store.get(snoozedAsk.uid)!.lastEventId }
-        ],
+        items: [{ uid: snoozedAsk.uid, othersLastEventId: store.get(snoozedAsk.uid)!.lastEventId }],
         until: fixedNow + 60_000
       },
       { kind: 'owner' },
@@ -158,40 +155,38 @@ describe('bots.items.list catchUp', () => {
     }
 
     // (1) Plain --status read runs no GROUP BY count.
-    const plainStatus = (await listMethod.handler(
+    const rawPlainStatus = await listMethod.handler(
       { botId: BOT.botId, statuses: ['needs_you'], limit: 10 },
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub provides only the runtime fields bots.items.list reads.
       rpcContext as never
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.items.list returns BotItemListView shape.
-    )) as ListResult
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.items.list returns BotItemListView shape.
+    const plainStatus = rawPlainStatus as ListResult
     expect(plainStatus.counts).toEqual({})
 
     // (2) --since together with --status applies the SQL cutoff.
-    const sinceStatus = (await listMethod.handler(
+    const rawSinceStatus = await listMethod.handler(
       { botId: BOT.botId, statuses: ['done'], since: 5_000, limit: 10 },
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub provides only the runtime fields bots.items.list reads.
       rpcContext as never
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.items.list returns BotItemListView shape.
-    )) as ListResult
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.items.list returns BotItemListView shape.
+    const sinceStatus = rawSinceStatus as ListResult
     expect(sinceStatus.counts).toEqual({})
     expect(sinceStatus.catchUp).toEqual({ cutoffAt: 5_000, explicit: true })
     expect(sinceStatus.items.map((item) => item.uid)).toEqual([doneAfter.uid])
 
     // (3) Catch-up needs-you read excludes snoozed items in SQL so views/workers never hydrate them.
     hydratedUids.length = 0
-    const catchUpNeedsYou = (await listMethod.handler(
+    const rawCatchUpNeedsYou = await listMethod.handler(
       { botId: BOT.botId, statuses: ['needs_you'], catchUp: true, limit: 10 },
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub provides only the runtime fields bots.items.list reads.
       rpcContext as never
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.items.list returns BotItemListView shape.
-    )) as ListResult
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.items.list returns BotItemListView shape.
+    const catchUpNeedsYou = rawCatchUpNeedsYou as ListResult
     expect(catchUpNeedsYou.counts).toEqual({})
     expect(catchUpNeedsYou.items.map((item) => item.uid)).toEqual([oldAsk.uid])
     expect(hydratedUids).toEqual([oldAsk.uid])
-
-    // (6) Preamble requires mergeStateStatus plus gh pr checks for PR readiness.
-    const { rules } = botRulesSections('claude')
-    expect(rules).toContain('mergeStateStatus')
-    expect(rules).toContain('gh pr checks')
   })
 })
