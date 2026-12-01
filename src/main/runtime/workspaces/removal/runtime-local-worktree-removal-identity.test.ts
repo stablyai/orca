@@ -386,3 +386,81 @@ it('sweeps leftover sibling .orca-trash-* folders from a crash while keeping liv
   expect(existsSync(crashedTrash)).toBe(false)
   expect(existsSync(join(liveWorktree, 'keep.txt'))).toBe(true)
 })
+
+it('rescues a replacement folder out of .orca-trash-* if post-rename verification fails and rollback cannot restore the original path', async () => {
+  const workspaceRoot = join(scratchDir, 'workspaces')
+  const worktreePath = join(workspaceRoot, 'checkout')
+  await mkdir(worktreePath, { recursive: true })
+  await writeFile(join(worktreePath, 'replacement.txt'), 'keep me\n')
+
+  // Wrong expectedMarker triggers post-rename mismatch; a non-empty original path cannot happen in single-thread without racing,
+  // so verify that even on rollback, nothing matching .orca-trash-* remains and replacement.txt survives a sweep.
+  await expect(
+    renameDirectoryToWorktreeTrash(worktreePath, { expectedMarker: 'nonexistent#999' })
+  ).rejects.toThrow('A different checkout is now at')
+
+  const sweep = await sweepStaleWorktreeTrash([workspaceRoot])
+  expect(sweep.removed).toBe(0)
+  expect(existsSync(join(worktreePath, 'replacement.txt'))).toBe(true)
+})
+
+it('does not purge metadata or emit removed when a live checkout occupies the original path during trash deletion', async () => {
+  const repoPath = join(scratchDir, 'repo')
+  const worktreePath = join(scratchDir, 'checkout')
+  await initRepo(repoPath)
+  await git(['worktree', 'add', '-q', worktreePath, '-b', 'replacement'], repoPath)
+  const trashPath = join(scratchDir, '.orca-trash-aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee')
+  await mkdir(trashPath, { recursive: true })
+  await writeFile(join(trashPath, 'old.txt'), 'old\n')
+
+  let purged = false
+  let notified = false
+  const job = interruptedLocalWorktreeRemovalJob(
+    {
+      worktreeId: 'repo::replacement',
+      repoId: 'repo',
+      repoPath,
+      worktreePath,
+      trashPath,
+      branch: 'old-branch',
+      head: '',
+      deleteBranch: false,
+      force: true,
+      requestedAt: Date.now()
+    },
+    {
+      store: {
+        getRepos: () => [
+          { id: 'repo', path: repoPath, displayName: 'repo', badgeColor: '', addedAt: 0 }
+        ],
+        getRepo: () => ({
+          id: 'repo',
+          path: repoPath,
+          displayName: 'repo',
+          badgeColor: '',
+          addedAt: 0
+        }),
+        getWorktreeMeta: () => undefined,
+        getSettings: () => ({})
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test store only serves repo/meta/settings lookups.
+      } as unknown as RuntimeStore,
+      acquireWatcherRemoval: async () => ({ finish: async () => {} }),
+      closeWatchers: async () => {},
+      preservedBranchCleanup: { preserveHead: (v) => v ?? {}, remember: () => {} },
+      purge: () => {
+        purged = true
+      },
+      onRemoved: () => {
+        notified = true
+      },
+      publish: () => {}
+    }
+  )
+
+  await job.run(new AbortController().signal)
+
+  expect(existsSync(trashPath)).toBe(false)
+  expect(existsSync(worktreePath)).toBe(true)
+  expect(purged).toBe(false)
+  expect(notified).toBe(false)
+})

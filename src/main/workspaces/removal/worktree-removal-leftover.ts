@@ -106,6 +106,21 @@ export async function isCheckoutRegistered(
   return !!(await registeredRemovalCheckout(record, options))
 }
 
+/** Fail-closed registration check: a Git inspection error is treated as unknown (occupied), never absent. */
+export async function isCheckoutRegisteredOrUnknown(
+  record: {
+    repoPath: string
+    worktreePath: string
+  },
+  options: GitWorktreeExecOptions = {}
+): Promise<boolean> {
+  try {
+    return await isCheckoutRegistered(record, options)
+  } catch {
+    return true
+  }
+}
+
 export function isRecordedCheckout(
   worktree: GitWorktreeInfo,
   record: WorktreeRemovalRecord

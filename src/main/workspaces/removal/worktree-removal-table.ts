@@ -12,10 +12,66 @@ import {
 } from './worktree-removal-records'
 import { withSidecarSnapshotQueue } from '../../filesystem/sidecar-snapshot-file'
 
-export const pendingWorktreeRemovals = new WorktreeRemovalReservations()
+const ownedTrashPathRefCounts = new Map<string, number>()
+
+function adjustOwnedTrashPath(trashPath: string | undefined, delta: 1 | -1): void {
+  if (!trashPath) {
+    return
+  }
+  const canonical = canonicalWorktreePath(trashPath)
+  const next = (ownedTrashPathRefCounts.get(canonical) ?? 0) + delta
+  if (next > 0) {
+    ownedTrashPathRefCounts.set(canonical, next)
+  } else {
+    ownedTrashPathRefCounts.delete(canonical)
+  }
+}
+
+function trackRecordTrashOwnership(
+  previous: WorktreeRemovalRecord | undefined,
+  next: WorktreeRemovalRecord | undefined
+): void {
+  if (previous?.trashPath === next?.trashPath) {
+    return
+  }
+  adjustOwnedTrashPath(previous?.trashPath, -1)
+  adjustOwnedTrashPath(next?.trashPath, 1)
+}
+
+class IndexedFailedWorktreeRemovals extends Map<string, WorktreeRemovalRecord> {
+  override set(id: string, record: WorktreeRemovalRecord): this {
+    const previous = this.get(id)
+    super.set(id, record)
+    trackRecordTrashOwnership(previous, record)
+    return this
+  }
+
+  override delete(id: string): boolean {
+    const previous = this.get(id)
+    if (!previous) {
+      return false
+    }
+    const deleted = super.delete(id)
+    if (deleted) {
+      trackRecordTrashOwnership(previous, undefined)
+    }
+    return deleted
+  }
+
+  override clear(): void {
+    const existing = [...this.values()]
+    super.clear()
+    for (const record of existing) {
+      trackRecordTrashOwnership(record, undefined)
+    }
+  }
+}
+
+export const pendingWorktreeRemovals = new WorktreeRemovalReservations(trackRecordTrashOwnership)
 export const recordedWorktreeRemovals = new WeakSet<WorktreeRemovalRecord>()
 // Failed leftovers stay visible until gone/replaced or their repo is removed; never retry without a request.
-export const failedWorktreeRemovals = new Map<string, WorktreeRemovalRecord>()
+export const failedWorktreeRemovals: Map<string, WorktreeRemovalRecord> =
+  new IndexedFailedWorktreeRemovals()
 // In-flight listings retain completed records only until their stale Git read is projected.
 export const finishedWorktreeRemovals = new WeakSet<WorktreeRemovalRecord>()
 let recordsDirectory: string | null = null
@@ -135,26 +191,15 @@ export function hasPendingWorktreeRemovals(): boolean {
   return pendingWorktreeRemovals.size > 0
 }
 
-/** Live check: true when any pending or failed removal owns this canonical trash path. */
+/** Live O(1) check: true when any pending or failed removal owns this canonical trash path. */
 export function isOwnedWorktreeTrashPath(targetPath: string): boolean {
-  const canonical = canonicalWorktreePath(targetPath)
-  for (const record of pendingWorktreeRemovals.values()) {
-    if (record.trashPath && canonicalWorktreePath(record.trashPath) === canonical) {
-      return true
-    }
-  }
-  for (const record of failedWorktreeRemovals.values()) {
-    if (record.trashPath && canonicalWorktreePath(record.trashPath) === canonical) {
-      return true
-    }
-  }
-  return false
+  return ownedTrashPathRefCounts.has(canonicalWorktreePath(targetPath))
 }
 
 /** Claim an unowned trash path for startup sweep; returns null if a removal or sweep already owns it. */
 export function tryClaimWorktreeTrashPath(targetPath: string): (() => void) | null {
   const canonical = canonicalWorktreePath(targetPath)
-  if (claimedTrashPaths.has(canonical) || isOwnedWorktreeTrashPath(canonical)) {
+  if (claimedTrashPaths.has(canonical) || ownedTrashPathRefCounts.has(canonical)) {
     return null
   }
   claimedTrashPaths.add(canonical)
@@ -172,7 +217,11 @@ export async function recordWorktreeTrashPath(
   if (!pending) {
     return
   }
-  pending.trashPath = trashPath
+  if (pending.trashPath !== trashPath) {
+    adjustOwnedTrashPath(pending.trashPath, -1)
+    pending.trashPath = trashPath
+    adjustOwnedTrashPath(trashPath, 1)
+  }
   await persistWorktreeRemovalRecords()
 }
 
