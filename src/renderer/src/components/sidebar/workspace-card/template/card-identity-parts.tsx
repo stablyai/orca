@@ -1,4 +1,5 @@
 import React from 'react'
+import { Pin } from 'lucide-react'
 import { useWslHostDistro, WslHostMark } from '@/components/wsl-host-mark/WslHostMark'
 import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import CacheTimer from '../activity/CacheTimer'
@@ -59,7 +60,7 @@ function CardTitle({
   const { affiliateListMode } = card
   // Bold and the unread dot are one signal: any unread the card speaks for, its own or a hidden one.
   const rolledUpUnread = useWorktreeCardRolledUpUnread()
-  return (
+  const title = (
     <WorktreeTitleInlineRename
       displayName={card.visibleCardTitle}
       disabled={card.isDeleting || affiliateListMode}
@@ -75,6 +76,15 @@ function CardTitle({
         affiliateListMode ? undefined : () => card.setRenamingWorktreeId(null)
       }
     />
+  )
+  if (!card.worktree.isPinnedInProject) {
+    return title
+  }
+  return (
+    <>
+      <Pin className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+      {title}
+    </>
   )
 }
 

@@ -60,6 +60,7 @@ export function WorktreeContextMenuPopup({
     handleSleepSubtree,
     handleSleepSubtreeWithVm,
     handleTogglePin,
+    handleTogglePinInProject,
     handleToggleRead,
     showsUnread,
     hasAnyContextLineage,
@@ -180,9 +181,30 @@ export function WorktreeContextMenuPopup({
               <DropdownMenuItem onSelect={handleTogglePin} disabled={isDeleting}>
                 {worktree.isPinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
                 {worktree.isPinned
-                  ? t('auto.components.sidebar.WorktreeContextMenu.697d0f6e1b', 'Unpin')
-                  : t('auto.components.sidebar.WorktreeContextMenu.3baa7d6507', 'Pin')}
+                  ? t(
+                      'auto.components.sidebar.WorktreeContextMenu.unpinFromSidebar',
+                      'Unpin from Sidebar'
+                    )
+                  : t('auto.components.sidebar.WorktreeContextMenu.pinToSidebar', 'Pin to Sidebar')}
               </DropdownMenuItem>
+              {folderWorkspaceId ? null : (
+                <DropdownMenuItem onSelect={handleTogglePinInProject} disabled={isDeleting}>
+                  {worktree.isPinnedInProject ? (
+                    <PinOff className="size-3.5" />
+                  ) : (
+                    <Pin className="size-3.5" />
+                  )}
+                  {worktree.isPinnedInProject
+                    ? t(
+                        'auto.components.sidebar.WorktreeContextMenu.unpinFromProject',
+                        'Unpin from Project'
+                      )
+                    : t(
+                        'auto.components.sidebar.WorktreeContextMenu.pinToProject',
+                        'Pin to Project'
+                      )}
+                </DropdownMenuItem>
+              )}
               <HideDefaultBranchMenuItem worktree={worktree} repo={repo} disabled={isDeleting} />
             </>
           )}

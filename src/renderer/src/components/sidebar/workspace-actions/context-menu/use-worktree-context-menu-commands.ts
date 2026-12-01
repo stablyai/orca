@@ -104,6 +104,15 @@ export function useWorktreeContextMenuCommands(args: {
   const handleTogglePin = useCallback(() => {
     args.setWorktreesPinnedAndReveal([args.worktree], !args.worktree.isPinned)
   }, [args])
+  const handleTogglePinInProject = useCallback(() => {
+    void args
+      .getState()
+      .updateWorktreeMeta(
+        args.worktree.id,
+        { isPinnedInProject: !args.worktree.isPinnedInProject },
+        { executionHostId: args.worktree.hostId ?? 'local' }
+      )
+  }, [args])
   const handleCreateGroupFromRepo = useCallback(() => {
     if (!args.repo) {
       return
@@ -272,6 +281,7 @@ export function useWorktreeContextMenuCommands(args: {
     handleSleepSubtreeWithVm,
     handleSubmitNewProjectGroup,
     handleTogglePin,
+    handleTogglePinInProject,
     handleToggleRead
   }
 }
