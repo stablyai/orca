@@ -14,7 +14,7 @@ const WHOLE_SEAM: React.CSSProperties[] = [{}]
 
 /**
  * Keeps a vertical thin seam's grab segments off the tab rows rendered at its right edge. Reads real
- * row bounds, so nested 1px seams and live drags of inner splits (which resize groups) stay exact.
+ * row bounds, so nested seams and live drags of inner splits (which resize groups) stay exact.
  */
 function useTabRowGrabSegments(
   handleRef: React.RefObject<HTMLDivElement | null>,
@@ -53,7 +53,7 @@ function useTabRowGrabSegments(
   return segments
 }
 
-/** Shared hover/drag indicator (10px tinted band and 2px accent line) for thin split and panel dividers. */
+/** Shared hover/drag indicator for split and panel dividers. */
 export function PanelDragHandleBand(): React.JSX.Element {
   return <span className="panel-drag-handle-band" aria-hidden="true" />
 }
@@ -68,7 +68,7 @@ export function ResizeHandle({
   onRatioChange
 }: {
   direction: 'horizontal' | 'vertical'
-  /** A 1px line with an invisible wider grab area instead of the compact 6px gutter (DevTools docks keep 6px). */
+  /** A settings-sized line with extra grab area. DevTools docks keep their compact 6px gutter. */
   thin?: boolean
   /** Vertical thin seams: keep the grab area off attached tab rows on the right, so tabs keep their presses. */
   avoidTabRows?: boolean
