@@ -86,7 +86,7 @@ export function MobileBotGroupItems({
   }, [visible, forget])
   // A worker lookup that answers after the drawer closed, or its item was left, opens nothing.
   const showing = useRef<{ visible: boolean; item: string | null }>({ visible, item: null })
-  const { message, showToast } = useTransientToast()
+  const { message, action, showToast } = useTransientToast()
   const [sheet, setSheet] = useState<BotItemSheet | null>(null)
   const [boxHeight, setBoxHeight] = useState(0)
   const now = useNow(60_000, visible)
@@ -373,7 +373,11 @@ export function MobileBotGroupItems({
         >
           <View style={styles.root}>
             <OptionPager pager={pager} main={main} page={pageNode} fill />
-            <TransientToast message={message} bottomInset={itemUid ? boxHeight : -spacing.lg} />
+            <TransientToast
+              message={message}
+              action={action}
+              bottomInset={itemUid ? boxHeight : -spacing.lg}
+            />
           </View>
         </BottomDrawer>
         <MobileBotItemSheets

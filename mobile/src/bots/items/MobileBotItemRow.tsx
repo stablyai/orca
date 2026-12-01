@@ -78,13 +78,7 @@ export function MobileBotItemRow({
         strong={unseen}
         subtitle={owner ? undefined : question}
         subtitleLines={answers ? 3 : 1}
-        detail={
-          <>
-            {owner ? <MobileBotItemOwnerLine owner={owner} line={question} /> : null}
-            {answers}
-          </>
-        }
-        leadingAlign={answers ? 'firstLine' : 'center'}
+        detail={owner ? <MobileBotItemOwnerLine owner={owner} line={question} /> : undefined}
         leading={
           checked === null ? (
             asking ? (
@@ -127,6 +121,7 @@ export function MobileBotItemRow({
         onPress={onPress}
         onLongPress={() => onLongPress(anchor)}
       />
+      {answers}
     </View>
   )
 }

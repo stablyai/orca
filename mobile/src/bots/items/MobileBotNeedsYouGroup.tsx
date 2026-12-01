@@ -118,20 +118,14 @@ function AskRow({
     answer,
     onOpen
   })
-  return (
+  const row = (
     <ListRow
       title={title}
       emphasis="content"
       titlePrefix={ask.number === null ? undefined : formatBotItemNumber(ask.number)}
       subtitle={owner ? undefined : line}
       subtitleLines={answers ? 3 : 1}
-      detail={
-        <>
-          {owner ? <MobileBotItemOwnerLine owner={owner} line={line} /> : null}
-          {answers}
-        </>
-      }
-      leadingAlign={answers ? 'firstLine' : 'center'}
+      detail={owner ? <MobileBotItemOwnerLine owner={owner} line={line} /> : undefined}
       leading={
         ask.approval ? (
           <Shield {...NEED_GLYPH} color={colors.agentQuestion} />
@@ -167,6 +161,12 @@ function AskRow({
       onPress={onOpen}
     />
   )
+  return (
+    <View>
+      {row}
+      {answers}
+    </View>
+  )
 }
 
 /** Someone asked for access: a tap opens the decision, as the desktop's Review does. */
@@ -187,7 +187,7 @@ function AccessAskRow({
   const title = t('bots.needs.access', '{{person}} asked for access', {
     person: accessRequestPerson(request)
   })
-  return (
+  const row = (
     <ListRow
       title={title}
       emphasis="content"
@@ -195,8 +195,6 @@ function AccessAskRow({
         .filter(Boolean)
         .join(' · ')}
       subtitleLines={1}
-      detail={<AccessAnswers {...{ request, title, disabled, ...answers }} onReview={onOpen} />}
-      leadingAlign="firstLine"
       leading={<UserPlus {...NEED_GLYPH} color={colors.agentQuestion} />}
       accessory={<MobileBotRowAge at={request.createdAt} now={now} />}
       disabled={disabled}
@@ -207,6 +205,12 @@ function AccessAskRow({
       })}
       onPress={onOpen}
     />
+  )
+  return (
+    <View>
+      {row}
+      <AccessAnswers {...{ request, title, disabled, ...answers }} onReview={onOpen} />
+    </View>
   )
 }
 

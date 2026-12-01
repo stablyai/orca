@@ -106,9 +106,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
   answer: {
     backgroundColor: colors.translucentFill
   },
+  // Text alone, lined up with the row's title when it leads.
   quiet: {
     backgroundColor: 'transparent',
-    paddingHorizontal: spacing.sm
+    paddingHorizontal: 0
   },
   pressed: {
     opacity: feedback.pressedOpacity

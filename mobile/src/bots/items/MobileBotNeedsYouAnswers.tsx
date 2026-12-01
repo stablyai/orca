@@ -12,6 +12,7 @@ import {
   isUrlApprovalSubject
 } from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-subject'
 import { FilterChip } from '../../components/nav-bar/FilterChip'
+import { LIST_LEADING_INSET, LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -401,6 +402,15 @@ export function askAnswers(
 }
 
 const stylesSheet = themedStyleSheet(() => ({
-  // Each pill's 44 pt touch box already spaces it from the line above.
-  chips: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.sm }
+  // Under its row from the title's start to the trailing edge; each pill's 44 pt touch box already
+  // spaces it from the row's last line, which keeps its own bottom padding.
+  chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: spacing.sm,
+    marginTop: -spacing.sm,
+    paddingLeft: LIST_LEADING_INSET,
+    paddingRight: LIST_ROW_PADDING,
+    paddingBottom: spacing.xs
+  }
 }))
