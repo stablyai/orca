@@ -30,12 +30,11 @@ vi.mock('../../../wsl/execution/wsl-interop-spawn-directory', () => ({
 }))
 
 function fakeWslChild() {
-  const child = Object.assign(new EventEmitter(), {
+  const status: { exitCode: number | null; signalCode: null } = { exitCode: null, signalCode: null }
+  const child = Object.assign(new EventEmitter(), status, {
     stdout: new PassThrough(),
     stderr: new PassThrough(),
-    stdin: new PassThrough(),
-    exitCode: null as number | null,
-    signalCode: null
+    stdin: new PassThrough()
   })
   return {
     child,
