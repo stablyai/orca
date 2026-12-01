@@ -52,8 +52,8 @@ export function botGroupOperationNeedsOlderHistory(
   if (hasSubmission || options.isQueued || options.createdAt === undefined) {
     return false
   }
-  const oldestLoadedCreatedAt = snapshot.items[0]?.createdAt
-  if (oldestLoadedCreatedAt !== undefined && options.createdAt <= oldestLoadedCreatedAt) {
+  const oldestLoadedObservedAt = snapshot.items[0]?.observedAt
+  if (oldestLoadedObservedAt !== undefined && options.createdAt <= oldestLoadedObservedAt) {
     return true
   }
   return botGroupWindowSplitsTurn(snapshot)
