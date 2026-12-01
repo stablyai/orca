@@ -46,8 +46,8 @@ describe('resolveGuestNativeProgramAsync', () => {
         resolveGuestNativeProgramAsync(
           'codex',
           { pathEnv, homePath: '/home/test' },
-          resolver,
-          mounts
+          mounts,
+          resolver
         )
       )
     )
@@ -60,8 +60,8 @@ describe('resolveGuestNativeProgramAsync', () => {
         await resolveGuestNativeProgramAsync(
           'codex',
           { pathEnv, homePath: '/home/test' },
-          resolver,
-          mounts
+          mounts,
+          resolver
         )
       ).toBeNull()
     }
@@ -73,8 +73,8 @@ describe('resolveGuestNativeProgramAsync', () => {
       await resolveGuestNativeProgramAsync(
         'codex',
         { pathEnv, homePath: '/home/test' },
-        resolver,
-        mounts
+        mounts,
+        resolver
       )
     ).toBeNull()
     expect(fullPathProbes).toBe(2)
@@ -99,7 +99,7 @@ describe('resolveGuestNativeProgramAsync', () => {
     chmodSync(shimA, 0o755)
     const optsA = { pathEnv: `${nativeDir}:${winBin}`, homePath: root, platform: 'linux' as const }
 
-    expect(await resolveGuestNativeProgramAsync(cmdA, optsA, undefined, [winMount])).toBeNull()
+    expect(await resolveGuestNativeProgramAsync(cmdA, optsA, [winMount])).toBeNull()
     unlinkSync(shimA)
     expect(resolveGuestNativeProgram(cmdA, optsA, undefined, [winMount])).toBeNull()
 
@@ -116,10 +116,10 @@ describe('resolveGuestNativeProgramAsync', () => {
 
     expect(resolveGuestNativeProgram(cmdB, optsB, undefined, [winMount])).toBeNull()
     unlinkSync(shimB)
-    expect(await resolveGuestNativeProgramAsync(cmdB, optsB, undefined, [winMount])).toBeNull()
+    expect(await resolveGuestNativeProgramAsync(cmdB, optsB, [winMount])).toBeNull()
 
     // After TTL expiry, async observes the removal.
     vi.advanceTimersByTime(30_001)
-    expect(await resolveGuestNativeProgramAsync(cmdB, optsB, undefined, [winMount])).toBe(cmdB)
+    expect(await resolveGuestNativeProgramAsync(cmdB, optsB, [winMount])).toBe(cmdB)
   })
 })

@@ -292,18 +292,19 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       payload: normalizedPayload
     }
     this.recordCurrentAuthorityObservation(event)
+    const tasks = this.state.claudeRunningNonAgentTasksByPaneKey
     this.applyNormalizedStatus(
       event,
-      applyClaudeBackgroundWork
-        ? () => {
-            if (envelope.claudeRunningNonAgentTask) {
-              // The relay's own row names the commands; this host only gates on the fact.
-              this.state.claudeRunningNonAgentTasksByPaneKey.set(paneKey, [])
-            } else {
-              this.state.claudeRunningNonAgentTasksByPaneKey.delete(paneKey)
-            }
+      () => {
+        if (applyClaudeBackgroundWork) {
+          if (envelope.claudeRunningNonAgentTask) {
+            tasks.set(paneKey, [])
+          } else {
+            tasks.delete(paneKey)
           }
-        : undefined,
+        }
+        this.observeRemoteModelWaitHook(event)
+      },
       'hook',
       typeof age === 'number' ? Math.max(0, Date.now() - age) : undefined
     )

@@ -41,12 +41,20 @@ export function useMobileNativeChatPromptCards({
   const shownKey = shown ? mobileChatQuestionKey(shown) : null
   const [collapsedKey, setCollapsedKey] = useState<string | null>(null)
   const shownTitle = shown?.questions?.[0]?.question ?? shown?.question ?? ''
+  const shownPrompt = shown?.prompt
+  const turnId = structured?.turnId
   const collapsedQuestion = useMemo<MobileNativeChatCollapsedPrompt | null>(
     () =>
       shownKey !== null && collapsedKey === shownKey
-        ? { title: shownTitle, expand: () => setCollapsedKey(null), holdsInput: true }
+        ? {
+            title: shownTitle,
+            expand: () => setCollapsedKey(null),
+            holdsInput: true,
+            // The folded question keeps the composer away, so its Stop rides on the strip.
+            ...(turnId ? { stop: () => cancel(shownPrompt) } : {})
+          }
         : null,
-    [collapsedKey, shownKey, shownTitle]
+    [collapsedKey, shownKey, shownTitle, shownPrompt, turnId, cancel]
   )
   const presentation = useMobileNativeChatPromptPresentation({
     ...terminal,
