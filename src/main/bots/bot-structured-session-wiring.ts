@@ -65,8 +65,6 @@ export function botStructuredSessionWiring(deps: {
   recentChats?: (botId: string, sessionId: string) => Promise<BotRecentChatsSection | null>
   /** The every-fifth-turn note on questions an owner chat left unanswered; null on other turns. */
   unansweredQuestionNote?: BotTurnNoteRead
-  /** Scoped item snapshot for an item-scoped work turn; replaces bot-wide work and recent-chat notes. */
-  itemTurnSnapshot?: (sessionId: string, botId: string) => Promise<string | null>
   /** A bot's chats on this host, each with whether it takes mail, as `sessionId` asks. */
   botChats?: (bot: Bot, sessionId: string) => Promise<readonly BotChatRow[]>
   /** The bots on these paired servers as last read, without waiting on the network. */
@@ -138,8 +136,7 @@ export function botStructuredSessionWiring(deps: {
     },
     deps.recentChats,
     deps.unansweredQuestionNote,
-    (botId) => botById(botId)?.name ?? null,
-    deps.itemTurnSnapshot
+    (botId) => botById(botId)?.name ?? null
   )
   // The host's bots at install move their saved values out now, not when each next launches.
   const scrub = deps.scrubToolSecrets
@@ -196,14 +193,13 @@ export function botStructuredSessionWiring(deps: {
       }
     },
     // Every session: a bot's own tools in its home, and the host's MCP servers where they're on.
-    resolveSessionToolServers: async (record, launchDirectory, relays, spawnToken) => {
+    resolveSessionToolServers: async (record, launchDirectory, relays) => {
       const { tools, launched } = await sessionMcpLaunchTools(
         botOfRecord(record),
         record,
         launchDirectory,
         {
           relays,
-          ...(spawnToken ? { spawnToken } : {}),
           isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true
         }
       )

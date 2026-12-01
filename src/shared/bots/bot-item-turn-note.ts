@@ -54,16 +54,19 @@ export function itemTurnHomeNoteBody(note: BotItemTurnReplyNote): BotItemTurnRep
   }
 }
 
+function readObject(value: unknown): Record<string, unknown> | null {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value))
+    : null
+}
+
 export function itemTurnReplyNoteOf(body: AgentJournalItemBody): BotItemTurnReplyNote | null {
   if (!('itemTurnReply' in body)) {
     return null
   }
-  const value = body.itemTurnReply
-  if (typeof value !== 'object' || value === null) {
-    return null
-  }
-  const raw = value as Record<string, unknown>
+  const raw = readObject(body.itemTurnReply)
   if (
+    !raw ||
     typeof raw.deliveryKey !== 'string' ||
     typeof raw.itemUid !== 'string' ||
     typeof raw.itemNumber !== 'number' ||

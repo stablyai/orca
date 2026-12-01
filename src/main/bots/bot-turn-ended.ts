@@ -65,8 +65,6 @@ export type BotSessionHooks = {
    *  chat's own Needs you items and on In progress items nothing runs for (each once per chat until
    *  it changes), for a turn starting now. */
   unansweredQuestionNote: BotTurnNoteRead
-  /** Scoped item snapshot for an item-scoped work turn; null for other sessions. */
-  itemTurnSnapshot: (sessionId: string, botId: string) => Promise<string | null>
   /** A bot's chats on this host, closed ones too, each with whether it takes mail. */
   chatsOf: (bot: Bot, sessionId: string) => Promise<BotChatRow[]>
   /** Stores an owner item change's mail for its chat; true once nothing is owed. */
@@ -150,7 +148,8 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
     // Like the recent chats: a failed or stalled read means no note this turn, never a held message.
     unansweredQuestionNote: async (sessionId, botId, clientMessageId) => {
       if (runtime.botItemTurns.isItemTurnSession(sessionId)) {
-        return null
+        const snapshot = await runtime.botItemTurns.turnSnapshot(sessionId, botId).catch(() => null)
+        return snapshot ? { text: snapshot, given: () => {} } : null
       }
       const [unanswered, work] = await Promise.all([
         withTimeout(
@@ -209,7 +208,6 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
       const { readBotChats } = await import('../runtime/rpc/methods/bots-chats')
       return readBotChats(runtime, bot, sessionId, true)
     },
-    itemTurnSnapshot: (sessionId, botId) => runtime.botItemTurns.turnSnapshot(sessionId, botId),
     sendItemMail: async (mail) => {
       const { sendBotItemMail } = await import('../runtime/rpc/methods/bots-items-mail')
       return sendBotItemMail(runtime, mail)

@@ -1,6 +1,7 @@
 // Item-scoped work turns: real OrchestrationDb + OrchestrationStructuredMailboxPointerDelivery +
 // BotItemTurnRouter, proving routing, fallback, ordering, passive Home notes, and restart recovery.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import '../runtime/orchestration/db/contract-constants'
 import '../runtime/orchestration/db/messages/mailbox-routing-page'
@@ -10,12 +11,15 @@ import type { AgentJournalMessageItem } from '../../shared/agent-session/journal
 import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
 import type { Bot } from '../../shared/bot-types'
 import type { BotItemTurnReplyNote } from '../../shared/bots/bot-item-turn-note'
-import { itemTurnHomeNoteBody, itemTurnHomeNoteClientMessageId } from '../../shared/bots/bot-item-turn-note'
+import {
+  itemTurnHomeNoteBody,
+  itemTurnHomeNoteClientMessageId
+} from '../../shared/bots/bot-item-turn-note'
 import type { StructuredMailboxPointerHost } from '../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import { OrchestrationStructuredMailboxPointerDelivery } from '../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery'
 import { BotItemTurnRouter } from './bot-item-turn-router'
 
-const HOME_SESSION = '00000000-0000-4000-8000-000000000001'
+const HOME_SESSION = testOrcaSessionId('00000000-0000-4000-8000-000000000001')
 const HOME_MAILBOX = `orca_session_id:${HOME_SESSION}`
 const BOT_ID = 'bot_test_1'
 const ITEM_UID = 'item_uid_42'
@@ -27,7 +31,7 @@ const TEST_BOT: Bot = {
   agent: 'claude',
   folderWorkspaceId: 'ws_bot_home',
   chatSessionId: HOME_SESSION,
-  createdAt: '2026-12-01T00:00:00.000Z'
+  createdAt: 1_700_000_000_000
 }
 
 type SentCard = {
@@ -108,12 +112,6 @@ class FakeChatHost {
   }
 }
 
-async function flush(): Promise<void> {
-  for (let i = 0; i < 8; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-}
-
 function makeItemCommentMail(db: OrchestrationDb, id: string, itemUid = ITEM_UID, number = 42) {
   db.insertMessage({
     id,
@@ -133,39 +131,42 @@ function makeItemCommentMail(db: OrchestrationDb, id: string, itemUid = ITEM_UID
 function makeWorkerDoneMail(
   db: OrchestrationDb,
   opts: {
-    runId: string
-    dispatchId: string
     messageId: string
     itemUid?: string | null
   }
-) {
-  db.createRun({
-    id: opts.runId,
-    name: 'test-run',
+): string {
+  const run = db.createRun({
+    objective: 'test-run',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
     coordinatorOrcaSessionId: HOME_SESSION
   })
   const task = db.createTask({
-    runId: opts.runId,
-    title: 'worker task',
-    description: 'do work'
+    runId: run.id,
+    spec: 'do work'
   })
-  db.createDispatchContext({
-    id: opts.dispatchId,
+  const dispatch = db.createDispatchContext({
     taskId: task.id,
-    runId: opts.runId,
     assigneeHandle: 'worker_1',
-    originRef: opts.itemUid ? `bot-item:${opts.itemUid}` : null
+    creator: { kind: 'system' },
+    maxDepth: Number.MAX_SAFE_INTEGER
   })
+  if (opts.itemUid) {
+    db.db
+      .prepare('UPDATE dispatch_contexts SET origin_ref = ? WHERE id = ?')
+      .run(`bot-item:${opts.itemUid}`, dispatch.id)
+  }
   db.insertMessage({
     id: opts.messageId,
-    runId: opts.runId,
+    runId: run.id,
     from: 'worker_1',
-    to: `run:${opts.runId}`,
+    to: `run:${run.id}`,
     type: 'worker_done',
     subject: 'Worker finished',
     body: 'Completed the requested change.',
-    payload: JSON.stringify({ dispatchId: opts.dispatchId, taskId: task.id, outcome: 'succeeded' })
+    payload: JSON.stringify({ dispatchId: dispatch.id, taskId: task.id, outcome: 'succeeded' })
   })
+  return `run:${run.id}`
 }
 
 describe('item-scoped work turns', () => {
@@ -234,7 +235,7 @@ describe('item-scoped work turns', () => {
       routeTarget: router.routeTarget,
       mayRouteTarget: (d, m) => router.mayRoute(d, m),
       getCliCommand: () => 'orca',
-      senderSnapshot: (party) => ({ party, label: party.address }),
+      senderSnapshot: (party) => ({ party, name: party.address, agent: null }),
       host: chatHost.host()
     })
 
@@ -246,22 +247,18 @@ describe('item-scoped work turns', () => {
 
     makeItemCommentMail(db, 'msg_comment_1', ITEM_UID, 42)
     delivery.deliverForHandle(HOME_MAILBOX)
-    await flush()
+    await vi.waitFor(() => expect(chatHost.sentOrder).toHaveLength(1))
 
-    expect(chatHost.sentOrder).toHaveLength(1)
     const itemSession = chatHost.sentOrder[0]!.sessionId
     expect(itemSession).not.toBe(HOME_SESSION)
 
-    makeWorkerDoneMail(db, {
-      runId: 'run_item_1',
-      dispatchId: 'ctx_item_1',
+    const runMailbox = makeWorkerDoneMail(db, {
       messageId: 'msg_done_1',
       itemUid: ITEM_2_UID
     })
-    delivery.deliverForHandle('run:run_item_1')
-    await flush()
+    delivery.deliverForHandle(runMailbox)
+    await vi.waitFor(() => expect(chatHost.sentOrder).toHaveLength(2))
 
-    expect(chatHost.sentOrder).toHaveLength(2)
     const item2Session = chatHost.sentOrder[1]!.sessionId
     expect(item2Session).not.toBe(HOME_SESSION)
     expect(item2Session).not.toBe(itemSession)
@@ -270,7 +267,6 @@ describe('item-scoped work turns', () => {
   it('keeps events with no item on Home', async () => {
     const { delivery } = createHarness()
 
-    // Generic agent mail
     db.insertMessage({
       id: 'msg_generic_1',
       from: 'agent_other',
@@ -280,19 +276,15 @@ describe('item-scoped work turns', () => {
       body: 'General update'
     })
     delivery.deliverForHandle(HOME_MAILBOX)
-    await flush()
+    await vi.waitFor(() => expect(chatHost.sentOrder).toHaveLength(1))
 
-    // worker_done with no item origin
-    makeWorkerDoneMail(db, {
-      runId: 'run_no_item',
-      dispatchId: 'ctx_no_item',
+    const runMailbox = makeWorkerDoneMail(db, {
       messageId: 'msg_done_no_item',
       itemUid: null
     })
-    delivery.deliverForHandle('run:run_no_item')
-    await flush()
+    delivery.deliverForHandle(runMailbox)
+    await vi.waitFor(() => expect(chatHost.sentOrder).toHaveLength(2))
 
-    expect(chatHost.sentOrder).toHaveLength(2)
     expect(chatHost.sentOrder[0]!.sessionId).toBe(HOME_SESSION)
     expect(chatHost.sentOrder[1]!.sessionId).toBe(HOME_SESSION)
   })
@@ -306,9 +298,8 @@ describe('item-scoped work turns', () => {
 
     makeItemCommentMail(db, 'msg_fallback_create', ITEM_UID, 42)
     delivery.deliverForHandle(HOME_MAILBOX)
-    await flush()
+    await vi.waitFor(() => expect(chatHost.sentOrder).toHaveLength(1))
 
-    expect(chatHost.sentOrder).toHaveLength(1)
     expect(chatHost.sentOrder[0]!.sessionId).toBe(HOME_SESSION)
   })
 
@@ -323,40 +314,34 @@ describe('item-scoped work turns', () => {
 
     makeItemCommentMail(db, 'msg_fallback_refuse', ITEM_UID, 42)
     delivery.deliverForHandle(HOME_MAILBOX)
-    await flush()
+    await vi.waitFor(() => expect(chatHost.sentOrder).toHaveLength(1))
 
-    expect(chatHost.sentOrder).toHaveLength(1)
     expect(chatHost.sentOrder[0]!.sessionId).toBe(HOME_SESSION)
-    expect(closedSessions).toContain(refusedSessionId)
+    await vi.waitFor(() => expect(closedSessions).toContain(refusedSessionId))
   })
 
   it('reuses one item session for two events on the same item and admits them in order', async () => {
     const { router, delivery } = createHarness()
 
     makeItemCommentMail(db, 'msg_order_1', ITEM_UID, 42)
-    makeWorkerDoneMail(db, {
-      runId: 'run_order_2',
-      dispatchId: 'ctx_order_2',
+    const runMailbox = makeWorkerDoneMail(db, {
       messageId: 'msg_order_2',
       itemUid: ITEM_UID
     })
 
     delivery.deliverForHandle(HOME_MAILBOX)
-    await flush()
-    delivery.deliverForHandle('run:run_order_2')
-    await flush()
+    await vi.waitFor(() => expect(chatHost.sentOrder).toHaveLength(1))
+    delivery.deliverForHandle(runMailbox)
+    await vi.waitFor(() => expect(chatHost.sentOrder).toHaveLength(2))
 
-    expect(chatHost.sentOrder).toHaveLength(2)
     const itemSession = chatHost.sentOrder[0]!.sessionId
     expect(itemSession).not.toBe(HOME_SESSION)
     expect(chatHost.sentOrder[1]!.sessionId).toBe(itemSession)
     expect(router.isItemTurnSession(itemSession)).toBe(true)
 
-    // First turn ends while second delivery is still in-flight -> not released yet.
     await router.turnEnded(itemSession, 'turn_1', { outcome: 'success' })
     expect(releasedSessions).toHaveLength(0)
 
-    // Second turn ends -> session is released.
     await router.turnEnded(itemSession, 'turn_2', { outcome: 'success' })
     expect(releasedSessions).toEqual([itemSession])
     expect(router.isItemTurnSession(itemSession)).toBe(false)
@@ -370,15 +355,13 @@ describe('item-scoped work turns', () => {
           : { reply: 'Updated item status quietly.', messageIds: ['msg_routine_1'] }
     })
 
-    // 1. Owner comment -> owes a Home note
     makeItemCommentMail(db, 'msg_note_1', ITEM_UID, 42)
     delivery.deliverForHandle(HOME_MAILBOX)
-    await flush()
+    await vi.waitFor(() => expect(chatHost.sentOrder).toHaveLength(1))
     const commentSession = chatHost.sentOrder[0]!.sessionId
     await router.turnEnded(commentSession, 'turn_comment', { outcome: 'success' })
-    await flush()
+    await vi.waitFor(() => expect(publishedNotes).toHaveLength(1))
 
-    expect(publishedNotes).toHaveLength(1)
     expect(publishedNotes[0]!.homeSessionId).toBe(HOME_SESSION)
     const note = publishedNotes[0]!.note
     expect(itemTurnHomeNoteClientMessageId(note.deliveryKey)).toBe('bot-item-turn:msg_note_1')
@@ -387,26 +370,20 @@ describe('item-scoped work turns', () => {
     expect(body.text).toContain('Item #42 · Fix query')
     expect(body.text).toContain('I checked the logs and fixed the bug.')
 
-    // 2. Routine worker_done -> ends quietly, no Home note
-    makeWorkerDoneMail(db, {
-      runId: 'run_routine',
-      dispatchId: 'ctx_routine',
+    const runMailbox = makeWorkerDoneMail(db, {
       messageId: 'msg_routine_1',
       itemUid: ITEM_2_UID
     })
-    delivery.deliverForHandle('run:run_routine')
-    await flush()
+    delivery.deliverForHandle(runMailbox)
+    await vi.waitFor(() => expect(chatHost.sentOrder).toHaveLength(2))
     const workerSession = chatHost.sentOrder[1]!.sessionId
     await router.turnEnded(workerSession, 'turn_routine', { outcome: 'success' })
-    await flush()
-
     expect(publishedNotes).toHaveLength(1)
   })
 
   it('recovers accepted/waiting mail in its recorded item session after a restart mid-turn', async () => {
     const itemSessionId = '00000000-0000-4000-8000-000000000077'
     chatHost.aliveSessions.add(itemSessionId)
-    // Simulate queued/in-flight turn in the item session at restart time.
     chatHost.queueSessions.add(itemSessionId)
 
     const { delivery } = createHarness({
@@ -415,44 +392,37 @@ describe('item-scoped work turns', () => {
 
     makeItemCommentMail(db, 'msg_restart_1', ITEM_UID, 42)
     delivery.deliverForHandle(HOME_MAILBOX)
-    await flush()
+    await vi.waitFor(() => expect(chatHost.sentOrder).toHaveLength(1))
 
-    expect(chatHost.sentOrder).toHaveLength(1)
     expect(chatHost.sentOrder[0]!.sessionId).toBe(itemSessionId)
     const waitingCard = chatHost.cards.get(
       `${itemSessionId}:${chatHost.sentOrder[0]!.operationId}`
     )!
     expect(waitingCard.state).toBe('waiting')
 
-    // Simulate restart: brand-new delivery instance (empty in-memory state) against the same DB & journal.
     const restarted = new OrchestrationStructuredMailboxPointerDelivery({
       getDb: () => db,
       getMessageWaiters: () => undefined,
       resolveStructuredTarget: (handle) =>
         handle === HOME_MAILBOX ? { sessionId: HOME_SESSION, dispatchId: null } : null,
       getCliCommand: () => 'orca',
-      senderSnapshot: (party) => ({ party, label: party.address }),
+      senderSnapshot: (party) => ({ party, name: party.address, agent: null }),
       host: chatHost.host()
     })
 
-    // Queue handover asks owedNow for the recorded item session -> must still be 'owed'!
     expect(restarted.owedNow(itemSessionId, waitingCard.body.from!, db)).toBe('owed')
 
-    // Startup withdrawStale settles the mailbox -> wakes the recorded item session, never withdraws or moves to Home.
     restarted.withdrawStale([HOME_MAILBOX])
-    await flush()
+    await vi.waitFor(() => expect(chatHost.wokeSessions).toContain(itemSessionId))
 
     expect(chatHost.withdrawnOps).toHaveLength(0)
-    expect(chatHost.wokeSessions).toContain(itemSessionId)
     expect(chatHost.sentOrder).toHaveLength(1)
 
-    // Once the item session accepts the card, settling retires it without re-delivering to Home.
     waitingCard.state = 'accepted'
     restarted.withdrawStale([HOME_MAILBOX])
-    await flush()
+    await vi.waitFor(() => expect(db.getStructuredMailSends(HOME_MAILBOX)).toHaveLength(0))
 
     expect(chatHost.sentOrder).toHaveLength(1)
-    expect(db.getStructuredMailSends(HOME_MAILBOX)).toHaveLength(0)
     expect(db.getMessageById('msg_restart_1')?.read).toBe(1)
   })
 })

@@ -54,7 +54,7 @@ import { backfillInstalledBotBackgroundChats } from '../bots/bot-background-chat
 import { runtimeBotItems } from '../bots/runtime-bot-items'
 import { botItemOfReport } from '../bots/bot-item-report-fact'
 import { botItemOwnerOfMail } from '../bots/bot-item-owner-admission'
-import { runtimeBotItemTurnRouter } from '../bots/bot-item-turn-router'
+import { runtimeBotItemTurnRouter } from '../bots/bot-item-turn-runtime'
 import { listeningClients } from './orchestration/federation/client-asks/client-ask-listeners'
 
 export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands {
@@ -227,15 +227,13 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
   /** Routes eligible item comments and item-origin worker reports into item-scoped work turns. */
   readonly botItemTurns = runtimeBotItemTurnRouter(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this abstract base is only ever instantiated as OrcaRuntimeService, its sole concrete subclass.
-    this as unknown as OrcaRuntimeService
+    this as unknown as OrcaRuntimeService,
+    (sessionId) => !!this.store && sessionRepliesInSlack(this.store, sessionId)
   )
-
   protected override structuredMailRouteTarget = this.botItemTurns.routeTarget
-
-  protected override structuredMailMayRouteTarget = (
-    db: Parameters<typeof this.botItemTurns.mayRoute>[0],
-    message: Parameters<typeof this.botItemTurns.mayRoute>[1]
-  ) => this.botItemTurns.mayRoute(db, message)
+  protected override structuredMailMayRouteTarget = this.botItemTurns.mayRoute.bind(
+    this.botItemTurns
+  )
 
   abstract deleteAutomation(id: string): Promise<{ removed: boolean; id: string }>
   abstract updateAutomation(id: string, updates: { agentId: Bot['agent'] }): Promise<unknown>
@@ -271,17 +269,13 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
         chats: botChatJournal(),
         work: this.botWork,
         lookAround: this.lookAround,
-        requestTurnEnded: (sessionId, turnId, ended) =>
-          this.botSessions.turnEnded(sessionId, turnId, ended),
-        turnReplied: (sessionId, turnId) => this.botSessions.turnReplied(sessionId, turnId),
-        recentChats: (botId, sessionId) => this.botSessions.recentChats(botId, sessionId),
-        unansweredQuestionNote: (sessionId, botId, clientMessageId) =>
-          this.botSessions.unansweredQuestionNote(sessionId, botId, clientMessageId),
-        itemTurnSnapshot: (sessionId, botId) =>
-          this.botSessions.itemTurnSnapshot(sessionId, botId),
-        botChats: (bot, sessionId) => this.botSessions.chatsOf(bot, sessionId),
+        requestTurnEnded: (s, t, e) => this.botSessions.turnEnded(s, t, e),
+        turnReplied: (s, t) => this.botSessions.turnReplied(s, t),
+        recentChats: (b, s) => this.botSessions.recentChats(b, s),
+        unansweredQuestionNote: (s, b, c) => this.botSessions.unansweredQuestionNote(s, b, c),
+        botChats: (b, s) => this.botSessions.chatsOf(b, s),
         pairedBotRosters: this.pairedBotRosters.read,
-        clientName: (installationId) => listeningClients(this, installationId)[0]?.name ?? null,
+        clientName: (id) => listeningClients(this, id)[0]?.name ?? null,
         scrubToolSecrets: (bot) => this.scrubBotToolSecrets(bot)
       }),
       assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>

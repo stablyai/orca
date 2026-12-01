@@ -16,6 +16,12 @@ export type EligibleItemTurnMail = {
   ownerBotId: string | null
 }
 
+function readObject(value: unknown): Record<string, unknown> | null {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value))
+    : null
+}
+
 /** Synchronous check used during batch folding so a routable message is never folded into a Home card. */
 export function mayRouteItemTurnMessage(db: OrchestrationDb, message: MessageRow): boolean {
   return classifyItemTurnMail(db, message) !== null
@@ -30,7 +36,8 @@ export function classifyItemTurnMail(
   if (message.whole_offer_operation_id != null) {
     return null
   }
-  if (message.from_handle === BOT_ITEM_MAIL_SENDER && message.orca_authored === 'item-mail') {
+  // Insert provenance guarantees only Orca-authored item mail can use BOT_ITEM_MAIL_SENDER.
+  if (message.from_handle === BOT_ITEM_MAIL_SENDER) {
     return classifyOrcaItemMail(message)
   }
   if (message.type === 'worker_done' || message.type === 'escalation') {
@@ -49,10 +56,10 @@ function classifyOrcaItemMail(message: MessageRow): EligibleItemTurnMail | null 
   } catch {
     return null
   }
-  if (typeof parsed !== 'object' || parsed === null) {
+  const payload = readObject(parsed)
+  if (!payload) {
     return null
   }
-  const payload = parsed as Record<string, unknown>
   // Conversation-bound ask answers stay on their bound conversation route.
   if (typeof payload.askedInConversation === 'string' && payload.askedInConversation.length > 0) {
     return null
@@ -63,11 +70,8 @@ function classifyOrcaItemMail(message: MessageRow): EligibleItemTurnMail | null 
   const uids = new Set<string>()
   let hasComment = false
   for (const entry of payload.botItems) {
-    if (typeof entry !== 'object' || entry === null) {
-      return null
-    }
-    const row = entry as Record<string, unknown>
-    if (typeof row.uid !== 'string' || row.uid.length === 0) {
+    const row = readObject(entry)
+    if (!row || typeof row.uid !== 'string' || row.uid.length === 0) {
       return null
     }
     uids.add(row.uid)
@@ -79,13 +83,9 @@ function classifyOrcaItemMail(message: MessageRow): EligibleItemTurnMail | null 
     return null
   }
   const itemUid = [...uids][0]!
-  const owner =
-    typeof payload.itemOwner === 'object' &&
-    payload.itemOwner !== null &&
-    typeof (payload.itemOwner as Record<string, unknown>).botId === 'string'
-      ? ((payload.itemOwner as Record<string, unknown>).botId as string)
-      : null
-  return { itemUid, reason: 'item-comment', ownerBotId: owner }
+  const ownerObj = readObject(payload.itemOwner)
+  const ownerBotId = ownerObj && typeof ownerObj.botId === 'string' ? ownerObj.botId : null
+  return { itemUid, reason: 'item-comment', ownerBotId }
 }
 
 function classifyWorkerReport(

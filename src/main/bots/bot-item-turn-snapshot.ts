@@ -41,7 +41,7 @@ export function formatBotItemTurnSnapshot(
 ): string {
   const lines: string[] = [
     `## Item #${item.number}: ${item.title}`,
-    `- Status: ${botItemStatusName(item.status)}`,
+    `- Status: ${botItemStatusName(item.status, (_key, fallback) => fallback)}`,
     `- Item UID: ${item.uid}`
   ]
   if (item.doneMeans?.trim()) {
@@ -57,8 +57,8 @@ export function formatBotItemTurnSnapshot(
   if (workerLinks.length > 0) {
     lines.push('### Linked workers')
     for (const link of workerLinks) {
-      const state = link.worker?.state ? ` (${link.worker.state})` : ''
-      const label = link.worker?.title ?? link.label ?? link.ref
+      const state = link.state ? ` (${link.state})` : ''
+      const label = link.title ?? link.ref
       lines.push(`- ${label}${state} [${link.ref}]`)
     }
   }
@@ -66,8 +66,9 @@ export function formatBotItemTurnSnapshot(
   if (prLinks.length > 0) {
     lines.push('### Linked PRs')
     for (const link of prLinks) {
-      const title = link.pr?.title ? ` — ${link.pr.title}` : ''
-      const state = link.pr?.state ? ` (${link.pr.state})` : ''
+      const pr = link.pr && 'title' in link.pr ? link.pr : null
+      const title = pr?.title ? ` — ${pr.title}` : ''
+      const state = pr?.state ? ` (${pr.state})` : ''
       lines.push(`- ${link.ref}${title}${state}`)
     }
   }

@@ -252,18 +252,17 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     new OrchestrationStructuredMailboxPointerDelivery<RuntimeMessageWaiter>({
       getDb: () => this._orchestrationDb,
       getMessageWaiters: (mailboxHandle) => this.messageWaiters.get(mailboxHandle),
-      resolveStructuredTarget: (handle) => this.resolveStructuredMailboxTarget(handle),
-      redeliver: (handle) => this.deliverPendingMessagesForHandle(handle),
-      routeTarget: (input) => this.structuredMailRouteTarget?.(input) ?? Promise.resolve(null),
+      resolveStructuredTarget: (h) => this.resolveStructuredMailboxTarget(h),
+      redeliver: (h) => this.deliverPendingMessagesForHandle(h),
+      routeTarget: (i) => this.structuredMailRouteTarget?.(i) ?? Promise.resolve(null),
       mayRouteTarget: (db, m) => this.structuredMailMayRouteTarget?.(db, m) ?? false,
       getCliCommand: localOrchestrationCliCommand,
       replyFollowUp: (db, m, s) => this.structuredMailReplyFollowUp?.(db, m, s),
       reportItem: (db, m) => this.structuredMailReportItem?.(db, m) ?? Promise.resolve(null),
       itemOwner: (m) => this.structuredMailItemOwner?.(m) ?? null,
-      conversationPlace: (sessionId, from) => this.chatConversationPlace?.(sessionId, from) ?? null,
+      conversationPlace: (s, f) => this.chatConversationPlace?.(s, f) ?? null,
       senderSnapshotReader: () => this.orchestrationSenderNames.snapshotReader(),
-      senderSnapshot: (party, reportedDispatchId, recorded) =>
-        this.orchestrationSenderNames.snapshotOf(party, reportedDispatchId, recorded),
+      senderSnapshot: (p, d, r) => this.orchestrationSenderNames.snapshotOf(p, d, r),
       host: createStructuredMailboxPointerHost(this.structuredMailOwner?.())
     })
 
