@@ -190,6 +190,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     permission: 'workspace',
     params: HistoryParams,
     handler: async (params, ctx) => {
+      ctx.signal?.throwIfAborted()
       const host = await requireInstalledHost(ctx, params.sessionId)
       return projectReceiptDeviceHistory(
         projectTurnItemHistory(

@@ -1,26 +1,22 @@
 export type NativeChatFindPosition = { entryId: string; occurrence: number; sequence?: number }
-
 export type NativeChatFindInput = {
   query: string
   start?: NativeChatFindPosition
   offset?: number
   index?: number
 }
-
 export type NativeChatFindNavigationEntry = {
   entryId: string
   count: number
   startIndex: number
   sequence?: number
 }
-
 export type NativeChatFindResult = {
   totalMatches: number
   activeIndex: number
   navigation: NativeChatFindNavigationEntry[]
   match: NativeChatFindPosition | null
 }
-
 export type NativeChatFindOutcome = NativeChatFindResult | { unsupported: true } | { error: string }
 export type NativeChatFindDocument = { entryId: string; count: number }
 

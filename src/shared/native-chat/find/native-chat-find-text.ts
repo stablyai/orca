@@ -4,6 +4,9 @@ import remarkRehype from 'remark-rehype'
 import rehypeRaw from 'rehype-raw'
 import rehypeSanitize from 'rehype-sanitize'
 import { unified } from 'unified'
+import { visitParents } from 'unist-util-visit-parents'
+import type { Nodes, Root } from 'mdast'
+import type { VFile } from 'vfile'
 import type { NativeChatMessage } from '../native-chat-types'
 import { nativeChatMessageCopyText } from '../transcript/messages/native-chat-message-copy-text'
 import { isNoiseMessage } from '../transcript/messages/native-chat-noise'
@@ -16,6 +19,7 @@ import {
 import { remarkUnknownHtmlAsText } from '../../comment-markdown-unknown-html-as-text'
 import { remarkChatMath } from '../../markdown/chat-markdown-math'
 import { botMentionLabel, botMentionTokens } from '../../bots/bot-mention-context'
+import { remarkBoundFindHtml, remarkStripFindHtmlComments } from './native-chat-find-html'
 import { BoundedMap } from '../../collections/bounded-map'
 import {
   INLINE_CHUNK_TARGET_CHARS,
@@ -40,87 +44,69 @@ export {
   nativeChatFindSourceMayMatch,
   setNativeChatFindFoldObserver
 } from './native-chat-find-match-counter'
-
 const MATH_CLASS_NAMES = new Set(['language-math', 'math-inline', 'math-display'])
 const BLOCK_CONTAINERS = new Set(['root', 'paragraph', 'heading', 'blockquote', 'list', 'listItem'])
 const HAST_BLOCK_CONTAINERS = new Set(['p', 'blockquote', 'ul', 'ol', 'li'])
-const MENTION_SKIPPED = new Set(['code', 'inlineCode', 'html', 'math', 'inlineMath'])
-
-type MentionNode = {
-  type: string
-  url?: string
-  value?: string
-  position?: { start?: { offset?: number }; end?: { offset?: number } }
-  data?: { hName?: string; orcaBotMention?: true }
-  children?: MentionNode[]
-}
-
-function transformBotMentionLinks(node: MentionNode, source: string): void {
-  if (MENTION_SKIPPED.has(node.type) || !node.children) {
-    return
-  }
-  for (let i = 0; i < node.children.length; i++) {
-    const child = node.children[i]!
-    const { start, end } = child.position ?? {}
-    if (
-      child.type === 'link' &&
-      start?.offset !== undefined &&
-      end?.offset !== undefined &&
-      typeof child.url === 'string' &&
-      (child.url.startsWith('bot:') || child.url.startsWith('bot-chat:'))
-    ) {
-      const [token] = botMentionTokens(source.slice(start.offset, end.offset))
+function remarkFindBotMentions() {
+  return (tree: Root, file: VFile) => {
+    const source = String(file.value)
+    if (!source.includes('](bot:') && !source.includes('](bot-chat:')) {
+      return
+    }
+    visitParents(tree, 'link', (link, ancestors) => {
+      const parent = ancestors.at(-1)
+      const start = link.position?.start.offset
+      const end = link.position?.end.offset
+      if (
+        !parent ||
+        start === undefined ||
+        end === undefined ||
+        !/^bot(?:-chat)?:/.test(link.url)
+      ) {
+        return
+      }
+      const [token] = botMentionTokens(source.slice(start, end))
       if (token) {
-        node.children[i] = {
+        const data = { hName: 'span', orcaBotMention: true }
+        const children: Nodes[] = parent.children
+        children[children.indexOf(link)] = {
           type: 'text',
           value: botMentionLabel(token),
-          data: { hName: 'span', orcaBotMention: true }
+          data
         }
-        continue
       }
-    }
-    transformBotMentionLinks(child, source)
+    })
   }
 }
-
 const createMarkdownParser = () =>
   unified()
     .use(remarkParse)
+    .use(remarkBoundFindHtml)
     .use(commentMarkdownParsePlugins)
     .use(remarkGfm, { singleTilde: false })
     .use(remarkChatMath)
-    .use(() => (tree: MentionNode, file: { value: unknown }) => {
-      const source = String(file.value)
-      if (source.includes('](bot:') || source.includes('](bot-chat:')) {
-        transformBotMentionLinks(tree, source)
-      }
-    })
-
+    .use(remarkFindBotMentions)
 const createHtmlParser = (base: ReturnType<typeof createMarkdownParser>) =>
   base()
     .use(remarkUnknownHtmlAsText(commentMarkdownAllowedTagNames))
+    .use(remarkStripFindHtmlComments)
     .use(remarkRehype, { allowDangerousHtml: true })
     .use(rehypeRaw)
     .use(rehypeSanitize, commentMarkdownSanitizeSchema)
-
 let markdownParser: ReturnType<typeof createMarkdownParser> | null = null
 let htmlParser: ReturnType<typeof createHtmlParser> | null = null
 const getMarkdownParser = () => (markdownParser ??= createMarkdownParser())
 const getHtmlParser = () => (htmlParser ??= createHtmlParser(getMarkdownParser()))
-
 const parsedBlockCache = new BoundedMap<string, ParsedMarkdownChunk>({
   maxEntries: 2048,
   maxBytes: 4 * 1024 * 1024,
   sizeOf: (chunk, key) =>
     160 + 2 * (key.length + chunk.segments.reduce((sum, s) => sum + s.length, 0))
 })
-
 let parseBytesObserver: ((bytes: number) => void) | null = null
 export function setNativeChatFindParseObserver(observer: ((bytes: number) => void) | null): void {
   parseBytesObserver = observer
 }
-
-/** Find reads people's and the agent's words; tools, reasoning and notices stay out, as in the bar. */
 export function nativeChatFindSourceText(message: NativeChatMessage): string | null {
   if (
     (message.role !== 'user' && message.role !== 'assistant') ||
@@ -134,7 +120,6 @@ export function nativeChatFindSourceText(message: NativeChatMessage): string | n
   const text = nativeChatMessageCopyText(message)
   return text.trim() ? text : null
 }
-
 type FindAstNode = {
   type: string
   value?: unknown
@@ -144,7 +129,6 @@ type FindAstNode = {
   data?: { mathComplete?: unknown; mathSource?: unknown; orcaBotMention?: unknown }
   children?: readonly FindAstNode[]
 }
-
 function isRenderedMathNode(node: FindAstNode, inLink: boolean): boolean {
   return (
     (node.type === 'inlineMath' && !inLink && node.data?.mathComplete === true) ||
@@ -154,7 +138,6 @@ function isRenderedMathNode(node: FindAstNode, inLink: boolean): boolean {
       node.properties.className.some((name) => MATH_CLASS_NAMES.has(String(name))))
   )
 }
-
 function isInlineWrapperNode(node: FindAstNode): boolean {
   return node.type === 'element'
     ? typeof node.tagName === 'string' &&
@@ -162,7 +145,6 @@ function isInlineWrapperNode(node: FindAstNode): boolean {
         !/^h[1-6]$/.test(node.tagName)
     : !BLOCK_CONTAINERS.has(node.type)
 }
-
 function collectSegments(
   node: FindAstNode,
   segments: string[],
@@ -178,23 +160,18 @@ function collectSegments(
   ) {
     return
   }
-  if (node.type === 'inlineMath' && inLink) {
-    segments.push(String(node.data?.mathSource ?? node.value))
-    plainFlags.push(false)
-    return
-  }
-  if (typeof node.value === 'string') {
-    segments.push(node.value)
+  const value =
+    node.type === 'inlineMath' && inLink ? String(node.data?.mathSource ?? node.value) : node.value
+  if (typeof value === 'string') {
+    segments.push(value)
     plainFlags.push(node.type === 'text' && !inInline && !node.data?.orcaBotMention)
     return
   }
-  if (node.children) {
-    const childLink = inLink || node.type === 'link'
-    const childInline = inInline || isInlineWrapperNode(node)
-    for (const child of node.children) {
-      collectSegments(child, segments, plainFlags, childLink, childInline)
-    }
-  }
+  const childLink = inLink || node.type === 'link'
+  const childInline = inInline || isInlineWrapperNode(node)
+  node.children?.forEach((child) =>
+    collectSegments(child, segments, plainFlags, childLink, childInline)
+  )
 }
 
 export function parseSingleMarkdownChunk(chunk: string): ParsedMarkdownChunk {
@@ -230,22 +207,22 @@ export function parseSingleMarkdownChunk(chunk: string): ParsedMarkdownChunk {
   return parsed
 }
 
+export function isNativeChatFindTable(header: string): boolean {
+  return getMarkdownParser().parse(header).children[0]?.type === 'table'
+}
 const sumMatches = (segments: readonly string[], foldedQuery: string): number =>
   segments.reduce((sum, seg) => sum + countNativeChatFindMatches(seg, foldedQuery), 0)
-
 export const nativeChatFindSegments = (source: string): string[] =>
   splitStableMarkdownBlocks(source).flatMap(
     (block) => (parseFencedCodeBlock(block) ?? parseSingleMarkdownChunk(block)).segments
   )
 
 export function countMarkdownBlockMatches(block: string, foldedQuery: string): number {
-  if (isPurePlainParagraph(block)) {
-    const trimmed = trimAsciiSpaces(block)
-    return trimmed ? countNativeChatFindMatches(trimmed, foldedQuery) : 0
-  }
-  const fenced = parseFencedCodeBlock(block)
-  if (fenced) {
-    return sumMatches(fenced.segments, foldedQuery)
+  const simple = isPurePlainParagraph(block)
+    ? parseSingleMarkdownChunk(block)
+    : parseFencedCodeBlock(block)
+  if (simple) {
+    return sumMatches(simple.segments, foldedQuery)
   }
   if (
     block.length <= INLINE_CHUNK_TARGET_CHARS &&

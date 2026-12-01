@@ -11,9 +11,8 @@ import type {
 import { readStructuredAgentSessionOlderPage } from './structured-agent-session-older-page-read'
 
 type InFlightPage = {
-  isFind: boolean
   shouldStop: () => boolean
-  supersede: () => void
+  controller?: AbortController
   promise: Promise<NativeChatOlderPageResult>
 }
 
@@ -45,15 +44,15 @@ export function createStructuredAgentSessionOlderPageLoader({
       if (!find) {
         return olderPage.promise
       }
-      if (olderPage.isFind) {
-        olderPage.supersede()
-      } else {
-        return olderPage.promise.then(() => (find.signal.aborted ? 'superseded' : load(find)))
+      if (!olderPage.controller) {
+        return olderPage.promise.then(() => load(find))
       }
     }
+    olderPage?.controller?.abort()
     const guardStopped = captureHistoryReadGuard()
-    let superseded = false
-    const shouldStop = (): boolean => guardStopped() || superseded || Boolean(find?.signal.aborted)
+    const controller = find && new AbortController()
+    const signal = find && controller && AbortSignal.any([find.signal, controller.signal])
+    const shouldStop = (): boolean => guardStopped() || signal?.aborted === true
     if (shouldStop()) {
       return Promise.resolve('superseded')
     }
@@ -72,16 +71,9 @@ export function createStructuredAgentSessionOlderPageLoader({
       getState: () => getSnapshot().state,
       apply,
       shouldStop,
-      find
+      find: find && signal && { ...find, signal }
     })
-    const page: InFlightPage = {
-      isFind: Boolean(find),
-      shouldStop,
-      supersede: () => {
-        superseded = true
-      },
-      promise
-    }
+    const page: InFlightPage = { controller, shouldStop, promise }
     olderPage = page
     void page.promise.finally(() => {
       if (olderPage !== page) {

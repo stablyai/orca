@@ -5,15 +5,12 @@ export const CLOSING_FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/
 const MARKDOWN_SYNTAX = /[*_`~[\]()!<>\\&$:=@.#|+\-\t\r\n]/
 const RAW_HTML_TAGS = new Set(['script', 'style', 'pre', 'textarea', 'title', 'table'])
 const HTML_TAG_SCAN = /<\/([a-z][a-z0-9-]*)\s*>|<([a-z][a-z0-9-]*)\b[^>]*>/i
-
 export type ParsedMarkdownChunk = {
   readonly segments: readonly string[]
   readonly startsWithPlainText: boolean
   readonly endsWithPlainText: boolean
 }
-
 export const isPurePlainParagraph = (block: string): boolean => !MARKDOWN_SYNTAX.test(block)
-
 export function stripFenceIndent(line: string, indent: number): string {
   let strip = 0
   while (strip < indent && line[strip] === ' ') {
@@ -21,9 +18,7 @@ export function stripFenceIndent(line: string, indent: number): string {
   }
   return line.slice(strip)
 }
-
 type RawHtmlState = { inComment: boolean; rawTag: string | null; openAngle: boolean }
-
 function advanceRawHtmlLine(state: RawHtmlState, line: string): void {
   if (!state.inComment && !state.openAngle && state.rawTag === null && !line.includes('<')) {
     return
@@ -71,7 +66,6 @@ function advanceRawHtmlLine(state: RawHtmlState, line: string): void {
     i = gt + 1
   }
 }
-
 /** Splits source into independently parseable top-level blocks in strict O(source.length). */
 export function splitStableMarkdownBlocks(source: string): string[] {
   if (!source.includes('\n\n') || LINK_REF_DEF.test(source)) {
@@ -134,18 +128,26 @@ export function splitStableMarkdownBlocks(source: string): string[] {
   flush()
   return blocks.length > 0 ? blocks : [source]
 }
-
-export function parseFencedCodeBlock(block: string): ParsedMarkdownChunk | null {
-  const nl = block.indexOf('\n')
-  const open = OPENING_FENCE.exec(nl === -1 ? block : block.slice(0, nl))
+export function readFindFenceOpen(line: string) {
+  const open = OPENING_FENCE.exec(line)
   if (!open || (open[2]![0] === '`' && open[3]!.includes('`'))) {
     return null
   }
-  const indent = open[1]!.length
-  const fenceChar = open[2]![0]!
-  const fenceLen = open[2]!.length
-  // Renderer treats only lowercase `math` fences as KaTeX blocks; `Math` renders as ordinary code.
-  const isMath = (open[3]!.trim().split(/[ \t]+/)[0] ?? '') === 'math'
+  return {
+    char: open[2]![0] === '`' ? '`' : '~',
+    len: open[2]!.length,
+    indent: open[1]!.length,
+    isMath: open[3]!.trim().split(/[ \t]+/, 1)[0] === 'math',
+    started: false
+  }
+}
+export function parseFencedCodeBlock(block: string): ParsedMarkdownChunk | null {
+  const nl = block.indexOf('\n')
+  const open = readFindFenceOpen(nl === -1 ? block : block.slice(0, nl))
+  if (!open) {
+    return null
+  }
+  const { char: fenceChar, len: fenceLen, indent, isMath } = open
   if (nl === -1) {
     return { segments: isMath ? [] : [''], startsWithPlainText: false, endsWithPlainText: false }
   }

@@ -34,6 +34,26 @@ type RuntimeRpcCallOptions = {
   orchestrationRequestId?: string
 }
 
+// The subscription dispatcher also runs unary methods and owns an IPC cancellation signal.
+async function callLocalHistoryWithSignal(
+  params: unknown,
+  signal: AbortSignal
+): Promise<RuntimeRpcResponse<unknown>> {
+  const reply = Promise.withResolvers<RuntimeRpcResponse<unknown>>()
+  const subscription = window.api.runtime.subscribe(
+    { method: 'agentSession.history', params },
+    reply.resolve
+  )
+  try {
+    return await waitForPromiseWithSignal(
+      subscription.then(() => reply.promise),
+      signal
+    )
+  } finally {
+    void subscription.then((stream) => stream.unsubscribe()).catch(() => {})
+  }
+}
+
 export async function callRuntimeRpc<TResult>(
   target: RuntimeClientTarget,
   method: string,
@@ -89,7 +109,12 @@ export async function callRuntimeRpcResponse<TResult>(
   options.beforeSend?.()
   const response =
     target.kind === 'local'
-      ? await window.api.runtime.call({ method, params: nextParams })
+      ? options.signal && method === 'agentSession.history'
+        ? await callLocalHistoryWithSignal(nextParams, options.signal)
+        : await waitForPromiseWithSignal(
+            window.api.runtime.call({ method, params: nextParams }),
+            options.signal
+          )
       : await callRuntimeEnvironmentWithRevision({
           environmentId: target.environmentId,
           method,

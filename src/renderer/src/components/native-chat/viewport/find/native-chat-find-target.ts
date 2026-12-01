@@ -5,36 +5,26 @@ const FIND_TEXT_SELECTOR = '[data-native-chat-find-text]'
 const FIND_MATH_SELECTOR = '[data-math-source]'
 const FIND_STREAMING_SELECTOR = '[data-native-chat-find-streaming="true"]'
 const TRANSCRIPT_SCROLL_SELECTOR = '[data-native-chat-scroll]'
-
 export type NativeChatFindExtraTarget = {
   index: number
   navigationId: number
   restoreOnly?: boolean
 }
-
-/** Whether a DOM match sits inside host-searched message prose rather than an expanded tool, reasoning, or rendered math node. */
-export function isNativeChatFindMessageRange(range: Range): boolean {
-  const node = range.startContainer
-  const element = node instanceof Element ? node : node.parentElement
-  return (
-    element?.closest(FIND_TEXT_SELECTOR) !== null && element?.closest(FIND_MATH_SELECTOR) === null
-  )
+function rangeElement({ startContainer }: Range) {
+  return startContainer instanceof Element ? startContainer : startContainer.parentElement
 }
-
-/** Whether a DOM match belongs to merged extraMatches when host Find is active. */
+export function isNativeChatFindMessageRange(range: Range): boolean {
+  const element = rangeElement(range)
+  return Boolean(element?.closest(FIND_TEXT_SELECTOR) && !element.closest(FIND_MATH_SELECTOR))
+}
 export function isNativeChatFindExtraRange(
   range: Range,
   includeUnsavedStreaming: boolean
 ): boolean {
-  if (!isNativeChatFindMessageRange(range)) {
-    return true
-  }
-  if (!includeUnsavedStreaming) {
-    return false
-  }
-  const node = range.startContainer
-  const element = node instanceof Element ? node : node.parentElement
-  return element?.closest(FIND_STREAMING_SELECTOR) !== null
+  return (
+    !isNativeChatFindMessageRange(range) ||
+    (includeUnsavedStreaming && rangeElement(range)?.closest(FIND_STREAMING_SELECTOR) != null)
+  )
 }
 
 /** The message the reader is looking at: the first find row reaching into the transcript's view. */
@@ -53,8 +43,6 @@ export function nativeChatFindStartOnScreen(
   }
   return undefined
 }
-
-/** The message's exact occurrence, if that text is currently mounted. */
 export function nativeChatFindTargetRange(
   column: Element | null,
   matches: readonly Range[],
@@ -70,10 +58,7 @@ export function nativeChatFindTargetRange(
 }
 
 export function openNativeChatFindFold(column: Element | null, range: Range): boolean {
-  const node = range.startContainer
-  const clip = (node instanceof Element ? node : node.parentElement)?.closest(
-    '[data-native-chat-user-message-folded]'
-  )
+  const clip = rangeElement(range)?.closest('[data-native-chat-user-message-folded]')
   if (!clip?.id) {
     return false
   }

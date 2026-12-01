@@ -17,15 +17,13 @@ import {
   type JournalFindCursorResult,
   type JournalFindDocument,
   type JournalFindPage,
-  type JournalFindPageRequest,
-  type JournalFindPosition
+  type JournalFindPageRequest
 } from './journal-find-contract'
 import {
   currentJournalTailFoldedChars,
   hasJournalSearchablePositionIndex,
   readJournalFindTextDelta
 } from './journal-find-deltas'
-import { readJournalSqlProjection } from './journal-sql-read-transaction'
 import { readItemsByKindPage } from './journal-items-by-kind-page'
 import { journalContextEpoch } from './context-epochs/journal-context-epoch'
 import { readJournalFindChanges } from './journal-event-changes'
@@ -34,10 +32,8 @@ import type { JournalSqlScope } from './journal-sql-scope'
 const PAGE_SIZE = JOURNAL_FIND_PAGE_SIZE
 const SEARCHABLE_VISIBLE = `item.kind='message' AND item.root=1 AND item.subagent_row=0 AND item.message_role IN ('user', 'assistant')`
 const SEARCHABLE = `item.hidden=0 AND ${SEARCHABLE_VISIBLE}`
-
 type CachedFindDoc = { revision: number; foldedChars: number | null }
 const findDocCaches = new WeakMap<Database.Database, BoundedMap<string, CachedFindDoc>>()
-
 function findDocCacheFor(db: Database.Database): BoundedMap<string, CachedFindDoc> {
   let cache = findDocCaches.get(db)
   if (!cache) {
@@ -50,8 +46,6 @@ function findDocCacheFor(db: Database.Database): BoundedMap<string, CachedFindDo
   }
   return cache
 }
-
-/** Reads only the Find cursor (and optional start-entry sequence) without scanning queue cards. */
 export function readJournalFindCursorInScope(
   { db, epoch, prefix }: JournalSqlScope,
   request: JournalFindCursorRequest
@@ -71,21 +65,7 @@ export function readJournalFindCursorInScope(
   const entry = db
     .prepare(`SELECT sequence FROM journal_items WHERE session_id=? AND epoch=? AND item_id=?`)
     .get(...prefix, request.entryId)
-  return {
-    kind: 'find-cursor',
-    cursor,
-    ...(entry ? { entrySequence: Number(entry.sequence) } : {})
-  }
-}
-
-export function readJournalFindPage(
-  db: Database.Database,
-  sessionId: string,
-  request: JournalFindPageRequest
-): JournalFindPage {
-  return readJournalSqlProjection(db, sessionId, (scope) =>
-    readJournalFindPageInScope(scope, request)
-  )
+  return { kind: 'find-cursor', cursor, ...(entry && { entrySequence: Number(entry.sequence) }) }
 }
 
 export function readJournalFindPageInScope(
@@ -131,57 +111,30 @@ export function readJournalFindPageInScope(
     request.afterPosition && request.afterPosition.sequence >= floor
       ? request.afterPosition
       : undefined
-  const ceiling = request.revision.sequence
-  const whereAfter = afterPos
-    ? 'AND (sequence, sequence_index, ordinal) > (?, ?, ?)'
-    : 'AND sequence>=?'
-  const params = afterPos
-    ? [
-        ...prefix,
-        afterPos.sequence,
-        afterPos.sequenceIndex,
-        afterPos.ordinal,
-        ceiling,
-        PAGE_SIZE + 1
-      ]
-    : [...prefix, floor, ceiling, PAGE_SIZE + 1]
   const headers = db
     .prepare(
       `SELECT item_id, ordinal, sequence, sequence_index FROM journal_items item INDEXED BY ${idx}
-       WHERE session_id=? AND epoch=? AND hidden=0 ${whereAfter} AND sequence<=? AND ${SEARCHABLE_VISIBLE}
-       ORDER BY sequence, sequence_index, ordinal LIMIT ?`
+       WHERE session_id=? AND epoch=? AND hidden=0 AND (sequence, sequence_index, ordinal) > (?, ?, ?)
+       AND sequence<=? AND ${SEARCHABLE_VISIBLE} ORDER BY sequence, sequence_index, ordinal LIMIT ?`
     )
-    .all(...params)
+    .all(
+      ...prefix,
+      afterPos?.sequence ?? floor,
+      afterPos?.sequenceIndex ?? -1,
+      afterPos?.ordinal ?? -1,
+      request.revision.sequence,
+      PAGE_SIZE + 1
+    )
   const chosen = headers.slice(0, PAGE_SIZE)
-  const nextHeader = headers.length > PAGE_SIZE ? chosen.at(-1) : undefined
-  const next = nextHeader ? Number(nextHeader.ordinal) : null
+  const next = headers.length > PAGE_SIZE ? Number(chosen.at(-1)!.ordinal) : null
   const page = findPage(scope, request.query, chosen, next, floor, true)
-  const nextPosition: JournalFindPosition | null =
-    page.nextOrdinal !== null && nextHeader
-      ? {
-          sequence: Number(nextHeader.sequence),
-          sequenceIndex: Number(nextHeader.sequence_index),
-          ordinal: Number(nextHeader.ordinal)
-        }
-      : null
+  const nextHeader = chosen.find((header) => Number(header.ordinal) === page.nextOrdinal)
+  const nextPosition = nextHeader ? { ...sequenceOf(nextHeader), ordinal: page.nextOrdinal! } : null
   return { ...page, nextPosition, sequence: headSequence }
 }
-
-function hydrateSourceForItem(
-  db: Database.Database,
-  prefix: readonly [string, string],
-  itemId: string
-): string {
-  const header = db
-    .prepare(
-      'SELECT item_id, ordinal FROM journal_items WHERE session_id=? AND epoch=? AND item_id=?'
-    )
-    .get(...prefix, itemId)
-  const item = header ? readItemsByKindPage(db, prefix, [header], null).items[0] : undefined
-  const message = item ? projectStructuredItemToNativeChat(item) : null
-  return message ? (message.drawnMarkdown ?? nativeChatFindSourceText(message) ?? '') : ''
+function sequenceOf(header: SqliteRow) {
+  return { sequence: Number(header.sequence), sequenceIndex: Number(header.sequence_index) }
 }
-
 function readJournalFindChangedIds(
   scope: JournalSqlScope,
   request: JournalFindPageRequest,
@@ -205,7 +158,7 @@ function readJournalFindChangedIds(
     const itemId = String(header.item_id)
     const rev = Number(header.revision)
     const docKey = `${prefix[0]}\0${prefix[1]}\0${itemId}`
-    const cached = docCache.get(docKey)
+    const cached = docCache.get(`${docKey}\0${folded}`)
     if (cached && rev >= cached.revision) {
       const delta =
         rev === cached.revision
@@ -216,26 +169,30 @@ function readJournalFindChangedIds(
           docKey,
           foldedQuery: folded,
           delta,
-          readFullText: () => hydrateSourceForItem(db, prefix, itemId)
+          readFullText: () => {
+            const item = readItemsByKindPage(db, prefix, [header], null).items[0]
+            const message = item && projectStructuredItemToNativeChat(item)
+            return message ? (message.drawnMarkdown ?? nativeChatFindSourceText(message) ?? '') : ''
+          }
         })
         cached.revision = rev
-        documents.push({
-          entryId: itemId,
-          count,
-          sequence: Number(header.sequence),
-          sequenceIndex: Number(header.sequence_index)
-        })
+        documents.push({ entryId: itemId, count, ...sequenceOf(header) })
         continue
       }
     }
     needsFull.push(header)
   }
-  if (needsFull.length > 0) {
-    documents.push(...findPage(scope, request.query, needsFull, next, floor, false).documents)
+  const full = needsFull.length
+    ? findPage(scope, request.query, needsFull, next, floor, false)
+    : null
+  return {
+    kind: 'find-page',
+    nextOrdinal: full ? full.nextOrdinal : next,
+    documents: full ? documents.concat(full.documents) : documents,
+    floor,
+    sequence: headSequence
   }
-  return { kind: 'find-page', nextOrdinal: next, documents, floor, sequence: headSequence }
 }
-
 function findPage(
   { db, prefix }: JournalSqlScope,
   query: string,
@@ -254,7 +211,11 @@ function findPage(
     const text = message ? nativeChatFindSourceText(message) : null
     if (text === null || !message) {
       clearNativeChatFindIncrementalDoc(docKey)
-      docCache.delete(docKey)
+      for (const key of docCache.keys()) {
+        if (key.startsWith(`${docKey}\0`)) {
+          docCache.delete(key)
+        }
+      }
       continue
     }
     const source = message.drawnMarkdown ?? text
@@ -262,7 +223,7 @@ function findPage(
       ? countNativeChatFindText(message, folded)!
       : countNativeChatFindIncremental({ docKey, foldedQuery: folded, readFullText: () => source })
     if (!onlyMatches) {
-      docCache.set(docKey, {
+      docCache.set(`${docKey}\0${folded}`, {
         revision: item.revision,
         foldedChars: currentJournalTailFoldedChars(db, prefix, item.itemId)
       })

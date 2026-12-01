@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { NativeChatFindTarget } from './use-native-chat-host-find'
 import { nativeChatFindTargetRange, openNativeChatFindFold } from './native-chat-find-target'
-
 export function useNativeChatFindJump({
   target,
   isVisible,
@@ -15,7 +14,6 @@ export function useNativeChatFindJump({
   revealEntry?: (entryId: string, sequence?: number) => (() => void) | null
   revealMatch: (match: Range) => void
 }): (column: Element | null, matches: readonly Range[], found: readonly Range[]) => void {
-  // The host navigation already scrolled to, and the one whose row was asked to draw.
   const revealedRef = useRef<{ shown: number; drawn: number }>({ shown: -1, drawn: -1 })
   const stopJump = useRef<(() => void) | null>(null)
   const navigationId = target?.navigationId
@@ -25,7 +23,6 @@ export function useNativeChatFindJump({
       stopJump.current = null
     }
   }, [isVisible, navigationId])
-
   return useCallback(
     (column: Element | null, matches: readonly Range[], found: readonly Range[]) => {
       if (!target) {
@@ -37,13 +34,9 @@ export function useNativeChatFindJump({
       if (range) {
         const index = matches.indexOf(range)
         activate(matches, index)
-        if (index === -1) {
-          if (!target.restoreOnly) {
-            openNativeChatFindFold(column, range)
-          }
-          return
-        }
-        if (!target.restoreOnly && revealed.shown !== target.navigationId) {
+        if (!target.restoreOnly && index === -1) {
+          openNativeChatFindFold(column, range)
+        } else if (!target.restoreOnly && revealed.shown !== target.navigationId) {
           revealed.shown = target.navigationId
           revealMatch(range)
         }

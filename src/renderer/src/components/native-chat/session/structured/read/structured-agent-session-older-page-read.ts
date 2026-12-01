@@ -23,17 +23,22 @@ export const OLDER_PAGE_ANCHOR_ATTEMPTS = 3
 /** Newer rows included after a jumped Find target so surrounding context stays visible. */
 const FIND_WINDOW_TRAILING_SEQUENCES = 40
 
-export async function readStructuredAgentSessionOlderPage(args: {
+type OlderPageRead = {
   target: RuntimeClientTarget
   sessionId: string
   getState: () => StructuredAgentSessionState
   apply: (action: StructuredAgentSessionAction) => void
   shouldStop: () => boolean
+  signal?: AbortSignal
   find?: NativeChatFindHistoryRequest
-}): Promise<NativeChatOlderPageResult> {
+}
+
+export async function readStructuredAgentSessionOlderPage(
+  args: OlderPageRead
+): Promise<NativeChatOlderPageResult> {
   const { target, sessionId, getState, apply, shouldStop, find } = args
   if (find && (!find.returnToLive || getState().hasNewer)) {
-    return readStructuredFindHistory({ target, sessionId, getState, apply, shouldStop, find })
+    return readStructuredFindHistory({ ...args, find })
   }
   try {
     // Head trimming can invalidate the page anchor; retry from a fresh anchor rather than leave a gap.
@@ -48,7 +53,8 @@ export async function readStructuredAgentSessionOlderPage(args: {
       const result = await callStructuredAgentSession<AgentSessionHistoryResult>(
         target,
         'agentSession.history',
-        { sessionId, direction: 'before', cursor, limit: AGENT_SESSION_HISTORY_MAX_LIMIT }
+        { sessionId, direction: 'before', cursor, limit: AGENT_SESSION_HISTORY_MAX_LIMIT },
+        (find || args.signal) && { signal: find?.signal ?? args.signal }
       )
       if (shouldStop()) {
         return 'superseded'
@@ -79,14 +85,7 @@ async function readStructuredFindHistory({
   apply,
   shouldStop,
   find
-}: {
-  target: RuntimeClientTarget
-  sessionId: string
-  getState: () => StructuredAgentSessionState
-  apply: (action: StructuredAgentSessionAction) => void
-  shouldStop: () => boolean
-  find: NativeChatFindHistoryRequest
-}): Promise<NativeChatOlderPageResult> {
+}: OlderPageRead & { find: NativeChatFindHistoryRequest }): Promise<NativeChatOlderPageResult> {
   const initial = getState()
   if (initial.items.some((item) => item.itemId === find.entryId)) {
     return 'applied'
@@ -105,11 +104,12 @@ async function readStructuredFindHistory({
       | { direction: 'tail' }
       | { direction: 'before'; cursor: { epoch: string; sequence: number } }
   ) =>
-    callStructuredAgentSession<AgentSessionHistoryResult>(target, 'agentSession.history', {
-      sessionId,
-      ...params,
-      limit: AGENT_SESSION_HISTORY_MAX_LIMIT
-    })
+    callStructuredAgentSession<AgentSessionHistoryResult>(
+      target,
+      'agentSession.history',
+      { sessionId, ...params, limit: AGENT_SESSION_HISTORY_MAX_LIMIT },
+      { signal: find.signal }
+    )
   const superseded = () => find.signal.aborted || shouldStop() || getState().epoch !== epoch
   try {
     let response = await readWindow(
@@ -134,7 +134,8 @@ async function readStructuredFindHistory({
         sessionId,
         initialPage,
         getState,
-        shouldStop: superseded
+        shouldStop: superseded,
+        signal: find.signal
       })
       if (caughtUp.status === 'superseded') {
         return 'superseded'

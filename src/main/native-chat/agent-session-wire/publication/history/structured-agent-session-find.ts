@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../../../shared/collections/bounded-map'
 import { unrefTimer } from '../../../../../shared/timers/unref-timer'
 import type { JournalSqlReads } from '../../../agent-session-journal/journal-sql-reads'
 import type {
@@ -22,25 +23,16 @@ type FindSnapshot = {
   index: NativeChatFindIndex
 }
 type FindQuery = Pick<Parameters<Reads['findPage']>[0], 'revision' | 'query'>
-
-const completed = new Map<string, FindSnapshot>()
+const completed = new BoundedMap<string, FindSnapshot>({
+  maxEntries: 16,
+  maxBytes: 48 * 1024 * 1024,
+  sizeOf: (scan) => scan.index.retainedBytes
+})
 let expiration: ReturnType<typeof setTimeout> | undefined
-const MAX_CACHED_SCANS = 16
 const MAX_DOCUMENT_BYTES = 32 * 1024 * 1024
 const MAX_DELTA_CATCHUP_PASSES = 3
-
 function retainScan(snapshot: FindSnapshot): void {
-  completed.delete(snapshot.key)
   completed.set(snapshot.key, snapshot)
-  let retained = 0
-  for (const kept of completed.values()) {
-    retained += kept.index.retainedBytes
-  }
-  while (completed.size > MAX_CACHED_SCANS || retained > 48 * 1024 * 1024) {
-    const oldest = completed.keys().next().value!
-    retained -= completed.get(oldest)!.index.retainedBytes
-    completed.delete(oldest)
-  }
   clearTimeout(expiration)
   expiration = setTimeout(() => completed.clear(), 60_000)
   unrefTimer(expiration)
@@ -66,7 +58,7 @@ export function findInStructuredAgentSession(
           ? { ...input, start: { ...input.start, sequence: cursorRead.entrySequence } }
           : input
       const key = JSON.stringify([sessionId, revision.epoch, input.query])
-      const kept = completed.get(key)
+      const kept = completed.peek(key)
       const query = { query: input.query, revision }
       const scan =
         (kept?.revision.sequence === revision.sequence
@@ -82,7 +74,6 @@ export function findInStructuredAgentSession(
     return { error: 'superseded' }
   })
 }
-
 async function readSnapshot(
   reads: Reads,
   key: string,
@@ -90,16 +81,12 @@ async function readSnapshot(
   signal: AbortSignal | undefined
 ): Promise<FindSnapshot | undefined> {
   const documents: JournalFindPage['documents'] = []
-  let afterOrdinal = -1
   let afterPosition: JournalFindPosition | undefined
   let firstFloor: number | undefined
   let bytes = 0
   for (;;) {
     signal?.throwIfAborted()
-    const page = await reads.findPage(
-      { ...query, afterOrdinal, ...(afterPosition ? { afterPosition } : {}) },
-      signal
-    )
+    const page = await reads.findPage({ ...query, afterOrdinal: -1, afterPosition }, signal)
     signal?.throwIfAborted()
     if (page.changed || (firstFloor !== undefined && page.floor !== firstFloor)) {
       return undefined
@@ -107,11 +94,11 @@ async function readSnapshot(
     firstFloor ??= page.floor
     for (const row of page.documents) {
       bytes += 128 + 2 * row.entryId.length
-      if (bytes > MAX_DOCUMENT_BYTES) {
-        throw new Error('Chat find exceeds its read budget')
-      }
-      documents.push(row)
     }
+    if (bytes > MAX_DOCUMENT_BYTES) {
+      throw new Error('Chat find exceeds its read budget')
+    }
+    documents.push(...page.documents)
     if (page.nextOrdinal === null) {
       signal?.throwIfAborted()
       return {
@@ -121,11 +108,9 @@ async function readSnapshot(
         index: new NativeChatFindIndex(documents)
       }
     }
-    afterOrdinal = page.nextOrdinal
     afterPosition = page.nextPosition ?? undefined
   }
 }
-
 async function updateSnapshot(
   reads: Reads,
   snapshot: FindSnapshot,
@@ -155,9 +140,7 @@ async function updateSnapshot(
       if (page.changed || page.rescan || !page.changedIds) {
         return undefined
       }
-      if (page.sequence !== undefined && page.sequence > observedSequence) {
-        observedSequence = page.sequence
-      }
+      observedSequence = Math.max(observedSequence, page.sequence ?? 0)
       for (const id of page.changedIds) {
         changed.add(id)
       }
@@ -179,9 +162,7 @@ async function updateSnapshot(
         if (page.changed || page.rescan || page.floor !== current.floor) {
           return undefined
         }
-        if (page.sequence !== undefined && page.sequence > observedSequence) {
-          observedSequence = page.sequence
-        }
+        observedSequence = Math.max(observedSequence, page.sequence ?? 0)
         for (const row of page.documents) {
           updated.set(row.entryId, row)
         }

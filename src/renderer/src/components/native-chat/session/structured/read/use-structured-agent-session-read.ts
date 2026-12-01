@@ -94,7 +94,7 @@ export function useStructuredAgentSessionRead(args: {
     initialHistoryAutoLoad: snapshot.initialHistoryAutoLoad,
     loadOlder: historyWindow.loadOlder,
     retainHistory: owner.retainHistory,
-    trimHistory: owner.trimHistory,
+    trimHistory: historyWindow.trimHistory,
     providerSession: snapshot.providerSession
   }
 }

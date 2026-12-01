@@ -1,23 +1,16 @@
 import type {
-  NativeChatFindDocument,
   NativeChatFindInput,
   NativeChatFindResult
 } from '../../../shared/native-chat/find/native-chat-session-find'
+import type { JournalFindDocument } from '../agent-session-journal/journal-find-contract'
 
-export type OrderedFindDocument = NativeChatFindDocument & {
-  sequence: number
-  sequenceIndex: number
-}
-type Document = OrderedFindDocument
 type Weight = { matches: number; entries: number }
 const WINDOW = 17
-const compare = (left: Document, right: Document): number =>
+const compare = (left: JournalFindDocument, right: JournalFindDocument): number =>
   left.sequence - right.sequence || left.sequenceIndex - right.sequenceIndex
-
 /** A Fenwick tree keeps both occurrence and message ranks current when a live row changes. */
 class FindRanks {
   private readonly tree: Weight[] = [{ matches: 0, entries: 0 }]
-
   private prefix(end: number, field: keyof Weight): number {
     let total = 0
     for (let i = end; i > 0; i -= i & -i) {
@@ -25,14 +18,11 @@ class FindRanks {
     }
     return total
   }
-
   before = (index: number): Weight => ({
     matches: this.prefix(index, 'matches'),
     entries: this.prefix(index, 'entries')
   })
-
   total = (): Weight => this.before(this.tree.length - 1)
-
   append(count: number): void {
     const index = this.tree.length
     const before = index - (index & -index)
@@ -42,7 +32,6 @@ class FindRanks {
         Number(count > 0) + this.prefix(index - 1, 'entries') - this.prefix(before, 'entries')
     })
   }
-
   update(row: number, previous: number, count: number): void {
     if (count === previous) {
       return
@@ -52,7 +41,6 @@ class FindRanks {
       this.tree[i]!.entries += Number(count > 0) - Number(previous > 0)
     }
   }
-
   rowAt(rank: number, field: keyof Weight): number {
     let row = 0
     for (let bit = 2 ** Math.floor(Math.log2(this.tree.length)); bit > 0; bit >>= 1) {
@@ -65,34 +53,25 @@ class FindRanks {
     return row
   }
 }
-
-/** Stores only match-bearing messages (`count > 0`) so zero-match history never consumes memory. */
 export class NativeChatFindIndex {
-  private rows: (Document | undefined)[] = []
+  private rows: (JournalFindDocument | undefined)[] = []
   private byId = new Map<string, number>()
   private ranks = new FindRanks()
   private bytes = 0
   private removed = 0
-  private tail: Document | undefined
-
+  private tail: JournalFindDocument | undefined
   constructor(
-    rows: readonly Document[],
+    rows: readonly JournalFindDocument[],
     private readonly limit = 32 * 1024 * 1024
   ) {
     for (const row of rows.filter((entry) => entry.count > 0).toSorted(compare)) {
       this.append(row)
     }
   }
-
   get retainedBytes(): number {
     return this.bytes
   }
-
-  has(id: string): boolean {
-    return this.byId.has(id)
-  }
-
-  private append(document: Document): void {
+  private append(document: JournalFindDocument): void {
     this.bytes += 128 + 2 * document.entryId.length
     if (this.bytes > this.limit) {
       throw new Error('Chat find exceeds its read budget')
@@ -102,8 +81,7 @@ export class NativeChatFindIndex {
     this.tail = document
     this.ranks.append(document.count)
   }
-
-  private rewrite(rows: Document[]): void {
+  private rewrite(rows: JournalFindDocument[]): void {
     this.rows = []
     this.byId.clear()
     this.ranks = new FindRanks()
@@ -114,9 +92,8 @@ export class NativeChatFindIndex {
       this.append(row)
     }
   }
-
-  apply(changedIds: Set<string>, updates: Map<string, Document>): void {
-    const appended: Document[] = []
+  apply(changedIds: Set<string>, updates: Map<string, JournalFindDocument>): void {
+    const appended: JournalFindDocument[] = []
     let needsOrdering = false
     for (const id of changedIds) {
       const index = this.byId.get(id)
@@ -147,7 +124,6 @@ export class NativeChatFindIndex {
       this.append(row)
     }
   }
-
   private firstRowAtOrAfterSequence(sequence: number, entries: number): number | undefined {
     let low = 0
     let high = entries
@@ -161,7 +137,6 @@ export class NativeChatFindIndex {
     }
     return low < entries ? this.ranks.rowAt(low, 'entries') : undefined
   }
-
   select(input: NativeChatFindInput): NativeChatFindResult {
     const { matches: totalMatches, entries } = this.ranks.total()
     if (!totalMatches) {

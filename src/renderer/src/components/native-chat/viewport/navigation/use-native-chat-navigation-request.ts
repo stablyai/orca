@@ -6,7 +6,6 @@ import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-c
 type NavigationRequest =
   | { kind: 'diff'; target: NativeChatDiffReveal }
   | { kind: 'rail'; messageId: string; requestId: number; fromLink?: true; offset?: number }
-
 export type NativeChatNavigationRequest = {
   revealedDiff: NativeChatDiffReveal | null
   railJump: { messageId: string; requestId: number; fromLink?: true; offset?: number } | null

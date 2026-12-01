@@ -1,64 +1,21 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   reduceStructuredAgentSession,
-  type StructuredAgentSessionAction,
   type StructuredAgentSessionState
 } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   LoadNativeChatOlderHistory,
-  NativeChatFindHistoryRequest,
   NativeChatOlderPageResult
 } from '../../../viewport/history/native-chat-pagination'
 import { readStructuredAgentSessionOlderPage } from './structured-agent-session-older-page-read'
 import type { StructuredAgentSessionReadOwner } from './structured-agent-session-read-owner-contract'
 
-type ScopedWindow = {
-  owner: StructuredAgentSessionReadOwner
-  sessionId: string
-  epoch: string
-  state: StructuredAgentSessionState
+type Read = {
+  scope: object
+  controller: AbortController
+  promise?: Promise<NativeChatOlderPageResult>
 }
-
-async function runPaneFindWindowRead(args: {
-  target: RuntimeClientTarget
-  sessionId: string
-  owner: StructuredAgentSessionReadOwner
-  find: NativeChatFindHistoryRequest
-  requestId: number
-  isCurrent: () => boolean
-  getLocalState: () => StructuredAgentSessionState | null
-  setLocalWindow: (next: StructuredAgentSessionState | null) => void
-  onDone: () => void
-}): Promise<NativeChatOlderPageResult> {
-  let fellBackToLive = false
-  try {
-    const outcome = await readStructuredAgentSessionOlderPage({
-      target: args.target,
-      sessionId: args.sessionId,
-      getState: () => args.getLocalState() ?? args.owner.getSnapshot().state,
-      apply: (action: StructuredAgentSessionAction) => {
-        const next =
-          action.type === 'history-window' && action.page.hasNewer
-            ? reduceStructuredAgentSession(args.owner.getSnapshot().state, action)
-            : null
-        fellBackToLive ||= next === null
-        args.setLocalWindow(next)
-      },
-      shouldStop: () => !args.isCurrent() || args.find.signal.aborted,
-      find: args.find
-    })
-    return fellBackToLive &&
-      !args.owner.getSnapshot().state.items.some((i) => i.itemId === args.find.entryId)
-      ? await args.owner.loadOlder(args.find)
-      : outcome
-  } finally {
-    if (args.isCurrent()) {
-      args.onDone()
-    }
-  }
-}
-
 /** Owns per-pane historical Find windows without mutating the shared live owner. */
 export function useStructuredAgentSessionHistoryWindow({
   sessionId,
@@ -75,150 +32,143 @@ export function useStructuredAgentSessionHistoryWindow({
   ownerLoadingOlder: boolean
   ownerGeneration: number
 }) {
-  const [scoped, setScoped] = useState<ScopedWindow | null>(null)
-  const [loadingScope, setLoadingScope] = useState<{
-    owner: StructuredAgentSessionReadOwner
-    sessionId: string
-    epoch: string | null
+  const epoch = ownerState.epoch
+  const scope = useMemo(
+    () => ({ owner, sessionId, target, epoch }),
+    [owner, sessionId, target, epoch]
+  )
+  const [scoped, setScoped] = useState<{
+    scope: object
+    state: StructuredAgentSessionState
   } | null>(null)
-  const [localGeneration, setLocalGeneration] = useState(0)
-  const activeWindow =
-    scoped !== null &&
-    scoped.owner === owner &&
-    scoped.sessionId === sessionId &&
-    scoped.epoch === ownerState.epoch &&
-    scoped.state.hasNewer
-      ? scoped.state
-      : null
-  const localLoadingOlder =
-    loadingScope !== null &&
-    loadingScope.owner === owner &&
-    loadingScope.sessionId === sessionId &&
-    loadingScope.epoch === ownerState.epoch
-
-  const activeWindowRef = useRef(activeWindow)
-  const requestIdRef = useRef(0)
-  const inFlightOlderRef = useRef<Promise<NativeChatOlderPageResult> | null>(null)
-
-  useLayoutEffect(() => {
-    activeWindowRef.current = activeWindow
-  }, [activeWindow])
-
+  const [loading, setLoading] = useState<object | null>(null)
+  const [generation, setGeneration] = useState(0)
+  const local = useRef<typeof scoped>(null)
+  const inFlight = useRef<Read | null>(null)
+  const window = scoped?.scope === scope && scoped.state.hasNewer ? scoped.state : null
   useEffect(
     () => () => {
-      requestIdRef.current += 1
-      inFlightOlderRef.current = null
+      if (inFlight.current?.scope === scope) {
+        inFlight.current.controller.abort()
+      }
     },
-    [owner, sessionId, target, ownerState.epoch]
+    [scope]
   )
-
-  const clearLocal = useCallback((bump: boolean) => {
-    requestIdRef.current += 1
-    inFlightOlderRef.current = null
-    activeWindowRef.current = null
+  const clearLocal = useCallback(() => {
+    inFlight.current?.controller.abort()
+    inFlight.current = null
+    local.current = null
     setScoped(null)
-    setLoadingScope(null)
-    if (bump) {
-      setLocalGeneration((v) => v + 1)
-    }
+    setLoading(null)
+    setGeneration((n) => n + 1)
   }, [])
-
+  const trimHistory = useCallback(() => {
+    clearLocal()
+    owner.trimHistory()
+  }, [clearLocal, owner])
   const loadOlder = useCallback<LoadNativeChatOlderHistory>(
     async (find) => {
       if (find?.signal.aborted) {
         return 'superseded'
       }
       const live = owner.getSnapshot().state
-      if (find?.returnToLive) {
-        clearLocal(true)
-        return live.hasNewer || live.status !== 'ready' ? owner.loadOlder(find) : 'applied'
-      }
-      if (find && find.sequence !== undefined) {
-        if (!live.hasNewer && live.items.some((item) => item.itemId === find.entryId)) {
-          clearLocal(true)
+      const getLocal = () => (local.current?.scope === scope ? local.current.state : null)
+      const history = find?.sequence === undefined ? getLocal() : null
+      const jumping = find?.sequence !== undefined
+      if (
+        find?.returnToLive ||
+        (jumping && !live.hasNewer && live.items.some((item) => item.itemId === find.entryId))
+      ) {
+        clearLocal()
+        if (!find.returnToLive || (!live.hasNewer && live.status === 'ready')) {
           return 'applied'
         }
-        const epoch = live.epoch
-        if (!epoch || (!live.hasOlder && !live.hasNewer && !activeWindowRef.current)) {
-          return 'exhausted'
-        }
-        const requestId = ++requestIdRef.current
-        inFlightOlderRef.current = null
-        setLoadingScope({ owner, sessionId, epoch })
-        return runPaneFindWindowRead({
-          target,
-          sessionId,
-          owner,
-          find,
-          requestId,
-          isCurrent: () => requestIdRef.current === requestId,
-          getLocalState: () => activeWindowRef.current,
-          setLocalWindow: (next) => {
-            activeWindowRef.current = next
-            setScoped(next ? { owner, sessionId, epoch, state: next } : null)
-            setLocalGeneration((v) => v + 1)
-          },
-          onDone: () => setLoadingScope(null)
-        })
       }
-      const cur = activeWindowRef.current
-      if (!cur || !cur.hasNewer || live.epoch !== cur.epoch) {
-        return owner.loadOlder(find)
+      if (!find && !history) {
+        return owner.loadOlder()
       }
-      if (inFlightOlderRef.current) {
-        return inFlightOlderRef.current
+      if (!find && inFlight.current?.promise && !inFlight.current.controller.signal.aborted) {
+        return inFlight.current.promise
       }
-      const epoch = cur.epoch
-      const requestId = ++requestIdRef.current
-      setLoadingScope({ owner, sessionId, epoch })
-      const promise = readStructuredAgentSessionOlderPage({
+      inFlight.current?.controller.abort()
+      const read: Read = { scope, controller: new AbortController() }
+      inFlight.current = read
+      const signal = find
+        ? AbortSignal.any([find.signal, read.controller.signal])
+        : read.controller.signal
+      const anchored = find && { ...find, signal }
+      if (find?.returnToLive || (!jumping && !history)) {
+        setLoading(null)
+        return owner.loadOlder(anchored)
+      }
+      if (jumping && (!live.epoch || (!live.hasOlder && !live.hasNewer && !getLocal()))) {
+        setLoading(null)
+        return 'exhausted'
+      }
+      setLoading(scope)
+      let fellBackToLive = false
+      read.promise = readStructuredAgentSessionOlderPage({
         target,
         sessionId,
-        getState: () => activeWindowRef.current ?? owner.getSnapshot().state,
+        getState: () => getLocal() ?? owner.getSnapshot().state,
         apply: (action) => {
-          const prev = activeWindowRef.current
-          if (!prev?.hasNewer || !epoch) {
-            return
+          const state = jumping ? owner.getSnapshot().state : getLocal()
+          const next =
+            state && (!jumping || (action.type === 'history-window' && action.page.hasNewer))
+              ? reduceStructuredAgentSession(state, action)
+              : null
+          fellBackToLive = jumping && !next
+          local.current = next ? { scope, state: next } : null
+          setScoped(local.current)
+          if (jumping) {
+            setGeneration((n) => n + 1)
           }
-          const next = reduceStructuredAgentSession(prev, action)
-          activeWindowRef.current = next
-          setScoped({ owner, sessionId, epoch, state: next })
         },
-        shouldStop: () => requestIdRef.current !== requestId
-      }).finally(() => {
-        if (requestIdRef.current === requestId) {
-          inFlightOlderRef.current = null
-          setLoadingScope(null)
-        }
+        shouldStop: () =>
+          signal.aborted ||
+          inFlight.current !== read ||
+          owner.getSnapshot().state.epoch !== live.epoch,
+        signal,
+        find: jumping ? anchored : undefined
       })
-      inFlightOlderRef.current = promise
-      return promise
+        .then((outcome) =>
+          fellBackToLive &&
+          anchored &&
+          !owner.getSnapshot().state.items.some((item) => item.itemId === anchored.entryId)
+            ? owner.loadOlder(anchored)
+            : outcome
+        )
+        .finally(() => {
+          if (inFlight.current === read && !read.controller.signal.aborted) {
+            inFlight.current = null
+            setLoading(null)
+          }
+        })
+      return read.promise
     },
-    [clearLocal, owner, sessionId, target]
+    [clearLocal, owner, scope, sessionId, target]
   )
-
-  const state = useMemo<StructuredAgentSessionState>(
+  const state = useMemo(
     () =>
-      activeWindow
+      window
         ? {
             ...ownerState,
-            items: activeWindow.items,
-            submissions: activeWindow.submissions,
-            hasOlder: activeWindow.hasOlder,
+            items: window.items,
+            submissions: window.submissions,
+            hasOlder: window.hasOlder,
             hasNewer: true,
-            retainedOwnItemLimit: activeWindow.retainedOwnItemLimit,
-            retainedItemCap: activeWindow.retainedItemCap
+            retainedOwnItemLimit: window.retainedOwnItemLimit,
+            retainedItemCap: window.retainedItemCap
           }
         : ownerState,
-    [activeWindow, ownerState]
+    [window, ownerState]
   )
-
   return {
     state,
-    inHistoryWindow: activeWindow !== null,
-    loadingOlder:
-      activeWindow !== null ? localLoadingOlder : localLoadingOlder || ownerLoadingOlder,
-    olderHistoryGeneration: ownerGeneration + localGeneration,
-    loadOlder
+    inHistoryWindow: window !== null,
+    loadingOlder: loading === scope || (!window && ownerLoadingOlder),
+    olderHistoryGeneration: ownerGeneration + generation,
+    loadOlder,
+    trimHistory
   }
 }

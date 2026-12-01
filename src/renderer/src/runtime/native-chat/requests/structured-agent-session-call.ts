@@ -18,6 +18,7 @@ export async function callStructuredAgentSession<TResult>(
   options: {
     skipCompatibilityCheck?: true
     beforeSend?: () => void
+    signal?: AbortSignal
     expectedEnvironmentRuntimeId?: string
     expectedEnvironmentPairingRevision?: number
   } = {}

@@ -21,11 +21,12 @@ export function readsQueuedImageCards(ctx: QueuedImageReader): boolean {
   )
 }
 
-export function queuedImageHistoryReader(ctx: QueuedImageReader) {
+export function queuedImageHistoryReader(ctx: QueuedImageReader & Pick<RpcContext, 'signal'>) {
   return readsQueuedImageCards(ctx)
-    ? undefined
+    ? ctx.signal && { ...CLIENT_HISTORY_READER, signal: ctx.signal }
     : {
         ...CLIENT_HISTORY_READER,
+        signal: ctx.signal,
         snapshot: queuedImageReaderSnapshot,
         queueSourceIds: queuedImageSourceIds
       }

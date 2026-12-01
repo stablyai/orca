@@ -3,7 +3,7 @@ import { splitStableInlineChunks } from './native-chat-find-inline-chunks'
 import {
   CLOSING_FENCE,
   isPurePlainParagraph,
-  OPENING_FENCE,
+  readFindFenceOpen,
   splitStableMarkdownBlocks,
   stripFenceIndent,
   type ParsedMarkdownChunk
@@ -15,10 +15,14 @@ import {
   trimTrailingAsciiSpaces
 } from './native-chat-find-match-counter'
 import { countMarkdownBlockMatches, parseSingleMarkdownChunk } from './native-chat-find-text'
+import {
+  readFindTableHeader,
+  readFindTableTail,
+  readUnclosedFindInline
+} from './native-chat-find-streaming-tails'
 
 const FLUSH_CHARS = 512
-const BACKTICK_MIN_TAIL = 256
-
+const LINE_PREFIX = /^ {0,3}(?:> ?)*(?:(?:[-+*]|\d{1,9}[.)]|#{1,6})[ \t]+)?/
 type Cursor = {
   q: string
   count: number
@@ -27,66 +31,64 @@ type Cursor = {
   hasContent: boolean
   spaces: number
   tail: string
-  fence: { char: '`' | '~'; len: number; indent: number; isMath: boolean; started: boolean } | null
-  unclosedBt: boolean
+  fence: ReturnType<typeof readFindFenceOpen>
+  rewindOn: string
+  table: boolean
+  atRowStart: boolean
 }
-
 const cursors = new BoundedMap<string, Cursor>({
   maxEntries: 128,
   maxBytes: 2 * 1024 * 1024,
   sizeOf: (c, key) => 256 + 2 * (key.length + c.tail.length + c.carry.length)
 })
-
 const ZERO = {
   carry: '',
   endsPlain: false,
   hasContent: false,
   spaces: 0,
   fence: null,
-  unclosedBt: false
+  rewindOn: '',
+  table: false,
+  atRowStart: false
 }
-
-function commitPlain(c: Cursor, text: string): void {
-  const lead = c.hasContent ? 0 : text.length - text.trimStart().length
+function scorePlain(c: Cursor, text: string, commit = false): number {
   const trimmed = trimTrailingAsciiSpaces(text)
-  const body = trimmed.slice(lead)
+  const body = c.hasContent ? trimmed : commit ? trimmed.trimStart() : trimAsciiSpaces(trimmed)
   const trailing = text.length - trimmed.length
   if (!body) {
-    c.spaces += c.hasContent ? trailing : 0
-    return
+    if (commit && c.hasContent) {
+      c.spaces += trailing
+    }
+    return 0
   }
   const step = countStepFolded(c.endsPlain ? c.carry : '', ' '.repeat(c.spaces) + body, c.q)
-  Object.assign(c, {
-    count: c.count + step.count,
-    carry: step.carry,
-    endsPlain: true,
-    hasContent: true,
-    spaces: trailing
-  })
+  if (commit) {
+    c.count += step.count
+    c.carry = step.carry
+    c.endsPlain = c.hasContent = true
+    c.spaces = trailing
+  }
+  return step.count
 }
-
-function applyChunk(c: Cursor, chunk: ParsedMarkdownChunk, sep: string | null, mutate = true) {
+function applyChunk(c: Cursor, chunk: ParsedMarkdownChunk, mutate = true) {
   const s = scoreFindChunkStep(
     c.carry,
     c.endsPlain,
-    ' '.repeat(c.spaces) + (sep ?? ''),
+    ' '.repeat(c.spaces),
     chunk.segments,
     chunk.startsWithPlainText,
     chunk.endsWithPlainText,
     c.q
   )
   if (mutate) {
-    Object.assign(c, {
-      spaces: 0,
-      count: c.count + s.count,
-      carry: s.carry,
-      endsPlain: s.endsPlain,
-      hasContent: c.hasContent || s.changed
-    })
+    c.spaces = 0
+    c.count += s.count
+    c.carry = s.carry
+    c.endsPlain = s.endsPlain
+    c.hasContent ||= s.changed
   }
   return s.count
 }
-
 function advanceFenced(c: Cursor): boolean {
   const f = c.fence!
   const lastNl = c.tail.lastIndexOf('\n')
@@ -114,20 +116,49 @@ function advanceFenced(c: Cursor): boolean {
   c.tail = rest
   return false
 }
-
+function flushPlain(c: Cursor, raw: string): void {
+  const keep = Math.max(32, c.q.length)
+  let cut = raw.lastIndexOf(' ', raw.length - keep)
+  cut = cut >= 0 ? cut + 1 : raw.length - keep
+  const previous = raw.charCodeAt(cut - 1)
+  if (previous >= 0xd800 && previous <= 0xdbff) {
+    cut -= 1
+  }
+  if (cut > 0) {
+    scorePlain(c, raw.slice(0, cut), true)
+    c.tail = raw.slice(cut)
+  }
+}
+function advanceTable(c: Cursor): boolean {
+  if (!c.table) {
+    const header = !c.hasContent && readFindTableHeader(c.tail)
+    if (!header) {
+      return false
+    }
+    c.count += countMarkdownBlockMatches(header, c.q)
+    c.tail = c.tail.slice(header.length + 1)
+    c.table = c.atRowStart = true
+  }
+  const next = readFindTableTail(c.tail, c.atRowStart, (cell) => {
+    c.count += liveTailCount({ ...c, tail: cell })
+    Object.assign(c, ZERO, { table: true })
+  })
+  c.tail = next.tail
+  c.table = next.table
+  c.atRowStart = next.atRowStart
+  if (c.table && c.tail.length >= FLUSH_CHARS && isPurePlainParagraph(c.tail)) {
+    flushPlain(c, c.tail)
+    c.atRowStart = false
+  }
+  return c.table
+}
 function advanceParagraph(c: Cursor): void {
   const raw = c.tail
   if (!c.hasContent && /^ {0,3}(`{3,}|~{3,})/.test(raw)) {
     const nl = raw.indexOf('\n')
-    const open = nl === -1 ? null : OPENING_FENCE.exec(raw.slice(0, nl))
-    if (open && !(open[2]![0] === '`' && open[3]!.includes('`'))) {
-      c.fence = {
-        char: open[2]![0] === '~' ? '~' : '`',
-        len: open[2]!.length,
-        indent: open[1]!.length,
-        isMath: (open[3]!.trim().split(/[ \t]+/)[0] ?? '') === 'math',
-        started: false
-      }
+    const open = nl === -1 ? null : readFindFenceOpen(raw.slice(0, nl))
+    if (open) {
+      c.fence = open
       c.tail = raw.slice(nl + 1)
       return
     }
@@ -135,43 +166,32 @@ function advanceParagraph(c: Cursor): void {
   if (raw.length < FLUSH_CHARS) {
     return
   }
-  if (isPurePlainParagraph(raw)) {
-    const cut = raw.lastIndexOf(' ')
-    if (cut > 0) {
-      commitPlain(c, raw.slice(0, cut + 1))
-      c.tail = raw.slice(cut + 1)
-    }
+  // A container prefix is omitted once its first line can be committed.
+  const body = c.hasContent ? raw : raw.replace(LINE_PREFIX, '')
+  if (isPurePlainParagraph(body)) {
+    flushPlain(c, body)
     return
   }
-  const chunks = splitStableInlineChunks(raw, FLUSH_CHARS)
-  if (chunks && chunks.length > 1) {
-    for (let i = 0; i < chunks.length - 1; i++) {
-      applyChunk(c, parseSingleMarkdownChunk(chunks[i]!), i === 0 ? null : ' ')
+  const chunks = splitStableInlineChunks(body, FLUSH_CHARS)
+  if (chunks) {
+    let prefix = raw.slice(0, raw.length - body.length)
+    for (const chunk of chunks.slice(0, -1)) {
+      applyChunk(c, parseSingleMarkdownChunk(prefix + chunk))
+      c.spaces = 1
+      prefix = ''
     }
-    c.spaces = 1
     c.tail = chunks.at(-1)!
     return
   }
-  const bt = raw.indexOf('`')
-  if (
-    !raw.includes('\n') &&
-    bt !== -1 &&
-    bt === raw.lastIndexOf('`') &&
-    raw.length - bt >= BACKTICK_MIN_TAIL &&
-    isPurePlainParagraph(raw.slice(0, bt))
-  ) {
-    commitPlain(c, raw.slice(0, bt + 1))
-    c.unclosedBt = true
-    c.tail = raw.slice(bt + 1)
+  const open = readUnclosedFindInline(body, FLUSH_CHARS)
+  if (open) {
+    c.rewindOn = [...new Set(c.rewindOn + open.rewindOn)].join('')
+    flushPlain(c, open.text)
   }
 }
-
 function liveTailCount(c: Cursor): number {
   const raw = c.tail
-  if (!raw) {
-    return 0
-  }
-  if (c.fence) {
+  if (c.fence && raw) {
     const close = CLOSING_FENCE.exec(raw)
     if (
       c.fence.isMath ||
@@ -186,39 +206,29 @@ function liveTailCount(c: Cursor): number {
     ).count
   }
   if (isPurePlainParagraph(raw)) {
-    const trimmed = c.hasContent ? trimTrailingAsciiSpaces(raw) : trimAsciiSpaces(raw)
-    return trimmed
-      ? countStepFolded(c.endsPlain ? c.carry : '', ' '.repeat(c.spaces) + trimmed, c.q).count
-      : 0
+    return scorePlain(c, raw)
+  }
+  if (c.table) {
+    return applyChunk(c, parseSingleMarkdownChunk(`| |\n|-|\n| ${raw} |`), false)
   }
   return c.hasContent
-    ? applyChunk(c, parseSingleMarkdownChunk(raw), null, false)
+    ? applyChunk(c, parseSingleMarkdownChunk(raw), false)
     : countMarkdownBlockMatches(raw, c.q)
 }
-
 function advance(c: Cursor): void {
   for (;;) {
-    if (c.fence) {
-      if (!advanceFenced(c)) {
-        return
-      }
-      continue
+    if ((c.fence && !advanceFenced(c)) || advanceTable(c)) {
+      return
     }
-    const blank = c.tail.indexOf('\n\n')
-    if (blank !== -1) {
-      const blocks = c.hasContent ? null : splitStableMarkdownBlocks(c.tail)
-      if (blocks && blocks.length > 1) {
-        for (let i = 0; i < blocks.length - 1; i++) {
-          c.count += countMarkdownBlockMatches(blocks[i]!, c.q)
-        }
-        Object.assign(c, ZERO, { tail: blocks.at(-1)! })
+    if (c.hasContent) {
+      const boundary = c.tail.search(/\n(?=\n| {0,3}(?:[-+*]|1[.)]|>|#{1,6})[ \t])/)
+      if (boundary !== -1) {
+        c.count += liveTailCount({ ...c, tail: c.tail.slice(0, boundary) })
+        Object.assign(c, ZERO, { tail: c.tail.slice(boundary + 1).replace(/^\n+/, '') })
         continue
       }
-      if (c.hasContent) {
-        c.count += liveTailCount({ ...c, tail: c.tail.slice(0, blank) })
-        Object.assign(c, ZERO, { tail: c.tail.slice(blank + 2).replace(/^\n+/, '') })
-        continue
-      }
+    } else {
+      commitStableBlocks(c)
     }
     const before = c.tail.length
     advanceParagraph(c)
@@ -227,7 +237,13 @@ function advance(c: Cursor): void {
     }
   }
 }
-
+function commitStableBlocks(c: Cursor): void {
+  const blocks = splitStableMarkdownBlocks(c.tail)
+  for (const block of blocks.slice(0, -1)) {
+    c.count += countMarkdownBlockMatches(block, c.q)
+  }
+  c.tail = blocks.at(-1) ?? ''
+}
 /** Counts matches incrementally for an append-only message in O(delta); rewinds on rewrite or delimiter close. */
 export function countNativeChatFindIncremental({
   docKey,
@@ -249,17 +265,12 @@ export function countNativeChatFindIncremental({
   if (
     !existing ||
     delta === undefined ||
-    (existing.unclosedBt && delta.includes('`')) ||
+    Array.from(existing.rewindOn).some((marker) => delta.includes(marker)) ||
     (existing.hasContent &&
       !existing.fence &&
       (delta.includes('\n[') || delta.includes('\n---') || delta.includes('\n===')))
   ) {
-    c = { q: foldedQuery, count: 0, tail: '', ...ZERO }
-    const blocks = splitStableMarkdownBlocks(readFullText())
-    for (let i = 0; i < blocks.length - 1; i++) {
-      c.count += countMarkdownBlockMatches(blocks[i]!, foldedQuery)
-    }
-    c.tail = blocks.at(-1) ?? ''
+    c = { q: foldedQuery, count: 0, tail: readFullText(), ...ZERO }
   } else {
     c = existing
     c.tail += delta
@@ -268,7 +279,6 @@ export function countNativeChatFindIncremental({
   cursors.set(key, c)
   return c.count + liveTailCount(c)
 }
-
 export function clearNativeChatFindIncrementalDoc(docKey: string): void {
   for (const key of cursors.keys()) {
     if (key.startsWith(`${docKey}\0`)) {

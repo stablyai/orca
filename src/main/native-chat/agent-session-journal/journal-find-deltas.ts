@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type Database from '../../sqlite/sync-database'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 
@@ -6,11 +7,8 @@ const present = {
   index: new WeakSet<Database.Database>(),
   tail: new WeakSet<Database.Database>()
 }
-const writerCache = new WeakMap<
-  Database.Database,
-  Map<string, { rev: number; text: string; skeleton: string }>
->()
-
+type DeltaSource = { rev: number; text: string; skeleton: string }
+const writerCache = new WeakMap<Database.Database, BoundedMap<string, DeltaSource>>()
 function has(db: Database.Database, set: WeakSet<Database.Database>, type: string, name: string) {
   if (set.has(db)) {
     return true
@@ -22,12 +20,10 @@ function has(db: Database.Database, set: WeakSet<Database.Database>, type: strin
   }
   return ok
 }
-
 export const hasJournalSearchablePositionIndex = (db: Database.Database): boolean =>
   has(db, present.index, 'index', 'journal_items_searchable_position')
 const hasDeltas = (db: Database.Database) => has(db, present.deltas, 'table', 'journal_find_deltas')
 const hasTail = (db: Database.Database) => has(db, present.tail, 'table', 'journal_text_tail')
-
 function singleTextOf(item: AgentJournalRenderItem) {
   const { body } = item
   if (
@@ -45,8 +41,6 @@ function singleTextOf(item: AgentJournalRenderItem) {
     skeleton: `${item.sequence}:${item.sequenceIndex ?? 0}:${JSON.stringify(bodyMeta)}`
   }
 }
-
-/** Records append-only single-text deltas so Find refreshes read O(delta) bytes without full hydration. */
 export function recordJournalFindTextDelta(
   db: Database.Database,
   { sessionId, epoch }: { sessionId: string; epoch: string },
@@ -90,15 +84,9 @@ export function recordJournalFindTextDelta(
   } else if (prev || previous !== undefined) {
     del()
   }
-  const map = cache ?? new Map<string, { rev: number; text: string; skeleton: string }>()
-  if (!cache) {
-    writerCache.set(db, map)
-  }
-  map.delete(key)
+  const map = cache ?? new BoundedMap<string, DeltaSource>({ maxEntries: 16 })
   map.set(key, { rev: next.revision, ...nextText })
-  if (map.size > 16) {
-    map.delete(map.keys().next().value!)
-  }
+  writerCache.set(db, map)
 }
 
 export function currentJournalTailFoldedChars(
@@ -116,8 +104,6 @@ export function currentJournalTailFoldedChars(
     .get(...prefix, itemId)
   return row ? Number(row.folded_chars) : null
 }
-
-/** Reads contiguous text appended after `afterRevision` from either `journal_text_tail` or `journal_find_deltas`. */
 export function readJournalFindTextDelta(
   db: Database.Database,
   prefix: readonly [string, string],

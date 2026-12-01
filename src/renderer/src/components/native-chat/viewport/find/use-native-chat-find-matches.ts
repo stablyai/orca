@@ -114,42 +114,40 @@ export function useNativeChatFindMatches({
       column: Element | null,
       matches: readonly Range[],
       found: readonly Range[],
-      extras: readonly Range[],
-      activeExtra: NativeChatFindExtraTarget | null | undefined
+      extras: readonly Range[]
     ) => {
-      if (activeExtra && extras.length > 0) {
-        const range = extras[Math.min(activeExtra.index, extras.length - 1)]
+      if (extraTarget && extras.length > 0) {
+        const range = extras[Math.min(extraTarget.index, extras.length - 1)]
         const index = range ? matches.indexOf(range) : -1
         activate(matches, index)
         if (
           range &&
-          !activeExtra.restoreOnly &&
-          revealedExtraRef.current !== activeExtra.navigationId
+          !extraTarget.restoreOnly &&
+          revealedExtraRef.current !== extraTarget.navigationId
         ) {
-          revealedExtraRef.current = activeExtra.navigationId
+          revealedExtraRef.current = extraTarget.navigationId
           revealMatch(range)
         }
         return
       }
       showTarget(column, matches, found)
     },
-    [activate, revealMatch, showTarget]
+    [activate, extraTarget, revealMatch, showTarget]
   )
-  const hostSelection = useRef({ target, extraTarget, hostTotalMatches, showHostOrExtra })
+  const hostSelection = useRef({ target, hostTotalMatches, showHostOrExtra })
   useLayoutEffect(() => {
-    hostSelection.current = { target, extraTarget, hostTotalMatches, showHostOrExtra }
-  }, [extraTarget, hostTotalMatches, showHostOrExtra, target])
+    hostSelection.current = { target, hostTotalMatches, showHostOrExtra }
+  }, [hostTotalMatches, showHostOrExtra, target])
   useEffect(() => {
     if (isVisible && target !== undefined && searchedQueryRef.current === query) {
       showHostOrExtra(
         rootRef.current?.querySelector(TRANSCRIPT_COLUMN_SELECTOR) ?? null,
         matchesRef.current,
         foundRef.current,
-        extraMatchesRef.current,
-        extraTarget
+        extraMatchesRef.current
       )
     }
-  }, [extraTarget, isVisible, query, rootRef, showHostOrExtra, target])
+  }, [isVisible, query, rootRef, showHostOrExtra, target])
 
   const search = useCallback(() => {
     const root = rootRef.current
@@ -182,13 +180,7 @@ export function useNativeChatFindMatches({
     setMatchCount(matches.length)
     setExtraMatchCount(extraMatches.length)
     if (hostSelection.current.target !== undefined) {
-      hostSelection.current.showHostOrExtra(
-        column ?? null,
-        matches,
-        found,
-        extraMatches,
-        hostSelection.current.extraTarget
-      )
+      hostSelection.current.showHostOrExtra(column ?? null, matches, found, extraMatches)
       return
     }
     const kept = keptRef.current

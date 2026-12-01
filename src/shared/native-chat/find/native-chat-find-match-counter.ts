@@ -4,7 +4,6 @@ let foldBytesObserver: ((bytes: number) => void) | null = null
 export function setNativeChatFindFoldObserver(observer: ((bytes: number) => void) | null): void {
   foldBytesObserver = observer
 }
-
 /** Linear ASCII space trim without regex backtracking on long internal space runs. */
 export function trimAsciiSpaces(text: string): string {
   let start = 0
@@ -17,7 +16,6 @@ export function trimAsciiSpaces(text: string): string {
   }
   return start === 0 && end === text.length ? text : text.slice(start, end)
 }
-
 export function trimTrailingAsciiSpaces(text: string): string {
   let end = text.length
   while (end > 0 && text.charCodeAt(end - 1) === 0x20) {
@@ -25,7 +23,6 @@ export function trimTrailingAsciiSpaces(text: string): string {
   }
   return end === text.length ? text : text.slice(0, end)
 }
-
 export function foldFindText(text: string): string {
   foldBytesObserver?.(text.length)
   if (!/[\u0080-\uffff]/.test(text)) {
@@ -37,10 +34,8 @@ export function foldFindText(text: string): string {
   }
   return normalized
 }
-
 export const foldNativeChatFindQuery = (query: string): string =>
   buildLocaleLowercaseIndex(query).text
-
 /** Counts non-overlapping matches across `carry + foldFindText(text)` in O(text.length). */
 export function countStepFolded(
   carry: string,
@@ -68,7 +63,6 @@ export function countStepFolded(
     carry: overlap > 0 ? combined.slice(Math.max(lastEnd, combined.length - overlap)) : ''
   }
 }
-
 /** Counts non-overlapping occurrences across joined parts while keeping UTF-16 surrogate pairs intact. */
 export function countNativeChatFindMatches(text: string, foldedQuery: string): number {
   if (!foldedQuery || !text) {
@@ -93,14 +87,12 @@ export function countNativeChatFindMatches(text: string, foldedQuery: string): n
   }
   return total
 }
-
 export const nativeChatFindSourceMayMatch = (source: string, foldedQuery: string): boolean =>
   foldFindText(source).includes(foldedQuery) ||
   source.includes('&') ||
   source.includes('\\') ||
   source.includes('](bot:') ||
   source.includes('](bot-chat:')
-
 export function scoreFindChunkStep(
   prevCarry: string,
   prevEndsPlain: boolean,

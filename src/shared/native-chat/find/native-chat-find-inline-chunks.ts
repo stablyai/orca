@@ -1,5 +1,5 @@
 const LINK_REF_DEF = /^[ \t]{0,3}\[[^\]]+\]:/m
-const BLOCK_PREFIX_OR_SETEXT =
+export const BLOCK_PREFIX_OR_SETEXT =
   /^(?: {4}|\t|[ \t]{0,3}(?:#{1,6}(?:[ \t]|$)|>|[-+*][ \t]|\d{1,9}[.)][ \t]|`{3,}|~{3,}|(?:=+|-+)[ \t]*$|([-*_])(?:[ \t]*\1){2,}[ \t]*$))/m
 const VOID_TAGS = new Set(
   'area,base,br,col,embed,hr,img,input,link,meta,param,source,track,wbr'.split(',')
@@ -7,9 +7,7 @@ const VOID_TAGS = new Set(
 const NON_INLINE_TAGS = new Set(
   'script,style,pre,textarea,title,table,thead,tbody,tr,td,th'.split(',')
 )
-
 export const INLINE_CHUNK_TARGET_CHARS = 2048
-
 const isSpace = (ch: string | undefined): boolean =>
   !ch || ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r'
 const countRun = (text: string, from: number, ch: string): number => {
@@ -19,7 +17,6 @@ const countRun = (text: string, from: number, ch: string): number => {
   }
   return run
 }
-
 function scanHtmlTagEnd(block: string, from: number, stack: string[]): number {
   if (block.startsWith('<!--', from)) {
     const closeAt = block.indexOf('-->', from + 4)
@@ -55,7 +52,6 @@ function scanHtmlTagEnd(block: string, from: number, stack: string[]): number {
   }
   return gt
 }
-
 /** Splits a long single paragraph at balanced inline markdown/HTML whitespace boundaries. */
 export function splitStableInlineChunks(
   block: string,
@@ -63,8 +59,8 @@ export function splitStableInlineChunks(
 ): string[] | null {
   if (
     block.length <= targetChars ||
-    LINK_REF_DEF.test(block) ||
     block.includes('|') ||
+    LINK_REF_DEF.test(block) ||
     BLOCK_PREFIX_OR_SETEXT.test(block)
   ) {
     return null
@@ -128,12 +124,10 @@ export function splitStableInlineChunks(
       i = end
       continue
     }
-    if (ch === '[' || ch === ']') {
-      if ((brackets += ch === '[' ? 1 : -1) < 0) {
-        return null
-      }
-    } else if (ch === '(' || ch === ')') {
-      if ((parens += ch === '(' ? 1 : -1) < 0) {
+    if (ch === '[' || ch === ']' || ch === '(' || ch === ')') {
+      brackets += Number(ch === '[') - Number(ch === ']')
+      parens += Number(ch === '(') - Number(ch === ')')
+      if (brackets < 0 || parens < 0) {
         return null
       }
     } else if (ch === '*' || ch === '_' || ch === '~') {

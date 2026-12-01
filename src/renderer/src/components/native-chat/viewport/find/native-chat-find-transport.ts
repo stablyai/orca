@@ -1,65 +1,44 @@
-import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
+import { subscribeStructuredAgentSessionMethod } from '@/runtime/native-chat/requests/structured-agent-session-subscriptions'
 import type {
   NativeChatFindInput,
   NativeChatFindOutcome
 } from '../../../../../../shared/native-chat/find/native-chat-session-find'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-
-type FindRequest = {
-  method: 'agentSession.find'
-  params: { sessionId: string; input: NativeChatFindInput }
-}
+import { waitForPromiseWithSignal } from '../../../../../../shared/concurrency/abort-signal-reason'
 
 export async function runNativeChatFind(
   target: RuntimeClientTarget,
-  { method, params }: FindRequest,
+  params: { sessionId: string; input: NativeChatFindInput },
   signal?: AbortSignal
 ): Promise<NativeChatFindOutcome> {
   signal?.throwIfAborted()
-  return new Promise((resolve, reject) => {
-    let unsubscribe: (() => void) | undefined
-    let finished = false
-    function settle(): boolean {
-      if (finished) {
-        return false
-      }
-      finished = true
-      signal?.removeEventListener('abort', abort)
-      unsubscribe?.()
-      return true
+  const result = Promise.withResolvers<NativeChatFindOutcome>()
+  let unsubscribe: (() => void) | undefined
+  let finished = false
+  void subscribeStructuredAgentSessionMethod(
+    target,
+    'agentSession.find',
+    params,
+    result.resolve,
+    result.reject,
+    () => result.reject(new Error('Chat search connection closed'))
+  ).then((stream) => {
+    if (finished) {
+      stream.unsubscribe()
+    } else {
+      unsubscribe = stream.unsubscribe
     }
-    function abort(): void {
-      if (settle()) {
-        reject(signal?.reason)
-      }
+  }, result.reject)
+  try {
+    return await waitForPromiseWithSignal(result.promise, signal)
+  } catch (error) {
+    if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+      return { unsupported: true }
     }
-    function fail(error: unknown): void {
-      if (!settle()) {
-        return
-      }
-      if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
-        resolve({ unsupported: true })
-      } else {
-        reject(error)
-      }
-    }
-    signal?.addEventListener('abort', abort, { once: true })
-    void subscribeRuntimeRpc(target, method, params, {
-      onEvent: (result) => {
-        if (settle()) {
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agentSession.find RPC emits a single NativeChatFindOutcome payload validated by the host handler.
-          resolve(result as NativeChatFindOutcome)
-        }
-      },
-      onError: fail,
-      onClose: () => fail(new Error('Chat search connection closed'))
-    }).then((stream) => {
-      if (finished) {
-        stream.unsubscribe()
-      } else {
-        unsubscribe = stream.unsubscribe
-      }
-    }, fail)
-  })
+    throw error
+  } finally {
+    finished = true
+    unsubscribe?.()
+  }
 }

@@ -14,7 +14,7 @@ export function useStructuredNativeChatFind(
     () => (input, signal) =>
       runNativeChatFind(
         environmentId ? { kind: 'environment', environmentId } : { kind: 'local' },
-        { method: 'agentSession.find', params: { sessionId, input } },
+        { sessionId, input },
         signal
       ),
     [environmentId, sessionId]

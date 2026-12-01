@@ -41,7 +41,6 @@ export function createStructuredAgentSessionReadHydrate({
 }) {
   let activeReturnStop: (() => boolean) | null = null
   let returnGeneration = 0
-  let autoRetryAfter = 0
   let retryAttempt = 0
   let retryTimer: ReturnType<typeof setTimeout> | null = null
   const clearRetryTimer = (): void => {
@@ -63,13 +62,11 @@ export function createStructuredAgentSessionReadHydrate({
       return
     }
     setProviderSession(result.providerSession)
-    if (!result.ok) {
-      if (!shouldStop()) {
-        applyResetResult(result)
-      }
+    if (shouldStop()) {
       return
     }
-    if (shouldStop()) {
+    if (!result.ok) {
+      apply(resetHistoryAction(sessionId, result))
       return
     }
     apply({ type: 'history-page', page: result.page })
@@ -100,9 +97,6 @@ export function createStructuredAgentSessionReadHydrate({
       if (!older.ok || older.page.window.oldest?.sequence === oldest.sequence) {
         break
       }
-      if (shouldStop()) {
-        return
-      }
       // Bound re-anchoring when head trimming makes older pages discontiguous.
       if (oldestStructuredAgentSessionCursor(getState())?.sequence !== oldest.sequence) {
         anchorSlides += 1
@@ -119,12 +113,8 @@ export function createStructuredAgentSessionReadHydrate({
     }
   }
   const resetRetryState = (): void => {
-    autoRetryAfter = 0
     retryAttempt = 0
     clearRetryTimer()
-  }
-  const applyResetResult = (result: Extract<AgentSessionHistoryResult, { ok: false }>): void => {
-    apply(resetHistoryAction(sessionId, result))
   }
   const scheduleRetry = (shouldStop: () => boolean): void => {
     clearRetryTimer()
@@ -137,7 +127,6 @@ export function createStructuredAgentSessionReadHydrate({
     }
     const delay = RETURN_TO_LIVE_RETRY_DELAYS_MS[retryAttempt]!
     retryAttempt += 1
-    autoRetryAfter = Date.now() + delay
     retryTimer = setTimeout(() => {
       retryTimer = null
       if (!shouldStop() && getState().hasNewer) {
@@ -156,11 +145,7 @@ export function createStructuredAgentSessionReadHydrate({
       const result = await callStructuredAgentSession<AgentSessionHistoryResult>(
         target,
         'agentSession.history',
-        {
-          sessionId,
-          direction: 'tail',
-          limit: AGENT_SESSION_HISTORY_MAX_LIMIT
-        }
+        { sessionId, direction: 'tail', limit: AGENT_SESSION_HISTORY_MAX_LIMIT }
       )
       if (shouldStop()) {
         return
@@ -168,7 +153,7 @@ export function createStructuredAgentSessionReadHydrate({
       setProviderSession(result.providerSession)
       if (!result.ok) {
         resetRetryState()
-        applyResetResult(result)
+        apply(resetHistoryAction(sessionId, result))
         return
       }
       const caughtUp = await catchUpReturnToLivePage({
@@ -180,7 +165,7 @@ export function createStructuredAgentSessionReadHydrate({
       })
       if (caughtUp.status === 'reset') {
         resetRetryState()
-        applyResetResult(caughtUp.result)
+        apply(resetHistoryAction(sessionId, caughtUp.result))
       } else if (caughtUp.status === 'ready') {
         resetRetryState()
         apply({ type: 'return-to-live', page: caughtUp.page })
@@ -197,15 +182,13 @@ export function createStructuredAgentSessionReadHydrate({
     if (shouldStop() || (activeReturnStop !== null && !activeReturnStop())) {
       return
     }
-    if (mode === 'automatic') {
-      if (
-        retryTimer !== null ||
-        retryAttempt >= RETURN_TO_LIVE_RETRY_DELAYS_MS.length ||
-        Date.now() < autoRetryAfter
-      ) {
-        return
-      }
-    } else if (mode === 'manual') {
+    if (
+      mode === 'automatic' &&
+      (retryTimer !== null || retryAttempt >= RETURN_TO_LIVE_RETRY_DELAYS_MS.length)
+    ) {
+      return
+    }
+    if (mode === 'manual') {
       resetRetryState()
     }
     const id = ++returnGeneration

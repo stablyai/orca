@@ -4,7 +4,6 @@ import type { DomTextSearchScope } from '@/lib/text-search/dom-text-search-highl
 const SKIPPED_TEXT_SELECTOR = '.sr-only, [hidden], [data-native-chat-find-skip], .katex-mathml'
 /** A streamed reply's text node while its words fade in: each new word is its own element. */
 const WORD_GROUP_SELECTOR = '[data-word-group]'
-
 export function isNativeChatFindTextGrowth(record: MutationRecord): boolean {
   return (
     record.type === 'characterData' ||
@@ -13,14 +12,12 @@ export function isNativeChatFindTextGrowth(record: MutationRecord): boolean {
       record.target.matches(WORD_GROUP_SELECTOR))
   )
 }
-
 export function nodeHoldsNativeChatFindMatch(node: Node, matchNodes: ReadonlySet<Node>): boolean {
   return (
     matchNodes.has(node) ||
     Array.from(node.childNodes).some((child) => nodeHoldsNativeChatFindMatch(child, matchNodes))
   )
 }
-
 export function nativeChatFindVisibleTextScope(reuse: Range[]): DomTextSearchScope {
   const rejected = new Map<HTMLElement, boolean>()
   return {

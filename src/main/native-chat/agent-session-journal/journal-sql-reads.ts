@@ -12,7 +12,6 @@ import type { JournalObserverRead, JournalObserverResult } from './journal-obser
 import type { JournalSqlWorkRead, JournalSqlWorkResult } from './journal-work-read'
 import type { AgentSessionJournalReads } from './journal-reads'
 import type { JournalSqlFindReads } from './journal-find-contract'
-import { visitItemsByKindPages } from './journal-items-by-kind-visitor'
 import type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read'
 import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
 import type {
@@ -158,11 +157,7 @@ export function journalSqlReads(
   const provenance = async (itemId: string) =>
     (await read({ kind: 'item-provenance', itemId })).provenance
   return {
-    findCursor: (signal, entryId) =>
-      read(
-        { kind: 'find-cursor', ...(entryId ? { entryId } : {}) },
-        signal ? { signal } : undefined
-      ),
+    findCursor: (signal, entryId) => read({ kind: 'find-cursor', entryId }, { signal }),
     findPage: (find, signal) =>
       read({ kind: 'find-page', ...find }, signal ? { signal } : undefined),
     mailObservation: async (attempt) =>
@@ -301,17 +296,21 @@ export function journalSqlReads(
     threadGoalSource: async () => (await read({ kind: 'thread-goal-source' })).source,
     claudeSnapshot: async () => (await read({ kind: 'claude-snapshot' })).snapshot,
     contextUsage: async () => (await read({ kind: 'context-usage' })).usage,
-    visitItems: (filter, visit) =>
-      visitItemsByKindPages(filter, visit, (afterOrdinal) =>
-        read({
+    visitItems: async ({ signal, ...filter }, visit) => {
+      let afterOrdinal: number | null = -1
+      while (afterOrdinal !== null) {
+        signal?.throwIfAborted()
+        const page = await read({
           kind: 'items-by-kind',
-          kinds: filter.kinds,
-          ...(filter.running ? { running: true } : {}),
-          ...(filter.agentId !== undefined ? { agentId: filter.agentId } : {}),
+          ...filter,
           afterOrdinal,
-          limit: VISIT_PAGE,
-          ...(filter.outputs ? { outputs: filter.outputs } : {})
+          limit: VISIT_PAGE
         })
-      )
+        for (const item of page.items) {
+          visit(item.itemId, item.sequence, item.body, item, item)
+        }
+        afterOrdinal = page.nextOrdinal
+      }
+    }
   }
 }

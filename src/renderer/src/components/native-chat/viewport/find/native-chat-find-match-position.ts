@@ -1,10 +1,8 @@
 import { nativeChatFindGeometry } from './native-chat-find-visibility'
-
 export type MatchAnchor = { node: Node; offset: number }
 export function anchorOf(range: Range | undefined): MatchAnchor | null {
   return range ? { node: range.startContainer, offset: range.startOffset } : null
 }
-
 export function firstVisibleMatch(
   matches: readonly Range[],
   scroller: Element | null,
@@ -33,7 +31,6 @@ export function firstVisibleMatch(
   }
   return { index: below === -1 ? matches.length - 1 : below, inView: false }
 }
-
 export function survivingMatchIndex(matches: readonly Range[], anchor: MatchAnchor): number {
   const exact = matches.findIndex(
     (match) => match.startContainer === anchor.node && match.startOffset === anchor.offset

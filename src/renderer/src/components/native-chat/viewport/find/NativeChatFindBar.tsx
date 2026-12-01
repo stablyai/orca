@@ -46,17 +46,17 @@ export function NativeChatFindBar({
   })
   const activeExtra = extraSelection?.query === query ? extraSelection : null
   const hostZeroSettled = host.mode === 'host' && !host.pending && host.totalMatches === 0
-  const extraTarget = useMemo<NativeChatFindExtraTarget | null | undefined>(() => {
-    if (host.mode !== 'host') {
-      return undefined
-    }
-    if (activeExtra) {
-      return { index: activeExtra.index, navigationId: activeExtra.navigationId }
-    }
-    return hostZeroSettled
-      ? { index: 0, navigationId: 0, restoreOnly: query === restoredQuery }
-      : null
-  }, [activeExtra, host.mode, hostZeroSettled, query, restoredQuery])
+  const hostMode = host.mode === 'host'
+  const extraTarget = useMemo<NativeChatFindExtraTarget | null | undefined>(
+    () =>
+      hostMode
+        ? (activeExtra ??
+          (hostZeroSettled
+            ? { index: 0, navigationId: 0, restoreOnly: query === restoredQuery }
+            : null))
+        : undefined,
+    [activeExtra, hostMode, hostZeroSettled, query, restoredQuery]
+  )
   const searchQuery = query.trim().length > 0 ? query : ''
   const page = useNativeChatFindMatches({
     rootRef,
@@ -74,10 +74,10 @@ export function NativeChatFindBar({
         }
       : {})
   })
-  const hostCount = host.mode === 'host' ? host.totalMatches : 0
-  const extraCount = host.mode === 'host' ? page.extraMatchCount : 0
+  const hostCount = hostMode ? host.totalMatches : 0
+  const extraCount = hostMode ? page.extraMatchCount : 0
   const effectiveExtraIndex =
-    host.mode !== 'host' || extraCount === 0
+    extraCount === 0
       ? null
       : activeExtra
         ? Math.min(activeExtra.index, extraCount - 1)
@@ -94,33 +94,25 @@ export function NativeChatFindBar({
       if (host.mode !== 'host') {
         return page.step(delta)
       }
-      if (hostCount + extraCount === 0) {
+      const total = hostCount + extraCount
+      if (!total) {
         return
       }
-      if (hostCount === 0) {
-        return selectExtra(
-          ((((effectiveExtraIndex ?? 0) + delta) % extraCount) + extraCount) % extraCount
-        )
-      }
-      if (extraCount === 0) {
+      if (effectiveExtraIndex === null && (extraCount === 0 || host.activeIndex < 0)) {
         setExtraSelection(null)
         return host.step(delta)
       }
+      const current =
+        effectiveExtraIndex === null ? host.activeIndex : hostCount + effectiveExtraIndex
+      const next = (current + delta + total) % total
+      if (next >= hostCount) {
+        return selectExtra(next - hostCount)
+      }
       if (effectiveExtraIndex === null) {
-        if (delta === 1 && host.activeIndex === hostCount - 1) {
-          return selectExtra(0)
-        }
-        if (delta === -1 && host.activeIndex === 0) {
-          return selectExtra(extraCount - 1)
-        }
         return host.step(delta)
       }
-      const nextExtra = effectiveExtraIndex + delta
-      if (nextExtra >= 0 && nextExtra < extraCount) {
-        return selectExtra(nextExtra)
-      }
       setExtraSelection(null)
-      host.selectIndex(nextExtra >= extraCount ? 0 : hostCount - 1)
+      host.selectIndex(next)
     },
     [effectiveExtraIndex, extraCount, host, hostCount, page, selectExtra]
   )
@@ -131,8 +123,8 @@ export function NativeChatFindBar({
         ? hostCount + effectiveExtraIndex
         : host.activeIndex
       : page.activeIndex
-  const step = host.mode === 'host' ? stepMerged : page.step
-  const pending = host.mode === 'host' && host.pending
+  const step = stepMerged
+  const pending = hostMode && host.pending
 
   const opened = useRef(false)
   useEffect(() => {
