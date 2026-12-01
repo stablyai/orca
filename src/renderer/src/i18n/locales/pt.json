@@ -19199,17 +19199,9 @@
           "TabBarQuickCommandsButton": {
             "a2c7a33831": "Comando",
             "20bbd75896": "Nenhum comando",
-            "b82e237a4b": "Mais comandos rápidos",
-            "85482c57bc": "Executar comando rápido",
-            "b775303755": "Executar comando rápido: {{value0}}",
             "196593b6a9": "Remover {{value0}}",
             "15529ede69": "Editar {{value0}}",
-            "1d411fb6a5": "Salvar um comando rápido para este repositório",
-            "8f1e971966": "Adicionar comando rápido",
             "3220e2da27": "Este comando rápido será removido da sua lista salva.",
-            "37e1bb90ce": "Executar: {{value0}}",
-            "77ac113df0": "Iniciar {{value0}}: {{value1}}",
-            "7b1c9d6ae1": "Executar",
             "be8f0ff166": "Excluir",
             "f3a8c2d1e7": "Buscar comandos rápidos...",
             "b4e7f9a2c1": "Nenhum comando corresponde",
@@ -19313,10 +19305,6 @@
           "EditorFileTabCloseButton": {
             "4655cf570e": "Fechar aba"
           },
-          "TabBarQuickCommandAddActions": {
-            "45a2f36d51": "Comando",
-            "b856c833ae": "Comando em {{value0}}"
-          },
           "TabBarQuickCommandHostLoadStatus": {
             "82e294f3ca": "Host indisponível",
             "7c129b08ff": "Carregando host…"
@@ -19359,7 +19347,9 @@
           "TabGroupPanel": {
             "814fb04c43": "Carregando editor...",
             "9acaf92093": "Ações do Painel",
-            "closePaneColumn": "Fechar painel dividido"
+            "closePaneColumn": "Fechar painel dividido",
+            "addCommand": "Adicionar comando…",
+            "addCommandOnHost": "Adicionar comando em {{value0}}…"
           },
           "AiVaultSessionDropLayer": {
             "dropOntoTerminalPane": "Solte em um painel de terminal para retomar esta sessão.",
@@ -30516,7 +30506,7 @@
       "title": "Bots",
       "newBot": "Novo bot",
       "emptyCardTitle": "Seu colega de equipe de IA",
-      "emptyTemplates": "Modelos",
+      "emptySkip": "Pular",
       "expand": "Expandir bots",
       "collapse": "Recolher bots",
       "summary": "{{action}}, {{total}} bots, {{attention}} precisam de você, {{unread}} não lidos, {{working}} trabalhando",

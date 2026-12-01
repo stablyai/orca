@@ -10,7 +10,7 @@ import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-c
 import { MobileNativeChatDictationPreviewContext } from '../session/native-chat/composer/dictation/mobile-native-chat-dictation-preview-context'
 import { MobileDictationSetupSheet } from '../dictation/setup/MobileDictationSetupSheet'
 import { focusMobileNativeChatTextDestination } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
-import { renderAnimatedToast, useTransientToast } from '../components/feedback/TransientToast'
+import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
 import { View } from 'react-native'
 
 const noTerminal = () => Promise.resolve(false)
@@ -124,7 +124,9 @@ export function MobileBotGroupDictationScope({
   return (
     <MobileDictationLiveContext.Provider value={dictation.live}>
       <MobileNativeChatDictationPreviewContext.Provider value={dictation.preview}>
-        <View>{renderAnimatedToast(dictation.toast, null)}</View>
+        <View>
+          <TransientToast message={dictation.toast} bottomInset={0} />
+        </View>
         {children}
       </MobileNativeChatDictationPreviewContext.Provider>
       <MobileDictationSetupSheet
