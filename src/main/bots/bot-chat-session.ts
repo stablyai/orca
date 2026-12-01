@@ -15,6 +15,8 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import { nameNewHome, type BotHomeHost } from './bot-home-chat-name'
 export { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { botStructuredHost, requireStructuredHost } from './bot-structured-host'
+export { requireStructuredHost } from './bot-structured-host'
 import {
   sendAgentTurn,
   type StructuredAgentTurnHost,
@@ -32,14 +34,26 @@ import type { BotController } from './bot-controller'
 import { closeReplacedBotChat, dropReplacedChatMail } from './bot-chat-replacement'
 import { carryQueuedMessages, type QueuedCarryHost } from './bot-chat-queued-carry'
 import type { TookOverNotice } from '../../shared/native-chat/took-over-notice'
-import { assertBotRunWanted, botMessageBody, type BotRunFields } from './bot-run-message-body'
+import {
+  assertBotRunWanted,
+  botMessageBody,
+  botRunAdmission,
+  type BotRunFields
+} from './bot-run-message-body'
 import { botStartOptions } from './bot-start-options'
 import { BotSessionRefusedError } from './bot-session-refused-error'
 import { showBotSessionTab } from './bot-session-tab-show'
 import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
-import { botStructuredHost, requireStructuredHost } from './bot-structured-host'
 
-export type BotChatHost = StructuredAgentTurnHost & BotHomeHost & QueuedCarryHost
+export type BotChatHost = StructuredAgentTurnHost &
+  BotHomeHost &
+  QueuedCarryHost & {
+    deps: {
+      store: {
+        isSessionTabVisible?: (sessionId: string) => boolean
+      }
+    }
+  }
 
 export type BotChatDependencies = {
   bots: Pick<BotController, 'list' | 'setChatSession'>
@@ -107,23 +121,27 @@ export function botChatSessions(deps: BotChatDependencies) {
       work(await deps.host(), requireBot(botId))
     )
 
-  const shown = async (bot: Bot, sessionId: string): Promise<string> => {
+  const shown = async (host: BotChatHost, bot: Bot, sessionId: string): Promise<string> => {
+    // Already visible on this host: skip republishing its tab (avoids loading the full host tab index).
+    if (host.deps.store.isSessionTabVisible?.(sessionId) === true) {
+      return sessionId
+    }
     await deps.showTab(bot, sessionId)
     return sessionId
   }
 
   /** The bot's Chat session id, created on first use, with its tab shown. */
   const ensure = (botId: string): Promise<string> =>
-    underLock(botId, async (host, bot) => shown(bot, await open(host, bot)))
+    underLock(botId, async (host, bot) => shown(host, bot, await open(host, bot)))
 
   /** Runs `work` on the Chat as `ensure` gives it (a closed tab would refuse mail), holding the bot's
    *  lock through it, so a reset cannot retire the Chat between choosing it and mailing it. */
   const withChat = <T>(botId: string, work: (sessionId: string) => Promise<T> | T): Promise<T> =>
-    underLock(botId, async (host, bot) => work(await shown(bot, await open(host, bot))))
+    underLock(botId, async (host, bot) => work(await shown(host, bot, await open(host, bot))))
 
   /** Starts a new Chat; the old conversation stops and leaves the tab bar but stays in history. */
   const reset = (botId: string): Promise<string> =>
-    underLock(botId, async (host, bot) => shown(bot, await replace(host, bot)))
+    underLock(botId, async (host, bot) => shown(host, bot, await replace(host, bot)))
 
   const deliver = async (
     host: BotChatHost,
@@ -144,6 +162,7 @@ export function botChatSessions(deps: BotChatDependencies) {
             ? { from }
             : {}
     const body = { ...botMessageBody(text, run), ...sender }
+    const operationId = run?.messageId ?? mintAgentSessionOperationId(Date.now())
     assertBotRunWanted(run)
     const outcome = await sendAgentTurn({
       kind: 'structured-session',
@@ -153,11 +172,12 @@ export function botChatSessions(deps: BotChatDependencies) {
       turn: {
         body,
         ...(from ? {} : { personsMessage: true }),
-        operationId: run?.messageId ?? mintAgentSessionOperationId(Date.now()),
+        operationId,
         expectedRuntimeFence: host.deps.store.requireWritableRecord(sessionId).lease.runtimeFence,
         delivery: 'queue',
         // Asked again once a mutation queued ahead of it lets the send run.
-        ...(run?.beforeDelivery ? { beforeRun: () => assertBotRunWanted(run) } : {})
+        ...(run?.beforeDelivery ? { beforeRun: () => assertBotRunWanted(run) } : {}),
+        ...botRunAdmission(run, () => assertBotRunWanted(run), sessionId, operationId, body)
       }
     })
     return { sessionId, outcome, fingerprint: agentSessionSendBodyFingerprint(sessionId, body) }
@@ -233,8 +253,6 @@ export function botChatSessions(deps: BotChatDependencies) {
 export function botWorkspaceSelector(bot: Pick<Bot, 'folderWorkspaceId'>): string {
   return `id:${folderWorkspaceKey(bot.folderWorkspaceId)}`
 }
-
-export { requireStructuredHost } from './bot-structured-host'
 
 /** A new native chat in the bot's home, through native chat's own create, on the bot's agent (and its
  *  model, options and permission override, if any); the launch adds the preamble. With `message`, that message starts it,

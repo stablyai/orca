@@ -354,4 +354,40 @@ describe('BrowserPagePrompts', () => {
     expect(hasHeldBrowserPagePrompt('hidden')).toBe(false)
     expect(hasHeldWorktreeBrowserPrompt('wt-new')).toBe(false)
   })
+
+  it('badges the worktree of a held prompt whose tab registers after the prompt arrived', async () => {
+    showPage('hidden', false)
+    const { respondPagePrompt, sendRequest } = mountPromptHarness()
+
+    sendRequest(confirmFrom('hidden'))
+    expect(hasHeldBrowserPagePrompt('hidden')).toBe(true)
+    expect(hasHeldWorktreeBrowserPrompt('wt-late')).toBe(false)
+
+    act(() => {
+      seedBrowserWorktree({
+        worktreeId: 'wt-late',
+        workspaceId: 'ws-late',
+        pageId: 'hidden',
+        groupId: 'g-browser',
+        focusedGroupId: 'g-terminal',
+        extraGroupId: 'g-terminal'
+      })
+    })
+    expect(hasHeldWorktreeBrowserPrompt('wt-late')).toBe(true)
+
+    // The late owner's split focus gates the prompt once the page is on screen.
+    act(() => setBrowserGuestVisible('hidden', true))
+    expect(hasHeldBrowserPagePrompt('hidden')).toBe(true)
+
+    act(() => {
+      useAppStore.setState({
+        activeGroupIdByWorktree: {
+          ...useAppStore.getState().activeGroupIdByWorktree,
+          'wt-late': 'g-browser'
+        }
+      })
+    })
+    await waitFor(() => expect(respondPagePrompt).toHaveBeenCalledTimes(1))
+    expect(hasHeldWorktreeBrowserPrompt('wt-late')).toBe(false)
+  })
 })

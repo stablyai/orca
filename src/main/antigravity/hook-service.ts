@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
@@ -9,6 +10,7 @@ import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/
 import { readHooksJson } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
+import { writeHooksJsonAsync } from '../agent-hooks/installation/configuration/hooks-json-write-async'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import type { HookDefinition } from '../agent-hooks/installation/configuration/hook-config-schema'
 import {
@@ -37,6 +39,7 @@ import {
   hasManagedCommand,
   removeInstalledConfig
 } from './hooks-json-bundle'
+import { refreshAntigravityHookEntries } from './hook-entry-refresh'
 
 function getConfigPath(): string {
   return join(homedir(), '.gemini', 'config', 'hooks.json')
@@ -106,6 +109,26 @@ export class AntigravityHookService {
       getManagedScriptPath(),
       getManagedScript('local', runtimePath)
     )
+    const configPath = getConfigPath()
+    const raw = await readFile(configPath, 'utf8').catch(() => null)
+    if (raw === null) {
+      return
+    }
+    const availableEvents = new Set<AntigravityEvent>()
+    for (const event of ANTIGRAVITY_EVENTS) {
+      if (
+        process.platform !== 'win32' ||
+        (await scriptStillExists(getWindowsWrapperScriptPath(event)))
+      ) {
+        availableEvents.add(event)
+      }
+    }
+    const serialized = refreshAntigravityHookEntries(raw, (event) =>
+      availableEvents.has(event) ? getManagedCommand(getManagedScriptPath(), event) : undefined
+    )
+    if (serialized !== raw) {
+      await writeHooksJsonAsync(configPath, {}, { serialized, expectedRaw: raw })
+    }
   }
 
   getStatus(): AgentHookInstallStatus {
