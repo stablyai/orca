@@ -129,6 +129,8 @@ export abstract class OrcaRuntimeWithCreateMobileSessionTerminal extends OrcaRun
       supportsSplitGroupPlacement?: boolean
       /** Who opens it: a teammate's in their agent's Home goes to their own workspace. */
       person: TabPerson
+      /** False when the caller isn't that list's own person (`selectsInList`): picked for them alone. */
+      selectsList?: boolean
       signal?: AbortSignal
     }
   ): Promise<RuntimeMobileSessionCreateTerminalResult> {
@@ -145,7 +147,9 @@ export abstract class OrcaRuntimeWithCreateMobileSessionTerminal extends OrcaRun
     const runOpts = {
       ...opts,
       // A teammate's own workspace picks it for their devices alone; nothing reaches the host's window.
-      activate: tabList ? select : select && navigationTargetsHost(navigation),
+      activate: tabList
+        ? select && opts.selectsList !== false
+        : select && navigationTargetsHost(navigation),
       ...(tabList ? { tabList } : {})
     }
     const mutationId = opts.clientMutationId

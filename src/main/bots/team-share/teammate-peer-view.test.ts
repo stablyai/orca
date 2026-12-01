@@ -16,7 +16,14 @@ import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../shared/bot-runtime-ca
 import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
 import { structuredAgentSessionCreateParams } from '../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
-import { ownersSide } from './teammate-browser-pages.test-support'
+import {
+  hostPagesOnTheCallersComputer,
+  ownersSide,
+  servePagesHeadless
+} from './teammate-browser-pages.test-support'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { root } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
+import { setRuntimeBrowserCommandsFactory } from '../../runtime/browser/installation/runtime-browser-commands-factory'
 import { startTerminalsOnTheHost } from './teammate-terminals.test-support'
 import {
   O,
@@ -29,7 +36,10 @@ import {
 import { peerViewEnded } from './teammate-peer-view-request'
 import { peerViewDeviceOfSocket } from './teammate-view-caller'
 
-afterEach(settleTeammateRig)
+afterEach(async () => {
+  setRuntimeBrowserCommandsFactory(null)
+  await settleTeammateRig()
+})
 
 type Rig = Awaited<ReturnType<typeof rig>>
 const Response = z.looseObject({
@@ -104,14 +114,19 @@ async function otherViews(
 }
 
 it('lands a teammate’s acts in the workspace they view, as theirs, the owner’s side byte for byte as it was', async () => {
+  servePagesHeadless()
   const r = await rig()
   startTerminalsOnTheHost(r)
   await r.reveal('owner-desk', O)
   await chatTabCommandsSettled()
   const owners = await ownersSide(r)
   const ownersSaved = JSON.stringify(r.runtime['store']!.getWorkspaceSession!())
-  // Mate's own computer, which has picked nothing in their list: it shows what that list selects.
-  await r.call('mate-desk', 'session.tabs.createTerminal', { worktree: `id:${r.workspace}` })
+  // Mate's own computer, which has picked nothing in their list: it shows what that list selects,
+  // here a tab the owner opened there.
+  await r.call('owner-desk', 'session.tabs.createTerminal', {
+    worktree: `id:${r.workspace}`,
+    person: { accountId: TEAMMATE.accountId }
+  })
   await chatTabCommandsSettled()
   const matesShown = (await r.list('mate-desk')).activeTabId
   expect(matesShown).not.toBeNull()
@@ -127,6 +142,8 @@ it('lands a teammate’s acts in the workspace they view, as theirs, the owner�
     await view.ok('session.tabs.createTerminal', { worktree: view.worktree })
   )
   await mateSees('new terminal', (f) => f.tabs.some((tab) => tab.id === terminal.tab.id))
+  // Mate's computer still shows what it showed.
+  expect((await r.list('mate-desk')).activeTabId).toBe(matesShown)
 
   const sessionId = randomUUID()
   await view.ok(
@@ -146,7 +163,24 @@ it('lands a teammate’s acts in the workspace they view, as theirs, the owner�
   })
   expect(r.runtime.chatTabPerson(sessionId)).toBe('teammate:bot-1:usr_mate')
   await mateSees('new chat', (f) => f.tabs.some((tab) => tab.sessionId === sessionId))
+  expect((await r.list('mate-desk')).activeTabId).toBe(matesShown)
   expect((await r.list('other-desk')).tabs.some((tab) => tab.sessionId === sessionId)).toBe(false)
+
+  // A file and a page they open there: in Mate's list, Mate's screen as it was.
+  await mkdir(join(root, 'notes'), { recursive: true })
+  await writeFile(join(root, 'notes/plan.md'), '# Plan\n')
+  await view.ok('session.tabs.openFile', { worktree: view.worktree, relativePath: 'notes/plan.md' })
+  await mateSees('file', (f) => f.tabs.length > 2)
+  expect((await r.list('mate-desk')).activeTabId).toBe(matesShown)
+  hostPagesOnTheCallersComputer(r)
+  await view.ok('browser.tabCreate', {
+    worktree: view.worktree,
+    url: 'about:blank',
+    activate: true,
+    placement: { kind: 'client', browserHostClientId: 'other-desk-host' }
+  })
+  await chatTabCommandsSettled()
+  expect((await r.list('mate-desk')).activeTabId).toBe(matesShown)
 
   await view.ok('session.tabs.close', {
     worktree: view.worktree,

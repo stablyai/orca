@@ -172,10 +172,12 @@ it('keeps a teammate’s screen in their own Home where it was when the owner ac
   startTerminalsOnTheHost(r)
   await mkdir(join(root, 'notes'), { recursive: true })
   await writeFile(join(root, 'notes/plan.md'), '# Plan\n')
-  await openTerminal(r, 'mate-desk')
+  // Mate's phone opened a tab; their desk has picked nothing, so it shows what their list selects.
+  await openTerminal(r, 'mate-phone')
   await chatTabCommandsSettled()
   const worktree = `id:${r.workspace}`
   const mates = (await r.list('mate-desk', worktree)).activeTabId
+  expect(mates).not.toBeNull()
   const desktop = new RpcDispatcher({ runtime: r.runtime, methods: ALL_RPC_METHODS })
   const send = async (method: string, params: unknown) =>
     expect(
@@ -194,6 +196,8 @@ it('keeps a teammate’s screen in their own Home where it was when the owner ac
   try {
     const person = { accountId: TEAMMATE.accountId }
     await send('session.tabs.createTerminal', { worktree, person })
+    await chatTabCommandsSettled()
+    expect((await r.list('mate-desk', worktree)).activeTabId).toBe(mates)
     await send('session.tabs.openFile', { worktree, person, relativePath: 'notes/plan.md' })
     await chatTabCommandsSettled()
     expect(window.moves()).toEqual([])

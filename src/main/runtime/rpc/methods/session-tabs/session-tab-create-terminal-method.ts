@@ -1,3 +1,4 @@
+import { selectsInList } from '../../../../bots/team-share/teammate-rules'
 import { terminalCreateFeatureRequirement } from '../../startup/agent-launch-feature-requirement'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 import { resolveRuntimeNavigationTarget } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
@@ -52,6 +53,11 @@ export const SESSION_TAB_CREATE_TERMINAL_METHOD = defineMethod({
       }),
       clientMutationId: params.clientMutationId,
       person: tabTarget.person,
+      // Someone else's list (a viewed or watched one) takes it unselected; the caller picks it.
+      selectsList: selectsInList(
+        context.callerScope,
+        tabTarget.person === 'owner' ? 'host' : tabTarget.person
+      ),
       ...(tabTarget.clientNavigationId
         ? {
             supportsSplitGroupPlacement:
