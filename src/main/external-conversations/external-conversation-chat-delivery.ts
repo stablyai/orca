@@ -187,7 +187,8 @@ export class ChatDeliveries {
       /** Images saved on this machine for the turn to see, beside its words. */
       images?: readonly ConnectorImage[]
       preparedCarry?: PreparedConnectorCarry
-    }
+    },
+    afterSend?: (outcome: Delivery) => void
   ): Promise<Delivery> {
     // A send starts the chat's agent, so the host is installed for it as any send would.
     const generation = this.generations.get(chat.sessionId) ?? {}
@@ -219,18 +220,24 @@ export class ChatDeliveries {
         this.sending.delete(chat.sessionId)
       }
     })
-    if (!current()) {
-      return outcome
-    }
     // Only a committed send's turn is the delivery's. A bot's title reads what its asker wrote.
-    if (outcome.outcome === 'refused') {
-      if (sent) {
-        this.unadmit(chat.sessionId, sent)
+    if (current() && outcome.outcome === 'refused' && sent) {
+      this.unadmit(chat.sessionId, sent)
+    }
+    try {
+      if (current() && outcome.outcome !== 'refused') {
+        // Marked first, so a turn the link joins is the delivery's.
+        this.delivered.add(chat.sessionId)
+        this.link(key, chat, delivery.asker?.text ?? delivery.text, delivery.asker)
       }
-    } else {
-      // Marked first, so a turn the link joins is the delivery's.
-      this.delivered.add(chat.sessionId)
-      this.link(key, chat, delivery.asker?.text ?? delivery.text, delivery.asker)
+      afterSend?.(outcome)
+    } catch (error) {
+      if (outcome.outcome === 'refused') {
+        throw error
+      }
+      // Keep the delivery's receipt once the chat may have taken its message.
+      console.warn('[connectors] could not update a conversation after chat admission', error)
+      return { outcome: 'unknown', reason: 'writer_failed' }
     }
     return outcome
   }

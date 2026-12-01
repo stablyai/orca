@@ -184,10 +184,16 @@ export class DeliveryReceipts {
   ): Promise<Result> {
     await this.run(key, deliveryId, 'connector.send', [text], async () => {
       const result = await done
-      // Only an accepted turn leaves a receipt; any other outcome is the carrying delivery's to say.
-      return result.outcome === 'accepted'
-        ? { outcome: 'accepted' }
-        : refused('conversation_cancelled')
+      if (result.outcome === 'accepted') {
+        return { outcome: 'accepted' }
+      }
+      if (result.outcome === 'unknown') {
+        const recorded = RecordedDelivery.safeParse(result)
+        if (recorded.success) {
+          return recorded.data
+        }
+      }
+      return refused('conversation_cancelled')
     })
     return await done
   }

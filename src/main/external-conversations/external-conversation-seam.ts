@@ -277,24 +277,29 @@ export class ExternalConversationSeam {
       (await fetchAskerImages(this.deps.askerImages, chat, key, message, signal, {
         directOnly: true
       }))
-    const delivered = await this.chatDeliveries.deliver(host.chat, key, chat, {
-      ...message,
-      signal,
-      ...(images.length > 0 ? { images } : {}),
-      ...(prepared?.carry ? { preparedCarry: prepared.carry } : {})
-    })
-    // Its outbox row may have committed even when the send was then rejected: watch from now on.
-    if (message.reply) {
-      this.deps.replyAdmitted?.(chat.sessionId)
-    }
-    // A new conversation's link is written only once its chat took the message, after admission.
-    if (delivered.outcome !== 'refused') {
-      recordLastTurn(this.deps, key, 'conversation', {
-        worktreeId: chat.worktreeId,
-        sshHostId: null
-      })
-    }
-    return delivered
+    return this.chatDeliveries.deliver(
+      host.chat,
+      key,
+      chat,
+      {
+        ...message,
+        signal,
+        ...(images.length > 0 ? { images } : {}),
+        ...(prepared?.carry ? { preparedCarry: prepared.carry } : {})
+      },
+      (outcome) => {
+        // Its outbox row may have committed even when the send was then rejected: watch from now on.
+        if (message.reply) {
+          this.deps.replyAdmitted?.(chat.sessionId)
+        }
+        if (outcome.outcome !== 'refused') {
+          recordLastTurn(this.deps, key, 'conversation', {
+            worktreeId: chat.worktreeId,
+            sshHostId: null
+          })
+        }
+      }
+    )
   }
 
   private async deliver(
