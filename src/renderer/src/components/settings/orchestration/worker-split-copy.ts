@@ -11,6 +11,6 @@ export function getWorkerSplitTitle(t: Translate = translate): string {
 export function getWorkerSplitDescription(t: Translate = translate): string {
   return t(
     'auto.components.settings.OrchestrationPane.workerSplitDescription',
-    'Group workers in a split to the right of the tab that started them.'
+    'Opens workers in the pane that holds other workers from the same tab, or else in a split to the right of the tab that started them.'
   )
 }

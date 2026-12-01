@@ -1,4 +1,3 @@
-import type { WorkerChatPlacement } from '../../../../shared/orchestration/workers/worker-tab-placement'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -13,6 +12,7 @@ import {
 } from './inventory-refresh'
 import { recheckUnconfirmedStructuredAgentLaunches } from '../../lib/agent-session/launch/structured-agent-session-launch-unconfirmed-recheck'
 import { scheduleRetiredEpochRepair } from './retired-epoch-repair'
+import { createPendingWorkerChatPlacements } from './pending-worker-chat-placements'
 import {
   applyStructuredSessionTabSnapshots,
   type StructuredSessionSnapshotApplyOptions
@@ -55,9 +55,9 @@ export async function startLocalStructuredSessionTabsSync(args: {
   if (!supported) {
     return
   }
-  const placements = new Map<string, WorkerChatPlacement>()
+  const placements = createPendingWorkerChatPlacements()
   const unsubscribePlacements = window.api.ui.onPlaceWorkerChat?.((notice) => {
-    placements.set(notice.sessionId, notice)
+    placements.hold(notice)
   })
   let subscriptionGeneration = 0
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
@@ -107,27 +107,16 @@ export async function startLocalStructuredSessionTabsSync(args: {
         }
         const event = response.result as SessionTabsEvent
         if (event.type === 'snapshots') {
-          placements.clear()
-          applyStructuredSessionTabSnapshots(event.snapshots, undefined, {
-            ...REPAIR_DROPPED_EPOCHS,
-            authoritative: event.authoritative === true
-          })
+          placements.applyCensus(
+            { ...REPAIR_DROPPED_EPOCHS, authoritative: event.authoritative === true },
+            (options) => applyStructuredSessionTabSnapshots(event.snapshots, undefined, options)
+          )
           // Each subscription opens with one census: the host is reachable again.
           recheckUnconfirmedStructuredAgentLaunches(LOCAL_EXECUTION_HOST_ID)
         } else if (event.type === 'snapshot' || event.type === 'updated') {
-          if (!placements.size) {
-            applyStructuredSessionTabSnapshots([event], undefined, STREAM_UPDATE)
-            return
-          }
-          const accepted: string[] = []
-          applyStructuredSessionTabSnapshots([event], undefined, {
-            ...STREAM_UPDATE,
-            workerChatPlacements: placements,
-            onAcceptedAgentSession: (_worktreeId, sessionId) => accepted.push(sessionId)
-          })
-          for (const sessionId of accepted) {
-            placements.delete(sessionId)
-          }
+          placements.applyUpdate(STREAM_UPDATE, (options) =>
+            applyStructuredSessionTabSnapshots([event], undefined, options)
+          )
         } else if (event.type === 'end' && generation === subscriptionGeneration) {
           // Reattach with one refresh so a runtime-restart boundary cannot strand stale tabs.
           subscriptionGeneration += 1
@@ -154,7 +143,6 @@ export async function startLocalStructuredSessionTabsSync(args: {
       reconnectTimer = null
     }
     unsubscribePlacements?.()
-    placements.clear()
     activeHandle?.unsubscribe()
     activeHandle = null
   })
