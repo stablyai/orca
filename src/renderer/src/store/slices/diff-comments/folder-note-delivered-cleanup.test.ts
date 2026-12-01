@@ -1,0 +1,369 @@
+import {
+  deliveredSuppressionCountForTests,
+  diffCommentSendKey,
+  isDeliveredNoteSuppressed,
+  releaseDeliveredNotesNotHeld,
+  suppressDeliveredNotesForSession
+} from '@/components/notes/delivery/notes-send-in-flight'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { clearRuntimeCompatibilityCache } from '../../../runtime/rpc/compatibility/runtime-compatibility-cache'
+import { clearRuntimeEnvironmentConnectionGenerations } from '../runtime-status/runtime-status-connection-generation'
+import {
+  note,
+  resetFolderNoteTestState,
+  runtimeEnvironmentCall,
+  setupFolderNotes
+} from './folder-note-test-harness'
+import { diffCommentOwnerKey } from './diff-comment-owner'
+import { isFolderNoteProtectionActive } from './folder-note-protection'
+
+let errSpy: ReturnType<typeof vi.spyOn>
+let warnSpy: ReturnType<typeof vi.spyOn>
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  clearRuntimeCompatibilityCache()
+  clearRuntimeEnvironmentConnectionGenerations()
+  resetFolderNoteTestState()
+  errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+  warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+})
+
+afterEach(() => {
+  errSpy.mockRestore()
+  warnSpy.mockRestore()
+})
+
+function deferred() {
+  let resolve: () => void = () => {}
+  const promise = new Promise<void>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
+
+const delivered = () => ({ ...note('X', 'delivered'), updatedAt: 10 })
+const peerCopy = () => ({ ...delivered(), body: 'peer', updatedAt: 11 })
+const runtimeCalls = (method: string) =>
+  runtimeEnvironmentCall.mock.calls.filter(([args]) => args.method === method).length
+
+/** The Remove action of the last toast shown, as the real toast would run it. */
+async function lastToastRemove(): Promise<() => void> {
+  const { toast } = await import('sonner')
+  const calls: readonly unknown[][] = vi.mocked(toast.error).mock.calls
+  const options = calls.at(-1)?.[1]
+  if (typeof options !== 'object' || options === null || !('action' in options)) {
+    throw new Error('Expected a toast with an action')
+  }
+  const { action } = options
+  if (typeof action !== 'object' || action === null || !('onClick' in action)) {
+    throw new Error('Expected the Remove action')
+  }
+  const { onClick } = action
+  if (typeof onClick !== 'function') {
+    throw new Error('Expected a Remove handler')
+  }
+  return () => onClick()
+}
+
+describe('protected delivered cleanup overtaken by a newer observation', () => {
+  it.each([
+    ['local', 'absent'],
+    ['local', 're-added'],
+    ['paired', 'absent'],
+    ['paired', 're-added']
+  ] as const)(
+    'refuses the queued edits of the removed revision on a %s copy when the note is %s',
+    async (kind, peer) => {
+      const original = delivered()
+      const { host, owner, shown, clearDelivered, failOnce, edit, startCatalogFetch } =
+        setupFolderNotes(kind, [original])
+      await failOnce()
+      if (kind === 'local') {
+        await vi.waitFor(() => expect(host.effects.reads).toBe(1))
+        // The read's host list (and its fence) lands before the fetch below is claimed.
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      }
+      const reads = host.effects.reads
+      // A catalog fetch sampled before the cleanup reaches the host, accepted before its reply.
+      const list = startCatalogFetch()
+      const reply = deferred()
+      host.mergeReplyGate = reply.promise
+      const merges = host.effects.merges
+      const cleared = clearDelivered([original])
+      await vi.waitFor(() => expect(host.effects.merges).toBe(merges + 1))
+      const edited = edit(original.id, 'edited')
+      const editedAgain = edit(original.id, 'edited again')
+      if (peer === 're-added') {
+        host.peer(() => [peerCopy()])
+      }
+      await list.deliver()
+      reply.resolve()
+
+      expect(await cleared).toBe(true)
+      expect(await edited).toBe(false)
+      expect(await editedAgain).toBe(false)
+      const kept = peer === 're-added' ? ['X=peer'] : []
+      // Neither edit reached the host: the peer's re-add survives, and an absent note stays absent.
+      expect(host.notes()).toEqual(kept)
+      expect(host.effects.merges).toBe(merges + 1)
+      expect(host.effects.ordinary).toBe(0)
+      const removedKey = diffCommentSendKey(owner(), original)
+      if (kind === 'local') {
+        // A local copy reads once at its quiet tail; that host list settles display and Send.
+        await vi.waitFor(() => expect(shown()).toEqual(kept))
+        expect(host.effects.reads).toBeGreaterThan(reads)
+        expect(isDeliveredNoteSuppressed(removedKey)).toBe(false)
+        expect(deliveredSuppressionCountForTests()).toBe(0)
+      } else {
+        // A paired copy never reads on its own: it shows what the fetch listed, held out of Send.
+        expect(shown()).toEqual(['X=delivered'])
+        expect(host.effects.reads).toBe(0)
+        expect(isDeliveredNoteSuppressed(removedKey)).toBe(true)
+      }
+      if (peer === 're-added') {
+        expect(isDeliveredNoteSuppressed(diffCommentSendKey(owner(), peerCopy()))).toBe(false)
+      }
+    }
+  )
+
+  it('refuses the edit when an out-of-band list reseeded the floor before the reply', async () => {
+    const original = delivered()
+    const { host, store, owner, shown, clearDelivered, failOnce, edit } = setupFolderNotes(
+      'local',
+      [original]
+    )
+    await failOnce()
+    await vi.waitFor(() => expect(host.effects.reads).toBe(1))
+    const reply = deferred()
+    host.mergeReplyGate = reply.promise
+    const merges = host.effects.merges
+    const cleared = clearDelivered([original])
+    await vi.waitFor(() => expect(host.effects.merges).toBe(merges + 1))
+    // A stale list lands outside the queue; the edit is made on it.
+    store.setState((state) => ({
+      folderWorkspaces: state.folderWorkspaces.map((row) =>
+        row.id === 'folder-1' ? { ...row, diffComments: [delivered()] } : row
+      )
+    }))
+    const edited = edit(original.id, 'edited')
+    reply.resolve()
+
+    expect(await cleared).toBe(true)
+    expect(await edited).toBe(false)
+    expect(host.notes()).toEqual([])
+    await vi.waitFor(() => expect(shown()).toEqual([]))
+    expect(isDeliveredNoteSuppressed(diffCommentSendKey(owner(), original))).toBe(false)
+  })
+
+  it('refuses the edit made on a row that was replaced while the reply was held', async () => {
+    const original = delivered()
+    const { host, store, clearDelivered, failOnce, edit } = setupFolderNotes('local', [original])
+    await failOnce()
+    await vi.waitFor(() => expect(host.effects.reads).toBe(1))
+    const reply = deferred()
+    host.mergeReplyGate = reply.promise
+    const merges = host.effects.merges
+    const cleared = clearDelivered([original])
+    await vi.waitFor(() => expect(host.effects.merges).toBe(merges + 1))
+    const edited = edit(original.id, 'edited')
+    store.setState((state) => ({
+      folderWorkspaces: state.folderWorkspaces.map((row) =>
+        row.id === 'folder-1' ? { ...row, createdAt: 8, diffComments: [] } : row
+      )
+    }))
+    reply.resolve()
+
+    expect(await cleared).toBe(true)
+    expect(await edited).toBe(false)
+    expect(host.notes()).toEqual([])
+    expect(host.effects.merges).toBe(merges + 1)
+    expect(deliveredSuppressionCountForTests()).toBe(0)
+  })
+})
+
+describe('protected delivered cleanup on its own floor', () => {
+  it('turns only the first direct edit into add-if-absent', async () => {
+    const original = delivered()
+    const { host, clearDelivered, failOnce, edit } = setupFolderNotes('local', [original])
+    await failOnce()
+    await vi.waitFor(() => expect(host.effects.reads).toBe(1))
+    const reply = deferred()
+    host.mergeReplyGate = reply.promise
+    const merges = host.effects.merges
+    const cleared = clearDelivered([original])
+    await vi.waitFor(() => expect(host.effects.merges).toBe(merges + 1))
+    const first = edit(original.id, 'first')
+    const second = edit(original.id, 'second')
+    host.mergeReplyGate = undefined
+    reply.resolve()
+
+    expect(await cleared).toBe(true)
+    expect(await first).toBe(true)
+    expect(await second).toBe(true)
+    expect(host.notes()).toEqual(['X=second'])
+  })
+
+  it('reports the younger edit as not saved when the host refuses it, keeping the removal', async () => {
+    const original = delivered()
+    const { host, owner, clearDelivered, failOnce, edit } = setupFolderNotes('local', [original])
+    await failOnce()
+    await vi.waitFor(() => expect(host.effects.reads).toBe(1))
+    const reply = deferred()
+    host.mergeReplyGate = reply.promise
+    host.nextMerges = ['ok', 'refuse']
+    const merges = host.effects.merges
+    const cleared = clearDelivered([original])
+    await vi.waitFor(() => expect(host.effects.merges).toBe(merges + 1))
+    const edited = edit(original.id, 'edited')
+    host.mergeReplyGate = undefined
+    reply.resolve()
+
+    expect(await cleared).toBe(true)
+    expect(await edited).toBe(false)
+    expect(host.notes()).toEqual([])
+    expect(host.effects.ordinary).toBe(0)
+    expect(isDeliveredNoteSuppressed(diffCommentSendKey(owner(), original))).toBe(false)
+  })
+})
+
+describe('protected delivered cleanup refused by an older paired host', () => {
+  it('runs the toast Remove action as another protected cleanup, never a replacement', async () => {
+    const original = delivered()
+    const { host, owner, clearDelivered, failOnce } = setupFolderNotes('paired-older', [original])
+    await failOnce()
+    const { toast } = await import('sonner')
+    const updates = runtimeCalls('folderWorkspace.update')
+    const handoffs = runtimeCalls('folderWorkspace.mergeDiffComments')
+    expect(await clearDelivered([original])).toBe(false)
+    expect(runtimeCalls('folderWorkspace.mergeDiffComments')).toBe(handoffs + 1)
+    const toasts = vi.mocked(toast.error).mock.calls.length
+
+    const remove = await lastToastRemove()
+    remove()
+
+    await vi.waitFor(() =>
+      expect(runtimeCalls('folderWorkspace.mergeDiffComments')).toBe(handoffs + 2)
+    )
+    await vi.waitFor(() => expect(vi.mocked(toast.error)).toHaveBeenCalledTimes(toasts + 1))
+    expect(runtimeCalls('folderWorkspace.update')).toBe(updates)
+    expect(host.effects.ordinary).toBe(0)
+    expect(host.row.diffComments).toEqual([original])
+    expect(isDeliveredNoteSuppressed(diffCommentSendKey(owner(), original))).toBe(true)
+    expect(deliveredSuppressionCountForTests()).toBe(1)
+  })
+})
+
+describe('delivered revisions held out of Send: bounded lifetime', () => {
+  it('keeps one entry through repeated refusal and releases it once a host list supersedes it', async () => {
+    const original = delivered()
+    const { host, owner, clearDelivered, failOnce, startCatalogFetch, edit } = setupFolderNotes(
+      'local',
+      [original]
+    )
+    await failOnce()
+    host.nextMerges = ['refuse', 'refuse', 'refuse']
+    expect(await clearDelivered([original])).toBe(false)
+    await startCatalogFetch().deliver()
+    expect(await clearDelivered([original])).toBe(false)
+    expect(await clearDelivered([original])).toBe(false)
+    expect(deliveredSuppressionCountForTests()).toBe(1)
+    expect(isDeliveredNoteSuppressed(diffCommentSendKey(owner(), original))).toBe(true)
+
+    // The acknowledged edit's host list holds another revision of X: the delivered one is gone.
+    expect(await edit(original.id, 'edited')).toBe(true)
+    expect(deliveredSuppressionCountForTests()).toBe(0)
+    expect(isDeliveredNoteSuppressed(diffCommentSendKey(owner(), original))).toBe(false)
+  })
+
+  it('retires the entry of a row incarnation that ended', async () => {
+    const original = delivered()
+    const { store, owner, clearDelivered, failOnce } = setupFolderNotes('paired-older', [original])
+    await failOnce()
+    expect(await clearDelivered([original])).toBe(false)
+    const key = diffCommentSendKey(owner(), original)
+    expect(isDeliveredNoteSuppressed(key)).toBe(true)
+
+    store.setState((state) => ({
+      folderWorkspaces: state.folderWorkspaces.map((row) =>
+        row.id === 'folder-1' ? { ...row, createdAt: 8 } : row
+      )
+    }))
+
+    expect(isDeliveredNoteSuppressed(key)).toBe(false)
+    expect(deliveredSuppressionCountForTests()).toBe(0)
+  })
+
+  it('sweeps dead incarnations on the next hold and keeps other copies on a host list', () => {
+    const { owner } = setupFolderNotes('local', [])
+    const other = { ...owner(), worktreeId: `${owner().worktreeId}-other` }
+    let alive = true
+    suppressDeliveredNotesForSession(owner(), [delivered()], () => alive)
+    suppressDeliveredNotesForSession(other, [delivered()], () => true)
+    expect(deliveredSuppressionCountForTests()).toBe(2)
+
+    // A host list for this copy says nothing about another copy's revisions.
+    releaseDeliveredNotesNotHeld(owner(), [delivered()])
+    expect(deliveredSuppressionCountForTests()).toBe(2)
+    releaseDeliveredNotesNotHeld(owner(), [peerCopy()])
+    expect(deliveredSuppressionCountForTests()).toBe(1)
+
+    suppressDeliveredNotesForSession(owner(), [delivered()], () => alive)
+    alive = false
+    suppressDeliveredNotesForSession(owner(), [note('Y', 'y', 2)], () => true)
+    expect(deliveredSuppressionCountForTests()).toBe(2)
+    expect(isDeliveredNoteSuppressed(diffCommentSendKey(owner(), delivered()))).toBe(false)
+    expect(isDeliveredNoteSuppressed(diffCommentSendKey(other, delivered()))).toBe(true)
+  })
+})
+
+describe('protection lifecycle after an acknowledged cleanup', () => {
+  it('stays armed after a cleanup alone and ends only after an acknowledged action', async () => {
+    const original = delivered()
+    const { host, owner, clearDelivered, failOnce, add } = setupFolderNotes('local', [
+      original,
+      note('Y', 'y', 2)
+    ])
+    await failOnce()
+    await vi.waitFor(() => expect(host.effects.reads).toBe(1))
+    const copyKey = diffCommentOwnerKey(owner())
+
+    expect(await clearDelivered([original])).toBe(true)
+    // The cleanup's receipt is a host list, but it is not the protected write that failed.
+    expect(isFolderNoteProtectionActive(copyKey)).toBe(true)
+    expect(host.effects.reads).toBe(1)
+    expect(deliveredSuppressionCountForTests()).toBe(0)
+
+    expect(await add('later', 3)).not.toBeNull()
+    await vi.waitFor(() => expect(isFolderNoteProtectionActive(copyKey)).toBe(false))
+  })
+
+  it('ends a paired acknowledged tail on the cleanup list, and an older fetch never reshows the note', async () => {
+    const original = delivered()
+    const { host, owner, shown, clearDelivered, failOnce, edit, startCatalogFetch } =
+      setupFolderNotes('paired', [original, note('Y', 'y', 2)])
+    await failOnce()
+    const copyKey = diffCommentOwnerKey(owner())
+    // An acknowledged edit overtaken by a fetch: the tail is acknowledged but unreconciled.
+    const editReply = deferred()
+    host.mergeReplyGate = editReply.promise
+    const edited = edit('Y', 'y2')
+    await vi.waitFor(() => expect(host.effects.merges).toBe(1))
+    await startCatalogFetch().deliver()
+    editReply.resolve()
+    expect(await edited).toBe(true)
+    host.mergeReplyGate = undefined
+    expect(isFolderNoteProtectionActive(copyKey)).toBe(true)
+
+    // Claimed before the cleanup commits: it still lists the delivered revision.
+    const older = startCatalogFetch()
+    expect(await clearDelivered([original])).toBe(true)
+    expect(isFolderNoteProtectionActive(copyKey)).toBe(false)
+    await older.deliver()
+
+    expect(shown()).toEqual(['Y=y2'])
+    expect(host.notes()).toEqual(['Y=y2'])
+    expect(host.effects.reads).toBe(0)
+    expect(deliveredSuppressionCountForTests()).toBe(0)
+  })
+})

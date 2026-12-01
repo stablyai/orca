@@ -21,7 +21,7 @@ import {
 import { selectDiffCommentView } from '../diff-comments/diff-comment-owner'
 import {
   diffCommentSendKey,
-  isNoteInFlight
+  isNoteSendable
 } from '@/components/notes/delivery/notes-send-in-flight'
 import {
   isMarkdownReviewNotesEnabled,
@@ -123,9 +123,10 @@ export function createUiAgentActions(
         comments && !isMarkdownReviewNotesEnabled(state.settings)
           ? withoutMarkdownReviewNotes(comments)
           : comments
+      // Same eligibility as the Send menu: a held-back delivered revision opens no Changes tab.
       if (
         !owner ||
-        !visible?.some((note) => !note.sentAt && !isNoteInFlight(diffCommentSendKey(owner, note)))
+        !visible?.some((note) => !note.sentAt && isNoteSendable(diffCommentSendKey(owner, note)))
       ) {
         return false
       }

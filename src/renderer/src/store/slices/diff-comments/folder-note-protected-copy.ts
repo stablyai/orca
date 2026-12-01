@@ -2,6 +2,7 @@ import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import type { DiffComment } from '../../../../../shared/file-review/diff-comment-types'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { releaseDeliveredNotesNotHeld } from '@/components/notes/delivery/notes-send-in-flight'
 import { arrayElementsUnchanged } from '../../../lib/catalog-reconciliation/catalog-identity'
 import { peekHostCatalogGeneration } from '../../host-catalog/host-catalog-fence'
 import { selectFolderWorkspaces } from '../../workspaces/catalog/workspace-record-fields'
@@ -89,6 +90,8 @@ export function adoptHostList(
   copy.provisional = false
   copy.dirty = false
   recordFolderNotesFence(get, copy.owner)
+  // Fenced now, so no older fetch can list again a delivered revision this list does not hold.
+  releaseDeliveredNotesNotHeld(copy.owner, notes)
 }
 
 /**

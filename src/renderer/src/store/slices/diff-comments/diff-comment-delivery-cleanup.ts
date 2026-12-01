@@ -36,6 +36,7 @@ export function enqueueDeliveredDiffCommentCleanup(
   delivery: {
     snapshots: readonly DiffCommentDeliverySnapshot[]
     onProtected: () => void
+    onUncertain: (removed: readonly DiffCommentDeliverySnapshot[]) => void
   }
 ): Promise<void> {
   const folder =
@@ -49,7 +50,8 @@ export function enqueueDeliveredDiffCommentCleanup(
           floorGuard: (displayed) => captureDiffCommentQueueFloor(owner, displayed),
           reconcileFloor: (reconcile, publish) => {
             reconcileDiffCommentQueueFloor(set, owner, reconcile, { get, publish })
-          }
+          },
+          onUncertain: delivery.onUncertain
         })
       : undefined
   const run = async (): Promise<void> => {

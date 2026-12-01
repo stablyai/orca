@@ -95,3 +95,62 @@ describe('folder note receipt placement', () => {
     expect(checkFolderNoteReceipt({ ...receipt, added: ['A'] }, request)).toBeNull()
   })
 })
+
+function clearDelivered(snapshots: DiffComment[]): FolderDiffCommentMergeRequest {
+  return {
+    requestId: 'r1',
+    folderWorkspaceId: 'f1',
+    expectedCreatedAt: 7,
+    mode: 'clear-delivered',
+    deliveredDiffCommentSnapshots: snapshots,
+    diffCommentsBase: [],
+    diffComments: []
+  }
+}
+
+describe('folder note removal receipt', () => {
+  const X = note('X', 'delivered')
+  const Y = note('Y', 'delivered')
+  // The host removed X; a peer had already edited Y, so Y stays.
+  const request = clearDelivered([X, Y])
+  const receipt = hostReceipt([X, note('Y', 'peer edit'), A], request)
+
+  it('accepts the exact ids the host removed', () => {
+    expect(receipt.removedDeliveredIds).toEqual(['X'])
+    expect(checkFolderNoteReceipt(receipt, request)?.removedDeliveredIds).toEqual(new Set(['X']))
+  })
+
+  it('refuses a removal list naming a kept id or an id outside the request', () => {
+    expect(
+      checkFolderNoteReceipt({ ...receipt, removedDeliveredIds: ['X', 'Y'] }, request)
+    ).toBeNull()
+    expect(
+      checkFolderNoteReceipt({ ...receipt, removedDeliveredIds: ['X', 'A'] }, request)
+    ).toBeNull()
+  })
+
+  it('refuses a verdict mixing in an id the request never named', () => {
+    const verdict = [...receipt.verdict, { id: 'A', version: 'other' }]
+    expect(checkFolderNoteReceipt({ ...receipt, verdict }, request)).toBeNull()
+  })
+
+  it('refuses a malformed removal list', () => {
+    expect(
+      checkFolderNoteReceipt({ ...receipt, removedDeliveredIds: ['X', 'X'] }, request)
+    ).toBeNull()
+    expect(
+      checkFolderNoteReceipt({ ...receipt, removedDeliveredIds: undefined }, request)
+    ).toBeNull()
+    expect(checkFolderNoteReceipt({ ...receipt, removedDeliveredIds: 'X' }, request)).toBeNull()
+  })
+
+  it('refuses a removal whose snapshot still lists the delivered revision', () => {
+    expect(checkFolderNoteReceipt({ ...receipt, snapshot: [X, A] }, request)).toBeNull()
+  })
+
+  it('refuses a removal list on an ordinary merge receipt', () => {
+    const merged = merge([note('B', 'v1')], [note('B', 'v2')])
+    const applied = hostReceipt([note('B', 'v1')], merged)
+    expect(checkFolderNoteReceipt({ ...applied, removedDeliveredIds: [] }, merged)).toBeNull()
+  })
+})

@@ -32,7 +32,8 @@ import {
   diffCommentSendKey,
   holdNotesForSend,
   isDeliveredNoteSuppressed,
-  isNoteInFlight
+  isNoteInFlight,
+  isNoteSendable
 } from '@/components/notes/delivery/notes-send-in-flight'
 import { useNotesInFlightVersion } from '@/components/notes/delivery/use-notes-in-flight-version'
 import { translate } from '@/i18n/i18n'
@@ -124,10 +125,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
         scopes.map((scope) => ({
           ...scope,
           notes: owner
-            ? scope.notes.filter((note) => {
-                const key = diffCommentSendKey(owner, note)
-                return !isDeliveredNoteSuppressed(key) && !isNoteInFlight(key)
-              })
+            ? scope.notes.filter((note) => isNoteSendable(diffCommentSendKey(owner, note)))
             : []
         }))
       ),
@@ -145,9 +143,17 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
   const requestedScope = batchTrigger
     ? (sendableScopes.find((scope) => scope.id === defaultScopeId) ?? sendableScopes[0] ?? null)
     : null
-  const requestedExisting = batchTrigger
-    ? (scopes.find((scope) => scope.id === requestedScope?.id)?.notes.length ?? 0)
+  const requestedNotes = batchTrigger
+    ? (scopes.find((scope) => scope.id === requestedScope?.id)?.notes ?? [])
+    : []
+  // A delivered revision held back from Send is not this scope's to send: it neither shows the
+  // button nor counts as Sending…, which only an actual in-flight send of these notes shows.
+  const requestedExisting = owner
+    ? requestedNotes.filter((note) => !isDeliveredNoteSuppressed(diffCommentSendKey(owner, note)))
+        .length
     : 0
+  const requestedInFlight =
+    !!owner && requestedNotes.some((note) => isNoteInFlight(diffCommentSendKey(owner, note)))
   const primaryScope = batchTrigger
     ? requestedScope && requestedScope.notes.length > 0
       ? requestedScope
@@ -191,7 +197,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
       )
       return notes.every((note) => {
         const key = diffCommentSendKey(owner, note)
-        return pendingKeys.has(key) && !isDeliveredNoteSuppressed(key) && !isNoteInFlight(key)
+        return pendingKeys.has(key) && isNoteSendable(key)
       })
     },
     [owner]
@@ -296,7 +302,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
     <DropdownMenuTrigger asChild>
       <SendNotesButton
         count={requestedScope?.notes.length ?? 0}
-        sending={!hasDeliverableNotes}
+        sending={!hasDeliverableNotes && requestedInFlight}
         size={batchTrigger.size}
         flush={batchTrigger.flush}
         onMouseDown={(event) => event.stopPropagation()}

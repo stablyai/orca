@@ -119,6 +119,14 @@ export function createClearDeliveredDiffCommentsAction(
         snapshots: delivered,
         onProtected: () => {
           protectedCleanup = true
+        },
+        // Removed on the host, but a newer observation overtook the receipt: held out of Send at
+        // once (before the hold releases, and before a quiet-tail read could list the note gone)
+        // until a host list or the row's end settles them; a paired copy never reads on its own.
+        onUncertain: (removed) => {
+          if (folder) {
+            suppressDeliveredNotesForSession(owner, removed, folder.isLive)
+          }
         }
       })
     }
@@ -135,7 +143,7 @@ export function createClearDeliveredDiffCommentsAction(
           return false
         }
         if (protectedCleanup && folder) {
-          suppressDeliveredNotesForSession(keys, folder.isLive)
+          suppressDeliveredNotesForSession(owner, confirmed, folder.isLive)
         } else {
           markDeliveredDiffCommentsSent(set, get, owner, pending)
         }

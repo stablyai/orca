@@ -12,7 +12,9 @@ import {
   holdFolderNoteCleanup,
   latestQueuedActionsTouching,
   nextFolderNoteSeq,
+  NOTHING_SATISFIED,
   ownedFolderRow,
+  type FolderNoteAction,
   type FolderNoteScope,
   type FolderOwner
 } from './folder-note-actions'
@@ -31,6 +33,9 @@ import {
   protectedCopies,
   publish,
   retireIfReplaced,
+  sentActions,
+  settle,
+  type ProtectedCopy,
   type Set
 } from './folder-note-protected-copy'
 import { FolderNoteNotSavedError } from './folder-note-protection'
@@ -76,6 +81,8 @@ export function captureFolderDeliveredCleanup(args: {
     reconcile: (notes: DiffComment[]) => DiffComment[] | null,
     publishCleanup: () => void
   ) => void
+  // Removed revisions whose receipt a newer observation overtook: the caller keeps them out of Send.
+  onUncertain: (removed: readonly DiffCommentDeliverySnapshot[]) => void
 }) {
   const { owner, get, set, snapshots, delivered, reconcileFloor } = args
   const copyKey = diffCommentOwnerKey(owner)
@@ -160,15 +167,39 @@ export function captureFolderDeliveredCleanup(args: {
         markFailed(!refusal)
         throw new FolderNoteNotSavedError(refusal ?? 'unverifiable reply')
       }
+      const removed = checked.removedDeliveredIds
       if (!incarnation.isLive() || !isCurrentCopy(copy) || !noticeOutsideReplacement(copy, get)) {
         return true
       }
-      if (copy.observationGeneration !== generation) {
+      // A cleanup never arms the acknowledged tail by itself (only an acknowledged action does), but
+      // a tail it follows now ends only on evidence claimed after this commit: a fetch claimed
+      // later, or a host list. A fetch claimed before it could still show the removed revision.
+      if (copy.lastRunAcknowledged) {
+        copy.ackGeneration = catalogGenerationOf(copy, get)
+      }
+      const expected = new Map(snapshots.map((snapshot) => [snapshot.id, snapshot]))
+      const edits = firstEditsAfter(copy.pending, seq, incarnation, expected, removed)
+      const current = copy.observationGeneration === generation
+      const proven = current && sameFloor()
+      if (!proven) {
+        // The receipt no longer says what queued edits rest on: an edit made from the removed
+        // revision would overwrite a peer's re-add, so it is refused before it reaches the host.
+        refuseEditsFromRemoved(copy, edits, expected)
+      }
+      if (!current) {
+        // A newer observation: this receipt cannot say what the display shows now. Only a host list
+        // settles the note: a local copy reads at its quiet tail; a paired one never reads on its
+        // own and waits for its next acknowledged write or catalog fetch, so the removed revision
+        // stays out of Send meanwhile.
         copy.dirty = true
+        copy.readAttempts = 0
+        args.onUncertain(snapshots.filter((note) => removed.has(note.id)))
+        reconcileFloor(
+          () => null,
+          () => publish(copy, get, set)
+        )
         return true
       }
-
-      const expected = new Map(snapshots.map((snapshot) => [snapshot.id, snapshot]))
       const absent = new Set(
         checked.verdict
           .filter((entry) => entry.version === ABSENT_NOTE_VERSION)
@@ -185,26 +216,16 @@ export function captureFolderDeliveredCleanup(args: {
           generation: observed
         })
       }
-      const promoted = new Set<string>()
-      for (const action of sameFloor() ? copy.pending : []) {
-        if (
-          action.seq <= seq ||
-          action.refusedUnsent ||
-          action.expectedCreatedAt !== createdAt ||
-          action.pairingRevision !== incarnation.pairingRevision
-        ) {
-          continue
-        }
-        for (const [id, after] of action.delta) {
-          const snapshot = expected.get(id)
-          if (!snapshot || !checked.removedDeliveredIds.has(id) || promoted.has(id)) {
-            continue
-          }
-          promoted.add(id)
+      if (proven) {
+        // A checked removal on the same floor turns only the first direct edit into add-if-absent.
+        for (const [id, action] of edits) {
           const before = action.before.get(id)
+          const after = action.delta.get(id)
+          const snapshot = expected.get(id)
           if (
             before &&
             after &&
+            snapshot &&
             matchesDeliveredDiffComment(before, snapshot) &&
             !matchesDeliveredDiffComment(after, snapshot)
           ) {
@@ -243,6 +264,60 @@ export function captureFolderDeliveredCleanup(args: {
         }
       )
       return true
+    }
+  }
+}
+
+/**
+ * Per removed id, the first queued action of this incarnation made after the cleanup that changes
+ * it. Only that action can rest on the exact delivered revision the receipt proved removed.
+ */
+function firstEditsAfter(
+  pending: readonly FolderNoteAction[],
+  seq: number,
+  incarnation: { createdAt: number | undefined; pairingRevision: number | undefined },
+  expected: ReadonlyMap<string, DiffCommentDeliverySnapshot>,
+  removed: ReadonlySet<string>
+): Map<string, FolderNoteAction> {
+  const first = new Map<string, FolderNoteAction>()
+  for (const action of pending) {
+    if (
+      action.seq <= seq ||
+      action.refusedUnsent ||
+      action.expectedCreatedAt !== incarnation.createdAt ||
+      action.pairingRevision !== incarnation.pairingRevision
+    ) {
+      continue
+    }
+    for (const id of action.delta.keys()) {
+      if (expected.has(id) && removed.has(id) && !first.has(id)) {
+        first.set(id, action)
+      }
+    }
+  }
+  return first
+}
+
+/**
+ * Refuses, unsent, each first action made from the exact removed revision and every later queued
+ * action on that note (they carry its base forward). Each settles its caller with nothing done.
+ */
+function refuseEditsFromRemoved(
+  copy: ProtectedCopy,
+  edits: ReadonlyMap<string, FolderNoteAction>,
+  expected: ReadonlyMap<string, DiffCommentDeliverySnapshot>
+): void {
+  for (const [id, first] of edits) {
+    const before = first.before.get(id)
+    const snapshot = expected.get(id)
+    if (!before || !snapshot || !matchesDeliveredDiffComment(before, snapshot)) {
+      continue
+    }
+    for (const action of copy.pending.filter((entry) => entry.seq >= first.seq)) {
+      if (action.delta.has(id) && !action.refusedUnsent && !sentActions.has(action)) {
+        action.refusedUnsent = 'unconfirmed'
+        settle(copy, action, NOTHING_SATISFIED)
+      }
     }
   }
 }

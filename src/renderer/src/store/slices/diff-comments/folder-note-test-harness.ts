@@ -16,6 +16,7 @@ import { createDiffCommentsSlice } from './create-diff-comments-slice'
 import { resetDiffCommentPersistenceForTests } from './diff-comment-persistence'
 import { resetFolderNoteProtectionForTests } from './folder-note-protection'
 import { resetFolderNotesFenceForTests } from './folder-note-fence'
+import { resetDeliveredSuppressionsForTests } from '@/components/notes/delivery/notes-send-in-flight'
 import { createFolderWorkspaceCatalogActions } from '../../folder-workspaces/folder-workspace-catalog-actions'
 import { selectDiffCommentView, type DiffCommentOwner } from './diff-comment-owner'
 import { makeProjectGroup } from '@/components/sidebar/workspace-creation/folder/folder-workspace-composer-submit-fixtures'
@@ -34,6 +35,7 @@ export function resetFolderNoteTestState(): void {
   resetDiffCommentPersistenceForTests()
   resetFolderNoteProtectionForTests()
   resetFolderNotesFenceForTests()
+  resetDeliveredSuppressionsForTests()
 }
 
 export function note(id: string, body: string, lineNumber = 1): DiffComment {

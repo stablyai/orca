@@ -8,6 +8,12 @@ import type { GitStatusEntry } from '../../../../../shared/git/status/git-status
 import '../../../../../shared/execution-host/execution-host'
 import { createTestStore } from '../../testing/app-store-test-fixture'
 import { drawTabsFromMain, type TabsDrawnFromMain } from '../tabs/tabs-drawn-from-main.test-fixture'
+import {
+  resetDeliveredSuppressionsForTests,
+  suppressDeliveredNotesForSession
+} from '@/components/notes/delivery/notes-send-in-flight'
+import { selectDiffCommentView } from '../diff-comments/diff-comment-owner'
+import { editorOpenOwner } from '../editor/git/editor-open-owner'
 
 // Switch on, main's stand-in answers layout.apply; other calls resolve ok.
 vi.mock('../../../runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
@@ -108,7 +114,10 @@ function changesFiles(store: Store) {
 }
 
 describe('Send review notes shortcut', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    resetDeliveredSuppressionsForTests()
+  })
   afterEach(() => main?.close())
 
   it('opens the Changes tab and asks its Send menu to open', async () => {
@@ -162,5 +171,19 @@ describe('Send review notes shortcut', () => {
     expect(files).toHaveLength(2)
     const remote = files.find((file) => file.id !== local.id)
     expect(store.getState().activeFileId).toBe(remote?.id)
+  })
+
+  it('opens nothing when the only unsent note is a delivered revision held out of Send', async () => {
+    const store = await createStore('local')
+    const state = store.getState()
+    const { owner } = selectDiffCommentView(state, WT, editorOpenOwner(state, WT))
+    if (!owner) {
+      throw new Error('Expected the local note owner')
+    }
+    suppressDeliveredNotesForSession(owner, [note('l1')], () => true)
+
+    expect(await press(store)).toBe(false)
+    expect(changesFiles(store)).toHaveLength(0)
+    expect(store.getState().diffNotesSendMenuOpenRequest).toBeNull()
   })
 })

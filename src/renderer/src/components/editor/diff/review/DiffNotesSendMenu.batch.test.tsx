@@ -6,7 +6,9 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import type { DiffCommentOwner } from '@/store/slices/diff-comments/diff-comment-owner'
 import {
   diffCommentSendKey,
-  holdNotesForSend
+  holdNotesForSend,
+  resetDeliveredSuppressionsForTests,
+  suppressDeliveredNotesForSession
 } from '@/components/notes/delivery/notes-send-in-flight'
 import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
 import { SELF_LOCAL_AUTHORITY } from '../../../../../../shared/execution-host/host-authority'
@@ -83,6 +85,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  resetDeliveredSuppressionsForTests()
 })
 
 describe('DiffNotesSendMenu batch button', () => {
@@ -153,6 +156,29 @@ describe('DiffNotesSendMenu batch button', () => {
     await act(async () => fail(new Error('agent exited')))
 
     expect(screen.getByRole('button', { name: 'Send 1 note to an agent' })).toBeEnabled()
+  })
+
+  it('shows no button for a file whose only note is a delivered revision held out of Send', () => {
+    suppressDeliveredNotesForSession(OWNER, [A], () => true)
+    renderFileMenu([A, B])
+
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('drops Sending… once the send settles and its note is held out of Send', async () => {
+    const { promise, resolve } = Promise.withResolvers<void>()
+    holdNotesForSend([diffCommentSendKey(OWNER, A)], promise)
+    renderFileMenu([A, B])
+    expect(screen.getByRole('button', { name: 'Sending…' })).toBeDisabled()
+
+    // A protected cleanup could not prove the delivered note gone: it stays listed, not sendable.
+    await act(async () => {
+      suppressDeliveredNotesForSession(OWNER, [A], () => true)
+      resolve()
+    })
+
+    expect(screen.queryByRole('button', { name: 'Sending…' })).toBeNull()
+    expect(screen.queryByRole('button')).toBeNull()
   })
 
   it("copies this file's notes from the menu", async () => {

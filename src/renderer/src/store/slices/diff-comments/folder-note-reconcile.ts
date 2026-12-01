@@ -2,6 +2,7 @@ import type { AppState } from '../../types'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { releaseDeliveredNotesNotHeld } from '@/components/notes/delivery/notes-send-in-flight'
 import { findOwnedFolder } from './diff-comment-owner'
 import { mergeFolderDiffComments } from './folder-note-merge-call'
 import {
@@ -214,6 +215,9 @@ export function observeFolderCatalogInput(args: {
       // base now, which ends protection at this tail (a refused or lost tail never gets here).
       copy.provisional = false
       copy.dirty = false
+      // Claimed after the last protected commit (a cleanup moves that point past itself): a
+      // delivered revision this list does not hold can never be listed again.
+      releaseDeliveredNotesNotHeld(copy.owner, copy.authoritative)
       observed.push(copy)
       continue
     }
