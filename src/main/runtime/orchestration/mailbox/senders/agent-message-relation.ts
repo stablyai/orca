@@ -6,6 +6,7 @@ import { resolveOrchestrationParty, sameParty } from '../../addressing/orchestra
 import { runCoordinatorKey } from '../../addressing/orchestration-caller-identity'
 import { isOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
+import { creatorReportsToConnector } from '../../db/dispatch-depth'
 
 type Party = Pick<AgentMessageSender['party'], 'terminalHandle' | 'orcaSessionId'>
 
@@ -126,7 +127,8 @@ export function agentMessageRelation(args: RelationArgs): AgentMessageSender['re
  *  connector conversation woke sends it back there; any other stays in Orca. */
 export function reportsToConversation(lineage: Lineage): boolean {
   return (
-    lineage.relation === 'worker' && lineage.workerDispatch?.creator_turn_source === 'connector'
+    lineage.relation === 'worker' &&
+    creatorReportsToConnector(lineage.workerDispatch?.creator_turn_source)
   )
 }
 

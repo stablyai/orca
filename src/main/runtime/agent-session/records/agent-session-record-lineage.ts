@@ -19,18 +19,7 @@ export function agentSessionRecordPredecessorIds(
 
 /** Reverse /clear edges, loaded once and kept by committed record changes. */
 export class AgentSessionClearIndex {
-  private readonly predecessors = new Map<string, Set<string>>()
-
-  constructor(state: AgentSessionStoreState) {
-    for (const record of state.records.values()) {
-      this.add(record.sessionId, clearSuccessor(record))
-    }
-    for (const { conversation } of state.unreadableRecords.values()) {
-      if (conversation) {
-        this.add(conversation.sessionId, clearSuccessor(conversation))
-      }
-    }
-  }
+  constructor(private readonly predecessors: Map<string, Set<string>>) {}
 
   list(sessionId: string): string[] {
     return [...(this.predecessors.get(sessionId) ?? [])]
@@ -58,15 +47,19 @@ export class AgentSessionClearIndex {
           this.predecessors.delete(oldSuccessor)
         }
       }
-      this.add(sessionId, newSuccessor)
+      addClearPredecessor(this.predecessors, sessionId, newSuccessor)
     }
   }
+}
 
-  private add(sessionId: string, successor: string | null): void {
-    if (successor !== null) {
-      const ids = this.predecessors.get(successor) ?? new Set<string>()
-      ids.add(sessionId)
-      this.predecessors.set(successor, ids)
-    }
+export function addClearPredecessor(
+  predecessors: Map<string, Set<string>>,
+  sessionId: string,
+  successor: string | null
+): void {
+  if (successor !== null) {
+    const ids = predecessors.get(successor) ?? new Set<string>()
+    ids.add(sessionId)
+    predecessors.set(successor, ids)
   }
 }

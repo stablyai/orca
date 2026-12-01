@@ -105,7 +105,7 @@ describe('structured mail conversation routing', () => {
           : { taskSpec: 'Follow up', followUpOf: first.dispatch.id }),
         creator: { kind: 'terminal', handle: 'term_creator', orcaSessionId: caller }
       })
-      expect(dispatch.creator_turn_source).toBe(reportsThere ? 'connector' : null)
+      expect(dispatch.creator_turn_source).toBe(reportsThere ? 'connector-inherited' : null)
       const mailboxHandle = formatOrcaSessionAddress(caller)
       const message = db.insertMessage({
         from: `dispatch:${dispatch.id}`,
@@ -126,6 +126,7 @@ describe('structured mail conversation routing', () => {
         batch: [message],
         senderSnapshot: () => ({ name: 'Worker', agent: null })
       })
+      expect(source.senders).toMatchObject([{ relation: 'worker' }])
       expect(source.senders[0]?.toConversation).toBe(reportsThere ? true : undefined)
     }
   )

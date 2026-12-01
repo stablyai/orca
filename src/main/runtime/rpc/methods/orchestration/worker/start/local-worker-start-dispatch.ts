@@ -7,7 +7,7 @@ import {
 import { resolveDispatchAssigneeParty } from '../../../../../orchestration/addressing/orchestration-party'
 import type { WorkerStartInput } from './worker-start-input'
 import type { startLocalWorker } from './local-worker-start'
-import { resolveDispatchCreator } from '../../runs/dispatch-creator'
+import type { DispatchCreator } from '../../../../../orchestration/db/dispatch-depth'
 import { refuseClaimedWorkerTerminal } from '../../../../../orchestration/db/worker-dispatch/worker-terminal-claim'
 import { qualifyLiveWorkerFollowUp } from './admission/worker-start-authority'
 import { prepareRetainedWorkerChat } from '../follow-up/worker-follow-up-placement'
@@ -36,7 +36,8 @@ export function createLocalWorkerStartDispatch(
     resolvedWorktreeId,
     repoSelector,
     agent,
-    launchReceipt
+    launchReceipt,
+    creator
   }: {
     params: WorkerStartInput
     requestedWorktree: string
@@ -46,6 +47,7 @@ export function createLocalWorkerStartDispatch(
     repoSelector: string | undefined
     agent: TuiAgent | undefined
     launchReceipt: OrchestrationWorkerLaunchReceipt
+    creator: DispatchCreator
   }
 ) {
   const retainedRun = followUp?.retainedChat ? bindRun() : undefined
@@ -110,7 +112,7 @@ export function createLocalWorkerStartDispatch(
       : 'existing_worktree'
   }
   const started = db.createStartingWorkerDispatch({
-    creator: resolveDispatchCreator(runtime, params.from, callerSession),
+    creator,
     maxDepth: runtime.getNestedWorkerMaxDepth(),
     requiredCreatorDispatchId: helperCreator?.id,
     taskId: existingTask?.id,

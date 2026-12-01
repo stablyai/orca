@@ -12,7 +12,12 @@ import {
 import { decodePersistedAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import type Database from '../../../sqlite/sync-database'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
-import type { AgentSessionStoreState } from './agent-session-store-state'
+import type {
+  AgentSessionStoreState,
+  LoadedAgentSessionStoreState
+} from './agent-session-store-state'
+import { addClearPredecessor } from './agent-session-record-lineage'
+import { clearSuccessor } from './agent-session-sender-identity-revision'
 import type { AgentSessionStoreRowWrites } from '../../../native-chat/agent-session-journal/journal-writer-store-row-changes'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import {
@@ -119,12 +124,13 @@ export function loadAgentSessionStoreRecordRow(
 export function loadAgentSessionStoreRows(
   db: Database.Database,
   unreconciled = false
-): AgentSessionStoreState {
-  const state: AgentSessionStoreState = {
+): LoadedAgentSessionStoreState {
+  const state: LoadedAgentSessionStoreState = {
     records: new Map(),
     operations: new Map(),
     retiredClaimKeys: [],
     unreadableRecords: new Map(),
+    clearPredecessors: new Map(),
     sessionTabs: null
   }
   // Read-only newer databases may lack tables; report no chats without creating them.
@@ -135,6 +141,7 @@ export function loadAgentSessionStoreRows(
   ) {
     return state
   }
+  const unreadableEdges = new Map<string, string>()
   for (const row of db
     .prepare('SELECT session_id, record_json FROM agent_session_records ORDER BY rowid')
     .all()) {
@@ -143,6 +150,18 @@ export function loadAgentSessionStoreRows(
       continue
     }
     loadAgentSessionStoreRecordRow(state, sessionId, text(row, 'record_json'), unreconciled)
+    addClearPredecessor(
+      state.clearPredecessors,
+      sessionId,
+      clearSuccessor(state.records.get(sessionId))
+    )
+    const unreadableSuccessor = clearSuccessor(state.unreadableRecords.get(sessionId)?.conversation)
+    if (unreadableSuccessor !== null) {
+      unreadableEdges.set(sessionId, unreadableSuccessor)
+    }
+  }
+  for (const [sessionId, successor] of unreadableEdges) {
+    addClearPredecessor(state.clearPredecessors, sessionId, successor)
   }
   for (const row of db
     .prepare('SELECT operation_key, row_json FROM agent_session_operations ORDER BY rowid')
@@ -170,7 +189,7 @@ export function loadAgentSessionStoreRows(
 /** Installation invalidates prior authority without normalizing untouched saved records. A lease
  *  nothing can hold stays as saved: restart adjudication would free it unchanged, and every older
  *  build marks all leases itself when it opens. */
-export function installAgentSessionStoreRows(db: Database.Database): AgentSessionStoreState {
+export function installAgentSessionStoreRows(db: Database.Database): LoadedAgentSessionStoreState {
   const state = loadAgentSessionStoreRows(db)
   const mark = db.prepare(`UPDATE agent_session_records
     SET record_json=json_set(record_json,'$.lease.unreconciled',json('true')) WHERE session_id=?`)

@@ -1,7 +1,7 @@
 import { OrchestrationError } from '../../orchestration-error'
-import type { TaskStatus } from '../orchestration-records'
+import type { DispatchContextRow, TaskStatus } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
-import type { recordedCreatorIdentity } from '../dispatch-depth'
+import { recordedCreatorIdentity, type DispatchCreator } from '../dispatch-depth'
 
 export type RemotePlacementRow = {
   task_id: string
@@ -23,7 +23,7 @@ export type RemoteCreatorColumns = {
   creator_orca_session_id: string | null
   creator_pane_key: string | null
   creator_handle: string | null
-  creator_turn_source: 'connector' | null
+  creator_turn_source: DispatchContextRow['creator_turn_source']
 }
 
 export function getRemotePlacement(
@@ -54,12 +54,15 @@ export function noteRemoteRunLinkPeerRun(
 export function resendRemoteReservation(
   db: OrchestrationDb,
   existing: RemotePlacementRow,
-  asker: ReturnType<typeof recordedCreatorIdentity>
+  creator: DispatchCreator
 ): void {
+  const asker = recordedCreatorIdentity(creator)
+  // Match the direct turn's authority as recorded on the first send.
+  const sentFromConnector = existing.creator_turn_source === 'connector'
   if (
     asker.creatorOrcaSessionId !== existing.creator_orca_session_id ||
     asker.creatorHandle !== existing.creator_handle ||
-    asker.creatorTurnSource !== existing.creator_turn_source
+    (asker.creatorTurnSource === 'connector') !== sentFromConnector
   ) {
     db.db
       .prepare('UPDATE remote_placements SET asker_unproven = 1 WHERE task_id = ?')

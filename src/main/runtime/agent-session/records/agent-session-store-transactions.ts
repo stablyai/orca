@@ -15,7 +15,10 @@ import type {
   JournalStagedReceipt
 } from '../../../native-chat/agent-session-journal/writing/journal-row-writer'
 import { assertJournalChatReadable } from '../../../native-chat/agent-session-journal/replay/journal-open-failure'
-import type { AgentSessionStoreState } from './agent-session-store-state'
+import type {
+  AgentSessionStoreState,
+  LoadedAgentSessionStoreState
+} from './agent-session-store-state'
 import type { CommandReceiptScope } from '../../../native-chat/agent-session-journal/writing/command-receipt-schema'
 import {
   agentSessionRuntimeIncarnation,
@@ -70,16 +73,17 @@ export class AgentSessionStoreTransactions {
 
   constructor(
     private readonly journalDatabase: JournalSqlDatabase,
-    loaded: AgentSessionStoreState,
+    loaded: LoadedAgentSessionStoreState,
     hostId: string,
     readonly legacySessionTabIds: readonly string[]
   ) {
+    const { clearPredecessors, ...state } = loaded
     this.published = {
-      ...loaded,
+      ...state,
       runtimeEnds: readAgentSessionRuntimeEnds(journalDatabase.stateDirectory)
     }
     this.leaseHolders = new AgentSessionLeaseHolderIndex(this.published)
-    this.clearIndex = new AgentSessionClearIndex(this.published)
+    this.clearIndex = new AgentSessionClearIndex(clearPredecessors)
     this.replacedRuntimes = agentSessionReplacedRuntimes(this.published, {
       hostId,
       incarnation: agentSessionRuntimeIncarnation()

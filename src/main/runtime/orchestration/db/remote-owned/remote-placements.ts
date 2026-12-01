@@ -66,23 +66,13 @@ export function reserveRemotePlacement(
         { effectsApplied: false }
       )
     }
-    const { retryOf, retriesAttemptHere } = params
-    const retryHere = retryOf && retriesAttemptHere ? db.getDispatchContextById(retryOf) : undefined
-    const retryOnServer =
-      retryOf && !retriesAttemptHere ? getRemoteDispatch(db, retryOf) : undefined
-    const creator = continuedCreatorIdentity(params.creator, [
-      retryHere,
-      retryOnServer?.asker_proven === 1 && retryOnServer.run_id === link.run_id
-        ? retryOnServer
-        : undefined
-    ])
     const existing = getRemotePlacement(db, params.taskId)
     // Only this link's own reservation answers a retry; one under a link a re-pair closed holds nothing.
     if (
       existing?.request_key === params.requestKey &&
       existing.conversation_id === link.conversation_id
     ) {
-      resendRemoteReservation(db, existing, creator)
+      resendRemoteReservation(db, existing, params.creator)
       const sendAttempt = existing.send_attempt + 1
       db.db
         .prepare('UPDATE remote_placements SET send_attempt = ? WHERE task_id = ?')
@@ -106,7 +96,17 @@ export function reserveRemotePlacement(
         runId: link.run_id
       })
     }
+    const { retryOf, retriesAttemptHere } = params
     claimTaskForStart(db, task, { retryOf, retriesAttemptHere, onServer: link.environment_id })
+    const retryHere = retryOf && retriesAttemptHere ? db.getDispatchContextById(retryOf) : undefined
+    const retryOnServer =
+      retryOf && !retriesAttemptHere ? getRemoteDispatch(db, retryOf) : undefined
+    const creator = continuedCreatorIdentity(params.creator, [
+      retryHere?.run_id === link.run_id ? retryHere : undefined,
+      retryOnServer?.asker_proven === 1 && retryOnServer.run_id === link.run_id
+        ? retryOnServer
+        : undefined
+    ])
     db.db
       .prepare(
         `INSERT INTO remote_placements (

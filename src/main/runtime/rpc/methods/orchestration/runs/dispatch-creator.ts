@@ -5,7 +5,11 @@ import {
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { orchestrationCallerIdentity } from './run-scope'
-import { runtimeChatHost } from '../../../../../external-conversations/external-conversation-chat'
+import {
+  currentChat,
+  runtimeChatHost
+} from '../../../../../external-conversations/external-conversation-chat'
+import { orchestrationMailNotice } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
 
 /** Use runtime-attested pane/incarnation for nesting identity; remote attachment matching requires the exact process and params are untrusted. */
 export function resolveDispatchCreator(
@@ -50,4 +54,26 @@ export function resolveDispatchCreator(
     ...(caller.orcaSessionId ? { orcaSessionId: caller.orcaSessionId } : {}),
     ...turnSource
   }
+}
+
+/** An automatic wake may continue a prior report route. Private or unverified turns cannot. */
+export async function resolveWorkerDispatchCreator(
+  runtime: OrcaRuntimeService,
+  from: string | undefined,
+  caller: OrchestrationEntryCaller | undefined,
+  continuation: boolean
+): Promise<DispatchCreator> {
+  const creator = resolveDispatchCreator(runtime, from, caller)
+  if (!continuation || creator.kind === 'system' || creator.turnSource === 'connector') {
+    return creator
+  }
+  const session = sessionCallerOf(caller)
+  const chat = session && currentChat(runtimeChatHost(runtime))
+  const work = session && (await chat?.currentWork?.(session.sessionId).catch(() => null))
+  const body = work?.activeTurnOpener()?.body
+  const automatic =
+    body?.kind === 'message' &&
+    body.role === 'user' &&
+    (body.origin === 'automation-run' || orchestrationMailNotice(body.from) !== null)
+  return automatic ? creator : { ...creator, turnSource: 'orca' }
 }

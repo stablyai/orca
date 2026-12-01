@@ -27,10 +27,14 @@ export type DispatchCreator =
       processIncarnation?: string
       /** A structured worker's bare Orca session id, recorded beside its handle. */
       orcaSessionId?: OrcaSessionId | null
-      turnSource?: DispatchCreatorTurnSource
+      turnSource?: 'connector' | 'orca'
     }
   /** A structured session with no terminal handle, identified by its Orca session id alone. */
-  | { kind: 'session'; orcaSessionId: OrcaSessionId; turnSource?: DispatchCreatorTurnSource }
+  | {
+      kind: 'session'
+      orcaSessionId: OrcaSessionId
+      turnSource?: 'connector' | 'orca'
+    }
 
 /** Creator identity to persist on a new row, so depth can later tell delegation from bookkeeping. */
 export function recordedCreatorIdentity(creator: DispatchCreator): {
@@ -47,7 +51,7 @@ export function recordedCreatorIdentity(creator: DispatchCreator): {
       creatorTurnSource: null
     }
   }
-  const creatorTurnSource = creator.turnSource ?? null
+  const creatorTurnSource = creator.turnSource === 'connector' ? 'connector' : null
   if (creator.kind === 'session') {
     return {
       creatorHandle: null,
@@ -64,7 +68,13 @@ export function recordedCreatorIdentity(creator: DispatchCreator): {
   }
 }
 
-/** A continuation keeps its creator's earlier report destination when this turn supplies none. */
+export function creatorReportsToConnector(
+  source: DispatchCreatorTurnSource | null | undefined
+): boolean {
+  return source === 'connector' || source === 'connector-inherited'
+}
+
+/** A continuation keeps its earlier report route without enrolling in connector status polling. */
 export function continuedCreatorIdentity(
   creator: DispatchCreator,
   predecessors: readonly (
@@ -78,10 +88,12 @@ export function continuedCreatorIdentity(
 ): ReturnType<typeof recordedCreatorIdentity> {
   const identity = recordedCreatorIdentity(creator)
   if (
-    identity.creatorTurnSource === null &&
+    creator.kind !== 'system' &&
+    creator.turnSource === undefined &&
     predecessors.some(
       (prior) =>
-        prior?.creator_turn_source === 'connector' &&
+        prior &&
+        creatorReportsToConnector(prior.creator_turn_source) &&
         (prior.creator_orca_session_id === null ||
           isOrcaSessionId(prior.creator_orca_session_id)) &&
         sameParty(
@@ -93,7 +105,7 @@ export function continuedCreatorIdentity(
         )
     )
   ) {
-    identity.creatorTurnSource = 'connector'
+    identity.creatorTurnSource = 'connector-inherited'
   }
   return identity
 }

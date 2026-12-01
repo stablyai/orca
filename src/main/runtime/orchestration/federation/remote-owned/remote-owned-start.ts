@@ -41,7 +41,7 @@ import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned
 import { callRemoteOwnedServer } from './remote-owned-calls'
 import { resolveCrossMachineChildParent } from '../cross-machine-child-parent'
 import { remoteForwardKey } from './remote-forward-caller'
-import { resolveDispatchCreator } from '../../../rpc/methods/orchestration/runs/dispatch-creator'
+import { resolveWorkerDispatchCreator } from '../../../rpc/methods/orchestration/runs/dispatch-creator'
 import {
   answeredWorktreeId,
   errorData,
@@ -167,6 +167,12 @@ export async function startRemoteOwnedWorker(
       ? await resolveCrossMachineChildParent(runtime, params.from, ctx.orchestrationCaller)
       : undefined
   const lineage = await forwardedChatLineage(runtime, db, params, ctx.orchestrationCaller, server)
+  const creator = await resolveWorkerDispatchCreator(
+    runtime,
+    params.from,
+    ctx.orchestrationCaller,
+    Boolean(params.retryOf)
+  )
   const { run } = bindRun()
   // An older CLI sends no request ID; the start still runs, but a retry cannot find it.
   const forward = remoteForwardKey(runtime, ctx, params.from, callerRequestId ?? randomUUID())!
@@ -183,7 +189,7 @@ export async function startRemoteOwnedWorker(
     requestKey: forward.key,
     retryOf: params.retryOf,
     retriesAttemptHere: attemptHere !== undefined,
-    creator: resolveDispatchCreator(runtime, params.from, ctx.orchestrationCaller),
+    creator,
     create: existingTask
       ? undefined
       : {

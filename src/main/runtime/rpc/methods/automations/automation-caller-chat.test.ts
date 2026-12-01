@@ -66,7 +66,7 @@ it('saves a caller-bound wait by the stable chat ID using only keyed record read
       ensureStructuredAgentSessionHost: async () => {},
       getOrchestrationDb: () => db,
       getExternalConversationSeam: () => ({
-        conversationTurn: (_host: unknown, id: string) => id === THREAD
+        conversationTurn: (_host: unknown, id: string) => id === CLEARED_THREAD
       }),
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
       createAutomation: async (input: { bot: AutomationBotTarget }) => ({ ...input, id: 'wait-1' })

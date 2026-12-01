@@ -210,6 +210,11 @@ function pairedRun(coordinator?: DispatchCreator) {
     neverSent() {
       markRemotePlacementNeverSent(home, TASK, KEY, getRemotePlacement(home, TASK)!.send_attempt)
     },
+    seedLegacyPlacementSource() {
+      home.db
+        .prepare('UPDATE remote_placements SET creator_turn_source = NULL WHERE task_id = ?')
+        .run(TASK)
+    },
     /** The server starts an attempt; nothing comes home yet. */
     start(retryOf?: string) {
       return server.createStartingWorkerDispatch({
@@ -386,6 +391,30 @@ describe("a paired server's start outcome reaches its asker as a local one does"
 })
 
 describe('the asker a paired-server attempt reports for', () => {
+  it.each([false, true])(
+    'preserves the original start route on a resend (legacy: %s)',
+    (legacy) => {
+      const run = pairedRun()
+      run.reserve(THREAD_TURN)
+      const first = run.start()
+      run.receive(first)
+      run.fail(first, 'never-ready')
+      run.pull()
+
+      run.reserve(ORCA_TURN, 'retry-key', first)
+      if (legacy) {
+        run.seedLegacyPlacementSource()
+      }
+      run.reserve(ORCA_TURN, 'retry-key', first)
+      const second = run.start(first)
+      run.receive(second, 'retry-key')
+      run.fail(second, 'never-ready')
+      run.pull()
+      expect(run.creatorOf(second)).toEqual([COORDINATOR, legacy ? null : 'connector-inherited'])
+      expect(run.judge(sentBy(`dispatch:${second}`)).toThread).toBe(!legacy)
+    }
+  )
+
   // A retry by someone else may be what started the work the server answers for: it proves no one.
   it.each([
     [THREAD_TURN, THREAD_TURN, true],

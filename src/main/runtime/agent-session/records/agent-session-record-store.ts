@@ -48,7 +48,7 @@ import {
   listAgentSessionWorkspaceSessions,
   requireWritableAgentSessionRecord,
   heldAgentSessionIds,
-  type AgentSessionStoreState
+  type LoadedAgentSessionStoreState
 } from './agent-session-store-state'
 import type { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
 import type { JournalOperationReceipt } from '../../../native-chat/agent-session-journal/writing/journal-row-writer'
@@ -98,7 +98,7 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
    *  `records` must come from this database's own load. */
   static open(args: {
     journalDatabase: JournalSqlDatabase
-    records: AgentSessionStoreState
+    records: LoadedAgentSessionStoreState
     hostId: string
     legacySessionTabIds: readonly string[]
     deletedChats?: readonly DeletedChat[]

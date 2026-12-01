@@ -5,7 +5,7 @@ import { runtimeBotGroups } from '../../../../bots/bot-group-runtime'
 import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import { runtimeChatHost } from '../../../../external-conversations/external-conversation-chat'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { callerBotChatId } from '../bots-chats'
+import { callerBotChat } from '../bots-chats'
 
 /**
  * A wait using chat, or a recurring automation with no --runs-in, can bind to the bot's calling chat.
@@ -34,16 +34,18 @@ export async function targetInCallerChat(
   if (bot?.id !== target.botId) {
     return target
   }
-  const chatId = await callerBotChatId(runtime, bot, caller)
-  if (!chatId) {
+  const chat = await callerBotChat(runtime, bot, caller)
+  if (!chat) {
     return target
   }
   const toConversation =
     once &&
-    runtime.getExternalConversationSeam()?.conversationTurn(runtimeChatHost(runtime), chatId)
+    runtime
+      .getExternalConversationSeam()
+      ?.conversationTurn(runtimeChatHost(runtime), chat.sessionId)
   return {
     ...target,
     runsIn: 'chat',
-    chat: { sessionId: chatId, homeIfGone: true, ...(toConversation ? { toConversation } : {}) }
+    chat: { sessionId: chat.id, homeIfGone: true, ...(toConversation ? { toConversation } : {}) }
   }
 }
