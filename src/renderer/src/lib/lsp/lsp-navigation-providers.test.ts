@@ -15,6 +15,10 @@ function textModel(uri: string, languageId = 'typescript') {
   }
 }
 
+function lspRange(line: number) {
+  return { start: { line, character: 0 }, end: { line, character: 3 } }
+}
+
 function setup(client: { request: ReturnType<typeof vi.fn> } | null) {
   const registeredLanguages: unknown[] = []
   const target = textModel('file:///repo/b.ts')
@@ -50,7 +54,7 @@ function setup(client: { request: ReturnType<typeof vi.fn> } | null) {
       getModel: (uri: { toString(): string }) =>
         uri.toString() === 'file:///repo/b.ts' ? target : null
     },
-    Uri: { parse: (value: string) => ({ toString: () => value }) }
+    Uri: { parse: (value: string) => textModel(value).uri }
   }
   const sync = { clientFor: vi.fn().mockResolvedValue(client) }
   registerLspNavigationProviders(
@@ -102,6 +106,25 @@ describe('registerLspNavigationProviders worker fallback', () => {
       await providers.hover.provideHover(textModel('file:///repo/a.rb', 'ruby'), position)
     ).toBeNull()
     expect(worker.getQuickInfoAtPosition).not.toHaveBeenCalled()
+  })
+
+  it('jumps to one of two same-file definitions for php only', async () => {
+    const sameFileTwice = [
+      { uri: 'file:///repo/b.ts', range: lspRange(4) },
+      { uri: 'file:///repo/b.ts', range: lspRange(9) }
+    ]
+    const client = { request: vi.fn().mockResolvedValue(sameFileTwice) }
+    const { providers } = setup(client)
+    const php = await providers.definition.provideDefinition(
+      textModel('file:///repo/a.php', 'php'),
+      position
+    )
+    const typescript = await providers.definition.provideDefinition(
+      textModel('file:///repo/a.ts'),
+      position
+    )
+    expect(php).toHaveLength(1)
+    expect(typescript).toHaveLength(2)
   })
 
   it('registers every provider for php', () => {

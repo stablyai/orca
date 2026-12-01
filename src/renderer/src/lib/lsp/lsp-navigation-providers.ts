@@ -52,7 +52,8 @@ export function registerLspNavigationProviders(
           'textDocument/definition',
           { position: toLspPosition(position) },
           () => worker.definition(model, position),
-          collapseSameFileDefinitions
+          // Why: Intelephense pairs a class with its __construct; other languages keep the peek for overloads.
+          model.getLanguageId() === 'php' ? collapseSameFileDefinitions : undefined
         )
     }),
     monaco.languages.registerReferenceProvider(languages, {
