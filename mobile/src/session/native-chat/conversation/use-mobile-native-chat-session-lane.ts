@@ -76,9 +76,10 @@ export function useMobileNativeChatSessionLane({
     commandsOnRequest: hostSupport?.commandsOnRequest === true,
     enabled: enabled && live
   })
+  // A terminal chat's watcher stays: rejoining it rereads the transcript tail, which costs more than it idles.
   const bridgeSession = useMobileNativeChatSession({
     client,
-    connected: live,
+    connected: connState === 'connected',
     sourceIdentity,
     agent: structured ? null : agent,
     sessionId: structured ? null : sessionId,

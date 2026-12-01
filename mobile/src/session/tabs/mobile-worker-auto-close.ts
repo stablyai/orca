@@ -102,18 +102,18 @@ export function useMobileWorkerAutoClose(
   )
   const state = useSyncExternalStore(subscribe, () => readPublishedWorkerAutoClose(key))
   const [nowMs, setNowMs] = useState(() => Date.now())
-  // Under another screen neither the poll nor the countdown runs; both catch up on return.
+  // Under another screen the countdown stops; the minute poll keeps its cadence, as a restart reads at once.
   const shown = useRouteShown()
 
   useEffect(() => {
-    if (!key || !client || connState !== 'connected' || !subject || !supported || !shown) {
+    if (!key || !client || connState !== 'connected' || !subject || !supported) {
       return
     }
     return pollWorkerAutoClose(
       () => readMobileWorkerAutoClose(client, subject),
       (next) => publishWorkerAutoClose(key, next)
     )
-  }, [client, connState, key, shown, supported])
+  }, [client, connState, key, supported])
 
   const ticking = shown && state !== null && !state.kept && state.closesAt !== null
   useEffect(() => {
