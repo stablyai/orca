@@ -66,6 +66,8 @@ type ListRowProps = {
   selected?: boolean
   /** A checkbox row that draws its own tick: its state for screen readers. */
   checked?: boolean
+  /** A row that shows or hides content under it: its state for screen readers. */
+  expanded?: boolean
   destructive?: boolean
   /** An action, not a setting (e.g. "Open sign-in page"): the title in the accent, like Home's "Pair a desktop". */
   accent?: boolean
@@ -112,6 +114,7 @@ export function ListRow({
   navigates = false,
   selected,
   checked,
+  expanded,
   destructive = false,
   accent = false,
   emphasis = 'settings',
@@ -255,7 +258,11 @@ export function ListRow({
       accessibilityLabel={accessibilityLabel ?? (value ? `${title}, ${value}` : title)}
       accessibilityState={
         selected === undefined
-          ? { ...inertState, ...(checked !== undefined && { checked }) }
+          ? {
+              ...inertState,
+              ...(checked !== undefined && { checked }),
+              ...(expanded !== undefined && { expanded })
+            }
           : { ...inertState, checked: selected, selected }
       }
       testID={testID}
