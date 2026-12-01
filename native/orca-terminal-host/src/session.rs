@@ -38,6 +38,8 @@ pub enum StreamEvent {
         incarnation_id: String,
         /// A program session's final screen, captured by the owner before it releases the grid.
         completed_output: Option<Value>,
+        /// A program session's exit cause; ordinary sessions keep reporting only a code.
+        cause: Option<Value>,
     },
     SessionBackgroundMarker {
         session_id: String,
@@ -609,10 +611,13 @@ impl PtySession {
                     return;
                 }
                 #[cfg(unix)]
-                let exit_code = child
-                    .wait()
-                    .map(|status| status.exit_code() as i32)
-                    .unwrap_or(0);
+                let status = child.wait().ok();
+                #[cfg(unix)]
+                let exit_code = status.as_ref().map(|s| s.exit_code() as i32).unwrap_or(0);
+                #[cfg(unix)]
+                let exit_cause = crate::completed_output::program_exit_cause(
+                    status.as_ref().map(|s| (s.exit_code() as i32, s.signal())),
+                );
                 #[cfg(windows)]
                 {
                     let (lock, cv) = &*win_ready_reader;
@@ -624,14 +629,16 @@ impl PtySession {
                     }
                 }
                 #[cfg(windows)]
-                let exit_code = win_exit_code
-                    .lock()
-                    .ok()
-                    .and_then(|g| *g)
-                    .unwrap_or(0);
+                let win_status = win_exit_code.lock().ok().and_then(|g| *g);
+                #[cfg(windows)]
+                let exit_code = win_status.unwrap_or(0);
+                #[cfg(windows)]
+                let exit_cause =
+                    crate::completed_output::program_exit_cause(win_status.map(|c| (c, None)));
                 session_ref.is_alive.store(false, Ordering::Release);
                 // Output is drained to EOF, so the grid holds the program's last screen.
                 let completed_output = session_ref.completed_output();
+                let cause = session_ref.program.then_some(exit_cause);
                 on_exit(&session_id, &incarnation_id);
                 // Drop the last Arc<PtySession> (freeing the VT grid) before returning pages to the OS.
                 drop(session_ref);
@@ -640,6 +647,7 @@ impl PtySession {
                     code: exit_code,
                     incarnation_id,
                     completed_output,
+                    cause,
                 });
                 release_allocator_memory();
             });
@@ -879,6 +887,11 @@ impl PtySession {
                 }
                 session_ref.is_alive.store(false, Ordering::Release);
                 let completed_output = session_ref.completed_output();
+                // This host only holds the PTY master; the child's parent was the exporting host,
+                // so its status can't be waited for here. The code stays 0 for older readers.
+                let cause = session_ref
+                    .program
+                    .then(|| crate::completed_output::program_exit_cause(None));
                 on_exit(&session_id, &incarnation_id);
                 drop(session_ref);
                 sink(StreamEvent::Exit {
@@ -886,6 +899,7 @@ impl PtySession {
                     code: 0,
                     incarnation_id,
                     completed_output,
+                    cause,
                 });
                 release_allocator_memory();
             });

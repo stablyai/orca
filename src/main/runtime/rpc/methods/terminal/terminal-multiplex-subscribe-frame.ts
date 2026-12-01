@@ -6,7 +6,7 @@ import { initializeMultiplexStream } from './terminal-multiplex-stream-initializ
 import { publishMultiplexInitialSnapshot } from './terminal-multiplex-initial-snapshot'
 import { activateMultiplexStream } from './terminal-multiplex-live-stream'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
-import { sendCompletedTerminalSnapshot } from './terminal-subscribe-completed'
+import { sendCompletedTerminalSnapshot, programExitMetadata } from './terminal-subscribe-completed'
 
 export function installMultiplexSubscribeFrame(state: TerminalMultiplexConnection): void {
   state.handleSubscribeFrame = async (payload) => {
@@ -38,7 +38,7 @@ export function installMultiplexSubscribeFrame(state: TerminalMultiplexConnectio
         terminal: request.terminal,
         cols: completed.cols,
         rows: completed.rows,
-        programExitCode: completed.exitCode
+        ...programExitMetadata(completed)
       })
       sendCompletedTerminalSnapshot(
         (opcode, bytes) => state.sendFrame(request.streamId, opcode, bytes),
@@ -48,7 +48,7 @@ export function installMultiplexSubscribeFrame(state: TerminalMultiplexConnectio
         type: 'end',
         streamId: request.streamId,
         verdict: 'exited',
-        programExitCode: completed.exitCode
+        ...programExitMetadata(completed)
       })
       return
     }

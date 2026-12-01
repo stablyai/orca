@@ -1,4 +1,5 @@
 import type { TerminalCompletedOutput } from '../../../../shared/terminal/pty/launch/terminal-completed-output'
+import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
 import { OrcaRuntimeWithRestoredAgentDialogScreen } from './restored-agent-dialog-screen'
 import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
@@ -10,20 +11,23 @@ import type {
 import { randomUUID } from 'node:crypto'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
 
+export type ProgramPaneExitObserver = (
+  exit: { code: number; cause: TerminalExitCause },
+  incarnationId: string | null,
+  output?: TerminalCompletedOutput
+) => void
+
 export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends OrcaRuntimeWithRestoredAgentDialogScreen {
   /** Told each program exit before its model is released, even when exit beats registration. */
-  protected readonly programPaneExitObservers = new Map<
-    string,
-    (exitCode: number, incarnationId: string | null, output?: TerminalCompletedOutput) => void
-  >()
+  protected readonly programPaneExitObservers = new Map<string, ProgramPaneExitObserver>()
 
   protected notifyProgramPaneExit(
     ptyId: string,
-    exitCode: number,
+    exit: { code: number; cause: TerminalExitCause },
     incarnationId: string | undefined,
     output: TerminalCompletedOutput | undefined
   ): void {
-    this.programPaneExitObservers.get(ptyId)?.(exitCode, incarnationId ?? null, output)
+    this.programPaneExitObservers.get(ptyId)?.(exit, incarnationId ?? null, output)
   }
 
   protected keepsPaneAfterExit(_ptyId: string): boolean {

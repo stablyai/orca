@@ -1,3 +1,4 @@
+import type { TerminalExitCause } from '../lifecycle/terminal-exit-cause'
 import { ownRetainedString } from '../../../text/own-retained-string'
 import { stripAnsiEscapeSequences } from '../../protocol/escape/ansi-escape-sequences'
 import {
@@ -21,8 +22,15 @@ export type TerminalCompletedOutput = {
   truncated: boolean
 }
 
-/** A finished program pane's kept screen and the exit code its process reported. */
-export type CompletedProgramOutput = TerminalCompletedOutput & { exitCode: number }
+/** How a finished program ended: the code only where the host vouched for an exit status. */
+export type CompletedProgramExit = { exitCode: number | null; exitCause: TerminalExitCause }
+
+/** A finished program pane's kept screen and how its process ended. */
+export type CompletedProgramOutput = TerminalCompletedOutput & CompletedProgramExit
+
+export function completedProgramExit(cause: TerminalExitCause): CompletedProgramExit {
+  return { exitCode: cause.kind === 'exited' ? cause.exitCode : null, exitCause: cause }
+}
 
 export type CompletedOutputScreen = {
   data: string

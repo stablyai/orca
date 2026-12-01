@@ -1,4 +1,4 @@
-import { sendCompletedTerminalSnapshot } from './terminal-subscribe-completed'
+import { sendCompletedTerminalSnapshot, programExitMetadata } from './terminal-subscribe-completed'
 import { sendMobileResizeRestream } from './terminal-snapshot-publication'
 import { updateViewportForClient } from './terminal-viewport-update'
 import {
@@ -140,7 +140,7 @@ export function activateMultiplexStream(
             type: 'end',
             streamId: request.streamId,
             verdict: 'exited',
-            programExitCode: completed.exitCode
+            ...programExitMetadata(completed)
           })
           return
         }

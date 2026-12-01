@@ -3,7 +3,11 @@ import {
   type TerminalStreamOpcode
 } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
 import { stripAnsiEscapeSequences } from '../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
-import type { CompletedProgramOutput } from '../../../../../shared/terminal/pty/launch/terminal-completed-output'
+import type {
+  CompletedProgramExit,
+  CompletedProgramOutput
+} from '../../../../../shared/terminal/pty/launch/terminal-completed-output'
+import type { TerminalExitCause } from '../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { sendSnapshotFrames } from './terminal-snapshot-publication'
 import { allocateTerminalSubscriptionStreamId } from './terminal-subscription-stream-id'
 import type { TerminalSubscriptionRegistration } from './terminal-subscription-registration'
@@ -17,8 +21,16 @@ export function sendCompletedTerminalSnapshot(
   sendSnapshotFrames(sendFrame, {
     kind: 'scrollback',
     ...completed,
-    programExitCode: completed.exitCode
+    ...programExitMetadata(completed)
   })
+}
+
+/** Viewers read how a program ended from its cause; the code is null where no status was vouched for. */
+export function programExitMetadata(completed: CompletedProgramExit): {
+  programExitCode: number | null
+  programExitCause: TerminalExitCause
+} {
+  return { programExitCode: completed.exitCode, programExitCause: completed.exitCause }
 }
 
 export function finishBinarySubscriptionOnExit(
@@ -70,7 +82,7 @@ export function publishCompletedTerminal(args: {
     truncated: completed.truncated,
     cols: completed.cols,
     rows: completed.rows,
-    programExitCode: completed.exitCode
+    ...programExitMetadata(completed)
   })
   sendCompletedTerminalSnapshot(
     (opcode: TerminalStreamOpcode, payload: Uint8Array<ArrayBufferLike> = new Uint8Array()) => {

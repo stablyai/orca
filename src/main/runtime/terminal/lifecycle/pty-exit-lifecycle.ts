@@ -62,10 +62,6 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       return
     }
     pending?.exitedIncarnations.add(exitIncarnationId ?? candidateIncarnation ?? null)
-    this.notifyProgramPaneExit(ptyId, exitCode, exitIncarnationId, options.completedOutput)
-    // A stop's cleanup can report the exit again, after its stop request is spent.
-    const priorExit = this.getPtyLivenessVerdict(ptyId)
-    this.invalidatePtyControllerInventoryForLifecycle(ptyId, pty?.connectionId)
     // A bare exit code is not enough to establish why a process ended: older
     // daemons and SSH relays can report 0 for crashes and wrapper exits.
     const observedCause = options.cause ?? resolveUnreportedExitCause(exitCode)
@@ -73,6 +69,11 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
     const stopRequested = this.stopRequestedPtyIds.has(ptyId)
     const exitCause: TerminalExitCause =
       stopRequested && !stopNeverConfirmed ? OPERATOR_CLOSE_EXIT_CAUSE : observedCause
+    const exit = { code: exitCode, cause: exitCause }
+    this.notifyProgramPaneExit(ptyId, exit, exitIncarnationId, options.completedOutput)
+    // A stop's cleanup can report the exit again, after its stop request is spent.
+    const priorExit = this.getPtyLivenessVerdict(ptyId)
+    this.invalidatePtyControllerInventoryForLifecycle(ptyId, pty?.connectionId)
     this.stopRequestedPtyIds.delete(ptyId)
     // Read before the transcript prune below empties it: a worker gone without reporting is told with it.
     const lastOutput = this.readPtyLastOutput(ptyId)

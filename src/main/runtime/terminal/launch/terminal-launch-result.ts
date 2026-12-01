@@ -1,3 +1,11 @@
+import {
+  completedProgramExit,
+  type CompletedProgramExit
+} from '../../../../shared/terminal/pty/launch/terminal-completed-output'
+import {
+  resolveUnreportedExitCause,
+  UNVERIFIED_PROCESS_EXIT_CODE
+} from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { terminalLaunchFacts } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { admitStablePaneAdoption } from '../identity/runtime-terminal-pane-identity'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
@@ -104,6 +112,12 @@ export function recordTerminalLaunchMetadata(
   return resolveLaunchedAgent(command, pty.launchAgent)
 }
 
+/** A bare code is never read as success: without a cause it stays unknown, as for any exit. */
+function completedProgramExitOf(result: TerminalSpawnResult): CompletedProgramExit {
+  const code = result.exitCode ?? UNVERIFIED_PROCESS_EXIT_CODE
+  return completedProgramExit(result.exitCause ?? resolveUnreportedExitCause(code))
+}
+
 export function terminalLaunchPublicFacts(
   result: TerminalSpawnResult,
   adoptedStablePane: boolean,
@@ -120,6 +134,6 @@ export function terminalLaunchPublicFacts(
       ? { agentSessionDisposition: result.agentSessionEnsure.disposition }
       : {}),
     ...(adoptedStablePane ? { isReattach: true as const } : {}),
-    ...(result.programCompleted ? { completedProgram: { exitCode: result.exitCode ?? -1 } } : {})
+    ...(result.programCompleted ? { completedProgram: completedProgramExitOf(result) } : {})
   }
 }

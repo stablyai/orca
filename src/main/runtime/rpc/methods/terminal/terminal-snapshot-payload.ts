@@ -34,7 +34,12 @@ export function buildSnapshotFrameMeta(options: SnapshotFrameOptions): Record<st
       ? { alternateScreen: options.alternateScreen }
       : {}),
     truncated: options.truncated === true,
-    ...(options.programExitCode !== undefined ? { programExitCode: options.programExitCode } : {}),
+    ...(options.programExitCause
+      ? {
+          programExitCode: options.programExitCode ?? null,
+          programExitCause: options.programExitCause
+        }
+      : {}),
     truncatedByByteBudget: options.truncatedByByteBudget === true,
     // Older hosts omit this; absence means unknown, not zero rows.
     ...(typeof options.scrollbackRows === 'number'

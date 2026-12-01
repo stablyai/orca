@@ -1,3 +1,4 @@
+import type { TerminalExitCause } from '../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { TerminalOscLinkRange } from '../../../../../shared/terminal/links/terminal-osc-link-ranges'
 import type { TerminalSnapshotUnavailableReason } from '../../../../../shared/terminal/replay/terminal-snapshot-unavailability'
 import type {
@@ -19,7 +20,9 @@ export type SnapshotFrameOptions = {
   seq?: number
   cwd?: string | null
   truncated?: boolean
-  programExitCode?: number
+  /** A finished program pane: its code only where its host vouched for one, and how it ended. */
+  programExitCode?: number | null
+  programExitCause?: TerminalExitCause
   truncatedByByteBudget?: boolean
   /** History rows this image carries above its screen; 0 tells the client to keep its own. */
   scrollbackRows?: number

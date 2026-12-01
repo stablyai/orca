@@ -972,6 +972,160 @@ mod unix_tests {
         );
         assert_eq!(completed["truncated"], false);
         assert_eq!(completed["cols"], 80);
+        assert_eq!(exit["payload"]["cause"], json!({ "kind": "exited", "exitCode": 3 }));
+
+        // A known clean exit stays a known 0.
+        send_json(
+            &mut ctrl_w,
+            &json!({
+                "id": "p2",
+                "type": "createOrAttach",
+                "payload": {
+                    "sessionId": "prog-2",
+                    "cols": 80,
+                    "rows": 24,
+                    "program": {
+                        "file": helper.to_str().unwrap(),
+                        "args": ["--exec-exact", "--", "/bin/sh", "-c", "printf CLEAN; exit 0"]
+                    }
+                }
+            }),
+        );
+        assert_eq!(read_json_line(&mut ctrl_r)["ok"], true);
+        let exit = read_program_exit(&mut stream_s, "prog-2");
+        assert_eq!(exit["payload"]["cause"], json!({ "kind": "exited", "exitCode": 0 }));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn read_program_exit(stream: &mut UnixStream, session_id: &str) -> Value {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            assert!(Instant::now() < deadline, "no exit event for {session_id}");
+            let (kind, ev, _) = read_binary_frame(stream);
+            if kind != 2 && ev["event"] == "exit" && ev["sessionId"] == session_id {
+                return ev;
+            }
+        }
+    }
+
+    #[test]
+    fn handed_over_program_reports_its_screen_with_an_unavailable_status_not_success() {
+        let dir = unique_temp_dir("prog-ho");
+        let spawn_daemon = |tag: &str| {
+            let sock = dir.join(format!("{tag}.sock"));
+            let tok_path = dir.join(format!("{tag}.tok"));
+            let child = GuardChild(
+                Command::new(env!("CARGO_BIN_EXE_orca-terminal-host"))
+                    .args(["--socket", sock.to_str().unwrap(), "--token", tok_path.to_str().unwrap()])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .spawn()
+                    .expect("spawn daemon"),
+            );
+            let token = wait_for_file(&tok_path, Duration::from_secs(5));
+            (child, sock, token)
+        };
+        let connect = |sock: &PathBuf, token: &str, role: &str| {
+            let mut s = UnixStream::connect(sock).unwrap();
+            s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+            let mut hello = json!({ "type": "hello", "version": 68, "token": token, "clientId": "m", "role": role });
+            if role == "stream" {
+                hello["streamFraming"] = json!("binary-v1");
+            }
+            send_json(&mut s, &hello);
+            s
+        };
+        let (mut d1, sock1, tok1) = spawn_daemon("d1");
+        let (_d2, sock2, tok2) = spawn_daemon("d2");
+        let mut c1 = connect(&sock1, &tok1, "control");
+        let mut r1 = BufReader::new(c1.try_clone().unwrap());
+        assert_eq!(read_json_line(&mut r1)["ok"], true);
+
+        let helper = dir.join("orca-provider-exec");
+        fs::write(&helper, "#!/bin/sh\nshift 2\nexec \"$@\"\n").unwrap();
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&helper, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let go = dir.join("go");
+        let script = format!(
+            "printf READY; while [ ! -f '{}' ]; do sleep 0.05; done; printf FINAL_SCREEN; exit 7",
+            go.to_str().unwrap()
+        );
+        send_json(
+            &mut c1,
+            &json!({
+                "id": "p",
+                "type": "createOrAttach",
+                "payload": {
+                    "sessionId": "prog-ho",
+                    "cols": 80,
+                    "rows": 24,
+                    "program": {
+                        "file": helper.to_str().unwrap(),
+                        "args": ["--exec-exact", "--", "/bin/sh", "-c", script]
+                    }
+                }
+            }),
+        );
+        assert_eq!(read_json_line(&mut r1)["ok"], true);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            send_json(
+                &mut c1,
+                &json!({ "id": "sn", "type": "getSnapshot", "payload": { "sessionId": "prog-ho" } }),
+            );
+            let sn = read_json_line(&mut r1);
+            if sn["payload"]["snapshot"]["snapshotAnsi"].as_str().unwrap_or("").contains("READY") {
+                break;
+            }
+            assert!(Instant::now() < deadline, "program never printed READY");
+            thread::sleep(Duration::from_millis(20));
+        }
+
+        send_json(
+            &mut c1,
+            &json!({
+                "id": "exp",
+                "type": "exportSessions",
+                "payload": { "targetSocketPath": sock2.to_str().unwrap(), "targetToken": tok2 }
+            }),
+        );
+        let exported = read_json_line(&mut r1);
+        assert_eq!(exported["payload"]["exported"], 1, "export failed: {exported}");
+        send_json(&mut c1, &json!({ "id": "sd", "type": "shutdownIfIdle" }));
+        assert_eq!(read_json_line(&mut r1)["payload"]["retiring"], true);
+        drop(c1);
+        drop(r1);
+        assert!(d1.0.wait().unwrap().success());
+
+        let mut c2 = connect(&sock2, &tok2, "control");
+        let mut r2 = BufReader::new(c2.try_clone().unwrap());
+        assert_eq!(read_json_line(&mut r2)["ok"], true);
+        send_json(&mut c2, &json!({ "id": "ls", "type": "listSessions" }));
+        let listed = read_json_line(&mut r2);
+        let session = &listed["payload"]["sessions"][0];
+        assert_eq!(session["sessionId"], "prog-ho");
+        assert_eq!(session["programSession"], true);
+        let mut stream = connect(&sock2, &tok2, "stream");
+        let mut b = [0u8; 1];
+        loop {
+            stream.read_exact(&mut b).unwrap();
+            if b[0] == b'\n' {
+                break;
+            }
+        }
+
+        fs::write(&go, "").unwrap();
+        let exit = read_program_exit(&mut stream, "prog-ho");
+        // The program exited 7, but this host never was its parent: unknown, never success.
+        assert_eq!(
+            exit["payload"]["cause"],
+            json!({ "kind": "unknown", "reason": "host_status_unavailable" })
+        );
+        let screen = exit["payload"]["completedOutput"]["data"].as_str().unwrap();
+        assert!(screen.contains("FINAL_SCREEN"), "unexpected final screen: {screen}");
         let _ = fs::remove_dir_all(&dir);
     }
 

@@ -128,6 +128,38 @@ pub fn fit_completed_output(mut read: impl FnMut(usize) -> TerminalSnapshot) -> 
     })
 }
 
+/// How a program ended, in the app's exit-cause shape: `exited` only with a status the owner
+/// waited for, `signaled` with the number the status named, and otherwise an unavailable status.
+pub fn program_exit_cause(status: Option<(i32, Option<&str>)>) -> Value {
+    match status {
+        Some((code, None)) => json!({ "kind": "exited", "exitCode": code }),
+        Some((_, Some(name))) => match signal_number(name) {
+            Some(signal) => json!({ "kind": "signaled", "signal": signal }),
+            None => status_unavailable(),
+        },
+        None => status_unavailable(),
+    }
+}
+
+fn status_unavailable() -> Value {
+    json!({ "kind": "unknown", "reason": "host_status_unavailable" })
+}
+
+/// The terminal library reports a signal only by its strsignal() text; map it back exactly.
+#[cfg(unix)]
+fn signal_number(name: &str) -> Option<i32> {
+    (1..65).find(|&n| {
+        // SAFETY: strsignal returns null or a NUL-terminated string valid until the next call.
+        let text = unsafe { libc::strsignal(n) };
+        !text.is_null() && unsafe { std::ffi::CStr::from_ptr(text) }.to_bytes() == name.as_bytes()
+    })
+}
+
+#[cfg(windows)]
+fn signal_number(_name: &str) -> Option<i32> {
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -171,6 +203,27 @@ mod tests {
         assert!(data.contains("history-1499"));
         assert!(!data.contains("history-100\r\n"));
         assert_eq!(out["truncated"], true);
+    }
+
+    #[test]
+    fn program_exit_cause_vouches_only_for_observed_status() {
+        assert_eq!(program_exit_cause(Some((7, None))), json!({ "kind": "exited", "exitCode": 7 }));
+        assert_eq!(program_exit_cause(Some((0, None))), json!({ "kind": "exited", "exitCode": 0 }));
+        assert_eq!(
+            program_exit_cause(None),
+            json!({ "kind": "unknown", "reason": "host_status_unavailable" })
+        );
+        #[cfg(unix)]
+        {
+            // SAFETY: as in signal_number.
+            let name = unsafe { std::ffi::CStr::from_ptr(libc::strsignal(libc::SIGTERM)) }
+                .to_string_lossy()
+                .into_owned();
+            assert_eq!(
+                program_exit_cause(Some((1, Some(&name)))),
+                json!({ "kind": "signaled", "signal": libc::SIGTERM })
+            );
+        }
     }
 
     #[test]

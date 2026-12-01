@@ -1,5 +1,6 @@
 import { OrcaRuntimeWithRelayHostNotices } from '../../construction/orca-runtime-relay-host-notices'
 import type { CompletedProgramOutput } from '../../../../shared/terminal/pty/launch/terminal-completed-output'
+import { UNVERIFIED_PROCESS_EXIT_CODE } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { PtyProgramLaunch } from '../../../../shared/terminal/pty/launch/pty-program-launch'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
@@ -105,7 +106,9 @@ export abstract class OrcaRuntimeWithProgramPanes extends OrcaRuntimeWithRelayHo
   private reconcileEarlyProgramExit(ptyId: string, created: RuntimeTerminalCreate): void {
     const incarnationId = created.incarnationId ?? undefined
     if (created.completedProgram && !this.isCompletedProgramPane(ptyId, incarnationId)) {
-      void this.onPtyExit(ptyId, created.completedProgram.exitCode, incarnationId, {
+      const { exitCode, exitCause } = created.completedProgram
+      void this.onPtyExit(ptyId, exitCode ?? UNVERIFIED_PROCESS_EXIT_CODE, incarnationId, {
+        cause: exitCause,
         providerExitObserved: true
       })
     }

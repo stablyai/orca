@@ -1,12 +1,15 @@
 import { expect, it } from 'vitest'
 import type { TerminalCompletedOutput } from '../../../../shared/terminal/pty/launch/terminal-completed-output'
+import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { CompletedProgramPanes } from './completed-program-panes'
 
 type ExitListener = (
-  code: number,
+  exit: { code: number; cause: TerminalExitCause },
   incarnationId: string | null,
   output?: TerminalCompletedOutput
 ) => void
+
+const exited = (exitCode: number) => ({ exitCode, exitCause: { kind: 'exited', exitCode } })
 
 function harness() {
   const listeners = new Map<string, ExitListener>()
@@ -26,8 +29,12 @@ function harness() {
   })
   const pane = { worktreeId: 'repo::/wt', tabId: 'tab-1', leafId: 'leaf-1', ptyId: 'pty-1' }
   open.add(pane.tabId)
-  const exit = (code: number, incarnationId: string | null, output?: TerminalCompletedOutput) =>
-    listeners.get(pane.ptyId)?.(code, incarnationId, output)
+  const exit = (
+    code: number,
+    incarnationId: string | null,
+    output?: TerminalCompletedOutput,
+    cause: TerminalExitCause = { kind: 'exited', exitCode: code }
+  ) => listeners.get(pane.ptyId)?.({ code, cause }, incarnationId, output)
   return { panes, pane, listeners, heldModels, open, exit }
 }
 
@@ -39,7 +46,7 @@ it('keeps an exit that lands before the create reply, then fences other incarnat
   exit(3, 'inc-1', ownerOutput)
   panes.commit(pane.ptyId, { tabId: pane.tabId, incarnationId: 'inc-1' })
 
-  expect(await panes.settledCompletedOutput(pane.ptyId)).toEqual({ ...ownerOutput, exitCode: 3 })
+  expect(await panes.settledCompletedOutput(pane.ptyId)).toEqual({ ...ownerOutput, ...exited(3) })
   expect(panes.hasExited(pane.ptyId, 'inc-1')).toBe(true)
   expect(panes.hasExited(pane.ptyId, 'inc-2')).toBe(false)
   expect(listeners.size).toBe(0)
@@ -56,7 +63,7 @@ it('drops a reply-time exit of another incarnation and keeps waiting for its own
   exit(2, 'inc-1')
   expect(await panes.settledCompletedOutput(pane.ptyId)).toMatchObject({
     data: 'model screen',
-    exitCode: 2
+    ...exited(2)
   })
 })
 
@@ -70,7 +77,7 @@ it('reads the held model when the owner sent no screen after attach', async () =
     cols: 80,
     rows: 24,
     truncated: false,
-    exitCode: 1
+    ...exited(1)
   })
 })
 
@@ -103,7 +110,7 @@ it('keeps the replying incarnation’s exit when an older one also ended before 
   exit(0, 'inc-old', { ...ownerOutput, data: 'old screen' })
   exit(5, 'inc-new', ownerOutput)
   panes.commit(pane.ptyId, { tabId: pane.tabId, incarnationId: 'inc-new' })
-  expect(await panes.settledCompletedOutput(pane.ptyId)).toEqual({ ...ownerOutput, exitCode: 5 })
+  expect(await panes.settledCompletedOutput(pane.ptyId)).toEqual({ ...ownerOutput, ...exited(5) })
 })
 
 it('retires the previous program when another one starts in the same pane', () => {
@@ -115,4 +122,18 @@ it('retires the previous program when another one starts in the same pane', () =
   expect(panes.ptyForPane(pane.tabId, pane.leafId)).toBe('pty-2')
   expect([...listeners.keys()]).toEqual(['pty-2'])
   expect([...heldModels]).toEqual(['pty-2'])
+})
+
+it('keeps a status the host could not report as unknown, never as a numeric success', async () => {
+  const { panes, pane, exit } = harness()
+  panes.track(pane)
+  panes.commit(pane.ptyId, { tabId: pane.tabId, incarnationId: 'inc-1' })
+  const cause = { kind: 'unknown', reason: 'host_status_unavailable' } as const
+  // The wire still carries a legacy 0 beside the cause.
+  exit(0, 'inc-1', ownerOutput, cause)
+  expect(await panes.settledCompletedOutput(pane.ptyId)).toEqual({
+    ...ownerOutput,
+    exitCode: null,
+    exitCause: cause
+  })
 })

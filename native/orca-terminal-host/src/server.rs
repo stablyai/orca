@@ -112,6 +112,7 @@ impl DaemonState {
                     code,
                     incarnation_id,
                     completed_output,
+                    cause,
                 } => {
                     let mut exit = json!({
                         "code": code,
@@ -119,6 +120,9 @@ impl DaemonState {
                     });
                     if let Some(output) = completed_output {
                         exit["completedOutput"] = output.clone();
+                    }
+                    if let Some(cause) = cause {
+                        exit["cause"] = cause.clone();
                     }
                     let payload = json!({
                         "type": "event",

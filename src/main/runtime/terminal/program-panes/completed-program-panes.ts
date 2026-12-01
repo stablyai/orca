@@ -1,10 +1,12 @@
 import {
+  completedProgramExit,
   fitCompletedOutput,
   type CompletedOutputScreen,
   type CompletedProgramOutput,
   type TerminalCompletedOutput
 } from '../../../../shared/terminal/pty/launch/terminal-completed-output'
 import { worktreeIdentityKey } from '../../../../shared/worktree/id'
+import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 
 export type ProgramPane = { worktreeId: string; tabId: string; leafId: string; ptyId: string }
 
@@ -15,7 +17,11 @@ export type CompletedProgramPaneHost = {
   /** Each exit of the PTY, including one before the create replied. */
   observeExit(
     ptyId: string,
-    onExit: (code: number, incarnationId: string | null, output?: TerminalCompletedOutput) => void
+    onExit: (
+      exit: { code: number; cause: TerminalExitCause },
+      incarnationId: string | null,
+      output?: TerminalCompletedOutput
+    ) => void
   ): () => void
   readModel(ptyId: string, scrollbackRows: number): Promise<CompletedOutputScreen | null>
   /** The tab is still in a viewer's layout, or its process still runs while that layout catches up. */
@@ -23,14 +29,14 @@ export type CompletedProgramPaneHost = {
 }
 
 /** One pane and the one PTY incarnation it ran; a late exit of any other incarnation is ignored. */
-type ProgramExit = { code: number; output?: TerminalCompletedOutput }
+type ProgramExit = { cause: TerminalExitCause; output?: TerminalCompletedOutput }
 
 type ProgramPaneRecord = ProgramPane & {
   incarnationId: string | null
   committed: boolean
   /** Exits seen before the reply named this pane's incarnation, kept until it does. */
   pendingExits: Map<string | null, ProgramExit>
-  exit: { code: number; incarnationId: string | null } | null
+  exit: { cause: TerminalExitCause; incarnationId: string | null } | null
   /** Settles once the exited pane's last screen is captured. */
   capture: Promise<void> | null
   completed: CompletedProgramOutput | null
@@ -79,15 +85,16 @@ export class CompletedProgramPanes {
     this.byPtyId.set(ptyId, record)
     this.indexPane(record)
     record.releaseModel = this.host.holdModelThroughExit(ptyId)
-    record.stopObserving = this.host.observeExit(ptyId, (code, incarnationId, output) => {
+    record.stopObserving = this.host.observeExit(ptyId, ({ cause }, incarnationId, output) => {
+      const exit: ProgramExit = { cause, ...(output ? { output } : {}) }
       if (!record.committed) {
         if (!record.pendingExits.has(incarnationId)) {
-          record.pendingExits.set(incarnationId, { code, ...(output ? { output } : {}) })
+          record.pendingExits.set(incarnationId, exit)
         }
         return
       }
       if (!record.exit && this.ownIncarnation(record, incarnationId)) {
-        this.finishExit(record, incarnationId, { code, ...(output ? { output } : {}) })
+        this.finishExit(record, incarnationId, exit)
       }
     })
   }
@@ -134,7 +141,7 @@ export class CompletedProgramPanes {
     incarnationId: string | null,
     exit: ProgramExit
   ): void {
-    record.exit = { code: exit.code, incarnationId }
+    record.exit = { cause: exit.cause, incarnationId }
     record.stopObserving?.()
     record.stopObserving = null
     record.capture = this.captureCompleted(record, exit.output).catch((error: unknown) => {
@@ -238,7 +245,7 @@ export class CompletedProgramPanes {
       }
       record.completed = {
         ...(output ?? { data: '', cols: 80, rows: 24, truncated: false }),
-        exitCode: exit.code
+        ...completedProgramExit(exit.cause)
       }
     } finally {
       record.releaseModel?.()

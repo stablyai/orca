@@ -1,3 +1,4 @@
+import type { CompletedProgramExit } from '../pty/launch/terminal-completed-output'
 import type { TerminalLaunchResult } from '../../agent-session/lifecycle/agent-session-resume'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { StartupCwdFallback } from '../../shell/launch/startup-cwd-fallback'
@@ -25,5 +26,5 @@ export type RuntimeTerminalCreate = TerminalLaunchResult & {
   /** Host-internal saved-folder decision; excluded by RPC result projection. */
   savedStartupCwd?: string
   /** Host-internal: the pane's one program had already ended; its pane shows what it printed. */
-  completedProgram?: { exitCode: number }
+  completedProgram?: CompletedProgramExit
 }
