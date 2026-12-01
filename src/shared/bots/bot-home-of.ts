@@ -127,12 +127,21 @@ export function sameBotHome(left: BotHomeOf, right: BotHomeOf): boolean {
   return botHomeKey(left) === botHomeKey(right)
 }
 
-/** A teammate as their share row names them (name, else email), else by account id. */
-export function botSharePersonName(bot: Pick<Bot, 'shares'>, accountId: string): string {
+/** A teammate as their share row names them (name, else email); on a teammate's copy, which has no
+ *  share list, as its host named them (`shareViewer`); else by account id. */
+export function botSharePersonName(
+  bot: Pick<Bot, 'shares'> & Partial<Pick<Bot, 'shareViewer'>>,
+  accountId: string
+): string {
   const share = bot.shares?.find(
     (entry): entry is BotAccountShare => entry.kind === 'account' && entry.accountId === accountId
   )
-  return share?.name ?? share?.email ?? accountId
+  return (
+    share?.name ??
+    share?.email ??
+    bot.shareViewer?.teammates.find((person) => person.accountId === accountId)?.name ??
+    accountId
+  )
 }
 
 /** A teammate of one of `bots` by their share row (`botSharePersonName`); a teammate's own workspace
