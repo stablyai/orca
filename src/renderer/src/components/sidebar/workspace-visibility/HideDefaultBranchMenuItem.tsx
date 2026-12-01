@@ -1,4 +1,3 @@
-import { useMemo } from 'react'
 import { EyeOff } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
@@ -22,13 +21,11 @@ export function HideDefaultBranchMenuItem({
   const t = useTranslate()
   const hidden = useAppStore((s) => s.hideDefaultBranchWorkspace)
   // Only offer it where hiding would remove this row; a project's only checkout stays listed.
-  const hideable = useMemo(
-    () =>
-      !hidden &&
-      isDefaultBranchWorkspace(worktree, repo ?? undefined) &&
-      isWorktreeListingDecidedByDefaultBranchHide(worktree),
-    [hidden, repo, worktree]
-  )
+  // Menu content mounts only while open, so this runs per open with fresh siblings.
+  const hideable =
+    !hidden &&
+    isDefaultBranchWorkspace(worktree, repo ?? undefined) &&
+    isWorktreeListingDecidedByDefaultBranchHide(worktree)
   if (!hideable) {
     return null
   }

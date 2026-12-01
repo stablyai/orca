@@ -115,7 +115,7 @@
       "shownTitle": "Showing default branch",
       "shownBody": "Hide it again here, under Filters.",
       "hideMenuItem": "Hide Default Branch",
-      "hiddenToast": "Default branch hidden in all projects",
+      "hiddenToast": "Default branch hidden",
       "hiddenToastDescription": "Show it again from Workspace options, under Filters.",
       "revealedToast": "Showing default branch",
       "revealedToastDescription": "Hide it again from Workspace options, under Filters.",

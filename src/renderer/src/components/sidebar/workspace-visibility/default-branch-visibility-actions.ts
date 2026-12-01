@@ -43,10 +43,7 @@ export function hideDefaultBranchWorkspaces(): void {
     store.setWorkspaceOptionsHint(null)
   }
   toast.success(
-    translate(
-      'sidebar.defaultBranchHiddenNotice.hiddenToast',
-      'Default branch hidden in all projects'
-    ),
+    translate('sidebar.defaultBranchHiddenNotice.hiddenToast', 'Default branch hidden'),
     {
       description: translate(
         'sidebar.defaultBranchHiddenNotice.hiddenToastDescription',
