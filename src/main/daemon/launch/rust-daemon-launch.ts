@@ -157,6 +157,7 @@ export type RustDaemonLaunchParams = {
 export type RustDaemonLaunchResult = {
   child: ChildProcess
   client: DaemonClient
+  ownsTransferredSessions?: boolean
 }
 
 /** Launcher for `native/orca-terminal-host` (default ON on macOS/Linux; `ORCA_USE_RUST_DAEMON=0` opt-out, `=1` opt-in on Windows). */
