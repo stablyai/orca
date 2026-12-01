@@ -1,7 +1,8 @@
+import type { ChatAccountSignIn } from '../../accounts/sign-in/use-chat-account-sign-in'
 import { slackPeopleOf } from '../../../../src/shared/connectors/slack-mention-tokens'
 import { MobileQueuedMessageComposerContext } from './input/queued-messages/mobile-queued-message-composer-context'
 import { MobileMarkdownSlackPeopleContext } from '../../components/markdown/parsing/mobile-markdown-mentions'
-import { Activity, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Activity, memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
 import { useMobileNativeChatProjection } from './transcript/projection/use-mobile-native-chat-projection'
@@ -27,6 +28,8 @@ import type { MobileLinkOpenMode } from '../../storage/preferences'
 import { nativeChatAskRequiresTerminal } from '../../../../src/shared/native-chat/native-chat-agent-support'
 import { tuiAgentDisplayName } from '../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { MobileNativeChatNoticeContext } from './transcript/notices/mobile-native-chat-notice-context'
+import { useMobileChatCliUpdate } from './transcript/notices/use-mobile-chat-cli-update'
+import { useMobileAntigravityChatAccountSheet } from './transcript/notices/MobileAntigravityChatAccountSheet'
 import type { MobileNativeChatImageSource } from './visual/mobile-native-chat-image-preview'
 import type { MobileNativeChatHostOutage } from './status/mobile-native-chat-host-outage'
 import { MobileMarkdownLinksContext } from '../../components/markdown/links/mobile-markdown-links-context'
@@ -38,6 +41,7 @@ type Props = {
   imageSource?: MobileNativeChatImageSource
   /** The workspace's folder on its host; null until known, which leaves chat paths unchecked. */
   worktreePath: string | null
+  worktreeHostId?: string | null
   connState: ConnectionState
   activeSessionTabId?: string | null
   /** `cwd` is the folder the chat runs in when its host pinned a workspace sub-folder. */
@@ -63,6 +67,9 @@ type Props = {
   hostName: string | null
   /** Opens the accounts of the host that runs this chat; absent when the phone can't reach them. */
   onOpenAccounts?: () => void
+  /** Signs the chat's managed account in again on its host; absent where the phone can't. */
+  accountSignIn?: ChatAccountSignIn
+  onToast?: (message: string, durationMs?: number) => void
   /** Opens tapped links in Orca's browser; absent where the host can't open a browser tab. */
   onOpenUrlInOrca?: (url: string) => void
   linkOpenMode: MobileLinkOpenMode
@@ -71,30 +78,34 @@ type Props = {
   hostOutage?: MobileNativeChatHostOutage | null
 }
 
+// Freeze props while hidden so the starved lane never re-renders the hidden tree, without render-phase setState/ref mutation.
+const FrozenWhenHiddenOverlayContent = memo(
+  MobileNativeChatOverlayContent,
+  (_prev, next) => !next.controller.showNativeChat
+)
+
 // Hide the last chat behind its terminal instead of unmounting it, so returning keeps its rows and parsed markdown.
 export function MobileNativeChatOverlay(props: Props): React.JSX.Element | null {
   const shown = props.controller.showNativeChat
-  // While hidden, the live lane is starved to an empty chat; draw the last shown props so the hidden tree does no work.
-  const [lastShown, setLastShown] = useState<Props | null>(null)
-  if (shown && lastShown !== props) {
-    setLastShown(props)
+  const [mounted, setMounted] = useState(shown)
+  if (shown && !mounted) {
+    setMounted(true)
   }
-  const drawn = shown ? props : lastShown
-  // The same element while hidden lets React skip the hidden tree.
-  const content = useMemo(
-    () => (drawn ? <MobileNativeChatOverlayContent {...drawn} /> : null),
-    [drawn]
-  )
-  if (!content) {
+  if (!mounted && !shown) {
     return null
   }
-  return <Activity mode={shown ? 'visible' : 'hidden'}>{content}</Activity>
+  return (
+    <Activity mode={shown ? 'visible' : 'hidden'}>
+      <FrozenWhenHiddenOverlayContent {...props} />
+    </Activity>
+  )
 }
 
 function MobileNativeChatOverlayContent({
   controller,
   imageSource,
   worktreePath,
+  worktreeHostId,
   connState,
   activeSessionTabId,
   onOpenFile,
@@ -119,7 +130,9 @@ function MobileNativeChatOverlayContent({
   linkOpenMode,
   onRunInTerminal,
   hostOutage = null,
-  onOpenAccounts
+  onOpenAccounts,
+  accountSignIn,
+  onToast
 }: Props): React.JSX.Element {
   const session = controller.nativeChatSession
   const agent = controller.nativeChatAgent ?? ''
@@ -145,7 +158,6 @@ function MobileNativeChatOverlayContent({
   const composerTray = useMobileNativeChatComposerTray({
     queued: {
       cards: queued.cards,
-      steerOrder: queued.steerOrder,
       onSend: queued.send,
       onDelete: queued.delete,
       onClearAll: queued.clear,
@@ -158,9 +170,7 @@ function MobileNativeChatOverlayContent({
       sessionKey: queued.sessionKey,
       // Hold steering while Stop ends the turn; use the session’s single display-status decision.
       steerHeld: controller.nativeChatTurnIndicator?.stopping === true,
-      agentWorking: controller.nativeChatTurnActive,
-      agentMail: queued.agentMail,
-      agentMailEditable: queued.agentMailEditable
+      agentWorking: controller.nativeChatTurnActive
     },
     taskList,
     backgroundTasks: controller.nativeChatBackgroundTasks,
@@ -174,6 +184,7 @@ function MobileNativeChatOverlayContent({
   const { mentionFiles, markdownLinks, openFile } = useMobileNativeChatFiles({
     controller,
     worktreePath,
+    worktreeHostId,
     imageSource,
     connState,
     onOpenFile
@@ -222,6 +233,11 @@ function MobileNativeChatOverlayContent({
   const runInTerminal = useCallback((command: string) => runInTerminalRef.current(command), [])
   const t = useMobileTranslation()
   const continuation = controller.nativeChatInterruptedContinue
+  const agySheet = useMobileAntigravityChatAccountSheet(
+    controller.nativeChatUsageLimit?.antigravityAccounts,
+    onToast
+  )
+  const cliUpdate = useMobileChatCliUpdate({ client: imageSource?.client ?? null, connState })
   const noticeView = useMemo(
     () => ({
       hostName,
@@ -230,6 +246,9 @@ function MobileNativeChatOverlayContent({
       usageLimit: controller.nativeChatUsageLimit,
       unresolvedFailureRows: controller.nativeChatUnresolvedFailureRows,
       ...(onOpenAccounts ? { openAccounts: onOpenAccounts } : {}),
+      ...(accountSignIn ? { accountSignIn } : {}),
+      ...(agySheet.open ? { openAntigravityAccounts: agySheet.open } : {}),
+      ...(cliUpdate ? { cliUpdate } : {}),
       ...(continuation
         ? {
             continuation: {
@@ -251,7 +270,10 @@ function MobileNativeChatOverlayContent({
       runInTerminal,
       controller.nativeChatUsageLimit,
       controller.nativeChatUnresolvedFailureRows,
-      onOpenAccounts
+      onOpenAccounts,
+      accountSignIn,
+      agySheet.open,
+      cliUpdate
     ]
   )
   const continueFailed = sendErrorMessage === null && continuation?.failed === true
@@ -386,6 +408,7 @@ function MobileNativeChatOverlayContent({
   return (
     <MobileMarkdownSlackPeopleContext.Provider value={slackPeople}>
       {chat}
+      {agySheet.sheet}
     </MobileMarkdownSlackPeopleContext.Provider>
   )
 }

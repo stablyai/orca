@@ -6,14 +6,10 @@ import {
 } from '../../provider-relay/app-provider-relays'
 import { ACP_SESSION_UPDATE_METHODS } from './acp-session-update-fields'
 
-/**
- * These launch as today: a private temp folder is the launch's own and goes at its exit; a sign-in
- * link (Gemini's) is read from stderr as it arrives, which a relay only sends at exit.
- */
-export function acpSpecRelays(
-  spec: Pick<AcpLaunchSpec, 'privateTempDirectory' | 'signIn'>
-): boolean {
-  return !spec.privateTempDirectory && !spec.signIn
+/** A sign-in link is read from stderr as it arrives, which a relay only sends at exit, so an agent
+ *  that signs in that way launches as today. */
+export function acpSpecRelays(spec: Pick<AcpLaunchSpec, 'signIn'>): boolean {
+  return !spec.signIn
 }
 
 /** Recorded with each ACP relay, per agent, so a build can stop relaying one and still end its relay. */

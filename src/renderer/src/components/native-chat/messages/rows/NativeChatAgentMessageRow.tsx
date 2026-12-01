@@ -76,22 +76,29 @@ function previewCutShort(
  */
 export function NativeChatAgentMessageRow({
   icon,
+  iconStack = false,
   badge,
   kind,
   lead,
   names,
   spokenNames,
+  wideNames = false,
   preview,
+  countLabel,
   more,
   timestamp,
   spokenState,
   action,
   details,
+  clampDetails = true,
+  detailsAreRows = false,
   disclosureKey,
   onOpenChange,
   className
 }: {
   icon: React.ReactNode
+  /** True when `icon` is a multi-icon stack that sizes itself instead of a single 14px mark. */
+  iconStack?: boolean
   badge?: NativeChatEventBadge | null
   /** A one-word kind drawn before the name ("Task", "Started"); none for a plain message. */
   kind: string | null
@@ -100,8 +107,12 @@ export function NativeChatAgentMessageRow({
   /** The drawn sender names; may hold buttons that open a sender. Read by screen readers as `names(spoken)`. */
   names: (spoken: boolean) => React.ReactNode
   spokenNames: string
+  /** Lets the sender-name list expand across available row width when no preview follows it. */
+  wideNames?: boolean
   /** The message's first line as plain text; empty draws the name and chevron alone. */
   preview: string
+  /** Muted count shown beside the trailing controls (e.g. "3 messages"). */
+  countLabel?: string
   /** Whether the details hold more than `preview` shows. */
   more: boolean
   timestamp: number | null
@@ -111,6 +122,8 @@ export function NativeChatAgentMessageRow({
   action?: React.ReactNode
   /** Null when there is nothing to open. */
   details: React.ReactNode | null
+  clampDetails?: boolean
+  detailsAreRows?: boolean
   disclosureKey: string
   onOpenChange?: (open: boolean) => void
   className?: string
@@ -164,7 +177,8 @@ export function NativeChatAgentMessageRow({
         ? t('components.native-chat.eventRow.failed', 'Failed')
         : null
   const state = [badgeState, spokenState].filter(Boolean).join(', ') || null
-  const spokenHead = `${lead} ${spokenNames}${state ? `, ${state}` : ''}`
+  const head = [lead, spokenNames].filter(Boolean).join(' ')
+  const spokenHead = `${head}${state ? `, ${state}` : ''}`
   const previewShown = preview !== '' && !shown
   // Over the row button, drawn words let clicks through to it; only links and sender buttons take them.
   const content = cn(
@@ -178,6 +192,7 @@ export function NativeChatAgentMessageRow({
         className={cn(
           'group/agent-row relative -mx-1 flex w-[calc(100%+0.5rem)] min-h-6 items-center gap-1.5 rounded-md px-1 font-sans text-sm leading-relaxed text-chat-foreground-faint',
           toggles && 'hover:bg-foreground/[0.04]',
+          '@max-[400px]/agent-row:has-[[data-agent-start-items]]:items-start',
           previewShown &&
             '@max-[400px]/agent-row:flex-wrap @max-[400px]/agent-row:gap-y-0 @max-[400px]/agent-row:pb-1'
         )}
@@ -194,12 +209,15 @@ export function NativeChatAgentMessageRow({
             }}
           >
             <span className="sr-only">
-              {`${spokenHead}${preview ? `: ${preview}` : ''}${time ? `, ${time}` : ''}`}
+              {`${spokenHead}${preview ? `: ${preview}` : ''}${countLabel ? `, ${countLabel}` : ''}${time ? `, ${time}` : ''}`}
             </span>
           </button>
         ) : null}
-        <span className={cn(content, 'flex shrink-0')} aria-hidden={toggles || undefined}>
-          <NativeChatEventIcon badge={badge}>{icon}</NativeChatEventIcon>
+        <span
+          className={cn(content, 'flex min-h-lh shrink-0 items-center')}
+          aria-hidden={toggles || undefined}
+        >
+          {iconStack ? icon : <NativeChatEventIcon badge={badge}>{icon}</NativeChatEventIcon>}
         </span>
         {toggles ? null : <span className="sr-only">{`${lead} `}</span>}
         {kind ? (
@@ -210,12 +228,12 @@ export function NativeChatAgentMessageRow({
         <span
           className={cn(
             content,
-            // The first line takes only the room left, so it gives way first, down to a few words or to
-            // the room a name and an item need to keep a few letters each. Past its cap, or once the
-            // row's end leaves too little, the name, then its items, cut short. Several items can need
-            // more than the cap, so it clips sideways only, keeping focus rings whole.
-            'flex min-w-0 max-w-[max(100cqw-13rem,14rem)] shrink items-center overflow-x-clip gap-1 font-medium whitespace-nowrap text-chat-foreground',
-            '@max-[400px]/agent-row:max-w-fit @max-[400px]/agent-row:shrink @max-[400px]/agent-row:grow @max-[400px]/agent-row:basis-0'
+            // The preview takes only the room left after the names, so it gives way first. Past the cap
+            // the name, then its items, cut short; past their floors the end clips sideways only, keeping
+            // focus rings whole. A narrow row moves item chips that can't fit beside the name under it.
+            'flex min-w-0 shrink items-center overflow-x-clip gap-1 font-medium whitespace-nowrap text-chat-foreground',
+            wideNames ? 'max-w-full' : 'max-w-[max(100cqw-13rem,14rem)]',
+            '@max-[400px]/agent-row:max-w-fit @max-[400px]/agent-row:shrink @max-[400px]/agent-row:grow @max-[400px]/agent-row:basis-0 @max-[400px]/agent-row:has-[[data-agent-start-items]]:flex-wrap'
           )}
         >
           {names(!toggles)}
@@ -237,8 +255,19 @@ export function NativeChatAgentMessageRow({
           </span>
         ) : null}
         {!toggles && time ? <span className="sr-only">{`, ${time}`}</span> : null}
-        {/* Pinned to the row's end: actions, then the time's slot, then the chevron, always last. */}
-        <span ref={endRef} className="ml-auto flex shrink-0 items-center gap-1.5">
+        {/* Pinned to the row's end: count, actions, then the time's slot, then the chevron, always last. */}
+        <span ref={endRef} className="ml-auto flex min-h-lh shrink-0 items-center gap-1.5">
+          {countLabel ? (
+            <span
+              aria-hidden={toggles || undefined}
+              className={cn(
+                content,
+                'shrink-0 text-xs tabular-nums whitespace-nowrap text-chat-foreground-faint'
+              )}
+            >
+              {countLabel}
+            </span>
+          ) : null}
           {action ? (
             // Width-revealed rather than faded, so the hidden buttons never cover the row's own button.
             <span ref={actionRef} className={cn(content, REVEAL, 'flex items-center')}>
@@ -265,7 +294,12 @@ export function NativeChatAgentMessageRow({
         </span>
       </div>
       {shown ? (
-        <NativeChatEventDetails id={detailsId} clamp findActive={findActive} rows={false}>
+        <NativeChatEventDetails
+          id={detailsId}
+          clamp={clampDetails}
+          findActive={findActive}
+          rows={detailsAreRows}
+        >
           {timestamp !== null ? (
             <span className="hidden @max-[400px]/agent-row:block">
               <NativeChatMessageTimestamp timestamp={timestamp} />

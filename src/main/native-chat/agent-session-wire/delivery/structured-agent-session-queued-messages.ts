@@ -54,6 +54,9 @@ export class StructuredAgentSessionQueuedMessageDrain {
     if (!journal) {
       return
     }
+    if (journal.queuedMessages.waitingCount() === 0 && journal.reopenFloor() === null) {
+      return
+    }
     if (this.scheduled.has(sessionId)) {
       return
     }
@@ -83,6 +86,9 @@ export class StructuredAgentSessionQueuedMessageDrain {
       return
     }
     const journal = session.journal
+    if (journal.queuedMessages.waitingCount() === 0 && journal.reopenFloor() === null) {
+      return
+    }
     const fence = this.deps.conversationFence(sessionId)
     // A guarded host claims only the card its guard passed, asked within the claim's lane.
     let refused: { error: unknown } | undefined

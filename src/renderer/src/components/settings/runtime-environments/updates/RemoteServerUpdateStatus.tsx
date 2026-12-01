@@ -31,6 +31,7 @@ export function getRemoteServerUpdatePhaseLabel(
         'Checking update…'
       )
     case 'downloading':
+    case 'downloaded':
       return t('auto.components.settings.RemoteServerUpdateStatus.downloading', 'Downloading…')
     case 'restarting':
       return t('auto.components.settings.RemoteServerUpdateStatus.restarting', 'Restarting…')
@@ -49,6 +50,7 @@ function phaseIcon(phase: RemoteServerUpdatePhase): React.JSX.Element {
     case 'restarting':
       return <Loader2 className="animate-spin" />
     case 'downloading':
+    case 'downloaded':
       return <Download />
     case 'current':
     case 'updated':
@@ -94,8 +96,8 @@ export function getRemoteServerManualUpdateHelp(
 ): string {
   if (entry.managedOverSsh) {
     return t(
-      'auto.components.settings.RemoteServerUpdateStatus.managedOverSshHelp',
-      'This desktop updates this server over SSH. Use Update on its row in Remote Orca Servers.'
+      'auto.components.settings.RemoteServerUpdateStatus.managedOverSshRowMenuHelp',
+      'This desktop updates this server over SSH. In Remote Orca Servers, choose Update Orca on this host in its ⋯ menu.'
     )
   }
   // Name why remote updates are off, then what to do instead.

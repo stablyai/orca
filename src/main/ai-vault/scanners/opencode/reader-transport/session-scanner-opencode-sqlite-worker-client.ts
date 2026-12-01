@@ -13,6 +13,7 @@ import type {
   OpenCodeSqliteListValue,
   OpenCodeSqliteWorkerRequest,
   OpenCodeSqliteWorkerResponse,
+  OpenCodeStoredSessionIdsRequest,
   SqliteReaderAgent
 } from './session-scanner-opencode-sqlite-worker-protocol'
 import { parseOpenCodeSqliteCaptureValue } from './session-scanner-opencode-sqlite-worker-response'
@@ -210,6 +211,19 @@ export class OpenCodeSqliteWorkerClient {
       'native-chat'
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This build's bundled reader constructs the private coverage result.
+    return value as string[]
+  }
+
+  async readStoredSessionIds(
+    args: Omit<OpenCodeStoredSessionIdsRequest, 'id' | 'kind'>,
+    signal?: AbortSignal
+  ): Promise<string[]> {
+    const value = await this.dispatch(
+      (id) => ({ ...args, id, kind: 'stored-session-ids' }),
+      LIST_TIMEOUT_MS,
+      signal
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This build's bundled reader constructs the private ID list.
     return value as string[]
   }
 

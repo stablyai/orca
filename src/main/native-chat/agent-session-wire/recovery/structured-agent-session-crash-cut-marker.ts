@@ -17,10 +17,15 @@ import { agentSessionProviderHandleRoot } from '../../../../shared/agent-session
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { orcaStopCauseOfRow } from '../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
 import {
+  isUnplannedAgentSessionOrcaStop,
+  type AgentSessionOrcaStopCause
+} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
+import {
   isBackgroundTaskBlock,
   isSubagentBlock,
   isSubagentGroupBlock
 } from '../../../../shared/native-chat/native-chat-types'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 
 /** One offer per crashed run: the same run re-derives the same witness on every start. */
 export function crashCutTeardownId(runtime: string): string {
@@ -30,7 +35,7 @@ export function crashCutTeardownId(runtime: string): string {
 function label(text: string | undefined): string {
   const trimmed = text?.trim() ?? ''
   return trimmed.length > AGENT_SESSION_RESTART_ACTIVITY_MAX_LABEL_LENGTH
-    ? `${trimmed.slice(0, AGENT_SESSION_RESTART_ACTIVITY_MAX_LABEL_LENGTH - 1)}…`
+    ? `${sliceAtCodeUnitLimit(trimmed, AGENT_SESSION_RESTART_ACTIVITY_MAX_LABEL_LENGTH - 1)}…`
     : trimmed
 }
 
@@ -55,35 +60,35 @@ function cancelledPrompts(
     .slice(0, AGENT_SESSION_RESTART_ACTIVITY_MAX_PROMPTS)
 }
 
-/** Live work the settlement marked lost, including a background task the turn left running. */
-function lostTasks(
-  items: readonly AgentJournalRenderItem[],
-  turnItemId: string
-): AgentSessionRestartTask[] {
-  return items
-    .filter((item) => inTurn(item, turnItemId))
-    .flatMap(({ body }): AgentSessionRestartTask[] =>
-      body.kind !== 'message'
-        ? []
-        : body.blocks.flatMap((block): AgentSessionRestartTask[] => {
-            if (isBackgroundTaskBlock(block)) {
-              return block.state === 'unverifiable'
-                ? [{ kind: block.kind, label: label(block.label) }]
+/** Live work the settlement marked lost in the cut turn, including a task the turn left running. */
+function lostTasks(items: readonly AgentJournalRenderItem[]): AgentSessionRestartTask[] {
+  return (
+    items
+      .flatMap(({ body }): AgentSessionRestartTask[] =>
+        body.kind !== 'message'
+          ? []
+          : body.blocks.flatMap((block): AgentSessionRestartTask[] => {
+              if (isBackgroundTaskBlock(block)) {
+                return block.state === 'unverifiable'
+                  ? [{ kind: block.kind, label: label(block.label) }]
+                  : []
+              }
+              if (isSubagentBlock(block)) {
+                return block.state === 'unverifiable'
+                  ? [{ kind: 'agent', label: label(block.label) }]
+                  : []
+              }
+              return isSubagentGroupBlock(block)
+                ? block.agents
+                    .filter((agent) => agent.state === 'unverifiable')
+                    .map((agent) => ({ kind: 'agent' as const, label: label(agent.label) }))
                 : []
-            }
-            if (isSubagentBlock(block)) {
-              return block.state === 'unverifiable'
-                ? [{ kind: 'agent', label: label(block.label) }]
-                : []
-            }
-            return isSubagentGroupBlock(block)
-              ? block.agents
-                  .filter((agent) => agent.state === 'unverifiable')
-                  .map((agent) => ({ kind: 'agent' as const, label: label(agent.label) }))
-              : []
-          })
-    )
-    .slice(0, AGENT_SESSION_RESTART_ACTIVITY_MAX_TASKS)
+            })
+      )
+      // Independent work first, so the cap never drops what lets a waiting chat resume it.
+      .sort((a, b) => Number(a.kind === 'agent') - Number(b.kind === 'agent'))
+      .slice(0, AGENT_SESSION_RESTART_ACTIVITY_MAX_TASKS)
+  )
 }
 
 /** The offer for a chat whose run crashed, or null when this start's settlement cut nothing to carry on. */
@@ -106,10 +111,13 @@ export function crashCutResumeMarker(input: {
     return null
   }
   const prompts = cancelledPrompts(settled, turnItem.itemId)
-  const tasks = lostTasks(settled, turnItem.itemId)
+  const tasks = lostTasks(settled)
   // Only this turn's cut counts; a cut turn is itself settled, so a row outside it adds nothing.
   const provenCut =
-    settled.some((item) => inTurn(item, turnItem.itemId) && orcaStopCauseOfRow(item) === 'crash') ||
+    settled.some(
+      (item) =>
+        inTurn(item, turnItem.itemId) && isUnplannedAgentSessionOrcaStop(orcaStopCauseOfRow(item))
+    ) ||
     (settled.includes(turnItem) && turn.state === 'interrupted')
   // No proof its agent exited: it may still be running, so only a person may continue it.
   const exitUnproven = !provenCut && settled.includes(turnItem) && turn.state === 'unverifiable'
@@ -124,10 +132,12 @@ export function crashCutResumeMarker(input: {
     latestUserItemId: turn.userItemId ?? null,
     recordedAt: Math.max(...settled.map((item) => item.recoveredAt ?? 0)),
     // Settlement stamps the cut with how its run ended: a quit killed mid-teardown reads as a quit.
-    trigger:
+    // A reboot, like a crash, recorded no offer; its row keeps the words.
+    trigger: markerTrigger(
       settled.flatMap(
         (item) => (inTurn(item, turnItem.itemId) && orcaStopCauseOfRow(item)) || []
-      )[0] ?? 'crash',
+      )[0]
+    ),
     teardownId: crashCutTeardownId(input.crashedRuntime),
     journalCursor: cursor,
     ...(input.record.providerContextBoundary
@@ -141,4 +151,10 @@ export function crashCutResumeMarker(input: {
       tasks
     }
   }
+}
+
+function markerTrigger(
+  cause: AgentSessionOrcaStopCause | undefined
+): AgentSessionResumeMarker['trigger'] {
+  return cause === undefined || cause === 'crash' || cause === 'reboot' ? 'crash' : cause
 }

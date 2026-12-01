@@ -14,6 +14,7 @@ import {
 import type { PaneTerminalFact } from '../../../../shared/workspace-layout/commands/workspace-layout-pane-status'
 import { resolveWorkspaceSelection } from '../../../../shared/workspace-layout/client-views/workspace-layout-views'
 import { pickStoredFields } from '../../../../shared/workspace-layout/persistence/stored-record-fields'
+import { EMPTY_TAIL_LINE_RING, EMPTY_TRANSCRIPT_LINE_RING } from '../output/tail/terminal-line-ring'
 import type { RuntimeLeafRecord, RuntimePtyWorktreeRecord } from './runtime-terminal-state-records'
 import { getPtyTerminalState } from '../wait/terminal-wait-results'
 
@@ -36,7 +37,7 @@ export const RUNTIME_LEAF_PTY_FACT_FIELDS = [
   'tailRedrawCursor',
   'tailTruncated',
   'tailLinesTotal',
-  'preview',
+  'tailPreview',
   'waitBlockedAt',
   'lastAgentStatus',
   'lastAgentStatusObservedLive',
@@ -54,15 +55,15 @@ const NO_PTY_FACTS: Omit<RuntimeLeafPtyFacts, 'connected'> = {
   lastOutputAt: null,
   lastExitCode: null,
   lastExitCause: null,
-  tailBuffer: [],
-  tailTranscriptBuffer: [],
+  tailBuffer: EMPTY_TAIL_LINE_RING,
+  tailTranscriptBuffer: EMPTY_TRANSCRIPT_LINE_RING,
   tailTranscriptChars: 0,
   tailPartialLine: '',
   tailPendingAnsi: '',
   tailRedrawCursor: null,
   tailTruncated: false,
   tailLinesTotal: 0,
-  preview: '',
+  tailPreview: '',
   waitBlockedAt: null,
   lastAgentStatus: null,
   lastAgentStatusObservedLive: false,

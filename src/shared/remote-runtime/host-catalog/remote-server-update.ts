@@ -1,6 +1,8 @@
 import type { UpdateStatus } from '../../updater/update-status-types'
 
 export const REMOTE_SERVER_UPDATE_CAPABILITY = 'updater.remote-control.v1' as const
+// The host lets phones call updater.*; older hosts refuse phones them. Automatic installs still need both.
+export const REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY = 'updater.mobile.v1' as const
 
 export type RemoteServerUpdateInstallMode =
   | 'interactive'
@@ -33,10 +35,18 @@ export type RemoteServerUpdateInstallResult = {
 
 /** What restarting this host for an update would stop; its other agents and terminals keep running. */
 export type RemoteServerUpdateRestartImpact = {
-  /** Chats whose agent runs inside the app (always on Windows); each offers a resume afterwards. */
+  /** Chats whose agent runs inside the app (always on Windows) or is still starting; each offers a resume afterwards. */
   chats: RemoteServerUpdateStoppedChat[]
-  /** `terminal.list` ptyIds the terminal daemon doesn't hold; their shells and anything in them end. */
+  /** `terminal.list` ptyIds the terminal daemon doesn't hold, including spawns in flight; their shells end. */
   terminalPtyIds: string[]
+  /** Plain SSH terminals open or opening; they are not in `terminal.list` and quit ends them. Absent from older hosts. */
+  plainSshTerminals?: RemoteServerUpdateStoppedSshTerminal[]
+}
+
+export type RemoteServerUpdateStoppedSshTerminal = {
+  targetId: string
+  /** The saved SSH host's name; null when the host is gone from the list. */
+  label: string | null
 }
 
 export type RemoteServerUpdateStoppedChat = {

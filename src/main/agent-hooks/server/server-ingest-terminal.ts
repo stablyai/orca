@@ -98,12 +98,14 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
       connectionId
     })
     const newRun = event.origin === 'process' && event.payload.state === 'working'
+    const allowRetainedOwner =
+      this.restartedStatusLaunchTokenHashByPaneKey.get(paneKey)?.allowRetainedOwner === true
     // Process-lifetime working proves a new run, like a hook turn boundary.
     const disposition = this.getAgentStatusDisposition(
       paneKey,
       newRun
-        ? { processNewTurn: true }
-        : this.restartedStatusLaunchTokenHashByPaneKey.get(paneKey)?.allowRetainedOwner
+        ? { processNewTurn: true, ...(allowRetainedOwner ? { retainedLaunchTokenHash } : {}) }
+        : allowRetainedOwner
           ? { retainedLaunchTokenHash }
           : undefined
     )

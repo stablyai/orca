@@ -1,5 +1,6 @@
 // Bot items: what a bot is doing for its owner and what it needs from them. One list per host; each
 // item belongs to one bot and one of its chats. The host's store is the truth; this is the wire shape.
+import type { AutomationLabelTrigger } from '../automations/automation-wait-label'
 import type { BotItemDecision } from './bot-item-ask'
 
 /** Waiting: its work waits on something outside the bot and its owner; Needs you waits on the owner. */
@@ -89,7 +90,7 @@ export function isLiveBotItemWorker(state: BotItemWorkerState): boolean {
   return state === 'working' || state === 'unknown'
 }
 
-/** An item with a linked worker that may still be working: its In progress glyph spins. */
+/** An item with a linked worker that may still be working: mobile's In progress glyph spins. */
 export function isBotItemLive(item: Pick<BotItem, 'links'>): boolean {
   return item.links.some((link) => link.kind === 'dispatch' && isLiveBotItemWorker(link.state))
 }
@@ -142,7 +143,14 @@ export type BotItemLinkView =
   | { kind: 'file'; ref: string }
   /** `automations create --item`: a wait or schedule that will wake the bot for it. `active`: it still
    *  exists and is on. */
-  | { kind: 'automation'; ref: string; name: string | null; active: boolean }
+  | {
+      kind: 'automation'
+      ref: string
+      name: string | null
+      active: boolean
+      /** Its triggers while it exists, for its label; absent from older hosts. */
+      on?: AutomationLabelTrigger[]
+    }
 
 /** One link per worker: a bot can link several steps of one follow-up chain, and each step reads as the
  *  chain's newest Dispatch, so all but the first are the same worker again. */
@@ -173,7 +181,9 @@ export const BOT_ITEM_EVENT_KINDS = [
   'commented',
   'linked',
   'snoozed',
-  'unsnoozed'
+  'unsnoozed',
+  /** A linked automation ended: ran on its event or deadline, expired, or was cancelled. */
+  'wait_ended'
 ] as const
 export type BotItemEventKind = (typeof BOT_ITEM_EVENT_KINDS)[number]
 

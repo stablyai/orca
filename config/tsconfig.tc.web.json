@@ -13,6 +13,7 @@
     "../src/preload/api-types.ts",
     "../src/preload/api/**/*",
     "../src/preload/index.ts",
+    "../src/preload/backend/acquire-backend-port.ts",
     "../src/preload/usage/backend-port-client.ts",
     "../src/preload/renderer/browser-pages/browser-client-page-renderer-requests.ts",
     "../src/preload/renderer/browser-pages/browser-find-subscriptions.ts",
