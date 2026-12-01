@@ -8,7 +8,7 @@ import { applyTerminalGitCredentialPromptGuard } from '../../../../shared/shell/
 import { ensureOpenCodeStartupPromptForLaunch } from '../../../opencode/startup-prompts/opencode-startup-prompt-installer'
 import { mimoCodeHookService } from '../../../mimo/hook-service'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
-import { wslHookRelayManager } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-manager'
+import { getLoadedWslHookRelayManager } from '../../../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
 import { wslInteropHealthMonitor } from '../../../wsl/execution/wsl-interop-health'
 import { piTitlebarExtensionService } from '../../../pi/managed-extensions/titlebar-extension-service'
 import { prependOrcaCliDirToChildPath } from '../../../cli/launchers/orca-cli-child-path'
@@ -128,22 +128,24 @@ export function buildPtyHostEnv(
     if (opts.isWsl !== true && isTuiAgentEnabled('claude', opts.disabledTuiAgents)) {
       baseEnv[CLAUDE_HOOK_PLUGIN_DIR_ENV] = getClaudeHookPluginDir(opts.userDataPath)
     }
-    if (opts.isWsl === true) {
+    const wslHookRelay =
+      opts.isWsl === true ? (opts.wslHookRelay ?? getLoadedWslHookRelayManager()) : null
+    if (opts.isWsl === true && wslHookRelay) {
       // Windows loopback is outside WSL's NAT namespace; use the guest relay endpoint.
       const distro = opts.wslDistro ?? null
       const wslLaunchKind =
         explicitPiAgentKind === 'pi' || explicitPiAgentKind === 'omp'
           ? explicitPiAgentKind
           : undefined
-      wslHookRelayManager.ensureForDistro(distro, opts.selectedCodexHomePath, wslLaunchKind)
-      const guestEndpoint = wslHookRelayManager.getGuestEndpointFilePath(distro)
+      wslHookRelay.ensureForDistro(distro, opts.selectedCodexHomePath, wslLaunchKind)
+      const guestEndpoint = wslHookRelay.getGuestEndpointFilePath(distro)
       if (guestEndpoint) {
         baseEnv.ORCA_AGENT_HOOK_ENDPOINT = guestEndpoint
       }
       const claude =
         opts.claudeSubagentNavigationEnabled !== false &&
         isTuiAgentEnabled('claude', opts.disabledTuiAgents)
-          ? wslHookRelayManager.getClaudeAgentView(distro)
+          ? wslHookRelay.getClaudeAgentView(distro)
           : null
       if (claude) {
         baseEnv.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR = claude.pluginDir
@@ -151,7 +153,7 @@ export function buildPtyHostEnv(
       }
       // OpenCode must load status hooks from its guest-resident overlay.
       const opencodeOverlayDir = openCodeAgent
-        ? wslHookRelayManager.getOpenCodeOverlayDir(distro, openCodeAgent)
+        ? wslHookRelay.getOpenCodeOverlayDir(distro, openCodeAgent)
         : null
       if (opencodeOverlayDir) {
         baseEnv.OPENCODE_CONFIG_DIR = opencodeOverlayDir
@@ -230,15 +232,19 @@ export function buildPtyHostEnv(
     delete baseEnv.ORCA_PRIME_AGENT_STATUS_EXTENSION
   }
 
-  if (opts.isWsl && opts.agentStatusHooksEnabled) {
+  const wslHookRelay =
+    opts.isWsl && opts.agentStatusHooksEnabled
+      ? (opts.wslHookRelay ?? getLoadedWslHookRelayManager())
+      : null
+  if (wslHookRelay) {
     const distro = opts.wslDistro ?? null
     if (explicitPiAgentKind === 'pi') {
-      const guestPiDir = wslHookRelayManager.getGuestAgentPath(distro, 'pi')
+      const guestPiDir = wslHookRelay.getGuestAgentPath(distro, 'pi')
       if (guestPiDir) {
         baseEnv.ORCA_PI_SOURCE_AGENT_DIR = guestPiDir
       }
     } else if (explicitPiAgentKind === 'omp') {
-      const guestOmpExtension = wslHookRelayManager.getGuestAgentPath(distro, 'omp')
+      const guestOmpExtension = wslHookRelay.getGuestAgentPath(distro, 'omp')
       if (guestOmpExtension) {
         baseEnv.ORCA_OMP_STATUS_EXTENSION = guestOmpExtension
       }

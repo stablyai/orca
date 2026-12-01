@@ -33,6 +33,7 @@ export function createBrowserScreencastFramePacer(
   let lastFrameSentAt = 0
   let pendingFrame: PendingScreencastFrame | null = null
   let pendingFrameTimer: ReturnType<typeof setTimeout> | null = null
+  let cleanMark: number | undefined
 
   const ackScreencastFrame = (sessionId: number | undefined): void => {
     if (sessionId === undefined) {
@@ -64,7 +65,7 @@ export function createBrowserScreencastFramePacer(
         opcode: BrowserScreencastOpcode.Frame,
         seq: seq++,
         format: options.format,
-        metadata: { ...frame.metadata, zoomFactor: readZoomFactor() },
+        metadata: frame.metadata,
         image: frame.image
       })
     )
@@ -91,9 +92,20 @@ export function createBrowserScreencastFramePacer(
     }, BACKPRESSURE_RETRY_MS)
   }
 
-  const queueFrame = (frame: PendingScreencastFrame): void => {
+  const queueFrame = (rawFrame: PendingScreencastFrame): void => {
     if (isClosed() || isStopping()) {
       return
+    }
+    // Stamp zoomFactor at capture/arrival time so throttled or retried frames never carry a later zoom.
+    // Frames after a marked capture carry its mark: a newer one may replace it while throttled.
+    cleanMark = rawFrame.metadata.cleanMark ?? cleanMark
+    const frame: PendingScreencastFrame = {
+      ...rawFrame,
+      metadata: {
+        ...rawFrame.metadata,
+        zoomFactor: rawFrame.metadata.zoomFactor ?? readZoomFactor(),
+        ...(cleanMark === undefined ? {} : { cleanMark })
+      }
     }
     const now = Date.now()
     const elapsed = now - lastFrameSentAt

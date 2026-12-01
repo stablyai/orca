@@ -17,6 +17,11 @@ import type { JournalWriterCommit } from './journal-writer-changes'
 import type { JournalWriterEffect, JournalWriterEffectResult } from './journal-writer-effects'
 import type { JournalSqlMaintenance, JournalSqlMaintenanceResult } from './journal-sql-maintenance'
 import type { JournalSqlStoredRecords } from './journal-sql-database-read'
+import {
+  journalStoredOutputWritesForLaunch,
+  loadJournalStoredOutputRollout,
+  watchJournalStoredOutputRollout
+} from './journal-stored-output-rollout'
 
 export class JournalIndeterminateWriteError extends Error {
   override readonly name = 'JournalIndeterminateWriteError'
@@ -43,13 +48,26 @@ export class JournalSqlOwner {
   private recordInstallationRequired = false
   private recordInstallation: Promise<JournalSqlStoredRecords> | undefined
   private closed: Promise<void> | undefined
+  private readonly stopRolloutWatch: () => void
   onFault: (error: Error) => void = () => {}
+  /** Each mid-run change of compressed tool-output writes, after the writer has it. */
+  onStoredOutputWrites: (enabled: boolean) => void = () => {}
   private readonly stalls = new JournalSqlWriterStallReport()
   /** Every acknowledged request's round trip, for benchmarks. */
   onTiming: ((roundTripMs: number, timing: JournalSqlTiming | undefined) => void) | undefined
 
   fault(error: Error): void {
     this.fail(error)
+  }
+
+  /** After the saved kill switch loads, so it applies from the launch's first write. */
+  static async start(
+    filename: string,
+    stateDirectory: string,
+    workerPath?: string
+  ): Promise<JournalSqlOwner> {
+    await loadJournalStoredOutputRollout()
+    return new JournalSqlOwner(filename, stateDirectory, workerPath)
   }
 
   constructor(
@@ -60,14 +78,23 @@ export class JournalSqlOwner {
       'journal-sql-worker-entry.js'
     )
   ) {
+    const storedOutputWrites = journalStoredOutputWritesForLaunch()
     this.worker = spawnWorkerThread(workerPath, {
       name: 'orca-journal-sql-writer',
-      workerData: { filename, stateDirectory },
+      workerData: { filename, stateDirectory, storedOutputWrites },
       execArgv: []
+    })
+    // A kill switch received mid-run stops compressed writes from the writer's next row.
+    this.stopRolloutWatch = watchJournalStoredOutputRollout(storedOutputWrites, (enabled) => {
+      if (!this.failure && !this.didExit && !this.closing) {
+        this.worker.postMessage({ id: 0, command: { type: 'stored-output-writes', enabled } })
+      }
+      this.onStoredOutputWrites(enabled)
     })
     this.worker.on('message', (response: JournalSqlResponse) => this.receive(response))
     this.worker.on('error', (error) => this.fail(error))
     this.worker.once('exit', (code) => {
+      this.stopRolloutWatch()
       this.didExit = true
       this.exited.resolve()
       if (!this.closing || this.pending.size > 0) {
@@ -148,6 +175,7 @@ export class JournalSqlOwner {
   }
 
   close(): Promise<void> {
+    this.stopRolloutWatch()
     this.closed ??= this.finishClose().catch((error: unknown) => {
       this.closed = undefined
       throw error

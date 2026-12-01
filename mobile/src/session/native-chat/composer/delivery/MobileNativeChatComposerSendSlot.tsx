@@ -20,8 +20,8 @@ import { useMobileNativeChatSteerChordPreview } from '../field/use-mobile-native
 import { useMobileNativeChatDictationFailed } from '../dictation/MobileNativeChatDictationLeading'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
-/** Send's slot outside a queued edit: the mic until there is something to send, then Send; Stop where
- *  Send can't deliver, with the mic beside it; or what a held Cmd/Ctrl would do. */
+/** Send's slot outside a queued edit: the mic while empty or after a failed dictation, beside Send
+ *  once a draft exists, beside Stop where Send can't deliver, or beside a held Cmd/Ctrl preview. */
 export function MobileNativeChatComposerSendSlot({
   fieldRef,
   value,
@@ -104,17 +104,21 @@ export function MobileNativeChatComposerSendSlot({
   })
   const stopping = showsStop && stop !== null
   const hasDraft = value.trim() !== '' || attachmentCount > 0
-  // The mic holds the slot until there is something to send; a live or failed dictation keeps it.
-  const micHoldsSlot = micLive || dictationFailed || (!hasDraft && !sending)
-  const preview = steerChord.preview && (steerChord.preview === 'steer-queued' || canSend)
+  // Send yields to the mic while empty or after a failed recording; once a draft exists, both sit side by side.
+  const micHoldsSlot = dictationFailed || (!hasDraft && !sending)
+  const preview =
+    !micLive &&
+    !dictationFailed &&
+    steerChord.preview &&
+    (steerChord.preview === 'steer-queued' || canSend)
   const control = stopping ? 'stop' : mic !== null && micHoldsSlot ? null : 'send'
   return (
     <View
       style={styles.trailingControls}
       onLayout={(event) => onWidth(event.nativeEvent.layout.width)}
     >
-      {/* Always first, so a held mic is never remounted when Stop or a preview comes or goes mid-hold. */}
-      {mic !== null && (stopping || micHoldsSlot) ? mic : null}
+      {/* Always first, so a held mic is never remounted when Send, Stop or a preview comes or goes mid-hold. */}
+      {mic}
       {preview && steerChord.preview ? (
         // As desktop, the preview takes Send's slot at once, with no ease.
         <MobileNativeChatSteerPreviewButton

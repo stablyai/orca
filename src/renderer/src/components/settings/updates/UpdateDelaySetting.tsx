@@ -40,7 +40,7 @@ const DAY_UNIT_FORMAT: Intl.NumberFormatOptions = {
 
 function formatDelayDays(days: number, t: Translate = translate, intlLocale?: string): string {
   if (days === 0) {
-    return t('settings.updateDelay.none', 'None')
+    return t('settings.updateDelay.none', 'No delay')
   }
   // Intl pluralizes and localizes "1 day" / "7 days" without per-locale catalog entries.
   return uiNumberFormat(DAY_UNIT_FORMAT, intlLocale).format(days)
