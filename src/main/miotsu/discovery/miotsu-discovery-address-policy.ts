@@ -12,11 +12,11 @@ export type MiotsuPinnedAddressesResult =
 /**
  * Resolves once per host and reuses the answer for every request to that host. Addresses that are
  * link-local, metadata, reserved, or loopback behind a non-literal name are never connected to.
+ * A private address is allowed only when it is the literal origin the user entered.
  */
 export async function pinnedAddressesFor(input: {
   url: URL
   firstOrigin: string
-  confirmedOrigins: ReadonlySet<string>
   allowLoopbackHttp: boolean
   resolve: MiotsuAddressResolver
   pinnedByHost: Map<string, readonly string[]>
@@ -62,10 +62,7 @@ export async function pinnedAddressesFor(input: {
 function rejectAddressReason(
   url: URL,
   address: string,
-  input: Pick<
-    Parameters<typeof pinnedAddressesFor>[0],
-    'firstOrigin' | 'confirmedOrigins' | 'allowLoopbackHttp'
-  >
+  input: Pick<Parameters<typeof pinnedAddressesFor>[0], 'firstOrigin' | 'allowLoopbackHttp'>
 ): string | null {
   const classification = classifyMiotsuAddress(address)
   if (classification === 'invalid') {
@@ -86,13 +83,10 @@ function rejectAddressReason(
       : null
   }
   if (classification === 'private') {
-    if (input.confirmedOrigins.has(url.origin)) {
-      return null
-    }
     if (url.origin === input.firstOrigin && isLiteralAddress(url.hostname)) {
       return null
     }
-    return 'a private address requires the origin the user entered or explicit confirmation'
+    return 'a private address requires the literal origin the user entered'
   }
   return null
 }

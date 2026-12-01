@@ -130,7 +130,6 @@ export async function fetchMiotsuManifest(
     const addresses = await pinnedAddressesFor({
       url: current,
       firstOrigin,
-      confirmedOrigins,
       allowLoopbackHttp,
       resolve: (hostname) => transport.resolve(hostname),
       pinnedByHost

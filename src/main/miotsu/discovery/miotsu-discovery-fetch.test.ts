@@ -118,24 +118,57 @@ describe('miotsu discovery fetch', () => {
     ).toMatchObject({ ok: true, manifestOrigin: 'https://api.example.test' })
   })
 
-  it('returns a redirect confirmation for a private address and connects only when confirmed', async () => {
+  it('refuses a confirmed redirect to a private address', async () => {
     const privateOrigin = 'https://192.168.1.10'
-    const transport = fakeTransport(
-      async (url) =>
-        url === MANIFEST_URL
-          ? redirectResponse(`${privateOrigin}/.well-known/saelix-connect`)
-          : jsonResponse(),
-      (hostname) => (hostname === '192.168.1.10' ? ['192.168.1.10'] : [PUBLIC_ADDRESS])
-    )
-    expect(await fetchFrom(transport)).toMatchObject({
+    const makeTransport = () =>
+      fakeTransport(
+        async (url) =>
+          url === MANIFEST_URL
+            ? redirectResponse(`${privateOrigin}/.well-known/saelix-connect`)
+            : jsonResponse(),
+        (hostname) => (hostname === '192.168.1.10' ? ['192.168.1.10'] : [PUBLIC_ADDRESS])
+      )
+    const unconfirmed = makeTransport()
+    expect(await fetchFrom(unconfirmed)).toMatchObject({
       ok: false,
       confirmation: { kind: 'redirect_origin', origin: privateOrigin }
     })
-    expect(transport.requests).toHaveLength(1)
-    expect(transport.resolveCalls).toBe(1)
-    expect(await fetchFrom(transport, { confirmedRedirectOrigins: [privateOrigin] })).toMatchObject(
-      { ok: true, manifestOrigin: privateOrigin }
+    expect(unconfirmed.requests).toHaveLength(1)
+
+    const confirmed = makeTransport()
+    expect(await fetchFrom(confirmed, { confirmedRedirectOrigins: [privateOrigin] })).toMatchObject(
+      {
+        ok: false,
+        error: { code: 'manifest_redirect_address_rejected' }
+      }
     )
+    expect(confirmed.requests).toHaveLength(1)
+  })
+
+  it('refuses a private second redirect even when both origins are confirmed', async () => {
+    const middleOrigin = 'https://api.example.test'
+    const privateOrigin = 'https://192.168.1.10'
+    const transport = fakeTransport(
+      async (url) => {
+        if (url === MANIFEST_URL) {
+          return redirectResponse(`${middleOrigin}/.well-known/saelix-connect`)
+        }
+        if (url.startsWith(middleOrigin)) {
+          return redirectResponse(`${privateOrigin}/.well-known/saelix-connect`)
+        }
+        return jsonResponse()
+      },
+      (hostname) => (hostname === '192.168.1.10' ? ['192.168.1.10'] : [PUBLIC_ADDRESS])
+    )
+    expect(
+      await fetchFrom(transport, {
+        confirmedRedirectOrigins: [middleOrigin, privateOrigin]
+      })
+    ).toMatchObject({
+      ok: false,
+      error: { code: 'manifest_redirect_address_rejected' }
+    })
+    expect(transport.requests).toHaveLength(2)
   })
 
   it.each(['64:ff9b::a9fe:a9fe', '64:ff9b:1::1', '2002:a9fe:a9fe::1', 'fec0::1', '168.63.129.16'])(

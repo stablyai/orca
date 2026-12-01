@@ -150,18 +150,9 @@ async function pinApiOrigin(
     return { ok: true, pinnedAddresses: manifestPins }
   }
   const pinnedByHost = new Map<string, readonly string[]>(Object.entries(manifestPins))
-  const confirmedOrigins = new Set(
-    (options.confirmedRedirectOrigins ?? [])
-      .map((origin) => parseOrigin(origin))
-      .filter((origin): origin is string => origin !== null)
-  )
-  if (options.confirmedApiOrigin === true) {
-    confirmedOrigins.add(apiOrigin)
-  }
   const resolved = await pinnedAddressesFor({
     url: apiUrl,
     firstOrigin: base.url.origin,
-    confirmedOrigins,
     allowLoopbackHttp: options.allowLoopbackHttp ?? false,
     resolve: (hostname) => (options.transport ?? systemMiotsuDiscoveryTransport).resolve(hostname),
     pinnedByHost
