@@ -5406,7 +5406,9 @@
           "TabGroupPanel": {
             "814fb04c43": "Chargement de l'éditeur...",
             "9acaf92093": "Actions du volet",
-            "closePaneColumn": "Fermer le volet scindé"
+            "closePaneColumn": "Fermer le volet scindé",
+            "addCommand": "Ajouter une commande…",
+            "addCommandOnHost": "Ajouter une commande sur {{value0}}…"
           },
           "AiVaultSessionDropLayer": {
             "dropOntoTerminalPane": "Déposez sur un volet de terminal pour reprendre cette session.",

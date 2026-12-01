@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { PanelRight, X } from 'lucide-react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
@@ -93,6 +93,7 @@ function TabStripToolbarHarness({
   hasSplitGroups?: boolean
 }): React.JSX.Element {
   const quickCommandsSlotRef = useRef<HTMLDivElement>(null)
+  const [paneActionsOpen, setPaneActionsOpen] = useState(false)
   return (
     <ConfirmationDialogProvider>
       <div className="bg-background">
@@ -115,6 +116,8 @@ function TabStripToolbarHarness({
                     worktreeId={WORKTREE_ID}
                     groupId={GROUP_ID}
                     isFocused={true}
+                    overflowMenuOpen={paneActionsOpen}
+                    onOverflowMenuOpenChange={setPaneActionsOpen}
                   />
                 </div>
                 <div className="contents @max-[114px]/tab-strip:hidden">
@@ -122,6 +125,8 @@ function TabStripToolbarHarness({
                     isFocused={true}
                     onCloseGroup={hasSplitGroups ? () => {} : undefined}
                     hasQuickCommandsTarget={true}
+                    open={paneActionsOpen}
+                    onOpenChange={setPaneActionsOpen}
                     worktreeId={WORKTREE_ID}
                     groupId={GROUP_ID}
                     quickCommandsSlotRef={quickCommandsSlotRef}

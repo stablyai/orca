@@ -25,6 +25,7 @@ import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirm
 import { useTranslate } from '@/i18n/use-translate'
 import { TabBarQuickCommandsMenu } from './TabBarQuickCommandsMenu'
 import { useQuickCommandEditorPresence } from './quick-command-editor-presence'
+import { useTabBarQuickCommandsShortcut } from './tab-bar-quick-commands-shortcut'
 import {
   flattenTerminalQuickCommandHosts,
   type HostedTerminalQuickCommand,
@@ -41,12 +42,16 @@ type TabBarQuickCommandsButtonProps = {
   worktreeId: string
   groupId: string
   isFocused: boolean
+  overflowMenuOpen?: boolean
+  onOverflowMenuOpenChange?: (next: boolean) => void
 }
 
 export function TabBarQuickCommandsButton({
   worktreeId,
   groupId,
-  isFocused
+  isFocused,
+  overflowMenuOpen = false,
+  onOverflowMenuOpenChange
 }: TabBarQuickCommandsButtonProps): React.JSX.Element | null {
   const t = useTranslate()
   const recentByGroup = useAppStore((s) => s.recentQuickCommandIdByGroup)
@@ -116,6 +121,13 @@ export function TabBarQuickCommandsButton({
 
   const totalVisible = repoCommands.length + globalCommands.length
   const hasAnyCommands = totalVisible > 0
+  const noopOverflowOpenChange = useMemo(() => () => {}, [])
+  // Keep the Open Quick Commands shortcut and app-menu toggle reachable via ⋯ when no commands exist yet.
+  useTabBarQuickCommandsShortcut({
+    isFocused: isFocused && Boolean(repoId) && !hasAnyCommands && Boolean(onOverflowMenuOpenChange),
+    menuOpen: overflowMenuOpen,
+    onOpenChange: onOverflowMenuOpenChange ?? noopOverflowOpenChange
+  })
 
   const addRepoCommand = (hostId: ExecutionHostId): void => {
     setEditor({

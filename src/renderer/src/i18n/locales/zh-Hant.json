@@ -5667,7 +5667,9 @@
           "TabGroupPanel": {
             "814fb04c43": "正在載入編輯器...",
             "9acaf92093": "窗格操作",
-            "closePaneColumn": "關閉分割窗格"
+            "closePaneColumn": "關閉分割窗格",
+            "addCommand": "新增命令…",
+            "addCommandOnHost": "在 {{value0}} 上新增命令…"
           },
           "AiVaultSessionDropLayer": {
             "dropOntoTerminalPane": "拖放到終端機窗格以恢復此工作階段。",

@@ -17,6 +17,8 @@ type TabGroupPaneActionsMenuProps = {
   isFocused: boolean
   onCloseGroup?: () => void
   hasQuickCommandsTarget?: boolean
+  open?: boolean
+  onOpenChange?: (next: boolean) => void
   worktreeId: string
   groupId: string
   /** The strip's quick-command slot; when a narrow strip hides it, this menu offers quick commands instead. */
@@ -33,12 +35,16 @@ export function TabGroupPaneActionsMenu({
   isFocused,
   onCloseGroup,
   hasQuickCommandsTarget = true,
+  open: controlledOpen,
+  onOpenChange: onControlledOpenChange,
   worktreeId,
   groupId,
   quickCommandsSlotRef
 }: TabGroupPaneActionsMenuProps): React.JSX.Element {
   const t = useTranslate()
-  const [open, setOpen] = useState(false)
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
+  const open = controlledOpen ?? uncontrolledOpen
+  const setOpen = onControlledOpenChange ?? setUncontrolledOpen
   const [offerQuickCommandsSubmenu, setOfferQuickCommandsSubmenu] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const quickCommands = useNativeChatQuickCommandsMenu(
@@ -58,9 +64,7 @@ export function TabGroupPaneActionsMenu({
   )
   const handleOpenChange = (next: boolean): void => {
     // Why: the menu renders in a portal, so check the strip's container-query result when it opens.
-    if (next) {
-      setOfferQuickCommandsSubmenu(isSlotHidden(quickCommandsSlotRef.current))
-    }
+    setOfferQuickCommandsSubmenu(next ? isSlotHidden(quickCommandsSlotRef.current) : false)
     setOpen(next)
   }
   // Why: the strip stays mounted when focus or the workspace moves away; close so it can't act on a stale group.

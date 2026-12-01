@@ -5024,7 +5024,9 @@
           "TabGroupPanel": {
             "814fb04c43": "Cargando editor...",
             "9acaf92093": "Acciones del panel",
-            "closePaneColumn": "Cerrar panel dividido"
+            "closePaneColumn": "Cerrar panel dividido",
+            "addCommand": "Agregar comando…",
+            "addCommandOnHost": "Agregar comando en {{value0}}…"
           },
           "AiVaultSessionDropLayer": {
             "dropOntoTerminalPane": "Suelta sobre un panel de terminal para reanudar esta sesión.",

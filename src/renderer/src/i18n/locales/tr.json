@@ -5730,7 +5730,9 @@
           "TabGroupPanel": {
             "814fb04c43": "Düzenleyici yükleniyor...",
             "9acaf92093": "Bölme eylemleri",
-            "closePaneColumn": "Bölmeyi kapat"
+            "closePaneColumn": "Bölmeyi kapat",
+            "addCommand": "Komut ekle…",
+            "addCommandOnHost": "{{value0}} üzerine komut ekle…"
           },
           "AiVaultSessionDropLayer": {
             "dropOntoTerminalPane": "Bu oturuma devam etmek için bir terminal bölmesine bırakın.",

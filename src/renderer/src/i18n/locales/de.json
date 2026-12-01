@@ -5730,7 +5730,9 @@
           "TabGroupPanel": {
             "814fb04c43": "Editor wird geladen…",
             "9acaf92093": "Bereichsaktionen",
-            "closePaneColumn": "Geteilten Bereich schließen"
+            "closePaneColumn": "Geteilten Bereich schließen",
+            "addCommand": "Befehl hinzufügen…",
+            "addCommandOnHost": "Befehl auf {{value0}} hinzufügen…"
           },
           "AiVaultSessionDropLayer": {
             "dropOntoTerminalPane": "Auf einem Terminal-Bereich ablegen, um diese Sitzung fortzusetzen.",

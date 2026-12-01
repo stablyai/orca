@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useDroppable } from '@dnd-kit/core'
 import { useAppStore } from '../../store/index'
 import TabBar from '../tab-bar/TabBar'
@@ -86,6 +86,7 @@ export default function TabGroupPanel({
     repoCandidate ? getIndexedReposById(state.repos, repoCandidate).length > 0 : false
   )
   const quickCommandsSlotRef = useRef<HTMLDivElement>(null)
+  const [paneActionsOpen, setPaneActionsOpen] = useState(false)
   const {
     activeTab,
     agentSessionItems,
@@ -325,6 +326,8 @@ export default function TabGroupPanel({
                     worktreeId={worktreeId}
                     groupId={groupId}
                     isFocused={isFocused}
+                    overflowMenuOpen={paneActionsOpen}
+                    onOverflowMenuOpenChange={setPaneActionsOpen}
                   />
                 </div>
                 {hasSplitGroups || hasQuickCommandsTarget ? (
@@ -333,6 +336,8 @@ export default function TabGroupPanel({
                       isFocused={isFocused}
                       onCloseGroup={hasSplitGroups ? commands.closeGroup : undefined}
                       hasQuickCommandsTarget={hasQuickCommandsTarget}
+                      open={paneActionsOpen}
+                      onOpenChange={setPaneActionsOpen}
                       worktreeId={worktreeId}
                       groupId={groupId}
                       quickCommandsSlotRef={quickCommandsSlotRef}

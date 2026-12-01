@@ -4934,7 +4934,9 @@
           "TabGroupPanel": {
             "814fb04c43": "エディターを読み込み中…",
             "9acaf92093": "ペインの操作",
-            "closePaneColumn": "分割ペインを閉じる"
+            "closePaneColumn": "分割ペインを閉じる",
+            "addCommand": "コマンドを追加…",
+            "addCommandOnHost": "{{value0}}にコマンドを追加…"
           },
           "AiVaultSessionDropLayer": {
             "dropOntoTerminalPane": "このセッションを再開するにはターミナルペインにドロップしてください。",

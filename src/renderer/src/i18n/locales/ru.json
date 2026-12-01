@@ -5874,7 +5874,9 @@
           "TabGroupPanel": {
             "814fb04c43": "Загрузка редактора…",
             "9acaf92093": "Действия с панелью",
-            "closePaneColumn": "Закрыть разделённую панель"
+            "closePaneColumn": "Закрыть разделённую панель",
+            "addCommand": "Добавить команду…",
+            "addCommandOnHost": "Добавить команду на {{value0}}…"
           },
           "AiVaultSessionDropLayer": {
             "dropOntoTerminalPane": "Перетащите на панель терминала, чтобы продолжить эту сессию.",
