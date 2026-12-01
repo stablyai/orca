@@ -102,7 +102,8 @@ export function TerminalFontSizeSetting({
             >
               <Plus className="size-3" />
             </Button>
-            <span className="text-xs text-muted-foreground">
+            {/* Below a 400px content column the unit stays for screen readers so the stepper keeps one line. */}
+            <span className="text-xs text-muted-foreground [[data-parent-narrow]_&]:sr-only">
               {t('auto.components.settings.TerminalFontSizeSetting.9b5252c85a', 'px')}
             </span>
           </div>

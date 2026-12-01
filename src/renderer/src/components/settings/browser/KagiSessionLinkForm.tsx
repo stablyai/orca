@@ -73,7 +73,7 @@ export function KagiSessionLinkForm(): React.JSX.Element {
 
   return (
     <form
-      className="flex flex-col items-end gap-1.5"
+      className="flex flex-col items-end gap-1.5 group-data-[compact]/settings-shell:max-w-full"
       onSubmit={(e) => {
         e.preventDefault()
         save()
@@ -85,7 +85,8 @@ export function KagiSessionLinkForm(): React.JSX.Element {
           'Optional private session link for Kagi auth.'
         )}
       </p>
-      <div className="flex items-center gap-2">
+      {/* Compact: the row and form stay inside the card so the 288px field shrinks and Save wraps below. */}
+      <div className="flex items-center gap-2 group-data-[compact]/settings-shell:max-w-full group-data-[compact]/settings-shell:justify-end">
         <Input
           type="password"
           value={draft}

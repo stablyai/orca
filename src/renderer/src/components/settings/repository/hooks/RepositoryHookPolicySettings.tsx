@@ -25,7 +25,7 @@ function SegmentedPolicyToggle<Policy extends string>({
   onSelect: (policy: Policy) => void
 }): React.JSX.Element {
   return (
-    <div className="inline-flex gap-0.5 rounded-lg border border-border/60 bg-muted/50 p-0.5">
+    <div className="inline-flex gap-0.5 rounded-lg border border-border/60 bg-muted/50 p-0.5 group-data-[compact]/settings-shell:max-w-full group-data-[compact]/settings-shell:flex-wrap">
       {options.map(({ policy, label, description }) => (
         <button
           type="button"
@@ -232,14 +232,14 @@ export function RepositoryHookCommandSourceSetting({
       }}
     >
       <summary
-        className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden"
+        className="flex cursor-pointer list-none items-center justify-between gap-3 group-data-[compact]/settings-shell:flex-wrap rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden"
         onClick={(event) => {
           if (advancedMatchesSearch) {
             event.preventDefault()
           }
         }}
       >
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 group-data-[compact]/settings-shell:min-w-0 group-data-[compact]/settings-shell:flex-wrap">
           <ChevronRight className="size-3.5 text-muted-foreground transition-transform group-open:rotate-90" />
           <h5 className="text-sm font-semibold">
             {t('auto.components.settings.RepositoryHooksSection.c9bc1bfd8f', 'Advanced')}

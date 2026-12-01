@@ -176,7 +176,9 @@ export function MiniMaxCredentials({
                 className="h-6 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
               >
                 <HelpCircle className="size-3" />
-                {t('auto.components.settings.AccountsPane.43d7a45b97', 'How to copy')}
+                <span className="group-data-[compact]/settings-shell:min-w-0 group-data-[compact]/settings-shell:truncate">
+                  {t('auto.components.settings.AccountsPane.43d7a45b97', 'How to copy')}
+                </span>
               </Button>
             </PopoverTrigger>
             <PopoverContent align="end" side="bottom" sideOffset={6} className="w-80 p-0">
