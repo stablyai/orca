@@ -1,5 +1,10 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useAppStore } from '../../../store/index'
+import { readLivePaneForegroundAgentRecord } from '../../../store/keyed-subscriptions/pane-foreground-agent-store'
+import {
+  useLivePaneForegroundAgentTabVersion,
+  useLiveRuntimePaneTitles
+} from '../../../store/keyed-subscriptions/use-keyed-store-hooks'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { getPaneForegroundAgentsByTabId } from '@/components/sidebar/workspace-card/activity/worktree-card-status-inputs'
 import {
@@ -90,17 +95,27 @@ export function useTerminalTabActivity(
 ): TerminalTabActivity {
   // Every store write reruns this per mounted tab; skip title heuristics when this tab's inputs held.
   const [selectActivityStatus] = useState(createActivityStatusSelector)
-  const activityStatus = useAppStore((s) =>
-    selectActivityStatus({
+  const baselinePaneTitles = useAppStore((s) => s.runtimePaneTitlesByTabId[tab.id])
+  const livePaneTitles = useLiveRuntimePaneTitles(tab.id, baselinePaneTitles)
+  const singleTabPaneTitles = useMemo(
+    () => ({ [tab.id]: livePaneTitles as Record<number, string> }),
+    [tab.id, livePaneTitles]
+  )
+  const liveForegroundVersion = useLivePaneForegroundAgentTabVersion(tab.id)
+  const activityStatus = useAppStore((s) => {
+    void liveForegroundVersion
+    return selectActivityStatus({
       tab,
       agentStatusByPaneKey: s.agentStatusByPaneKey,
       agentStatusEpoch: s.agentStatusEpoch,
-      runtimePaneTitlesByTabId: s.runtimePaneTitlesByTabId,
+      runtimePaneTitlesByTabId: singleTabPaneTitles,
       ptyIdsByTabId: s.ptyIdsByTabId,
       terminalLayout: s.terminalLayoutsByTabId?.[tab.id],
-      paneForegroundAgentByPaneKey: s.paneForegroundAgentByPaneKey
+      paneForegroundAgentByPaneKey: readLivePaneForegroundAgentRecord(
+        s.paneForegroundAgentByPaneKey
+      )
     })
-  )
+  })
   const programProgress = useAppStore((s) =>
     resolveTerminalTabProgramProgress({
       tabId: tab.id,

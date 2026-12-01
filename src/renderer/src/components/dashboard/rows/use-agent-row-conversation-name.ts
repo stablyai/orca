@@ -1,4 +1,8 @@
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import {
+  useLiveRuntimePaneTitles,
+  useLiveTabLabel
+} from '@/store/keyed-subscriptions/use-keyed-store-hooks'
 import { getAgentRowConversationName } from '../../../../../shared/agent-status/presentation/agent-row-conversation-name'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { structuredChatDisplayName } from '../../../../../shared/agent-session/view/structured-chat-row-name'
@@ -59,13 +63,21 @@ export function useAgentRowConversationNaming(agent: DashboardAgentRow): {
   const conversationName = chatNaming.name
   // Parse once per render; selectors run on every store write and must stay allocation-free.
   const ownLeafId = cannotOwnTabName ? null : parsePaneKey(agent.paneKey)?.leafId
+  const baselinePaneTitles = useAppStateValue((s) =>
+    cannotOwnTabName ? undefined : s.runtimePaneTitlesByTabId?.[agent.tab.id]
+  )
+  const livePaneTitles = useLiveRuntimePaneTitles(
+    cannotOwnTabName ? null : agent.tab.id,
+    baselinePaneTitles
+  )
+  const liveStructuredTabLabel = useLiveTabLabel(structuredTab?.id, structuredTab?.label ?? '')
   // Select this split pane’s primitive title so sibling focus/title changes cannot rename or re-render its row.
   const paneLiveTitle = useAppStateValue((s) =>
     cannotOwnTabName
       ? undefined
       : resolveAgentRowPaneLiveTitle(
           s.terminalLayoutsByTabId?.[agent.tab.id],
-          s.runtimePaneTitlesByTabId?.[agent.tab.id],
+          livePaneTitles as Record<number, string>,
           ownLeafId,
           agent.runtimePaneId
         )
@@ -76,7 +88,11 @@ export function useAgentRowConversationNaming(agent: DashboardAgentRow): {
   }
   const structuredName =
     structuredTab &&
-    structuredChatDisplayName(structuredTab.customLabel, conversationName, structuredTab.label)
+    structuredChatDisplayName(
+      structuredTab.customLabel,
+      conversationName,
+      liveStructuredTabLabel || structuredTab.label
+    )
   if (structuredName) {
     return { name: structuredName, forked: chatNaming.forkSourceId !== null }
   }

@@ -3,6 +3,7 @@
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { defaultAgentChatLabel } from '../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
+import { readLiveTabLabel } from '@/store/keyed-subscriptions/live-tab-title-store'
 
 export type DrawnChatLabel = { tabId: string; label: string }
 
@@ -21,7 +22,7 @@ export function drawnChatLabelChanges(
     )
     // Same rule as the mirror's label, so a drawn tab reads as an undrawn one would.
     const label = listed.title?.trim() || defaultAgentChatLabel(listed.agent)
-    if (drawn && drawn.label !== label) {
+    if (drawn && readLiveTabLabel(drawn.id, drawn.label) !== label) {
       changes.push({ tabId: drawn.id, label })
     }
   }

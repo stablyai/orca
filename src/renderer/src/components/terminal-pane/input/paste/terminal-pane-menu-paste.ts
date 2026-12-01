@@ -16,6 +16,7 @@ import { isTerminalPanePasteTargetCurrent } from './terminal-paste-target-state'
 import { pasteTextIntoTerminalPane } from './terminal-pane-paste-dispatch'
 import { scheduleImagePasteWebglAtlasRecovery } from '../../render-health/terminal-webgl-atlas-recovery'
 import { useAppStore } from '@/store/index'
+import { readLivePaneForegroundAgentRecord } from '@/store/keyed-subscriptions/pane-foreground-agent-store'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { resolveProtectedMultilinePasteOptionsForPane } from './terminal-agent-paste-bracketing'
 import { resolveTerminalInputHostPlatform } from '../terminal-input-host-platform'
@@ -133,7 +134,9 @@ export const pasteTerminalPaneMenuClipboard = async (
         transport
       }),
       agentStatusByPaneKey: state.agentStatusByPaneKey,
-      paneForegroundAgentByPaneKey: state.paneForegroundAgentByPaneKey,
+      paneForegroundAgentByPaneKey: readLivePaneForegroundAgentRecord(
+        state.paneForegroundAgentByPaneKey
+      ),
       tabId,
       leafId: pane.leafId
     }),

@@ -25,6 +25,8 @@ import {
 } from '../../workspace-attention/subject-attention-transitions'
 import { settleAttentionRemovedBy } from '../../workspace-attention/attention-removal-follow-up'
 import { replaceRecordEntries } from '../../../record-transitions/keyed-record-transitions'
+import { paneForegroundAgentStoreFor } from '../../../keyed-subscriptions/pane-foreground-agent-store'
+import { terminalInputActivityStoreFor } from '../../../keyed-subscriptions/terminal-input-activity-store'
 
 export function createAgentStatusAuthorityActions(
   runtime: AgentStatusRuntime
@@ -125,6 +127,11 @@ export function createAgentStatusAuthorityActions(
             sortEpoch: hadLive ? s.sortEpoch + 1 : s.sortEpoch
           }
         })
+      )
+      terminalInputActivityStoreFor({ getState: get }).deleteKeys(retiredPaneKeys)
+      paneForegroundAgentStoreFor({ getState: get }).clearEntries(
+        retiredPaneKeys,
+        get().paneForegroundAgentByPaneKey
       )
       if (hadLive) {
         freshness.scheduleDeferred()
@@ -247,6 +254,11 @@ export function createAgentStatusAuthorityActions(
           cacheTimerByKey: movePaneKeyedRecord(s.cacheTimerByKey, from, to)
         }
       })
+      terminalInputActivityStoreFor({ getState: get }).moveKey(from, to)
+      paneForegroundAgentStoreFor({ getState: get }).moveKeys(
+        new Map([[from, to]]),
+        get().paneForegroundAgentByPaneKey
+      )
       if (typeof window !== 'undefined') {
         window.api?.agentStatus?.transferPaneAuthority?.({
           fromPaneKey: from,

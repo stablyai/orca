@@ -1,5 +1,7 @@
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { useAppStore } from '@/store'
+import { readLiveRuntimePaneTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
+import { readLivePaneForegroundAgent } from '@/store/keyed-subscriptions/pane-foreground-agent-store'
 import {
   cancelCommandCodeDoneSettle,
   openCommandCodeDoneSettle,
@@ -17,7 +19,10 @@ export function bindCommandCodeOutputStatus(session: ConnectPanePtySession): voi
     if (hostOwnsCommandCodeStatus(state.agentStatusByPaneKey.get(session.cacheKey))) {
       return false
     }
-    const foreground = state.paneForegroundAgentByPaneKey[session.cacheKey]
+    const foreground = readLivePaneForegroundAgent(
+      state.paneForegroundAgentByPaneKey,
+      session.cacheKey
+    )
     return canCommandCodeOutputOwnPane({
       foregroundAgent: foreground?.agent,
       shellForeground: foreground?.shellForeground,
@@ -36,8 +41,11 @@ export function bindCommandCodeOutputStatus(session: ConnectPanePtySession): voi
     }
     const currentState = useAppStore.getState()
     const currentEntry = currentState.agentStatusByPaneKey.get(session.cacheKey)
-    const currentTitle =
-      currentState.runtimePaneTitlesByTabId?.[session.deps.tabId]?.[session.pane.id]
+    const currentTitle = readLiveRuntimePaneTitle(
+      currentState.runtimePaneTitlesByTabId,
+      session.deps.tabId,
+      session.pane.id
+    )
     const normalizedPrompt = prompt.trim()
     if (
       currentEntry?.agentType === 'command-code' &&
@@ -84,8 +92,11 @@ export function bindCommandCodeOutputStatus(session: ConnectPanePtySession): voi
       if (currentPrompt && currentPrompt !== normalizedPrompt) {
         return
       }
-      const currentTitle =
-        currentState.runtimePaneTitlesByTabId?.[session.deps.tabId]?.[session.pane.id]
+      const currentTitle = readLiveRuntimePaneTitle(
+        currentState.runtimePaneTitlesByTabId,
+        session.deps.tabId,
+        session.pane.id
+      )
       currentState.setAgentStatus(
         session.cacheKey,
         {

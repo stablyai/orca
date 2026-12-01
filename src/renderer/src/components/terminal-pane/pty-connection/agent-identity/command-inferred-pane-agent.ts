@@ -1,6 +1,11 @@
 import { detectAgentStatusFromTitle as detectAgentStatusFromTitleDefault } from '../../../../../../shared/agent-status/title/agent-title-status'
 import { isClaudeAgent as isClaudeAgentDefault } from '../../../../../../shared/agent-status/title/agent-title-identity'
 import { useAppStore } from '@/store/index'
+import {
+  readLiveRuntimePaneTitle,
+  readLiveTerminalTabTitle
+} from '@/store/keyed-subscriptions/live-tab-title-store'
+import { readLivePaneForegroundAgent } from '@/store/keyed-subscriptions/pane-foreground-agent-store'
 import { isFreshNonDoneAgentStatus } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
 import type {
   AgentStatusEntry,
@@ -45,8 +50,9 @@ export function installCommandInferredPaneAgent(session: ConnectPanePtySession):
       state.agentLaunchConfigByPaneKey[session.cacheKey]?.identity.agentType
     // TUI input may spell an agent command; confirmed process or pane launch ownership outranks typed inference.
     const hasStrongerAgentOwnership =
-      Boolean(state.paneForegroundAgentByPaneKey[session.cacheKey]?.agent) ||
-      isTuiAgent(registeredLaunchAgent)
+      Boolean(
+        readLivePaneForegroundAgent(state.paneForegroundAgentByPaneKey, session.cacheKey)?.agent
+      ) || isTuiAgent(registeredLaunchAgent)
     const nextAgent = hasStrongerAgentOwnership ? null : candidateAgent
     session.commandInferredPaneAgent = nextAgent
     session.commandInferredPaneAgentGeneration += 1
@@ -156,10 +162,15 @@ export function installCommandInferredPaneAgent(session: ConnectPanePtySession):
   }
   session.getLivePaneAgentTitle = (): string | null => {
     const state = useAppStore.getState()
-    const runtimeTitle = state.runtimePaneTitlesByTabId?.[session.deps.tabId]?.[session.pane.id]
-    const tabTitle = (state.tabsByWorktree[session.deps.worktreeId] ?? []).find(
+    const runtimeTitle = readLiveRuntimePaneTitle(
+      state.runtimePaneTitlesByTabId,
+      session.deps.tabId,
+      session.pane.id
+    )
+    const tab = (state.tabsByWorktree[session.deps.worktreeId] ?? []).find(
       (entry) => entry.id === session.deps.tabId
-    )?.title
+    )
+    const tabTitle = tab ? readLiveTerminalTabTitle(tab.id, tab.title) : undefined
     return runtimeTitle ?? tabTitle ?? null
   }
   // Only fresh, unfinished pane rows prove current ownership; stale/completed rows can belong to a previous agent.

@@ -2,6 +2,7 @@ import {
   replaceTabBuckets,
   replaceRecordEntries
 } from '@/store/record-transitions/keyed-record-transitions'
+import { terminalInputActivityStoreFor } from '@/store/keyed-subscriptions/terminal-input-activity-store'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
@@ -190,6 +191,19 @@ export function commitTerminalShutdownState({
   }
 
   get().dropAgentStatusByWorktree(worktreeId, { shutdownReason })
+  const inputStore = terminalInputActivityStoreFor({ getState: get })
+  if (inputStore.size > 0 && tabs.length > 0) {
+    const prefixes = tabs.map((tab) => `${tab.id}:`)
+    const staleKeys: string[] = []
+    for (const paneKey of inputStore.keys()) {
+      if (prefixes.some((prefix) => paneKey.startsWith(prefix))) {
+        staleKeys.push(paneKey)
+      }
+    }
+    if (staleKeys.length > 0) {
+      inputStore.deleteKeys(staleKeys)
+    }
+  }
   get().clearPaneForegroundAgentByWorktree(worktreeId)
   const settledPtyIds = exitGuardPtyIds.filter((ptyId) => !get().isPtyShutdownPending(ptyId))
   markCommittedPtyShutdowns(settledPtyIds)

@@ -2,6 +2,7 @@ import {
   replaceRecordEntries,
   replaceTabBuckets
 } from '@/store/record-transitions/keyed-record-transitions'
+import { terminalInputActivityStoreFor } from '@/store/keyed-subscriptions/terminal-input-activity-store'
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import '@/components/terminal-pane/pty-transport/delivery/pty-dispatcher'
@@ -276,6 +277,7 @@ export function createTerminalPaneHibernationActions(
         })
       )
       get().dropHibernatedAgentStatusPane(worktreeId, opts.paneKey)
+      terminalInputActivityStoreFor({ getState: get }).delete(opts.paneKey)
     }
   }
 }

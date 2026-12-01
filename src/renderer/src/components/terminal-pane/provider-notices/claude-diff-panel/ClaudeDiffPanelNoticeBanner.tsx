@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useLivePaneForegroundAgent } from '@/store/keyed-subscriptions/use-keyed-store-hooks'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { paneClaudeTarget } from '../../host-state/terminal-pane-claude-target'
 import { PaneTopWarningBanner } from '../../appearance/pane-top-banner/PaneTopWarningBanner'
@@ -75,11 +76,12 @@ export function ClaudeDiffPanelNoticeBanner({
   const seen = useAppStore((state) => state.claudeDiffPanelNoticeSeen)
   const markSeen = useAppStore((state) => state.markClaudeDiffPanelNoticeSeen)
   // Why either signal: a typed claude is seen by the process read, or by its hooks.
-  const claudeInPane = useAppStore(
-    (state) =>
-      state.paneForegroundAgentByPaneKey[paneKey]?.agent === 'claude' ||
-      state.agentStatusByPaneKey.get(paneKey)?.agentType === 'claude'
+  const baselineForeground = useAppStore((state) => state.paneForegroundAgentByPaneKey[paneKey])
+  const liveForeground = useLivePaneForegroundAgent(paneKey, baselineForeground)
+  const hookClaudeInPane = useAppStore(
+    (state) => state.agentStatusByPaneKey.get(paneKey)?.agentType === 'claude'
   )
+  const claudeInPane = liveForeground?.agent === 'claude' || hookClaudeInPane
   const mayAutoOpen = useClaudeDiffPanelMayAutoOpen(ptyId, tabId, container, claudeInPane && !seen)
   if (seen || !mayAutoOpen) {
     return null

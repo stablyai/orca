@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useLivePaneForegroundAgent } from '@/store/keyed-subscriptions/use-keyed-store-hooks'
 import { isCodexSharedServerWarningEnabled } from '../../../../../../shared/agent-launch/startup/codex-terminal-server-isolation'
 import type { CodexSharedServerStatus } from '../../../../../../shared/agent-launch/startup/codex-shared-server-command'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
@@ -101,11 +102,12 @@ export function CodexSharedServerBanner({
     (state) => state.settings !== null && isCodexSharedServerWarningEnabled(state.settings)
   )
   // Why either signal: a typed codex is seen by the process read, or by its hooks when that read has no command marks.
-  const codexInPane = useAppStore(
-    (state) =>
-      state.paneForegroundAgentByPaneKey[paneKey]?.agent === 'codex' ||
-      state.agentStatusByPaneKey.get(paneKey)?.agentType === 'codex'
+  const baselineForeground = useAppStore((state) => state.paneForegroundAgentByPaneKey[paneKey])
+  const liveForeground = useLivePaneForegroundAgent(paneKey, baselineForeground)
+  const hookCodexInPane = useAppStore(
+    (state) => state.agentStatusByPaneKey.get(paneKey)?.agentType === 'codex'
   )
+  const codexInPane = liveForeground?.agent === 'codex' || hookCodexInPane
   // Why a recheck: after the fix stops the server, the banner hides unless a new one is joined.
   const [recheck, setRecheck] = useState(0)
   const status = usePaneCodexSharedServerStatus(

@@ -3,6 +3,12 @@ import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store/index'
+import { readLiveRuntimePaneTitlesRecord } from '@/store/keyed-subscriptions/live-tab-title-store'
+import { readLivePaneForegroundAgentRecord } from '@/store/keyed-subscriptions/pane-foreground-agent-store'
+import {
+  useLivePaneForegroundAgentsVersion,
+  useLiveTabTitlesVersion
+} from '@/store/keyed-subscriptions/use-keyed-store-hooks'
 import type { AppState } from '@/store/types'
 import { usePluginCommands } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { usePluginNewFiles } from '@/store/plugins/file-creation/plugin-new-files'
@@ -142,24 +148,40 @@ export function useWorktreeJumpPaletteStoreState({
   const structuredChatSleptAtByPaneKey = useAppStore(
     (state) => state.structuredChatSleptAtByPaneKey
   )
-  const paletteIndexStatus = useMemo(
-    () => selectPaletteIndexStatusSnapshot(useAppStore.getState(), paletteStatusInputsActive),
+  const liveTitlesVersion = useLiveTabTitlesVersion(paletteStatusInputsActive)
+  const liveForegroundVersion = useLivePaneForegroundAgentsVersion(paletteStatusInputsActive)
+  const paletteIndexStatus = useMemo(() => {
+    void liveTitlesVersion
+    return selectPaletteIndexStatusSnapshot(useAppStore.getState(), paletteStatusInputsActive)
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- these deps are the snapshot refresh policy.
-    [paletteStatusInputsActive, tabsByWorktree, unifiedTabsByWorktree]
-  )
+  }, [paletteStatusInputsActive, tabsByWorktree, unifiedTabsByWorktree, liveTitlesVersion])
   const {
     agentStatusByPaneKey,
-    runtimePaneTitlesByTabId,
+    runtimePaneTitlesByTabId: baselineRuntimePaneTitlesByTabId,
     unreadTerminalTabs,
     unreadAgentCompletionPanes
   } = paletteIndexStatus
+  const runtimePaneTitlesByTabId = useMemo(() => {
+    void liveTitlesVersion
+    return paletteStatusInputsActive
+      ? readLiveRuntimePaneTitlesRecord(baselineRuntimePaneTitlesByTabId)
+      : baselineRuntimePaneTitlesByTabId
+  }, [paletteStatusInputsActive, baselineRuntimePaneTitlesByTabId, liveTitlesVersion])
   const openFiles = useAppStore((state) => (resultsReady ? state.openFiles : NO_OPEN_FILES))
   const activeGroupIdByWorktree = useAppStore((state) => state.activeGroupIdByWorktree)
   const groupsByWorktree = useAppStore((state) => state.groupsByWorktree)
   const sleepingAgentSessionsByPaneKey = useAppStore(
     (state) => state.sleepingAgentSessionsByPaneKey
   )
-  const paneForegroundAgentByPaneKey = useAppStore((state) => state.paneForegroundAgentByPaneKey)
+  const baselinePaneForegroundAgentByPaneKey = useAppStore(
+    (state) => state.paneForegroundAgentByPaneKey
+  )
+  const paneForegroundAgentByPaneKey = useMemo(() => {
+    void liveForegroundVersion
+    return paletteStatusInputsActive
+      ? readLivePaneForegroundAgentRecord(baselinePaneForegroundAgentByPaneKey)
+      : baselinePaneForegroundAgentByPaneKey
+  }, [paletteStatusInputsActive, baselinePaneForegroundAgentByPaneKey, liveForegroundVersion])
   const settings = useAppStore((state) => state.settings)
   const worktreeVisibilityDefaultsByHost = useAppStore(
     (state) => state.worktreeVisibilityDefaultsByHost

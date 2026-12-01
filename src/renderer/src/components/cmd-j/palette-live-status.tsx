@@ -2,6 +2,8 @@ import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-owners
 import React, { createContext, useContext, useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store/index'
+import { readLiveRuntimePaneTitlesRecord } from '@/store/keyed-subscriptions/live-tab-title-store'
+import { useLiveTabTitlesVersion } from '@/store/keyed-subscriptions/use-keyed-store-hooks'
 import { hasAwakeStructuredChat } from '@/store/slices/agent-status/structured-sessions/structured-chat-slept-at'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { StateIndicatorTooltip } from '@/components/agent/status/StateIndicatorTooltip'
@@ -65,9 +67,10 @@ export function PaletteLiveStatusProvider({
   children: React.ReactNode
 }): React.JSX.Element {
   const now = useNow(30_000, active)
+  const liveTitlesVersion = useLiveTabTitlesVersion(active)
   const {
     agentStatusByPaneKey,
-    runtimePaneTitlesByTabId,
+    runtimePaneTitlesByTabId: baselineRuntimePaneTitlesByTabId,
     ptyIdsByTabId,
     terminalLayoutsByTabId,
     tabsByWorktree,
@@ -92,6 +95,12 @@ export function PaletteLiveStatusProvider({
         : EMPTY_LIVE_INPUTS
     )
   )
+  const runtimePaneTitlesByTabId = useMemo(() => {
+    void liveTitlesVersion
+    return active
+      ? readLiveRuntimePaneTitlesRecord(baselineRuntimePaneTitlesByTabId)
+      : baselineRuntimePaneTitlesByTabId
+  }, [active, baselineRuntimePaneTitlesByTabId, liveTitlesVersion])
   const statusEpoch = useAppStore((s) => (active ? s.agentStatusEpoch : 0))
 
   const value = useMemo<PaletteLiveStatus>(() => {

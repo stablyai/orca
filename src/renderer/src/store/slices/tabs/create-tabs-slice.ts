@@ -18,7 +18,7 @@ import { runtimeStatusSubscriptionsFor } from '../runtime-status/views/runtime-s
 
 export const createTabsSlice: StateCreator<AppState, [], [], TabsSlice> = (set, get, api) => {
   pruneSplitLandingGroupsOnGroupRemoval(api)
-  const labelActions = createTabsLabelActions(set, get)
+  const labelActions = createTabsLabelActions(set, get, api)
   return {
     unifiedTabsByWorktree: {},
     groupsByWorktree: {},

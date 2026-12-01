@@ -1,4 +1,11 @@
 import { replaceRecordEntries } from '../../../record-transitions/keyed-record-transitions'
+import { ensureKeyedStoreSync } from '../../../keyed-subscriptions/keyed-store-sync'
+import {
+  paneForegroundAgentStoreFor,
+  samePaneForegroundAgentEntry,
+  samePaneForegroundAgentIdentity
+} from '../../../keyed-subscriptions/pane-foreground-agent-store'
+import { getTerminalTab } from '../../../terminals/ownership/terminal-tab-owner-index'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../../types'
 import type { TerminalAgent } from '../../../../../../shared/agent-status/identity/terminal-agent'
@@ -34,64 +41,122 @@ export type PaneForegroundAgentSlice = {
   clearPaneForegroundAgentByWorktree: (worktreeId: string) => void
 }
 
+function paneKeyTabId(paneKey: string): string | null {
+  const separator = paneKey.indexOf(':')
+  return separator > 0 ? paneKey.slice(0, separator) : null
+}
+
+function foregroundChangeNeedsStoreBroadcast(
+  state: AppState,
+  paneKey: string,
+  previous: PaneForegroundAgentEntry | undefined,
+  next: PaneForegroundAgentEntry
+): boolean {
+  if (samePaneForegroundAgentIdentity(previous, next)) {
+    return false
+  }
+  if (previous?.agent != null || next.agent !== null) {
+    return true
+  }
+  if (state.agentStatusByPaneKey?.has(paneKey)) {
+    return true
+  }
+  const tabId = paneKeyTabId(paneKey)
+  if (tabId && getTerminalTab(state.tabsByWorktree, tabId)?.launchAgent) {
+    return true
+  }
+  return false
+}
+
 export const createPaneForegroundAgentSlice: StateCreator<
   AppState,
   [],
   [],
   PaneForegroundAgentSlice
-> = (set) => ({
-  paneForegroundAgentByPaneKey: {},
-  setPaneForegroundAgent: (paneKey, entry) => {
-    set((s) => {
-      const current = s.paneForegroundAgentByPaneKey[paneKey]
-      if (
-        current &&
-        current.agent === entry.agent &&
-        current.agentEvidence === entry.agentEvidence &&
-        current.routingTrusted === entry.routingTrusted &&
-        current.routingRevoked === entry.routingRevoked &&
-        current.routingConfirmationPending === entry.routingConfirmationPending &&
-        current.shellForeground === entry.shellForeground
-      ) {
-        return s
+> = (set, get, api) => {
+  ensureKeyedStoreSync(api)
+  const keyed = paneForegroundAgentStoreFor(api)
+  return {
+    paneForegroundAgentByPaneKey: {},
+    setPaneForegroundAgent: (paneKey, entry) => {
+      const state = get()
+      const current = keyed.read(state.paneForegroundAgentByPaneKey, paneKey)
+      if (samePaneForegroundAgentEntry(current, entry)) {
+        return
       }
-      return {
-        paneForegroundAgentByPaneKey: replaceRecordEntries<PaneForegroundAgentEntry>(
+      if (!foregroundChangeNeedsStoreBroadcast(state, paneKey, current, entry)) {
+        // Keystroke routing/shell-foreground toggles on plain shells wake only keyed subscribers for this pane/tab.
+        keyed.setEntry(paneKey, entry, state.paneForegroundAgentByPaneKey)
+        return
+      }
+      set((s) => {
+        const latest = keyed.read(s.paneForegroundAgentByPaneKey, paneKey)
+        if (samePaneForegroundAgentEntry(latest, entry)) {
+          return s
+        }
+        return {
+          paneForegroundAgentByPaneKey: replaceRecordEntries<PaneForegroundAgentEntry>(
+            s.paneForegroundAgentByPaneKey,
+            [[paneKey, entry]]
+          )
+        }
+      })
+    },
+    clearPaneForegroundAgent: (paneKey) => {
+      const state = get()
+      const hasBaseline = paneKey in state.paneForegroundAgentByPaneKey
+      keyed.clearEntries([paneKey], state.paneForegroundAgentByPaneKey)
+      if (!hasBaseline) {
+        return
+      }
+      set((s) => {
+        if (!(paneKey in s.paneForegroundAgentByPaneKey)) {
+          return s
+        }
+        const next = replaceRecordEntries<PaneForegroundAgentEntry>(
           s.paneForegroundAgentByPaneKey,
-          [[paneKey, entry]]
+          [[paneKey, null]]
         )
+        return { paneForegroundAgentByPaneKey: next }
+      })
+    },
+    clearPaneForegroundAgentByTabPrefix: (tabIdPrefix) => {
+      const prefix = `${tabIdPrefix}:`
+      const state = get()
+      keyed.clearByTabPrefixes([prefix], state.paneForegroundAgentByPaneKey)
+      if (!Object.keys(state.paneForegroundAgentByPaneKey).some((key) => key.startsWith(prefix))) {
+        return
       }
-    })
-  },
-  clearPaneForegroundAgent: (paneKey) => {
-    set((s) => {
-      if (!(paneKey in s.paneForegroundAgentByPaneKey)) {
-        return s
-      }
-      const next = replaceRecordEntries<PaneForegroundAgentEntry>(s.paneForegroundAgentByPaneKey, [
-        [paneKey, null]
-      ])
-      return { paneForegroundAgentByPaneKey: next }
-    })
-  },
-  clearPaneForegroundAgentByTabPrefix: (tabIdPrefix) => {
-    set(
-      (s) =>
-        buildPaneForegroundAgentTabPrefixClearPatch(s.paneForegroundAgentByPaneKey, [
-          `${tabIdPrefix}:`
-        ]) ?? s
-    )
-  },
-  clearPaneForegroundAgentByWorktree: (worktreeId) => {
-    // Entries lack worktree IDs; sweep while tabs still exist, before removeWorktree prunes after terminal teardown.
-    set((s) => {
-      const prefixes = (s.tabsByWorktree[worktreeId] ?? []).map((tab) => `${tab.id}:`)
-      return (
-        buildPaneForegroundAgentTabPrefixClearPatch(s.paneForegroundAgentByPaneKey, prefixes) ?? s
+      set(
+        (s) =>
+          buildPaneForegroundAgentTabPrefixClearPatch(s.paneForegroundAgentByPaneKey, [prefix]) ?? s
       )
-    })
+    },
+    clearPaneForegroundAgentByWorktree: (worktreeId) => {
+      // Entries lack worktree IDs; sweep while tabs still exist, before removeWorktree prunes after terminal teardown.
+      const state = get()
+      const prefixes = (state.tabsByWorktree[worktreeId] ?? []).map((tab) => `${tab.id}:`)
+      keyed.clearByTabPrefixes(prefixes, state.paneForegroundAgentByPaneKey)
+      if (
+        prefixes.length === 0 ||
+        !Object.keys(state.paneForegroundAgentByPaneKey).some((key) =>
+          prefixes.some((prefix) => key.startsWith(prefix))
+        )
+      ) {
+        return
+      }
+      set((s) => {
+        const latestPrefixes = (s.tabsByWorktree[worktreeId] ?? []).map((tab) => `${tab.id}:`)
+        return (
+          buildPaneForegroundAgentTabPrefixClearPatch(
+            s.paneForegroundAgentByPaneKey,
+            latestPrefixes
+          ) ?? s
+        )
+      })
+    }
   }
-})
+}
 
 export function buildPaneForegroundAgentTabPrefixClearPatch(
   entries: Record<string, PaneForegroundAgentEntry>,

@@ -1,6 +1,7 @@
 import { installSavedResumeStartupCancellation } from './saved-resume-startup-cancellation'
 import { launchConfigsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-resume-record-equivalence'
 import { useAppStore } from '@/store/index'
+import { readLivePaneForegroundAgent } from '@/store/keyed-subscriptions/pane-foreground-agent-store'
 import { sleepingAgentRecordIndex } from '@/store/terminals/sleep/sleeping-agent-record-index'
 import type { PtyConnectResult } from '../../pty-transport/pty-transport-types'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
@@ -156,7 +157,10 @@ export function installSleepingRecordAccess(session: ConnectPanePtySession): voi
       if (metadata?.launchAgent) {
         // Daemon launch metadata can outlive its process; it requests confirmation without authorizing bytes.
         const state = useAppStore.getState()
-        const current = state.paneForegroundAgentByPaneKey[session.cacheKey]
+        const current = readLivePaneForegroundAgent(
+          state.paneForegroundAgentByPaneKey,
+          session.cacheKey
+        )
         // Why: re-mounting a parked pane must not demote this session's own read of the same agent.
         const keepsRead =
           current?.agent === metadata.launchAgent && current.agentEvidence === 'process-read'

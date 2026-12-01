@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store/index'
+import { paneForegroundAgentStoreFor } from '@/store/keyed-subscriptions/pane-foreground-agent-store'
 import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
@@ -143,12 +144,44 @@ export function whenAgentTerminalAppears(agent: NoticeAgent, onAppear: () => voi
     onAppear()
     return () => {}
   }
+  let active = true
+  let unsubscribeStore: (() => void) | null = null
+  let unsubscribeForeground: (() => void) | null = null
+  const stop = (): void => {
+    if (!active) {
+      return
+    }
+    active = false
+    unsubscribeStore?.()
+    unsubscribeForeground?.()
+  }
   // Why a filtered subscription: a selector would rescan every tab on each store write.
-  const unsubscribe = useAppStore.subscribe((state, previous) => {
-    if (didSourcesChange(state, previous) && hasAgentTerminal(state, agent, previous)) {
-      unsubscribe()
+  unsubscribeStore = useAppStore.subscribe((state, previous) => {
+    if (active && didSourcesChange(state, previous) && hasAgentTerminal(state, agent, previous)) {
+      stop()
       onAppear()
     }
   })
-  return unsubscribe
+  const foregroundStore = paneForegroundAgentStoreFor(useAppStore)
+  unsubscribeForeground = foregroundStore.entries.subscribeAny((changedKeys) => {
+    if (!active) {
+      return
+    }
+    const baseline = useAppStore.getState().paneForegroundAgentByPaneKey
+    if (changedKeys === null) {
+      if (hasAgentTerminal(useAppStore.getState(), agent)) {
+        stop()
+        onAppear()
+      }
+      return
+    }
+    for (const paneKey of changedKeys) {
+      if (foregroundStore.read(baseline, paneKey)?.agent === agent) {
+        stop()
+        onAppear()
+        return
+      }
+    }
+  })
+  return stop
 }

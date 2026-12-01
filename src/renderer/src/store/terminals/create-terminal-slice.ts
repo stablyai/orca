@@ -80,7 +80,7 @@ export const createTerminalSlice: (
   cacheTimerByKey: {},
   lastTerminalInputAtByPaneKey: {},
   recentQuickCommandIdByGroup: {},
-  ...createTerminalEphemeralActions(set, get, isClaudeAgent),
+  ...createTerminalEphemeralActions(set, get, isClaudeAgent, api),
   ...createTerminalTabCreationActions(set, get, api.subscribe),
   ...createTerminalTabAgentLaunchPaneActions(set),
   ...createActiveWorkspaceTerminalActions(set, get),
@@ -89,7 +89,7 @@ export const createTerminalSlice: (
   ...withTerminalSessionNameRecording(
     withLayoutOwnerTerminalTabChanges(
       {
-        ...createTerminalTabPresentationActions(set, get),
+        ...createTerminalTabPresentationActions(set, get, api),
         ...createTerminalTabAppearanceActions(set, get)
       },
       get

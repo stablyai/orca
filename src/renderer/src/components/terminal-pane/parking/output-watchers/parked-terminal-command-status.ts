@@ -15,6 +15,8 @@ import {
 } from '@/lib/agent-status/evidence/renderer-agent-status-observations'
 import { isRetainedProgramResult } from '../../../../../../shared/program-status/program-status-row'
 import { useAppStore } from '@/store/index'
+import { readLiveRuntimePaneTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
+import { readLivePaneForegroundAgent } from '@/store/keyed-subscriptions/pane-foreground-agent-store'
 import {
   cancelCommandCodeDoneSettle,
   openCommandCodeDoneSettle,
@@ -85,7 +87,7 @@ export function createParkedTerminalCommandStatusPolicy(options: {
     if (hostOwnsCommandCodeStatus(state.agentStatusByPaneKey.get(paneKey))) {
       return false
     }
-    const foreground = state.paneForegroundAgentByPaneKey[paneKey]
+    const foreground = readLivePaneForegroundAgent(state.paneForegroundAgentByPaneKey, paneKey)
     const paneOwnerAgent = resolveParkedPaneOwnerAgent(worktreeId, tabId, paneKey) ?? null
     return canCommandCodeOutputOwnPane({
       foregroundAgent: foreground?.agent,
@@ -139,7 +141,11 @@ export function createParkedTerminalCommandStatusPolicy(options: {
     if (currentPrompt && currentPrompt !== normalizedPrompt) {
       return
     }
-    const currentTitle = currentState.runtimePaneTitlesByTabId?.[tabId]?.[paneId]
+    const currentTitle = readLiveRuntimePaneTitle(
+      currentState.runtimePaneTitlesByTabId,
+      tabId,
+      paneId
+    )
     currentState.setAgentStatus(
       paneKey,
       {
@@ -166,7 +172,10 @@ export function createParkedTerminalCommandStatusPolicy(options: {
 
   // Confirm nested-shell 133;D once before retiring identity; mounted panes own the retry ladder.
   const retireForegroundAgentUnlessConfirmed = async (): Promise<void> => {
-    const entry = useAppStore.getState().paneForegroundAgentByPaneKey[paneKey]
+    const entry = readLivePaneForegroundAgent(
+      useAppStore.getState().paneForegroundAgentByPaneKey,
+      paneKey
+    )
     if (!entry?.agent) {
       return
     }
@@ -181,7 +190,10 @@ export function createParkedTerminalCommandStatusPolicy(options: {
       }
     }
     const state = useAppStore.getState()
-    if (disposed || state.paneForegroundAgentByPaneKey[paneKey] !== entry) {
+    if (
+      disposed ||
+      readLivePaneForegroundAgent(state.paneForegroundAgentByPaneKey, paneKey) !== entry
+    ) {
       return
     }
     if (processName === null || isShellProcess(processName)) {
@@ -216,7 +228,11 @@ export function createParkedTerminalCommandStatusPolicy(options: {
       }
       const currentState = useAppStore.getState()
       const currentEntry = currentState.agentStatusByPaneKey.get(paneKey)
-      const currentTitle = currentState.runtimePaneTitlesByTabId?.[tabId]?.[paneId]
+      const currentTitle = readLiveRuntimePaneTitle(
+        currentState.runtimePaneTitlesByTabId,
+        tabId,
+        paneId
+      )
       const normalizedPrompt = prompt.trim()
       if (
         currentEntry?.agentType === 'command-code' &&

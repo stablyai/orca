@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
+import { useLivePaneForegroundAgent } from '@/store/keyed-subscriptions/use-keyed-store-hooks'
 import { worktreeUsesRemoteConnection } from '@/store/terminals/tabs/creation/terminal-workspace-routing'
 import { hasRemoteRuntimePtyForTab } from './tab-agent-remote-pty-selector'
 import {
@@ -73,14 +74,12 @@ export function useTabAgent(tab: TerminalTab): TerminalAgent | null {
     const activeLeafId = s.terminalLayoutsByTabId[tab.id]?.activeLeafId
     return activeLeafId && isTerminalLeafId(activeLeafId) ? makePaneKey(tab.id, activeLeafId) : null
   })
-  const processAgent = useAppStore((s) =>
-    focusedPaneKey ? (s.paneForegroundAgentByPaneKey[focusedPaneKey]?.agent ?? null) : null
+  const baselineForegroundEntry = useAppStore((s) =>
+    focusedPaneKey ? s.paneForegroundAgentByPaneKey[focusedPaneKey] : undefined
   )
-  const processShellForeground = useAppStore((s) =>
-    focusedPaneKey
-      ? Boolean(s.paneForegroundAgentByPaneKey[focusedPaneKey]?.shellForeground)
-      : false
-  )
+  const liveForeground = useLivePaneForegroundAgent(focusedPaneKey, baselineForegroundEntry)
+  const processAgent = liveForeground?.agent ?? null
+  const processShellForeground = Boolean(liveForeground?.shellForeground)
   // Why: a hibernated pane's session record is the freshest identity once PTY, hook, and process signals are all gone.
   const sleepingSessionAgent = useAppStore((s) =>
     focusedPaneKey ? (s.sleepingAgentSessionsByPaneKey[focusedPaneKey]?.agent ?? null) : null
