@@ -690,4 +690,36 @@ describe('a launch step that timed out is withdrawn', () => {
 
     expect(createTerminal).toHaveBeenCalledWith('id:r1::wt1', expect.objectContaining({ signal }))
   })
+
+  it('never starts a terminal agent when the automation stops while its workspace is looked up', async () => {
+    const { store, automation } = await storeWith()
+    const lookup = hold({ scope: {}, managedWorktree: { hostId: 'local', displayName: 'wt1' } })
+    const launchAgentTerminal = vi.fn(() => new Promise(() => {}))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an existing-workspace launch reads only these before its agent starts
+    const runtime = {
+      resolveManagedTerminalWorkspaceTarget: () => lookup.held,
+      launchAgentTerminal,
+      getStructuredAgentSessionCreateSupport: () => ({ supported: false }),
+      getSettings: () => ({})
+    } as unknown as OrcaRuntimeService
+    const service = new AutomationService(store, {
+      terminalLauncher: {
+        launch: (request) => launchAutomationTerminalAgent(runtime, { ...request, runs: [] }),
+        available: () => true
+      }
+    })
+    const run = await service.runNow(automation.id)
+    await vi.waitFor(() =>
+      expect(store.listAutomationRuns(automation.id).find((r) => r.id === run.id)?.status).toBe(
+        'dispatching'
+      )
+    )
+
+    // Stopped well inside the start limit, so no timeout withdraws the launch.
+    service.stop()
+    lookup.release()
+    await vi.advanceTimersByTimeAsync(1_000)
+
+    expect(launchAgentTerminal).not.toHaveBeenCalled()
+  })
 })

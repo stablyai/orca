@@ -1,10 +1,5 @@
 import { automationTerminalLaunchInputs } from '../../../shared/automations/launch/automation-launch-setup'
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { automationRunFailure } from '../../../shared/automations/history/automation-run-failure-copy'
+import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 // Automations observe PTYs, so launch terminal agents regardless of the chat default.
 
 import type { AgentLaunchSurfaceExecution } from '../../agent-launch/agent-launch-execution'
@@ -17,7 +12,7 @@ import { findReusableAutomationRun } from '../../../shared/automations/history/a
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { deliverTerminalAgentLaunchPrompt } from '../../runtime/rpc/methods/agent-launch/agent-launch-terminal-prompt'
 import { AutomationRunLaunchError, type AutomationLaunch } from './automation-launch'
-import { AutomationDispatchRefusedError } from '../dispatch/automation-launch-runner'
+import { requireWorkspaceId, resolveLocalExistingWorkspace } from './automation-existing-workspace'
 import { buildAutomationWorktreeCreateArgs } from './automation-workspace-create'
 import type { AutomationLaunchGate } from './automation-launch-gate'
 import type { AutomationRepoRunTarget } from '../ownership/run-target-resolution'
@@ -130,6 +125,7 @@ export async function launchAutomationTerminalAgent(
         throw new Error(TERMINAL_ONLY_MESSAGE)
       },
       createTerminalAgent: async ({ worktreeId, startupPrompt }) => {
+        gate.check()
         const resolved = selectedWorkspace
         if (!resolved) {
           throw new Error('The target workspace is no longer available.')
@@ -279,31 +275,6 @@ async function sendToReusableSession(
   }
 }
 
-/** A missing workspace or one owned by a paired server is a typed skip, never a fresh local launch. */
-async function resolveLocalExistingWorkspace(
-  runtime: OrcaRuntimeService,
-  automation: Automation,
-  target: AutomationRepoRunTarget
-) {
-  const unavailable = new AutomationDispatchRefusedError(automationRunFailure('targetUnavailable'))
-  const selected = await runtime
-    .resolveManagedTerminalWorkspaceTarget(
-      `id:${requireWorkspaceId(automation)}`,
-      parseWorkspaceKey(automation.workspaceId ?? '')?.type === 'folder'
-        ? undefined
-        : getRepoExecutionHostId(target.repo),
-      false
-    )
-    .catch((error: unknown) => {
-      throw error instanceof Error && error.message === 'selector_not_found' ? unavailable : error
-    })
-  const hostId = selected.scope.folderWorkspace?.executionHostId ?? selected.managedWorktree?.hostId
-  if (!selected.managedWorktree || parseExecutionHostId(hostId)?.kind === 'runtime') {
-    throw unavailable
-  }
-  return selected
-}
-
 export type RunOwnHandleRuntime = Pick<
   OrcaRuntimeService,
   'getTerminalHandleForPaneKey' | 'getTerminalPtyIdForHandle' | 'getPtyLivenessVerdict'
@@ -312,10 +283,3 @@ export type RunOwnHandleRuntime = Pick<
 /** Reject reused pane handles whose PTY no longer belongs to this run, or has exited. */
 import { runOwnHandle } from '../terminal-retention/runtime-run-terminal-retention'
 export { runOwnHandle }
-
-function requireWorkspaceId(automation: Automation): string {
-  if (!automation.workspaceId) {
-    throw new Error('The target workspace is no longer available.')
-  }
-  return automation.workspaceId
-}
