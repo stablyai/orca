@@ -558,19 +558,19 @@ describe('a launch step that timed out is withdrawn', () => {
         return { setupSpawned: false, setupTerminalHandle: null }
       }
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the ports are protected; built here exactly as a create builds them
-    const portsOf = (
-      OrcaRuntimeWithGroupFolderSetup.prototype as unknown as {
-        localWorktreeTerminalPorts: (
-          args: { signal?: AbortSignal },
-          activate: () => void
-        ) => {
-          createTerminal: (selector: string, options: object) => Promise<unknown>
-          sendFollowup: (handle: string, followup: object, terminal: unknown) => void
-          provision: (options: object) => Promise<unknown>
-        }
+    type TerminalPorts = {
+      localWorktreeTerminalPorts: (
+        args: { signal?: AbortSignal },
+        activate: () => void
+      ) => {
+        createTerminal: (selector: string, options: object) => Promise<unknown>
+        sendFollowup: (handle: string, followup: object, terminal: unknown) => void
+        provision: (options: object) => Promise<unknown>
       }
-    ).localWorktreeTerminalPorts
+    }
+    const setupHost = OrcaRuntimeWithGroupFolderSetup.prototype
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the ports are protected; built here exactly as a create builds them
+    const portsOf = (setupHost as unknown as TerminalPorts).localWorktreeTerminalPorts
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a new-workspace launch reads only createManagedWorktree here
     const runtime = {
       createManagedWorktree: async (args: { signal?: AbortSignal }) => {
