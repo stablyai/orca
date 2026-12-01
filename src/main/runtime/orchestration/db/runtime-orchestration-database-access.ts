@@ -7,10 +7,13 @@ import type { IncrementalConversion } from './maintenance/orchestration-db-incre
 import { structuredWorkerSession } from '../terminal-authority/structured-sessions/structured-worker-authority'
 import { structuredWorkerIdentityFromRow } from '../terminal-authority/structured-sessions/structured-worker-identity'
 import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { committedHandBackTypes, type MailHandBack } from './messages/helper-mailbox-hand-back'
 import { existsSync } from 'node:fs'
 import { structuredMailboxCustody } from '../mailbox/routing/structured-session-mail-target'
 import { closeOrphanedTerminalApprovals } from '../workers/approvals/terminal-approval-orphans'
+import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import { createRuntimeRestoredMailRedrive } from '../mailbox/notifications/restored-mail-redrive'
 import { OrcaRuntimeWithAutomationApiOperations } from '../../workspaces/persisted-surfaces/automation-api-operations'
 
 export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWithAutomationApiOperations {
@@ -79,6 +82,45 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       : null
   }
 
+  /** Offers restored mail a few mailboxes at a time; stops on DB close or host shutdown. */
+  private readonly restoredMailRedrive = createRuntimeRestoredMailRedrive({
+    hasDb: () => this._orchestrationDb !== null,
+    closedForQuit: () => this.orchestrationDbClosedForQuit,
+    resolveTarget: (handle) => this.resolveStructuredMailboxTarget(handle),
+    deliver: (handle) => this.orchestrationMailboxNotifications.deliverRestoredForHandle(handle)
+  })
+
+  stopRestoredMailRedrive(): void {
+    this.restoredMailRedrive.stop()
+  }
+
+  /** A database opened before chats could be resolved repointed no chat's mail: redo that once. One not
+   *  open yet repoints when it opens, with chats resolvable, so it is neither opened nor repointed here. */
+  redriveRestoredStructuredMail(): void {
+    const db = this._orchestrationDb
+    if (!db || this.orchestrationDbClosedForQuit || isHostShuttingDown()) {
+      return
+    }
+    try {
+      // Only mailboxes a chat can hold: a terminal's mail and routing did not change with the chat host.
+      const handles = new Set([
+        ...db.getUndeliveredUnreadMailboxHandles(),
+        ...db.getStructuredMailSendMailboxes()
+      ])
+      this.restoredMailRedrive.start(
+        [...handles].filter(
+          (handle) =>
+            handle.startsWith('dispatch:') ||
+            handle.startsWith('run:') ||
+            handle.startsWith(ORCA_SESSION_ADDRESS_PREFIX) ||
+            isStructuredWorkerHandle(handle)
+        )
+      )
+    } catch (error) {
+      console.warn('[orchestration] restored chat mail was not redriven', error)
+    }
+  }
+
   /** Desktop only: only the desktop quit converts the file. */
   allowOrchestrationDbConversion(): void {
     this.orchestrationDbConversionAllowed = true
@@ -89,6 +131,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
    * free pages, or, with `convert` on a desktop, switches a small legacy file to incremental auto-vacuum (3 tries per file).
    */
   async maintainOrchestrationDbForQuit(convert: boolean): Promise<IncrementalConversion> {
+    this.restoredMailRedrive.stop()
     const db = this._orchestrationDb
     if (!db || db.db.isTransaction) {
       return { kind: 'none' }
@@ -111,6 +154,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     return convertToIncrementalAtQuit(filename, async (childHoldsFile) => {
       // Never reopened: a write through a kept reference now fails instead of waiting on the VACUUM.
       this.orchestrationDbClosedForQuit = true
+      this.restoredMailRedrive.stop()
       this.workerTurnStopReportDeps.usageLimitStall?.dispose()
       this._orchestrationDb = null
       const stopped = this.orchestrationDbMaintenance?.stop() ?? Promise.resolve()
@@ -134,6 +178,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     this.orchestrationDbMaintenance = undefined
     this.orchestrationFederation.resetForDatabaseChange()
     this.mailPointerRepointScheduler.clear()
+    this.restoredMailRedrive.stop()
     this._orchestrationDb = db
     this.bindMailHandBack(db)
     this.bindCrewChanges(db)

@@ -803,6 +803,10 @@
           "syncedServerPlural": "Synced {{count}} servers",
           "syncedServerSingular": "Synced {{count}} server"
         },
+        "SshPaneToolbar": {
+          "hostCount_one": "{{count}} host",
+          "hostCount_other": "{{count}} hosts"
+        },
         "WarpThemeImportModal": {
           "found_theme": "Found {{value0}} themes",
           "found_theme_one": "Found {{value0}} theme",
@@ -891,6 +895,10 @@
           "search": {
             "keepForkUpToDate": "Keep Fork Up to Date"
           }
+        },
+        "restartServer": {
+          "terminalsRunning_one": "{{count}} terminal is still running on this host. Close it, then restart Orca’s server.",
+          "terminalsRunning_other": "{{count}} terminals are still running on this host. Close them, then restart Orca’s server."
         },
         "serverList": {
           "sharedLinks_one": "Shared · {{count}} link",
@@ -1418,6 +1426,7 @@
           "grokAuthUnreadable": "Unable to read Grok auth file",
           "grokBillingConfigMissing": "Grok billing response did not include config",
           "grokBillingUsageMissing": "Grok billing response did not include credit usage",
+          "grokBuild2UsageUnsupported": "Grok usage is not available yet for Grok Build 2.0 sign-ins",
           "grokNotSignedIn": "Not signed in to Grok — run grok login",
           "grokSignInExpired": "Grok sign-in expired — run grok on the computer running Orca; sign in if prompted. No chat message is needed.",
           "grokUsageFailedHttp": "Grok usage request failed (HTTP {{status}})",
@@ -1466,6 +1475,18 @@
     "runtime": {
       "githubCheckDetailsTimeout": {
         "timedOut": "Timed out loading check details."
+      }
+    },
+    "store": {
+      "slices": {
+        "worktrees": {
+          "localBaseRefLocalOnlyCommits_one": "{{count}} commit only on local {{value0}}.",
+          "localBaseRefLocalOnlyCommits_other": "{{count}} commits only on local {{value0}}.",
+          "localBaseRefSyncTooltip_one": "Move {{count}} commit to a new branch, then match {{value0}}",
+          "localBaseRefSyncTooltip_other": "Move {{count}} commits to a new branch, then match {{value0}}",
+          "localBaseRefSyncedMoved_one": "New branch {{value0}} has your {{count}} commit",
+          "localBaseRefSyncedMoved_other": "New branch {{value0}} has your {{count}} commits"
+        }
       }
     }
   },
@@ -1533,6 +1554,7 @@
       "remoteSchedulingUnavailable": "Remote-server automation scheduling is not available from this Orca client yet. Run this automation on the remote server or update Orca when durable remote scheduling is available.",
       "repoDetached": "Repository is no longer attached to the selected automation host.",
       "repoUnavailable": "Repository for the selected automation host is no longer available.",
+      "runCancelled": "Cancelled before Orca saw it finish.",
       "targetMissing": "The automation host is no longer registered, so this automation has nowhere to run.",
       "targetReplaced": "The automation host was removed and re-registered, so this automation must be re-adopted before it can run.",
       "targetSetupMismatch": "Automation run target no longer matches the selected project host setup.",
@@ -2911,6 +2933,7 @@
         "selectedModel": "the selected model",
         "sendAgainToTryOnceMore": "Send your message again to try once more.",
         "sendToTryAgain": "Send your message to try again.",
+        "sessionBackendChanged": "Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.",
         "sessionNotRestored": "{{agent}} couldn't reopen its earlier session, so this chat continues in a new one. {{agent}} doesn't remember the earlier messages.",
         "signInFirst": "Sign in first.",
         "signInThenRunCommand": "Sign in, then run /{{command}} again.",
@@ -3204,8 +3227,6 @@
         "elsewhereRow_other": "{{chat}}, {{count}} workers running, opens chat",
         "elsewhereSpoken_one": "{{count}} worker running in other chats",
         "elsewhereSpoken_other": "{{count}} workers running in other chats",
-        "moreChats_one": "+{{count}} more chat",
-        "moreChats_other": "+{{count}} more chats",
         "newQuestions_one": "{{count}} new worker question waiting on you",
         "newQuestions_other": "{{count}} new worker questions waiting on you",
         "workerCount_one": "{{count}} worker",
@@ -3702,6 +3723,28 @@
       "skills": {
         "count_one": "{{count}} skill",
         "count_other": "{{count}} skills"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} change",
+        "changes_other": "{{count}} changes",
+        "filed_one": "Filed {{count}} line into memory/{{topic}}.md",
+        "filed_other": "Filed {{count}} lines into memory/{{topic}}.md",
+        "merged_one": "Merged {{count}} repeated line",
+        "merged_other": "Merged {{count}} repeated lines",
+        "moved_one": "Moved {{count}} old line to memory/archive.md",
+        "moved_other": "Moved {{count}} old lines to memory/archive.md",
+        "readChats_one": "read {{count}} chat",
+        "readChats_other": "read {{count}} chats"
+      }
+    },
+    "browser": {
+      "passwords": {
+        "importInvalid_one": "{{count}} unreadable row",
+        "importInvalid_other": "{{count}} unreadable rows",
+        "imported_one": "Imported {{count}} password",
+        "imported_other": "Imported {{count}} passwords",
+        "neverHeading_one": "Never saved for {{count}} site",
+        "neverHeading_other": "Never saved for {{count}} sites"
       }
     },
     "diagnostics": {

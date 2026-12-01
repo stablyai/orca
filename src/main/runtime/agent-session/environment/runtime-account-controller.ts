@@ -23,7 +23,8 @@ import type {
 } from '../../../../shared/agent-accounts/host-account-sign-in-types'
 import type {
   CodexRateLimitResetOutcome,
-  RateLimitState
+  RateLimitState,
+  RuntimeTargetUsageProvider
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { CodexResetCreditExpectedScope } from '../../../../shared/agent-accounts/codex/codex-reset-credit-scope'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../../text-generation/execution/commit-message-agent-environment'
@@ -190,11 +191,11 @@ export class RuntimeAccountController {
    * A person asked for this snapshot (a usage refresh or a phone pull-to-refresh), so the inactive
    * Claude rows may pass the Retry-After once. The subscriber path below stays automatic.
    */
-  async refreshForMobile(): Promise<void> {
+  async refreshForMobile(displayedAccounts?: readonly RuntimeTargetUsageProvider[]): Promise<void> {
     const { rateLimits } = this.requireServices()
     await Promise.allSettled([
-      rateLimits.refresh(),
-      rateLimits.fetchInactiveClaudeAccountsOnOpen('manual'),
+      rateLimits.refresh(displayedAccounts),
+      rateLimits.fetchInactiveClaudeAccountsOnOpen(false, 'manual'),
       rateLimits.fetchInactiveCodexAccountsOnOpen()
     ])
   }

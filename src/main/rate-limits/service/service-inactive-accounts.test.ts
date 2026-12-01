@@ -97,7 +97,7 @@ it('retries an inactive account on a manual open even while its Retry-After is a
 
     // Opening the switcher is the user asking now; it must not wait out the parked window.
     fetchUsage.mockResolvedValueOnce(okUsage(42))
-    await service.fetchInactiveClaudeAccountsOnOpen('manual')
+    await service.fetchInactiveClaudeAccountsOnOpen(false, 'manual')
     expect(fetchUsage).toHaveBeenCalledTimes(2)
 
     const state = await service.getState()
@@ -121,7 +121,7 @@ it('lets a manual open through the debounce while an automatic open keeps it', a
 
     // Reopening the switcher within the minute is the user asking again; it must not be debounced.
     vi.setSystemTime(start + 30 * 1000)
-    await service.fetchInactiveClaudeAccountsOnOpen('manual')
+    await service.fetchInactiveClaudeAccountsOnOpen(false, 'manual')
     expect(fetchUsage).toHaveBeenCalledTimes(2)
 
     // The automated path still keeps its one-minute debounce so a reopening renderer cannot burst.

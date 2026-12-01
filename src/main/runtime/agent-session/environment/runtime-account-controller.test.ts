@@ -3,6 +3,7 @@ import type { RateLimitService } from '../../../rate-limits/service/rate-limit-s
 import { RuntimeAccountController, type RuntimeAccountServices } from './runtime-account-controller'
 
 function controllerWith(rateLimits: RateLimitService): RuntimeAccountController {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implements only the refresh methods these paths call.
   const services = {
     rateLimits,
     // The refresh paths under test never touch the account services.
@@ -19,6 +20,7 @@ function rateLimitsSpies(): {
   fetchInactiveClaudeAccountsOnOpen: ReturnType<typeof vi.fn>
 } {
   const fetchInactiveClaudeAccountsOnOpen = vi.fn(async () => undefined)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implements only the refresh methods these paths call.
   const rateLimits = {
     refresh: vi.fn(async () => undefined),
     refreshIfStale: vi.fn(async () => undefined),
@@ -35,7 +37,7 @@ describe('RuntimeAccountController refresh paths', () => {
     await controllerWith(rateLimits).refreshForMobile()
 
     expect(fetchInactiveClaudeAccountsOnOpen).toHaveBeenCalledTimes(1)
-    expect(fetchInactiveClaudeAccountsOnOpen).toHaveBeenCalledWith('manual')
+    expect(fetchInactiveClaudeAccountsOnOpen).toHaveBeenCalledWith(false, 'manual')
   })
 
   it('keeps the subscriber refresh automatic so the host cannot retry a parked account', async () => {

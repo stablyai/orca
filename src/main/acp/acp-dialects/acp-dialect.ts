@@ -142,9 +142,12 @@ export type AcpTurnEnding = {
   /** Structured error data shows the model provider failed; runtime only. */
   providerFailure?: boolean
   hookBlock?: AcpHookBlock
-  /** Orca asked the agent to stop this prompt, whatever reason it then gave. */
-  cancelRequested?: boolean
+  /** Orca asked the agent to stop this prompt, whatever reason it then gave, and why. */
+  cancel?: AcpPromptCancel
 }
+
+/** Why Orca cancelled a prompt: a Stop, or to take a newer message (an agent without steering). */
+export type AcpPromptCancel = 'stop' | 'steer'
 
 /** Undefined means a normally ended /compact succeeded. */
 export type AcpCompactionReply = { outcome: 'skipped' | 'failed'; detail: string }
@@ -244,6 +247,8 @@ export type AcpDialect = {
   sessionLostNotice?(notice: string): boolean
   /** A session loss on a resumed session proves the saved provider session cannot be resumed again. */
   replacesPoisonedSession?(error: Error): boolean
+  /** Some failed turns only make the conversation unusable if it was resumed. */
+  sessionLossNeedsResume?(error: Error): boolean
   /** Rejects a config-option value the agent reported (e.g. an internal display enum); returns reason. */
   invalidOptionValue?(key: string, value: string): string | undefined
   /** The agent refused to reopen this session from `cwd` because it keeps it in another folder. */

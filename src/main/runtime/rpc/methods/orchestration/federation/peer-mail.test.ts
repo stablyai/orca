@@ -10,9 +10,13 @@ import {
 } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { PeerMailSender } from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
-import { botChat, DANA_ASKER, DANA_OPENER, runningTurnReads } from './sending-bot-turn.test-fixture'
+import {
+  botChat,
+  DANA_ASKER,
+  DANA_OPENER,
+  receiveBotHomeMail
+} from './sending-bot-turn.test-fixture'
 import { turnActsForOwner } from '../../../../../bots/bot-request-asker'
-import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
@@ -209,35 +213,12 @@ describe('agent mail between paired Orca servers', () => {
 
   /** `sending`: a bot on A whose chat's running turn opened with this message. */
   function receivingBotHome(held = false, sending?: { opener: unknown }): string[] {
-    const sessionId = CHAT_ON_B.slice('orca_session_id:'.length)
-    const { bot, record } = botChat('Docs', sessionId)
-    const senderId = CHAT_ON_A.slice('orca_session_id:'.length)
-    const sender = botChat('Scout', senderId)
-    const notes: string[] = []
-    const host = {
-      deps: {
-        store: {
-          getConversation: (id: string) =>
-            id === sessionId ? record : sending && id === senderId ? sender.record : null,
-          listConversations: () => [record]
-        }
-      },
-      journalReads: runningTurnReads(sending?.opener),
-      conversation: async () => ({
-        journal: { queuedMessages: { failureHolds: async () => held } }
-      }),
-      captureAgentStartDestination: async (id: string) => id,
-      appendAgentStart: async (_destination: string, line: { body: { text: string } }) => {
-        notes.push(line.body.text)
-      }
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture implements the native host calls Home admission and journal notes use.
-    setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
-    vi.spyOn(b.runtime.bots, 'list').mockReturnValue([bot])
-    vi.spyOn(b.runtime.bots, 'enabled').mockReturnValue(true)
-    vi.spyOn(b.runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
-    vi.spyOn(b.runtime, 'publishStructuredAgentSessionTab').mockResolvedValue()
-    vi.spyOn(b.runtime, 'notifyMessageArrived').mockImplementation(() => {})
+    const sender = botChat('Scout', CHAT_ON_A.slice('orca_session_id:'.length))
+    const notes = receiveBotHomeMail(
+      b.runtime,
+      botChat('Docs', CHAT_ON_B.slice('orca_session_id:'.length)),
+      { held, opener: sending?.opener, others: sending ? [sender.record] : [] }
+    )
     if (sending) {
       vi.spyOn(a.runtime.bots, 'list').mockReturnValue([sender.bot])
       vi.spyOn(a.runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)

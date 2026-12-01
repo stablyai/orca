@@ -412,14 +412,14 @@
         "edit": "编辑",
         "copy": "复制密码",
         "delete": "删除…",
-        "neverHeading": "{{count}} 个永不保存密码的网站",
+        "neverHeading_other": "{{count}} 个永不保存密码的网站",
         "removeNever": "移除",
         "importFailed": "无法导入密码",
         "importDuplicates": "{{count}} 个已存在",
         "importConflicts": "{{count}} 个与已保存的密码不同，已保留原密码",
-        "importInvalid": "{{count}} 行无法读取",
+        "importInvalid_other": "{{count}} 行无法读取",
         "importUndecryptable": "{{count}} 个受浏览器保护，请改为从该浏览器导出 CSV",
-        "imported": "已导入 {{count}} 个密码",
+        "imported_other": "已导入 {{count}} 个密码",
         "deleteAllConfirmDescription": "{{profile}} 配置文件中所有已保存的密码、备注和永不保存密码的网站都将被永久删除。此操作无法撤销",
         "deletedAll": "密码数据已删除",
         "form": {
@@ -948,7 +948,8 @@
           "custom": "自定义",
           "indentation": "缩进",
           "long_lines": "长行",
-          "about": "关于"
+          "about": "关于",
+          "aboutTitle": "关于"
         }
       },
       "cli": {
@@ -995,7 +996,7 @@
         "title": "标签页"
       },
       "about": {
-        "title": "关于",
+        "title": "Orca 更新",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "行内 Git blame",
@@ -1058,12 +1059,12 @@
         "everyNightLine": "每晚凌晨 3 点之后，或这台电脑唤醒后",
         "everyWeekLine": "每周一次，凌晨 3 点之后，或这台电脑唤醒后",
         "everyDescriptionAwake": "如果这台电脑当时处于睡眠状态，会在唤醒后运行。只在有新聊天的夜晚之后运行。每次整理都会像一次简短聊天一样使用你的 {{agent}} 套餐",
-        "readChats": "读取了 {{count}} 个聊天",
+        "readChats_other": "读取了 {{count}} 个聊天",
         "took": "用时 {{value}} 分钟",
-        "merged": "合并了 {{count}} 行重复内容",
+        "merged_other": "合并了 {{count}} 行重复内容",
         "replaced": "标记为已替换：{{fact}}",
-        "filed": "将 {{count}} 行归入 memory/{{topic}}.md",
-        "moved": "将 {{count}} 行旧内容移至 memory/archive.md",
+        "filed_other": "已将 {{count}} 行归入 memory/{{topic}}.md",
+        "moved_other": "已将 {{count}} 行旧内容移至 memory/archive.md",
         "reviewTitleNight": "昨晚的整理",
         "reviewTitle": "上次整理",
         "learned": "从聊天中学到的",
@@ -1086,7 +1087,7 @@
         "onDescription": "合并重复内容，标记已变化的事实，将细节归入主题文件，并把旧内容移至 memory/archive.md。只会更改记忆文件；无法发布内容或改动项目",
         "every": "频率",
         "lastTidied": "上次整理",
-        "changes": "{{count}} 项更改",
+        "changes_other": "{{count}} 项更改",
         "review": "查看",
         "never": "尚未整理。首次整理会在有新聊天的夜晚之后进行",
         "whileRunning": "此电脑上的 Orca 必须保持运行",
@@ -2616,6 +2617,7 @@
           "grokAuthUnreadable": "无法读取 Grok 认证文件",
           "grokBillingConfigMissing": "Grok 账单响应未包含配置",
           "grokBillingUsageMissing": "Grok 账单响应未包含额度用量",
+          "grokBuild2UsageUnsupported": "使用 Grok Build 2.0 登录时暂时无法查看 Grok 用量",
           "grokNotSignedIn": "未登录 Grok — 请运行 grok login",
           "grokSignInExpired": "Grok 登录已过期 — 请在运行 Orca 的电脑上运行 grok，如有提示请完成登录，无需发送聊天消息",
           "grokUsageFailedHttp": "Grok 用量请求失败 (HTTP {{status}})",
@@ -5115,7 +5117,6 @@
             "searchProvider": "使用 {{value0}} 搜索"
           },
           "TabBarQuickCommandsButton": {
-            "a2c7a33831": "命令",
             "20bbd75896": "无命令",
             "196593b6a9": "删除 {{value0}}",
             "15529ede69": "编辑 {{value0}}",
@@ -5127,7 +5128,13 @@
             "53b17a4b1b": "无法复制",
             "a9a564b7e7": "复制 {{value0}}",
             "69a1441a21": "无可复制内容",
-            "192a4616a5": "快捷命令操作"
+            "192a4616a5": "快捷命令操作",
+            "b82e237a4b": "更快捷的命令",
+            "85482c57bc": "运行快捷命令",
+            "b775303755": "运行快捷命令：{{value0}}",
+            "37e1bb90ce": "运行：{{value0}}",
+            "77ac113df0": "开始 {{value0}}: {{value1}}",
+            "7b1c9d6ae1": "执行"
           },
           "shell": {
             "icons": {
@@ -5777,7 +5784,7 @@
           },
           "AntigravityUsageNoticeRow": {
             "aboutAria": "关于 Antigravity 用量",
-            "whyOptIn": "默认关闭。关闭时，Antigravity 在 Orca 中仍可正常使用。"
+            "whyOptIn": "用量检查默认关闭。关闭时，Antigravity 在 Orca 中仍可正常使用。"
           }
         }
       },
@@ -13743,7 +13750,7 @@
           "title": "重启 Orca 服务器",
           "description": "Orca 会通过你当前的连接重启此主机上的 Orca 服务器，只有在主机上没有正在运行的终端时才会重启，因为仍然打开的终端会一直无法访问，请先关闭它们",
           "terminalsUnknown": "Orca 无法确认此主机上是否有终端正在运行，因此没有重启 Orca 服务器",
-          "terminalsRunning": "此主机上仍有 {{count}} 个终端在运行，请关闭它们，然后重启 Orca 服务器",
+          "terminalsRunning_other": "此主机上仍有 {{count}} 个终端在运行，请先关闭终端，再重启 Orca 服务器",
           "cancel": "取消",
           "confirm": "重启"
         },
@@ -13757,7 +13764,7 @@
           "clear": "清除",
           "removeSelected": "移除 {{count}} 个",
           "restoreRemovedCount": "恢复已移除的主机（{{count}}）…",
-          "hostCount": "{{count}} 个主机",
+          "hostCount_other": "{{count}} 个主机",
           "selectMatching": "全选 {{count}} 个匹配项",
           "testSelected": "测试",
           "clearFilter": "清除筛选",
@@ -21632,7 +21639,6 @@
         "elsewhereRow_other": "{{chat}}，{{count}} 个工作者正在运行，打开聊天",
         "elsewhereRowStatic_other": "{{chat}}，{{count}} 个工作者正在运行",
         "elsewhereSpoken_other": "其他聊天中有 {{count}} 个工作者正在运行",
-        "moreChats_other": "还有 {{count}} 个聊天",
         "otherChats": "其他聊天",
         "untitledChat": "未命名聊天"
       },
@@ -27023,7 +27029,8 @@
       "precheckDidNotExit": "预检未在 {{seconds}} 秒内退出。",
       "newWorkspaceDidNotStart": "新工作区及其代理未在 {{seconds}} 秒内启动。",
       "chatDidNotTakeRun": "代理的聊天未在 {{seconds}} 秒内接收此运行。",
-      "terminalDidNotStart": "代理的终端未在 {{seconds}} 秒内启动。"
+      "terminalDidNotStart": "代理的终端未在 {{seconds}} 秒内启动。",
+      "runCancelled": "在 Orca 确认其完成之前已取消。"
     },
     "extraAgentArgs": {
       "errors": {
