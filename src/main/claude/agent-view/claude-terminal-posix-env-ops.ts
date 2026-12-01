@@ -120,7 +120,7 @@ export function applyPosixShellBuiltin(
       } else {
         const eq = arg.indexOf('=')
         const key = eq > 0 ? arg.slice(0, eq) : arg
-        if (eq <= 0 && (spans[i]?.divergesFromShell || expandsInPosixShell(arg))) {
+        if (expandsInPosixShell(key) || (eq <= 0 && spans[i]?.divergesFromShell)) {
           return { kind: 'unknown' }
         }
         if (unexport) {

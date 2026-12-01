@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { access } from 'node:fs/promises'
-import { isAbsolute, resolve } from 'node:path'
+import { delimiter, dirname, isAbsolute, resolve } from 'node:path'
 import { resolveExecutableCommandAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
@@ -146,6 +146,25 @@ export async function runBoundedPreparationCheck<T>(
   }
 }
 
+/** Group sibling folders on the same local/network mount into one preparation quarantine bucket. */
+export function localPreparationBucketForPath(targetPath: string): string {
+  const uncMatch = /^(\\\\[^\\]+\\[^\\]+)/.exec(targetPath)
+  if (uncMatch) {
+    return `local-fs:${uncMatch[1].toLowerCase()}`
+  }
+  const winDriveMatch = /^([A-Za-z]:[\\/][^\\/]+)/.exec(targetPath)
+  if (winDriveMatch) {
+    return `local-fs:${winDriveMatch[1].replace(/\//g, '\\').toLowerCase()}`
+  }
+  const posixMountMatch = /^(\/(?:mnt|Volumes|media)\/[^/]+|\/run\/media\/[^/]+\/[^/]+)/.exec(
+    targetPath
+  )
+  if (posixMountMatch) {
+    return `local-fs:${posixMountMatch[1]}`
+  }
+  return `local-fs:${dirname(targetPath)}`
+}
+
 /** Resolve a local probe command on PATH or relative to cwd without blocking main. */
 export async function resolveLocalProbeCommand(
   command: string,
@@ -155,8 +174,21 @@ export async function resolveLocalProbeCommand(
     /[\\/]/.test(command) && !isAbsolute(command) && !command.startsWith('~')
       ? resolve(options.cwd, command)
       : command
+  const rawPath = options.env.PATH ?? options.env.Path
+  const normalizedPath =
+    rawPath !== undefined
+      ? rawPath
+          .split(delimiter)
+          .map((entry) => {
+            if (!entry) {
+              return options.cwd
+            }
+            return isAbsolute(entry) || entry.startsWith('~') ? entry : resolve(options.cwd, entry)
+          })
+          .join(delimiter)
+      : undefined
   return resolveExecutableCommandAsync(target, {
-    pathEnv: options.env.PATH ?? options.env.Path,
+    pathEnv: normalizedPath,
     homePath: options.env.HOME ?? options.env.USERPROFILE
   })
 }

@@ -315,7 +315,8 @@ describe('terminal Claude under managed sideload policy', () => {
       'export CLAUDE_CONFIG_DIR=/account/locked && true & claude',
       'printf x | export CLAUDE_CONFIG_DIR=/account/locked; claude',
       'export "`printf CLAUDE_CONFIG_DIR=/account/locked`"; claude',
-      'export "$DYNAMIC_VAR"; claude'
+      'export "$DYNAMIC_VAR"; claude',
+      'export "$DYNAMIC_VAR=/account/locked"; claude'
     ]) {
       expect(
         claudeTerminalAccountContext(

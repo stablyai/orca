@@ -477,9 +477,9 @@ it.each([100, 1000])(
           cwd: '/project',
           shell: 'posix',
           env: {
-            CLAUDE_CONFIG_DIR: `/hung/account-${index % 2}`,
+            CLAUDE_CONFIG_DIR: `/hung/account-${index}`,
             ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR: '/orca/plugin',
-            ORCA_CLAUDE_CONFIG_DIR: `/hung/account-${index % 2}`
+            ORCA_CLAUDE_CONFIG_DIR: `/hung/account-${index}`
           }
         },
         deps

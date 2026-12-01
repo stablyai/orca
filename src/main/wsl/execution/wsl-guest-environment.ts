@@ -111,26 +111,24 @@ function cacheKey(distro: string | undefined): string {
 }
 
 function awaitWithOwnership(
-  key: string,
   entry: InFlightLookup,
   budgetMs: number,
   signal?: AbortSignal
 ): Promise<WslGuestEnvironment | null> {
   entry.waiters++
   let released = false
-  const release = (aborted: boolean): void => {
+  const release = (aborted: boolean): boolean => {
     if (released) {
-      return
+      return false
     }
     released = true
     entry.waiters = Math.max(0, entry.waiters - 1)
     // Only abort the shared distro probe when every consumer waiting on it has been cancelled.
     if (aborted && entry.waiters === 0 && !entry.controller.signal.aborted) {
-      if (inFlight.get(key) === entry) {
-        inFlight.delete(key)
-      }
       entry.controller.abort()
+      return true
     }
+    return false
   }
   let timer: ReturnType<typeof setTimeout> | undefined
   let onAbort: (() => void) | undefined
@@ -147,8 +145,13 @@ function awaitWithOwnership(
       timer.unref?.()
       if (signal) {
         onAbort = () => {
-          release(true)
-          resolve(null)
+          const abortedShared = release(true)
+          if (abortedShared) {
+            // Retain slot ownership until the aborted process's termination barrier settles.
+            void entry.promise.finally(() => resolve(null))
+          } else {
+            resolve(null)
+          }
         }
         signal.addEventListener('abort', onAbort, { once: true })
       }
@@ -198,7 +201,7 @@ export function getWslGuestEnvironment(
 
   const existing = inFlight.get(key)
   if (existing) {
-    return awaitWithOwnership(key, existing, budgetMs, options?.signal)
+    return awaitWithOwnership(existing, budgetMs, options?.signal)
   }
   const controller = new AbortController()
   // Publish before awaiting to collapse bursts; convert spawn rejection to transient or the cached rejection wedges WSL until restart.
@@ -239,7 +242,7 @@ export function getWslGuestEnvironment(
       return null
     })
   inFlight.set(key, entry)
-  return awaitWithOwnership(key, entry, budgetMs, options?.signal)
+  return awaitWithOwnership(entry, budgetMs, options?.signal)
 }
 
 /** Needed so a tool installed inside a running distro appears without a restart. */

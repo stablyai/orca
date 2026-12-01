@@ -30,6 +30,7 @@ import { claudeCliFlagSupport } from '../cli-capabilities/claude-cli-flag-suppor
 import { normalizedClaudeAccountFolder } from '../cli-capabilities/claude-account-refusals'
 import { markClaudePluginRefusedPane } from './claude-plugin-refused-panes'
 import {
+  localPreparationBucketForPath,
   resolveLocalProbeCommand,
   runBoundedPreparationCheck,
   runWslSideloadProbe,
@@ -120,7 +121,7 @@ export async function prewarmClaudeTerminalSideload(
     }
     const bucket = input.wsl
       ? (launch.hostKey ?? `wsl:${distro ?? 'default'}`)
-      : `local-fs:${target}`
+      : localPreparationBucketForPath(target!)
     const outcome = await runBoundedPreparationCheck(
       deps.support,
       input.wsl ? 'wsl' : 'local',
@@ -147,10 +148,11 @@ export async function prewarmClaudeTerminalSideload(
       }
       let command: string | null = launch.command
       if (!input.wsl) {
+        const pathBucket = `local-path:${launch.command}\0${launch.cwd}\0${launch.env.PATH ?? launch.env.Path ?? ''}\0${launch.env.HOME ?? launch.env.USERPROFILE ?? ''}`
         const resolved = await runBoundedPreparationCheck(
           deps.support,
           'local',
-          `local-path:${launch.command}`,
+          pathBucket,
           () =>
             deps.resolveCommandOnLocalPath(launch.command, { cwd: launch.cwd, env: launch.env }),
           signal
