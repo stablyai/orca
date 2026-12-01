@@ -1,4 +1,3 @@
-import { cnbAttachmentFromNote } from '../../../../../../shared/workspace-attachments/cnb-attachment-from-note'
 import type { WorktreeStartupLaunch } from '../../../../../../shared/worktree/creation/launch-types'
 import type { agentPickerLaunchInputs } from '../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { toAgentLaunchPreferences } from '../../../../../../shared/agent-launch/choices/agent-launch-preferences'
@@ -127,7 +126,6 @@ function sharedCreateFields(
     ...(attempt.manualOrder !== undefined ? { manualOrder: attempt.manualOrder } : {}),
     ...(attempt.parentWorkspace ? { parentWorkspace: attempt.parentWorkspace } : {}),
     ...(attempt.crossStoreParent ? { crossStoreParent: attempt.crossStoreParent } : {}),
-    ...(!options?.linkedWorkItem ? cnbAttachmentFromNote(options?.note) : {}),
     ...(options?.note ? { comment: options.note } : {}),
     ...(request.workspaceStatus !== undefined ? { workspaceStatus: request.workspaceStatus } : {}),
     ...(request.linkedGitLabMR !== undefined ? { linkedGitLabMR: request.linkedGitLabMR } : {}),

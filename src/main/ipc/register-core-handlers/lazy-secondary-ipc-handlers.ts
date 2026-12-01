@@ -10,7 +10,6 @@ export const HOSTED_REVIEW_IPC_CHANNELS = [
   'hostedReview:create',
   'hostedReview:createStacked',
   'cnbReview:configuration',
-  'cnbReview:setRepository',
   'cnbReview:setToken',
   'cnbReview:scopes',
   'cnbReview:files'

@@ -1,4 +1,3 @@
-import type { CnbDetailTarget } from '../../../../../shared/work-items/cnb-native-tasks'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import { findFirstIndexedWorktree } from '../../../lib/workspace/ownership/worktree-runtime-owner-index'
@@ -33,7 +32,6 @@ const SIMPLE_VIEW_ENTRIES: readonly WorktreeNavHistorySimpleViewEntry[] = [
   'skills'
 ]
 export type WorktreeNavHistoryTaskDetailEntry =
-  | { kind: 'task-detail'; source: 'cnb'; target: CnbDetailTarget }
   | {
       kind: 'task-detail'
       source: 'github'
@@ -125,16 +123,19 @@ function getHistoryEntryKey(entry: WorktreeNavHistoryEntry): string {
   if (entry.kind === 'automations-page') {
     return `view:automations-page:${automationsPageLocationKey(entry.location)}`
   }
-  if (entry.source === 'cnb') {
-    const { repo, kind, item } = entry.target
-    return `view:task-detail:cnb:${repo}:${kind}:${item.number}`
-  }
-  if (entry.source === 'github' || entry.source === 'gitlab') {
-    const scope =
-      entry.sourceContext?.provider === entry.source
+  if (entry.source === 'github') {
+    const sourceScope =
+      entry.sourceContext?.provider === 'github'
         ? getTaskSourceCacheScope(entry.sourceContext)
         : 'legacy'
-    return `view:task-detail:${entry.source}:${scope}:${entry.workItem.repoId}:${entry.workItem.type}:${entry.workItem.number}`
+    return `view:task-detail:github:${sourceScope}:${entry.workItem.repoId}:${entry.workItem.type}:${entry.workItem.number}:${entry.initialTab ?? 'conversation'}`
+  }
+  if (entry.source === 'gitlab') {
+    const sourceScope =
+      entry.sourceContext?.provider === 'gitlab'
+        ? getTaskSourceCacheScope(entry.sourceContext)
+        : 'legacy'
+    return `view:task-detail:gitlab:${sourceScope}:${entry.workItem.repoId}:${entry.workItem.type}:${entry.workItem.number}`
   }
   if (entry.source === 'jira') {
     const sourceScope =

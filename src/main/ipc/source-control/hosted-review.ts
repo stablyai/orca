@@ -124,10 +124,6 @@ export function registerHostedReviewHandlers(
     const { getCnbReviewConfiguration } = await import('../../cnb/review-configuration')
     return getCnbReviewConfiguration()
   })
-  ipc.handle('cnbReview:setRepository', async (_event, repo: unknown) => {
-    const { setCnbReviewRepository } = await import('../../cnb/review-configuration')
-    setCnbReviewRepository(repo)
-  })
   ipc.handle('cnbReview:setToken', async (_event, token: unknown) => {
     const { setCnbReviewToken } = await import('../../cnb/review-configuration')
     setCnbReviewToken(token)

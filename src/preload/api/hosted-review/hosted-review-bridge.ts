@@ -14,7 +14,6 @@ export const hostedReviewApi = {
 
 export const cnbReviewSettingsApi: CnbReviewApi = {
   configuration: () => ipcRenderer.invoke('cnbReview:configuration'),
-  setRepository: (repo) => ipcRenderer.invoke('cnbReview:setRepository', repo),
   setToken: (token) => ipcRenderer.invoke('cnbReview:setToken', token),
   scopes: () => ipcRenderer.invoke('cnbReview:scopes'),
   files: (args) => ipcRenderer.invoke('cnbReview:files', args)

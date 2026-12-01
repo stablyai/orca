@@ -2,7 +2,6 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { PRCheckDetail } from '../../shared/github/checks/check-types'
 import type { HostedReviewInfo } from '../../shared/source-control/hosted-review/hosted-review-contracts'
-import { HostedReviewApiRequestError } from '../source-control/hosted-review-api-request'
 import { cnbRequest } from './review-api'
 
 const checksSchema = lazyZodSchema(() =>
@@ -47,19 +46,7 @@ function cnbCheckUrl(value: string | null | undefined): string | null {
 }
 
 export async function getCnbReviewChecks(pullPath: string, token: string | null) {
-  const payload = await cnbRequest(`${pullPath}/commit-statuses`, token).catch((error: unknown) => {
-    if (
-      error instanceof HostedReviewApiRequestError &&
-      [401, 403, 404].includes(error.status ?? 0)
-    ) {
-      return null
-    }
-    throw error
-  })
-  if (!payload) {
-    return null
-  }
-  const checks = checksSchema.parse(payload)
+  const checks = checksSchema.parse(await cnbRequest(`${pullPath}/commit-statuses`, token))
   const counts = { total: 0, passed: 0, failed: 0, pending: 0, neutral: 0 }
   const rows = (checks.statuses ?? []).map((check): PRCheckDetail => {
     const status = checkState(check.state)

@@ -130,12 +130,7 @@ export function workspaceReferenceReview(
   item: WorkspaceAttachment,
   details: WorkspaceReferenceDetails | undefined
 ): WorktreeCardPrDisplay | null {
-  if (
-    item.provider === 'cnb' ||
-    item.provider === 'linear' ||
-    item.provider === 'jira' ||
-    item.type === 'issue'
-  ) {
+  if (item.provider === 'linear' || item.provider === 'jira' || item.type === 'issue') {
     return null
   }
   return (

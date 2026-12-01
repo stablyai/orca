@@ -1,7 +1,6 @@
 import type { HostedReviewForBranchArgs } from './hosted-review-contracts'
 
 export type CnbReviewConfiguration = {
-  repo: string
   protected: boolean
   hasToken: boolean
 }
@@ -19,7 +18,6 @@ export type CnbReviewFile = { filename: string; status: string }
 
 export type CnbReviewApi = {
   configuration: () => Promise<CnbReviewConfiguration>
-  setRepository: (repo: string) => Promise<void>
   setToken: (token: string | null) => Promise<void>
   scopes: () => Promise<string[]>
   files: (args: CnbReviewFilesArgs) => Promise<CnbReviewFile[]>

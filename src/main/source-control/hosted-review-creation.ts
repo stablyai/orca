@@ -129,26 +129,36 @@ export async function getHostedReviewCreationEligibility(
     defaultBaseRef = repoDefaultBaseRef ?? candidateBase
   }
   const baseBranch = defaultBaseRef ? normalizeHostedReviewBaseRef(defaultBaseRef) : null
-  let review: Awaited<ReturnType<typeof getHostedReviewForBranch>> = null
+  let review: { number: number; url: string } | null = null
   // Preserve lookup uncertainty separately from authoritative absence.
   let lookupFailed = false
   try {
-    review = await getHostedReviewForBranch({
-      repoPath: args.repoPath,
-      branch,
-      linkedGitHubPR: args.linkedGitHubPR ?? null,
-      fallbackGitHubPR: args.linkedGitHubPR == null ? (args.fallbackGitHubPR ?? null) : null,
-      linkedGitLabMR: args.linkedGitLabMR ?? null,
-      linkedBitbucketPR: args.linkedBitbucketPR ?? null,
-      linkedAzureDevOpsPR: args.linkedAzureDevOpsPR ?? null,
-      linkedGiteaPR: args.linkedGiteaPR ?? null,
-      currentHeadOid: args.currentHeadOid ?? null,
-      executionHostId: args.executionHostId,
-      // The acted-on worktree earns active pacing so external review creation promptly blocks duplicates (#11532).
-      active: true,
-      requireFreshAbsence: true,
-      ...hostedReviewExecutionContext(args)
-    })
+    if (provider === 'cnb') {
+      const { findOpenCnbReview } = await import('../cnb/review-client')
+      review = await findOpenCnbReview({
+        repoPath: args.repoPath,
+        branch,
+        executionHostId: args.executionHostId,
+        ...hostedReviewExecutionContext(args)
+      })
+    } else {
+      review = await getHostedReviewForBranch({
+        repoPath: args.repoPath,
+        branch,
+        linkedGitHubPR: args.linkedGitHubPR ?? null,
+        fallbackGitHubPR: args.linkedGitHubPR == null ? (args.fallbackGitHubPR ?? null) : null,
+        linkedGitLabMR: args.linkedGitLabMR ?? null,
+        linkedBitbucketPR: args.linkedBitbucketPR ?? null,
+        linkedAzureDevOpsPR: args.linkedAzureDevOpsPR ?? null,
+        linkedGiteaPR: args.linkedGiteaPR ?? null,
+        currentHeadOid: args.currentHeadOid ?? null,
+        executionHostId: args.executionHostId,
+        // The acted-on worktree earns active pacing so external review creation promptly blocks duplicates (#11532).
+        active: true,
+        requireFreshAbsence: true,
+        ...hostedReviewExecutionContext(args)
+      })
+    }
   } catch (error) {
     // Record unavailable and continue eligibility; do not turn failed lookup into no review.
     lookupFailed = true

@@ -32,8 +32,7 @@ export function normalizeWorkspaceAttachment(value: unknown): WorkspaceAttachmen
     provider !== 'jira' &&
     provider !== 'bitbucket' &&
     provider !== 'azure-devops' &&
-    provider !== 'gitea' &&
-    provider !== 'cnb'
+    provider !== 'gitea'
   ) {
     return null
   }

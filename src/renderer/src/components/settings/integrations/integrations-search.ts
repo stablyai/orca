@@ -181,12 +181,12 @@ export const getIntegrationsPaneSearchEntries = createLocalizedCatalog(() => [
     ? [
         {
           targetSectionId: INTEGRATION_SETTING_TARGET_IDS.cnb,
-          title: translate('tasks.cnb.native.configure', 'Configure CNB'),
+          title: translate('cnbReview.settings.configure', 'Configure CNB'),
           description: translate(
-            'tasks.cnb.native.reviewProvider',
+            'cnbReview.settings.reviewProvider',
             'Pull requests, checks, and review status for CNB repositories.'
           ),
-          keywords: translateSearchKeyword('tasks.cnb.provider', 'CNB')
+          keywords: translateSearchKeyword('cnbReview.settings.provider', 'CNB')
         }
       ]
     : []),

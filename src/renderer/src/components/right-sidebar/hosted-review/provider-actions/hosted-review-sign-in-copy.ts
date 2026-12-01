@@ -20,7 +20,7 @@ export function authRequiredDetail(
   t: Translate = translate
 ): string {
   if (provider === 'cnb') {
-    return t('tasks.cnb.native.reviewSignIn', 'Connect CNB in Settings > Integrations')
+    return t('cnbReview.settings.reviewSignIn', 'Connect CNB in Settings > Integrations')
   }
   if (provider === 'bitbucket') {
     return t(
@@ -49,7 +49,7 @@ export function hostedReviewSignInHint(
 ): string {
   const supported = resolveSupportedHostedReviewCopyProvider(provider)
   if (supported === 'cnb') {
-    return t('tasks.cnb.native.reviewSignIn', 'Connect CNB in Settings > Integrations')
+    return t('cnbReview.settings.reviewSignIn', 'Connect CNB in Settings > Integrations')
   }
   if (supported === 'bitbucket') {
     return t(

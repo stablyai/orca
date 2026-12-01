@@ -41,7 +41,7 @@ export function getPaletteSupportingAccessibilityLabel(kind: PaletteSupportingKi
 }
 
 export type WorktreePaletteReviewSource = {
-  provider: HostedReviewInfo['provider'] | 'cnb'
+  provider: HostedReviewInfo['provider']
   number: number
   title?: string
 }

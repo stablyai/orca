@@ -1,4 +1,3 @@
-import type { CnbDetailTarget } from '../../../../../shared/work-items/cnb-native-tasks'
 import type {
   AgentSubjectRead,
   AgentSubjectReadIntent
@@ -83,7 +82,6 @@ export type TaskPageData = {
   preselectedRepoId?: string
   prefilledName?: string
   taskSource?: TaskProvider
-  openCnbDetail?: CnbDetailTarget
   openGitHubWorkItem?: GitHubWorkItem
   openGitHubSourceContext?: TaskSourceContext | null
   openGitHubInitialTab?: 'conversation' | 'checks' | 'files'
@@ -195,8 +193,6 @@ export type UISliceCore = {
   previousViewBeforePlugins: Exclude<UiViewHistory, 'plugins'>
   previousViewBeforeArtifacts: Exclude<UiViewHistory, 'artifacts'>
   setActiveView: (view: UISliceCore['activeView']) => void
-  taskForgeSource: 'all' | 'github' | 'cnb'
-  setTaskForgeSource: (source: UISliceCore['taskForgeSource']) => void
   taskPageData: TaskPageData
   taskResumeState: TaskResumeState | undefined
   setTaskResumeState: (updates: Partial<TaskResumeState>) => void

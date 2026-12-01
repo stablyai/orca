@@ -1,5 +1,5 @@
-import { expect } from '@stablyai/playwright-test'
 import path from 'node:path'
+import { expect } from '@stablyai/playwright-test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { execFileSync } from 'node:child_process'
@@ -10,7 +10,7 @@ test.use({
   trace: 'off',
   orcaAppExtraArgs: process.platform === 'darwin' ? ['--use-mock-keychain'] : []
 })
-test('CNB reviews use the Git remote and share existing configuration with Tasks @golden', async ({
+test('CNB reviews use the Git remote and protected authorization @golden', async ({
   electronApp,
   orcaPage: page,
   seededRepoPath
@@ -29,30 +29,30 @@ test('CNB reviews use the Git remote and share existing configuration with Tasks
   const alternateWorktree = `${seededRepoPath}-cnb-alternate`
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 1440, height: 900 })
-  const secure = await page.evaluate(async (fixture) => {
-    const host = window.api.plugins
-    const installed = await host.install({ kind: 'local-path', path: fixture })
-    if (!installed.ok) {
-      throw new Error(installed.error)
-    }
-    await host.consent({
-      pluginKey: installed.pluginKey,
-      reviewedFingerprint: installed.consentFingerprint,
-      decision: 'approve'
+  const secure = await page.evaluate(async () => {
+    const state = window.__store!.getState()
+    await state.updateSettings({ uiLanguage: 'en', openLinksInApp: false })
+    return (await window.api.cnbReview!.configuration()).protected
+  })
+  if (secure) {
+    await electronApp.evaluate(({ app, safeStorage }) => {
+      const fs = process.getBuiltinModule('node:fs')!
+      const path = process.getBuiltinModule('node:path')!
+      const vault = path.join(app.getPath('userData'), 'plugins-data', 'local.cnb-tasks')
+      fs.mkdirSync(vault, { recursive: true, mode: 0o700 })
+      fs.writeFileSync(
+        path.join(vault, 'secrets.json.enc'),
+        JSON.stringify({
+          version: 1,
+          format: 'electron-safe-storage-v1',
+          ciphertexts: {
+            token: safeStorage.encryptString('fixture-legacy-review-token').toString('base64')
+          }
+        }),
+        { mode: 0o600 }
+      )
     })
-    await host.setEnabled({ pluginKey: installed.pluginKey, enabled: true })
-    await window.__store!.getState().updateSettings({
-      uiLanguage: 'en',
-      experimentalAppRail: true,
-      showTasksButton: true,
-      defaultTaskSource: 'github',
-      botsEnabled: false,
-      openLinksInApp: false
-    })
-    const config = await host.cnbNativeTasks!({ mode: 'config' })
-    await host.cnbNativeTasks!({ mode: 'configure', repo: '' })
-    return config.protected
-  }, path.resolve('tests/e2e/fixtures/cnb-task-provider'))
+  }
   if (process.platform === 'darwin') {
     expect(secure).toBe(true)
   }
@@ -66,6 +66,7 @@ test('CNB reviews use the Git remote and share existing configuration with Tasks
       }
       const fetch = globalThis.fetch
       let recoveryPostCount = 0
+      let created = false
       Object.assign(globalThis, { cnbFixtureRecoveryPostCount: 0 })
       globalThis.fetch = (input, init) => {
         const url = new URL(input instanceof Request ? input.url : input)
@@ -98,6 +99,12 @@ test('CNB reviews use the Git remote and share existing configuration with Tasks
           title: 'Unrelated fork review',
           head: { ...pull.head, repo: { path: 'fixture/unrelated' } }
         }
+        const createdPull = {
+          ...pull,
+          number: '19',
+          title: 'Create a fixture review',
+          head: { ...pull.head, ref: 'refs/heads/fix/create-review' }
+        }
         const recoveredPull = {
           ...pull,
           number: '20',
@@ -118,22 +125,41 @@ test('CNB reviews use the Git remote and share existing configuration with Tasks
             body.body === 'Fixture body' &&
             replacement
           ) {
-            return Promise.resolve(Response.json({ number: '19' }, { status: 201 }))
+            created = true
+            return Promise.resolve(Response.json(createdPull, { status: 201 }))
           }
           return Promise.resolve(new Response(null, { status: 422 }))
         }
         switch (url.pathname) {
           case '/user/token/introspect':
             return Promise.resolve(Response.json({ scopes: ['repo-pr:r', 'repo-issue:r'] }))
-          case '/fixture/reviews/-/pulls':
+          case '/fixture/reviews/-/pulls': {
+            const page = Number(url.searchParams.get('page'))
+            const state = url.searchParams.get('state')
+            const unrelated = Array.from({ length: 100 }, (_, index) => ({
+              ...otherRepoPull,
+              number: String(100 * page + index)
+            }))
+            if (state === 'open' && page <= 10) {
+              return Promise.resolve(Response.json(unrelated))
+            }
+            if (state === 'closed') {
+              return Promise.resolve(Response.json(page === 1 ? [alternatePull] : []))
+            }
             return Promise.resolve(
-              Response.json([
-                otherRepoPull,
-                pull,
-                alternatePull,
-                ...(recoveryPostCount ? [recoveredPull] : [])
-              ])
+              Response.json(
+                page === 11
+                  ? [
+                      pull,
+                      ...(created ? [createdPull] : []),
+                      ...(recoveryPostCount ? [recoveredPull] : [])
+                    ]
+                  : state === 'all' && page <= 10
+                    ? unrelated
+                    : []
+              )
             )
+          }
           case '/fixture/other-repo/-/pulls':
             return Promise.resolve(Response.json([{ ...pull, title: 'Other repository review' }]))
           case '/fixture/other-repo/-/pulls/18/files':
@@ -145,6 +171,9 @@ test('CNB reviews use the Git remote and share existing configuration with Tasks
                 statuses: [{ context: 'other repo check', state: 'success' }]
               })
             )
+          case '/fixture/reviews/-/pulls/19/files':
+          case '/fixture/reviews/-/pulls/20/files':
+            return Promise.resolve(Response.json([]))
           case '/fixture/reviews/-/pulls/18/files':
             return Promise.resolve(
               Response.json([
@@ -155,12 +184,7 @@ test('CNB reviews use the Git remote and share existing configuration with Tasks
           case '/fixture/reviews/-/pulls/21/files':
             return Promise.resolve(Response.json([{ filename: 'alternate.md', status: 'add' }]))
           case '/fixture/reviews/-/pulls/21/commit-statuses':
-            return Promise.resolve(
-              Response.json({
-                state: 'pending',
-                statuses: [{ context: 'alternate', state: 'pending' }]
-              })
-            )
+            return Promise.resolve(new Response(null, { status: 500 }))
           case '/fixture/reviews/-/pulls/18/commit-statuses':
             return Promise.resolve(
               Response.json({
@@ -191,17 +215,13 @@ test('CNB reviews use the Git remote and share existing configuration with Tasks
   git('config', 'remote.origin.url', 'git@cnb.cool:fixture/reviews.git')
   git('config', 'remote.origin.fetch', '+refs/heads/*:refs/remotes/origin/*')
   git('branch', '-m', 'fix/association')
-  await page.locator('[data-app-rail-item="tasks"]').click()
-  await page.getByRole('button', { name: 'Browse CNB tasks' }).click()
-  const link = page.getByRole('button', { name: 'Configure CNB', exact: true })
-  await expect(link).toHaveCount(1)
-  await page.screenshot({ path: info.outputPath('empty-tasks.png') })
-  await link.click()
-  const repo = page.getByRole('textbox', { name: 'CNB repository', exact: true })
-  await expect(repo).toHaveValue('')
-  await repo.fill('https://cnb.cool/fixture/updated.git')
-  await page.getByRole('button', { name: 'Save repository' }).click()
-  await expect(page.getByRole('button', { name: 'Save repository' })).toBeDisabled()
+  await page.evaluate(() => {
+    const state = window.__store!.getState()
+    state.openSettingsTarget({ pane: 'integrations', repoId: null })
+    state.openSettingsPage()
+  })
+  const providers = page.locator('[data-settings-group]').filter({ hasText: 'Review providers' })
+  await expect(providers.getByText('CNB', { exact: true })).toBeVisible()
   const token = page
     .locator('input[type="password"]')
     .and(page.getByLabel('Access token', { exact: true }))
@@ -224,63 +244,11 @@ test('CNB reviews use the Git remote and share existing configuration with Tasks
   } else {
     await expect(token).toBeDisabled()
   }
-  await page.getByRole('button', { name: 'Back to app' }).click()
-  await expect(
-    page.getByRole('button', { name: 'Persist the workspace association' })
-  ).toBeVisible()
-  await expect(page.getByText('CNB · fixture/updated')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'CNB', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true'
-  )
-  if (secure) {
-    await expect(link).toHaveCount(0)
-  }
-  await page.screenshot({ path: info.outputPath('connected-tasks.png') })
-  await page.evaluate(async () => {
-    const state = window.__store!.getState()
-    await state.updateSettings({ botsEnabled: true })
-    const response = await window.api.runtime.call({
-      method: 'bots.create',
-      params: { name: 'Connector fixture' }
-    })
-    if (!response.ok) {
-      throw new Error('Could not create fixture bot')
-    }
-    state.openSettingsTarget({ pane: 'bots', repoId: null })
-    state.openSettingsPage()
-  })
-  await page.getByRole('button', { name: 'Connector fixture', exact: true }).first().click()
-  await page
-    .getByRole('button', { name: /Connectors/ })
-    .last()
-    .click()
-  await expect(page.getByRole('button', { name: /CNB/ })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Integrations', exact: true }).click()
-  const providers = page.locator('[data-settings-group]').filter({ hasText: 'Review providers' })
-  await expect(providers.getByText('CNB', { exact: true })).toBeVisible()
-  await expect(providers.getByText('Gitea', { exact: true })).toBeVisible()
-  await expect(repo).toHaveValue('fixture/updated')
-  if (secure) {
-    await expect(page.getByRole('button', { name: 'Remove token' })).toBeVisible()
-    await expect.poll(tokenIsEmpty).toBe(true)
-  }
-  await repo.scrollIntoViewIfNeeded()
+  await token.scrollIntoViewIfNeeded()
   if (secure) {
     await expect(providers.getByText('Token scopes · repo-pr:r, repo-issue:r')).toBeVisible()
   }
   await page.screenshot({ path: info.outputPath('integration-provider.png') })
-  await page.getByRole('button', { name: 'Back to app' }).click()
-  await page.getByRole('button', { name: 'Checks', exact: true }).last().click()
-  await page.getByRole('tab', { name: 'Build history' }).click()
-  await expect(page.getByRole('alert')).toContainText('403')
-  await link.click()
-  await expect(providers.getByText('CNB', { exact: true })).toBeInViewport()
-  await expect(repo).toHaveValue('fixture/updated')
-  await page.evaluate(async () => {
-    await window.api.plugins.setEnabled({ pluginKey: 'local.cnb-tasks', enabled: false })
-  })
-  await expect(repo).toHaveValue('fixture/updated')
   const review = await reviewForBranch('fix/association')
   expect(review).toMatchObject({
     provider: 'cnb',
@@ -291,7 +259,6 @@ test('CNB reviews use the Git remote and share existing configuration with Tasks
     checksSummary: { total: 3, passed: 3 }
   })
   await page.getByRole('button', { name: 'Back to app' }).click()
-  await page.getByRole('button', { name: 'Workspaces', exact: true }).click()
   await activateGoldenWorktree(page, seededRepoPath, seededRepoPath)
   await page.evaluate(() => {
     const state = window.__store!.getState()
@@ -344,6 +311,7 @@ test('CNB reviews use the Git remote and share existing configuration with Tasks
     await openReview(21)
     await expect(page.getByText('Alternate CNB review', { exact: true })).toBeVisible()
     await expect(page.getByText('closed', { exact: true })).toBeVisible()
+    await expect(page.getByText('CNB checks are unavailable')).toBeVisible()
     await page.getByRole('button', { name: 'Changed files' }).click()
     await expect(page.getByText('alternate.md', { exact: true })).toBeVisible()
     await expect(page.getByText('docs/review.md', { exact: true })).toHaveCount(0)
@@ -376,64 +344,79 @@ test('CNB reviews use the Git remote and share existing configuration with Tasks
     rmSync(otherRepo, { recursive: true, force: true })
   }
   if (secure) {
-    git('branch', '-m', 'fix/create-review')
     git('update-ref', 'refs/remotes/origin/main', 'HEAD')
-    git('update-ref', 'refs/remotes/origin/fix/create-review', 'HEAD')
-    git('branch', '--set-upstream-to=origin/fix/create-review')
-    const { eligibility, result } = await page.evaluate(async () => {
-      const repo = window.__store!.getState().repos[0]!
-      const context = { repoId: repo.id, repoPath: repo.path, base: 'main' }
-      const eligibility = await window.api.hostedReview.getCreationEligibility({
-        ...context,
-        branch: 'fix/create-review',
-        hasUpstream: true,
-        ahead: 0,
-        behind: 0,
-        hasUncommittedChanges: false
-      })
-      const result = await window.api.hostedReview.create({
-        ...context,
-        provider: 'cnb',
-        head: 'fix/create-review',
-        title: 'Create a fixture review',
-        body: 'Fixture body',
-        draft: false
-      })
-      return { eligibility, result }
-    })
-    expect(eligibility).toMatchObject({ provider: 'cnb', canCreate: true })
-    expect(result).toEqual({
-      ok: true,
-      number: 19,
-      url: 'https://cnb.cool/fixture/reviews/-/pulls/19'
-    })
-
-    git('branch', '-m', 'fix/lost-receipt')
-    git('update-ref', 'refs/remotes/origin/fix/lost-receipt', 'HEAD')
-    git('branch', '--set-upstream-to=origin/fix/lost-receipt')
-    const submitRecoveryReview = () =>
-      page.evaluate(() => {
-        const repo = window.__store!.getState().repos[0]!
-        return window.api.hostedReview.create({
-          repoId: repo.id,
-          repoPath: repo.path,
-          provider: 'cnb',
-          base: 'main',
-          head: 'fix/lost-receipt',
-          title: 'Recover the fixture review',
-          draft: false
+    const withPushedBranch = async (branch: string, exercise: (path: string) => Promise<void>) => {
+      const worktree = `${seededRepoPath}-${branch.replace('/', '-')}`
+      git('worktree', 'add', '-b', branch, worktree)
+      const branchGit = (...args: string[]) => execFileSync('git', args, { cwd: worktree })
+      try {
+        branchGit('commit', '--allow-empty', '-m', 'Fixture branch change')
+        branchGit('update-ref', `refs/remotes/origin/${branch}`, 'HEAD')
+        branchGit('branch', `--set-upstream-to=origin/${branch}`)
+        await activateGoldenWorktree(page, seededRepoPath, worktree)
+        await exercise(worktree)
+      } finally {
+        await activateGoldenWorktree(page, seededRepoPath, seededRepoPath)
+        git('worktree', 'remove', worktree, '--force')
+      }
+    }
+    const sourceControl = page.getByRole('button', { name: /Source Control/ })
+    const createReview = async (title: string, body = '') => {
+      await sourceControl.click()
+      await page
+        .getByRole('button', {
+          name: 'Create PR',
+          description: 'Create a pull request for this branch',
+          exact: true
         })
-      })
-    expect(await submitRecoveryReview()).toMatchObject({
-      ok: false,
-      code: 'unknown_completion',
-      reason: 'creation_unconfirmed'
+        .click()
+      await page.getByPlaceholder('Title', { exact: true }).fill(title)
+      await page.getByPlaceholder('Description (optional)').fill(body)
+      await page
+        .getByTestId('source-control-branch-context')
+        .getByRole('button', { name: 'Create PR', exact: true })
+        .click()
+    }
+    await withPushedBranch('fix/create-review', async () => {
+      await createReview('Create a fixture review', 'Fixture body')
+      await expect(page.getByText('Create a fixture review', { exact: true })).toBeVisible()
+      await expect(page.getByRole('button', { name: '#19', exact: true }).first()).toBeVisible()
     })
-    expect(await reviewForBranch('fix/lost-receipt')).toMatchObject({ number: 20 })
-    expect(await submitRecoveryReview()).toMatchObject({
-      ok: false,
-      code: 'already_exists',
-      existingReview: { number: 20 }
+    await withPushedBranch('fix/lost-receipt', async (worktreePath) => {
+      await page.getByRole('button', { name: 'Checks', exact: true }).click()
+      await page.getByPlaceholder('Title', { exact: true }).fill('Recover the fixture review')
+      await page.getByRole('button', { name: 'Create PR', exact: true }).click()
+      await expect(page.getByText(/creation may have completed/i)).toBeVisible()
+      await page
+        .getByRole('button', { name: 'Refresh', exact: true })
+        .filter({ visible: true })
+        .last()
+        .click()
+      await expect(page.getByRole('button', { name: '#20', exact: true }).first()).toBeVisible()
+      await expect(page.getByText('Recover the fixture review', { exact: true })).toBeVisible()
+      const duplicate = await page.evaluate(
+        ({ seededRepoPath, worktreePath }) => {
+          const repo = window
+            .__store!.getState()
+            .repos.find((candidate) => candidate.path === seededRepoPath)!
+          return window.api.hostedReview.create({
+            repoId: repo.id,
+            repoPath: repo.path,
+            worktreePath,
+            provider: 'cnb',
+            base: 'main',
+            head: 'fix/lost-receipt',
+            title: 'Recover the fixture review',
+            draft: false
+          })
+        },
+        { seededRepoPath, worktreePath }
+      )
+      expect(duplicate).toMatchObject({
+        ok: false,
+        code: 'already_exists',
+        existingReview: { number: 20 }
+      })
     })
     const recoveryPostCount = await electronApp.evaluate(() =>
       'cnbFixtureRecoveryPostCount' in globalThis ? globalThis.cnbFixtureRecoveryPostCount : null

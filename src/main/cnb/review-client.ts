@@ -121,7 +121,9 @@ async function projectPull(
   token: string | null
 ): Promise<HostedReviewInfo> {
   // CNB's PR-scoped checks can run on its synthetic merge commit.
-  const checks = await getCnbReviewChecks(`${pullPath(repo)}/${pull.number}`, token)
+  const checks = await getCnbReviewChecks(`${pullPath(repo)}/${pull.number}`, token).catch(
+    () => null
+  )
   const state = pull.is_merged
     ? 'merged'
     : pull.state === 'open' && pull.is_wip
@@ -160,31 +162,27 @@ async function lookupByNumber(repo: string, number: number, token: string | null
   return payload ? projectPull(repo, pullSchema.parse(payload), token) : null
 }
 
-async function lookupByBranch(
+async function findPullByBranch(
   repo: string,
   input: ForgeReviewForBranchInput,
-  token: string | null
+  token: string | null,
+  state: 'open' | 'closed'
 ) {
-  let latestClosed: z.infer<typeof pullSchema> | undefined
+  const branch = normalizeHostedReviewHeadRef(input.branch)
+  let previousPage: string | undefined
   for (let page = 1; ; page += 1) {
     const query = new URLSearchParams({
-      state: 'all',
+      state,
       order_by: '-updated_at',
       page: String(page),
       page_size: String(PR_PAGE_SIZE)
     })
     const pulls = pullsSchema.parse(await cnbRequest(`${pullPath(repo)}?${query}`, token))
-    const matching = pulls.filter(
+    const match = pulls.find(
       (pull) =>
-        normalizeHostedReviewHeadRef(pull.head?.ref ?? '') === input.branch &&
-        (!pull.head?.repo?.path || pull.head.repo.path === repo)
-    )
-    const open = matching.find((pull) => pull.state === 'open')
-    if (open) {
-      return projectPull(repo, open, token)
-    }
-    latestClosed ??= matching.find(
-      (pull) =>
+        pull.state === state &&
+        normalizeHostedReviewHeadRef(pull.head?.ref ?? '') === branch &&
+        (!pull.head?.repo?.path || pull.head.repo.path === repo) &&
         !shouldHideMergedImplicitReview(
           pull.is_merged ? 'merged' : pull.state,
           null,
@@ -192,13 +190,24 @@ async function lookupByBranch(
           input.currentHeadOid ?? null
         )
     )
-    if (pulls.length < PR_PAGE_SIZE) {
-      return latestClosed ? projectPull(repo, latestClosed, token) : null
+    if (match || pulls.length < PR_PAGE_SIZE) {
+      return match ?? null
     }
-    if (page === 10) {
-      throw new Error('CNB branch lookup exceeded its review scan limit')
+    const pageIdentity = pulls.map((pull) => pull.number).join(',')
+    if (pageIdentity === previousPage) {
+      throw new Error('CNB did not advance pull request pagination')
     }
+    previousPage = pageIdentity
   }
+}
+
+export async function findOpenCnbReview(input: ForgeReviewForBranchInput) {
+  const repo = await resolveRepository(input)
+  if (!repo) {
+    throw new Error('Could not verify the CNB repository for this branch')
+  }
+  const pull = await findPullByBranch(repo, input, getCnbReviewToken(), 'open')
+  return pull ? { number: pull.number, url: pullUrl(repo, pull.number) } : null
 }
 
 export const cnbForgeProvider = {
@@ -217,7 +226,13 @@ export const cnbForgeProvider = {
         return linked
       }
     }
-    return input.branch ? lookupByBranch(repo, input, token) : null
+    if (!input.branch) {
+      return null
+    }
+    const pull =
+      (await findPullByBranch(repo, input, token, 'open')) ??
+      (await findPullByBranch(repo, input, token, 'closed'))
+    return pull ? projectPull(repo, pull, token) : null
   },
   async getReviewByNumber(input) {
     const repo = await resolveRepository(input)
@@ -226,7 +241,15 @@ export const cnbForgeProvider = {
   async createReview(repoPath, input, executionHostId, options) {
     const repo = await resolveRepository({ ...options, repoPath, executionHostId })
     const token = getCnbReviewToken()
-    if (!repo || !input.head || input.draft) {
+    if (input.draft) {
+      return {
+        ok: false,
+        code: 'validation',
+        reason: 'rejected',
+        error: 'CNB does not support creating draft pull requests.'
+      }
+    }
+    if (!repo || !input.head) {
       return {
         ok: false,
         code: 'validation',
