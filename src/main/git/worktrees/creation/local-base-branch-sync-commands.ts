@@ -92,9 +92,9 @@ async function ownedReceipt(
     return undefined
   }
   const commonDir = await receipt.commonDir
-  return commonDir !== undefined && commonDir === (await commonDirOf(git, scope.repoPath))
-    ? receipt
-    : undefined
+  const sameRepo = commonDir !== undefined && commonDir === (await commonDirOf(git, scope.repoPath))
+  // The receipt may have expired or been replaced while the repository was read.
+  return sameRepo && receipts.get(scope.operationId) === receipt ? receipt : undefined
 }
 
 /** The "main not updated" card's Sync, on the host that ran the refresh. Repeating an operation id never writes twice. */
@@ -137,13 +137,15 @@ export async function syncLocalBaseBranch(
   let result: LocalBaseBranchSyncResult = { status: 'failed', reason: 'error' }
   try {
     if ((await commonDir) !== undefined) {
+      let finished: LocalBaseBranchSyncResult | undefined
       try {
-        result = await runWithGitReadCacheInvalidation(() =>
-          syncLocalBaseBranchToRemote(git, scope.repoPath, request)
-        )
+        result = await runWithGitReadCacheInvalidation(async () => {
+          finished = await syncLocalBaseBranchToRemote(git, scope.repoPath, request)
+          return finished
+        })
       } catch {
-        // Once the write could have started, a throw is not proof that nothing changed.
-        result = { status: 'uncertain' }
+        // Git's own answer survives a throw after it; without one, a write may have started.
+        result = finished ?? { status: 'uncertain' }
       }
     }
     return result

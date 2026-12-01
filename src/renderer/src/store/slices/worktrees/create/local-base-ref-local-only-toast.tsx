@@ -6,6 +6,8 @@ import { createNonSecureContextUuid } from '../../../../../../shared/identifiers
 import { LocalBaseRefNotUpdatedCard } from './local-base-ref-not-updated-card'
 import { phaseCard, type Phase, type PhaseActions } from './local-base-ref-local-only-phases'
 import {
+  hasOpenLocalBaseRefToast,
+  isLocalBaseRefToastShowing,
   openLocalBaseRefToastId,
   renderLocalBaseRefToast,
   rerenderLocalBaseRefToast,
@@ -36,15 +38,9 @@ export type LocalOnlyToastContext = {
 
 // Why: while Git runs, or while a card says a branch was made, a newer create result must not replace it.
 const pinnedTargets = new Set<string>()
-// Why: a close or auto-close callback of a card's older phase must not retire or unpin its newer phase.
-const phaseTokens = new Map<string, number>()
-let lastPhaseToken = 0
 // Why per operation: a second click must not send a second Undo or a second status check.
 const undosInFlight = new Set<string>()
 const checksInFlight = new Set<string>()
-// Why: a newer card for the same target supersedes an older card's late completions.
-const cardGenerations = new Map<string, number>()
-let lastCardGeneration = 0
 
 // Why: sonner's public options omit this, but an in-place variant switch must clear it.
 const CLEAR_INFO_TOAST_FIELDS: Record<string, undefined> = { type: undefined }
@@ -60,21 +56,19 @@ export function shortRemoteBranch(result: LocalBaseRefRefreshResult): string {
 
 /** The Sync card for local-only commits on a branch no worktree has checked out. */
 export function showLocalOnlyCommitsToast(ctx: LocalOnlyToastContext): void {
-  cardGenerations.set(ctx.target, ++lastCardGeneration)
   showPhase(ctx, { kind: 'rest' })
 }
 
-/** The card generation an action started on, so its completion lands only on that card. */
-function cardGeneration(ctx: LocalOnlyToastContext): number | undefined {
-  return cardGenerations.get(ctx.target)
+/** One shown phase of a card. Any newer result for the target, of any variant, replaces its render. */
+type ShownPhase = { id: string; render: () => void }
+
+function isShowing(ctx: LocalOnlyToastContext, shown: ShownPhase): boolean {
+  return isLocalBaseRefToastShowing(ctx.target, shown.id, shown.render)
 }
 
-function showIfCurrent(
-  ctx: LocalOnlyToastContext,
-  generation: number | undefined,
-  phase: Phase
-): void {
-  if (cardGenerations.get(ctx.target) === generation) {
+/** An action's outcome lands on the busy card it started from, or reopens one the user closed mid-run. */
+function showOutcome(ctx: LocalOnlyToastContext, started: ShownPhase, phase: Phase): void {
+  if (isShowing(ctx, started) || !hasOpenLocalBaseRefToast(ctx.target)) {
     showPhase(ctx, phase)
   }
 }
@@ -88,7 +82,7 @@ const PINNING_PHASES: ReadonlySet<Phase['kind']> = new Set([
   'undo_uncertain'
 ])
 
-function showPhase(ctx: LocalOnlyToastContext, phase: Phase): void {
+function showPhase(ctx: LocalOnlyToastContext, phase: Phase): ShownPhase {
   if (PINNING_PHASES.has(phase.kind)) {
     pinnedTargets.add(ctx.target)
   } else {
@@ -101,13 +95,13 @@ function showPhase(ctx: LocalOnlyToastContext, phase: Phase): void {
     phase.kind === 'syncing' ||
     phase.kind === 'undoing' ||
     (phase.kind === 'sync_uncertain' && phase.checking)
-  const token = ++lastPhaseToken
-  phaseTokens.set(ctx.target, token)
+  // Every callback below acts only while this exact phase is the one showing: a newer phase or any
+  // other result for the target replaces the render, and a close retires it.
+  const current = (): boolean => isLocalBaseRefToastShowing(ctx.target, id, render)
   const onClosed = (): void => {
-    if (phaseTokens.get(ctx.target) !== token) {
+    if (!current()) {
       return
     }
-    phaseTokens.delete(ctx.target)
     retireLocalBaseRefToast(ctx.target, id)
     // A running write keeps its pin so its outcome still shows; a closed outcome releases it.
     if (!busy) {
@@ -115,15 +109,17 @@ function showPhase(ctx: LocalOnlyToastContext, phase: Phase): void {
     }
   }
   const close = (): void => {
+    if (!current()) {
+      return
+    }
     onClosed()
     toast.dismiss(id)
   }
   const onResize = (): void => rerenderLocalBaseRefToast(ctx.target, id)
-  // Buttons act only while their card shows the current phase.
   const live =
     <Args extends unknown[]>(run: (...args: Args) => void) =>
     (...args: Args): void => {
-      if (phaseTokens.get(ctx.target) === token) {
+      if (current()) {
         run(...args)
       }
     }
@@ -166,6 +162,7 @@ function showPhase(ctx: LocalOnlyToastContext, phase: Phase): void {
     )
   }
   renderLocalBaseRefToast(ctx.target, id, render)
+  return { id, render }
 }
 
 function syncPhase(operationId: string, result: LocalBaseBranchSyncResult): Phase {
@@ -196,8 +193,7 @@ function runSync(ctx: LocalOnlyToastContext): void {
   }
   // Names this one write on the host: its status and Undo can only ever follow it.
   const operationId = createNonSecureContextUuid()
-  const generation = cardGeneration(ctx)
-  showPhase(ctx, { kind: 'syncing' })
+  const started = showPhase(ctx, { kind: 'syncing' })
   void callRuntimeRpc<LocalBaseBranchSyncResult>(
     ctx.runtimeTarget,
     'git.syncLocalBaseBranch',
@@ -211,7 +207,7 @@ function runSync(ctx: LocalOnlyToastContext): void {
   )
     // A lost reply is not a failure: the host may have written, so ask it before saying anything.
     .catch(() => settleLostSync(ctx, operationId))
-    .then((result) => showIfCurrent(ctx, generation, syncPhase(operationId, result)))
+    .then((result) => showOutcome(ctx, started, syncPhase(operationId, result)))
 }
 
 function runCheckAgain(
@@ -223,13 +219,17 @@ function runCheckAgain(
     return
   }
   checksInFlight.add(operationId)
-  const generation = cardGeneration(ctx)
-  showPhase(ctx, { kind: 'sync_uncertain', operationId, backupBranch, checking: true })
+  const started = showPhase(ctx, {
+    kind: 'sync_uncertain',
+    operationId,
+    backupBranch,
+    checking: true
+  })
   void settleLostSync(ctx, operationId)
     .then((result) =>
-      showIfCurrent(
+      showOutcome(
         ctx,
-        generation,
+        started,
         result.status === 'uncertain' && !result.backupBranch
           ? { kind: 'sync_uncertain', operationId, backupBranch, checking: false }
           : syncPhase(operationId, result)
@@ -243,8 +243,7 @@ function runUndo(ctx: LocalOnlyToastContext, operationId: string, backupBranch: 
     return
   }
   undosInFlight.add(operationId)
-  const generation = cardGeneration(ctx)
-  showPhase(ctx, { kind: 'undoing', operationId, backupBranch })
+  const started = showPhase(ctx, { kind: 'undoing', operationId, backupBranch })
   // The host restores only what this operation moved, and only once.
   void callRuntimeRpc<LocalBaseBranchUndoResult>(
     ctx.runtimeTarget,
@@ -254,9 +253,9 @@ function runUndo(ctx: LocalOnlyToastContext, operationId: string, backupBranch: 
   )
     .catch((): LocalBaseBranchUndoResult => ({ status: 'uncertain', backupBranch }))
     .then((result) =>
-      showIfCurrent(
+      showOutcome(
         ctx,
-        generation,
+        started,
         result.status === 'restored'
           ? { kind: 'restored', backupBranch: result.backupBranch }
           : result.status === 'failed'

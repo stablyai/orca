@@ -101,6 +101,8 @@ export function LocalBaseRefNotUpdatedCard({
             type="button"
             className="flex min-w-0 flex-1 items-center gap-1 rounded-sm text-left font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
             onClick={() => setOpen((value) => !value)}
+            // Why: the title is laid out in parts; name the button with the whole title.
+            aria-label={titleText}
             aria-expanded={open}
             aria-controls={detailId}
           >

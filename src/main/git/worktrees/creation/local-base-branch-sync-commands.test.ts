@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as SyncModule from '../../../../shared/worktree/base-refs/local-base-branch-sync'
+import type * as BaseRefreshModule from './worktree-base-refresh'
 import {
   readLocalBaseBranchSyncStatus,
   syncLocalBaseBranch,
@@ -27,6 +28,33 @@ vi.mock('../../../../shared/worktree/base-refs/local-base-branch-sync', async (i
   }
 })
 
+// The next repository read held, so a test can act while an operation checks who owns it.
+const ownerReadGate = vi.hoisted(() => {
+  const gate: { hold?: Promise<void>; entered?: () => void } = {}
+  return gate
+})
+vi.mock('./worktree-base-refresh', async (importOriginal) => {
+  const actual = await importOriginal<typeof BaseRefreshModule>()
+  return {
+    ...actual,
+    localBaseBranchGit: (...args: Parameters<typeof actual.localBaseBranchGit>) => {
+      const git = actual.localBaseBranchGit(...args)
+      return {
+        ...git,
+        exec: async (gitArgs: string[], cwd: string) => {
+          const hold = ownerReadGate.hold
+          if (hold && gitArgs.includes('--git-common-dir')) {
+            ownerReadGate.hold = undefined
+            ownerReadGate.entered?.()
+            await hold
+          }
+          return git.exec(gitArgs, cwd)
+        }
+      }
+    }
+  }
+})
+
 // Real Git through the production runner: the stdin transaction, the post-admission recheck and the receipts.
 
 const roots: string[] = []
@@ -45,6 +73,8 @@ afterEach(async () => {
   vi.restoreAllMocks()
   undoGate.hold = undefined
   undoGate.entered = undefined
+  ownerReadGate.hold = undefined
+  ownerReadGate.entered = undefined
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
 
@@ -211,21 +241,55 @@ describe('local base branch Sync on the host', () => {
       undoGate.entered = resolve
     })
     const undoing = undoLocalBaseBranchSyncOnHost(operation(repoPath, id))
-    await entered
+    try {
+      await entered
 
-    // Two hours on, and more settled operations than the table holds.
-    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 2 * 60 * 60 * 1000)
-    for (let index = 0; index < 40; index += 1) {
-      await syncLocalBaseBranch(operation(join(repoPath, 'missing'), `op-fill-${index}`), request)
+      // Two hours on, and more settled operations than the table holds.
+      vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 2 * 60 * 60 * 1000)
+      for (let index = 0; index < 40; index += 1) {
+        await syncLocalBaseBranch(operation(join(repoPath, 'missing'), `op-fill-${index}`), request)
+      }
+
+      // Still the same operation: its id joins it instead of starting a second write.
+      expect(await syncLocalBaseBranch(operation(repoPath, id), request)).toEqual({
+        status: 'synced',
+        backupBranch: 'main-backup'
+      })
+      expect(git(repoPath, ['branch', '--list', 'main-backup*'])).toBe('main-backup')
+    } finally {
+      release()
     }
-
-    // Still the same operation: its id joins it instead of starting a second write.
-    expect(await syncLocalBaseBranch(operation(repoPath, id), request)).toEqual({
-      status: 'synced',
-      backupBranch: 'main-backup'
-    })
-    expect(git(repoPath, ['branch', '--list', 'main-backup*'])).toBe('main-backup')
-    release()
     expect(await undoing).toEqual({ status: 'restored', backupBranch: 'main-backup' })
+  })
+
+  it('refuses an Undo whose receipt expired and was replaced while ownership was read', async () => {
+    const { repoPath, localOid, remoteOid } = await createRepo()
+    const request = { localBranch: 'main', localOid, remoteOid }
+    const id = 'op-gggggggggggggggg'
+    await syncLocalBaseBranch(operation(repoPath, id), request)
+    let release: () => void = () => {}
+    ownerReadGate.hold = new Promise((resolve) => {
+      release = resolve
+    })
+    const entered = new Promise<void>((resolve) => {
+      ownerReadGate.entered = resolve
+    })
+    const undoing = undoLocalBaseBranchSyncOnHost(operation(repoPath, id))
+    try {
+      await entered
+      // While Undo reads who owns the receipt, it expires and a new operation takes its id.
+      vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 2 * 60 * 60 * 1000)
+      expect(await readLocalBaseBranchSyncStatus(operation(repoPath, id))).toEqual({
+        status: 'unknown'
+      })
+      expect(await syncLocalBaseBranch(operation(repoPath, id), request)).toEqual({
+        status: 'failed',
+        reason: 'changed'
+      })
+    } finally {
+      release()
+    }
+    expect(await undoing).toEqual({ status: 'failed', reason: 'not_eligible' })
+    expect(git(repoPath, ['rev-parse', 'main'])).toBe(remoteOid)
   })
 })
