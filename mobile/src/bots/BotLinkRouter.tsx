@@ -35,7 +35,7 @@ import {
   type PendingBotLink,
   subscribeToPendingBotLink
 } from './pending-bot-link'
-import { useBotLinkHostAnswers } from './use-bot-link-host-answers'
+import { useBotLinkHostAnswers, type BotLinkHostAnswers } from './use-bot-link-host-answers'
 
 type BotLinkOpen = { computer: BotLinkComputerAnswer; bot: BotLinkMatch['bot'] }
 
@@ -84,33 +84,60 @@ export function BotLinkRouter() {
   if (link === null) {
     return null
   }
+  return (
+    <BotLinkSteps
+      key={link.id}
+      link={link}
+      onOpen={open}
+      onUpdateNeeded={showUpdateNeeded}
+      onContinue={continueWith}
+      onDone={done}
+    />
+  )
+}
+
+/** One link's steps; its session → bot → session hand-offs share one wait for the paired hosts. */
+function BotLinkSteps({
+  link,
+  onOpen,
+  onUpdateNeeded,
+  onContinue,
+  onDone
+}: {
+  link: PendingBotLink
+  onOpen: (open: BotLinkOpen) => void
+  onUpdateNeeded: (hosts: readonly HostProfile[], names: readonly string[]) => void
+  onContinue: (target: BotLinkTarget) => void
+  onDone: () => void
+}) {
+  const gate = useBotLinkHostAnswers()
   const { target } = link
   if (target.kind === 'session') {
     return (
       <BotSessionLinkResolver
-        key={link.id}
         link={link}
         target={target}
-        onDone={done}
+        gate={gate}
+        onDone={onDone}
         onFallBack={() =>
-          continueWith({ kind: 'bot', botId: target.botId, conversation: target.conversation })
+          onContinue({ kind: 'bot', botId: target.botId, conversation: target.conversation })
         }
       />
     )
   }
   return (
     <BotLinkResolver
-      key={link.id}
       link={link}
       target={target}
-      onOpen={open}
+      gate={gate}
+      onOpen={onOpen}
       onOpenThread={(hostKey) =>
         target.kind === 'bot' &&
         target.conversation &&
-        continueWith({ ...target, kind: 'session', conversation: target.conversation, hostKey })
+        onContinue({ ...target, kind: 'session', conversation: target.conversation, hostKey })
       }
-      onUpdateNeeded={showUpdateNeeded}
-      onDone={done}
+      onUpdateNeeded={onUpdateNeeded}
+      onDone={onDone}
     />
   )
 }
@@ -118,6 +145,7 @@ export function BotLinkRouter() {
 function BotLinkResolver({
   link,
   target,
+  gate,
   onOpen,
   onOpenThread,
   onUpdateNeeded,
@@ -125,6 +153,7 @@ function BotLinkResolver({
 }: {
   link: PendingBotLink
   target: Exclude<BotLinkTarget, { kind: 'session' }>
+  gate: BotLinkHostAnswers
   onOpen: (open: BotLinkOpen) => void
   /** A thread link goes on to look up its conversation on the chosen computer, keeping the link. */
   onOpenThread: (hostKey: string) => void
@@ -133,7 +162,7 @@ function BotLinkResolver({
   onDone: () => void
 }) {
   const t = useMobileTranslation()
-  const { hosts, answers, computers, clientFor } = useBotLinkHostAnswers()
+  const { hosts, answers, computers, clientFor } = gate
   const [redeemed, setRedeemed] = useState<BotLinkResolution | null>(null)
   const [pickerOpen, setPickerOpen] = useState(true)
   const pickedRef = useRef<BotLinkMatch | null>(null)

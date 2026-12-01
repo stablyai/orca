@@ -2,6 +2,7 @@ import {
   spawnCodexAppServerConnection,
   spawnRelayedCodexAppServerConnection
 } from '../../app-server/codex-app-server-connection'
+import { codexLaunchToolsKey } from '../../app-server/codex-app-server-relay'
 import { sharedCodexServerPool } from '../../app-server/shared-servers/codex-shared-server-pool'
 import { CodexSharedServerUncontainedError } from '../../app-server/shared-servers/codex-shared-server-windows-job'
 import { codexSkillRoots } from '../launch/codex-structured-skill-roots'
@@ -35,7 +36,12 @@ export function codexConnectionOpener(
   sessionId: string,
   launch: Pick<
     CodexStructuredLaunch,
-    'visuals' | 'linkedSkillsRoot' | 'codexVersion' | 'customCommand' | 'appBoundGrants'
+    | 'visuals'
+    | 'linkedSkillsRoot'
+    | 'codexVersion'
+    | 'customCommand'
+    | 'appBoundGrants'
+    | 'threadConfig'
   >,
   /** The chat's start: cancelled or superseded, or its Stop aborted the signal. */
   startup: { attempt?: { readonly cancelled: boolean }; signal?: AbortSignal | undefined } = {},
@@ -52,7 +58,8 @@ export function codexConnectionOpener(
       ? spawnCodexAppServerConnection
       : spawnRelayedCodexAppServerConnection({
           chatKey: sessionId,
-          ...(launch.appBoundGrants ? { only: 'reattach' as const } : {})
+          ...(launch.appBoundGrants ? { only: 'reattach' as const } : {}),
+          toolsKey: () => codexLaunchToolsKey(launch.threadConfig)
         })
   // A run kept on a shared server is reattached there whatever the setting says now.
   const pooledRun = platform !== 'win32' && codexPooledRunOf(sessionId) !== null

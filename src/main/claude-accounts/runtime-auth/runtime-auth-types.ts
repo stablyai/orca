@@ -10,7 +10,7 @@ export type ClaudeRuntimeAuthPreparation = {
   /** Set only by a `--account` launch on a host account that is not the selected one. */
   pinnedAccountId?: string
   provenance: string
-  /** The saved account whose login this reads; absent for System default and covered accounts. */
+  /** The account slot whose login this reads (null id: System default, including covered accounts). */
   readingAccount?: UsageReadingAccount
   /** Report unavailable usage without throwing out the entire polling cycle. */
   usageError?: string

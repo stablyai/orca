@@ -3,7 +3,7 @@ import type { NativeChatMessage } from '../../../../../../src/shared/native-chat
 import {
   agentMessageHeading,
   agentMessagePrimarySender,
-  agentMessageSavedName
+  agentMessageShownName
 } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
 import { agentMessagePreviewLine } from '../../../../../../src/shared/agent-session/view/messages/agent-message-preview-line'
 import { useAccessibilityAnnouncer } from '../../../../platform/accessibility/accessibility-announcer'
@@ -39,7 +39,7 @@ export function useMobileWaitingAgentMailArrivalAnnouncement(
       }
       const heading = agentMessageHeading(message.from, message)
       const name =
-        agentMessageSavedName(agentMessagePrimarySender(message.from)) ??
+        agentMessageShownName(agentMessagePrimarySender(message.from)) ??
         mobileAgentMessageUnnamed(heading, t)
       const preview = agentMessagePreviewLine(mobileNativeChatDisplayCopyText(message)).line
       const words = mobileAgentMessageLead(heading, t)

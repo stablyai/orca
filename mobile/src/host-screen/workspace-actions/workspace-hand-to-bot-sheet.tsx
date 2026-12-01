@@ -125,7 +125,6 @@ export function WorkspaceHandToBotSheet({
                 <Plus size={16} color={colors.textSecondary} />
               </View>
             }
-            navigates
             disabled={busy}
             onPress={() => onNewBot(goal)}
           />

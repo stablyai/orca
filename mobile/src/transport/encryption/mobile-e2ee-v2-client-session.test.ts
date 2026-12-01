@@ -13,6 +13,7 @@ vi.mock('expo-crypto', () => ({
 
 import { deriveSharedKey } from './e2ee'
 import { MobileE2EEV2ClientSession } from './mobile-e2ee-v2-client-session'
+import { MobileE2EEV2PhysicalChannel } from './mobile-e2ee-v2-physical-channel'
 import { derivePairedE2EEV2KeySchedule as deriveMobileE2EEV2KeySchedule } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-v2-key-schedule'
 
 const desktop = nacl.box.keyPair.fromSecretKey(new Uint8Array(32).fill(1))
@@ -35,12 +36,6 @@ function setup() {
     selection: { framing: 2, payloadKinds: ['text', 'binary'] },
     context: session.hello.context
   }
-  return { session, ready }
-}
-
-function pairedSession() {
-  const { session, ready } = setup()
-  expect(session.acceptReady(ready)).toBe(true)
   const handshake = validateMobileE2EEV2Handshake(session.hello, ready)
   if (!handshake) {
     throw new Error('Fixture handshake failed')
@@ -51,12 +46,19 @@ function pairedSession() {
     clientNonce: handshake.clientNonce,
     desktopNonce: handshake.desktopNonce
   })
+  return { session, ready, schedule }
+}
+
+function pairedSession() {
+  const { session, ready, schedule } = setup()
+  expect(session.acceptReady(ready)).toBe(true)
   return { session, schedule }
 }
 
 function desktopTextFrame(
   plaintext: string,
-  schedule: ReturnType<typeof deriveMobileE2EEV2KeySchedule>
+  schedule: ReturnType<typeof deriveMobileE2EEV2KeySchedule>,
+  counter = 0n
 ): string {
   return Buffer.from(
     sealMobileE2EEV2Frame({
@@ -65,9 +67,29 @@ function desktopTextFrame(
       sessionId: schedule.sessionId,
       direction: 'desktop-to-mobile',
       payloadKind: 'text',
-      counter: 0n
+      counter
     })
   ).toString('base64')
+}
+
+function createPhysicalChannel() {
+  const { session, ready, schedule } = setup()
+  const texts: string[] = []
+  const errors: Error[] = []
+  let authenticated = false
+  const channel = new MobileE2EEV2PhysicalChannel({
+    session,
+    socket: { OPEN: 1, readyState: 1, bufferedAmount: 0, send: () => {} },
+    deviceToken: 'token',
+    decodeBinary: async (raw) => (raw instanceof Uint8Array ? raw : null),
+    onAuthenticated: () => {
+      authenticated = true
+    },
+    onText: (plaintext) => texts.push(plaintext),
+    onBinary: () => {},
+    onError: (error) => errors.push(error)
+  })
+  return { channel, ready, schedule, texts, errors, isAuthenticated: () => authenticated }
 }
 
 describe('mobile E2EE v2 client session', () => {
@@ -97,5 +119,49 @@ describe('mobile E2EE v2 client session', () => {
     const encoded = desktopTextFrame('authenticated', schedule)
     expect(session.openText(encoded)).toBe('authenticated')
     expect(session.openText(encoded)).toBeNull()
+  })
+
+  it('fails fast on an undecryptable auth reply instead of hanging until dial timeout', async () => {
+    const ctx = createPhysicalChannel()
+    ctx.channel.start()
+    await ctx.channel.handleMessage(JSON.stringify(ctx.ready))
+    await ctx.channel.handleMessage('not-a-valid-frame')
+    expect(ctx.isAuthenticated()).toBe(false)
+    expect(ctx.errors.map((error) => error.message)).toEqual([
+      'E2EE v2 authentication decryption failed'
+    ])
+  })
+
+  it('tolerates isolated bad frames when a valid frame follows, and fails on five consecutive desynced frames', async () => {
+    const ctx = createPhysicalChannel()
+    ctx.channel.start()
+    await ctx.channel.handleMessage(JSON.stringify(ctx.ready))
+    const authAck = desktopTextFrame(
+      JSON.stringify({
+        type: 'e2ee_authenticated',
+        v: 2,
+        transcriptHashB64: Buffer.from(ctx.schedule.transcriptHash).toString('base64')
+      }),
+      ctx.schedule,
+      0n
+    )
+    await ctx.channel.handleMessage(authAck)
+    expect(ctx.isAuthenticated()).toBe(true)
+
+    // Four stray frames followed by a valid frame at counter 1 must not tear down the session.
+    for (let i = 0; i < 4; i++) {
+      await ctx.channel.handleMessage('bad-noise')
+    }
+    await ctx.channel.handleMessage(desktopTextFrame('{"id":"1","ok":true}', ctx.schedule, 1n))
+    expect(ctx.texts).toEqual(['{"id":"1","ok":true}'])
+    expect(ctx.errors).toEqual([])
+
+    // Once counter 2 is missed, five consecutive frames at counters 3..7 prove desync and fail the channel.
+    for (let counter = 3n; counter <= 7n; counter++) {
+      await ctx.channel.handleMessage(desktopTextFrame('{"ok":true}', ctx.schedule, counter))
+    }
+    expect(ctx.errors.map((error) => error.message)).toEqual([
+      'Too many E2EE v2 decryption failures'
+    ])
   })
 })

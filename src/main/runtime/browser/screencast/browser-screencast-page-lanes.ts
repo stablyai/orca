@@ -6,9 +6,10 @@ import type {
   BrowserScreencastFrameBudget,
   BrowserScreencastLane,
   BrowserScreencastLaneViewers,
-  BrowserScreencastSession
+  BrowserScreencastSession,
+  BrowserScreencastViewport
 } from '../../../browser/cdp/screencast/browser-screencast-stream-types'
-import { hasScreencastViewportSize } from './browser-screencast-budget'
+import { CLEARED_SCREENCAST_VIEWPORT, hasScreencastViewportSize } from './browser-screencast-budget'
 import type {
   ActiveBrowserScreencastLane,
   ActiveBrowserScreencastPage
@@ -34,8 +35,54 @@ export function createScreencastLane(
 
 type ScreencastPageMembers = Pick<
   ActiveBrowserScreencastPage,
-  'subscribers' | 'viewportOwnerSubscriptionId' | 'stopping' | 'lanes'
+  | 'subscribers'
+  | 'viewportOwnerSubscriptionId'
+  | 'appliedViewport'
+  | 'viewportMutationSeq'
+  | 'stopping'
+  | 'lanes'
 >
+
+/** Records the initial stream start viewport as applied if no later mutation superseded it. */
+export function recordInitialScreencastPageViewport(
+  page: Pick<
+    ActiveBrowserScreencastPage,
+    'viewportOwnerSubscriptionId' | 'appliedViewport' | 'viewportMutationSeq'
+  >,
+  subscriptionId: string,
+  viewport: BrowserScreencastViewport
+): void {
+  if (
+    (page.viewportMutationSeq ?? 0) === 0 &&
+    page.viewportOwnerSubscriptionId === subscriptionId
+  ) {
+    page.appliedViewport = viewport
+  }
+}
+
+/** Applies a viewport update to `session` and tracks page-wide applied state across ownership handoffs and coalesced calls. */
+export function startScreencastPageViewportUpdate(
+  page: Pick<
+    ActiveBrowserScreencastPage,
+    'viewportOwnerSubscriptionId' | 'appliedViewport' | 'viewportMutationSeq'
+  >,
+  session: Pick<BrowserScreencastSession, 'updateViewport'>,
+  viewport: BrowserScreencastViewport,
+  ownerSubscriptionId: string | null
+): { seq: number; done: Promise<boolean> } {
+  const seq = (page.viewportMutationSeq ?? 0) + 1
+  page.viewportMutationSeq = seq
+  page.viewportOwnerSubscriptionId = ownerSubscriptionId
+  page.appliedViewport = null
+  const done = session.updateViewport(viewport).then(() => {
+    if (page.viewportMutationSeq !== seq) {
+      return false
+    }
+    page.appliedViewport = viewport
+    return true
+  })
+  return { seq, done }
+}
 
 /** Fans a lane's frames out to its viewers, and tells the lane when one of their links falls behind. */
 export function screencastLaneViewers(
@@ -121,19 +168,24 @@ export function leaveScreencastPage(
   lane.subscriptionIds.delete(subscriptionId)
   cancelScreencastSubscriberFrameRetry(subscriber)
   subscriber.resolveDone()
+  if (page.subscribers.size === 0) {
+    page.viewportOwnerSubscriptionId = null
+    page.appliedViewport = null
+    page.stopping = true
+    session.stop()
+    return
+  }
   if (page.viewportOwnerSubscriptionId === subscriptionId) {
     const fallback = Array.from(page.subscribers.entries()).findLast(([, candidate]) =>
       hasScreencastViewportSize(candidate.viewport)
     )
-    page.viewportOwnerSubscriptionId = fallback?.[0] ?? null
-    if (fallback) {
-      void session.updateViewport(fallback[1].viewport).catch(() => {})
-    }
-  }
-  if (page.subscribers.size === 0) {
-    page.stopping = true
-    session.stop()
-    return
+    // Clear emulation when the last sized owner leaves while sizeless viewers keep the stream open.
+    void startScreencastPageViewportUpdate(
+      page,
+      session,
+      fallback?.[1].viewport ?? CLEARED_SCREENCAST_VIEWPORT,
+      fallback?.[0] ?? null
+    ).done.catch(() => {})
   }
   leaveScreencastLane(page, lane)
 }

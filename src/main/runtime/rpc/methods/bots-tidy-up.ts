@@ -45,7 +45,10 @@ export function botTidyUpView(context: RpcContext, botId: string): BotTidyUpView
   return {
     setting,
     last: state.last ? { ...state.last, undone } : null,
-    running: lastRun !== undefined && lastRun.endedAt === undefined,
+    // A Tidy now waiting for its turn shows as running too, so it never looks ignored.
+    running:
+      (lastRun !== undefined && lastRun.endedAt === undefined) ||
+      runtimeTidyUpRunner(runtime).slots.waitingNow(bot.id),
     turnedOff,
     ...(turnedOff ? { turnedOffFailure: botRunFailure(turnedOff) } : {}),
     error,

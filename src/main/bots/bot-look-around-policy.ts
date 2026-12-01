@@ -1,6 +1,7 @@
 // What a look-around run may do: read. Enforced where tools are called and where Orca's own
 // commands are answered, never by asking the model. Anything not listed is refused.
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
+import { CLI_BOOLEAN_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import {
   BOT_CLI_PREFIX,
   chainParts,
@@ -115,6 +116,26 @@ function notARead(what: string): string {
   return `Looking around can only read: ${what}. Suggest this as a next step instead.`
 }
 
+/** The words the CLI reads as the command path, as its parser does: a flag that isn't boolean takes
+ *  the next word as its value, so `--bot open` names a bot while `--json open` is still `open`. */
+function cliPositionalWords(args: readonly string[]): string[] {
+  const positional: string[] = []
+  for (let index = 0; index < args.length; index++) {
+    const word = args[index]
+    if (!word.startsWith('--')) {
+      positional.push(word)
+    } else if (
+      !word.includes('=') &&
+      !CLI_BOOLEAN_FLAGS.has(word.slice(2)) &&
+      index + 1 < args.length &&
+      !args[index + 1].startsWith('--')
+    ) {
+      index++
+    }
+  }
+  return positional
+}
+
 /** Why one part of a chain is not a read the run may make, or null when it is. */
 function partRefusal(part: string, shell: LookAroundShell): string | null {
   const read = part.replace(TRAILING_REDIRECT[shell], '')
@@ -152,6 +173,9 @@ function partRefusal(part: string, shell: LookAroundShell): string | null {
   const refused = args.find((word) => REFUSED_ARGUMENTS[program]?.(word) === true)
   if (refused !== undefined) {
     return notARead(`"${refused}" makes "${name}" more than a read`)
+  }
+  if (name === 'orca bot chats' && cliPositionalWords(args).includes('open')) {
+    return notARead('"orca bot chats open" changes which tabs are open')
   }
   if (program === 'gh' && !ghStaysOnGitHub(args)) {
     return notARead(`"${name}" may only read github.com, without --web`)

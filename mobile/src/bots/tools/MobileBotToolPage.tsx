@@ -135,7 +135,7 @@ export function MobileBotToolPage(props: {
       />
     )
   }
-  const trouble = problem && problem.kind !== 'sign-in' ? problem : undefined
+  const trouble = !tool.keyMissing && problem && problem.kind !== 'sign-in' ? problem : undefined
   const troubleLabel =
     trouble?.kind === 'failed'
       ? t('bots.tools.wontStart', 'Won’t start')
@@ -174,9 +174,11 @@ export function MobileBotToolPage(props: {
       <SheetHeader
         title={name}
         subtitle={
-          face === 'update-needed'
-            ? undefined
-            : (botToolSignInLine(face, t, props.hostName) ?? undefined)
+          tool.keyMissing
+            ? t('bots.tools.keyMissing', 'Saved key is missing')
+            : face === 'update-needed'
+              ? undefined
+              : (botToolSignInLine(face, t, props.hostName) ?? undefined)
         }
         onBack={{ label: t('bots.tools.back', 'Back to Tools'), onPress: props.onBack }}
       />
