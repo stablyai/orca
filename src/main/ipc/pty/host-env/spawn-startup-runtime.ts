@@ -14,10 +14,15 @@ import {
   resolvePlainTerminalProjectRuntime,
   type LaunchScopeRuntimeStore
 } from '../../../workspaces/execution-host/local-project-runtime-resolution'
-import type { resolveLocalPtyOptions } from '../../../workspaces/execution-host/local-project-runtime-pty-options'
+import type {
+  LocalPtySettings,
+  resolveLocalPtyOptions
+} from '../../../workspaces/execution-host/local-project-runtime-pty-options'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { assertPrivateWslCodexHistoryForRestore } from '../../../codex/history/shared-store/wsl-private-codex-history'
+import {
+  assertPrivateWslCodexHistoryForRestore,
+  type WslPrivateHistorySettings
+} from '../../../codex/history/shared-store/wsl-private-codex-history'
 import { readRegistryDefault } from '../../../wsl/discovery/wsl-default-distro'
 import { getCodexSelectionTargetForPty } from './codex-home'
 
@@ -115,12 +120,13 @@ export function assertPrivateHistoryForLocalPtyRestore(
     | 'sessionId'
     | 'resolveStartupCwd'
   >,
-  settings: GlobalSettings | undefined
+  settings: (LocalPtySettings & WslPrivateHistorySettings) | undefined
 ): Promise<void> | undefined {
   if (
     process.platform !== 'win32' ||
     !settings ||
     settings.codexShareHistoryAcrossAccounts !== false ||
+    !Object.values(settings.activeCodexManagedAccountIdsByRuntime?.wsl ?? {}).some(Boolean) ||
     args.preAdopted
   ) {
     return

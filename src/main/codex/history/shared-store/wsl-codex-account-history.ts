@@ -54,7 +54,9 @@ export class WslCodexAccountHistoryLaunches {
     }
     const homes = [...new Set(target.accountHomes)]
     const launchedManaged = homes.includes(target.launchedHome)
-    const verifyPrivate = launchSettled !== null && !target.shared && launchedManaged
+    const privateLaunch = launchSettled !== null && !target.shared && launchedManaged
+    const verifyPrivate =
+      privateLaunch && !(await this.privateEvidence.has(distro, target.launchedHome))
     const source = target.shared ? target.sourceHome : null
     if (source) {
       this.requestImport(work, { ...work.target, sourceHome: source })
@@ -95,7 +97,7 @@ export class WslCodexAccountHistoryLaunches {
     // Pin runtime preparation to the user act, even when the system account has no pass.
     await Promise.all([
       opened.ready.catch(() => {}),
-      foreground && verifyPrivate
+      foreground && privateLaunch
         ? awaitPrivateHistoryProof(foreground, this.privateEvidence, target)
         : foreground
     ])

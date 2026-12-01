@@ -2,10 +2,12 @@ import { randomUUID } from 'node:crypto'
 import { access, rename, writeFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
+import { setImmediate as nextIoTurn } from 'node:timers/promises'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { isSqliteCorruption } from '../../../sqlite/sqlite-read-failure'
 import {
   readImportLedger,
+  ImportLedgerMembershipError,
   type ImportLedger,
   type ImportLedgerCheckpoint,
   type ImportLedgerStorage
@@ -75,7 +77,7 @@ export class WslCodexHistoryImportLedger implements ImportLedgerStorage {
         this.db.prepare('INSERT INTO state VALUES (1, ?)').run(legacy.recovered ? 1 : 0)
       })
       await writeFile(`${this.path}.initialized`, '')
-      return legacy
+      return this.readSource(sourceKey)
     }
     const ledger: ImportLedger = {
       version: 1,
@@ -95,13 +97,6 @@ export class WslCodexHistoryImportLedger implements ImportLedgerStorage {
       ...(row.seeding === 1 && { seeding: true })
     }
     ledger.sources[sourceKey] = source
-    for (const { name } of this.db
-      .prepare('SELECT name FROM handled WHERE source = ?')
-      .iterate(sourceKey)) {
-      if (typeof name === 'string') {
-        source.handled.push(name)
-      }
-    }
     for (const { name, mtime } of this.db
       .prepare('SELECT name, mtime FROM folders WHERE source = ?')
       .iterate(sourceKey)) {
@@ -110,6 +105,40 @@ export class WslCodexHistoryImportLedger implements ImportLedgerStorage {
       }
     }
     return ledger
+  }
+
+  async findHandled(
+    sourceKey: string,
+    names: Iterable<string>,
+    signal?: AbortSignal
+  ): Promise<ReadonlySet<string>> {
+    try {
+      const found = new Set<string>()
+      const lookup = this.db.prepare('SELECT 1 FROM handled WHERE source = ? AND name = ?')
+      let count = 0
+      for (const name of names) {
+        if (lookup.get(sourceKey, name)) {
+          found.add(name)
+        }
+        if (++count % 256 === 0) {
+          await nextIoTurn()
+          if (signal?.aborted) {
+            break
+          }
+        }
+      }
+      return found
+    } catch (cause) {
+      if (isSqliteCorruption(cause)) {
+        this.close()
+        await quarantineProgressDatabase(this.path).catch((quarantineFailure: unknown) => {
+          throw new ImportLedgerMembershipError('Could not quarantine Codex history progress', {
+            cause: quarantineFailure
+          })
+        })
+      }
+      throw new ImportLedgerMembershipError('Could not check Codex history progress', { cause })
+    }
   }
 
   async write(checkpoint: ImportLedgerCheckpoint): Promise<void> {

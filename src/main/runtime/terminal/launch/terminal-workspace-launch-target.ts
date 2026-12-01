@@ -11,6 +11,7 @@ export type TerminalWorkspaceLaunchOptions = {
   wslUserAct?: boolean
   readOnly?: boolean
   passiveCodexRestore?: boolean
+  restoreTabId?: string
 }
 
 // Why: folder and floating workspaces have no worktree row, so no parent, children or lineage.

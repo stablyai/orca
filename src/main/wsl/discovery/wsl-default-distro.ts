@@ -21,6 +21,11 @@ export const WSL_DEFAULT_DISTRO_TTL_MS = 5_000
 let cached: { value: WslDefaultDistro; at: number; list: readonly string[] | null } | null = null
 let inFlight: Promise<WslDefaultDistro> | null = null
 let registryInFlight: ReturnType<typeof queryRegistryDefault> | null = null
+let registryCached: {
+  value: Awaited<ReturnType<typeof queryRegistryDefault>>
+  at: number
+  list: readonly string[] | null
+} | null = null
 const pinned = new AsyncLocalStorage<{ value: WslDefaultDistro; active: boolean }>()
 
 async function queryRegistryDefault(): Promise<{ distro: string | null } | 'unreadable'> {
@@ -43,9 +48,21 @@ async function queryRegistryDefault(): Promise<{ distro: string | null } | 'unre
 }
 
 export function readRegistryDefault(): ReturnType<typeof queryRegistryDefault> {
-  registryInFlight ??= queryRegistryDefault().finally(() => {
-    registryInFlight = null
-  })
+  if (
+    registryCached &&
+    performance.now() - registryCached.at < WSL_DEFAULT_DISTRO_TTL_MS &&
+    registryCached.list === getCachedWslDistros()
+  ) {
+    return Promise.resolve(registryCached.value)
+  }
+  registryInFlight ??= queryRegistryDefault()
+    .then((value) => {
+      registryCached = { value, at: performance.now(), list: getCachedWslDistros() }
+      return value
+    })
+    .finally(() => {
+      registryInFlight = null
+    })
   return registryInFlight
 }
 

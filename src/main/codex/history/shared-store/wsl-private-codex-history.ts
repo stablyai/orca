@@ -63,18 +63,18 @@ export function createWslPrivateHistoryEvidence(
   }
 }
 
+export type WslPrivateHistorySettings = Partial<
+  Pick<
+    GlobalSettings,
+    | 'activeCodexManagedAccountId'
+    | 'activeCodexManagedAccountIdsByRuntime'
+    | 'codexManagedAccounts'
+    | 'codexShareHistoryAcrossAccounts'
+  >
+>
+
 export function assertPrivateWslCodexHistoryForRestore(
-  settings:
-    | Partial<
-        Pick<
-          GlobalSettings,
-          | 'activeCodexManagedAccountId'
-          | 'activeCodexManagedAccountIdsByRuntime'
-          | 'codexManagedAccounts'
-          | 'codexShareHistoryAcrossAccounts'
-        >
-      >
-    | undefined,
+  settings: WslPrivateHistorySettings | undefined,
   target: CodexAccountSelectionTarget,
   evidence = createWslPrivateHistoryEvidence()
 ): Promise<void> | undefined {

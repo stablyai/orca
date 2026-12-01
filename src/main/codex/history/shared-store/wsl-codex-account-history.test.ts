@@ -34,6 +34,10 @@ import {
   sendRemoteRuntimeSharedControlRequest
 } from '../../../ipc/runtime-environments/connections/runtime-environment-request-connections'
 import { resolvePairedCodexRestore } from '../../../ipc/runtime-environments/connectivity/wsl-paired-codex-restore'
+import {
+  readRegistryDefault,
+  WSL_DEFAULT_DISTRO_TTL_MS
+} from '../../../wsl/discovery/wsl-default-distro'
 
 const { runProcess, spawnProcess, uncProbe, openWslHistorySession } = vi.hoisted(() => ({
   runProcess: vi.fn(),
@@ -247,79 +251,134 @@ it('leaves a sharing-on restored account eligible before it has any private proo
   ).toBeUndefined()
 })
 
+it('does not reopen the guest for a settled private home', async () => {
+  const privateLaunch = { ...launch, shared: false }
+  const session = guest((request) => ({
+    result: request.op === 'pass' ? (request.mode === 'unshare' ? 'unshared' : 'shared') : 'pending'
+  }))
+  const opens = vi.fn()
+  const history = new WslCodexAccountHistoryLaunches(async () => {
+    opens()
+    return session
+  })
+  await history.prepareLaunch(privateLaunch, Promise.resolve())
+  await session.closed
+  for (let count = 0; count < 10; count += 1) {
+    await history.prepareLaunch(privateLaunch, Promise.resolve())
+  }
+  expect(opens).toHaveBeenCalledTimes(1)
+})
+
+it('shares registry-only default discovery across a restore burst and expires the result', async () => {
+  const startedAt = performance.now()
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(startedAt)
+  runProcess.mockResolvedValue({ code: 1 })
+  try {
+    await expect(Promise.all([readRegistryDefault(), readRegistryDefault()])).resolves.toEqual([
+      'unreadable',
+      'unreadable'
+    ])
+    await expect(readRegistryDefault()).resolves.toBe('unreadable')
+    expect(runProcess).toHaveBeenCalledTimes(1)
+    expect(runProcess.mock.calls[0][0]).toMatchObject({
+      program: expect.stringMatching(/reg\.exe$/i)
+    })
+    clock.mockReturnValue(startedAt + WSL_DEFAULT_DISTRO_TTL_MS + 1)
+    await expect(readRegistryDefault()).resolves.toBe('unreadable')
+    expect(runProcess).toHaveBeenCalledTimes(2)
+  } finally {
+    runProcess.mockReset()
+    clock.mockRestore()
+  }
+})
+
 const pane = {
   worktreeId: 'folder:wsl-restore',
   tabId: '11111111-1111-4111-8111-111111111111',
   leafId: '22222222-2222-4222-8222-222222222222'
 }
 
-it('holds a saved folder workspace pane before the running list and UNC folder check', async () => {
-  const settings = privateWslSettings()
-  const { worktreeId, tabId, leafId } = pane
-  const paneKey = `${tabId}:${leafId}`
-  const workspace = storeFolderWorkspace({
-    id: 'wsl-restore',
-    projectGroupId: 'group',
-    folderPath: toWindowsWslUncPath('/home/orca/project', launch.distro)
-  })
-  const session = getDefaultWorkspaceSession()
-  session.tabsByWorktree[worktreeId] = [
-    {
-      id: tabId,
-      worktreeId,
-      ptyId: 'stale-pty',
-      title: 'Codex',
-      customTitle: null,
-      color: null,
-      sortOrder: 0,
-      createdAt: 1
-    }
-  ]
-  session.terminalLayoutsByTabId[tabId] = {
-    root: { type: 'leaf', leafId },
-    activeLeafId: leafId,
-    expandedLeafId: null,
-    ptyIdsByLeafId: { [leafId]: 'stale-pty' }
-  }
-  session.sleepingAgentSessionsByPaneKey = {
-    [paneKey]: {
-      paneKey,
-      tabId,
-      worktreeId,
-      agent: 'codex',
-      origin: 'quit',
-      providerSession: { key: 'session_id', id: 'saved-codex-session' },
-      prompt: '',
-      state: 'working',
-      capturedAt: 1,
-      updatedAt: 1
-    }
-  }
-  const runtime = new OrcaRuntimeService(
-    partialRuntimeStore({
-      getFolderWorkspaces: () => [workspace],
-      getFolderWorkspace: () => workspace,
-      getSettings: () => settings,
-      getWorkspaceSession: () => session
+it.each(['folder', 'git'] as const)(
+  'holds a saved %s workspace pane before Git, the running list, or UNC',
+  async (kind) => {
+    const settings = privateWslSettings()
+    const { tabId, leafId } = pane
+    const paneKey = `${tabId}:${leafId}`
+    const workspace = storeFolderWorkspace({
+      id: 'wsl-restore',
+      projectGroupId: 'group',
+      folderPath: toWindowsWslUncPath('/home/orca/project', launch.distro)
     })
-  )
-  const pathProbe = vi.spyOn(FolderPathStatus, 'getResolvedFolderWorkspacePathStatus')
-  const platform = process.platform
-  Object.defineProperty(process, 'platform', { value: 'win32' })
-  try {
-    await expect(runtime.ensureRestoredPaneStarted(pane, { automatic: true })).rejects.toThrow(
-      'terminal_spawn_deferred:user_resume_required'
+    const repo = {
+      id: 'wsl-restore-git',
+      path: workspace.folderPath,
+      displayName: 'Git fixture',
+      badgeColor: 'blue',
+      addedAt: 1,
+      kind: 'git' as const
+    }
+    const worktreeId = kind === 'git' ? `${repo.id}::${repo.path}` : pane.worktreeId
+    const session = getDefaultWorkspaceSession()
+    session.tabsByWorktree[worktreeId] = [
+      {
+        id: tabId,
+        worktreeId,
+        ptyId: 'stale-pty',
+        title: 'Codex',
+        customTitle: null,
+        color: null,
+        sortOrder: 0,
+        createdAt: 1
+      }
+    ]
+    session.terminalLayoutsByTabId[tabId] = {
+      root: { type: 'leaf', leafId },
+      activeLeafId: leafId,
+      expandedLeafId: null,
+      ptyIdsByLeafId: { [leafId]: 'stale-pty' }
+    }
+    session.sleepingAgentSessionsByPaneKey = {
+      [paneKey]: {
+        paneKey,
+        tabId,
+        worktreeId,
+        agent: 'codex',
+        origin: 'quit',
+        providerSession: { key: 'session_id', id: 'saved-codex-session' },
+        prompt: '',
+        state: 'working',
+        capturedAt: 1,
+        updatedAt: 1
+      }
+    }
+    const runtime = new OrcaRuntimeService(
+      partialRuntimeStore({
+        getFolderWorkspaces: () => [workspace],
+        getFolderWorkspace: () => workspace,
+        getRepos: () => (kind === 'git' ? [repo] : []),
+        getRepo: (id) => (kind === 'git' && id === repo.id ? repo : undefined),
+        getSettings: () => settings,
+        getWorkspaceSession: () => session
+      })
     )
-    expect(runProcess).not.toHaveBeenCalled()
-    expect(spawnProcess).not.toHaveBeenCalled()
-    expect(pathProbe).not.toHaveBeenCalled()
-    expect(uncProbe).not.toHaveBeenCalled()
-    expect(openWslHistorySession).not.toHaveBeenCalled()
-  } finally {
-    Object.defineProperty(process, 'platform', { value: platform })
-    pathProbe.mockRestore()
+    const pathProbe = vi.spyOn(FolderPathStatus, 'getResolvedFolderWorkspacePathStatus')
+    const platform = process.platform
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    try {
+      await expect(
+        runtime.ensureRestoredPaneStarted({ ...pane, worktreeId }, { automatic: true })
+      ).rejects.toThrow('terminal_spawn_deferred:user_resume_required')
+      expect(runProcess).not.toHaveBeenCalled()
+      expect(spawnProcess).not.toHaveBeenCalled()
+      expect(pathProbe).not.toHaveBeenCalled()
+      expect(uncProbe).not.toHaveBeenCalled()
+      expect(openWslHistorySession).not.toHaveBeenCalled()
+    } finally {
+      Object.defineProperty(process, 'platform', { value: platform })
+      pathProbe.mockRestore()
+    }
   }
-})
+)
 
 it('holds a paired pane without a ready socket and only adopts a live match proved on that socket', async () => {
   const settings = privateWslSettings()

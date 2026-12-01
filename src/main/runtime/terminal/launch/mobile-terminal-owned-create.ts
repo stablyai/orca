@@ -64,7 +64,8 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
       undefined,
       {
         wslUserAct: opts.wslUserAct === true,
-        passiveCodexRestore: opts.resumeOrigin === 'saved' && opts.launchAgent === 'codex'
+        passiveCodexRestore: opts.resumeOrigin === 'saved' && opts.launchAgent === 'codex',
+        restoreTabId: opts.identity?.tabId
       }
     )
     const cwd = this.resolveWorkspaceTerminalStartupCwd(workspace, opts.cwd)

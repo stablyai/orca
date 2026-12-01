@@ -19,6 +19,7 @@ import {
 } from './codex-history-import-staging-record'
 import {
   hasUnsavedImportLedger,
+  ImportLedgerMembershipError,
   readImportLedger,
   writeImportLedger,
   type ImportLedgerStorage,
@@ -62,6 +63,7 @@ type FolderResult = ImportedFolder & {
 
 async function importFolder(
   args: CodexHistoryImportArgs,
+  sourceKey: string,
   folder: string,
   source: ImportedSource,
   handled: { has: (name: string) => boolean; add: (name: string) => void },
@@ -94,17 +96,21 @@ async function importFolder(
       forms.set(key, [...(forms.get(key) ?? []), entry.name])
     }
   }
+  const previous =
+    args.ledgerStorage && forms.size > 0
+      ? await args.ledgerStorage.findHandled(sourceKey, forms.keys(), args.signal)
+      : undefined
   for (const [key, keyForms] of forms) {
-    if (seedOnly) {
-      handled.add(key)
-      continue
-    }
     // One the user deleted stays deleted whichever form Codex leaves here.
-    if (handled.has(key)) {
+    if (handled.has(key) || previous?.has(key)) {
       continue
     }
     if (!args.isCurrent()) {
       return { copied, stopped: true }
+    }
+    if (seedOnly) {
+      handled.add(key)
+      continue
     }
     // Copies yield to launches between conversations; a launch never waits behind one.
     await args.waitForLaunches()
@@ -227,6 +233,7 @@ export async function importCodexHistory(args: CodexHistoryImportArgs): Promise<
   let copied = 0
   let unsaved = 0
   let stopped = false
+  let ledgerUsable = true
   let handledOffset = source.handled.length
   let resetFolders = Boolean(known && known !== source)
   const changedFolders = new Set<string>()
@@ -248,8 +255,12 @@ export async function importCodexHistory(args: CodexHistoryImportArgs): Promise<
       let result: FolderResult | null
       const handledBefore = knownNames.size
       try {
-        result = await importFolder(args, folder, source, handled, store, seedOnly)
+        result = await importFolder(args, sourceKey, folder, source, handled, store, seedOnly)
       } catch (error) {
+        if (error instanceof ImportLedgerMembershipError) {
+          ledgerUsable = false
+          throw error
+        }
         unread = true
         // Names this folder copied before failing are kept: they must stay handled.
         unsaved += 1
@@ -286,7 +297,10 @@ export async function importCodexHistory(args: CodexHistoryImportArgs): Promise<
       }
     }
   } finally {
-    if (unsaved > 0 || !known || resetFolders || hasUnsavedImportLedger(args.ledgerPath)) {
+    if (
+      ledgerUsable &&
+      (unsaved > 0 || !known || resetFolders || hasUnsavedImportLedger(args.ledgerPath))
+    ) {
       await save()
     }
   }

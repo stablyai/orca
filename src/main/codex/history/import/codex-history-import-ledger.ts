@@ -41,9 +41,17 @@ export type ImportLedgerCheckpoint = {
 }
 
 export type ImportLedgerStorage = {
+  /** Reads source metadata; handled names stay on disk until membership is needed. */
   read: (sourceKey: string) => Promise<ImportLedger>
+  findHandled: (
+    sourceKey: string,
+    names: Iterable<string>,
+    signal?: AbortSignal
+  ) => Promise<ReadonlySet<string>>
   write: (checkpoint: ImportLedgerCheckpoint) => Promise<void>
 }
+
+export class ImportLedgerMembershipError extends Error {}
 
 function emptyLedger(): ImportLedger {
   return { version: 1, sources: {} }
