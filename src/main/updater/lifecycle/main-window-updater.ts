@@ -5,6 +5,7 @@ import { getTrustedUIRendererWindow } from '../../ipc/ui'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { logStartupMilestone } from '../../startup/diagnostics/startup-diagnostics'
 import { normalizeUpdateDelayDays } from '../../../shared/updater/update-delay'
+import { resolveAutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
 import { isReleaseChannel } from '../../../shared/updater/release-channel'
 import {
   getActiveTeamCapabilities,
@@ -126,7 +127,8 @@ function buildUpdaterSetupOptions(
     },
     getUpdateDelayDays: () =>
       normalizeUpdateDelayDays(nativeSettings.getSettings().updateDelayDays),
-    getAutomaticUpdates: () => nativeSettings.getSettings().automaticUpdates === true,
+    getAutomaticUpdateMode: () => resolveAutomaticUpdateMode(nativeSettings.getSettings()),
+    getAutomaticUpdates: () => resolveAutomaticUpdateMode(nativeSettings.getSettings()) === 'auto',
     onBeforeQuitFailure: options?.onBeforeUpdateQuitFailure,
     installMode: options?.updateInstallMode
   }

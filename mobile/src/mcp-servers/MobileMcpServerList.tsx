@@ -130,6 +130,7 @@ function McpServerRow(props: {
         }))
   return (
     <ListRow
+      emphasis="content"
       title={mcpServerTitle(server)}
       subtitle={
         needsSignIn
@@ -192,6 +193,7 @@ function DiscoveredRow(props: {
       : null
   return (
     <ListRow
+      emphasis="content"
       title={entry.name}
       subtitle={[agents, only].filter(Boolean).join(' · ')}
       subtitleLines={1}

@@ -44,12 +44,16 @@ export function prepareWorkerQuestionLink(
   }
 }
 
-// A structured worker reads chat cards as its session and checks mail as its terminal.
+// Earlier builds stamped a structured worker's checked mail with its handle, not its session.
 function ownTakerKeys(caller: OrchestrationCallerIdentity): string[] {
-  return [
-    callerMailTaker(caller),
-    ...(caller.orcaSessionId ? [sessionMailTaker(caller.orcaSessionId)] : [])
-  ].map(mailTakerKey)
+  const keys = new Set([mailTakerKey(callerMailTaker(caller))])
+  if (caller.terminalHandle) {
+    keys.add(mailTakerKey({ kind: 'terminal', handle: caller.terminalHandle }))
+  }
+  if (caller.orcaSessionId) {
+    keys.add(mailTakerKey(sessionMailTaker(caller.orcaSessionId)))
+  }
+  return [...keys]
 }
 
 export function unlinkedOnPairedComputer(question: string): WorkerQuestionLink {

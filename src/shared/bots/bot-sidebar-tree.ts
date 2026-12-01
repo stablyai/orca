@@ -22,19 +22,17 @@ export type BotSidebarChatTrailing =
   | { kind: 'summary'; counts: ChatFoldCounts }
   | { kind: 'time'; at: number }
 
-/** A chat's "Show more" for its workers: a full step reads "Show 8 more", a last partial one names its count. */
-export type BotSidebarWorkerPaging = { remaining: number; label: 'step' | 'count' }
+/** A chat's "Show more" for its workers: how many lines its next step adds. */
+export type BotSidebarWorkerPaging = { count: number }
 
 export function botSidebarWorkerPagingLabel(
   t: BotChatTranslate,
   paging: BotSidebarWorkerPaging
 ): string {
-  return paging.label === 'step'
-    ? t('bots.chats.showEightMoreWorkers', 'Show 8 more workers')
-    : t('bots.chats.showMoreWorkers', 'Show {{count}} more workers', {
-        count: paging.remaining,
-        defaultValue_one: 'Show {{count}} more worker'
-      })
+  return t('bots.chats.showMoreWorkers', 'Show {{count}} more workers', {
+    count: paging.count,
+    defaultValue_one: 'Show {{count}} more worker'
+  })
 }
 
 export type BotSidebarChatView<T> = {
@@ -84,11 +82,8 @@ export function buildBotSidebarTree<T extends { id: string }>(input: {
     const foldable = workspaces.length > 0
     const open = foldable && input.foldOf(chat.chatId) === 'open'
     const steps = input.stepsOf(chat.chatId)
-    const page = visibleWithOverflow(
-      workspaces,
-      chatLinesLimit(workspaces, liveIds, steps),
-      (line) => line.id === input.activeLineId
-    )
+    const limit = chatLinesLimit(workspaces, liveIds, steps)
+    const page = visibleWithOverflow(workspaces, limit, (line) => line.id === input.activeLineId)
     return {
       chat,
       foldable,
@@ -98,10 +93,7 @@ export function buildBotSidebarTree<T extends { id: string }>(input: {
       paging:
         page.hiddenCount === 0
           ? null
-          : {
-              remaining: page.hiddenCount,
-              label: page.hiddenCount > CHAT_TREE_CAPS.step ? 'step' : 'count'
-            },
+          : { count: nextStepCount(workspaces, limit, page.visible.length, input.activeLineId) },
       steps
     }
   })
@@ -113,6 +105,20 @@ export function buildBotSidebarTree<T extends { id: string }>(input: {
     ),
     notes: botSidebarLineNotes(input.chats)
   }
+}
+
+/** The lines a chat's next step adds: the open line kept past the cap already shows, and a step that
+ *  would leave one line hidden shows it too. */
+function nextStepCount(
+  lines: readonly { id: string }[],
+  limit: number,
+  shown: number,
+  keptId: string | null
+): number {
+  const nextLimit = limit + CHAT_TREE_CAPS.step
+  const keptPastNext = shown > limit && lines.findIndex((line) => line.id === keptId) >= nextLimit
+  const next = Math.min(lines.length, nextLimit) + (keptPastNext ? 1 : 0)
+  return (next >= lines.length - 1 ? lines.length : next) - shown
 }
 
 /** Folded: what runs or waits, else when it last moved. A replying chat's spinner says enough. */

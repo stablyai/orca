@@ -3,6 +3,7 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { AntigravityAccountSelectParams } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
 import type { AntigravityAccountSelectResult } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { getAntigravityAccountService } from '../../../../antigravity/native-account-host'
+import { antigravityChatSignIn } from '../../../../antigravity/antigravity-chat-account'
 import { antigravitySignInHoldsNativeLogin } from '../../../../antigravity/antigravity-chat-sign-in'
 import { AGY_HOST_SELECTION } from '../../../../antigravity/agy-account-selection'
 import { withAntigravityChatBackend } from './antigravity-chat-backend'
@@ -53,8 +54,13 @@ export async function selectAntigravityAccount(
   if (target.runtime !== 'host' || switched.previous === undefined) {
     return withAntigravityChatBackend(runtime, target, state)
   }
-  // What chats listed belongs to the previous account.
+  // What chats listed belongs to the previous account; bump sign-in revision so open chats refresh.
   forgetAgyLogin(runtime)
+  const currentSignIn = antigravityChatSignIn.get().value
+  antigravityChatSignIn.set({
+    ...currentSignIn,
+    auth: currentSignIn.auth === 'signedOut' ? 'unknown' : currentSignIn.auth
+  })
   const terminals = await runtime.onAntigravityAccountSwitched({
     from: switched.previous,
     to: accountId,

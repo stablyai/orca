@@ -40,8 +40,6 @@ import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-ad
 const AVATAR = 32
 const LINE_INDENT = spacing.lg + AVATAR + spacing.md
 const DEPTH_STEP = 24
-// Grows the chevron's 20 pt column to a 44 pt target.
-const CHEVRON_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 } as const
 
 function ChatRowComponent({
   home,
@@ -73,8 +71,12 @@ function ChatRowComponent({
   const toggle = foldable
     ? () => setBotChatFold(facts.hostKey, facts.botId, chat.chatId, open ? 'folded' : 'open')
     : null
-  // The phone's chat covers the list, so no row is ever the open one here: a tap only opens, and
-  // folds are the chevron's alone.
+  const summaryInFold = Boolean(toggle && trailing?.kind === 'summary' && text)
+  const foldLabel = open
+    ? t('bots.chats.fold', 'Fold {{name}}', { name: title })
+    : t('bots.chats.unfold', 'Unfold {{name}}', { name: title })
+  // The phone's chat covers the list, so no row is ever the open one here: tapping the row opens
+  // the chat, and tapping the fold control (its running summary and chevron) toggles its workers.
   const press = () =>
     pressFoldableRow(
       {
@@ -86,50 +88,57 @@ function ChatRowComponent({
       { detail: 1 }
     )
   return (
-    <Pressable
-      style={({ pressed }) => [styles.chatRow, dimmed && styles.dimmed, pressed && styles.pressed]}
-      disabled={isReadOnly}
-      onPress={press}
-      accessibilityRole="button"
-      accessibilityLabel={[label, text].filter(Boolean).join(', ')}
-      accessibilityState={foldable ? { expanded: open } : undefined}
-    >
-      <View style={styles.chatSlot}>
-        <ChatBadgedIcon chat={chat} />
-      </View>
-      <Text style={[styles.chatTitle, chat.unread && styles.unread]} numberOfLines={1}>
-        {title}
-      </Text>
-      {text ? (
-        <Text style={styles.trailing} numberOfLines={1}>
-          {text}
-        </Text>
-      ) : null}
-      {toggle ? (
-        <View style={styles.chevron}>
-          <Pressable
-            hitSlop={CHEVRON_HIT_SLOP}
-            disabled={isReadOnly}
-            onPress={(event) => {
-              event.stopPropagation()
-              toggle()
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={
-              open
-                ? t('bots.chats.fold', 'Fold {{name}}', { name: title })
-                : t('bots.chats.unfold', 'Unfold {{name}}', { name: title })
-            }
-          >
-            {open ? (
-              <ChevronDown size={14} color={colors.textMuted} />
-            ) : (
-              <ChevronRight size={14} color={colors.textMuted} />
-            )}
-          </Pressable>
+    <View style={[styles.chatRow, dimmed && styles.dimmed]}>
+      <Pressable
+        style={({ pressed }) => [
+          styles.chatMain,
+          !toggle && styles.chatMainFull,
+          pressed && styles.pressed
+        ]}
+        disabled={isReadOnly}
+        onPress={press}
+        accessibilityRole="button"
+        accessibilityLabel={[label, summaryInFold ? null : text].filter(Boolean).join(', ')}
+      >
+        <View style={styles.chatSlot}>
+          <ChatBadgedIcon chat={chat} />
         </View>
+        <Text style={[styles.chatTitle, chat.unread && styles.unread]} numberOfLines={1}>
+          {title}
+        </Text>
+        {text && !summaryInFold ? (
+          <Text style={styles.trailing} numberOfLines={1}>
+            {text}
+          </Text>
+        ) : null}
+      </Pressable>
+      {toggle ? (
+        <Pressable
+          style={({ pressed }) => [
+            styles.foldToggle,
+            summaryInFold && styles.foldToggleSummary,
+            pressed && styles.pressed
+          ]}
+          disabled={isReadOnly}
+          onPress={toggle}
+          accessibilityRole="button"
+          accessibilityLabel={summaryInFold && text ? `${foldLabel}, ${text}` : foldLabel}
+          accessibilityState={{ expanded: open }}
+          aria-expanded={open}
+        >
+          {summaryInFold ? (
+            <Text style={styles.foldSummary} numberOfLines={1}>
+              {text}
+            </Text>
+          ) : null}
+          {open ? (
+            <ChevronDown size={14} color={colors.textMuted} />
+          ) : (
+            <ChevronRight size={14} color={colors.textMuted} />
+          )}
+        </Pressable>
       ) : null}
-    </Pressable>
+    </View>
   )
 }
 
@@ -267,10 +276,18 @@ const stylesSheet = themedStyleSheet((colors) => ({
   chatRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: 44
+  },
+  chatMain: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: spacing.md,
     minHeight: 44,
-    paddingHorizontal: spacing.lg
+    paddingLeft: spacing.lg
   },
+  chatMainFull: { paddingRight: spacing.lg },
   chatSlot: { width: AVATAR, alignItems: 'center', justifyContent: 'center' },
   line: {
     flexDirection: 'row',
@@ -286,8 +303,20 @@ const stylesSheet = themedStyleSheet((colors) => ({
   note: { color: colors.textMuted, fontWeight: '400' },
   // The bot row's age type, so a list's times share one size and edge.
   trailing: { fontSize: 11, color: colors.textMuted, flexShrink: 0, maxWidth: '46%' },
+  foldToggle: {
+    minWidth: 44,
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: spacing.xs,
+    paddingLeft: spacing.sm,
+    paddingRight: spacing.lg,
+    flexShrink: 0
+  },
+  foldToggleSummary: { maxWidth: '58%' },
+  foldSummary: { fontSize: 11, color: colors.textMuted, flexShrink: 1 },
   pagingDot: { fontSize: 13, color: colors.textMuted },
-  chevron: { width: 20, alignItems: 'flex-end' },
   pill: { flexShrink: 0, maxWidth: '40%' },
   noLogo: { width: BOT_WORKSPACE_LINE_LOGO.size },
   paging: {
