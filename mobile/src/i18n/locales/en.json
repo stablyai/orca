@@ -2445,10 +2445,10 @@
       "ignored": "Ignored by .gitignore"
     },
     "fileExplorerRowActions": {
-      "copyName": "Copy Name",
-      "copyRelativePath": "Copy Relative Path",
-      "newFile": "New File",
-      "newFolder": "New Folder",
+      "copyName": "Copy name",
+      "copyRelativePath": "Copy path",
+      "newFile": "New file",
+      "newFolder": "New folder",
       "rename": "Rename",
       "duplicate": "Duplicate",
       "create": "Create",
@@ -2468,8 +2468,8 @@
       "shareFailed": "Couldn't share {{name}}",
       "shareTooLarge": "Files larger than 256 MB can’t be shared from the phone",
       "shareHostOutdated": "Update Orca where this workspace runs to share files",
-      "uploadHere": "Upload Here",
-      "uploadFiles": "Upload Files",
+      "uploadHere": "Upload here",
+      "uploadFiles": "Upload files",
       "noFreeCopyName": "No free name for a copy of {{name}}"
     },
     "fileExplorerUpload": {
