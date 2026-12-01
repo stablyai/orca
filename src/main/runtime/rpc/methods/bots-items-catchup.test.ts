@@ -104,7 +104,7 @@ describe('bots.items.list catchUp', () => {
               links: [],
               version: item.version,
               lastEventId: `e${item.lastEventId}`,
-              othersLastEventId: `e${item.othersLastEvent}`,
+              othersLastEventId: `e${item.lastEventId}`,
               snoozedUntil: item.snoozedUntil,
               lastActivityAt: item.lastActivityAt,
               createdAt: item.createdAt,

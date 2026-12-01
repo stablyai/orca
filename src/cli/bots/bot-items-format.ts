@@ -161,9 +161,11 @@ export function formatBotItemList(view: BotItemListView, now: number): string {
     view.items.length === 0
       ? [`${view.botName} has no items here.`]
       : view.items.map((item) => formatBotItemRow(item, now, cutoffAt))
-  return [...header, ...rows, ...(view.nextCursor ? [`More: --cursor ${view.nextCursor}`] : [])].join(
-    '\n'
-  )
+  return [
+    ...header,
+    ...rows,
+    ...(view.nextCursor ? [`More: --cursor ${view.nextCursor}`] : [])
+  ].join('\n')
 }
 
 function linkLine(link: BotItemLinkView): string {
