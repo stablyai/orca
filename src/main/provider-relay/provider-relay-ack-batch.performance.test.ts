@@ -1,5 +1,4 @@
 import { expect, it, vi } from 'vitest'
-import { RELAY_ACKS_MAX } from '../daemon/protocol/daemon-provider-relay-protocol'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { ProviderRelayAckBatch, RELAY_ACK_CADENCE_MS } from './provider-relay-ack-batch'
 
@@ -29,7 +28,7 @@ it.each([100, 1_000])('bounds ack work and timers for %i relays', async (relays)
     await vi.advanceTimersByTimeAsync(25)
     await Promise.all(pending)
     expect(entries).toEqual(ids)
-    expect(requests).toBe(Math.ceil(relays / RELAY_ACKS_MAX))
+    expect(requests).toBe(1)
     expect(vi.getTimerCount()).toBe(0)
 
     const canceled = ids.map((relayId) => {
@@ -45,7 +44,7 @@ it.each([100, 1_000])('bounds ack work and timers for %i relays', async (relays)
     expect(vi.getTimerCount()).toBe(0)
     await vi.advanceTimersByTimeAsync(60_000)
     expect(entries).toEqual(ids)
-    expect(requests).toBe(Math.ceil(relays / RELAY_ACKS_MAX))
+    expect(requests).toBe(1)
   } finally {
     vi.useRealTimers()
   }

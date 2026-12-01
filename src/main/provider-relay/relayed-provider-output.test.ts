@@ -678,4 +678,29 @@ describe('relayed provider output', () => {
       through: 3
     })
   })
+
+  it('keeps unread pushed records when a forced ack covers later held output', async () => {
+    const acks: unknown[][] = []
+    const stdout = new Readable({ read() {} })
+    const output = new RelayedProviderOutput({
+      stdout,
+      durable: async () => true,
+      passWhileHeld: () => false,
+      ack: async (seq, keepFrom, flags) => {
+        acks.push([seq, keepFrom, flags])
+      }
+    })
+    output.recordTaking.claim()
+    output.restartAt(0)
+    output.line('relayData', 1, 'a'.repeat(40_000))
+    output.line('relayData', 2, 'b'.repeat(40_000))
+    output.line('relayData', 3, 'held-3')
+    const releasing = output.release()
+    // First release slice pushed 1 and 2 (> 64 KiB) while 3 stays held; reader took only 1.
+    output.recordTaking.taken()
+    await output.settle(true, 3)
+    expect(acks[0]).toEqual([3, 2, { held: true }])
+    output.stop()
+    await releasing
+  })
 })

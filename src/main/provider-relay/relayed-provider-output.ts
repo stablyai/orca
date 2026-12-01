@@ -301,11 +301,13 @@ export class RelayedProviderOutput {
       // A held replay can be received before its chat is ready; the daemon spools it.
       const hold = this.cursor.forced && !ackFloor?.keepsHeldReplay
       const heldFrom = hold ? (this.held?.firstAfter(this.cursor.releasedThrough) ?? null) : null
-      const target = Math.max(
-        this.consumption.upTo(this.pushedSeq),
-        heldFrom === null ? 0 : this.deliveredSeq
-      )
-      const ack = this.cursor.plan(target, heldFrom, save, ackFloor)
+      const consumed = this.consumption.upTo(this.pushedSeq)
+      const keepHeldFrom =
+        heldFrom === null
+          ? null
+          : Math.max(this.cursor.releasedThrough + 1, Math.min(heldFrom, consumed + 1))
+      const target = Math.max(consumed, heldFrom === null ? 0 : this.deliveredSeq)
+      const ack = this.cursor.plan(target, keepHeldFrom, save, ackFloor)
       if (!ack) {
         return
       }
