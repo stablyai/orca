@@ -9,15 +9,19 @@ import type {
 } from './journal-reads'
 import { journalContextEpoch } from './context-epochs/journal-context-epoch'
 import type { SqliteBindings, SqliteRow } from '../../sqlite/sqlite-statement'
-import { hydrateJournalStoredItem, readJournalStoredItem } from './journal-stored-output-rows'
-import { hasJournalStoredOutput, journalStoredRowRestoredBytes } from './journal-stored-output'
+import { readJournalStoredItem } from './journal-stored-output-rows'
+import { hasJournalStoredOutput, journalItemOutputPreview } from './journal-stored-output'
+import {
+  CONTINUED_ROW_BYTES,
+  CONTINUED_TEXT_BYTES,
+  EXCERPT_BYTES,
+  EXPORT_STORED_BLOB,
+  continuedPayload,
+  resolveInlineContinuationItem,
+  resolveStoredContinuationItem
+} from './journal-stored-output-continuation'
 
 const PAGE = 256
-// Rows under this size carry their whole text; a larger tool output or patch streams in byte chunks.
-const CONTINUED_ROW_BYTES = 64 * 1024
-const CONTINUED_TEXT_BYTES = 32 * 1024
-// Byte slices pass NUL; a character cut at either edge only blurs the summary's excerpt.
-const EXCERPT_BYTES = 8 * 1024
 const SPILL_WRITE_BYTES = 8 * 1024 * 1024
 
 /**
@@ -78,7 +82,10 @@ export function readJournalDomainContinuation(
   operation: JournalContinuationRead
 ): JournalContinuationReadResult {
   return operation.kind === 'continuation-context'
-    ? { kind: 'continuation-context', context: readJournalDomainContinuationContext(db, target) }
+    ? {
+        kind: 'continuation-context',
+        context: readJournalDomainContinuationContext(db, target)
+      }
     : spillJournalDomainContinuation(db, target, operation.spill)
 }
 
@@ -130,7 +137,7 @@ function readJournalDomainContinuationPage(
   const { after } = from
   if (from.part === 'items') {
     const rows = db
-      .prepare(`SELECT ${EXPORT_PAYLOAD} AS payload_json, output_blob, item_owner_json, sequence, sequence_index, ordinal
+      .prepare(`SELECT ${EXPORT_PAYLOAD} AS payload_json, ${EXPORT_STORED_BLOB} AS output_blob, item_owner_json, sequence, sequence_index, ordinal
       FROM journal_items INDEXED BY journal_items_visible_position
       WHERE session_id=? AND epoch=? AND hidden=0 AND sequence>?
         ${after.length ? 'AND (sequence, sequence_index, ordinal)>(?, ?, ?)' : ''}
@@ -146,25 +153,18 @@ function readJournalDomainContinuationPage(
       const json = String(row.payload_json)
       const parsed: AgentJournalRenderItem = JSON.parse(json)
       // By the row's marker, not its blob: an older build can leave a blob behind an inline row.
-      const stored = hasJournalStoredOutput(parsed)
-      const restoredBytes = stored ? journalStoredRowRestoredBytes(json, parsed) : null
-      const item = hydrateJournalStoredItem(
-        db,
-        prefix,
-        parsed,
-        row.output_blob,
-        row.item_owner_json
-      )
-      const taken = stored ? cutStoredContinuedField(item, restoredBytes) : takeContinuedField(item)
-      if (taken) {
+      const resolved = hasJournalStoredOutput(parsed)
+        ? resolveStoredContinuationItem(db, prefix, json, parsed, row)
+        : resolveInlineContinuationItem(db, prefix, parsed, row)
+      if (resolved.taken) {
         continued.push({
           index: items.length,
-          itemId: item.itemId,
-          revision: item.revision,
-          ...taken
+          itemId: resolved.item.itemId,
+          revision: resolved.item.revision,
+          ...resolved.taken
         })
       }
-      items.push(item)
+      items.push(resolved.item)
     }
     const tail = count === PAGE ? last : undefined
     const next: SqliteBindings = tail ? [tail.sequence, tail.sequence_index, tail.ordinal] : []
@@ -185,57 +185,6 @@ function readJournalDomainContinuationPage(
     submissions: rows.map((row) => JSON.parse(String(row.payload_json))),
     next: next.length ? { part: 'sends', after: next } : null
   }
-}
-
-function continuedPayload(item: AgentJournalRenderItem, field: 'output' | 'patch') {
-  const { body } = item
-  return field === 'patch'
-    ? body.kind === 'diff'
-      ? body.patch
-      : undefined
-    : body.kind === 'tool-call'
-      ? body.output
-      : undefined
-}
-
-/** A text restored from its row's blob is cut as EXPORT_PAYLOAD cuts an inline one. */
-function cutStoredContinuedField(
-  item: AgentJournalRenderItem,
-  /** The restored row's UTF-8 JSON, which is what octet_length measures for an inline row. */
-  restoredBytes: number | null
-): Pick<JournalContinuedPayload, 'field' | 'bytes'> | null {
-  if (restoredBytes !== null && restoredBytes <= CONTINUED_ROW_BYTES) {
-    return null
-  }
-  const field = item.body.kind === 'diff' ? 'patch' : 'output'
-  const payload = continuedPayload(item, field)
-  if (!payload) {
-    return null
-  }
-  const text = Buffer.from(payload.head, 'utf8')
-  // A marker from before recorded lengths is measured on the restored item.
-  if (
-    text.length <= CONTINUED_TEXT_BYTES ||
-    (restoredBytes === null &&
-      Buffer.byteLength(JSON.stringify(item), 'utf8') <= CONTINUED_ROW_BYTES)
-  ) {
-    return null
-  }
-  payload.head = `${text.subarray(0, EXCERPT_BYTES).toString('utf8')}\n…\n${text.subarray(-EXCERPT_BYTES).toString('utf8')}`
-  return { field, bytes: text.length }
-}
-
-function takeContinuedField(
-  item: AgentJournalRenderItem
-): Pick<JournalContinuedPayload, 'field' | 'bytes'> | null {
-  const { body } = item
-  const payload = body.kind === 'tool-call' ? body.output : body.kind === 'diff' ? body.patch : null
-  if (!payload || !('continued' in payload)) {
-    return null
-  }
-  const bytes = Number(payload.continued)
-  delete payload.continued
-  return { field: body.kind === 'diff' ? 'patch' : 'output', bytes }
 }
 
 /**
@@ -270,7 +219,7 @@ function spillJournalDomainContinuation(
   return { kind: 'continuation-spill', bytes: bytes.length }
 }
 
-/** A stored text's UTF-8 bytes, restored from its blob; none when the blob can't be read. */
+/** A stored text's UTF-8 bytes, restored from its blob; falls back to its inline preview if corrupt. */
 function storedSpillBytes(
   db: Database.Database,
   target: { sessionId: string; epoch: string },
@@ -283,7 +232,10 @@ function storedSpillBytes(
     row.stored_json,
     row.output_blob
   )
-  const payload = hasJournalStoredOutput(item) ? undefined : continuedPayload(item, spill.field)
+  const payload = continuedPayload(
+    hasJournalStoredOutput(item) ? journalItemOutputPreview(item) : item,
+    spill.field
+  )
   return payload ? Buffer.from(payload.head, 'utf8') : null
 }
 
