@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as ClaudeAccountFolder from '../../sign-in/claude-account-folder'
 import type { ClaudeProfileRouterSettings } from '../routing/claude-profile-router'
 import { ClaudeWslProfileRouter } from './claude-profile-wsl-router'
 
@@ -19,7 +20,7 @@ vi.mock('../../../wsl/discovery/distro-catalog', () => ({
 }))
 
 vi.mock('../../sign-in/claude-account-folder', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../sign-in/claude-account-folder')>()
+  const actual = await importOriginal<typeof ClaudeAccountFolder>()
   return {
     ...actual,
     readClaudeFolderLoginAsync
@@ -32,6 +33,7 @@ const SAVED_ACCOUNT = {
   accountUuid: 'uuid-alice',
   organizationUuid: 'org-1',
   authMethod: 'subscription-oauth' as const,
+  managedAuthPath: '/home/alice/.orca/claude-profiles/acct-1',
   managedAuthRuntime: 'wsl' as const,
   wslDistro: 'Ubuntu',
   createdAt: 1,
@@ -39,12 +41,12 @@ const SAVED_ACCOUNT = {
   lastAuthenticatedAt: 1
 }
 
-function makeRouter(
-  settings: Pick<
-    ClaudeProfileRouterSettings,
-    'claudeManagedAccounts' | 'activeClaudeManagedAccountId' | 'activeClaudeManagedAccountIdsByRuntime'
-  >
-) {
+type TestRouterSettings = Pick<
+  ClaudeProfileRouterSettings,
+  'claudeManagedAccounts' | 'activeClaudeManagedAccountId' | 'activeClaudeManagedAccountIdsByRuntime'
+>
+
+function makeRouter(settings: TestRouterSettings) {
   return new ClaudeWslProfileRouter({
     getSettings: () => ({
       ...settings,
