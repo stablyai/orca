@@ -14,6 +14,7 @@ import {
   runtimeEnvironmentStatusFromSnapshot,
   type RuntimeEnvironmentStatus
 } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
+import type { Store } from '../../../persistence/loading-store/store'
 import type { MobileDesktopRelayHosts } from '../../../runtime/mobile-desktop-relay/mobile-desktop-relay-hosts'
 import {
   prepareManagedRuntimeRequest,
@@ -87,7 +88,9 @@ function desktopWslHostFlags(reach: WslHostPhoneReach | null): {
 }
 
 /** Relay requests use exact saved environment IDs. */
-export function createRuntimeEnvironmentMobileRelayHosts(): MobileDesktopRelayHosts {
+export function createRuntimeEnvironmentMobileRelayHosts(
+  getStore?: () => Store | null
+): MobileDesktopRelayHosts {
   const userDataPath = getRuntimeEnvironmentRegistryRoot()
   return {
     list: async () => {
@@ -179,6 +182,24 @@ export function createRuntimeEnvironmentMobileRelayHosts(): MobileDesktopRelayHo
             : {})
         }
       ),
+    enforceUpdaterPolicy: async (host, method, params) => {
+      const store = getStore?.()
+      if (!store) {
+        return { kind: 'forward', params }
+      }
+      const { applyRemoteServerUpdaterPolicyGate, readDesktopRemoteServerUpdatePolicyContext } =
+        await import('../connectivity/runtime-environment-updater-policy-gate')
+      return applyRemoteServerUpdaterPolicyGate({
+        userDataPath,
+        environment: { id: host.environmentId, runtimeId: null },
+        args: {
+          method,
+          expectedEnvironmentPairingRevision: host.pairingRevision
+        },
+        params,
+        getPolicyContext: () => readDesktopRemoteServerUpdatePolicyContext(store)
+      })
+    },
     serverStateForOpening: async (environmentId) =>
       await recipeVmServerState(userDataPath, environmentId),
     userDisconnects: runtimeEnvironmentManualDisconnectCount,

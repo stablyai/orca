@@ -15,16 +15,11 @@ import {
   type ReleaseDelayResult
 } from './updater-release-delay'
 import { listMainRepoReleaseBuildsUntil } from './updater-release-builds'
+import { loadSharedAtomFeed, loadSharedOlderReleases } from './updater-release-discovery-cache'
 import type { ReleaseBuild } from '../../../shared/updater/release-channel'
 
 const ATOM_FEED_URL = 'https://github.com/stablyai/orca/releases.atom'
 const MAX_MANIFEST_PROBE_CANDIDATES = 6
-// Releases past the feed don't change and newer ones come from Atom, so a list that settled the delay stays accurate.
-const OLDER_RELEASES_TTL_MS = 6 * 60 * 60 * 1000
-const olderReleasesCache = new Map<
-  string,
-  { tags: DatedReleaseTag[]; expiresAt: number; exhaustive: boolean }
->()
 
 // Atom includes stable and prerelease tags without channel filtering.
 const ENTRY_RE = /<entry>([\s\S]*?)<\/entry>/g
@@ -50,31 +45,33 @@ export function isPerfPrereleaseTag(tag: string): boolean {
 }
 
 async function fetchReleaseFeedTags(): Promise<ReleaseFeedTag[] | null> {
-  try {
-    const res = await net.fetch(ATOM_FEED_URL, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
-    if (!res.ok) {
+  return loadSharedAtomFeed(async () => {
+    try {
+      const res = await net.fetch(ATOM_FEED_URL, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
+      if (!res.ok) {
+        return null
+      }
+      const body = await res.text()
+      const tags: ReleaseFeedTag[] = []
+
+      for (const entry of body.matchAll(ENTRY_RE)) {
+        const tag = entry[1].match(TAG_HREF_RE)?.[1]
+        if (!tag) {
+          continue
+        }
+        const version = normalizeTagToVersion(tag)
+        if (isValidVersion(version)) {
+          const releasedAt = Date.parse(entry[1].match(ENTRY_UPDATED_RE)?.[1] ?? '')
+          tags.push({ tag, version, releasedAt: Number.isNaN(releasedAt) ? null : releasedAt })
+        }
+      }
+
+      tags.sort((left, right) => compareVersions(right.version, left.version))
+      return tags
+    } catch {
       return null
     }
-    const body = await res.text()
-    const tags: ReleaseFeedTag[] = []
-
-    for (const entry of body.matchAll(ENTRY_RE)) {
-      const tag = entry[1].match(TAG_HREF_RE)?.[1]
-      if (!tag) {
-        continue
-      }
-      const version = normalizeTagToVersion(tag)
-      if (isValidVersion(version)) {
-        const releasedAt = Date.parse(entry[1].match(ENTRY_UPDATED_RE)?.[1] ?? '')
-        tags.push({ tag, version, releasedAt: Number.isNaN(releasedAt) ? null : releasedAt })
-      }
-    }
-
-    tags.sort((left, right) => compareVersions(right.version, left.version))
-    return tags
-  } catch {
-    return null
-  }
+  })
 }
 
 type OlderTagsFilter = {
@@ -224,28 +221,20 @@ async function fetchOlderReleaseTags(
   now: number,
   filter?: OlderTagsFilter
 ): Promise<ReleaseFeedTag[] | null> {
-  const cacheKey = filter?.cacheKey ?? 'desktop'
-  const cached = olderReleasesCache.get(cacheKey)
-  if (cached && cached.expiresAt > now && (cached.exhaustive || settlesDelay(cached.tags))) {
-    return cached.tags
-  }
-  try {
-    const builds = await listMainRepoReleaseBuildsUntil(
-      (listed) => settlesDelay(listed.map(toDatedReleaseTag)),
-      filter?.platform ?? process.platform,
-      process.arch,
-      filter?.hasInstallableAsset
-    )
-    const tags = builds.map(toDatedReleaseTag)
-    olderReleasesCache.set(cacheKey, {
-      tags,
-      expiresAt: now + OLDER_RELEASES_TTL_MS,
-      exhaustive: !settlesDelay(tags)
-    })
-    return tags
-  } catch {
-    return null
-  }
+  return loadSharedOlderReleases(filter?.cacheKey ?? 'desktop', settlesDelay, now, async () => {
+    try {
+      const builds = await listMainRepoReleaseBuildsUntil(
+        (listed) => settlesDelay(listed.map(toDatedReleaseTag)),
+        filter?.platform ?? process.platform,
+        // Never leak desktop's own process.arch onto a remote server of another platform.
+        filter ? null : process.arch,
+        filter?.hasInstallableAsset
+      )
+      return builds.map(toDatedReleaseTag)
+    } catch {
+      return null
+    }
+  })
 }
 
 function toDatedReleaseTag({ tag, version, publishedAt }: ReleaseBuild): ReleaseFeedTag {

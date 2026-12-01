@@ -66,6 +66,15 @@ export type MobileDesktopRelayHosts = {
     params: unknown,
     options?: MobileDesktopRelayCallOptions
   ) => Promise<RuntimeRpcResponse<unknown>>
+  /** Enforce desktop-held update policy on relayed updater.check / updater.install calls. */
+  enforceUpdaterPolicy?: (
+    host: Pick<MobileDesktopRelayHost, 'environmentId' | 'pairingRevision'>,
+    method: 'updater.check' | 'updater.install',
+    params: unknown
+  ) => Promise<
+    | { kind: 'forward'; params: unknown }
+    | { kind: 'respond'; response: RuntimeRpcResponse<unknown> }
+  >
   /** Whether this desktop renders the page itself as a client-placed page of that server. */
   hostsBrowserPage: (environmentId: string, browserPageId: string) => boolean
   /** Active desktop browser host, used only after the delegated phone is admitted on the server. */

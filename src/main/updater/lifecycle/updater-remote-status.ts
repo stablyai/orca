@@ -68,16 +68,7 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
   ): RemoteServerUpdaterSnapshot {
     this.assertRemoteServerUpdateAvailable()
     this.assertRemoteUpdaterIdle()
-    // Desktop Electron hosts pin their own feed; strip client-injected targetTag so team-managed hosts don't reject it as a dev-channel pin.
-    const checkOptions =
-      options && options.targetTag !== undefined && options.channel === undefined
-        ? {
-            includePrerelease: options.includePrerelease,
-            includePerfPrerelease: options.includePerfPrerelease,
-            ignoreUpdateDelay: options.ignoreUpdateDelay
-          }
-        : options
-    this.checkForUpdatesFromMenu(checkOptions)
+    this.checkForUpdatesFromMenu(options)
     return this.getRemoteServerUpdaterSnapshot(runtimeId)
   }
 

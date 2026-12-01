@@ -1,8 +1,13 @@
 import { net } from 'electron'
 import { parse } from 'yaml'
-import { WINDOWS_ARM64_UPDATE_CHANNEL } from '../../../shared/updater/release-channel'
+import {
+  getUpdateManifestNamesForPlatform,
+  WINDOWS_ARM64_UPDATE_CHANNEL
+} from '../../../shared/updater/release-channel'
+import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { readManifestDaemonProtocolVersion } from '../../../shared/updater/daemon-protocol-downgrade'
 import { isWindowsArm64 } from '../../windows-arm64'
+import { loadSharedAssetReadiness } from './updater-release-discovery-cache'
 
 const RELEASES_DOWNLOAD_BASE = 'https://github.com/stablyai/orca/releases/download'
 export const FETCH_TIMEOUT_MS = 5000
@@ -124,16 +129,40 @@ async function getReleaseAssetReadiness(
   const assetUrl = isRelativeAsset
     ? getReleaseAssetUrl(tag, assetName.split('/').findLast(Boolean) ?? assetName)
     : assetName
-  // Why: net.fetch HEAD leaves its response without an error listener, so a proxy 407 would crash main.
-  const response = await requestReleaseHead(assetUrl, isGitHubReleaseAsset ? 'manual' : 'follow')
-  if (!response) {
-    return 'unavailable'
-  }
-  const ready =
-    response.redirectUrl !== undefined
-      ? response.statusCode >= 300 && response.statusCode < 400
-      : response.statusCode >= 200 && response.statusCode < 300
-  return response.statusCode === 404 ? 'not-ready' : ready ? 'ready' : 'unavailable'
+  const redirect = isGitHubReleaseAsset ? 'manual' : 'follow'
+  return loadSharedAssetReadiness(`${assetUrl}\0${redirect}`, async () => {
+    // Why: net.fetch HEAD leaves its response without an error listener, so a proxy 407 would crash main.
+    const response = await requestReleaseHead(assetUrl, redirect)
+    if (!response) {
+      return 'unavailable'
+    }
+    const ready =
+      response.redirectUrl !== undefined
+        ? response.statusCode >= 300 && response.statusCode < 400
+        : response.statusCode >= 200 && response.statusCode < 300
+    return response.statusCode === 404 ? 'not-ready' : ready ? 'ready' : 'unavailable'
+  })
+}
+
+export const ORCA_SERVER_SHA256SUMS_ASSET = 'orca-server-sha256sums.txt'
+
+export function isLinuxHeadlessServerTarget(target: {
+  hostPlatform?: NodeJS.Platform
+  installMode?: RemoteServerUpdateInstallMode
+}): boolean {
+  return target.hostPlatform === 'linux' && target.installMode === 'supervised-headless-serve'
+}
+
+export function probeRemoteServerTagReadiness(
+  tag: string,
+  target: { hostPlatform?: NodeJS.Platform; installMode?: RemoteServerUpdateInstallMode }
+): Promise<PlatformManifestStatus> {
+  const assets = isLinuxHeadlessServerTarget(target)
+    ? [ORCA_SERVER_SHA256SUMS_ASSET]
+    : target.hostPlatform
+      ? getUpdateManifestNamesForPlatform(target.hostPlatform)
+      : []
+  return getAnyReleaseAssetReadiness(tag, assets)
 }
 
 /** Ready when any listed release asset exists on the concrete tag (e.g., server checksums or remote platform manifests). */

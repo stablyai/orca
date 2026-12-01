@@ -44,11 +44,10 @@ import { watchRuntimeEnvironmentPreference } from './catalog/runtime-environment
 import { publishRuntimeEnvironmentCatalogChanged } from './catalog/runtime-environment-catalog-broadcast'
 import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { resetDesktopBrowserBridgeEnvironment } from '../browser/desktop-browser-bridge-reconcile'
-import { isReleaseChannel } from '../../../shared/updater/release-channel'
-import { normalizeUpdateDelayDays } from '../../../shared/updater/update-delay'
-import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
-import { clearRemoteServerUpdateApproval } from '../../updater/releases/remote-server-update-approvals'
-import type { RemoteServerUpdatePolicyContext } from '../../updater/releases/remote-server-release-policy'
+import {
+  clearRemoteServerUpdateApproval,
+  pruneRemoteServerUpdateApprovals
+} from '../../updater/releases/remote-server-update-approvals'
 
 const remoteRuntimeSubscriptions = new Map<string, RetainedRemoteRuntimeSubscription>()
 const getUserDataPath = getRuntimeEnvironmentRegistryRoot
@@ -148,27 +147,13 @@ async function retireStateOfRemovedEnvironments(store: Store): Promise<void> {
     console.warn('[runtime-environments] orphaned session reconcile failed:', error)
   }
   await forgetPortForwardsOfRemovedEnvironments(known)
+  if (known) {
+    pruneRemoteServerUpdateApprovals(known)
+  }
 }
 
 const pendingSubscriptions = new Map<string, PendingRuntimeSubscription>()
 let stopPreferenceWatch: (() => void) | undefined
-
-async function readDesktopRemoteServerUpdatePolicyContext(
-  store: Store
-): Promise<RemoteServerUpdatePolicyContext> {
-  const [{ ensureAutoUpdaterConfigured }, { getEmergencyUpdateFloor }] = await Promise.all([
-    import('../../updater/lifecycle/main-window-updater'),
-    import('../../updater/releases/updater-emergency-policy')
-  ])
-  await ensureAutoUpdaterConfigured()
-  const override = store.getUI().releaseChannelOverride
-  return {
-    teamPolicy: getActiveTeamCapabilities()?.teamPolicy,
-    emergencyFloor: getEmergencyUpdateFloor(),
-    memberChannel: isReleaseChannel(override) ? override : null,
-    getUpdateDelayDays: () => normalizeUpdateDelayDays(store.getSettings().updateDelayDays)
-  }
-}
 
 export async function registerRuntimeEnvironmentHandlers(
   store: Store,
@@ -200,7 +185,10 @@ export async function registerRuntimeEnvironmentHandlers(
     getUserDataPath,
     (environment, method, response) =>
       recordHostRepoCatalogAnswer(store, environment, method, response),
-    () => readDesktopRemoteServerUpdatePolicyContext(store)
+    async () =>
+      (
+        await import('./connectivity/runtime-environment-updater-policy-gate')
+      ).readDesktopRemoteServerUpdatePolicyContext(store)
   )
   setManagedOrcadPairingRepairedListener(invalidateRuntimeEnvironmentTransport)
   setRefusedPairingHandlers({

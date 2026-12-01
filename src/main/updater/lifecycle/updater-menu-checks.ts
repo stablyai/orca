@@ -3,7 +3,12 @@ import { isMacInstallRequested } from '../mac-install/updater-mac-install'
 import type { UpdateCheckOptions } from '../../../shared/updater/update-status-types'
 import type { ReleaseChannel } from '../../../shared/updater/release-channel'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
-import { isTeamUpdatesDisabled, managesUpdates } from '../releases/updater-release-policy'
+import {
+  isTeamUpdatesDisabled,
+  managesUpdates,
+  releaseSelectionPolicy
+} from '../releases/updater-release-policy'
+import { pinElectronRemoteTargetFeed } from '../releases/updater-pinned-remote-target'
 import { UpdaterScheduling } from './updater-scheduling'
 import { isPendingTeamRestart } from './updater-state'
 
@@ -34,7 +39,9 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
     }
     if (
       managesUpdates(team) &&
-      (options?.localBuild || options?.targetTag || options?.includePerfPrerelease)
+      (options?.localBuild ||
+        (options?.targetTag && options?.channel) ||
+        options?.includePerfPrerelease)
     ) {
       this.sendStatus({
         state: 'error',
@@ -81,13 +88,18 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
     if (checkAlreadyInFlight) {
       this.backgroundCheckPromotedToUserInitiated = true
       this.rearmActiveUpdateCheckStallTimer()
-      if (checkVariant !== 'default' || options?.ignoreUpdateDelay !== undefined) {
-        // Queue explicit channel or delay-bypass requests after the active check settles.
+      if (
+        checkVariant !== 'default' ||
+        options?.ignoreUpdateDelay !== undefined ||
+        options?.targetTag !== undefined
+      ) {
+        // Queue explicit channel, delay-bypass, or targetTag requests after the active check settles.
         this.pendingUserInitiatedCheckAfterInFlight = {
           ...this.getOptionsForUpdateCheckVariant(checkVariant),
           ...(options?.ignoreUpdateDelay !== undefined
             ? { ignoreUpdateDelay: options.ignoreUpdateDelay }
-            : {})
+            : {}),
+          ...(options?.targetTag !== undefined ? { targetTag: options.targetTag } : {})
         }
       }
       return
@@ -111,7 +123,44 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
       this.markUpdateCheckLaunched(attemptId)
       return autoUpdater.checkForUpdates()
     }
-    const run = this.pinDefaultReleaseFeed(checkVariant).then((preflightResult) => {
+    const run = (
+      options?.targetTag
+        ? (() => {
+            const currentVersion = app.getVersion()
+            const selection = releaseSelectionPolicy({
+              team,
+              variant: checkVariant,
+              version: currentVersion,
+              includePrerelease: this.includePrereleaseActive,
+              memberChannel: this.getReleaseChannelOverride?.() ?? null,
+              ignoreDelay: this.ignoreUpdateDelayOnce,
+              getUpdateDelayDays: this.getUpdateDelayDays
+            })
+            this.configureTeamReleaseChannel(team, selection.includePrerelease)
+            this.ignoreUpdateDelayOnce = false
+            return pinElectronRemoteTargetFeed({
+              currentVersion,
+              targetTag: options.targetTag,
+              variant: checkVariant,
+              team,
+              includePrerelease: selection.includePrerelease,
+              delayDays: selection.delayDays,
+              minimumVersion: selection.minimumVersion,
+              now: Date.now(),
+              isStillActive: () => this.isActiveUpdateCheckAttempt(attemptId),
+              onBeforeApply: () => {
+                this.clearPrereleaseFallbackContext()
+                this.clearPublishingWindowLastGoodCheck()
+                this.delayedUpdate = null
+              },
+              onPinReady: (url, tag, allowPrerelease) => {
+                this.getAutoUpdater().allowPrerelease = allowPrerelease
+                this.pinTeamApprovedReleaseFeed(url, team, [tag])
+              }
+            })
+          })()
+        : this.pinDefaultReleaseFeed(checkVariant)
+    ).then((preflightResult) => {
       if (preflightResult === 'not-available') {
         this.settleHeldUpdateCheck(attemptId)
         return false

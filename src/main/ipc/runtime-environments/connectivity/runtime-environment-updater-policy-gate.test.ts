@@ -22,6 +22,13 @@ import {
   enforceRemoteServerUpdaterPolicy,
   REMOTE_UPDATE_POLICY_BLOCKED_CODE
 } from './runtime-environment-updater-policy-gate'
+import { applyRelayedPhoneUpdaterPolicy } from '../../../runtime/mobile-desktop-relay/relayed-updater-policy'
+import { RelayedPhoneReplies } from '../../../runtime/mobile-desktop-relay/relayed-phone-frames'
+import type {
+  MobileDesktopRelayHost,
+  MobileDesktopRelayHosts
+} from '../../../runtime/mobile-desktop-relay/mobile-desktop-relay-hosts'
+import type { RelayLink } from '../../../runtime/mobile-desktop-relay/mobile-desktop-relay-link'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const NOW = Date.UTC(2026, 10, 30, 12, 0, 0)
@@ -461,5 +468,100 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
     expect(pollSpy).not.toHaveBeenCalled()
     expect(delayedResult.phase).toBe('failed')
     expect(delayedResult.error).toBe(REMOTE_UPDATE_POLICY_BLOCKED_CODE)
+  })
+
+  it('recovers hostPlatform via status.get on cold check and enforces policy on mobile-relayed updater calls', async () => {
+    const approvals = createRemoteServerUpdateApprovalStore()
+    const probedTargets: { tag: string; hostPlatform?: NodeJS.Platform }[] = []
+    const coldGate = await enforceRemoteServerUpdaterPolicy({
+      environment: { id: 'env_cold', runtimeId: 'rt_1' },
+      method: 'updater.check',
+      params: {},
+      getPolicyContext: () => ({
+        teamPolicy: { orgIds: ['org_a'], updateDelayDays: 7 },
+        emergencyFloor: null,
+        memberChannel: null,
+        getUpdateDelayDays: () => 0
+      }),
+      getCachedStatus: () => null,
+      readRuntimeStatus: async () => ({
+        id: 'status.get',
+        ok: true,
+        result: runtimeStatus('2.0.0'),
+        _meta: { runtimeId: 'rt_1' }
+      }),
+      readUpdaterSnapshot: vi.fn(),
+      approvals,
+      deps: {
+        now: NOW,
+        fetchFeedTags: async () => [datedTag('2.1.0', 10)],
+        fetchOlderTags: async () => [],
+        probeTagReadiness: async (tag, target) => {
+          probedTargets.push({ tag, hostPlatform: target.hostPlatform })
+          return { readiness: 'ready', daemonProtocolVersion: null }
+        }
+      }
+    })
+    expect(coldGate.kind).toBe('forward')
+    expect(probedTargets).toEqual([{ tag: 'v2.1.0', hostPlatform: 'linux' }])
+
+    // Mobile relay enforces desktop policy on relayed updater.check and updater.install frames.
+    const phoneReplies: string[] = []
+    const replies = new RelayedPhoneReplies(() => 1)
+    replies.noteForwarded('req-1')
+    replies.noteForwarded('req-2')
+    const link = {
+      replies,
+      phone: { reply: (text: string) => phoneReplies.push(text) }
+    } as unknown as RelayLink
+    const host = {
+      environmentId: 'env_cold',
+      fence: 'f',
+      pairingRevision: 1
+    } as MobileDesktopRelayHost
+    const hosts = {
+      enforceUpdaterPolicy: async (_host, method, params) =>
+        method === 'updater.check'
+          ? { kind: 'forward', params: { ...(params as object), targetTag: 'v2.1.0' } }
+          : {
+              kind: 'respond',
+              response: {
+                id: 'updater.install',
+                ok: false,
+                error: {
+                  code: REMOTE_UPDATE_POLICY_BLOCKED_CODE,
+                  message: REMOTE_UPDATE_POLICY_BLOCKED_CODE
+                },
+                _meta: { runtimeId: 'rt_1' }
+              }
+            }
+    } as unknown as MobileDesktopRelayHosts
+
+    const forwarded = await applyRelayedPhoneUpdaterPolicy(
+      hosts,
+      host,
+      link,
+      { id: 'req-1', method: 'updater.check' },
+      JSON.stringify({ id: 'req-1', method: 'updater.check', params: {} }),
+      () => true
+    )
+    expect(forwarded).not.toBeNull()
+    expect(JSON.parse(forwarded!)).toMatchObject({ params: { targetTag: 'v2.1.0' } })
+
+    const blocked = await applyRelayedPhoneUpdaterPolicy(
+      hosts,
+      host,
+      link,
+      { id: 'req-2', method: 'updater.install' },
+      JSON.stringify({ id: 'req-2', method: 'updater.install' }),
+      () => true
+    )
+    expect(blocked).toBeNull()
+    expect(phoneReplies).toHaveLength(1)
+    expect(JSON.parse(phoneReplies[0])).toMatchObject({
+      id: 'req-2',
+      ok: false,
+      error: { code: REMOTE_UPDATE_POLICY_BLOCKED_CODE }
+    })
   })
 })

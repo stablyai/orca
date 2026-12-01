@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { hasInstallableArtifactForPlatform } from '../../../shared/updater/release-channel'
 import {
   canInstallRemoteServerUpdate,
   resolveRemoteServerReleaseTarget,
   type RemoteServerUpdatePolicyContext
 } from './remote-server-release-policy'
+import { resolveElectronPinnedRemoteTarget } from './updater-pinned-remote-target'
 import type { DatedReleaseTag } from './updater-release-delay'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -264,5 +266,138 @@ describe('canInstallRemoteServerUpdate', () => {
     expect(canInstallRemoteServerUpdate('2.0.0', '2.1.0', policyContext(), null)).toEqual({
       allowed: true
     })
+  })
+
+  it('allows explicit prerelease, perf, and ignoreUpdateDelay checks that selection approved', async () => {
+    const feed = [tag('2.2.0-rc.1.perf', 1), tag('2.1.0-rc.2', 2), tag('2.1.0', 2)]
+
+    // Stable memberChannel + explicit RC check.
+    const stableMember = policyContext({ memberChannel: 'stable' })
+    const rcRes = await resolveRemoteServerReleaseTarget(
+      { currentVersion: '2.0.0', hostPlatform: 'darwin', installMode: 'interactive' },
+      { includePrerelease: true },
+      stableMember,
+      { now: NOW, fetchFeedTags: async () => feed, probeTagReadiness: READY }
+    )
+    expect(rcRes.kind).toBe('target')
+    if (rcRes.kind === 'target') {
+      expect(
+        canInstallRemoteServerUpdate('2.0.0', rcRes.targetVersion, stableMember, {
+          serverCurrentVersion: '2.0.0',
+          policy: rcRes.policy,
+          tags: rcRes.approvedTags
+        })
+      ).toEqual({ allowed: true })
+    }
+
+    // Personal delay + explicit perf check.
+    const delayedMember = policyContext({ getUpdateDelayDays: () => 7 })
+    const perfRes = await resolveRemoteServerReleaseTarget(
+      { currentVersion: '2.0.0', hostPlatform: 'darwin', installMode: 'interactive' },
+      { includePerfPrerelease: true },
+      delayedMember,
+      { now: NOW, fetchFeedTags: async () => feed, probeTagReadiness: READY }
+    )
+    expect(perfRes.kind).toBe('target')
+    if (perfRes.kind === 'target') {
+      expect(
+        canInstallRemoteServerUpdate('2.0.0', perfRes.targetVersion, delayedMember, {
+          serverCurrentVersion: '2.0.0',
+          policy: perfRes.policy,
+          tags: perfRes.approvedTags
+        })
+      ).toEqual({ allowed: true })
+      // Raising member delay after download still invalidates the approval.
+      expect(
+        canInstallRemoteServerUpdate(
+          '2.0.0',
+          perfRes.targetVersion,
+          policyContext({ getUpdateDelayDays: () => 14 }),
+          {
+            serverCurrentVersion: '2.0.0',
+            policy: perfRes.policy,
+            tags: perfRes.approvedTags
+          }
+        )
+      ).toEqual({ allowed: false, reason: 'policy-changed' })
+    }
+
+    // Team manages only updateChannel + personal delay bypassed with ignoreUpdateDelay: true.
+    const teamChannelOnly = policyContext({
+      teamPolicy: { orgIds: ['org_a'], updateChannel: 'stable' },
+      getUpdateDelayDays: () => 7
+    })
+    const ignoreRes = await resolveRemoteServerReleaseTarget(
+      { currentVersion: '2.0.0', hostPlatform: 'linux', installMode: 'supervised-headless-serve' },
+      { ignoreUpdateDelay: true },
+      teamChannelOnly,
+      { now: NOW, fetchFeedTags: async () => feed, probeTagReadiness: READY }
+    )
+    expect(ignoreRes.kind).toBe('target')
+    if (ignoreRes.kind === 'target') {
+      expect(
+        canInstallRemoteServerUpdate('2.0.0', ignoreRes.targetVersion, teamChannelOnly, {
+          serverCurrentVersion: '2.0.0',
+          policy: ignoreRes.policy,
+          tags: ignoreRes.approvedTags
+        })
+      ).toEqual({ allowed: true })
+    }
+  })
+})
+
+describe('resolveElectronPinnedRemoteTarget', () => {
+  it('pins desktop-approved targetTag on Electron hosts while rejecting downgrades and host-disallowed tags', async () => {
+    const pinned = await resolveElectronPinnedRemoteTarget({
+      currentVersion: '2.0.0',
+      targetTag: 'v2.1.0',
+      team: undefined,
+      includePrerelease: false,
+      delayDays: 0,
+      probeManifest: READY
+    })
+    expect(pinned).toEqual({
+      state: 'ready',
+      tag: 'v2.1.0',
+      url: 'https://github.com/stablyai/orca/releases/download/v2.1.0',
+      allowPrerelease: false
+    })
+
+    // Rejects downgrades and dev channels.
+    await expect(
+      resolveElectronPinnedRemoteTarget({
+        currentVersion: '2.1.0',
+        targetTag: 'v2.0.0',
+        team: undefined,
+        includePrerelease: false,
+        delayDays: 0,
+        probeManifest: READY
+      })
+    ).resolves.toEqual({ state: 'not-available' })
+    await expect(
+      resolveElectronPinnedRemoteTarget({
+        currentVersion: '2.0.0',
+        targetTag: 'v2.1.0-hourly.202611301200',
+        team: undefined,
+        includePrerelease: true,
+        delayDays: 0,
+        probeManifest: READY
+      })
+    ).resolves.toEqual({ state: 'not-available' })
+
+    // Team-managed Electron host enforces its own channel on the pinned tag.
+    await expect(
+      resolveElectronPinnedRemoteTarget({
+        currentVersion: '2.0.0',
+        targetTag: 'v2.1.0-rc.1',
+        team: { orgIds: ['org_a'], updateChannel: 'stable' },
+        includePrerelease: false,
+        delayDays: 0,
+        probeManifest: READY
+      })
+    ).resolves.toEqual({ state: 'not-available' })
+
+    // Remote win32 lookup without desktop arch checks standard latest.yml (not arm64-only).
+    expect(hasInstallableArtifactForPlatform('win32', ['latest.yml'], undefined)).toBe(true)
   })
 })

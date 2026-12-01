@@ -13,7 +13,12 @@ import {
 type FakeHost = {
   appVersion: string
   runtimeId: string
-  status: { state: string; version?: string }
+  status: {
+    state: string
+    version?: string
+    failurePhase?: 'download' | 'install'
+    message?: string
+  }
   ssh: string[]
   /** Keeps one method's reply back until released; `reached` once it was asked. */
   hold: { method: string; release: Promise<void>; reached: boolean } | null
@@ -111,5 +116,22 @@ describe('Orca update store: the newest answer wins', () => {
     release()
     await restart
     expect(sshShown('h-impact')).toEqual(['a', 'b'])
+  })
+
+  it('preserves post-rollback failurePhase and version so mobile surfaces restart rollback errors', async () => {
+    const { host, rpc } = computer('h-rollback')
+    host.status = {
+      state: 'error',
+      message: 'Rolled back after failed candidate health check',
+      failurePhase: 'install',
+      version: '2.0.0'
+    }
+    await readHostOrcaUpdate(rpc, 'h-rollback')
+    expect(readHostOrcaUpdateState('h-rollback').snapshot?.status).toEqual({
+      state: 'error',
+      message: 'Rolled back after failed candidate health check',
+      failurePhase: 'install',
+      version: '2.0.0'
+    })
   })
 })

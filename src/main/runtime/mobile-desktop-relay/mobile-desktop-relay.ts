@@ -2,6 +2,11 @@ import { openRelayedPhoneSocket } from './relayed-phone-socket'
 import { PHONE_RELAY_CONNECT_BUDGET_MS } from '../../../shared/remote-runtime/recipe-vm-wake'
 import { verifyRelayedGitHubAuthority } from './relay-github-authority'
 import { createRelayedBrowserTab } from './relayed-browser-tab-create'
+import {
+  applyRelayedPhoneUpdaterPolicy,
+  isRelayedUpdaterPolicyMethod,
+  replyRelayedForwardFailure
+} from './relayed-updater-policy'
 import { GITHUB_EXACT_OPERATION_UNSUPPORTED } from '../../../shared/github/work-items/work-item-target'
 import { randomUUID } from 'node:crypto'
 import type { RpcRequest } from '../rpc/core'
@@ -108,7 +113,7 @@ export class MobileDesktopRelay {
         if (!this.isCurrent(link)) {
           return
         }
-        const outgoing = withRelayedDesktopDefaults(
+        let outgoing = withRelayedDesktopDefaults(
           rewriteRelayedPhoneRequest(frame, phone.deviceToken, hostToken),
           request.method,
           environmentId,
@@ -119,6 +124,7 @@ export class MobileDesktopRelay {
           if (request.method === 'status.get') {
             await this.options.prepareBrowserHost?.(host)
           }
+          const isCurrent = () => this.isCurrent(link)
           if (
             request.method === 'browser.tabCreate' &&
             (await createRelayedBrowserTab({
@@ -127,44 +133,43 @@ export class MobileDesktopRelay {
               link,
               frame: outgoing,
               socket,
-              isCurrent: () => this.isCurrent(link),
+              isCurrent,
               timeoutMs: RELAY_CONNECT_TIMEOUT_MS
             }))
           ) {
             return
+          }
+          if (isRelayedUpdaterPolicyMethod(request.method)) {
+            const gated = await applyRelayedPhoneUpdaterPolicy(
+              this.options.hosts,
+              host,
+              link,
+              { id: request.id, method: request.method },
+              outgoing,
+              isCurrent
+            )
+            if (gated === null) {
+              return
+            }
+            outgoing = gated
           }
           const verification = verifyRelayedGitHubAuthority({
             method: request.method,
             frame: outgoing,
             socket,
             replies: link.replies,
-            isCurrent: () => this.isCurrent(link),
+            isCurrent,
             timeoutMs: RELAY_CONNECT_TIMEOUT_MS
           })
           if (verification) {
             await verification
           }
-          if (!this.isCurrent(link)) {
+          if (!isCurrent()) {
             return
           }
         } catch (error) {
           if (this.isCurrent(link)) {
-            const reply = link.replies.text(
-              failure(
-                request.id,
-                request.method === 'browser.tabCreate' ||
-                  request.method === 'status.get' ||
-                  (error instanceof Error && error.message === GITHUB_EXACT_OPERATION_UNSUPPORTED)
-                  ? 'remote_runtime_unavailable'
-                  : 'runtime_source_mismatch',
-                error instanceof Error
-                  ? error.message
-                  : 'Unable to confirm the executing Orca server.'
-              )
-            )
-            if (reply) {
-              phone.reply(reply)
-            }
+            replyRelayedForwardFailure(link, request, error, GITHUB_EXACT_OPERATION_UNSUPPORTED)
           }
           return
         }

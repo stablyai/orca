@@ -133,7 +133,7 @@ function parseReleaseEntry(
   entry: GitHubReleaseEntry,
   repo: string,
   platform: NodeJS.Platform,
-  arch: string,
+  arch: string | undefined,
   hasInstallableAsset?: (assetNames: readonly string[]) => boolean
 ): ReleaseBuild | null {
   if (typeof entry.tag_name !== 'string' || entry.draft === true) {
@@ -177,8 +177,8 @@ async function fetchReleaseBuildsPage(
   channel: ReleaseChannel,
   platform: NodeJS.Platform,
   page: ReleasePage,
-  budget?: AbortSignal,
-  arch: string = process.arch,
+  budget: AbortSignal | undefined,
+  arch: string | undefined,
   hasInstallableAsset?: (assetNames: readonly string[]) => boolean
 ): Promise<{ builds: ReleaseBuild[]; isLastPage: boolean }> {
   const repo = getReleaseRepoForChannel(channel)
@@ -241,9 +241,10 @@ export async function listReleaseBuilds(
 export async function listMainRepoReleaseBuildsUntil(
   hasEnough: (builds: ReleaseBuild[]) => boolean,
   platform: NodeJS.Platform = process.platform,
-  arch: string = process.arch,
+  arch: string | null = process.arch,
   hasInstallableAsset?: (assetNames: readonly string[]) => boolean
 ): Promise<ReleaseBuild[]> {
+  const resolvedArch = arch === null ? undefined : arch
   const builds: ReleaseBuild[] = []
   const budget = AbortSignal.timeout(DELAY_LOOKUP_BUDGET_MS)
   for (let page = 1; page * DELAY_LOOKUP_PAGE_SIZE <= MAX_LISTED_BUILDS; page++) {
@@ -252,7 +253,7 @@ export async function listMainRepoReleaseBuildsUntil(
       platform,
       { perPage: DELAY_LOOKUP_PAGE_SIZE, page },
       budget,
-      arch,
+      resolvedArch,
       hasInstallableAsset
     )
     builds.push(...result.builds)

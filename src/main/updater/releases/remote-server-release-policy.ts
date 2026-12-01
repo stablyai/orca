@@ -1,8 +1,4 @@
-import {
-  getUpdateManifestNamesForPlatform,
-  normalizeTagToVersion,
-  type ReleaseChannel
-} from '../../../shared/updater/release-channel'
+import { normalizeTagToVersion, type ReleaseChannel } from '../../../shared/updater/release-channel'
 import { normalizeUpdateDelayDays, updateDelayDaysToMs } from '../../../shared/updater/update-delay'
 import type { DelayedUpdate, UpdateCheckOptions } from '../../../shared/updater/update-status-types'
 import { updaterFailureText } from '../../../shared/updater/updater-failure-copy'
@@ -20,8 +16,9 @@ import {
   type TeamUpdatePolicy
 } from './updater-release-policy'
 import {
-  getAnyReleaseAssetReadiness,
-  type PlatformManifestStatus
+  isLinuxHeadlessServerTarget,
+  ORCA_SERVER_SHA256SUMS_ASSET,
+  probeRemoteServerTagReadiness
 } from './updater-release-readiness'
 import type {
   EffectiveRemoteServerPolicy,
@@ -34,24 +31,7 @@ import type {
 } from './remote-server-update-approvals'
 
 export * from './remote-server-update-approvals'
-
-export const ORCA_SERVER_SHA256SUMS_ASSET = 'orca-server-sha256sums.txt'
-
-function isLinuxHeadlessServerTarget(target: RemoteServerReleaseTarget): boolean {
-  return target.hostPlatform === 'linux' && target.installMode === 'supervised-headless-serve'
-}
-
-export function probeRemoteServerTagReadiness(
-  tag: string,
-  target: RemoteServerReleaseTarget
-): Promise<PlatformManifestStatus> {
-  const assets = isLinuxHeadlessServerTarget(target)
-    ? [ORCA_SERVER_SHA256SUMS_ASSET]
-    : target.hostPlatform
-      ? getUpdateManifestNamesForPlatform(target.hostPlatform)
-      : []
-  return getAnyReleaseAssetReadiness(tag, assets)
-}
+export { ORCA_SERVER_SHA256SUMS_ASSET, probeRemoteServerTagReadiness }
 
 function readMemberDelayDays(getUpdateDelayDays: (() => number) | null): number {
   if (!getUpdateDelayDays) {
@@ -140,7 +120,8 @@ export async function resolveRemoteServerReleaseTarget(
     team,
     ...selection,
     ignoreDelay,
-    memberDelayDays
+    memberDelayDays,
+    memberChannel: policyContext.memberChannel
   }
   const policyEnforced = managesUpdates(team) || selection.delayDays > 0
   const now = deps.now ?? Date.now()
@@ -282,10 +263,13 @@ export function canInstallRemoteServerUpdate(
       version: serverCurrentVersion,
       includePrerelease: matchingApproval.policy.includePrerelease,
       memberChannel: policyContext.memberChannel,
-      ignoreDelay: false,
+      ignoreDelay: matchingApproval.policy.ignoreDelay,
       getUpdateDelayDays: () => currentMemberDelayDays
     })
-    return currentSelection.delayDays > matchingApproval.policy.delayDays
+    const delayRaisedUnderIgnore =
+      matchingApproval.policy.ignoreDelay &&
+      currentMemberDelayDays > matchingApproval.policy.memberDelayDays
+    return currentSelection.delayDays > matchingApproval.policy.delayDays || delayRaisedUnderIgnore
       ? { allowed: false, reason: 'policy-changed' }
       : { allowed: true }
   }
@@ -299,8 +283,8 @@ export function canInstallRemoteServerUpdate(
     }
     const delaySatisfied =
       matchingApproval.policy.delayDays >= currentMemberDelayDays ||
-      (matchingApproval.policy.ignoreDelay &&
-        matchingApproval.policy.memberDelayDays === currentMemberDelayDays)
+      ((matchingApproval.policy.ignoreDelay || matchingApproval.policy.isPerfCheck) &&
+        currentMemberDelayDays <= matchingApproval.policy.memberDelayDays)
     if (!delaySatisfied) {
       return { allowed: false, reason: 'policy-changed' }
     }
@@ -315,7 +299,11 @@ export function canInstallRemoteServerUpdate(
     }
   }
 
-  if (policyContext.memberChannel === 'stable' && isPrereleaseVersion(normalizedDownloaded)) {
+  if (
+    policyContext.memberChannel === 'stable' &&
+    isPrereleaseVersion(normalizedDownloaded) &&
+    (!matchingApproval || matchingApproval.policy.memberChannel !== 'stable')
+  ) {
     return { allowed: false, reason: 'policy-changed' }
   }
 

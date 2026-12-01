@@ -22,7 +22,7 @@ export function manuallyDisconnectedResponse(
 }
 
 export function runtimeEnvironmentCallFailure(
-  environment: Awaited<ReturnType<typeof resolveEnvironment>>,
+  environment: Pick<Awaited<ReturnType<typeof resolveEnvironment>>, 'runtimeId'>,
   method: string,
   error: unknown
 ): RuntimeRpcFailure | null {
