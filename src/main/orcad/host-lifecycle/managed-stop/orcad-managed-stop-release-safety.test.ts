@@ -207,16 +207,14 @@ describe('managed-stop release safety (STA-20128 & STA-20129)', () => {
   it('observes live chats during idle retirement and refuses rollback instead of killing them', async () => {
     const root = makeTempDir('orca-managed-stop-live-')
     const request = makeManagedStopRequest(root)
-    let chatKilled = false
+    const closeFinished = vi.fn(async () => {})
+    const retireRequest = vi.fn(async () => ({ state: 'busy' as const, liveSessions: 1 }))
 
     const retire = vi.fn(async (signal?: AbortSignal) =>
       retireOrcadDaemonIfIdle({
         signal,
-        closeFinished: async () => {
-          // Only finished/drained relays may be closed when idle; live chats must stay alive.
-          chatKilled = false
-        },
-        request: async () => ({ state: 'busy', liveSessions: 1 }),
+        closeFinished,
+        request: retireRequest,
         releaseFence: () => {},
         countLiveSessions: async () => 1,
         timeoutMs: 1_000
@@ -230,7 +228,8 @@ describe('managed-stop release safety (STA-20128 & STA-20129)', () => {
       () => {}
     )
 
-    expect(chatKilled).toBe(false)
+    expect(closeFinished).toHaveBeenCalledTimes(1)
+    expect(retireRequest).toHaveBeenCalledTimes(1)
     expect(retire).toHaveBeenCalledTimes(1)
     expect(readOrcadDaemonRetirementRecord(request)).toMatchObject({
       retirement: 'live',

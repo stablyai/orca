@@ -108,11 +108,23 @@ export async function decommissionRemoteOrcad(
         // Idle daemon retirement is best-effort; busy daemons retain their terminals.
         retireIdleDaemon: true as const
       }
-      const dispatchStop = async () => {
+      const dispatchStop = async (stillFenced?: () => boolean) => {
         lock.retainOnError()
+        const preparedTransaction = transaction
         // Journal exact stop intent before dispatch so recovery can settle the same request.
         transaction = withOrcadDecommissionStopDispatched(transaction, request, now())
         await writeOrcadActivationTransaction(options, transaction)
+        if (stillFenced && !stillFenced()) {
+          // Stop was never dispatched; restore `prepared` so recovery keeps serving instead of resuming stop.
+          transaction = preparedTransaction
+          await writeOrcadActivationTransaction(options, preparedTransaction)
+          return {
+            state: 'withdrawn' as const,
+            verdict: 'unverifiable' as const,
+            reason:
+              'The terminal count may have gone stale before stopping the server. Retry when ready.'
+          }
+        }
         return settleOrcadDecommissionStop(options, request)
       }
       let settlement: Awaited<ReturnType<typeof settleOrcadDecommissionStop>>
