@@ -44,8 +44,19 @@ function fixture(stderr = refusal, now = () => performance.now()) {
     wslFolderExists: async () => true,
     blockedWslDistro: async () => null
   }
-  return { support, deps, run }
+  const refuse = (
+    account = '/account/locked',
+    extra?: { hostKey?: string; accountConfigDir?: string }
+  ) =>
+    support.observeExit(
+      { command: '/bin/claude', cwd: '/project', env: extra ? {} : input(account).env, ...extra },
+      new Error(refusal)
+    )
+  return { support, deps, run, refuse }
 }
+
+const okResult = { code: 1, stdout: '', stderr: noInput, timedOut: false, signal: null }
+const refusedResult = { code: 1, stdout: '', stderr: refusal, timedOut: false, signal: null }
 
 function input(account = '/account/locked'): {
   command: string
@@ -98,13 +109,7 @@ describe('terminal Claude under managed sideload policy', () => {
     })
 
     const other = input('/account/open')
-    deps.runProcess.mockResolvedValueOnce({
-      code: 1,
-      stdout: '',
-      stderr: noInput,
-      timedOut: false,
-      signal: null
-    })
+    deps.runProcess.mockResolvedValueOnce(okResult)
     await prewarmClaudeTerminalSideload(other, deps)
     prepareClaudeTerminalSideload(other, support)
     expect(other.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBe('/orca/plugin')
@@ -119,13 +124,7 @@ describe('terminal Claude under managed sideload policy', () => {
     prepareClaudeTerminalSideload(expired, support)
     expect(expired.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBeUndefined()
 
-    run.mockResolvedValueOnce({
-      code: 1,
-      stdout: '',
-      stderr: noInput,
-      timedOut: false,
-      signal: null
-    })
+    run.mockResolvedValueOnce(okResult)
     await prewarmClaudeTerminalSideload(input(), deps)
     const lifted = input()
     prepareClaudeTerminalSideload(lifted, support)
@@ -133,11 +132,8 @@ describe('terminal Claude under managed sideload policy', () => {
   })
 
   it('honors a native-chat refusal without executing another policy probe and preserves user folders', async () => {
-    const { deps, support, run } = fixture()
-    support.observeExit(
-      { command: '/bin/claude', cwd: '/project', env: input().env },
-      new Error(refusal)
-    )
+    const { deps, support, run, refuse } = fixture()
+    refuse()
     const launch = input()
     launch.env.CLAUDE_CODE_PLUGIN_DIRS = ['/user/plugin', '/orca/plugin'].join(delimiter)
     await prewarmClaudeTerminalSideload(launch, deps)
@@ -458,11 +454,8 @@ describe('terminal Claude under managed sideload policy', () => {
   })
 
   it('uses literal account prefixes even when the command cannot accept flag insertion', () => {
-    const { support } = fixture()
-    support.observeExit(
-      { command: '/bin/claude', cwd: '/project', env: input().env },
-      new Error(refusal)
-    )
+    const { support, refuse } = fixture()
+    refuse()
     for (const command of [
       'CLAUDE_CONFIG_DIR=/account/locked claude; echo done',
       'env CLAUDE_CONFIG_DIR=/account/locked claude'
@@ -477,17 +470,8 @@ describe('terminal Claude under managed sideload policy', () => {
     vi.stubEnv('CLAUDE_CONFIG_DIR', String.raw`C:\accounts\personal`)
     vi.stubEnv('WSLENV', 'CLAUDE_CONFIG_DIR/w')
     try {
-      const { deps, support, run } = fixture()
-      support.observeExit(
-        {
-          command: 'claude',
-          cwd: '/project',
-          hostKey: 'wsl:work',
-          accountConfigDir: '/home/guest/.claude',
-          env: {}
-        },
-        new Error(refusal)
-      )
+      const { deps, support, run, refuse } = fixture()
+      refuse('', { hostKey: 'wsl:work', accountConfigDir: '/home/guest/.claude' })
       const launch = {
         command: 'claude',
         cwd: '/project',
@@ -541,13 +525,7 @@ describe('terminal Claude under managed sideload policy', () => {
     const { deps, support } = fixture(noInput)
     const open = { ...input('.claude'), cwd: '/project/open' }
     await prewarmClaudeTerminalSideload(open, deps)
-    deps.runProcess.mockResolvedValueOnce({
-      code: 1,
-      stdout: '',
-      stderr: refusal,
-      timedOut: false,
-      signal: null
-    })
+    deps.runProcess.mockResolvedValueOnce(refusedResult)
     const locked = { ...input('.claude'), cwd: '/project/locked' }
     await prewarmClaudeTerminalSideload(locked, deps)
     prepareClaudeTerminalSideload(locked, support)
@@ -566,57 +544,31 @@ describe('terminal Claude under managed sideload policy', () => {
     expect(launch.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBeUndefined()
   })
 
-  it('recognizes compact redirects and quoted executable paths accurately', () => {
-    const { support } = fixture()
-    support.observeExit(
-      { command: '/bin/claude', cwd: '/project', env: input().env },
-      new Error(refusal)
-    )
-    const redirect = {
-      ...input('/account/open'),
-      command: 'CLAUDE_CONFIG_DIR=/account/locked claude>log'
-    }
-    prepareClaudeTerminalSideload(redirect, support)
-    expect(redirect.env.CLAUDE_CODE_PLUGIN_DIRS).toBe('')
-    const quoted = {
-      ...input('/account/open'),
-      command: "CLAUDE_CONFIG_DIR=/account/locked '/tools/claude>other/bin'"
-    }
-    prepareClaudeTerminalSideload(quoted, support)
-    expect(quoted.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBe('/orca/plugin')
-    const quotedClaude = {
-      ...input('/account/open'),
-      command: "CLAUDE_CONFIG_DIR=/account/locked '/tools/a>b/claude'"
-    }
-    prepareClaudeTerminalSideload(quotedClaude, support)
-    expect(quotedClaude.env.CLAUDE_CODE_PLUGIN_DIRS).toBe('')
-  })
-
-  it.each(['~/.locked', '$HOME/.locked'])(
-    'does not execute or borrow another account fact for unresolved shell path %s',
-    async (account) => {
-      const { deps, support, run } = fixture()
-      support.observeExit(
-        { command: '/bin/claude', cwd: '/project', env: input().env },
-        new Error(refusal)
+  it('recognizes compact redirects, quoted paths, unresolved shell paths, and non-identity expansions', async () => {
+    const { deps, support, run, refuse } = fixture()
+    refuse()
+    for (const [command, suppressed] of [
+      ['CLAUDE_CONFIG_DIR=/account/locked claude>log', true],
+      ["CLAUDE_CONFIG_DIR=/account/locked '/tools/claude>other/bin'", false],
+      ["CLAUDE_CONFIG_DIR=/account/locked '/tools/a>b/claude'", true],
+      ['PATH=$HOME/.local/bin:$PATH claude', true]
+    ] as const) {
+      const launch = {
+        ...input(command.startsWith('PATH=') ? '/account/locked' : '/account/open'),
+        command
+      }
+      prepareClaudeTerminalSideload(launch, support)
+      expect(launch.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBe(
+        suppressed ? undefined : '/orca/plugin'
       )
+    }
+    for (const account of ['~/.locked', '$HOME/.locked']) {
       const launch = { ...input(), command: `CLAUDE_CONFIG_DIR=${account} claude` }
       await prewarmClaudeTerminalSideload(launch, deps)
       prepareClaudeTerminalSideload(launch, support)
       expect(run).not.toHaveBeenCalled()
       expect(launch.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBe('/orca/plugin')
     }
-  )
-
-  it('uses the known account when only a non-identity assignment needs shell expansion', () => {
-    const { support } = fixture()
-    support.observeExit(
-      { command: '/bin/claude', cwd: '/project', env: input().env },
-      new Error(refusal)
-    )
-    const launch = { ...input(), command: 'PATH=$HOME/.local/bin:$PATH claude' }
-    prepareClaudeTerminalSideload(launch, support)
-    expect(launch.env.CLAUDE_CODE_PLUGIN_DIRS).toBe('')
   })
 
   it('uses the authenticated daemon account rather than the app or older-daemon fallback', () => {
