@@ -8,7 +8,7 @@ import {
   runCliFsReadsAsync,
   type CliFsReads
 } from './cli-fs-reads'
-import { resolveCliCommand } from './node-cli-command-resolution'
+import { resolveCliCommand, resolveCliCommands } from './node-cli-command-resolution'
 
 const roots: string[] = []
 
@@ -68,6 +68,13 @@ describe('runCliFsReadsAsync', () => {
       runCliFsReadsAsync(readFileGenerator(file), { signal: alreadyAborted.signal })
     ).rejects.toThrow('cancelled before start')
 
+    function* zeroYield(): CliFsReads<string | null> {
+      return 'should-not-run'
+    }
+    await expect(
+      runCliFsReadsAsync(zeroYield(), { signal: alreadyAborted.signal })
+    ).rejects.toThrow('cancelled before start')
+
     const midWalk = new AbortController()
     let yielded = 0
     function* twoReads(): CliFsReads<string | null> {
@@ -111,5 +118,15 @@ describe.skipIf(process.platform === 'win32')('resolveWithAsyncCliFsReads', () =
         signal: controller.signal
       })
     ).rejects.toThrow('aborted replay')
+  })
+
+  it('settles finite multi-command lookups exceeding 64 hits', async () => {
+    const names = Array.from({ length: 65 }, (_, index) => `tool-${index}`)
+    const dir = binDir('many', names)
+    const options = { pathEnv: dir, homePath: dir }
+    const expected = resolveCliCommands(names, options)
+    const actual = await resolveWithAsyncCliFsReads(() => resolveCliCommands(names, options))
+    expect(actual).toEqual(expected)
+    expect(actual.size).toBe(65)
   })
 })

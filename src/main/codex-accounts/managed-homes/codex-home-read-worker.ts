@@ -30,6 +30,8 @@ export type CodexHomeReadWorkerOptions = {
   workerPath?: string
   signal?: AbortSignal
   timeoutMs?: number
+  /** Fires only after the worker thread physically exits, even when the caller detached on abort/timeout. */
+  onExit?: (code: number) => void
 }
 
 const WORKER_FILENAME = 'codex-home-read-worker-entry.js'
@@ -132,7 +134,12 @@ export function readCodexHomeFactsInWorker(
   job: CodexHomeReadJob,
   options: CodexHomeReadWorkerOptions = {}
 ): Promise<CodexHomeReadFacts> {
-  const { signal, timeoutMs = DEFAULT_READ_TIMEOUT_MS, workerPath = defaultWorkerPath() } = options
+  const {
+    onExit,
+    signal,
+    timeoutMs = DEFAULT_READ_TIMEOUT_MS,
+    workerPath = defaultWorkerPath()
+  } = options
   if (signal?.aborted) {
     return Promise.reject(abortReason(signal))
   }
@@ -141,10 +148,8 @@ export function readCodexHomeFactsInWorker(
       name: 'orca-codex-home-read',
       workerData: job
     })
-    let exited = false
     let settled = false
-    let stopReason: { error: unknown } | null = null
-    let terminationFailed = false
+    let errored = false
     let result: CodexHomeReadFacts | null = null
     let failure = 'The Codex home read failed'
 
@@ -171,23 +176,13 @@ export function readCodexHomeFactsInWorker(
       reject(error)
     }
 
+    // Bound caller wait even when a synchronous FS syscall delays worker termination; `onExit` tracks physical exit.
     const terminateWith = (error: unknown) => {
-      if (stopReason !== null || settled) {
+      if (settled) {
         return
       }
-      stopReason = { error }
-      cleanup()
-      void worker.terminate().then(
-        () => {
-          settleReject(error)
-        },
-        () => {
-          terminationFailed = true
-          if (exited) {
-            settleReject(error)
-          }
-        }
-      )
+      settleReject(error)
+      void worker.terminate().catch(() => {})
     }
 
     const onAbort = () => {
@@ -210,21 +205,25 @@ export function readCodexHomeFactsInWorker(
       }
     })
     worker.once('error', (error) => {
+      errored = true
       failure = error.message
     })
-    worker.once('exit', () => {
-      exited = true
+    worker.once('exit', (code) => {
       cleanup()
-      if (stopReason !== null) {
-        if (terminationFailed) {
-          settleReject(stopReason.error)
-        }
+      try {
+        onExit?.(code)
+      } catch {
+        // Diagnostics/release observers must not mask worker settlement.
+      }
+      if (settled) {
         return
       }
-      if (result) {
+      if (!errored && code === 0 && result) {
         settleResolve(result)
       } else {
-        settleReject(new Error(failure))
+        settleReject(
+          new Error(errored || code === 0 ? failure : `The Codex home read worker exited (${code})`)
+        )
       }
     })
   })

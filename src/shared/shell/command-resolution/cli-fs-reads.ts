@@ -135,22 +135,53 @@ export function runCliFsReadsSync<T>(reads: CliFsReads<T>): T {
   return step.value
 }
 
+function abortError(signal: AbortSignal): unknown {
+  return signal.reason ?? new DOMException('The operation was aborted', 'AbortError')
+}
+
+function raceAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) {
+    return promise
+  }
+  if (signal.aborted) {
+    void promise.catch(() => {})
+    return Promise.reject(abortError(signal))
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      reject(abortError(signal))
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(error)
+      }
+    )
+  })
+}
+
 export async function runCliFsReadsAsync<T>(
   reads: CliFsReads<T>,
   options?: CliFsReadAsyncOptions
 ): Promise<T> {
   const signal = options?.signal
+  signal?.throwIfAborted()
   let step = reads.next()
   while (!step.done) {
     signal?.throwIfAborted()
-    const answer = await readAsync(step.value, options)
+    const answer = await raceAbort(readAsync(step.value, options), signal)
     signal?.throwIfAborted()
     step = reads.next(answer)
   }
   return step.value
 }
 
-const MAX_REPLAY_PASSES = 64
+const MAX_REPLAY_PASSES = 4096
 
 function cliFsReadKey(read: CliFsRead): string {
   return read.kind === 'runnable'
@@ -209,7 +240,7 @@ export async function resolveWithAsyncCliFsReads<T>(
     }
     for (const read of unanswered) {
       signal?.throwIfAborted()
-      const answer = await readAsync(read, options)
+      const answer = await raceAbort(readAsync(read, options), signal)
       answers.set(cliFsReadKey(read), answer)
       if (answer !== missingAnswer(read)) {
         break

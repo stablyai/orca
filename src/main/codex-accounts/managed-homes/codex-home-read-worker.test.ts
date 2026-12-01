@@ -54,9 +54,31 @@ parentPort.close()
     await expect(
       readCodexHomeFactsInWorker(sampleJob, { workerPath: crashingPath })
     ).rejects.toThrow('worker crashed')
+
+    const postThenThrow = writeWorkerFixture(
+      'post-throw.cjs',
+      `const { parentPort } = require('node:worker_threads')
+parentPort.postMessage({ ok: true, facts: { customOverride: false, verdict: null } })
+throw new Error('late crash')
+`
+    )
+    await expect(
+      readCodexHomeFactsInWorker(sampleJob, { workerPath: postThenThrow })
+    ).rejects.toThrow('late crash')
+
+    const postThenNonZeroExit = writeWorkerFixture(
+      'post-exit.cjs',
+      `const { parentPort } = require('node:worker_threads')
+parentPort.postMessage({ ok: true, facts: { customOverride: false, verdict: null } })
+process.exit(7)
+`
+    )
+    await expect(
+      readCodexHomeFactsInWorker(sampleJob, { workerPath: postThenNonZeroExit })
+    ).rejects.toThrow('exited (7)')
   })
 
-  it('terminates the worker on abort or timeout and rejects without spawning when already aborted', async () => {
+  it('terminates the worker on abort or timeout, notifies onExit, and rejects without spawning when already aborted', async () => {
     const preAborted = new AbortController()
     preAborted.abort(new Error('aborted before spawn'))
     await expect(
@@ -69,13 +91,19 @@ parentPort.close()
     const hangingPath = writeWorkerFixture('hang.cjs', `setInterval(() => {}, 60_000)\n`)
 
     const midAbort = new AbortController()
+    let resolveExit!: (code: number) => void
+    const exitPromise = new Promise<number>((resolve) => {
+      resolveExit = resolve
+    })
     const abortPromise = readCodexHomeFactsInWorker(sampleJob, {
       workerPath: hangingPath,
       signal: midAbort.signal,
-      timeoutMs: 10_000
+      timeoutMs: 10_000,
+      onExit: (code) => resolveExit(code)
     })
     midAbort.abort(new Error('cancelled while running'))
     await expect(abortPromise).rejects.toThrow('cancelled while running')
+    await expect(exitPromise).resolves.toBeTypeOf('number')
 
     await expect(
       readCodexHomeFactsInWorker(sampleJob, { workerPath: hangingPath, timeoutMs: 50 })

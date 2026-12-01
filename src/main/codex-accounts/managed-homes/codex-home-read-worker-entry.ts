@@ -18,8 +18,13 @@ function read(): CodexHomeReadFacts {
     throw new Error('Malformed Codex home read job')
   }
   const verdict = job.ownership ? resolveHostCodexManagedHomeVerdict(job.ownership) : null
+  // Skip shell-profile override reads when the managed-home verdict already determines the result.
+  const customOverride =
+    verdict?.kind === 'owned' || verdict?.kind === 'indeterminate'
+      ? false
+      : hasCustomCodexHomeOverrideForLaunch(job.launchEnv)
   return {
-    customOverride: hasCustomCodexHomeOverrideForLaunch(job.launchEnv),
+    customOverride,
     verdict:
       verdict?.kind === 'indeterminate'
         ? { kind: 'indeterminate', error: String(verdict.error) }

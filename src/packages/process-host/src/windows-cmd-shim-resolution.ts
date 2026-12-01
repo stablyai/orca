@@ -332,7 +332,37 @@ export function resolveWindowsCmdShim(
   return step.value
 }
 
-/** The same lookup off the main thread's synchronous path; stops between reads once `signal` aborts. */
+function abortReason(signal: AbortSignal): unknown {
+  return signal.reason ?? new DOMException('The shim lookup was aborted', 'AbortError')
+}
+
+function raceAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) {
+    return promise
+  }
+  if (signal.aborted) {
+    void promise.catch(() => {})
+    return Promise.reject(abortReason(signal))
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      reject(abortReason(signal))
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(error)
+      }
+    )
+  })
+}
+
+/** The same lookup off the main thread's synchronous path; rejects promptly once `signal` aborts. */
 export async function resolveWindowsCmdShimAsync(
   program: string,
   env: NodeJS.ProcessEnv,
@@ -343,7 +373,7 @@ export async function resolveWindowsCmdShimAsync(
   let step = reads.next()
   while (!step.done) {
     signal?.throwIfAborted()
-    const answer = await answerAsync(step.value, signal)
+    const answer = await raceAbort(answerAsync(step.value, signal), signal)
     signal?.throwIfAborted()
     step = reads.next(answer)
   }
