@@ -22,6 +22,7 @@ import {
 } from './azure-devops-api-request'
 import { getAzureDevOpsPullRequestForBranch } from './client'
 import { mapAzureDevOpsPullRequest, type RawAzureDevOpsPullRequest } from './pull-request-mappers'
+import { getRepository } from './repository-lookup'
 import { getAzureDevOpsRepoRef, type AzureDevOpsRepoRef } from './repository-ref'
 
 const CREATE_REQUEST_TIMEOUT_MS = 60_000
@@ -244,7 +245,9 @@ export async function createAzureDevOpsPullRequest(
         body: JSON.stringify(requestBody)
       }
     )
-    const created = mapAzureDevOpsPullRequest(raw, 'neutral', repo.webBaseUrl)
+    // Branch lookups build the URL from the API's repository URL; match it so stats count the PR once.
+    const { webBaseUrl } = await getRepository(repo)
+    const created = mapAzureDevOpsPullRequest(raw, 'neutral', webBaseUrl)
     if (created) {
       return { ok: true, number: created.number, url: created.url }
     }
