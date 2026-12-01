@@ -13,11 +13,11 @@ import {
   testState
 } from '../runtime-home-service-test-harness'
 import { hasCustomCodexHomeOverrideForLaunch } from '../../../codex/configuration/homes/codex-real-home-path'
-import {
-  ManagedCodexHomeTemporarilyUnavailableError,
-  resolveHostCodexManagedHomeVerdict
-} from '../../managed-homes/host-codex-managed-home-ownership'
-import type { CodexHomeReadFacts, CodexHomeReadJob } from '../../managed-homes/codex-home-read-worker'
+import { resolveHostCodexManagedHomeVerdict } from '../../managed-homes/host-codex-managed-home-ownership'
+import type {
+  CodexHomeReadFacts,
+  CodexHomeReadJob
+} from '../../managed-homes/codex-home-read-worker'
 
 vi.mock('electron', () => ({ app: { getPath: () => testState.userDataDir } }))
 beforeEach(() => installFakeAppEnvironment({ getPath: () => testState.userDataDir }))
@@ -121,7 +121,7 @@ describe('resolveHostCodexHomePathForLaunchReadOnlyAsync', () => {
     )
     const { CodexRuntimeHomeService } = await import('../../runtime-home-service')
     const service = new CodexRuntimeHomeService(asStore(store))
-    const seenAccountIds: Array<string | undefined> = []
+    const seenAccountIds: (string | undefined)[] = []
 
     const resolved = await service.resolveHostCodexHomePathForLaunchReadOnlyAsync(
       { HOME: testState.fakeHomeDir },
@@ -147,19 +147,26 @@ describe('resolveHostCodexHomePathForLaunchReadOnlyAsync', () => {
     const store = createStore(
       createSettings({
         realHomeRoutable: true,
-        codexManagedAccounts: [createCodexAccountRecord('account-a', 'a@example.com', 'acct-a', ownedA)],
+        codexManagedAccounts: [
+          createCodexAccountRecord('account-a', 'a@example.com', 'acct-a', ownedA)
+        ],
         activeCodexManagedAccountId: 'account-a',
         activeCodexManagedAccountIdsByRuntime: { host: 'account-a', wsl: {} }
       })
     )
     const { CodexRuntimeHomeService } = await import('../../runtime-home-service')
+    const { ManagedCodexHomeTemporarilyUnavailableError } =
+      await import('../../managed-homes/host-codex-managed-home-ownership')
     const service = new CodexRuntimeHomeService(asStore(store))
 
     await expect(
-      service.resolveHostCodexHomePathForLaunchReadOnlyAsync({ HOME: testState.fakeHomeDir }, async () => ({
-        customOverride: false,
-        verdict: { kind: 'indeterminate', error: 'EACCES' }
-      }))
+      service.resolveHostCodexHomePathForLaunchReadOnlyAsync(
+        { HOME: testState.fakeHomeDir },
+        async () => ({
+          customOverride: false,
+          verdict: { kind: 'indeterminate', error: 'EACCES' }
+        })
+      )
     ).rejects.toBeInstanceOf(ManagedCodexHomeTemporarilyUnavailableError)
 
     const controller = new AbortController()

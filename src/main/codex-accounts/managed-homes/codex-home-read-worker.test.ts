@@ -46,9 +46,9 @@ parentPort.postMessage({ ok: false, error: 'disk unreadable' })
 parentPort.close()
 `
     )
-    await expect(readCodexHomeFactsInWorker(sampleJob, { workerPath: failingPath })).rejects.toThrow(
-      'disk unreadable'
-    )
+    await expect(
+      readCodexHomeFactsInWorker(sampleJob, { workerPath: failingPath })
+    ).rejects.toThrow('disk unreadable')
 
     const crashingPath = writeWorkerFixture('crash.cjs', `throw new Error('worker crashed')\n`)
     await expect(
