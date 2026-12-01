@@ -153,7 +153,7 @@ export function BotSessionLinkResolver({
             )
             return
           }
-          await readWhileBotLinkConnected(
+          const opened = await readWhileBotLinkConnected(
             home.client,
             (signal) =>
               ensureBotHomeChat(home.client, home.bot.id, {
@@ -174,7 +174,8 @@ export function BotSessionLinkResolver({
               hostId: home.computer.pairedHostId,
               executionHost: home.computer.executionHost,
               worktreeId: botHomeWorktreeId(home.bot),
-              name: home.bot.name
+              name: home.bot.name,
+              ...(opened.sessionId ? { paneKey: chatPaneKey(opened.sessionId) } : {})
             })
           }
         } else if (found.kind === 'update-needed') {
