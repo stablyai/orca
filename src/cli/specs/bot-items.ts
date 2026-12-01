@@ -145,7 +145,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
       'cursor'
     ],
     notes: [
-      'Open items (Needs you, In progress, Waiting, Planned) by default; --all adds closed ones; --catch-up adds closed ones, any older Needs you items, and the previous Home owner message cutoff; --status picks exact statuses and wins over --all and --catch-up.',
+      'Open items (Needs you, In progress, Waiting, Planned) by default; --all adds closed ones; --catch-up adds closed ones and the previous Home owner message cutoff on the first page; --status picks exact statuses and wins over --all and --catch-up.',
       '--link <ref> lists only items linking that PR, URL or file; a PR URL and pr:<owner/repo#n> match.',
       '50 a page (at most 100 with --limit); pass the printed --cursor for the next page.'
     ]

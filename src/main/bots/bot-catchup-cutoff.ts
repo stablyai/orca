@@ -11,6 +11,9 @@ import {
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
+/** Cap how many `/clear` lineage sessions one catch-up read will open, preventing unbounded cold opens. */
+export const MAX_CATCHUP_LINEAGE_DEPTH = 10
+
 export type BotCatchUpCutoff = {
   /** Epoch ms of the previous accepted owner message in the Home lineage; null when none exists. */
   cutoffAt: number | null
@@ -21,6 +24,8 @@ export type BotCatchUpCutoff = {
 export type BotCatchUpCutoffDeps = {
   store: Pick<AgentSessionRecordReader, 'getRecord' | 'listRecords' | 'lineageRevision'> | null
   recentPersonalInputTimes: (sessionId: string, limit: number) => Promise<readonly number[]>
+  /** Calling session id, when invoked from a chat; excludes the current request only when in Home lineage. */
+  callerSessionId?: string
 }
 
 /** Resolve the ordered Home `/clear` lineage (oldest to newest) for `chatSessionId`. */
@@ -40,8 +45,9 @@ export function botHomeLineage(
     : [...running.lineage, chatSessionId]
 }
 
-/** Read the previous accepted owner message timestamp in the bot's Home lineage, excluding the
- *  newest accepted personal input (the current catch-up request). */
+/** Read the previous accepted owner message timestamp in the bot's Home lineage. When called from
+ *  inside the Home lineage, excludes the newest accepted personal input (the current catch-up
+ *  request); otherwise returns the newest accepted owner message time. */
 export async function readBotCatchUpCutoff(
   bot: Pick<Bot, 'chatSessionId'>,
   deps: BotCatchUpCutoffDeps
@@ -50,15 +56,19 @@ export async function readBotCatchUpCutoff(
     return { cutoffAt: null }
   }
   const lineage = botHomeLineage(bot.chatSessionId, deps.store)
+  const excludeCurrent =
+    deps.callerSessionId !== undefined && lineage.includes(deps.callerSessionId)
+  const needed = excludeCurrent ? 2 : 1
   const collected: number[] = []
-  for (let index = lineage.length - 1; index >= 0 && collected.length < 2; index -= 1) {
+  const stopIndex = Math.max(0, lineage.length - MAX_CATCHUP_LINEAGE_DEPTH)
+  for (let index = lineage.length - 1; index >= stopIndex && collected.length < needed; index -= 1) {
     const sessionId = lineage[index]!
     try {
-      const times = await deps.recentPersonalInputTimes(sessionId, 2 - collected.length)
+      const times = await deps.recentPersonalInputTimes(sessionId, needed - collected.length)
       for (const at of times) {
         if (Number.isFinite(at) && at > 0) {
           collected.push(at)
-          if (collected.length >= 2) {
+          if (collected.length >= needed) {
             break
           }
         }
@@ -67,13 +77,14 @@ export async function readBotCatchUpCutoff(
       return { cutoffAt: null, unavailable: true }
     }
   }
-  return { cutoffAt: collected[1] ?? null }
+  return { cutoffAt: excludeCurrent ? (collected[1] ?? null) : (collected[0] ?? null) }
 }
 
 /** Runtime wrapper: ensures the structured agent-session host is installed before reading. */
 export async function readRuntimeBotCatchUpCutoff(
   runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>,
-  bot: Pick<Bot, 'chatSessionId'>
+  bot: Pick<Bot, 'chatSessionId'>,
+  callerSessionId?: string
 ): Promise<BotCatchUpCutoff> {
   if (!bot.chatSessionId) {
     return { cutoffAt: null }
@@ -89,6 +100,7 @@ export async function readRuntimeBotCatchUpCutoff(
   }
   return readBotCatchUpCutoff(bot, {
     store: readAgentSessionRecordStore(),
+    ...(callerSessionId !== undefined ? { callerSessionId } : {}),
     recentPersonalInputTimes: async (sessionId, limit) => {
       const reads = await host.journalReads(sessionId)
       return reads.recentPersonalInputTimes(limit)

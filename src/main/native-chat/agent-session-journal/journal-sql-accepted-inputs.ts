@@ -27,7 +27,9 @@ export function readJournalSqlAcceptedInputs(
   }
 }
 
-/** Newest accepted personal-input submission times (`submitted_at`), newest first, up to `limit`. */
+/** Newest accepted turn-opening personal-input submission times (`submitted_at`), newest first.
+ *  Uses `journal_submission_person_acceptance` directly and excludes steered follow-ups so a steer
+ *  into a running catch-up turn never shifts the cutoff. */
 export function readJournalSqlRecentPersonalInputTimes(
   db: Database.Database,
   prefix: readonly [string, string],
@@ -38,9 +40,10 @@ export function readJournalSqlRecentPersonalInputTimes(
   }
   const rows = db
     .prepare(`SELECT submitted_at FROM journal_submission_attempts
+    INDEXED BY journal_submission_person_acceptance
     WHERE session_id=? AND epoch=? AND dispatch_state='accepted' AND accepted_sequence IS NOT NULL
-      AND admitted_personal=1 AND current=1
-    ORDER BY accepted_sequence DESC, ordinal DESC LIMIT ?`)
+      AND admitted_personal=1 AND current=1 AND steer_turn_item_id IS NULL
+    ORDER BY accepted_sequence DESC LIMIT ?`)
     .all(...prefix, limit)
   return rows.map((row) => Number(row.submitted_at)).filter((at) => Number.isFinite(at) && at > 0)
 }

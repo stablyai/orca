@@ -10,7 +10,6 @@ import {
 import { BotItemsList, BotItemsShow } from '../../../../shared/rpc-contract/bots-items-params'
 import { readRuntimeBotCatchUpCutoff } from '../../../bots/bot-catchup-cutoff'
 import { BotItemError } from '../../../bots/bot-item-error'
-import type { BotItemRecord } from '../../../bots/bot-items-schema'
 import { defineMethod } from '../core'
 import { itemsReader, itemsWriter } from './bots-items-caller'
 import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
@@ -44,6 +43,8 @@ const LIST = defineMethod({
     const cursor = parseCursor(params.cursor)
     const link = params.link !== undefined ? parseItemLink(params.link) : undefined
     const store = runtime.botItems.store()
+    const localCallerSessionId =
+      context.pairedDeviceId === undefined ? params.callerSessionId : undefined
     const [page, catchUp] = await Promise.all([
       store.list({
         botId: bot.id,
@@ -53,48 +54,17 @@ const LIST = defineMethod({
         limit: limit + 1,
         ...(cursor ? { cursor } : {})
       }),
-      params.catchUp ? readRuntimeBotCatchUpCutoff(runtime, bot) : undefined
+      params.catchUp && !cursor
+        ? readRuntimeBotCatchUpCutoff(runtime, bot, localCallerSessionId)
+        : undefined
     ])
     const rows = page.items.slice(0, limit)
     const last = rows.at(-1)
     const more = page.items.length > limit && last
-    let combined: BotItemRecord[] = rows
-    if (params.catchUp && !cursor && !params.statuses?.length) {
-      const seen = new Set(rows.map((item) => item.uid))
-      const listedNeedsYou = rows.filter((item) => item.status === 'needs_you').length
-      if ((page.counts.needs_you ?? 0) > listedNeedsYou) {
-        const extra: BotItemRecord[] = []
-        let needsCursor: { at: number; number: number } | undefined
-        for (;;) {
-          const needsPage = await store.list({
-            botId: bot.id,
-            statuses: ['needs_you'],
-            ...(chatId !== undefined ? { chatIds: [chatId] } : {}),
-            ...(link ? { link } : {}),
-            limit: BOT_ITEM_LIMITS.listPageMax,
-            ...(needsCursor ? { cursor: needsCursor } : {})
-          })
-          for (const item of needsPage.items) {
-            if (!seen.has(item.uid)) {
-              seen.add(item.uid)
-              extra.push(item)
-            }
-          }
-          if (needsPage.items.length < BOT_ITEM_LIMITS.listPageMax) {
-            break
-          }
-          const tail = needsPage.items.at(-1)!
-          needsCursor = { at: tail.lastActivityAt, number: tail.number }
-        }
-        if (extra.length > 0) {
-          combined = [...rows, ...extra]
-        }
-      }
-    }
     return {
       botId: bot.id,
       botName: bot.name,
-      items: botItemsForClient(await runtime.botItems.views(combined), context),
+      items: botItemsForClient(await runtime.botItems.views(rows), context),
       counts: botItemCountsForClient(page.counts, context),
       ...(catchUp ? { catchUp } : {}),
       ...(more ? { nextCursor: `${last.lastActivityAt}:${last.number}` } : {})

@@ -184,12 +184,13 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
     const botId = selector ? (await findBot(client, selector)).id : undefined
     const status = getOptionalStringFlag(flags, 'status')
     const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
+    const catchUp = flags.has('catch-up')
     const result = await callBots<BotItemListView>(client, 'bots.items.list', {
       ...callerChat(),
       ...(botId ? { botId } : {}),
       ...(status ? { statuses: status.split(',').map(statusFlag) } : {}),
-      ...(flags.has('all') ? { all: true } : {}),
-      ...(flags.has('catch-up') ? { catchUp: true } : {}),
+      ...(flags.has('all') || (catchUp && !status) ? { all: true } : {}),
+      ...(catchUp ? { catchUp: true } : {}),
       ...(flags.has('here') ? { here: true } : {}),
       ...optional('chat', getOptionalStringFlag(flags, 'chat')),
       ...optional('link', getOptionalStringFlag(flags, 'link')),
@@ -197,7 +198,7 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...optional('cursor', getOptionalStringFlag(flags, 'cursor'))
     })
     const view =
-      flags.has('catch-up') && result.result.catchUp === undefined
+      catchUp && !flags.has('cursor') && result.result.catchUp === undefined
         ? { ...result.result, catchUp: { cutoffAt: null, unavailable: true as const } }
         : result.result
     print({ ...result, result: view }, json, (value) => formatBotItemList(value, Date.now()))

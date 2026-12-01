@@ -10,7 +10,7 @@ describe('bots.items.list catchUp', () => {
   const stores: BotItemsStore[] = []
   afterEach(() => stores.splice(0).forEach((store) => store.dispose()))
 
-  it('includes closed items and appends older Needs you items past the first page', async () => {
+  it('includes closed items, respects limit, and computes catchUp only on the first page', async () => {
     const store = BotItemsStore.open(':memory:')
     stores.push(store)
 
@@ -114,25 +114,35 @@ describe('bots.items.list catchUp', () => {
         }
       }
     }
-    const raw = await listMethod.handler(
-      { botId: BOT.botId, catchUp: true, limit: 2 },
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub provides only the runtime fields bots.items.list reads.
-      rpcContext as never
-    )
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.items.list returns BotItemListView shape.
-    const result = raw as {
+    type ListResult = {
       items: { uid: string; status: string }[]
       catchUp?: { cutoffAt: number | null; unavailable?: true }
       nextCursor?: string
     }
 
+    const rawPage1 = await listMethod.handler(
+      { botId: BOT.botId, catchUp: true, limit: 2 },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub provides only the runtime fields bots.items.list reads.
+      rpcContext as never
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.items.list returns BotItemListView shape.
+    const page1 = rawPage1 as ListResult
+
     const workingRecord = store.get(newerWorking.uid)!
-    expect(result.catchUp).toEqual({ cutoffAt: null })
-    expect(result.items.map((item) => item.uid)).toEqual([
-      doneItem.uid,
-      newerWorking.uid,
-      oldAsk.uid
-    ])
-    expect(result.nextCursor).toBe(`${workingRecord.lastActivityAt}:${workingRecord.number}`)
+    expect(page1.catchUp).toEqual({ cutoffAt: null })
+    expect(page1.items.map((item) => item.uid)).toEqual([doneItem.uid, newerWorking.uid])
+    expect(page1.nextCursor).toBe(`${workingRecord.lastActivityAt}:${workingRecord.number}`)
+
+    const rawPage2 = await listMethod.handler(
+      { botId: BOT.botId, catchUp: true, limit: 2, cursor: page1.nextCursor },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub provides only the runtime fields bots.items.list reads.
+      rpcContext as never
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.items.list returns BotItemListView shape.
+    const page2 = rawPage2 as ListResult
+
+    expect(page2.catchUp).toBeUndefined()
+    expect(page2.items.map((item) => item.uid)).toEqual([oldAsk.uid])
+    expect(page2.nextCursor).toBeUndefined()
   })
 })

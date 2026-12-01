@@ -3,10 +3,11 @@ import Database from '../sqlite/sync-database'
 import type { AgentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/journal-domain-schema'
 import { readJournalSqlPoint } from '../native-chat/agent-session-journal/journal-sql-point-read'
-import { readBotCatchUpCutoff } from './bot-catchup-cutoff'
+import { MAX_CATCHUP_LINEAGE_DEPTH, readBotCatchUpCutoff } from './bot-catchup-cutoff'
 
 const HOME_1 = '11111111-1111-4111-8111-111111111111'
 const HOME_2 = '22222222-2222-4222-8222-222222222222'
+const OTHER_CHAT = '33333333-3333-4333-8333-333333333333'
 const EPOCH = 'epoch-1'
 
 type SeedAttempt = {
@@ -17,6 +18,7 @@ type SeedAttempt = {
   acceptedSequence: number | null
   dispatchState: 'pending' | 'accepted' | 'rejected'
   admittedPersonal: boolean
+  steerTurnItemId?: string | null
 }
 
 function seedJournal(attempts: readonly SeedAttempt[]): Database.Database {
@@ -34,8 +36,8 @@ function seedJournal(attempts: readonly SeedAttempt[]): Database.Database {
     `INSERT INTO journal_submission_attempts(
       session_id, epoch, message_id, attempt_sequence, attempt_index, current,
       item_id, ordinal, submitted_at, accepted_sequence, fingerprint, dispatch_state,
-      admitted_personal, payload_json
-    ) VALUES(?, ?, ?, ?, 0, 1, ?, ?, ?, ?, 'fp', ?, ?, '{}')`
+      admitted_personal, steer_turn_item_id, payload_json
+    ) VALUES(?, ?, ?, ?, 0, 1, ?, ?, ?, ?, 'fp', ?, ?, ?, '{}')`
   )
   for (const a of attempts) {
     insertAttempt.run(
@@ -48,7 +50,8 @@ function seedJournal(attempts: readonly SeedAttempt[]): Database.Database {
       a.submittedAt,
       a.acceptedSequence,
       a.dispatchState,
-      Number(a.admittedPersonal)
+      Number(a.admittedPersonal),
+      a.steerTurnItemId ?? null
     )
   }
   return db
@@ -88,7 +91,7 @@ function recordView(
 }
 
 describe('readBotCatchUpCutoff', () => {
-  it('excludes mail, unaccepted sends, and the current request', async () => {
+  it('excludes mail, unaccepted sends, steered follow-ups, and the current Home request', async () => {
     const db = seedJournal([
       {
         sessionId: HOME_1,
@@ -128,8 +131,18 @@ describe('readBotCatchUpCutoff', () => {
       },
       {
         sessionId: HOME_1,
-        messageId: 'queued-later',
+        messageId: 'steered-followup',
         ordinal: 5,
+        submittedAt: 3_100,
+        acceptedSequence: 31,
+        dispatchState: 'accepted',
+        admittedPersonal: true,
+        steerTurnItemId: 'turn-30'
+      },
+      {
+        sessionId: HOME_1,
+        messageId: 'queued-later',
+        ordinal: 6,
         submittedAt: 3_500,
         acceptedSequence: null,
         dispatchState: 'pending',
@@ -137,11 +150,38 @@ describe('readBotCatchUpCutoff', () => {
       }
     ])
     try {
-      const cutoff = await readBotCatchUpCutoff(
+      const fromHome = await readBotCatchUpCutoff(
         { chatSessionId: HOME_1 },
-        { store: null, recentPersonalInputTimes: journalPointReader(db) }
+        {
+          store: null,
+          callerSessionId: HOME_1,
+          recentPersonalInputTimes: journalPointReader(db)
+        }
       )
-      expect(cutoff).toEqual({ cutoffAt: 1_000 })
+      expect(fromHome).toEqual({ cutoffAt: 1_000 })
+
+      const fromOutside = await readBotCatchUpCutoff(
+        { chatSessionId: HOME_1 },
+        {
+          store: null,
+          callerSessionId: OTHER_CHAT,
+          recentPersonalInputTimes: journalPointReader(db)
+        }
+      )
+      expect(fromOutside).toEqual({ cutoffAt: 3_000 })
+
+      const plan = db
+        .prepare(
+          `EXPLAIN QUERY PLAN SELECT submitted_at FROM journal_submission_attempts
+          INDEXED BY journal_submission_person_acceptance
+          WHERE session_id=? AND epoch=? AND dispatch_state='accepted' AND accepted_sequence IS NOT NULL
+            AND admitted_personal=1 AND current=1 AND steer_turn_item_id IS NULL
+          ORDER BY accepted_sequence DESC LIMIT ?`
+        )
+        .all(HOME_1, EPOCH, 2)
+      expect(plan.map((row) => String(row.detail)).join(' ')).toContain(
+        'journal_submission_person_acceptance'
+      )
     } finally {
       db.close()
     }
@@ -189,6 +229,7 @@ describe('readBotCatchUpCutoff', () => {
             getRecord: (id) => records.get(id) ?? null,
             listRecords: () => [...records.values()]
           },
+          callerSessionId: HOME_2,
           recentPersonalInputTimes: journalPointReader(db)
         }
       )
@@ -196,6 +237,33 @@ describe('readBotCatchUpCutoff', () => {
     } finally {
       db.close()
     }
+  })
+
+  it('bounds the lineage walk so long /clear chains do not cold-open every session', async () => {
+    const chain = Array.from(
+      { length: MAX_CATCHUP_LINEAGE_DEPTH + 5 },
+      (_, idx) => `00000000-0000-4000-8000-${String(idx).padStart(12, '0')}`
+    )
+    const records = new Map<string, AgentSessionConversationView>(
+      chain.map((id, idx) => [id, recordView(id, chain[idx + 1] ?? null)])
+    )
+    const visited: string[] = []
+    const cutoff = await readBotCatchUpCutoff(
+      { chatSessionId: chain.at(-1)! },
+      {
+        store: {
+          getRecord: (id) => records.get(id) ?? null,
+          listRecords: () => [...records.values()]
+        },
+        callerSessionId: chain.at(-1)!,
+        recentPersonalInputTimes: async (sessionId) => {
+          visited.push(sessionId)
+          return []
+        }
+      }
+    )
+    expect(cutoff).toEqual({ cutoffAt: null })
+    expect(visited).toHaveLength(MAX_CATCHUP_LINEAGE_DEPTH)
   })
 
   it('returns null cutoff when there is no prior owner message', async () => {
@@ -222,7 +290,11 @@ describe('readBotCatchUpCutoff', () => {
     try {
       const cutoff = await readBotCatchUpCutoff(
         { chatSessionId: HOME_1 },
-        { store: null, recentPersonalInputTimes: journalPointReader(db) }
+        {
+          store: null,
+          callerSessionId: HOME_1,
+          recentPersonalInputTimes: journalPointReader(db)
+        }
       )
       expect(cutoff).toEqual({ cutoffAt: null })
     } finally {
@@ -235,6 +307,7 @@ describe('readBotCatchUpCutoff', () => {
       { chatSessionId: HOME_1 },
       {
         store: null,
+        callerSessionId: HOME_1,
         recentPersonalInputTimes: async () => {
           throw new Error('journal offline')
         }
