@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { copyFile, lstat, open, readFile, realpath, rm, stat } from 'node:fs/promises'
 import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows-retry-file-operations'
-import { parseHooksJsonText } from '../agent-hooks/installation/configuration/hooks-json-read'
+import {
+  isBlankFileContent,
+  parseHooksJsonText
+} from '../agent-hooks/installation/configuration/hooks-json-read'
 import type { HooksConfig } from '../agent-hooks/installation/configuration/hook-config-schema'
 
 export type AsyncGrokHookConfigSnapshot = {
@@ -142,7 +145,8 @@ type GrokHookConfigMutationOptions = {
 
 async function readFileOrNull(targetPath: string): Promise<string | null> {
   try {
-    return await readFile(targetPath, 'utf8')
+    const raw = await readFile(targetPath, 'utf8')
+    return isBlankFileContent(raw) ? null : raw
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
       return null

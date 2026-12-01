@@ -8,6 +8,7 @@ import { writeFileAtomically } from '../../../filesystem/atomic-file-publication
 import type { HooksConfig } from '../../../agent-hooks/installation/configuration/hook-config-schema'
 import { resolveHooksJsonWritePath } from '../../../agent-hooks/installation/configuration/hook-config-write-path'
 import {
+  isBlankFileContent,
   isPlainObject,
   readHooksJsonWithRaw
 } from '../../../agent-hooks/installation/configuration/hooks-json-read'
@@ -69,7 +70,8 @@ export function assertHooksJsonGeneration(
   hooksWritePath: string,
   expectedRaw: string | null
 ): void {
-  const currentRaw = existsSync(hooksJsonPath) ? readFileSync(hooksJsonPath, 'utf-8') : null
+  const text = existsSync(hooksJsonPath) ? readFileSync(hooksJsonPath, 'utf-8') : null
+  const currentRaw = text !== null && isBlankFileContent(text) ? null : text
   if (currentRaw !== expectedRaw || resolveHooksJsonWritePath(hooksJsonPath) !== hooksWritePath) {
     throw new HooksJsonChangedError()
   }
