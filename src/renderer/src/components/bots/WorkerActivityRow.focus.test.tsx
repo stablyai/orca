@@ -3,12 +3,15 @@ import { act } from 'react'
 import { cleanup, render as mount, screen } from '@testing-library/react'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { Bot } from '../../../../shared/bot-types'
+import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import type { BotChatTreeWorker } from '../../../../shared/bots/bot-chat-tree'
 import type { OrchestrationSessionWorker } from '../../../../shared/orchestration-session-workers'
 
 // The focused chat's workers, as its host read reports them.
-const chat = vi.hoisted(() => ({ workers: [] as OrchestrationSessionWorker[] }))
+const chat = vi.hoisted(() => {
+  const workers: OrchestrationSessionWorker[] = []
+  return { workers }
+})
 vi.mock('@/lib/focused-chat-workers', () => ({
   useFocusedChatWorkers: () => ({
     tab: { id: 'tab', label: 'Planning', customLabel: null },
@@ -142,7 +145,7 @@ it('keeps a running worker named the same while its time ticks', () => {
   expect(row.getAttribute('aria-label')).toBe('Busy, running')
 })
 
-const bot = { id: 'b1', name: 'Scout', hostId: 'local' } as Bot
+const bot = makeTestBot({ id: 'b1', name: 'Scout', hostId: 'local' })
 
 function treeWorker(
   title: string,

@@ -4,7 +4,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
-import type { Bot } from '../../../../shared/bot-types'
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import { BotUpcomingSection } from './BotUpcomingSection'
 import { botAutomationCardRows } from './bot-automation-card'
 import { NO_ACTIVITY, type BotActivityWithAuthority } from './use-bot-activity'
@@ -14,7 +15,7 @@ import type {
   BotAutomationPending
 } from './use-bot-automation-delete'
 
-const bot = { id: 'b1', name: 'Scout', hostId: 'local' } as Bot
+const bot = makeTestBot({ id: 'b1', name: 'Scout', hostId: 'local' })
 const generation = Symbol('visit')
 
 function automation(
@@ -34,11 +35,11 @@ function automation(
       rrule: 'FREQ=DAILY',
       workspaceId: null
     }
-  } as BotActivityWithAuthority['activity']['automations'][0]
+  }
 }
 
 function wait(id: string, name: string): BotActivityWithAuthority['activity']['waits'][0] {
-  return automation(id, name) as unknown as BotActivityWithAuthority['activity']['waits'][0]
+  return automation(id, name)
 }
 
 /** The host's delete: one outcome per admission, settled when the test says. */
@@ -118,7 +119,7 @@ function Panel(visit: Visit): React.JSX.Element {
 }
 
 beforeEach(() => {
-  useAppStore.setState({ settings: null } as never)
+  useAppStore.setState({ settings: null })
 })
 
 afterEach(() => {
@@ -202,7 +203,9 @@ it('moves focus to New when the last row leaves and nothing else moved it (contr
 })
 
 async function deleteWithoutConfirm(name: string): Promise<void> {
-  useAppStore.setState({ settings: { skipDeleteAutomationConfirm: true } } as never)
+  useAppStore.setState({
+    settings: { ...getDefaultSettings('/fixture-home'), skipDeleteAutomationConfirm: true }
+  })
   await askToDelete(name)
 }
 

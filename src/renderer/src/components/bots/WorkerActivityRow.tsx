@@ -268,6 +268,10 @@ function workerStateWord(t: Translate, look: SessionWorkerLook | null, running: 
     return t('bots.activity.stateWaiting', 'waiting')
   }
   switch (look?.status) {
+    case undefined:
+    case 'working':
+    case 'monitoring':
+      break
     case 'permission':
       return t('bots.activity.statePermission', 'needs permission')
     case 'failed':
