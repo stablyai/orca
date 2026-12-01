@@ -226,13 +226,10 @@ export default function TaskProjectSourceCombobox({
           variant="outline"
           role="combobox"
           aria-expanded={open}
-          className={cn(
-            'h-8 w-full min-w-0 justify-between px-3 text-xs font-normal',
-            triggerClassName
-          )}
+          className={cn('h-8 w-full justify-between px-3 text-xs font-normal', triggerClassName)}
         >
           {renderTriggerLabel(groups, selected, t)}
-          <ChevronsUpDown className="size-3.5 shrink-0 opacity-50" />
+          <ChevronsUpDown className="size-3.5 opacity-50" />
         </Button>
       </PopoverTrigger>
       <PopoverContent
