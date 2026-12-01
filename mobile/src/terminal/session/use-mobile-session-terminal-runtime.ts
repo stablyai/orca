@@ -69,7 +69,7 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
   )
   // The controller publishes the committed list, once native chat has had its say.
   const visibleTerminalHandlesRef = useRef<readonly string[]>(visibleTerminalHandles)
-  // False while another screen covers the session: nothing, recovery paths included, subscribes until it shows.
+  // False while another screen covers the session: no terminal view, recovery paths included, subscribes until it shows.
   const routeShownRef = useRef(true)
   const terminalRefs = useRef<Map<string, TerminalWebViewHandle>>(new Map())
   const liveInputRef = useRef<MobileTextInputHandle>(null)

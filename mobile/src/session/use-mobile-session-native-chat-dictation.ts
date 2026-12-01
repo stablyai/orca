@@ -1,5 +1,4 @@
 import { useEffect } from 'react'
-import { useRouteShown } from '../navigation/route-shown'
 import type { MobileSessionItemLink } from './mobile-session-item-target'
 import { useMobileScreenDictation } from './use-mobile-screen-dictation'
 import { HOST_SESSION_ROUTE } from '../navigation/host-stack-navigation'
@@ -68,7 +67,6 @@ export function useMobileSessionNativeChatDictation(
     nativeChatTranscriptIsLocalReadable,
     nativeChatInputLeaseReady,
     connState,
-    covered: !useRouteShown(),
     agentSessionHostSupport,
     onSendError: nativeChatSendError.show,
     onQueuedEditNotice: showToast,

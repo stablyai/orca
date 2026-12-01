@@ -27,7 +27,6 @@ export function useMobileNativeChatSessionLane({
   appendComposerTextRef,
   enabled,
   connState,
-  covered,
   onSendError,
   onQueuedEditNotice,
   onActionResolved,
@@ -46,8 +45,6 @@ export function useMobileNativeChatSessionLane({
   appendComposerTextRef: { readonly current: (text: string) => boolean }
   enabled: boolean
   connState: ConnectionState
-  /** Under another screen: the transcript stream parts and resumes from its cursor on return; the connection stays up. */
-  covered: boolean
   onQueuedEditNotice?: (message: string) => void
   onSendError: MobileNativeChatSendErrorReporter
   onActionResolved?: () => void
@@ -75,7 +72,6 @@ export function useMobileNativeChatSessionLane({
     commandsOnRequest: hostSupport?.commandsOnRequest === true,
     enabled: enabled && connState === 'connected'
   })
-  // A terminal chat's watcher stays: rejoining it rereads the transcript tail, which costs more than it idles.
   const bridgeSession = useMobileNativeChatSession({
     client,
     connected: connState === 'connected',
@@ -97,7 +93,7 @@ export function useMobileNativeChatSessionLane({
     enabled,
     // Holds are connection-scoped; dropping this on transport loss lets the hook
     // reacquire the provider without clearing the cached transcript.
-    connected: connState === 'connected' && !covered,
+    connected: connState === 'connected',
     agent: structured ? agent : null,
     sessionCommands: sessionCommands.commands,
     onCommandsChanged: sessionCommands.invalidate,
@@ -106,7 +102,6 @@ export function useMobileNativeChatSessionLane({
     ...(onActionResolved ? { onActionResolved } : {})
   })
   // A coordinator's workers report to its session, on the host that runs them.
-  // Prompt, dock and ask cards stay subscribed while covered: they idle, and rejoining would blank them for a beat.
   const workerApprovals = useMobileWorkerApprovals({
     client,
     connState,

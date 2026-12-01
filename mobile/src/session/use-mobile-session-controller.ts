@@ -61,9 +61,9 @@ export function useMobileSessionController() {
       ? [nativeChatDictation.activeHandle]
       : []
   }
-  // Under another screen its terminals park as a hidden tab's do, and resume on return.
+  // Under another screen its terminals park as a hidden tab's do and resume on return; chat keeps its input lease.
   const routeShown = useRouteShown()
-  if (!routeShown) {
+  if (!routeShown && !nativeChatDictation.showNativeChat) {
     nativeChatDictation.visibleTerminalHandles = []
   }
   const { visibleTerminalHandles, visibleTerminalHandlesRef, routeShownRef } = nativeChatDictation
