@@ -6,6 +6,8 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { groupDelete } from './bot-group-operations'
 import { botFailureMessage } from './bot-failure-message'
 import { isHostNotConnectedError } from '../query/host-query-errors'
+import { RpcRefusedError } from '../transport/rpc/rpc-refused-error'
+import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import { closeMobileNativeChatTabDraft } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { mobileBotGroupDraftKey } from './use-mobile-bot-group-draft'
 
@@ -61,13 +63,22 @@ export function MobileBotGroupDeleteConfirm({
           .catch((error: unknown) =>
             onError(
               botFailureMessage(error) ??
-                // Only a request that never left the phone; a timeout may still have deleted it.
-                (isHostNotConnectedError(error)
+                (wasNeverSent(error)
                   ? t('bots.items.write.offline', '{{host}} is offline.', { host: hostName })
                   : String(error))
             )
           )
       }}
     />
+  )
+}
+
+// Only a request that never left the phone is "offline": a refusal came from the host, and a sent
+// request whose reply was lost may have deleted the group.
+function wasNeverSent(error: unknown): boolean {
+  return (
+    !(error instanceof RpcRefusedError) &&
+    !isRpcDeliveryUnknown(error) &&
+    isHostNotConnectedError(error)
   )
 }
