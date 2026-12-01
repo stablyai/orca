@@ -328,6 +328,8 @@ async function launchRelayed(
   if (!('relayId' in spawned)) {
     return null
   }
+  // Read before any await: a disconnect clears it, and only it can prove the spawn's daemon gone.
+  const spawnedBy = client.getDaemonIdentity()
   await refuseMovedProviderRelayFront(relay.chatKey, front, spawned.daemonInstance, () =>
     channel.close(spawned.relayId)
   )
@@ -340,7 +342,7 @@ async function launchRelayed(
     await child.start(0)
   } catch {
     // Throws while the spawned agent may still run; only one proven gone lets the caller start its own.
-    await endUnattachedProviderRelaySpawn(relay.chatKey, channel, spawned)
+    await endUnattachedProviderRelaySpawn(relay.chatKey, channel, spawned, spawnedBy)
     return null
   }
   track(relay.chatKey, child, relay.markers)

@@ -3,6 +3,7 @@ import { once } from 'node:events'
 import { afterEach, expect, it } from 'vitest'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay-protocol'
+import type { DaemonEndpointIdentity } from '../daemon/protocol/daemon-hello-protocol'
 import { ProviderRelayChannel } from './provider-relay-channel'
 import { KeptProviderRelayUnreachableError } from './provider-relay-kept-rebind'
 import {
@@ -38,8 +39,10 @@ function daemon(state: {
   closeFails?: boolean
 }) {
   const requests: string[] = []
+  const identity = () => ({ pid: state.pid, startedAtMs: 1, launchNonce: state.instance })
   const client = {
-    getDaemonIdentity: () => ({ pid: state.pid, startedAtMs: 1, launchNonce: state.instance }),
+    // A disconnect clears the identity until the next hello.
+    getDaemonIdentity: () => (state.instance ? identity() : null),
     ensureConnectedWithin: async () => {},
     onEvent: () => () => {},
     onDisconnected: () => () => {},
@@ -52,7 +55,9 @@ function daemon(state: {
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the channel calls only these members
-  return { channel: new ProviderRelayChannel(client as unknown as DaemonClient), requests }
+  const channel = new ProviderRelayChannel(client as unknown as DaemonClient)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test's hello carries only the fields the fence reads
+  return { channel, requests, identity: identity as () => DaemonEndpointIdentity }
 }
 
 const relay = (exit: ProviderRelayInfo['exit']): ProviderRelayInfo => ({
@@ -71,12 +76,12 @@ const relay = (exit: ProviderRelayInfo['exit']): ProviderRelayInfo => ({
 it('closes the spawned agent and lets the chat start only once its daemon lists it gone', async () => {
   let listed = [relay(null)]
   const state = { instance: 'start-a', pid: process.pid, listed: () => listed, closeFails: true }
-  const { channel, requests } = daemon(state)
+  const { channel, requests, identity } = daemon(state)
   const spawned = { relayId: 'relay-1', pid: 1, daemonInstance: 'start-a' }
 
-  await expect(endUnattachedProviderRelaySpawn(CHAT, channel, spawned)).rejects.toBeInstanceOf(
-    KeptProviderRelayUnreachableError
-  )
+  await expect(
+    endUnattachedProviderRelaySpawn(CHAT, channel, spawned, identity())
+  ).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
   expect(requests).toEqual(['relayClose', 'relayList'])
   await expect(settleUnattachedProviderRelaySpawn(CHAT)).rejects.toBeInstanceOf(
     KeptProviderRelayUnreachableError
@@ -90,20 +95,19 @@ it('closes the spawned agent and lets the chat start only once its daemon lists 
 
   state.closeFails = false
   listed = []
-  await endUnattachedProviderRelaySpawn(CHAT, channel, spawned)
+  await endUnattachedProviderRelaySpawn(CHAT, channel, spawned, identity())
   await settleUnattachedProviderRelaySpawn(CHAT)
 })
 
 it('after its daemon start is replaced, holds the chat until its agent is proven gone too', async () => {
   const state = { instance: 'start-a', pid: await deadPid(), listed: () => [relay(null)] }
-  const { channel } = daemon(state)
+  const { channel, identity } = daemon(state)
+  const spawnedBy = identity()
   const agent = livePid()
+  // The daemon dropped during the first attach: the identity read before it is all that's left.
+  state.instance = ''
   await expect(
-    endUnattachedProviderRelaySpawn(CHAT, channel, {
-      relayId: 'relay-1',
-      pid: agent,
-      daemonInstance: 'start-a'
-    })
+    endUnattachedProviderRelaySpawn(CHAT, channel, { relayId: 'relay-1', pid: agent }, spawnedBy)
   ).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
 
   // The replacing start never knew this relay: its listing proves nothing about the old agent.

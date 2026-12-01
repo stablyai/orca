@@ -1,4 +1,5 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import type { DaemonEndpointIdentity } from '../daemon/protocol/daemon-hello-protocol'
 import type { ProviderRelayChannel } from './provider-relay-channel'
 import { connectedRelayClient } from './provider-relay-connected-client'
 import { provenGone } from './provider-relay-exit-probes'
@@ -19,27 +20,37 @@ const unattached = new Map<string, UnattachedSpawn>()
 /**
  * Ends an agent the daemon spawned that its first attach never took. Throws, and holds the chat's
  * later launches, while the daemon can't prove it gone: a second agent must never start beside it.
+ * `daemon`: the spawning client's identity read before the attach, since a disconnect clears it.
  */
 export async function endUnattachedProviderRelaySpawn(
   chatKey: string,
   channel: ProviderRelayChannel,
-  spawned: { relayId: string; pid: number; daemonInstance?: string }
+  spawned: { relayId: string; pid: number; daemonInstance?: string },
+  daemon: DaemonEndpointIdentity | null
 ): Promise<void> {
   channel.release(spawned.relayId)
-  const identity = channel.client.getDaemonIdentity()
-  const instance = spawned.daemonInstance ?? identity?.launchNonce ?? null
+  const instance = spawned.daemonInstance ?? daemon?.launchNonce ?? null
   const spawn: UnattachedSpawn = {
     channel,
     relayId: spawned.relayId,
     pid: spawned.pid,
     instance,
     daemon:
-      identity && identity.launchNonce === instance
-        ? { pid: identity.pid, startedAtMs: identity.startedAtMs }
+      daemon && daemon.launchNonce === instance
+        ? { pid: daemon.pid, startedAtMs: daemon.startedAtMs }
         : null
   }
   unattached.set(chatKey, spawn)
   await settle(chatKey, spawn)
+}
+
+/** A deleted chat never launches again: its held spawn goes with it. */
+export function dropUnattachedProviderRelaySpawn(chatKey: string): void {
+  const spawn = unattached.get(chatKey)
+  if (spawn) {
+    unattached.delete(chatKey)
+    void spawn.channel.close(spawn.relayId).catch(() => {})
+  }
 }
 
 /** Before any launch for the chat: throws while an unattached spawn of its own may still run. */
