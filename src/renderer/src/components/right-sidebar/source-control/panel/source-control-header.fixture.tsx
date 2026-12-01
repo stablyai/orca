@@ -4,7 +4,6 @@ import type {
   GitBranchLineTotal,
   GitStatusEntry
 } from '../../../../../../shared/git/status/git-status-types'
-import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
@@ -21,7 +20,10 @@ import type { SourceControlPanelReadyProps } from './panel-props'
 import {
   FixtureCommitComposer,
   FixtureFileRows,
-  FixtureFolderCard
+  FixtureFolderCard,
+  hostedReviewFor,
+  PR_REVIEW_STATE_KEYS,
+  type HostedReviewFixtureKey
 } from './source-control-header-fixture-layout'
 
 type Scenario = {
@@ -31,7 +33,7 @@ type Scenario = {
   ahead?: number
   lines?: { added: number; removed: number } | null
   compare?: 'ready' | 'loading' | 'error'
-  review?: 'create' | 'creating' | 'disabled' | 'open' | 'unlinked' | null
+  review?: 'create' | 'creating' | 'disabled' | 'unlinked' | HostedReviewFixtureKey | null
   filterExpanded?: boolean
   filterQuery?: string
   scope?: SourceControlChangeScope
@@ -57,17 +59,6 @@ const COMMIT = {
   message: 'Move settings sections into tabs',
   author: 'Sam Rivera',
   timestamp: 1_763_000_000_000
-}
-
-const OPEN_REVIEW: HostedReviewInfo = {
-  provider: 'github',
-  number: 812,
-  title: 'Settings panel',
-  state: 'open',
-  url: 'https://example.com/pr/812',
-  status: 'pending',
-  updatedAt: '2026-11-20T00:00:00Z',
-  mergeable: 'MERGEABLE'
 }
 
 function createPrAction(disabled: boolean): PrimaryAction {
@@ -194,7 +185,7 @@ function Panel(scenario: Scenario) {
               ? createPrAction(true)
               : null
         }
-        hostedReview={review === 'open' ? OPEN_REVIEW : null}
+        hostedReview={hostedReviewFor(review)}
         onCreatePrHeaderClick={() => {}}
         onOpenHostedReviewInChecks={() => {}}
         suppressedGitHubPRNumber={review === 'unlinked' ? 812 : null}
@@ -402,4 +393,28 @@ export const overflowOpenGraphUnsupported = defineFixture({
   width: panelWidth(264),
   render: () => <Panel behind={45} graphSupported={false} />,
   interact: openOverflowMenu
+})
+
+export const prReviewStates = defineFixture({
+  width: panelWidth(280),
+  render: () => (
+    <div className="flex flex-col divide-y divide-border bg-sidebar text-foreground">
+      {PR_REVIEW_STATE_KEYS.map((key) => (
+        <div key={key} className="pb-1">
+          <div className="px-2 pt-1 text-[10px] font-mono text-muted-foreground">{key}</div>
+          <Panel review={key} ahead={2} clean />
+        </div>
+      ))}
+    </div>
+  )
+})
+
+export const prOpenFailureMinimum = defineFixture({
+  width: panelWidth(220),
+  render: () => <Panel branch={LONG_BRANCH} behind={128} ahead={3} review="openFailure" />
+})
+
+export const prOpenFailure = defineFixture({
+  width: panelWidth(264),
+  render: () => <Panel review="openFailure" ahead={2} />
 })
