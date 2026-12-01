@@ -66,7 +66,8 @@ function makeRig(extraTabs: number, retired = false) {
   setStructuredAgentSessionHost(host)
   const ensureHost = vi.fn(async () => host)
   const runtimeFields = {
-    bots: { list: () => [bot], setChatSession: vi.fn() },
+    bots: { list: () => [bot], setHome: vi.fn() },
+    chatTabPersonOf: () => 'owner',
     getOrchestrationDb: () => mail,
     lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
     publishStructuredAgentSessionTab: publishTab,

@@ -326,5 +326,5 @@ export async function createStructuredAgentSessionForWorktree(args: {
   }
   assertAgentPromptRequestActive(args.signal)
   // Commit reads only its own fields from the rest.
-  return commitStructuredAgentSessionCreate({ ...args, prepared })
+  return commitStructuredAgentSessionCreate({ ...args, prepared, person: args.person })
 }

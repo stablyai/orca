@@ -594,10 +594,10 @@ describe('a launch step that timed out is withdrawn', () => {
   it("passes a launch's abort on to the terminal a structured launch falls back to", async () => {
     const signal = new AbortController().signal
     const createTerminal = vi.fn(() => Promise.reject(new Error('stop here')))
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the terminal surface reads only createTerminal before it spawns
-    const context = { runtime: { createTerminal } } as unknown as Parameters<
-      typeof agentLaunchSurfaceFactory
-    >[0]
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the terminal surface reads only tabListHolderOf and createTerminal before it spawns
+    const context = {
+      runtime: { createTerminal, tabListHolderOf: async () => null }
+    } as unknown as Parameters<typeof agentLaunchSurfaceFactory>[0]
 
     await agentLaunchSurfaceFactory(context)
       .createTerminalAgent({ worktreeId: 'r1::wt1', agent: 'claude', signal })
