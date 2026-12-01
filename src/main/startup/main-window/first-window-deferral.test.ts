@@ -1,19 +1,18 @@
 import { EventEmitter } from 'node:events'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const electronApp = new EventEmitter()
 
 vi.mock('electron', () => ({ app: electronApp }))
 vi.mock('../../browser/hidden-helper-window', () => ({ isHiddenHelperContents: () => false }))
 
-function settle(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
 describe('runAfterFirstWindowShown', () => {
   beforeEach(() => {
     vi.resetModules()
     electronApp.removeAllListeners()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   it('runs deferred tasks in order, one per event-loop turn, after first paint', async () => {
@@ -36,7 +35,7 @@ describe('runAfterFirstWindowShown', () => {
     window.emit('ready-to-show')
     expect(ranAt).toEqual([])
 
-    await settle(30)
+    await vi.waitFor(() => expect(ranAt).toHaveLength(3))
     counting = false
     expect(ranAt.map(([name]) => name)).toEqual(['a', 'b', 'c'])
     const turns = ranAt.map(([, at]) => at)
@@ -45,6 +44,7 @@ describe('runAfterFirstWindowShown', () => {
 
   it('still runs every task when no window ever shows', async () => {
     const { runAfterFirstWindowShown } = await import('./first-window-deferral')
+    vi.useFakeTimers()
     const ran: string[] = []
     runAfterFirstWindowShown(() => ran.push('a'), 5)
     runAfterFirstWindowShown(() => {
@@ -53,7 +53,9 @@ describe('runAfterFirstWindowShown', () => {
     runAfterFirstWindowShown(() => ran.push('c'), 10)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-    await settle(60)
+    await vi.advanceTimersByTimeAsync(4)
+    expect(ran).toEqual([])
+    await vi.advanceTimersByTimeAsync(20)
     expect(ran).toEqual(['a', 'c'])
     warn.mockRestore()
   })

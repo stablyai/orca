@@ -203,11 +203,15 @@ export function scheduleMainWindowAutoUpdaterSetup(
   // Cold Windows/Defender makes electron-updater require slow (#7225); defer past paint, with a timer for crash-looping renderers.
   let updaterSetupPromise: Promise<void> | null = null
   let updaterSetupFallback: ReturnType<typeof setTimeout> | null = null
+  let updaterSetupAfterPaint: ReturnType<typeof setTimeout> | null = null
+  const clearSetupTimers = (): void => {
+    clearTimeout(updaterSetupFallback ?? undefined)
+    clearTimeout(updaterSetupAfterPaint ?? undefined)
+    updaterSetupFallback = null
+    updaterSetupAfterPaint = null
+  }
   const clearDeferredSetup = (): void => {
-    if (updaterSetupFallback) {
-      clearTimeout(updaterSetupFallback)
-      updaterSetupFallback = null
-    }
+    clearSetupTimers()
     if (pendingAutoUpdaterSetup === setupAutoUpdaterDeferred) {
       pendingAutoUpdaterSetup = null
     }
@@ -231,12 +235,19 @@ export function scheduleMainWindowAutoUpdaterSetup(
   }
   pendingAutoUpdaterSetup = setupAutoUpdaterDeferred
   mainWindow.once('ready-to-show', () => {
-    setTimeout(() => {
+    if (updaterSetupPromise) {
+      return
+    }
+    updaterSetupAfterPaint = setTimeout(() => {
+      updaterSetupAfterPaint = null
       void setupAutoUpdaterDeferred().catch((error: unknown) => {
         console.warn('[updater] deferred setup failed:', error)
       })
-    }, UPDATER_SETUP_AFTER_PAINT_MS).unref?.()
+    }, UPDATER_SETUP_AFTER_PAINT_MS)
+    updaterSetupAfterPaint.unref?.()
   })
+  // A closed window (including quit) needs no pending setup timers; an in-flight setup still settles.
+  mainWindow.once('closed', clearSetupTimers)
   updaterSetupFallback = setTimeout(() => {
     updaterSetupFallback = null
     void setupAutoUpdaterDeferred().catch((error: unknown) => {

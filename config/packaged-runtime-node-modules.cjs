@@ -103,10 +103,7 @@ const CLAUDE_AGENT_SDK_UNUSED_ENTRIES = [
   join('@anthropic-ai', 'claude-agent-sdk', 'extractFromBunfs.js')
 ]
 // Package entry points prunePackagedBuildOnlyArtifacts deletes on purpose; the import guard skips them.
-const PRUNED_UNUSED_RUNTIME_ENTRIES = [
-  ...CLAUDE_AGENT_SDK_UNUSED_ENTRIES,
-  join('js-yaml', 'dist', 'js-yaml.mjs')
-]
+const PRUNED_UNUSED_RUNTIME_ENTRIES = [...CLAUDE_AGENT_SDK_UNUSED_ENTRIES]
 
 function findPackageRootJsonPath(packageName, startDir) {
   let dir = startDir
@@ -637,13 +634,11 @@ function prunePackagedBuildOnlyArtifacts(resourcesDir) {
       }
     }
   }
-  // node-addon-api contains only C++ headers for node-gyp builds; sonner (serve-sim React UI dep) and argparse (js-yaml CLI-only dep) are never loaded in Node.
+  // node-addon-api contains only C++ headers for node-gyp builds; sonner (serve-sim React UI dep) is never loaded in Node.
   rmSync(join(nodeModulesDir, 'node-addon-api'), { recursive: true, force: true })
   rmSync(join(nodeModulesDir, 'sonner'), { recursive: true, force: true })
-  rmSync(join(nodeModulesDir, 'argparse'), { recursive: true, force: true })
-  // yaml/browser is browser-only. js-yaml/dist holds its UMD bundles and the ESM entry, unused because electron-updater require()s js-yaml.
+  // yaml/browser is browser-only.
   rmSync(join(nodeModulesDir, 'yaml', 'browser'), { recursive: true, force: true })
-  rmSync(join(nodeModulesDir, 'js-yaml', 'dist'), { recursive: true, force: true })
   // ssh2 native crypto C++ source, tests, and README are compile-only/docs.
   rmSync(join(nodeModulesDir, 'ssh2', 'lib', 'protocol', 'crypto', 'src'), {
     recursive: true,
