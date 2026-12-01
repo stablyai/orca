@@ -1,8 +1,7 @@
 import { useAppStore } from '@/store'
 import { useMemo } from 'react'
-import { createStringListFingerprinter } from '../../../../../../shared/text/string-fingerprint'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { getRenderRowKey, type RenderRow } from './render-row'
+import { buildRenderRowKeyIndex, type RenderRow } from './render-row'
 import {
   composeWorktreeHostIdentity,
   getWorktreeHostIdentity,
@@ -68,8 +67,6 @@ export function buildLineageRowProjection(
   { compactLine = false }: { compactLine?: boolean } = {}
 ) {
   const rowGap = compactLine ? 0 : 6
-  const rowIndexByKey = new Map<string, number>()
-  const restoreFingerprinter = createStringListFingerprinter()
   const frames: LineageRowFrame[] = []
   const stack: number[] = []
   const isGrouped = groupBy !== 'none'
@@ -77,9 +74,6 @@ export function buildLineageRowProjection(
   let hasCollapsedLineage = false
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index]
-    const key = getRenderRowKey(row)
-    restoreFingerprinter.push(key)
-    rowIndexByKey.set(key, index)
     const isWorkspace = row.type === 'item' || row.type === 'folder-workspace'
     while (stack.length > 0) {
       const top = stack.at(-1)!
@@ -202,6 +196,7 @@ export function buildLineageRowProjection(
     }
   }
   let cachedOccurrencesByIdentity: Map<string, number[]> | null = null
+  let rowKeys: ReturnType<typeof buildRenderRowKeyIndex> | null = null
   const hasAnyLineageFamily = hasNestedLineage || hasCollapsedLineage
   return {
     frames,
@@ -212,8 +207,13 @@ export function buildLineageRowProjection(
       }
       return cachedOccurrencesByIdentity
     },
-    rowIndexByKey,
-    restoreSignal: restoreFingerprinter.digest()
+    // Why: only the virtual list reads these; other callers skip hashing every row key.
+    get rowIndexByKey(): Map<string, number> {
+      return (rowKeys ??= buildRenderRowKeyIndex(rows)).rowIndexByKey
+    },
+    get restoreSignal(): string {
+      return (rowKeys ??= buildRenderRowKeyIndex(rows)).restoreSignal
+    }
   }
 }
 
