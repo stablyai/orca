@@ -188,6 +188,7 @@ export class StructuredAgentSessionUsageLimitContinue {
         turnItemId: input.turnItemId,
         resetsAt: input.resetsAt
       })
+      this.told.forEach((listener) => listener(input.sessionId))
       this.deps.publish(input.sessionId)
     })
 
@@ -326,16 +327,21 @@ export class StructuredAgentSessionUsageLimitContinue {
         return
       }
       this.attempts.set(id, attempt)
+      if (attempt.count >= 5) {
+        this.told.forEach((listener) => listener(id))
+      }
     } catch (error) {
       if (error instanceof RestartContinuationSupersededError) {
         await this.deferUnchangedCut(id, cut, at)
         return
       }
       // An exception cannot prove the message was refused before acceptance; never send it twice.
-      this.attempts.set(
-        id,
+      const recorded =
         error instanceof AgentSessionPreDispatchError ? attempt : { ...attempt, unconfirmed: true }
-      )
+      this.attempts.set(id, recorded)
+      if (recorded.unconfirmed || recorded.count >= 5) {
+        this.told.forEach((listener) => listener(id))
+      }
       this.deps.host.logger.warn('automatic continue could not be confirmed', {
         scope: 'usage-limit-continue',
         sessionId: id,

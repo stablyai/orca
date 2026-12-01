@@ -6,8 +6,9 @@ import {
 } from './chat-worker-usage-limit-stall-read'
 import {
   PassiveUsageLimitDispositionWatch,
-  recheckPassiveUsageLimitHold,
+  PassiveUsageLimitIndex,
   runDueUsageLimitStall,
+  runPassiveHoldRecheck,
   type ArmedStall,
   type UsageLimitStallDeps,
   type UsageLimitStallTimers
@@ -32,6 +33,7 @@ const MAX_TIMER_MS = 2 ** 31 - 1
  *  it fires decides. Armed when the escalation goes out and again after a restart. */
 export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
   private readonly armed = new Map<string, ArmedStall>()
+  private readonly passiveIndex = new PassiveUsageLimitIndex()
   private readonly exhausted = new Map<string, string | undefined>()
   private probe: { cancel: () => void } | undefined
   private rescan = false
@@ -55,7 +57,11 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
         if (existing) {
           existing.sessionId = stall.turn?.sessionId
           existing.passive = stall.passive === true
-          this.dispositionWatch.sync(this.armed)
+          this.passiveIndex.set(dispatchId, existing.sessionId, existing.passive)
+          this.dispositionWatch.sync(this.passiveIndex.hasPassive)
+          if (existing.passive) {
+            this.recheckDispatch(dispatchId)
+          }
         }
         return
       }
@@ -63,6 +69,9 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
       if (stall) {
         const at = Math.max(stall.due, this.deps.startedAt + USAGE_LIMIT_STALL_STARTUP_GRACE_MS)
         this.schedule(dispatchId, stall.report, at, 0, stall)
+        if (stall.passive) {
+          this.recheckDispatch(dispatchId)
+        }
       }
     } catch (error) {
       console.warn('[orchestration] arming a usage-limit stall failed', dispatchId, error)
@@ -79,63 +88,54 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
 
   /** A worker that works again or went away owes no stall; a no-op when nothing is armed. */
   release = (dispatchId: string): void => {
-    this.armed.get(dispatchId)?.cancel()
-    this.armed.delete(dispatchId)
-    this.exhausted.delete(dispatchId)
-    this.dispositionWatch.sync(this.armed)
+    const existing = this.armed.get(dispatchId)
+    const hadExhausted = this.exhausted.delete(dispatchId)
+    if (!existing && !hadExhausted) {
+      return
+    }
+    if (existing) {
+      existing.cancel()
+      this.armed.delete(dispatchId)
+      this.passiveIndex.delete(dispatchId)
+      this.dispositionWatch.sync(this.passiveIndex.hasPassive)
+    }
     this.keepProbing()
   }
 
-  /** Wakes passive holds immediately when their scheduled automatic continue fails, cancels, or turns off. */
   recheck = (sessionId?: string): void => {
-    for (const [dispatchId, entry] of this.armed) {
-      if (!entry.passive || (sessionId !== undefined && entry.sessionId !== sessionId)) {
-        continue
+    const targets = this.passiveIndex.targets(sessionId)
+    if (targets) {
+      for (const dispatchId of [...targets]) {
+        this.recheckDispatch(dispatchId)
       }
-      if (entry.rechecking) {
-        entry.recheckQueued = true
-        continue
-      }
-      void this.recheckOne(dispatchId, entry.report, entry.owner)
     }
   }
 
-  private async recheckOne(dispatchId: string, report: string, owner: symbol): Promise<void> {
+  private recheckDispatch(dispatchId: string): void {
     const entry = this.armed.get(dispatchId)
-    if (entry?.owner !== owner) {
+    if (!entry?.passive) {
       return
     }
-    entry.rechecking = true
-    entry.recheckQueued = false
-    try {
-      const outcome = await recheckPassiveUsageLimitHold({
-        dispatchId,
-        readCurrent: () =>
-          this.armed.get(dispatchId)?.owner === owner ? this.read(dispatchId, report) : null,
-        deps: this.deps
-      })
-      if (outcome.kind === 'rescan') {
-        entry.recheckQueued = true
-      } else if (outcome.kind === 'retry-save') {
-        this.schedule(dispatchId, report, this.deps.now() + 60_000, 1, outcome.stall)
-      } else if (outcome.kind === 'woken') {
+    if (entry.rechecking) {
+      entry.recheckQueued = true
+      return
+    }
+    void runPassiveHoldRecheck({
+      dispatchId,
+      report: entry.report,
+      owner: entry.owner,
+      armed: this.armed,
+      read: (id, rep) => this.read(id, rep),
+      deps: this.deps,
+      now: this.deps.now,
+      onRetrySave: (stall, at) => this.schedule(dispatchId, entry.report, at, 1, stall),
+      onWoken: () => {
         this.release(dispatchId)
         if (this.exhausted.size > 0) {
           this.recovered()
         }
       }
-    } catch (error) {
-      console.warn('[orchestration] rechecking a passive usage-limit hold failed', dispatchId, error)
-    } finally {
-      const currentEntry = this.armed.get(dispatchId)
-      if (currentEntry?.owner === owner) {
-        currentEntry.rechecking = false
-        if (currentEntry.recheckQueued) {
-          currentEntry.recheckQueued = false
-          void this.recheckOne(dispatchId, report, owner)
-        }
-      }
-    }
+    })
   }
 
   rescanLater = (): void => {
@@ -146,17 +146,19 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
   private keepProbing(): void {
     if (this.exhausted.size > 0 || this.rescan) {
       this.probeLater()
-    } else {
-      this.probe?.cancel()
-      this.probe = undefined
+      return
     }
+    this.probe?.cancel()
+    this.probe = undefined
   }
 
   dispose = (): void => {
     this.rescan = false
-    for (const id of this.armed.keys()) {
-      this.release(id)
+    for (const entry of this.armed.values()) {
+      entry.cancel()
     }
+    this.armed.clear()
+    this.passiveIndex.clear()
     this.exhausted.clear()
     this.probe?.cancel()
     this.probe = undefined
@@ -242,14 +244,11 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
     const owner = Symbol(dispatchId)
     const delay = Math.min(MAX_TIMER_MS, Math.max(0, at - this.deps.now()))
     const timer = this.deps.setTimer(() => this.fire(dispatchId, report, failures, owner), delay)
-    this.armed.set(dispatchId, {
-      report,
-      cancel: timer.cancel,
-      owner,
-      sessionId: stall ? stall.turn?.sessionId : previous?.sessionId,
-      passive: stall ? stall.passive === true : (previous?.passive ?? false)
-    })
-    this.dispositionWatch.sync(this.armed)
+    const sessionId = stall ? stall.turn?.sessionId : previous?.sessionId
+    const passive = stall ? stall.passive === true : (previous?.passive ?? false)
+    this.armed.set(dispatchId, { report, cancel: timer.cancel, owner, sessionId, passive })
+    this.passiveIndex.set(dispatchId, sessionId, passive)
+    this.dispositionWatch.sync(this.passiveIndex.hasPassive)
   }
 
   private async fire(
@@ -262,7 +261,8 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
     const done = () => {
       if (owns()) {
         this.armed.delete(dispatchId)
-        this.dispositionWatch.sync(this.armed)
+        this.passiveIndex.delete(dispatchId)
+        this.dispositionWatch.sync(this.passiveIndex.hasPassive)
       }
     }
     const retryLater = () => {

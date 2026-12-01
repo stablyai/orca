@@ -14,7 +14,8 @@ import type { DispatchContextRow } from '../../db/orchestration-records'
 import { observeWorker } from './worker-presence-report'
 import {
   readMaxMessageSequence,
-  readWorkerPresence
+  readWorkerPresence,
+  type WorkerPresenceRow
 } from '../../db/worker-presence/worker-presence-store'
 import { redactFailure } from './worker-turn-stop-wording'
 import { presenceReportId, type WorkerTurnStopReportDeps } from './worker-turn-stop-report'
@@ -24,11 +25,11 @@ import {
   type PassiveUsageLimitOrigin
 } from './chat-worker-usage-limit-read'
 import { extractPassiveUsageLimitOrigin } from './chat-worker-usage-limit-stall-read'
-import { parsePayload } from './chat-worker-usage-limit-stall-report'
+import { parsePayload, stallReportId } from './chat-worker-usage-limit-stall-report'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
 
-export const PASSIVE_USAGE_LIMIT_NOTE_PREFIX = 'Usage limit reached'
+export const PASSIVE_USAGE_LIMIT_NOTE_PREFIX = 'Usage limit reached; Orca continues at '
 
 type ChatWorkerDispatch = { dispatch: DispatchContextRow; from: string }
 
@@ -117,11 +118,11 @@ function escalationSequence(
 
 function carriedUsageLimitOrigin(
   db: OrchestrationDb,
-  dispatchId: string
+  dispatchId: string,
+  current: WorkerPresenceRow | null
 ): PassiveUsageLimitOrigin | null {
-  const current = readWorkerPresence(db, dispatchId)
   const origin = current ? extractPassiveUsageLimitOrigin(dispatchId, current) : null
-  if (!origin) {
+  if (!origin || db.getMessageById(stallReportId(dispatchId, origin.promise)) !== undefined) {
     return null
   }
   const sentSince = db.db
@@ -134,7 +135,7 @@ function carriedUsageLimitOrigin(
 }
 
 function formatUsageLimitProgressNote(continuesAt: number): string {
-  return `${PASSIVE_USAGE_LIMIT_NOTE_PREFIX}; Orca continues at ${new Date(continuesAt).toISOString()}`
+  return `${PASSIVE_USAGE_LIMIT_NOTE_PREFIX}${new Date(continuesAt).toISOString()}`
 }
 
 /** Capture authority synchronously; notification bookkeeping never rejects a committed write. */
@@ -191,7 +192,7 @@ export async function escalateChatWorkerError(
           ? presenceNow.generation
           : (presenceNow?.generation ?? 0) + 1
       const origin = passiveLimit
-        ? (carriedUsageLimitOrigin(db, dispatch.id) ?? {
+        ? (carriedUsageLimitOrigin(db, dispatch.id, presenceNow) ?? {
             promise: presenceReportId(dispatch.id, nextGeneration),
             since: now,
             promised: passiveLimit.continuesAt,

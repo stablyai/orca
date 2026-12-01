@@ -499,6 +499,20 @@ it('wakes the coordinator immediately and once when automatic continue fails or 
   await worker.advanceTo(NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS + 60_000)
   worker.restart()
   expect(await worker.readReports()).toHaveLength(1)
+
+  // Resuming without new coordinator mail and hitting another scheduled limit gets a fresh origin and arms.
+  worker.setAutoContinueEnabled(true)
+  observeChatWorkerWorking(SESSION, worker.deps)
+  await worker.finishAtUsageLimit('second', { resetsAt: NOW + 120_000 })
+  expect(await worker.readReports()).toHaveLength(1)
+  expect(worker.armedStalls()).toBe(1)
+
+  // Turning off auto-continue offline before restart wakes immediately when the restored hold arms.
+  worker.quit()
+  autoContinue.enabled = false
+  worker.restart()
+  await eventually(async () => expect(await worker.readReports()).toHaveLength(2))
+  expect(worker.armedStalls()).toBe(0)
 })
 
 // Invariant: a coordinator whose worker Orca promised to continue is woken once within a bounded
