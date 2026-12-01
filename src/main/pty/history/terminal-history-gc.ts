@@ -6,10 +6,12 @@ import {
   listWslHistoryRootsAsync,
   PENDING_DELETE_DIR_NAME
 } from './terminal-history-paths'
-import { schedulePendingHistoryTreeRemovals } from './terminal-history-deletion'
-import { scheduleWorktreeHistoryTreeDeletionAsync } from './terminal-history-deletion-async'
+import {
+  schedulePendingHistoryTreeRemovals,
+  scheduleWorktreeHistoryTreeDeletion
+} from './terminal-history-deletion'
 import { readHistoryMetaAsync } from './terminal-history'
-import { resolveFishHistoryDir, sweepOrphanedFishHistoryFilesAsync } from './fish-history-session'
+import { resolveFishHistoryDir, sweepOrphanedFishHistoryFiles } from './fish-history-session'
 import { hashWorktreeId } from './terminal-history-id'
 import { forEachWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
@@ -96,7 +98,7 @@ async function gcScanEntry(
 
       result.orphaned++
       // Tombstone before async removal to avoid a recursive walk on the main thread.
-      if (await scheduleWorktreeHistoryTreeDeletionAsync(entryPath, root)) {
+      if (scheduleWorktreeHistoryTreeDeletion(entryPath, root)) {
         result.pruned++
         console.log(`[pty:history:gc] Pruned orphaned history: ${meta.worktreeId}`)
       }
@@ -202,7 +204,7 @@ async function executeHistoryGc(
     for (const dir of liveFishHistoryDirs) {
       fishDirs.add(dir)
     }
-    const fishOrphans = await sweepOrphanedFishHistoryFilesAsync(
+    const fishOrphans = await sweepOrphanedFishHistoryFiles(
       new Set([...liveWorktreeIds].map(hashWorktreeId)),
       fishDirs,
       GC_MIN_AGE_MS
@@ -255,7 +257,7 @@ async function pruneGoneWorktreeSessionFolders(
     }
     for (const { root, entryPath } of folders) {
       orphaned++
-      if (await scheduleWorktreeHistoryTreeDeletionAsync(entryPath, root)) {
+      if (scheduleWorktreeHistoryTreeDeletion(entryPath, root)) {
         pruned++
       }
     }

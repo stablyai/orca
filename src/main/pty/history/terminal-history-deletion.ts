@@ -123,7 +123,7 @@ function replenishHistoryTreeRemovals(historyRoot: string): void {
   }
 }
 
-export function wslDistroForHistoryRoot(historyRoot: string): string | undefined {
+function wslDistroForHistoryRoot(historyRoot: string): string | undefined {
   return basename(dirname(historyRoot)) === 'terminal-history-wsl'
     ? basename(historyRoot)
     : undefined
@@ -180,7 +180,7 @@ function scheduleHistoryTreeRemovalRetry(dir: string): void {
   historyTreeRemovalRetryTimers.set(dir, timer)
 }
 
-export function scheduleHistoryTreeRemoval(dir: string, wslDistro?: string): void {
+function scheduleHistoryTreeRemoval(dir: string, wslDistro?: string): void {
   if (pendingHistoryTreeRemovals.has(dir) || tombstonesAwaitingWslDistro.has(dir)) {
     return
   }
