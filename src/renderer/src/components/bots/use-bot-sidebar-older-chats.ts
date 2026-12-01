@@ -1,4 +1,4 @@
-import { botWorkspaceChatReader } from '../../../../shared/bots/bot-sidebar-chat-groups'
+import { assignedWorkspaceChat } from '../../../../shared/bots/bot-sidebar-chat-groups'
 // The bot sidebar's split of settled chats untouched for a day under "Show N older": what this client
 // knows holds a chat (tabs, focus, attention, reveal), fed to the shared rule.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -200,9 +200,8 @@ export function useBotSidebarOlderChats(input: {
       chatsByLine.set(line.id, chats)
       childrenOf(line).forEach((child) => walk(child, chatId))
     }
-    const chatOf = botWorkspaceChatReader(input.readChats, input.workspaceChats, homeKey)
     for (const line of workspaces) {
-      const chatId = chatOf(line)
+      const chatId = assignedWorkspaceChat(line, input.workspaceChats, homeKey)
       if (chatId === undefined) {
         walk(line, null)
       } else if ((baseTimes.get(chatId) ?? Number.POSITIVE_INFINITY) <= now) {
@@ -210,16 +209,7 @@ export function useBotSidebarOlderChats(input: {
       }
     }
     return chatsByLine
-  }, [
-    dueCount,
-    now,
-    workspaces,
-    input.readChats,
-    input.workspaceChats,
-    homeKey,
-    baseTimes,
-    childrenOf
-  ])
+  }, [dueCount, now, workspaces, input.workspaceChats, homeKey, baseTimes, childrenOf])
   const watchedIds = useMemo(() => [...watched.keys()], [watched])
   // Nothing is read while fewer than two chats are due; a write re-reads only the workspaces it changed.
   const [readAttention] = useState(createWatchedAttentionReader)

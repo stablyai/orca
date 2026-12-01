@@ -8,17 +8,37 @@ export function botSidebarListedChats(chats: readonly BotChatTreeChat[]): BotCha
   return chats.filter((chat) => !chat.closed && chat.tab !== false)
 }
 
+type WorkspaceChatPlacement = { id: string; botChat?: WorktreeBotChat }
+
+function explicitWorkspaceChat(
+  workspace: WorkspaceChatPlacement,
+  botHomeWorkspaceId?: string
+): string | undefined {
+  const assigned = workspace.botChat
+  return assigned?.chatId && assigned.homeWorkspaceId === botHomeWorkspaceId
+    ? assigned.chatId
+    : undefined
+}
+
+export function assignedWorkspaceChat(
+  workspace: WorkspaceChatPlacement,
+  workspaceChats: Readonly<Record<string, string>>,
+  botHomeWorkspaceId?: string
+): string | undefined {
+  return explicitWorkspaceChat(workspace, botHomeWorkspaceId) ?? workspaceChats[workspace.id]
+}
+
 export function botWorkspaceChatReader(
   chats: readonly BotChatTreeChat[],
   workspaceChats: Readonly<Record<string, string>>,
   botHomeWorkspaceId?: string
-): (workspace: { id: string; botChat?: WorktreeBotChat }) => string | undefined {
+): (workspace: WorkspaceChatPlacement) => string | undefined {
   const homeId = chats.find((chat) => chat.origin === 'home' && !chat.closed)?.chatId
   const listed = new Set(botSidebarListedChats(chats).map((chat) => chat.chatId))
   return (workspace) => {
-    const assigned = workspace.botChat
-    if (assigned?.chatId && assigned.homeWorkspaceId === botHomeWorkspaceId) {
-      return listed.has(assigned.chatId) ? assigned.chatId : homeId
+    const assigned = explicitWorkspaceChat(workspace, botHomeWorkspaceId)
+    if (assigned) {
+      return listed.has(assigned) ? assigned : homeId
     }
     return workspaceChats[workspace.id] ?? homeId
   }

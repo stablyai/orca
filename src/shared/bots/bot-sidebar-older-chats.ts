@@ -1,5 +1,5 @@
 import type { WorktreeBotChat } from './worktree-bot-chat'
-import { botWorkspaceChatReader } from './bot-sidebar-chat-groups'
+import { assignedWorkspaceChat } from './bot-sidebar-chat-groups'
 // Which of a bot's sidebar chats fold under its "Show N older" toggle: presentation only, nothing closes.
 import { chatIsGoing, type BotChatTreeChat, type BotChatTreeWorker } from './bot-chat-tree'
 import type { BotSidebarChatView } from './bot-sidebar-tree'
@@ -116,9 +116,8 @@ export function botSidebarChatFoldTimes<T extends { id: string; botChat?: Worktr
   for (const id of sharedIds) {
     claimants.get(id)?.forEach((chatId) => heldChats.add(chatId))
   }
-  const chatOf = botWorkspaceChatReader(chats, holds.workspaceChats, holds.botHomeWorkspaceId)
   for (const root of holds.workspaces) {
-    const chatId = chatOf(root)
+    const chatId = assignedWorkspaceChat(root, holds.workspaceChats, holds.botHomeWorkspaceId)
     if (chatId === undefined || heldChats.has(chatId)) {
       continue
     }

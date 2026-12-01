@@ -4,7 +4,6 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import { botTarget, callBotRpc } from '@/lib/bot-hosts'
 import { routeForOwner } from '@/lib/workspace/ownership/worktree-owner-route'
 import { buildWorktreeMetaStateUpdate } from '@/store/slices/worktrees/metadata/worktree-meta-state-update'
-import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import type { RuntimeWorktreeSetResult } from '../../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { MoveToChatRequest } from './move-to-chat-open'
 
@@ -13,7 +12,8 @@ export async function worktreeChatPlacement(
   ...assignment: [] | [string | null]
 ): Promise<RuntimeWorktreeSetResult> {
   const route = routeForOwner(worktree)
-  if (!worktree.identity || !route) {
+  const identity = worktree.identity
+  if (!identity || !route) {
     throw new Error(
       translate(
         'bots.moveToChat.identityUnavailable',
@@ -36,18 +36,19 @@ export async function worktreeChatPlacement(
   }
   const result = await callBotRpc<RuntimeWorktreeSetResult>(bot, 'bots.worktreeChat', {
     botId: bot.id,
-    worktree: `identity:${worktree.identity.key}`,
+    worktree: `identity:${identity.key}`,
     ...(!sameRuntime ? { worktreeEnvironmentId: route.runtimeEnvironmentId } : {}),
     ...(assignment.length ? { chatId: assignment[0] } : {})
   })
-  if (assignment.length) {
+  if (assignment.length && result.worktree.identity?.key === identity.key) {
     useAppStore.setState((state) => {
       const current = selectWorktreesByRepo(state)[worktree.repoId]?.find(
         (row) =>
-          getWorktreeHostIdentity(row) === getWorktreeHostIdentity(worktree) &&
-          row.identity?.key === worktree.identity?.key
+          row.hostId === worktree.hostId &&
+          routeForOwner(row)?.runtimeEnvironmentId === route.runtimeEnvironmentId &&
+          row.identity?.key === identity.key
       )
-      return current
+      return current?.hostId
         ? buildWorktreeMetaStateUpdate(state, {
             worktreeId: current.id,
             executionHostId: current.hostId,
