@@ -25,7 +25,7 @@ function findWorkspaceIdInWorktree(
   return null
 }
 
-export function isBrowserWorkspaceOwnerCurrent(
+function isBrowserWorkspaceOwnerCurrent(
   state: Pick<AppState, 'browserTabsByWorktree' | 'browserPagesByWorkspace'>,
   owner: BrowserWorkspaceOwner,
   sourceId: string

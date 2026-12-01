@@ -116,7 +116,8 @@ function askWithHandlers(
   }
 }
 
-function canShowBrowserPagePromptWithOwner(
+/** True when the page is on screen and, in a split layout, its split group owns focus. */
+function canShowBrowserPagePrompt(
   browserPageId: string | undefined,
   state: AppState,
   owner: BrowserWorkspaceOwner | null
@@ -142,22 +143,6 @@ function canShowBrowserPagePromptWithOwner(
     (tab) => tab.contentType === 'browser' && tab.entityId === owner.workspaceId
   )
   return !unifiedTab || unifiedTab.groupId === focusedGroupId
-}
-
-/** True when the page is on screen and, in a split layout, its split group owns focus. */
-export function canShowBrowserPagePrompt(browserPageId: string | undefined): boolean {
-  if (!browserPageId) {
-    return true
-  }
-  if (browserGuestActivity.get(browserPageId)?.visible !== true) {
-    return false
-  }
-  const state = useAppStore.getState()
-  return canShowBrowserPagePromptWithOwner(
-    browserPageId,
-    state,
-    resolveBrowserWorkspaceOwner(state, browserPageId)
-  )
 }
 
 function setPromptHeld(entry: PendingLocalPrompt, held: boolean): void {
@@ -300,7 +285,7 @@ function subscribeBrowserPagePrompts(confirm: ConfirmationDialogContextValue): (
     if (disposed || entry.closed) {
       return
     }
-    const ready = canShowBrowserPagePromptWithOwner(entry.request.browserPageId, state, entry.owner)
+    const ready = canShowBrowserPagePrompt(entry.request.browserPageId, state, entry.owner)
     if (entry.showing) {
       if (!ready) {
         // Why: leaving the tab or split hides the modal without declining on the user's behalf.
