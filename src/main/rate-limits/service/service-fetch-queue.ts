@@ -4,6 +4,8 @@ type FetchCycle = (signal: AbortSignal) => Promise<void>
 
 export abstract class RateLimitServiceFetchQueue extends RateLimitServiceProviderCycles {
   protected async fetchAll(options?: { force?: boolean }): Promise<void> {
+    // Antigravity runs on its own lane so slow `agy` CLI probes never serialize other providers.
+    void this.fetchAntigravityOnly({ force: options?.force ?? false }).catch(() => {})
     if (this.isFetching) {
       if (options?.force) {
         this.fullFetchQueued = { force: true }
@@ -53,16 +55,39 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceProvide
   }
 
   protected async fetchAntigravityOnly(options?: { force?: boolean }): Promise<void> {
-    if (this.isFetching) {
-      if (options?.force) {
-        this.antigravityOnlyFetchQueued = true
-        return this.waitForFetchIdle()
+    if (!this.isAntigravityUsageEnabled()) {
+      if (this.state.antigravity !== null) {
+        this.updateState({ ...this.state, antigravity: null })
       }
       return
     }
-    return this.runFetchQueue((signal) =>
-      this.runFetchAntigravityOnlyCycle(signal, { force: options?.force ?? false })
-    )
+    if (this.isAntigravityFetching) {
+      if (options?.force) {
+        this.antigravityFetchQueued = { force: true }
+        return this.waitForAntigravityFetchIdle()
+      }
+      return
+    }
+    return this.runAntigravityFetchQueue({ force: options?.force ?? false })
+  }
+
+  private async runAntigravityFetchQueue(first: { force: boolean }): Promise<void> {
+    this.isAntigravityFetching = true
+    try {
+      let next: { force: boolean } | null = first
+      while (next && !this.publicationStopped) {
+        const signal = this.antigravityUsageAbortController.signal
+        await this.runFetchAntigravityOnlyCycle(signal, next)
+        if (this.publicationStopped) {
+          break
+        }
+        next = this.antigravityFetchQueued
+        this.antigravityFetchQueued = null
+      }
+    } finally {
+      this.isAntigravityFetching = false
+      this.resolveAntigravityFetchIdleWaiters()
+    }
   }
 
   private async runFetchQueue(first: FetchCycle): Promise<void> {
@@ -100,10 +125,6 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceProvide
     if (this.grokOnlyFetchQueued) {
       this.grokOnlyFetchQueued = false
       return (signal) => this.runFetchGrokOnlyCycle(signal)
-    }
-    if (this.antigravityOnlyFetchQueued) {
-      this.antigravityOnlyFetchQueued = false
-      return (signal) => this.runFetchAntigravityOnlyCycle(signal, { force: true })
     }
     return null
   }
