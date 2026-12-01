@@ -13,11 +13,7 @@ import { cn } from '@/lib/class-names'
 import { useFocusedAgentPaneKey } from './focused-agent-row-highlight'
 import { CompactAgentExpansion } from './worktree-card-compact-agents'
 import { CompactAgentRow } from './worktree-card-compact-agent-row'
-import {
-  MAX_NEW_STYLE_ROOT_AGENTS,
-  sortRootKeysByUrgency,
-  WorktreeCardAgentsOverflowButton
-} from './WorktreeCardAgentMarkStack'
+import { sortRootKeysByUrgency } from './WorktreeCardAgentMarkStack'
 import { revealCompactAgentCard } from '../../worktree-list/navigation/worktree-sidebar-reveal'
 import { useWorktreeAgentExpansionState } from './worktree-card-agents-expansion-state'
 import { useTranslate } from '@/i18n/use-translate'
@@ -119,10 +115,10 @@ function WorktreeCardAgentsBody({
   const groupSignal = useAgentPresentation(
     `groups\0${worktreeId}`,
     useCallback((p) => p.display.summary(worktreeId), [worktreeId]),
-    newCardStyle && roots.length > MAX_NEW_STYLE_ROOT_AGENTS
+    newCardStyle && roots.length > 1
   )
   const orderedRoots = useMemo(() => {
-    if (!newCardStyle || roots.length <= MAX_NEW_STYLE_ROOT_AGENTS || groupSignal === undefined) {
+    if (!newCardStyle || roots.length <= 1 || groupSignal === undefined) {
       return roots
     }
     const projection = getAppStoreState().agentStatusByPaneKey.projection
@@ -131,13 +127,6 @@ function WorktreeCardAgentsBody({
   const compact = display.agentActivityDisplayMode === 'compact',
     summary = !newCardStyle && compact && orderedRoots.length > 1 && !targets
   const foldedInNewStyle = newCardStyle && compact && !targets && !expansion.compactRootListExpanded
-  const capNewStyle =
-    newCardStyle &&
-    !targets &&
-    orderedRoots.length > MAX_NEW_STYLE_ROOT_AGENTS &&
-    !expansion.showAllRootAgents
-  const visibleRoots = capNewStyle ? orderedRoots.slice(0, MAX_NEW_STYLE_ROOT_AGENTS) : orderedRoots
-  const hiddenRootCount = orderedRoots.length - visibleRoots.length
   const rootRef = useRef<HTMLDivElement | null>(null),
     previousExpanded = useRef(expansion.compactRootListExpanded)
   useLayoutEffect(() => {
@@ -189,15 +178,7 @@ function WorktreeCardAgentsBody({
           </CompactAgentExpansion>
         </div>
       ) : (
-        <>
-          <AgentBranches keysToRender={visibleRoots} context={context} timerActive root />
-          {newCardStyle && !targets && roots.length > MAX_NEW_STYLE_ROOT_AGENTS ? (
-            <WorktreeCardAgentsOverflowButton
-              hiddenCount={hiddenRootCount}
-              onToggle={expansion.toggleShowAllRootAgents}
-            />
-          ) : null}
-        </>
+        <AgentBranches keysToRender={orderedRoots} context={context} timerActive root />
       )}
     </div>
   )

@@ -8,13 +8,11 @@ import { agentRowDisplayDotState } from '../../../../../../shared/agent-row-dot-
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
 import { useWorktreeAgentExpansionState } from './worktree-card-agents-expansion-state'
 
-export const MAX_NEW_STYLE_ROOT_AGENTS = 4
-
 export function sortRootKeysByUrgency(
   keys: readonly string[],
   getRow: (key: string) => DashboardAgentRow | null | undefined
 ): readonly string[] {
-  if (keys.length <= MAX_NEW_STYLE_ROOT_AGENTS) {
+  if (keys.length <= 1) {
     return keys
   }
   return [...keys].sort((a, b) => {
@@ -136,29 +134,3 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
     </button>
   )
 })
-
-/** Quiet toggle below capped agent sub-rows ("+N more agents" / "Show fewer"). */
-export function WorktreeCardAgentsOverflowButton({
-  hiddenCount,
-  onToggle
-}: {
-  hiddenCount: number
-  onToggle: () => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <button
-      type="button"
-      data-worktree-agents-overflow={hiddenCount > 0 ? 'more' : 'less'}
-      onClick={onToggle}
-      className="flex h-5 items-center rounded px-1.5 text-left text-3xs text-muted-foreground/80 transition-colors hover:bg-worktree-sidebar-accent hover:text-worktree-sidebar-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring"
-    >
-      {hiddenCount > 0
-        ? t('sidebar.agentMarkStack.moreAgents', '+{{count}} more agents', {
-            count: hiddenCount,
-            defaultValue_one: '+{{count}} more agent'
-          })
-        : t('sidebar.agentMarkStack.showFewer', 'Show fewer')}
-    </button>
-  )
-}
