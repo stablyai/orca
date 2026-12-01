@@ -3354,7 +3354,8 @@
         "runCommandsNow": "今すぐコマンドを実行",
         "skipForNow": "今はスキップ",
         "skipCommands": "コマンドをスキップ",
-        "connectProject": "{{name}} に接続"
+        "connectProject": "{{name}} に接続",
+        "manageHosts": "ホストを管理"
       },
       "NewWorkspaceComposerModal": {
         "createWorktree": "ワークツリーを作成する",
@@ -16223,7 +16224,8 @@
             "browse": "プロジェクトを参照",
             "listLabel": "プロジェクト",
             "noProjects": "まだプロジェクトがありません。",
-            "projectDetail": "プロジェクト"
+            "projectDetail": "プロジェクト",
+            "manageProjects": "プロジェクトを管理"
           },
           "RunTargetCombobox": {
             "listLabel": "実行ターゲット",

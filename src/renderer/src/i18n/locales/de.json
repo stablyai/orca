@@ -4118,7 +4118,8 @@
         "runCommandsNow": "Befehle jetzt ausführen",
         "skipForNow": "Vorerst überspringen",
         "skipCommands": "Befehle überspringen",
-        "connectProject": "{{name}} verbinden"
+        "connectProject": "{{name}} verbinden",
+        "manageHosts": "Hosts verwalten"
       },
       "NewWorkspaceComposerModal": {
         "createWorktree": "Worktree erstellen",
@@ -17156,7 +17157,8 @@
             "browse": "Projekte durchsuchen",
             "listLabel": "Projekte",
             "noProjects": "Noch keine Projekte vorhanden.",
-            "projectDetail": "Projekt"
+            "projectDetail": "Projekt",
+            "manageProjects": "Projekte verwalten"
           },
           "RunTargetCombobox": {
             "listLabel": "Ausführungsziele",

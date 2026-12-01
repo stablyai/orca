@@ -4074,7 +4074,8 @@
         "runCommandsNow": "立即執行指令",
         "skipForNow": "暫時略過",
         "skipCommands": "略過指令",
-        "connectProject": "連線至 {{name}}"
+        "connectProject": "連線至 {{name}}",
+        "manageHosts": "管理主機"
       },
       "NewWorkspaceComposerModal": {
         "createWorktree": "建立工作樹",
@@ -16968,7 +16969,8 @@
             "browse": "瀏覽專案",
             "listLabel": "專案",
             "noProjects": "尚無專案。",
-            "projectDetail": "專案"
+            "projectDetail": "專案",
+            "manageProjects": "管理專案"
           },
           "RunTargetCombobox": {
             "listLabel": "執行目標",

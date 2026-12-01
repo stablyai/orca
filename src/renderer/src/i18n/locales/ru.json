@@ -4224,7 +4224,8 @@
         "runCommandsNow": "Выполнить команды сейчас",
         "skipForNow": "Пока пропустить",
         "skipCommands": "Пропустить команды",
-        "connectProject": "Подключить {{name}}"
+        "connectProject": "Подключить {{name}}",
+        "manageHosts": "Управлять серверами"
       },
       "NewWorkspaceComposerModal": {
         "createWorktree": "Создать рабочее дерево",
@@ -17644,7 +17645,8 @@
             "browse": "Просмотреть проекты",
             "listLabel": "Проекты",
             "noProjects": "Проектов пока нет.",
-            "projectDetail": "Проект"
+            "projectDetail": "Проект",
+            "manageProjects": "Управлять проектами"
           },
           "RunTargetCombobox": {
             "listLabel": "Цели запуска",

@@ -3368,7 +3368,8 @@
         "runCommandsNow": "지금 명령 실행",
         "skipForNow": "지금은 건너뛰기",
         "skipCommands": "명령 건너뛰기",
-        "connectProject": "{{name}} 연결"
+        "connectProject": "{{name}} 연결",
+        "manageHosts": "호스트 관리"
       },
       "NewWorkspaceComposerModal": {
         "createWorktree": "워크트리 만들기",
@@ -16382,7 +16383,8 @@
             "browse": "프로젝트 검색",
             "listLabel": "프로젝트",
             "noProjects": "아직 프로젝트가 없습니다.",
-            "projectDetail": "프로젝트"
+            "projectDetail": "프로젝트",
+            "manageProjects": "프로젝트 관리"
           },
           "RunTargetCombobox": {
             "listLabel": "실행 대상",

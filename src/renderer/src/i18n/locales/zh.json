@@ -3356,7 +3356,8 @@
         "runCommandsNow": "现在运行命令",
         "skipForNow": "暂时跳过",
         "skipCommands": "跳过命令",
-        "connectProject": "连接 {{name}}"
+        "connectProject": "连接 {{name}}",
+        "manageHosts": "管理主机"
       },
       "NewWorkspaceComposerModal": {
         "createWorktree": "创建工作树",
@@ -16245,7 +16246,8 @@
             "browse": "浏览项目",
             "listLabel": "项目",
             "noProjects": "尚无项目",
-            "projectDetail": "项目"
+            "projectDetail": "项目",
+            "manageProjects": "管理项目"
           },
           "RunTargetCombobox": {
             "listLabel": "运行目标",

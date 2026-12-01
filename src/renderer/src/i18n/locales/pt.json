@@ -19912,7 +19912,8 @@
         "runCommandsNow": "Executar comandos agora",
         "skipForNow": "Pular por enquanto",
         "skipCommands": "Pular comandos",
-        "connectProject": "Conectar {{name}}"
+        "connectProject": "Conectar {{name}}",
+        "manageHosts": "Gerenciar hosts"
       },
       "new": {
         "workspace": {
@@ -19989,7 +19990,8 @@
             "browse": "Navegar pelos projetos",
             "listLabel": "Projetos",
             "noProjects": "Ainda sem projetos.",
-            "projectDetail": "Projeto"
+            "projectDetail": "Projeto",
+            "manageProjects": "Gerenciar projetos"
           },
           "RunTargetCombobox": {
             "listLabel": "Destinos de execução",
