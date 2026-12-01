@@ -45,7 +45,7 @@ export const QWEN_CODE_LAUNCH_SPEC: AcpLaunchSpec = {
   permissionModeConfig: {
     values: { ask: 'default', 'accept-edits': 'auto-edit', auto: 'auto', 'full-access': 'yolo' }
   },
-  // 0.29.0 added `--list-models` without opening a session; older releases fall back to live chats.
+  // 1.0.0 previews added `--list-models` without opening a session; older releases list in chats.
   modelDiscovery: {
     kind: 'command',
     args: QWEN_CODE_MODEL_LISTING_ARGS,

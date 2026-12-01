@@ -1,9 +1,9 @@
 import type { AgentSessionModelOption } from '../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import { stripAnsiEscapeSequences } from '../../shared/terminal/protocol/escape/ansi-escape-sequences'
 
-// Lists available models without opening a session (added in Qwen Code 0.29.0).
+// Lists models without opening a session; only the 1.0.0 line has it (0.29.x rejects the flag).
 export const QWEN_CODE_MODEL_LISTING_ARGS = ['--list-models'] as const
-export const QWEN_CODE_MODEL_LISTING_MIN_VERSION = '0.29.0-0'
+export const QWEN_CODE_MODEL_LISTING_MIN_VERSION = '1.0.0-0'
 
 const PARENTHESIZED_MODEL_LINE = /^(.*\S)\s+\(([^()\s]+)\)$/
 const HEADER_RULE = /^-+$/

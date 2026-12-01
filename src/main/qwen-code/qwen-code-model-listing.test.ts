@@ -70,7 +70,7 @@ describe('QWEN_CODE_LAUNCH_SPEC model discovery', () => {
     })
   }
 
-  it.each(['0.29.0-preview.0', '0.29.0', '1.0.0-preview.2'])(
+  it.each(['1.0.0-preview', '1.0.0-preview.2', '1.0.0'])(
     'lists models via --list-models on Qwen Code %s',
     async (version) => {
       const runListing = vi
@@ -90,13 +90,16 @@ describe('QWEN_CODE_LAUNCH_SPEC model discovery', () => {
     }
   )
 
-  it('degrades gracefully on older Qwen Code releases without invoking --list-models', async () => {
-    const runListing = vi.fn()
-    const probe = makeProbe('0.28.7', runListing)
+  it.each(['0.28.7', '0.29.0', '0.29.1', '0.29.1-nightly.20261201.1948bd1f'])(
+    'does not run --list-models on Qwen Code %s, which rejects the flag',
+    async (version) => {
+      const runListing = vi.fn()
+      const probe = makeProbe(version, runListing)
 
-    await expect(probe(accountHome)).rejects.toThrow('lists its models only through its chats')
-    expect(runListing).not.toHaveBeenCalled()
-  })
+      await expect(probe(accountHome)).rejects.toThrow('lists its models only through its chats')
+      expect(runListing).not.toHaveBeenCalled()
+    }
+  )
 
   it('fails cleanly when --list-models exits non-zero or returns no models', async () => {
     const failing = makeProbe('1.0.0-preview.2', vi.fn().mockRejectedValue(new Error('exit 1')))
