@@ -3,10 +3,7 @@ import type {
   RuntimeEditorTabReveal,
   RuntimeFileOpenPosition
 } from '../../../shared/file-access/runtime-editor-file-open'
-import type {
-  UIZoomDirection,
-  UIZoomRegion
-} from '../../../shared/app-lifecycle/windows/ui-zoom-level'
+import type { RegionZoomListener } from '../../../shared/app-lifecycle/windows/ui-zoom-level'
 import type { JiraQuickFilterState } from '../../../shared/jira/jira-quick-filters'
 import type {
   JiraSavedFilterState,
@@ -114,7 +111,10 @@ export type UiCommandEventApi = {
   onOpenFeatureTour: (callback: () => void) => () => void
   onOpenCrashReport: (callback: () => void) => () => void
   onToggleLeftSidebar: (callback: () => void) => () => void
-  onToggleRightSidebar: (callback: () => void) => () => void
+  /** `preferBrowserAddressBar` is set when the shortcut also matches `browser.focusAddressBar`. */
+  onToggleRightSidebar: (
+    callback: (options?: { preferBrowserAddressBar?: boolean }) => void
+  ) => () => void
   /** `openOnly` comes from the View menu item, which opens but never closes the palette. */
   onToggleWorktreePalette: (callback: (options?: { openOnly?: boolean }) => void) => () => void
   onToggleFloatingTerminal: (callback: () => void) => () => void
@@ -149,7 +149,12 @@ export type UiCommandEventApi = {
   ) => () => void
   replyTabSetProfile: (reply: { requestId: string; error?: string }) => void
   onRequestTabClose: (
-    callback: (data: { requestId: string; tabId: string | null; worktreeId?: string }) => void
+    callback: (data: {
+      requestId: string
+      tabId: string | null
+      worktreeId?: string
+      allowClientHosted?: boolean
+    }) => void
   ) => () => void
   replyTabClose: (reply: {
     requestId: string
@@ -302,7 +307,7 @@ export type UiCommandEventApi = {
   onWorkspaceSleep: (callback: (notice: WorkspaceSleepNotice) => void) => () => void
   onProjectMovePause?: (callback: (request: ProjectMovePauseRequest) => void) => () => void
   respondProjectMovePause?: (response: ProjectMovePauseResponse) => void
-  onRegionZoom: (callback: (region: UIZoomRegion, direction: UIZoomDirection) => void) => () => void
+  onRegionZoom: (callback: RegionZoomListener) => () => void
   onTerminalZoom: (callback: (direction: 'in' | 'out' | 'reset') => void) => () => void
   onSystemResumed: (callback: () => void) => () => void
 } & SleepingMailUiApi

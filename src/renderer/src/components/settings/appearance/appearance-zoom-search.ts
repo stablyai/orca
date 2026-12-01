@@ -1,8 +1,9 @@
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 
-export const getZoomEntries = createLocalizedCatalog(() => {
+const getZoomEntryCatalog = createLocalizedCatalog(() => {
   const keywords = [
     ...translateSearchKeyword('auto.components.settings.appearance.search.37e6b58b0e', 'UI zoom'),
     ...translateSearchKeyword('auto.components.settings.appearance.search.3ae5de6101', 'zoom'),
@@ -32,3 +33,6 @@ export const getZoomEntries = createLocalizedCatalog(() => {
     }
   ]
 })
+
+// Paired browsers zoom with the browser's own page zoom, so UI zoom is desktop-only.
+export const getZoomEntries = () => (isWebClientLocation() ? [] : getZoomEntryCatalog())

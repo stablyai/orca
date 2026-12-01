@@ -19,6 +19,7 @@ export function resolveUIZoomLevels(ui?: { uiZoomLevel?: number; sidebarZoomLeve
 }
 
 export type UIZoomDirection = 'in' | 'out' | 'reset'
+export type RegionZoomListener = (region: UIZoomRegion, direction: UIZoomDirection) => void
 
 export function stepUIZoomLevel(current: number, direction: UIZoomDirection): number {
   if (direction === 'reset') {

@@ -248,18 +248,40 @@ describe('DaemonPtyRouter drained legacy daemon retirement contract', () => {
     await vi.advanceTimersByTimeAsync(60_000)
     expect(relayLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(0)
 
-    // Admission reopens, then the next recheck hits a transient inventory failure: chain survives.
+    // Admission reopens, then the next recheck (backed off to 2 min) hits a transient inventory failure: chain survives.
     router.retirement.admissionClosed = false
     relayLegacy.setInventoryErrorOnce()
-    await vi.advanceTimersByTimeAsync(60_000)
+    await vi.advanceTimersByTimeAsync(120_000)
     expect(relayLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(0)
 
-    // Relay ends: the next bounded recheck retires and removes the legacy daemon.
+    // Relay ends: the next recheck (4 min) retires and removes the legacy daemon; none fires before it.
     relayLegacy.setLiveRelays(0)
-    await vi.advanceTimersByTimeAsync(60_000)
+    await vi.advanceTimersByTimeAsync(239_000)
+    expect(relayLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(0)
+    await vi.advanceTimersByTimeAsync(1_000)
     expect(relayLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(1)
     expect(relayLegacy.disconnectOnlyMock).toHaveBeenCalledTimes(1)
     expect(router.getLegacyAdapters()).toEqual([])
+    router.dispose()
+  })
+
+  it('backs relay-only rechecks off to a 30 min cap while a relay stays live', async () => {
+    vi.useFakeTimers()
+    const current = createFakeAdapter({ protocolVersion: PROTOCOL_VERSION })
+    const relayLegacy = createFakeAdapter({
+      protocolVersion: CLEAN_DISCONNECT_PROTOCOL_VERSION,
+      sessions: [],
+      liveRelays: 1
+    })
+    const router = new DaemonPtyRouter({ current, legacy: [relayLegacy] })
+    await router.discoverLegacySessions()
+    await flushMicrotasks()
+    const inventory = vi.mocked(relayLegacy.listSessionsAndRelays)
+    inventory.mockClear()
+    // 1, 2, 4, 8, 16 then every 30 min: 5 + 46 reads in 24 h, not one a minute.
+    await vi.advanceTimersByTimeAsync(24 * 60 * 60_000)
+    expect(inventory.mock.calls.length).toBeLessThanOrEqual(51)
+    expect(inventory.mock.calls.length).toBeGreaterThan(40)
     router.dispose()
   })
 

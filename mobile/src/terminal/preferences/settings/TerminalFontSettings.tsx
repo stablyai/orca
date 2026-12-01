@@ -95,7 +95,7 @@ export function TerminalFontSection({
         key="font"
         title={t('app.terminalSettings.font', 'Font')}
         value={terminalFontLabel(fontStyle.font, t)}
-        navigates
+        picker
         onPress={onOpenFontPicker}
       />
       <TerminalTextSizeRow

@@ -101,15 +101,36 @@ function installOnce(mocker) {
     }
     reset()
   }
-  const state = { pendingTimers: new Set(), clearTimer: () => {} }
+  const state = {
+    pendingTimers: new Set(),
+    clearTimer: () => {},
+    globalKeys: new Set(Reflect.ownKeys(globalThis))
+  }
   trackTimers(state)
   mocker.orcaSharedWorkerState = state
   return state
 }
 
+/** Deletes globals outside `knownKeys`, except lazy registries, and returns their names. */
+function dropGlobalsOutside(knownKeys) {
+  const dropped = []
+  for (const key of Reflect.ownKeys(globalThis)) {
+    const name = String(key)
+    if (!knownKeys.has(key) && !LAZY_GLOBAL_REGISTRY.test(name)) {
+      dropped.push(name)
+      Reflect.deleteProperty(globalThis, key)
+    }
+  }
+  return dropped
+}
+
 const mocker = globalThis.__vitest_mocker__
 const state = mocker ? installOnce(mocker) : undefined
-state?.pendingTimers.clear()
+if (state) {
+  state.pendingTimers.clear()
+  // A global added after the previous file's reset (a late import) would join this file's snapshot for good.
+  dropGlobalsOutside(state.globalKeys)
+}
 
 const initialGlobals = Object.getOwnPropertyDescriptors(globalThis)
 const initialProcess = Object.fromEntries(
@@ -128,12 +149,9 @@ const evaluatedBefore = new Set(
 
 /** Puts process state back and reports what this file had left behind. */
 function restoreProcessState() {
-  const leaks = { globals: [], process: [] }
-  for (const key of Reflect.ownKeys(globalThis)) {
-    if (!(key in initialGlobals) && !LAZY_GLOBAL_REGISTRY.test(String(key))) {
-      leaks.globals.push(String(key))
-      Reflect.deleteProperty(globalThis, key)
-    }
+  const leaks = {
+    globals: dropGlobalsOutside(new Set(Reflect.ownKeys(initialGlobals))),
+    process: []
   }
   for (const [key, descriptor] of Object.entries(initialGlobals)) {
     const current = Object.getOwnPropertyDescriptor(globalThis, key)

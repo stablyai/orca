@@ -13,6 +13,8 @@ export type PtySpawnResult = TerminalLaunchResult & {
   /** Execution-host probe; absent on older hosts and reattachments. */
   openCodeCapabilities?: OpenCodeCliCapabilities
   agentSessionEnsure?: AgentSessionClaimedSpawnResult
+  /** The host recorded the shell as a user of the runtime releases it names; older daemons omit it. */
+  releaseUsersRecorded?: true
   /** Terminals on the spawning host after this spawn; absent from older and remote hosts. */
   hostTerminalUsage?: HostTerminalUsage
   /** App-routable id; remote relay-local handles cannot route renderer/runtime IPC. */

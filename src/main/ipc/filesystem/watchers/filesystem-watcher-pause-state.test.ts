@@ -5,7 +5,10 @@ const { handleMock, subscribeMock, stallListener } = vi.hoisted(() => {
   return { handleMock: vi.fn(), subscribeMock: vi.fn(), stallListener }
 })
 
-vi.mock('electron', () => ({ ipcMain: { handle: handleMock } }))
+vi.mock('electron', () => ({
+  ipcMain: { handle: handleMock },
+  BrowserWindow: { getAllWindows: () => [] }
+}))
 vi.mock('fs/promises', () => ({ stat: vi.fn(async () => ({ isDirectory: () => true })) }))
 vi.mock('../watcher-process/parcel-watcher-process', () => ({
   subscribeViaWatcherProcess: subscribeMock,

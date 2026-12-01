@@ -18,7 +18,7 @@ import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { DownloadProgressBar } from '../../../mobile-web-shell/presentation/DownloadProgressBar'
 import { createDownloadProgressFeed } from '../../../mobile-web-shell/presentation/download-progress-feed'
-import { spacing } from '../../../theme/mobile-theme'
+import { spacing, type } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import type { HostOrcaRestartImpact, HostOrcaUpdate } from './host-orca-update'
@@ -91,14 +91,12 @@ export function HostOrcaUpdateSheet(props: {
           leading={{ label: leading, onPress: props.onClose }}
         />
         {restarting ? (
-          <View style={styles.centred}>
-            <ActivityIndicator size="small" />
-            <Text style={styles.centredText}>
-              {t('host.updates.restarting', 'Restarting Orca on {{host}}…', {
-                host: props.hostName
-              })}
-            </Text>
-          </View>
+          <MobileStateView
+            loading
+            title={t('host.updates.restarting', 'Restarting Orca on {{host}}…', {
+              host: props.hostName
+            })}
+          />
         ) : phase === 'updated' ? (
           <MobileStateView
             icon={CircleCheck}
@@ -276,11 +274,19 @@ function restartRows(
       leading: chat.agent ? <MobileAgentIcon agentId={chat.agent} size={20} /> : <View />
     }
   })
+  // Not restored afterwards, so each is named by its saved host, like the chats above it.
+  const sshTerminals: RestartRow[] = (impact.plainSshTerminals ?? []).map((terminal) => ({
+    key: `ssh:${terminal.targetId}`,
+    title: terminal.label ?? t('host.updates.sshTerminal', 'SSH terminal'),
+    ...(terminal.label ? { subtitle: t('host.updates.sshTerminal', 'SSH terminal') } : {}),
+    leading: <SquareTerminal size={18} color={iconColor} />
+  }))
   const terminals = impact.terminalPtyIds.length
   return terminals === 0
-    ? chats
+    ? [...chats, ...sshTerminals]
     : [
         ...chats,
+        ...sshTerminals,
         {
           key: 'terminals',
           title:
@@ -293,22 +299,14 @@ function restartRows(
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  centred: {
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingVertical: spacing.xl * 2,
-    paddingHorizontal: spacing.lg
-  },
-  centredText: { fontSize: 13, color: colors.textSecondary, textAlign: 'center' },
   progress: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl },
-  caption: { fontSize: 13, color: colors.textSecondary },
+  caption: { ...type.footnote, color: colors.textSecondary, fontVariant: ['tabular-nums'] },
   footer: { marginTop: spacing.xl },
   impactLoading: { paddingVertical: spacing.lg, alignItems: 'center' },
   note: {
     marginTop: spacing.md,
     paddingHorizontal: spacing.lg,
-    fontSize: 13,
-    lineHeight: 18,
+    ...type.footnote,
     color: colors.textSecondary
   }
 }))

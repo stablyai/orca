@@ -40,6 +40,10 @@ import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platfo
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { SHOW_UI_LANGUAGE_SETTING } from '@/i18n/supported-languages'
 import { useTranslate } from '@/i18n/use-translate'
+import {
+  LOCAL_SETTINGS_HOST_SCOPE,
+  type SettingsHostScope
+} from '../host-scope/settings-host-scope'
 
 type AppearancePaneProps = {
   settings: GlobalSettings
@@ -51,6 +55,7 @@ type AppearancePaneProps = {
   systemPrefersDark: boolean
   terminalConfigImport: UseTerminalConfigImportReturn
   warpThemes: UseWarpThemeImportReturn
+  hostScope?: SettingsHostScope
 }
 
 export function AppearancePane({
@@ -62,7 +67,8 @@ export function AppearancePane({
   onRequestFontSuggestions,
   systemPrefersDark,
   terminalConfigImport,
-  warpThemes
+  warpThemes,
+  hostScope = LOCAL_SETTINGS_HOST_SCOPE
 }: AppearancePaneProps): React.JSX.Element {
   const t = useTranslate()
   const searchQuery = useAppStore((state) => state.settingsSearchQuery)
@@ -175,6 +181,7 @@ export function AppearancePane({
             terminalConfigImport={terminalConfigImport}
             warpThemes={warpThemes}
             forceVisiblePrimary={terminalLabelMatches}
+            hostScope={hostScope}
           />
         </SettingsGroup>
       ) : null}

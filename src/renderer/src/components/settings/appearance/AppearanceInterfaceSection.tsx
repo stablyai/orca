@@ -242,6 +242,7 @@ export function AppearanceInterfaceSection({
         />
       ) : null}
 
+      {/* getZoomEntries is empty in paired browsers, where UI zoom is desktop-only. */}
       {getZoomEntries().map(({ region, targetSectionId, title, description, keywords }) => (
         <SearchableSetting
           key={region}
