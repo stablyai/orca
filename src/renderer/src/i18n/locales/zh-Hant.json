@@ -14971,6 +14971,7 @@
           "offAutomations": "由外掛建立的自動化會暫停，即使重新開啟外掛也會保持暫停。"
         },
         "pluginContributions": {
+          "languageServer": "語言伺服器",
           "dark": "深色",
           "light": "淺色",
           "languageIncomplete": "已翻譯 {{value0}}%，完成度不足，無法作為 Orca 的介面語言",

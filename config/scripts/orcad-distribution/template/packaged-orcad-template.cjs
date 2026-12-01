@@ -15,6 +15,14 @@ const {
   ORCAD_TEMPLATE_MANIFEST_FILENAME,
   ORCAD_TEMPLATE_TARGETS_DIR
 } = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts')
+const {
+  ORCAD_LANGUAGE_PLUGIN_ROOT,
+  ORCAD_LANGUAGE_PLUGIN_INDEX
+} = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-typescript-plugin-artifacts.ts')
+const {
+  resealSignedLanguagePlugins,
+  verifyPackagedPluginResources
+} = require('../../desktop-distribution/runtime-verification/verify-packaged-plugin-resources.cjs')
 const { verifyPackagedOrcadTemplate } = require('./verify-packaged-orcad-template.cjs')
 const {
   compactPackagedOrcadRipgrep,
@@ -112,6 +120,27 @@ function resealOrcadTemplateManifest(templateDir, signedPaths) {
       throw new Error(`[packaged-orcad-template] ${path} is not a template manifest entry`)
     }
   }
+  for (const [target, entry] of Object.entries(manifest.targets)) {
+    if (!Object.hasOwn(entry.files, ORCAD_LANGUAGE_PLUGIN_INDEX)) {
+      continue
+    }
+    const prefix = `${ORCAD_TEMPLATE_TARGETS_DIR}/${target}/${ORCAD_LANGUAGE_PLUGIN_ROOT}/`
+    const signedPlugins = signedPaths
+      .filter((filename) => filename.startsWith(prefix))
+      .map((filename) => filename.slice(prefix.length))
+    const targetDir = join(templateDir, ORCAD_TEMPLATE_TARGETS_DIR, target)
+    if (
+      resealSignedLanguagePlugins(
+        join(targetDir, ORCAD_LANGUAGE_PLUGIN_ROOT),
+        signedPlugins,
+        join(templateDir, ORCAD_LANGUAGE_PLUGIN_ROOT)
+      )
+    ) {
+      entry.files[ORCAD_LANGUAGE_PLUGIN_INDEX] = sha256(
+        join(targetDir, ORCAD_LANGUAGE_PLUGIN_INDEX)
+      )
+    }
+  }
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
 }
 
@@ -159,6 +188,18 @@ function resealSignedWindowsApp(appDir, signedListFile) {
     .filter((line) => line.startsWith(prefix))
     .map((line) => line.slice(prefix.length))
   const resourcesDir = join(appDir, 'resources')
+  const languagePluginPrefix = `resources/${ORCAD_LANGUAGE_PLUGIN_ROOT}/`
+  const signedLanguagePlugins = signedAppPaths
+    .filter((path) => path.startsWith(languagePluginPrefix))
+    .map((path) => path.slice(languagePluginPrefix.length))
+  if (
+    resealSignedLanguagePlugins(
+      join(resourcesDir, ORCAD_LANGUAGE_PLUGIN_ROOT),
+      signedLanguagePlugins
+    )
+  ) {
+    verifyPackagedPluginResources(resourcesDir)
+  }
   if (!existsSync(join(resourcesDir, ORCAD_TEMPLATE_RESOURCE_DIR))) {
     if (isOrcadTemplateRequired()) {
       throw new Error(`Signed app is missing the orcad deployment template under ${resourcesDir}`)

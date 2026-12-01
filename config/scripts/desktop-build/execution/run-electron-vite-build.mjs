@@ -10,6 +10,7 @@ import {
   RENDERER_BUILD_DIR,
   verifyRendererBootGraph
 } from '../output-contracts/renderer-boot-graph.mjs'
+import { stageBundledTypeScriptPlugin } from '../../plugin-build/packaging/stage-bundled-language-plugins.mjs'
 
 const require = createRequire(import.meta.url)
 const electronVitePackageJson = require.resolve('electron-vite/package.json')
@@ -17,6 +18,15 @@ const electronViteCli = path.join(path.dirname(electronVitePackageJson), 'bin', 
 
 // Reserve OS memory on smaller hosts; release renderer builds have OOMed GitHub macOS runners.
 const nodeOptions = appendBuildOldSpaceOption(process.env.NODE_OPTIONS)
+const target = process.env.ORCA_ELECTRON_VITE_TARGET
+if (!target || target === 'main') {
+  await stageBundledTypeScriptPlugin(
+    path.resolve(import.meta.dirname, '../../../../out/plugins/launch'),
+    {
+      includeThemes: true
+    }
+  )
+}
 
 const child = spawn(process.execPath, [electronViteCli, 'build', ...process.argv.slice(2)], {
   stdio: 'inherit',
@@ -37,7 +47,6 @@ child.on('exit', async (code, signal) => {
   }
 
   // Check boot graph only after renderer target completes; parallel main/preload targets must not read half-written renderer output.
-  const target = process.env.ORCA_ELECTRON_VITE_TARGET
   const builtRenderer =
     (!target || target === 'renderer') && fs.existsSync(path.join(RENDERER_BUILD_DIR, 'index.html'))
   if (!target || target === 'preload') {

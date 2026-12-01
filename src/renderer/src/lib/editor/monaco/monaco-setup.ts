@@ -32,6 +32,7 @@ import { installMonacoPeekReferencesPreviewOptions } from './monaco-peek-preview
 import { installMonacoContextMenuPaste } from '@/components/editor/monaco/install-monaco-context-menu-paste'
 import { runMonacoSetupSteps } from './monaco-setup-steps'
 import { installMonacoTsWorkerIdleStop } from './monaco-ts-worker-idle-stop'
+import { installMonacoLanguageNavigation } from './monaco-language-navigation'
 import { onPluginFontLoadsChanged } from '@/store/plugins/appearance/plugin-fonts'
 
 globalThis.MonacoEnvironment = {
@@ -75,6 +76,7 @@ monacoTS.javascriptDefaults.setCompilerOptions({
   jsx: monacoTS.JsxEmit.Preserve
 })
 
+let disposeLanguageNavigation: (() => void) | undefined
 runMonacoSetupSteps([
   ['Vue language registration', () => registerVueLanguage(monaco)],
   ['Svelte language registration', () => registerSvelteLanguage(monaco)],
@@ -97,6 +99,12 @@ runMonacoSetupSteps([
   ['diff editor disposal guard', () => installMonacoDiffEditorDisposalGuard(monaco)],
   ['diff viewport tokenization', () => installMonacoDiffViewportTokenization(monaco)],
   ['peek references preview options', installMonacoPeekReferencesPreviewOptions],
+  [
+    'workspace language navigation',
+    () => {
+      disposeLanguageNavigation = installMonacoLanguageNavigation(monaco)
+    }
+  ],
   // Sandboxed navigator.clipboard blocks Monaco Paste; use trusted IPC as native Cmd+V does.
   ['context-menu paste', () => installMonacoContextMenuPaste(monaco)],
   ['TS worker idle stop', () => installMonacoTsWorkerIdleStop(monaco)],
@@ -109,5 +117,6 @@ loader.config({ monaco })
 const unregisterEditorModelRegistry = editorModelRegistry.register(monaco)
 if (import.meta.hot) {
   import.meta.hot.dispose(unregisterEditorModelRegistry)
+  import.meta.hot.dispose(() => disposeLanguageNavigation?.())
 }
 export { monaco }

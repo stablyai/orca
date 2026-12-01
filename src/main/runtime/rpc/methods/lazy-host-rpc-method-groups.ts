@@ -2,6 +2,11 @@ import { prefixRpcMethodGroup, type LazyRpcMethodGroup } from '../lazy-rpc-metho
 
 export const LAZY_HOST_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
   prefixRpcMethodGroup(
+    ['languageNavigation.'],
+    async () =>
+      (await import('./language-navigation/language-navigation')).LANGUAGE_NAVIGATION_METHODS
+  ),
+  prefixRpcMethodGroup(
     [],
     async () => (await import('./host-management/desktop-window')).DESKTOP_WINDOW_METHODS,
     { exactNames: ['desktop.openWindowInBackground'] }

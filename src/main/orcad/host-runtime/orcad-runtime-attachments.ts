@@ -125,4 +125,9 @@ export function registerOrcadRuntimeShutdownSteps(
   registerCleanup(() => runtime.closeNotificationDismissals())
   // Stop recovery retries before final profile flush.
   registerCleanup(() => runtime.stopLegacyWorkerTerminalRecovery())
+  registerCleanup(async () => {
+    const { disposeRuntimeLanguageNavigation } =
+      await import('../../runtime/rpc/methods/language-navigation/language-navigation')
+    await disposeRuntimeLanguageNavigation()
+  })
 }

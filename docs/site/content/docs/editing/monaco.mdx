@@ -22,6 +22,14 @@ New files, and files that have no line breaks yet, use the line ending of the sy
 - `Cmd-F` / `Cmd-Shift-F` — file find / worktree find. File find seeds the search box from the current selection when text is selected.
 - `Cmd-Click` — go to definition (where supported by language extensions).
 
+## TypeScript navigation
+
+In **Settings → Plugins**, enable **TypeScript Navigation** to search your TypeScript project from a desktop editor. Use **Go to References** (`Shift+F12`) to find uses in `.ts` and `.tsx` files. Use **Go to Implementations** (`Cmd+F12` on macOS, `Ctrl+F12` on Windows and Linux) on an interface or abstract member. Double-click a Peek result to open the file at that symbol.
+
+Cmd+Click (Ctrl+Click on Windows and Linux) jumps to the definition. Using it on the definition opens its references.
+
+The language server uses the project's `tsconfig.json` and the current text in open editor buffers. Without a config, TypeScript uses an inferred project. SSH and paired workspaces need a server version that ships the TypeScript language server.
+
 ## Changes view mode
 
 Toggle **Changes view mode** in any editor tab to flip the file into an in-tab HEAD-vs-working-tree diff without leaving your cursor position. Toggle again to return to the regular file view.

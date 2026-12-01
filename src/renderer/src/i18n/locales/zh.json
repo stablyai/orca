@@ -14153,6 +14153,7 @@
           "pageGone": "此插件已不再安装或列出"
         },
         "pluginContributions": {
+          "languageServer": "语言服务器",
           "dark": "深色",
           "light": "浅色",
           "languageIncomplete": "已翻译 {{value0}}%，不够完整，无法用作 Orca 的语言",

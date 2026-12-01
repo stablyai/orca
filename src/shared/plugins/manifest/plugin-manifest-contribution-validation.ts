@@ -13,6 +13,7 @@ type PathContribution = { path: string }
 
 type ContributionValidationManifest = {
   main?: string
+  manifestVersion: number
   contributes: {
     panels: IdentifiedContribution[]
     commands: (IdentifiedContribution & {
@@ -35,6 +36,7 @@ type ContributionValidationManifest = {
     settings: { key: string }[]
     statusBarItems: { id: string; command?: string }[]
     mcpServers: { name: string }[]
+    languageServers: IdentifiedContribution[]
   }
   capabilities: { kind: string }[]
 }
@@ -72,7 +74,8 @@ export function validatePluginManifestContributions(
     'iconThemes',
     'syntaxes',
     'customEditors',
-    'newFiles'
+    'newFiles',
+    'languageServers'
   ] as const) {
     rejectDuplicateValues(
       manifest.contributes[path],
@@ -81,6 +84,13 @@ export function validatePluginManifestContributions(
       `${path} id`,
       ctx
     )
+  }
+  if (manifest.manifestVersion === 1 && manifest.contributes.languageServers.length > 0) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['contributes', 'languageServers'],
+      message: 'language servers require manifest format 2'
+    })
   }
   rejectDuplicateValues(
     manifest.contributes.syntaxes.map((syntax) => syntax.scopeName),

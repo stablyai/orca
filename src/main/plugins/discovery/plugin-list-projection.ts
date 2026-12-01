@@ -265,6 +265,10 @@ export async function buildPluginList(
         hooks: plugin.manifest.contributes.hooks.map((hook) => hook.event),
         hasWorker: Boolean(plugin.manifest.main),
         mcpServers: plugin.manifest.contributes.mcpServers.map(pluginMcpServerListing),
+        languageServers: plugin.manifest.contributes.languageServers.map(({ id, documents }) => ({
+          id,
+          extensions: Object.keys(documents)
+        })),
         vmRecipes: service.contentPacks.vmRecipes.preview(plugin.pluginKey).map(({ recipe }) => ({
           id: recipe.id,
           name: recipe.name,

@@ -315,6 +315,7 @@ module.exports = {
     // Why: the pinned Node a local orcad build references (~120 MB) and its download cache.
     '!out/runtimes{,/**/*}',
     '!out/node-runtime-cache{,/**/*}',
+    '!out/plugins{,/**/*}',
     '!config{,/**/*}',
     // Cloud services deploy separately; their sources are not desktop runtime resources.
     '!cloud{,/**/*}',
@@ -369,6 +370,7 @@ module.exports = {
     '!resources/native-chat-visuals/**',
     // extraResources already ships plugin bytes; exclude source duplicates.
     '!resources/plugins/launch/**',
+    '!resources/plugins/bundled-sources/**',
     // extraResources/afterPack copy pruned runtime deps to resources/node_modules; exclude node_modules from app.asar so CI does not duplicate unpruned deps.
     '!node_modules{,/**/*}',
     // CLI shim belongs beside resources/bin/orca.exe; unpacking source creates a second .cmd without its executable (#7351).
@@ -512,6 +514,16 @@ module.exports = {
     if (!existsSync(resourcesDir)) {
       throw new Error(`Missing packaged resources directory: ${resourcesDir}`)
     }
+    const { stageBundledTypeScriptPlugin } =
+      await import('./scripts/plugin-build/packaging/stage-bundled-language-plugins.mjs')
+    await stageBundledTypeScriptPlugin(join(resourcesDir, 'plugins', 'launch'), {
+      target: `${context.electronPlatformName}-${normalizeElectronArchitecture(context.arch)}`,
+      includeThemes: true,
+      signExecutable:
+        context.electronPlatformName === 'darwin'
+          ? (path) => signMacStandaloneHelper(path, 'TypeScript language server', context.packager)
+          : undefined
+    })
     // FpmTarget replaces this with deb/rpm while building those artifacts from the shared app tree.
     if (context.electronPlatformName === 'linux') {
       writeFileSync(join(resourcesDir, 'package-type'), 'AppImage')
@@ -796,6 +808,7 @@ module.exports = {
     signIgnore: [
       ...bundledRipgrepMacSignIgnore,
       ...orcadTemplateMacSignIgnore,
+      '/Contents/Resources/plugins/launch/stablyai\\.typescript-navigation/bin/tsc$',
       // afterPack signs it before the orcad template hashes it.
       '/Contents/Resources/agent-browser-darwin-[^/]+$',
       // afterPack signs this permission-free nested app before sealing the outer bundle.

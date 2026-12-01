@@ -15111,6 +15111,7 @@
           "pageGone": "This plugin is no longer installed or listed."
         },
         "pluginContributions": {
+          "languageServer": "Language server",
           "dark": "Dark",
           "light": "Light",
           "languageIncomplete": "{{value0}}% translated, too incomplete to use as Orca’s language",

@@ -1,0 +1,20 @@
+{
+  "manifestVersion": 2,
+  "execution": "trusted-worker",
+  "id": "typescript-navigation",
+  "publisher": "stablyai",
+  "name": "TypeScript Navigation",
+  "version": "0.1.0",
+  "description": "Find references and go to implementations across TypeScript and TSX files.",
+  "engines": { "orca": ">=1.4.277" },
+  "contributes": {
+    "languageServers": [
+      {
+        "id": "typescript",
+        "documents": { ".ts": "typescript", ".tsx": "typescriptreact" },
+        "command": "bin/tsc",
+        "args": ["--lsp", "--stdio"]
+      }
+    ]
+  }
+}

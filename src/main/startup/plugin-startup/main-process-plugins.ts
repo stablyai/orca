@@ -113,7 +113,7 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
         console.warn('[plugins] failed to load plugin marketplace services:', error)
       )
   }
-  const bundledPluginRoot = bundledPluginRootForApp(app)
+  const bundledPluginRoot = await bundledPluginRootForApp(app)
   core.pluginService = new PluginService({
     userDataPath: app.getPath('userData'),
     hostVersion: pluginHostVersion(app.getVersion()),

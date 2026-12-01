@@ -1,5 +1,12 @@
 const { createHash } = require('node:crypto')
-const { existsSync, lstatSync, readFileSync, readdirSync, statSync } = require('node:fs')
+const {
+  existsSync,
+  lstatSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+  writeFileSync
+} = require('node:fs')
 const { isAbsolute, join, relative, resolve, sep } = require('node:path')
 
 const MAX_PLUGIN_FILES = 2_000
@@ -12,46 +19,51 @@ function hashLength(hash, length) {
   hash.update(framedLength)
 }
 
-function hashPackagedPluginTree(root) {
+function hashPackagedPluginTree(root, commonRoot) {
   const files = []
   let entriesVisited = 0
   let totalBytes = 0
-  const visit = (directory) => {
-    const entries = readdirSync(directory, { withFileTypes: true }).sort((left, right) =>
-      left.name < right.name ? -1 : left.name > right.name ? 1 : 0
-    )
-    for (const entry of entries) {
-      if (directory === root && entry.name === '.git') {
+  const visit = (directories, parent = '') => {
+    const entries = new Map()
+    for (const directory of directories) {
+      for (const name of readdirSync(directory)) {
+        const paths = entries.get(name) ?? []
+        paths.push(join(directory, name))
+        entries.set(name, paths)
+      }
+    }
+    for (const name of [...entries.keys()].sort()) {
+      if (!parent && name === '.git') {
         continue
       }
-      const entryPath = join(directory, entry.name)
-      const metadata = lstatSync(entryPath)
+      const relativePath = parent ? `${parent}/${name}` : name
+      const paths = entries.get(name)
+      const stats = paths.map((path) => lstatSync(path))
       entriesVisited += 1
       if (entriesVisited > MAX_PLUGIN_FILES) {
         throw new Error(`plugin exceeds the ${MAX_PLUGIN_FILES}-entry limit`)
       }
-      if (metadata.isSymbolicLink()) {
-        throw new Error(`packaged plugin contains a symlink: ${relative(root, entryPath)}`)
+      if (stats.some((stat) => stat.isSymbolicLink())) {
+        throw new Error(`packaged plugin contains a symlink: ${relativePath}`)
       }
-      if (metadata.isDirectory()) {
-        visit(entryPath)
-      } else if (metadata.isFile()) {
-        totalBytes += metadata.size
+      if (stats.every((stat) => stat.isDirectory())) {
+        visit(paths, relativePath)
+      } else if (stats.length === 1 && stats[0].isFile()) {
+        totalBytes += stats[0].size
         if (totalBytes > MAX_PLUGIN_TOTAL_BYTES) {
           throw new Error(`plugin exceeds the ${MAX_PLUGIN_TOTAL_BYTES}-byte limit`)
         }
-        files.push({ path: entryPath, size: metadata.size })
+        files.push({ path: paths[0], relativePath, size: stats[0].size })
       } else {
-        throw new Error(`packaged plugin contains an unsupported entry: ${entryPath}`)
+        throw new Error(`packaged plugin contains an unsupported entry: ${relativePath}`)
       }
     }
   }
-  visit(root)
+  visit(commonRoot ? [root, commonRoot] : [root])
   const hash = createHash('sha256').update('orca-plugin-tree-v1\0')
   for (const file of files) {
-    const relativePath = relative(root, file.path).replaceAll('\\', '/')
-    hashLength(hash, Buffer.byteLength(relativePath, 'utf8'))
-    hash.update(relativePath, 'utf8')
+    hashLength(hash, Buffer.byteLength(file.relativePath, 'utf8'))
+    hash.update(file.relativePath, 'utf8')
     hashLength(hash, file.size)
     hash.update(readFileSync(file.path))
   }
@@ -66,6 +78,32 @@ function readJsonFile(path, label) {
       `[verify-packaged-plugin-resources] invalid ${label} at ${path}: ${error instanceof Error ? error.message : String(error)}`
     )
   }
+}
+
+// Platform signing can rewrite a language server executable after its bundle hash was generated.
+function resealSignedLanguagePlugins(launchRoot, signedPaths, commonRoot) {
+  const indexPath = join(launchRoot, 'bundled-plugins.json')
+  const typeScriptKey = 'stablyai.typescript-navigation'
+  if (
+    !signedPaths.some(
+      (path) => path === `${typeScriptKey}/bin/tsc` || path === `${typeScriptKey}/bin/tsc.exe`
+    )
+  ) {
+    return false
+  }
+  const index = readJsonFile(indexPath, 'bundled plugin index')
+  const entry = index.plugins.find(
+    (plugin) => plugin.pluginKey === typeScriptKey && plugin.path === typeScriptKey
+  )
+  if (!entry) {
+    throw new Error(`[verify-packaged-plugin-resources] missing ${typeScriptKey} in ${indexPath}`)
+  }
+  entry.contentHash = hashPackagedPluginTree(
+    join(launchRoot, typeScriptKey),
+    commonRoot && join(commonRoot, typeScriptKey)
+  )
+  writeFileSync(indexPath, `${JSON.stringify(index, null, 2)}\n`)
+  return true
 }
 
 function verifyPackagedPluginResources(resourcesDir) {
@@ -124,6 +162,7 @@ function verifyPackagedPluginTypings(resourcesDir) {
 
 module.exports = {
   hashPackagedPluginTree,
+  resealSignedLanguagePlugins,
   verifyPackagedPluginResources,
   verifyPackagedPluginTypings
 }

@@ -32,6 +32,11 @@ export const pluginsApi = {
   listTerminalThemes: () => ipcRenderer.invoke('plugins:listTerminalThemes'),
   listIconThemes: () => ipcRenderer.invoke('plugins:listIconThemes'),
   loadIconTheme: (id) => ipcRenderer.invoke('plugins:loadIconTheme', id),
+  languageServersList: () => ipcRenderer.invoke('plugins:languageServersList'),
+  languageNavigationQuery: (args) => ipcRenderer.invoke('plugins:languageNavigationQuery', args),
+  languageNavigationCancel: (args) => ipcRenderer.invoke('plugins:languageNavigationCancel', args),
+  languageNavigationRelease: (args) =>
+    ipcRenderer.invoke('plugins:languageNavigationRelease', args),
   listSyntaxes: () => ipcRenderer.invoke('plugins:listSyntaxes'),
   loadSyntax: (id) => ipcRenderer.invoke('plugins:loadSyntax', id),
   consent: (args: PluginConsentRequest): Promise<PluginHostListEntry[]> =>

@@ -1,4 +1,4 @@
-import { readFile, realpath, stat } from 'node:fs/promises'
+import { access, readFile, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { z } from 'zod'
 import { isQualifiedPluginKey } from '../../../shared/plugins/frames/plugin-tab-key'
@@ -62,21 +62,28 @@ export type PluginBundledBootstrapResult = {
   errors: { pluginKey: string; error: string }[]
 }
 
-export function resolveBundledPluginRoot(options: {
+async function resolveBundledPluginRoot(options: {
   isPackaged: boolean
   resourcesPath: string
   appPath: string
-}): string {
-  return options.isPackaged
-    ? join(options.resourcesPath, 'plugins', 'launch')
-    : join(options.appPath, 'resources', 'plugins', 'launch')
+}): Promise<string> {
+  if (options.isPackaged) {
+    return join(options.resourcesPath, 'plugins', 'launch')
+  }
+  const staged = join(options.appPath, 'out', 'plugins', 'launch')
+  try {
+    await access(join(staged, BUNDLED_PLUGIN_INDEX_FILENAME))
+    return staged
+  } catch {
+    return join(options.appPath, 'resources', 'plugins', 'launch')
+  }
 }
 
 /** The running app's bundled plugin root. */
 export function bundledPluginRootForApp(app: {
   isPackaged: boolean
   getAppPath(): string
-}): string {
+}): Promise<string> {
   return resolveBundledPluginRoot({
     isPackaged: app.isPackaged,
     resourcesPath: process.resourcesPath,
@@ -84,7 +91,7 @@ export function bundledPluginRootForApp(app: {
   })
 }
 
-async function readBundledPluginIndex(
+export async function readBundledPluginIndex(
   root: string
 ): Promise<z.infer<typeof bundledPluginIndexSchema>> {
   const indexPath = join(root, BUNDLED_PLUGIN_INDEX_FILENAME)
@@ -104,7 +111,7 @@ export async function isBundledPluginKey(root: string, pluginKey: string): Promi
   return index?.plugins.some((entry) => entry.pluginKey === pluginKey) ?? false
 }
 
-async function resolveBundlePath(root: string, path: string): Promise<string> {
+export async function resolveBundlePath(root: string, path: string): Promise<string> {
   const [resolvedRoot, resolvedPath] = await Promise.all([
     realpath(root),
     realpath(join(root, path))

@@ -50,6 +50,9 @@ function declaredArtifactPaths(manifest: PluginManifest): DeclaredArtifact[] {
         ]
       : []),
     ...declaredFile('worker entry', manifest.main, PLUGIN_WORKER_ENTRY_MAX_BYTES),
+    ...c.languageServers.flatMap((server) =>
+      declaredFile(`language server ${server.id}`, server.command, PLUGIN_WORKER_ENTRY_MAX_BYTES)
+    ),
     ...c.panels.flatMap((panel) =>
       declaredFile(`panel "${panel.id}" entry`, panel.entry, PLUGIN_PANEL_ENTRY_MAX_BYTES)
     ),

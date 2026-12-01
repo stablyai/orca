@@ -1,3 +1,9 @@
+import type {
+  LanguageNavigationProviderMetadata,
+  LanguageNavigationQuery,
+  LanguageNavigationRelease,
+  LanguageNavigationResult
+} from '../../../shared/language-navigation/language-navigation-contract'
 import type { PluginBlockNotice } from '../../../shared/plugins/catalog/plugin-kill-list'
 import type { PluginHostImages } from '../../../shared/plugins/images/plugin-image-url'
 import type { EditorSaveHookDecision } from '../../../shared/plugins/events/plugin-editor-save-hook'
@@ -158,6 +164,10 @@ export type PluginsApi = {
   listIconThemes: () => Promise<PluginIconThemeMetadata[]>
   /** One icon theme's images, read only once it is selected. */
   loadIconTheme: (id: string) => Promise<PluginIconThemeRegistration | null>
+  languageServersList?: () => Promise<LanguageNavigationProviderMetadata[]>
+  languageNavigationQuery?: (args: LanguageNavigationQuery) => Promise<LanguageNavigationResult>
+  languageNavigationCancel?: (args: { requestId: string }) => Promise<void>
+  languageNavigationRelease?: (args: LanguageNavigationRelease) => Promise<void>
   listSyntaxes: () => Promise<PluginSyntaxMetadata[]>
   /** One language's grammars, read only once a matching file opens. */
   loadSyntax: (id: string) => Promise<PluginSyntaxPayload | null>

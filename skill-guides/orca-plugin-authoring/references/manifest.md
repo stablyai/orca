@@ -8,7 +8,7 @@
 
 - `$schema` (string, since 1.4.245): JSON Schema URL for editor completion. Ignored by Orca.
 - `manifestVersion` (2, required, since 1.4.245): Manifest format. Use 2 for new plugins.
-- `execution` ("data" | "declarative" | "sandboxed-ui" | "trusted-worker", required, since 1.4.245): Most authority the plugin needs, least first: `data` (themes, syntaxes, translations), `declarative` (commands, shortcuts, recipes), `sandboxed-ui` (panels), `trusted-worker` (`main`, events and hooks). Contributions beyond it fail validation.
+- `execution` ("data" | "declarative" | "sandboxed-ui" | "trusted-worker", required, since 1.4.245): Most authority the plugin needs, least first: `data` (themes, syntaxes, translations), `declarative` (commands, shortcuts, recipes), `sandboxed-ui` (panels), `trusted-worker` (`main`, events, hooks and language servers). Contributions beyond it fail validation.
 - `id` (string, required, since 1.4.160): Plugin id, kebab-case. The install identity is `<publisher>.<id>`, where Orca derives the publisher from the repository owner. The reserved names `constructor` and `prototype` are refused.
 - `publisher` (string, since 1.4.160): Deprecated: leave it out. Orca derives the publisher from where the plugin comes from, the way a Go module is named by its repository path: the repository owner for the official and community catalogs and for Git URL installs (`acme` for `github.com/acme/gleam-syntax`), and `local` for a folder. A value here is ignored for catalog and Git installs. Leaving it out needs `engines.orca` of at least `>=1.4.246`, because older Orca requires it; if you keep it for older Orca, it must equal the repository owner. Reserved owners (`stablyai`, `official`, `anthropic`, `openai`, `github` and any starting `orca`) and ids starting `orca-` install only from Orca's official catalog.
 - `name` (string, required, since 1.4.160): Display name.
@@ -23,7 +23,7 @@
 - `icon` (string, since 1.4.160): Square image shown beside the plugin name. PNG, WEBP, static, at least 128×128, square, at most 256 KB.
 - `engines` (object, required, since 1.4.160): Host versions this plugin supports. Older hosts refuse to load it.
 - `engines.orca` (string, required, since 1.4.160): Oldest Orca release this plugin runs on, as `>=x.y.z`. Raise it to the newest "Since" of any field you use; a format 2 manifest needs at least `>=1.4.245`, because older Orca cannot read format 2.
-- `main` (string, since 1.4.160): Node entry run in an out-of-process plugin worker: a `.js`/`.mjs` module, or a `.ts`/`.mts` module that Orca transpiles when it loads (needs `engines.orca` `>=1.4.246`). Requires the `trusted-worker` execution profile, and is required by it, by `contributes.events`, by `contributes.hooks` and by any command without an `action`.
+- `main` (string, since 1.4.160): Node entry run in an out-of-process plugin worker: a `.js`/`.mjs` module, or a `.ts`/`.mts` module that Orca transpiles when it loads (needs `engines.orca` `>=1.4.246`). Requires the `trusted-worker` execution profile, and is required by it unless the plugin contributes a language server. It is required by `contributes.events`, by `contributes.hooks` and by any command without an `action`.
 - `capabilities` (Capability[], since 1.4.160): Host APIs the plugin asks the user to grant. At most 32.
 - `cover` (object, since 1.4.245): Wide image at the top of the plugin page.
 - `cover.path` (string, required, since 1.4.245): Cover image shown on the plugin page, 16:10 recommended (1600×1000). PNG, JPEG, WEBP, static, at least 800×500, at most 1024 KB.
@@ -50,6 +50,7 @@
 - `settings` (SettingContribution[], since 1.4.246): Settings Orca shows under the plugin in Settings; code reads them with `settings.get` (`settings:own`). At most 64.
 - `statusBarItems` (StatusBarItemContribution[], since 1.4.248): Items in the status bar; pressing one runs its `command`, and a worker changes them with `statusBar.update`. With `main`, the worker runs for as long as the plugin is enabled. At most 8.
 - `mcpServers` (McpServerContribution[], since 1.4.276): MCP servers Orca offers to the agents it launches on this host, listed under From plugins in Settings → MCP servers. At most 16.
+- `languageServers` (LanguageServerContribution[], since 1.4.277): Language servers for editor definitions, references, and implementations. Requires format 2 and trusted-worker execution. At most 8.
 
 Reserved (must stay empty arrays): `agentHarnesses`, `skills`, `taskSources`, `connections`, `sidebarCards`.
 
@@ -204,6 +205,15 @@ An MCP server Orca offers to the agents it launches, beside the user’s own.
 - `command` (string, since 1.4.276): Executable that starts a local (stdio) server.
 - `args` (string[], since 1.4.276): Arguments for `command`.
 - `env` (object, since 1.4.276): Environment variables for `command`; nothing secret.
+
+## LanguageServerContribution
+
+A stdio language server for workspace code navigation.
+
+- `id` (string, required, since 1.4.277): Language server id, unique within the plugin.
+- `documents` (object, required, since 1.4.277): File extensions and the LSP language id to send for each extension.
+- `command` (string, required, since 1.4.277): Executable for the standard I/O language server. Runs with workspace access.
+- `args` (string[], since 1.4.277): Literal arguments passed to the executable without a shell.
 
 ## Capability
 

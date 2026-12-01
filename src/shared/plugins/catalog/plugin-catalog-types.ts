@@ -61,7 +61,7 @@ export function pluginCatalogReleaseTypes(release: {
       declared.add(type)
     }
   }
-  // Why: format 2 requires `main` for trusted-worker, and only it.
+  // Why: format 2 requires `main` or a language server for trusted-worker.
   if (release.execution === 'trusted-worker') {
     declared.add('worker')
   }

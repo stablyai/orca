@@ -18,3 +18,79 @@ index cbe9bb8e8bb97ca69e1026d2335857ec7ae32a16..86c4f393b76a4d433be297833188058c
          this._domNode.className = 'gutter monaco-editor';
          const scrollDecoration = this._domNode.appendChild(h('div.scroll-decoration', { role: 'presentation', ariaHidden: 'true', style: { width: '100%' } })
              .root);
+diff --git a/esm/vs/editor/contrib/gotoSymbol/browser/peek/referencesWidget.js b/esm/vs/editor/contrib/gotoSymbol/browser/peek/referencesWidget.js
+--- a/esm/vs/editor/contrib/gotoSymbol/browser/peek/referencesWidget.js
++++ b/esm/vs/editor/contrib/gotoSymbol/browser/peek/referencesWidget.js
+@@ -9,6 +9,7 @@
+ import { EmbeddedCodeEditorWidget } from '../../../../browser/widget/codeEditor/embeddedCodeEditorWidget.js';
+ import { Range } from '../../../../common/core/range.js';
+ import { ModelDecorationOptions, TextModel } from '../../../../common/model/textModel.js';
++import { EditorOption } from '../../../../common/standalone/standaloneEnums.js';
+ import { PLAINTEXT_LANGUAGE_ID } from '../../../../common/languages/modesRegistry.js';
+ import { ITextModelService } from '../../../../common/services/resolverService.js';
+ import { StringRepresentationProvider, Delegate, FileReferencesRenderer, OneReferenceRenderer, DataSource, IdentityProvider, AccessibilityProvider } from './referencesTree.js';
+@@ -305,7 +306,18 @@
+         this._previewNotAvailableMessage = this._instantiationService.createInstance(TextModel, localize(1084, "no preview available"), PLAINTEXT_LANGUAGE_ID, TextModel.DEFAULT_CREATION_OPTIONS, null);
+         // tree
+         this._treeContainer = append(containerElement, $('div.ref-tree.inline'));
++        const getRowHeight = () => Math.max(23, this.editor.getOption(EditorOption.fontSize), this.editor.getOption(EditorOption.lineHeight));
++        const syncTypography = () => {
++            const fontSize = `${this.editor.getOption(EditorOption.fontSize)}px`;
++            this._titleElement.style.fontSize = fontSize;
++            this._treeContainer.style.fontSize = fontSize;
++            this._treeContainer.style.lineHeight = `${getRowHeight()}px`;
++            this._treeContainer.style.setProperty('--orca-reference-row-height', this._treeContainer.style.lineHeight);
++        };
++        syncTypography();
+         const treeOptions = {
++            supportDynamicHeights: true,
++            setRowLineHeight: false,
+             keyboardSupport: this._defaultTreeKeyboardSupport,
+             accessibilityProvider: new AccessibilityProvider(),
+             keyboardNavigationLabelProvider: this._instantiationService.createInstance(StringRepresentationProvider),
+@@ -326,10 +338,16 @@
+                 }
+             }, true));
+         }
+-        this._tree = this._instantiationService.createInstance(ReferencesTree, 'ReferencesWidget', this._treeContainer, new Delegate(), [
++        this._tree = this._instantiationService.createInstance(ReferencesTree, 'ReferencesWidget', this._treeContainer, new Delegate(getRowHeight), [
+             this._instantiationService.createInstance(FileReferencesRenderer),
+             this._instantiationService.createInstance(OneReferenceRenderer),
+         ], this._instantiationService.createInstance(DataSource), treeOptions);
++        this._disposables.add(this.editor.onDidChangeConfiguration(e => {
++            if (e.hasChanged(EditorOption.fontSize) || e.hasChanged(EditorOption.lineHeight)) {
++                syncTypography();
++                this._tree.rerender();
++            }
++        }));
+         // split stuff
+         this._splitView.addView({
+             onDidChange: Event.None,
+diff --git a/esm/vs/editor/contrib/gotoSymbol/browser/peek/referencesTree.js b/esm/vs/editor/contrib/gotoSymbol/browser/peek/referencesTree.js
+--- a/esm/vs/editor/contrib/gotoSymbol/browser/peek/referencesTree.js
++++ b/esm/vs/editor/contrib/gotoSymbol/browser/peek/referencesTree.js
+@@ -62,8 +62,14 @@
+ ], DataSource);
+ //#endregion
+ class Delegate {
++    constructor(getRowHeight) {
++        this.getRowHeight = getRowHeight;
++    }
+     getHeight() {
+-        return 23;
++        return this.getRowHeight();
++    }
++    hasDynamicHeight() {
++        return true;
+     }
+     getTemplateId(element) {
+         if (element instanceof FileReferences) {
+diff --git a/esm/vs/editor/contrib/gotoSymbol/browser/peek/referencesWidget.css b/esm/vs/editor/contrib/gotoSymbol/browser/peek/referencesWidget.css
+--- a/esm/vs/editor/contrib/gotoSymbol/browser/peek/referencesWidget.css
++++ b/esm/vs/editor/contrib/gotoSymbol/browser/peek/referencesWidget.css
+@@ -30 +30,5 @@
++.monaco-editor .reference-zone-widget .ref-tree .monaco-list-row {
++	min-height: var(--orca-reference-row-height);
++}
++
+ .monaco-editor .reference-zone-widget .ref-tree .reference {

@@ -1,7 +1,8 @@
 import type * as Monaco from 'monaco-editor'
 import { ReferenceWidget as MonacoReferenceWidget } from 'monaco-editor/esm/vs/editor/contrib/gotoSymbol/browser/peek/referencesWidget.js'
+import { isTemporaryLanguageNavigationPreview } from './monaco-language-navigation-locations'
 
-type PeekPreviewEditor = Pick<Monaco.editor.ICodeEditor, 'updateOptions'>
+type PeekPreviewEditor = Pick<Monaco.editor.ICodeEditor, 'getModel' | 'updateOptions'>
 
 const PEEK_REFERENCES_PREVIEW_OPTIONS: Monaco.editor.IEditorOptions = {
   smoothScrolling: false,
@@ -10,6 +11,7 @@ const PEEK_REFERENCES_PREVIEW_OPTIONS: Monaco.editor.IEditorOptions = {
 }
 
 type ReferenceWidgetInstance = {
+  editor?: Pick<Monaco.editor.ICodeEditor, 'getRawOptions'>
   _preview?: PeekPreviewEditor
   _fillBody?: (containerElement: HTMLElement) => void
   _revealReference?: (...args: unknown[]) => Promise<unknown>
@@ -21,9 +23,15 @@ type ReferenceWidgetConstructor = {
   }
 }
 
-function applyPeekReferencesPreviewOptions(editor: PeekPreviewEditor | undefined): void {
+function applyPeekReferencesPreviewOptions({ editor, _preview }: ReferenceWidgetInstance): void {
+  const model = _preview?.getModel()
   // Embedded editors inherit full-editor options; transient Peek readers need no wrap/scroll widgets.
-  editor?.updateOptions(PEEK_REFERENCES_PREVIEW_OPTIONS)
+  _preview?.updateOptions({
+    ...PEEK_REFERENCES_PREVIEW_OPTIONS,
+    readOnly:
+      (model && isTemporaryLanguageNavigationPreview(model)) ||
+      editor?.getRawOptions().readOnly === true
+  })
 }
 
 export function installMonacoPeekReferencesPreviewOptions(
@@ -46,18 +54,18 @@ export function installMonacoPeekReferencesPreviewOptions(
     containerElement: HTMLElement
   ): void {
     originalFillBody.call(this, containerElement)
-    applyPeekReferencesPreviewOptions(this._preview)
+    applyPeekReferencesPreviewOptions(this)
   }
 
   prototype._revealReference = async function revealReferenceWithPeekPreviewOptions(
     this: ReferenceWidgetInstance,
     ...args: unknown[]
   ): Promise<unknown> {
-    applyPeekReferencesPreviewOptions(this._preview)
+    applyPeekReferencesPreviewOptions(this)
     try {
       return await originalRevealReference.apply(this, args)
     } finally {
-      applyPeekReferencesPreviewOptions(this._preview)
+      applyPeekReferencesPreviewOptions(this)
     }
   }
 
