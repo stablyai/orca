@@ -7,26 +7,24 @@ const BotSlackSetupDialog = lazyWithRetry(() =>
   import('./BotSlackSetupDialog').then((module) => ({ default: module.BotSlackSetupDialog }))
 )
 
-const SlackPermissionUpdate = createContext<((bot: Bot, teamId: string) => void) | null>(null)
+type StartSlackSetup = (bot: Bot, teamId?: string) => void
 
-export function useSlackPermissionUpdate(): ((bot: Bot, teamId: string) => void) | null {
-  return useContext(SlackPermissionUpdate)
+const SlackSetupContext = createContext<StartSlackSetup | null>(null)
+
+export function useStartSlackSetup(): StartSlackSetup | null {
+  return useContext(SlackSetupContext)
 }
 
-export function BotSlackPermissionUpdateProvider({
-  children
-}: {
-  children: ReactNode
-}): React.JSX.Element {
-  const [target, setTarget] = useState<{ key: string; bot: Bot; teamId: string } | null>(null)
-  const start = useCallback((bot: Bot, teamId: string) => {
-    const key = `${botRefKey(bot)}\u0000${teamId}`
+export function BotSlackSetupProvider({ children }: { children: ReactNode }): React.JSX.Element {
+  const [target, setTarget] = useState<{ key: string; bot: Bot; teamId?: string } | null>(null)
+  const start = useCallback<StartSlackSetup>((bot, teamId) => {
+    const key = JSON.stringify([botRefKey(bot), teamId])
     setTarget((current) => (current?.key === key ? current : { key, bot, teamId }))
   }, [])
 
-  // Slack approval can open an Orca browser tab, pausing the chat that started it.
+  // Opening Slack on a paired host can hide the chat or unmount Settings.
   return (
-    <SlackPermissionUpdate.Provider value={start}>
+    <SlackSetupContext.Provider value={start}>
       {children}
       {target ? (
         <Suspense fallback={null}>
@@ -43,6 +41,6 @@ export function BotSlackPermissionUpdateProvider({
           />
         </Suspense>
       ) : null}
-    </SlackPermissionUpdate.Provider>
+    </SlackSetupContext.Provider>
   )
 }

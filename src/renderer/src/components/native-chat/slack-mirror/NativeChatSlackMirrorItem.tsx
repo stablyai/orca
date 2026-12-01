@@ -17,7 +17,7 @@ import { SlackIcon } from '@/components/icons/SlackIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
-import { useSlackPermissionUpdate } from '@/components/bots/slack/BotSlackPermissionUpdateProvider'
+import { useStartSlackSetup } from '@/components/bots/slack/BotSlackSetupProvider'
 import type { SlackMirrorStatus } from '../../../../../shared/connectors/connector-slack-mirror-contract'
 import {
   slackMirrorView,
@@ -40,7 +40,7 @@ export function NativeChatSlackMirrorItem(): React.JSX.Element | null {
   const t = useTranslate()
   const say = useSlackMirrorCopy()
   const [status, setStatus] = useState<SlackMirrorStatus | null>(null)
-  const startUpdate = useSlackPermissionUpdate()
+  const startSlackSetup = useStartSlackSetup()
   if (!mirror) {
     return null
   }
@@ -108,13 +108,13 @@ export function NativeChatSlackMirrorItem(): React.JSX.Element | null {
           <p className="text-xs leading-4 text-muted-foreground">{say(view.detail)}</p>
         </div>
         <DropdownMenuSeparator />
-        {view.updateNeeded && startUpdate ? (
+        {view.updateNeeded && startSlackSetup ? (
           <DropdownMenuItem
             onSelect={() => {
               const bot = mirror.bot()
               const place = slackPlaceOf(mirror.link.externalId)
               if (bot && place) {
-                startUpdate(bot, place.teamId)
+                startSlackSetup(bot, place.teamId)
               }
             }}
           >

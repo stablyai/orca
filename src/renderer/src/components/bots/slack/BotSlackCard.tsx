@@ -13,7 +13,7 @@ import { BotConnectorRow, type BotConnectorFix } from '../BotConnectorRow'
 import type { BotConnectorTitle } from '../bot-connector-titles'
 import { botSlackErrorMessage, slackHowToAsk } from './bot-slack-copy'
 import { useBotHostLabel } from '../use-bot-host-label'
-import { BotSlackSetupDialog } from './BotSlackSetupDialog'
+import { useStartSlackSetup } from './BotSlackSetupProvider'
 import { BotSlackSection } from './BotSlackSection'
 import { useSlackWhoCanAsk } from './use-slack-who-can-ask'
 import { slackCardFace, type SlackCardFace } from './bot-slack-card-face'
@@ -43,7 +43,7 @@ export function BotSlackCard({
   const t = useTranslate()
   const view = useBotSlack(bot)
   const confirm = useConfirmationDialog()
-  const [setupOpen, setSetupOpen] = useState(false)
+  const startSlackSetup = useStartSlackSetup()
   // Another workspace, through the same setup as Add connector.
   const addAccess = useConnectorSetup(bot)
   const [removing, setRemoving] = useState(false)
@@ -83,7 +83,7 @@ export function BotSlackCard({
     await refreshBotSlack(bot)
   }
 
-  const openSetup = (): void => setSetupOpen(true)
+  const openSetup = (): void => startSlackSetup?.(bot, teamId)
   const fixes: Record<NonNullable<SlackCardFace['next']>, BotConnectorFix> = {
     retry: {
       label: t('bots.slack.setup.retry', 'Try again'),
@@ -149,9 +149,6 @@ export function BotSlackCard({
             }
           : null
       }
-    >
-      <BotSlackSetupDialog bot={bot} teamId={teamId} open={setupOpen} onOpenChange={setSetupOpen} />
-      {addAccess.dialogs}
-    </BotConnectorRow>
+    />
   )
 }

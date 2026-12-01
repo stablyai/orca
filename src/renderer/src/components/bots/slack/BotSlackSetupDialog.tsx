@@ -27,7 +27,6 @@ import { SlackTeamName } from './SlackWorkspacesSettings'
 import { BotHostSignInButton } from '../BotHostSignInButton'
 import { ConnectorSetupDialog, useSetupStepAside } from '../connector-setup-surface'
 import { useBotSlackSetup } from './use-bot-slack-setup'
-import { forgetOpenedSlackPages } from './slack-opened-pages'
 import { useSlackHandOffOffer } from './use-slack-hand-off-offer'
 import { useBotHostOutage } from '../use-bot-host-outage'
 import {
@@ -63,7 +62,8 @@ function BotSlackSetupFlow({
   teamId,
   title,
   onClose,
-  aside
+  aside,
+  frame
 }: {
   bot: Bot
   teamId: string | undefined
@@ -71,6 +71,7 @@ function BotSlackSetupFlow({
   title: string
   onClose: () => void
   aside: ReturnType<typeof useSetupStepAside>
+  frame: (body: React.JSX.Element) => React.JSX.Element
 }): React.JSX.Element {
   const t = useTranslate()
   const hostName = useBotHostLabel(bot.hostId)
@@ -79,8 +80,7 @@ function BotSlackSetupFlow({
   const offer = useSlackHandOffOffer(bot, step)
   const outage = useResumeWhenHostReturns(step, useBotHostOutage(bot.hostId), retry)
   const problem = slackSetupProblem(step, outage)
-  // Back from Slack's page in Orca's browser once the install ends, or needs the owner. Stepping aside
-  // mounts this flow anew, which checks again before it waits again: that is not an end.
+  // Return from Slack's page when approval ends or needs the owner again.
   const settled =
     step.kind === 'installed' ||
     step.kind === 'uncertain' ||
@@ -104,7 +104,7 @@ function BotSlackSetupFlow({
   // This computer's sign-in lapsed while open: the same ask, then setup again. A server's failed
   // step signs in that server instead.
   if (step.kind === 'failed' && signedOutHere(step, hostName)) {
-    return (
+    return frame(
       <OrcaCloudSignInDialogBody
         title={title}
         reason={orcaCloudSignInReason('slack')}
@@ -359,7 +359,7 @@ function BotSlackSetupFlow({
         )
     }
   })()
-  return (
+  return frame(
     <>
       {header}
       {body}
@@ -379,25 +379,20 @@ export function BotSlackSetupDialog({
   teamId?: string
   open: boolean
   onOpenChange: (open: boolean) => void
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   const close = (): void => onOpenChange(false)
-  // A new open of the dialog is a fresh attempt, which opens Slack's page again.
-  useEffect(() => {
-    if (!open) {
-      forgetOpenedSlackPages(bot)
-    }
-    return () => forgetOpenedSlackPages(bot)
-  }, [open, bot])
   const title =
     teamId === undefined && botSlackApps(bot).length > 0
       ? t('bots.slack.setup.connectAnother', 'Connect another Slack workspace')
       : t('bots.slack.setup.connect', 'Connect Slack')
-  // Away while Slack's page is in Orca's browser; the flow says when to come back.
   const aside = useSetupStepAside()
-  return (
+  if (!open) {
+    return null
+  }
+  const frame = (body: React.JSX.Element): React.JSX.Element => (
     <ConnectorSetupDialog
-      open={open}
+      open
       onOpenChange={onOpenChange}
       aside={aside}
       connector={SLACK}
@@ -405,14 +400,25 @@ export function BotSlackSetupDialog({
       botName={bot.name}
       waiting
     >
-      <OrcaCloudSignInGate
-        hostId={bot.hostId}
-        title={title}
-        reason={orcaCloudSignInReason('slack')}
-        onCancel={close}
-      >
-        <BotSlackSetupFlow bot={bot} teamId={teamId} title={title} onClose={close} aside={aside} />
-      </OrcaCloudSignInGate>
+      {body}
     </ConnectorSetupDialog>
+  )
+  return (
+    <OrcaCloudSignInGate
+      hostId={bot.hostId}
+      title={title}
+      reason={orcaCloudSignInReason('slack')}
+      onCancel={close}
+      frame={frame}
+    >
+      <BotSlackSetupFlow
+        bot={bot}
+        teamId={teamId}
+        title={title}
+        onClose={close}
+        aside={aside}
+        frame={frame}
+      />
+    </OrcaCloudSignInGate>
   )
 }

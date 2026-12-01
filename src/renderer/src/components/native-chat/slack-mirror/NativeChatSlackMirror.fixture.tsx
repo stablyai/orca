@@ -4,7 +4,7 @@ import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fix
 import { useAppStore } from '@/store'
 import type { ExternalConversationLink } from '../../../../../shared/connectors/external-conversation-link'
 import { settle, twoOfEach } from '../../bots/bot-connectors-host-fixture'
-import { BotSlackPermissionUpdateProvider } from '../../bots/slack/BotSlackPermissionUpdateProvider'
+import { BotSlackSetupProvider } from '../../bots/slack/BotSlackSetupProvider'
 import {
   NativeChatSlackMirrorContext,
   type NativeChatSlackMirror
@@ -173,9 +173,9 @@ export const permissionUpdate = defineFixture({
     withBotConnectorRuntime(window.api)
   },
   render: () => (
-    <BotSlackPermissionUpdateProvider>
+    <BotSlackSetupProvider>
       <ApprovalChat />
-    </BotSlackPermissionUpdateProvider>
+    </BotSlackSetupProvider>
   ),
   interact: async (frame) => {
     const trigger = frame.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')
