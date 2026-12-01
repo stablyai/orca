@@ -98,6 +98,7 @@ describe('tls-certificate-error', () => {
       ok: false,
       status: null,
       error: 'tls_untrusted',
+      reason: 'SELF_SIGNED_CERT_IN_CHAIN',
       retryAfterMs: null
     })
     expect(() => webhookReadValue(connectorResult)).toThrow('tls_untrusted')

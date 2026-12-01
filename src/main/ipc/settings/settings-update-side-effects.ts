@@ -67,7 +67,7 @@ export async function applySettingsUpdateSideEffects(args: {
     }
   }
   if ('trustSystemCa' in sanitizedArgs && before.trustSystemCa !== result.trustSystemCa) {
-    applySystemCaTrust(result.trustSystemCa === true)
+    applySystemCaTrust(store.getSettings().trustSystemCa === true)
   }
   if ('computerAwakeMode' in sanitizedArgs || 'keepComputerAwakeWhileAgentsRun' in sanitizedArgs) {
     agentAwakeService?.setMode(

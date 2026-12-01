@@ -1,5 +1,9 @@
 import { generateKeyPairSync, sign } from 'node:crypto'
-import { createServer as createHttpsServer, type Server as HttpsServer } from 'node:https'
+import {
+  createServer as createHttpsServer,
+  get as httpsGet,
+  type Server as HttpsServer
+} from 'node:https'
 import { isIP } from 'node:net'
 import tls from 'node:tls'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -179,6 +183,35 @@ describe('createSystemCaTrustController', () => {
     expect(setDefaultCACertificates).not.toHaveBeenCalled()
   })
 
+  it('merges system roots when NODE_USE_SYSTEM_CA=1 is adopted into env after startup', () => {
+    const getCACertificates = vi.fn((type?: 'default' | 'system' | 'bundled' | 'extra') =>
+      type === 'system' ? ['CERT_SYS'] : ['CERT_A']
+    )
+    const setDefaultCACertificates = vi.fn()
+    const env: NodeJS.ProcessEnv = {}
+    const controller = createSystemCaTrustController({
+      tlsStore: { getCACertificates, setDefaultCACertificates },
+      env
+    })
+
+    expect(controller.apply(false)).toEqual({
+      active: false,
+      source: 'none',
+      systemCertificateCount: 0
+    })
+
+    // Simulate login-shell adoption after startup.
+    env.NODE_USE_SYSTEM_CA = '1'
+    expect(controller.apply(false)).toEqual({
+      active: true,
+      source: 'env',
+      systemCertificateCount: 1
+    })
+    expect(setDefaultCACertificates).toHaveBeenCalledWith(['CERT_A', 'CERT_SYS'])
+    expect(controller.isActive()).toBe(true)
+    expect(env.NODE_USE_SYSTEM_CA).toBe('1')
+  })
+
   it('degrades gracefully when system CA loading is unavailable or throws', () => {
     const warn = vi.fn()
     const unsupported = createSystemCaTrustController({
@@ -253,14 +286,14 @@ describe('createSystemCaTrustController', () => {
     })
 
     // Before enabling: strict TLS rejects the untrusted self-signed cert.
-    await expect(fetch(baseUrl)).rejects.toThrow()
+    await expect(fetch(baseUrl)).rejects.toHaveProperty('cause.code', 'DEPTH_ZERO_SELF_SIGNED_CERT')
     await expect(
       new Promise<string>((resolve, reject) => {
         const ws = new WebSocket(wsUrl)
         ws.once('message', (data) => resolve(String(data)))
         ws.once('error', reject)
       })
-    ).rejects.toThrow()
+    ).rejects.toHaveProperty('code', 'DEPTH_ZERO_SELF_SIGNED_CERT')
 
     // Enabling applies live to both fetch and WebSocket without restart.
     expect(controller.apply(true).active).toBe(true)
@@ -273,8 +306,24 @@ describe('createSystemCaTrustController', () => {
     })
     expect(wsMessage).toBe('ws-ok')
 
-    // Hostname verification stays strictly enforced (SAN is 127.0.0.1, not localhost).
-    await expect(fetch(`https://localhost:${address.port}/`)).rejects.toThrow()
+    // Hostname verification stays strictly enforced (SAN is 127.0.0.1, not wrong.example.test).
+    await expect(
+      new Promise<void>((resolve, reject) => {
+        const req = httpsGet(
+          {
+            host: '127.0.0.1',
+            port: address.port,
+            servername: 'wrong.example.test',
+            headers: { host: 'wrong.example.test' }
+          },
+          (res) => {
+            res.resume()
+            resolve()
+          }
+        )
+        req.on('error', reject)
+      })
+    ).rejects.toHaveProperty('code', 'ERR_TLS_CERT_ALTNAME_INVALID')
 
     // Disabling revokes the added CA live for new handshakes.
     expect(controller.apply(false).active).toBe(false)
@@ -284,6 +333,6 @@ describe('createSystemCaTrustController', () => {
         ws.once('message', (data) => resolve(String(data)))
         ws.once('error', reject)
       })
-    ).rejects.toThrow()
+    ).rejects.toHaveProperty('code', 'DEPTH_ZERO_SELF_SIGNED_CERT')
   })
 })

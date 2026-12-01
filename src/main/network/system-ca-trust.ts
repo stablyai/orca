@@ -42,14 +42,66 @@ export function createSystemCaTrustController(
 
   let baselineDefaultCerts: readonly string[] | null = null
   let appliedBySetting = false
+  let adoptedFromEnv = false
   let appliedSystemCertCount = 0
   let loggedUnsupported = false
 
-  const apply = (enabled: boolean): SystemCaTrustApplyResult => {
-    if (!enabled) {
-      if (inheritedFromEnv) {
-        return { active: true, source: 'env', systemCertificateCount: 0 }
+  const mergeSystemCertificates = (source: 'setting' | 'env'): SystemCaTrustApplyResult => {
+    if (
+      typeof tlsStore.getCACertificates !== 'function' ||
+      typeof tlsStore.setDefaultCACertificates !== 'function'
+    ) {
+      if (!loggedUnsupported) {
+        loggedUnsupported = true
+        warn('[tls] Runtime does not support loading system CA certificates')
       }
+      return { active: false, source: 'unsupported', systemCertificateCount: 0 }
+    }
+
+    try {
+      // Snapshot lazily so disabled startups pay zero cost; 'default' preserves bundled + NODE_EXTRA_CA_CERTS.
+      baselineDefaultCerts ??= tlsStore.getCACertificates('default')
+      const systemCerts = tlsStore.getCACertificates('system')
+      const merged = Array.from(new Set([...baselineDefaultCerts, ...systemCerts]))
+      tlsStore.setDefaultCACertificates(merged)
+      if (source === 'setting') {
+        // Propagate to newly spawned plugin workers and Node child processes.
+        env.NODE_USE_SYSTEM_CA = '1'
+        appliedBySetting = true
+      } else {
+        adoptedFromEnv = true
+      }
+      appliedSystemCertCount = systemCerts.length
+      return {
+        active: true,
+        source,
+        systemCertificateCount: systemCerts.length
+      }
+    } catch (error) {
+      warn('[tls] Failed to load system root certificates:', error)
+      return { active: false, source: 'error', systemCertificateCount: 0 }
+    }
+  }
+
+  const apply = (enabled: boolean): SystemCaTrustApplyResult => {
+    if (inheritedFromEnv) {
+      return { active: true, source: 'env', systemCertificateCount: 0 }
+    }
+
+    // Login-shell env adoption (e.g., WSL orcad) can set NODE_USE_SYSTEM_CA=1 after Node booted.
+    const envAdoptedAfterStartup = !appliedBySetting && isEnvSystemCaEnabled(env.NODE_USE_SYSTEM_CA)
+    if (adoptedFromEnv || envAdoptedAfterStartup) {
+      if (adoptedFromEnv) {
+        return {
+          active: true,
+          source: 'env',
+          systemCertificateCount: appliedSystemCertCount
+        }
+      }
+      return mergeSystemCertificates('env')
+    }
+
+    if (!enabled) {
       if (!appliedBySetting) {
         // Zero startup cost when disabled: never read the OS trust store.
         return { active: false, source: 'none', systemCertificateCount: 0 }
@@ -72,10 +124,6 @@ export function createSystemCaTrustController(
       return { active: false, source: 'none', systemCertificateCount: 0 }
     }
 
-    if (inheritedFromEnv) {
-      return { active: true, source: 'env', systemCertificateCount: 0 }
-    }
-
     if (appliedBySetting) {
       return {
         active: true,
@@ -84,41 +132,12 @@ export function createSystemCaTrustController(
       }
     }
 
-    if (
-      typeof tlsStore.getCACertificates !== 'function' ||
-      typeof tlsStore.setDefaultCACertificates !== 'function'
-    ) {
-      if (!loggedUnsupported) {
-        loggedUnsupported = true
-        warn('[tls] Runtime does not support loading system CA certificates')
-      }
-      return { active: false, source: 'unsupported', systemCertificateCount: 0 }
-    }
-
-    try {
-      // Snapshot lazily so disabled startups pay zero cost; 'default' preserves bundled + NODE_EXTRA_CA_CERTS.
-      baselineDefaultCerts ??= tlsStore.getCACertificates('default')
-      const systemCerts = tlsStore.getCACertificates('system')
-      const merged = Array.from(new Set([...baselineDefaultCerts, ...systemCerts]))
-      tlsStore.setDefaultCACertificates(merged)
-      // Propagate to newly spawned plugin workers and Node child processes.
-      env.NODE_USE_SYSTEM_CA = '1'
-      appliedBySetting = true
-      appliedSystemCertCount = systemCerts.length
-      return {
-        active: true,
-        source: 'setting',
-        systemCertificateCount: systemCerts.length
-      }
-    } catch (error) {
-      warn('[tls] Failed to load system root certificates:', error)
-      return { active: false, source: 'error', systemCertificateCount: 0 }
-    }
+    return mergeSystemCertificates('setting')
   }
 
   return {
     apply,
-    isActive: () => inheritedFromEnv || appliedBySetting
+    isActive: () => inheritedFromEnv || adoptedFromEnv || appliedBySetting
   }
 }
 

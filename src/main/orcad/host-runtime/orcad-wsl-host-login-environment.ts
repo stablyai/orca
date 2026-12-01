@@ -2,6 +2,7 @@
 import { isWslHostOrcadProcess } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { PROBE_MARKER_ENV_VAR } from '../../startup/shell-environment/hydrate-shell-path'
 import { resolveLoginShellEnvironment } from '../../startup/shell-environment/login-shell-environment'
+import { applySystemCaTrust } from '../../network/system-ca-trust'
 
 // Allowlist excludes GUI askpass (which could block) and PATH (which has separate drive filtering).
 const WSL_HOST_LOGIN_ENV_NAMES: readonly string[] = [
@@ -82,6 +83,9 @@ export async function adoptWslHostLoginEnvironment(
 export function adoptWslHostLoginEnvironmentLogged(): Promise<void> {
   return adoptWslHostLoginEnvironment().then(
     (names) => {
+      if (names.includes('NODE_USE_SYSTEM_CA') && process.env.NODE_USE_SYSTEM_CA === '1') {
+        applySystemCaTrust(false)
+      }
       if (names.length > 0) {
         console.info(`[orcad] adopted login-shell variables: ${names.join(', ')}`)
       }

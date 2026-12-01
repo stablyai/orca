@@ -146,7 +146,8 @@ export async function requestConnector<TSchema extends z.ZodType>(
       body: request.body === undefined ? undefined : JSON.stringify(request.body)
     })
   } catch (error) {
-    return failure(null, findTlsTrustErrorCode(error) ? 'tls_untrusted' : null)
+    const tlsCode = findTlsTrustErrorCode(error)
+    return tlsCode ? failure(null, 'tls_untrusted', null, undefined, tlsCode) : failure(null)
   }
   if (!response.ok) {
     const error = ConnectorRefusal.safeParse(await readJson(response))

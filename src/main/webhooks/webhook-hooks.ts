@@ -40,13 +40,16 @@ const MINT_REFUSALS: Record<string, string> = {
     'This automation already has a webhook in Orca Cloud; edit its filters instead of making another.',
   // The cloud hears of a bot's host from the hello, which may not have gone out yet.
   bot_not_on_host:
-    "Orca Cloud doesn't yet know this bot is on this computer. Check that this Orca is signed in, wait a moment, and try again.",
-  tls_untrusted: `TLS certificate verification failed. ${TLS_TRUST_SETTINGS_HINT}`
+    "Orca Cloud doesn't yet know this bot is on this computer. Check that this Orca is signed in, wait a moment, and try again."
 }
 
 function mintRefusal(failure: ConnectorFailure): string {
   if (failure.status === 404 && failure.error === null) {
     return WEBHOOKS_UNSUPPORTED
+  }
+  if (failure.error === 'tls_untrusted') {
+    const detail = failure.reason ? ` (${failure.reason})` : ''
+    return `TLS certificate verification failed${detail}. ${TLS_TRUST_SETTINGS_HINT}`
   }
   return (
     (failure.error && MINT_REFUSALS[failure.error]) ??

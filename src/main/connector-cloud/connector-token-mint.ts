@@ -164,8 +164,9 @@ export function desktopConnectorTokenMint(
         ? { ...answer, sessionRefused: true }
         : answer
     } catch (error) {
-      return findTlsTrustErrorCode(error)
-        ? { ...UNREADABLE_ANSWER, error: 'tls_untrusted' }
+      const tlsCode = findTlsTrustErrorCode(error)
+      return tlsCode
+        ? { ...UNREADABLE_ANSWER, error: 'tls_untrusted', reason: tlsCode }
         : UNREADABLE_ANSWER
     }
   }
