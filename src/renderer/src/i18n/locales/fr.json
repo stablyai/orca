@@ -23287,7 +23287,9 @@
           "multipleErrorsCount_many": "Impossible de vérifier {{count}} dépôts ({{names}}). Certains espaces de travail peuvent manquer. Actualisez pour réessayer.",
           "readyCount_one": "{{count}} espace de travail trouvé.",
           "readyCount_other": "{{count}} espaces de travail trouvés.",
-          "readyCount_many": "{{count}} espaces de travail trouvés."
+          "readyCount_many": "{{count}} espaces de travail trouvés.",
+          "pairedServerDisconnected": "Le serveur Orca jumelé est déconnecté.",
+          "pairedScanStreamClosed": "Le flux du scan de nettoyage des espaces de travail est fermé"
         },
         "relativeTime": {
           "never": "Jamais",

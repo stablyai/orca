@@ -23447,7 +23447,9 @@
           "multipleErrorsCount_one": "{{count}} Repository konnte nicht geprüft werden ({{names}}). Einige Arbeitsbereiche fehlen möglicherweise. Zum erneuten Versuchen aktualisieren.",
           "multipleErrorsCount_other": "{{count}} Repositorys konnten nicht geprüft werden ({{names}}). Einige Arbeitsbereiche fehlen möglicherweise. Zum erneuten Versuchen aktualisieren.",
           "readyCount_one": "{{count}} Arbeitsbereich gefunden.",
-          "readyCount_other": "{{count}} Arbeitsbereiche gefunden."
+          "readyCount_other": "{{count}} Arbeitsbereiche gefunden.",
+          "pairedServerDisconnected": "Der gekoppelte Orca-Server ist getrennt.",
+          "pairedScanStreamClosed": "Stream der Suche nach zu bereinigenden Arbeitsbereichen geschlossen"
         },
         "relativeTime": {
           "never": "Nie",

@@ -22919,7 +22919,9 @@
           "multipleErrorsCount_many": "No se pudieron comprobar {{count}} repositorios ({{names}}). Puede que falten algunos espacios de trabajo. Actualiza para volver a intentarlo.",
           "readyCount_one": "Se encontró {{count}} espacio de trabajo.",
           "readyCount_other": "Se encontraron {{count}} espacios de trabajo.",
-          "readyCount_many": "Se encontraron {{count}} espacios de trabajo."
+          "readyCount_many": "Se encontraron {{count}} espacios de trabajo.",
+          "pairedServerDisconnected": "El servidor Orca emparejado está desconectado.",
+          "pairedScanStreamClosed": "Se cerró el flujo del escaneo de limpieza del espacio de trabajo"
         },
         "host": {
           "candidateName": "{{value0}} en {{value1}}",

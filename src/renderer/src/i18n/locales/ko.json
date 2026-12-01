@@ -22679,7 +22679,9 @@
           "multipleErrorsCount_one": "저장소 {{count}}개({{names}})를 확인할 수 없습니다. 일부 워크스페이스가 빠졌을 수 있습니다. 새로고침한 뒤 다시 시도하세요.",
           "multipleErrorsCount_other": "저장소 {{count}}개({{names}})를 확인하지 못했습니다. 일부 워크스페이스가 누락되었을 수 있습니다. 새로고침하여 다시 시도하세요.",
           "readyCount_one": "워크스페이스 {{count}}개를 찾았습니다.",
-          "readyCount_other": "워크스페이스 {{count}}개를 찾았습니다."
+          "readyCount_other": "워크스페이스 {{count}}개를 찾았습니다.",
+          "pairedServerDisconnected": "페어링된 Orca 서버와의 연결이 끊어졌습니다.",
+          "pairedScanStreamClosed": "워크스페이스 정리 검사 스트림이 닫혔습니다"
         },
         "presentation": {
           "gitlabMergeRequestNumber": "MR #{{value0}}",

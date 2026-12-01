@@ -23673,7 +23673,9 @@
           "multipleErrorsCount_one": "Could not check {{count}} repository ({{names}}). Some workspaces may be missing. Refresh to try again.",
           "multipleErrorsCount_other": "Could not check {{count}} repositories ({{names}}). Some workspaces may be missing. Refresh to try again.",
           "readyCount_one": "{{count}} workspace found.",
-          "readyCount_other": "{{count}} workspaces found."
+          "readyCount_other": "{{count}} workspaces found.",
+          "pairedServerDisconnected": "The paired Orca server is disconnected.",
+          "pairedScanStreamClosed": "Workspace cleanup scan stream closed"
         },
         "relativeTime": {
           "never": "Never",

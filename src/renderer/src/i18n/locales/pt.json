@@ -24575,7 +24575,9 @@
           "multipleErrorsCount_many": "Não foi possível verificar {{count}} repositórios ({{names}}). Alguns espaços de trabalho podem estar faltando. Atualize para tentar novamente.",
           "readyCount_one": "{{count}} espaço de trabalho encontrado.",
           "readyCount_other": "{{count}} espaços de trabalho encontrados.",
-          "readyCount_many": "{{count}} espaços de trabalho encontrados."
+          "readyCount_many": "{{count}} espaços de trabalho encontrados.",
+          "pairedServerDisconnected": "O servidor Orca pareado está desconectado.",
+          "pairedScanStreamClosed": "O fluxo da varredura de limpeza de espaços de trabalho foi fechado"
         },
         "relativeTime": {
           "never": "Nunca",

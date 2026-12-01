@@ -24203,7 +24203,9 @@
           "readyCount_one": "Найдено {{count}} рабочее пространство.",
           "readyCount_few": "Найдены {{count}} рабочих пространства.",
           "readyCount_many": "Найдено {{count}} рабочих пространств.",
-          "readyCount_other": "Найдено {{count}} рабочего пространства."
+          "readyCount_other": "Найдено {{count}} рабочего пространства.",
+          "pairedServerDisconnected": "Соединение с сопряжённым сервером Orca разорвано.",
+          "pairedScanStreamClosed": "Поток проверки рабочих пространств для очистки закрыт"
         },
         "relativeTime": {
           "never": "Никогда",
