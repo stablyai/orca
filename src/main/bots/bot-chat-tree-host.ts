@@ -32,6 +32,7 @@ import type { BotChatTreeParams } from '../../shared/rpc-contract/bots-params'
 import type { Bot } from '../../shared/bot-types'
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
 import { hasPairedServerCards } from '../runtime/orchestration/db/federation/paired-server-asks-store'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 export type BotChatTreeHost = BotActivityHost & {
   /** The chat records, which live in the chat host that opens lazily. */
@@ -47,6 +48,8 @@ export type BotChatTreeHost = BotActivityHost & {
   workerCache?: BotChatTreeWorkerCache
   /** Whether a paired server's agent waits on a person to message the bot: its Home row needs you. */
   pairedServerCards?: (botId: string) => boolean
+  /** Whether the user deleted the chat this session was part of. */
+  chatDeleted?: (sessionId: string) => boolean
 }
 
 function handedWorker(row: ReturnType<typeof handedAgentRows>[number]): BotChatTreeWorker {
@@ -164,7 +167,11 @@ export async function readBotChatTreeParts(
       )
     )
   })
-  const placed = placeBotChatDispatches(chats, build.placement.dispatches())
+  const everyPlaced = placeBotChatDispatches(chats, build.placement.dispatches())
+  // A deleted chat's worker row could open nothing; the workspace it ran in stays where it was.
+  const placed = everyPlaced.filter(
+    ({ dispatch }) => !(dispatch.workerSessionId && host.chatDeleted?.(dispatch.workerSessionId))
+  )
   const page =
     params.chatId !== undefined
       ? {
@@ -219,6 +226,7 @@ export async function readBotChatTreeParts(
     workers: new Map(
       workers.map((worker): [string, OrchestrationSessionWorker] => [worker.dispatchId, worker])
     ),
+    workspacePlaced: everyPlaced,
     extras,
     homeWorkspaceIds: [...handedWorkspaces],
     page
@@ -264,7 +272,9 @@ export function runtimeBotChatTreeHost(runtime: OrcaRuntimeService): BotChatTree
     agentListVerdicts: () => runtime.readAgentListPublication()?.verdicts,
     ...(runtime.botChatTreeIndex ? { index: runtime.botChatTreeIndex } : {}),
     workerCache: runtime.botChatTreeWorkers,
-    pairedServerCards: (botId) => hasPairedServerCards(runtime.getOrchestrationDb(), botId)
+    pairedServerCards: (botId) => hasPairedServerCards(runtime.getOrchestrationDb(), botId),
+    chatDeleted: (sessionId) =>
+      getStructuredAgentSessionHost()?.deps.store.deletedChats.hasSession(sessionId) ?? false
   }
 }
 

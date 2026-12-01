@@ -77,6 +77,8 @@ export function sendStructuredAgentSessionTurn(
     /** Host-origin personal text, including launch prompts; other agents carry from instead. */
     personsMessage?: true
     beforeRun?: () => void | Promise<void>
+    /** The journal has the message: called as soon as its admission commits. */
+    admitted?: () => void
   } & Parameters<typeof sendTellingAdmitted>[2] &
     Pick<StructuredSendAdmissionParams, 'expectedContinuationLaunch'>,
   arrival?: Parameters<typeof sendPreparation>[2]
@@ -109,7 +111,9 @@ export function sendStructuredAgentSessionTurn(
             const sent = await sendTellingAdmitted(context.deps, record, params, ctx, () =>
               admitStructuredAgentSessionSend(context, ctx, params)
             )
-            if (!sent.ok) {
+            if (sent.ok) {
+              params.admitted?.()
+            } else {
               forgetNativeChatPrompt(ctx.journal, params.envelope.clientOperationId)
             }
             return sent

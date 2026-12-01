@@ -2,6 +2,7 @@
 // old bot made, and create the Orca bot whose first turn brings it over. One row: picture and name.
 import React, { useState } from 'react'
 import { toast } from 'sonner'
+import { useManageHostsSettingsAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -126,6 +127,16 @@ export function ImportBotDialog({
     hostChoice.reset()
     onOpenChange(false)
   }
+
+  const handleManageHosts = useManageHostsSettingsAction(
+    (typedName !== null && typedName.trim().length > 0) ||
+      exportPaths !== null ||
+      picked !== null ||
+      exported.reply.trim().length > 0 ||
+      picture.dirty ||
+      agentSetup.dirty,
+    close
+  )
 
   const create = async (): Promise<void> => {
     const importFrom = exporting
@@ -267,6 +278,7 @@ export function ImportBotDialog({
             onSetupChange={agentSetup.setSetup}
             keptPermission={agentSetup.intent}
             chatDefault={agentSetup.chatDefault}
+            onManageHosts={handleManageHosts}
           />
         )}
         {picks.length > 0 ? (

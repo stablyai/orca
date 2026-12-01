@@ -21,7 +21,7 @@ import {
 import { BotChatTreeFullChecks } from './bot-chat-tree-full-checks'
 import {
   botChatTreeRecordShowsNew,
-  botChatTreeTabsMoved,
+  botChatTreeCommitTouched,
   botChatTreeStampsMissed,
   indexBotChatTreeCreators,
   newBotChatTreeEntry,
@@ -194,11 +194,11 @@ export class BotChatTreeIndex {
     )
   }
 
-  /** The store committed these records: each bot whose home they were or are in hears of it. */
+  /** The store committed these records: each bot whose home they were or are in hears of it, and each
+   *  bot a deleted one worked for. */
   private recordsChanged(changes: readonly RecordWorkspaceChange[], tabsChanged: boolean): void {
     const reader = this.deps.records()
-    // A tab commit names no session: only the bots whose kept chats' tabs closed or reopened hear it.
-    const touched = new Set(tabsChanged ? botChatTreeTabsMoved(this.entries, reader) : [])
+    const touched = botChatTreeCommitTouched(this.entries, reader, changes, tabsChanged)
     const botOfHome = this.botOfHomeMap()
     for (const { sessionId, before, after } of changes) {
       for (const workspace of new Set([before, after])) {

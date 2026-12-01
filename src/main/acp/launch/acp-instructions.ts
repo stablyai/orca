@@ -28,10 +28,8 @@ export type AcpInstructionsLaunch = {
   /** After the agent's own arguments. */
   args?: string[]
   env?: Record<string, string>
-  /** `_meta` on `session/new`, and on a reopen only with `sessionMetaOnReopen`. */
+  /** `_meta` on `session/new`. */
   sessionMeta?: Record<string, unknown>
-  /** The agent keeps none across its own restarts, so every reopen sends `sessionMeta` again. */
-  sessionMetaOnReopen?: true
   /** Whether the agent's `initialize` says it takes `sessionMeta`; a session it doesn't never opens. */
   takesSessionMeta?: (initialized: InitializeResponse) => boolean
   /** An agent that doesn't take `sessionMeta` starts without it instead of refusing to start. */
@@ -110,14 +108,14 @@ export function antigravityTakesSystemPrompt(initialized: InitializeResponse): b
   return AntigravitySystemPromptCapability.safeParse(initialized.agentCapabilities?._meta).success
 }
 
-// Orca's managed server forgets it when it restarts, and a re-sent text replaces the old one.
-export const deliverAntigravityInstructions = givenEachStart(async ({ text, cwd }) => {
+// agy keeps them with the session, so a reopened conversation keeps the preamble it began with,
+// in a new process too (checked live on 1.5.20).
+export const deliverAntigravityInstructions = keptWithSession(async ({ text, cwd }) => {
   // agy also reads the folder's GEMINI.md, where Gemini CLI chats (bots now on Antigravity) left
   // Orca's old copy of these instructions.
   await removeFolderContextFile(cwd, 'GEMINI.md', 'Gemini').catch(() => undefined)
   return {
     sessionMeta: { antigravity: { systemPrompt: { append: text } } },
-    sessionMetaOnReopen: true,
     takesSessionMeta: antigravityTakesSystemPrompt
   }
 })
@@ -251,10 +249,7 @@ export const deliverCopilotInstructions = givenEachStart(async ({ text, folder, 
   return { env: { COPILOT_CUSTOM_INSTRUCTIONS_DIRS: inherited ? `${inherited},${dir}` : dir } }
 })
 
-// DSH builds its system prompt from the folder's AGENTS.md files, so it needs no ACP channel for
-// them; only DSH's own marker block is replaced, and the file stays for later launches. A new file
-// is 0600; one the user already had keeps their mode, because the file is theirs. A file Orca may
-// not write (a link, or one it cannot read) refuses the launch: DSH would run without any of them.
+// DSH reads instructions from AGENTS.md and must refuse to launch if they could not be written.
 export const deliverDshInstructions = givenEachStart(async ({ text, cwd }) =>
   (await writeFolderContextFile(cwd, 'AGENTS.md', 'DeepSeek Harness', text)) ? {} : null
 )

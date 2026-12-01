@@ -1,3 +1,4 @@
+import type { WorkspaceChatHistorySettings } from './workspace-chat-history-settings'
 import type { AntigravityChatAuthSettings } from '../agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { EmulatorOpeningSettings } from '../emulator/emulator-opening-preferences'
 import type { BrowserExtensionGlobalSettings } from '../browser/extensions/browser-extension-settings'
@@ -18,6 +19,7 @@ import type { PluginAppearanceSettings } from '../plugins/appearance/plugin-appe
 import type { PluginFileTypeSuggestionSettings } from '../plugins/contributions/plugin-file-type'
 import type { PluginUpdatePolicySettings } from '../plugins/catalog/plugin-update-policy'
 import type { PluginSystemSettings } from '../plugins/plugin-system-settings'
+import type { TerminalBoldBrightSettings } from '../terminal/appearance/terminal-bold-bright-settings'
 import type { TerminalScrollSettings } from '../terminal/appearance/terminal-scroll-settings'
 import type { WorktreeDeletionPreferences } from '../worktree/removal/worktree-deletion-preferences'
 import type { AgentPermissionGlobalSettings } from '../agent-launch/permissions/tui-agent-permission-choice'
@@ -29,13 +31,13 @@ import type { NestedWorkerDepthSettings } from '../orchestration/workers/nested-
 import type { SshRemoteControlSettings } from '../remote-runtime/ssh/ssh-remote-control-settings'
 import type { AgentWorkspaceTrustSettings } from '../agent-launch/permissions/agent-workspace-trust-decision'
 import type { KeybindingGlobalSettings } from '../keybindings/global-settings'
+import type { FloatingWorkspaceRolloutSettings } from './floating-workspace-settings-types'
 import type { WorkspaceCleanupPolicySettings } from '../workspace-cleanup/workspace-cleanup-policy'
 import type { PRAutoRefreshSettings } from '../source-control/hosted-review/review-refresh-policy'
 import type { ManagedAccountNameSettings } from '../agent-accounts/managed-account-display-names'
 import type { NewTabMenuSettings } from '../new-tab-menu/new-tab-menu-layout'
 import type { UiLanguageSettings } from '../i18n/ui-language-settings'
 import type { ChatDeleteSettings } from '../agent-session/chat-deletion/orca-chat-delete'
-import type { StatusBarMemorySettings } from '../diagnostics/status-bar-memory-settings'
 
 type DesktopWindowSettings = {
   /** Windows-only: close (X) hides to tray instead of quitting; the tray icon is always present regardless. */
@@ -48,6 +50,7 @@ type DesktopWindowSettings = {
 
 /** Settings groups owned by their feature modules and composed into GlobalSettings. */
 export type GlobalSettingsBase = AntigravityChatAuthSettings &
+  WorkspaceChatHistorySettings &
   EmulatorOpeningSettings &
   SshRemoteControlSettings &
   ClaudeAgentViewSettings &
@@ -68,6 +71,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   PluginUpdatePolicySettings &
   PluginSystemSettings &
   TerminalScrollSettings &
+  TerminalBoldBrightSettings &
   TerminalColorOverrideGlobalSettings &
   WindowMaterialSettings &
   DesktopWindowSettings &
@@ -85,4 +89,4 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   NewTabMenuSettings &
   UiLanguageSettings &
   ChatDeleteSettings &
-  StatusBarMemorySettings
+  FloatingWorkspaceRolloutSettings

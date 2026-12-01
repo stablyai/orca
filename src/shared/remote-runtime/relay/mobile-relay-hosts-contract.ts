@@ -23,6 +23,8 @@ export type MobileRelayHost = {
   installationId?: string
   /** The server publishes worktreeRowsChanged, so phones hear its row changes as relayHostRowsChanged. */
   rowChanges?: true
+  /** This desktop runs the server over SSH, so its update is the desktop's managedServer.update. */
+  managedOverSsh?: true
 }
 
 export type MobileRelayHostsListResult = { hosts: MobileRelayHost[] }

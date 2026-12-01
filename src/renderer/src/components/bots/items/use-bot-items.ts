@@ -84,7 +84,10 @@ export function readMoreBotItems(bot: BotRef): Promise<BotItemsRead | null> {
   return itemsRead.requestMore(bot)
 }
 
-export function useBotItems(bot: Bot | null): {
+export function useBotItems(
+  bot: Bot | null,
+  kinds?: readonly BotChangeKind[]
+): {
   read: BotItemsRead | null
   state: BotHostReadState
   /** The latest re-read failed; `read` is the last good one. */
@@ -93,8 +96,13 @@ export function useBotItems(bot: Bot | null): {
   landed: boolean
   retry: () => void
 } {
-  const read = useBotHostRead(itemsRead, bot)
+  const read = useBotHostRead(itemsRead, bot, undefined, kinds)
   return { read, ...useBotHostReadState(itemsRead, bot) }
+}
+
+/** The bot's items as an Items tab (or Activity) last read them, without subscribing; null until one has. */
+export function botItemsLastRead(bot: BotRef): readonly BotItem[] | null {
+  return itemsRead.snapshot(botRefKey(bot))?.items ?? null
 }
 
 /** The item as an Items tab last read it, without subscribing; null until one has. */

@@ -38,7 +38,7 @@ import { useBotItemStatusNotes } from './BotItemStatusNoteDialog'
 import { BotItemClampedText } from './BotItemClampedText'
 import { BotItemCommentBox, type BotItemCommentBoxHandle } from './BotItemCommentBox'
 import { NativeChatSelectionQuote } from '../../native-chat/selection-quotes/NativeChatSelectionQuote'
-import { revealBotItemComment } from './bot-item-comment-reveal'
+import { revealBotItemComment, useScrollToInitialBotItemQuestion } from './bot-item-comment-reveal'
 import { BotItemHeader } from './BotItemHeader'
 import { setBotItemsStatus } from './use-bot-items'
 import { useBotItemSnoozing } from './BotItemSnooze'
@@ -48,6 +48,7 @@ import { BotItemsReadFailed } from './BotItemsReadFailed'
 import { BotItemNavRow } from './BotItemStepper'
 import { BotItemLoading } from './BotItemLoading'
 import { BotItemCloseNote } from './BotItemCloseNote'
+import { BOT_ITEM_GUTTER as GUTTER } from './bot-item-gutter'
 
 const NO_FOLDERS: never[] = []
 
@@ -205,13 +206,13 @@ export function BotItemBody({
   const pending = useBotItemPendingComments(bot, item.uid, view.events)
   // The header and comment box paint first; the Activity, the costly part, renders right after.
   const activityMounted = useDeferredValue(true, false)
-  const { scrollRef, contentRef, scrollerProps, showJump, jumpToLatest, leaveEnd } =
-    useBotTranscriptFollow({
-      itemCount: view.events.length + pending.shown.length,
-      isWorking: false,
-      isVisible: true,
-      preserveReaderOnViewportResize: true
-    })
+  const follow = useBotTranscriptFollow({
+    itemCount: view.events.length + pending.shown.length,
+    isWorking: false,
+    isVisible: true,
+    preserveReaderOnViewportResize: true
+  })
+  const { scrollRef, contentRef, scrollerProps, showJump, jumpToLatest, leaveEnd } = follow
   // From the comment box or a quick reply: shown at once, then sent to the host.
   const sendComment: Parameters<typeof useBotItemQuestionSteps>[3] = (
     text,
@@ -266,29 +267,23 @@ export function BotItemBody({
               bind()
               return comment.current?.restore(answer, plain) ?? false
             },
-            type: () => {
+            type: (words?: string) => {
               answerWaiting()
-              comment.current?.answer()
+              comment.current?.answer(words)
             },
             steps,
             sent
           },
     [deleted, comment, quick, answerNone, answerWaiting, steps, sent]
   )
-  // The waiting question's comment, with its words and quick replies, is read even when it is older
-  // than the loaded page (later comments can push it back): earlier pages load until it shows.
   const questionId = item.waitingAsk ?? item.question?.eventId
-  const questionUnread =
-    view.eventsRead &&
-    questionId !== undefined &&
-    !view.events.some((event) => event.id === questionId)
-  const { hasEarlier, loadEarlier } = view
-  const earliest = view.events[0]?.id
-  useEffect(() => {
-    if (questionUnread && hasEarlier) {
-      loadEarlier()
-    }
-  }, [questionUnread, hasEarlier, earliest, loadEarlier])
+  useScrollToInitialBotItemQuestion(
+    scrollRef,
+    questionId,
+    view,
+    activityMounted,
+    follow.scrollMessageToTop
+  )
   const waitingOn = waitingLine ? { ...waitingLine, asker: item.owner.name ?? bot.name } : null
   const links = useNativeChatLinkActions(fileContext?.fileLinkContext ?? null, pane, {
     sessionId: null,
@@ -331,7 +326,7 @@ export function BotItemBody({
                         snoozing={snoozing}
                         scrollRef={scrollRef}
                       />
-                      <div ref={contentRef} className="flex flex-col gap-4 px-3.5 pt-2">
+                      <div ref={contentRef} className={`flex flex-col gap-4 pt-2 ${GUTTER}`}>
                         {item.description ? (
                           <BotItemClampedText
                             text={item.description}
@@ -394,7 +389,7 @@ export function BotItemBody({
                     {/* A soft edge over the comment box: activity scrolling under it reads as more below. */}
                     <div
                       aria-hidden
-                      className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-linear-to-b from-transparent to-sidebar"
+                      className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-linear-to-b from-transparent to-[var(--bot-item-surface,var(--sidebar))]"
                     />
                     <NativeChatJumpToLatest visible={showJump} onJump={jumpToLatest} />
                   </div>

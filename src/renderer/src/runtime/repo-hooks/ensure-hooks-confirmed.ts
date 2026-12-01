@@ -181,7 +181,7 @@ export async function ensureHooksApproved(
       return SKIP
     }
     const state = typeof stateOrGetter === 'function' ? stateOrGetter() : stateOrGetter
-    if (isDesktopHookRepoTrusted(state, repoId, context)) {
+    if (isDesktopHookRepoTrusted(state, repoId, context, scriptKind, hostId)) {
       return RUN_ANY
     }
 

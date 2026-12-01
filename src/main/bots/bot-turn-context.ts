@@ -110,7 +110,8 @@ export function createBotTurnContext(
           delivered,
           memoryRecord: record.version(botId),
           skillProjects: linkedProjectsKey(linkedSkills.launchScanned(sessionId)),
-          orcaRules
+          orcaRules,
+          prior: given.get(sessionId)
         })
       )
       // What memory/ held at launch is what the agent can have read; a turn before this lands takes it.
@@ -184,24 +185,21 @@ export function createBotTurnContext(
         memory !== entry.memory ? botMemoryUpdateText(entry.memoryText, files.memory) : null
       const topicsNow = entry.topics ? botMemoryTopicsUpdateText(entry.topics, topics) : null
       const others = recent && recent.key !== entry.recentChats ? recent.text : null
+      const soulNow = soul !== entry.soul ? botSoulUpdateText(files.soul) : null
+      // The row names only a file that differs from what the chat last had, not a resume's resend.
+      const hadSoul = entry.soul ?? entry.lastHad.soul
+      const hadMemory = entry.memory ?? entry.lastHad.memory
       const changed: BotContextChange[] = [
-        ...(soul !== entry.soul ? ['soul' as const] : []),
-        ...(memoryNow || topicsNow ? ['memory' as const] : [])
+        ...(soul !== hadSoul ? ['soul' as const] : []),
+        ...((memoryNow && memory !== hadMemory) || topicsNow ? ['memory' as const] : [])
       ]
       const workNotes = [work, unanswered?.text].filter(Boolean)
-      if (changed.length === 0 && !skillsNow && !rules && !others && workNotes.length === 0) {
+      const updates = [soulNow, memoryNow, topicsNow, skillsNow?.text, others].filter(Boolean)
+      if (updates.length === 0 && !rules && workNotes.length === 0) {
         return withOrcaRules(sessionId, entry, held, null)
       }
       return withOrcaRules(sessionId, entry, held, {
-        text: [
-          ...(rules ? [rules] : []),
-          ...(soul !== entry.soul ? [botSoulUpdateText(files.soul)] : []),
-          ...(memoryNow ? [memoryNow] : []),
-          ...(topicsNow ? [topicsNow] : []),
-          ...(skillsNow ? [skillsNow.text] : []),
-          ...(others ? [others] : []),
-          ...workNotes
-        ].join('\n\n'),
+        text: [...(rules ? [rules] : []), ...updates, ...workNotes].join('\n\n'),
         ...(changed.length > 0
           ? { note: botContextNoteBody({ botId: entry.botId, changed }) }
           : {}),

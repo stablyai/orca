@@ -154,6 +154,7 @@ function showPrompt(
   try {
     context.renderer.send('browser:page-prompt-requested', {
       requestId,
+      browserPageId: context.browserPageId,
       kind: pending.kind,
       details: pending.details()
     })
