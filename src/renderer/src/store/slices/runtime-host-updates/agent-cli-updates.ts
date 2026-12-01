@@ -4,8 +4,8 @@ import { runtimeStatusSubscriptionsFor } from '../runtime-status/views/runtime-s
 import {
   AGENT_CLI_UPDATE_AGENTS,
   AGENT_CLI_UPDATE_RUNTIME_CAPABILITY,
-  type AgentCliUpdate,
   type AgentCliUpdateAgent,
+  type AgentCliUpdateCheckResult,
   type AgentCliUpdateRunResult
 } from '../../../../../shared/agent-launch/installation/agent-cli-update'
 import {
@@ -13,6 +13,7 @@ import {
   AGENT_CLI_UPDATE_RUN_TIMEOUT_MS,
   AGENT_CLI_UPDATES_AT_ONCE,
   agentCliUpdateRunAfter,
+  agentCliUpdateRunsAfterCheck,
   callAgentCliUpdateRun,
   sameAgentCliUpdates,
   type AgentCliUpdateHost,
@@ -103,7 +104,11 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
     writeHost(key, (host) => {
       const runs = { ...host.runs }
       delete runs[agent]
-      return { updates: host.updates.filter((update) => update.agent !== agent), runs }
+      return {
+        updates: host.updates.filter((update) => update.agent !== agent),
+        runs,
+        updated: { ...host.updated, [agent]: true }
+      }
     })
     return null
   }
@@ -145,22 +150,41 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
     }
     let check = checks.get(key)
     if (!check) {
-      checkedAt.set(key, Date.now())
+      const sentAt = Date.now()
+      checkedAt.set(key, sentAt)
       // A host forgotten meanwhile (removed or re-paired) must not get this answer or its failure.
       const current = (): boolean => checks.get(key) === check
-      check = callRuntimeRpc<{ updates: AgentCliUpdate[] }>(
+      check = callRuntimeRpc<AgentCliUpdateCheckResult>(
         target,
         'agentCliUpdate.check',
         { agents: AGENT_CLI_UPDATE_AGENTS },
         { timeoutMs: AGENT_CLI_UPDATE_CHECK_TIMEOUT_MS }
       )
-        .then(({ updates }) => {
+        .then(({ updates, current: atLatest }) => {
+          const host = get().agentCliUpdates.get(key) ?? EMPTY_HOST
+          const runs = agentCliUpdateRunsAfterCheck(host.runs, atLatest, sentAt)
+          const staleUpdated =
+            host.updated !== undefined && updates.some((u) => host.updated?.[u.agent])
           // An unchanged answer leaves the store alone, so the status bar doesn't re-render.
           if (
             current() &&
-            !sameAgentCliUpdates(get().agentCliUpdates.get(key)?.updates ?? [], updates)
+            (runs !== host.runs || staleUpdated || !sameAgentCliUpdates(host.updates, updates))
           ) {
-            writeHost(key, (host) => ({ ...host, updates }))
+            writeHost(key, (fresh) => {
+              const nextUpdated = fresh.updated ? { ...fresh.updated } : undefined
+              if (nextUpdated) {
+                for (const update of updates) {
+                  delete nextUpdated[update.agent]
+                }
+              }
+              return {
+                updates,
+                runs,
+                ...(nextUpdated && Object.keys(nextUpdated).length > 0
+                  ? { updated: nextUpdated }
+                  : {})
+              }
+            })
           }
         })
         .catch((error: unknown) => {

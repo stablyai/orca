@@ -1,14 +1,8 @@
 import { ipcMain, type BrowserWindow } from 'electron'
 import { isCrashReportReason } from '../../../shared/crash-reporting/crash-reporting'
-import {
-  plainTextContextMenuTargetChannel,
-  richMarkdownContextMenuTargetChannel,
-  type RichMarkdownContextMenuTableTarget
-} from '../../../shared/editor/markdown/rich-markdown-context-menu'
 import * as RecoveryCircuitBreaker from '../../crash-reporting/recovery/renderer-recovery-circuit-breaker'
 import { createLowCommitOomRecoveryGate } from '../../crash-reporting/recovery/low-commit-oom-recovery-gate'
-import * as EditableContextMenu from '../editing/editable-context-menu'
-import { createEditableContextMenuPopup } from '../editing/editable-context-menu-popup'
+import { installLazyEditableContextMenu } from '../editing/lazy-editable-context-menu'
 import type { CreateMainWindowOptions, MainWindowLoadObserver } from './main-window-contracts'
 import { browserRouteWebContentsRegistry } from '../../browser/routing/sessions/browser-route-session-runtime'
 import {
@@ -91,54 +85,12 @@ export function installMainWindowFocusLifecycle(args: {
   }
   ipcMain.on(shortcutRecorderFocusChannel, onShortcutRecorderFocused)
 
-  let pendingRichMarkdownContextMenuTableTarget: RichMarkdownContextMenuTableTarget | null = null
-  const onRichMarkdownContextMenuTarget = (event: Electron.IpcMainEvent, value: unknown): void => {
-    if (event.sender !== rendererWebContents) {
-      return
-    }
-    pendingRichMarkdownContextMenuTableTarget =
-      EditableContextMenu.parseRichMarkdownContextMenuTableTarget(value)
-  }
-  ipcMain.on(richMarkdownContextMenuTargetChannel, onRichMarkdownContextMenuTarget)
-  // Renderer sends this on the same frame pipe immediately before the next Chromium context menu.
-  let pendingPlainTextContextMenuTarget = false
-  const onPlainTextContextMenuTarget = (event: Electron.IpcMainEvent): void => {
-    if (event.sender === rendererWebContents) {
-      pendingPlainTextContextMenuTarget = true
-    }
-  }
-  ipcMain.on(plainTextContextMenuTargetChannel, onPlainTextContextMenuTarget)
-  const editableContextMenuPopup = createEditableContextMenuPopup(mainWindow, rendererWebContents)
-  const onMainContextMenu = (_event: Electron.Event, params: Electron.ContextMenuParams): void => {
-    const tableTarget = EditableContextMenu.matchingRichMarkdownContextMenuTableTarget(
-      params,
-      pendingRichMarkdownContextMenuTableTarget
-    )
-    const plainText = pendingPlainTextContextMenuTarget
-    pendingRichMarkdownContextMenuTableTarget = null
-    pendingPlainTextContextMenuTarget = false
-    const template = EditableContextMenu.buildEditableContextMenuTemplate(
-      params,
-      rendererWebContents,
-      {
-        tableTarget,
-        plainText
-      }
-    )
-    if (template.length === 0 || mainWindow.isDestroyed()) {
-      return
-    }
-    // Context menu may precede focus mirroring; trust Electron's editable params.
-    editableContextMenuPopup.open(template, params)
-  }
-  rendererWebContents.on('context-menu', onMainContextMenu)
+  const editableContextMenu = installLazyEditableContextMenu(mainWindow, rendererWebContents)
 
   // Dead renderers cannot clear focus mirrors; reset carve-outs so later lifecycles retain app shortcuts.
   const resetAllFocus = (): void => {
-    editableContextMenuPopup.close()
+    editableContextMenu.reset()
     markdownEditorFocused = false
-    pendingRichMarkdownContextMenuTableTarget = null
-    pendingPlainTextContextMenuTarget = false
     terminalInputFocused = false
     floatingTerminalInputFocused = false
     floatingPanelFocused = false
@@ -295,12 +247,11 @@ export function installMainWindowFocusLifecycle(args: {
     resetAllFocus()
     clearRendererRecoveryTimer()
     recoveryReloadWatchdog.clear()
+    editableContextMenu.dispose()
     ipcMain.removeListener(markdownFocusChannel, onMarkdownEditorFocused)
     ipcMain.removeListener(terminalInputFocusChannel, onTerminalInputFocused)
     ipcMain.removeListener(floatingFocusChannel, onFloatingFocus)
     ipcMain.removeListener(shortcutRecorderFocusChannel, onShortcutRecorderFocused)
-    ipcMain.removeListener(richMarkdownContextMenuTargetChannel, onRichMarkdownContextMenuTarget)
-    ipcMain.removeListener(plainTextContextMenuTargetChannel, onPlainTextContextMenuTarget)
   }
   return {
     dispose,

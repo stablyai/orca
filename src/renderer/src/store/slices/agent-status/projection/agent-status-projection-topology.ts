@@ -22,7 +22,8 @@ import { chatPaneKey } from '../../../../../../shared/agent-session/view/structu
 import {
   EMPTY_STRING_SET,
   changedRemoteRowKeys,
-  collectOwnKeys
+  collectOwnKeys,
+  resolveRepeatedTabOwners
 } from './agent-status-projection-key-diff'
 
 const SEAM_AGENT_PRESENTATION_FIELDS = [
@@ -67,8 +68,14 @@ export function stageProjectionTopology(
       diff?.kind === 'addressed'
         ? diff.workspaceIds
         : collectOwnKeys(previous?.tabsByWorktree, state.tabsByWorktree)
+    let skippedUnchanged = false
     for (const owner of owners) {
       const prevOwnerTabs = previous?.tabsByWorktree[owner]
+      const nextOwnerTabs = state.tabsByWorktree[owner]
+      if (prevOwnerTabs === nextOwnerTabs) {
+        skippedUnchanged = true
+        continue
+      }
       if (prevOwnerTabs) {
         for (const tab of prevOwnerTabs) {
           if (diff?.kind === 'addressed' && !diff.tabIds.has(tab.id)) {
@@ -80,7 +87,6 @@ export function stageProjectionTopology(
           bindingTabs.add(tab.id)
         }
       }
-      const nextOwnerTabs = state.tabsByWorktree[owner]
       if (nextOwnerTabs) {
         for (const tab of nextOwnerTabs) {
           if (diff?.kind === 'addressed' && !diff.tabIds.has(tab.id)) {
@@ -93,6 +99,9 @@ export function stageProjectionTopology(
         }
       }
     }
+    if (skippedUnchanged && diff?.kind !== 'addressed' && nextTabs.size > 0) {
+      resolveRepeatedTabOwners(state.tabsByWorktree, nextTabs, nextTabOwners)
+    }
   }
   const represented = new AgentStatusStoreDraftTable(data.represented)
   if (state.unifiedTabsByWorktree !== previous?.unifiedTabsByWorktree) {
@@ -103,11 +112,13 @@ export function stageProjectionTopology(
       diff?.kind === 'addressed'
         ? diff.workspaceIds
         : collectOwnKeys(previous?.unifiedTabsByWorktree, state.unifiedTabsByWorktree)
-    const removedKeys = new Set<string>()
+    const removedRepKeys = new Set<string>()
     // The first tab listed for a conversation represents it, as the status bridge's member does.
-    const insertedKeys = new Set<string>()
     for (const owner of owners) {
       const prevUnified = previous?.unifiedTabsByWorktree[owner]
+      if (prevUnified === state.unifiedTabsByWorktree[owner]) {
+        continue
+      }
       if (prevUnified) {
         for (const tab of prevUnified) {
           if (
@@ -117,8 +128,10 @@ export function stageProjectionTopology(
             changedTabs.add(tab.id)
             const key = chatPaneKey(tab.entityId)
             changedKeys.add(key)
-            represented.delete(key)
-            removedKeys.add(key)
+            if (represented.get(key)?.id === tab.id) {
+              represented.delete(key)
+              removedRepKeys.add(key)
+            }
             nextTabOwners.set(tab.id, null)
           }
         }
@@ -127,6 +140,9 @@ export function stageProjectionTopology(
     // Insert after every removal: a chat moved between workspaces keeps its one conversation key.
     for (const owner of owners) {
       const nextUnified = state.unifiedTabsByWorktree[owner]
+      if (nextUnified === previous?.unifiedTabsByWorktree[owner]) {
+        continue
+      }
       if (nextUnified) {
         for (const tab of nextUnified) {
           if (
@@ -136,9 +152,7 @@ export function stageProjectionTopology(
             changedTabs.add(tab.id)
             const key = chatPaneKey(tab.entityId)
             changedKeys.add(key)
-            removedKeys.delete(key)
-            if (isStructuredTab(tab) && !insertedKeys.has(key)) {
-              insertedKeys.add(key)
+            if (isStructuredTab(tab) && !represented.has(key) && !removedRepKeys.has(key)) {
               represented.set(key, tab)
             }
             nextTabOwners.set(tab.id, owner)
@@ -146,8 +160,8 @@ export function stageProjectionTopology(
         }
       }
     }
-    // A closed tab's conversation that another open tab, in any workspace, still shows stays represented.
-    for (const key of removedKeys) {
+    // Resolve every conversation whose representative was removed or updated using workspace/tab order.
+    for (const key of removedRepKeys) {
       const [survivor] = structuredTabsShowingConversation(state.unifiedTabsByWorktree, key)
       if (survivor) {
         represented.set(key, survivor)
@@ -162,8 +176,11 @@ export function stageProjectionTopology(
     for (const tab of diff?.kind === 'addressed'
       ? diff.keys
       : collectOwnKeys(previous?.[field], state[field])) {
+      if (state[field][tab] === previous?.[field][tab]) {
+        continue
+      }
       changedTabs.add(tab)
-      if (field !== 'runtimePaneTitlesByTabId' && state[field][tab] !== previous?.[field][tab]) {
+      if (field !== 'runtimePaneTitlesByTabId') {
         bindingTabs.add(tab)
       }
     }
@@ -178,7 +195,10 @@ export function stageProjectionTopology(
     const diff = previous ? readRecordChanges(state[field], previous[field]) : null
     for (const key of diff?.kind === 'addressed'
       ? diff.keys
-      : new Set([...Object.keys(previous?.[field] ?? {}), ...Object.keys(state[field] ?? {})])) {
+      : collectOwnKeys(previous?.[field], state[field])) {
+      if (state[field][key] === previous?.[field][key]) {
+        continue
+      }
       changedKeys.add(key)
       const identity = parseAgentStatusPaneIdentity(key, represented.get(key))
       if (identity) {
@@ -202,12 +222,12 @@ export function stageProjectionTopology(
       : null
     for (const pty of diff?.kind === 'addressed'
       ? diff.keys
-      : new Set([
-          ...Object.keys(previous?.migrationUnsupportedByPtyId ?? {}),
-          ...Object.keys(state.migrationUnsupportedByPtyId ?? {})
-        ])) {
+      : collectOwnKeys(previous?.migrationUnsupportedByPtyId, state.migrationUnsupportedByPtyId)) {
       const old = previous?.migrationUnsupportedByPtyId[pty],
         current = state.migrationUnsupportedByPtyId[pty]
+      if (old === current) {
+        continue
+      }
       if (old?.paneKey) {
         nextUnsupported.set(old.paneKey, null)
         changedKeys.add(old.paneKey)

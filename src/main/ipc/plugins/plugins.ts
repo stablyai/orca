@@ -11,8 +11,10 @@ import { registerPluginPanelPushHandlers } from './plugin-panel-push-ipc'
 import { registerPluginStatusBarHandlers } from './plugin-status-bar-ipc'
 import { isQualifiedPluginKey } from '../../../shared/plugins/frames/plugin-tab-key'
 import { pluginConsentRequestSchema } from '../../../shared/plugins/approval/plugin-consent-request'
-import type { PluginMarketplaceHandlerServices } from './plugin-marketplaces'
-import { registerLazyPluginMarketplaceHandlers } from './lazy-plugin-marketplaces-ipc'
+import {
+  registerLazyPluginMarketplaceHandlers,
+  type PluginMarketplaceHandlerServicesSource
+} from './lazy-plugin-marketplaces-ipc'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 
 const PLUGIN_FRAME_ENTRY_IPC_CHANNELS = [
@@ -62,7 +64,7 @@ import {
 export function registerPluginHandlers(
   store: Store,
   pluginService: PluginService,
-  marketplaceServices?: PluginMarketplaceHandlerServices
+  marketplaceServices?: PluginMarketplaceHandlerServicesSource
 ): void {
   // All handlers must await startup discovery to avoid returning a pre-discovery empty list.
   ipcMain.handle('plugins:list', async () => listPluginsForClients(pluginService))

@@ -30,7 +30,7 @@ import {
   LazyRuntimeTerminalArtifacts,
   LazyRuntimeTerminalPathResolver
 } from '../files/lazy-runtime-file-transfer-commands'
-import { RuntimeFileWatches } from '../files/watch/file-watches'
+import { LazyRuntimeFileWatches } from '../files/watch/lazy-runtime-file-watches'
 import type { RuntimeFileCommandHost } from '../files/file-command-host'
 
 export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreservedBranchCleanup {
@@ -164,7 +164,7 @@ export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreserv
     this.runtimeFileCommandHost
   )
 
-  protected readonly fileWatches = new RuntimeFileWatches(this.runtimeFileCommandHost)
+  protected readonly fileWatches = new LazyRuntimeFileWatches(this.runtimeFileCommandHost)
 
   protected readonly terminalPaths = new LazyRuntimeTerminalPathResolver(
     this.runtimeFileCommandHost,

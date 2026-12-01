@@ -88,7 +88,16 @@ export function useMobileFileExplorerActions(args: {
           previewFile(relativePath, relativePath.slice(parent ? parent.length + 1 : 0))
         }
       },
-      onMoved: (from, to) => setExpanded((previous) => withFolderMoved(previous, from, to)),
+      // A slash in the new name moves the entry into a subfolder; open it there so the row stays in sight,
+      // as desktop's explorer reveals a renamed file that is open.
+      onMoved: (from, to) =>
+        setExpanded((previous) => {
+          const moved = withFolderMoved(previous, from, to)
+          const destination = parentPathOf(to)
+          return destination && destination !== parentPathOf(from)
+            ? withFolderOpen(moved, destination)
+            : moved
+        }),
       onRemoved: (relativePath) =>
         setExpanded((previous) => withFolderMoved(previous, relativePath, null))
     })
