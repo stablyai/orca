@@ -1,9 +1,9 @@
-// Which of this app's bot hosts a paired server's agents can reach: each host keeps its own pairings,
+// Which of this app's agent hosts a paired server's agents can reach: each host keeps its own pairings,
 // so a server is matched across hosts by its host key, never by one host's environment id.
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { PairedServerListItem } from '../../../../shared/rpc-contract/paired-server-asks-params'
 
-/** What one bot host says about itself: its installation id and the servers it is paired to. */
+/** What one agent host says about itself: its installation id and the servers it is paired to. */
 export type PairedServerHostRead = {
   installationId: string | null
   servers: readonly PairedServerListItem[]
@@ -18,7 +18,7 @@ export function pairedServerKeyOf(
   return server && server.supported !== false ? server.serverKey : null
 }
 
-/** The bot hosts, other than the server's own, that are paired to the server with `serverKey`,
+/** The agent hosts, other than the server's own, that are paired to the server with `serverKey`,
  *  each with the installation id its agents are addressed by from that server. */
 export function hostsPairedToServer(
   reads: ReadonlyMap<ExecutionHostId, PairedServerHostRead>,
@@ -37,7 +37,7 @@ export function hostsPairedToServer(
   return hosts
 }
 
-/** The bot host whose installation id is `installationId`; null when no listed host is. */
+/** The agent host whose installation id is `installationId`; null when no listed host is. */
 export function hostWithInstallation(
   reads: ReadonlyMap<ExecutionHostId, PairedServerHostRead>,
   installationId: string

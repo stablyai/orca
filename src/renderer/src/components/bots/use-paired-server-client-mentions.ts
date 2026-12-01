@@ -1,4 +1,4 @@
-// What each connected bot host says about its pairings, read once per host and shared: a paired
+// What each connected agent host says about its pairings, read once per host and shared: a paired
 // server's chat lists the agents of every host paired to that server, an ask card finds the host
 // it waits on, and Settings shows each host's switches.
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
@@ -34,11 +34,15 @@ const readAgain = new Set<ExecutionHostId>()
 const listeners = new Set<() => void>()
 let snapshot: ReadonlyMap<ExecutionHostId, PairedServerHostRead> = new Map()
 
-async function readHost(hostId: ExecutionHostId): Promise<PairedServerHostRead> {
+// Each half is read on its own, so a failing one keeps its last value and never hides the other.
+async function readHost(
+  hostId: ExecutionHostId,
+  kept: PairedServerHostRead | undefined
+): Promise<PairedServerHostRead> {
   const target = botHostTarget(hostId)
-  const [installationId, servers] = await Promise.all([
+  const [status, servers] = await Promise.allSettled([
     callRuntimeRpc(target, 'status.get', {}).then(
-      (status) => HostStatus.safeParse(status).data?.hostDescriptor?.installationId ?? null
+      (result) => HostStatus.safeParse(result).data?.hostDescriptor?.installationId ?? null
     ),
     callRuntimeRpc(target, 'pairedServerAsks.servers', {}).then(
       (result) => PairedServerServersResult.parse(result).servers,
@@ -51,7 +55,42 @@ async function readHost(hostId: ExecutionHostId): Promise<PairedServerHostRead> 
       }
     )
   ])
-  return { installationId, servers }
+  if (status.status === 'rejected' && servers.status === 'rejected') {
+    throw status.reason
+  }
+  for (const half of [status, servers]) {
+    if (half.status === 'rejected') {
+      console.error('Failed to read an agent host’s pairings:', half.reason)
+    }
+  }
+  return {
+    installationId: status.status === 'fulfilled' ? status.value : (kept?.installationId ?? null),
+    servers: servers.status === 'fulfilled' ? servers.value : (kept?.servers ?? [])
+  }
+}
+
+function publish(): void {
+  snapshot = new Map([...entries].map(([id, kept]) => [id, kept.read]))
+  listeners.forEach((listener) => listener())
+}
+
+/** Shows a server's switch as just set on `hostId` until the host's next read answers. */
+export function showPairedServerAccess(
+  hostId: ExecutionHostId,
+  environmentId: string,
+  allowed: boolean
+): void {
+  const entry = entries.get(hostId)
+  if (!entry) {
+    return
+  }
+  const servers = entry.read.servers.map((server) =>
+    server.environmentId === environmentId
+      ? { ...server, access: allowed ? ('allowed' as const) : ('dismissed' as const) }
+      : server
+  )
+  entries.set(hostId, { ...entry, read: { ...entry.read, servers } })
+  publish()
 }
 
 /** Reads `hostId`'s pairings unless a recent read stands; `fresh` re-reads after a change made here. */
@@ -67,14 +106,13 @@ export function requestPairedServerHost(hostId: ExecutionHostId, fresh = false):
     return
   }
   reading.add(hostId)
-  readHost(hostId)
+  readHost(hostId, entry?.read)
     .then((read) => {
       entries.set(hostId, { read, at: Date.now() })
-      snapshot = new Map([...entries].map(([id, kept]) => [id, kept.read]))
-      listeners.forEach((listener) => listener())
+      publish()
     })
     .catch((error: unknown) => {
-      console.error('Failed to read a bot host’s paired servers:', error)
+      console.error('Failed to read an agent host’s pairings:', error)
     })
     .finally(() => {
       reading.delete(hostId)
@@ -97,7 +135,7 @@ const NO_READS: ReadonlyMap<ExecutionHostId, PairedServerHostRead> = new Map()
 const readNoHosts = (): readonly ExecutionHostId[] => NO_HOSTS
 const subscribeToNothing = (): (() => void) => () => {}
 
-/** Each connected bot host's pairings, read when `wanted`; a host not read yet is absent. */
+/** Each connected agent host's pairings, read when `wanted`; a host not read yet is absent. */
 export function usePairedServerHosts(
   wanted: boolean
 ): ReadonlyMap<ExecutionHostId, PairedServerHostRead> {
@@ -127,7 +165,7 @@ export function usePairedServerHosts(
 
 const NO_CLIENTS: ReadonlyMap<ExecutionHostId, string> = new Map()
 
-/** For a chat on a paired server: the other bot hosts paired to that server, each with the
+/** For a chat on a paired server: the other agent hosts paired to that server, each with the
  *  installation id its agents are named by there. Empty for a chat on this computer. */
 export function usePairedServerClientHosts(
   hostId: ExecutionHostId | null

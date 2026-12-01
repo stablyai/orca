@@ -78,7 +78,7 @@ export function NativeChatClientAskRequestCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const reading = useClientAskReading(card.messageId, timestamp)
-  // The bot host here the ask went to, when it is one of this app's: this computer, WSL or a server.
+  // The agent host here the ask went to, when it is one of this app's: this computer, WSL or a server.
   const hostId = hostWithInstallation(usePairedServerHosts(true), client.installationId)
   const here = hostId !== null
   const hostLabel = useBotHostLabel(hostId ?? LOCAL_EXECUTION_HOST_ID)

@@ -101,7 +101,7 @@ export function WslHostsSection({
   onChanged: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  // A distro that runs bots is paired to servers of its own; their switches show on its row.
+  // A distro that runs agents is paired to servers of its own; their switches show on its row.
   const hostServerLists = usePairedHostServerLists()
   // Read WSL hosts directly because the remote-server catalog excludes them.
   const environments = useAppStore((s) => s.runtimeEnvironments)

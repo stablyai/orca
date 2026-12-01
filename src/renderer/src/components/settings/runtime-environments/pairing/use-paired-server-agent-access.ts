@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { ownBotHost } from '@/lib/bot-hosts'
+import { botHostTarget, ownBotHost } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import {
   PairedServerServersResult,
   type PairedServerListItem
@@ -13,12 +16,14 @@ import {
 
 const NO_SERVERS: ReadonlyMap<string, PairedServerListItem> = new Map()
 
-/** Lets a paired server's agents message agents on this computer, or stops them. */
+/** Lets a paired server's agents message agents on this computer, or on another agent host here
+ *  (WSL, a headless server) paired to that server, or stops them. */
 export async function setPairedServerAgentAccess(
   environmentId: string,
-  allowed: boolean
+  allowed: boolean,
+  hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
 ): Promise<void> {
-  await callRuntimeRpc(ownBotHost().target, 'pairedServerAsks.setServerAccess', {
+  await callRuntimeRpc(botHostTarget(hostId), 'pairedServerAsks.setServerAccess', {
     environmentId,
     allowed
   })
