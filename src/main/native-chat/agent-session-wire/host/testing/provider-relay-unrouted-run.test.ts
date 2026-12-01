@@ -41,10 +41,16 @@ import {
   relayed
 } from './provider-relay-kept-run.test-fixture'
 
+/** The real probe, kept so each test starts on it again. */
+const real = vi.hoisted(
+  (): { probe: typeof IdentityProbe.probeAgentSessionProcessIdentity | null } => ({ probe: null })
+)
+
 vi.mock(
   '../../../../runtime/agent-session/ownership/agent-session-process-identity-probe',
   async (importOriginal) => {
     const actual = await importOriginal<typeof IdentityProbe>()
+    real.probe = actual.probeAgentSessionProcessIdentity
     return {
       ...actual,
       probeAgentSessionProcessIdentity: vi.fn(actual.probeAgentSessionProcessIdentity)
@@ -66,7 +72,11 @@ const launch = (only?: 'reattach') =>
   })
 
 afterEach(() => {
-  vi.mocked(probeAgentSessionProcessIdentity).mockReset()
+  // Queued answers go, and every test starts on the real probe again.
+  const probe = vi.mocked(probeAgentSessionProcessIdentity).mockReset()
+  if (real.probe) {
+    probe.mockImplementation(real.probe)
+  }
   installProviderRelayRoute(null)
   installProviderRelayRunGate(null)
   installProviderRelayRecords(null)
