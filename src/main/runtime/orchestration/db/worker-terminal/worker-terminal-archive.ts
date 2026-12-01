@@ -141,9 +141,9 @@ function commitArchiveForRelease(
     }
     // Nothing is written unless committed, so the locked row is current for the other outcomes.
     const updated =
-      outcome === 'committed' ? this.getWorkerTerminalResource(params.resourceId) : resource
+      outcome === 'committed' ? this.getWorkerTerminalResource(params.resourceId) : undefined
     this.db.exec('COMMIT')
-    return { outcome, resource: updated as WorkerTerminalResourceRow }
+    return { outcome, resource: updated ?? resource }
   } catch (error) {
     this.db.exec('ROLLBACK')
     throw error
