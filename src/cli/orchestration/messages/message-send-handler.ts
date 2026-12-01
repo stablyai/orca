@@ -120,14 +120,16 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       throw new RuntimeClientError('invalid_argument', '--interrupt does not take a value.')
     }
     const interrupt = interruptFlag === true ? true : undefined
+    let interruptRuntimeId: string | undefined
     if (interrupt) {
-      const capabilities = await client.ensureOrchestrationContractCompatible()
-      if (!capabilities.includes(ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY)) {
+      const contract = await client.ensureOrchestrationContractCompatible()
+      if (!contract.capabilities.includes(ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY)) {
         throw new RuntimeClientError(
           'unsupported_capability',
           "This Orca doesn't support orchestration send --interrupt yet."
         )
       }
+      interruptRuntimeId = contract.runtimeId
     }
 
     // Preserve the env handle across remints for older runtimes' lifecycle ownership checks.
@@ -161,12 +163,41 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       devMode: isDevCliInvocation()
     }
     const dispatchCapability = getOptionalStringFlag(flags, 'dispatch-capability')
+    const sendOptions =
+      dispatchCapability || interrupt
+        ? {
+            ...(dispatchCapability ? { orchestrationCapability: dispatchCapability } : {}),
+            ...(interrupt
+              ? {
+                  ...(interruptRuntimeId ? { preflightRuntimeId: interruptRuntimeId } : {}),
+                  requestSelection: {
+                    paramsForStatus: (status: unknown) => {
+                      const caps =
+                        typeof status === 'object' &&
+                        status !== null &&
+                        'capabilities' in status &&
+                        Array.isArray(status.capabilities)
+                          ? status.capabilities
+                          : []
+                      if (!caps.includes(ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY)) {
+                        throw new RuntimeClientError(
+                          'unsupported_capability',
+                          "This Orca doesn't support orchestration send --interrupt yet."
+                        )
+                      }
+                      return sendParams
+                    }
+                  }
+                }
+              : {})
+          }
+        : undefined
     const result = await callOrchestrationMutation<OrchestrationSendResult>(
       client,
       flags,
       'orchestration.send',
       sendParams,
-      dispatchCapability ? { orchestrationCapability: dispatchCapability } : undefined,
+      sendOptions,
       // Workers report once before ending their turn; retry outages and timeouts so worker_done is not lost.
       // The 120 s budget bounds retry starts: a backoff must fit inside it, and a retry starts only if
       // it is still open after the backoff. Each attempt can then wait out the send's own inactivity

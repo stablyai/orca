@@ -1,6 +1,7 @@
 import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
-  ORCHESTRATION_CONTRACT_VERSION
+  ORCHESTRATION_CONTRACT_VERSION,
+  ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY
 } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { sendOnVerifiedFederationRuntime } from './federation-send-interrupt-capability'
 import type { RuntimeOrchestrationEnvelope } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -50,7 +51,7 @@ export class RuntimeOrchestrationFederation {
   private stopVerifiedWatch: (() => void) | null = null
   /** Worker server -> runtime incarnation that last proved the orchestration contract. */
   private readonly contractVerifiedRuntimeIds = new Map<string, string>()
-  private readonly verifiedRuntimeCapabilities = new Map<string, ReadonlySet<string>>()
+  private readonly verifiedInterruptSupport = new Map<string, boolean>()
 
   constructor(
     private readonly runtime: FederationRuntime,
@@ -65,6 +66,8 @@ export class RuntimeOrchestrationFederation {
     clearFederationAckCheckpoints(this.runtime)
     this.syncs.clear()
     this.warnings.clear()
+    this.contractVerifiedRuntimeIds.clear()
+    this.verifiedInterruptSupport.clear()
   }
 
   async resolveWorkerServer(selector: string): Promise<OrchestrationWorkerServer> {
@@ -120,7 +123,7 @@ export class RuntimeOrchestrationFederation {
             method,
             params,
             verifiedRuntimeIds: this.contractVerifiedRuntimeIds,
-            verifiedCapabilities: this.verifiedRuntimeCapabilities,
+            verifiedInterruptSupport: this.verifiedInterruptSupport,
             send,
             verify: () => this.verifyWorkerServerContract(transport, selector, timeoutMs, internal)
           })
@@ -137,7 +140,8 @@ export class RuntimeOrchestrationFederation {
     selector: string,
     timeoutMs: number | undefined,
     internal: OrchestrationEnvironmentCallOptions | undefined
-  ): Promise<string> {
+  ): Promise<{ runtimeId: string; supportsSendInterrupt: boolean }> {
+    const generation = this.relayGeneration
     const statusResponse = await transport.call(
       selector,
       'status.get',
@@ -161,9 +165,14 @@ export class RuntimeOrchestrationFederation {
         orchestrationMigrationData('runtime_capability_missing')
       )
     }
-    this.contractVerifiedRuntimeIds.set(selector, statusResponse._meta.runtimeId)
-    this.verifiedRuntimeCapabilities.set(selector, new Set(status.capabilities ?? []))
-    return statusResponse._meta.runtimeId
+    const runtimeId = statusResponse._meta.runtimeId
+    const supportsSendInterrupt =
+      status.capabilities?.includes(ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY) === true
+    if (generation === this.relayGeneration) {
+      this.contractVerifiedRuntimeIds.set(selector, runtimeId)
+      this.verifiedInterruptSupport.set(selector, supportsSendInterrupt)
+    }
+    return { runtimeId, supportsSendInterrupt }
   }
 
   async sync(runId?: string): Promise<void> {
@@ -279,7 +288,12 @@ export class RuntimeOrchestrationFederation {
     }
     try {
       // A removed server cannot answer; the next ensureRelay re-arms it if the server is added back.
-      return (await this.transport?.hasEnvironment?.(environmentId)) === false
+      const removed = (await this.transport?.hasEnvironment?.(environmentId)) === false
+      if (removed) {
+        this.contractVerifiedRuntimeIds.delete(environmentId)
+        this.verifiedInterruptSupport.delete(environmentId)
+      }
+      return removed
     } catch {
       return false
     }
@@ -297,6 +311,8 @@ export class RuntimeOrchestrationFederation {
     this.acknowledgmentRecovery.reset()
     this.warnings.clear()
     this.syncs.clear()
+    this.contractVerifiedRuntimeIds.clear()
+    this.verifiedInterruptSupport.clear()
     clearFederationAckCheckpoints(this.runtime)
   }
 }

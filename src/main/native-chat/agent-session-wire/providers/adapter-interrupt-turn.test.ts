@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ANTIGRAVITY_ACP_DIALECT } from '../../../acp/acp-dialects/antigravity-dialect'
 import { AcpStructuredLane } from '../../../acp/journal/acp-structured-lane'
+import type { AcpStructuredSession } from '../../../acp/session/acp-structured-session-contract'
+import { interruptAcpStructuredTurn } from '../../../acp/turns/acp-structured-stop'
 import { AcpStructuredTurns } from '../../../acp/turns/acp-structured-turns'
 import { ClaudeControlRequestError } from '../../../claude/sdk-transport/claude-agent-sdk-control-requests'
 import type { ClaudeSession } from '../../../claude/structured/claude-structured-session-state'
@@ -11,8 +13,9 @@ import type { CodexSession } from '../../../codex/structured/session-lifecycle/c
 import { createStructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 
 describe('provider turn-only interruptTurn', () => {
-  it('Codex sends turn/interrupt with threadId/turnId without retiring the process and surfaces refusals', async () => {
+  it('Codex sends turn/interrupt with threadId/turnId without retiring the process or leaking completed turns', async () => {
     const request = vi.fn(async () => ({}))
+    const activeTurnIds = new Set<string>(['turn-1'])
     const abortedTurnIds = new Set<string>()
     const endTurn = vi.fn()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies only the CodexSession fields interruptCodexStructuredTurn reads.
@@ -21,6 +24,7 @@ describe('provider turn-only interruptTurn', () => {
       threadId: 'thread-1',
       fence: 3,
       ended: false,
+      activeTurnIds,
       abortedTurnIds,
       dispatchEchoes: {
         hasOpened: () => false,
@@ -44,6 +48,19 @@ describe('provider turn-only interruptTurn', () => {
     )
     expect(abortedTurnIds.has('turn-1')).toBe(true)
     expect(endTurn).toHaveBeenCalledWith('thread-1', 'turn-1', { status: 'interrupted' })
+
+    // If turn/completed arrived before the interrupt continuation, abortedTurnIds must not retain it.
+    request.mockImplementationOnce(async () => {
+      activeTurnIds.delete('turn-fast')
+      return {}
+    })
+    activeTurnIds.add('turn-fast')
+    await interruptCodexStructuredTurn(
+      { sessionId: 'chat-codex', turnId: 'turn-fast', fence: 3 },
+      sessions,
+      5_000
+    )
+    expect(abortedTurnIds.has('turn-fast')).toBe(false)
 
     request.mockRejectedValueOnce(
       new CodexAppServerRequestError('turn/interrupt', -32600, 'Turn is not active')
@@ -90,7 +107,7 @@ describe('provider turn-only interruptTurn', () => {
     expect(refused).toMatchObject({ cancelled: false })
   })
 
-  it('ACP (Antigravity) sends session/cancel without arming recycle timeout or withdrawing queued prompts', async () => {
+  it('ACP (Antigravity) awaits session/cancel without withdrawing pending input or arming recycle timeout', async () => {
     vi.useFakeTimers()
     const lane = new AcpStructuredLane({
       sink: { tryAppendTransition: () => ({ accepted: true }) },
@@ -110,12 +127,13 @@ describe('provider turn-only interruptTurn', () => {
     const prompt = vi.fn(() => first.promise)
     const cancel = vi.fn(async () => {})
     const requestExtension = vi.fn(async () => ({}))
+    const withdrawRequests = vi.fn()
     const onCancelTimeout = vi.fn()
     const settle = vi.fn()
     const turns = new AcpStructuredTurns({
       connection: { prompt, cancel, requestExtension },
       lane,
-      withdrawRequests: () => {},
+      withdrawRequests,
       agentName: 'Antigravity',
       now: () => 10,
       settle,
@@ -125,19 +143,45 @@ describe('provider turn-only interruptTurn', () => {
         throw error
       }
     })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies the ready ACP session fields interruptAcpStructuredTurn reads.
+    const session = {
+      phase: 'ready',
+      ended: false,
+      journalClosed: null,
+      fence: 1,
+      lane,
+      turns,
+      connection: { cancel }
+    } as unknown as AcpStructuredSession
     try {
       turns.dispatch(
         { clientMessageId: 'turn-1', requestedAt: 1, prompt: [{ type: 'text', text: 'Long run' }] },
         'cancel'
       )
       expect(turns.running).toBe(true)
+      const turnId = lane.openTurnId!
 
-      turns.interruptForPermissionTransition()
+      const ok = await interruptAcpStructuredTurn(session, {
+        sessionId: 'chat-agy',
+        turnId,
+        fence: 1
+      })
+      expect(ok).toEqual({ cancelled: true, turnId })
       expect(cancel).toHaveBeenCalledTimes(1)
+      expect(withdrawRequests).not.toHaveBeenCalled()
 
       // Even past cancelGraceMs, turn-only interrupt must never trigger watchdog recycle.
       await vi.advanceTimersByTimeAsync(30)
       expect(onCancelTimeout).not.toHaveBeenCalled()
+
+      // A rejected session/cancel write surfaces as { cancelled: false }.
+      cancel.mockRejectedValueOnce(new Error('write failed'))
+      const failed = await interruptAcpStructuredTurn(session, {
+        sessionId: 'chat-agy',
+        turnId,
+        fence: 1
+      })
+      expect(failed).toEqual({ cancelled: false })
 
       first.resolve({ stopReason: 'cancelled' })
       await turns.whenIdle()

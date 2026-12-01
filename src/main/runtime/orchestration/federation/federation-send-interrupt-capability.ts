@@ -1,4 +1,3 @@
-import { ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { OrchestrationError } from '../orchestration-error'
 
@@ -15,12 +14,9 @@ function isInterruptSend(method: string, params: unknown): boolean {
 export function assertFederatedSendInterruptSupported(
   method: string,
   params: unknown,
-  capabilities: ReadonlySet<string> | undefined
+  supportsSendInterrupt: boolean | undefined
 ): void {
-  if (
-    isInterruptSend(method, params) &&
-    !capabilities?.has(ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY)
-  ) {
+  if (isInterruptSend(method, params) && supportsSendInterrupt !== true) {
     throw new OrchestrationError(
       'unsupported_capability',
       "The paired Orca server doesn't support orchestration send --interrupt yet. No effects were applied.",
@@ -36,16 +32,15 @@ export async function sendOnVerifiedFederationRuntime(args: {
   method: string
   params: unknown
   verifiedRuntimeIds: Map<string, string>
-  verifiedCapabilities: Map<string, ReadonlySet<string>>
+  verifiedInterruptSupport: Map<string, boolean>
   send: (expectedRuntimeId: string) => Promise<RuntimeRpcResponse<unknown>>
-  verify: () => Promise<string>
+  verify: () => Promise<{ runtimeId: string; supportsSendInterrupt: boolean }>
 }): Promise<RuntimeRpcResponse<unknown>> {
-  const { selector, method, params, verifiedRuntimeIds, verifiedCapabilities, send, verify } = args
+  const { selector, method, params, verifiedRuntimeIds, verifiedInterruptSupport, send, verify } =
+    args
   const verifiedRuntimeId = verifiedRuntimeIds.get(selector)
   const needsInterrupt = isInterruptSend(method, params)
-  const cachedSupportsInterrupt = verifiedCapabilities
-    .get(selector)
-    ?.has(ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY)
+  const cachedSupportsInterrupt = verifiedInterruptSupport.get(selector) === true
 
   if (verifiedRuntimeId && (!needsInterrupt || cachedSupportsInterrupt)) {
     const response = await send(verifiedRuntimeId)
@@ -53,10 +48,18 @@ export async function sendOnVerifiedFederationRuntime(args: {
       return response
     }
     verifiedRuntimeIds.delete(selector)
-    verifiedCapabilities.delete(selector)
+    verifiedInterruptSupport.delete(selector)
   }
 
   const verified = await verify()
-  assertFederatedSendInterruptSupported(method, params, verifiedCapabilities.get(selector))
-  return send(verified)
+  assertFederatedSendInterruptSupported(method, params, verified.supportsSendInterrupt)
+  const response = await send(verified.runtimeId)
+  if (!response.ok && response.error.code === 'runtime_environment_changed') {
+    verifiedRuntimeIds.delete(selector)
+    verifiedInterruptSupport.delete(selector)
+    const rechecked = await verify()
+    assertFederatedSendInterruptSupported(method, params, rechecked.supportsSendInterrupt)
+    return send(rechecked.runtimeId)
+  }
+  return response
 }

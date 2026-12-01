@@ -5,6 +5,11 @@ import type {
 } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { redactOrchestrationCompatibilitySecrets } from '../../../shared/orchestration/orchestration-compatibility-evidence'
 
+export type OrchestrationContractProbe = {
+  capabilities: readonly string[]
+  runtimeId: string | undefined
+}
+
 export type RuntimeCallOptions = {
   timeoutMs?: number
   legacyTerminalPrompt?: true
