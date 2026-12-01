@@ -197,7 +197,8 @@ async function readOpenedFiles(cwd: string, client: string): Promise<string> {
       'depotFile,clientFile,action,change,type',
       client ? `//${client}/...` : '...'
     ],
-    { cwd }
+    // Why: a clipped listing would drop opened files the same way a failed one would.
+    { cwd, requireCompleteOutput: true }
   )
   if (result.code === 0) {
     return result.stdout
