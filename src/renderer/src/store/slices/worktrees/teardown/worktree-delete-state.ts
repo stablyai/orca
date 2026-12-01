@@ -151,7 +151,44 @@ export function createClearWorktreeDeleteState(
   }
 }
 
-/** Clear deleting state, fence older catalog listings, and force-refresh when a replacement checkout occupies the path. */
+const inFlightReplacementRefreshes = new Map<string, boolean>()
+
+function scheduleReplacementWorktreeRefresh(
+  get: WorktreeSliceGet,
+  repoId: string,
+  refreshHostId: ExecutionHostId | undefined
+): void {
+  const key = `${repoId}\0${refreshHostId ?? ''}`
+  if (inFlightReplacementRefreshes.has(key)) {
+    inFlightReplacementRefreshes.set(key, true)
+    return
+  }
+  inFlightReplacementRefreshes.set(key, false)
+  const run = (): void => {
+    let refresh: Promise<boolean>
+    try {
+      refresh = refreshHostId
+        ? get().fetchWorktrees(repoId, { executionHostId: refreshHostId })
+        : get().fetchWorktrees(repoId)
+    } catch {
+      inFlightReplacementRefreshes.delete(key)
+      return
+    }
+    void Promise.resolve(refresh)
+      .catch(() => {})
+      .finally(() => {
+        if (inFlightReplacementRefreshes.get(key) === true) {
+          inFlightReplacementRefreshes.set(key, false)
+          run()
+        } else {
+          inFlightReplacementRefreshes.delete(key)
+        }
+      })
+  }
+  run()
+}
+
+/** Clear deleting state, fence older catalog listings, and coalesce a refresh when a replacement checkout occupies the path. */
 export function keepReplaced(
   set: WorktreeSliceSet,
   get: WorktreeSliceGet,
@@ -177,8 +214,6 @@ export function keepReplaced(
     delete next[deleteStateKey]
     return { ...versionPatch, deleteStateByWorktreeId: next }
   })
-  void (refreshHostId
-    ? get().fetchWorktrees(repoId, { executionHostId: refreshHostId })
-    : get().fetchWorktrees(repoId))
+  scheduleReplacementWorktreeRefresh(get, repoId, refreshHostId)
   return { ok: true, replacementCheckoutAtPath: true }
 }

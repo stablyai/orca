@@ -140,4 +140,35 @@ describe('removeWorktree replacement checkout outcome', () => {
     expect(normal.shutdownWorktreeTerminals).toHaveBeenCalledTimes(1)
     expect(normal.fetchWorktrees).not.toHaveBeenCalled()
   })
+
+  it('coalesces overlapping replacement refreshes per repo and host with one trailing pass', async () => {
+    let resolveFirst!: (value: boolean) => void
+    let callCount = 0
+    const { store } = setupWorktreeRemovalStore(async () => ({
+      replacementCheckoutAtPath: true
+    }))
+    const fetchWorktrees = vi.fn().mockImplementation(() => {
+      callCount += 1
+      if (callCount === 1) {
+        return new Promise<boolean>((resolve) => {
+          resolveFirst = resolve
+        })
+      }
+      return Promise.resolve(true)
+    })
+    seedStore(store, { fetchWorktrees })
+
+    await Promise.all(
+      Array.from({ length: 10 }, () =>
+        store.getState().removeWorktree({ id: WORKTREE_ID, executionHostId: 'local' }, true)
+      )
+    )
+    expect(fetchWorktrees).toHaveBeenCalledTimes(1)
+
+    resolveFirst(true)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(fetchWorktrees).toHaveBeenCalledTimes(2)
+  })
 })
