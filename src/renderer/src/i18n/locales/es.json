@@ -13722,7 +13722,6 @@
           "loadingBuilds": "Cargando versiones…",
           "noBuilds": "No se encontraron versiones",
           "refresh": "Actualizar lista de versiones",
-          "willSwitch": "{{value0}} → {{value1}}",
           "webUnavailable": "Solo puedes cambiar de versión en la aplicación de escritorio.",
           "downloadInstaller": "Descargar instalador",
           "manualInstallHint": "Las versiones del canal «{{value0}}» no están firmadas en Windows, por lo que el actualizador de la aplicación no puede instalarlas sobre una versión firmada. Ejecuta una vez el instalador descargado; Windows mostrará una advertencia de editor desconocido. Después podrás cambiar de versión desde aquí, incluso para volver al canal «{{stable}}».",

@@ -13928,7 +13928,6 @@
           "loadingBuilds": "Versionen werden geladen…",
           "noBuilds": "Keine Versionen gefunden",
           "refresh": "Versionsliste aktualisieren",
-          "willSwitch": "{{value0}} → {{value1}}",
           "webUnavailable": "Ein Versionswechsel ist nur in der Desktop-App möglich.",
           "downloadInstaller": "Installationsprogramm herunterladen",
           "manualInstallHint": "Windows-Versionen aus dem Kanal „{{value0}}“ sind nicht signiert. Der integrierte Updater kann sie nicht über eine signierte Version installieren. Führe das heruntergeladene Installationsprogramm einmal aus. Windows warnt dabei vor einem unbekannten Herausgeber. Danach kannst du hier die Version wechseln, auch zurück zum Kanal „{{stable}}“.",

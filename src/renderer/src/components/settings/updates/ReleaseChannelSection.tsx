@@ -1,13 +1,12 @@
 import type React from 'react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Download, Loader2, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStore } from '../../../store/index'
 import { Button } from '../../ui/button'
 import { ReleaseBuildPicker } from './ReleaseBuildPicker'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { useTranslate } from '@/i18n/use-translate'
-import { AboutDisclosureRow } from './AboutDisclosureRow'
+import { SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 import {
   getReleaseChannelLabel,
   updaterMessageText
@@ -36,7 +35,7 @@ export function ReleaseChannelSection(): React.JSX.Element {
   const [loadError, setLoadError] = useState<UpdaterCodedMessage | null>(null)
   const [loading, setLoading] = useState(false)
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
-  const [open, setOpen] = useState(false)
+  const channelLabelId = useId()
 
   const platform = getShortcutPlatform()
   const arch = window.api?.platform?.get?.()?.arch
@@ -179,73 +178,70 @@ export function ReleaseChannelSection(): React.JSX.Element {
     DEV_CHANNEL_PLATFORM_LABEL
   )
 
+  const showRowRefresh = !loading && !versionLoading && (!builds || builds.length === 0)
+  const handleRefresh = (): void => {
+    if (runningChannel === null) {
+      loadVersion()
+    } else {
+      void loadBuilds(activeChannel, { force: true })
+    }
+  }
+  const errorText = shownError ? updaterMessageText(shownError) : null
+
   return (
-    <div data-settings-row="">
-      <AboutDisclosureRow
-        label={title}
-        open={open}
-        onOpenChange={setOpen}
-        control={
-          <Select
-            // Until the running channel is known, picking one can't tell "clear the override" from
-            // "pin this channel", so the picker waits for it.
-            disabled={runningChannel === null}
-            // A synced override this platform can't run shows its fallback as a placeholder, so
-            // picking that fallback is a real change that clears the override.
-            value={activeChannel === requestedChannel ? activeChannel : ''}
-            // Selecting the running channel clears the override so browsing cannot permanently pin background checks.
-            onValueChange={(value) => {
-              const channel = RELEASE_CHANNELS.find((candidate) => candidate === value)
-              if (channel) {
+    <>
+      <div data-settings-row="" className="@container/channel-row">
+        <div className="flex items-center justify-between gap-3 @max-[360px]/channel-row:flex-col @max-[360px]/channel-row:items-stretch @max-[360px]/channel-row:gap-2">
+          <span id={channelLabelId} className="text-sm font-medium">
+            {title}
+          </span>
+          <div className="shrink-0 @max-[360px]/channel-row:w-full @max-[360px]/channel-row:[&_[role=radiogroup]]:flex @max-[360px]/channel-row:[&_[role=radiogroup]]:w-full @max-[360px]/channel-row:[&_[role=radio]]:flex-1">
+            <SettingsSegmentedControl
+              value={activeChannel}
+              // Selecting the running channel clears the override so browsing cannot permanently pin background checks.
+              onChange={(channel) => {
                 setReleaseChannelOverride(channel === runningChannel ? null : channel)
-              }
-            }}
-          >
-            <SelectTrigger size="sm" aria-label={title}>
-              <SelectValue placeholder={getReleaseChannelLabel(activeChannel, t)} />
-            </SelectTrigger>
-            <SelectContent>
-              {RELEASE_CHANNELS.map((channel) => {
+              }}
+              ariaLabelledBy={channelLabelId}
+              size="sm"
+              options={RELEASE_CHANNELS.map((channel) => {
                 const supported = isChannelSupportedOnPlatform(channel, platform, arch)
-                return (
-                  // Unsupported channels stay listed, disabled, so users can see why they are missing.
-                  <SelectItem key={channel} value={channel} disabled={!supported}>
-                    {getReleaseChannelLabel(channel, t)}
-                    {supported ? null : (
-                      <span className="text-muted-foreground">{platformLabel}</span>
-                    )}
-                  </SelectItem>
-                )
-              })}
-            </SelectContent>
-          </Select>
-        }
-      >
-        {/* Narrow rows give the build picker its own line so a build label is never cut short. */}
-        <div data-settings-row="" className="@container/build-row">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex min-w-0 flex-1 @max-xs/build-row:basis-full">
-              <ReleaseBuildPicker
-                key={activeChannel}
-                builds={builds ?? []}
-                selectedTag={selectedTag}
-                runningVersion={appVersion}
-                onSelect={setSelectedTag}
-                disabled={runningChannel === null || loading || !builds || builds.length === 0}
-                placeholder={
-                  loading || (builds === null && shownError === null)
-                    ? t(
-                        'auto.components.settings.ReleaseChannelSection.loadingBuilds',
-                        'Loading builds…'
-                      )
-                    : t(
-                        'auto.components.settings.ReleaseChannelSection.noBuilds',
-                        'No builds found'
-                      )
+                return {
+                  value: channel,
+                  label: getReleaseChannelLabel(channel, t),
+                  // Until the running channel is known, picking one can't tell "clear the override" from "pin this channel".
+                  disabled: runningChannel === null || !supported,
+                  tooltip: supported ? undefined : platformLabel
                 }
-              />
-            </div>
-            <div className="ms-auto flex items-center gap-2">
+              })}
+            />
+          </div>
+        </div>
+      </div>
+      <div data-settings-row="" className="@container/build-row">
+        <div className="flex items-center gap-2 @max-[360px]/build-row:flex-col @max-[360px]/build-row:items-stretch">
+          <div className="flex min-w-0 flex-1">
+            <ReleaseBuildPicker
+              key={activeChannel}
+              builds={builds ?? []}
+              selectedTag={selectedTag}
+              runningVersion={appVersion}
+              onSelect={setSelectedTag}
+              onRefresh={handleRefresh}
+              refreshing={loading || versionLoading}
+              disabled={runningChannel === null || loading || !builds || builds.length === 0}
+              placeholder={
+                loading || (builds === null && shownError === null)
+                  ? t(
+                      'auto.components.settings.ReleaseChannelSection.loadingBuilds',
+                      'Loading builds…'
+                    )
+                  : t('auto.components.settings.ReleaseChannelSection.noBuilds', 'No builds found')
+              }
+            />
+          </div>
+          <div className="flex shrink-0 items-center justify-end gap-2">
+            {showRowRefresh ? (
               <Button
                 variant="ghost"
                 size="icon-sm"
@@ -255,51 +251,49 @@ export function ReleaseChannelSection(): React.JSX.Element {
                   'Refresh build list'
                 )}
                 disabled={loading || versionLoading}
-                onClick={() =>
-                  runningChannel === null
-                    ? loadVersion()
-                    : void loadBuilds(activeChannel, { force: true })
+                onClick={handleRefresh}
+              >
+                {loading || versionLoading ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+              </Button>
+            ) : null}
+            <Button
+              variant="outline"
+              size="sm"
+              type="button"
+              disabled={runningChannel === null || !selectedBuild || busy || isRunningBuild}
+              onClick={() => {
+                if (!selectedBuild) {
+                  return
                 }
-              >
-                {loading ? <Loader2 className="animate-spin" /> : <RefreshCw />}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                type="button"
-                disabled={runningChannel === null || !selectedBuild || busy || isRunningBuild}
-                onClick={() => {
-                  if (!selectedBuild) {
-                    return
-                  }
-                  if (needsManualInstall) {
-                    handleDownloadInstaller(selectedBuild)
-                    return
-                  }
-                  handleSwitchTo(selectedBuild)
-                }}
-              >
-                {busy ? (
-                  <Loader2 className="animate-spin" />
-                ) : needsManualInstall ? (
-                  <Download />
-                ) : null}
-                {needsManualInstall
-                  ? t(
-                      'auto.components.settings.ReleaseChannelSection.downloadInstaller',
-                      'Download installer'
-                    )
+                if (needsManualInstall) {
+                  handleDownloadInstaller(selectedBuild)
+                  return
+                }
+                handleSwitchTo(selectedBuild)
+              }}
+            >
+              {busy ? (
+                <Loader2 className="animate-spin" />
+              ) : needsManualInstall ? (
+                <Download />
+              ) : null}
+              {needsManualInstall
+                ? t(
+                    'auto.components.settings.ReleaseChannelSection.downloadInstaller',
+                    'Download installer'
+                  )
+                : isRunningBuild
+                  ? t('settings.about.channel.running', 'Running')
                   : t('settings.about.channel.switch', 'Switch')}
-              </Button>
-            </div>
+            </Button>
           </div>
         </div>
-        {shownError ? (
-          <p data-settings-row="" className="text-settings-detail text-destructive">
-            {updaterMessageText(shownError)}
+        {errorText ? (
+          <p title={errorText} className="mt-2 truncate text-settings-detail text-destructive">
+            {errorText}
           </p>
         ) : needsManualInstall && selectedBuild ? (
-          <p data-settings-row="" className="text-settings-detail text-muted-foreground">
+          <p className="mt-2 text-settings-detail text-muted-foreground">
             {t(
               'auto.components.settings.ReleaseChannelSection.manualInstallHint',
               '{{value0}} builds are unsigned on Windows, so the in-app updater cannot install one over a signed build. Run the downloaded installer once — Windows will warn about an unknown publisher — and every later switch, including back to {{stable}}, works from here.',
@@ -309,25 +303,12 @@ export function ReleaseChannelSection(): React.JSX.Element {
               }
             )}
           </p>
-        ) : selectedBuild && !isRunningBuild ? (
-          // A safety warning wraps rather than being cut off.
-          <p
-            data-settings-row=""
-            className="break-words text-settings-detail text-muted-foreground"
-          >
-            {t(
-              'auto.components.settings.ReleaseChannelSection.willSwitch',
-              '{{value0}} → {{value1}}',
-              { value0: appVersion ?? '…', value1: selectedBuild.version }
-            )}
-            {' · '}
-            {t(
-              'settings.about.channel.unvetted',
-              'Unvetted builds can break; downgrades are allowed.'
-            )}
+        ) : selectedBuild && !isRunningBuild && !busy ? (
+          <p className="mt-2 truncate text-settings-detail text-muted-foreground">
+            {t('settings.about.channel.unvetted', 'Unvetted builds can break. Downgrades allowed.')}
           </p>
         ) : null}
-      </AboutDisclosureRow>
-    </div>
+      </div>
+    </>
   )
 }

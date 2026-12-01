@@ -13761,7 +13761,6 @@
           "loadingBuilds": "Chargement des versions…",
           "noBuilds": "Aucune version trouvée",
           "refresh": "Actualiser la liste des versions",
-          "willSwitch": "{{value0}} → {{value1}}",
           "webUnavailable": "Le changement de version est uniquement disponible dans l’application de bureau.",
           "downloadInstaller": "Télécharger l’installateur",
           "manualInstallHint": "Les versions du canal « {{value0}} » ne sont pas signées sous Windows. La mise à jour intégrée ne peut donc pas les installer par-dessus une version signée. Exécutez une fois le programme d’installation téléchargé ; Windows affichera un avertissement concernant un éditeur inconnu. Vous pourrez ensuite changer de version depuis ici, y compris pour revenir au canal « {{stable}} ».",

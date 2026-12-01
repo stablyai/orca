@@ -9090,7 +9090,6 @@
           "loadingBuilds": "Carregando versões…",
           "noBuilds": "Nenhuma versão encontrada",
           "refresh": "Atualizar lista de versões",
-          "willSwitch": "{{value0}} → {{value1}}",
           "webUnavailable": "Só é possível mudar de versão no aplicativo para computador.",
           "downloadInstaller": "Baixar instalador",
           "manualInstallHint": "As versões do canal “{{value0}}” não são assinadas no Windows. O atualizador do aplicativo não consegue instalá-las sobre uma versão assinada. Execute o instalador baixado uma vez. O Windows vai avisar sobre um editor desconhecido. Depois, você pode mudar de versão aqui, inclusive voltar ao canal “{{stable}}”.",

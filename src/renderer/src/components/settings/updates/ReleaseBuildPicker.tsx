@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Check, ChevronDown } from 'lucide-react'
+import { Check, ChevronDown, Loader2, RefreshCw } from 'lucide-react'
 import { Button } from '../../ui/button'
 import {
   Command,
@@ -40,6 +40,8 @@ export function ReleaseBuildPicker({
   selectedTag,
   runningVersion,
   onSelect,
+  onRefresh,
+  refreshing = false,
   disabled,
   placeholder
 }: {
@@ -48,6 +50,8 @@ export function ReleaseBuildPicker({
   /** Marks the build this app is running so it reads as current, not as a switch target. */
   runningVersion?: string | null
   onSelect: (tag: string) => void
+  onRefresh?: () => void
+  refreshing?: boolean
   disabled: boolean
   placeholder: string
 }): React.JSX.Element {
@@ -114,6 +118,24 @@ export function ReleaseBuildPicker({
               'auto.components.settings.ReleaseBuildPicker.searchPlaceholder',
               'Search builds…'
             )}
+            trailing={
+              onRefresh ? (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  type="button"
+                  className="ms-1 shrink-0"
+                  aria-label={t(
+                    'auto.components.settings.ReleaseChannelSection.refresh',
+                    'Refresh build list'
+                  )}
+                  disabled={refreshing}
+                  onClick={onRefresh}
+                >
+                  {refreshing ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+                </Button>
+              ) : undefined
+            }
           />
           <CommandList label={buildLabel} className="max-h-64">
             <CommandEmpty>
