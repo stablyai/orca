@@ -1127,26 +1127,33 @@ body[data-modal-overlay-open]
   }
 }
 
-/* Reserve scrollbar space only while overflowing; fitting Windows lists must omit gutters and arrow buttons. */
+/* Why: a fixed 8px custom lane on every platform. It doubles as the right inset that keeps cards off
+   the resize seam (matching the 8px left inset), and since it is always reserved, rows never change
+   width when a list starts or stops overflowing. Custom bars draw no track or arrow buttons, so a
+   list that fits shows only empty space. Chromium ignores ::-webkit-scrollbar while either standard
+   scrollbar property is set, so both stay auto (overriding .scrollbar-sleek) and hover only
+   recolors the thumb. */
 .worktree-sidebar-scrollbar {
-  padding-right: 4px;
-  scrollbar-color: transparent transparent;
+  scrollbar-gutter: stable;
+  scrollbar-width: auto;
+  scrollbar-color: auto;
 }
 
 .worktree-sidebar-scrollbar::-webkit-scrollbar {
   width: 8px;
 }
 
-.worktree-sidebar-scrollbar::-webkit-scrollbar-thumb {
-  background-color: transparent;
-  /* Why: no right inset — a 3px transparent right border left a visible strip
-     beside the sidebar resize seam that read like a gap in the drag handle. */
-  border-width: 3px 0 3px 0;
+.worktree-sidebar-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
 }
 
-.scrollbar-sleek-parent:hover .worktree-sidebar-scrollbar,
-.worktree-sidebar-scrollbar:hover {
-  scrollbar-color: color-mix(in srgb, var(--muted-foreground, #737373) 48%, transparent) transparent;
+.worktree-sidebar-scrollbar::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  background-clip: padding-box;
+  /* Why: no right inset — a 3px transparent right border left a visible strip
+     beside the sidebar resize seam that read like a gap in the drag handle. */
+  border: solid transparent;
+  border-width: 3px 0 3px 0;
 }
 
 .scrollbar-sleek-parent:hover .worktree-sidebar-scrollbar::-webkit-scrollbar-thumb,
@@ -1162,6 +1169,11 @@ body[data-modal-overlay-open]
 .scrollbar-sleek-parent:hover .worktree-sidebar-scrollbar::-webkit-scrollbar-thumb:active,
 .worktree-sidebar-scrollbar:hover::-webkit-scrollbar-thumb:active {
   background-color: color-mix(in srgb, var(--foreground, #171717) 36%, transparent);
+}
+
+/* Why: a drag shouldn't flash the thumb; the lane keeps its width so nothing reflows. */
+.worktree-sidebar-scrollbar[data-sidebar-drag-active]::-webkit-scrollbar-thumb {
+  background-color: transparent !important;
 }
 
 /* Always-visible 6px scrollbars: macOS overlay bars hide that more items sit below the fold. */
