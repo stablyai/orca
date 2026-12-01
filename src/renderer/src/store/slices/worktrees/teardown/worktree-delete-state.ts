@@ -167,9 +167,10 @@ function scheduleReplacementWorktreeRefresh(
   const run = (): void => {
     let refresh: Promise<boolean>
     try {
-      refresh = refreshHostId
-        ? get().fetchWorktrees(repoId, { executionHostId: refreshHostId })
-        : get().fetchWorktrees(repoId)
+      refresh = get().fetchWorktrees(repoId, {
+        ...(refreshHostId ? { executionHostId: refreshHostId } : {}),
+        suppressRemoteLineageRefresh: true
+      })
     } catch {
       inFlightReplacementRefreshes.delete(key)
       return
