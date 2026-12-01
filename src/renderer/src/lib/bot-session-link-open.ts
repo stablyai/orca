@@ -5,7 +5,10 @@ import {
   formatOrcaSessionAddress,
   isOrcaSessionId
 } from '../../../shared/agent-session/identity/orca-session-address'
-import { structuredSessionOpenFailure } from '../../../shared/agent-session/view/open-structured-agent-session'
+import {
+  structuredSessionOpenFailure,
+  type StructuredSessionOpenResult
+} from '../../../shared/agent-session/view/open-structured-agent-session'
 import type { Bot } from '../../../shared/bot-types'
 import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
@@ -15,17 +18,18 @@ import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { getRuntimeEnvironmentRegistration } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
-import {
-  openDesktopStructuredSession,
-  structuredSessionOpenFeedback
-} from './agent-session/open/activate-ai-vault-structured-session'
+import { openDesktopStructuredSession } from './agent-session/open/activate-ai-vault-structured-session'
 import { showChatOpenUnavailable } from './agent-session/open/chat-open-failure-toast'
 import {
   bindPendingBotThreadChat,
   bindPendingBotThreadHost,
+  botThreadOpenRevision,
   runBotThreadOpen
 } from './agent-session/open/bot-thread-open-lifecycle'
-import { withBotThreadOpenNavigation } from './agent-session/open/bot-thread-open-navigation'
+import {
+  withBotThreadOpenNavigation,
+  type BotThreadNavigate
+} from './agent-session/open/bot-thread-open-navigation'
 import {
   pairedBotThreadOpenDeps,
   type StructuredSessionOpenAdapterDeps
@@ -34,8 +38,11 @@ import {
   callStructuredSessionParty,
   withStructuredSessionRestoreTimeout
 } from './agent-session/open/structured-session-restore'
-import { activateStructuredAgentSessionById } from './agent-session/structured-agent-session-tab-activation'
-import { openBotHomeTab } from './bot-catalog'
+import {
+  activateStructuredAgentSessionById,
+  activateStructuredAgentSessionTabOnOwner
+} from './agent-session/structured-agent-session-tab-activation'
+import { openBotChat, openBotHome } from './bot-catalog'
 import { botTarget, callBotRpc } from './bot-hosts'
 import {
   resolveBotForDeepLink,
@@ -44,33 +51,22 @@ import {
 } from './bot-link-open'
 import { activateAndRevealFolderWorkspaceWithOutcome } from './workspace/activation/worktree-activation'
 
-export type LocatedBotSessionOwnership =
+type SessionVerification =
   | { kind: 'owned'; workspaceId: string; sessionId: string }
-  | { kind: 'not-owned' }
-  | { kind: 'missing' }
+  | { kind: 'missing' | 'not-owned' | 'unreachable' | 'unsupported' }
 
-type BotSessionVerification =
-  | LocatedBotSessionOwnership
-  | { kind: 'unreachable' }
-  | { kind: 'unsupported' }
-
-/** Verifies a host-located session belongs to this bot's home folder workspace, never another bot or worktree. */
-export function classifyLocatedBotSession(
-  bot: Pick<Bot, 'folderWorkspaceId'>,
-  located: OrchestrationPartyLocationResult
-): LocatedBotSessionOwnership {
-  if (!located.location) {
-    return { kind: 'missing' }
-  }
-  const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
-  if (
-    located.location.kind !== 'chat' ||
-    located.location.worktreeId !== workspaceId ||
-    !isOrcaSessionId(located.location.sessionId)
-  ) {
-    return { kind: 'not-owned' }
-  }
-  return { kind: 'owned', workspaceId, sessionId: located.location.sessionId }
+function locateOnHost(
+  target: RuntimeClientTarget,
+  address: string,
+  messageIds: readonly string[],
+  signal: AbortSignal
+): Promise<OrchestrationPartyLocationResult> {
+  return withStructuredSessionRestoreTimeout(
+    callStructuredSessionParty(target, 'orchestration.partyLocation', address, messageIds, {
+      beforeSend: () => throwIfSignalAborted(signal)
+    }),
+    { signal }
+  )
 }
 
 async function verifyBotSessionOnHost(
@@ -78,40 +74,79 @@ async function verifyBotSessionOnHost(
   sessionId: string,
   target: RuntimeClientTarget,
   signal: AbortSignal
-): Promise<BotSessionVerification> {
+): Promise<SessionVerification> {
   if (!isOrcaSessionId(sessionId)) {
     return { kind: 'missing' }
   }
   try {
-    const located = await withStructuredSessionRestoreTimeout(
-      callStructuredSessionParty(
-        target,
-        'orchestration.partyLocation',
-        formatOrcaSessionAddress(sessionId),
-        [],
-        { beforeSend: () => throwIfSignalAborted(signal) }
-      ),
-      { signal }
-    )
-    return classifyLocatedBotSession(bot, located)
+    const { location } = await locateOnHost(target, formatOrcaSessionAddress(sessionId), [], signal)
+    if (!location) {
+      return { kind: 'missing' }
+    }
+    const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
+    return location.kind !== 'chat' ||
+      location.worktreeId !== workspaceId ||
+      !isOrcaSessionId(location.sessionId)
+      ? { kind: 'not-owned' }
+      : { kind: 'owned', workspaceId, sessionId: location.sessionId }
   } catch (error) {
-    const failure = structuredSessionOpenFailure(error)
-    return failure.reason === 'unsupported' ? { kind: 'unsupported' } : { kind: 'unreachable' }
+    return structuredSessionOpenFailure(error).reason === 'unsupported'
+      ? { kind: 'unsupported' }
+      : { kind: 'unreachable' }
   }
 }
 
-async function fallbackToBotHome(bot: Bot): Promise<void> {
-  const opened = await openBotHomeTab(bot)
-  if (opened) {
-    toast.info(
-      translate(
-        'bots.deepLink.sessionFallback',
-        "Couldn't find that chat for this bot. Opened Home instead."
-      )
-    )
+async function fallbackToBotHome(
+  bot: Bot,
+  isCurrent: () => boolean,
+  navigate: BotThreadNavigate,
+  reason: 'missing' | 'open-failed',
+  quietIfUnavailable = false
+): Promise<void> {
+  const chatSessionId = await openBotChat(bot).catch(() => null)
+  if (!isCurrent()) {
     return
   }
-  toast.info(translate('bots.deepLink.sessionUnavailable', "Couldn't find that chat for this bot."))
+  try {
+    await useAppStore
+      .getState()
+      .fetchFolderWorkspaces({ runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(bot)) })
+  } catch {
+    /* A cached Home folder can still restore its initial surface if the host dropped. */
+  }
+  if (!isCurrent()) {
+    return
+  }
+  const opened = navigate(() => openBotHome(bot))
+  if (opened && chatSessionId) {
+    const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
+    if (
+      !navigate(() => activateStructuredAgentSessionById({ worktreeId, sessionId: chatSessionId }))
+    ) {
+      activateStructuredAgentSessionTabOnOwner(worktreeId, chatSessionId)
+    }
+  }
+  if (!isCurrent() || (!opened && quietIfUnavailable)) {
+    return
+  }
+  toast.info(fallbackNotice(reason, opened))
+}
+
+function fallbackNotice(reason: 'missing' | 'open-failed', opened: boolean): string {
+  if (reason === 'missing') {
+    return opened
+      ? translate(
+          'bots.deepLink.sessionFallback',
+          "Couldn't find that chat for this bot. Opened Home instead."
+        )
+      : translate('bots.deepLink.sessionUnavailable', "Couldn't find that chat for this bot.")
+  }
+  return opened
+    ? translate(
+        'bots.deepLink.sessionOpenFallback',
+        "Couldn't open that chat. Opened Home instead."
+      )
+    : translate('bots.deepLink.sessionOpenFailed', "Couldn't open that chat.")
 }
 
 function guardBotSessionOpenDeps(
@@ -125,43 +160,32 @@ function guardBotSessionOpenDeps(
     locate: async (address, messageIds) => {
       const located = baseDeps.locate
         ? await baseDeps.locate(address, messageIds)
-        : await withStructuredSessionRestoreTimeout(
-            callStructuredSessionParty(target, 'orchestration.partyLocation', address, messageIds, {
-              beforeSend: () => throwIfSignalAborted(signal)
-            }),
-            { signal }
-          )
-      if (
-        'location' in located &&
+        : await locateOnHost(target, address, messageIds, signal)
+      return 'location' in located &&
         located.location &&
         (located.location.kind !== 'chat' || located.location.worktreeId !== workspaceId)
-      ) {
-        return { location: null, lost: 'chat' as const }
-      }
-      return located
+        ? { location: null, lost: 'chat' as const }
+        : located
     },
     reveal: async (revealTarget) => {
       const revealed = await baseDeps.reveal(revealTarget)
-      if (
-        typeof revealed === 'object' &&
+      return typeof revealed === 'object' &&
         'worktreeId' in revealed &&
         revealed.worktreeId !== workspaceId
-      ) {
-        return 'gone' as const
-      }
-      return revealed
+        ? ('gone' as const)
+        : revealed
     }
   }
 }
 
 /**
  * Opens a native bot chat (`orca://bot/<botId>?session=<sessionId>`) across local and paired
- * remote hosts after proving the session exists and belongs to `botId`. Falls back to Home with
- * a brief notice when the session is missing or belongs to another bot/workspace.
+ * remote hosts after verifying ownership, falling back cleanly to Home on missing or failed opens.
  */
 export function openBotLinkSession(botId: string, sessionId: string): Promise<void> {
   return runBotThreadOpen(JSON.stringify([botId, 'session', sessionId]), (signal) =>
     withBotThreadOpenNavigation(signal, async (navigate) => {
+      const revision = botThreadOpenRevision()
       const match = await resolveBotForDeepLink(botId, {
         signal,
         onMissing: () =>
@@ -169,7 +193,7 @@ export function openBotLinkSession(botId: string, sessionId: string): Promise<vo
             translate('bots.deepLink.sessionUnavailable', "Couldn't find that chat for this bot.")
           )
       })
-      if (!match || signal.aborted) {
+      if (!match || signal.aborted || botThreadOpenRevision() !== revision) {
         return
       }
       const { hostId, bot } = match
@@ -180,29 +204,28 @@ export function openBotLinkSession(botId: string, sessionId: string): Promise<vo
         : undefined
       const currentPairing = (): boolean =>
         !environmentId || getRuntimeEnvironmentRegistration(environmentId) === registration
+      const isCurrent = (): boolean =>
+        !signal.aborted && botThreadOpenRevision() === revision && currentPairing()
       if (environmentId) {
         const connection = getRuntimeEnvironmentConnectionGeneration(environmentId)
         bindPendingBotThreadHost(
           signal,
           () =>
-            currentPairing() &&
-            getRuntimeEnvironmentConnectionGeneration(environmentId) === connection
+            isCurrent() && getRuntimeEnvironmentConnectionGeneration(environmentId) === connection
         )
       }
       const ownership = await verifyBotSessionOnHost(bot, sessionId, target, signal)
-      if (signal.aborted || !currentPairing()) {
+      if (!isCurrent()) {
         return
       }
-      if (ownership.kind === 'unreachable') {
-        sayBotHostUnreachable([hostId])
-        return
-      }
-      if (ownership.kind === 'unsupported') {
-        sayBotHostUpdateNeeded([hostId])
-        return
-      }
-      if (ownership.kind === 'missing' || ownership.kind === 'not-owned') {
-        await fallbackToBotHome(bot)
+      if (ownership.kind !== 'owned') {
+        if (ownership.kind === 'unreachable') {
+          sayBotHostUnreachable([hostId])
+        } else if (ownership.kind === 'unsupported') {
+          sayBotHostUpdateNeeded([hostId])
+        } else {
+          await fallbackToBotHome(bot, isCurrent, navigate, 'missing')
+        }
         return
       }
       const { workspaceId, sessionId: resolvedSessionId } = ownership
@@ -216,7 +239,7 @@ export function openBotLinkSession(botId: string, sessionId: string): Promise<vo
       } catch {
         /* A cached Home folder workspace can still open when a refresh fails. */
       }
-      if (signal.aborted || !currentPairing()) {
+      if (!isCurrent()) {
         return
       }
       const homeOutcome = navigate(() =>
@@ -239,8 +262,7 @@ export function openBotLinkSession(botId: string, sessionId: string): Promise<vo
         const { activeWorktreeId, activeWorkspaceExecutionHostId, activeView } =
           useAppStore.getState()
         return (
-          !signal.aborted &&
-          currentPairing() &&
+          isCurrent() &&
           activeWorktreeId === workspaceId &&
           (activeWorkspaceExecutionHostId === hostId ||
             (hostId === LOCAL_EXECUTION_HOST_ID && activeWorkspaceExecutionHostId === null)) &&
@@ -256,33 +278,34 @@ export function openBotLinkSession(botId: string, sessionId: string): Promise<vo
         (args) => navigate(() => activateStructuredAgentSessionById(args))
       )
       const guardedDeps = guardBotSessionOpenDeps(baseDeps, workspaceId, target, signal)
-      const result = await openDesktopStructuredSession(
-        {
-          kind: 'history',
-          structuredSession: { workspaceId, sessionId: resolvedSessionId }
-        },
+      const noop = (): void => {}
+      const result: StructuredSessionOpenResult = await openDesktopStructuredSession(
+        { kind: 'history', structuredSession: { workspaceId, sessionId: resolvedSessionId } },
         {
           target,
-          deps: {
-            ...structuredSessionOpenFeedback,
-            ...guardedDeps,
-            gone: () => {}
-          },
+          deps: { ...guardedDeps, unavailable: noop, gone: noop, hostCannotOpen: noop },
           retry: () => openBotLinkSession(botId, sessionId)
         }
-      )
+      ).catch(() => ({
+        kind: 'failed' as const,
+        failure: { reason: 'unknown' as const, beforeEffects: false }
+      }))
+      if (!current() || result.kind === 'superseded') {
+        return
+      }
       if (result.kind === 'opened') {
         void callBotRpc(bot, 'bots.chats.seen', {
           sessionIds: [...new Set([sessionId, result.target.sessionId])]
         }).catch(() => undefined)
-      } else if (
-        result.kind === 'failed' &&
-        result.failure.reason === 'gone' &&
-        !signal.aborted &&
-        currentPairing()
-      ) {
-        await fallbackToBotHome(bot)
+        return
       }
+      await fallbackToBotHome(
+        bot,
+        current,
+        navigate,
+        result.kind === 'failed' && result.failure.reason === 'gone' ? 'missing' : 'open-failed',
+        result.kind === 'failed' && result.failure.reason === 'workspace-missing'
+      )
     })
   )
 }

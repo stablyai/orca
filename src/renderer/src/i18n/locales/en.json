@@ -28531,7 +28531,9 @@
       "pick": "More than one computer has a bot for this link: {{hosts}}. Open it from the sidebar.",
       "updateNeeded": "Update Orca on {{hosts}} to open this bot here.",
       "sessionFallback": "Couldn't find that chat for this bot. Opened Home instead.",
-      "sessionUnavailable": "Couldn't find that chat for this bot."
+      "sessionUnavailable": "Couldn't find that chat for this bot.",
+      "sessionOpenFallback": "Couldn't open that chat. Opened Home instead.",
+      "sessionOpenFailed": "Couldn't open that chat."
     },
     "chatOpen": {
       "homeDidNotLoad": "Bot's Home didn't load."

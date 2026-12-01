@@ -6,6 +6,7 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import type {
   StructuredSessionOpenDeps,
+  StructuredSessionOpenResult,
   StructuredSessionOpenSource
 } from '../../../shared/agent-session/view/open-structured-agent-session'
 import { stampBotHostEntries } from './bot-catalog-host-entry'
@@ -14,6 +15,9 @@ type StoreState = {
   activeView: string
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
+  groupsByWorktree: Record<string, readonly { id: string; activeTabId?: string | null }[]>
+  activeGroupIdByWorktree: Record<string, string | undefined>
+  unifiedTabsByWorktree: Record<string, readonly { id: string; lastFocusedAt?: number }[]>
   fetchFolderWorkspaces: (args: unknown) => Promise<void>
 }
 type StoreListener = (state: StoreState, previous: StoreState) => void
@@ -24,43 +28,71 @@ const mocks = vi.hoisted(() => {
     activeView: 'terminal',
     activeWorktreeId: 'folder:elsewhere',
     activeWorkspaceExecutionHostId: null,
+    groupsByWorktree: {},
+    activeGroupIdByWorktree: {},
+    unifiedTabsByWorktree: {},
     fetchFolderWorkspaces: async () => {}
   }
+  const tabsByWorktree: Record<string, string[]> = {}
+  const focusedTabByWorktree: Record<string, string | null> = {}
+  const notices: string[] = []
   const write = (change: () => void): void => {
     const previous = { ...state }
     change()
     listeners.forEach((listener) => listener(state, previous))
   }
+  const focusTab = (workspaceId: string, tabId: string): void => {
+    const existing = tabsByWorktree[workspaceId] ?? []
+    if (!existing.includes(tabId)) {
+      tabsByWorktree[workspaceId] = [...existing, tabId]
+    }
+    focusedTabByWorktree[workspaceId] = tabId
+  }
+  const activateWorkspace = (
+    folderWorkspaceId: string,
+    opts?: { executionHostId?: ExecutionHostId; providesInitialSurface?: boolean }
+  ): boolean => {
+    const workspaceId = `folder:${folderWorkspaceId}`
+    const tabs = tabsByWorktree[workspaceId] ?? []
+    if (tabs.length === 0 && opts?.providesInitialSurface !== true) {
+      tabsByWorktree[workspaceId] = ['initial-terminal']
+      focusedTabByWorktree[workspaceId] = 'initial-terminal'
+    } else if (!(workspaceId in focusedTabByWorktree)) {
+      focusedTabByWorktree[workspaceId] = tabs[0] ?? null
+    }
+    write(() => {
+      state.activeView = 'terminal'
+      state.activeWorktreeId = workspaceId
+      state.activeWorkspaceExecutionHostId = opts?.executionHostId ?? null
+    })
+    return true
+  }
   return {
     state,
     listeners,
+    tabsByWorktree,
+    focusedTabByWorktree,
+    notices,
     botsByHost: new Map<ExecutionHostId, Bot[]>(),
     hostState: new Map<ExecutionHostId, 'live' | 'unreachable'>(),
-    toastInfo: vi.fn(),
-    toastError: vi.fn(),
+    focusTab,
+    activateWorkspace,
     fetchFolderWorkspaces: vi.fn(),
     refreshBots: vi.fn(),
-    openBotHomeTab: vi.fn(),
+    openBotChat: vi.fn(),
     callBotRpc: vi.fn(),
-    callRuntimeRpc: vi.fn(),
-    activateFolder: vi.fn(),
     openDesktopStructuredSession: vi.fn(),
     baseLocate: vi.fn(),
     baseReveal: vi.fn(),
-    callStructuredSessionParty: vi.fn(),
-    showChatOpenUnavailable: vi.fn(),
-    activateStructuredAgentSessionById: vi.fn(),
-    setWorkspace: (workspaceId: string, hostId: ExecutionHostId | null): void =>
-      write(() => {
-        state.activeView = 'terminal'
-        state.activeWorktreeId = workspaceId
-        state.activeWorkspaceExecutionHostId = hostId
-      })
+    callStructuredSessionParty: vi.fn()
   }
 })
 
 vi.mock('sonner', () => ({
-  toast: { info: mocks.toastInfo, error: mocks.toastError }
+  toast: {
+    info: (message: string) => mocks.notices.push(message),
+    error: (message: string) => mocks.notices.push(message)
+  }
 }))
 vi.mock('@/i18n/i18n', () => ({
   translate: (_key: string, fallback: string, vars?: Record<string, string>) =>
@@ -80,15 +112,11 @@ vi.mock('@/store', () => ({
 vi.mock('@/runtime/hosts/display/execution-host-display-label', () => ({
   selectExecutionHostDisplayLabel: (_state: unknown, hostId: string) => hostId
 }))
-vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
-  callRuntimeRpc: mocks.callRuntimeRpc
-}))
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: vi.fn() }))
 vi.mock('@/store/workspaces/catalog/workspace-record-fields', () => ({
   selectFolderWorkspaces: () => []
 }))
-vi.mock('./bot-access-requests', () => ({
-  reviewAccessRequest: vi.fn()
-}))
+vi.mock('./bot-access-requests', () => ({ reviewAccessRequest: vi.fn() }))
 vi.mock('./bot-catalog-snapshot', () => ({
   readBotHostIds: () => [...mocks.botsByHost.keys()],
   readBotHostState: (hostId: ExecutionHostId) => mocks.hostState.get(hostId) ?? 'live',
@@ -97,17 +125,19 @@ vi.mock('./bot-catalog-snapshot', () => ({
   readUpdateNeededBotHosts: () => []
 }))
 vi.mock('./bot-catalog', () => ({
-  openBotHome: vi.fn(() => true),
-  openBotHomeTab: mocks.openBotHomeTab,
+  openBotChat: mocks.openBotChat,
+  openBotHome: (bot: Bot) =>
+    mocks.activateWorkspace(bot.folderWorkspaceId, { executionHostId: bot.hostId }),
+  openBotHomeTab: vi.fn(),
   refreshBots: mocks.refreshBots
 }))
 vi.mock('./bot-hosts', () => ({
   botHostTarget: (hostId: ExecutionHostId) =>
-    hostId === 'local'
+    hostId === LOCAL_EXECUTION_HOST_ID
       ? { kind: 'local' }
       : { kind: 'environment', environmentId: hostId.replace('runtime:', '') },
   botTarget: (bot: { hostId: ExecutionHostId }) =>
-    bot.hostId === 'local'
+    bot.hostId === LOCAL_EXECUTION_HOST_ID
       ? { kind: 'local' }
       : { kind: 'environment', environmentId: bot.hostId.replace('runtime:', '') },
   callBotRpc: mocks.callBotRpc
@@ -125,13 +155,23 @@ vi.mock('@/store/slices/runtime-status/runtime-status-connection-generation', ()
 vi.mock('./workspace/activation/worktree-activation', () => ({
   activateAndRevealFolderWorkspaceWithOutcome: (
     folderWorkspaceId: string,
-    opts?: { executionHostId?: ExecutionHostId }
+    opts?: { executionHostId?: ExecutionHostId; providesInitialSurface?: boolean }
   ) => {
-    const result = mocks.activateFolder(folderWorkspaceId, opts)
-    if (result && typeof result === 'object' && 'opened' in result) {
-      mocks.setWorkspace(`folder:${folderWorkspaceId}`, opts?.executionHostId ?? null)
+    mocks.activateWorkspace(folderWorkspaceId, opts)
+    return { opened: { primaryTabId: null } }
+  }
+}))
+vi.mock('./agent-session/structured-agent-session-tab-activation', () => ({
+  activateStructuredAgentSessionById: (args: { worktreeId: string; sessionId: string }) => {
+    const tabId = `agent-session:${args.sessionId}`
+    if (!(mocks.tabsByWorktree[args.worktreeId] ?? []).includes(tabId)) {
+      return false
     }
-    return result
+    mocks.focusTab(args.worktreeId, tabId)
+    return true
+  },
+  activateStructuredAgentSessionTabOnOwner: (worktreeId: string, sessionId: string) => {
+    mocks.focusTab(worktreeId, `agent-session:${sessionId}`)
   }
 }))
 vi.mock('./agent-session/open/structured-session-restore', () => ({
@@ -139,13 +179,7 @@ vi.mock('./agent-session/open/structured-session-restore', () => ({
   withStructuredSessionRestoreTimeout: <T>(promise: Promise<T>) => promise
 }))
 vi.mock('./agent-session/open/activate-ai-vault-structured-session', () => ({
-  activateAiVaultStructuredSession: vi.fn(),
-  openDesktopStructuredSession: mocks.openDesktopStructuredSession,
-  structuredSessionOpenFeedback: {
-    unavailable: vi.fn(),
-    gone: vi.fn(),
-    hostCannotOpen: vi.fn()
-  }
+  openDesktopStructuredSession: mocks.openDesktopStructuredSession
 }))
 vi.mock('./agent-session/open/open-existing-structured-session', () => ({
   pairedBotThreadOpenDeps: () => ({
@@ -156,11 +190,8 @@ vi.mock('./agent-session/open/open-existing-structured-session', () => ({
     reveal: mocks.baseReveal
   })
 }))
-vi.mock('./agent-session/structured-agent-session-tab-activation', () => ({
-  activateStructuredAgentSessionById: mocks.activateStructuredAgentSessionById
-}))
 vi.mock('./agent-session/open/chat-open-failure-toast', () => ({
-  showChatOpenUnavailable: mocks.showChatOpenUnavailable
+  showChatOpenUnavailable: vi.fn()
 }))
 
 import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open-lifecycle'
@@ -193,36 +224,55 @@ const [remoteBot] = stampBotHostEntries('runtime:env-1', [makeBot('bot-remote', 
 
 function reset(): void {
   cancelPendingBotThreadOpen()
-  vi.clearAllMocks()
   mocks.listeners.clear()
+  mocks.notices.length = 0
+  for (const map of [mocks.tabsByWorktree, mocks.focusedTabByWorktree]) {
+    for (const key of Object.keys(map)) {
+      delete map[key]
+    }
+  }
   mocks.botsByHost.clear()
   mocks.hostState.clear()
-  mocks.botsByHost.set('local', [localBotA, localBotB])
+  mocks.botsByHost.set(LOCAL_EXECUTION_HOST_ID, [localBotA, localBotB])
   mocks.botsByHost.set('runtime:env-1', [remoteBot])
-  mocks.hostState.set('local', 'live')
+  mocks.hostState.set(LOCAL_EXECUTION_HOST_ID, 'live')
   mocks.hostState.set('runtime:env-1', 'live')
   mocks.state.activeView = 'terminal'
   mocks.state.activeWorktreeId = 'folder:elsewhere'
   mocks.state.activeWorkspaceExecutionHostId = null
+  mocks.state.groupsByWorktree = {}
+  mocks.state.activeGroupIdByWorktree = {}
+  mocks.state.unifiedTabsByWorktree = {}
   mocks.state.fetchFolderWorkspaces = mocks.fetchFolderWorkspaces
+
+  for (const fn of [
+    mocks.fetchFolderWorkspaces,
+    mocks.refreshBots,
+    mocks.openBotChat,
+    mocks.callBotRpc,
+    mocks.openDesktopStructuredSession,
+    mocks.baseLocate,
+    mocks.baseReveal,
+    mocks.callStructuredSessionParty
+  ]) {
+    fn.mockReset()
+  }
   mocks.fetchFolderWorkspaces.mockResolvedValue(undefined)
   mocks.refreshBots.mockResolvedValue(undefined)
-  mocks.openBotHomeTab.mockResolvedValue(true)
+  mocks.openBotChat.mockImplementation(async (bot: { id: string }) => `session-home-${bot.id}`)
   mocks.callBotRpc.mockResolvedValue({ ok: true })
-  mocks.activateFolder.mockReturnValue({ opened: { primaryTabId: null } })
   mocks.openDesktopStructuredSession.mockImplementation(
     async (
       source: Extract<StructuredSessionOpenSource, { kind: 'history' }>,
       options: { deps?: Partial<StructuredSessionOpenDeps> }
-    ) => {
+    ): Promise<StructuredSessionOpenResult> => {
       void options
+      const { workspaceId, sessionId } = source.structuredSession
+      mocks.focusTab(workspaceId, `agent-session:${sessionId}`)
       return {
         kind: 'opened',
-        target: {
-          sessionId: source.structuredSession.sessionId,
-          worktreeId: source.structuredSession.workspaceId
-        },
-        tab: { id: 'tab-1', sessionId: source.structuredSession.sessionId }
+        target: { sessionId, worktreeId: workspaceId },
+        tab: { id: `agent-session:${sessionId}`, sessionId }
       }
     }
   )
@@ -231,141 +281,157 @@ function reset(): void {
 describe('openBotLinkSession', () => {
   beforeEach(reset)
 
-  it('verifies ownership, switches to the bot workspace, opens the native session, and marks it seen on local host', async () => {
+  it('opens and focuses an owned native bot chat on the local host', async () => {
     mocks.callStructuredSessionParty.mockResolvedValueOnce({
       location: { kind: 'chat', sessionId: 'session-bot-a-1', worktreeId: 'folder:home-a' }
     })
 
     await openBotLinkSession('bot-a', 'session-bot-a-1')
 
-    expect(mocks.callStructuredSessionParty).toHaveBeenCalledWith(
-      { kind: 'local' },
-      'orchestration.partyLocation',
-      'orca_session_id:session-bot-a-1',
-      [],
-      expect.any(Object)
-    )
-    expect(mocks.activateFolder).toHaveBeenCalledWith('home-a', {
-      executionHostId: 'local',
-      revealInSidebar: false,
-      providesInitialSurface: true
-    })
-    expect(mocks.openDesktopStructuredSession).toHaveBeenCalledWith(
-      {
-        kind: 'history',
-        structuredSession: { workspaceId: 'folder:home-a', sessionId: 'session-bot-a-1' }
-      },
-      expect.objectContaining({ target: { kind: 'local' } })
-    )
-    expect(mocks.callBotRpc).toHaveBeenCalledWith(localBotA, 'bots.chats.seen', {
-      sessionIds: ['session-bot-a-1']
-    })
-    expect(mocks.openBotHomeTab).not.toHaveBeenCalled()
-    expect(mocks.toastInfo).not.toHaveBeenCalled()
+    expect(mocks.state.activeWorktreeId).toBe('folder:home-a')
+    expect(mocks.state.activeWorkspaceExecutionHostId).toBe(LOCAL_EXECUTION_HOST_ID)
+    expect(mocks.focusedTabByWorktree['folder:home-a']).toBe('agent-session:session-bot-a-1')
+    expect(mocks.notices).toEqual([])
   })
 
-  it('resolves paired remote bots and follows /clear lineage to the live successor session', async () => {
+  it('resolves a paired remote bot and follows /clear lineage to the live successor session', async () => {
     mocks.callStructuredSessionParty.mockResolvedValueOnce({
       location: { kind: 'chat', sessionId: 'session-live-2', worktreeId: 'folder:home-remote' }
     })
 
     await openBotLinkSession('bot-remote', 'session-root-1')
 
-    expect(mocks.callStructuredSessionParty).toHaveBeenCalledWith(
-      { kind: 'environment', environmentId: 'env-1' },
-      'orchestration.partyLocation',
-      'orca_session_id:session-root-1',
-      [],
-      expect.any(Object)
-    )
-    expect(mocks.fetchFolderWorkspaces).toHaveBeenCalledWith({ runtimeEnvironmentId: 'env-1' })
-    expect(mocks.activateFolder).toHaveBeenCalledWith('home-remote', {
-      executionHostId: 'runtime:env-1',
-      revealInSidebar: false,
-      providesInitialSurface: true
-    })
-    expect(mocks.openDesktopStructuredSession).toHaveBeenCalledWith(
-      {
-        kind: 'history',
-        structuredSession: { workspaceId: 'folder:home-remote', sessionId: 'session-live-2' }
-      },
-      expect.objectContaining({ target: { kind: 'environment', environmentId: 'env-1' } })
-    )
-    expect(mocks.callBotRpc).toHaveBeenCalledWith(remoteBot, 'bots.chats.seen', {
-      sessionIds: ['session-root-1', 'session-live-2']
-    })
-    expect(mocks.openBotHomeTab).not.toHaveBeenCalled()
+    expect(mocks.state.activeWorktreeId).toBe('folder:home-remote')
+    expect(mocks.state.activeWorkspaceExecutionHostId).toBe('runtime:env-1')
+    expect(mocks.focusedTabByWorktree['folder:home-remote']).toBe('agent-session:session-live-2')
+    expect(mocks.notices).toEqual([])
   })
 
-  it('refuses a session belonging to another bot and falls back to Home with a brief notice', async () => {
+  it('refuses sessions owned by another bot or a git worktree and opens bot Home instead', async () => {
     mocks.callStructuredSessionParty.mockResolvedValueOnce({
       location: { kind: 'chat', sessionId: 'session-bot-b-1', worktreeId: 'folder:home-b' }
     })
-
     await openBotLinkSession('bot-a', 'session-bot-b-1')
+    expect(mocks.state.activeWorktreeId).toBe('folder:home-a')
+    expect(mocks.focusedTabByWorktree['folder:home-a']).toBe('agent-session:session-home-bot-a')
+    expect(mocks.tabsByWorktree['folder:home-b']).toBeUndefined()
+    expect(mocks.notices).toEqual(["Couldn't find that chat for this bot. Opened Home instead."])
 
-    expect(mocks.activateFolder).not.toHaveBeenCalled()
-    expect(mocks.openDesktopStructuredSession).not.toHaveBeenCalled()
-    expect(mocks.openBotHomeTab).toHaveBeenCalledWith(localBotA)
-    expect(mocks.toastInfo).toHaveBeenCalledWith(
-      "Couldn't find that chat for this bot. Opened Home instead."
-    )
-  })
-
-  it('refuses a session belonging to a non-bot git worktree and falls back to Home', async () => {
+    reset()
     mocks.callStructuredSessionParty.mockResolvedValueOnce({
       location: { kind: 'chat', sessionId: 'session-wt-1', worktreeId: 'worktree-1' }
     })
-
     await openBotLinkSession('bot-a', 'session-wt-1')
-
-    expect(mocks.activateFolder).not.toHaveBeenCalled()
-    expect(mocks.openDesktopStructuredSession).not.toHaveBeenCalled()
-    expect(mocks.openBotHomeTab).toHaveBeenCalledWith(localBotA)
-    expect(mocks.toastInfo).toHaveBeenCalledWith(
-      "Couldn't find that chat for this bot. Opened Home instead."
-    )
+    expect(mocks.state.activeWorktreeId).toBe('folder:home-a')
+    expect(mocks.focusedTabByWorktree['folder:home-a']).toBe('agent-session:session-home-bot-a')
+    expect(mocks.tabsByWorktree['worktree-1']).toBeUndefined()
+    expect(mocks.notices).toEqual(["Couldn't find that chat for this bot. Opened Home instead."])
   })
 
-  it('falls back to Home with a brief notice when the session is missing or deleted', async () => {
+  it('falls back to bot Home for missing sessions and short non-Orca ids without host RPC', async () => {
     mocks.callStructuredSessionParty.mockResolvedValueOnce({ location: null, lost: 'chat' })
-
     await openBotLinkSession('bot-a', 'session-missing-1')
+    expect(mocks.state.activeWorktreeId).toBe('folder:home-a')
+    expect(mocks.focusedTabByWorktree['folder:home-a']).toBe('agent-session:session-home-bot-a')
+    expect(mocks.notices).toEqual(["Couldn't find that chat for this bot. Opened Home instead."])
 
-    expect(mocks.activateFolder).not.toHaveBeenCalled()
-    expect(mocks.openDesktopStructuredSession).not.toHaveBeenCalled()
-    expect(mocks.openBotHomeTab).toHaveBeenCalledWith(localBotA)
-    expect(mocks.toastInfo).toHaveBeenCalledWith(
-      "Couldn't find that chat for this bot. Opened Home instead."
-    )
-  })
-
-  it('skips RPC and falls back to Home for a short non-Orca sessionId', async () => {
+    reset()
+    mocks.callStructuredSessionParty.mockRejectedValueOnce(new Error('unexpected host lookup'))
     await openBotLinkSession('bot-a', 'short')
-
-    expect(mocks.callStructuredSessionParty).not.toHaveBeenCalled()
-    expect(mocks.openDesktopStructuredSession).not.toHaveBeenCalled()
-    expect(mocks.openBotHomeTab).toHaveBeenCalledWith(localBotA)
-    expect(mocks.toastInfo).toHaveBeenCalledWith(
-      "Couldn't find that chat for this bot. Opened Home instead."
-    )
+    expect(mocks.state.activeWorktreeId).toBe('folder:home-a')
+    expect(mocks.focusedTabByWorktree['folder:home-a']).toBe('agent-session:session-home-bot-a')
+    expect(mocks.notices).toEqual(["Couldn't find that chat for this bot. Opened Home instead."])
   })
 
-  it('falls back to Home when the session disappears between ownership check and reveal', async () => {
+  it('never leaves Bot Home blank when reveal fails, throws, or the host disconnects', async () => {
     mocks.callStructuredSessionParty.mockResolvedValueOnce({
       location: { kind: 'chat', sessionId: 'session-bot-a-1', worktreeId: 'folder:home-a' }
     })
     mocks.openDesktopStructuredSession.mockResolvedValueOnce({
       kind: 'failed',
-      failure: { reason: 'gone', beforeEffects: true }
+      failure: { reason: 'unreachable', beforeEffects: false }
     })
-
     await openBotLinkSession('bot-a', 'session-bot-a-1')
+    expect(mocks.state.activeWorktreeId).toBe('folder:home-a')
+    expect(mocks.tabsByWorktree['folder:home-a']).toContain('agent-session:session-home-bot-a')
+    expect(mocks.focusedTabByWorktree['folder:home-a']).toBe('agent-session:session-home-bot-a')
+    expect(mocks.notices).toEqual(["Couldn't open that chat. Opened Home instead."])
 
-    expect(mocks.openBotHomeTab).toHaveBeenCalledWith(localBotA)
-    expect(mocks.toastInfo).toHaveBeenCalledWith(
-      "Couldn't find that chat for this bot. Opened Home instead."
-    )
+    reset()
+    mocks.callStructuredSessionParty.mockResolvedValueOnce({
+      location: { kind: 'chat', sessionId: 'session-remote-1', worktreeId: 'folder:home-remote' }
+    })
+    mocks.openDesktopStructuredSession.mockResolvedValueOnce({
+      kind: 'failed',
+      failure: { reason: 'unreachable', beforeEffects: false }
+    })
+    mocks.openBotChat.mockRejectedValueOnce(new Error('host disconnected'))
+    mocks.fetchFolderWorkspaces
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('offline'))
+    await openBotLinkSession('bot-remote', 'session-remote-1')
+    expect(mocks.state.activeWorktreeId).toBe('folder:home-remote')
+    expect(mocks.tabsByWorktree['folder:home-remote']).toEqual(['initial-terminal'])
+    expect(mocks.focusedTabByWorktree['folder:home-remote']).toBe('initial-terminal')
+    expect(mocks.notices).toEqual(["Couldn't open that chat. Opened Home instead."])
+
+    reset()
+    mocks.callStructuredSessionParty.mockResolvedValueOnce({
+      location: { kind: 'chat', sessionId: 'session-bot-a-1', worktreeId: 'folder:home-a' }
+    })
+    mocks.openDesktopStructuredSession.mockRejectedValueOnce(new Error('boom'))
+    await openBotLinkSession('bot-a', 'session-bot-a-1')
+    expect(mocks.focusedTabByWorktree['folder:home-a']).toBe('agent-session:session-home-bot-a')
+    expect(mocks.notices).toEqual(["Couldn't open that chat. Opened Home instead."])
+  })
+
+  it('prevents a stale Link 1 fallback from stealing focus or showing a notice after Link 2 wins', async () => {
+    const startSlowFallback = () => {
+      let resolveHome: ((sessionId: string) => void) | undefined
+      mocks.openBotChat.mockImplementationOnce(
+        () =>
+          new Promise<string>((resolve) => {
+            resolveHome = resolve
+          })
+      )
+      mocks.callStructuredSessionParty.mockResolvedValueOnce({ location: null, lost: 'chat' })
+      return {
+        link: openBotLinkSession('bot-a', 'session-missing-1'),
+        resolve: async () => {
+          await vi.waitFor(() => expect(resolveHome).toBeTypeOf('function'))
+          if (!resolveHome) {
+            throw new Error('openBotChat did not start')
+          }
+          return resolveHome
+        }
+      }
+    }
+
+    const first = startSlowFallback()
+    const finishLink1 = await first.resolve()
+    mocks.callStructuredSessionParty.mockResolvedValueOnce({
+      location: { kind: 'chat', sessionId: 'session-bot-a-2', worktreeId: 'folder:home-a' }
+    })
+    await openBotLinkSession('bot-a', 'session-bot-a-2')
+    finishLink1('session-home-bot-a')
+    await first.link
+    expect(mocks.state.activeWorktreeId).toBe('folder:home-a')
+    expect(mocks.focusedTabByWorktree['folder:home-a']).toBe('agent-session:session-bot-a-2')
+    expect(mocks.notices).toEqual([])
+
+    reset()
+    const crossBot = startSlowFallback()
+    const finishCross = await crossBot.resolve()
+    mocks.callStructuredSessionParty.mockResolvedValueOnce({
+      location: { kind: 'chat', sessionId: 'session-bot-b-1', worktreeId: 'folder:home-b' }
+    })
+    await openBotLinkSession('bot-b', 'session-bot-b-1')
+    finishCross('session-home-bot-a')
+    await crossBot.link
+    expect(mocks.state.activeWorktreeId).toBe('folder:home-b')
+    expect(mocks.focusedTabByWorktree['folder:home-b']).toBe('agent-session:session-bot-b-1')
+    expect(mocks.tabsByWorktree['folder:home-a']).toBeUndefined()
+    expect(mocks.notices).toEqual([])
   })
 
   it('guards locate and reveal deps against returning another workspace', async () => {
@@ -380,7 +446,6 @@ describe('openBotLinkSession', () => {
       worktreeId: 'folder:home-b',
       agent: 'claude'
     })
-
     let locateResult: unknown
     let revealResult: unknown
     mocks.openDesktopStructuredSession.mockImplementationOnce(
@@ -406,17 +471,19 @@ describe('openBotLinkSession', () => {
 
     expect(locateResult).toEqual({ location: null, lost: 'chat' })
     expect(revealResult).toBe('gone')
-    expect(mocks.openBotHomeTab).toHaveBeenCalledWith(localBotA)
+    expect(mocks.state.activeWorktreeId).toBe('folder:home-a')
+    expect(mocks.focusedTabByWorktree['folder:home-a']).toBe('agent-session:session-home-bot-a')
   })
 
-  it('reports host unreachable without falling back to Home when the paired host drops during verification', async () => {
+  it('reports host unreachable without switching workspaces when ownership verification disconnects', async () => {
     mocks.callStructuredSessionParty.mockRejectedValueOnce(new Error('ETIMEDOUT'))
 
     await openBotLinkSession('bot-remote', 'session-remote-1')
 
-    expect(mocks.openBotHomeTab).not.toHaveBeenCalled()
-    expect(mocks.toastInfo).toHaveBeenCalledWith(
+    expect(mocks.state.activeWorktreeId).toBe('folder:elsewhere')
+    expect(mocks.tabsByWorktree['folder:home-remote']).toBeUndefined()
+    expect(mocks.notices).toEqual([
       "Couldn't reach runtime:env-1. The bot may be there; open the link again once it's back."
-    )
+    ])
   })
 })
