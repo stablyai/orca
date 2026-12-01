@@ -33,6 +33,7 @@ class FakeSocket {
   readonly sent: (string | Buffer)[] = []
   readonly send = vi.fn((data: string | Buffer) => this.sent.push(data))
   readonly close = vi.fn()
+  readonly terminate = vi.fn()
 }
 
 class FakeTransport implements MobileSocketTransport {
@@ -98,7 +99,7 @@ function harness(
     const reply = ws.sent[1] ? JSON.parse(peer.openText(String(ws.sent[1]))!) : null
     return { ws, peer, transcriptHashB64, reply, socket: ready.at(-1) }
   }
-  return { connect, ready, transport }
+  return { connect, ready, transport, wiring }
 }
 
 function freshRegistry(): DeviceRegistry {
@@ -363,6 +364,60 @@ describe('device-key authentication (host)', () => {
         type: 'e2ee_error',
         error: { code: 'unauthorized' }
       })
+    })
+
+    it('names another teammate’s workspace only from a share device, and closes when that view ends', async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'orca-share-key-'))
+      const registry = new DeviceRegistry(dir)
+      const shares = shareStore(dir, sharedWithAlice)
+      const key = nacl.sign.keyPair()
+      const device = await shares.add({
+        botId: 'bot-1',
+        accountId: 'acct-alice',
+        scope: 'runtime',
+        devicePublicKeyB64: Buffer.from(key.publicKey).toString('base64')
+      })
+      const { connect, wiring } = harness(registry, undefined, shares)
+      const viewing = (teammateView: unknown) => (hash: string) => ({
+        deviceId: device.deviceId,
+        deviceProofB64: sign(key, 'auth', hash),
+        teammateView
+      })
+
+      const view = connect(viewing({ accountId: 'acct-bob' }))
+      expect(view.reply).toMatchObject({ type: 'e2ee_authenticated' })
+      expect(view.socket?.device.teammateView).toEqual({ accountId: 'acct-bob' })
+      const own = connect((hash) => ({
+        deviceId: device.deviceId,
+        deviceProofB64: sign(key, 'auth', hash)
+      }))
+      expect(own.socket?.device.teammateView).toBeUndefined()
+      for (const malformed of [{ accountId: '' }, { accountId: 'a', extra: 1 }, 'acct-bob', null]) {
+        expect(connect(viewing(malformed)).reply).toEqual({
+          type: 'e2ee_error',
+          error: { code: 'bad_auth' }
+        })
+      }
+
+      // A paired device's key never names a teammate's workspace.
+      const legacy = registry.addDevice('Laptop', 'runtime')
+      const migrating = connect(() => ({ deviceToken: legacy.token }))
+      const paired = nacl.sign.keyPair()
+      const forked = registerSocketDeviceKey(registry, migrating.socket!, {
+        devicePublicKeyB64: Buffer.from(paired.publicKey).toString('base64'),
+        deviceProofB64: sign(paired, 'register', migrating.transcriptHashB64)
+      })
+      expect(
+        connect((hash) => ({
+          deviceId: forked.deviceId,
+          deviceProofB64: sign(paired, 'auth', hash),
+          teammateView: { accountId: 'acct-bob' }
+        })).reply
+      ).toEqual({ type: 'e2ee_error', error: { code: 'bad_auth' } })
+
+      wiring.closeSockets((socket) => socket.device.teammateView !== undefined)
+      expect(view.ws.terminate).toHaveBeenCalled()
+      expect(own.ws.terminate).not.toHaveBeenCalled()
     })
 
     it('refuses a malformed row without telling the client its key is gone', () => {

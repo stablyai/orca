@@ -2,6 +2,7 @@
 import { RuntimeRpcMobilePairing } from './runtime-rpc-mobile-pairing'
 import { publishHostDescriptor } from '../../hosts/platform-probe/host-descriptor'
 import type { OrcaRuntimeRpcServerOptions } from './runtime-rpc-pairing-types'
+import { peerViewEnded } from '../../../bots/team-share/teammate-peer-view-request'
 import {
   ORCAD_IDLE_STOP_CLOSE_CODE,
   ORCAD_IDLE_STOP_CLOSE_REASON
@@ -18,6 +19,11 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
     super(options)
     // Its share device store owns teammates' devices; the share list and connector reach them here.
     this.runtime.botShareDevices = this
+    // A teammate's view of another's workspace ends with that share, as the owner's view does.
+    this.runtime.onBotsWritten(() => {
+      const bots = this.runtime.bots.list()
+      this.mobileSocketWiring?.closeSockets((socket) => peerViewEnded(socket.device, bots))
+    })
   }
 
   /** Each bot's teammates with a share device on it: who already accepted its share. */

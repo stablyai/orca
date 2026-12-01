@@ -17,7 +17,7 @@ import type {
 import type { RpcContext } from '../../runtime/rpc/core'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { botOfSession } from '../bot-session-tabs'
-import { isOwnersView } from './teammate-view-caller'
+import { actingShareScopeOf } from './teammate-view-caller'
 import {
   botHomesOfChats,
   readBotConversationActsFor,
@@ -30,12 +30,13 @@ export function botShareScopeOf(
   return context.callerScope?.kind === 'bot-share' ? context.callerScope : null
 }
 
-/** The teammate who acts on a call (`botShareScopeOf`'s, less the owner viewing their workspace,
- *  who acts as himself): for who did it and whose marks move, never for which list it reads. */
+/** The teammate who acts on a call (`botShareScopeOf`'s; on a view of someone's workspace its
+ *  viewer, none for the owner, who acts as himself): for who did it and whose marks move, never for
+ *  which list it reads. */
 export function actingTeammateOf(
   context: Pick<RpcContext, 'callerScope'>
 ): BotShareCallerScope | null {
-  return isOwnersView(context.callerScope) ? null : botShareScopeOf(context)
+  return actingShareScopeOf(context.callerScope)
 }
 
 /** Whom a teammate's new chat acts for: them, as their share row names them now, never the owner. */
@@ -68,8 +69,8 @@ export function stampHomeChatActsFor(
   workspaceId: string,
   sessionId: string,
   person: TabPerson,
-  /** The owner viewing `person`'s workspace: the chat is his, its tab stays in their list. */
-  author?: 'owner'
+  /** Someone viewing `person`'s workspace: the chat is theirs, its tab stays in that list. */
+  author?: ChatAuthor
 ): void {
   const bots = runtime.bots.list()
   const teammate = person === 'owner' ? null : tabListTeammate(person)
@@ -87,18 +88,26 @@ export function stampHomeChatActsFor(
   }
   runtime.getOrchestrationDb().recordBotConversationActsFor(
     sessionId,
-    teammate && author === 'owner'
-      ? { actsFor: [...OWNER_ACTS_FOR], listHolder: person }
+    teammate && author
+      ? {
+          actsFor:
+            author === 'owner'
+              ? [...OWNER_ACTS_FOR]
+              : [botShareAccountAsker(bot, author.accountId)],
+          listHolder: person
+        }
       : {
           actsFor: teammate ? [botShareAccountAsker(bot, teammate.accountId)] : [...OWNER_ACTS_FOR]
         }
   )
 }
 
-/** Whom a call's new chat is by when that is not whose list it lands in: the owner viewing a
- *  teammate's workspace. */
-export function chatAuthorOf(scope: RpcCallerScope | undefined): 'owner' | undefined {
-  return isOwnersView(scope) ? 'owner' : undefined
+/** Whom a new chat is by when that is not whose list it lands in. */
+export type ChatAuthor = NonNullable<BotShareCallerScope['viewedBy']>
+
+/** A call's `ChatAuthor`: whoever views a teammate's workspace, the owner or another teammate. */
+export function chatAuthorOf(scope: RpcCallerScope | undefined): ChatAuthor | undefined {
+  return scope?.kind === 'bot-share' ? scope.viewedBy : undefined
 }
 
 /** A worker chat's stamp, written as it is created (`stampHomeChatActsFor`), from its Run's starter

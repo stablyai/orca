@@ -1,7 +1,12 @@
 // A create's tab, for the person its creator named before the chat existed.
 import type { NewChatTabPerson, TabPerson } from '../../../../../bots/team-share/teammate-rules'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import { stampHomeChatActsFor } from '../../../../../bots/team-share/bot-share-chats'
+import {
+  stampHomeChatActsFor,
+  type ChatAuthor
+} from '../../../../../bots/team-share/bot-share-chats'
+
+export type { ChatAuthor }
 import type { PreparedStructuredAgentSessionCreate } from './structured-agent-session-create'
 import type { AgentSessionAttachParams } from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'
 
@@ -14,7 +19,7 @@ export function withCreateTabPerson(
   runtime: AttachPersonRuntime,
   prepared: PreparedStructuredAgentSessionCreate,
   person: NewChatTabPerson,
-  { stampsActsFor, author }: { stampsActsFor?: true; author?: 'owner' }
+  { stampsActsFor, author }: { stampsActsFor?: true; author?: ChatAuthor }
 ): Omit<PreparedStructuredAgentSessionCreate, 'tab'> & { tab: PersonTab | null } {
   const tab = person === 'no-one' || !prepared.tab ? null : { ...prepared.tab, person }
   const workspaceId = prepared.tab?.workspaceId ?? prepared.attachParams.location.workspaceId
@@ -40,7 +45,7 @@ export function withAttachPerson(
   person: TabPerson,
   stampsActsFor: true | undefined,
   /** The owner viewing `person`'s workspace (`chatAuthorOf`): his chat, in their list. */
-  author?: 'owner'
+  author?: ChatAuthor
 ): AgentSessionAttachParams {
   // Only a call that may found a chat (no fence) can make a new one to stamp.
   if (stampsActsFor && attachParams.envelope.expectedRuntimeFence === null) {

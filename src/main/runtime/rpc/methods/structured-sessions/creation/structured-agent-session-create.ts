@@ -1,6 +1,6 @@
 import { computeAgentSessionPayloadFingerprint } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import type { NewChatTabPerson } from '../../../../../bots/team-share/teammate-rules'
-import { withCreateTabPerson } from './structured-agent-session-create-tab-person'
+import { withCreateTabPerson, type ChatAuthor } from './structured-agent-session-create-tab-person'
 import type { StructuredSessionSurface } from '../../../../agent-session/lifecycle/structured-agent-session-close'
 import { structuredAgentSessionTabId } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { seededPermissionMode } from '../../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
@@ -186,7 +186,7 @@ export async function commitStructuredAgentSessionCreate(args: {
    *  A bot's chat records its own; a worker's person is its Run's. */
   stampsActsFor?: true
   /** Whom a person's own create is by when not whose list it lands in (`chatAuthorOf`). */
-  author?: 'owner'
+  author?: ChatAuthor
 }): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
   const prepared = withCreateTabPerson(args.runtime, args.prepared, args.person, args)
   const tab = prepared.tab
@@ -297,7 +297,7 @@ export async function createStructuredAgentSessionForWorktree(args: {
   /** Whom the chat's tab is for, decided by the creator (`commitStructuredAgentSessionCreate`). */
   person: NewChatTabPerson
   stampsActsFor?: true
-  author?: 'owner'
+  author?: ChatAuthor
   firstMessage?: StructuredAgentSessionFirstMessage
   signal?: AbortSignal
   beforeFirstMessage?: () => void | Promise<void>

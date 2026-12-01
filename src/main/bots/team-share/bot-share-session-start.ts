@@ -33,10 +33,15 @@ async function startNewBotShareSession(
   bot: Bot,
   scope: BotShareCallerScope
 ): Promise<string> {
-  if (scope.viewedBy === 'owner') {
-    // The owner's chat beside theirs: his, listed with theirs; no one's empty chat is reused.
+  const viewer = scope.viewedBy
+  if (viewer) {
+    // The viewer's chat beside theirs: the viewer's, listed with theirs; no one's empty chat is reused.
     return await startBotSession(runtime, bot, {
-      actsFor: { actsFor: [...OWNER_ACTS_FOR], listHolder: teammateTabListKey(scope) }
+      actsFor: {
+        actsFor:
+          viewer === 'owner' ? [...OWNER_ACTS_FOR] : [botShareAsker(bot, { ...scope, ...viewer })],
+        listHolder: teammateTabListKey(scope)
+      }
     })
   }
   const empty = await openEmptyBotChat(

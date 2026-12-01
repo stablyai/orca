@@ -1,5 +1,8 @@
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { isTeammateViewDevice } from '../../bots/team-share/teammate-view-caller'
+import {
+  isTeammateViewDevice,
+  viewerDeviceOfView
+} from '../../bots/team-share/teammate-view-caller'
 import { collectLocalSavedStructuredAgentSessionIds } from '../agent-session/lifecycle/saved-structured-agent-session-restoration'
 import type {
   RuntimeConstructionBindings as Bindings,
@@ -273,7 +276,7 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBots {
     const pairedDeviceName = deps?.getPairedDeviceName ?? (() => null)
     // The owner's view of a teammate's workspace is a device on this computer, named as it is.
     this.getPairedDeviceNameFn = (pairedDeviceId) =>
-      isTeammateViewDevice(pairedDeviceId)
+      isTeammateViewDevice(pairedDeviceId) && !viewerDeviceOfView(pairedDeviceId)
         ? this.machineName.read()
         : pairedDeviceName(pairedDeviceId)
     this.getPairedDeviceAccountFn = deps?.getPairedDeviceAccount ?? (() => null)

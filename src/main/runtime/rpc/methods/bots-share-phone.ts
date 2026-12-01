@@ -22,8 +22,8 @@ import { SHARE_SELF } from '../../../../shared/bots/bot-share-rpc-methods'
 function shareComputer(context: RpcContext): string {
   if (
     context.callerScope?.kind !== 'bot-share' ||
-    // The owner's view of their workspace is no computer of theirs.
-    context.callerScope.viewedBy === 'owner' ||
+    // A view of their workspace (the owner's, or another teammate's) is no computer of theirs.
+    context.callerScope.viewedBy !== undefined ||
     !context.pairedDeviceId ||
     context.pairedDeviceParentId !== undefined
   ) {

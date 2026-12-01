@@ -8,6 +8,7 @@ import type { DeviceSelfRpcContext } from '../core'
 import { pairedDeviceTypistOf } from './pairing/paired-device-typist'
 import { botSharePersonName } from '../../../../shared/bots/bot-home-of'
 import { botShareCallerScopeOf, callerScopeOf } from './pairing/device-principal'
+import { viewerDeviceOfView } from '../../../bots/team-share/teammate-view-caller'
 import type {
   DelegatedPhone,
   DelegatedMobileDeviceSyncResult
@@ -179,18 +180,21 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
   /** What a paired device is called: its row's name, or for a teammate's device (which has no row
    *  here) the teammate's name. */
   pairedDeviceName(deviceId: string): string | null {
-    const share = this.botShareDevices?.get(deviceId)
+    // A teammate's view of another's workspace is named as the device it runs beside.
+    const device = viewerDeviceOfView(deviceId) ?? deviceId
+    const share = this.botShareDevices?.get(device)
     return share
-      ? (this.pairedDeviceTypist(deviceId)?.name ?? null)
-      : (this.deviceRegistry?.getDevice(deviceId)?.name ?? null)
+      ? (this.pairedDeviceTypist(device)?.name ?? null)
+      : (this.deviceRegistry?.getDevice(device)?.name ?? null)
   }
   /** Who typed a paired device's message; see `pairedDeviceTypistOf`. */
   pairedDeviceTypist(
     deviceId: string,
     connectionClaim?: DeviceOrcaAccount | null
   ): PairedDeviceTypist | null {
-    // A shared agent's teammate (their desktop or its phone) types as the account the share names.
-    const teammate = this.botShareDevices?.get(deviceId)
+    // A shared agent's teammate (their desktop or its phone) types as the account the share names,
+    // in another teammate's workspace too.
+    const teammate = this.botShareDevices?.get(viewerDeviceOfView(deviceId) ?? deviceId)
     if (teammate) {
       const bot = this.runtime.bots.list().find((entry) => entry.id === teammate.botId)
       return { id: teammate.accountId, name: botSharePersonName(bot ?? {}, teammate.accountId) }

@@ -30,8 +30,9 @@ export function dispatchStarterOf(
   scope: RpcCallerScope | undefined
 ): DispatchStarter {
   if (scope?.kind === 'bot-share') {
-    // The owner's view of their workspace starts his own work.
-    return scope.viewedBy === 'owner' ? 'owner' : botHomeKey({ accountId: scope.accountId })
+    // A view of their workspace starts its viewer's own work: the owner's, or another teammate's.
+    const viewer = scope.viewedBy ?? { accountId: scope.accountId }
+    return viewer === 'owner' ? 'owner' : botHomeKey(viewer)
   }
   // With no agent shared with anyone, every starter here is the owner.
   if (creator.kind === 'system' || !bots.some((bot) => bot.shares?.some(isAccountShare))) {

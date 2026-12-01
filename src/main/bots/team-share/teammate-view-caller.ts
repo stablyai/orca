@@ -1,11 +1,14 @@
 // The host's own window viewing a teammate's workspace acts as one more device of that teammate: its
 // calls run with their scope (marked as the owner's view) on a device of its own, and name the
-// workspace by the window's key for it (`person:`) where the teammate's devices name the Home.
+// workspace by the window's key for it (`person:`) where the teammate's devices name the Home. Another
+// teammate's connection that names them (`teammateView` on its auth) is one more such device, its
+// viewer that teammate.
 import type { Bot } from '../../../shared/bot-types'
 import { botShareUsable } from '../../../shared/bots/bot-team-shares'
 import {
   homeOfPersonWorkspace,
   parsePersonWorkspaceKey,
+  personWorkspaceKey,
   type PersonWorkspaceKey
 } from '../../../shared/workspace/identity/person-workspace-key'
 import { isTeammateViewOwner } from '../../../shared/workspace/identity/teammate-view-owner-name'
@@ -14,8 +17,10 @@ import type {
   RpcCallerScope
 } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { withWorkspaceIds } from './teammate-wire-workspace-values'
+import type { TeammateViewAuth } from '../../../shared/remote-runtime/pairing/teammate-view-auth'
 
 const VIEW_DEVICE_PREFIX = 'owner-view:'
+const PEER_VIEW_DEVICE_PREFIX = 'peer-view:'
 
 /** The window's environment selector for its view of a teammate's workspace (`teammateViewOwner`). */
 export function isTeammateViewSelector(selector: string | null | undefined): boolean {
@@ -27,22 +32,66 @@ function teammateViewDeviceId(key: PersonWorkspaceKey): string {
   return `${VIEW_DEVICE_PREFIX}${key}`
 }
 
+/** A teammate's view of another's workspace: its own device, beside the viewer's own (`/` never
+ *  appears in an encoded device id). */
+function peerViewDeviceId(viewerDeviceId: string, key: PersonWorkspaceKey): string {
+  return `${PEER_VIEW_DEVICE_PREFIX}${encodeURIComponent(viewerDeviceId)}/${key}`
+}
+
+function parsePeerViewDevice(deviceId: string): { viewer: string; key: string } | null {
+  if (!deviceId.startsWith(PEER_VIEW_DEVICE_PREFIX)) {
+    return null
+  }
+  const rest = deviceId.slice(PEER_VIEW_DEVICE_PREFIX.length)
+  const slash = rest.indexOf('/')
+  try {
+    return slash > 0
+      ? { viewer: decodeURIComponent(rest.slice(0, slash)), key: rest.slice(slash + 1) }
+      : null
+  } catch {
+    return null
+  }
+}
+
 export function isTeammateViewDevice(deviceId: string): boolean {
-  return deviceId.startsWith(VIEW_DEVICE_PREFIX)
+  return deviceId.startsWith(VIEW_DEVICE_PREFIX) || parsePeerViewDevice(deviceId) !== null
+}
+
+/** The teammate's share device a peer view runs beside; null for the owner's view and any other. */
+export function viewerDeviceOfView(deviceId: string): string | null {
+  return parsePeerViewDevice(deviceId)?.viewer ?? null
 }
 
 /** The teammate a view device is one more device of. */
 export function teammateOfViewDevice(
   deviceId: string
 ): { botId: string; accountId: string } | null {
-  const ref = isTeammateViewDevice(deviceId)
-    ? parsePersonWorkspaceKey(deviceId.slice(VIEW_DEVICE_PREFIX.length))
-    : null
+  const key = deviceId.startsWith(VIEW_DEVICE_PREFIX)
+    ? deviceId.slice(VIEW_DEVICE_PREFIX.length)
+    : parsePeerViewDevice(deviceId)?.key
+  const ref = key ? parsePersonWorkspaceKey(key) : null
   return ref ? { botId: ref.botId, accountId: ref.accountId } : null
 }
 
 export function isOwnersView(scope: RpcCallerScope | undefined): boolean {
   return scope?.kind === 'bot-share' && scope.viewedBy === 'owner'
+}
+
+/** Who acts on a call: the owner on his view, the viewing teammate on theirs, else the caller's
+ *  own scope. Null for a caller that is not a teammate's. */
+export function actingShareScopeOf(scope: RpcCallerScope | undefined): BotShareCallerScope | null {
+  if (scope?.kind !== 'bot-share' || scope.viewedBy === 'owner') {
+    return null
+  }
+  if (!scope.viewedBy) {
+    return scope
+  }
+  return {
+    kind: 'bot-share',
+    botId: scope.botId,
+    accountId: scope.viewedBy.accountId,
+    ...(scope.workspaceTier ? { workspaceTier: true as const } : {})
+  }
 }
 
 export type TeammateViewCaller = {
@@ -81,6 +130,35 @@ export function teammateViewCaller(
     pairedDeviceId: teammateViewDeviceId(key),
     home
   }
+}
+
+/** The caller a teammate's connection naming another teammate's workspace runs as: that teammate's
+ *  view, as the owner's window has it, viewed by the caller. Null unless the caller works in the
+ *  agent's workspaces and names someone else whose share is accepted and usable. */
+export function peerTeammateViewCaller(
+  viewer: BotShareCallerScope,
+  viewerDeviceId: string,
+  view: TeammateViewAuth,
+  bots: readonly Pick<Bot, 'id' | 'folderWorkspaceId' | 'shares'>[]
+): (TeammateViewCaller & { key: PersonWorkspaceKey }) | null {
+  const agent = bots.find((bot) => bot.id === viewer.botId)
+  if (!agent || !viewer.workspaceTier || view.accountId === viewer.accountId) {
+    return null
+  }
+  const key = personWorkspaceKey({
+    folderWorkspaceId: agent.folderWorkspaceId,
+    botId: agent.id,
+    accountId: view.accountId
+  })
+  const caller = teammateViewCaller(key, bots)
+  return caller
+    ? {
+        key,
+        home: caller.home,
+        callerScope: { ...caller.callerScope, viewedBy: { accountId: viewer.accountId } },
+        pairedDeviceId: peerViewDeviceId(viewerDeviceId, key)
+      }
+    : null
 }
 
 /** Swaps one workspace for another wherever a value names a workspace, as an id or a selector. */

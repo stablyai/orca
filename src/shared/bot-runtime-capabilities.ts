@@ -106,6 +106,10 @@ export const BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY = 'bots.google-phone-s
 // workers' worktrees), each list scoped to them; an older host, or a teammate's older Orca, keeps chats and files.
 export const BOTS_SHARE_WORKSPACES_CAPABILITY = 'bots.share-workspaces.v1' as const
 
+// Host lets a workspace teammate's connection act in another teammate's workspace of the shared agent,
+// as the owner's window does (`teammateView` on its device-key auth); an older host refuses that auth.
+export const BOTS_SHARE_TEAMMATE_VIEWS_CAPABILITY = 'bots.share-teammate-views.v1' as const
+
 // Host lets a phone finish a sign-in in its own browser when nothing can show the page: Linear's and GitHub's
 // trip ends at "Open Orca" (bots.connect.start `returnTo`), and Google's address is pasted (google.finishSignIn).
 export const CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY =
@@ -143,6 +147,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_AVATAR_REVISION_RUNTIME_CAPABILITY,
   BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY,
   BOTS_SHARE_WORKSPACES_CAPABILITY,
+  BOTS_SHARE_TEAMMATE_VIEWS_CAPABILITY,
   BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY,
   CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY
 ] as const

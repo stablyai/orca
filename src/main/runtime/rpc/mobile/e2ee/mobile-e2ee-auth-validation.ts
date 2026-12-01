@@ -6,14 +6,29 @@ import {
   isDeviceProofB64,
   verifyDeviceProof
 } from '../../../../../shared/remote-runtime/pairing/device-key-proof'
+import {
+  parseTeammateViewAuth,
+  type TeammateViewAuth
+} from '../../../../../shared/remote-runtime/pairing/teammate-view-auth'
 
 export type ClassifiedE2EEAuth =
   | { kind: 'token'; deviceToken: string; clientCapabilities?: unknown }
-  | { kind: 'device-key'; deviceId: string; deviceProofB64: string; clientCapabilities?: unknown }
+  | {
+      kind: 'device-key'
+      deviceId: string
+      deviceProofB64: string
+      clientCapabilities?: unknown
+      teammateView?: TeammateViewAuth
+    }
   | { kind: 'invalid' }
 
 const V2_TOKEN_KEYS = 'deviceToken,transcriptHashB64,type,v'
-const V2_DEVICE_KEY_KEYS = new Set(['clientCapabilities', 'deviceId', 'deviceProofB64'])
+const V2_DEVICE_KEY_KEYS = new Set([
+  'clientCapabilities',
+  'deviceId',
+  'deviceProofB64',
+  'teammateView'
+])
 
 /** The one parser for e2ee_auth: every accepted shape, nothing mixed. */
 export function classifyE2EEAuth(
@@ -66,7 +81,9 @@ export function classifyE2EEAuth(
     }
   }
   const rest = keys.filter((key) => key !== 'type' && key !== 'v' && key !== 'transcriptHashB64')
+  const teammateView = 'teammateView' in auth ? parseTeammateViewAuth(auth.teammateView) : undefined
   if (
+    teammateView !== null &&
     rest.every((key) => V2_DEVICE_KEY_KEYS.has(key)) &&
     typeof auth.deviceId === 'string' &&
     auth.deviceId.length > 0 &&
@@ -77,7 +94,8 @@ export function classifyE2EEAuth(
       kind: 'device-key',
       deviceId: auth.deviceId,
       deviceProofB64: auth.deviceProofB64,
-      clientCapabilities: auth.clientCapabilities
+      clientCapabilities: auth.clientCapabilities,
+      ...(teammateView ? { teammateView } : {})
     }
   }
   return { kind: 'invalid' }
@@ -99,7 +117,12 @@ export type DeviceKeyResolution<TDevice> =
   | { kind: 'unavailable' }
 
 export function authenticateMobileE2EE<
-  TDevice extends { deviceToken?: string; scope?: string }
+  TDevice extends {
+    deviceToken?: string
+    scope?: string
+    botShare?: unknown
+    teammateView?: TeammateViewAuth
+  }
 >(args: {
   plaintext: string
   v2Session: DesktopMobileE2EEV2Session | null
@@ -157,9 +180,20 @@ export function authenticateMobileE2EE<
     purpose: 'auth',
     transcriptHashB64: args.v2Session.transcriptHashB64
   })
-  return verified
-    ? { ok: true, device: resolution.device, clientCapabilities: auth.clientCapabilities }
-    : { ok: false, code: 'bad_proof' }
+  if (!verified) {
+    return { ok: false, code: 'bad_proof' }
+  }
+  // Only a teammate's share device may act in another teammate's workspace (teammate-view-auth.ts).
+  if (auth.teammateView && !resolution.device.botShare) {
+    return { ok: false, code: 'bad_auth' }
+  }
+  return {
+    ok: true,
+    device: auth.teammateView
+      ? { ...resolution.device, teammateView: auth.teammateView }
+      : resolution.device,
+    clientCapabilities: auth.clientCapabilities
+  }
 }
 
 // Seal revocation so only the pinned host can make clients delete keys; storage failures must not become Unauthorized re-pair prompts.

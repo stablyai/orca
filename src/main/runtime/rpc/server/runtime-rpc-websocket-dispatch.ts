@@ -16,6 +16,7 @@ import { MOBILE_RPC_METHOD_ROUTES } from './runtime-rpc-mobile-method-routing'
 import { isUntaggedTrackerCall, withDefaultScopeServer } from './runtime-rpc-mobile-tracker-methods'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { WorktreeRemove } from '../../../../shared/rpc-contract/workspaces/worktree-params'
+import { routePeerViewRequest } from '../../../bots/team-share/teammate-peer-view-request'
 
 export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
   // Relay only to configured execution hosts; unreachable targets fail, never run locally. Return null after relay/reply.
@@ -159,16 +160,43 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
         reply(JSON.stringify(this.buildError(request.id, 'unauthorized', 'Invalid device')))
         return
       }
-      if (this.stagedReplies.answerRead(request, shareDevice.deviceId, reply)) {
+      const callerScope = botShareCallerScopeOf(shareDevice, authenticatedSocket.clientCapabilities)
+      const route = routePeerViewRequest(
+        request,
+        {
+          scope: callerScope,
+          deviceId: shareDevice.deviceId,
+          view: authenticatedSocket.device.teammateView
+        },
+        this.runtime.bots.list()
+      )
+      if (route.kind === 'refused') {
+        reply(JSON.stringify(this.buildError(request.id, 'forbidden', 'unknown_tab_list_person')))
         return
       }
-      await this.dispatchForDevice(request, reply, sendBinary, ws, authenticatedSocket, {
-        deviceId: shareDevice.deviceId,
-        parentDeviceId: shareDevice.parentDeviceId,
-        scope: shareDevice.scope,
-        principal: botSharePrincipalOf(shareDevice),
-        callerScope: botShareCallerScopeOf(shareDevice, authenticatedSocket.clientCapabilities)
-      })
+      if (route.kind === 'quiet') {
+        return
+      }
+      const viewed = route.kind === 'view' ? route : null
+      const deviceId = viewed?.deviceId ?? shareDevice.deviceId
+      if (this.stagedReplies.answerRead(request, deviceId, reply)) {
+        return
+      }
+      await this.dispatchForDevice(
+        viewed?.request ?? request,
+        reply,
+        sendBinary,
+        ws,
+        authenticatedSocket,
+        {
+          deviceId,
+          parentDeviceId: shareDevice.parentDeviceId,
+          scope: shareDevice.scope,
+          principal: botSharePrincipalOf(shareDevice),
+          callerScope: viewed?.callerScope ?? callerScope,
+          ...(viewed ? { view: viewed.view } : {})
+        }
+      )
       return
     }
     // E2EE already proves channel identity; request fields cannot substitute credentials.

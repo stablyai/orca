@@ -1,0 +1,183 @@
+// A teammate's connection that names another teammate's workspace acts there as the owner's window view
+// does: through the host's real socket handler, dispatcher, runtime, chat host and store. Its acts land
+// in that teammate's list as the viewer's own; the owner's tab list, picks and window stay as they were.
+import { randomUUID } from 'node:crypto'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import nacl from 'tweetnacl'
+import { afterEach, expect, it, vi } from 'vitest'
+import { z } from 'zod'
+import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
+import type { AuthenticatedMobileSocket } from '../../runtime/rpc/mobile/mobile-socket-wiring'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
+import { remoteRuntimeClientCapabilities } from '../../../shared/remote-runtime/remote-runtime-client-capabilities'
+import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
+import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
+import { structuredAgentSessionCreateParams } from '../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
+import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
+import { ownersSide } from './teammate-browser-pages.test-support'
+import { startTerminalsOnTheHost } from './teammate-terminals.test-support'
+import { O, OTHER, rig, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
+import { peerViewEnded } from './teammate-peer-view-request'
+
+afterEach(settleTeammateRig)
+
+type Rig = Awaited<ReturnType<typeof rig>>
+const Response = z.looseObject({
+  ok: z.boolean(),
+  result: z.unknown().optional(),
+  error: z.looseObject({ code: z.string().optional(), message: z.string().optional() }).optional()
+})
+const Frame = z.looseObject({
+  worktree: z.string(),
+  tabs: z.array(z.looseObject({ id: z.string(), sessionId: z.string().optional() }))
+})
+const Created = z.object({ tab: z.looseObject({ id: z.string(), parentTabId: z.string() }) })
+
+/** Other's computer, signed in on the host's socket handler with `teammateView` naming `viewed`. */
+async function otherViews(
+  r: Rig,
+  viewed: string = TEAMMATE.accountId,
+  { workspaceTier = true }: { workspaceTier?: boolean } = {}
+) {
+  // The rig's devices stand for Mate's and the owner's; the server only signs in Other's.
+  const devices = r.runtime.botShareDevices
+  const server = new OrcaRuntimeRpcServer({
+    runtime: r.runtime,
+    userDataPath: mkdtempSync(join(tmpdir(), 'teammate-peer-view-'))
+  })
+  server['loadPairingIdentity']()
+  r.runtime.botShareDevices = devices
+  const row = await server.getBotShareDevices()!.add({
+    ...OTHER,
+    scope: 'runtime',
+    devicePublicKeyB64: Buffer.from(nacl.sign.keyPair().publicKey).toString('base64')
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these fields of a signed-in socket.
+  const socket = {
+    connectionId: `socket-${row.deviceId}`,
+    device: {
+      deviceId: row.deviceId,
+      scope: 'runtime',
+      clientId: row.deviceId,
+      callerFingerprint: 'other',
+      credentialRevision: 0,
+      botShare: OTHER,
+      teammateView: { accountId: viewed }
+    },
+    transcriptHashB64: null,
+    clientCapabilities: remoteRuntimeClientCapabilities([
+      ...ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
+      ...(workspaceTier ? [BOTS_SHARE_WORKSPACES_CAPABILITY] : [])
+    ]),
+    transport: { transport: 'direct' }
+  } as unknown as AuthenticatedMobileSocket
+  const call = async (method: string, params?: unknown) => {
+    const replies: unknown[] = []
+    await server['handleWebSocketMessage'](
+      JSON.stringify({ id: `${method}-${randomUUID()}`, method, params }),
+      (reply: string) => void replies.push(JSON.parse(reply)),
+      () => true,
+      undefined,
+      undefined,
+      null,
+      socket
+    )
+    return Response.parse(replies.at(-1))
+  }
+  const ok = async (method: string, params?: unknown) => {
+    const answer = await call(method, params)
+    expect(answer, `${method} ${JSON.stringify(answer)}`).toMatchObject({ ok: true })
+    return answer.result
+  }
+  const K = personWorkspaceKey({ folderWorkspaceId: r.folderId, ...TEAMMATE })
+  return { call, ok, K, worktree: `id:${K}`, device: socket.device, server }
+}
+
+it('lands a teammate’s acts in the workspace they view, as theirs, the owner’s side byte for byte as it was', async () => {
+  const r = await rig()
+  startTerminalsOnTheHost(r)
+  await r.reveal('owner-desk', O)
+  await chatTabCommandsSettled()
+  const owners = await ownersSide(r)
+  const ownersSaved = JSON.stringify(r.runtime['store']!.getWorkspaceSession!())
+  const mate = await r.subscribe('mate-desk')
+  const mateSees = (act: string, check: (frame: z.infer<typeof Frame>) => boolean) =>
+    vi.waitFor(() => expect(check(Frame.parse(mate.at(-1))), act).toBe(true))
+  const view = await otherViews(r)
+
+  // Mate's list, keyed as the viewer's window keys it.
+  const listed = Frame.parse(await view.ok('session.tabs.list', { worktree: view.worktree }))
+  expect(listed.worktree).toBe(view.K)
+  const terminal = Created.parse(
+    await view.ok('session.tabs.createTerminal', { worktree: view.worktree })
+  )
+  await mateSees('new terminal', (f) => f.tabs.some((tab) => tab.id === terminal.tab.id))
+
+  const sessionId = randomUUID()
+  await view.ok(
+    'agentSession.create',
+    structuredAgentSessionCreateParams({
+      sessionId,
+      worktree: view.worktree,
+      agent: 'codex',
+      randomUuid: randomUUID
+    })
+  )
+  await chatTabCommandsSettled()
+  // Other's chat, in Mate's list.
+  expect(r.runtime.getOrchestrationDb().getBotConversationActsFor(sessionId)).toMatchObject({
+    actsFor: [{ kind: 'person', userId: OTHER.accountId }],
+    listHolder: 'teammate:bot-1:usr_mate'
+  })
+  expect(r.runtime.chatTabPerson(sessionId)).toBe('teammate:bot-1:usr_mate')
+  await mateSees('new chat', (f) => f.tabs.some((tab) => tab.sessionId === sessionId))
+  expect((await r.list('other-desk')).tabs.some((tab) => tab.sessionId === sessionId)).toBe(false)
+
+  await view.ok('session.tabs.close', {
+    worktree: view.worktree,
+    tabId: terminal.tab.parentTabId,
+    reason: 'user'
+  })
+  await mateSees('close', (f) => !f.tabs.some((tab) => tab.id === terminal.tab.id))
+  await chatTabCommandsSettled()
+
+  expect(await ownersSide(r)).toBe(owners)
+  expect(JSON.stringify(r.runtime['store']!.getWorkspaceSession!())).toBe(ownersSaved)
+  // The view's picks die with it, as the owner's view's do.
+  expect(JSON.stringify(r.runtime['clientSessionTabSelections'].serialize())).not.toContain(
+    'peer-view:'
+  )
+})
+
+it('refuses a view without workspace access, of oneself, or of a share not accepted, and ends one with its share', async () => {
+  const r = await rig()
+  const refused = { ok: false, error: { message: 'unknown_tab_list_person' } }
+  const list = (view: Awaited<ReturnType<typeof otherViews>>) =>
+    view.call('session.tabs.list', { worktree: view.worktree })
+
+  expect(
+    await list(await otherViews(r, TEAMMATE.accountId, { workspaceTier: false }))
+  ).toMatchObject(refused)
+  expect(await list(await otherViews(r, OTHER.accountId))).toMatchObject(refused)
+  expect(await list(await otherViews(r, 'usr_stranger'))).toMatchObject(refused)
+
+  const view = await otherViews(r)
+  expect(await list(view)).toMatchObject({ ok: true })
+  expect(peerViewEnded(view.device, r.runtime.bots.list())).toBe(false)
+
+  // Mate's share is removed: the view's socket is closed, and any next call is refused.
+  const closeSockets = vi.fn()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the server calls only closeSockets on its wiring here.
+  view.server['mobileSocketWiring'] = { closeSockets } as never
+  await r.runtime.bots.update(TEAMMATE.botId, (bot) => ({
+    shares: bot.shares!.filter(
+      (share) => share.kind !== 'account' || share.accountId !== TEAMMATE.accountId
+    )
+  }))
+  const [ended] = closeSockets.mock.calls.at(-1)!
+  expect(ended({ device: view.device })).toBe(true)
+  expect(ended({ device: { ...view.device, teammateView: undefined } })).toBe(false)
+  expect(await list(view)).toMatchObject(refused)
+})

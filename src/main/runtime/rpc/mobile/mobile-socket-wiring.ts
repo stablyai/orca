@@ -113,6 +113,15 @@ export class MobileSocketWiring {
     clearInterval(this.ephemeralSweep)
   }
 
+  /** Closes each signed-in socket `ended` names, at once, as a revoke closes its device's. */
+  closeSockets(ended: (socket: AuthenticatedMobileSocket) => boolean): void {
+    for (const socket of Array.from(this.authenticatedSockets.values())) {
+      if (ended(socket)) {
+        socket.ws.terminate()
+      }
+    }
+  }
+
   /** Removes idle session-only browser rows and cuts any socket still bound to them. */
   sweepIdleEphemeralDevices(now: number): string[] {
     let removed: string[] = []

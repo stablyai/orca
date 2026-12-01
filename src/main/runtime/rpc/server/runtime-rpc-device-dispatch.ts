@@ -5,6 +5,8 @@ import { randomUUID } from 'node:crypto'
 import type { WebSocket } from 'ws'
 import type { DeviceScope } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RpcCallerScope } from '../callers/rpc-caller-scope'
+import type { PersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
+import { homeAnswerToView } from '../../../bots/team-share/teammate-view-caller'
 import type { RpcRequest, RpcResponse } from '../core'
 import type { RpcDispatchStreamingOptions } from '../dispatch/dispatcher-stream-options'
 import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
@@ -136,6 +138,8 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcMobileDevices {
       scope: DeviceScope
       principal: DevicePrincipal
       callerScope: RpcCallerScope
+      /** A teammate's view of another's workspace: its answers name the view where the Home is. */
+      view?: PersonWorkspaceKey
     },
     paired: Pick<
       RpcDispatchStreamingOptions,
@@ -190,7 +194,11 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcMobileDevices {
     // A stream on a channel lives until a reply ends it (an answer, an error or `end`; the client
     // ends it there too), the client closes the channel, or the socket closes. A subscribe handler
     // returns once it registers, so its return is not the stream's end.
-    const sendReply = (response: RpcResponse): void => {
+    const sendReply = (answer: RpcResponse): void => {
+      const response =
+        device.view && answer.ok
+          ? { ...answer, result: homeAnswerToView(answer.result, device.view) }
+          : answer
       const whole = replyForRequest(JSON.stringify(response))
       if (!whole || !response.ok || !response.streaming || isEndResult(response.result)) {
         channel?.release()
