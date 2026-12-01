@@ -894,6 +894,10 @@
         "increase": "Increase font size"
       }
     },
+    "resetUndo": {
+      "message": "{{setting}} reset to default",
+      "undo": "Undo"
+    },
     "appearance": {
       "language": {
         "title": "Language",

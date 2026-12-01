@@ -13,6 +13,10 @@ import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { ToggleGroup, ToggleGroupItem } from '../../ui/toggle-group'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
+import {
+  dismissSettingResetUndoToast,
+  showSettingResetUndoToast
+} from '../form-controls/setting-reset-undo-toast'
 
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { matchesSettingsSearch } from '../search/settings-search'
@@ -219,7 +223,10 @@ export function TerminalAdvancedSection({
                 <Input
                   aria-label={wordSeparatorsLabel}
                   value={wordSeparatorDraft}
-                  onChange={(e) => commitWordSeparatorDraft(e.target.value)}
+                  onChange={(e) => {
+                    dismissSettingResetUndoToast('terminalWordSeparator')
+                    commitWordSeparatorDraft(e.target.value)
+                  }}
                   variant="code"
                   spellCheck={false}
                   className="min-w-0 flex-1"
@@ -229,7 +236,15 @@ export function TerminalAdvancedSection({
                     type="button"
                     variant="ghost"
                     size="xs"
-                    onClick={() => commitWordSeparatorDraft(TERMINAL_DEFAULT_WORD_SEPARATOR)}
+                    onClick={() => {
+                      const previousDraft = wordSeparatorDraft
+                      commitWordSeparatorDraft(TERMINAL_DEFAULT_WORD_SEPARATOR)
+                      showSettingResetUndoToast({
+                        settingId: 'terminalWordSeparator',
+                        settingLabel: wordSeparatorsLabel,
+                        onUndo: () => commitWordSeparatorDraft(previousDraft)
+                      })
+                    }}
                   >
                     {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
                   </Button>
