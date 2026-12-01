@@ -1,54 +1,20 @@
 import type { RuntimeTerminalWaitBlockedReason } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import {
-  readTerminalTailPreview,
-  tailLineAt,
-  type TerminalTailLineSource
-} from '../output/tail/terminal-tail-state'
+import { buildTailLines } from '../output/tail/terminal-tail-state'
 import { tailMayContainBlockedSignal } from '../output/tail/terminal-tail-sentinel-index'
 import { findActionableTerminalWaitBlockedSignal } from './terminal-wait-detection'
 import { terminalWaitBlockedSentinelRe } from '../../agent-state-rules/blocked-text-layer'
 
-type LazyPreview = string | (() => string)
-
-function resolvePreview(preview: LazyPreview): string {
-  return typeof preview === 'function' ? preview() : preview
-}
-
-function collectTrimmedWaitText(lines: TerminalTailLineSource, partialLine: string): string {
-  const parts: string[] = []
-  for (let index = 0; index < lines.length; index += 1) {
-    const trimmed = tailLineAt(lines, index).trim()
-    if (trimmed.length > 0) {
-      parts.push(trimmed)
-    }
-  }
-  if (partialLine.length > 0) {
-    const trimmed = partialLine.trim()
-    if (trimmed.length > 0) {
-      parts.push(trimmed)
-    }
-  }
-  return parts.join('\n')
-}
-
 export function buildTerminalWaitText(
-  lines: TerminalTailLineSource,
+  lines: string[],
   partialLine: string,
-  preview: LazyPreview
+  preview: string
 ): string {
-  const waitText = collectTrimmedWaitText(lines, partialLine)
+  const waitText = buildTailLines(lines, partialLine)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join('\n')
   // Readiness headers can fall outside the short preview.
-  return waitText.length > 0 ? waitText : resolvePreview(preview)
-}
-
-export function readTerminalWaitText(record: {
-  tailBuffer: TerminalTailLineSource
-  tailPartialLine: string
-  tailPreview: string | null
-}): string {
-  return buildTerminalWaitText(record.tailBuffer, record.tailPartialLine, () =>
-    readTerminalTailPreview(record)
-  )
+  return waitText.length > 0 ? waitText : preview
 }
 
 export type TerminalTailWaitState = {
@@ -60,16 +26,15 @@ export type TerminalTailWaitState = {
 
 // Per-chunk caching avoids reparsing 256KiB tails; parse only candidate-bearing tails.
 export function computeTerminalTailWaitState(
-  lines: TerminalTailLineSource,
+  lines: string[],
   partialLine: string,
-  preview: LazyPreview
+  preview: string
 ): TerminalTailWaitState {
   const tailInspection = inspectTerminalWaitTail(lines, partialLine)
   if (!tailInspection.fromTail) {
-    const resolvedPreview = resolvePreview(preview)
     return {
-      waitText: resolvedPreview,
-      signal: findActionableTerminalWaitBlockedSignal(resolvedPreview.toLowerCase()),
+      waitText: preview,
+      signal: findActionableTerminalWaitBlockedSignal(preview.toLowerCase()),
       fromTail: false
     }
   }
@@ -77,9 +42,12 @@ export function computeTerminalTailWaitState(
     // Signal-free chunks need no retained 256KiB waitText rebuild.
     return { waitText: '', signal: null, fromTail: true }
   }
-  const tailText = collectTrimmedWaitText(lines, partialLine)
+  const tailText = buildTailLines(lines, partialLine)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join('\n')
   const fromTail = tailText.length > 0
-  const waitText = fromTail ? tailText : resolvePreview(preview)
+  const waitText = fromTail ? tailText : preview
   return {
     waitText,
     signal: findActionableTerminalWaitBlockedSignal(waitText.toLowerCase()),
@@ -88,20 +56,20 @@ export function computeTerminalTailWaitState(
 }
 
 function inspectTerminalWaitTail(
-  lines: TerminalTailLineSource,
+  lines: string[],
   partialLine: string
 ): { fromTail: boolean; mayContainBlockedSignal: boolean } {
   return {
     fromTail: hasVisibleTailLine(lines) || partialLine.trim().length > 0,
-    // Absence requires a full scan; the ring index checks only newly produced lines.
+    // Absence requires a full scan; the index instead checks only newly produced lines.
     mayContainBlockedSignal:
       tailMayContainBlockedSignal(lines) || terminalWaitBlockedSentinelRe().test(partialLine)
   }
 }
 
-function hasVisibleTailLine(lines: TerminalTailLineSource): boolean {
-  for (let index = 0; index < lines.length; index += 1) {
-    if (tailLineAt(lines, index).trim().length > 0) {
+function hasVisibleTailLine(lines: string[]): boolean {
+  for (const line of lines) {
+    if (line.trim().length > 0) {
       return true
     }
   }

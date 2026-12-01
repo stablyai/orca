@@ -1,7 +1,7 @@
 // What this computer keeps about asks from agents on servers it is paired to: whether a person lets
 // each server's agents message agents here, the asks waiting for that choice or for admission, and
 // which pairing it last announced itself under. The introductions and per-agent allowances tables
-// are read only by the v53 migration and stay so an older build can still open this database.
+// are no longer read: no old grant turns a server on, and an older build can still open them.
 // A server is known by its host key's fingerprint, which outlives a re-pair and no other server can
 // claim; `environment_id` is only the pairing to reach it by, rewritten when it answers under another.
 import type { OrchestrationDb } from '../orchestration-db'

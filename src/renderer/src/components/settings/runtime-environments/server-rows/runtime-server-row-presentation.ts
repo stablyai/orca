@@ -1,9 +1,4 @@
 import { translate } from '@/i18n/i18n'
-import {
-  getOrcadSshDeployment,
-  type PublicKnownRuntimeEnvironment
-} from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 import type { Translate } from '@/i18n/use-translate'
 import '@/runtime/hosts/connections/runtime-host-connection-state'
 import {
@@ -165,16 +160,4 @@ export function formatRuntimeEndpointAddress(endpoint: string | undefined): stri
   } catch {
     return endpoint
   }
-}
-
-/** The row's name: a managed server by its SSH host's label, others by the row's title. */
-export function getRuntimeServerRowName(
-  environment: PublicKnownRuntimeEnvironment,
-  targets: SshTarget[],
-  title: string
-): string {
-  const deployment = getOrcadSshDeployment(environment)
-  return deployment
-    ? (targets.find((target) => target.id === deployment.sshTargetId)?.label ?? environment.name)
-    : title
 }

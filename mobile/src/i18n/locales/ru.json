@@ -5860,7 +5860,14 @@
       "isolationUnavailableAndroid": "Для Orca нужен Android System WebView или Chrome версии 99 или новее. Обновите его в Play Маркете или выберите более новый в «Параметры разработчика > Реализация WebView».",
       "webViewInUse": "На этом устройстве установлен {{name}} {{version}}.",
       "downloadingLatestApp": "Скачивание последней версии",
-      "downloadProgressFromHost": "с {{host}} · {{progress}}"
+      "downloadProgressFromHost": "с {{host}} · {{progress}}",
+      "sameBuildFailed": "Ваш компьютер по-прежнему отдаёт ту же сборку приложения. Обновите Orca на компьютере или откройте диагностику.",
+      "generationUnreadableDetail": "Не удалось прочитать кэшированные файлы приложения.",
+      "pageFaultDetail": "При открытии приложения произошла ошибка.",
+      "documentLoadTimeoutDetail": "Загрузка приложения заняла слишком много времени.",
+      "pageReadyTimeoutDetail": "Приложение загрузилось, но не завершило запуск.",
+      "documentLoadFailedDetail": "Не удалось загрузить страницу.",
+      "diagnostics": "Диагностика"
     },
     "pageRouteUnavailable": {
       "updateTitle": "Обновите Orca",
@@ -5871,6 +5878,11 @@
     },
     "downloadProgress": {
       "megabytes": "{{received}} из {{total}} МБ"
+    },
+    "iosTooOld": {
+      "update": "Для Orca нужна iOS {{version}} или новее. Обновите её в «Настройки > Основные > Обновление ПО».",
+      "cannotUpdate": "Для Orca нужна iOS {{version}} или новее, но на это устройство её установить нельзя.",
+      "noUpdateOffered": "Если обновление не предлагается, Orca не сможет работать на этом устройстве."
     }
   },
   "workspace": {
@@ -6155,6 +6167,11 @@
       "botMissing": "Бот, от имени которого работает эта автоматизация, больше не существует.",
       "botFolderMissing": "Папка бота больше недоступна.",
       "botPaused": "{{bot}} приостановлен, поэтому Orca пропустил этот запуск.",
+      "earlierRunQueued": "Предыдущий запланированный запуск ещё ждал старта, поэтому Orca пропустила этот.",
+      "precheckDidNotExit": "Предварительная проверка не завершилась за {{seconds}} с.",
+      "newWorkspaceDidNotStart": "Новое рабочее пространство и его агент не запустились за {{seconds}} с.",
+      "chatDidNotTakeRun": "Чат агента не принял этот запуск за {{seconds}} с.",
+      "terminalDidNotStart": "Терминал агента не запустился за {{seconds}} с.",
       "agentInterrupted": "Агент был прерван до завершения этого запуска.",
       "botsOffByTeam": "Ваша команда выключила ботов, поэтому Orca пропустила этот запуск."
     },
@@ -7188,7 +7205,8 @@
         "skipped": "Пропущены",
         "notNow": "Не сейчас",
         "heldImagesLimit": "Ответы уходят одним комментарием, а в нём не больше {{max}} фото. Уберите часть и попробуйте снова.",
-        "heldSkillsLimit": "Ответы уходят одним комментарием, а в нём не больше {{max}} навыков. Уберите часть и попробуйте снова."
+        "heldSkillsLimit": "Ответы уходят одним комментарием, а в нём не больше {{max}} навыков. Уберите часть и попробуйте снова.",
+        "heldTextLimit": "Ответы уходят одним комментарием, а в нём не больше {{max}} символов. Сократите один из ответов и попробуйте снова."
       },
       "chat": {
         "opensInItems": "Открывается в «Элементах»",
@@ -7230,7 +7248,11 @@
           "linked": "{{chat}} привязал {{link}} к {{items}}"
         },
         "anotherChat": "Другой чат",
-        "anotherAgent": "Другой агент"
+        "anotherAgent": "Другой агент",
+        "forBotLead": "Для",
+        "forBot": "Для {{name}}",
+        "itemUpdate": "Обновление элемента",
+        "itemUpdateForBot": "Обновление элемента, для {{name}}"
       },
       "status": {
         "planned": "Запланировано",

@@ -142,6 +142,10 @@ export function forwardGuestShortcutInput(
     page &&
     keybindingMatchesAction('browser.focusAddressBar', input, process.platform, keybindings)
   ) {
+    // Transfer WebContents focus off the guest before the renderer focuses the address bar input.
+    if (typeof renderer.focus === 'function') {
+      renderer.focus()
+    }
     renderer.send('ui:focusBrowserAddressBar', { browserPageId: browserTabId })
   } else if (
     page &&

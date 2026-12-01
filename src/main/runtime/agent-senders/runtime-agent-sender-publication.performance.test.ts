@@ -9,10 +9,6 @@ import type { AgentSessionRecordReader } from '../orchestration/addressing/sessi
 import { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import { TerminalIdentitySource } from '../terminal/identity/terminal-identity-source'
 import { readIssuedTerminalHandles } from '../terminal/identity/terminal-issued-handle-reader'
-import {
-  EMPTY_TAIL_LINE_RING,
-  EMPTY_TRANSCRIPT_LINE_RING
-} from '../terminal/output/tail/terminal-line-ring'
 import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
@@ -148,15 +144,15 @@ describe('RuntimeAgentSenderAssociations unchanged-frame refresh budget', () => 
         title: null,
         titleUpdatedAt: null,
         lastOutputAt: null,
-        tailBuffer: EMPTY_TAIL_LINE_RING,
-        tailTranscriptBuffer: EMPTY_TRANSCRIPT_LINE_RING,
+        tailBuffer: [],
+        tailTranscriptBuffer: [],
         tailTranscriptChars: 0,
         tailPartialLine: '',
         tailPendingAnsi: '',
         tailRedrawCursor: null,
         tailTruncated: false,
         tailLinesTotal: 0,
-        tailPreview: null,
+        preview: '',
         waitBlockedAt: null
       } satisfies RuntimePtyWorktreeRecord)
       leaves.set(`${tabId}\0${leafId}`, {
@@ -174,15 +170,15 @@ describe('RuntimeAgentSenderAssociations unchanged-frame refresh budget', () => 
         lastOutputAt: null,
         lastExitCode: null,
         lastExitCause: null,
-        tailBuffer: EMPTY_TAIL_LINE_RING,
-        tailTranscriptBuffer: EMPTY_TRANSCRIPT_LINE_RING,
+        tailBuffer: [],
+        tailTranscriptBuffer: [],
         tailTranscriptChars: 0,
         tailPartialLine: '',
         tailPendingAnsi: '',
         tailRedrawCursor: null,
         tailTruncated: false,
         tailLinesTotal: 0,
-        tailPreview: null,
+        preview: '',
         waitBlockedAt: null,
         lastAgentStatus: null,
         lastAgentStatusObservedLive: false,

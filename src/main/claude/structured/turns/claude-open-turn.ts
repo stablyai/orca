@@ -24,7 +24,7 @@ import {
 } from '../../../native-chat/agent-session-timeline/agent-journal-turn-row-revision'
 import type { JournalTimelineItemResolution } from '../../../native-chat/agent-session-journal/writing/journal-timeline-resolution'
 import type { ClaudeUsageLimitEvidence } from '../journal/claude-usage-limits'
-import type { ClaudeStartedSend } from '../claude-structured-session-state'
+import type { ClaudeStartedSend } from '../claude-structured-dispatch-state'
 import type { ClaudeStructuredSessionEvent } from '../lifecycle/claude-structured-session-event'
 
 /** The ending a person's Stop at the write position would record instead. */

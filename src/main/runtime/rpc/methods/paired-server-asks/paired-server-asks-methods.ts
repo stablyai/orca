@@ -6,6 +6,7 @@ import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 import {
   knownServerAsksSupport,
+  knownServerPlatform,
   readServerAsksSupport
 } from '../../../orchestration/federation/paired-server-asks/paired-server-asks-pull'
 import {
@@ -14,15 +15,12 @@ import {
 } from '../../../orchestration/federation/paired-server-asks/paired-server-ask-decisions'
 import {
   getPairedServerAccess,
-  listPairedServerAccess,
   listPairedServerAsks,
   listPairedServerPrompts
 } from '../../../orchestration/db/federation/paired-server-asks-store'
 import {
-  PairedServerAllowancesParams,
   PairedServerAskDecideParams,
   PairedServerAskListParams,
-  PairedServerDisallowParams,
   PairedServerServersParams,
   PairedServerSetAccessParams,
   type PairedServerListItem
@@ -68,7 +66,14 @@ async function pairedServerItem(
     .resolveOrchestrationWorkerServer(entry.environmentId)
     .catch(() => null)
   if (!server) {
-    return { ...entry, serverName: entry.name, serverKey: null, access: null, supported: null }
+    return {
+      environmentId: entry.environmentId,
+      serverName: entry.name,
+      serverKey: null,
+      platform: null,
+      access: null,
+      supported: null
+    }
   }
   const support = knownServerAsksSupport(ctx.runtime, server)
   if (support === undefined) {
@@ -78,6 +83,7 @@ async function pairedServerItem(
     environmentId: entry.environmentId,
     serverName: server.name,
     serverKey: server.peerFingerprint,
+    platform: knownServerPlatform(ctx.runtime, server),
     access:
       getPairedServerAccess(ctx.runtime.getOrchestrationDb(), server.peerFingerprint)?.state ??
       null,
@@ -173,46 +179,6 @@ export const PAIRED_SERVER_ASKS_METHODS = [
         )
       }
       return { allowed: params.allowed }
-    }
-  }),
-  // A released phone's per-agent "Paired servers" list reads and removes these; each server's
-  // switch now covers every agent, so the list is the servers switched on.
-  defineMethod({
-    name: 'pairedServerAsks.allowances',
-    permission: 'workspace',
-    params: PairedServerAllowancesParams,
-    handler: async (_params, ctx) => {
-      const allowed = listPairedServerAccess(ctx.runtime.getOrchestrationDb()).filter(
-        (row) => row.state === 'allowed'
-      )
-      const names = await serverNames(
-        ctx,
-        allowed.map((row) => row.environmentId)
-      )
-      return {
-        servers: allowed.map((row) => ({
-          serverKey: row.serverKey,
-          environmentId: row.environmentId,
-          serverName: names.get(row.environmentId) ?? null
-        }))
-      }
-    }
-  }),
-  defineMethod({
-    name: 'pairedServerAsks.disallow',
-    permission: 'workspace',
-    params: PairedServerDisallowParams,
-    handler: async (params, ctx) => {
-      requirePerson(ctx, "change whether a paired server's agents may message agents here")
-      const access = getPairedServerAccess(ctx.runtime.getOrchestrationDb(), params.serverKey)
-      if (access) {
-        await setPairedServerAgentAccess(
-          ctx.runtime,
-          { serverKey: params.serverKey, environmentId: access.environmentId },
-          false
-        )
-      }
-      return { removed: true }
     }
   })
 ]

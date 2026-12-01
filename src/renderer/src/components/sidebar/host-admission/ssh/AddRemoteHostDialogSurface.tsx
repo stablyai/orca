@@ -13,7 +13,6 @@ import {
 import { AddRemoteHostSshConfigPicker } from './AddRemoteHostSshConfigPicker'
 import { AddRemoteHostSshFormPanel } from './AddRemoteHostSshFormPanel'
 import { AddRemoteHostServerFormPanel } from './AddRemoteHostServerFormPanel'
-import { allowPairedServerAgentsAfterPairing } from '../../../settings/runtime-environments/pairing/use-paired-server-agent-access'
 import { AddWslHostDialogBody } from '../wsl/AddWslHostDialogBody'
 import { remoteServerPairingFailureMessage } from '@/lib/remote-pairing/remote-server-pairing-error-copy'
 import {
@@ -62,7 +61,6 @@ export function AddRemoteHostDialog({
   const [serverName, setServerName] = useState('')
   const [pairingCode, setPairingCode] = useState('')
   const [allowLoopback, setAllowLoopback] = useState(false)
-  const [allowAgents, setAllowAgents] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const configSearchGeneration = useRef(0)
   const configSearchQuery = useRef('')
@@ -102,7 +100,6 @@ export function AddRemoteHostDialog({
     setServerName('')
     setPairingCode('')
     setAllowLoopback(false)
-    setAllowAgents(false)
   }
 
   const close = () => {
@@ -292,9 +289,6 @@ export function AddRemoteHostDialog({
             )
             return
           }
-          if (allowAgents) {
-            allowPairedServerAgentsAfterPairing(result.environment.id)
-          }
           const environments = await window.api.runtimeEnvironments.list()
           setRuntimeEnvironments(environments)
           await readRuntimeHostStatusSnapshots()
@@ -397,8 +391,6 @@ export function AddRemoteHostDialog({
               setAllowLoopback(false)
             }}
             onAllowLoopbackChange={setAllowLoopback}
-            allowAgents={allowAgents}
-            onAllowAgentsChange={setAllowAgents}
             onSubmit={() => void saveRemoteServer()}
             onCancel={close}
           />

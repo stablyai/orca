@@ -65,7 +65,7 @@ export type PairedServerDeclineReason =
 function declineBody(machine: string, to: string, reason: PairedServerDeclineReason): string {
   switch (reason.kind) {
     case 'server_blocked':
-      return `${machine} doesn't let agents on ${reason.serverName} message its bots. The owner can turn it on in Settings → Remote Orca Servers → ${reason.serverName}.`
+      return `${machine} doesn't let agents on ${reason.serverName} message its bots. The owner can turn it on in Settings → Bots → Messages from other computers.`
     case 'no_active_bot':
       return `No active bot named ${parseBotAddress(to) ?? to} on ${machine}.`
     case 'declined':

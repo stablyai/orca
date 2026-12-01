@@ -75,7 +75,7 @@ function applyAccess(
   return true
 }
 
-/** The server's switch in Settings or a pairing dialog; false when the pairing was removed first. */
+/** The server's switch in Settings › Bots; false when the pairing was removed first. */
 export async function setPairedServerAgentAccess(
   runtime: OrcaRuntimeService,
   route: PairedServerRoute,

@@ -8,16 +8,13 @@ import type { AgentSenderPublication } from '../../../shared/orchestration/mailb
 import type { RuntimeMobileSessionTabsResult } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { AgentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionRecordReader } from '../orchestration/addressing/session-lineage/structured-session-lineage'
+import { OrcaRuntimeService } from '../orca-runtime'
 import { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import { projectSessionTabsForClient } from '../rpc/methods/session-tabs/session-tabs-client-projection'
 import { createMobileSessionTabsDelivery } from '../session-tabs/publication/mobile-session-tabs-delivery'
 import { MobileSessionSnapshotsByWorktree } from '../session-tabs/publication/mobile-session-snapshots-by-worktree'
 import { TerminalIdentitySource } from '../terminal/identity/terminal-identity-source'
 import { readIssuedTerminalHandles } from '../terminal/identity/terminal-issued-handle-reader'
-import {
-  EMPTY_TAIL_LINE_RING,
-  EMPTY_TRANSCRIPT_LINE_RING
-} from '../terminal/output/tail/terminal-line-ring'
 import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
@@ -95,15 +92,15 @@ function createPtyRecord(
     title: null,
     titleUpdatedAt: null,
     lastOutputAt: null,
-    tailBuffer: EMPTY_TAIL_LINE_RING,
-    tailTranscriptBuffer: EMPTY_TRANSCRIPT_LINE_RING,
+    tailBuffer: [],
+    tailTranscriptBuffer: [],
     tailTranscriptChars: 0,
     tailPartialLine: '',
     tailPendingAnsi: '',
     tailRedrawCursor: null,
     tailTruncated: false,
     tailLinesTotal: 0,
-    tailPreview: null,
+    preview: '',
     waitBlockedAt: null
   }
 }
@@ -129,15 +126,15 @@ function createLeafRecord(
     lastOutputAt: null,
     lastExitCode: null,
     lastExitCause: null,
-    tailBuffer: EMPTY_TAIL_LINE_RING,
-    tailTranscriptBuffer: EMPTY_TRANSCRIPT_LINE_RING,
+    tailBuffer: [],
+    tailTranscriptBuffer: [],
     tailTranscriptChars: 0,
     tailPartialLine: '',
     tailPendingAnsi: '',
     tailRedrawCursor: null,
     tailTruncated: false,
     tailLinesTotal: 0,
-    tailPreview: null,
+    preview: '',
     waitBlockedAt: null,
     lastAgentStatus: null,
     lastAgentStatusObservedLive: false,
@@ -745,5 +742,115 @@ describe('RuntimeAgentSenderAssociations revision fast path', () => {
     expect(afterPrincipalWrite.current.principals).toEqual([
       { peerFingerprint: 'env-peer-1', homePeerFingerprint: 'home-peer-1' }
     ])
+  })
+
+  it('publishes live terminal sender associations through a real OrcaRuntimeService across title updates', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const runtime = new OrcaRuntimeService(null)
+    const deliveredFrames: RuntimeMobileSessionTabsResult[] = []
+    const unsubscribe = runtime.onMobileSessionTabsChanged(
+      (frame) => {
+        deliveredFrames.push(frame)
+      },
+      undefined,
+      'runtime'
+    )
+    try {
+      const rowId = `${TAB_A}::${LEAF_A}`
+      runtime.registerPty(PTY_ID_A, WORKTREE_A, null, {
+        tabId: TAB_A,
+        leafId: LEAF_A,
+        incarnationId: INCARNATION_ID_A
+      })
+      const syncGraph = (snapshotVersion: number, title: string) =>
+        runtime.syncWindowGraph(
+          1,
+          {
+            tabs: [
+              {
+                tabId: TAB_A,
+                worktreeId: WORKTREE_A,
+                title,
+                activeLeafId: LEAF_A,
+                layout: { type: 'leaf', leafId: LEAF_A }
+              }
+            ],
+            leaves: [
+              {
+                tabId: TAB_A,
+                worktreeId: WORKTREE_A,
+                leafId: LEAF_A,
+                paneRuntimeId: 1,
+                ptyId: PTY_ID_A,
+                paneTitle: title,
+                title
+              }
+            ],
+            mobileSessionTabs: [
+              {
+                worktree: WORKTREE_A,
+                publicationEpoch: 'real-runtime-test',
+                snapshotVersion,
+                activeGroupId: null,
+                activeTabId: rowId,
+                activeTabType: 'terminal',
+                tabs: [
+                  {
+                    type: 'terminal',
+                    id: rowId,
+                    parentTabId: TAB_A,
+                    leafId: LEAF_A,
+                    ptyId: PTY_ID_A,
+                    title,
+                    isActive: true
+                  }
+                ]
+              }
+            ]
+          },
+          { includeAgentSenders: true }
+        )
+
+      await syncGraph(1, 'Terminal 1')
+      const handle = runtime.getTerminalHandleForPaneKey(PANE_KEY_A)
+      expect(handle).toBeTruthy()
+      const expectedAssociation = {
+        identity: handle!,
+        paneKey: PANE_KEY_A,
+        worktreeId: WORKTREE_A
+      }
+
+      const reply = await syncGraph(2, 'Terminal 1')
+      expect(warnSpy).not.toHaveBeenCalled()
+      expect(reply.agentSenderAssociations?.associations).toContainEqual(expectedAssociation)
+
+      // Trigger real-app title-only frames without changing terminal identity.
+      const beforeFrames = deliveredFrames.length
+      const baseTime = 1_700_000_000_000
+      runtime.onPtyData(PTY_ID_A, '\x1b]0;Build step 1\x07', baseTime)
+      await vi.waitFor(() => {
+        expect(deliveredFrames.length).toBeGreaterThan(beforeFrames)
+      })
+      const afterFirstTitle = deliveredFrames.length
+      runtime.onPtyData(PTY_ID_A, '\x1b]0;Build step 2\x07', baseTime + 100)
+      await vi.waitFor(() => {
+        expect(deliveredFrames.length).toBeGreaterThan(afterFirstTitle)
+      })
+
+      expect(warnSpy).not.toHaveBeenCalled()
+      const firstTitleFrame = deliveredFrames[afterFirstTitle - 1]!
+      const secondTitleFrame = deliveredFrames.at(-1)!
+      expect(firstTitleFrame.agentSenderAssociations?.associations).toContainEqual(
+        expectedAssociation
+      )
+      expect(secondTitleFrame.agentSenderAssociations?.associations).toContainEqual(
+        expectedAssociation
+      )
+      expect(secondTitleFrame.agentSenderAssociations?.revision).toEqual(
+        firstTitleFrame.agentSenderAssociations?.revision
+      )
+    } finally {
+      unsubscribe()
+    }
   })
 })

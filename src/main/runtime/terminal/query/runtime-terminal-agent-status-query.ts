@@ -22,7 +22,7 @@ import {
 } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import { detectTerminalWaitBlockedReason } from '../wait/terminal-wait-detection'
 import { getTerminalState } from '../wait/terminal-wait-results'
-import { readTerminalWaitText } from '../wait/terminal-wait-tail-state'
+import { buildTerminalWaitText } from '../wait/terminal-wait-tail-state'
 
 export type RuntimeTerminalAgentStatusSnapshot = {
   waitText: string
@@ -233,9 +233,13 @@ export class RuntimeTerminalAgentStatusQuery {
   // Why the screen may only clear: the line tail keeps a dialog the TUI erased in place (#24187).
   private readWaitText(
     ptyId: string,
-    record: Pick<RuntimeLeafRecord, 'tailBuffer' | 'tailPartialLine' | 'tailPreview'>
+    record: Pick<RuntimeLeafRecord, 'tailBuffer' | 'tailPartialLine' | 'preview'>
   ): string {
-    const tailText = readTerminalWaitText(record)
+    const tailText = buildTerminalWaitText(
+      record.tailBuffer,
+      record.tailPartialLine,
+      record.preview
+    )
     if (detectTerminalWaitBlockedReason(tailText) === null) {
       return tailText
     }
