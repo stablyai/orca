@@ -21,9 +21,13 @@ export type PluginGitHostDeps = {
   /**
    * The raw worktree id a paired server knows a workspace by. Its rows carry the instance id the
    * client-side identity was built from; the server's own identity names it `local`, so the
-   * client identity is never forwarded as-is.
+   * client identity is never forwarded as-is. Asynchronous because a desktop that has not read
+   * the server's rows yet answers only after one bounded refresh.
    */
-  resolvePairedWorktreeId?(environmentId: string, instanceId: string): string | null
+  resolvePairedWorktreeId?(
+    environmentId: string,
+    instanceId: string
+  ): Promise<string | null> | string | null
   /** A runtime method on a paired server (`callRuntimeEnvironment`). */
   callRuntimeEnvironment?(
     environmentId: string,
@@ -58,10 +62,10 @@ export function parseWorktreeIdentityKey(
  *   read (an SSH target, a paired server without the instance id that addresses its rows), and
  *   `action_failed` for a folder workspace, which has no Git repository.
  */
-export function resolveWorkspaceAddress(
+export async function resolveWorkspaceAddress(
   deps: PluginGitHostDeps,
   workspaceId: string
-): PluginWorkspaceAddress {
+): Promise<PluginWorkspaceAddress> {
   if (workspaceId.startsWith('folder:')) {
     throw new PluginHostCallError(
       'action_failed',
@@ -83,7 +87,8 @@ export function resolveWorkspaceAddress(
   }
   if (hostId.startsWith('runtime:')) {
     const environmentId = hostId.slice('runtime:'.length)
-    const rawWorktreeId = deps.resolvePairedWorktreeId?.(environmentId, identity.instanceId) ?? null
+    const rawWorktreeId =
+      (await deps.resolvePairedWorktreeId?.(environmentId, identity.instanceId)) ?? null
     if (!rawWorktreeId) {
       throw new PluginHostCallError(
         'unavailable',
@@ -139,7 +144,7 @@ export async function callGitOnWorkspace<T = unknown>(
   if (!isWorkspaceRelativeRepo(input.repo)) {
     throw new PluginHostCallError('invalid_params', 'repo must be a path inside the workspace')
   }
-  const address = resolveWorkspaceAddress(deps, input.workspaceId)
+  const address = await resolveWorkspaceAddress(deps, input.workspaceId)
   // The worktree selector stays the workspace itself; `repoPath` names a repository inside it, so
   // the runtime never has to resolve a path that is not a registered workspace (REQ-001).
   const repoParams = input.repo === '' ? {} : { repoPath: input.repo }

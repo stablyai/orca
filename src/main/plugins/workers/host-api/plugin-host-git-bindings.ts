@@ -127,7 +127,7 @@ export type PluginGitHostRelay =
   NonNullable<PluginGitHostDeps['callRuntimeEnvironment']> extends never
     ? never
     : {
-        resolvePairedWorktreeId(environmentId: string, instanceId: string): string | null
+        resolvePairedWorktreeId(environmentId: string, instanceId: string): Promise<string | null>
         callRuntimeEnvironment(
           environmentId: string,
           method: string,

@@ -19,7 +19,8 @@ import { announceRowChanges, refreshRelayedRows } from './mobile-relay-host-rows
 import type { ServerReadsInParts } from './server-reads-in-parts'
 import { canonicalWorktreeIdentity } from '../../../shared/worktree/identity'
 import { PairedWorktreeIndex } from './paired-worktree-index'
-import { SERVER_FETCH_TIMEOUT_MS } from './server-worktree-fetch'
+import { SERVER_FETCH_TIMEOUT_MS, withinFetchBound } from './server-worktree-fetch'
+import { resolvePairedWorktreeId } from './paired-worktree-lookup'
 import { normalizePairedServerRow } from '../../../shared/sidebar-list/feed-facts/paired-server-rows'
 import type {
   MobileDesktopRelayHosts,
@@ -119,13 +120,27 @@ export class MobileRelayHostCatalog {
   private readonly worktreeIndex = new PairedWorktreeIndex()
 
   /**
-   * The raw worktree id a paired server knows a workspace by, from the rows last read under the
-   * current pairing; null until such a read, and for a host this catalog does not serve.
+   * `pairedWorktreeId` for a caller that cannot wait for an earlier row read — a plugin Git call
+   * can arrive before any workspace context was resolved. A miss refreshes the server's rows once,
+   * bounded and throttled; only a host the server really does not list answers null.
    */
-  pairedWorktreeId(hostId: ExecutionHostId, instanceId: string): string | null {
+  async pairedWorktreeIdResolved(
+    hostId: ExecutionHostId,
+    instanceId: string
+  ): Promise<string | null> {
     const parsed = parseExecutionHostId(hostId)
     return parsed?.kind === 'runtime'
-      ? this.worktreeIndex.find(parsed.environmentId, instanceId)
+      ? await resolvePairedWorktreeId(
+          {
+            hosts: this.options.hosts,
+            serverRows: this.options.serverRows,
+            worktreeIndex: this.worktreeIndex,
+            missFetchedAt: this.contextMissFetchedAt,
+            ...(this.options.now ? { now: this.options.now } : {})
+          },
+          parsed.environmentId,
+          instanceId
+        )
       : null
   }
 
