@@ -10,6 +10,7 @@ import {
   connectorThreadNote,
   type ConnectorMessageTiming
 } from '../../shared/connector-asker-prompt'
+import { connectorDirectMessageNote } from '../../shared/connectors/slack-direct-message'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { placeLaunchTarget } from './connector-places'
@@ -224,13 +225,14 @@ export function dispatchDelivery(
       const target = startTarget!
       const { agent, prompt, asker } = delivery
       const inTurn = knownRequest ? null : prepareAutomations(delivery)
-      const thread = asker ? connectorThreadNote(key.source, asker) : null
+      const place =
+        (asker ? connectorThreadNote(key.source, asker) : null) ?? connectorDirectMessageNote(key)
       const input = {
         agent,
         target,
         prompt,
         ...(asker ? { asker } : {}),
-        ...deliveryNote(delivery, later, inTurn, thread),
+        ...deliveryNote(delivery, later, inTurn, place),
         ...sentTiming(delivery, msLeft),
         ...together,
         ...reply
@@ -251,7 +253,7 @@ export function dispatchDelivery(
         text,
         ...(asker ? { asker } : {}),
         ...(delivery.resume ? { resume: true as const } : {}),
-        ...deliveryNote(delivery, later, inTurn),
+        ...deliveryNote(delivery, later, inTurn, connectorDirectMessageNote(key)),
         ...sentTiming(delivery, msLeft),
         ...together,
         ...reply
