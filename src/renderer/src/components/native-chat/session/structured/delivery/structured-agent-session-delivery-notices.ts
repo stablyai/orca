@@ -26,6 +26,27 @@ export type NativeChatDeliveryNoticeMap = ReadonlyMap<string, NativeChatDelivery
   readonly hasSending?: boolean
 }
 
+/** Stalled-turn notices depend only on submissions, so pending-send changes reuse them. */
+export function structuredAgentSessionStalledTurnNotices(
+  submissions: readonly AgentJournalSubmission[],
+  agentName: string
+): ReadonlyMap<string, NativeChatDeliveryNotice> {
+  const notices = new Map<string, NativeChatDeliveryNotice>()
+  for (const submission of submissions) {
+    if (
+      submission.dispatchState === 'unknown' &&
+      submission.reason === AGENT_SESSION_STALLED_TURN_SEND_REASON
+    ) {
+      notices.set(agentJournalSubmissionKey(submission.clientMessageId), {
+        text: agentSessionWriteNoticeText(
+          structuredAgentSessionRejectionParts(null, 'send', STALLED_TURN_SEND_FACT, { agentName })
+        )
+      })
+    }
+  }
+  return notices
+}
+
 /** Show sending until host rows arrive and host-worded rejections afterward; settled uncertain input remains ordinary transcript content. */
 export function structuredAgentSessionDeliveryNotices(args: {
   pending: readonly StructuredAgentSessionPendingSend[]
@@ -33,8 +54,11 @@ export function structuredAgentSessionDeliveryNotices(args: {
   agentName: string
   startFailures: readonly AgentSessionFailureFact[]
   commandItemIds?: ReadonlySet<string>
+  stalledTurnNotices?: ReadonlyMap<string, NativeChatDeliveryNotice>
 }): NativeChatDeliveryNoticeMap {
   const { agentName, submissions } = args
+  const stalled =
+    args.stalledTurnNotices ?? structuredAgentSessionStalledTurnNotices(submissions, agentName)
   const notices = new Map<string, NativeChatDeliveryNotice>()
   let hasSending = false
   // A row under the id is the host's to describe, before the sender settles from it.
@@ -57,15 +81,8 @@ export function structuredAgentSessionDeliveryNotices(args: {
     if (submission.dispatchState === 'pending') {
       hasSending = true
       notices.set(id, STRUCTURED_AGENT_SESSION_DELIVERY_SENDING)
-    } else if (
-      submission.dispatchState === 'unknown' &&
-      submission.reason === AGENT_SESSION_STALLED_TURN_SEND_REASON
-    ) {
-      notices.set(id, {
-        text: agentSessionWriteNoticeText(
-          structuredAgentSessionRejectionParts(null, 'send', STALLED_TURN_SEND_FACT, { agentName })
-        )
-      })
+    } else if (stalled.has(id)) {
+      notices.set(id, stalled.get(id)!)
     } else if (submission.dispatchState === 'rejected' && shown.has(id)) {
       // A failed start's words, unless its row carries them; other sentences quote their own.
       const fact = readWholeAgentSessionFailureFact(submission.rejection)

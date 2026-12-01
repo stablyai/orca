@@ -227,6 +227,21 @@ describe('codex silent-turn keepalive recovery', () => {
     ).toBe(false)
     expect(
       isCodexSilentTurnSnapshotToolRunning({
+        id: 'cc-1',
+        type: 'contextCompaction',
+        startedAtMs: 1_700_000_000_000
+      })
+    ).toBe(true)
+    expect(
+      isCodexSilentTurnSnapshotToolRunning({
+        id: 'cc-2',
+        type: 'contextCompaction',
+        startedAtMs: 1_700_000_000_000,
+        completedAtMs: 1_700_000_060_000
+      })
+    ).toBe(false)
+    expect(
+      isCodexSilentTurnSnapshotToolRunning({
         id: 'img-1',
         type: 'imageGeneration',
         status: 'in_progress'
@@ -758,6 +773,34 @@ describe('codex silent-turn keepalive recovery', () => {
         handle: { idKind: 'thread_id', id: 'working-child', runId: 'child-turn' }
       })
     ])
+  })
+
+  it('retires an unobserved helper when closeAgent completes with any receiver state', () => {
+    const fake = createFakeSession()
+    const closeAgent = (
+      method: string,
+      status: string,
+      agentsStates?: Record<string, { status: string }>
+    ) => ({
+      method,
+      threadId: 'thread-1',
+      params: {
+        item: {
+          id: 'close-3',
+          type: 'collabAgentToolCall',
+          tool: 'closeAgent',
+          status,
+          receiverThreadIds: ['idle-child'],
+          ...(agentsStates ? { agentsStates } : {})
+        }
+      }
+    })
+    fake.backgroundTasks.observe(closeAgent('item/started', 'inProgress'))
+    expect(fake.backgroundTasks.hasProtectedWork()).toBe(true)
+    fake.backgroundTasks.observe(
+      closeAgent('item/completed', 'completed', { 'idle-child': { status: 'completed' } })
+    )
+    expect(fake.backgroundTasks.hasProtectedWork()).toBe(false)
   })
 
   it('ignores duplicate thread/tokenUsage/updated notifications while honoring genuinely changing totals', async () => {

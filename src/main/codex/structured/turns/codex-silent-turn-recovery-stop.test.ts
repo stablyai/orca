@@ -28,22 +28,41 @@ describe('codex silent-turn recovery and explicit Stop', () => {
     vi.useRealTimers()
   })
 
-  it('escalates a later unconfirmed turn while an acknowledged Stop never completes', async () => {
-    const fake = createFakeSession()
-    const watch = watchFor(fake)
-    fake.session.activeTurnIds?.add('stopped')
-    watch.observeNotification('thread-1', 'turn/started', { turn: { id: 'stopped' } })
-    await expect(
-      interruptCodexTurn({ session: fake.session, threadId: 'thread-1', turnId: 'stopped' })
-    ).resolves.toEqual({ cancelled: true })
-    expect(fake.session.activeTurnIds?.has('stopped')).toBe(true)
+  it('escalates a later unconfirmed turn past 100/1,000 acknowledged Stops without scanning them', async () => {
+    for (const count of [100, 1_000]) {
+      const fake = createFakeSession()
+      let iterations = 0
+      class CountingSet extends Set<string> {
+        override [Symbol.iterator]() {
+          iterations += 1
+          return super[Symbol.iterator]()
+        }
+        override values() {
+          iterations += 1
+          return super.values()
+        }
+      }
+      fake.session.activeTurnIds = new CountingSet()
+      const watch = watchFor(fake)
+      for (let i = 0; i < count; i++) {
+        const turnId = `stopped-${i}`
+        fake.session.activeTurnIds.add(turnId)
+        watch.observeNotification('thread-1', 'turn/started', { turn: { id: turnId } })
+        await expect(
+          interruptCodexTurn({ session: fake.session, threadId: 'thread-1', turnId })
+        ).resolves.toEqual({ cancelled: true })
+      }
+      expect(fake.session.activeTurnIds.size).toBe(count)
 
-    fake.session.activeTurnIds?.add('stalled')
-    watch.observeNotification('thread-1', 'turn/started', { turn: { id: 'stalled' } })
-    await vi.advanceTimersByTimeAsync(10_000 + 5_000)
-    expect(interrupts(fake)).toBe(2)
-    expect(fake.forceCloseUnexpected).toHaveBeenCalledTimes(1)
-    watch.dispose()
+      fake.session.activeTurnIds.add('stalled')
+      watch.observeNotification('thread-1', 'turn/started', { turn: { id: 'stalled' } })
+      iterations = 0
+      await vi.advanceTimersByTimeAsync(10_000 + 5_000)
+      expect(interrupts(fake)).toBe(count + 1)
+      expect(fake.forceCloseUnexpected).toHaveBeenCalledTimes(1)
+      expect(iterations).toBe(0)
+      watch.dispose()
+    }
   })
 
   it('escalates a deferred unconfirmed turn once the other live turn completes', async () => {

@@ -4,11 +4,16 @@ import { agentJournalSubmissionKey } from '../../../../../../shared/agent-sessio
 import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { stripNoiseMessages } from '../../../../../../shared/native-chat/transcript/messages/native-chat-noise'
-import { structuredAgentSessionDeliveryNotices } from '../../session/structured/delivery/structured-agent-session-delivery-notices'
+import {
+  structuredAgentSessionDeliveryNotices,
+  structuredAgentSessionStalledTurnNotices
+} from '../../session/structured/delivery/structured-agent-session-delivery-notices'
 import {
   sameNoticesKept,
   stabilizeDeliveryNotices
 } from '../../session/structured/delivery/use-structured-agent-session-delivery-notices'
+import type { StructuredAgentSessionPendingSend } from '../../session/structured/delivery/structured-agent-session-pending-sends'
+import { structuredAgentSessionSendBody } from '../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { transcriptTailRow } from './native-chat-transcript-tail-row'
 
 it('hides opening activity only for a shown pending send before a turn runs', () => {
@@ -169,4 +174,45 @@ it('does zero entry visits on repeated unchanged renders after a historical noti
     expect(stabilizeDeliveryNotices(committed, countedRaw)).toBe(firstStable)
   }
   expect(visits).toBe(0)
+})
+
+it('reuses historical stalled-turn notices when only pending sends change', () => {
+  for (const count of [100, 1_000]) {
+    const submissions: AgentJournalSubmission[] = Array.from({ length: count }, (_, i) => ({
+      clientMessageId: `stalled-${i}`,
+      fence: 1,
+      payloadFingerprint: `fp-${i}`,
+      dispatchState: 'unknown',
+      providerItemId: null,
+      reason: AGENT_SESSION_STALLED_TURN_SEND_REASON,
+      submittedAt: i,
+      resolvedAt: i
+    }))
+    const stalledTurnNotices = structuredAgentSessionStalledTurnNotices(submissions, 'Codex')
+    for (const pendingCount of [0, 1, 2]) {
+      const notices = structuredAgentSessionDeliveryNotices({
+        pending: Array.from(
+          { length: pendingCount },
+          (_, i): StructuredAgentSessionPendingSend => ({
+            clientMessageId: `new-${i}`,
+            sessionId: 'sess-1',
+            body: structuredAgentSessionSendBody(`follow-up ${i}`, []),
+            previewUris: [],
+            queuedAt: i,
+            phase: 'sending',
+            issued: true
+          })
+        ),
+        submissions,
+        agentName: 'Codex',
+        startFailures: [],
+        stalledTurnNotices
+      })
+      expect(notices.size).toBe(count + pendingCount)
+      expect(notices.hasSending).toBe(pendingCount > 0)
+      for (const [id, notice] of stalledTurnNotices) {
+        expect(notices.get(id)).toBe(notice)
+      }
+    }
+  }
 })

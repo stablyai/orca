@@ -114,16 +114,6 @@ export function isCodexTurnSilenceHeld(
   )
 }
 
-export function hasOtherActiveCodexTurn(session: CodexSilentTurnSession, turnId: string): boolean {
-  // An acknowledged Stop may never send turn/completed, so it no longer counts as live work.
-  for (const id of session.activeTurnIds ?? []) {
-    if (id !== turnId && !session.abortedTurnIds?.has(id)) {
-      return true
-    }
-  }
-  return false
-}
-
 export function createCodexSteerGate(holdsSteers: () => boolean) {
   const waiters = new Set<() => void>()
   const wakeAll = (): void => {
@@ -180,18 +170,19 @@ export async function waitForCodexSteerGate(
 
 export function escalateUnconfirmedCodexTurn(input: {
   session: CodexSilentTurnSession
-  turnId: string
   hasActiveTools: boolean
+  /** Another watched turn still running, which the close would cut off. */
+  hasOtherLiveTurn: boolean
   allowClosed?: true
   onDone: () => void
 }): boolean {
-  const { session, turnId, hasActiveTools, allowClosed, onDone } = input
+  const { session, hasActiveTools, hasOtherLiveTurn, allowClosed, onDone } = input
   if (
     session.ended ||
     (!allowClosed && session.connection.closed) ||
     !session.forceCloseUnexpected ||
     isCodexTurnSilenceHeld(hasActiveTools ? 1 : 0, session) ||
-    hasOtherActiveCodexTurn(session, turnId)
+    hasOtherLiveTurn
   ) {
     return false
   }

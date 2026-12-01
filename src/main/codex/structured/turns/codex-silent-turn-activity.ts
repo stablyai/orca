@@ -186,8 +186,8 @@ export function isCodexSilentTurnSnapshotToolRunning(item: CodexThreadItem): boo
   if (!CODEX_SILENT_TURN_TOOL_ITEM_TYPES.has(item.type)) {
     return false
   }
-  if (item.type === 'sleep') {
-    // Sleep items carry no status: a start time without a completion time means still running.
+  if (item.type === 'sleep' || item.type === 'contextCompaction') {
+    // These items carry no status: a start time without a completion time means still running.
     return (
       !hasCodexItemCompletedTimestamp(item) &&
       (item.status === 'inProgress' || hasCodexItemStartedTimestamp(item))

@@ -7,6 +7,7 @@ import { dispatchWasWithdrawn } from '../../../../../../../shared/agent-session/
 import { structuredAgentSessionCommandItemIds } from '../../../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import {
   structuredAgentSessionDeliveryNotices,
+  structuredAgentSessionStalledTurnNotices,
   type NativeChatDeliveryNoticeMap
 } from './structured-agent-session-delivery-notices'
 import type { StructuredAgentSessionPendingSend } from './structured-agent-session-pending-sends'
@@ -35,6 +36,10 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
   )
   const startFailures = args.startFailures ?? loadedFailures
   const commandItemIds = useCommandItemIds(args.journalItems, hasRejected)
+  const stalledTurnNotices = useMemo(
+    () => structuredAgentSessionStalledTurnNotices(submissions, agentName),
+    [submissions, agentName]
+  )
   const notices = useMemo(
     () =>
       structuredAgentSessionDeliveryNotices({
@@ -42,9 +47,10 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
         submissions,
         agentName,
         startFailures,
-        commandItemIds
+        commandItemIds,
+        stalledTurnNotices
       }),
-    [pending, submissions, agentName, startFailures, commandItemIds]
+    [pending, submissions, agentName, startFailures, commandItemIds, stalledTurnNotices]
   )
   // Reuse unchanged notices/maps across submission batches without rescanning unchanged raw maps.
   const previousRef = useRef<StabilizedDeliveryNotices | null>(null)

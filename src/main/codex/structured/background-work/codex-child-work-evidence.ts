@@ -140,10 +140,7 @@ export class CodexChildWorkEvidence {
   ): string[] {
     const threadIds =
       frame?.kind === 'subagents'
-        ? [
-            ...frame.children.map((child) => child.agentThreadId),
-            ...(frame.notFoundThreadIds ?? [])
-          ]
+        ? [...frame.children.map((child) => child.agentThreadId), ...(frame.closedThreadIds ?? [])]
         : frame || CHILD_FRAME_METHODS.has(event.method)
           ? [event.threadId]
           : []

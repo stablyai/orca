@@ -82,8 +82,14 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
     }
     closingServer = escalateUnconfirmedCodexTurn({
       session,
-      turnId: state.turnId,
       hasActiveTools: hasActiveTools(),
+      // Scans only watched running turns; acknowledged Stops are tombstoned or marked aborted.
+      hasOtherLiveTurn: turns.some(
+        (w) =>
+          w !== state &&
+          session.activeTurnIds?.has(w.turnId) !== false &&
+          !session.abortedTurnIds?.has(w.turnId)
+      ),
       ...(allowClosed ? { allowClosed } : {}),
       onDone: () => {
         closingServer = false
