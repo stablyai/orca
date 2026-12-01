@@ -245,6 +245,23 @@ describe('local base ref refresh toast', () => {
       )
     }
 
+    /** The click handler React bound to this element, read back so a test can run it after the card changes. */
+    function reactClickHandler(element: HTMLElement): (() => void) | undefined {
+      for (const [key, props] of Object.entries(element)) {
+        if (
+          key.startsWith('__reactProps') &&
+          typeof props === 'object' &&
+          props !== null &&
+          'onClick' in props &&
+          typeof props.onClick === 'function'
+        ) {
+          const onClick = props.onClick
+          return () => onClick()
+        }
+      }
+      return undefined
+    }
+
     /** The host's answers, one deferred reply per runtime call. */
     function stubHost(): { calls: string[]; answer: (result: unknown) => void } {
       const calls: string[] = []
@@ -292,22 +309,12 @@ describe('local base ref refresh toast', () => {
       act(() => showFor('repo-replaced', LOCAL_ONLY))
       act(() => vi.advanceTimersByTime(0))
       // The old card's own handler, as a late click on it would run it.
-      const oldSync = screen.getByRole('button', { name: 'Sync' })
-      const propsKey = Object.keys(oldSync).find((key) => key.startsWith('__reactProps'))
-      const oldProps: unknown = propsKey ? Reflect.get(oldSync, propsKey) : undefined
-      const oldClick: unknown =
-        typeof oldProps === 'object' && oldProps !== null
-          ? Reflect.get(oldProps, 'onClick')
-          : undefined
+      const oldClick = reactClickHandler(screen.getByRole('button', { name: 'Sync' }))
       expect(typeof oldClick).toBe('function')
 
       act(() => showFor('repo-replaced', REFRESH))
       settle()
-      act(() => {
-        if (typeof oldClick === 'function') {
-          oldClick()
-        }
-      })
+      act(() => oldClick?.())
 
       expect(host.calls).toEqual([])
       expect(shownTitles()).toEqual([REFRESH_TITLE])
