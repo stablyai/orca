@@ -1413,6 +1413,11 @@
     "authFailedBannerActions": {
       "repair": "Erneut koppeln"
     },
+    "desktopLinkPairing": {
+      "message": "Dieses Telefon wurde über einen Link für eine andere Orca-App gekoppelt, daher sind seine Chats ausgeblendet. Mit dem Code auf dem Computer unter Einstellungen → Mobil erneut koppeln oder orca pair --mobile auf dem Server ausführen.",
+      "repair": "Erneut koppeln",
+      "title": "Chats sind auf diesem Telefon ausgeblendet"
+    },
     "codexResetCredit": {
       "alreadyAppliedTitle": "Zurücksetzung bereits erfolgt",
       "available_one": "{{count}} Zurücksetzung verfügbar",
@@ -6173,6 +6178,7 @@
     },
     "sections": {
       "needsYou": "Benötigt dich",
+      "failed": "Fehlgeschlagen",
       "working": "In Arbeit",
       "done": "Erledigt",
       "offline": "Offline",

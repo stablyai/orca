@@ -53,11 +53,10 @@ export function MobileSessionActiveContent(props: {
   const { main: stripInset } = useSessionSideStripInset(
     controller.canDockPanel && controller.activePanel !== null
   )
-  const windowWidth = useWindowDimensions().width
   const paneDirection = terminalPaneDirection(
     paneFrame,
     controller.terminalSplitLayout,
-    windowWidth
+    useWindowDimensions().width
   )
   const {
     hostId,
@@ -286,10 +285,10 @@ export function MobileSessionActiveContent(props: {
         <MobileNativeChatDictationPreviewContext.Provider value={chatDictationPreview}>
           <MobileAgentMessageProvider
             key={JSON.stringify([hostId, executionHost, worktreeId])}
+            {...{ hostId, executionHost, worktreeId, open: openSender }}
             tabs={controller.sessionTabs}
             terminals={controller.terminals}
             scopeKey={nativeChatImageSource}
-            open={openSender}
           >
             <MobileNativeChatForkProvider controller={controller}>
               <MobileBotCardHostProvider {...{ client, hostId, executionHost, hostTitle }}>
@@ -298,6 +297,7 @@ export function MobileSessionActiveContent(props: {
                     controller={nativeChatController}
                     imageSource={nativeChatImageSource}
                     worktreePath={controller.worktreePath}
+                    worktreeHostId={controller.worktreeHostId}
                     connState={controller.connState}
                     activeSessionTabId={controller.activeSessionTab?.id}
                     onOpenFile={handleNativeChatFileTap}
