@@ -1,5 +1,5 @@
 import { normalizeTagToVersion, type ReleaseChannel } from '../../../shared/updater/release-channel'
-import { normalizeUpdateDelayDays, updateDelayDaysToMs } from '../../../shared/updater/update-delay'
+import { updateDelayDaysToMs } from '../../../shared/updater/update-delay'
 import type { DelayedUpdate, UpdateCheckOptions } from '../../../shared/updater/update-status-types'
 import { updaterFailureText } from '../../../shared/updater/updater-failure-copy'
 import type { UpdateCheckVariant } from '../lifecycle/updater-types'
@@ -11,8 +11,6 @@ import {
   applyEmergencyUpdateFloor,
   managesUpdates,
   releaseSelectionPolicy,
-  sameTeamUpdatePolicy,
-  teamAllowsUpdate,
   type TeamUpdatePolicy
 } from './updater-release-policy'
 import {
@@ -20,27 +18,29 @@ import {
   ORCA_SERVER_SHA256SUMS_ASSET,
   probeRemoteServerTagReadiness
 } from './updater-release-readiness'
-import type {
-  EffectiveRemoteServerPolicy,
-  RemoteServerInstallCheckResult,
-  RemoteServerReleasePolicyDeps,
-  RemoteServerReleaseResolution,
-  RemoteServerReleaseTarget,
-  RemoteServerUpdateApproval,
-  RemoteServerUpdatePolicyContext
+import {
+  readMemberDelayDays,
+  type EffectiveRemoteServerPolicy,
+  type RemoteServerInstallCheckResult,
+  type RemoteServerReleasePolicyDeps,
+  type RemoteServerReleaseResolution,
+  type RemoteServerReleaseTarget,
+  type RemoteServerUpdatePolicyContext
 } from './remote-server-update-approvals'
 
 export * from './remote-server-update-approvals'
 export { ORCA_SERVER_SHA256SUMS_ASSET, probeRemoteServerTagReadiness }
 
-function readMemberDelayDays(getUpdateDelayDays: (() => number) | null): number {
-  if (!getUpdateDelayDays) {
-    return 0
-  }
-  try {
-    return normalizeUpdateDelayDays(getUpdateDelayDays())
-  } catch {
-    return 0
+function buildRemoteServerOlderTagsFilter(target: RemoteServerReleaseTarget) {
+  const headless = isLinuxHeadlessServerTarget(target)
+  return {
+    cacheKey: headless ? 'remote:linux-headless' : `remote:${target.hostPlatform ?? 'any'}`,
+    platform: target.hostPlatform,
+    hasInstallableAsset: headless
+      ? (assetNames: readonly string[]) => assetNames.includes(ORCA_SERVER_SHA256SUMS_ASSET)
+      : target.hostPlatform
+        ? undefined
+        : () => true
   }
 }
 
@@ -127,16 +127,7 @@ export async function resolveRemoteServerReleaseTarget(
   const now = deps.now ?? Date.now()
   const probeReadiness = deps.probeTagReadiness ?? probeRemoteServerTagReadiness
   const fetchTags = deps.fetchReleaseTags ?? fetchNewerReleaseTagsWithReadiness
-  const headless = isLinuxHeadlessServerTarget(target)
-  const olderTagsFilter = {
-    cacheKey: headless ? 'remote:linux-headless' : `remote:${target.hostPlatform ?? 'any'}`,
-    platform: target.hostPlatform,
-    hasInstallableAsset: headless
-      ? (assetNames: readonly string[]) => assetNames.includes(ORCA_SERVER_SHA256SUMS_ASSET)
-      : target.hostPlatform
-        ? undefined
-        : () => true
-  }
+  const olderTagsFilter = buildRemoteServerOlderTagsFilter(target)
   const releaseTagsResult = await fetchTags(
     target.currentVersion,
     selection.includePrerelease ? 2 : 1,
@@ -219,93 +210,84 @@ export async function resolveRemoteServerReleaseTarget(
   return { kind: 'not-available', delayedUpdate, policy }
 }
 
-export function canInstallRemoteServerUpdate(
-  serverCurrentVersion: string,
+/** Revalidate an already-downloaded version against current policy when no check approval is in memory. */
+export async function revalidateDownloadedRemoteServerUpdate(
+  target: RemoteServerReleaseTarget,
   downloadedVersion: string,
   policyContext: RemoteServerUpdatePolicyContext,
-  approval: RemoteServerUpdateApproval | null
-): RemoteServerInstallCheckResult {
+  deps: RemoteServerReleasePolicyDeps = {}
+): Promise<RemoteServerInstallCheckResult> {
   const normalizedDownloaded = normalizeTagToVersion(downloadedVersion.trim())
-  if (!isValidVersion(normalizedDownloaded) || !isValidVersion(serverCurrentVersion)) {
+  if (!isValidVersion(normalizedDownloaded) || !isValidVersion(target.currentVersion)) {
     return { allowed: false, reason: 'invalid-version' }
+  }
+  if (compareVersions(normalizedDownloaded, target.currentVersion) <= 0) {
+    return { allowed: false, reason: 'unapproved-version' }
   }
 
   const currentTeam = applyEmergencyUpdateFloor(
     policyContext.teamPolicy,
     policyContext.emergencyFloor,
-    serverCurrentVersion
+    target.currentVersion
   )
-  const currentMemberDelayDays = readMemberDelayDays(policyContext.getUpdateDelayDays)
-  const matchingApproval =
-    approval !== null && approval.serverCurrentVersion === serverCurrentVersion ? approval : null
+  const memberDelayDays = readMemberDelayDays(policyContext.getUpdateDelayDays)
+  const variant = getRemoteCheckVariant(currentTeam, policyContext.memberChannel, undefined)
+  const selection = releaseSelectionPolicy({
+    team: currentTeam,
+    variant,
+    version: target.currentVersion,
+    includePrerelease: variant === 'prerelease' || variant === 'perf',
+    memberChannel: policyContext.memberChannel,
+    ignoreDelay: false,
+    getUpdateDelayDays: () => memberDelayDays
+  })
 
-  if (managesUpdates(currentTeam)) {
-    if (!matchingApproval) {
-      return { allowed: false, reason: 'unapproved-version' }
-    }
-    const allowedByTeam = teamAllowsUpdate(
-      currentTeam,
-      { policy: matchingApproval.policy.team, tags: matchingApproval.tags },
-      normalizedDownloaded,
-      !matchingApproval.policy.isPerfCheck
-    )
-    if (!allowedByTeam) {
-      return {
-        allowed: false,
-        reason: sameTeamUpdatePolicy(matchingApproval.policy.team, currentTeam)
-          ? 'unapproved-version'
-          : 'policy-changed'
-      }
-    }
-    const currentSelection = releaseSelectionPolicy({
-      team: currentTeam,
-      variant: currentTeam?.updateChannel === 'rc' ? 'prerelease' : 'default',
-      version: serverCurrentVersion,
-      includePrerelease: matchingApproval.policy.includePrerelease,
-      memberChannel: policyContext.memberChannel,
-      ignoreDelay: matchingApproval.policy.ignoreDelay,
-      getUpdateDelayDays: () => currentMemberDelayDays
-    })
-    const delayRaisedUnderIgnore =
-      matchingApproval.policy.ignoreDelay &&
-      currentMemberDelayDays > matchingApproval.policy.memberDelayDays
-    return currentSelection.delayDays > matchingApproval.policy.delayDays || delayRaisedUnderIgnore
-      ? { allowed: false, reason: 'policy-changed' }
-      : { allowed: true }
+  if (isPerfPrereleaseTag(normalizedDownloaded)) {
+    return { allowed: false, reason: 'unapproved-version' }
   }
-
-  if (currentMemberDelayDays > 0) {
-    if (
-      !matchingApproval ||
-      !matchingApproval.tags.some((tag) => normalizeTagToVersion(tag) === normalizedDownloaded)
-    ) {
-      return { allowed: false, reason: 'unapproved-version' }
-    }
-    const delaySatisfied =
-      matchingApproval.policy.delayDays >= currentMemberDelayDays ||
-      ((matchingApproval.policy.ignoreDelay || matchingApproval.policy.isPerfCheck) &&
-        currentMemberDelayDays <= matchingApproval.policy.memberDelayDays)
-    if (!delaySatisfied) {
+  if (managesUpdates(currentTeam)) {
+    if (!selection.includePrerelease && isPrereleaseVersion(normalizedDownloaded)) {
       return { allowed: false, reason: 'policy-changed' }
     }
-  }
-
-  if (matchingApproval) {
-    if (!matchingApproval.policy.includePrerelease && isPrereleaseVersion(normalizedDownloaded)) {
-      return { allowed: false, reason: 'unapproved-version' }
+    if (
+      selection.minimumVersion &&
+      compareVersions(normalizedDownloaded, selection.minimumVersion) < 0
+    ) {
+      return { allowed: false, reason: 'policy-changed' }
     }
-    if (!matchingApproval.policy.isPerfCheck && isPerfPrereleaseTag(normalizedDownloaded)) {
-      return { allowed: false, reason: 'unapproved-version' }
-    }
-  }
-
-  if (
+  } else if (
     policyContext.memberChannel === 'stable' &&
-    isPrereleaseVersion(normalizedDownloaded) &&
-    (!matchingApproval || matchingApproval.policy.memberChannel !== 'stable')
+    isPrereleaseVersion(normalizedDownloaded)
   ) {
     return { allowed: false, reason: 'policy-changed' }
   }
 
-  return { allowed: true }
+  if (selection.delayDays <= 0) {
+    return { allowed: true }
+  }
+
+  const now = deps.now ?? Date.now()
+  const fetchTags = deps.fetchReleaseTags ?? fetchNewerReleaseTagsWithReadiness
+  const releaseTagsResult = await fetchTags(target.currentVersion, 1, {
+    includePrerelease: selection.includePrerelease || isPrereleaseVersion(normalizedDownloaded),
+    ...(selection.minimumVersion ? { minimumVersion: selection.minimumVersion } : {}),
+    minReleaseAgeMs: updateDelayDaysToMs(selection.delayDays),
+    requiredDelayVersion: normalizedDownloaded,
+    now,
+    probeTagReadiness: async () => ({ readiness: 'ready', daemonProtocolVersion: null }),
+    skipDaemonProtocolHold: true,
+    ...(deps.fetchFeedTags ? { fetchFeedTags: deps.fetchFeedTags } : {}),
+    ...(deps.fetchOlderTags
+      ? { fetchOlderTags: deps.fetchOlderTags }
+      : { olderTagsFilter: buildRemoteServerOlderTagsFilter(target) })
+  })
+  const releaseDelay = releaseTagsResult.releaseDelay
+  if (!releaseDelay) {
+    return { allowed: false, reason: 'unapproved-version' }
+  }
+  const allowedByDelay =
+    releaseTagsResult.tags.some((tag) => normalizeTagToVersion(tag) === normalizedDownloaded) ||
+    releaseDelay.isTagOldEnough(`v${normalizedDownloaded}`) ||
+    releaseDelay.isTagOldEnough(normalizedDownloaded)
+  return allowedByDelay ? { allowed: true } : { allowed: false, reason: 'policy-changed' }
 }

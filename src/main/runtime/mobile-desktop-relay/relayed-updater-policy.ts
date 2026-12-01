@@ -16,6 +16,10 @@ export async function applyRelayedPhoneUpdaterPolicy(
   frame: string,
   isCurrent: () => boolean
 ): Promise<string | null> {
+  const signal = link.abortController?.signal
+  if (!isCurrent() || signal?.aborted) {
+    return null
+  }
   if (!hosts.enforceUpdaterPolicy) {
     return frame
   }
@@ -24,8 +28,11 @@ export async function applyRelayedPhoneUpdaterPolicy(
     return frame
   }
   const record = parsed as Record<string, unknown>
-  const gate = await hosts.enforceUpdaterPolicy(host, request.method, record.params)
-  if (!isCurrent()) {
+  const gate = await hosts.enforceUpdaterPolicy(host, request.method, record.params, {
+    signal,
+    isCurrent
+  })
+  if (!isCurrent() || signal?.aborted) {
     return null
   }
   if (gate.kind === 'respond') {

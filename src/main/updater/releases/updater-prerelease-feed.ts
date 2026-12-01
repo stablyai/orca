@@ -91,6 +91,8 @@ export type FetchNewerReleaseTagOptions = {
   /** User update delay: only releases public at least this long are offered. */
   minReleaseAgeMs?: number
   minimumVersion?: string
+  /** Ensure delay history includes this specific version when revalidating a downloaded build. */
+  requiredDelayVersion?: string
   now?: number
   /** Defaults to the running build's protocol; candidates below it are never offered. */
   runningDaemonProtocolVersion?: number
@@ -170,7 +172,7 @@ export async function fetchNewerReleaseTagsWithReadiness(
   const cutoff = now - options.minReleaseAgeMs
   // Newest-first lists settle the delay at an aged-out newer release or our own release; an older
   // line's recent maintenance release does not prove that history is complete.
-  const settlesDelay = (list: ReleaseFeedTag[]): boolean =>
+  const settlesBase = (list: ReleaseFeedTag[]): boolean =>
     list.some(({ version }) => compareVersions(version, currentVersion) === 0) ||
     candidates(list).some(
       (entry) =>
@@ -178,6 +180,10 @@ export async function fetchNewerReleaseTagsWithReadiness(
     ) ||
     (minimum !== undefined &&
       candidates(list).some(({ version }) => compareVersions(version, minimum) === 0))
+  const settlesDelay = (list: ReleaseFeedTag[]): boolean =>
+    settlesBase(list) &&
+    (!options.requiredDelayVersion ||
+      list.some(({ version }) => compareVersions(version, options.requiredDelayVersion!) === 0))
   // Atom keeps only ~10 entries, so an aged-out release may predate it.
   // Judge REST pages through the merge so Atom's later `updated` time wins, as it does below.
   const olderTags = settlesDelay(tags)

@@ -182,7 +182,20 @@ export function createRuntimeEnvironmentMobileRelayHosts(
             : {})
         }
       ),
-    enforceUpdaterPolicy: async (host, method, params) => {
+    enforceUpdaterPolicy: async (host, method, params, options) => {
+      if (options?.signal?.aborted || options?.isCurrent?.() === false) {
+        return {
+          kind: 'respond',
+          response: {
+            id: method,
+            ok: false,
+            error: {
+              code: 'remote_runtime_unavailable',
+              message: 'The server connection was reset.'
+            }
+          }
+        }
+      }
       const store = getStore?.()
       if (!store) {
         return { kind: 'forward', params }
@@ -197,7 +210,9 @@ export function createRuntimeEnvironmentMobileRelayHosts(
           expectedEnvironmentPairingRevision: host.pairingRevision
         },
         params,
-        getPolicyContext: () => readDesktopRemoteServerUpdatePolicyContext(store)
+        getPolicyContext: () => readDesktopRemoteServerUpdatePolicyContext(store),
+        signal: options?.signal,
+        isRetired: options?.isCurrent ? () => !options.isCurrent!() : undefined
       })
     },
     serverStateForOpening: async (environmentId) =>

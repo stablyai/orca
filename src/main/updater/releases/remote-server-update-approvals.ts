@@ -1,12 +1,22 @@
 import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
-import type { ReleaseChannel } from '../../../shared/updater/release-channel'
+import { normalizeTagToVersion, type ReleaseChannel } from '../../../shared/updater/release-channel'
+import { normalizeUpdateDelayDays } from '../../../shared/updater/update-delay'
 import type { DelayedUpdate } from '../../../shared/updater/update-status-types'
-import type {
-  FetchNewerReleaseTagOptions,
-  FetchNewerReleaseTagsResult
+import { isPrereleaseVersion, isValidVersion } from './updater-fallback'
+import {
+  isPerfPrereleaseTag,
+  type FetchNewerReleaseTagOptions,
+  type FetchNewerReleaseTagsResult
 } from './updater-prerelease-feed'
 import type { DatedReleaseTag } from './updater-release-delay'
-import type { TeamUpdatePolicy } from './updater-release-policy'
+import {
+  applyEmergencyUpdateFloor,
+  managesUpdates,
+  releaseSelectionPolicy,
+  sameTeamUpdatePolicy,
+  teamAllowsUpdate,
+  type TeamUpdatePolicy
+} from './updater-release-policy'
 import type { PlatformManifestStatus } from './updater-release-readiness'
 
 export type RemoteServerReleaseTarget = {
@@ -169,4 +179,106 @@ export function clearRemoteServerUpdateApproval(environmentId: string): void {
 
 export function pruneRemoteServerUpdateApprovals(knownIds: ReadonlySet<string>): void {
   desktopRemoteServerUpdateApprovals.prune(knownIds)
+}
+
+export function readMemberDelayDays(getUpdateDelayDays: (() => number) | null): number {
+  if (!getUpdateDelayDays) {
+    return 0
+  }
+  try {
+    return normalizeUpdateDelayDays(getUpdateDelayDays())
+  } catch {
+    return 0
+  }
+}
+
+export function canInstallRemoteServerUpdate(
+  serverCurrentVersion: string,
+  downloadedVersion: string,
+  policyContext: RemoteServerUpdatePolicyContext,
+  approval: RemoteServerUpdateApproval | null
+): RemoteServerInstallCheckResult {
+  const normalizedDownloaded = normalizeTagToVersion(downloadedVersion.trim())
+  if (!isValidVersion(normalizedDownloaded) || !isValidVersion(serverCurrentVersion)) {
+    return { allowed: false, reason: 'invalid-version' }
+  }
+
+  const currentTeam = applyEmergencyUpdateFloor(
+    policyContext.teamPolicy,
+    policyContext.emergencyFloor,
+    serverCurrentVersion
+  )
+  const currentMemberDelayDays = readMemberDelayDays(policyContext.getUpdateDelayDays)
+  const matchingApproval =
+    approval !== null && approval.serverCurrentVersion === serverCurrentVersion ? approval : null
+
+  if (managesUpdates(currentTeam)) {
+    if (!matchingApproval) {
+      return { allowed: false, reason: 'unapproved-version' }
+    }
+    const allowedByTeam = teamAllowsUpdate(
+      currentTeam,
+      { policy: matchingApproval.policy.team, tags: matchingApproval.tags },
+      normalizedDownloaded,
+      !matchingApproval.policy.isPerfCheck
+    )
+    if (!allowedByTeam) {
+      return {
+        allowed: false,
+        reason: sameTeamUpdatePolicy(matchingApproval.policy.team, currentTeam)
+          ? 'unapproved-version'
+          : 'policy-changed'
+      }
+    }
+    const currentSelection = releaseSelectionPolicy({
+      team: currentTeam,
+      variant: currentTeam?.updateChannel === 'rc' ? 'prerelease' : 'default',
+      version: serverCurrentVersion,
+      includePrerelease: matchingApproval.policy.includePrerelease,
+      memberChannel: policyContext.memberChannel,
+      ignoreDelay: matchingApproval.policy.ignoreDelay,
+      getUpdateDelayDays: () => currentMemberDelayDays
+    })
+    const delayRaisedUnderIgnore =
+      matchingApproval.policy.ignoreDelay &&
+      currentMemberDelayDays > matchingApproval.policy.memberDelayDays
+    return currentSelection.delayDays > matchingApproval.policy.delayDays || delayRaisedUnderIgnore
+      ? { allowed: false, reason: 'policy-changed' }
+      : { allowed: true }
+  }
+
+  if (currentMemberDelayDays > 0) {
+    if (
+      !matchingApproval ||
+      !matchingApproval.tags.some((tag) => normalizeTagToVersion(tag) === normalizedDownloaded)
+    ) {
+      return { allowed: false, reason: 'unapproved-version' }
+    }
+    const delaySatisfied =
+      matchingApproval.policy.delayDays >= currentMemberDelayDays ||
+      ((matchingApproval.policy.ignoreDelay || matchingApproval.policy.isPerfCheck) &&
+        currentMemberDelayDays <= matchingApproval.policy.memberDelayDays)
+    if (!delaySatisfied) {
+      return { allowed: false, reason: 'policy-changed' }
+    }
+  }
+
+  if (matchingApproval) {
+    if (!matchingApproval.policy.includePrerelease && isPrereleaseVersion(normalizedDownloaded)) {
+      return { allowed: false, reason: 'unapproved-version' }
+    }
+    if (!matchingApproval.policy.isPerfCheck && isPerfPrereleaseTag(normalizedDownloaded)) {
+      return { allowed: false, reason: 'unapproved-version' }
+    }
+  }
+
+  if (
+    policyContext.memberChannel === 'stable' &&
+    isPrereleaseVersion(normalizedDownloaded) &&
+    (!matchingApproval || matchingApproval.policy.memberChannel !== 'stable')
+  ) {
+    return { allowed: false, reason: 'policy-changed' }
+  }
+
+  return { allowed: true }
 }

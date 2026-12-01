@@ -400,12 +400,51 @@ describe('resolveElectronPinnedRemoteTarget', () => {
     // Remote win32 lookup without desktop arch checks standard latest.yml (not arm64-only).
     expect(hasInstallableArtifactForPlatform('win32', ['latest.yml'], undefined)).toBe(true)
 
-    // Unmanaged Electron host with personal delayDays: 7 still enforces release age on pinned targetTag.
+    // Desktop delay 0 pins v2.2.0 (1 day old) while v2.1.0 (10 days old) is also eligible:
+    // an unmanaged Electron host with personal delayDays: 7 follows the client-authorized targetTag
+    // instead of rejecting it and hiding eligible updates.
+    const desktopPinned = await resolveRemoteServerReleaseTarget(
+      { currentVersion: '2.0.0', hostPlatform: 'darwin', installMode: 'interactive' },
+      undefined,
+      {
+        teamPolicy: undefined,
+        emergencyFloor: null,
+        memberChannel: null,
+        getUpdateDelayDays: () => 0
+      },
+      {
+        now: NOW,
+        fetchFeedTags: async () => [tag('2.2.0', 1), tag('2.1.0', 10)],
+        probeTagReadiness: READY
+      }
+    )
+    expect(desktopPinned).toMatchObject({ kind: 'target', targetTag: 'v2.2.0' })
+    await expect(
+      resolveElectronPinnedRemoteTarget({
+        currentVersion: '2.0.0',
+        targetTag: desktopPinned.kind === 'target' ? desktopPinned.targetTag : 'v2.2.0',
+        team: undefined,
+        includePrerelease: false,
+        delayDays: 7,
+        now: NOW,
+        probeManifest: READY,
+        fetchTeamCandidates: async () => {
+          throw new Error('unmanaged host should not enforce personal delay over client targetTag')
+        }
+      })
+    ).resolves.toEqual({
+      state: 'ready',
+      tag: 'v2.2.0',
+      url: 'https://github.com/stablyai/orca/releases/download/v2.2.0',
+      allowPrerelease: false
+    })
+
+    // Team-managed Electron host with updateDelayDays: 7 still enforces team release age.
     await expect(
       resolveElectronPinnedRemoteTarget({
         currentVersion: '2.0.0',
         targetTag: 'v2.2.0',
-        team: undefined,
+        team: { orgIds: ['org_a'], updateDelayDays: 7 },
         includePrerelease: false,
         delayDays: 7,
         now: NOW,
@@ -424,7 +463,7 @@ describe('resolveElectronPinnedRemoteTarget', () => {
       resolveElectronPinnedRemoteTarget({
         currentVersion: '2.0.0',
         targetTag: 'v2.1.0',
-        team: undefined,
+        team: { orgIds: ['org_a'], updateDelayDays: 7 },
         includePrerelease: false,
         delayDays: 7,
         now: NOW,

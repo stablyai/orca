@@ -70,7 +70,8 @@ export type MobileDesktopRelayHosts = {
   enforceUpdaterPolicy?: (
     host: Pick<MobileDesktopRelayHost, 'environmentId' | 'pairingRevision'>,
     method: 'updater.check' | 'updater.install',
-    params: unknown
+    params: unknown,
+    options?: { signal?: AbortSignal; isCurrent?: () => boolean }
   ) => Promise<
     | { kind: 'forward'; params: unknown }
     | { kind: 'respond'; response: RuntimeRpcResponse<unknown> }

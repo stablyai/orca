@@ -511,6 +511,7 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
     replies.noteForwarded('req-1')
     replies.noteForwarded('req-2')
     const link = {
+      abortController: new AbortController(),
       replies,
       phone: { reply: (text: string) => phoneReplies.push(text) }
     } as unknown as RelayLink
@@ -565,22 +566,32 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
     })
   })
 
-  it('revalidates missing approval on resumed updater.install without prior updater.check', async () => {
+  it('revalidates downloaded version itself after desktop restart even when a newer release becomes eligible', async () => {
     const policyContext: RemoteServerUpdatePolicyContext = {
-      teamPolicy: { orgIds: ['org_a'], updateDelayDays: 7 },
+      teamPolicy: { orgIds: ['org_a'], updateChannel: 'stable', updateDelayDays: 7 },
       emergencyFloor: null,
       memberChannel: null,
       getUpdateDelayDays: () => 0
     }
-    const deps = {
+    const depsWithNewerEligible = {
+      now: NOW,
+      fetchFeedTags: async () => [
+        datedTag('2.2.0', 10),
+        datedTag('2.1.0', 20),
+        datedTag('2.0.0', 30)
+      ],
+      fetchOlderTags: async () => [],
+      probeTagReadiness: READY
+    }
+    const depsWithYoung220 = {
       now: NOW,
       fetchFeedTags: async () => [datedTag('2.2.0', 1), datedTag('2.1.0', 10)],
       fetchOlderTags: async () => [],
       probeTagReadiness: READY
     }
 
-    // Resumed policy-allowed downloaded version (2.1.0, 10 days old) succeeds without prior check.
-    const allowedGate = await enforceRemoteServerUpdaterPolicy({
+    // Already-downloaded policy-compliant 2.1.0 still installs after desktop restart once 2.2.0 is also eligible.
+    const allowedAfterNewerGate = await enforceRemoteServerUpdaterPolicy({
       environment: { id: 'env_resumed', runtimeId: 'rt_1' },
       method: 'updater.install',
       params: undefined,
@@ -598,12 +609,12 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
         _meta: { runtimeId: 'rt_1' }
       }),
       approvals: createRemoteServerUpdateApprovalStore(),
-      deps
+      deps: depsWithNewerEligible
     })
-    expect(allowedGate).toEqual({ kind: 'forward', params: undefined })
+    expect(allowedAfterNewerGate).toEqual({ kind: 'forward', params: undefined })
 
-    // Resumed disallowed downloaded version (2.2.0, 1 day old) is still refused.
-    const blockedGate = await enforceRemoteServerUpdaterPolicy({
+    // Downloaded version inside updateDelayDays (2.2.0, 1 day old) is still refused.
+    const blockedByDelayGate = await enforceRemoteServerUpdaterPolicy({
       environment: { id: 'env_resumed', runtimeId: 'rt_1' },
       method: 'updater.install',
       params: undefined,
@@ -621,11 +632,119 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
         _meta: { runtimeId: 'rt_1' }
       }),
       approvals: createRemoteServerUpdateApprovalStore(),
-      deps
+      deps: depsWithYoung220
     })
-    expect(blockedGate).toMatchObject({
+    expect(blockedByDelayGate).toMatchObject({
       kind: 'respond',
       response: { ok: false, error: { code: REMOTE_UPDATE_POLICY_BLOCKED_CODE } }
     })
+
+    // Downloaded version that violates a newly raised minimumVersion is refused.
+    const blockedByMinimumGate = await enforceRemoteServerUpdaterPolicy({
+      environment: { id: 'env_resumed', runtimeId: 'rt_1' },
+      method: 'updater.install',
+      params: undefined,
+      getPolicyContext: () => ({
+        ...policyContext,
+        teamPolicy: { orgIds: ['org_a'], updateChannel: 'stable', minimumVersion: '2.2.0' }
+      }),
+      getCachedStatus: () => runtimeStatus('2.0.0'),
+      readUpdaterSnapshot: async () => ({
+        id: 'updater.getStatus',
+        ok: true,
+        result: {
+          appVersion: '2.0.0',
+          runtimeId: 'rt_1',
+          support: HEADLESS_SUPPORT,
+          status: { state: 'downloaded', version: '2.1.0' }
+        },
+        _meta: { runtimeId: 'rt_1' }
+      }),
+      approvals: createRemoteServerUpdateApprovalStore(),
+      deps: depsWithNewerEligible
+    })
+    expect(blockedByMinimumGate).toMatchObject({
+      kind: 'respond',
+      response: { ok: false, error: { code: REMOTE_UPDATE_POLICY_BLOCKED_CODE } }
+    })
+  })
+
+  it('aborts relayed phone updater policy checks before discovery when the link ends', async () => {
+    const phoneReplies: string[] = []
+    let releaseStatus!: () => void
+    const statusReady = new Promise<void>((resolve) => {
+      releaseStatus = resolve
+    })
+    let policyReads = 0
+    let feedReads = 0
+    let current = true
+    const abortController = new AbortController()
+    const link = {
+      abortController,
+      replies: { text: (frame: string) => frame },
+      phone: { reply: (frame: string) => phoneReplies.push(frame) }
+    } as unknown as RelayLink
+    const hosts = {
+      enforceUpdaterPolicy: async (
+        hostArg: { environmentId: string },
+        method: 'updater.check' | 'updater.install',
+        params: unknown,
+        options?: { signal?: AbortSignal; isCurrent?: () => boolean }
+      ) =>
+        enforceRemoteServerUpdaterPolicy({
+          environment: { id: hostArg.environmentId, runtimeId: 'rt_1' },
+          method,
+          params,
+          isRetired: () => Boolean(options?.signal?.aborted) || options?.isCurrent?.() === false,
+          getPolicyContext: () => {
+            policyReads++
+            return {
+              teamPolicy: { orgIds: ['org_a'], updateChannel: 'stable' },
+              emergencyFloor: null,
+              memberChannel: null,
+              getUpdateDelayDays: () => 0
+            }
+          },
+          getCachedStatus: () => null,
+          readRuntimeStatus: async () => {
+            await statusReady
+            return {
+              id: 'status.get',
+              ok: true,
+              result: runtimeStatus('2.0.0'),
+              _meta: { runtimeId: 'rt_1' }
+            }
+          },
+          readUpdaterSnapshot: async () => {
+            throw new Error('should not query snapshot')
+          },
+          approvals: createRemoteServerUpdateApprovalStore(),
+          deps: {
+            now: NOW,
+            fetchFeedTags: async () => {
+              feedReads++
+              return [datedTag('2.1.0', 10)]
+            },
+            probeTagReadiness: READY
+          }
+        })
+    } as unknown as MobileDesktopRelayHosts
+
+    const pending = applyRelayedPhoneUpdaterPolicy(
+      hosts,
+      { environmentId: 'env_relayed_abort' } as MobileDesktopRelayHost,
+      link,
+      { id: 'req-abort', method: 'updater.check' },
+      JSON.stringify({ id: 'req-abort', method: 'updater.check', params: {} }),
+      () => current
+    )
+    current = false
+    abortController.abort()
+    releaseStatus()
+
+    await expect(pending).resolves.toBeNull()
+    expect(policyReads).toBe(0)
+    expect(feedReads).toBe(0)
+    expect(phoneReplies).toHaveLength(0)
   })
 })

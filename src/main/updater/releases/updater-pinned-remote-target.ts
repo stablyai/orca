@@ -72,22 +72,20 @@ export async function resolveElectronPinnedRemoteTarget({
     if (minimumVersion && compareVersions(targetVersion, minimumVersion) < 0) {
       return { state: 'not-available' }
     }
-  }
-
-  if (delayDays > 0) {
-    const checkPrerelease = includePrerelease || isPrereleaseVersion(targetVersion)
-    const checked = await fetchTeamCandidates(currentVersion, checkPrerelease ? 2 : 1, {
-      includePrerelease: checkPrerelease,
-      ...(minimumVersion ? { minimumVersion } : {}),
-      minReleaseAgeMs: updateDelayDaysToMs(delayDays),
-      now,
-      runningDaemonProtocolVersion
-    })
-    const allowedByDelay =
-      checked.tags.some((candidate) => normalizeTagToVersion(candidate) === targetVersion) ||
-      checked.releaseDelay?.isTagOldEnough(tag) === true
-    if (!allowedByDelay) {
-      return { state: 'not-available' }
+    if (delayDays > 0) {
+      const checked = await fetchTeamCandidates(currentVersion, includePrerelease ? 2 : 1, {
+        includePrerelease,
+        ...(minimumVersion ? { minimumVersion } : {}),
+        minReleaseAgeMs: updateDelayDaysToMs(delayDays),
+        now,
+        runningDaemonProtocolVersion
+      })
+      const allowedByDelay =
+        checked.tags.some((candidate) => normalizeTagToVersion(candidate) === targetVersion) ||
+        checked.releaseDelay?.isTagOldEnough(tag) === true
+      if (!allowedByDelay) {
+        return { state: 'not-available' }
+      }
     }
   }
 

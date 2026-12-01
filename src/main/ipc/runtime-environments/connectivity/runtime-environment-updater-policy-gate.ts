@@ -11,12 +11,14 @@ import {
   canInstallRemoteServerUpdate,
   desktopRemoteServerUpdateApprovals,
   resolveRemoteServerReleaseTarget,
+  revalidateDownloadedRemoteServerUpdate,
   type RemoteServerReleasePolicyDeps,
   type RemoteServerUpdateApprovalStore,
   type RemoteServerUpdatePolicyContext
 } from '../../../updater/releases/remote-server-release-policy'
 
 export const REMOTE_UPDATE_POLICY_BLOCKED_CODE = 'remote_update_policy_blocked' as const
+const REMOTE_UPDATE_RETIRED_CODE = 'remote_runtime_unavailable' as const
 
 export type RemoteServerUpdaterPolicyGateResult =
   | { kind: 'forward'; params: unknown }
@@ -42,6 +44,21 @@ function policyBlockedResponse(
     ok: false,
     error: { code: REMOTE_UPDATE_POLICY_BLOCKED_CODE, message: REMOTE_UPDATE_POLICY_BLOCKED_CODE },
     ...(runtimeId ? { _meta: { runtimeId } } : {})
+  }
+}
+
+function retiredResponse(
+  method: string,
+  runtimeId: string | null | undefined
+): RemoteServerUpdaterPolicyGateResult {
+  return {
+    kind: 'respond',
+    response: {
+      id: method,
+      ok: false,
+      error: { code: REMOTE_UPDATE_RETIRED_CODE, message: 'The server connection was reset.' },
+      ...(runtimeId ? { _meta: { runtimeId } } : {})
+    }
   }
 }
 
@@ -100,9 +117,15 @@ export async function enforceRemoteServerUpdaterPolicy({
   if (method !== 'updater.check' && method !== 'updater.install') {
     return { kind: 'forward', params }
   }
+  if (isRetired?.()) {
+    return retiredResponse(method, environment.runtimeId)
+  }
 
   if (method === 'updater.install') {
     const snapshotResponse = await readUpdaterSnapshot()
+    if (isRetired?.()) {
+      return retiredResponse(method, environment.runtimeId)
+    }
     if (!snapshotResponse.ok) {
       return { kind: 'respond', response: snapshotResponse }
     }
@@ -111,7 +134,10 @@ export async function enforceRemoteServerUpdaterPolicy({
       return { kind: 'forward', params }
     }
     const policyContext = await getPolicyContext()
-    let approval = approvals.get(environment.id)
+    if (isRetired?.()) {
+      return retiredResponse(method, snapshot.runtimeId || environment.runtimeId)
+    }
+    const approval = approvals.get(environment.id)
     let check = canInstallRemoteServerUpdate(
       snapshot.appVersion,
       snapshot.status.version,
@@ -119,35 +145,28 @@ export async function enforceRemoteServerUpdaterPolicy({
       approval
     )
     // A phone resuming a background download or a restarted desktop has no in-memory check approval;
-    // revalidate once against desktop's current policy before refusing.
+    // revalidate the downloaded version itself against desktop's current policy before refusing.
     if (!check.allowed && (!approval || approval.serverCurrentVersion !== snapshot.appVersion)) {
       const cachedStatus = await resolveCachedOrLiveStatus(
         environment.id,
         getCachedStatus,
         readRuntimeStatus
       )
-      const resolution = await resolveRemoteServerReleaseTarget(
+      if (isRetired?.()) {
+        return retiredResponse(method, snapshot.runtimeId || environment.runtimeId)
+      }
+      check = await revalidateDownloadedRemoteServerUpdate(
         {
           currentVersion: snapshot.appVersion,
           hostPlatform: cachedStatus?.hostPlatform,
           installMode: snapshot.support.installMode
         },
-        undefined,
+        snapshot.status.version,
         policyContext,
         deps
       )
-      if (resolution.kind === 'target') {
-        approval = {
-          serverCurrentVersion: snapshot.appVersion,
-          policy: resolution.policy,
-          tags: resolution.approvedTags
-        }
-        check = canInstallRemoteServerUpdate(
-          snapshot.appVersion,
-          snapshot.status.version,
-          policyContext,
-          approval
-        )
+      if (isRetired?.()) {
+        return retiredResponse(method, snapshot.runtimeId || environment.runtimeId)
       }
     }
     return check.allowed
@@ -170,6 +189,9 @@ export async function enforceRemoteServerUpdaterPolicy({
       getCachedStatus,
       readRuntimeStatus
     )
+    if (isRetired?.()) {
+      return retiredResponse(method, environment.runtimeId)
+    }
     let serverCurrentVersion = status?.appVersion?.trim() ?? ''
     let serverRuntimeId = status?.runtimeId ?? environment.runtimeId ?? ''
     let serverSupport = status?.remoteUpdateSupport
@@ -177,6 +199,9 @@ export async function enforceRemoteServerUpdaterPolicy({
 
     if (!serverCurrentVersion) {
       const snapshotResponse = await readUpdaterSnapshot()
+      if (isRetired?.()) {
+        return retiredResponse(method, serverRuntimeId)
+      }
       if (!snapshotResponse.ok) {
         return { kind: 'respond', response: snapshotResponse }
       }
@@ -191,6 +216,9 @@ export async function enforceRemoteServerUpdaterPolicy({
 
     const resolvedSupport = serverSupport ?? DEFAULT_AUTOMATIC_SUPPORT
     const policyContext = await getPolicyContext()
+    if (isRetired?.()) {
+      return retiredResponse(method, serverRuntimeId)
+    }
     const resolution = await resolveRemoteServerReleaseTarget(
       {
         currentVersion: serverCurrentVersion,
@@ -201,6 +229,9 @@ export async function enforceRemoteServerUpdaterPolicy({
       policyContext,
       deps
     )
+    if (isRetired?.()) {
+      return retiredResponse(method, serverRuntimeId)
+    }
 
     if (resolution.kind === 'refused') {
       approvals.delete(environment.id)
@@ -232,13 +263,11 @@ export async function enforceRemoteServerUpdaterPolicy({
         : { kind: 'forward', params: checkOptions }
     }
 
-    if (!isRetired?.()) {
-      approvals.commit(environment.id, approvalToken, {
-        serverCurrentVersion,
-        policy: resolution.policy,
-        tags: resolution.approvedTags
-      })
-    }
+    approvals.commit(environment.id, approvalToken, {
+      serverCurrentVersion,
+      policy: resolution.policy,
+      tags: resolution.approvedTags
+    })
 
     return {
       kind: 'forward',

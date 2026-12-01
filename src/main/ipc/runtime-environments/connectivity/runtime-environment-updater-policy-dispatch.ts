@@ -37,7 +37,9 @@ export async function applyRemoteServerUpdaterPolicyGate({
   environment,
   args,
   params,
-  getPolicyContext
+  getPolicyContext,
+  signal,
+  isRetired: callerIsRetired
 }: {
   userDataPath: string
   environment: Pick<KnownRuntimeEnvironment, 'id' | 'runtimeId'>
@@ -51,9 +53,23 @@ export async function applyRemoteServerUpdaterPolicyGate({
   }
   params: unknown
   getPolicyContext: () => Promise<RemoteServerUpdatePolicyContext>
+  signal?: AbortSignal
+  isRetired?: () => boolean
 }): Promise<RemoteServerUpdaterPolicyGateResult> {
   const transportGeneration = getRuntimeEnvironmentTransportGeneration(environment.id)
+  const checkRetired = (): boolean =>
+    Boolean(callerIsRetired?.()) ||
+    signal?.aborted === true ||
+    getRuntimeEnvironmentTransportGeneration(environment.id) !== transportGeneration ||
+    isRuntimeEnvironmentManuallyDisconnected(environment.id)
   const callHost = async <TResult>(method: 'status.get' | 'updater.getStatus') => {
+    if (checkRetired()) {
+      return {
+        id: method,
+        ok: false as const,
+        error: { code: 'remote_runtime_unavailable', message: 'The server connection was reset.' }
+      }
+    }
     try {
       return (await callRuntimeEnvironment(
         userDataPath,
@@ -64,12 +80,20 @@ export async function applyRemoteServerUpdaterPolicyGate({
         args.expectedEnvironmentPairingRevision,
         undefined,
         {
+          signal,
           expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId,
           background: args.background === true,
           wake: args.wake === true
         }
       )) as RuntimeRpcResponse<TResult>
     } catch (error) {
+      if (checkRetired()) {
+        return {
+          id: method,
+          ok: false as const,
+          error: { code: 'remote_runtime_unavailable', message: 'The server connection was reset.' }
+        }
+      }
       const failure = runtimeEnvironmentCallFailure(environment, method, error)
       if (failure) {
         return failure
@@ -86,8 +110,6 @@ export async function applyRemoteServerUpdaterPolicyGate({
       getRuntimeEnvironmentStatusSnapshot(environmentId)?.status ?? null,
     readRuntimeStatus: () => callHost<RuntimeStatus>('status.get'),
     readUpdaterSnapshot: () => callHost<RemoteServerUpdaterSnapshot>('updater.getStatus'),
-    isRetired: () =>
-      getRuntimeEnvironmentTransportGeneration(environment.id) !== transportGeneration ||
-      isRuntimeEnvironmentManuallyDisconnected(environment.id)
+    isRetired: checkRetired
   })
 }

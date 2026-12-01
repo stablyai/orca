@@ -204,4 +204,128 @@ describe('remote-server release policy performance contracts', () => {
       expect(approvals.size()).toBe(0)
     }
   })
+
+  it('admits zero policy or discovery work after retirement at N=10 and 10N=100 while a live successor completes', async () => {
+    for (const retiredCount of [10, 100]) {
+      let retired = false
+      let retiredPolicyReads = 0
+      let retiredFeedReads = 0
+      let retiredReadinessProbes = 0
+      let releaseStatus!: () => void
+      const statusReady = new Promise<void>((resolve) => {
+        releaseStatus = resolve
+      })
+      const approvals = createRemoteServerUpdateApprovalStore()
+
+      const retiredPending = Array.from({ length: retiredCount }, (_, index) =>
+        enforceRemoteServerUpdaterPolicy({
+          environment: { id: `retired_env_${index}`, runtimeId: 'before' },
+          method: 'updater.check',
+          params: {},
+          approvals,
+          isRetired: () => retired,
+          getCachedStatus: () => null,
+          readRuntimeStatus: async () => {
+            await statusReady
+            return {
+              id: 'status.get',
+              ok: true,
+              _meta: { runtimeId: 'before' },
+              result: {
+                runtimeId: 'before',
+                rendererGraphEpoch: 1,
+                graphStatus: 'ready',
+                authoritativeWindowId: null,
+                liveTabCount: 0,
+                liveLeafCount: 0,
+                appVersion: '2.0.0',
+                hostPlatform: 'linux',
+                remoteUpdateSupport: {
+                  installMode: 'supervised-headless-serve',
+                  automatic: true,
+                  reason: 'available'
+                }
+              }
+            }
+          },
+          readUpdaterSnapshot: async () => {
+            throw new Error('should not query snapshot after retirement')
+          },
+          getPolicyContext: () => {
+            retiredPolicyReads++
+            return {
+              teamPolicy: undefined,
+              emergencyFloor: null,
+              memberChannel: null,
+              getUpdateDelayDays: () => 0
+            }
+          },
+          deps: {
+            now: NOW,
+            fetchFeedTags: async () => {
+              retiredFeedReads++
+              return [datedTag('2.1.0', 10)]
+            },
+            probeTagReadiness: async () => {
+              retiredReadinessProbes++
+              return { readiness: 'ready', daemonProtocolVersion: null }
+            }
+          }
+        })
+      )
+
+      retired = true
+      approvals.prune(new Set())
+      releaseStatus()
+      const retiredResults = await Promise.all(retiredPending)
+
+      expect(retiredPolicyReads).toBe(0)
+      expect(retiredFeedReads).toBe(0)
+      expect(retiredReadinessProbes).toBe(0)
+      expect(approvals.size()).toBe(0)
+      expect(retiredResults.every((result) => result.kind === 'respond')).toBe(true)
+
+      const liveResult = await enforceRemoteServerUpdaterPolicy({
+        environment: { id: 'live_successor', runtimeId: 'after' },
+        method: 'updater.check',
+        params: {},
+        approvals,
+        isRetired: () => false,
+        getCachedStatus: () => ({
+          runtimeId: 'after',
+          rendererGraphEpoch: 1,
+          graphStatus: 'ready',
+          authoritativeWindowId: null,
+          liveTabCount: 0,
+          liveLeafCount: 0,
+          appVersion: '2.0.0',
+          hostPlatform: 'linux',
+          remoteUpdateSupport: {
+            installMode: 'supervised-headless-serve',
+            automatic: true,
+            reason: 'available'
+          }
+        }),
+        readUpdaterSnapshot: async () => {
+          throw new Error('should not query snapshot')
+        },
+        getPolicyContext: () => ({
+          teamPolicy: undefined,
+          emergencyFloor: null,
+          memberChannel: null,
+          getUpdateDelayDays: () => 0
+        }),
+        deps: {
+          now: NOW,
+          fetchFeedTags: async () => [datedTag('2.1.0', 10)],
+          probeTagReadiness: async () => ({ readiness: 'ready', daemonProtocolVersion: null })
+        }
+      })
+      expect(liveResult).toMatchObject({
+        kind: 'forward',
+        params: { targetTag: 'v2.1.0' }
+      })
+      expect(approvals.size()).toBe(1)
+    }
+  })
 })
