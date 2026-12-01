@@ -7,6 +7,8 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { WorkerDockRoster } from './WorkerDockRoster'
 import type { WorkerDockRowView } from './WorkerDockRow'
 import { WORKER_DOCK_CLOSE_DELAY, WORKER_DOCK_OPEN_DELAY } from './use-worker-dock-popover'
+import { NativeChatWorkerDockFrame } from './NativeChatWorkerDockFrame'
+import { NativeChatJumpToLatest } from '../../../viewport/scroll/NativeChatJumpToLatest'
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => {
@@ -34,9 +36,11 @@ const worker: WorkerDockRowView = {
 
 function Dock({
   onOpen,
+  onJump,
   empty = false
 }: {
   onOpen: (row: WorkerDockRowView) => void
+  onJump?: () => void
   /** No workers: the dock draws nothing. */
   empty?: boolean
 }) {
@@ -44,17 +48,24 @@ function Dock({
   return (
     <TooltipProvider>
       <div data-native-chat-root="">
-        <WorkerDockRoster
-          identities={empty ? [] : [worker]}
-          rows={new Map(empty ? [] : [[worker.id, worker]])}
-          visible
-          expanded={expanded}
-          onExpandedChange={setExpanded}
-          pending={new Set()}
-          onOpen={onOpen}
-          onAction={() => {}}
-          onClearAll={() => {}}
-        />
+        <div>
+          <div>
+            <NativeChatJumpToLatest visible onJump={onJump ?? (() => {})} />
+          </div>
+          <NativeChatWorkerDockFrame overlay>
+            <WorkerDockRoster
+              identities={empty ? [] : [worker]}
+              rows={new Map(empty ? [] : [[worker.id, worker]])}
+              visible
+              expanded={expanded}
+              onExpandedChange={setExpanded}
+              pending={new Set()}
+              onOpen={onOpen}
+              onAction={() => {}}
+              onClearAll={() => {}}
+            />
+          </NativeChatWorkerDockFrame>
+        </div>
       </div>
     </TooltipProvider>
   )
@@ -98,6 +109,26 @@ it('stays open while the pointer crosses from the pill to the panel, then closes
   wait(1000)
   expect(pill()).toHaveAttribute('aria-expanded', 'true')
   leave(card)
+  wait(WORKER_DOCK_CLOSE_DELAY - 1)
+  expect(pill()).toHaveAttribute('aria-expanded', 'true')
+  wait(1)
+  expect(pill()).toHaveAttribute('aria-expanded', 'false')
+})
+
+it('stays open while the pointer crosses onto Jump to latest above the panel, then closes after a beat off both', () => {
+  const onJump = vi.fn()
+  render(<Dock onOpen={() => {}} onJump={onJump} />)
+  hoverOpen()
+  const jump = document.querySelector<HTMLElement>('[data-native-chat-jump-latest]')!
+  // Across the gap between the panel and the button.
+  leave(panel()!)
+  wait(WORKER_DOCK_CLOSE_DELAY / 2)
+  fireEvent.pointerEnter(jump, mouse)
+  wait(1000)
+  expect(pill()).toHaveAttribute('aria-expanded', 'true')
+  fireEvent.click(jump)
+  expect(onJump).toHaveBeenCalledTimes(1)
+  fireEvent.pointerLeave(jump, { ...mouse, relatedTarget: document.body })
   wait(WORKER_DOCK_CLOSE_DELAY - 1)
   expect(pill()).toHaveAttribute('aria-expanded', 'true')
   wait(1)

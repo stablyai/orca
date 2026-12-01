@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
+import { workerDockScope } from './WorkerDockPill'
 
 // A pointer passing over the pill on its way elsewhere does not open the panel.
 export const WORKER_DOCK_OPEN_DELAY = 150
@@ -44,6 +45,9 @@ export function useWorkerDockPresence(open: boolean): boolean {
  *  panel, whatever happened meanwhile), a pointer press on it (pinned until dismissed), or a key on
  *  it (kept while focus is in the dock or in a dialog opened from it). */
 type WorkerDockOpener = 'hover' | 'press' | 'key'
+
+const pointer = (event: { pointerType: string }) =>
+  event.pointerType === 'mouse' || event.pointerType === 'pen'
 
 /** Hover intent over the pill and its panel, one zone (the panel bridges the gap to the pill), and
  *  the one owner of when the panel closes by itself: a mouse resting on the pill opens it, and
@@ -179,28 +183,44 @@ export function useWorkerDockHoverIntent({
     }
   }, [shown, expanded, dismiss])
   useEffect(() => cancel, [])
-  const pointer = (event: PointerEvent) =>
-    event.pointerType === 'mouse' || event.pointerType === 'pen'
+  const enter = useLatestHandler((event: { pointerType: string }) => {
+    onEnter()
+    if (!pointer(event)) {
+      return
+    }
+    pointerInside.current = true
+    cancel()
+    if (!expanded) {
+      timer.current = setTimeout(open, WORKER_DOCK_OPEN_DELAY)
+    }
+  })
+  const leave = useLatestHandler((event: { pointerType: string }) => {
+    onLeave()
+    if (!pointer(event)) {
+      return
+    }
+    pointerInside.current = false
+    recheck()
+  })
+  // Jump to latest rides just above the open panel: the pointer on it is still in the zone, so
+  // reaching for it never closes the panel out from under it.
+  useEffect(() => {
+    const jump = expanded
+      ? workerDockScope(root.current)?.querySelector<HTMLElement>('[data-native-chat-jump-latest]')
+      : null
+    if (!jump) {
+      return
+    }
+    jump.addEventListener('pointerenter', enter)
+    jump.addEventListener('pointerleave', leave)
+    return () => {
+      jump.removeEventListener('pointerenter', enter)
+      jump.removeEventListener('pointerleave', leave)
+    }
+  }, [expanded, root, enter, leave])
   return {
-    enter(event: PointerEvent) {
-      onEnter()
-      if (!pointer(event)) {
-        return
-      }
-      pointerInside.current = true
-      cancel()
-      if (!expanded) {
-        timer.current = setTimeout(open, WORKER_DOCK_OPEN_DELAY)
-      }
-    },
-    leave(event: PointerEvent) {
-      onLeave()
-      if (!pointer(event)) {
-        return
-      }
-      pointerInside.current = false
-      recheck()
-    },
+    enter,
+    leave,
     /** A press on the pill toggles the panel: a pointer's pins what it opens, a key's is kept while
      *  focus stays in the dock. */
     press(by: 'pointer' | 'key') {
