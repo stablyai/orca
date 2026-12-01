@@ -156,7 +156,7 @@ function offerBar(
     primary: offer.baseMatches
       ? { label: t('files.unsavedEditsOffer.restore', 'Restore'), onPress: actions.onRestore }
       : {
-          label: t('files.unsavedEditsOffer.copyMyEdits', 'Copy My Edits'),
+          label: t('files.unsavedEditsOffer.copyMyEdits', 'Copy my edits'),
           onPress: actions.onCopy
         }
   }

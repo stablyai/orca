@@ -1,5 +1,41 @@
-// Frozen relay RPC set: newer apps must be able to drive a daemon of this version unchanged.
+// Frozen relay RPC set and hello: newer apps drive a daemon of this version unchanged, and an app
+// downgraded since drives a newer daemon's kept relays with them (hello at that daemon's version).
+import type { ToolRelayFrontKept } from './daemon-tool-relay-front-protocol'
 export const PROVIDER_RELAY_PROTOCOL_VERSION = 63
+export const TOOL_RELAY_FRONT_PROTOCOL_VERSION = 65
+
+export type ProviderRelayCapability =
+  | 'providerRelay'
+  | 'providerRelayKeep'
+  | 'providerRelayAcks'
+  | 'toolRelayFront'
+
+/**
+ * The hello capabilities a relaying daemon of each protocol advertises. An app adopts any running
+ * daemon of its own protocol, even one an older bundle started, so a new capability needs a
+ * PROTOCOL_VERSION bump and a new row; a shipped row never changes. v63 bundles differ; its row is
+ * the set all of them share.
+ */
+export const PROVIDER_RELAY_CAPABILITIES_BY_PROTOCOL: Readonly<
+  Record<number, readonly ProviderRelayCapability[]>
+> = {
+  63: ['providerRelay'],
+  64: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks'],
+  65: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront']
+}
+
+/** What a relaying daemon of this protocol advertises: its newest row at or below it. */
+export function providerRelayCapabilities(
+  protocolVersion: number
+): readonly ProviderRelayCapability[] {
+  let newest = 0
+  for (const version of Object.keys(PROVIDER_RELAY_CAPABILITIES_BY_PROTOCOL).map(Number)) {
+    if (version <= protocolVersion && version > newest) {
+      newest = version
+    }
+  }
+  return PROVIDER_RELAY_CAPABILITIES_BY_PROTOCOL[newest] ?? []
+}
 
 /** An agent launch the daemon owns; env is complete because the daemon's own env is not the app's. */
 export type ProviderRelaySpawnSpec = {
@@ -30,6 +66,8 @@ export type ProviderRelayRequest =
         policy?: ProviderRelayDetachPolicy
         /** Only sent to a daemon advertising `providerRelayKeep`; older ones ignore it. */
         keep?: ProviderRelayKeepSpec
+        /** Only sent to a daemon advertising `toolRelayFront`: held in its memory for this relay. */
+        toolGrants?: ToolRelayFrontKept
       }
     }
   | {
@@ -71,7 +109,8 @@ export type ProviderRelayRequest =
   /** Several relays' acks in one request; `results` answers each in order, `{ error }` for a refused one. */
   | { id: string; type: 'relayAcks'; payload: { acks: ProviderRelayAckPayload[] } }
   | { id: string; type: 'relayClose'; payload: { relayId: string; grace?: 'brief' } }
-  | { id: string; type: 'relayList' }
+  /** `relayIds`, else `chatKeys`, lists only those relays; a daemon from before a filter lists all. */
+  | { id: string; type: 'relayList'; payload?: { relayIds?: string[]; chatKeys?: string[] } }
   | {
       id: string
       type: 'relayDetach'
@@ -105,12 +144,21 @@ export type ProviderRelayAckPayload = {
 /** More acks than this in one `relayAcks` is refused whole. */
 export const RELAY_ACKS_MAX = 1024
 
+/** A `relayList` names at most this many relays; past it a caller lists them all. */
+export const RELAY_LIST_NAMED_MAX = 1024
+
 /**
  * `daemonInstance` is this daemon start's hello `launchNonce`, so a client records which instance
  * holds the agent without racing a reconnect's new hello. Older daemons omit it.
  */
 export type ProviderRelaySpawnResult =
-  | { relayId: string; pid: number; daemonInstance?: string }
+  | {
+      relayId: string
+      pid: number
+      daemonInstance?: string
+      /** The daemon recorded the agent as a user of the runtime release it runs; older daemons omit it. */
+      releaseUsersRecorded?: true
+    }
   | { spawnError: { code: string; message: string } }
   | { refused: 'stale-bundle' | 'unavailable' }
 
@@ -121,6 +169,10 @@ export type ProviderRelaySpawnResult =
 export type ProviderRelayDetachPolicy = {
   /** Quiet time before the agent is stopped; null never stops it. */
   idleStopMs: number | null
+  /** Line names (`method`) no app needs back: a reopening chat rebuilds them from the agent, or
+   *  never shows them again. Unacked lines of only these, or replies, don't hold the idle stop as
+   *  unread (they still count toward its work). */
+  forgettable?: string[]
   /** Agent lines that open, close or restate the work the open app's idle stop counts. */
   markers: ProviderRelayWorkMarker[]
   /** Client request methods that are work until the agent answers them (an ACP `session/prompt`). */
@@ -260,10 +312,42 @@ export type ProviderRelayInfo = {
   nextSeq: number
   ackedSeq: number
   pendingCount: number
+  /** Its agent's tool grants are held by this start's front (a newer daemon only). */
+  toolGrants?: true
+  /**
+   * What the relay needs of its app beyond the relay requests (a newer daemon's own service, say).
+   * An app that doesn't support every entry must not attach it: it stays kept for a newer app.
+   */
+  requires?: string[]
+}
+
+/** A relay whose agent's tools point at its daemon start's front needs an app that serves it. */
+export const TOOL_RELAY_FRONT_REQUIREMENT = 'toolRelayFront'
+
+/** The `requires` entries this build serves; a relay needing anything else waits for a newer app. */
+const SUPPORTED_PROVIDER_RELAY_REQUIREMENTS: ReadonlySet<string> = new Set([
+  TOOL_RELAY_FRONT_REQUIREMENT
+])
+
+/** `servesFront`: false through a newer daemon's client, which relays chats only, never a front. */
+export function providerRelayRequirementsMet(
+  info: Pick<ProviderRelayInfo, 'requires'>,
+  servesFront = true
+): boolean {
+  return (info.requires ?? []).every(
+    (entry) =>
+      SUPPORTED_PROVIDER_RELAY_REQUIREMENTS.has(entry) &&
+      (servesFront || entry !== TOOL_RELAY_FRONT_REQUIREMENT)
+  )
 }
 
 /** `daemonInstance`: as in `ProviderRelaySpawnResult`, the instance this listing speaks for. */
-export type ProviderRelayListResult = { relays: ProviderRelayInfo[]; daemonInstance?: string }
+export type ProviderRelayListResult = {
+  relays: ProviderRelayInfo[]
+  daemonInstance?: string
+  /** It answers a `chatKeys` list with those chats alone; an older daemon lists every relay. */
+  listsChats?: true
+}
 
 /** A line longer than one frame piece arrives as consecutive pieces of one seq; `more` marks all but the last. */
 export type ProviderRelayDataEvent = {

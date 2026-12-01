@@ -25,9 +25,14 @@ import type {
 import {
   ENVIRONMENT_STORE_READ_OPERATIONS as readers,
   clearEnvironmentListCache,
+  invalidateEnvironmentStoreWriteCaches,
   isCacheableEnvironmentStoreRead,
   runCachedEnvironmentStoreRead
 } from './runtime-environment-store-list-cache'
+import {
+  clearMarkEnvironmentUsedThrottle,
+  submitEnvironmentStoreMutation
+} from './runtime-environment-used-throttle'
 
 type Pending = {
   command: EnvironmentStoreCommand
@@ -56,14 +61,14 @@ function clearIdleTimer(): void {
   }
 }
 
-function retireIdleWorker(): void {
-  idleTimer = undefined
-  const current = owner
-  if (!current?.worker || current.active || queue.length > 0 || finishClose || retiring) {
-    return
-  }
-  owner = undefined
-  retiring = current.worker.terminate().then(
+function canRetireIdleWorker(current: Owner | undefined): current is Owner & { worker: Worker } {
+  return Boolean(
+    current?.worker && !current.active && queue.length === 0 && !finishClose && !retiring
+  )
+}
+
+function retireWorker(worker: Worker | undefined): void {
+  retiring = (worker?.terminate() ?? Promise.resolve()).then(
     () => {},
     () => {}
   )
@@ -73,15 +78,18 @@ function retireIdleWorker(): void {
   })
 }
 
+function retireIdleWorker(): void {
+  idleTimer = undefined
+  const current = owner
+  if (!canRetireIdleWorker(current)) {
+    return
+  }
+  owner = undefined
+  retireWorker(current.worker)
+}
+
 function scheduleIdleTeardown(): void {
-  if (
-    idleTimer !== undefined ||
-    !owner?.worker ||
-    owner.active ||
-    queue.length > 0 ||
-    finishClose ||
-    retiring
-  ) {
+  if (idleTimer !== undefined || !canRetireIdleWorker(owner)) {
     return
   }
   idleTimer = setTimeout(retireIdleWorker, IDLE_TEARDOWN_MS)
@@ -99,6 +107,7 @@ function fail(current: Owner, error: Error): void {
   }
   clearIdleTimer()
   clearEnvironmentListCache()
+  clearMarkEnvironmentUsedThrottle()
   owner = undefined
   writes++
   for (const item of [...(current.active?.pending ?? []), ...queue.splice(0)]) {
@@ -106,14 +115,7 @@ function fail(current: Owner, error: Error): void {
   }
   current.active = undefined
   // No accepted mutation is replayed: its rename may already have completed.
-  retiring = (current.worker?.terminate() ?? Promise.resolve()).then(
-    () => {},
-    () => {}
-  )
-  void retiring.then(() => {
-    retiring = undefined
-    dispatch()
-  })
+  retireWorker(current.worker)
 }
 
 function receive(current: Owner, message: EnvironmentStoreMessage): void {
@@ -136,7 +138,7 @@ function receive(current: Owner, message: EnvironmentStoreMessage): void {
     return
   }
   if (response.writes !== current.writes) {
-    clearEnvironmentListCache()
+    invalidateEnvironmentStoreWriteCaches(active.pending.map((item) => item.command))
   }
   writes += response.writes - current.writes
   current.writes = response.writes
@@ -278,22 +280,19 @@ export function submitEnvironmentStoreCommand(
   const servingWsl = isWslHostsServing(process.env)
   const observe = captureEnvironmentStoreRead()
   if (!readers.has(command.operation)) {
-    clearEnvironmentListCache()
-    return enqueueEnvironmentStoreCommand(command, servingWsl, observe)
+    return submitEnvironmentStoreMutation(command, clearEnvironmentListCache, () =>
+      enqueueEnvironmentStoreCommand(command, servingWsl, observe)
+    )
   }
-  if (
-    isCacheableEnvironmentStoreRead(command) &&
-    queue.length === 0 &&
-    !owner?.active &&
-    !retiring
-  ) {
+  const isIdle = (): boolean => queue.length === 0 && !owner?.active && !retiring
+  if (isCacheableEnvironmentStoreRead(command) && isIdle()) {
     return runCachedEnvironmentStoreRead({
       command,
       servingWsl,
       observe,
       readWrites: () => writes,
       isClosing: () => Boolean(closing),
-      isIdle: () => queue.length === 0 && !owner?.active && !retiring,
+      isIdle,
       enqueue: () => enqueueEnvironmentStoreCommand(command, servingWsl, observe)
     })
   }
@@ -303,6 +302,8 @@ export function submitEnvironmentStoreCommand(
 /** Call after RPC and other producers stop, before a normal host exit. */
 export function closeEnvironmentStore(): Promise<void> {
   sealEnvironmentStorePlacement()
+  clearEnvironmentListCache()
+  clearMarkEnvironmentUsedThrottle()
   if (!closing) {
     closing = new Promise<void>((resolve) => {
       finishClose = resolve

@@ -31,7 +31,8 @@ export type StructuredAgentSessionTurnContext = {
   plan: (
     sessionId: string,
     message: AgentJournalMessageItem,
-    held?: HeldInstructions
+    held?: HeldInstructions,
+    clientMessageId?: string
   ) => Promise<StructuredAgentSessionTurnContextPlan | null>
   /** What a launch or a later link left the agent to learn, for a turn `plan` doesn't ride (a
    *  worker's report, an attachment); `plan` carries it on a person's words. Null adds nothing. */
@@ -60,6 +61,9 @@ export type StructuredAgentSessionTurnContext = {
     /** How the turn ended, as its completion says. */
     ended?: TurnEndedVerdict
   ) => void
+  /** A turn's reply is final: told once when the turn ends, before work it started finishes.
+   *  `turnEnded` waits for that work and never hears an end a later turn superseded meanwhile. */
+  turnReplied?: (sessionId: string, turnId: string) => void
 }
 
 export type TurnEndedVerdict = Pick<AgentSessionTurnCompletion, 'outcome'>

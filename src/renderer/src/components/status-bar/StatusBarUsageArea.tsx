@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useId } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
@@ -14,6 +14,7 @@ import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
 import { StatusBarUsageChangeNotices } from './usage/StatusBarUsageChangeNotices'
 import { ClaudeSwitcherMenu } from './accounts/ClaudeSwitcherMenu'
 import { CodexSwitcherMenu } from './accounts/CodexSwitcherMenu'
+import { AntigravityUsageMenu } from './usage/AntigravityUsageMenu'
 import { ProviderDetailsMenu } from './usage/ProviderDetailsMenu'
 import {
   ClippedRowProviderSegment,
@@ -21,6 +22,7 @@ import {
   isUsageUrgent
 } from './usage/StatusBarProviderSegment'
 import { UsageOverflowChip } from './usage/usage-overflow-chip'
+import { getUsageChipDescription } from './usage/UsageErrorAlert'
 import {
   USAGE_ROW_LEVELS,
   chooseUsageRowLayout,
@@ -46,9 +48,11 @@ export function StatusBarUsageArea({
     anyFetching,
     anyVisible,
     canSignInFromUsageRow,
+    handleDisableAntigravityUsage,
     handleManageAccounts,
     handleOpenProviderAccounts,
     handleRefresh,
+    handleRequestEnableAntigravityUsage,
     handleUsageDetails,
     handleUsageMenuOpenChange,
     hasVisibleUsageMeters,
@@ -58,6 +62,7 @@ export function StatusBarUsageArea({
     remoteOwner,
     rosterProviders,
     setStatusBarUsageMode,
+    showAntigravityUsageNotice,
     showEmptyUsageCta,
     statusBarUsageMode,
     usageMenuFocusHandoff,
@@ -83,6 +88,12 @@ export function StatusBarUsageArea({
   const shownProviders = rosterProviders.filter((p) => !usageLayout.collapsed.includes(p.provider))
   const hiddenProviders = rosterProviders.filter((p) => usageLayout.collapsed.includes(p.provider))
   const showUnitLabel = shownProviders.some((p) => usageChipShowsPercentage(p, usageMode, t))
+  // Why: chips show errors as bare alerts, so the menu button carries their messages for keyboard users.
+  const alertDescriptionId = useId()
+  const alertDescription = rosterProviders
+    .map((p) => getUsageChipDescription(p, t))
+    .filter(Boolean)
+    .join('. ')
   // Why the setting, not usageMode: the measured gap and label must not depend on the layout choice.
   const compactBar = statusBarUsageMode === 'compact'
 
@@ -93,7 +104,7 @@ export function StatusBarUsageArea({
       ref={usageAreaRef}
       data-usage-area=""
       className={cn(
-        'relative flex flex-1 items-center overflow-clip [overflow-clip-margin:3px]',
+        'relative flex flex-1 items-center overflow-clip [overflow-clip-margin:3px] text-[11px]',
         hasVisibleUsageMeters ? 'min-w-16' : 'min-w-0'
       )}
     >
@@ -114,12 +125,18 @@ export function StatusBarUsageArea({
                   type="button"
                   data-usage-trigger=""
                   className={cn(
-                    'inline-flex items-center rounded px-1 py-0.5 hover:bg-accent/70',
+                    'inline-flex items-center rounded px-1 py-0.5',
                     compactBar ? 'gap-3.5' : 'gap-3'
                   )}
                   aria-label={t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
+                  aria-describedby={alertDescription ? alertDescriptionId : undefined}
                   title={remoteOwner?.label}
                 >
+                  {alertDescription ? (
+                    <span id={alertDescriptionId} className="sr-only">
+                      {alertDescription}
+                    </span>
+                  ) : null}
                   {showUnitLabel ? (
                     <UsageUnitLabel display={usagePercentageDisplay} compact={compactBar} />
                   ) : null}
@@ -164,6 +181,8 @@ export function StatusBarUsageArea({
                     remoteOwner.wslDistro !== undefined
                   }
                   providers={rosterProviders}
+                  showAntigravityNotice={showAntigravityUsageNotice}
+                  onEnableAntigravityUsage={handleRequestEnableAntigravityUsage}
                   display={usagePercentageDisplay}
                   statusBarUsageMode={statusBarUsageMode}
                   onStatusBarUsageModeChange={setStatusBarUsageMode}
@@ -197,6 +216,16 @@ export function StatusBarUsageArea({
                           ownerUsage={ownerUsage}
                           asSubmenu
                           triggerContent={rowNode}
+                        />
+                      )
+                    }
+                    if (p.provider === 'antigravity') {
+                      return (
+                        <AntigravityUsageMenu
+                          antigravity={p}
+                          triggerContent={rowNode}
+                          onManageAccounts={() => handleOpenProviderAccounts('antigravity')}
+                          onDisable={!remoteOwner ? handleDisableAntigravityUsage : undefined}
                         />
                       )
                     }

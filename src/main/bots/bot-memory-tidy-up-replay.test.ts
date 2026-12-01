@@ -90,7 +90,7 @@ it.each([false, true])(
           next: async () => ({ outcome: 'success', message: reply }),
           dispose: () => {}
         }),
-        stopTurn: async () => {},
+        stopTurn: async () => ({ outcome: 'accepted' }),
         turnRunning: () => false,
         noteTidied: () => {},
         turnOff: async () => {},

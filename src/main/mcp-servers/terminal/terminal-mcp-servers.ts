@@ -105,12 +105,13 @@ export async function terminalServers(
     'url' in server ? server.credential !== undefined : shared(server)
   const needsOrca = entries.some(({ server }) => savedEnv(server) || (wsl && relayed(server)))
   const cli = wsl || !needsOrca ? null : await orcaCliLauncher()
+  let resolvedWslDistro = wsl?.distro ?? null
   if (wsl && entries.length > 0) {
     // Guest paths (the launcher's here, the launch files' later) follow where this distro mounts
     // Windows drives, which it reports once per start.
-    await settleWslMountRoot(wsl.distro)
+    resolvedWslDistro = await settleWslMountRoot(wsl.distro)
   }
-  const guest = wsl && needsOrca ? wslGuestOrcaLauncher(wsl.distro) : null
+  const guest = wsl && needsOrca ? wslGuestOrcaLauncher(resolvedWslDistro) : null
   const wslLaunch = { agent, workspaceId, launcher: guest }
   const bridged: BotToolServer[] = []
   const servers = entries.flatMap((entry) => {
