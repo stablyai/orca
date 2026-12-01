@@ -32,7 +32,12 @@ export class OrcadActiveReadinessError extends Error {
 
 /** A launched orcad that did not publish acceptable readiness; inspection failures stay the base error. */
 export class OrcadLaunchReadinessError extends OrcadActiveReadinessError {
-  constructor(verdict: OrcadReadinessFailureVerdict, message: string) {
+  constructor(
+    verdict: OrcadReadinessFailureVerdict,
+    message: string,
+    /** A setup deferral code, when the host proved why the launch failed. */
+    readonly code?: string
+  ) {
     super(verdict, message)
     this.name = 'OrcadLaunchReadinessError'
   }
