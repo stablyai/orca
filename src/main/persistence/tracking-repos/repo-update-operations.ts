@@ -8,7 +8,7 @@ import type { RepoHostTarget } from '../../../shared/repository/repo-host-identi
 
 import { isLegacyRepoForExternalWorktreeVisibility } from '../../../shared/worktree/visibility/external-worktree-visibility'
 import { normalizeRepoSourceControlAiOverrides } from '../../../shared/source-control/ai/settings/source-control-ai-repo-settings'
-import { normalizeRepoWorkspaceCleanupPolicy } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import { mergeRepoWorkspaceCleanupPolicyInput } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { normalizeWorktreeVisibilitySourcePreferences } from '../../../shared/worktree/visibility/visibility-sources'
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
 import { invalidateGhAccountTokenCache } from '../../github/accounts/gh-account-token'
@@ -273,8 +273,9 @@ export class RepoUpdatePersistenceOperations {
       delete repo.workspaceCleanupPolicy
       delete sanitizedUpdates.workspaceCleanupPolicy
     } else if ('workspaceCleanupPolicy' in sanitizedUpdates) {
-      const workspaceCleanupPolicy = normalizeRepoWorkspaceCleanupPolicy(
-        sanitizedUpdates.workspaceCleanupPolicy
+      const workspaceCleanupPolicy = mergeRepoWorkspaceCleanupPolicyInput(
+        sanitizedUpdates.workspaceCleanupPolicy,
+        repo.workspaceCleanupPolicy
       )
       if (workspaceCleanupPolicy === undefined) {
         delete sanitizedUpdates.workspaceCleanupPolicy

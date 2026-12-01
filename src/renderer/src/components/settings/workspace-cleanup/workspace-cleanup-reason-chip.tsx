@@ -1,4 +1,5 @@
 import {
+  Bot,
   CalendarClock,
   Clock,
   GitCommitHorizontal,
@@ -20,7 +21,8 @@ const REASON_ICONS: Record<WorkspaceCleanupRuleReason, LucideIcon> = {
   unchanged: GitCommitHorizontal,
   inactive: Clock,
   'automation-run': CalendarClock,
-  'orchestration-worker': Network
+  'orchestration-worker': Network,
+  'bot-workspace': Bot
 }
 
 /** The rule that removes, or would remove, a workspace. */

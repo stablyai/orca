@@ -190,6 +190,11 @@ export function WorkspaceCleanupRuleRows({
   return (
     <>
       {ruleRow(
+        'botWorkspaces',
+        search.botWorkspaces.description,
+        t('components.settings.workspaceCleanup.rules.onByDefault', 'Default')
+      )}
+      {ruleRow(
         'merged',
         search.merged.description,
         t('components.settings.workspaceCleanup.rules.recommended', 'Recommended')

@@ -51,6 +51,41 @@ export function getWorkspaceCleanupBlockerLabel(blocker: WorkspaceCleanupBlocker
         'auto.components.workspace.cleanup.candidateRow.liveAgentBlocker',
         'Active agent'
       )
+    case 'usage-limit-waiting':
+      return translate(
+        'components.workspace.cleanup.candidateRow.usageLimitWaitingBlocker',
+        'Waiting for usage limit reset'
+      )
+    case 'open-pr':
+      return translate(
+        'components.workspace.cleanup.candidateRow.openPrBlocker',
+        'Open pull request'
+      )
+    case 'open-bot-item':
+      return translate(
+        'components.workspace.cleanup.candidateRow.openBotItemBlocker',
+        'Open bot item'
+      )
+    case 'unanswered-question':
+      return translate(
+        'components.workspace.cleanup.candidateRow.unansweredQuestionBlocker',
+        'Waiting for an answer'
+      )
+    case 'queued-report':
+      return translate(
+        'components.workspace.cleanup.candidateRow.queuedReportBlocker',
+        'Queued worker report'
+      )
+    case 'recurring-automation-target':
+      return translate(
+        'components.workspace.cleanup.candidateRow.recurringAutomationTargetBlocker',
+        'Used by a recurring automation'
+      )
+    case 'unverified-cross-host-ownership':
+      return translate(
+        'components.workspace.cleanup.candidateRow.unverifiedCrossHostOwnershipBlocker',
+        'Cross-host ownership unverified'
+      )
     case 'ssh-disconnected':
       return translate(
         'auto.components.workspace.cleanup.candidateRow.sshDisconnectedBlocker',

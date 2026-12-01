@@ -144,14 +144,13 @@ export class BotItemsHost {
   }
 
   /** This profile's store, opened only when its items file exists. */
-  private async existingStore(): Promise<BotItemsRemote | null> {
+  private async existingStore(startUsageLimitWaits = true): Promise<BotItemsRemote | null> {
     const path = botItemsStoreFile(getProfileUserDataPath())
-    const onDisk = () =>
-      access(path).then(
-        () => true,
-        () => false
-      )
-    return this.stores.has(path) || (await onDisk()) ? this.store() : null
+    const onDisk = await access(path).then(
+      () => true,
+      (error: NodeJS.ErrnoException) => (error.code === 'ENOENT' ? false : Promise.reject(error))
+    )
+    return this.stores.has(path) || onDisk ? this.store(startUsageLimitWaits) : null
   }
 
   /** Leaves the bots DB worker client alone: the runtime owns it, shared with the work record. */
@@ -180,13 +179,8 @@ export class BotItemsHost {
     return { kind: 'chat', title }
   }
 
-  chatRootOf(sessionId: string): string {
-    return this.deps.chatRoot(sessionId)
-  }
-
-  chatTitleOf(chatId: string): string | null {
-    return this.deps.chatTitle(chatId)
-  }
+  chatRootOf = (sessionId: string): string => this.deps.chatRoot(sessionId)
+  chatTitleOf = (chatId: string): string | null => this.deps.chatTitle(chatId)
 
   /** The chat that owns an item, as the item view shows it. */
   owningChat({
@@ -287,6 +281,10 @@ export class BotItemsHost {
       after = through
     }
   }
+
+  /** Open items (and items with owed mail) for workspace cleanup holds; null when unreadable (fail closed). */
+  openItemCleanupRefs = () =>
+    this.existingStore(false).then((s) => (s ? s.openItemCleanupRefs() : []), warn)
 
   /** Each bot's unstale Needs you items, counted at `now`; null when unreadable, never a false zero. */
   async needsYouCounts(now: number): Promise<BotNeedsYouCounts | null> {

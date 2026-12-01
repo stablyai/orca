@@ -15,7 +15,8 @@ export const WORKSPACE_CLEANUP_RULE_REASON: Record<
   unchanged: 'unchanged',
   inactive: 'inactive',
   automationRuns: 'automation-run',
-  orchestrationWorkers: 'orchestration-worker'
+  orchestrationWorkers: 'orchestration-worker',
+  botWorkspaces: 'bot-workspace'
 }
 
 /** Turns one rule on or off; turning the inactive rule on picks delete while Orca cannot archive. */

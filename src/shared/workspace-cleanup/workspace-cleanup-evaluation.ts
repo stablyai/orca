@@ -1,5 +1,6 @@
 import type { WorkspaceCleanupBlocker, WorkspaceCleanupCandidate } from './workspace-cleanup'
 import {
+  hasEnabledGeneralWorkspaceCleanupRule,
   hasEnabledWorkspaceCleanupRule,
   type ResolvedWorkspaceCleanupPolicy
 } from './workspace-cleanup-policy'
@@ -15,6 +16,7 @@ export type WorkspaceCleanupRuleReason =
   | 'inactive'
   | 'automation-run'
   | 'orchestration-worker'
+  | 'bot-workspace'
 
 /** Why the runner leaves a workspace alone; one cause per workspace, the first that applies. */
 export type WorkspaceCleanupKeepCause =
@@ -27,8 +29,15 @@ export type WorkspaceCleanupKeepCause =
   | 'recently-active'
   | 'active-workspace'
   | 'agent-running'
+  | 'usage-limit-waiting'
   | 'terminal-running'
   | 'terminal-unknown'
+  | 'unanswered-question'
+  | 'queued-report'
+  | 'open-bot-item'
+  | 'open-pr'
+  | 'recurring-automation-target'
+  | 'unverified-cross-host-ownership'
   | 'unsaved-editor-changes'
   | 'uncommitted-changes'
   | 'unpushed-commits'
@@ -55,7 +64,10 @@ export type WorkspaceCleanupEvaluation =
 export type WorkspaceCleanupEvaluationInput = Pick<
   WorkspaceCleanupCandidate,
   'reasons' | 'blockers' | 'lastActivityAt' | 'git'
->
+> & {
+  /** Dedicated bot-created worktree; watched by `botWorkspaces` even when all human rules are off. */
+  isBotWorkspace?: boolean
+}
 
 const NOT_REMOVABLE_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
   'main-worktree',
@@ -66,8 +78,15 @@ const NOT_REMOVABLE_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
 const PROTECTIONS: readonly [WorkspaceCleanupBlocker, WorkspaceCleanupKeepCause][] = [
   ['active-workspace', 'active-workspace'],
   ['live-agent', 'agent-running'],
+  ['usage-limit-waiting', 'usage-limit-waiting'],
   ['running-terminal', 'terminal-running'],
   ['terminal-liveness-unknown', 'terminal-unknown'],
+  ['unanswered-question', 'unanswered-question'],
+  ['queued-report', 'queued-report'],
+  ['open-bot-item', 'open-bot-item'],
+  ['open-pr', 'open-pr'],
+  ['recurring-automation-target', 'recurring-automation-target'],
+  ['unverified-cross-host-ownership', 'unverified-cross-host-ownership'],
   ['dirty-editor-buffer', 'unsaved-editor-changes'],
   ['dirty-files', 'uncommitted-changes'],
   ['unpushed-commits', 'unpushed-commits'],
@@ -104,6 +123,9 @@ function matchRules(
   }
   if (rules.orchestrationWorkers.enabled && input.reasons.includes('orchestration-worker')) {
     matches.push({ reason: 'orchestration-worker' })
+  }
+  if (rules.botWorkspaces.enabled && input.reasons.includes('bot-workspace')) {
+    matches.push({ reason: 'bot-workspace' })
   }
   if (rules.unchanged.enabled && input.reasons.includes('unchanged')) {
     matches.push(timeRuleMatch('unchanged', rules.unchanged.afterDays, elapsedMs))
@@ -161,6 +183,9 @@ export function evaluateWorkspaceCleanup(
     return { action: 'keep', cause: 'project-off' }
   }
   if (!hasEnabledWorkspaceCleanupRule(policy.rules)) {
+    return { action: 'keep', cause: 'rules-off' }
+  }
+  if (!hasEnabledGeneralWorkspaceCleanupRule(policy.rules) && !input.isBotWorkspace) {
     return { action: 'keep', cause: 'rules-off' }
   }
   if (input.blockers.includes('pinned')) {

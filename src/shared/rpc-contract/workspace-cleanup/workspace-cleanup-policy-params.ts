@@ -26,6 +26,8 @@ export const WorkspaceCleanupRulesParam = lazyZodSchema(() =>
         .strict(),
       automationRuns: z.object({ enabled: z.boolean() }).strict(),
       orchestrationWorkers: z.object({ enabled: z.boolean() }).strict(),
+      /** Optional on the wire so older clients writing legacy 5-rule sets still validate. */
+      botWorkspaces: z.object({ enabled: z.boolean() }).strict().optional(),
       keepWhen: z.enum(WORKSPACE_CLEANUP_KEEP_WHEN_VALUES)
     })
     .strict()

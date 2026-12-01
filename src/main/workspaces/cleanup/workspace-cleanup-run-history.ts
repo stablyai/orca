@@ -4,6 +4,7 @@ import {
   withSidecarSnapshotQueue,
   writeSidecarSnapshot
 } from '../../filesystem/sidecar-snapshot-file'
+import { readWorkspaceSpaceAnalysisSnapshot } from '../space-analysis/workspace-space-analysis-snapshot'
 import {
   WORKSPACE_CLEANUP_REPORT_RUN_LIMIT,
   type WorkspaceCleanupRun
@@ -64,4 +65,15 @@ export async function appendWorkspaceCleanupRun(
       runs
     } satisfies PersistedWorkspaceCleanupRunHistory)
   })
+}
+
+export async function readWorkspaceCleanupSizes(directory: string): Promise<Map<string, number>> {
+  const analysis = await readWorkspaceSpaceAnalysisSnapshot(directory)
+  const sizes = new Map<string, number>()
+  for (const row of analysis?.worktrees ?? []) {
+    if (row.status === 'ok') {
+      sizes.set(row.worktreeId, row.sizeBytes)
+    }
+  }
+  return sizes
 }

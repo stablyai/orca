@@ -30,6 +30,8 @@ export function formatCleanupRuleReasonBadge(
         'components.settings.workspaceCleanup.reason.orchestrationWorker',
         'Orchestration worker'
       )
+    case 'bot-workspace':
+      return t('components.settings.workspaceCleanup.reason.botWorkspace', 'Bot workspace')
   }
   // A newer host can send a reason this build has no label for; the CLI's words beat nothing.
   return formatWorkspaceCleanupRuleReason(reason)
@@ -50,6 +52,11 @@ export function formatCleanupKeepCause(
       return t('components.settings.workspaceCleanup.keep.activeWorkspace', 'Open right now')
     case 'agent-running':
       return t('components.settings.workspaceCleanup.keep.agentRunning', 'Agent running')
+    case 'usage-limit-waiting':
+      return t(
+        'components.settings.workspaceCleanup.keep.usageLimitWaiting',
+        'Waiting for usage limit reset'
+      )
     case 'terminal-running':
       return t(
         'components.settings.workspaceCleanup.keep.terminalRunning',
@@ -59,6 +66,27 @@ export function formatCleanupKeepCause(
       return t(
         'components.settings.workspaceCleanup.keep.terminalUnknown',
         'Terminal state unknown'
+      )
+    case 'unanswered-question':
+      return t(
+        'components.settings.workspaceCleanup.keep.unansweredQuestion',
+        'Waiting for an answer'
+      )
+    case 'queued-report':
+      return t('components.settings.workspaceCleanup.keep.queuedReport', 'Queued worker report')
+    case 'open-bot-item':
+      return t('components.settings.workspaceCleanup.keep.openBotItem', 'Open bot item')
+    case 'open-pr':
+      return t('components.settings.workspaceCleanup.keep.openPr', 'Open pull request')
+    case 'recurring-automation-target':
+      return t(
+        'components.settings.workspaceCleanup.keep.recurringAutomationTarget',
+        'Used by a recurring automation'
+      )
+    case 'unverified-cross-host-ownership':
+      return t(
+        'components.settings.workspaceCleanup.keep.unverifiedCrossHostOwnership',
+        'Cross-host ownership unverified'
       )
     case 'unsaved-editor-changes':
       return t(

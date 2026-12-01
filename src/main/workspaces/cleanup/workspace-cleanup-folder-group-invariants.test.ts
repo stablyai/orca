@@ -85,6 +85,7 @@ function makeWorkspace(
         inactive: { enabled: false, afterDays: 30, action: 'delete' },
         automationRuns: { enabled: false },
         orchestrationWorkers: { enabled: false },
+        botWorkspaces: { enabled: false },
         keepWhen: 'uncommitted'
       }
     },

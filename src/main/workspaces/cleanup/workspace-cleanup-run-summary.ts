@@ -64,6 +64,19 @@ function rowRank(row: WorkspaceCleanupRunRow): number {
   return row.keepCause === 'waiting' ? 2 : 1
 }
 
+export function shouldRecordWorkspaceCleanupRun(
+  run: WorkspaceCleanupRun,
+  hasGeneralRules: boolean
+): boolean {
+  return !(
+    (run.trigger === 'startup' || run.trigger === 'hourly') &&
+    run.rows.length === 0 &&
+    !run.chatHistory &&
+    !run.error &&
+    !hasGeneralRules
+  )
+}
+
 export function summarizeWorkspaceCleanupRun(args: {
   id: string
   trigger: WorkspaceCleanupRun['trigger']

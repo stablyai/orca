@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import { readWorkspaceSpaceAnalysisSnapshot } from '../space-analysis/workspace-space-analysis-snapshot'
 import {
   getDefaultWorkspaceCleanupRules,
-  type WorkspaceCleanupRules
+  mergeWorkspaceCleanupRulesInput,
+  type WorkspaceCleanupRules,
+  type WorkspaceCleanupRulesInput
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type {
   WorkspaceCleanupEvaluation,
@@ -30,14 +31,19 @@ import {
 } from './workspace-cleanup-removal-step'
 import {
   keptRunOutcome,
+  shouldRecordWorkspaceCleanupRun,
   summarizeWorkspaceCleanupRun,
   workspaceCleanupRowDetails
 } from './workspace-cleanup-run-summary'
 import {
   appendWorkspaceCleanupRun,
-  readWorkspaceCleanupRunHistory
+  readWorkspaceCleanupRunHistory,
+  readWorkspaceCleanupSizes
 } from './workspace-cleanup-run-history'
-import { listEnabledWorkspaceCleanupRules } from './workspace-cleanup-enabled-rules'
+import {
+  hasEnabledGeneralWorkspaceCleanupRules,
+  listEnabledWorkspaceCleanupRules
+} from './workspace-cleanup-enabled-rules'
 import { ChatHistorySweepSchedule } from './chat-history/chat-history-sweep-schedule'
 
 // Let the window restore its terminals and session drafts before the first evidence read.
@@ -127,8 +133,10 @@ export class WorkspaceCleanupRunner {
   }
 
   /** What a run would do now, removing nothing; `rules` previews other global rules. */
-  preview(rules?: WorkspaceCleanupRules): Promise<WorkspaceCleanupPreview> {
-    const effective = rules ?? this.globalRules()
+  preview(rules?: WorkspaceCleanupRulesInput): Promise<WorkspaceCleanupPreview> {
+    const effective = rules
+      ? mergeWorkspaceCleanupRulesInput(rules, this.globalRules())
+      : this.globalRules()
     const key = JSON.stringify(effective)
     const shared = this.previews.get(key)
     if (shared) {
@@ -250,7 +258,7 @@ export class WorkspaceCleanupRunner {
         now,
         signal: this.abort.signal
       }),
-      this.readSizes()
+      readWorkspaceCleanupSizes(this.deps.historyDirectory)
     ])
     const evaluations = await decideWorkspaceCleanups(this.deps.runtime, workspaces, now)
     return workspaces.map((workspace, index) => {
@@ -265,17 +273,6 @@ export class WorkspaceCleanupRunner {
         evaluation: evaluations[index]
       }
     })
-  }
-
-  private async readSizes(): Promise<Map<string, number>> {
-    const analysis = await readWorkspaceSpaceAnalysisSnapshot(this.deps.historyDirectory)
-    const sizes = new Map<string, number>()
-    for (const row of analysis?.worktrees ?? []) {
-      if (row.status === 'ok') {
-        sizes.set(row.worktreeId, row.sizeBytes)
-      }
-    }
-    return sizes
   }
 
   private async execute(trigger: WorkspaceCleanupRunTrigger): Promise<WorkspaceCleanupRun> {
@@ -321,7 +318,11 @@ export class WorkspaceCleanupRunner {
       ...(chatHistory ? { chatHistory } : {}),
       ...(error ? { error } : {})
     })
-    await this.record(run)
+    if (
+      shouldRecordWorkspaceCleanupRun(run, hasEnabledGeneralWorkspaceCleanupRules(this.deps.store))
+    ) {
+      await this.record(run)
+    }
     return run
   }
 

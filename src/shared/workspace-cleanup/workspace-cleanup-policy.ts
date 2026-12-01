@@ -16,7 +16,14 @@ export type WorkspaceCleanupRules = {
   inactive: { enabled: boolean; afterDays: number; action: WorkspaceCleanupInactiveAction }
   automationRuns: { enabled: boolean }
   orchestrationWorkers: { enabled: boolean }
+  /** Dedicated worktrees created by bots; lossless auto-cleanup is on by default. */
+  botWorkspaces: { enabled: boolean }
   keepWhen: WorkspaceCleanupKeepWhen
+}
+
+/** Wire/update shape accepted from older clients that omit `botWorkspaces`. */
+export type WorkspaceCleanupRulesInput = Omit<WorkspaceCleanupRules, 'botWorkspaces'> & {
+  botWorkspaces?: WorkspaceCleanupRules['botWorkspaces']
 }
 
 export type WorkspaceCleanupPolicySettings = {
@@ -36,13 +43,22 @@ export type ResolvedWorkspaceCleanupPolicy = {
   inactiveActionSupported: boolean
 }
 
-export const WORKSPACE_CLEANUP_RULE_KEYS = [
+export const WORKSPACE_CLEANUP_GENERAL_RULE_KEYS = [
   'merged',
   'unchanged',
   'inactive',
   'automationRuns',
   'orchestrationWorkers'
+] as const satisfies readonly Exclude<keyof WorkspaceCleanupRules, 'keepWhen' | 'botWorkspaces'>[]
+
+export const WORKSPACE_CLEANUP_RULE_KEYS = [
+  ...WORKSPACE_CLEANUP_GENERAL_RULE_KEYS,
+  'botWorkspaces'
 ] as const satisfies readonly Exclude<keyof WorkspaceCleanupRules, 'keepWhen'>[]
+
+export function hasEnabledGeneralWorkspaceCleanupRule(rules: WorkspaceCleanupRules): boolean {
+  return WORKSPACE_CLEANUP_GENERAL_RULE_KEYS.some((key) => rules[key].enabled)
+}
 
 export function hasEnabledWorkspaceCleanupRule(rules: WorkspaceCleanupRules): boolean {
   return WORKSPACE_CLEANUP_RULE_KEYS.some((key) => rules[key].enabled)
@@ -58,6 +74,7 @@ export function getDefaultWorkspaceCleanupRules(): WorkspaceCleanupRules {
     inactive: { enabled: false, afterDays: 30, action: 'archive' },
     automationRuns: { enabled: false },
     orchestrationWorkers: { enabled: false },
+    botWorkspaces: { enabled: true },
     keepWhen: 'any-local-files'
   }
 }
@@ -89,7 +106,7 @@ function includesValue<T extends string>(values: readonly T[], value: unknown): 
   return values.some((entry) => entry === value)
 }
 
-/** Repairs each field on its own; a missing or invalid field takes its off-by-default value. */
+/** Repairs each field on its own; a missing or invalid field takes its default value. */
 export function normalizeWorkspaceCleanupRules(value: unknown): WorkspaceCleanupRules {
   const defaults = getDefaultWorkspaceCleanupRules()
   const merged = readRule(value, 'merged')
@@ -97,6 +114,7 @@ export function normalizeWorkspaceCleanupRules(value: unknown): WorkspaceCleanup
   const inactive = readRule(value, 'inactive')
   const automationRuns = readRule(value, 'automationRuns')
   const orchestrationWorkers = readRule(value, 'orchestrationWorkers')
+  const botWorkspaces = readRule(value, 'botWorkspaces')
   const keepWhen = isRecord(value) ? value.keepWhen : undefined
   return {
     merged: { enabled: normalizeEnabled(merged.enabled, defaults.merged.enabled) },
@@ -116,6 +134,9 @@ export function normalizeWorkspaceCleanupRules(value: unknown): WorkspaceCleanup
     },
     orchestrationWorkers: {
       enabled: normalizeEnabled(orchestrationWorkers.enabled, defaults.orchestrationWorkers.enabled)
+    },
+    botWorkspaces: {
+      enabled: normalizeEnabled(botWorkspaces.enabled, defaults.botWorkspaces.enabled)
     },
     keepWhen: includesValue(WORKSPACE_CLEANUP_KEEP_WHEN_VALUES, keepWhen)
       ? keepWhen
@@ -138,6 +159,38 @@ export function normalizeRepoWorkspaceCleanupPolicy(
   return undefined
 }
 
+/** Preserves a saved `botWorkspaces` opt-out when an older client sends only the five legacy rules. */
+export function mergeWorkspaceCleanupRulesInput(
+  incoming: unknown,
+  existing: WorkspaceCleanupRules | undefined
+): WorkspaceCleanupRules {
+  const merged =
+    isRecord(incoming) && !('botWorkspaces' in incoming) && existing?.botWorkspaces
+      ? { ...incoming, botWorkspaces: existing.botWorkspaces }
+      : incoming
+  return normalizeWorkspaceCleanupRules(merged)
+}
+
+/** Preserves a project's custom `botWorkspaces` opt-out when an older client sends only the five legacy rules. */
+export function mergeRepoWorkspaceCleanupPolicyInput(
+  incoming: unknown,
+  existing: RepoWorkspaceCleanupPolicy | undefined
+): RepoWorkspaceCleanupPolicy | undefined {
+  if (
+    isRecord(incoming) &&
+    incoming.mode === 'custom' &&
+    isRecord(incoming.rules) &&
+    !('botWorkspaces' in incoming.rules) &&
+    existing?.mode === 'custom'
+  ) {
+    return normalizeRepoWorkspaceCleanupPolicy({
+      mode: 'custom',
+      rules: { ...incoming.rules, botWorkspaces: existing.rules.botWorkspaces }
+    })
+  }
+  return normalizeRepoWorkspaceCleanupPolicy(incoming)
+}
+
 /** The same rules with every rule off; thresholds and protections are kept. */
 export function withEveryRuleOff(rules: WorkspaceCleanupRules): WorkspaceCleanupRules {
   return {
@@ -146,6 +199,7 @@ export function withEveryRuleOff(rules: WorkspaceCleanupRules): WorkspaceCleanup
     inactive: { ...rules.inactive, enabled: false },
     automationRuns: { enabled: false },
     orchestrationWorkers: { enabled: false },
+    botWorkspaces: { enabled: false },
     keepWhen: rules.keepWhen
   }
 }

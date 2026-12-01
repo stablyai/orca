@@ -1,5 +1,6 @@
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import {
+  hasEnabledGeneralWorkspaceCleanupRule,
   resolveWorkspaceCleanupPolicy,
   WORKSPACE_CLEANUP_RULE_KEYS
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
@@ -19,4 +20,17 @@ export function listEnabledWorkspaceCleanupRules(store: RuntimeStore): Set<strin
     }
   }
   return enabled
+}
+
+/** True when any owned project has at least one non-bot cleanup rule enabled. */
+export function hasEnabledGeneralWorkspaceCleanupRules(store: RuntimeStore): boolean {
+  const settings = store.getSettings()
+  for (const repo of listWorkspaceCleanupOwnedRepos(store).values()) {
+    if (
+      hasEnabledGeneralWorkspaceCleanupRule(resolveWorkspaceCleanupPolicy(settings, repo).rules)
+    ) {
+      return true
+    }
+  }
+  return false
 }

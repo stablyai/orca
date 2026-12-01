@@ -57,6 +57,20 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
           )
         ]
       },
+      botWorkspaces: {
+        title: translate(
+          'components.settings.workspaceCleanup.rules.botWorkspaces',
+          'Delete finished bot workspaces'
+        ),
+        description: translate(
+          'components.settings.workspaceCleanup.rules.botWorkspacesDescription',
+          'Dedicated worktrees a bot created, once finished with no changes or after their PR merges or closes. Keeps open PRs, active items, and unsaved work.'
+        ),
+        keywords: [
+          ...cleanupKeywords(),
+          ...translateSearchKeyword('components.settings.workspaceCleanup.search.bots', 'bots')
+        ]
+      },
       merged: {
         title: translate(
           'components.settings.workspaceCleanup.rules.merged',

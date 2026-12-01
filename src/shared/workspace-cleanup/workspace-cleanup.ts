@@ -21,6 +21,7 @@ export type WorkspaceCleanupReason =
   | 'unchanged'
   | 'automation-run'
   | 'orchestration-worker'
+  | 'bot-workspace'
 
 /** What HEAD holds beyond the workspace's base ref (worktree base, else project base, else repo default). */
 export type WorkspaceCleanupMergeEvidence = {
@@ -29,6 +30,18 @@ export type WorkspaceCleanupMergeEvidence = {
     number: number
     provider: Exclude<HostedReviewProvider, 'unsupported'>
     containsHead: boolean
+  }
+  /** Closed (unmerged) review for the branch; `containsHead` when HEAD is its head. */
+  closedReview?: {
+    number: number
+    provider: Exclude<HostedReviewProvider, 'unsupported'>
+    containsHead: boolean
+  }
+  /** Open or draft review for the branch; holds bot worktrees until merged or closed. */
+  openReview?: {
+    number: number
+    provider: Exclude<HostedReviewProvider, 'unsupported'>
+    state: 'open' | 'draft'
   }
   /** Every change on HEAD is in the base: an ancestor, or Git proved a squash or rebase landed it. */
   headInDefaultBranch: boolean
@@ -53,6 +66,13 @@ export type WorkspaceCleanupBlocker =
   | 'dirty-editor-buffer'
   | 'recent-visible-context'
   | 'live-agent'
+  | 'usage-limit-waiting'
+  | 'open-pr'
+  | 'open-bot-item'
+  | 'unanswered-question'
+  | 'queued-report'
+  | 'recurring-automation-target'
+  | 'unverified-cross-host-ownership'
   | 'ssh-disconnected'
   | 'git-status-error'
   | 'dirty-files'

@@ -34,6 +34,13 @@ export type BotItemListQuery = {
   cursor?: { at: number; number: number }
 }
 
+export type BotItemCleanupRef = {
+  uid: string
+  status: BotItemStatus
+  hasOwedMail: boolean
+  links: { kind: BotItemLinkKind; ref: string }[]
+}
+
 export type BotItemClose = { actor: BotItemActor; actsFor: readonly BotRequestAsker[] | null }
 
 export class BotItemsReads extends BotItemsTables {
@@ -97,6 +104,55 @@ export class BotItemsReads extends BotItemsTables {
       .prepare(`SELECT DISTINCT ref FROM item_links WHERE kind = 'dispatch'`)
       .all()
       .map((row) => String(row.ref))
+  }
+
+  /** Open items (and closed items with undelivered owed mail) with their links, for workspace cleanup holds. */
+  openItemCleanupRefs(): BotItemCleanupRef[] {
+    const rows = this.db
+      .prepare(
+        `SELECT i.uid, i.status,
+                EXISTS(SELECT 1 FROM item_events e WHERE e.item_uid = i.uid AND e.mail = 'owed') AS has_owed_mail,
+                l.kind AS link_kind, l.ref AS link_ref
+           FROM items i
+           LEFT JOIN item_links l ON l.item_uid = i.uid
+          WHERE i.status IN ('planned', 'working', 'waiting', 'needs_you')
+             OR EXISTS(SELECT 1 FROM item_events e WHERE e.item_uid = i.uid AND e.mail = 'owed')`
+      )
+      .all()
+    const byUid = new Map<
+      string,
+      {
+        uid: string
+        status: BotItemStatus
+        hasOwedMail: boolean
+        links: { kind: BotItemLinkKind; ref: string }[]
+      }
+    >()
+    for (const row of rows) {
+      const uid = text(row, 'uid')
+      let entry = byUid.get(uid)
+      if (!entry) {
+        entry = {
+          uid,
+          status: statusOf(row.status),
+          hasOwedMail: integer(row, 'has_owed_mail') === 1,
+          links: []
+        }
+        byUid.set(uid, entry)
+      }
+      if (typeof row.link_kind === 'string' && typeof row.link_ref === 'string') {
+        const parsed = linkRecordOf({
+          item_uid: uid,
+          kind: row.link_kind,
+          ref: row.link_ref,
+          added_event: 0
+        })
+        if (parsed) {
+          entry.links.push({ kind: parsed.kind, ref: parsed.ref })
+        }
+      }
+    }
+    return [...byUid.values()]
   }
 
   /** In progress items that link at least one Dispatch: the only non-waiting items a usage-limit stop can move. */

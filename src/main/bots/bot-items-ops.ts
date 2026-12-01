@@ -14,6 +14,7 @@ export const BOT_ITEMS_OPS = [
   'reportFact',
   'madeActsFor',
   'linkedDispatchRefs',
+  'openItemCleanupRefs',
   'workingDispatchItemUids',
   'list',
   'needsYou',

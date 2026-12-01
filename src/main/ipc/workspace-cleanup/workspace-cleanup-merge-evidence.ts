@@ -120,14 +120,33 @@ async function readMergeEvidence(
   const headInDefaultBranch = aheadOfDefault === 0 || (await headLandedIn(baseOid))
   const review = readWorkspaceReviewPR(worktree, repo, prCache)
   const head = headOid.toLowerCase()
+  const reviewContainsHead =
+    review !== null &&
+    [review.headSha, review.confirmedContainedHeadOid].some(
+      (oid) => oid?.trim().toLowerCase() === head
+    )
   const mergedReview =
     review?.state === 'merged'
       ? {
           number: review.number,
           provider: 'github' as const,
-          containsHead: [review.headSha, review.confirmedContainedHeadOid].some(
-            (oid) => oid?.trim().toLowerCase() === head
-          )
+          containsHead: reviewContainsHead
+        }
+      : undefined
+  const closedReview =
+    review?.state === 'closed'
+      ? {
+          number: review.number,
+          provider: 'github' as const,
+          containsHead: reviewContainsHead
+        }
+      : undefined
+  const openReview =
+    review?.state === 'open' || review?.state === 'draft'
+      ? {
+          number: review.number,
+          provider: 'github' as const,
+          state: review.state
         }
       : undefined
   // Only worth proving when HEAD has not already landed another way.
@@ -144,7 +163,9 @@ async function readMergeEvidence(
     headInDefaultBranch,
     aheadOfDefault,
     ...(headInCoordinatorBranch !== undefined ? { headInCoordinatorBranch } : {}),
-    ...(mergedReview ? { mergedReview } : {})
+    ...(mergedReview ? { mergedReview } : {}),
+    ...(closedReview ? { closedReview } : {}),
+    ...(openReview ? { openReview } : {})
   }
 }
 

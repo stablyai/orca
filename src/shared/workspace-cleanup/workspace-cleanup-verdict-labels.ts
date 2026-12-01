@@ -10,7 +10,8 @@ export const WORKSPACE_CLEANUP_RULE_REASON_LABELS: Record<WorkspaceCleanupRuleRe
   unchanged: 'no changes',
   inactive: 'inactive',
   'automation-run': 'finished automation run',
-  'orchestration-worker': 'released orchestration worker'
+  'orchestration-worker': 'released orchestration worker',
+  'bot-workspace': 'finished bot workspace'
 }
 
 /** Plain-words names for why the runner left a workspace alone. */
@@ -24,8 +25,15 @@ export const WORKSPACE_CLEANUP_KEEP_CAUSE_LABELS: Record<WorkspaceCleanupKeepCau
   'recently-active': 'used recently',
   'active-workspace': 'active workspace',
   'agent-running': 'agent running',
+  'usage-limit-waiting': 'waiting for usage limit reset',
   'terminal-running': 'terminal running a process',
   'terminal-unknown': 'terminal state unknown',
+  'unanswered-question': 'waiting for an answer',
+  'queued-report': 'queued worker report',
+  'open-bot-item': 'open bot item',
+  'open-pr': 'open pull request',
+  'recurring-automation-target': 'used by a recurring automation',
+  'unverified-cross-host-ownership': 'cross-host ownership unverified',
   'unsaved-editor-changes': 'unsaved editor changes',
   'uncommitted-changes': 'uncommitted changes',
   'unpushed-commits': 'unpushed commits',
