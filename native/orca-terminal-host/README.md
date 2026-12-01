@@ -12,8 +12,8 @@ Standalone native Rust PTY daemon that hosts Orca's persistent terminal sessions
 
 ## Rollout & Controls
 
-- **Default ON** on macOS & Linux (set `ORCA_USE_RUST_DAEMON=0` to force the Node daemon fallback).
-- **Opt-in** on Windows (`ORCA_USE_RUST_DAEMON=1`), with automatic relocation outside `$INSTDIR` (`rust-daemon-host/<hash>`) so NSIS updates do not terminate live terminals.
+- **Opt-in on every platform** (`ORCA_USE_RUST_DAEMON=1`): the macOS/Linux default stays on the Node daemon until the Rust host gains provider relay / tool relay front capability parity (STA-20829) and launchd / AppImage-extraction / systemd-scope launch parity (STA-20832).
+- On Windows, opting in also relocates the binary outside `$INSTDIR` (`rust-daemon-host/<hash>`) so NSIS updates do not terminate live terminals.
 - Launch/handover/fallback outcomes emit low-cardinality telemetry (`rust_native_daemon_launch`).
 
 ## Build & Test
