@@ -486,6 +486,7 @@ it('preserves Look around same-bot turn ownership when stopUntilIdle times out',
       turnRunning: deps.turnRunning,
       usageLimitOf: async () => null,
       usageLimitContinues: async () => false,
+      closeSupersededLooks: async () => {},
       turnOff: async () => {},
       power: { ...deps.power, awakeNow: () => awake },
       now: deps.now

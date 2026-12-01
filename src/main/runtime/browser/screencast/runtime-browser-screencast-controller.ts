@@ -72,6 +72,7 @@ export class RuntimeBrowserScreencastController {
       pairedDeviceId?: string
       clientKind?: 'mobile' | 'runtime'
       sendBinary?: RpcBinarySender
+      registerBinaryMessageHandler?: (handler: (bytes: Uint8Array) => void) => () => void
       signal?: AbortSignal
       emit: (result: BrowserScreencastResult) => void
     }
@@ -166,6 +167,7 @@ export class RuntimeBrowserScreencastController {
     try {
       screencast = await this.deps.getCommands().browserScreencast(params, {
         sendBinary: sendBinaryAfterReady,
+        registerBinaryMessageHandler: options.registerBinaryMessageHandler,
         emit: options.emit,
         pairedDeviceId: options.pairedDeviceId
       })

@@ -23,7 +23,9 @@ export type FakeScreencastStream = {
   params: unknown
   viewportWidth: number | undefined
   unsubscribeCount: number
-  emitReady: () => void
+  sentBinary: Uint8Array<ArrayBufferLike>[]
+  emitReady: (extra?: { frameAck?: true; binaryControl?: true }) => void
+  emitFrame: (bytes: Uint8Array<ArrayBufferLike>) => void
   emitEnd: () => void
   emitStreamError: (message: string) => void
   emitMalformedSuccess: () => void
@@ -42,7 +44,9 @@ export type DialogAsk = {
 
 /** `transport` replaces the fake host calls, e.g. with a real dispatcher; the fakes stay the default. */
 export function createHarness(
-  transport: Partial<Pick<RemoteBrowserStreamLifecycleDeps, 'callRpc' | 'subscribeScreencast'>> = {}
+  transport: Partial<
+    Pick<RemoteBrowserStreamLifecycleDeps, 'callRpc' | 'subscribeScreencast' | 'supportsScreencast'>
+  > = {}
 ) {
   const identity = {
     mounted: true,
@@ -133,14 +137,17 @@ export function createHarness(
       params: args.params,
       viewportWidth: params.viewportWidth,
       unsubscribeCount: 0,
-      emitReady: () =>
+      sentBinary: [],
+      emitReady: (extra) =>
         respond({
           type: 'ready',
           subscriptionId: 'sub-1',
           browserPageId: params.page,
           format: 'jpeg',
-          tab: { url: 'https://example.test/', title: 'Example' }
+          tab: { url: 'https://example.test/', title: 'Example' },
+          ...extra
         }),
+      emitFrame: (bytes) => callbacks.onBinary?.(bytes),
       emitEnd: () => respond({ type: 'end', subscriptionId: 'sub-1' }),
       emitStreamError: (message) => respond({ type: 'error', message }),
       emitMalformedSuccess: () => respond(null),
@@ -160,6 +167,9 @@ export function createHarness(
     return {
       unsubscribe: () => {
         stream.unsubscribeCount += 1
+      },
+      sendBinary: (bytes) => {
+        stream.sentBinary.push(bytes)
       }
     }
   }
@@ -174,6 +184,7 @@ export function createHarness(
     },
     callRpc: transport.callRpc ?? callRpc,
     subscribeScreencast: transport.subscribeScreencast ?? subscribeScreencast,
+    supportsScreencast: transport.supportsScreencast,
     getWorktreeSelector: () => 'worktree:wt-1',
     readCurrentObservation: () => [],
     getCurrentUrl: () => 'https://example.test/',
