@@ -36,6 +36,7 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRe
   private chatAgentHeartbeat: ReturnType<typeof setTimeout> | null = null
   /** Settles once the last run's records are loaded, so no read or send answers before them. */
   private chatAgentWatchdogLoaded: Promise<void> = Promise.resolve()
+  private readonly chatAgentHydratedWorktrees = new Set<string>()
 
   override registerPty(...args: Parameters<OrcaRuntimeWithRelayHostNotices['registerPty']>) {
     const registered = super.registerPty(...args)
@@ -157,6 +158,7 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRe
   /** Local panes shown as chats whose agent is known: SSH and paired-server panes are their own host's. */
   private listChatAgentPanes(): ChatAgentWatchdogPane[] {
     const panes: ChatAgentWatchdogPane[] = []
+    this.hydrateChatAgentWorktrees()
     for (const { tabs } of this.mobileSessionTabsByWorktree.values()) {
       for (const tab of tabs) {
         if (tab.type !== 'terminal' || tab.viewMode !== 'chat' || !tab.ptyId) {
@@ -166,8 +168,9 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRe
         if (!pty?.connected || pty.connectionId !== null || isRemoteRuntimePtyId(tab.ptyId)) {
           continue
         }
-        // A terminal reattached after an Orca restart has no pane binding yet; its chat tab names the pane.
-        const paneKey = this.paneOfPty(pty).paneKey ?? chatTabPaneKey(tab.parentTabId, tab.leafId)
+        // Keyed by the chat tab's own tab and leaf: stable across restarts, where a reattached terminal's pane
+        // binding is missing or differs until a client binds it.
+        const paneKey = chatTabPaneKey(tab.parentTabId, tab.leafId) ?? this.paneOfPty(pty).paneKey
         if (!paneKey) {
           continue
         }
@@ -197,6 +200,28 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRe
       }
     }
     return panes
+  }
+
+  /** A headless host fills its tab list only when a client asks for it; after an Orca restart with nothing
+   *  attached, the watchdog asks for every workspace that has a live terminal here, as a client's list would. */
+  private hydrateChatAgentWorktrees(): void {
+    for (const pty of this.ptysById.values()) {
+      const { worktreeId } = pty
+      if (
+        pty.connected &&
+        pty.connectionId === null &&
+        !this.mobileSessionTabsByWorktree.has(worktreeId) &&
+        !this.chatAgentHydratedWorktrees.has(worktreeId)
+      ) {
+        // Once per workspace: one with no tabs to restore would otherwise be read again every heartbeat.
+        this.chatAgentHydratedWorktrees.add(worktreeId)
+        this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, {
+          allowAttachedWindow: true,
+          onlyRuntimeOwnedTerminals: true
+        })
+        this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId)
+      }
+    }
   }
 
   private async restartChatAgentInWindow(
