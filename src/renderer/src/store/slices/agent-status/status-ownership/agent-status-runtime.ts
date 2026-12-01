@@ -30,6 +30,7 @@ export type AgentStatusStateUpdate =
 
 export type AgentStatusRuntime = {
   projectConversation: typeof projectAgentPaneConversation
+  storeOwner: { getState: () => AppState }
   get: () => AppState
   subscribeAgentStatusChanges: (listener: AgentStatusChangeListener) => () => void
   set: (update: AgentStatusStateUpdate) => void
@@ -303,6 +304,7 @@ export function createAgentStatusRuntime(
   return {
     projectConversation,
     subscribeAgentStatusChanges,
+    storeOwner: { getState: storeGet },
     get,
     set,
     runAfterCommit,

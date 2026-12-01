@@ -230,7 +230,7 @@ export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshot
       if (historyManager.hasWriter(session.sessionId)) {
         return
       }
-      const probe = historyReader.probeRestorableHistory(session.sessionId)
+      const probe = await historyReader.probeRestorableHistoryAsync(session.sessionId)
       if (probe.status === 'unreadable') {
         return
       }

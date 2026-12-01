@@ -8,10 +8,7 @@ import {
   browserScreencastDialogEvent,
   createBrowserScreencastPageEventHandler
 } from './browser-screencast-cdp-events'
-import {
-  runDebuggerCommandWithTimeout,
-  sendDebuggerCommand
-} from './browser-screencast-debugger-command'
+import { runDebuggerCommandWithTimeout } from './browser-screencast-debugger-command'
 import { createBrowserScreencastDeviceMetrics } from './browser-screencast-device-metrics'
 import {
   createBrowserScreencastLane,
@@ -113,6 +110,7 @@ export async function startBrowserScreencast(
       enqueue,
       readZoomFactor,
       applyDeviceMetricsOverride: viewport.applyDeviceMetricsOverride,
+      invalidateDeviceMetrics: deviceMetrics.invalidate,
       runExclusiveCapture,
       observeGuestViewSize: viewport.observeGuestViewSize,
       sendPageCommand,
@@ -176,6 +174,8 @@ export async function startBrowserScreencast(
       if (closed || stopping) {
         return
       }
+      // Viewer-initiated viewport updates always re-assert metrics in case another writer changed them.
+      deviceMetrics.invalidate()
       // Skip stopping lanes so a departing viewport owner cannot swallow the metrics update.
       const [first, ...rest] = Array.from(lanes).filter((lane) => !lane.isStopped())
       if (!first) {
@@ -199,6 +199,7 @@ export async function startBrowserScreencast(
     isClosed,
     isStopping,
     scheduleNavigationFrameCapture: () => {
+      deviceMetrics.invalidate()
       for (const lane of lanes) {
         lane.scheduleNavigationFrameCapture()
       }
@@ -237,6 +238,7 @@ export async function startBrowserScreencast(
     }
     dbg.removeListener('message', handleMessage as never)
     dbg.removeListener('detach', handleDetach as never)
+    deviceMetrics.dispose()
     stopWatchingDialogs()
     debuggerLease?.release()
     debuggerLease = null
@@ -259,8 +261,7 @@ export async function startBrowserScreencast(
   dbg.on('detach', handleDetach as never)
 
   try {
-    await sendDebuggerCommand(dbg, 'Page.enable')
-    await deviceMetrics.apply()
+    await deviceMetrics.enablePageAndApply()
     await firstLane.start()
     // Hidden embedders may stop compositing without producing a frame.
     const noFrameTimer = setTimeout(() => {

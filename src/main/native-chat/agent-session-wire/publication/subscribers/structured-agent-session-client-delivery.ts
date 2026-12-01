@@ -241,9 +241,9 @@ export class StructuredAgentSessionClientDelivery {
     this.publishJournal(sessionId, journal, false)
   }
 
-  readCurrentWork = async (sessionId: string) => {
+  readCurrentWork = async (sessionId: string, options?: { signal?: AbortSignal }) => {
     const journal = this.sessions.get(sessionId)?.journal
-    return journal ? this.currentWork(sessionId, journal) : null
+    return journal ? this.currentWork(sessionId, journal, options?.signal) : null
   }
 
   publishRestored = (sessionId: string): void => {
@@ -326,8 +326,8 @@ export class StructuredAgentSessionClientDelivery {
   }
 
   // Called inside queue admission too: misses must use direct readers, never admit/readInOrder.
-  private currentWork(sessionId: string, journal: AgentSessionJournal) {
-    return this.statusFeed.journalProjection.work(sessionId, journal)
+  private currentWork(sessionId: string, journal: AgentSessionJournal, signal?: AbortSignal) {
+    return this.statusFeed.journalProjection.work(sessionId, journal, signal)
   }
 
   private settlementReading(sessionId: string, journal: AgentSessionJournal) {

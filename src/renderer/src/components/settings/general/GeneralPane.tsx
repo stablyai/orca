@@ -5,7 +5,7 @@ import { useAppStore } from '../../../store/index'
 import { CliSection } from '../cli/install/CliSection'
 import { GeneralEditorSettingsSection } from '../editor/GeneralEditorSettingsSection'
 import { GeneralAutoSaveSetting } from '../editor/GeneralAutoSaveSetting'
-import { GeneralSupportSection } from './GeneralSupportSection'
+import { GeneralSupportStarAction } from './GeneralSupportSection'
 import { GeneralUpdateSettingsSection } from '../updates/GeneralUpdateSettingsSection'
 import {
   GeneralWorkspaceSettingsSection,
@@ -161,8 +161,10 @@ function GeneralRootSettings({
   const autoSaveEntries = getGeneralEditorSearchDescriptors()
     .filter((descriptor) => descriptor.page === null)
     .map(({ entry }) => entry)
-  const updatesMatches = matchesSettingsSearch(query, getGeneralUpdateSearchEntries())
-  const supportMatches = matchesSettingsSearch(query, getGeneralSupportSearchEntries())
+  const aboutMatches = matchesSettingsSearch(query, [
+    ...getGeneralUpdateSearchEntries(),
+    ...getGeneralSupportSearchEntries()
+  ])
   const worktreeDefaults = settings.worktreeVisibilityDefaults
   const visibilitySummary =
     Object.keys(worktreeDefaults?.sourcePreferences?.builtIn ?? {}).length ||
@@ -300,8 +302,9 @@ function GeneralRootSettings({
           wslCapabilitiesLoading={wslCapabilitiesLoading}
         />
       ) : null}
-      {updatesMatches ? <GeneralUpdateSettingsSection /> : null}
-      {supportMatches ? <GeneralSupportSection hasPrecedingSections={true} /> : null}
+      {aboutMatches ? (
+        <GeneralUpdateSettingsSection headerAction={<GeneralSupportStarAction />} />
+      ) : null}
     </>
   )
 }

@@ -19,6 +19,8 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.close',
   // Delete chat in an agent's Chats; phones gate on agent-session.delete.phone.v1.
   'agentSession.delete',
+  // Rename in the session menu; phones gate on agent-session.rename.phone.v1.
+  'agentSession.rename',
   'agentSession.respondToApproval',
   'agentSession.respondToQuestion',
   'agentSession.setOption',

@@ -1456,6 +1456,11 @@
     "authFailedBannerActions": {
       "repair": "Parear novamente"
     },
+    "desktopLinkPairing": {
+      "message": "Este telefone foi pareado com um link para outro app do Orca, por isso os chats estão ocultos. Pareie novamente com o código em Configurações → Mobile no seu computador ou execute orca pair --mobile no seu servidor.",
+      "repair": "Parear novamente",
+      "title": "Os chats estão ocultos neste telefone"
+    },
     "codexResetCredit": {
       "alreadyAppliedTitle": "Redefinição já aplicada",
       "available_many": "{{count}} redefinições disponíveis",
@@ -3408,8 +3413,7 @@
       "workflow": "Fluxo de trabalho em segundo plano"
     },
     "browserTabActionSheet": {
-      "hardReload": "Forçar recarregamento",
-      "title": "Navegador"
+      "hardReload": "Forçar recarregamento"
     },
     "bulkCloseSheetActions": {
       "closeOtherTabs": "Fechar Outras Abas"
@@ -3642,8 +3646,7 @@
       "sourceControl": "Controle de código-fonte",
       "itemsNeedYou": "Itens, {{count}} precisam de você",
       "quickCommands": "Comandos rápidos",
-      "items": "Itens",
-      "textSize": "Tamanho do texto"
+      "items": "Itens"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Histórico de Agentes",
@@ -3810,8 +3813,6 @@
       "discard": "Descartar",
       "discardChanges": "Descartar alterações?",
       "discardMessage": "Substituir o rascunho do celular pela versão mais recente do arquivo no desktop?",
-      "file": "Arquivo",
-      "markdown": "Markdown",
       "markdownNote": "Nota em Markdown",
       "newTab": "Nova Aba",
       "notesCopied": "Notas copiadas",
@@ -3832,7 +3833,10 @@
       "terminalName": "Nome do terminal",
       "allowAutoClose": "Permitir fechamento automático",
       "agents": "Agentes",
-      "renameTerminalFailed": "Não foi possível renomear o terminal. {{reason}}"
+      "renameTerminalFailed": "Não foi possível renomear o terminal. {{reason}}",
+      "renameChat": "Renomear chat",
+      "chatName": "Nome do chat",
+      "renameChatFailed": "Não foi possível renomear o chat. {{reason}}"
     },
     "sourceControlLaunchAgent": {
       "noEnabledAgent": "Nenhum agente de IA ativado foi detectado neste host do espaço de trabalho.",
@@ -3885,7 +3889,8 @@
     },
     "useCloseActions": {
       "closeFailed": "Não foi possível fechar a aba. Tente novamente.",
-      "closeFailedDesktopNotReady": "Não foi possível fechar a aba. O Orca ainda está carregando no seu computador. Tente novamente em instantes."
+      "closeFailedDesktopNotReady": "Não foi possível fechar a aba. O Orca ainda está carregando no seu computador. Tente novamente em instantes.",
+      "chatNameEmpty": "O nome do chat não pode ficar vazio"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "Falha no comando do navegador",
@@ -3941,7 +3946,6 @@
     },
     "useMarkdownActions": {
       "copyFailed": "Não foi possível copiar",
-      "copyPathFailed": "Não foi possível copiar o caminho",
       "markdownTitle": "Markdown",
       "pathCopied": "Caminho copiado",
       "saveFailed": "Falha ao salvar",
@@ -4229,11 +4233,6 @@
       "closeTab": "Fechar aba"
     },
     "tabRows": {
-      "browser": "Navegador",
-      "markdown": "Nota Markdown",
-      "file": "Arquivo",
-      "chat": "Chat",
-      "terminal": "Terminal",
       "asks": "Pergunta",
       "allowTool": "Permitir {{tool}}?"
     },
@@ -4262,14 +4261,6 @@
       "needYou_many": "{{count}} precisam de você",
       "needYou_one": "{{count}} precisa de você",
       "needYou_other": "{{count}} precisam de você"
-    },
-    "textSizeSheet": {
-      "chatTitle": "Texto do chat",
-      "size": "Tamanho",
-      "moreChat": "Mais configurações de texto",
-      "terminalTitle": "Texto do terminal",
-      "pointsAndColumns": "{{points}} · {{count}} colunas",
-      "moreTerminal": "Mais configurações do terminal"
     },
     "terminalChatContinuation": {
       "busy": "Outro chat ou terminal está sendo aberto. Aguarde e tente novamente.",
@@ -6018,7 +6009,8 @@
       "precheckDidNotExit": "A pré-verificação não terminou em {{seconds}} s.",
       "newWorkspaceDidNotStart": "O novo espaço de trabalho e seu agente não iniciaram em {{seconds}} s.",
       "chatDidNotTakeRun": "O chat do agente não recebeu esta execução em {{seconds}} s.",
-      "terminalDidNotStart": "O terminal do agente não iniciou em {{seconds}} s."
+      "terminalDidNotStart": "O terminal do agente não iniciou em {{seconds}} s.",
+      "runCancelled": "Cancelada antes de o Orca ver a conclusão."
     },
     "botTarget": {
       "fieldLabel": "Bot ou projeto",
@@ -6256,6 +6248,7 @@
           "kimiCredentialsUnreadable": "Não foi possível ler as credenciais do Kimi",
           "kimiUsageRequestFailed": "Falha na solicitação de uso do Kimi",
           "grokUsageRequestFailed": "Falha na solicitação de uso do Grok",
+          "grokBuild2UsageUnsupported": "O uso do Grok ainda não está disponível para logins do Grok Build 2.0",
           "rpcTimeout": "Tempo limite do RPC esgotado",
           "rpcFailed": "Falha no RPC",
           "signInWithChatgpt": "Entrar com o ChatGPT",
@@ -6333,6 +6326,7 @@
     },
     "sections": {
       "needsYou": "Precisam de você",
+      "failed": "Falhou",
       "working": "Trabalhando",
       "done": "Concluídos",
       "offline": "Offline",

@@ -12,9 +12,9 @@ import { MobileSessionCommandDock } from './MobileSessionCommandDock'
 // Installed phones show sessions as the page in the app's WebView, so the dock runs as the page build.
 const screen = vi.hoisted(() => ({ width: 375, height: 667, keysInRail: false, keyboardLift: 0 }))
 const rail = vi.hoisted(() => ({ openMoreKeys: vi.fn() }))
-const pickImage = vi.hoisted(() => vi.fn<MediaPicker['pickImage']>())
+const pickImages = vi.hoisted(() => vi.fn<MediaPicker['pickImages']>())
 vi.mock('../platform/media-picking/media-picker', () => ({
-  useMediaPicker: () => ({ pickImage })
+  useMediaPicker: () => ({ pickImages })
 }))
 // The session route's Back and blur, as the dock registers them.
 type Route = { back: (() => boolean) | null; focusEffects: (() => void | (() => void))[] }
@@ -295,7 +295,9 @@ it('lets a reopened inline dock start a fresh attachment while the canceled fram
   const frames: FrameRequestCallback[] = []
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback))
   vi.stubGlobal('cancelAnimationFrame', () => {})
-  pickImage.mockResolvedValue(null)
+  pickImages.mockImplementation(() => ({
+    [Symbol.asyncIterator]: async function* () {}
+  }))
   const client = createBridgeRpcClient({ send: () => {}, onMessage: () => () => {} })
   const activeHandleRef = { current: 'term-1' }
   const activeTabIdRef = { current: 'tab-1' }
@@ -342,7 +344,7 @@ it('lets a reopened inline dock start a fresh attachment while the canceled fram
     const photo = choose('library')
     expect(bar().props.dockHeight).toBeNull()
     expect(bar().props.controller.isAttachmentBusy).toBe(true)
-    expect(pickImage.mock.calls).toEqual([])
+    expect(pickImages.mock.calls).toEqual([])
 
     more()
     expect(bar().props.dockHeight).toBeGreaterThan(0)
@@ -356,7 +358,7 @@ it('lets a reopened inline dock start a fresh attachment while the canceled fram
     })
     const photoSettledWithoutFrame = photoSettled
     const busyWhileFileWaits = bar().props.controller.isAttachmentBusy
-    expect(pickImage.mock.calls).toEqual([])
+    expect(pickImages.mock.calls).toEqual([])
 
     await act(async () => {
       // Deliver the old callback anyway to model late work, then deliver the new frame.
@@ -365,7 +367,7 @@ it('lets a reopened inline dock start a fresh attachment while the canceled fram
       }
       await Promise.all([photo, file])
     })
-    expect(pickImage.mock.calls).toEqual([['files']])
+    expect(pickImages.mock.calls).toEqual([['files']])
     expect(busyAfterReopen).toBe(false)
     expect(photoSettledWithoutFrame).toBe(true)
     expect(busyWhileFileWaits).toBe(true)

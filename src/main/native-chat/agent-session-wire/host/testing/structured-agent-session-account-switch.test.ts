@@ -29,7 +29,7 @@ const settledTask = () =>
 /** A Claude chat (a bot's Chat, as the host sees it) with one finished turn on account A. Its agent
  *  launches under whichever folder is selected when it starts; the selection lookup captures the
  *  folder first and may then be held, as the real one waits on file reads. */
-async function idleClaudeChat() {
+async function idleClaudeChat(autoContinueClock?: () => number) {
   await rig?.dispose()
   let selected = '/homes/a'
   let held: { gate: Promise<void>; reached: () => void } | null = null
@@ -37,6 +37,16 @@ async function idleClaudeChat() {
   const current = await createQueuedMessageTestRig({
     agent: 'claude',
     restartable: true,
+    ...(autoContinueClock
+      ? {
+          now: autoContinueClock,
+          usageLimitAutoContinue: {
+            isEnabled: () => true,
+            isWorkspaceAsleep: () => false,
+            subscribe: () => () => {}
+          }
+        }
+      : {}),
     acquiredAccountHome: () => home(selected),
     hostDeps: {
       statusSink: { publish: () => {}, forget: () => {}, readChildWork: () => childWork }
@@ -165,6 +175,78 @@ it('keeps an agent that owes a wake-up even when a usage limit ended its last tu
   await chat.moveChats()
   expect(chat.child()).toBe(waiting)
   expect(chat.rig.closeSession).not.toHaveBeenCalled()
+})
+
+/** A limited chat whose agent, while `open()` says so, holds work no send would replace it over. */
+async function limitedChatMovingToB() {
+  let clock = NOW
+  const chat = await idleClaudeChat(() => clock)
+  await chat.rig.store.setSessionTabVisibility(SESSION, true)
+  await chat.hitUsageLimit()
+  const open = vi.fn(() => false)
+  chat.rig.host.deps.adapter.holdsDispatch = open
+  chat.select('/homes/b')
+  return {
+    chat,
+    open,
+    advance: (ms: number) => {
+      clock += ms
+    },
+    hostSends: async () =>
+      (await chat.journal().reads.pendingSubmissions()).filter((s) => s.origin === 'host')
+  }
+}
+
+it('holds automatic continuation on the limited account while its agent has open work', async () => {
+  const { chat, open, advance, hostSends } = await limitedChatMovingToB()
+  const { host } = chat.rig
+  const conversation = chat.conversation()
+  open.mockReturnValue(true)
+  advance(20_000)
+
+  await host.usageLimitContinue.tick()
+  const schedule = await host.readUsageLimitContinue(SESSION)
+  expect(schedule).toMatchObject({ resetsAt: NOW + 60_001, state: 'scheduled' })
+  expect(schedule?.continueAt).toBeUndefined()
+
+  advance(15_000)
+  await host.usageLimitContinue.tick()
+  expect(await hostSends()).toEqual([])
+  expect(chat.child()?.accountHome).toEqual(home('/homes/a'))
+
+  open.mockReturnValue(false)
+  await host.usageLimitContinue.tick()
+  advance(15_000)
+  await host.usageLimitContinue.tick()
+  await eventually(() => expect(chat.child()?.accountHome).toEqual(home('/homes/b')))
+  expect(chat.conversation()).toEqual(conversation)
+})
+
+it('defers an early continuation when the agent opens work after the pass that freed it', async () => {
+  const { chat, open, advance, hostSends } = await limitedChatMovingToB()
+  const { host } = chat.rig
+  advance(20_000)
+  await host.usageLimitContinue.tick()
+  expect((await host.readUsageLimitContinue(SESSION))?.continueAt).toBe(NOW + 20_000)
+
+  advance(15_000)
+  open.mockClear()
+  // The pass still finds the agent free; the check just before the send does not.
+  open.mockReturnValueOnce(false).mockReturnValue(true)
+  await host.usageLimitContinue.tick()
+  expect(await hostSends()).toEqual([])
+  expect(open).toHaveBeenCalledTimes(2)
+  expect(chat.child()?.accountHome).toEqual(home('/homes/a'))
+})
+
+it('does not hold the move on a wake-up the limited agent may never run', async () => {
+  const { chat, advance } = await limitedChatMovingToB()
+  const { host } = chat.rig
+  chat.childWork([{ ...settledTask(), settledAt: NOW + 2 }])
+  advance(20_000)
+
+  await host.usageLimitContinue.tick()
+  expect((await host.readUsageLimitContinue(SESSION))?.continueAt).toBe(NOW + 20_000)
 })
 
 it('keeps the agent when the selection changes again while its lookup waits', async () => {

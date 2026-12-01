@@ -55,6 +55,7 @@ import { runtimeBotItems } from '../bots/runtime-bot-items'
 import { botItemOfReport } from '../bots/bot-item-report-fact'
 import { botItemOwnerOfMail } from '../bots/bot-item-owner-admission'
 import { listeningClients } from './orchestration/federation/client-asks/client-ask-listeners'
+import { UnsettledBotSessions } from '../bots/bot-unsettled-sessions'
 
 export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands {
   /** Set at construction (orcad: as its account installs); a profile switch publishes another
@@ -70,6 +71,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
   connectorGitHubInstallations: Pick<ConnectorGitHubInstallations, 'track'> | null = null
 
   private readonly botWriteListeners = new Set<() => void>()
+  readonly unsettledBotSessions = new UnsettledBotSessions()
 
   /** Every bot record save or removal on this host, for its own readers (webhooks, avatars, the
    *  connector's hello); clients hear `botsChanged`. */
@@ -117,6 +119,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
         .then((picks) => picks.forget(botId))
         .catch(() => undefined)
       this.lookAround.forget(botId)
+      this.unsettledBotSessions.forget(botId)
       void this.botWork.forgetBot(botId)
       this.bots.memory.removed(botId)
       void this.bots.slackIcons.forget(botId).catch(() => undefined)

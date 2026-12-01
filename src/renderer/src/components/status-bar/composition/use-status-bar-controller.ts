@@ -1,5 +1,5 @@
 import { runWithFinally } from '@/lib/run-with-finally'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useFloatingWorkspaceShortcutLabel } from '@/lib/keyboard/with-shortcut-hint'
 import { useAppStore } from '../../../store/index'
 import { selectFloatingWorkspaceHasUnread } from '../../../store/workspaces/floating/floating-workspace-unread-selector'
@@ -7,6 +7,7 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { isStatusBarItemAvailable } from './status-bar-agent-gating'
+import { collectStatusRosterProviders } from './status-bar-provider-roster'
 import {
   getVisibleUsageProvider,
   isAntigravityStatusBarToggleChecked,
@@ -24,7 +25,6 @@ import {
   getUsageOwnerHostScope,
   useOwnerUsageRateLimits
 } from '../usage/use-owner-usage-rate-limits'
-import { isOwnerNotSetUpPlaceholder } from '../usage/owner-usage-rate-limits'
 import {
   disableAntigravityUsageMeter,
   enableAntigravityUsageMeter
@@ -94,26 +94,6 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   }, [remoteOwned])
 
   const refreshDetectedAgents = useAppStore((s) => s.refreshDetectedAgents)
-  const handleRefresh = useCallback(async () => {
-    if (isRefreshing || getUsageOwnerHostScope(remoteOwner) === null) {
-      return
-    }
-    setIsRefreshing(true)
-    await runWithFinally(
-      async () => {
-        // Why: re-run PATH detection so a freshly-installed/removed CLI's bar appears/hides without restarting Orca.
-        await Promise.all([
-          (refreshRemote ?? refreshRateLimits)(),
-          refreshDetectedAgents(undefined, { wakeWslDistro: true, userInitiated: true })
-        ])
-      },
-      () => {
-        if (mountedRef.current) {
-          setIsRefreshing(false)
-        }
-      }
-    )
-  }, [isRefreshing, remoteOwner, refreshRemote, refreshRateLimits, refreshDetectedAgents])
 
   if (!statusBarVisible) {
     return null
@@ -193,22 +173,19 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     floatingTerminalEnabled && floatingTerminalTriggerLocation === 'status-bar'
 
   // Respect per-item visibility in the roster so its trigger cannot bypass hidden status items.
-  const rosterProviders = [
-    showClaude ? visibleClaude : null,
-    showCodex ? visibleCodex : null,
-    showAntigravity ? visibleAntigravity : null,
-    showOpencodeGo ? visibleOpencodeGo : null,
-    showKimi ? visibleKimi : null,
-    showKimchi ? visibleKimchi : null,
-    showMiniMax ? visibleMiniMax : null,
-    showGrok ? visibleGrok : null,
-    showCursor ? visibleCursor : null,
-    showZcode ? visibleZcode : null,
-    showMuse ? visibleMuse : null
-  ]
-    .filter((p): p is ProviderRateLimits => p !== null)
-    // Why: the usage row clips from the end, so placeholders give way first.
-    .sort((a, b) => Number(isOwnerNotSetUpPlaceholder(a)) - Number(isOwnerNotSetUpPlaceholder(b)))
+  const rosterProviders = collectStatusRosterProviders([
+    { visible: visibleClaude, show: showClaude },
+    { visible: visibleCodex, show: showCodex },
+    { visible: visibleAntigravity, show: showAntigravity },
+    { visible: visibleOpencodeGo, show: showOpencodeGo },
+    { visible: visibleKimi, show: showKimi },
+    { visible: visibleKimchi, show: showKimchi },
+    { visible: visibleMiniMax, show: showMiniMax },
+    { visible: visibleGrok, show: showGrok },
+    { visible: visibleCursor, show: showCursor },
+    { visible: visibleZcode, show: showZcode },
+    { visible: visibleMuse, show: showMuse }
+  ])
   const hasVisibleUsageMeters = rosterProviders.length > 0
   const anyVisible = hasVisibleUsageMeters || showResourceUsage
   const isEmptyUsageState = isUsageEmptyState(rateLimits, usageSettings)
@@ -221,6 +198,27 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const showFloatingWorkspaceAttentionDot = !floatingTerminalOpen && hasFloatingUnread
 
   const hostScope = getUsageOwnerHostScope(remoteOwner)
+  const handleRefresh = async (): Promise<void> => {
+    if (isRefreshing || !hostScope) {
+      return
+    }
+    const displayedAccounts = (['claude', 'codex'] as const).filter((provider) =>
+      provider === 'claude' ? showClaude : showCodex
+    )
+    setIsRefreshing(true)
+    await runWithFinally(
+      () =>
+        Promise.all([
+          (refreshRemote ?? refreshRateLimits)(displayedAccounts),
+          refreshDetectedAgents(undefined, { wakeWslDistro: true, userInitiated: true })
+        ]),
+      () => {
+        if (mountedRef.current) {
+          setIsRefreshing(false)
+        }
+      }
+    )
+  }
   const handleUsageDetails = (): void => {
     if (!hostScope) {
       return

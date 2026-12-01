@@ -182,9 +182,13 @@ export class JournalSqlDatabase {
     }
   }
 
-  async readCommandReceipt(scope: CommandReceiptScope, operationId: string) {
+  async readCommandReceipt(
+    scope: CommandReceiptScope,
+    operationId: string,
+    options?: { signal?: AbortSignal }
+  ) {
     this.assertOpen()
-    const result = await this.readers.database({ kind: 'receipt', scope, operationId })
+    const result = await this.readers.database({ kind: 'receipt', scope, operationId }, options)
     if (result.kind !== 'receipt') {
       throw new Error('journal reader returned no receipt')
     }

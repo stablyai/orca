@@ -15,7 +15,8 @@ import { browserManager } from '../../browser/guest-lifecycle/manager/browser-ma
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
 import {
   enforceLocalSshWebRtcPolicyForGuest,
-  isLocalSshBrowserPartition
+  isLocalSshBrowserPartition,
+  localSshBrowserPartitionForSession
 } from '../../browser/routing/local-host-partitions/local-ssh-browser-partitions'
 import {
   browserRouteSessionRegistry,
@@ -249,6 +250,16 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     const routeGuest = browserRouteWebContentsRegistry.attachGuest(guest)
     // Proxies cannot block WebRTC UDP; enforce it per WebContents.
     enforceLocalSshWebRtcPolicyForGuest(guest)
+    // Chromium copies the host's disable_non_proxied_udp into new webviews; restore default only for local profiles.
+    if (
+      !routeGuest &&
+      !guest.isDestroyed() &&
+      browserRouteSessionRegistry.getPartitionForSession(guest.session) === null &&
+      localSshBrowserPartitionForSession(guest.session) === null &&
+      browserSessionRegistry.profileIdForSession(guest.session) !== null
+    ) {
+      guest.setWebRTCIPHandlingPolicy('default')
+    }
     let domReadyFired = false
     const onEarlyDomReady = (): void => {
       domReadyFired = true
