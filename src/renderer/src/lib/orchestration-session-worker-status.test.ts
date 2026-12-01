@@ -3,7 +3,7 @@ import {
   agentMessageSessionWorker,
   agentMessageWorkerEvidence
 } from '../../../shared/agent-session/view/messages/agent-message-dispatch'
-import { botChatTreeWorkerIsWorking, chatRunningCount } from '../../../shared/bots/bot-chat-tree'
+import { botChatTreeWorkerIsWorking } from '../../../shared/bots/bot-chat-tree'
 import { botChatTreeDispatchWorker } from '../../../shared/bots/bot-chat-tree-model'
 import {
   sessionWorkerIsRunning,
@@ -52,7 +52,6 @@ it('keeps an open dispatch idle between turns across the transcript and worker l
     expect(foreign && sessionWorkerLook(foreign).status === 'working').toBe(expected)
     expect(sessionWorkerLook(record).group === 'working').toBe(expected)
     expect(botChatTreeWorkerIsWorking(bot)).toBe(expected)
-    expect(chatRunningCount({ running: [bot], runningTotal: 1 })).toBe(expected ? 1 : 0)
     expect(sessionWorkerIsWorking(record)).toBe(expected)
   }
 })

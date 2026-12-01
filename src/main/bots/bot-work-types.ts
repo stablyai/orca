@@ -14,8 +14,6 @@ export type BotWorkWorker = {
   state: OrchestrationSessionWorkerState
   /** Its Dispatch is open but its agent waits, on its coordinator or an answer. */
   idle?: boolean
-  /** Its own input or approval is pending while its Dispatch is open. */
-  needsYou?: true
   progressNote?: string | null
   progressUpdatedAt?: number | null
   /** Its durable record says it was stopped or abandoned. */

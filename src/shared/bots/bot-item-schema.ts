@@ -85,7 +85,6 @@ const linkSchema: z.ZodType<BotItemLinkView, unknown> = lazyZodSchema(() =>
       // A newer worker state reads as unknown: never claimed as finished.
       state: openEnum(WORKER_STATES, 'unknown'),
       idle: salvagedOptional('idle', z.literal(true)),
-      needsYou: salvagedOptional('needsYou', z.literal(true)),
       host: z.string().nullable(),
       startedAt: z.number().nullable(),
       settledAt: z.number().nullable(),
