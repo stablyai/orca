@@ -56,6 +56,8 @@ export type HostListSectionsInputs = {
   bots: readonly HostBotListing[]
   /** A phone's list caps its Bots section so workspaces start on screen one; a sidebar lists every bot. */
   capBots: boolean
+  /** Incremented by pull-to-refresh so failed repo icons retry immediately. */
+  refreshGeneration?: number
 }
 
 // What the list builders read beyond the screen's inputs: the rows the Bots sections take, and this phone's highlight.
@@ -163,7 +165,8 @@ function useFeedHostListSections({
   hostPlatform,
   state,
   botListedIdentities,
-  lastVisited
+  lastVisited,
+  refreshGeneration
 }: BaseListInputs): HostListSections {
   const collapsedGroups = useCollapsedGroups(state)
   const domains = feed?.kind === 'ready' ? feed.domains : null
@@ -234,7 +237,7 @@ function useFeedHostListSections({
   )
 
   const iconIds = useMemo(() => [...new Set(domains?.repoIcons.values() ?? [])], [domains])
-  const iconDataUrls = useHostRepoIconDataUrls(client, iconIds)
+  const iconDataUrls = useHostRepoIconDataUrls(client, iconIds, refreshGeneration)
   const repoById = useMemo(() => {
     // The desktop's repo.list still carries uploads, which the served catalog withholds.
     const hostIcons = new Map(
