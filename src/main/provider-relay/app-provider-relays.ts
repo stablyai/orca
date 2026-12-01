@@ -332,16 +332,12 @@ async function launchRelayed(
   if (!spawned.releaseUsersRecorded) {
     void noteRuntimeReleaseUser([spec.command, ...spec.args], spawned.pid)
   }
+  const spawnDaemon = client.getDaemonIdentity()
   const child = relayedChild(channel, spawned.relayId, spawned.pid, relay)
   try {
     await child.start(0)
   } catch {
-    return await settleFailedInitialAttach(
-      channel,
-      chatKey,
-      spawned.relayId,
-      spawned.daemonInstance
-    )
+    return await settleFailedInitialAttach(channel, chatKey, spawned, spawnDaemon)
   }
   track(relay.chatKey, child, relay.markers)
   noteProviderRelayRunPlacement(relay.chatKey, client, spawned.relayId, spawned.daemonInstance)

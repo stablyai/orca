@@ -1,11 +1,16 @@
+import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import type { ProviderRelayChannel } from './provider-relay-channel'
 import {
   DaemonConnectionLostError,
   DaemonRequestTimeoutError
 } from '../daemon/protocol/daemon-errors'
+import { readProcessStartTimeMs } from '../runtime/agent-session/ownership/agent-session-process-identity-probe'
+import { provenGone } from './provider-relay-exit-probes'
 import { KeptProviderRelayUnreachableError } from './provider-relay-kept-rebind'
 
 type Spawned = Awaited<ReturnType<ProviderRelayChannel['spawn']>>
+type SpawnedRelay = Extract<Spawned, { relayId: string }>
+type DaemonProcess = { pid: number; startedAtMs: number; launchNonce?: string }
 
 /** Past the daemon's own end for a never-attached agent (60 s), with room for its close. */
 const UNANSWERED_SPAWN_ENDED_MS = 2 * 60_000
@@ -18,8 +23,12 @@ type UnresolvedSpawn = {
   /** The daemon start that received this spawn; another start's relays are never closed for it. */
   daemonInstance: string | null
   startedAtMs: number
-  /** Known relay id when spawn answered but initial attach and close both failed. */
+  /** Known relay id when spawn answered but initial attach failed; held until proven exited. */
   relayId?: string
+  /** Original daemon and agent process identities, for exit proof if the daemon is replaced. */
+  daemon?: { pid: number; startedAtMs: number }
+  agentPid?: number
+  agentStartTimeMs?: number | null
 }
 
 /** Chats whose spawn went unanswered (or whose initial attach/close failed) and may still have an
@@ -31,6 +40,33 @@ const closing = new Set<string>()
 
 function sameDaemonInstance(expected: string | null, observed: string | null | undefined): boolean {
   return expected === null || observed === undefined || observed === null || observed === expected
+}
+
+async function knownRelayProcessesGone(entry: UnresolvedSpawn): Promise<boolean> {
+  if (!entry.daemon || entry.agentPid === undefined) {
+    return false
+  }
+  const daemonGone = await provenGone(
+    {
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      pid: entry.daemon.pid,
+      processStartTimeMs: Math.round(entry.daemon.startedAtMs),
+      spawnToken: ''
+    },
+    false
+  )
+  if (!daemonGone) {
+    return false
+  }
+  return provenGone(
+    {
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      pid: entry.agentPid,
+      processStartTimeMs: entry.agentStartTimeMs ?? null,
+      spawnToken: ''
+    },
+    false
+  )
 }
 
 /**
@@ -45,6 +81,10 @@ async function settle(channel: ProviderRelayChannel | null, chatKey: string): Pr
   const entry = unresolved.get(chatKey)
   const clientInstance = channel?.client.getDaemonIdentity()?.launchNonce ?? null
   if (channel && entry && !sameDaemonInstance(entry.daemonInstance, clientInstance)) {
+    if (entry.relayId !== undefined && (await knownRelayProcessesGone(entry))) {
+      unresolved.delete(chatKey)
+      return
+    }
     throw new KeptProviderRelayUnreachableError(chatKey)
   }
   const listed = channel
@@ -55,7 +95,15 @@ async function settle(channel: ProviderRelayChannel | null, chatKey: string): Pr
       ).catch(() => null)
     : null
   if (listed && entry && !sameDaemonInstance(entry.daemonInstance, listed.daemonInstance)) {
+    if (entry.relayId !== undefined && (await knownRelayProcessesGone(entry))) {
+      unresolved.delete(chatKey)
+      return
+    }
     throw new KeptProviderRelayUnreachableError(chatKey)
+  }
+  if (!listed && entry?.relayId !== undefined && (await knownRelayProcessesGone(entry))) {
+    unresolved.delete(chatKey)
+    return
   }
   const orphan = listed?.relays.find((info) => {
     if (entry?.relayId !== undefined) {
@@ -135,30 +183,37 @@ function spawnMayHaveStarted(error: unknown): boolean {
   )
 }
 
-/** Closes a spawned relay whose initial attach failed; if close fails, holds the chat until settled. */
+/** Closes a spawned relay whose initial attach failed and holds the chat until its exit is proven. */
 export async function settleFailedInitialAttach(
   channel: ProviderRelayChannel,
   chatKey: string,
-  relayId: string,
-  daemonInstance?: string
+  spawned: SpawnedRelay,
+  spawnDaemon: DaemonProcess | null
 ): Promise<never> {
-  channel.release(relayId)
-  const closed = await channel.close(relayId).then(
-    () => true,
-    () => false
-  )
-  if (!closed) {
-    const now = Date.now()
-    pruneExpired(now)
-    unresolved.delete(chatKey)
-    unresolved.set(chatKey, {
-      until: Number.POSITIVE_INFINITY,
-      listed: false,
-      daemonInstance: daemonInstance ?? channel.client.getDaemonIdentity()?.launchNonce ?? null,
-      startedAtMs: now,
-      relayId
-    })
-  }
+  channel.release(spawned.relayId)
+  const agentStartTimeMs = await readProcessStartTimeMs(spawned.pid).catch(() => null)
+  await channel.close(spawned.relayId).catch(() => {})
+  // Always hold until the daemon (or OS exit proof) confirms the relay is gone: a close RPC can
+  // resolve while the child is still live (`root: 'live'`).
+  const now = Date.now()
+  pruneExpired(now)
+  unresolved.delete(chatKey)
+  unresolved.set(chatKey, {
+    until: Number.POSITIVE_INFINITY,
+    listed: false,
+    daemonInstance:
+      spawned.daemonInstance ??
+      spawnDaemon?.launchNonce ??
+      channel.client.getDaemonIdentity()?.launchNonce ??
+      null,
+    startedAtMs: now,
+    relayId: spawned.relayId,
+    ...(spawnDaemon && typeof spawnDaemon.startedAtMs === 'number'
+      ? { daemon: { pid: spawnDaemon.pid, startedAtMs: spawnDaemon.startedAtMs } }
+      : {}),
+    agentPid: spawned.pid,
+    agentStartTimeMs
+  })
   throw new KeptProviderRelayUnreachableError(chatKey)
 }
 

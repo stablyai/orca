@@ -82,6 +82,13 @@ describe('emptyChatFolder live-relay guard', () => {
     )
     expect((await readdir(folder)).sort()).toEqual(['.orca-chat', 'agent.sock'])
 
+    // An unplaced owner (no relayId) fails closed when another daemon generation is offline.
+    await writeFile(join(folder, '.orca-chat'), 'unplaced-chat')
+    await expect(emptyChatFolder(folder, 'unplaced-chat')).rejects.toBeInstanceOf(
+      KeptProviderRelayUnreachableError
+    )
+    expect((await readdir(folder)).sort()).toEqual(['.orca-chat', 'agent.sock'])
+
     await rm(root, { recursive: true, force: true })
   })
 })

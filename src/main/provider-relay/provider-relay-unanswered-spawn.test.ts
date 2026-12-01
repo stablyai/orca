@@ -343,3 +343,80 @@ it('refuses launch instead of returning null when initial attach fails after rel
     launchRelayedProviderProcess(launch, { chatKey, markers, only: 'reattach' })
   ).resolves.toBeNull()
 })
+
+it('holds after close resolves while live and clears after daemon replacement once gone', async () => {
+  const chatKey = 'failed-attach-close-live-and-replace-chat'
+  const launch = { command: 'agent', args: [], cwd: '/tmp' }
+  const markers = { agent: 'test-agent', markers: [] }
+  let daemonInstance = 'daemon-old-1'
+  let daemonPid = 999_999_991
+  const fakeClient = {
+    ensureConnectedWithin: async () => {},
+    getDaemonIdentity: () => ({
+      providerRelay: true,
+      pid: daemonPid,
+      startedAtMs: NOW,
+      launchNonce: daemonInstance
+    }),
+    onEvent: () => () => {},
+    onDisconnected: () => () => {},
+    request: async (type: string) => {
+      if (type === 'probeProviderCwd') {
+        return { outcome: 'ok' }
+      }
+      if (type === 'relaySpawn') {
+        return { relayId: 'still-live-1', pid: 999_999_992, daemonInstance }
+      }
+      if (type === 'relayAttach') {
+        throw new DaemonConnectionLostError('Stream dropped')
+      }
+      if (type === 'relayClose') {
+        // Resolves even though the child did not exit yet (e.g. root: 'live').
+        return {}
+      }
+      if (type === 'relayList') {
+        return {
+          daemonInstance,
+          relays: [
+            {
+              relayId: 'still-live-1',
+              chatKey,
+              agent: markers.agent,
+              pid: 999_999_992,
+              spawnedAtMs: NOW,
+              attached: false,
+              exit: null,
+              nextSeq: 0,
+              ackedSeq: 0,
+              pendingCount: 0
+            }
+          ]
+        }
+      }
+      return {}
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the relay launch path calls only these members
+  const client = fakeClient as unknown as DaemonClient
+  installProviderRelayRoute({
+    current: async () => client,
+    all: async () => [],
+    appVersion: '1.0.0',
+    idleStopMs: () => null
+  })
+
+  await expect(launchRelayedProviderProcess(launch, { chatKey, markers })).rejects.toBeInstanceOf(
+    KeptProviderRelayUnreachableError
+  )
+  // Close resolved, but the daemon still lists the relay live: retry must still refuse.
+  await expect(
+    launchRelayedProviderProcess(launch, { chatKey, markers, only: 'reattach' })
+  ).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
+
+  // Original daemon is replaced by a new generation, and both old PIDs are gone: hold clears.
+  daemonInstance = 'daemon-new-2'
+  daemonPid = 999_999_993
+  await expect(
+    launchRelayedProviderProcess(launch, { chatKey, markers, only: 'reattach' })
+  ).resolves.toBeNull()
+})
