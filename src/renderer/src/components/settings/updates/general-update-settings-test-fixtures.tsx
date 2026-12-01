@@ -7,7 +7,7 @@ import { GeneralSupportStarAction } from '../general/GeneralSupportSection'
 import { GeneralUpdateSettingsSection } from './GeneralUpdateSettingsSection'
 
 /** Shared setup for the About card fixtures: made-up versions, builds and servers. */
-export const VERSION = '1.4.276'
+const VERSION = '1.4.276'
 export const NEXT = '1.4.281'
 export const DEV_VERSION = '1.4.276-adhoc.20261125223543'
 /**
@@ -15,10 +15,10 @@ export const DEV_VERSION = '1.4.276-adhoc.20261125223543'
  * a 720px card at a 1120px window (the column caps at 784px), and the narrowest 256px card at
  * the 600px minimum window beside the 280px settings sidebar.
  */
-export const WIDE = 816
-export const NARROW = 352
+const WIDE = 816
+const NARROW = 352
 
-export const BUILDS: ReleaseBuild[] = [
+const BUILDS: ReleaseBuild[] = [
   ['20261125223543', 'main'],
   ['20261125191204', 'fix/scroll-jank'],
   ['20261124220917', 'feat/split-tabs']
@@ -55,7 +55,7 @@ export function server(
   }
 }
 
-export const SERVERS = new Map(
+const SERVERS = new Map(
   [
     server('env-1', 'build-box', 'available', '1.4.270', {
       liveTabCount: 2,

@@ -345,9 +345,10 @@ function UpdateStatusAction({
           type="button"
           variant="outline"
           size="sm"
-          title={skipHint}
-          // The narrow label is just "Check", so the description says what it checks.
-          aria-description={skipHint}
+          // The narrow label is just "Check", so the description says what it checks; a disabled
+          // one can't check, so it drops the hint like a disabled Check does.
+          title={disabled ? undefined : skipHint}
+          aria-description={disabled ? undefined : skipHint}
           disabled={disabled}
           onClick={() => runUpdateCheck({ ignoreUpdateDelay: true })}
         >
