@@ -45,9 +45,27 @@ export const WORKSPACE_CLEANUP_ORCHESTRATION_INDEX_SQL = `
     ON worker_terminal_resources(owner_dispatch_id);
   CREATE INDEX IF NOT EXISTS idx_messages_unread_from_handle
     ON messages(from_handle, type) WHERE read = 0;
-  CREATE INDEX IF NOT EXISTS idx_deliveries_outstanding
-    ON deliveries(status) WHERE status = 'outstanding';
+  CREATE INDEX IF NOT EXISTS idx_deliveries_run_outstanding
+    ON deliveries(run_id) WHERE status = 'outstanding';
 `
+
+export function expandOrchestrationDispatchChain(
+  dispatchIds: ReadonlySet<string>,
+  followUpParents: ReadonlyMap<string, string>,
+  maxDepth = 32
+): Set<string> {
+  const chain = new Set<string>(dispatchIds)
+  for (const id of dispatchIds) {
+    let current = followUpParents.get(id)
+    let depth = 0
+    while (current && !chain.has(current) && depth < maxDepth) {
+      chain.add(current)
+      current = followUpParents.get(current)
+      depth += 1
+    }
+  }
+  return chain
+}
 
 export function addToOrchestrationSetMap(
   map: Map<string, Set<string>>,
@@ -157,22 +175,33 @@ export function collectOrchestrationPendingQuestionsAndReports(args: {
       }
     }
     if (orchestrationTableExists(db, 'deliveries') && hasProvenance) {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selects message_ids JSON.
-      const deliveries = db.db
-        .prepare("SELECT message_ids FROM deliveries WHERE status = 'outstanding'")
-        .all() as { message_ids: string }[]
-      const messageIds = deliveries.flatMap((row) => parseOrchestrationStringArray(row.message_ids))
-      if (messageIds.length > 0) {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selects dispatch_id.
-        const dispatches = db.db
+      const matchedRunIds = [
+        ...new Set(localRows.map((row) => row.run_id).filter((id): id is string => id !== null))
+      ]
+      if (matchedRunIds.length > 0) {
+        // Scoped to matched runs via idx_deliveries_run_outstanding so unrelated outstanding deliveries are never scanned.
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selects message_ids JSON.
+        const deliveries = db.db
           .prepare(
-            `SELECT DISTINCT dispatch_id FROM message_dispatch_provenance
-              WHERE dispatch_id IN (SELECT value FROM json_each(?))
-                AND message_id IN (SELECT value FROM json_each(?))`
+            `SELECT message_ids FROM deliveries
+              WHERE status = 'outstanding' AND run_id IN (SELECT value FROM json_each(?))`
           )
-          .all(dispatchIdsJson, JSON.stringify(messageIds)) as { dispatch_id: string }[]
-        for (const row of dispatches) {
-          queuedReportDispatches.add(row.dispatch_id)
+          .all(JSON.stringify(matchedRunIds)) as { message_ids: string }[]
+        const messageIds = deliveries.flatMap((row) =>
+          parseOrchestrationStringArray(row.message_ids)
+        )
+        if (messageIds.length > 0) {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selects dispatch_id.
+          const dispatches = db.db
+            .prepare(
+              `SELECT DISTINCT dispatch_id FROM message_dispatch_provenance
+                WHERE dispatch_id IN (SELECT value FROM json_each(?))
+                  AND message_id IN (SELECT value FROM json_each(?))`
+            )
+            .all(dispatchIdsJson, JSON.stringify(messageIds)) as { dispatch_id: string }[]
+          for (const row of dispatches) {
+            queuedReportDispatches.add(row.dispatch_id)
+          }
         }
       }
     }

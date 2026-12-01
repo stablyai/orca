@@ -166,10 +166,20 @@ export async function hasUsageLimitWaitForWorktree(args: {
   return false
 }
 
+function githubPrRepoFromUrl(url: string | undefined): string | null {
+  if (!url) {
+    return null
+  }
+  const canonical = botItemPrRefOfUrl(url)
+  const parsed = canonical ? parseBotItemPrRef(canonical) : null
+  return parsed ? parsed.repo.toLowerCase() : null
+}
+
 export function hasOpenPRHold(
   summary: RuntimeWorktreePsSummary,
   merge: WorkspaceCleanupMergeEvidence | undefined,
-  meta?: WorktreeMeta
+  meta?: WorktreeMeta,
+  closedPRCacheStale = false
 ): boolean {
   if (merge?.openReview) {
     return true
@@ -184,21 +194,39 @@ export function hasOpenPRHold(
   ) {
     return true
   }
+  // Stale cached closed PRs cannot qualify until backfill re-verifies them; skip Git scan until fresh.
+  if (merge === undefined && closedPRCacheStale) {
+    return true
+  }
   const settledNumber =
     merge?.mergedReview?.containsHead === true
       ? merge.mergedReview.number
       : merge?.closedReview?.containsHead === true
         ? merge.closedReview.number
         : null
-  // Secondary attached reviews in `linkedItems` (any non-GitHub review or another unverified GitHub PR) stay held.
-  if (
-    meta?.linkedItems?.some(
-      (item) =>
-        (item.type === 'pr' || item.type === 'mr') &&
-        (item.provider !== 'github' || item.number !== settledNumber)
-    )
-  ) {
-    return true
+  const verifiablePreGitNumber =
+    merge === undefined &&
+    summary.linkedPR &&
+    (summary.linkedPR.state === 'merged' ||
+      (summary.linkedPR.state === 'closed' && !closedPRCacheStale))
+      ? summary.linkedPR.number
+      : null
+  const allowedNumber = merge !== undefined ? settledNumber : verifiablePreGitNumber
+  const selectedRepo = githubPrRepoFromUrl(summary.linkedPR?.url)
+  // Secondary attached reviews in `linkedItems` (any non-GitHub review, different PR number, or different repo) stay held.
+  if (meta?.linkedItems?.length) {
+    for (const item of meta.linkedItems) {
+      if (item.type !== 'pr' && item.type !== 'mr') {
+        continue
+      }
+      if (item.provider !== 'github' || allowedNumber === null || item.number !== allowedNumber) {
+        return true
+      }
+      const itemRepo = githubPrRepoFromUrl(item.url)
+      if (itemRepo !== null && (selectedRepo === null || itemRepo !== selectedRepo)) {
+        return true
+      }
+    }
   }
   return Boolean(
     settledNumber === null &&

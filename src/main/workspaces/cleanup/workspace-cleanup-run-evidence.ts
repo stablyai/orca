@@ -14,9 +14,11 @@ import {
   type PairedFolderChildren
 } from './workspace-cleanup-paired-folder-children'
 import {
+  buildWorkspaceCleanupRef,
   dirtyEditorWorktreeIds,
   inputWithoutGit,
-  summaryActivityAt,
+  mergeWorkspaceCleanupBotEvidence,
+  needsGitEvidence,
   withHostBlockers
 } from './workspace-cleanup-host-blockers'
 import { runtimeVisibleRepos } from '../../runtime/workspaces/catalog/runtime-visible-catalog'
@@ -43,20 +45,17 @@ import {
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type { WorkspaceCleanupEvaluationInput } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import type { WorkspaceCleanupWorkspaceRef } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
-import { shortWorkspaceCleanupBranchName } from '../../../shared/workspace-cleanup/workspace-cleanup-candidate-fields'
 import type { WorkspaceCleanupPaneAgentStates } from './workspace-cleanup-terminal-activity'
 import {
   collectWorkspaceCleanupBotIndex,
-  mergeWorkspaceCleanupBotEvidence,
-  recheckScannedBotCleanupIndex,
-  selectBotPRBackfillIds
+  recheckScannedBotCleanupIndex
 } from './workspace-cleanup-bot-evidence'
 import {
   hasLiveHostWorkspaceBlocker,
-  selectBotCleanupGitTargetIds
+  selectBotCleanupGitTargetIds,
+  selectBotPRBackfillIds
 } from './workspace-cleanup-bot-provenance'
 
-const DAY_MS = 24 * 60 * 60 * 1000
 const WORKTREE_PS_LIMIT = 100_000
 const LIVE_AGENT_STATES = new Set(['working', 'blocked', 'waiting'])
 
@@ -96,49 +95,27 @@ function isOwnedSummary(summary: RuntimeWorktreePsSummary, repos: Map<string, Re
   )
 }
 
-/** Git evidence costs a status and merge proof per checkout; skip it where no enabled rule can fire. */
-function needsGitEvidence(
-  summary: RuntimeWorktreePsSummary,
-  rules: WorkspaceCleanupRules,
-  now: number,
-  canBotReachGit: boolean
-): boolean {
-  if (summary.isMainWorktree || summary.isPinned) {
-    return false
-  }
-  if (rules.botWorkspaces.enabled && canBotReachGit) {
-    return true
-  }
-  // These reasons come only from the scan's Git and run/worker evidence.
-  if (
-    rules.merged.enabled ||
-    rules.unchanged.enabled ||
-    rules.automationRuns.enabled ||
-    rules.orchestrationWorkers.enabled
-  ) {
-    return true
-  }
-  // Filesystem activity can only make a workspace newer, so the persisted stamp bounds the inactive rule.
-  return (
-    rules.inactive.enabled && now - summaryActivityAt(summary) >= rules.inactive.afterDays * DAY_MS
-  )
-}
-
 async function scanTargets(
   store: RuntimeStore,
   runtime: OrcaRuntimeService,
   worktreeIds: string[],
-  signal: AbortSignal | undefined
+  signal: AbortSignal | undefined,
+  includeOrchestrationDb: boolean
 ): Promise<Map<string, WorkspaceCleanupCandidate>> {
   const candidates = new Map<string, WorkspaceCleanupCandidate>()
   for (let start = 0; start < worktreeIds.length; start += WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT) {
     const batch = worktreeIds.slice(start, start + WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT)
     // Re-stat activity: a time rule must not fire on a stale persisted stamp.
+    // Pass orchestration DB only when the general orchestrationWorkers rule is enabled so bot-only scans skip global worker history.
     const result = await scanWorkspaceCleanup(
       store,
       { worktreeIds: batch, refreshActivity: true },
-      // Without the orchestration store the scan can't prove a worker was released.
-      { signal, getOrchestrationDb: () => runtime.getExistingOrchestrationDb() }
+      {
+        signal,
+        ...(includeOrchestrationDb
+          ? { getOrchestrationDb: () => runtime.getExistingOrchestrationDb() }
+          : {})
+      }
     )
     for (const candidate of result.candidates) {
       // A same-id repo row on another host scans too; only this host's checkout is evidence here.
@@ -209,6 +186,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
     store,
     runtime,
     summaries,
+    repos,
     now,
     loadBotItems: true
   })
@@ -216,17 +194,25 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
     !hasGeneralRules &&
     activePolicies.some((p) => p && hasEnabledWorkspaceCleanupRule(p.rules))
   ) {
-    const botBackfillIds = selectBotPRBackfillIds(summaries, policies, botIndex)
+    const botBackfillIds = selectBotPRBackfillIds({
+      summaries,
+      policies,
+      repos,
+      store,
+      isEligibleForPRBackfill: botIndex.isEligibleForPRBackfill,
+      localFolderKeyOf: membership.localFolderKeyOf,
+      siblingsOf: membership.siblingsOf
+    })
     if (botBackfillIds.length > 0) {
       await backfillWorkspaceCleanupPRCache({ store, runtime, worktreeIds: botBackfillIds, signal })
       ;({ membership, summaries } = await readPs())
     }
   }
-  const dirtyEditors = dirtyEditorWorktreeIds(store, runtime)
+  const preScanDirtyEditors = dirtyEditorWorktreeIds(store, runtime)
   const botGitTargetIds = selectBotCleanupGitTargetIds({
     summaries,
     rulesFor: (repoId) => policies.get(repoId)!.rules,
-    dirtyEditors,
+    dirtyEditors: preScanDirtyEditors,
     liveAgentStates: LIVE_AGENT_STATES,
     identityKeyOf: worktreeIdentityKey,
     localFolderKeyOf: membership.localFolderKeyOf,
@@ -238,22 +224,26 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       needsGitEvidence(s, policies.get(s.repoId)!.rules, now, botGitTargetIds.has(s.worktreeId))
     )
     .map((s) => s.worktreeId)
+  const hasOrchestrationWorkerRule = activePolicies.some(
+    (p) => p?.rules.orchestrationWorkers.enabled === true
+  )
+  const preScanLineage = { ...store.getAllWorkspaceLineage?.() }
   const candidates =
-    gitTargets.length > 0 ? await scanTargets(store, runtime, gitTargets, signal) : new Map()
-  // Re-read dirty editors AFTER async Git scans so unsaved edits made during scanning always hold.
-  const postScanDirtyEditors =
-    gitTargets.length > 0 ? dirtyEditorWorktreeIds(store, runtime) : dirtyEditors
+    gitTargets.length > 0
+      ? await scanTargets(store, runtime, gitTargets, signal, hasOrchestrationWorkerRule)
+      : new Map()
   const postScanBotIndex = await recheckScannedBotCleanupIndex({
     store,
     runtime,
     summaries,
+    repos,
     scannedBotIds: botGitTargetIds,
-    now
+    now,
+    preScanLineage
   })
   const scanned = new Set(gitTargets)
-  return Promise.all(
+  const botResults = await Promise.all(
     summaries.map(async (summary) => {
-      const repo = repos.get(summary.repoId)!
       const candidate = candidates.get(summary.worktreeId)
       const baseInput: WorkspaceCleanupEvaluationInput = candidate
         ? candidate
@@ -266,7 +256,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
         postScanBotIndex && botGitTargetIds.has(summary.worktreeId) ? postScanBotIndex : botIndex
       const hasHostBlocker = hasLiveHostWorkspaceBlocker(
         summary,
-        postScanDirtyEditors,
+        preScanDirtyEditors,
         LIVE_AGENT_STATES,
         worktreeIdentityKey(summary.worktreeId)
       )
@@ -277,23 +267,23 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
         folderSiblings,
         hasHostBlocker
       )
+      return { summary, candidate, baseInput, folderSiblings, localFolderKey, bot }
+    })
+  )
+  // Read dirty editors AFTER every async scan/recheck/usage-limit await so late drafts are never missed.
+  const finalDirtyEditors = dirtyEditorWorktreeIds(store, runtime)
+  return botResults.map(
+    ({ summary, candidate, baseInput, folderSiblings, localFolderKey, bot }) => {
+      const repo = repos.get(summary.repoId)!
       return {
-        ref: {
-          worktreeId: summary.worktreeId,
-          ...(candidate?.executionHostId ? { executionHostId: candidate.executionHostId } : {}),
-          repoId: repo.id,
-          repoName: repo.displayName,
-          displayName: summary.displayName,
-          branch: shortWorkspaceCleanupBranchName(summary.branch),
-          path: summary.path
-        },
+        ref: buildWorkspaceCleanupRef(summary, repo, candidate?.executionHostId),
         repo,
         policy: policies.get(summary.repoId)!,
         input: withHostBlockers(
           mergeWorkspaceCleanupBotEvidence(baseInput, bot),
           summary,
           summary.agents.some((agent) => LIVE_AGENT_STATES.has(agent.state)),
-          postScanDirtyEditors.has(worktreeIdentityKey(summary.worktreeId))
+          finalDirtyEditors.has(worktreeIdentityKey(summary.worktreeId))
         ),
         paneAgentStates: new Map(summary.agents.map((agent) => [agent.paneKey, agent.state])),
         removing: summary.removing === true,
@@ -303,6 +293,6 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
         findPairedHeldFolders: membership.findPairedHeldFolders,
         readPairedFolderChildren
       }
-    })
+    }
   )
 }

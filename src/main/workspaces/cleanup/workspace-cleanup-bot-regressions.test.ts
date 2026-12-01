@@ -16,8 +16,14 @@ import type { RuntimeStore } from '../../runtime/construction/runtime-store-cont
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import { buildBotItemHoldIndex, isFilePathInsideWorktree } from './workspace-cleanup-bot-holds'
+import {
+  buildBotItemHoldIndex,
+  hasOpenPRHold,
+  isFilePathInsideWorktree
+} from './workspace-cleanup-bot-holds'
 import { readOrchestrationBotCleanupSnapshot } from './workspace-cleanup-bot-orchestration-snapshot'
+import { wasUnnestedDuringScan } from './workspace-cleanup-bot-provenance'
+import { RepoUpdatePersistenceOperations } from '../../persistence/tracking-repos/repo-update-operations'
 import { WorkspaceCleanupRunner } from './workspace-cleanup-runner'
 import {
   BOT_CLEANUP_NOW,
@@ -324,5 +330,168 @@ describe('Option 1 bot worktree auto-cleanup pass-2 regression and perf invarian
     })
     expect(proposedPreview.rows).toHaveLength(1)
     expect(getWorktreePs).toHaveBeenCalledTimes(1)
+  })
+
+  it('handles NFC/UNC path holds, legacy repo opt-out updates, same-number cross-repo PRs, selected PR self-verification, unnest-during-scan, and scoped deliveries', async () => {
+    // 1. NFC Unicode, Windows UNC casing, and forward-slash UNC match in buildBotWorktreeFileHoldMap.
+    const items = [
+      {
+        uid: 'i-nfc',
+        status: 'working' as const,
+        hasOwedMail: false,
+        links: [{ kind: 'file' as const, ref: '/work/cafe\u0301/report.md' }]
+      },
+      {
+        uid: 'i-unc1',
+        status: 'working' as const,
+        hasOwedMail: false,
+        links: [{ kind: 'file' as const, ref: '\\\\server\\share\\bot\\report.md' }]
+      },
+      {
+        uid: 'i-unc2',
+        status: 'working' as const,
+        hasOwedMail: false,
+        links: [{ kind: 'file' as const, ref: '//server/share/bot2/report.md' }]
+      }
+    ]
+    const idx = buildBotItemHoldIndex(items, [
+      { worktreeId: 'wt-nfc', path: '/work/caf\u00e9' },
+      { worktreeId: 'wt-unc1', path: '\\\\SERVER\\Share\\Bot' },
+      { worktreeId: 'wt-unc2', path: '\\\\server\\share\\bot2' }
+    ])
+    expect(idx.byWorktreeFile.get('wt-nfc')?.size).toBe(1)
+    expect(idx.byWorktreeFile.get('wt-unc1')?.size).toBe(1)
+    expect(idx.byWorktreeFile.get('wt-unc2')?.size).toBe(1)
+
+    // 2. Legacy 5-rule repo update preserves restored opt-out mirror.
+    const legacy5 = {
+      merged: { enabled: false },
+      unchanged: { enabled: false, afterDays: 1 },
+      inactive: { enabled: false, afterDays: 30, action: 'archive' as const },
+      automationRuns: { enabled: false },
+      orchestrationWorkers: { enabled: false },
+      keepWhen: 'any-local-files' as const
+    }
+    const repoRow = {
+      id: 'r-legacy',
+      path: '/tmp/r-legacy',
+      displayName: 'r-legacy',
+      badgeColor: '#000',
+      addedAt: 0,
+      workspaceCleanupPolicy: { mode: 'custom' as const, rules: legacy5 as never },
+      botWorkspaceAutoCleanupOptOut: true
+    }
+    const repoOps = new RepoUpdatePersistenceOperations({
+      state: {
+        repos: [repoRow],
+        projectGroups: [],
+        worktreeMeta: {},
+        settings: { workspaceCleanupPolicy: getDefaultWorkspaceCleanupRules() } as never
+      },
+      bumpLocalWorktreeScanGeneration: vi.fn(),
+      syncProjectHostSetupCompatibilityState: vi.fn(),
+      scheduleSave: vi.fn(),
+      hydrateRepo: (r) => r
+    })
+    const updatedRepo = repoOps.updateRepo(
+      { id: 'r-legacy', executionHostId: 'local' },
+      {
+        workspaceCleanupPolicy: {
+          mode: 'custom',
+          rules: { ...legacy5, merged: { enabled: true } } as never
+        }
+      }
+    )
+    expect(updatedRepo?.workspaceCleanupPolicy?.mode).toBe('custom')
+    if (updatedRepo?.workspaceCleanupPolicy?.mode === 'custom') {
+      expect(updatedRepo.workspaceCleanupPolicy.rules.merged.enabled).toBe(true)
+      expect(updatedRepo.workspaceCleanupPolicy.rules.botWorkspaces.enabled).toBe(false)
+    }
+    expect(updatedRepo?.botWorkspaceAutoCleanupOptOut).toBe(true)
+
+    // 3. Selected merged PR #101 does NOT block its own pre-Git verification, while same-number acme/two#101 holds!
+    const fixture = makeBotCleanupGitFixture(resources)
+    const mergedSummary = makeBotWorktreeSummary(fixture, {
+      bot: 'Eng Bot',
+      linkedPR: {
+        number: 101,
+        state: 'merged',
+        title: 'PR 101',
+        url: 'https://github.com/acme/one/pull/101',
+        checksStatus: 'success'
+      }
+    })
+    const singleAttachment = {
+      displayName: 'bot-task-1',
+      linkedItems: [
+        {
+          provider: 'github' as const,
+          type: 'pr' as const,
+          number: 101,
+          url: 'https://github.com/acme/one/pull/101'
+        }
+      ]
+    } as unknown as WorktreeMeta
+    expect(hasOpenPRHold(mergedSummary, undefined, singleAttachment, false)).toBe(false)
+
+    const crossRepoSameNumber = {
+      displayName: 'bot-task-1',
+      linkedItems: [
+        {
+          provider: 'github' as const,
+          type: 'pr' as const,
+          number: 101,
+          url: 'https://github.com/acme/one/pull/101'
+        },
+        {
+          provider: 'github' as const,
+          type: 'pr' as const,
+          number: 101,
+          url: 'https://github.com/acme/two/pull/101'
+        }
+      ]
+    } as unknown as WorktreeMeta
+    expect(
+      hasOpenPRHold(
+        mergedSummary,
+        {
+          headInDefaultBranch: true,
+          aheadOfDefault: 0,
+          mergedReview: { number: 101, provider: 'github', containsHead: true }
+        },
+        crossRepoSameNumber,
+        false
+      )
+    ).toBe(true)
+
+    // 4. Unnest during async scan is caught by live lineage comparison.
+    const wtKey = `worktree:${fixture.worktreeId}` as const
+    expect(
+      wasUnnestedDuringScan(
+        fixture.worktreeId,
+        {
+          [wtKey]: {
+            childWorkspaceKey: wtKey,
+            parentWorkspaceKey: 'folder:folder-bot-home',
+            origin: 'orchestration',
+            createdAt: 1,
+            capture: { source: 'orchestration-context', confidence: 'explicit' }
+          }
+        },
+        {}
+      )
+    ).toBe(true)
+
+    // 5. Deliveries outstanding query uses run-scoped partial index idx_deliveries_run_outstanding.
+    const db = new OrchestrationDb(':memory:')
+    resources.openDbs.push(db)
+    const deliveriesPlan = db.db
+      .prepare(
+        `EXPLAIN QUERY PLAN
+         SELECT message_ids FROM deliveries
+          WHERE status = 'outstanding' AND run_id IN (SELECT value FROM json_each(?))`
+      )
+      .all('["run-1"]') as { detail: string }[]
+    expect(deliveriesPlan.some((row) => row.detail.includes('idx_deliveries_'))).toBe(true)
   })
 })

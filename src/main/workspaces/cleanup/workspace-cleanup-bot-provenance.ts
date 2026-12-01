@@ -4,14 +4,22 @@ import {
   type AutomationRun
 } from '../../../shared/automations/history/automation-run'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import type { Repo } from '../../../shared/repository/repo-types'
+import { readWorkspaceReviewPREntry } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
+import type { ResolvedWorkspaceCleanupPolicy } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { WorkspaceLineage } from '../../../shared/worktree/lineage-types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+import {
+  HOST_PR_CACHE_FRESHNESS_TTL_MS,
+  readVerifiedClosedPRAt
+} from '../../github/pull-requests/refresh/host-pr-cache-recording'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrchestrationBotCleanupSnapshot } from './workspace-cleanup-bot-orchestration-snapshot'
 
 const MAX_LINEAGE_DEPTH = 32
+const BOT_PR_BACKFILL_BATCH_LIMIT = 16
 const HANDOVER_SOURCES = new Set(['bot-hand-over', 'manual-action'])
 
 export type DedicatedBotClassification = {
@@ -109,6 +117,68 @@ export function selectBotCleanupGitTargetIds(args: {
   return ids
 }
 
+/** Most recent closed-PR verification timestamp (persisted or in-memory), or null if not cached as closed. */
+export function readClosedPRCacheVerifiedAt(
+  summary: RuntimeWorktreePsSummary,
+  repo: Repo | undefined,
+  store: RuntimeStore
+): { isClosed: boolean; verifiedAt: number } {
+  const prCache = store.getGitHubCache?.()?.pr ?? {}
+  const entry = readWorkspaceReviewPREntry(
+    {
+      branch: summary.branch,
+      linkedPR: summary.linkedPR?.number ?? null,
+      suppressedGitHubPR: readLocalWorktreeMeta(store, summary.worktreeId)?.suppressedGitHubPR
+    },
+    repo,
+    prCache
+  )
+  const pr = entry?.data
+  if (pr?.state !== 'closed' && summary.linkedPR?.state !== 'closed') {
+    return { isClosed: false, verifiedAt: entry?.fetchedAt ?? 0 }
+  }
+  const number = pr?.number ?? summary.linkedPR?.number
+  const inMemory =
+    repo && number !== undefined ? readVerifiedClosedPRAt(repo, summary.branch, number) : undefined
+  const verifiedAt = Math.max(entry?.fetchedAt ?? 0, inMemory ?? 0)
+  return { isClosed: true, verifiedAt }
+}
+
+export function isClosedPRCacheStaleNow(
+  summary: RuntimeWorktreePsSummary,
+  repo: Repo | undefined,
+  store: RuntimeStore
+): boolean {
+  const { isClosed, verifiedAt } = readClosedPRCacheVerifiedAt(summary, repo, store)
+  return isClosed && Date.now() - verifiedAt > HOST_PR_CACHE_FRESHNESS_TTL_MS
+}
+
+/** True when a worktree (or an ancestor) had lineage before an async scan and lost or changed it (e.g., Unnest). */
+export function wasUnnestedDuringScan(
+  worktreeId: string,
+  preScanLineage: Readonly<Record<string, WorkspaceLineage | undefined>> | undefined,
+  liveLineage: Readonly<Record<string, WorkspaceLineage | undefined>>
+): boolean {
+  if (!preScanLineage) {
+    return false
+  }
+  const seen = new Set<string>()
+  let key: string | null = worktreeWorkspaceKey(worktreeId)
+  while (key && !seen.has(key) && seen.size < MAX_LINEAGE_DEPTH) {
+    seen.add(key)
+    const before = preScanLineage[key]
+    if (!before) {
+      break
+    }
+    const after = liveLineage[key]
+    if (!after || after.parentWorkspaceKey !== before.parentWorkspaceKey) {
+      return true
+    }
+    key = before.parentWorkspaceKey ?? null
+  }
+  return false
+}
+
 /** Classifies whether a worktree is still bot-owned AND was created by a dedicated bot worker or bot automation. */
 export function classifyDedicatedBotWorktree(args: {
   summary: RuntimeWorktreePsSummary
@@ -184,4 +254,45 @@ export function classifyDedicatedBotWorktree(args: {
     dedicatedBotAutomationFinished: false,
     crossHost
   }
+}
+
+/** Selects up to 16 unheld bot worktrees sorted oldest-verified first so hourly closed-PR backfill advances across large fleets. */
+export function selectBotPRBackfillIds(args: {
+  summaries: readonly RuntimeWorktreePsSummary[]
+  policies: ReadonlyMap<string, ResolvedWorkspaceCleanupPolicy>
+  repos: ReadonlyMap<string, Repo>
+  store: RuntimeStore
+  isEligibleForPRBackfill: (
+    summary: RuntimeWorktreePsSummary,
+    localFolderKey: string | null,
+    folderSiblings: readonly string[]
+  ) => boolean
+  localFolderKeyOf: (summary: RuntimeWorktreePsSummary) => string | null
+  siblingsOf: (summary: RuntimeWorktreePsSummary) => readonly string[]
+}): string[] {
+  const eligible: { id: string; verifiedAt: number }[] = []
+  for (const summary of args.summaries) {
+    const rules = args.policies.get(summary.repoId)!.rules
+    if (
+      !rules.botWorkspaces.enabled ||
+      summary.isMainWorktree ||
+      summary.isPinned ||
+      !summary.linkedPR ||
+      !args.isEligibleForPRBackfill(
+        summary,
+        args.localFolderKeyOf(summary),
+        args.siblingsOf(summary)
+      )
+    ) {
+      continue
+    }
+    const { verifiedAt } = readClosedPRCacheVerifiedAt(
+      summary,
+      args.repos.get(summary.repoId),
+      args.store
+    )
+    eligible.push({ id: summary.worktreeId, verifiedAt })
+  }
+  eligible.sort((a, b) => a.verifiedAt - b.verifiedAt)
+  return eligible.slice(0, BOT_PR_BACKFILL_BATCH_LIMIT).map((entry) => entry.id)
 }

@@ -8,7 +8,10 @@ import type { RepoHostTarget } from '../../../shared/repository/repo-host-identi
 
 import { isLegacyRepoForExternalWorktreeVisibility } from '../../../shared/worktree/visibility/external-worktree-visibility'
 import { normalizeRepoSourceControlAiOverrides } from '../../../shared/source-control/ai/settings/source-control-ai-repo-settings'
-import { mergeRepoWorkspaceCleanupPolicyInput } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import {
+  mergeRepoWorkspaceCleanupPolicyInput,
+  normalizeLoadedRepoWorkspaceCleanupPolicy
+} from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { normalizeWorktreeVisibilitySourcePreferences } from '../../../shared/worktree/visibility/visibility-sources'
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
 import { invalidateGhAccountTokenCache } from '../../github/accounts/gh-account-token'
@@ -275,9 +278,13 @@ export class RepoUpdatePersistenceOperations {
       delete repo.botWorkspaceAutoCleanupOptOut
       delete sanitizedUpdates.workspaceCleanupPolicy
     } else if ('workspaceCleanupPolicy' in sanitizedUpdates) {
+      const existingPolicy = normalizeLoadedRepoWorkspaceCleanupPolicy(
+        repo.workspaceCleanupPolicy,
+        repo.botWorkspaceAutoCleanupOptOut
+      )
       const workspaceCleanupPolicy = mergeRepoWorkspaceCleanupPolicyInput(
         sanitizedUpdates.workspaceCleanupPolicy,
-        repo.workspaceCleanupPolicy,
+        existingPolicy,
         this.operations.state.settings?.workspaceCleanupPolicy
       )
       if (workspaceCleanupPolicy === undefined) {

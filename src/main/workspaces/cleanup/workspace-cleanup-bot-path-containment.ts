@@ -1,8 +1,12 @@
+import { posix, win32 } from 'node:path'
+import {
+  isPathInsideOrEqual,
+  isWindowsAbsolutePathLike,
+  normalizeRuntimePathForComparison
+} from '../../../shared/file-access/cross-platform-path'
+import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { BotItemCleanupRef } from '../../bots/bot-items-reads'
-import { posix, win32 } from 'node:path'
-import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-path'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 
 function isAbsolutePathLike(value: string): boolean {
   return value.startsWith('/') || value.startsWith('\\') || /^[A-Za-z]:[/\\]/.test(value)
@@ -13,25 +17,23 @@ function collapseAbsolutePath(value: string): string {
   if (wsl) {
     return `//wsl.localhost/${wsl.distro.toLowerCase()}${posix.normalize(wsl.linuxPath)}`
   }
-  if (/^[A-Za-z]:[/\\]/.test(value) || value.startsWith('\\\\')) {
-    return win32.normalize(value).replace(/\\/g, '/')
+  if (isWindowsAbsolutePathLike(value)) {
+    return win32.normalize(value.replace(/\//g, '\\'))
   }
   return posix.normalize(value)
 }
 
+/** Canonical comparison key matching Orca's cross-platform path rules: NFC, `..` collapse, Windows/UNC case fold, WSL distro fold, and macOS APFS case fold. */
 export function canonicalBotWorktreePathKey(value: string): string | null {
   if (!value || !isAbsolutePathLike(value)) {
     return null
   }
   const collapsed = collapseAbsolutePath(value)
-  const trimmed =
-    collapsed.length > 1 && !/^[A-Za-z]:\/$/.test(collapsed)
-      ? collapsed.replace(/\/+$/, '')
-      : collapsed
-  if (/^[A-Za-z]:\//.test(trimmed) || process.platform === 'darwin') {
-    return trimmed.toLowerCase()
+  const key = normalizeRuntimePathForComparison(collapsed)
+  if (process.platform === 'darwin' && !isWindowsAbsolutePathLike(collapsed)) {
+    return key.toLowerCase()
   }
-  return trimmed
+  return key
 }
 
 /** Cross-platform & WSL-aware containment check; collapses `..`/`.` segments and rejects relative paths. */
@@ -46,15 +48,21 @@ export function isFilePathInsideWorktree(filePath: string, worktreePath: string)
   }
   const worktreeWsl = parseWslUncPath(worktreePath)
   if (worktreeWsl) {
-    const wtLinux = posix.normalize(worktreeWsl.linuxPath)
+    const wtLinux = normalizeRuntimePathForComparison(posix.normalize(worktreeWsl.linuxPath))
     const fileWsl = parseWslUncPath(filePath)
     if (fileWsl) {
       return (
         fileWsl.distro.toLowerCase() === worktreeWsl.distro.toLowerCase() &&
-        isPathInsideOrEqual(wtLinux, posix.normalize(fileWsl.linuxPath))
+        isPathInsideOrEqual(
+          wtLinux,
+          normalizeRuntimePathForComparison(posix.normalize(fileWsl.linuxPath))
+        )
       )
     }
-    return filePath.startsWith('/') && isPathInsideOrEqual(wtLinux, posix.normalize(filePath))
+    return (
+      filePath.startsWith('/') &&
+      isPathInsideOrEqual(wtLinux, normalizeRuntimePathForComparison(posix.normalize(filePath)))
+    )
   }
   if (parseWslUncPath(filePath)) {
     return false
@@ -83,6 +91,10 @@ export function botWorktreeAncestorPathKeys(pathKey: string): string[] {
       if (current !== root) {
         ancestors.push(root)
       }
+      break
+    }
+    // Stop before collapsing UNC `//host` into `/` or `//`.
+    if (current.startsWith('//') && slash <= 1) {
       break
     }
     current = current.slice(0, slash)
@@ -114,10 +126,8 @@ export function buildBotWorktreeFileHoldMap(
     }
     const wsl = parseWslUncPath(summary.path)
     if (wsl) {
-      const linuxKey = canonicalBotWorktreePathKey(wsl.linuxPath)
-      if (linuxKey) {
-        addId(wslWorktreesByLinuxKey, linuxKey, summary.worktreeId)
-      }
+      const linuxKey = normalizeRuntimePathForComparison(posix.normalize(wsl.linuxPath))
+      addId(wslWorktreesByLinuxKey, linuxKey, summary.worktreeId)
     }
   }
   const attach = (worktreeId: string, item: BotItemCleanupRef): void => {
@@ -137,7 +147,7 @@ export function buildBotWorktreeFileHoldMap(
       if (!key) {
         continue
       }
-      const isPosixRaw = link.ref.startsWith('/') && !parseWslUncPath(link.ref)
+      const isPosixRaw = link.ref.startsWith('/') && !link.ref.startsWith('//')
       for (const ancestor of botWorktreeAncestorPathKeys(key)) {
         for (const wtId of worktreesByPathKey.get(ancestor) ?? []) {
           attach(wtId, item)

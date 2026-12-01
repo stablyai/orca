@@ -1,14 +1,38 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import {
+  type ExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../shared/execution-host/execution-host'
 import {
   getPersistedWorkspaceCleanupActivityAt,
-  type WorkspaceCleanupBlocker
+  type WorkspaceCleanupBlocker,
+  type WorkspaceCleanupReason
 } from '../../../shared/workspace-cleanup/workspace-cleanup'
+import type { WorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type { WorkspaceCleanupEvaluationInput } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { worktreeIdentityKey } from '../../../shared/worktree/id'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { Repo } from '../../../shared/repository/repo-types'
+import { shortWorkspaceCleanupBranchName } from '../../../shared/workspace-cleanup/workspace-cleanup-candidate-fields'
+import type { WorkspaceCleanupWorkspaceRef } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { listClientUnsavedEditorWorktreeIds } from './workspace-cleanup-client-unsaved-editors'
+
+export function buildWorkspaceCleanupRef(
+  summary: RuntimeWorktreePsSummary,
+  repo: Repo,
+  executionHostId?: ExecutionHostId
+): WorkspaceCleanupWorkspaceRef {
+  return {
+    worktreeId: summary.worktreeId,
+    ...(executionHostId ? { executionHostId } : {}),
+    repoId: repo.id,
+    repoName: repo.displayName,
+    displayName: summary.displayName,
+    branch: shortWorkspaceCleanupBranchName(summary.branch),
+    path: summary.path
+  }
+}
 
 export function summaryActivityAt(summary: RuntimeWorktreePsSummary): number {
   return getPersistedWorkspaceCleanupActivityAt({
@@ -72,4 +96,54 @@ export function withHostBlockers(
     blockers.push('dirty-editor-buffer')
   }
   return { ...input, blockers }
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** Git evidence costs a status and merge proof per checkout; skip it where no enabled rule can fire. */
+export function needsGitEvidence(
+  summary: RuntimeWorktreePsSummary,
+  rules: WorkspaceCleanupRules,
+  now: number,
+  canBotReachGit: boolean
+): boolean {
+  if (summary.isMainWorktree || summary.isPinned) {
+    return false
+  }
+  if (rules.botWorkspaces.enabled && canBotReachGit) {
+    return true
+  }
+  if (
+    rules.merged.enabled ||
+    rules.unchanged.enabled ||
+    rules.automationRuns.enabled ||
+    rules.orchestrationWorkers.enabled
+  ) {
+    return true
+  }
+  return (
+    rules.inactive.enabled && now - summaryActivityAt(summary) >= rules.inactive.afterDays * DAY_MS
+  )
+}
+
+export function mergeWorkspaceCleanupBotEvidence(
+  baseInput: WorkspaceCleanupEvaluationInput,
+  bot: {
+    isBotWorkspace: boolean
+    reasons: WorkspaceCleanupReason[]
+    blockers: WorkspaceCleanupBlocker[]
+  }
+): WorkspaceCleanupEvaluationInput {
+  return {
+    ...baseInput,
+    isBotWorkspace: bot.isBotWorkspace,
+    reasons:
+      bot.reasons.length > 0
+        ? [...new Set([...baseInput.reasons, ...bot.reasons])]
+        : baseInput.reasons,
+    blockers:
+      bot.blockers.length > 0
+        ? [...new Set([...baseInput.blockers, ...bot.blockers])]
+        : baseInput.blockers
+  }
 }
