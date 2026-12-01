@@ -302,20 +302,22 @@ async function launchRelayed(
   }
   const client = await connectedRelayClient(await installed.current().catch(() => null))
   // An agent given one daemon start's tool front never runs under another start.
-  await refuseMovedProviderRelayFront(
-    relay.chatKey,
-    front,
-    client?.getDaemonIdentity()?.launchNonce
-  )
+  const nonce = client?.getDaemonIdentity()?.launchNonce
+  await refuseMovedProviderRelayFront(relay.chatKey, front, nonce)
   const spec = client ? providerRelaySpawnSpec(launch, client, installed.appVersion, relay) : null
-  if (
-    !client ||
-    !spec ||
-    !(await daemonReadsFolder(client, spec.cwd, relay.servesManyFolders === true))
-  ) {
+  if (!client || !spec) {
+    return null
+  }
+  if (!(await daemonReadsFolder(client, spec.cwd, relay.servesManyFolders === true))) {
     return null
   }
   const channel = providerRelayChannel(client)
+  const uncertain = (): null => {
+    if (relay.uncertainSpawnFails) {
+      throw new KeptProviderRelayUnreachableError(relay.chatKey)
+    }
+    return null
+  }
   let spawned: Awaited<ReturnType<ProviderRelayChannel['spawn']>>
   try {
     const { chatKey, markers, keep } = relay
@@ -323,10 +325,7 @@ async function launchRelayed(
     spawned = await channel.spawn(spec, chatKey, policy, markers.agent, keep, front?.kept)
   } catch {
     // An unanswered spawn may still have started the agent; the daemon ends it once no one attaches.
-    if (relay.uncertainSpawnFails) {
-      throw new KeptProviderRelayUnreachableError(relay.chatKey)
-    }
-    return null
+    return uncertain()
   }
   if (!('relayId' in spawned)) {
     return null
@@ -340,10 +339,7 @@ async function launchRelayed(
   } catch {
     void channel.close(spawned.relayId).catch(() => {})
     // Its close isn't proven yet: a caller that must not start a second agent fails instead.
-    if (relay.uncertainSpawnFails) {
-      throw new KeptProviderRelayUnreachableError(relay.chatKey)
-    }
-    return null
+    return uncertain()
   }
   track(relay.chatKey, child, relay.markers)
   noteProviderRelayRunPlacement(relay.chatKey, client, spawned.relayId, spawned.daemonInstance)
