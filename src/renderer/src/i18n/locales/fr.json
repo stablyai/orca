@@ -16223,7 +16223,7 @@
               "content": {
                 "status": {
                   "3f425c239c": "Aucune modification",
-                  "640f6fdb36": "À jour avec {{value0}}",
+                  "640f6fdb36": "Rien en avance sur {{value0}}",
                   "8deb86bbec": "base",
                   "978eba351e": "Le texte de recherche est trop volumineux",
                   "0bce43409f": "Utilisez un filtre de fichiers plus court.",

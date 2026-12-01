@@ -78,7 +78,19 @@ function CleanEmptyView({ branchBaseRef }: { branchBaseRef: string | null }) {
   )
 }
 
-export const emptyUpToDateNarrow = defineFixture({
+export const emptyCleanNarrow = defineFixture({
   width: 240,
   render: () => <CleanEmptyView branchBaseRef="refs/remotes/origin/main" />
+})
+
+export const emptyLongBaseRefNarrow = defineFixture({
+  width: 240,
+  render: () => (
+    <CleanEmptyView branchBaseRef="refs/remotes/origin/feature/very-long-unbroken-release-branch-name-without-spaces-2026" />
+  ),
+  interact: (frame) => {
+    if (frame.scrollWidth > frame.clientWidth) {
+      throw new Error('Empty state text overflows the narrow sidebar width')
+    }
+  }
 })

@@ -16389,7 +16389,7 @@
               "content": {
                 "status": {
                   "3f425c239c": "Keine Änderungen",
-                  "640f6fdb36": "Auf dem Stand von {{value0}}",
+                  "640f6fdb36": "Nichts voraus gegenüber {{value0}}",
                   "8deb86bbec": "Basis",
                   "978eba351e": "Suchtext ist zu lang",
                   "0bce43409f": "Einen kürzeren Dateifilter verwenden.",

@@ -125,7 +125,7 @@ export function SourceControlContentStatus({
           )}
           supportingText={t(
             'auto.components.right.sidebar.source.control.content.status.640f6fdb36',
-            'Up to date with {{value0}}',
+            'Nothing ahead of {{value0}}',
             {
               value0: branchBaseRef
                 ? shortRefLabel(branchBaseRef)
