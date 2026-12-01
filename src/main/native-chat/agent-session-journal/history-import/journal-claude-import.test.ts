@@ -26,6 +26,7 @@ import {
 import { decodeAdoptedReplacementItems } from './journal-adopted-source-witness'
 import {
   admitClaudeImportActive,
+  admitClaudeImportInstall,
   admitClaudeImportPreparation
 } from './journal-claude-import-admission'
 import { prepareClaudeImport, type PreparedClaudeImport } from './journal-claude-import-worker'
@@ -585,4 +586,38 @@ it('serializes concurrent preparations, bounds retained imports to two, and abor
   expect(thirdAdmitted).toBe(true)
   activeTwo()
   activeThree()
+})
+
+it('completes three concurrent imports without deadlocking when one retries on source change', async () => {
+  // Reproduces the 3-way cycle: A and B hold active permits, C waits, A releases install before recapture.
+  const completed: string[] = []
+  const run = async (id: string, failOnce: boolean) => {
+    let releaseActive = await admitClaudeImportActive()
+    let retry = failOnce
+    try {
+      while (true) {
+        const releaseInstall = await admitClaudeImportInstall()
+        let needsRetry = false
+        try {
+          if (retry) {
+            retry = false
+            needsRetry = true
+          } else {
+            completed.push(id)
+            return
+          }
+        } finally {
+          releaseInstall()
+        }
+        if (needsRetry) {
+          releaseActive()
+          releaseActive = await admitClaudeImportActive()
+        }
+      }
+    } finally {
+      releaseActive()
+    }
+  }
+  await Promise.all([run('A', true), run('B', false), run('C', false)])
+  expect(completed.sort()).toEqual(['A', 'B', 'C'])
 })

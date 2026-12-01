@@ -1,19 +1,21 @@
 import { parentPort, workerData } from 'node:worker_threads'
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
+import {
+  projectClaudeImportTailFirst,
+  type ClaudeRecordLocation
+} from './journal-claude-import-projection'
 
 export type ClaudeSelectionWorkerData = {
   sessionId: string
+  snapshotPath: string
   hostTools: readonly string[]
+  positions: Map<string, ClaudeRecordLocation>
+  queuedPositions: Map<string, ClaudeRecordLocation>
 }
 
 export type ClaudeSelectedMessage = {
   uuid: string
   queued?: true
-}
-
-export type ClaudeSelectionResult = {
-  selected: ClaudeSelectedMessage[]
-  normalized: [number, Record<string, unknown>][]
 }
 
 if (!parentPort) {
@@ -23,9 +25,9 @@ if (!parentPort) {
 const port = parentPort
 const request: ClaudeSelectionWorkerData = workerData
 
-void select(request).then(
-  (result) => {
-    port.postMessage({ ok: true as const, result })
+void selectAndProject(request).then(
+  (encodedItems) => {
+    port.postMessage({ ok: true as const, encodedItems })
     port.close()
   },
   (error: unknown) => {
@@ -37,33 +39,58 @@ void select(request).then(
   }
 )
 
-async function select({
+async function selectAndProject({
   sessionId,
-  hostTools
-}: ClaudeSelectionWorkerData): Promise<ClaudeSelectionResult> {
+  snapshotPath,
+  hostTools,
+  positions,
+  queuedPositions
+}: ClaudeSelectionWorkerData): Promise<Uint8Array> {
   const { getSessionMessages } = await import('@anthropic-ai/claude-agent-sdk')
   // With CLAUDE_CODE_DISABLE_PRECOMPACT_SKIP=1, Node reports ERR_FS_FILE_TOO_LARGE at 2 GiB or more.
   const messages = await getSessionMessages(sessionId, { includeSystemMessages: true })
+  if (messages.length === 0) {
+    throw new Error('The saved conversation could not be read.')
+  }
   const tools = new Set(hostTools)
   const selected: ClaudeSelectedMessage[] = []
-  const normalized: [number, Record<string, unknown>][] = []
-  for (let rank = 0; rank < messages.length; rank++) {
-    const row = messages[rank]!
-    const flags = asRecord(row)
-    const queued = flags?.isQueuedCommand === true
-    selected.push(queued ? { uuid: row.uuid, queued: true } : { uuid: row.uuid })
-    const voice = asRecord(flags?.origin)?.kind === 'voice-call'
-    if (tools.has(row.uuid) || voice || queued) {
-      normalized.push([
-        rank,
-        {
+  const locations: ClaudeRecordLocation[] = []
+  for (const row of messages) {
+    const queued = asRecord(row)?.isQueuedCommand === true
+    const entry: ClaudeSelectedMessage = queued
+      ? { uuid: row.uuid, queued: true }
+      : { uuid: row.uuid }
+    const location =
+      positions.get(entry.uuid) ?? (entry.queued ? queuedPositions.get(entry.uuid) : undefined)
+    if (!location) {
+      throw new Error('The saved conversation has an unreadable selected message.')
+    }
+    selected.push(entry)
+    locations.push(location)
+  }
+  // Apply the 16 MiB window inside the worker so discarded normalized bodies never cross IPC.
+  const items = await projectClaudeImportTailFirst(
+    snapshotPath,
+    sessionId,
+    selected,
+    locations,
+    (rank) => {
+      const row = messages[rank]!
+      const flags = asRecord(row)
+      const voice = asRecord(flags?.origin)?.kind === 'voice-call'
+      if (tools.has(row.uuid) || voice || selected[rank]?.queued) {
+        return {
           type: row.type,
           message: row.message,
           ...(flags?.timestamp === undefined ? {} : { timestamp: flags.timestamp }),
           ...(flags?.origin === undefined ? {} : { origin: flags.origin })
         }
-      ])
+      }
+      return undefined
     }
+  )
+  if (items.length === 0) {
+    throw new Error('The saved conversation could not be read.')
   }
-  return { selected, normalized }
+  return Buffer.from(JSON.stringify(items), 'utf8')
 }

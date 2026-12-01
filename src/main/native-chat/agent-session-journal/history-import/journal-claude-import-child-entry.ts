@@ -5,20 +5,13 @@ import {
 } from '../../../ai-vault/scan-service/session-scanner-service-env'
 import { spawnWorkerThread } from '../../../worker-threads/worker-thread-spawn'
 import { journalSqlFailure } from '../journal-sql-failure'
-import {
-  observeClaudeImport,
-  projectClaudeImportTailFirst,
-  type ClaudeRecordLocation
-} from './journal-claude-import-projection'
+import { observeClaudeImport } from './journal-claude-import-projection'
 import { openClaudeImportSnapshot } from './journal-claude-import-snapshot'
 import type {
   ClaudeImportChildCommand,
   ClaudeImportChildReply
 } from './journal-claude-import-worker'
-import type {
-  ClaudeSelectionResult,
-  ClaudeSelectionWorkerData
-} from './journal-claude-selection-entry'
+import type { ClaudeSelectionWorkerData } from './journal-claude-selection-entry'
 
 const abort = new AbortController()
 const signal = abort.signal
@@ -70,36 +63,20 @@ async function prepare(command: Extract<ClaudeImportChildCommand, { type: 'start
     const observed = observeClaudeImport(command.path, command.source, signal)
     await snapshot.copy(observed.write, signal)
     await observed.end()
-    const selection = await runSelectionWorker(
+    const { positions, queuedPositions } = observed.locationMaps()
+    const encodedItems = await runSelectionWorker(
       command.selectionEntry,
       snapshot.root,
       command.precompactFlag,
-      { sessionId: command.sessionId, hostTools: observed.hostTools() },
+      {
+        sessionId: command.sessionId,
+        snapshotPath: snapshot.path,
+        hostTools: observed.hostTools(),
+        positions,
+        queuedPositions
+      },
       signal
     )
-    if (selection.selected.length === 0) {
-      throw new Error('The saved conversation could not be read.')
-    }
-    const locations: ClaudeRecordLocation[] = []
-    for (const selected of selection.selected) {
-      const location = observed.locate(selected)
-      if (!location) {
-        throw new Error('The saved conversation has an unreadable selected message.')
-      }
-      locations.push(location)
-    }
-    const items = await projectClaudeImportTailFirst(
-      snapshot.path,
-      command.sessionId,
-      selection.selected,
-      locations,
-      new Map(selection.normalized),
-      signal
-    )
-    if (items.length === 0) {
-      throw new Error('The saved conversation could not be read.')
-    }
-    const encodedItems = Buffer.from(JSON.stringify(items), 'utf8')
     sendReply({ type: 'prepared', encodedItems })
   } catch (error) {
     sendReply({ type: 'failed', error: journalSqlFailure(error) }, () => {
@@ -114,7 +91,7 @@ function runSelectionWorker(
   precompactFlag: string | undefined,
   workerData: ClaudeSelectionWorkerData,
   abortSignal: AbortSignal
-): Promise<ClaudeSelectionResult> {
+): Promise<Uint8Array> {
   abortSignal.throwIfAborted()
   return new Promise((resolveSelection, reject) => {
     const worker = spawnWorkerThread(resolve(entry), {
@@ -129,7 +106,7 @@ function runSelectionWorker(
           : { CLAUDE_CODE_DISABLE_PRECOMPACT_SKIP: precompactFlag })
       }
     })
-    let result: ClaudeSelectionResult | undefined
+    let encodedItems: Uint8Array | undefined
     let failure: Error | undefined
     const onAbort = () => {
       void worker.terminate()
@@ -137,9 +114,9 @@ function runSelectionWorker(
     abortSignal.addEventListener('abort', onAbort, { once: true })
     worker.on(
       'message',
-      (message: { ok: true; result: ClaudeSelectionResult } | { ok: false; message: string }) => {
+      (message: { ok: true; encodedItems: Uint8Array } | { ok: false; message: string }) => {
         if (message.ok) {
-          result = message.result
+          encodedItems = message.encodedItems
         } else {
           failure = new Error(message.message)
         }
@@ -148,15 +125,15 @@ function runSelectionWorker(
     worker.on('error', (error) => {
       failure = error
     })
-    // Wait for worker exit so the SDK V8 isolate and heap are released before projection/provider start.
+    // Wait for worker exit so the SDK and projection isolate are released before provider start.
     worker.once('exit', (code) => {
       abortSignal.removeEventListener('abort', onAbort)
       if (abortSignal.aborted) {
         reject(abortSignal.reason)
-      } else if (code !== 0 || failure || !result) {
+      } else if (code !== 0 || failure || !encodedItems) {
         reject(failure ?? new Error('The saved conversation could not be read.'))
       } else {
-        resolveSelection(result)
+        resolveSelection(encodedItems)
       }
     })
   })

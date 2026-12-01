@@ -160,12 +160,7 @@ export function observeClaudeImport(
       }
     },
     hostTools: () => (hostTransforms ? [...toolIds] : []),
-    locate(message: ClaudeSelectedMessage): ClaudeRecordLocation | undefined {
-      return (
-        positions.get(message.uuid) ??
-        (message.queued ? queuedPositions.get(message.uuid) : undefined)
-      )
-    }
+    locationMaps: () => ({ positions, queuedPositions })
   }
 }
 
@@ -178,8 +173,8 @@ export async function projectClaudeImportTailFirst(
   sessionId: string,
   selection: readonly ClaudeSelectedMessage[],
   locations: readonly ClaudeRecordLocation[],
-  normalizedByRank: ReadonlyMap<number, Record<string, unknown>>,
-  signal: AbortSignal
+  normalize: (rank: number) => Record<string, unknown> | undefined,
+  signal?: AbortSignal
 ): Promise<JournalReplacementItem[]> {
   const handle = await open(filePath, 'r')
   const retainedReversed: JournalReplacementItem[] = []
@@ -188,7 +183,7 @@ export async function projectClaudeImportTailFirst(
   let scratch = Buffer.allocUnsafe(64 * 1024)
   try {
     for (let rank = selection.length - 1; rank >= 0; rank--) {
-      signal.throwIfAborted()
+      signal?.throwIfAborted()
       const loc = locations[rank]
       if (!loc) {
         throw new Error('The saved conversation has an unreadable selected message.')
@@ -210,7 +205,7 @@ export async function projectClaudeImportTailFirst(
         continue
       }
       const { queued, uuid } = selection[rank]!
-      const normalized = normalizedByRank.get(rank)
+      const normalized = normalize(rank)
       const record =
         queued && row.type === 'attachment' && asRecord(row.attachment)?.commandMode === 'prompt'
           ? {

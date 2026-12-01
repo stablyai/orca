@@ -93,7 +93,6 @@ export async function prepareClaudeAdoption(
   let prepared = await captureWithRetry()
   return {
     async apply(journal, write) {
-      const releaseInstall = await admitClaudeImportInstall(signal)
       const cancelled = new Int32Array(new SharedArrayBuffer(4))
       const abort = () => Atomics.store(cancelled, 0, 1)
       signal?.addEventListener('abort', abort, { once: true })
@@ -101,6 +100,7 @@ export async function prepareClaudeAdoption(
         while (true) {
           throwIfSignalAborted(signal)
           const cursor = journal.cursor()
+          const releaseInstall = await admitClaudeImportInstall(signal)
           try {
             const witness = await prepared.prove().catch((error: unknown) => {
               if (failureCode(error) === ADOPTED_SOURCE_CHANGED) {
@@ -120,15 +120,17 @@ export async function prepareClaudeAdoption(
               refuseUnreadableTranscript(error, signal)
             }
             retry = false
-            await prepared
-              .close()
-              .catch((closeError: unknown) => refuseUnreadableTranscript(closeError, signal))
-            prepared = await captureWithRetry()
+          } finally {
+            releaseInstall()
           }
+          // Release install admission before closing/recapturing so waiting active imports cannot deadlock.
+          await prepared
+            .close()
+            .catch((closeError: unknown) => refuseUnreadableTranscript(closeError, signal))
+          prepared = await captureWithRetry()
         }
       } finally {
         signal?.removeEventListener('abort', abort)
-        releaseInstall()
       }
     },
     close: () => prepared.close()
