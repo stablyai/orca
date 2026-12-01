@@ -62,8 +62,8 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   tabId: string
   isVisible: boolean
   session?: BotGroupSession
-  onStop: (botId: string) => void
-  onReply: (botId: string) => void
+  onStop?: (botId: string) => void
+  onReply?: (botId: string) => void
   scrollMessageToTop: (element: HTMLElement) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -265,7 +265,8 @@ export const BotGroupTurn = memo(function BotGroupTurn({
                     aria-label={t('bots.groups.stopValue', 'Stop {{value0}}', {
                       value0: turn.botName
                     })}
-                    onClick={() => onStop(turn.botId)}
+                    disabled={!onStop}
+                    onClick={() => onStop?.(turn.botId)}
                   >
                     <Square className="size-3" />
                   </Button>
@@ -276,7 +277,8 @@ export const BotGroupTurn = memo(function BotGroupTurn({
                   aria-label={t('bots.groups.replyToValue', 'Reply to {{value0}}', {
                     value0: turn.botName
                   })}
-                  onClick={() => onReply(turn.botId)}
+                  disabled={!onReply}
+                  onClick={() => onReply?.(turn.botId)}
                 >
                   <Reply className="size-3.5" />
                 </Button>

@@ -99,9 +99,11 @@ export function BotGroupChat({
   )
   const transcriptLoading = Boolean(place) && !data && readError === null
   const group = data?.group ?? found
+  // Retained history has no write route until the catalog resolves the room and its thread.
+  const activeGroup = place ? group : undefined
   const fileContexts = useBotGroupFileContexts(bots, group, tabId)
   const roomContext = (group && fileContexts.get(group.id)) ?? null
-  useBotGroupRoomRead(group?.folderWorkspaceId, isVisible)
+  useBotGroupRoomRead(activeGroup?.folderWorkspaceId, isVisible)
   const loaded = data?.messages ?? EMPTY_MESSAGES
   const messages = useMemo(() => botGroupRoomOrder(loaded), [loaded])
   const readers = useMemo(() => {
@@ -139,7 +141,11 @@ export function BotGroupChat({
     `bot-group:${roomId}`,
     group,
     bots,
-    (group) => apply({ kind: 'group', group: botGroupRoom(group, threadId) })
+    (group) => {
+      if (activeGroup) {
+        apply({ kind: 'group', group: botGroupRoom(group, threadId) })
+      }
+    }
   )
   const chosenId = group?.members.find((member) => member.botId === recipientId)?.sessionId
   const chosen = chosenId ? sessions.get(chosenId) : undefined
@@ -195,7 +201,7 @@ export function BotGroupChat({
     composerRef,
     transcriptRef: follow.transcriptRef,
     fileLinkContext: roomLinkContext,
-    composerReady: Boolean(group),
+    composerReady: Boolean(activeGroup),
     conversationShown: messages.length > 0,
     menu: {
       showTerminalPaneActions: false,
@@ -210,13 +216,13 @@ export function BotGroupChat({
   )
   const stop = useCallback(
     (botId?: string) => {
-      if (!group) {
+      if (!activeGroup) {
         return
       }
       void callBotRpc<{ results: { ok: boolean; refusal?: { message: string } }[] }>(
-        group,
+        activeGroup,
         'bots.groups.stop',
-        { groupId: group.id, botId, threadId }
+        { groupId: activeGroup.id, botId, threadId }
       )
         .then(({ results }) => {
           for (const result of results) {
@@ -230,21 +236,21 @@ export function BotGroupChat({
         })
         .catch((error: unknown) => toast.error(String(error)))
     },
-    [group, threadId]
+    [activeGroup, threadId]
   )
   const reply = useCallback(
     (botId: string) => {
-      if (!group) {
+      if (!activeGroup) {
         return
       }
       const scope = `bot-group:${roomId}`
       writeNativeChatDraftCache(
         scope,
-        botGroupReplyDraft(botId, readNativeChatDraftCache(scope), group, bots)
+        botGroupReplyDraft(botId, readNativeChatDraftCache(scope), activeGroup, bots)
       )
       composerRef.current?.focus()
     },
-    [roomId, group, bots]
+    [roomId, activeGroup, bots]
   )
 
   const { jumpToLatest } = follow
@@ -258,8 +264,8 @@ export function BotGroupChat({
   const transport = useBotGroupComposerTransport({
     roomId,
     threadId,
-    group,
-    chosen,
+    group: activeGroup,
+    chosen: activeGroup ? chosen : undefined,
     onSent,
     onError: setComposerError
   })
@@ -338,8 +344,8 @@ export function BotGroupChat({
                           roomLinks={roomLinks}
                           roomRows={rows}
                           session={sessions.get(turn.sessionId)}
-                          onStop={stop}
-                          onReply={reply}
+                          onStop={activeGroup ? stop : undefined}
+                          onReply={activeGroup ? reply : undefined}
                           scrollMessageToTop={follow.scrollMessageToTop}
                         />
                       ))}
@@ -353,7 +359,7 @@ export function BotGroupChat({
             </BotGroupTranscriptOwner>
           </NativeChatTranscriptViewport>
         </NativeChatMentionNamesContext.Provider>
-        {group ? <BotGroupApprovalDock group={group} sessions={sessions} /> : null}
+        {activeGroup ? <BotGroupApprovalDock group={activeGroup} sessions={sessions} /> : null}
         <NativeChatComposer
           ref={composerRef}
           terminalTabId={tabId}
@@ -362,15 +368,15 @@ export function BotGroupChat({
           targetPtyId={null}
           agent={readers.find((reader) => reader.sessionId === chosenId)?.agent ?? 'claude'}
           structuredTransport={transport}
-          room={room}
-          isWorking={working}
-          canSend={Boolean(group)}
-          onStop={() => stop()}
+          room={activeGroup ? room : undefined}
+          isWorking={Boolean(activeGroup) && working}
+          canSend={Boolean(activeGroup)}
+          onStop={activeGroup ? stop : undefined}
           notices={[
-            ...(readError
+            ...(activeGroup && readError
               ? [{ key: 'bot-group-read-error', kind: 'error' as const, text: readError }]
               : []),
-            ...(earlierError
+            ...(activeGroup && earlierError
               ? [{ key: 'bot-group-earlier-error', kind: 'error' as const, text: earlierError }]
               : []),
             ...(composerError
