@@ -1456,6 +1456,11 @@
     "authFailedBannerActions": {
       "repair": "Appairer à nouveau"
     },
+    "desktopLinkPairing": {
+      "message": "Ce téléphone a été appairé avec un lien destiné à une autre app Orca, ses discussions sont donc masquées. Appairez-le à nouveau avec le code dans Paramètres → Mobile sur votre ordinateur, ou exécutez orca pair --mobile sur votre serveur.",
+      "repair": "Appairer à nouveau",
+      "title": "Les discussions sont masquées sur ce téléphone"
+    },
     "codexResetCredit": {
       "alreadyAppliedTitle": "Réinitialisation déjà appliquée",
       "available_many": "{{count}} réinitialisations disponibles",
@@ -6333,6 +6338,7 @@
     },
     "sections": {
       "needsYou": "Nécessitent votre attention",
+      "failed": "Échec",
       "working": "En cours",
       "done": "Terminés",
       "offline": "Hors ligne",

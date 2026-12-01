@@ -41,6 +41,7 @@ type Props = {
   imageSource?: MobileNativeChatImageSource
   /** The workspace's folder on its host; null until known, which leaves chat paths unchecked. */
   worktreePath: string | null
+  worktreeHostId?: string | null
   connState: ConnectionState
   activeSessionTabId?: string | null
   /** `cwd` is the folder the chat runs in when its host pinned a workspace sub-folder. */
@@ -101,6 +102,7 @@ function MobileNativeChatOverlayContent({
   controller,
   imageSource,
   worktreePath,
+  worktreeHostId,
   connState,
   activeSessionTabId,
   onOpenFile,
@@ -179,6 +181,7 @@ function MobileNativeChatOverlayContent({
   const { mentionFiles, markdownLinks, openFile } = useMobileNativeChatFiles({
     controller,
     worktreePath,
+    worktreeHostId,
     imageSource,
     connState,
     onOpenFile
