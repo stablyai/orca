@@ -12,6 +12,7 @@ import {
 import {
   hasStoredOutputWireCache,
   JOURNAL_STORED_OUTPUT_CURSOR,
+  preparedStoredOutputBytes,
   saveStoredOutputCursor,
   STORED_OUTPUT_WRITER_MAX_BYTES,
   storedOutputMayExceedCap,
@@ -68,13 +69,24 @@ function writeCappedRow(
   rowid: number,
   wireVersion: number | null,
   capped: AgentJournalRenderItem
-): void {
+): boolean {
   const cappedPayload = JSON.stringify(capped)
   const stored = storeVerifiedOutput(capped)
   const wire = journalDomainItemWire(capped, cappedPayload)
   const payload = stored ? stored.payload : cappedPayload
   const blob = stored ? stored.blob : null
-  if (hasStoredOutputWireCache(wireVersion)) {
+  const updateWire = hasStoredOutputWireCache(wireVersion)
+  const updateBytes = preparedStoredOutputBytes({
+    payloadJson: payload,
+    wireJson: updateWire ? wire.wireJson : null,
+    wireBlob: updateWire ? wire.wireBlob : null,
+    detailJson: wire.detailJson,
+    outputBlob: blob
+  })
+  if (updateBytes > STORED_OUTPUT_WRITER_MAX_BYTES) {
+    return false
+  }
+  if (updateWire) {
     const wireBytes = stored
       ? (wire.wireBytes ?? Buffer.byteLength(cappedPayload, 'utf8'))
       : wire.wireBytes
@@ -88,9 +100,10 @@ function writeCappedRow(
       blob,
       rowid
     )
-    return
+    return true
   }
   stmts.updateCappedNoWire.run(payload, wire.detailJson, blob, rowid)
+  return true
 }
 
 function compactInlineRow(
@@ -109,8 +122,7 @@ function compactInlineRow(
   }
   const capped = capJournalToolOutput(item, undefined)
   if (capped !== item) {
-    writeCappedRow(stmts, rowid, wireVersion, capped)
-    return true
+    return writeCappedRow(stmts, rowid, wireVersion, capped)
   }
   const stored = storeVerifiedOutput(item)
   if (!stored) {
@@ -178,8 +190,10 @@ function compactStoredRow(
     stmts.updatePayload.run(JSON.stringify(stripped), rowid)
     return { status: 'changed', workBytes }
   }
-  writeCappedRow(stmts, rowid, wireVersion, capped)
-  return { status: 'changed', workBytes }
+  return {
+    status: writeCappedRow(stmts, rowid, wireVersion, capped) ? 'changed' : 'unchanged',
+    workBytes
+  }
 }
 
 /**

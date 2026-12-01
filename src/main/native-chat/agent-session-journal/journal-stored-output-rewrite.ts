@@ -45,9 +45,13 @@ export type JournalStoredOutputPreparedRow =
       updateWireColumns: boolean
     })
 
-export function preparedStoredOutputBytes(
-  prepared: Extract<JournalStoredOutputPreparedRow, { action: 'update' }>
-): number {
+export function preparedStoredOutputBytes(prepared: {
+  payloadJson: string
+  wireJson: string | null
+  wireBlob: Uint8Array | null
+  detailJson: string | null
+  outputBlob: Uint8Array | null
+}): number {
   return (
     Buffer.byteLength(prepared.payloadJson, 'utf8') +
     (prepared.wireJson ? Buffer.byteLength(prepared.wireJson, 'utf8') : 0) +

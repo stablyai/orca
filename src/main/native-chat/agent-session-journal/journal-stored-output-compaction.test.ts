@@ -9,6 +9,10 @@ import { runJournalTransaction } from './database/journal-database'
 import { insertJournalDomainItemRows } from './journal-domain-import-rows'
 import { JOURNAL_COMPRESSED_WIRE_VERSION, journalDomainItemWire } from './journal-domain-item-wire'
 import {
+  preparedStoredOutputBytes,
+  STORED_OUTPUT_WRITER_MAX_BYTES
+} from './journal-stored-output-rewrite'
+import {
   compactJournalStoredOutputPage,
   JOURNAL_STORED_OUTPUT_CURSOR
 } from './journal-stored-output-compaction'
@@ -797,4 +801,85 @@ it('compacts wire_version=-1 rows in both the bounded writer pass and the oversi
       expect(form.item.body.output?.truncated).toBe(true)
     }
   }
+})
+
+it('skips direct writeCappedRow updates whose payload+wire_blob+output_blob exceeds 512 KiB', () => {
+  const db = openDb()
+  // Deterministic semi-compressible ~400 KiB input + ~81 KiB output: payload is ~481 KiB (< 512 KiB)
+  // while recapping produces a ~205 KiB wire_blob so total UPDATE bytes (~604 KiB) exceed 512 KiB.
+  let seed = 0x12345678
+  const alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_'
+  let noisy = ''
+  for (let i = 0; i < 250_000; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    noisy += alphabet[(seed >>> 20) & 63]
+  }
+  const inputText = `${noisy}${'a'.repeat(149_000)}`
+  const outputText = 'x'.repeat(82_000)
+  const item: AgentJournalRenderItem = {
+    itemId: 'direct-write-over-512k',
+    revision: 1,
+    sequence: 1,
+    observedAt: 1,
+    body: {
+      kind: 'tool-call',
+      name: 'shell',
+      callId: 'direct-write-over-512k',
+      input: { data: inputText },
+      state: 'completed',
+      output: {
+        head: outputText,
+        byteLength: outputText.length,
+        digest: 'd-direct-over',
+        truncated: false
+      }
+    }
+  }
+  const rawPayload = JSON.stringify(item)
+  const rawPayloadBytes = Buffer.byteLength(rawPayload, 'utf8')
+  expect(rawPayloadBytes).toBeGreaterThan(470_000)
+  expect(rawPayloadBytes).toBeLessThan(STORED_OUTPUT_WRITER_MAX_BYTES)
+
+  const capped = capJournalToolOutput(item, undefined)
+  expect(capped).not.toBe(item)
+  const cappedPayload = JSON.stringify(capped)
+  const cappedStored = storeJournalItemOutput(capped)!
+  const cappedWire = journalDomainItemWire(capped, cappedPayload)
+  expect(cappedWire.wireVersion).toBe(JOURNAL_COMPRESSED_WIRE_VERSION)
+  expectBlob(cappedWire.wireBlob)
+  const wouldWriteBytes = preparedStoredOutputBytes({
+    payloadJson: JSON.stringify(cappedStored.item),
+    wireJson: cappedWire.wireJson,
+    wireBlob: cappedWire.wireBlob,
+    detailJson: cappedWire.detailJson,
+    outputBlob: cappedStored.blob
+  })
+  expect(wouldWriteBytes).toBeGreaterThan(STORED_OUTPUT_WRITER_MAX_BYTES)
+
+  insertRawRow(db, item, {
+    ordinal: 1,
+    payloadJson: rawPayload,
+    blob: null,
+    wireVersion: JOURNAL_COMPRESSED_WIRE_VERSION,
+    wireBytes: cappedWire.wireBytes,
+    wireJson: null,
+    wireBlob: cappedWire.wireBlob
+  })
+  const rowid = Number(
+    db.prepare('SELECT rowid FROM journal_items WHERE item_id=?').get('direct-write-over-512k')!
+      .rowid
+  )
+
+  const result = runJournalTransaction(db, () => compactJournalStoredOutputPage(db, true))
+  expect(result).toEqual({ kind: 'stored-output-compaction', more: false })
+
+  const after = readRow(db, 'direct-write-over-512k')
+  expect(after.payload_json).toBe(rawPayload)
+  expect(after.output_blob).toBeNull()
+  const cursor = Number(
+    db
+      .prepare('SELECT value FROM agent_session_store_meta WHERE key=?')
+      .get(JOURNAL_STORED_OUTPUT_CURSOR)!.value
+  )
+  expect(cursor).toBe(rowid)
 })
