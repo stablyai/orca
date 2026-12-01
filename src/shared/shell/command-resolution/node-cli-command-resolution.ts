@@ -16,10 +16,6 @@ export type ResolveCommandOptions = {
   installDirAllowed?: (dir: string) => boolean
   /** Cancel an async walk before admitting further filesystem reads. */
   signal?: AbortSignal
-  /** Set false to bypass negative not-found caching and in-flight deduplication on async lookups. */
-  cacheNotFound?: boolean
-  /** Explicit cache scope for callers supplying a deterministic `installDirAllowed` filter. */
-  notFoundCacheScope?: string
 }
 
 export function getExecutableNames(platform: NodeJS.Platform, commandName: string): string[] {
@@ -191,11 +187,11 @@ function* cliInstallDirectories(platform: NodeJS.Platform, homePath: string): Cl
   ]
 }
 
-/** PATH entries first; install dirs are listed only once PATH misses. Returns null when absent. */
-export function* cliCommandPathLookup(
+/** PATH entries first; install dirs are listed only once PATH misses. Run with cli-fs-reads. */
+export function* cliCommandLookup(
   commandName: string,
   options: ResolveCommandOptions = {}
-): CliFsReads<string | null> {
+): CliFsReads<string> {
   const platform = options.platform ?? process.platform
   const names = getExecutableNames(platform, commandName)
   const pathEnv = options.pathEnv ?? process.env.PATH ?? process.env.Path ?? null
@@ -207,16 +203,9 @@ export function* cliCommandPathLookup(
         options.installDirAllowed ?? (() => true)
       ),
       names
-    ))
+    )) ??
+    commandName
   )
-}
-
-/** PATH entries first; install dirs are listed only once PATH misses. Run with cli-fs-reads. */
-export function* cliCommandLookup(
-  commandName: string,
-  options: ResolveCommandOptions = {}
-): CliFsReads<string> {
-  return (yield* cliCommandPathLookup(commandName, options)) ?? commandName
 }
 
 export function resolveCliCommand(

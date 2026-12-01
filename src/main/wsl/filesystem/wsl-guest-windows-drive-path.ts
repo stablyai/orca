@@ -185,18 +185,13 @@ export async function resolveGuestNativeProgramAsync(
   const native = await resolveCliCommandAsync(command, {
     ...options,
     ...(filteredPath === undefined ? {} : { pathEnv: filteredPath }),
-    installDirAllowed: (dir) => !isUnderWindowsDriveMount(dir.replace(/\/+$/, ''), resolvedMounts),
-    notFoundCacheScope: `wsl-native:${resolvedMounts.join('\0')}`
+    installDirAllowed: (dir) => !isUnderWindowsDriveMount(dir.replace(/\/+$/, ''), resolvedMounts)
   })
   if (isAbsolute(native) && !isUnderWindowsDriveMount(dirname(native), resolvedMounts)) {
     return native
   }
   options.signal?.throwIfAborted()
-  // Only opt-in callers may reuse a negative not-found cache for the unfiltered Windows-shim check.
-  const windows = await resolveCliCommandAsync(command, {
-    ...options,
-    cacheNotFound: options.cacheNotFound === true
-  })
+  const windows = await resolveCliCommandAsync(command, options)
   return isAbsolute(windows) && isUnderWindowsDriveMount(dirname(windows), resolvedMounts)
     ? null
     : native

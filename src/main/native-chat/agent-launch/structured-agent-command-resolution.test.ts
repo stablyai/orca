@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { resetMissingCliCacheForTest } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { resolveClaudeChildEnvSources } from '../../claude/structured/launch/claude-structured-child-env'
 import { resolveCodexStructuredInvocation } from '../../codex/structured/launch/codex-structured-launch-resolution'
 import { resolveGuestNativeProgramAsync } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
@@ -31,7 +30,6 @@ function writeExecutable(dir: string, name: string): string {
 }
 
 afterEach(() => {
-  resetMissingCliCacheForTest()
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()
     if (dir) {
@@ -164,7 +162,7 @@ describe('resolveStructuredAgentCommandAsync', () => {
   })
 
   it.skipIf(process.platform === 'win32')(
-    'refuses a newly created WSL Windows shim on default resolveGuestNativeProgramAsync even after a cached miss',
+    'refuses a newly created WSL Windows shim after a prior absent lookup',
     async () => {
       const root = createTempDir()
       const linuxBin = join(root, 'linux-bin')
@@ -174,19 +172,14 @@ describe('resolveStructuredAgentCommandAsync', () => {
       mkdirSync(winBin, { recursive: true })
       const pathEnv = `${linuxBin}:${winBin}`
 
-      // Populate the opt-in negative cache as structured agent discovery does.
       expect(
-        await resolveGuestNativeProgramAsync(
-          'opencode-shim-test',
-          { pathEnv, homePath: root, cacheNotFound: true },
-          [mntC]
-        )
+        await resolveGuestNativeProgramAsync('opencode-shim-test', { pathEnv, homePath: root }, [
+          mntC
+        ])
       ).toBe('opencode-shim-test')
 
-      // Now a Windows shim appears under the mounted Windows drive.
       writeExecutable(winBin, 'opencode-shim-test')
 
-      // Default (non-opt-in) callers such as delete resolution must still detect and reject it.
       expect(
         await resolveGuestNativeProgramAsync('opencode-shim-test', { pathEnv, homePath: root }, [
           mntC
