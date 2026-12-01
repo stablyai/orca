@@ -465,12 +465,13 @@ describe('item-scoped work turns', () => {
   it('re-selects and delivers a delegated resend to Home in the same pass when the delegated session is gone', async () => {
     const goneSession = '00000000-0000-4000-8000-000000000088'
     makeItemCommentMail(db, 'msg_resend_gone', ITEM_UID, 42)
+    const fixedTs = 1_700_000_000_000
     db.reserveStructuredMailSend({
       mailbox_handle: HOME_MAILBOX,
       message_id: 'msg_resend_gone',
       session_id: goneSession,
-      operation_id: `${String(Date.now()).padStart(13, '0')}-${'a'.repeat(32)}`,
-      minted_at_ms: Date.now(),
+      operation_id: `${String(fixedTs).padStart(13, '0')}-${'a'.repeat(32)}`,
+      minted_at_ms: fixedTs,
       delegated_from_session_id: HOME_SESSION
     })
 

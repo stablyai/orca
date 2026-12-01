@@ -187,7 +187,7 @@ export function runtimeBotItemTurnRouter(runtime: OrcaRuntimeService): BotItemTu
         if (
           event.kind === 'commented' &&
           event.actor.kind === 'bot' &&
-          event.createdAt >= sinceMs &&
+          event.at >= sinceMs &&
           typeof event.data.text === 'string' &&
           event.data.text.trim().length > 0
         ) {
