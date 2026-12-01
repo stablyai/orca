@@ -72,7 +72,13 @@ export function registerDragOutHandlers(ipc: IpcHandleRegistrar = ipcMain): void
         throw new Error('key and name are required')
       }
       watchSender(event.sender)
-      return getDragOutCache().begin(args.key, args.name, event.sender.id)
+      const dragCache = getDragOutCache()
+      const result = await dragCache.begin(args.key, args.name, event.sender.id)
+      if (event.sender.isDestroyed()) {
+        await dragCache.cancelOwner(event.sender.id)
+        return { status: 'rejected' }
+      }
+      return result
     }
   )
 

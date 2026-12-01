@@ -68,6 +68,7 @@ export class DragOutCache {
   private readonly entryIdByKey = new Map<string, string>()
   private activeEntryId: string | null = null
   private sessionReady: Promise<void> | null = null
+  private admissionTail: Promise<void> = Promise.resolve()
   private readonly now: () => number
   private readonly maxIdleMs: number
   private readonly maxTotalBytes: number
@@ -87,48 +88,49 @@ export class DragOutCache {
   async begin(key: DragOutEntryKey, name: string, ownerId: number): Promise<DragOutBeginResult> {
     validateKey(key, this.maxEntryBytes)
     const serialized = serializeKey(key)
-    const existingId = this.entryIdByKey.get(serialized)
-    const existing = existingId ? this.entries.get(existingId) : undefined
-    if (existing) {
-      existing.lastUsedMs = this.now()
-      existing.dragOwnerIds.add(ownerId)
-      return { status: existing.state, entryId: existing.id }
+    const admitted = await this.runSerializedAdmission<
+      { kind: 'existing'; result: DragOutBeginResult } | { kind: 'started'; entry: DragOutEntry }
+    >(async () => {
+      const existingId = this.entryIdByKey.get(serialized)
+      const existing = existingId ? this.entries.get(existingId) : undefined
+      if (existing) {
+        existing.lastUsedMs = this.now()
+        existing.dragOwnerIds.add(ownerId)
+        return { kind: 'existing', result: { status: existing.state, entryId: existing.id } }
+      }
+      if (!(await this.evictFor(key.size))) {
+        return { kind: 'existing', result: { status: 'rejected' } }
+      }
+      const id = randomUUID()
+      const dir = join(this.sessionDir, id)
+      const entry: DragOutEntry = {
+        id,
+        key: serialized,
+        dir,
+        filePath: join(dir, sanitizeLocalDownloadFilename(name)),
+        size: key.size,
+        written: 0,
+        state: 'writing',
+        opening: null,
+        lastUsedMs: this.now(),
+        ownerId,
+        dragOwnerIds: new Set([ownerId])
+      }
+      entry.opening = this.openEntryFile(entry)
+      this.entries.set(id, entry)
+      this.entryIdByKey.set(serialized, id)
+      return { kind: 'started', entry }
+    })
+    if (admitted.kind === 'existing') {
+      return admitted.result
     }
-    if (!(await this.evictFor(key.size))) {
-      return { status: 'rejected' }
-    }
-    // Re-check: another begin for the same key may have run while eviction awaited.
-    const racedId = this.entryIdByKey.get(serialized)
-    const raced = racedId ? this.entries.get(racedId) : undefined
-    if (raced) {
-      raced.dragOwnerIds.add(ownerId)
-      return { status: raced.state, entryId: raced.id }
-    }
-    const id = randomUUID()
-    const dir = join(this.sessionDir, id)
-    const entry: DragOutEntry = {
-      id,
-      key: serialized,
-      dir,
-      filePath: join(dir, sanitizeLocalDownloadFilename(name)),
-      size: key.size,
-      written: 0,
-      state: 'writing',
-      opening: null,
-      lastUsedMs: this.now(),
-      ownerId,
-      dragOwnerIds: new Set([ownerId])
-    }
-    entry.opening = this.openEntryFile(entry)
-    this.entries.set(id, entry)
-    this.entryIdByKey.set(serialized, id)
     try {
-      await entry.opening
+      await admitted.entry.opening
     } catch (error) {
-      await this.remove(entry)
+      await this.remove(admitted.entry)
       throw error
     }
-    return { status: 'started', entryId: id }
+    return { status: 'started', entryId: admitted.entry.id }
   }
 
   async append(entryId: string, ownerId: number, bytes: Buffer): Promise<void> {
@@ -138,8 +140,15 @@ export class DragOutCache {
       throw new Error('Drag-out file grew past its listed size')
     }
     const handle = await entry.opening!
-    await handle.write(bytes)
-    entry.written += bytes.length
+    let offset = 0
+    while (offset < bytes.length) {
+      const { bytesWritten } = await handle.write(bytes, offset, bytes.length - offset)
+      if (bytesWritten === 0) {
+        throw new Error('Drag-out write made no progress')
+      }
+      offset += bytesWritten
+      entry.written += bytesWritten
+    }
     entry.lastUsedMs = this.now()
   }
 
@@ -209,6 +218,15 @@ export class DragOutCache {
       })
     )
     await removeTree(this.sessionDir).catch(() => undefined)
+  }
+
+  private runSerializedAdmission<T>(task: () => Promise<T>): Promise<T> {
+    const next = this.admissionTail.then(task, task)
+    this.admissionTail = next.then(
+      () => undefined,
+      () => undefined
+    )
+    return next
   }
 
   private requireWriting(entryId: string, ownerId: number): DragOutEntry {

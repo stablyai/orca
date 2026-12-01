@@ -124,6 +124,26 @@ describe('DragOutCache', () => {
     expect(await readFile(await cache.resolveDragFile(begin.entryId, 2), 'utf8')).toBe('ok')
   })
 
+  it('serializes concurrent begin admissions so totalBytes never exceeds maxTotalBytes', async () => {
+    const cache = new DragOutCache({
+      cacheRoot,
+      sessionId: SESSION,
+      now: () => nowMs,
+      maxTotalBytes: 20
+    })
+    await cacheFile(cache, 'old.bin', Buffer.alloc(10))
+    const active = await cacheFile(cache, 'active.bin', Buffer.alloc(10))
+    await cache.resolveDragFile(active, 1)
+
+    const [first, second] = await Promise.all([
+      cache.begin(key('race-a.bin', 10), 'race-a.bin', 1),
+      cache.begin(key('race-b.bin', 10), 'race-b.bin', 1)
+    ])
+    expect([first.status, second.status].sort()).toEqual(['rejected', 'started'])
+    expect(cache.totalBytes()).toBeLessThanOrEqual(20)
+    await cache.dispose()
+  })
+
   it('removes the session directory on dispose', async () => {
     const cache = new DragOutCache({ cacheRoot, sessionId: SESSION })
     await cacheFile(cache, 'a.txt', Buffer.from('a'))

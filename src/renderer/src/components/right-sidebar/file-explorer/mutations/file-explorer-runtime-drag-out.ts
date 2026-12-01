@@ -57,6 +57,7 @@ export function prefetchRuntimeDragOut(
     return
   }
   prefetchingNodes.add(key)
+  readyEntryByNode.delete(key)
   void runPrefetch(api, node, context, key)
     .catch(() => {
       // A failed prefetch only means the drag stays in-app.
@@ -121,6 +122,10 @@ async function runPrefetch(
       if (chunk.bytesRead <= 0) {
         throw new Error('Remote download stalled before reaching EOF')
       }
+    }
+    const postStat = await statRuntimePath(context, node.path)
+    if (postStat.isDirectory || postStat.size !== stat.size || postStat.mtime !== stat.mtime) {
+      return
     }
     await api.finish({ entryId })
     finished = true
