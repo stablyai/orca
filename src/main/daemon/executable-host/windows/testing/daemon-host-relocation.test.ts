@@ -225,6 +225,28 @@ describe('materializeRelocatedDaemonHost', () => {
     expect(existsSync(getDaemonHostRootDir())).toBe(false)
   })
 
+  it('copies only daemon-entry.js and its reachable chunk closure, skipping unrelated chunks', async () => {
+    const published = await materializeRelocatedDaemonHost()
+    expect(published).not.toBeNull()
+    const dest = dirname(published!.execPath)
+    const relocatedChunks = join(dest, 'resources', 'app.asar.unpacked', 'out', 'main', 'chunks')
+    expect(readdirSync(relocatedChunks).sort()).toEqual(['a.js', 'b.js'])
+
+    // Modifying an unrelated chunk in the install must not invalidate the relocated daemon host.
+    writeFileSync(
+      join(installDir, 'resources', 'app.asar.unpacked', 'out', 'main', 'chunks', 'unrelated.js'),
+      'changed-unrelated-chunk'
+    )
+    expect(await getRelocatedDaemonHost()).toEqual(published)
+  })
+
+  it('refuses a cold copy when a chunk required by daemon-entry.js is missing', async () => {
+    rmSync(join(installDir, 'resources', 'app.asar.unpacked', 'out', 'main', 'chunks', 'b.js'))
+
+    expect(await materializeRelocatedDaemonHost()).toBeNull()
+    expect(existsSync(getDaemonHostRootDir())).toBe(false)
+  })
+
   it('fails open on a missing required input, leaving no dest or staging dir', async () => {
     rmSync(join(installDir, 'resources', 'node_modules', 'node-pty'), {
       recursive: true,
@@ -250,13 +272,13 @@ describe('executeManifest', () => {
     )
     const op = { sourcePath: entry, destRel: 'entry.js', kind: 'file' as const }
     const staging = join(tempDir, 'staging')
-    const fingerprinted = createHash('sha256').update('entry').digest('hex')
+    const fingerprinted = createHash('sha256').update('require("./chunks/a.js")').digest('hex')
 
     await executeManifest([op], staging, {
       isCode: (rel) => rel === 'entry.js',
       expected: new Map([['entry.js', fingerprinted]])
     })
-    expect(readFileSync(join(staging, 'entry.js'), 'utf8')).toBe('entry')
+    expect(readFileSync(join(staging, 'entry.js'), 'utf8')).toBe('require("./chunks/a.js")')
 
     writeFileSync(entry, 'changed after fingerprinting')
     await expect(
@@ -350,11 +372,12 @@ describe('executeManifest optional code roots', () => {
 })
 
 describe('daemon-host copy with the production manifest', () => {
-  it('rejects a cold copy when the absent chunks folder appears mid-copy', async () => {
+  it('rejects a cold copy when a daemon closure chunk changes mid-copy', async () => {
     const mainDir = join(installDir, 'resources', 'app.asar.unpacked', 'out', 'main')
-    const chunks = join(mainDir, 'chunks')
-    rmSync(chunks, { recursive: true, force: true })
     const entrySourcePath = join(mainDir, 'daemon-entry.js')
+    const chunkAPath = join(mainDir, 'chunks', 'a.js')
+    const chunkBPath = join(mainDir, 'chunks', 'b.js')
+    const daemonChunks = [chunkAPath, chunkBPath]
     const sources = {
       appDir: installDir,
       execPath: join(installDir, 'Orca.exe'),
@@ -369,18 +392,22 @@ describe('daemon-host copy with the production manifest', () => {
         'windows-process-tree'
       )
     }
-    const isProductionCode = daemonHostCodeMatcher(sources)
-    let entryChecks = 0
+    const isProductionCode = daemonHostCodeMatcher(sources, daemonChunks)
+    let mutated = false
     const isCode = (rel: string): boolean => {
-      // The second entry check is the copy loop, after chunks/ was found absent.
-      if (rel === sources.entryRelPath && ++entryChecks === 2) {
-        mkdirSync(chunks)
-        writeFileSync(join(chunks, 'b.js'), 'chunk')
+      // Mutate a copied daemon chunk during post-copy dir inspection, right before source signatures are re-verified.
+      if (!mutated && rel.endsWith('/dist')) {
+        mutated = true
+        writeFileSync(chunkBPath, 'module.exports = { changed: true }')
       }
       return isProductionCode(rel)
     }
     await expect(
-      executeManifest(buildDaemonHostManifest(sources), join(tempDir, 'prod-staging'), { isCode })
+      executeManifest(
+        buildDaemonHostManifest(sources, daemonChunks),
+        join(tempDir, 'prod-staging'),
+        { isCode }
+      )
     ).rejects.toThrow('code changed while copying')
   })
 })
