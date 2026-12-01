@@ -259,6 +259,25 @@ async function decide(
   return 'unknown'
 }
 
+/**
+ * No route here (serve, Windows): no daemon start can be asked, so a local relayed last run is
+ * over only once its agent is proven gone. Never `kept`: nothing here can attach it.
+ */
+export async function unroutedProviderRelayRunLiveness(
+  record: ProviderRelayRunRecord,
+  waitMs = DEFAULT_WAIT_MS
+): Promise<'gone' | 'unknown'> {
+  const placement = currentPlacement(record)
+  if (
+    record.location.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
+    placement?.kind !== 'relayed'
+  ) {
+    return 'gone'
+  }
+  const asker = { chatKey: record.sessionId, current: () => true }
+  return (await agentProvenGone(asker, placement.agent, waitMs)) ? 'gone' : 'unknown'
+}
+
 /** Who waits on an agent's exit proof: the ask while it is still undecided; null observes only. */
 function asker(chatKey: string, ask: number | null): Parameters<typeof agentProvenGone>[0] {
   return ask === null
@@ -342,6 +361,10 @@ let runGate:
 
 export function installProviderRelayRunGate(gate: typeof runGate): void {
   runGate = gate
+}
+
+export function providerRelayRunGateInstalled(): boolean {
+  return runGate !== null
 }
 
 export async function providerRelayRunGate(
