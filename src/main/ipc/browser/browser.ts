@@ -16,7 +16,7 @@ import { registerBrowserGuestDiscardHandlers } from './browser-guest-discard-ipc
 import {
   syncBrowserMemorySaverPolicy,
   type BrowserMemorySaverSettingsSource
-} from '../../browser/guest-lifecycle/browser-page-idle-discard'
+} from '../../browser/guest-lifecycle/browser-memory-saver-settings-sync'
 import {
   disposeLazyGrabModeStateForPage,
   registerLazyBrowserDictationHandlers,
@@ -28,6 +28,7 @@ import type { BrowserCertificateProceedResult } from '../../../shared/browser/wo
 import { cancelBrowserWebAuthnAccountRequests } from '../../browser/webauthn/browser-webauthn-account-picker'
 import { recordActiveBrowserPage } from '../../browser/extensions/tabs-and-windows/browser-extension-tab-model'
 import { announceRegisteredBrowserExtensionTab } from '../../browser/extensions/tabs-and-windows/browser-extension-tab-lifecycle'
+import { isBrowserClientPageGuest } from '../../browser/client-pages/lifecycle/browser-client-page-memory-registry'
 import { registerLazyBrowserExtensionIpcHandlers } from './lazy-browser-extension-ipc'
 import { registerBrowserPromptHandlers } from './browser-prompt-ipc'
 import {
@@ -264,7 +265,8 @@ export function registerBrowserHandlers(
       return false
     }
     const wcId = browserManager.getGuestWebContentsId(args.browserPageId)
-    if (wcId !== null) {
+    // Why skip client-hosted pages: they belong to a paired server, never this desktop's local bridge.
+    if (wcId !== null && !isBrowserClientPageGuest(args.browserPageId, wcId)) {
       // Update worktree-scoped active state as well as the global guest.
       agentBrowserBridgeRef.onTabChanged(
         wcId,

@@ -202,6 +202,17 @@ export function installDesktopBrowserBridge(options: {
               // The renderer knows tabs, not the popups they open.
               ...(scope.page ? { pageId: browserManager.getOwningTabIdForPage(scope.page) } : {})
             }),
+          resolvePageAlias: async (page) => {
+            if (browserManager.getWorktreeIdForTab(page) !== null) {
+              return page
+            }
+            const { tabs } = await runtime.browserTabList({})
+            return (
+              tabs.find((tab) => tab.browserPageId === page)?.browserPageId ??
+              tabs.find((tab) => tab.unifiedTabId === page)?.browserPageId ??
+              page
+            )
+          },
           markWorkspaceDriven: (workspaceId) => {
             markRemoteCliDrivenWorkspace(workspaceId)
             noticeDesktopBrowserBridgeHostControl(candidate, getMainWindow, hostControlDeps())
@@ -246,7 +257,8 @@ export function installDesktopBrowserBridge(options: {
   )
   setDesktopBrowserBridgeControl({
     reconcile: () => manager?.reconcile(),
-    resetEnvironment: (environmentId) => manager?.resetEnvironment(environmentId)
+    resetEnvironment: (environmentId) => manager?.resetEnvironment(environmentId),
+    dispose: disposeDesktopBrowserBridge
   })
   manager.reconcile()
 }

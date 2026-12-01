@@ -79,22 +79,34 @@ export class LazyPluginAutoUpdater {
       return Promise.resolve(this.updater)
     }
     if (!this.pending) {
+      const { core, store, pluginService, pluginsDataDir, getPluginBlock } = this.deps
+      const loadMarketplaceServices = core.ensurePluginMarketplaceServices
+        ? core.ensurePluginMarketplaceServices()
+        : Promise.resolve(
+            core.pluginMarketplaceService && core.pluginMarketplaceInstaller
+              ? {
+                  marketplace: core.pluginMarketplaceService,
+                  installer: core.pluginMarketplaceInstaller
+                }
+              : null
+          )
       const pending = Promise.all([
         import('../../plugins/catalog/plugin-auto-updater'),
         import('../../plugins/catalog/plugin-release-first-seen-store'),
-        import('../../plugins/catalog/plugin-update-review-notices')
+        import('../../plugins/catalog/plugin-update-review-notices'),
+        loadMarketplaceServices
       ])
         .then(
           ([
             { PluginAutoUpdater },
             { PluginReleaseFirstSeenStore },
-            { PluginUpdateReviewNotices }
+            { PluginUpdateReviewNotices },
+            marketplaceServices
           ]) => {
-            const { core, store, pluginService, pluginsDataDir, getPluginBlock } = this.deps
-            const installer = core.pluginMarketplaceInstaller
-            if (!installer) {
+            if (!marketplaceServices) {
               throw new Error('Plugin marketplace installer is not initialized')
             }
+            const { marketplace, installer } = marketplaceServices
             const updater = new PluginAutoUpdater({
               pluginService,
               installer,
@@ -103,8 +115,7 @@ export class LazyPluginAutoUpdater {
                 const settings = store.getSettings()
                 return settings.pluginSystemEnabled === true && isPluginAutoUpdateOn(settings)
               },
-              refreshCatalogs: () =>
-                core.pluginMarketplaceService?.refreshAll() ?? Promise.resolve(),
+              refreshCatalogs: () => marketplace.refreshAll(),
               refreshKillList: () => core.pluginKillListService?.refresh() ?? Promise.resolve(),
               approve: (pluginKey, reviewedFingerprint) =>
                 applyPluginConsent({

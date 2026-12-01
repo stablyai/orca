@@ -64,6 +64,7 @@ function stopPluginsAndSessions(
   core.pluginKillListService = null
   core.pluginMarketplaceService = null
   core.pluginMarketplaceInstaller = null
+  core.ensurePluginMarketplaceServices = null
   core.pluginAutoUpdater?.dispose()
   core.pluginAutoUpdater = null
   core.pluginUpdateReviewNotices = null
@@ -205,7 +206,10 @@ export function beginDesktopCoreShutdown(
   const watcherShutdown = finalSaves.then((saves) => saves.watcherShutdown)
   const usageCacheFlush = Promise.all([
     native.stopUsageBackend(),
-    core.usageWorktreeHistory?.flush()
+    (() => {
+      core.usageWorktreeHistory?.dispose()
+      return core.usageWorktreeHistory?.flush()
+    })()
   ]).then(() => {})
   const browserClientHostJoins = native.retireBrowserClientHosts()
   const skillUploadShutdown = runtime?.disposeSkillUploadSessions() ?? Promise.resolve()

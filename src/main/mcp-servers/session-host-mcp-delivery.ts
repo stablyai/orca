@@ -1,10 +1,13 @@
 // The host list's servers each chat actually got, after its agent's own same-named servers won, so
 // its `/mcp` tray can show them as Orca's and an edit to one it didn't get never restarts it.
-import type { AgentSessionMcpResult } from '../../shared/agent-session/options/protocol/agent-session-mcp'
+import type {
+  AgentSessionMcpOrcaServer,
+  AgentSessionMcpResult
+} from '../../shared/agent-session/options/protocol/agent-session-mcp'
 import { BoundedMap } from '../../shared/collections/bounded-map'
 import { ORCA_MCP_SOURCE } from '../../shared/agent-session/view/agent-session-mcp-server-presentation'
 import type { SessionMcpTools } from './session-mcp-tools'
-import { agentOwnMcpServerNames } from './agent-own-mcp-server-names'
+import { agentOwnMcpConfig } from './agent-own-mcp-server-names'
 import { SIGN_IN_NEEDED } from '../bots/tool-relay/bot-tool-relay-sign-in-answer'
 
 const delivered = new BoundedMap<string, ReadonlySet<string>>({ maxEntries: 2_000 })
@@ -42,26 +45,44 @@ export async function deliverHostMcpServers(
   sessionId: string,
   agent: string,
   tools: SessionMcpTools,
-  ownNames: () => Promise<readonly string[]>
+  ownNames: () => Promise<
+    readonly string[] | { own: readonly string[]; bridged?: readonly string[] }
+  >
 ): Promise<SessionMcpTools> {
   if (tools.hostNames.size === 0) {
     delivered.set(sessionId, tools.hostNames)
     return tools
   }
-  const { tools: kept, skipped } = tools.beside(await ownNames())
-  if (skipped.length > 0) {
+  const read = await ownNames()
+  const own = 'own' in read ? read.own : read
+  const ownSet = new Set(own)
+  // Bridged host servers reach the agent via Orca's entries in its own file, so they stay out of
+  // session launch args while still counting as delivered by Orca for change/restart tracking.
+  const bridged =
+    'own' in read
+      ? (read.bridged ?? []).filter((name) => tools.hostNames.has(name) && !ownSet.has(name))
+      : []
+  const { tools: kept, skipped } = tools.beside([...own, ...bridged])
+  const shadowed = skipped.filter((name) => ownSet.has(name))
+  if (shadowed.length > 0) {
     console.warn(
-      `[mcp-servers] ${agent}'s own settings already have ${skipped.join(', ')}; this session uses those instead of Orca's`
+      `[mcp-servers] ${agent}'s own settings already have ${shadowed.join(', ')}; this session uses those instead of Orca's`
     )
   }
-  delivered.set(sessionId, kept.hostNames)
+  delivered.set(sessionId, new Set([...kept.hostNames, ...bridged]))
   return kept
+}
+
+/** The delivered host server names for `sessionId` without refreshing LRU order. */
+export function peekSessionHostMcpDelivered(sessionId: string): ReadonlySet<string> | undefined {
+  return delivered.peek(sessionId)
 }
 
 /** The agent's answer with the servers this session got from the host's list under Orca's group. */
 export function withOrcaMcpSource(
   sessionId: string,
-  result: AgentSessionMcpResult
+  result: AgentSessionMcpResult,
+  orcaByName?: ReadonlyMap<string, AgentSessionMcpOrcaServer>
 ): AgentSessionMcpResult {
   const names = delivered.peek(sessionId)
   if (result.status !== 'ok' || !names) {
@@ -73,16 +94,21 @@ export function withOrcaMcpSource(
       if (!names.has(server.name)) {
         return server
       }
+      const orca = orcaByName?.get(server.name)
+      const tagged = {
+        ...server,
+        source: ORCA_MCP_SOURCE,
+        ...(orca ? { orca, ...(orca.signsIn ? { canSignIn: false } : {}) } : {})
+      }
       // Agents report the relay's "sign in" answer as a failed connect; Orca signs in, not the agent.
       return server.status === 'failed' && server.error?.includes(SIGN_IN_NEEDED)
         ? {
-            ...server,
+            ...tagged,
             status: 'needs-auth',
             error: null,
-            canSignIn: false,
-            source: ORCA_MCP_SOURCE
+            canSignIn: false
           }
-        : { ...server, source: ORCA_MCP_SOURCE }
+        : tagged
     })
   }
 }
@@ -123,15 +149,22 @@ export function refuseRemovedOrcaReconnect(
  * `cwd`, and `also`. `hostOff`: the agent ignores a session's servers, so none of the host list's.
  */
 export async function deliverHostMcpServersBesideConfig(
-  basis: { record: { sessionId: string }; toolServers(): Promise<SessionMcpTools> },
+  basis: { record: { sessionId: string }; toolServers(relays?: boolean): Promise<SessionMcpTools> },
   agent: string,
-  launch: { env: NodeJS.ProcessEnv; cwd: string; also?: readonly string[]; hostOff?: boolean }
+  launch: {
+    env: NodeJS.ProcessEnv
+    cwd: string
+    also?: readonly string[]
+    hostOff?: boolean
+    /** The agent runs under the terminal daemon. */
+    relays?: boolean
+  }
 ): Promise<SessionMcpTools> {
-  const tools = await basis.toolServers()
+  const tools = await basis.toolServers(launch.relays === true)
   noteSessionIgnoresHostMcp(basis.record.sessionId, launch.hostOff === true)
   const offered = launch.hostOff ? tools.beside(tools.hostNames).tools : tools
-  return deliverHostMcpServers(basis.record.sessionId, agent, offered, async () => [
-    ...(launch.also ?? []),
-    ...(await agentOwnMcpServerNames(agent, launch.env, launch.cwd))
-  ])
+  return deliverHostMcpServers(basis.record.sessionId, agent, offered, async () => {
+    const config = await agentOwnMcpConfig(agent, launch.env, launch.cwd)
+    return { own: [...(launch.also ?? []), ...config.names], bridged: config.bridged }
+  })
 }
