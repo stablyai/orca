@@ -41,17 +41,14 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
       expect(run.status).toBe(7)
     })
 
-    it('drops the SHELL a terminal library inserted only when told the prepared environment had none', async () => {
-      const script = join(dir, 'shell-env')
-      await writeFile(
-        script,
-        '#!/bin/sh\nprintf "%s|%s" "${SHELL-unset}" "${ORCA_EXEC_EXACT_UNSET_SHELL-unset}"\n'
-      )
-      await chmod(script, 0o755)
+    it('drops the SHELL a terminal library inserted only when told the prepared environment had none', () => {
+      // env, not a shell script: bash sets its own unexported SHELL when none is given.
       const run = (env: NodeJS.ProcessEnv) =>
-        spawnSync(binary, ['--exec-exact', '--', script], { env, encoding: 'utf8' }).stdout
-      expect(run({ SHELL: '/bin/zsh', ORCA_EXEC_EXACT_UNSET_SHELL: '1' })).toBe('unset|unset')
-      expect(run({ SHELL: '/bin/zsh' })).toBe('/bin/zsh|unset')
+        spawnSync(binary, ['--exec-exact', '--', '/usr/bin/env'], { env, encoding: 'utf8' })
+          .stdout.split('\n')
+          .filter((line) => line.startsWith('SHELL=') || line.startsWith('ORCA_EXEC_EXACT_'))
+      expect(run({ SHELL: '/bin/zsh', ORCA_EXEC_EXACT_UNSET_SHELL: '1' })).toEqual([])
+      expect(run({ SHELL: '/bin/zsh' })).toEqual(['SHELL=/bin/zsh'])
     })
 
     it('never hands a file the kernel cannot run to a shell', async () => {
