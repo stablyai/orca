@@ -20,6 +20,7 @@ import {
   structuredMailBatchSource,
   structuredMailSource,
   type MailSourceMessage,
+  type StructuredMailProvenanceCache,
   type StructuredMailSourceInput,
   type StructuredMailSourceResult
 } from './structured-mail-sender-source'
@@ -28,6 +29,7 @@ export {
   structuredMailBatchSource,
   structuredMailSource,
   type MailSourceMessage,
+  type StructuredMailProvenanceCache,
   type StructuredMailSourceInput,
   type StructuredMailSourceResult
 }
@@ -53,6 +55,7 @@ export function structuredMailMessage(input: {
   sessionId?: string
   /** The reading chat's bound conversation and whether its answer to this mail lands there. */
   conversationPlace?: (from: AgentMessageSource) => ChatMailPlace | null
+  provenanceCache?: StructuredMailProvenanceCache
 }): { body: AgentJournalMessageItem; whole: boolean } {
   const from = structuredMailSource({ ...input, batch: [input.message] })
   if (input.allowWhole !== false) {

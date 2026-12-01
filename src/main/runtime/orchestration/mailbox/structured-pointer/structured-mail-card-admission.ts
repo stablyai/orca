@@ -17,6 +17,7 @@ import type {
   StructuredPointerDeliveryDependencies
 } from './structured-mailbox-pointer-host-contract'
 import { structuredMailCardBody } from '../structured-mail/structured-mail-batch'
+import type { StructuredMailProvenanceCache } from '../structured-mail/structured-mail-source'
 import type { StructuredMailSendRow } from '../../db/messages/structured-mail-send-store'
 import type { QueuedMessageOwed } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
@@ -24,7 +25,7 @@ import * as mailCustody from '../structured-mail/structured-mail-custody'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
 import { botItemMailImageBlocks } from '../structured-mail/bot-item-mail-images'
 import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
-import { readReportItems, startItemReads, withItemReads } from './structured-mail-report-items'
+import { readReportItems, startItemReads } from './structured-mail-report-items'
 import { isFyi } from '../structured-mail/structured-mail-coalesce'
 
 export type StructuredMailAdmitStep = 'next' | 'park' | 'split'
@@ -52,7 +53,8 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   mailboxHandle: string,
   target: StructuredPointerTarget,
   input: readonly MessageRow[] | readonly mailCustody.StructuredMailResend[],
-  senderSnapshot: SenderSnapshotResolver
+  senderSnapshot: SenderSnapshotResolver,
+  provenanceCache?: StructuredMailProvenanceCache
 ): Promise<StructuredMailAdmitStep> {
   const sessionId = target.sessionId
   const again = isResend(input) ? input : null
@@ -70,12 +72,14 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   if (fence === null) {
     return 'park'
   }
+  const provenance = provenanceCache ?? new Map()
   const render = {
     db,
     mailboxHandle,
     ...target,
     cliCommand: ctx.deps.getCliCommand(),
     senderSnapshot,
+    provenanceCache: provenance,
     conversationPlace: (from: AgentMessageSource) =>
       ctx.deps.conversationPlace?.(sessionId, from) ?? null
   }
@@ -114,7 +118,8 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
         mailboxHandle,
         target,
         [{ ...one, renew: true }],
-        senderSnapshot
+        senderSnapshot,
+        provenance
       )
       if (step === 'park') {
         return step
@@ -245,8 +250,17 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
   owned: () => boolean
 ): Promise<StructuredMailAdmitStep> {
   const { ctx, ready, settled, stop } = startItemReads(base, db, batch)
+  const provenanceCache: StructuredMailProvenanceCache = new Map()
   const admit = (members: MessageRow[]) =>
-    admitStructuredMailCard(ctx, db, mailboxHandle, target, members, senderSnapshot)
+    admitStructuredMailCard(
+      ctx,
+      db,
+      mailboxHandle,
+      target,
+      members,
+      senderSnapshot,
+      provenanceCache
+    )
   try {
     // One turn of the event loop: reads with nothing to fetch finish; a slow item store does not hold.
     await new Promise<void>((resolve) => setImmediate(resolve))
@@ -305,42 +319,4 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
   return 'next'
 }
 
-/** Earlier cards made again, each as one card, oldest first by their messages' sequence. */
-export async function resendStructuredMailCards<TWaiter extends OrchestrationMessageWaiter>(
-  base: StructuredMailCardAdmission<TWaiter>,
-  db: OrchestrationDb,
-  mailboxHandle: string,
-  target: StructuredPointerTarget,
-  resend: readonly mailCustody.StructuredMailResend[],
-  senderSnapshot: SenderSnapshotResolver
-): Promise<StructuredMailAdmitStep> {
-  const ctx = withItemReads(base)
-  const mine = resend.filter((again) => again.row.session_id === target.sessionId)
-  // Only the sequences, to order the cards; each card reads its own messages when it is made.
-  const sequences = new Map<string, number>()
-  for (let at = 0; at < mine.length; at += 256) {
-    const ids = mine.slice(at, at + 256).map(({ row }) => row.message_id)
-    for (const row of db.db
-      .prepare(`SELECT id, sequence FROM messages WHERE id IN (${ids.map(() => '?').join(',')})`)
-      .all(...ids)) {
-      sequences.set(String(row.id), Number(row.sequence))
-    }
-  }
-  const cards = new Map<string, { first: number; rows: mailCustody.StructuredMailResend[] }>()
-  for (const again of mine) {
-    const sequence = sequences.get(again.row.message_id) ?? Number.MAX_SAFE_INTEGER
-    const card = cards.get(again.row.operation_id) ?? { first: sequence, rows: [] }
-    card.first = Math.min(card.first, sequence)
-    card.rows.push(again)
-    cards.set(again.row.operation_id, card)
-  }
-  for (const card of [...cards.values()].toSorted((a, b) => a.first - b.first)) {
-    if (
-      (await admitStructuredMailCard(ctx, db, mailboxHandle, target, card.rows, senderSnapshot)) ===
-      'park'
-    ) {
-      return 'park'
-    }
-  }
-  return 'next'
-}
+export { resendStructuredMailCards } from './structured-mail-card-resend'

@@ -17,7 +17,8 @@ import { botItemMailImageBlocks } from './bot-item-mail-images'
 import {
   structuredMailBatchSource,
   structuredMailMessage,
-  withConversationNotes
+  withConversationNotes,
+  type StructuredMailProvenanceCache
 } from './structured-mail-source'
 
 /** One member of a folded card: the message and what its own card would have carried. */
@@ -36,6 +37,7 @@ type StructuredMailBatchContext = {
   senderSnapshot: SenderSnapshotResolver
   sessionId?: string
   conversationPlace?: (from: AgentMessageSource) => ChatMailPlace | null
+  provenanceCache?: StructuredMailProvenanceCache
 }
 
 /** A bound chat's note and reply routing depend on every member agreeing on where its answer lands. */

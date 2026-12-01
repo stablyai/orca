@@ -6,7 +6,6 @@ import type {
   AgentMessageSender,
   OrchestrationMailNotice
 } from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import type { MessageRow } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   agentMessageLineage,
@@ -15,15 +14,20 @@ import {
 } from '../senders/agent-message-relation'
 import { agentMessageSender, type SenderSnapshotResolver } from '../senders/agent-message-sender'
 import { answersConversationAsk } from '../senders/conversation-ask-answer'
-import { readMessageSenderDispatch } from '../../db/messages/message-sender-dispatch'
-import { startOutcomeReportId } from '../../workers/turn-stops/start-outcome-report'
+import { exposeUtcTimestamp } from '../../db/utc-timestamp'
 import type { WorkerIdentity } from '../../workers/identity/worker-identity'
 import type { BotItemOwner } from '../../../../../shared/bots/bot-item-owner'
+import {
+  historicalAnswerSender,
+  orcaStartOutcome,
+  recordedWorker,
+  reportFact,
+  type MailSourceMessage,
+  type ReportFact,
+  type StructuredMailProvenanceCache
+} from './structured-mail-sender-evidence'
 
-export type MailSourceMessage = Pick<
-  MessageRow,
-  'id' | 'from_handle' | 'run_id' | 'type' | 'payload' | 'answer_sender_snapshot' | 'created_at'
-> & { thread_id?: string | null }
+export type { MailSourceMessage, StructuredMailProvenanceCache }
 
 export type StructuredMailSourceInput = {
   db: OrchestrationDb | null
@@ -35,6 +39,8 @@ export type StructuredMailSourceInput = {
   sessionId?: string
   /** Owning bot of Orca-authored item mail, read synchronously from persisted payload metadata. */
   itemOwner?: BotItemOwner | null
+  /** Invocation-scoped cache of immutable sender-dispatch provenance across split retries. */
+  provenanceCache?: StructuredMailProvenanceCache
 }
 
 export type StructuredMailSourceResult = AgentMessageSource & {
@@ -56,7 +62,7 @@ export function structuredMailBatchSource(input: StructuredMailSourceInput): {
   const groups = new Map<string, GroupEntry[]>()
   for (const [batchIndex, message] of input.batch.entries()) {
     // A reused terminal can send for several Dispatches; each is its own sender.
-    const recorded = recordedWorker(input.db, message)
+    const recorded = recordedWorker(input.db, message, input.provenanceCache)
     const key = JSON.stringify([
       message.from_handle,
       message.answer_sender_snapshot ?? null,
@@ -156,41 +162,87 @@ export function structuredMailBatchSource(input: StructuredMailSourceInput): {
       ...(workerReports || askAnswers ? { toConversation: true as const } : {})
     })
     const isRunAddress = address.startsWith('run:')
-    const firstThreadId = group[0]!.message.thread_id ?? null
+    const oldestUtc = oldestCreatedAt ? exposeUtcTimestamp(oldestCreatedAt) : null
+    // A resolved coordinator proves oldestUtc >= run.updated_at, so any later timestamp matches.
+    const oldestBoundCoordinator =
+      isRunAddress &&
+      !accepted &&
+      !guardedAnswer &&
+      (sender.party.terminalHandle !== null || sender.party.orcaSessionId !== null)
+    let senderRunUpdatedAt: string | null | undefined
+    const runUpdatedAt = (): string | null => {
+      if (senderRunUpdatedAt === undefined) {
+        senderRunUpdatedAt = input.db?.getRun(address.slice(4))?.updated_at ?? null
+      }
+      return senderRunUpdatedAt
+    }
+    const afterRunBinding = (createdAt: string | undefined): boolean => {
+      const sent = createdAt ? exposeUtcTimestamp(createdAt) : null
+      if (!sent) {
+        return oldestBoundCoordinator || runUpdatedAt() !== null
+      }
+      if (oldestBoundCoordinator && oldestUtc && sent >= oldestUtc) {
+        return true
+      }
+      const updatedAt = runUpdatedAt()
+      return updatedAt !== null && sent >= updatedAt
+    }
     const memberSenders = new Map<string, AgentMessageSender>()
+    const cachedMemberSender = (
+      key: string,
+      reportedId: string | undefined,
+      entry: GroupEntry
+    ): AgentMessageSender => {
+      let cached = memberSenders.get(key)
+      if (!cached) {
+        cached = agentMessageSender(
+          address,
+          input.db,
+          input.senderSnapshot,
+          reportedId,
+          entry.message.created_at,
+          entry.recorded
+        )
+        memberSenders.set(key, cached)
+      }
+      return cached
+    }
     for (const [index, entry] of group.entries()) {
       memberResolvers[entry.batchIndex] = () => {
         const itemReportedId = entry.report.kind === 'valid' ? entry.report.dispatchId : undefined
-        const sameSenderAsGroup =
-          group.length === 1 ||
-          Boolean(accepted) ||
-          ((!isRunAddress ||
-            (entry.message.created_at === oldestCreatedAt &&
-              (entry.message.thread_id ?? null) === firstThreadId)) &&
-            (recordedDispatchId !== undefined || itemReportedId === groupReportedId))
+        const sameReportedId =
+          recordedDispatchId !== undefined || itemReportedId === groupReportedId
         let memberBase = sender
-        if (!sameSenderAsGroup) {
-          const senderKey = JSON.stringify([
-            recordedDispatchId ?? itemReportedId ?? null,
-            isRunAddress ? entry.message.created_at : null,
-            isRunAddress ? (entry.message.thread_id ?? null) : null,
-            isRunAddress && entry.message.thread_id ? entry.message.id : null
-          ])
-          let cached = memberSenders.get(senderKey)
-          if (!cached) {
-            cached =
-              historicalAnswerSender(entry.message, input.db, input.senderSnapshot) ??
-              agentMessageSender(
-                address,
-                input.db,
-                input.senderSnapshot,
-                recordedDispatchId ?? itemReportedId,
-                entry.message.created_at,
-                entry.recorded
-              )
-            memberSenders.set(senderKey, cached)
+        if (group.length > 1 && !accepted) {
+          if (isRunAddress) {
+            const memberGuarded =
+              index === 0
+                ? guardedAnswer
+                : entry.message.thread_id
+                  ? historicalAnswerSender(entry.message, input.db, input.senderSnapshot)
+                  : undefined
+            if (memberGuarded) {
+              memberBase = memberGuarded
+            } else {
+              const entryAfter = afterRunBinding(entry.message.created_at)
+              const reuseGroup =
+                !guardedAnswer && sameReportedId && entryAfter === afterRunBinding(oldestCreatedAt)
+              if (!reuseGroup) {
+                const reportedId = recordedDispatchId ?? itemReportedId
+                memberBase = cachedMemberSender(
+                  JSON.stringify([reportedId ?? null, entryAfter]),
+                  reportedId,
+                  entry
+                )
+              }
+            }
+          } else if (!sameReportedId) {
+            memberBase = cachedMemberSender(
+              JSON.stringify([itemReportedId ?? null]),
+              itemReportedId,
+              entry
+            )
           }
-          memberBase = cached
         }
         const memberValue =
           memberBase === sender ? values[index] : resolveLineage(memberBase.party, entry)
@@ -247,78 +299,4 @@ export function structuredMailBatchSource(input: StructuredMailSourceInput): {
 
 export function structuredMailSource(input: StructuredMailSourceInput): StructuredMailSourceResult {
   return structuredMailBatchSource(input).from
-}
-
-/** The Dispatch whose start outcome this is when Orca itself wrote it: only the runtime mints that
- *  id, and the Dispatch is the one recorded when the mail was filed, not one the mail claims. */
-function orcaStartOutcome(
-  message: MailSourceMessage,
-  recorded: WorkerIdentity | null
-): string | undefined {
-  return message.type === 'escalation' &&
-    recorded &&
-    message.id === startOutcomeReportId(recorded.dispatchId)
-    ? recorded.dispatchId
-    : undefined
-}
-
-/** The worker this mail was recorded from when it was written. */
-function recordedWorker(
-  db: OrchestrationDb | null,
-  message: MailSourceMessage
-): WorkerIdentity | null {
-  try {
-    return db ? readMessageSenderDispatch(db, message.id) : null
-  } catch {
-    // Failure to resolve a label must not block delivery.
-    return null
-  }
-}
-
-type ReportFact = { kind: 'mail' } | { kind: 'invalid' } | { kind: 'valid'; dispatchId: string }
-
-function reportFact(message: MailSourceMessage): ReportFact {
-  if (message.type !== 'worker_done') {
-    return { kind: 'mail' }
-  }
-  if (message.payload) {
-    try {
-      const payload: unknown = JSON.parse(message.payload)
-      if (
-        typeof payload === 'object' &&
-        payload !== null &&
-        'dispatchId' in payload &&
-        typeof payload.dispatchId === 'string' &&
-        payload.dispatchId.length > 0
-      ) {
-        return { kind: 'valid', dispatchId: payload.dispatchId }
-      }
-    } catch {
-      // Invalid evidence stays unknown; delivery and the other messages remain intact.
-    }
-  }
-  return { kind: 'invalid' }
-}
-
-/** Old answers may use today's binding only while the exact accepted answer generation still owns it. */
-function historicalAnswerSender(
-  message: MailSourceMessage,
-  db: OrchestrationDb | null,
-  snapshot: SenderSnapshotResolver
-): AgentMessageSender | undefined {
-  if (!db || !message.from_handle.startsWith('run:') || !message.thread_id) {
-    return
-  }
-  const question = db.getQuestion(message.thread_id)
-  const run = db.getRun(message.from_handle.slice(4))
-  if (
-    !question ||
-    question.answer_message_id !== message.id ||
-    question.run_id !== run?.id ||
-    question.answered_by_generation === null ||
-    question.answered_by_generation !== run.consumer_generation
-  ) {
-    return
-  }
-  return agentMessageSender(message.from_handle, db, snapshot)
 }

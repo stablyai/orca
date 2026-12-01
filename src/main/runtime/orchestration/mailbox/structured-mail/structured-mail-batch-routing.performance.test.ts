@@ -12,6 +12,9 @@ import {
   structuredMailBatchMessage,
   structuredMailPointerBatchMessage
 } from './structured-mail-batch'
+import { admitStructuredMailBatch } from '../structured-pointer/structured-mail-card-admission'
+import { StructuredMailAuthority } from './structured-mail-custody'
+import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 
 const SESSION = '00000000-0000-4000-8000-000000000001'
 const COORDINATOR = `orca_session_id:${SESSION}`
@@ -152,6 +155,131 @@ describe('folded mail conversation-routing performance contract', () => {
         prepare.mock.calls.filter(([sql]) => String(sql).includes('message_dispatch_provenance'))
       ).toHaveLength(count)
       expect(getRun).toHaveBeenCalledTimes(2)
+    }
+  )
+
+  it.each([
+    [5, 'chat', 2],
+    [50, 'chat', 2],
+    [5, 'terminal', 3],
+    [50, 'terminal', 3]
+  ] as const)(
+    'bound pointer batch of %i distinct-timestamp messages from one unchanged %s Run keeps Run (%i) and snapshot (1) lookups constant',
+    (count, coordinatorKind, expectedRunReads) => {
+      const db = new OrchestrationDb(':memory:')
+      dbs.push(db)
+      const senderRun = db.createRun({
+        objective: 'peer run',
+        coordinatorHandle: coordinatorKind === 'terminal' ? 'term_peer_coordinator' : null,
+        coordinatorPaneKey: null,
+        ...(coordinatorKind === 'chat'
+          ? { coordinatorOrcaSessionId: '00000000-0000-4000-8000-000000000002' }
+          : {})
+      })
+      const mailboxHandle = COORDINATOR
+      const messages = Array.from({ length: count }, (_, index) => {
+        const message = db.insertMessage({
+          from: `run:${senderRun.id}`,
+          to: mailboxHandle,
+          subject: `update ${index}`,
+          body: `body ${index}`,
+          type: 'status'
+        })
+        const createdAt = `2099-01-01 00:00:${String(index).padStart(2, '0')}`
+        db.db.prepare('UPDATE messages SET created_at = ? WHERE id = ?').run(createdAt, message.id)
+        return db.getMessageById(message.id)!
+      })
+      const prepare = vi.spyOn(db.db, 'prepare')
+      const getRun = vi.spyOn(db, 'getRun')
+      const senderSnapshot = vi.fn(() => ({ name: 'peer', agent: null }))
+
+      const pointer = structuredMailPointerBatchMessage({
+        db,
+        mailboxHandle,
+        dispatchId: null,
+        members: messages,
+        cliCommand: 'orca',
+        senderSnapshot,
+        sessionId: SESSION,
+        conversationPlace: boundPlace
+      })
+      expect(pointer).not.toBeNull()
+      expect(
+        prepare.mock.calls.filter(([sql]) => String(sql).includes('message_dispatch_provenance'))
+      ).toHaveLength(count)
+      expect(getRun).toHaveBeenCalledTimes(expectedRunReads)
+      expect(senderSnapshot).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it.each([5, 50])(
+    'mixed-audience already-offered pointer split in admitStructuredMailBatch reads provenance once per message (%i)',
+    async (count) => {
+      const { db, mailboxHandle, messages } = seedRun(count, true)
+      for (const [index, message] of messages.entries()) {
+        db.db
+          .prepare('UPDATE messages SET whole_offer_operation_id = ? WHERE id = ?')
+          .run(`op-prior-${index}`, message.id)
+      }
+      const offered = messages.map((message) => db.getMessageById(message.id)!)
+      const sent: AgentJournalMessageItem[] = []
+      const authority = new StructuredMailAuthority({
+        getDb: () => db,
+        resolve: () => ({ sessionId: SESSION, dispatchId: null }),
+        mailboxEnded: () => false,
+        unresolvedCustody: () => 'elsewhere'
+      })
+      const prepare = vi.spyOn(db.db, 'prepare')
+
+      const step = await admitStructuredMailBatch(
+        {
+          deps: {
+            getDb: () => db,
+            getMessageWaiters: () => undefined,
+            resolveStructuredTarget: () => ({ sessionId: SESSION, dispatchId: null }),
+            getCliCommand: () => 'orca',
+            senderSnapshot: () => ({ name: 'worker', agent: null }),
+            conversationPlace: (_sessionId, from) => boundPlace(from),
+            host: {
+              send: async (input) => {
+                sent.push(input.body)
+                input.admitted?.()
+                return { kind: 'sent', state: 'accepted' }
+              },
+              observe: async () => ({ kind: 'accepted' }),
+              observeMail: async () => ({
+                epoch: 'e1',
+                state: { kind: 'accepted' },
+                body: null,
+                withdrawal: 'unknown'
+              }),
+              wakeQueue: () => undefined,
+              withdraw: async () => ({ kind: 'withdrawn' }),
+              currentFence: () => 1,
+              watchJournal: () => () => undefined
+            }
+          },
+          authority,
+          replyFollowUp: () => undefined,
+          redeliver: () => undefined
+        },
+        db,
+        mailboxHandle,
+        { sessionId: SESSION, dispatchId: null },
+        offered,
+        () => ({ name: 'worker', agent: null }),
+        async () => true,
+        () => true
+      )
+
+      expect(step).toBe('next')
+      expect(sent).toHaveLength(count)
+      expect(sent.map((body) => isConversationReport(body))).toEqual(
+        Array.from({ length: count }, (_, index) => index === 0)
+      )
+      expect(
+        prepare.mock.calls.filter(([sql]) => String(sql).includes('message_dispatch_provenance'))
+      ).toHaveLength(count)
     }
   )
 })
