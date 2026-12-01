@@ -1,25 +1,31 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MODAL_DISMISSED_KEY } from '@/store/slices/ui/modal-slot-dismissal'
+import { useAppStore } from '@/store'
 import {
   alwaysOpenForEdit,
   answerOpenForEditPrompt,
   askToOpenForEdit
 } from './perforce-open-for-edit-prompt'
 
-const modal = vi.hoisted((): { data: Record<string, unknown> | null; opened: number } => ({
-  data: null,
-  opened: 0
-}))
+const modal = vi.hoisted(
+  (): { active: string; data: Record<string, unknown> | null; opened: number } => ({
+    active: 'none',
+    data: null,
+    opened: 0
+  })
+)
 const updateSettingsOrThrow = vi.hoisted(() => vi.fn(async (_updates: unknown) => {}))
 
 vi.mock('@/store', () => ({
   useAppStore: {
     getState: () => ({
       settings: { perforce: { saveReadOnlyBehavior: 'ask', refreshIntervalSeconds: 30 } },
+      activeModal: modal.active,
       updateSettingsOrThrow,
       // Like the store: the singleton slot settles whatever modal it replaces.
-      openModal: (_modal: string, data: Record<string, unknown>) => {
+      openModal: (name: string, data: Record<string, unknown>) => {
         const dismissed = modal.data?.[MODAL_DISMISSED_KEY]
+        modal.active = name
         modal.data = data
         modal.opened += 1
         if (typeof dismissed === 'function') {
@@ -33,14 +39,22 @@ vi.mock('@/store', () => ({
 // Like the dialog: the "Always open for edit" button closes the modal right away.
 function closeDialog(): void {
   const dismissed = modal.data?.[MODAL_DISMISSED_KEY]
+  modal.active = 'none'
   modal.data = null
   if (typeof dismissed === 'function') {
     dismissed()
   }
 }
 
+// Like the dialog's buttons: answer, then close the modal.
+function decide(open: boolean): void {
+  answerOpenForEditPrompt(open)
+  closeDialog()
+}
+
 beforeEach(() => {
   answerOpenForEditPrompt(false)
+  modal.active = 'none'
   modal.data = null
   modal.opened = 0
 })
@@ -55,13 +69,15 @@ describe('askToOpenForEdit', () => {
     await expect(second).resolves.toBe(true)
   })
 
-  it('asks again for the same path in another workspace', async () => {
+  it('asks about another file once the first is answered, and answers each with its own choice', async () => {
     const first = askToOpenForEdit('a.cs', 'ws')
     const other = askToOpenForEdit('a.cs', 'other')
+    expect(modal.opened).toBe(1)
+    decide(true)
+    await expect(first).resolves.toBe(true)
     expect(modal.opened).toBe(2)
-    answerOpenForEditPrompt(true)
-    await expect(other).resolves.toBe(true)
-    await expect(first).resolves.toBe(false)
+    decide(false)
+    await expect(other).resolves.toBe(false)
   })
 
   it('"Always open for edit" opens this file and stops asking, keeping the other settings', async () => {
@@ -87,11 +103,12 @@ describe('askToOpenForEdit', () => {
     await expect(save).resolves.toBe(false)
   })
 
-  it('declines a prompt that another modal replaced', async () => {
+  it('declines a prompt that another modal replaced, and its queue without evicting that modal', async () => {
     const first = askToOpenForEdit('a.cs', 'ws')
     const second = askToOpenForEdit('b.cs', 'ws')
+    useAppStore.getState().openModal('add-repo', {})
     await expect(first).resolves.toBe(false)
-    answerOpenForEditPrompt(true)
-    await expect(second).resolves.toBe(true)
+    await expect(second).resolves.toBe(false)
+    expect(modal.active).toBe('add-repo')
   })
 })

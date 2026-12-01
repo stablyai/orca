@@ -3,24 +3,51 @@ import { MODAL_DISMISSED_KEY } from '@/store/slices/ui/modal-slot-dismissal'
 import { normalizePerforceSettings } from '../../../shared/perforce/perforce-settings'
 
 type PendingPrompt = {
-  key: string
   answer: (open: boolean) => void
-  decision: Promise<boolean>
   /** Set once "Always open for edit" is saving: the answer waits for the setting, not the dialog. */
   savingPreference?: true
 }
 
 let pending: PendingPrompt | null = null
+/** Every file asked about and not yet answered, on screen or queued, by file key. */
+const asked = new Map<string, Promise<boolean>>()
+let queue: Promise<unknown> = Promise.resolve()
 
 /**
  * Asks in an in-app dialog whether to open a read-only Perforce file for edit before saving it.
- * A second save of the same file while the dialog is up waits on the same answer; `workspace`
- * identifies the file's workspace and host, since the same relative path in another one is another file.
+ * A second save of the same file while it is asked about waits on the same answer; other files queue
+ * behind it, since the modal slot holds one dialog. `workspace` identifies the file's workspace and
+ * host, since the same relative path in another one is another file.
  */
 export function askToOpenForEdit(relativePath: string, workspace: string): Promise<boolean> {
   const key = JSON.stringify([workspace, relativePath])
-  if (pending?.key === key) {
-    return pending.decision
+  const shared = asked.get(key)
+  if (shared) {
+    return shared
+  }
+  const decision =
+    asked.size > 0
+      ? queue.then(() => showPrompt(relativePath, true))
+      : showPrompt(relativePath, false)
+  asked.set(key, decision)
+  queue = decision
+  void decision.then(() => {
+    if (asked.get(key) === decision) {
+      asked.delete(key)
+    }
+  })
+  return decision
+}
+
+function showPrompt(relativePath: string, queued: boolean): Promise<boolean> {
+  const { settings, activeModal } = useAppStore.getState()
+  // Why: "Always open for edit" on an earlier file answers the queued ones too.
+  if (normalizePerforceSettings(settings?.perforce).saveReadOnlyBehavior === 'auto') {
+    return Promise.resolve(true)
+  }
+  // Why: a queued prompt must not evict a dialog that took the slot while it waited.
+  if (queued && activeModal !== 'none') {
+    return Promise.resolve(false)
   }
   let answer: (open: boolean) => void = () => {}
   const decision = new Promise<boolean>((resolve) => {
@@ -36,7 +63,7 @@ export function askToOpenForEdit(relativePath: string, workspace: string): Promi
       resolve(open)
     }
   })
-  const current: PendingPrompt = { key, answer, decision }
+  const current: PendingPrompt = { answer }
   useAppStore.getState().openModal('perforce-open-for-edit', {
     path: relativePath,
     // Why: another modal taking the slot must not leave the save waiting forever.
