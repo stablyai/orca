@@ -32,6 +32,9 @@ import {
   delegationAttemptId
 } from './cloud-delegation-ids'
 
+// Fixed and past any retry backoff, so an owed stop is due if it is listed at all.
+const PAST_EVERY_BACKOFF = Date.UTC(2100, 0, 1)
+
 const DEV_B: OrchestrationWorkerServer = {
   environmentId: 'env_b',
   name: 'devB',
@@ -84,8 +87,8 @@ describe('paired-server paths skip cloud delegation rows', () => {
     expect(peerMailRelayEnvironments(db)).toEqual(new Set(['env_b']))
     expect(peerMailRelayWants(db, CLOUD_DELEGATION_ENVIRONMENT_ID)).toBe(false)
     expect(getRemoteDispatch(db, dispatchId)?.stop_owed).toBe(1)
-    expect(listOwedRemoteStops(db, CLOUD_DELEGATION_ENVIRONMENT_ID, Date.now())).toEqual([])
-    expect(listOwedRemoteStops(db, 'env_b', Date.now())).toEqual([])
+    expect(listOwedRemoteStops(db, CLOUD_DELEGATION_ENVIRONMENT_ID, PAST_EVERY_BACKOFF)).toEqual([])
+    expect(listOwedRemoteStops(db, 'env_b', PAST_EVERY_BACKOFF)).toEqual([])
     expect(listOwedRemoteRunCancels(db, CLOUD_DELEGATION_ENVIRONMENT_ID)).toEqual([])
   })
 

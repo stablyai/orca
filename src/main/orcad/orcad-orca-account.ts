@@ -11,15 +11,23 @@ import type { BackendServiceCleanup } from '../backend/service-composition'
 import { orcadServedProfileId } from './orcad-served-profile'
 import type * as OrcadConnector from './orcad-connector'
 import { scheduleTeamPolicyRefresh } from '../orca-profiles/cloud-auth/team-policy-refresh'
+import type { installHostCloudDelegation } from '../cloud-bots/delegation/cloud-delegation-install'
 
-/** The daemon's relay host and its Orca account, which signs the relay in and out. */
+/**
+ * The daemon's relay host and its Orca account, which signs the relay in and out, and delegation to
+ * Orca Cloud as that account (DESIGN 4.4.7) for headless serve and orcad alike.
+ */
 export async function installOrcadRelayAndAccount(
-  runtime: Parameters<typeof installOrcadOrcaAccount>[0],
+  runtime: Parameters<typeof installOrcadOrcaAccount>[0] &
+    Parameters<typeof installHostCloudDelegation>[0],
   registerCleanup: (cleanup: BackendServiceCleanup) => void
 ): Promise<OrcadRelay> {
   const { createOrcadRelay } = await import('./orcad-relay')
   const relay = createOrcadRelay(registerCleanup)
   installOrcadOrcaAccount(runtime, relay, registerCleanup)
+  const { installHostCloudDelegation } =
+    await import('../cloud-bots/delegation/cloud-delegation-install')
+  installHostCloudDelegation(runtime, getAppEnvironment().getPath('userData'), registerCleanup)
   return relay
 }
 

@@ -1,5 +1,4 @@
 import type { BackendCoreHost } from './core-runtime'
-import { installHostCloudDelegation } from '../cloud-bots/delegation/cloud-delegation-install'
 import type { OrcadHandle } from '../orcad/serve-startup/orcad-start-contract'
 import type { BackendCoreProfileShutdown } from './core-profile-shutdown'
 import { prepareBackendDaemon } from './core-daemon-startup'
@@ -232,8 +231,6 @@ export async function activateBackendRuntime(
   // Agents here set Google up through a paired desktop's browser; their key and secret stay here.
   const { installGoogleSetupHostWatch } = await import('../google/google-setup-host-watch')
   registerCleanup(installGoogleSetupHostWatch(runtime))
-  // Bots here delegate to Orca Cloud as this host's signed-in user (DESIGN 4.4.7).
-  installHostCloudDelegation(runtime, runtimeUserDataPath, registerCleanup)
 
   // Restore prior desktop-pushed account selection before automations or CLI launches.
   const { restoreOrcadHostAccountLaunchEnv } =

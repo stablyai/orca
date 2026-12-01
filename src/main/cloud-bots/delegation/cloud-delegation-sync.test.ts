@@ -32,7 +32,7 @@ describe('cloud delegation: reserve, receipt, settle once', () => {
   let db: OrchestrationDb
   let sc: FakeSandboxControl
   let notified: string[]
-  let clock = Date.now()
+  let clock = Date.UTC(2026, 0, 1)
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'cloud-delegation-'))
