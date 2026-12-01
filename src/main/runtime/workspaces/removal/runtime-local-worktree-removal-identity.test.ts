@@ -8,6 +8,7 @@ import { promisify } from 'node:util'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { readCheckoutMarkerIdentity } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
@@ -266,6 +267,19 @@ it('refuses a markerless directory swapped in during recovery watcher teardown',
   expect(existsSync(join(worktreePath, 'work.txt'))).toBe(true)
 })
 
+const FIXED_TIMESTAMP = 1_700_000_000_000
+
+function testRuntimeStore(repoPath: string): RuntimeStore {
+  const repo = { id: 'repo', path: repoPath, displayName: 'repo', badgeColor: '', addedAt: 0 }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test store only serves repo/meta/settings lookups used by interrupted removal.
+  return Object.assign({} as RuntimeStore, {
+    getRepos: () => [repo],
+    getRepo: () => repo,
+    getWorktreeMeta: () => undefined,
+    getSettings: () => ({})
+  })
+}
+
 it('preserves a folder restored at the original path when retrying a trashed workspace delete', async () => {
   const repoPath = join(scratchDir, 'repo')
   const worktreePath = join(scratchDir, 'checkout')
@@ -302,15 +316,15 @@ it('preserves a folder restored at the original path when retrying a trashed wor
     gitdir,
     deleteBranch: false,
     force: true,
-    requestedAt: Date.now(),
-    failure: { message: 'previous delete failed', failedAt: Date.now() }
+    requestedAt: FIXED_TIMESTAMP,
+    failure: { message: 'previous delete failed', failedAt: FIXED_TIMESTAMP }
   }
   await writeWorktreeRemovalRecords(recordsDir, () => [record])
   expect((await readWorktreeRemovalRecords(recordsDir))[0]?.trashPath).toBe(trashPath)
 
   try {
     await loadWorktreeRemovalRecords(recordsDir)
-    let retryPromise: Promise<unknown> | undefined
+    let retryPromise: Promise<RemoveWorktreeResult> | undefined
     const accepted = await retryFailedRemovalUnlessRegistered(
       worktreeId,
       worktreePath,
@@ -322,27 +336,7 @@ it('preserves a folder restored at the original path when retrying a trashed wor
           undefined,
           (rec) =>
             interruptedLocalWorktreeRemovalJob(rec, {
-              store: {
-                getRepos: () => [
-                  {
-                    id: 'repo',
-                    path: repoPath,
-                    displayName: 'repo',
-                    badgeColor: '',
-                    addedAt: 0
-                  }
-                ],
-                getRepo: () => ({
-                  id: 'repo',
-                  path: repoPath,
-                  displayName: 'repo',
-                  badgeColor: '',
-                  addedAt: 0
-                }),
-                getWorktreeMeta: () => undefined,
-                getSettings: () => ({})
-                // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test store only serves repo/meta/settings lookups used by interrupted removal.
-              } as unknown as RuntimeStore,
+              store: testRuntimeStore(repoPath),
               acquireWatcherRemoval: async () => ({ finish: async () => {} }),
               closeWatchers: async () => {},
               preservedBranchCleanup: {
@@ -356,7 +350,7 @@ it('preserves a folder restored at the original path when retrying a trashed wor
           true,
           false
         )
-        return retryPromise as Promise<Record<string, never>> | undefined
+        return retryPromise
       },
       true
     )
@@ -426,24 +420,10 @@ it('does not purge metadata or emit removed when a live checkout occupies the or
       head: '',
       deleteBranch: false,
       force: true,
-      requestedAt: Date.now()
+      requestedAt: FIXED_TIMESTAMP
     },
     {
-      store: {
-        getRepos: () => [
-          { id: 'repo', path: repoPath, displayName: 'repo', badgeColor: '', addedAt: 0 }
-        ],
-        getRepo: () => ({
-          id: 'repo',
-          path: repoPath,
-          displayName: 'repo',
-          badgeColor: '',
-          addedAt: 0
-        }),
-        getWorktreeMeta: () => undefined,
-        getSettings: () => ({})
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test store only serves repo/meta/settings lookups.
-      } as unknown as RuntimeStore,
+      store: testRuntimeStore(repoPath),
       acquireWatcherRemoval: async () => ({ finish: async () => {} }),
       closeWatchers: async () => {},
       preservedBranchCleanup: { preserveHead: (v) => v ?? {}, remember: () => {} },
