@@ -106,7 +106,10 @@ export function DeleteWorktreeChangesSummary({
 }): JSX.Element | null {
   const t = useTranslate()
   const remoteStatusesByWorktree = useAppStore((s) => s.remoteStatusesByWorktree)
-  const unpushedCount = Math.max(0, remoteStatusesByWorktree[worktree.id]?.ahead ?? 0)
+  // remoteStatusesByWorktree is keyed by bare worktree.id (not host-qualified), so only trust it for local worktrees.
+  const unpushedCount = worktree.hostId
+    ? 0
+    : Math.max(0, remoteStatusesByWorktree[worktree.id]?.ahead ?? 0)
   const key = worktree.hostId ? getWorktreeHostIdentity(worktree) : worktree.id
   const changeCount = dirtyChanges.counts.get(key)
   const checkState = dirtyChanges.checkStates.get(key)
@@ -225,10 +228,10 @@ export function DeleteWorktreeChangesSummary({
   )
   const [tone, text]: [StatusTone, string] | [null, null] = realLossText
     ? ['danger', realLossText]
-    : localOnlyText
-      ? ['muted', localOnlyText]
-      : changesFailed
-        ? ['danger', failedLabel]
+    : changesFailed
+      ? ['danger', failedLabel]
+      : localOnlyText
+        ? ['muted', localOnlyText]
         : changesChecking || (ignoredChecking && checkState !== 'complete')
           ? ['checking', checkingLabel]
           : // An open panel outlives its last loss (e.g. an autosave), so it never collapses on its own.
@@ -245,7 +248,7 @@ export function DeleteWorktreeChangesSummary({
   const stillChecking = tone !== 'checking' && (changesChecking || ignoredChecking)
   // Secondary facts stay on the collapsed line so a failed check never hides a known loss.
   const note = [
-    realLossText && localOnlyText ? localOnlyText : null,
+    (realLossText || changesFailed) && localOnlyText ? localOnlyText : null,
     realLossText && changesFailed ? failedLabel : null,
     text === ignoredFailure ? null : ignoredFailure
   ]

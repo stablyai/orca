@@ -1898,6 +1898,7 @@
     "worktree.delete.loss.changes",
     "worktree.delete.loss.localOnlyOnly",
     "worktree.delete.loss.one",
+    "worktree.delete.loss.uncommittedPlusShort",
     "worktree.delete.loss.uncommittedShort",
     "worktree.delete.loss.uncountedChanges",
     "worktree.delete.loss.uncountedShort",
