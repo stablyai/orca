@@ -11,7 +11,7 @@ function Controlled({ onOther }: { onOther: (words: string) => void }): React.JS
   return (
     <BotItemQuickReplyRows
       question="Merge it now?"
-      quickReplies={[{ label: 'Merge it' }]}
+      quickReplies={[{ label: 'Merge it', recommended: false }]}
       onPick={() => {}}
       onOther={onOther}
       onAnswerInBox={() => {}}
@@ -35,7 +35,7 @@ it('clears its own Other… field once the answer goes', () => {
   render(
     <BotItemQuickReplyRows
       question="Merge it now?"
-      quickReplies={[{ label: 'Merge it' }]}
+      quickReplies={[{ label: 'Merge it', recommended: false }]}
       onPick={() => {}}
       onOther={onOther}
       onAnswerInBox={() => {}}

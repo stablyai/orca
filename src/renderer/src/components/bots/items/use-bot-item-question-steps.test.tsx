@@ -565,7 +565,7 @@ it('locks the lines of a send on its way, and Send then posts nothing', () => {
   hook.rerender({ pending: [entry] })
   expect(hook.result.current.steps!.lines).toEqual([])
   expect(hook.result.current.sent.get(intent.askId)).toEqual(['Yes', 'No', 'Yes'])
-  let outcome = ''
+  let outcome: unknown
   act(() => {
     outcome = hook.result.current.steps!.send()
   })
