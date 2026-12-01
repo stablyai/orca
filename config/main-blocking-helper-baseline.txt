@@ -378,7 +378,7 @@
 3 src/main/daemon/providers/adapter/daemon-pty-daemon-recovery.ts
 1 src/main/daemon/providers/adapter/daemon-pty-runtime-state.ts
 1 src/main/daemon/providers/adapter/daemon-pty-session-control.ts
-4 src/main/daemon/providers/adapter/daemon-pty-session-spawn.ts
+5 src/main/daemon/providers/adapter/daemon-pty-session-spawn.ts # split out to STA-20525
 12 src/main/daemon/providers/lifecycle/daemon-provider-init.ts
 4 src/main/daemon/providers/lifecycle/daemon-provider-restart.ts
 5 src/main/daemon/providers/lifecycle/daemon-provider-state.ts
@@ -439,7 +439,7 @@
 16 src/main/git/repositories/discovery/repo-git-marker-scan.ts
 2 src/main/git/worktrees/catalog/worktree-git-path.ts
 1 src/main/git/worktrees/catalog/wsl-worktree-git-path.ts
-2 src/main/git/worktrees/content-paths/worktree-shared-directories.ts
+3 src/main/git/worktrees/content-paths/worktree-shared-directories.ts # split out to STA-20523
 17 src/main/github/pr-watch/pr-head-evaluation.ts
 3 src/main/github/pr-watch/pr-pending-actions.ts
 18 src/main/github/pr-watch/pr-watch-storage.ts
@@ -499,9 +499,10 @@
 1 src/main/ipc/filesystem/search/filesystem-search-file-paths.ts
 1 src/main/ipc/filesystem/search/markdown-documents.ts
 1 src/main/ipc/filesystem/source-control/filesystem-git-commit-generation-handlers.ts
+1 src/main/ipc/filesystem/source-control/filesystem-git-index-handlers.ts # split out to STA-20523
 1 src/main/ipc/filesystem/source-control/filesystem-git-model-discovery-handlers.ts
 1 src/main/ipc/filesystem/source-control/filesystem-git-pull-request-generation-handlers.ts
-1 src/main/ipc/filesystem/source-control/filesystem-git-status-handlers.ts
+2 src/main/ipc/filesystem/source-control/filesystem-git-status-handlers.ts # split out to STA-20523
 2 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-launch.ts
 1 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-slot.ts
 3 src/main/ipc/filesystem/watcher-process/parcel-watcher-entry-path.ts
@@ -549,6 +550,7 @@
 2 src/main/ipc/ssh/ssh-host-server-on-connect-wiring.ts
 2 src/main/ipc/ssh/ssh-target-crud-handlers.ts
 1 src/main/ipc/ssh/ssh.ts
+1 src/main/ipc/workspace-cleanup/workspace-cleanup-git-evidence.ts # split out to STA-20523
 2 src/main/ipc/worktrees.ts
 3 src/main/ipc/worktrees/create/register-worktree-create-handlers.ts
 3 src/main/ipc/worktrees/floating-workspace-directory.ts
@@ -559,7 +561,7 @@
 3 src/main/ipc/worktrees/removal/registered-worktree-roots-cache.ts
 1 src/main/ipc/worktrees/removal/remove-registered-local-worktree.ts
 1 src/main/ipc/worktrees/removal/worktree-removal-ownership.ts
-5 src/main/ipc/worktrees/worktree-remote.ts
+6 src/main/ipc/worktrees/worktree-remote.ts # split out to STA-20523
 1 src/main/ipc/wsl/wsl-drive-unc-conversion-handlers.ts
 2 src/main/ipc/wsl/wsl-host-automation-wake-wiring.ts
 7 src/main/ipc/wsl/wsl-host-handlers.ts
@@ -870,7 +872,7 @@
 1 src/main/persistence/restoring-sessions/floating-workspace-normalization.ts
 1 src/main/persistence/window-save-divergence.ts
 13 src/main/pi/managed-extensions/legacy-omp-overlay-migration.ts
-2 src/main/pi/managed-extensions/titlebar-extension-service.ts
+3 src/main/pi/managed-extensions/titlebar-extension-service.ts # split out to STA-20524
 2 src/main/pi/rpc/launch/rpc-launch-resolution.ts
 1 src/main/plugins/appearance/plugin-appearance-service.ts
 1 src/main/plugins/bootstrap/plugin-bundled-bootstrap.ts
@@ -1116,8 +1118,10 @@
 1 src/main/runtime/workspaces/creation/runtime-folder-worktree-setup.ts
 1 src/main/runtime/workspaces/creation/runtime-group-folder-setup.ts
 2 src/main/runtime/workspaces/creation/runtime-local-worktree-create.ts
+1 src/main/runtime/workspaces/creation/runtime-local-worktree-materialization.ts # split out to STA-20523
 3 src/main/runtime/workspaces/creation/runtime-local-worktree-setup.ts
 1 src/main/runtime/workspaces/lineage/runtime-worktree-lineage-controller.ts
+1 src/main/runtime/workspaces/removal/runtime-registered-local-worktree-removal.ts # split out to STA-20523
 1 src/main/runtime/workspaces/workspace-removal-target.ts
 1 src/main/server/serve-pairing-readiness.ts
 2 src/main/skills/cloud/skill-cloud-auth.ts

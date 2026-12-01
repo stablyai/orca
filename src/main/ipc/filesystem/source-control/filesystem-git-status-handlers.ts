@@ -26,7 +26,7 @@ import {
   getLocalGitOptionsForRepo,
   getLocalRepoForRegisteredWorktree
 } from '../../worktrees/local-worktree-runtime-options'
-import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
+import { getWorktreeSharedLinkPaths } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import { applyGitStatusUpstreamRefWatchRequest } from '../../worktrees/git/git-status-upstream-ref-watch-request'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import { readWorktreeGitUnlessWslStopped } from './wsl-gated-worktree-git-read'
@@ -96,7 +96,7 @@ export async function registerFilesystemGitStatusHandlers(
           const repo = getLocalRepoForRegisteredWorktree(store, args.worktreePath, worktreePath)
           const gitOptions = getLocalGitOptionsForRepo(store, repo)
           await assertWslUncPathRunning(worktreePath, gitOptions.wslDistro)
-          const sharedLinkPaths = repo ? await getWorktreeSharedLinkPathsAsync(repo) : []
+          const sharedLinkPaths = repo ? getWorktreeSharedLinkPaths(repo) : []
           return getStatus(worktreePath, {
             ...options,
             ...gitOptions,

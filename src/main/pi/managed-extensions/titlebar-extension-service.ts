@@ -1,6 +1,5 @@
 import { materializeOmpFreshConfig } from '../../../shared/agent-launch/startup/omp-fresh-config'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { access } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
@@ -14,7 +13,7 @@ import {
   getPiPrefillExtensionSource
 } from './prefill-extension-source'
 import { ORCA_PI_EXTENSION_FILE, getPiTitlebarExtensionSource } from './titlebar-extension-source'
-import { safeRemoveOverlayAsync } from '../../pty/scrollback/overlay-mirror'
+import { safeRemoveOverlay } from '../../pty/scrollback/overlay-mirror'
 import { migrateLegacyOmpOverlayState } from './legacy-omp-overlay-migration'
 import type { PiAgentKind } from '../../../shared/agent-launch/catalog/pi-agent-kind'
 
@@ -61,25 +60,6 @@ export function withOrcaManagedExtensionMarker(source: string): string {
 }
 
 export class PiTitlebarExtensionService {
-  private readonly warmedSourceDirExists = new Map<string, boolean>()
-
-  async warmDefaultAgentDirsAsync(configDirName?: string): Promise<void> {
-    const dirs = [
-      getDefaultPiAgentDir('pi', undefined),
-      getDefaultPiAgentDir('omp', configDirName),
-      getDefaultPiAgentDir('prime-agent', undefined)
-    ]
-    await Promise.all(
-      dirs.map(async (dir) => {
-        const exists = await access(dir).then(
-          () => true,
-          () => false
-        )
-        this.warmedSourceDirExists.set(dir, exists)
-      })
-    )
-  }
-
   private getOverlayRoot(kind: LegacyOverlayAgentKind): string {
     return join(getAppEnvironment().getPath('userData'), OVERLAY_ROOT_DIR_NAME[kind])
   }
@@ -96,6 +76,10 @@ export class PiTitlebarExtensionService {
 
   private getLegacyOverlayDir(ptyId: string, kind: LegacyOverlayAgentKind): string {
     return join(this.getOverlayRoot(kind), ptyId)
+  }
+
+  private safeRemoveOverlay(overlayDir: string, kind: LegacyOverlayAgentKind): void {
+    safeRemoveOverlay(overlayDir, this.getOverlayRoot(kind))
   }
 
   private writeManagedExtension(path: string, source: string): ManagedExtensionWriteResult {
@@ -187,17 +171,17 @@ export class PiTitlebarExtensionService {
     const freshConfigEnv = kind === 'omp' ? this.buildFreshOmpEnv() : {}
     const sourceAgentDir = existingAgentDir || getDefaultPiAgentDir(kind, options?.configDirName)
     if (kind !== 'prime-agent') {
-      const root = this.getOverlayRoot(kind)
-      void safeRemoveOverlayAsync(this.getPtyOverlayDir(ptyId, kind), root).catch(() => {})
-      void safeRemoveOverlayAsync(this.getLegacyOverlayDir(ptyId, kind), root).catch(() => {})
+      try {
+        this.safeRemoveOverlay(this.getPtyOverlayDir(ptyId, kind), kind)
+        this.safeRemoveOverlay(this.getLegacyOverlayDir(ptyId, kind), kind)
+      } catch {
+        // Locked legacy overlays must not prevent terminal startup.
+      }
     }
 
     // Bare shells must not recreate deleted agent homes (#10196) or write into one whose CLI is gone (#43445).
     const materializeDefaultHome = options?.materializeDefaultHome !== false
-    const sourceDirExists = this.warmedSourceDirExists.has(sourceAgentDir)
-      ? this.warmedSourceDirExists.get(sourceAgentDir) === true
-      : existsSync(sourceAgentDir)
-    if (!materializeDefaultHome && (options?.cliOnPath === false || !sourceDirExists)) {
+    if (!materializeDefaultHome && (options?.cliOnPath === false || !existsSync(sourceAgentDir))) {
       if (kind === 'omp') {
         const statusSource = withOrcaManagedExtensionMarker(getPiAgentStatusExtensionSource(kind))
         const statusExtensionPath = this.writeOmpFallbackStatusExtension(statusSource)
@@ -230,9 +214,12 @@ export class PiTitlebarExtensionService {
   clearPty(ptyId: string): void {
     // Teardown lacks agent kind; sweep both PTY roots but preserve source overlays containing user state.
     for (const kind of Object.keys(OVERLAY_ROOT_DIR_NAME) as LegacyOverlayAgentKind[]) {
-      const root = this.getOverlayRoot(kind)
-      void safeRemoveOverlayAsync(this.getPtyOverlayDir(ptyId, kind), root).catch(() => {})
-      void safeRemoveOverlayAsync(this.getLegacyOverlayDir(ptyId, kind), root).catch(() => {})
+      try {
+        this.safeRemoveOverlay(this.getPtyOverlayDir(ptyId, kind), kind)
+        this.safeRemoveOverlay(this.getLegacyOverlayDir(ptyId, kind), kind)
+      } catch {
+        // Windows AV/indexer locks leave harmless stale overlays; retry on the next spawn/teardown.
+      }
     }
   }
 }

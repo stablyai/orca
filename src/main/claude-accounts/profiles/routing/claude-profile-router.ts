@@ -2,12 +2,7 @@ import { claudeAccountUsagePreparation } from './claude-account-usage-preparatio
 import { claudeProfileSelectionHomes } from './claude-profile-selection-homes'
 import { prepareClaudeProfileForLaunch } from './claude-profile-launch-preparation'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { rm } from 'node:fs/promises'
-import {
-  buildClaudeProfilePreparation,
-  writeClaudeProfilePointerAsync
-} from './claude-profile-pointer-async'
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
@@ -162,23 +157,16 @@ export class ClaudeProfileRouter {
 
   private writePointer(): boolean {
     if (this.args.getSettings().claudeManagedAccounts.length === 0) {
-      void rm(this.pointerPath, { force: true }).catch(() => {})
+      rmSync(this.pointerPath, { force: true })
       return false
     }
     const home = this.routedProfile()?.home ?? ''
+    // Avoid rewriting the pointer on every launch.
     if (!existsSync(this.pointerPath) || readFileSync(this.pointerPath, 'utf8') !== home) {
       mkdirSync(dirname(this.pointerPath), { recursive: true, mode: 0o700 })
       writeFileAtomically(this.pointerPath, home, { mode: 0o600 })
     }
     return true
-  }
-
-  private writePointerAsync(): Promise<boolean> {
-    return writeClaudeProfilePointerAsync(
-      this.pointerPath,
-      this.args.getSettings().claudeManagedAccounts.length > 0,
-      this.routedProfile()?.home ?? null
-    )
   }
 
   private setUpInBackground(profile: ClaudeProfileDescriptor): void {
@@ -195,7 +183,7 @@ export class ClaudeProfileRouter {
       await this.envReady
     }
     // Login changes since publication can change the route.
-    await this.writePointerAsync()
+    this.writePointer()
     const profile = this.routedProfile()
     if (!profile) {
       return this.preparation()
@@ -314,12 +302,19 @@ export class ClaudeProfileRouter {
   }
 
   preparation(): ClaudeRuntimeAuthPreparation {
-    return buildClaudeProfilePreparation({
-      profile: this.routedProfile(),
-      home: this.routedHome(),
-      systemDefaultHome: this.systemDefaultHome(),
-      envPatch: this.launchEnv()
-    })
+    const profile = this.routedProfile()
+    const home = this.routedHome()
+    return {
+      configDir: home ?? this.systemDefaultHome(),
+      runtime: 'host',
+      wslDistro: null,
+      wslLinuxConfigDir: null,
+      envPatch: this.launchEnv(),
+      provenance: home ? `profile:${profile?.accountId}` : 'system',
+      ...(home && profile
+        ? { readingAccount: { accountId: profile.accountId, runtime: 'host', wslDistro: null } }
+        : {})
+    }
   }
 
   /** Compare pre-routing terminals against the selection; null means no account is selected. */
@@ -335,11 +330,26 @@ export class ClaudeProfileRouter {
     return !selected || !systemDefault || !isSameClaudeLogin(selected, systemDefault)
   }
 
-  routesToAccount = (): boolean => this.routedProfile() !== null
-  accountUsagePreparation = (accountId: string): ClaudeRuntimeAuthPreparation =>
-    claudeAccountUsagePreparation(this, accountId)
-  accountSelectionHomes = (launchEnv: NodeJS.ProcessEnv = process.env): Promise<string[]> =>
-    claudeProfileSelectionHomes(this, this.args.getSettings(), this.envReady, launchEnv)
-  accountHomes = (): string[] => listClaudeProfileHomes(this.args.dataRoot)
-  accountHomesAsync = (): Promise<string[]> => listClaudeProfileHomesAsync(this.args.dataRoot)
+  routesToAccount(): boolean {
+    return this.routedProfile() !== null
+  }
+
+  /** Read usage from the same login the account would launch with. */
+  accountUsagePreparation(accountId: string): ClaudeRuntimeAuthPreparation {
+    return claudeAccountUsagePreparation(this, accountId)
+  }
+
+  async accountSelectionHomes(launchEnv: NodeJS.ProcessEnv = process.env): Promise<string[]> {
+    return claudeProfileSelectionHomes(this, this.args.getSettings(), this.envReady, launchEnv)
+  }
+
+  /** Every account folder on this host, selected or not. */
+  accountHomes(): string[] {
+    return listClaudeProfileHomes(this.args.dataRoot)
+  }
+
+  /** Async listing of every account folder on this host, for non-blocking fallback probes. */
+  async accountHomesAsync(): Promise<string[]> {
+    return listClaudeProfileHomesAsync(this.args.dataRoot)
+  }
 }

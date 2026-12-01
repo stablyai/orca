@@ -14,7 +14,7 @@ import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/executi
 import { removeWorktree } from '../../../git/worktrees/removal/worktree-removal'
 import { runHook, getEffectiveHooksAsync } from '../../../workspace-hooks/hooks'
 import { removeWorktreeLinkedPaths } from '../../../ipc/worktrees/linked-paths/worktree-symlinks'
-import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
+import { getWorktreeSharedLinkPaths } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import { prepareRegisteredLocalWorktreeRemoval } from '../../../ipc/worktrees/removal/registered-local-worktree-preflight'
 import { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
 export { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
@@ -114,7 +114,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     console.warn(`[hooks] ${warning}`)
   }
 
-  const linkedPaths = await getWorktreeSharedLinkPathsAsync(repo)
+  const linkedPaths = getWorktreeSharedLinkPaths(repo)
   const { refreshed, guard, markerMissing } = await prepareRegisteredLocalWorktreeRemoval({
     repo,
     canonicalWorktreePath: canonicalPath,

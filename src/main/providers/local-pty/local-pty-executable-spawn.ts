@@ -1,6 +1,5 @@
 import { basename, isAbsolute, join } from 'node:path'
 import { existsSync, accessSync, statSync, chmodSync, constants as fsConstants } from 'node:fs'
-import { access } from 'node:fs/promises'
 import type * as pty from 'node-pty'
 import {
   nodePtyNativeBuildEntryDir,
@@ -54,41 +53,10 @@ export function getShellValidationError(shellPath: string): string | null {
   return null
 }
 
-const resolvedUnixShellCache = new Map<string, string>()
-
-export async function resolveUnixShellPathAsync(shellPath: string): Promise<string> {
-  if (!isAbsolute(shellPath)) {
-    return shellPath
-  }
-  const cached = resolvedUnixShellCache.get(shellPath)
-  if (cached) {
-    return cached
-  }
-  const candidates = [
-    shellPath,
-    ...UNIX_SHELL_FALLBACKS.filter((candidate) => candidate !== shellPath)
-  ]
-  for (const candidate of candidates) {
-    const ok = await access(candidate, fsConstants.X_OK).then(
-      () => true,
-      () => false
-    )
-    if (ok) {
-      resolvedUnixShellCache.set(shellPath, candidate)
-      return candidate
-    }
-  }
-  throw new Error(`No executable Unix shell found (tried: ${candidates.join(', ')})`)
-}
-
 /** Resolve absolute Unix paths before fork; leave bare/relative commands to execvp PATH/cwd lookup. */
 export function resolveUnixShellPath(shellPath: string): string {
   if (!isAbsolute(shellPath)) {
     return shellPath
-  }
-  const cached = resolvedUnixShellCache.get(shellPath)
-  if (cached) {
-    return cached
   }
   const candidates = [
     shellPath,
@@ -96,7 +64,6 @@ export function resolveUnixShellPath(shellPath: string): string {
   ]
   const resolved = candidates.find((candidate) => getShellValidationError(candidate) === null)
   if (resolved) {
-    resolvedUnixShellCache.set(shellPath, resolved)
     return resolved
   }
   throw new Error(`No executable Unix shell found (tried: ${candidates.join(', ')})`)
