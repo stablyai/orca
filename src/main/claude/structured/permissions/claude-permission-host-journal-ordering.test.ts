@@ -74,6 +74,7 @@ async function openRealHostRig(root: string, scenario: FakeConnectionScenario) {
   const sendMode = setClaudePermissionMode({
     setPermissionMode: async () => {}
   })
+  const existingFence = store.getRecord(HOST_TEST_SESSION)?.lease.runtimeFence ?? null
   let host!: StructuredAgentSessionHost
   const adapter = new ClaudeStructuredSessionAdapter({
     logger,
@@ -87,8 +88,8 @@ async function openRealHostRig(root: string, scenario: FakeConnectionScenario) {
       claudeConfigDir: '/claude',
       providerSessionId: HOST_TEST_THREAD,
       resumeLeafUuid: null,
-      resumesTranscript: false,
-      continuesChain: false,
+      resumesTranscript: existingFence !== null,
+      continuesChain: existingFence !== null,
       cliFlag: async () => 'unknown'
     }),
     readProcessStartTime: async () => 1,
@@ -169,7 +170,6 @@ async function openRealHostRig(root: string, scenario: FakeConnectionScenario) {
     now: () => HOST_TEST_NOW + rigId * 1_000
   })
 
-  const existingFence = store.getRecord(HOST_TEST_SESSION)?.lease.runtimeFence ?? null
   const attachResult = await host.attach(
     CALLER,
     hostTestAttachParams(existingFence, {
