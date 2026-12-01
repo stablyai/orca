@@ -1,8 +1,12 @@
+const { execFileSync } = require('node:child_process')
 const {
+  closeSync,
   copyFileSync,
   existsSync,
   mkdirSync,
+  openSync,
   readFileSync,
+  readSync,
   readdirSync,
   realpathSync,
   rmSync
@@ -39,11 +43,9 @@ const PACKAGED_RUNTIME_PACKAGE_ROOTS = [
   '@linear/sdk',
   '@orca/process-host',
   '@parcel/watcher',
-  'electron-updater',
   'i18next',
   'jsonc-parser',
   'node-pty',
-  'posthog-node',
   'proper-lockfile',
   'smol-toml',
   'ssh2',
@@ -94,12 +96,14 @@ const PACKAGED_MAIN_SOURCE_RE = /^out\/main\/.+\.js$/
 const TYPE_DECLARATION_ARTIFACT_RE = /\.d\.(?:c|m)?ts(?:\.map)?$/
 const JS_SOURCE_MAP_ARTIFACT_RE = /\.(?:c|m)?js\.map$/
 const NATIVE_DEBUG_AND_LINK_ARTIFACT_RE = /\.(?:pdb|lib|exp|iobj|ipdb)$/i
-const CLAUDE_AGENT_SDK_BROWSER_ENTRY = join('@anthropic-ai', 'claude-agent-sdk', 'browser-sdk.js')
-// Package entry points prunePackagedBuildOnlyArtifacts deletes on purpose; the import guard skips them.
-const PRUNED_UNUSED_RUNTIME_ENTRIES = [
-  CLAUDE_AGENT_SDK_BROWSER_ENTRY,
-  join('js-yaml', 'dist', 'js-yaml.mjs')
+const CLAUDE_AGENT_SDK_UNUSED_ENTRIES = [
+  join('@anthropic-ai', 'claude-agent-sdk', 'browser-sdk.js'),
+  join('@anthropic-ai', 'claude-agent-sdk', 'bridge.mjs'),
+  join('@anthropic-ai', 'claude-agent-sdk', 'core.mjs'),
+  join('@anthropic-ai', 'claude-agent-sdk', 'extractFromBunfs.js')
 ]
+// Package entry points prunePackagedBuildOnlyArtifacts deletes on purpose; the import guard skips them.
+const PRUNED_UNUSED_RUNTIME_ENTRIES = [...CLAUDE_AGENT_SDK_UNUSED_ENTRIES]
 
 function findPackageRootJsonPath(packageName, startDir) {
   let dir = startDir
@@ -442,6 +446,51 @@ function conptyTargetsArch(nodePtyDir, electronArch) {
   return readPeMachine(releaseAddon) === PE_MACHINE[normalizeNodePtyWindowsArch(electronArch)]
 }
 
+const ELF_MACHINE_BY_ARCH = { x64: 0x3e, arm64: 0xb7 }
+const DARWIN_LIPO_ARCH_BY_ARCH = { x64: 'x86_64', arm64: 'arm64' }
+
+/** Whether a compiled Unix node-pty addon matches the target slice architecture. */
+function unixPtyAddonMatchesArch(addonPath, electronPlatformName, architecture) {
+  if (!existsSync(addonPath)) {
+    return false
+  }
+  if (electronPlatformName === 'darwin') {
+    const expected = DARWIN_LIPO_ARCH_BY_ARCH[architecture]
+    if (!expected) {
+      return false
+    }
+    try {
+      const archs = execFileSync('/usr/bin/lipo', ['-archs', addonPath], { encoding: 'utf8' })
+        .trim()
+        .split(/\s+/)
+      return archs.includes(expected)
+    } catch {
+      return false
+    }
+  }
+  if (electronPlatformName === 'linux') {
+    const expected = ELF_MACHINE_BY_ARCH[architecture]
+    if (!expected) {
+      return false
+    }
+    const fd = openSync(addonPath, 'r')
+    try {
+      const header = Buffer.alloc(20)
+      if (readSync(fd, header, 0, 20, 0) < 20) {
+        return false
+      }
+      if (header[0] !== 0x7f || header[1] !== 0x45 || header[2] !== 0x4c || header[3] !== 0x46) {
+        return false
+      }
+      const machine = header[5] === 2 ? header.readUInt16BE(18) : header.readUInt16LE(18)
+      return machine === expected
+    } finally {
+      closeSync(fd)
+    }
+  }
+  return false
+}
+
 function prunePackagedNodePty(resourcesDir, electronPlatformName, electronArch) {
   const nodePtyDir = join(resourcesDir, 'node_modules', 'node-pty')
   if (!existsSync(nodePtyDir)) {
@@ -480,6 +529,33 @@ function prunePackagedNodePty(resourcesDir, electronPlatformName, electronArch) 
 
   if (electronPlatformName === 'win32') {
     ensurePackagedNodePtyConptyRuntime(nodePtyDir, electronArch)
+  } else if (
+    unixPtyAddonMatchesArch(
+      join(nodePtyDir, 'build', 'Release', 'pty.node'),
+      electronPlatformName,
+      architecture
+    ) &&
+    (electronPlatformName !== 'darwin' ||
+      unixPtyAddonMatchesArch(
+        join(nodePtyDir, 'build', 'Release', 'spawn-helper'),
+        electronPlatformName,
+        architecture
+      ))
+  ) {
+    // build/Release/pty.node matches the target slice and loads ahead of prebuilds/ and bin/ on Unix.
+    rmSync(join(nodePtyDir, 'prebuilds'), { recursive: true, force: true })
+    rmSync(join(nodePtyDir, 'bin'), { recursive: true, force: true })
+  }
+  const nodePtyBuildDir = join(nodePtyDir, 'build')
+  if (existsSync(nodePtyBuildDir)) {
+    // Remove node-gyp intermediates (obj.target/*.o, .deps, Makefile, config.gypi, *.mk); only build/Release ships.
+    rmSync(join(nodePtyBuildDir, 'Release', 'obj.target'), { recursive: true, force: true })
+    rmSync(join(nodePtyBuildDir, 'Release', '.deps'), { recursive: true, force: true })
+    for (const entry of readdirSync(nodePtyBuildDir)) {
+      if (entry !== 'Release') {
+        rmSync(join(nodePtyBuildDir, entry), { recursive: true, force: true })
+      }
+    }
   }
   // Why: node-pty resolves runtime binaries from build/Release or prebuilds/<platform>-<arch>,
   // never from third_party/conpty (copied into build/Release/conpty above on win32), deps/winpty, or src.
@@ -558,21 +634,30 @@ function prunePackagedBuildOnlyArtifacts(resourcesDir) {
       }
     }
   }
-  // node-addon-api contains only C++ headers for node-gyp builds; sonner (serve-sim React UI dep) and argparse (js-yaml CLI-only dep) are never loaded in Node.
+  // node-addon-api contains only C++ headers for node-gyp builds; sonner (serve-sim React UI dep) is never loaded in Node.
   rmSync(join(nodeModulesDir, 'node-addon-api'), { recursive: true, force: true })
   rmSync(join(nodeModulesDir, 'sonner'), { recursive: true, force: true })
-  rmSync(join(nodeModulesDir, 'argparse'), { recursive: true, force: true })
-  // yaml/browser is browser-only. js-yaml/dist holds its UMD bundles and the ESM entry, unused because electron-updater require()s js-yaml.
+  // yaml/browser is browser-only.
   rmSync(join(nodeModulesDir, 'yaml', 'browser'), { recursive: true, force: true })
-  rmSync(join(nodeModulesDir, 'js-yaml', 'dist'), { recursive: true, force: true })
-  // ssh2 native crypto C++ source and README are compile-only/docs.
+  // ssh2 native crypto C++ source, tests, and README are compile-only/docs.
   rmSync(join(nodeModulesDir, 'ssh2', 'lib', 'protocol', 'crypto', 'src'), {
     recursive: true,
     force: true
   })
+  rmSync(join(nodeModulesDir, 'ssh2', 'test'), { recursive: true, force: true })
   rmSync(join(nodeModulesDir, 'ssh2', 'README.md'), { force: true })
-  // Browser-only SDK entry; desktop/Node runtime only imports sdk.mjs/core.mjs/bridge.mjs.
-  rmSync(join(nodeModulesDir, CLAUDE_AGENT_SDK_BROWSER_ENTRY), { force: true })
+  // Desktop runtime only imports the root sdk.mjs export; browser/bridge/core/extract subpaths and core-*.mjs chunks are unused.
+  for (const unusedEntry of CLAUDE_AGENT_SDK_UNUSED_ENTRIES) {
+    rmSync(join(nodeModulesDir, unusedEntry), { force: true })
+  }
+  const claudeSdkDir = join(nodeModulesDir, '@anthropic-ai', 'claude-agent-sdk')
+  if (existsSync(claudeSdkDir)) {
+    for (const entry of readdirSync(claudeSdkDir)) {
+      if (/^core-.*\.mjs$/.test(entry)) {
+        rmSync(join(claudeSdkDir, entry), { force: true })
+      }
+    }
+  }
   // i18next Node exports resolve to dist/cjs and dist/esm; UMD and root bundles are browser-only.
   const i18nextDir = join(nodeModulesDir, 'i18next')
   if (existsSync(i18nextDir)) {
@@ -580,10 +665,6 @@ function prunePackagedBuildOnlyArtifacts(resourcesDir) {
       rmSync(join(i18nextDir, entry), { recursive: true, force: true })
     }
   }
-  // PostHog packages ship compiled JS in dist/lib; src/ contains TypeScript sources and *.spec.ts tests.
-  rmSync(join(nodeModulesDir, 'posthog-node', 'src'), { recursive: true, force: true })
-  rmSync(join(nodeModulesDir, '@posthog', 'core', 'src'), { recursive: true, force: true })
-  rmSync(join(nodeModulesDir, '@posthog', 'types', 'src'), { recursive: true, force: true })
   // serve-sim Swift/Obj-C build sources and tests are compile-only (keep src/ for ./state export).
   const serveSimDir = join(nodeModulesDir, 'serve-sim')
   if (existsSync(serveSimDir)) {

@@ -13,6 +13,7 @@ import { botActivityRowTitle } from './bot-activity-row-title'
 import { botConnectorTitleText } from './bot-connector-titles'
 import { pairedAskSenderName } from './BotPairedAskNeedRow'
 import { useBotNow, type BotNeedView } from './use-bot-now'
+import { visibleWithOverflow } from '../../../../shared/list-overflow'
 
 /** Asks listed by name; the rest are counted. */
 const SHOWN = 3
@@ -89,8 +90,9 @@ export function BotHoverNeedsYou({
   if (total === 0) {
     return null
   }
-  const asks = now.needs.slice(0, SHOWN).map((need) => askOf(need, bot, t))
-  const moreAsks = now.needs.length - asks.length
+  const shownNeeds = visibleWithOverflow(now.needs, SHOWN)
+  const asks = shownNeeds.visible.map((need) => askOf(need, bot, t))
+  const moreAsks = shownNeeds.hiddenCount
   return (
     <div className="mt-2.5 flex flex-col gap-1.5 border-t border-border pt-2">
       {/* The heading is the way in: it opens the bot's Home, where Needs you leads. */}

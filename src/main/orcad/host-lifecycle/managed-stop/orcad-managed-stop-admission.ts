@@ -5,13 +5,6 @@ import { stopOrcadAutomationScheduler } from '../../host-runtime/orcad-automatio
 import { holdOrcadTerminalAdmissionUntilExit } from './orcad-stop-terminal-admission'
 
 // Keep daemon imports lazy so entry loading cannot initialize native code.
-/** A stop that retires the daemon (decommission, rollback) ends the host's chats first. */
-async function endChatsLazily(): Promise<void> {
-  const { endStructuredAgentSessionHostChats } =
-    await import('../../../runtime/agent-session/lifecycle/structured-agent-session-host-chat-ending')
-  await endStructuredAgentSessionHostChats()
-}
-
 async function retireLazily(): Promise<OrcadDaemonRetirement> {
   const { retireOrcadDaemonIfIdle } = await import('../../daemon/orcad-daemon-retirement')
   return retireOrcadDaemonIfIdle()
@@ -22,8 +15,7 @@ export async function prepareOrcadManagedStop(
   request: OrcadManagedStopRequest,
   retire: () => Promise<OrcadDaemonRetirement> = retireLazily,
   stopAutomations: () => void = stopOrcadAutomationScheduler,
-  holdTerminalAdmission: () => void = holdOrcadTerminalAdmissionUntilExit,
-  endChats: () => Promise<void> = endChatsLazily
+  holdTerminalAdmission: () => void = holdOrcadTerminalAdmissionUntilExit
 ): Promise<void> {
   // Fence spawns before potentially slow daemon retirement.
   holdTerminalAdmission()
@@ -32,11 +24,6 @@ export async function prepareOrcadManagedStop(
   if (!request.retireIdleDaemon) {
     return
   }
-  // An update keeps chats in the daemon; a stop that retires it keeps none. A host whose census
-  // already counted them never gets here with any; this ends those it couldn't count (uninstall).
-  await endChats().catch((error: unknown) => {
-    console.error('[orcad] could not end chats before retiring the daemon:', error)
-  })
   const outcome = await retire().catch((error: unknown): OrcadDaemonRetirement => ({
     retirement: 'unverifiable',
     liveSessions: null,

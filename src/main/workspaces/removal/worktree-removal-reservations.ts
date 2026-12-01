@@ -6,6 +6,20 @@ const NO_REMOVALS: ReadonlyMap<string, WorktreeRemovalRecord> = new Map()
 export class WorktreeRemovalReservations extends Map<string, WorktreeRemovalRecord> {
   private readonly byRepo = new Map<string, Map<string, WorktreeRemovalRecord>>()
   private readonly snapshots = new Map<string, ReadonlyMap<string, WorktreeRemovalRecord>>()
+  private readonly onRecordChange?: (
+    previous: WorktreeRemovalRecord | undefined,
+    next: WorktreeRemovalRecord | undefined
+  ) => void
+
+  constructor(
+    onRecordChange?: (
+      previous: WorktreeRemovalRecord | undefined,
+      next: WorktreeRemovalRecord | undefined
+    ) => void
+  ) {
+    super()
+    this.onRecordChange = onRecordChange
+  }
 
   override set(id: string, record: WorktreeRemovalRecord): this {
     const previous = this.get(id)
@@ -23,6 +37,7 @@ export class WorktreeRemovalReservations extends Map<string, WorktreeRemovalReco
     }
     records.set(id, record)
     this.snapshots.delete(record.repoId)
+    this.onRecordChange?.(previous, record)
     return this
   }
 
@@ -32,13 +47,21 @@ export class WorktreeRemovalReservations extends Map<string, WorktreeRemovalReco
       return false
     }
     this.removeRepoRecord(id, previous.repoId)
-    return super.delete(id)
+    const deleted = super.delete(id)
+    if (deleted) {
+      this.onRecordChange?.(previous, undefined)
+    }
+    return deleted
   }
 
   override clear(): void {
+    const existing = this.onRecordChange ? [...this.values()] : []
     super.clear()
     this.byRepo.clear()
     this.snapshots.clear()
+    for (const record of existing) {
+      this.onRecordChange?.(record, undefined)
+    }
   }
 
   snapshotForRepo(repoId: string): ReadonlyMap<string, WorktreeRemovalRecord> {
