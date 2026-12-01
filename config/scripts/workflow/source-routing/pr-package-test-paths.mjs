@@ -220,7 +220,8 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/shared/agent-session/lifecycle/launch/agent-session-setup-commands.windows.test.ts',
   'src/main/external-editors/external-editor-launch.win32.test.ts',
   'src/cli/orchestration/recovery/orchestration-mutation-recovery.test.ts',
-  'src/main/cli/launchers/cli-dev-launcher.win32.test.ts'
+  'src/main/cli/launchers/cli-dev-launcher.win32.test.ts',
+  'src/main/managed-server/install/remote-windows-script-file.windows.test.ts'
 ]
 
 const WINDOWS_BOUNDARY_PREFIXES = [
@@ -265,10 +266,13 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'src/main/daemon/provider-relay/provider-relay-stdout-pipe.ts',
   'src/main/daemon/provider-relay/provider-relay-windows-jobs.ts',
   'src/main/external-editors/external-editor-launch',
+  'src/main/managed-server/install/remote-install-lock-',
+  'src/main/managed-server/install/remote-windows-script-file',
   'src/main/orca-profiles/',
   'src/main/persistence/profile-state/',
   'src/main/runtime/files/watch/windows-file-watch',
   'src/main/runtime/rpc/server/pairing/',
+  'src/main/ssh/remote-exec/ssh-remote-powershell',
   'src/main/windows/',
   'src/shared/agent-launch/startup/setup-agent-sequencing',
   'src/shared/agent-session/lifecycle/launch/agent-session-setup-commands',

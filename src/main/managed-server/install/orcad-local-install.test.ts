@@ -38,7 +38,7 @@ import { ORCAD_INSTALL_MODEL } from './remote-install-model'
 import { acquireInstallLock } from './remote-install-lock'
 import {
   tryCreateInstallLockCommand,
-  tryStealInstallLockCommand
+  posixStealInstallLockCommand
 } from './remote-install-lock-commands'
 import { gcRemoteNodeRuntimeStore } from './remote-node-runtime-store-gc'
 import { withRuntimeStoreLock } from './remote-node-runtime-store-lock'
@@ -517,7 +517,9 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
         expect(String((await once(publishing, 'data'))[0])).toBe('READY')
         const contender = { ...owner, token: 'ssh-contender' }
         expect(
-          (await execCommand(conn, tryStealInstallLockCommand(host, lock, 1_200, contender))).trim()
+          (
+            await execCommand(conn, posixStealInstallLockCommand(host, lock, 1_200, contender))
+          ).trim()
         ).toBe('BUSY')
         expect(await readFile(join(lock, owner.fileName), 'utf8')).toBe(owner.token)
       } finally {
@@ -541,7 +543,7 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
       await writeFile(join(lock, '.boot-id'), 'linux:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa:1')
 
       expect(
-        (await execCommand(conn, tryStealInstallLockCommand(host, lock, 1_200, contender))).trim()
+        (await execCommand(conn, posixStealInstallLockCommand(host, lock, 1_200, contender))).trim()
       ).toBe('BUSY')
       expect(await readFile(join(lock, owner.fileName), 'utf8')).toBe(owner.token)
     }

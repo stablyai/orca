@@ -5,9 +5,9 @@ import { execHostCommand } from '../../ssh/remote-exec/remote-host-exec'
 import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
 import {
   probeInstallLockExistsCommand,
-  tryCreateInstallLockCommand,
-  tryStealInstallLockCommand
+  tryCreateInstallLockCommand
 } from './remote-install-lock-commands'
+import { stealInstallLock } from './remote-install-lock-steal'
 import { removeRemoteTreeCommand } from '../../ssh/remote-exec/ssh-remote-commands'
 import { powerShellCommand } from '../../ssh/remote-exec/ssh-remote-powershell'
 import { quotePowerShellLiteral as powerShellLiteral } from '../../../shared/shell/launch/powershell-native-argument'
@@ -67,12 +67,9 @@ export async function tryAcquireRelayGcClaim(
     if (created.trim().endsWith('OK')) {
       return await writeRelayGcClaimOwner(conn, remoteRelayDir, host, signal)
     }
-    const stolen = await execHostCommand(
-      conn,
-      host,
-      tryStealInstallLockCommand(host, claimPath, RELAY_GC_CLAIM_STALE_SECONDS),
-      { signal }
-    )
+    const stolen = await stealInstallLock(conn, host, claimPath, RELAY_GC_CLAIM_STALE_SECONDS, {
+      signal
+    })
     if (!stolen.trim().endsWith('OK')) {
       return null
     }
@@ -205,12 +202,9 @@ export async function waitForRelayGcClaimRelease(
       return
     }
     const claimPath = relayGcClaimPath(remoteRelayDir)
-    const recovered = await execHostCommand(
-      conn,
-      host,
-      tryStealInstallLockCommand(host, claimPath, RELAY_GC_CLAIM_STALE_SECONDS),
-      { signal }
-    ).catch((error) => {
+    const recovered = await stealInstallLock(conn, host, claimPath, RELAY_GC_CLAIM_STALE_SECONDS, {
+      signal
+    }).catch((error) => {
       if (isUnconfirmedSshCommandTermination(error)) {
         throw error
       }
