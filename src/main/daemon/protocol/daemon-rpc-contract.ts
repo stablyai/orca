@@ -12,6 +12,7 @@ import type {
 import type { SpawnIntent } from '../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type { SessionInfo } from './daemon-session-info'
 import type {
+  CancelProcessInspectionRequest,
   ConfirmForegroundProcessRequest,
   ConfirmShellForegroundRequest,
   GetForegroundProcessRequest,
@@ -133,6 +134,8 @@ export type KillRequest = {
     expectedIncarnationId?: string
     requireNoAgentOwner?: boolean
     requireUnattached?: boolean
+    requireIdle?: true
+    idleCheckSinceMs?: number
   }
 }
 
@@ -187,6 +190,16 @@ export type SessionNoticeRequest = {
   type: 'reportFocusLost' | 'requestRepaint'
   payload: {
     sessionId: string
+  }
+}
+
+export type ExportSessionsRequest = {
+  id: string
+  type: 'exportSessions'
+  payload: {
+    targetSocketPath: string
+    targetToken: string
+    senderBinPath?: string
   }
 }
 
@@ -262,10 +275,12 @@ export type DaemonRequest =
   | GetCwdRequest
   | GetForegroundProcessRequest
   | InspectProcessRequest
+  | CancelProcessInspectionRequest
   | ConfirmForegroundProcessRequest
   | ConfirmShellForegroundRequest
   | TerminalBufferActionRequest
   | SessionNoticeRequest
+  | ExportSessionsRequest
   | ShutdownRequest
   | PingRequest
   | SystemResolverHealthRequest

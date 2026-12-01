@@ -3,6 +3,7 @@ import { Editor } from '@tiptap/core'
 import { encodeRawMarkdownHtmlForRichEditor } from '../../rich-markdown/raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from '../../rich-markdown/schema/rich-markdown-extensions'
 import { createRichMarkdownEditorCodec } from '../../rich-markdown/document/rich-markdown-source-transport'
+import { getMarkdownRichModeUnsupportedReason } from './markdown-rich-mode'
 
 function roundTripMarkdown(content: string): string {
   const codec = createRichMarkdownEditorCodec()
@@ -121,5 +122,12 @@ describe('rich markdown round trip', () => {
     expect(markdownAfterTypingBesideImage('Intro\n\n![shot](shot.png)\n\nOutro\n', 'X')).toBe(
       'Intro\n\n![shot](shot.png)X\n\nOutro'
     )
+  })
+
+  it('keeps fences indented up to three spaces, as inside a list item', () => {
+    const listFence = '- step\n\n    ```tsx\n    <Image src="a" />\n    ```\n'
+    expect(roundTripMarkdown(listFence)).toBe('- step\n  ```tsx\n  <Image src="a" />\n  ```')
+    expect(getMarkdownRichModeUnsupportedReason(listFence)).toBeNull()
+    expect(roundTripMarkdown('  ```ts\n  const a = 1\n  ```\n')).toBe('```ts\nconst a = 1\n```')
   })
 })

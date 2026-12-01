@@ -19,6 +19,10 @@ import {
   getAgentStatusHooksDescription,
   getAgentStatusHooksTitle
 } from './behavior/agent-status-hooks-copy'
+import {
+  getAgentCliUpdateCheckDescription,
+  getAgentCliUpdateCheckTitle
+} from './behavior/agent-cli-update-check-copy'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { AgentLaunchSettingsSection } from './launch/AgentLaunchSettingsSection'
@@ -92,6 +96,7 @@ export function AgentsPane({
           wslCapabilitiesLoading={wslCapabilitiesLoading}
         />
         <AgentStatusHooksSetting settings={settings} updateSettings={updateSettings} />
+        <AgentCliUpdateCheckSetting settings={settings} updateSettings={updateSettings} />
         <SettingsSwitchRow
           label={getClaudeSubagentNavigationTitle(t)}
           description={getClaudeSubagentNavigationDescription(t)}
@@ -141,6 +146,26 @@ function AgentStatusHooksSetting({ settings, updateSettings }: AgentSettingProps
       {/* Install and Remove act on this computer's agent configs, which a paired browser can't reach. */}
       {enabled && !isPairedWebClientWindow() ? <AgentHookConsentRows /> : null}
     </>
+  )
+}
+
+function AgentCliUpdateCheckSetting({ settings, updateSettings }: AgentSettingProps) {
+  const t = useTranslate()
+  const enabled = settings.checkAgentCliUpdates !== false
+  return (
+    <SettingsSwitchRow
+      label={getAgentCliUpdateCheckTitle(t)}
+      description={getAgentCliUpdateCheckDescription(t)}
+      checked={enabled}
+      onChange={() => {
+        const next = !enabled
+        if (!next) {
+          useAppStore.getState().clearAgentCliUpdates()
+        }
+        void updateSettings({ checkAgentCliUpdates: next })
+      }}
+      ariaLabel={getAgentCliUpdateCheckTitle(t)}
+    />
   )
 }
 
