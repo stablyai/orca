@@ -9,18 +9,30 @@ import { selectIsSleepingWorktree } from '@/components/sidebar/workspace-actions
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import { useAppStore } from '@/store'
 import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
-import { usageLimitStopBadgeLabel, type UsageLimitStopBadgeTip } from './BotUsageLimitMark'
+import { joinSentences, sentenceStop } from '../../../../shared/text/sentence-joining'
+import type { UsageLimitStopBadgeTip } from './BotUsageLimitMark'
 
 // StatusIndicator draws these as 12px icons; every other status is an 8px dot or spinner.
 const ICON_STATUSES = new Set<WorktreeStatus | null>(['monitoring', 'permission', 'unconfirmed'])
 // The quiet statuses a sleeping home shows as a moon.
 const QUIET_STATUSES = new Set<WorktreeStatus | null>(['active', 'done', 'inactive'])
+// A real stop (. ! ? 。 …), possibly inside closing quotes or brackets; a bare ")" is not one.
+const ENDS_SENTENCE = /[\p{Sentence_Terminal}\u2026][\p{Pe}\p{Pf}"']*$/u
+const TRAILING_MARKS = /[\p{P}\p{S}]+$/u
 
 export type BotAvatarBadgeState = {
   status: WorktreeStatus | null
   sleeping: boolean
   /** Stopped on a usage limit while quiet: a solid amber gauge badge, with this as its tooltip. */
   stopTip?: UsageLimitStopBadgeTip | null
+}
+
+// Why: screen readers get the tip's two lines as two sentences, stopped in the title's language
+// (。 after CJK text, "." otherwise), so a pack title like "Usage limit (5h)" still ends before the time.
+function usageLimitStopLabel({ title, detail }: UsageLimitStopBadgeTip): string {
+  const stop =
+    title === '' || ENDS_SENTENCE.test(title) ? '' : sentenceStop(title.replace(TRAILING_MARKS, ''))
+  return joinSentences([`${title}${stop}`, detail])
 }
 
 /** Whether the home sleeps while its status is quiet, so its badge is the moon. */
@@ -69,7 +81,7 @@ export function BotAvatarStatusBadge({
 }: BotAvatarBadgeState): React.JSX.Element | null {
   const anchor = 'absolute right-[3px] bottom-[3px] flex size-0 items-center justify-center'
   if (stopTip) {
-    const label = usageLimitStopBadgeLabel(stopTip)
+    const label = usageLimitStopLabel(stopTip)
     return (
       <span data-worktree-card-status-slot="" className={anchor}>
         <Tooltip delayDuration={STATE_INDICATOR_TOOLTIP_DELAY_MS}>
