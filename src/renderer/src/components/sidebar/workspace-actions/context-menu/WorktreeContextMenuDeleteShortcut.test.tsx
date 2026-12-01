@@ -2,7 +2,7 @@
 
 import type React from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
@@ -16,6 +16,11 @@ const isMac = navigator.userAgent.includes('Mac')
 const deleteChord = isMac
   ? { key: 'Backspace', code: 'Backspace', metaKey: true, shiftKey: true }
   : { key: 'Backspace', code: 'Backspace', ctrlKey: true, shiftKey: true }
+
+beforeAll(async () => {
+  // Keep the cold popup import outside the menu query's timeout.
+  await import('./WorktreeContextMenuPopup')
+})
 
 afterEach(() => {
   cleanup()
