@@ -53,6 +53,11 @@ function useTabRowGrabSegments(
   return segments
 }
 
+/** Shared hover/drag indicator (10px tinted band and 2px accent line) for thin split and panel dividers. */
+export function PanelDragHandleBand(): React.JSX.Element {
+  return <span className="panel-drag-handle-band" aria-hidden="true" />
+}
+
 export function ResizeHandle({
   direction,
   thin = false,
@@ -245,12 +250,13 @@ export function ResizeHandle({
       ref={handleRef}
       className={`tab-group-split-resize-handle ${
         isHorizontal ? 'is-vertical' : 'is-horizontal'
-      }${thin ? ' is-thin' : ''}${dragging ? ' is-dragging' : ''}`}
+      }${thin ? ' is-thin panel-drag-handle' : ''}${dragging ? ' is-dragging' : ''}`}
       onPointerDown={onPointerDown}
     >
       {grabSegments?.map((style, index) => (
         <div key={index} className="tab-group-split-grab" style={style} />
       ))}
+      {thin ? <PanelDragHandleBand /> : null}
     </div>
   )
 }

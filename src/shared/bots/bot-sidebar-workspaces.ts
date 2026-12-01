@@ -1,12 +1,18 @@
+import { visibleWithOverflow } from '../list-overflow'
 import type { WorktreeStatus } from '../worktree/row-display/worktree-status-rollup'
 
 /** Lines a bot shows before "Show N more". */
 export const BOT_ACTIVE_WORKSPACE_LINE_LIMIT = 8
 
 /** The lines shown before "Show N more": the first few, plus the open one wherever it ranks. */
-export function capBotWorkspaceLines<T>(workspaces: readonly T[], open: T | undefined): T[] {
-  return workspaces.filter(
-    (workspace, index) => index < BOT_ACTIVE_WORKSPACE_LINE_LIMIT || workspace === open
+export function capBotWorkspaceLines<T>(
+  workspaces: readonly T[],
+  open: T | undefined
+): { visible: T[]; hiddenCount: number } {
+  return visibleWithOverflow(
+    workspaces,
+    BOT_ACTIVE_WORKSPACE_LINE_LIMIT,
+    (workspace) => workspace === open
   )
 }
 
@@ -38,9 +44,11 @@ export function countLiveBotWorkspaces(
   return counts
 }
 
-/** A folded bot's glyph: only exception statuses (needs you or failed); working is shown by the row's line. */
-export function botFoldLiveStatus(counts: BotWorkspaceLiveCounts): 'permission' | 'failed' | null {
-  return (['permission', 'failed'] as const).find((status) => counts[status] > 0) ?? null
+/** A folded bot's glyph: its most urgent live workspace's status, or none. */
+export function botFoldLiveStatus(
+  counts: BotWorkspaceLiveCounts
+): 'permission' | 'working' | 'failed' | null {
+  return (['permission', 'working', 'failed'] as const).find((status) => counts[status] > 0) ?? null
 }
 
 /** The bot's dot: the busiest of the bot and its workspaces, needs you over working. */

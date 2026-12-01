@@ -37,6 +37,8 @@ export type AcpStructuredTurnsDeps = {
   settle: (settlement: AcpDispatchSettlement) => void
   /** Replace the child so the next send reopens the session. */
   sessionLost: (error: Error) => void
+  cancelGraceMs?: number
+  onCancelTimeout?: (reason: string) => void
   /** The agent had no model for the prompt, which it may word like a sign-in failure. */
   modelRefusal?: (error: AcpAgentError) => SubmissionRejectionFact | undefined
 }

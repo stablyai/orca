@@ -1,4 +1,5 @@
-import type { ReactElement } from 'react'
+import type { ReactElement, RefObject } from 'react'
+import type { HostInstance } from 'react-native'
 import type { HostScreenController } from '../host-screen/use-host-screen-controller'
 import type {
   Section,
@@ -46,8 +47,8 @@ export function useMobileBotsListParts(controller: HostScreenController) {
     const collapseKey = section.collapseKey ?? section.key
     const newBotHostId = section.newBotHostId
     // One "+" for every computer: New bot picks where it runs; New group is this computer's.
-    const onNew = () =>
-      groupEditor.chooseNew(() => newBot.open(newBotHostId ?? null), section.botCount ?? 0)
+    const onNew = (anchor: RefObject<HostInstance | null>) =>
+      groupEditor.chooseNew(() => newBot.open(newBotHostId ?? null), section.botCount ?? 0, anchor)
     return (
       <MobileBotsSectionHeader
         section={section}
