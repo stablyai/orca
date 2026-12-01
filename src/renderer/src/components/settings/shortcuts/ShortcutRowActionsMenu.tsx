@@ -1,4 +1,4 @@
-import React, { useCallback, useRef } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Ban, MoreHorizontal, Plus } from 'lucide-react'
 import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
 import { cn } from '../../../lib/class-names'
@@ -52,6 +52,7 @@ export function ShortcutRowActionButtons({
 
   return (
     <div
+      data-shortcut-wide-actions=""
       className={cn(
         'flex shrink-0 items-center gap-0.5 empty:hidden',
         !clearOnly &&
@@ -124,6 +125,8 @@ export function ShortcutRowActionButtons({
   )
 }
 
+const SHORTCUT_ROW_NARROW_BREAKPOINT_PX = 416
+
 type ShortcutRowMenuActionId = 'append' | 'reset' | 'disable' | 'remove'
 
 type ShortcutRowMenuAction = {
@@ -143,6 +146,7 @@ type ShortcutRowActionsMenuProps = {
   onDisable: () => void
   onRemove: () => void
   onMenuOpen?: () => void
+  onWideCloseFocus?: () => void
 }
 
 export function ShortcutRowActionsMenu({
@@ -156,29 +160,67 @@ export function ShortcutRowActionsMenu({
   onReset,
   onDisable,
   onRemove,
-  onMenuOpen
+  onMenuOpen,
+  onWideCloseFocus
 }: ShortcutRowActionsMenuProps): React.JSX.Element | null {
   const t = useTranslate()
+  const [open, setOpen] = useState(false)
+  const triggerWrapperRef = useRef<HTMLDivElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const pendingFocusTransferRef = useRef(false)
+  const wideClosePendingRef = useRef(false)
+
+  useEffect(() => {
+    if (!open || typeof ResizeObserver === 'undefined') {
+      return
+    }
+    const wrapper = triggerWrapperRef.current
+    const container = wrapper?.closest('.group\\/shortcut')?.parentElement ?? wrapper?.parentElement
+    if (!wrapper || !container) {
+      return
+    }
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width
+      const isWide =
+        (width !== undefined && width > SHORTCUT_ROW_NARROW_BREAKPOINT_PX) ||
+        getComputedStyle(wrapper).display === 'none'
+      if (isWide) {
+        wideClosePendingRef.current = true
+        setOpen(false)
+      }
+    })
+    observer.observe(container)
+    return () => observer.disconnect()
+  }, [open])
 
   const handleOpenChange = useCallback(
-    (open: boolean): void => {
-      if (open) {
+    (nextOpen: boolean): void => {
+      setOpen(nextOpen)
+      if (nextOpen) {
         pendingFocusTransferRef.current = false
+        wideClosePendingRef.current = false
         onMenuOpen?.()
       }
     },
     [onMenuOpen]
   )
 
-  const handleCloseAutoFocus = useCallback((event: Event): void => {
-    // Appending a shortcut focuses the new recorder slot; don't pull focus back to the trigger.
-    if (pendingFocusTransferRef.current) {
-      pendingFocusTransferRef.current = false
-      event.preventDefault()
-    }
-  }, [])
+  const handleCloseAutoFocus = useCallback(
+    (event: Event): void => {
+      // Appending a shortcut focuses the new recorder slot; don't pull focus back to the trigger.
+      if (pendingFocusTransferRef.current) {
+        pendingFocusTransferRef.current = false
+        event.preventDefault()
+        return
+      }
+      if (wideClosePendingRef.current) {
+        wideClosePendingRef.current = false
+        event.preventDefault()
+        onWideCloseFocus?.()
+      }
+    },
+    [onWideCloseFocus]
+  )
 
   const handleSelectAction = useCallback(
     (actionId: ShortcutRowMenuActionId): void => {
@@ -234,12 +276,13 @@ export function ShortcutRowActionsMenu({
 
   return (
     <div
+      ref={triggerWrapperRef}
       className={cn(
         'hidden shrink-0 transition-opacity @max-[416px]/shortcut-row:inline-flex can-hover:pointer-events-none can-hover:opacity-0 can-hover:group-hover/shortcut:pointer-events-auto can-hover:group-hover/shortcut:opacity-100 can-hover:group-focus-within/shortcut:pointer-events-auto can-hover:group-focus-within/shortcut:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100',
         hasBinding && 'mt-0.5'
       )}
     >
-      <DropdownMenu modal={false} onOpenChange={handleOpenChange}>
+      <DropdownMenu modal={false} open={open} onOpenChange={handleOpenChange}>
         <DropdownMenuTrigger asChild>
           <Button
             ref={triggerRef}

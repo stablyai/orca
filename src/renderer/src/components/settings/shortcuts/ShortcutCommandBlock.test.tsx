@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import React, { useState } from 'react'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getKeybindingDefinition } from '../../../../../shared/keybindings/definitions'
 import type { KeybindingDefinition } from '../../../../../shared/keybindings/types'
@@ -369,5 +369,94 @@ describe('ShortcutCommandBlock clearOnly accessibility and metadata', () => {
       name: /Add shortcut for Toggle agent dashboard/i
     })
     expect(document.activeElement).not.toBe(addButton)
+  })
+
+  it('closes the narrow menu and focuses a visible wide control when row width crosses 416px', async () => {
+    const observers = new Set<TestResizeObserver>()
+    const originalResizeObserver = globalThis.ResizeObserver
+
+    class TestResizeObserver implements ResizeObserver {
+      private readonly callback: ResizeObserverCallback
+      private observedTarget: Element | null = null
+      constructor(callback: ResizeObserverCallback) {
+        this.callback = callback
+        observers.add(this)
+      }
+      observe(target: Element): void {
+        this.observedTarget = target
+      }
+      unobserve(): void {}
+      disconnect(): void {
+        observers.delete(this)
+      }
+      emitWidth(width: number): void {
+        const target = this.observedTarget ?? document.body
+        const contentRect: DOMRectReadOnly = {
+          x: 0,
+          y: 0,
+          width,
+          height: 36,
+          top: 0,
+          right: width,
+          bottom: 36,
+          left: 0,
+          toJSON: () => ({})
+        }
+        const entry: ResizeObserverEntry = {
+          target,
+          contentRect,
+          borderBoxSize: [],
+          contentBoxSize: [],
+          devicePixelContentBoxSize: []
+        }
+        this.callback([entry], this)
+      }
+    }
+
+    globalThis.ResizeObserver = TestResizeObserver
+    try {
+      renderDashboardBlock({
+        clearOnly: false,
+        modified: true,
+        effective: ['Mod+Alt+Shift+C']
+      })
+
+      const menuTrigger = screen.getByRole('button', {
+        name: /Actions for Toggle agent dashboard/i
+      })
+      fireEvent.pointerDown(menuTrigger, { button: 0, ctrlKey: false })
+      fireEvent.click(menuTrigger)
+
+      await screen.findByRole('menu')
+
+      const emitWidth = (width: number): void => {
+        for (const observer of observers) {
+          observer.emitWidth(width)
+        }
+      }
+
+      // Staying at <= 416px keeps the menu open so Escape still restores focus to the trigger.
+      act(() => {
+        emitWidth(400)
+      })
+      expect(screen.queryByRole('menu')).not.toBeNull()
+
+      // Crossing > 416px closes the menu and moves focus to a visible wide row action button.
+      act(() => {
+        emitWidth(500)
+      })
+
+      await waitFor(() => {
+        expect(screen.queryByRole('menu')).toBeNull()
+        const wideAddButton = screen.getByRole('button', {
+          name: /Add another shortcut for Toggle agent dashboard/i
+        })
+        expect(document.activeElement).toBe(wideAddButton)
+        expect(document.activeElement).not.toBe(document.body)
+        expect(document.activeElement).not.toBe(menuTrigger)
+      })
+    } finally {
+      globalThis.ResizeObserver = originalResizeObserver
+    }
   })
 })

@@ -83,6 +83,7 @@ export function ShortcutCommandBlock({
   const canDisable = !clearOnly && hasBinding
   const hasWideActions = canAppend || modified || canDisable || isMulti
   const showNarrowMenu = !clearOnly && (hasBinding || !showAppendSlot) && hasWideActions
+  const rowSurfaceRef = useRef<HTMLDivElement | null>(null)
   const addShortcutButtonRef = useRef<HTMLButtonElement | null>(null)
   const pendingMenuFallbackFocusRef = useRef(false)
 
@@ -118,6 +119,12 @@ export function ShortcutCommandBlock({
   )
   const handleMenuOpen = useCallback(() => {
     pendingMenuFallbackFocusRef.current = false
+  }, [])
+  const handleWideMenuCloseFocus = useCallback(() => {
+    const wideActionButton = rowSurfaceRef.current?.querySelector<HTMLButtonElement>(
+      '[data-shortcut-wide-actions] button:not(:disabled)'
+    )
+    wideActionButton?.focus()
   }, [])
   const handleDisable = useCallback(() => onDisableAction(item.id), [item.id, onDisableAction])
   const handleRemovePrimary = useCallback(
@@ -173,7 +180,10 @@ export function ShortcutCommandBlock({
       forceVisible
       className="@container/shortcut-row flex max-w-none flex-col"
     >
-      <div className="group/shortcut -mx-2 flex flex-col gap-1 rounded-md px-2 py-1 transition-colors hover:bg-accent/40 focus-within:bg-accent/40 has-[[data-state=open]]:bg-accent/40 @max-[416px]/shortcut-row:py-1.5">
+      <div
+        ref={rowSurfaceRef}
+        className="group/shortcut -mx-2 flex flex-col gap-1 rounded-md px-2 py-1 transition-colors hover:bg-accent/40 focus-within:bg-accent/40 has-[[data-state=open]]:bg-accent/40 @max-[416px]/shortcut-row:py-1.5"
+      >
         <div className="flex min-h-7 items-center gap-3 @max-[416px]/shortcut-row:flex-col @max-[416px]/shortcut-row:items-stretch @max-[416px]/shortcut-row:gap-1.5">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
             <span
@@ -256,6 +266,7 @@ export function ShortcutCommandBlock({
                 onDisable={handleDisable}
                 onRemove={handleRemovePrimary}
                 onMenuOpen={handleMenuOpen}
+                onWideCloseFocus={handleWideMenuCloseFocus}
               />
             ) : null}
 
