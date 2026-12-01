@@ -58,13 +58,21 @@ export const BotSharePeopleFields = {
     z.record(z.string(), z.number().int().nonnegative()).optional().catch(undefined)
   ),
   /** On a teammate's copy only: who is looking, the owner's name (null signed out) and the usable
-   *  teammates, as its host names them for the Items filter. Absent on the owner's own. */
+   *  teammates, as its host names them for the Items filter and the People tab. Absent on the
+   *  owner's own. */
   shareViewer: lazyZodSchema(() =>
     z
       .object({
         accountId: z.string(),
         ownerName: z.string().nullable(),
-        teammates: z.array(z.object({ accountId: z.string(), name: z.string() }))
+        teammates: z.array(
+          z.object({
+            accountId: z.string(),
+            name: z.string(),
+            /** They accepted, so their workspace opens; older hosts drop it. */
+            joined: z.literal(true).optional()
+          })
+        )
       })
       .optional()
       .catch(undefined)

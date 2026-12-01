@@ -1,4 +1,5 @@
 import { encodeDeviceProofMessage } from '../pairing/device-key-proof'
+import type { TeammateViewAuth } from '../pairing/teammate-view-auth'
 import type { MobileE2EETransport } from './mobile-e2ee-v2-contract'
 import type { PairedE2EEKeyPair, PairedE2EEPrimitives } from './paired-e2ee-primitives'
 import { PairedE2EEV2ClientSession } from './paired-e2ee-v2-client-session'
@@ -13,6 +14,8 @@ export type PairedE2EEDeviceKeyCredential = {
   kind: 'device-key'
   deviceId: string
   sign: (message: Uint8Array) => Promise<Uint8Array>
+  /** A shared agent's teammate connection acting in another teammate's workspace (teammate-view-auth.ts). */
+  teammateView?: TeammateViewAuth
 }
 
 export type PairedE2EEReadyVerdict =
@@ -211,7 +214,10 @@ function createV2Handshake(args: PairedE2EEClientHandshakeArgs): PairedE2EEClien
           transcriptHashB64,
           deviceId: credential.deviceId,
           deviceProofB64: args.primitives.encodeBase64(signature),
-          ...(options?.clientCapabilities ? { clientCapabilities: options.clientCapabilities } : {})
+          ...(options?.clientCapabilities
+            ? { clientCapabilities: options.clientCapabilities }
+            : {}),
+          ...(credential.teammateView ? { teammateView: credential.teammateView } : {})
         })
       )
     },

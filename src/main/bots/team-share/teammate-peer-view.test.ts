@@ -309,3 +309,21 @@ it('names the viewer as who types in the viewed list, and ends the view once the
   }))
   expect(peerViewEnded(view.device, r.runtime.bots.list())).toBe(true)
 })
+
+it('refuses a teammate’s forced invite or remove, on their own connection or a view, the list as it was', async () => {
+  const r = await rig()
+  const sharesBefore = JSON.stringify(r.runtime.bots.list()[0]!.shares)
+  const view = await otherViews(r)
+  const remove = { botId: TEAMMATE.botId, shareId: `share-${OTHER.accountId}` }
+  const add = { botId: TEAMMATE.botId, emails: ['new@example.com'] }
+
+  for (const [method, params] of [
+    ['bots.teamShares.remove', remove],
+    ['bots.teamShares.add', add],
+    ['bots.teamShares.resend', remove]
+  ] as const) {
+    expect(await r.send('mate-desk', method, params), method).toMatchObject({ ok: false })
+    expect(await view.call(method, params), method).toMatchObject({ ok: false })
+  }
+  expect(JSON.stringify(r.runtime.bots.list()[0]!.shares)).toBe(sharesBefore)
+})

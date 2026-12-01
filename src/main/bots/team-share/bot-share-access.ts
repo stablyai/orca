@@ -60,8 +60,8 @@ export function botSharedWithAccount(
 }
 
 /** The bots a teammate's share connection lists: the shared bot alone, with only what its row, avatar
- *  and chats show, their own Home Chat in the Home slot, and its people as the Items filter names them
- *  (`shareViewer`). Its connectors, settings and the owner's chats stay on this host; the fields a Bot
+ *  and chats show, their own Home Chat in the Home slot, and its people by name, as the Items filter
+ *  and People tab show them (`shareViewer`); no one's email or invite. Its connectors, settings and the owner's chats stay on this host; the fields a Bot
  *  requires read empty, as for a shared agent whose host hasn't answered yet. */
 export function botShareListedBots(
   bots: readonly Bot[],
@@ -92,8 +92,23 @@ export function botShareListedBots(
       linear: null,
       github: null,
       chatSessionId: botHome(bot, { accountId: scope.accountId }),
-      shareViewer: { accountId: scope.accountId, ownerName, teammates: botChatPeople(bot) }
+      shareViewer: {
+        accountId: scope.accountId,
+        ownerName,
+        teammates: botChatPeople(bot).map((person) =>
+          botShareAccepted(bot, person.accountId) ? { ...person, joined: true as const } : person
+        )
+      }
     }))
+}
+
+function botShareAccepted(bot: Pick<Bot, 'shares'>, accountId: string): boolean {
+  return (
+    bot.shares?.some(
+      (share) =>
+        share.kind === 'account' && share.accountId === accountId && share.acceptedAt !== undefined
+    ) ?? false
+  )
 }
 
 /** The running automations made for that teammate on the agent, which their removal pauses. */

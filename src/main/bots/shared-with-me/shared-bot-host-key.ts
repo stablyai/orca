@@ -7,6 +7,8 @@ import type {
 } from '../../../shared/remote-runtime/pairing/shared-host-keys'
 import type { SharedBotHostEntry, SharedBotHostStore } from './shared-bot-host-store'
 import { nextPairingStep } from './shared-bot-pairing'
+import { teammateViewKeyOf } from '../../../shared/workspace/identity/teammate-view-owner-name'
+import { parsePersonWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
 
 /** Null before the host's offer: until then there is nothing to dial or sign in to. */
 export function sharedHostOfEntry(
@@ -44,6 +46,18 @@ export function sharedHostOfEntry(
   }
 }
 
+/** A view of another teammate's workspace on an agent shared with this computer
+ *  (`teammateViewOwner`): that agent's host, its connection naming whom it views. */
+function sharedHostViewOf(store: SharedBotHostStore, environmentId: string): SharedHost | null {
+  const key = teammateViewKeyOf(environmentId)
+  const ref = key ? parsePersonWorkspaceKey(key) : null
+  const entry = ref ? store.list().find((kept) => kept.botId === ref.botId) : undefined
+  const host = entry && sharedHostOfEntry(store, entry)
+  return host && ref
+    ? { ...host, credential: { ...host.credential, teammateView: { accountId: ref.accountId } } }
+    : null
+}
+
 /** As the Relay opener reads it: a resume credential, one whose install may have committed, or an
  *  unspent invite. Whether the host is online never decides it. */
 export function hasRelayCredential(entry: SharedBotHostEntry | undefined, now: number): boolean {
@@ -63,7 +77,7 @@ export function keptSharedHostRegistry(
   return {
     host: (environmentId) => {
       const entry = store.list().find((kept) => kept.environmentId === environmentId)
-      return entry ? sharedHostOfEntry(store, entry) : null
+      return entry ? sharedHostOfEntry(store, entry) : sharedHostViewOf(store, environmentId)
     },
     // Those whose host has made its offer, as `host` answers them.
     environmentIds: () => listed().flatMap((entry) => (entry.offer ? [entry.environmentId] : [])),

@@ -165,6 +165,7 @@ it('keeps a teammate’s new-tab baseline current while their workspace shows, p
     act(() =>
       streams[stream]?.({
         ok: true,
+        _meta: { runtimeId: 'host-runtime' },
         result: {
           type: 'updated',
           ...frame,
@@ -175,7 +176,7 @@ it('keeps a teammate’s new-tab baseline current while their workspace shows, p
       })
     )
 
-  const panel = renderHook(() => useTeammateTabChanges([VIEW]))
+  const panel = renderHook(() => useTeammateTabChanges([VIEW], { kind: 'local' }))
   await vi.waitFor(() => expect(streams).toHaveLength(1))
   send(0, ['doc-1'], 5)
   expect(panel.result.current.changedAt.get(VIEW)).toBe(5)
@@ -208,7 +209,7 @@ it('keeps a teammate’s new-tab baseline current while their workspace shows, p
   )
   shown.unmount()
 
-  const again = renderHook(() => useTeammateTabChanges([VIEW]))
+  const again = renderHook(() => useTeammateTabChanges([VIEW], { kind: 'local' }))
   await vi.waitFor(() => expect(streams).toHaveLength(3))
   send(2, ['tab-1::leaf-1', 'doc-1', 'page-1'], 7)
   expect(again.result.current.fresh.has(VIEW)).toBe(false)

@@ -19,6 +19,21 @@ import type { Bot } from '../../../../shared/bot-types'
 import { SimulatedMobileE2EEV2Peer } from '../../mobile-cloud-relay/testing/simulated-mobile-e2ee-v2-peer'
 import { registerSocketDeviceKey } from '../server/runtime-rpc-device-key-registration'
 import { generateKeyPair } from '../../../../shared/remote-runtime/e2ee/node/e2ee-crypto'
+import { createPairedE2EEClientHandshake } from '../../../../shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
+import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
+import {
+  setSharedHosts,
+  sharedHostConnection,
+  sharedHostEnvironment
+} from '../../../../shared/remote-runtime/pairing/shared-host-keys'
+import { keptSharedHostRegistry } from '../../../bots/shared-with-me/shared-bot-host-key'
+import type {
+  SharedBotHostEntry,
+  SharedBotHostStore
+} from '../../../bots/shared-with-me/shared-bot-host-store'
+import { isTeammateViewSelector } from '../../../bots/team-share/teammate-view-caller'
+import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
+import { teammateViewOwner } from '../../../../shared/workspace/identity/teammate-view-owner-name'
 import {
   MobileSocketWiring,
   type AuthenticatedMobileSocket,
@@ -418,6 +433,94 @@ describe('device-key authentication (host)', () => {
       wiring.closeSockets((socket) => socket.device.teammateView !== undefined)
       expect(view.ws.terminate).toHaveBeenCalled()
       expect(own.ws.terminate).not.toHaveBeenCalled()
+    })
+
+    it('signs a teammate’s computer in to another teammate’s workspace through its kept share', async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'orca-share-key-'))
+      const shares = shareStore(dir, sharedWithAlice)
+      const key = nacl.sign.keyPair()
+      const device = await shares.add({
+        botId: 'bot-1',
+        accountId: 'acct-alice',
+        scope: 'runtime',
+        devicePublicKeyB64: Buffer.from(key.publicKey).toString('base64')
+      })
+      const relayHostId = 'AbCdEf0123_-xyZ9'
+      // Alice's computer keeps the share as Accept left it.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the registry reads only these fields.
+      const entry = {
+        shareId: 'share-alice',
+        environmentId: 'env-ivy',
+        botId: 'bot-1',
+        botName: 'Ivy',
+        ownerName: 'Jo',
+        deviceKey: {
+          publicKeyB64: Buffer.from(key.publicKey).toString('base64'),
+          secretKeyB64: Buffer.from(key.secretKey).toString('base64')
+        },
+        offer: {
+          relay: { cellUrl: 'wss://cell', relayHostId, inviteToken: 'i', inviteExpiresAt: 1 },
+          hostPublicKeyB64: Buffer.from(desktop.publicKey).toString('base64'),
+          deviceId: device.deviceId
+        }
+      } as unknown as SharedBotHostEntry
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the registry reads only list and get.
+      const kept = { list: () => [entry], get: () => entry } as unknown as SharedBotHostStore
+      setSharedHosts(
+        keptSharedHostRegistry(
+          kept,
+          () => [entry],
+          async () => {}
+        )
+      )
+      try {
+        const bobs = teammateViewOwner(
+          personWorkspaceKey({ folderWorkspaceId: 'f1', botId: 'bot-1', accountId: 'acct-bob' })
+        )
+        // Not answered in-process here: the agent is hosted on Jo's computer.
+        expect(isTeammateViewSelector(bobs)).toBe(false)
+        expect(
+          isTeammateViewSelector(
+            teammateViewOwner(
+              personWorkspaceKey({ folderWorkspaceId: 'f2', botId: 'own', accountId: 'acct-bob' })
+            )
+          )
+        ).toBe(true)
+        const endpoint = sharedHostEnvironment(bobs)!.endpoints[0]!
+        const connection = sharedHostConnection(endpoint, undefined)!
+
+        const { transport, ready } = harness(
+          new DeviceRegistry(dir),
+          {
+            transport: 'relay',
+            relayHostId,
+            relayDeviceId: device.deviceId,
+            basisConnId: 'basis',
+            credentialKind: 'resume'
+          },
+          shares
+        )
+        const handshake = createPairedE2EEClientHandshake({
+          primitives: NODE_PAIRED_E2EE_PRIMITIVES,
+          hostPublicKeyB64: connection.hostPublicKeyB64,
+          framing: 'v2',
+          transport: 'relay',
+          relayHostId
+        })
+        const ws = new FakeSocket()
+        transport.receive(ws, handshake.helloText())
+        expect(handshake.acceptReadyText(String(ws.sent[0]))).toBe('accepted')
+        transport.receive(ws, await handshake.sealAuth(connection.credential))
+        expect(
+          handshake.classifyAuthReply(handshake.channel.openText(String(ws.sent[1]))!)
+        ).toEqual({ kind: 'authenticated' })
+        expect(ready.at(-1)?.device).toMatchObject({
+          botShare: { botId: 'bot-1', accountId: 'acct-alice' },
+          teammateView: { accountId: 'acct-bob' }
+        })
+      } finally {
+        setSharedHosts(null)
+      }
     })
 
     it('refuses a malformed row without telling the client its key is gone', () => {

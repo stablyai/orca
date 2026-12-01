@@ -4,7 +4,8 @@
 // tabs as seen.
 import { useEffect, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
-import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { subscribeRuntimeRpc } from '../rpc/subscriptions/runtime-rpc-subscribe'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   homeOfPersonWorkspace,
@@ -18,6 +19,7 @@ const seenByKey = new Map<PersonWorkspaceKey, ReadonlySet<string>>()
 const freshKeys = new Set<PersonWorkspaceKey>()
 const changedAtByKey = new Map<PersonWorkspaceKey, number>()
 const listeners = new Set<() => void>()
+const LOCAL: RuntimeClientTarget = { kind: 'local' }
 
 export type TeammateTabChanges = {
   /** Those with a tab opened since this window last showed their workspace. */
@@ -84,7 +86,8 @@ export function noteTeammateWorkspaceShown(
   }
 }
 
-function watch(key: PersonWorkspaceKey): () => void {
+/** Watches one person's list on the agent's host: this computer's own, or a shared agent's. */
+function watch(key: PersonWorkspaceKey, target: RuntimeClientTarget): () => void {
   const ref = parsePersonWorkspaceKey(key)
   const home = homeOfPersonWorkspace(key)
   if (!ref || !home) {
@@ -92,33 +95,31 @@ function watch(key: PersonWorkspaceKey): () => void {
   }
   let stopped = false
   let handle: { unsubscribe: () => void } | null = null
-  void window.api.runtime
-    .subscribe(
-      {
-        method: 'session.tabs.subscribe',
-        params: { worktree: toRuntimeWorktreeSelector(home), person: { accountId: ref.accountId } }
-      },
-      (response: RuntimeRpcResponse<unknown>) => {
-        if (!response.ok) {
-          return
-        }
+  void subscribeRuntimeRpc(
+    target,
+    'session.tabs.subscribe',
+    { worktree: toRuntimeWorktreeSelector(home), person: { accountId: ref.accountId } },
+    {
+      onEvent: (result) => {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session.tabs.subscribe streams tab frames and an end event; the IPC bridge is untyped.
-        const event = response.result as Partial<RuntimeMobileSessionTabsResult> & { type?: string }
+        const event = result as Partial<RuntimeMobileSessionTabsResult> & { type?: string }
         if (!stopped && event.tabs && (event.type === 'snapshot' || event.type === 'updated')) {
           observe(key, new Set(event.tabs.map((tab) => tab.id)), event.tabListChangedAt)
         }
-      }
-    )
-    .then(
-      (next) => {
-        if (stopped) {
-          next.unsubscribe()
-        } else {
-          handle = next
-        }
       },
-      () => undefined
-    )
+      onError: () => undefined,
+      onClose: () => undefined
+    }
+  ).then(
+    (next) => {
+      if (stopped) {
+        next.unsubscribe()
+      } else {
+        handle = next
+      }
+    },
+    () => undefined
+  )
   return () => {
     stopped = true
     handle?.unsubscribe()
@@ -126,16 +127,26 @@ function watch(key: PersonWorkspaceKey): () => void {
 }
 
 /** Watches these workspaces while mounted. */
-export function useTeammateTabChanges(keys: readonly PersonWorkspaceKey[]): TeammateTabChanges {
+export function useTeammateTabChanges(
+  keys: readonly PersonWorkspaceKey[],
+  target: RuntimeClientTarget
+): TeammateTabChanges {
   const joined = keys.join('\n')
+  const host = target.kind === 'local' ? null : target.environmentId
   useEffect(() => {
-    const stops = joined ? joined.split('\n').filter(isPersonWorkspaceKey).map(watch) : []
+    const on: RuntimeClientTarget = host ? { kind: 'environment', environmentId: host } : LOCAL
+    const stops = joined
+      ? joined
+          .split('\n')
+          .filter(isPersonWorkspaceKey)
+          .map((key) => watch(key, on))
+      : []
     return () => {
       for (const stop of stops) {
         stop()
       }
     }
-  }, [joined])
+  }, [joined, host])
   return useSyncExternalStore(
     (listener) => {
       listeners.add(listener)

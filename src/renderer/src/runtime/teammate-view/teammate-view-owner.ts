@@ -31,17 +31,28 @@ import {
 } from '../../../../shared/workspace/identity/teammate-view-owner-name'
 import { ensureRuntimeEnvironmentCompatible } from '../rpc/compatibility/runtime-compatibility-probe'
 import { noteTeammateWorkspaceShown } from './teammate-tab-changes'
+import { BOTS_SHARE_TEAMMATE_VIEWS_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
+import { botTarget } from '@/lib/bot-hosts'
+import {
+  readCachedRuntimeEnvironmentCapability,
+  subscribeRuntimeCompatibilityStatus
+} from '../rpc/compatibility/runtime-compatibility-cache'
+import { runtimeTargetEnvironmentId } from '../rpc/targets/runtime-client-target'
+import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 
 export type TeammateViewEntry = 'people-row' | 'row-menu'
 export type TeammateViewExit = 'pick-self' | 'back' | 'escape' | 'agent-row' | 'list-gone'
 
-/** Whether this window can show a teammate's workspace for an agent: only the owner's window on
- *  the host that runs it, and only a host that serves another person's list by name. An older host
- *  would answer with the owner's own list instead, so nothing is offered there. */
+/** Whether this window can show a teammate's workspace for an agent: the owner's window on the host
+ *  that runs it, when that host serves another person's list by name (an older one would answer with
+ *  the owner's own list instead), or a teammate's window on an agent whose host lets one teammate
+ *  act in another's workspace. Nothing is offered on an older host. */
 export function canViewTeammates(bot: Pick<Bot, 'hostId' | 'shareViewer'>): boolean {
+  if (bot.shareViewer !== undefined) {
+    return sharedHostServesTeammateViews(bot)
+  }
   return (
     bot.hostId === LOCAL_EXECUTION_HOST_ID &&
-    bot.shareViewer === undefined &&
     (readLocalRuntimeCapabilitiesOrUnknown()?.includes(
       SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY
     ) ??
@@ -50,14 +61,36 @@ export function canViewTeammates(bot: Pick<Bot, 'hostId' | 'shareViewer'>): bool
   )
 }
 
-/** Opening a view waits for the host to have said it serves another person's list. */
-function hostServesTeammateLists(): boolean {
-  return readLocalRuntimeCapabilities().includes(SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY)
+/** A shared agent's host, once its status said it lets a teammate view another's workspace. */
+function sharedHostServesTeammateViews(bot: Pick<Bot, 'hostId'>): boolean {
+  const environmentId = runtimeTargetEnvironmentId(botTarget(bot))
+  return (
+    environmentId !== null &&
+    readCachedRuntimeEnvironmentCapability(environmentId, BOTS_SHARE_TEAMMATE_VIEWS_CAPABILITY) ===
+      true
+  )
 }
 
-/** `canViewTeammates`, re-read when this host's capabilities become known. */
+/** Opening a view waits for the host to have said it serves another person's list. */
+function hostServesTeammateLists(bot: Pick<Bot, 'shareViewer'>): boolean {
+  return (
+    bot.shareViewer !== undefined ||
+    readLocalRuntimeCapabilities().includes(SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY)
+  )
+}
+
+function subscribeTeammateViewCapabilities(listener: () => void): () => void {
+  const local = subscribeLocalRuntimeCapabilityObservation(listener)
+  const remote = subscribeRuntimeCompatibilityStatus(() => listener())
+  return () => {
+    local()
+    remote()
+  }
+}
+
+/** `canViewTeammates`, re-read when this host's, or the agent's host's, capabilities become known. */
 export function useCanViewTeammates(bot: Pick<Bot, 'hostId' | 'shareViewer'> | null): boolean {
-  return useSyncExternalStore(subscribeLocalRuntimeCapabilityObservation, () =>
+  return useSyncExternalStore(subscribeTeammateViewCapabilities, () =>
     bot ? canViewTeammates(bot) : false
   )
 }
@@ -68,7 +101,7 @@ export function viewTeammateWorkspace(
   accountId: string,
   _entry: TeammateViewEntry
 ): void {
-  if (!canViewTeammates(bot) || !hostServesTeammateLists()) {
+  if (!canViewTeammates(bot) || !hostServesTeammateLists(bot)) {
     return
   }
   const view = personWorkspaceKey({
@@ -115,9 +148,10 @@ export function endTeammateView(
   const target = state.teammateViewReturnTarget
   const useHome = (exit === 'agent-row' || exit === 'pick-self') && activeHome !== null
   const worktreeId = useHome ? activeHome : (target?.worktreeId ?? activeHome)
+  // A teammate's Home runs on the agent's host, the owner's here.
   const executionHostId =
     useHome && target?.worktreeId !== activeHome
-      ? LOCAL_EXECUTION_HOST_ID
+      ? (getResolvedExecutionHostIdForWorktree(state, activeHome) ?? LOCAL_EXECUTION_HOST_ID)
       : (target?.executionHostId ?? LOCAL_EXECUTION_HOST_ID)
   const matchedTarget = target && target.worktreeId === worktreeId ? target : null
   state.setTeammateViewReturnTarget(null)

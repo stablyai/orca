@@ -67,11 +67,31 @@ const agent = {
   avatar: null,
   shares
 } as unknown as Bot
-vi.mock('../bot-workspace', () => ({ useBotForWorkspace: () => agent }))
+// Their copy of the same agent: the people by name, as its host names them, and no share list.
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the panel reads only these fields.
+const mateCopy = {
+  id: 'ivy',
+  name: 'Ivy',
+  hostId: 'runtime:shared-ivy',
+  folderWorkspaceId: 'f1',
+  avatar: null,
+  shareViewer: {
+    accountId: 'a1',
+    ownerName: 'Jo Kim',
+    teammates: [
+      { accountId: 'a1', name: 'Alice Chen', joined: true },
+      { accountId: 'a2', name: 'Bo Park', joined: true },
+      { accountId: 'a4', name: 'Pat Lee' }
+    ]
+  }
+} as unknown as Bot
+let shown: Bot = agent
+vi.mock('../bot-workspace', () => ({ useBotForWorkspace: () => shown }))
 
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
+  shown = agent
 })
 
 async function mount(): Promise<void> {
@@ -122,6 +142,34 @@ describe('BotPeoplePanel', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Remove access' }))
     })
     expect(removeBotTeamShare).toHaveBeenCalledWith(agent, 's-alice')
+  })
+
+  it('shows a teammate the same people by name, each opening as the owner’s do, and no way to ask or remove anyone', async () => {
+    shown = mateCopy
+    await mount()
+    const rows = vi.mocked(BotConnectorPageRow).mock.calls.map(([props]) => ({
+      name: props.name,
+      description: props.description,
+      opens: typeof props.onOpen === 'function'
+    }))
+    // Pat was asked but is not in yet: only the owner sees who was asked.
+    expect(rows.slice(-3)).toEqual([
+      { name: 'Alice Chen', description: 'You', opens: true },
+      { name: 'Jo Kim', description: 'Owner', opens: false },
+      { name: 'Bo Park', description: null, opens: true }
+    ])
+    expect(screen.queryByRole('button', { name: 'Add' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Bo Park' }))
+    expect(viewTeammateWorkspace).toHaveBeenCalledWith(mateCopy, 'a2', 'people-row')
+    await act(async () => {
+      fireEvent.contextMenu(screen.getByRole('button', { name: 'Bo Park' }))
+    })
+    const menu = screen.getByRole('menu')
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent)
+    ).toEqual(['View tabs'])
   })
 
   it.each([
