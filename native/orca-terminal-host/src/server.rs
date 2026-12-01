@@ -535,41 +535,49 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                 return;
             }
             let mut unix_stream = reader.into_inner().into_unix_stream();
-            let mut adopted_count = 0usize;
+            let io_timeout = std::time::Duration::from_secs(10);
+            let _ = unix_stream.set_read_timeout(Some(io_timeout));
+            let _ = unix_stream.set_write_timeout(Some(io_timeout));
+            // Stage all received (fd, meta) pairs before committing so a mid-batch error or
+            // disconnect never leaves partial dual ownership across source and target daemons.
+            let mut staged: Vec<(std::os::fd::OwnedFd, crate::handover::HandoverSessionMeta)> =
+                Vec::new();
             loop {
                 match crate::handover::recv_session_fd(&mut unix_stream) {
                     Ok(Some((fd, meta))) => {
                         let sid = meta.session_id.clone();
-                        let state_sink = state.clone();
-                        let sink: StreamSink = Arc::new(move |ev| state_sink.broadcast(ev));
-                        let state_exit = state.clone();
-                        let on_exit: ExitCallback =
-                            Arc::new(move |s, inc| state_exit.record_session_exited(s, inc));
-                        match PtySession::adopt_from_fd(fd, meta, sink, on_exit) {
-                            Ok(session) => {
-                                if let Ok(mut map) = state.sessions.lock() {
-                                    map.insert(sid.clone(), session);
-                                }
-                                adopted_count += 1;
-                                if write_ndjson_line(
-                                    &mut writer,
-                                    &json!({ "ok": true, "sessionId": sid }),
-                                )
-                                .is_err()
-                                {
-                                    return;
-                                }
-                            }
-                            Err(err) => {
-                                let _ = write_ndjson_line(
-                                    &mut writer,
-                                    &json!({ "ok": false, "sessionId": sid, "error": err }),
-                                );
-                                return;
-                            }
+                        staged.push((fd, meta));
+                        if write_ndjson_line(&mut writer, &json!({ "ok": true, "sessionId": sid }))
+                            .is_err()
+                        {
+                            return;
                         }
                     }
                     Ok(None) => {
+                        let mut adopted_count = 0usize;
+                        for (fd, meta) in staged {
+                            let sid = meta.session_id.clone();
+                            let state_sink = state.clone();
+                            let sink: StreamSink = Arc::new(move |ev| state_sink.broadcast(ev));
+                            let state_exit = state.clone();
+                            let on_exit: ExitCallback =
+                                Arc::new(move |s, inc| state_exit.record_session_exited(s, inc));
+                            match PtySession::adopt_from_fd(fd, meta, sink, on_exit) {
+                                Ok(session) => {
+                                    if let Ok(mut map) = state.sessions.lock() {
+                                        map.insert(sid, session);
+                                    }
+                                    adopted_count += 1;
+                                }
+                                Err(err) => {
+                                    let _ = write_ndjson_line(
+                                        &mut writer,
+                                        &json!({ "ok": false, "sessionId": sid, "error": err }),
+                                    );
+                                    return;
+                                }
+                            }
+                        }
                         let _ = write_ndjson_line(
                             &mut writer,
                             &json!({ "ok": true, "adopted": adopted_count }),

@@ -240,6 +240,8 @@ export async function tryLiveHandoverToRustDaemon(
     return null
   }
 
+  let exportedCount = 0
+  let rebound = false
   const incumbent = new DaemonClient({
     socketPath: params.socketPath,
     tokenPath: params.tokenPath
@@ -247,11 +249,15 @@ export async function tryLiveHandoverToRustDaemon(
   try {
     const stagingToken = (await readFile(stagingTokenPath, 'utf8')).trim()
     await incumbent.ensureConnectedWithin(3_000)
-    await incumbent.request<{ exported: number; sessionIds: string[] }>('exportSessions', {
-      targetSocketPath: stagingSocket,
-      targetToken: stagingToken,
-      senderBinPath: binPath
-    })
+    const exportRes = await incumbent.request<{ exported: number; sessionIds: string[] }>(
+      'exportSessions',
+      {
+        targetSocketPath: stagingSocket,
+        targetToken: stagingToken,
+        senderBinPath: binPath
+      }
+    )
+    exportedCount = exportRes?.exported ?? 0
     const retireRes = await incumbent.request<{ retiring?: boolean }>('shutdownIfIdle', undefined)
     incumbent.disconnect()
     if (retireRes?.retiring !== true) {
@@ -260,7 +266,6 @@ export async function tryLiveHandoverToRustDaemon(
 
     // Wait briefly for the retiring incumbent to close its listener before rebinding canonical path.
     const rebindDeadline = Date.now() + 5_000
-    let rebound = false
     while (Date.now() < rebindDeadline) {
       try {
         await staged.client.request('rebindEndpoint', {
@@ -289,12 +294,23 @@ export async function tryLiveHandoverToRustDaemon(
   } catch (error) {
     incumbent.disconnect()
     staged.client.disconnect()
-    console.warn(
-      '[daemon] live PTY handover to orca-terminal-host failed; preserving incumbent:',
-      error
-    )
-    await terminateLaunchedDaemonChild(staged.child)
-    await cleanupStagingFiles()
+    if (exportedCount === 0) {
+      console.warn(
+        '[daemon] live PTY handover to orca-terminal-host failed; preserving incumbent:',
+        error
+      )
+      await terminateLaunchedDaemonChild(staged.child)
+      await cleanupStagingFiles()
+    } else {
+      // Once sessions were transferred, staged.child is their sole PTY owner — never kill it.
+      console.error(
+        '[daemon] live PTY handover failed after transferring sessions; keeping staged Rust daemon alive:',
+        error
+      )
+      if (rebound) {
+        await cleanupStagingFiles()
+      }
+    }
     return null
   }
 }

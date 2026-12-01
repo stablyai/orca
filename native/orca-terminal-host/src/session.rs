@@ -363,8 +363,15 @@ impl PtySession {
             match dup_fd {
                 Ok(fd) => {
                     use std::os::fd::FromRawFd;
+                    // Enable O_NONBLOCK on the shared master file description so XOFF/SIGSTOP never blocks write().
                     // SAFETY: fd is a freshly dup'd FD_CLOEXEC descriptor.
-                    Box::new(unsafe { std::fs::File::from_raw_fd(fd) })
+                    unsafe {
+                        let flags = libc::fcntl(fd, libc::F_GETFL);
+                        if flags >= 0 && (flags & libc::O_NONBLOCK) == 0 {
+                            libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK);
+                        }
+                        Box::new(std::fs::File::from_raw_fd(fd))
+                    }
                 }
                 Err(err) => {
                     let _ = child.kill();
@@ -630,14 +637,14 @@ impl PtySession {
     ) -> Result<Arc<Self>, String> {
         let cols = meta.cols.clamp(1, MAX_TERMINAL_COLS);
         let rows = meta.rows.clamp(1, MAX_TERMINAL_ROWS);
-        // Ensure the adopted PTY master FD is in blocking mode so reader.read() never gets EAGAIN.
+        // Enable O_NONBLOCK on the adopted PTY master FD so XOFF/SIGSTOP never wedges write_raw().
         {
             use std::os::fd::AsRawFd;
             // SAFETY: fd is a valid owned PTY master descriptor.
             unsafe {
                 let flags = libc::fcntl(fd.as_raw_fd(), libc::F_GETFL);
-                if flags >= 0 && (flags & libc::O_NONBLOCK) != 0 {
-                    libc::fcntl(fd.as_raw_fd(), libc::F_SETFL, flags & !libc::O_NONBLOCK);
+                if flags >= 0 && (flags & libc::O_NONBLOCK) == 0 {
+                    libc::fcntl(fd.as_raw_fd(), libc::F_SETFL, flags | libc::O_NONBLOCK);
                 }
             }
         }
@@ -921,8 +928,8 @@ impl PtySession {
     pub fn write_raw(&self, bytes: &[u8]) -> Result<(), String> {
         #[cfg(unix)]
         {
-            // Guard against XOFF (Ctrl-S) or suspended children wedging the control socket forever:
-            // poll POLLOUT with a 2s timeout per chunk before writing to the master PTY.
+            // Non-blocking write with 2s per-stall POLLOUT timeout: prevents XOFF (Ctrl-S) or a
+            // SIGSTOPped child from wedging the control socket when the kernel TTY buffer fills.
             let master_fd = self
                 .master
                 .lock()
@@ -933,39 +940,50 @@ impl PtySession {
                     .writer
                     .lock()
                     .map_err(|_| "PTY writer lock poisoned".to_string())?;
-                for chunk in bytes.chunks(1024) {
-                    let deadline = Instant::now() + Duration::from_secs(2);
-                    loop {
-                        let remaining_ms = deadline
-                            .saturating_duration_since(Instant::now())
-                            .as_millis()
-                            .min(i32::MAX as u128) as i32;
-                        let mut pfd = libc::pollfd {
-                            fd,
-                            events: libc::POLLOUT,
-                            revents: 0,
-                        };
-                        // SAFETY: pfd is a valid 1-element pollfd for the live PTY master FD.
-                        let rc = unsafe { libc::poll(&mut pfd, 1, remaining_ms) };
-                        if rc < 0 {
-                            let err = std::io::Error::last_os_error();
-                            if err.kind() == std::io::ErrorKind::Interrupted {
-                                continue;
+                let mut offset = 0usize;
+                let mut stall_deadline = Instant::now() + Duration::from_secs(2);
+                while offset < bytes.len() {
+                    match writer.write(&bytes[offset..]) {
+                        Ok(0) => return Err("PTY write returned 0 bytes".to_string()),
+                        Ok(n) => {
+                            offset += n;
+                            stall_deadline = Instant::now() + Duration::from_secs(2);
+                        }
+                        Err(ref err) if err.kind() == std::io::ErrorKind::Interrupted => continue,
+                        Err(ref err) if err.kind() == std::io::ErrorKind::WouldBlock => {
+                            let remaining_ms = stall_deadline
+                                .saturating_duration_since(Instant::now())
+                                .as_millis()
+                                .min(i32::MAX as u128) as i32;
+                            if remaining_ms == 0 {
+                                return Err(
+                                    "PTY write timed out (child input buffer full)".to_string(),
+                                );
                             }
-                            return Err(format!("PTY poll(POLLOUT) failed: {err}"));
+                            let mut pfd = libc::pollfd {
+                                fd,
+                                events: libc::POLLOUT,
+                                revents: 0,
+                            };
+                            // SAFETY: pfd is a valid 1-element pollfd for the live PTY master FD.
+                            let rc = unsafe { libc::poll(&mut pfd, 1, remaining_ms) };
+                            if rc < 0 {
+                                let poll_err = std::io::Error::last_os_error();
+                                if poll_err.kind() == std::io::ErrorKind::Interrupted {
+                                    continue;
+                                }
+                                return Err(format!("PTY poll(POLLOUT) failed: {poll_err}"));
+                            }
+                            if rc == 0 {
+                                return Err(
+                                    "PTY write timed out (child input buffer full)".to_string(),
+                                );
+                            }
                         }
-                        if rc == 0 {
-                            return Err("PTY write timed out (child input buffer full)".to_string());
-                        }
-                        break;
+                        Err(err) => return Err(format!("PTY write failed: {err}")),
                     }
-                    writer
-                        .write_all(chunk)
-                        .map_err(|err| format!("PTY write failed: {err}"))?;
                 }
-                return writer
-                    .flush()
-                    .map_err(|err| format!("PTY flush failed: {err}"));
+                return Ok(());
             }
         }
         let mut writer = self

@@ -159,7 +159,13 @@ mod unix_handover {
             }
             break rc;
         };
-        if n == 0 || marker[0] == 0 {
+        if n == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "handover sender disconnected before done marker",
+            ));
+        }
+        if marker[0] == 0 {
             return Ok(None);
         }
         if marker[0] != 1 {
@@ -224,6 +230,9 @@ mod unix_handover {
     ) -> Result<usize, String> {
         let mut stream = UnixStream::connect(target_socket)
             .map_err(|e| format!("connect handover target failed: {e}"))?;
+        let io_timeout = std::time::Duration::from_secs(10);
+        let _ = stream.set_read_timeout(Some(io_timeout));
+        let _ = stream.set_write_timeout(Some(io_timeout));
         let hello = serde_json::json!({
             "type": "hello",
             "version": PROTOCOL_VERSION,
