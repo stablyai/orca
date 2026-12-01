@@ -25,8 +25,9 @@ export type CodexSilentTurnSession = Pick<
   | 'dispatchEchoes'
   | 'turnOpenWaits'
   | 'connection'
-  | 'forceCloseUnexpected'
 >
+
+const MAX_FENCED_TURNS = 64
 
 type WatchedTurnState = {
   readonly turnId: string
@@ -44,6 +45,8 @@ export type CodexSilentTurnWatch = {
   observePromptResolved: (promptKey: string) => void
   noteExplicitStop: (turnId?: string) => void
   takeStalledTurn: (turnId: string) => boolean
+  /** False for frames of a turn this watch already ended: late output cannot reopen it. */
+  admitsFrame: (params: unknown) => boolean
   dispose: () => void
 }
 
@@ -55,6 +58,8 @@ export type CodexSilentTurnWatchDeps = {
   interruptTimeoutMs?: number
   confirmMs?: number
   interruptTurn?: typeof interruptCodexTurn
+  /** Ends the turn through the session's own frame path when Codex never reports its end. */
+  endTurnLocally: (threadId: string, turnId: string, message: string) => void
 }
 
 export function attachCodexSilentTurnWatch(input: {
@@ -66,12 +71,19 @@ export function attachCodexSilentTurnWatch(input: {
     'silentTurnBudgetMs' | 'silentTurnInterruptTimeoutMs' | 'silentTurnConfirmMs'
   >
   keptTurns: readonly KeptCodexTurn[]
+  /** Feeds an Orca-derived frame through the same path, order and retries as Codex's own. */
+  deliverLocalNotification: (method: string, params: unknown) => void
 }): void {
-  const { sessionId, session, sessions, deps, keptTurns } = input
+  const { sessionId, session, sessions, deps, keptTurns, deliverLocalNotification } = input
   const watch = createCodexSilentTurnWatch({
     sessionId,
     session: () => sessions.get(sessionId),
     isCurrent: () => sessions.get(sessionId) === session && !session.ended,
+    endTurnLocally: (threadId, turnId, message) =>
+      deliverLocalNotification('turn/completed', {
+        threadId,
+        turn: { id: turnId, status: 'failed', items: [], error: { message } }
+      }),
     ...(deps.silentTurnBudgetMs !== undefined ? { budgetMs: deps.silentTurnBudgetMs } : {}),
     ...(deps.silentTurnInterruptTimeoutMs !== undefined
       ? { interruptTimeoutMs: deps.silentTurnInterruptTimeoutMs }
@@ -96,6 +108,7 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
   const interrupt = deps.interruptTurn ?? interruptCodexTurn
   const turns = new Map<string, WatchedTurnState>()
   const stalledTurnIds = new Set<string>()
+  const fencedTurnIds = new Set<string>()
   let disposed = false
 
   const clearTurnTimer = (state: WatchedTurnState): void => {
@@ -142,7 +155,6 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
     }
     state.recovering = true
     stalledTurnIds.add(state.turnId)
-    session.abortedTurnIds?.add(state.turnId)
     const { fence, acquisitionGeneration, threadId } = session
     const stillCurrent = (): boolean =>
       !disposed &&
@@ -161,7 +173,7 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
         requestTimeoutMs: interruptTimeoutMs
       })
     } catch {
-      // Fall through to bounded confirmation and fenced unexpected-close recovery.
+      // Fall through to bounded confirmation and fenced local settlement.
     }
     if (!stillCurrent() || !session.activeTurnIds?.has(state.turnId)) {
       return
@@ -170,11 +182,12 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
     if (!stillCurrent() || !session.activeTurnIds?.has(state.turnId)) {
       return
     }
+    // Never kill the shared server: end this turn alone, and fence its late frames.
     const minutes = Math.max(1, Math.round(budgetMs / 60_000))
-    await session.forceCloseUnexpected?.(
-      new Error(
-        `Codex turn ${state.turnId} produced no activity for ${minutes}m and did not settle after interrupt`
-      )
+    deps.endTurnLocally(
+      threadId,
+      state.turnId,
+      `Codex sent nothing for ${minutes} minutes and did not confirm the stop. The turn was ended.`
     )
   }
 
@@ -223,6 +236,15 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
         if (turnId && state) {
           clearTurnTimer(state)
           turns.delete(turnId)
+          if (state.recovering) {
+            fencedTurnIds.add(turnId)
+            for (const oldest of fencedTurnIds) {
+              if (fencedTurnIds.size <= MAX_FENCED_TURNS) {
+                break
+              }
+              fencedTurnIds.delete(oldest)
+            }
+          }
         }
         return
       }
@@ -287,6 +309,11 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
     },
 
     takeStalledTurn: (turnId) => stalledTurnIds.delete(turnId),
+
+    admitsFrame: (params) => {
+      const turnId = readCodexTurnId(params)
+      return !turnId || !fencedTurnIds.has(turnId)
+    },
 
     dispose: () => {
       disposed = true

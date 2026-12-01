@@ -24,7 +24,9 @@ function createHarness(options?: {
   ) => Promise<unknown>
 }) {
   const request = vi.fn(options?.interruptImpl ?? (async () => ({})))
-  const forceCloseUnexpected = vi.fn(async (_reason: Error) => true)
+  const endTurnLocally = vi.fn((_threadId: string, turnId: string, _message: string) =>
+    completeTurn(turnId, 'failed')
+  )
   const onDispatchSettledLate = vi.fn()
   const dispatchEchoes = createCodexDispatchEchoes()
   const turnOpenWaits = createCodexTurnOpenWaits()
@@ -41,8 +43,7 @@ function createHarness(options?: {
     abortedTurnIds,
     dispatchEchoes,
     turnOpenWaits,
-    connection: { request },
-    forceCloseUnexpected
+    connection: { request }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the watch and turn-end settlement read only these session fields in tests.
   const session = rawSession as unknown as CodexSession
@@ -50,7 +51,8 @@ function createHarness(options?: {
   const watch: CodexSilentTurnWatch = createCodexSilentTurnWatch({
     sessionId: SESSION_ID,
     session: () => session,
-    isCurrent: () => current
+    isCurrent: () => current,
+    endTurnLocally
   })
   session.silentTurnWatch = watch
 
@@ -64,11 +66,15 @@ function createHarness(options?: {
     })
   }
 
-  const completeTurn = (
+  // Mirrors translateCodexNotification: fenced frames stop before any turn bookkeeping.
+  function completeTurn(
     turnId = TURN_ID,
     status: 'completed' | 'interrupted' | 'failed' = 'interrupted'
-  ): void => {
+  ): void {
     const params = { threadId: THREAD_ID, turn: { id: turnId, status } }
+    if (!watch.admitsFrame(params)) {
+      return
+    }
     activeTurnIds.delete(turnId)
     abortedTurnIds.delete(turnId)
     turnOpenWaits.observe(THREAD_ID, 'turn/completed', params)
@@ -84,7 +90,7 @@ function createHarness(options?: {
     session,
     watch,
     request,
-    forceCloseUnexpected,
+    endTurnLocally,
     onDispatchSettledLate,
     dispatchEchoes,
     activeTurnIds,
@@ -144,7 +150,7 @@ describe('CodexSilentTurnWatch', () => {
       { threadId: THREAD_ID, turnId: TURN_ID },
       { timeoutMs: CODEX_SILENT_TURN_INTERRUPT_TIMEOUT_MS }
     )
-    expect(h.forceCloseUnexpected).not.toHaveBeenCalled()
+    expect(h.endTurnLocally).not.toHaveBeenCalled()
     h.watch.dispose()
   })
 
@@ -234,13 +240,13 @@ describe('CodexSilentTurnWatch', () => {
 
     await vi.advanceTimersByTimeAsync(CODEX_SILENT_TURN_BUDGET_MS * 2)
     expect(h.request).not.toHaveBeenCalled()
-    expect(h.forceCloseUnexpected).not.toHaveBeenCalled()
+    expect(h.endTurnLocally).not.toHaveBeenCalled()
     expect(h.watch.takeStalledTurn(TURN_ID)).toBe(false)
     h.watch.dispose()
   })
 
   it('skips fenced close on late completion and ignores stale fences', async () => {
-    // Case 1: turn/completed arrives during the confirmation wait -> no forceCloseUnexpected.
+    // Case 1: turn/completed arrives during the confirmation wait -> no local end.
     const h1 = createHarness()
     h1.startTurn()
 
@@ -251,23 +257,49 @@ describe('CodexSilentTurnWatch', () => {
     await vi.advanceTimersByTimeAsync(CODEX_SILENT_TURN_CONFIRM_MS / 2)
     h1.completeTurn(TURN_ID, 'interrupted')
     await vi.advanceTimersByTimeAsync(CODEX_SILENT_TURN_CONFIRM_MS)
-    expect(h1.forceCloseUnexpected).not.toHaveBeenCalled()
+    expect(h1.endTurnLocally).not.toHaveBeenCalled()
     h1.watch.dispose()
 
-    // Case 2: turn/interrupt fails and turn never completes -> fenced forceCloseUnexpected fires.
+    // Case 2: turn/interrupt fails and turn never completes -> the turn ends locally, fenced.
     const h2 = createHarness({
       interruptImpl: async () => {
         throw new Error('interrupt timed out')
       }
     })
     h2.startTurn()
+    h2.dispatchEchoes.arm('steer-1', 1)
+    h2.dispatchEchoes.bindTurn('steer-1', THREAD_ID, TURN_ID, 'steer')
 
     await vi.advanceTimersByTimeAsync(CODEX_SILENT_TURN_BUDGET_MS)
     expect(h2.request).toHaveBeenCalledTimes(1)
-    expect(h2.forceCloseUnexpected).not.toHaveBeenCalled()
+    expect(h2.endTurnLocally).not.toHaveBeenCalled()
 
     await vi.advanceTimersByTimeAsync(CODEX_SILENT_TURN_CONFIRM_MS)
-    expect(h2.forceCloseUnexpected).toHaveBeenCalledTimes(1)
+    expect(h2.endTurnLocally).toHaveBeenCalledTimes(1)
+    expect(h2.endTurnLocally).toHaveBeenCalledWith(THREAD_ID, TURN_ID, expect.any(String))
+    expect(h2.activeTurnIds.has(TURN_ID)).toBe(false)
+    expect(h2.onDispatchSettledLate).toHaveBeenCalledTimes(1)
+    expect(h2.onDispatchSettledLate).toHaveBeenCalledWith({
+      sessionId: SESSION_ID,
+      clientMessageId: 'steer-1',
+      state: 'unknown',
+      reason: CODEX_SILENT_TURN_UNCONFIRMED_STEER_REASON
+    })
+    // Codex's late end and output for the ended turn are fenced; other turns are not.
+    expect(h2.watch.admitsFrame({ threadId: THREAD_ID, turnId: TURN_ID })).toBe(false)
+    expect(h2.watch.admitsFrame({ threadId: THREAD_ID, turnId: 'turn-2' })).toBe(true)
+    expect(h2.watch.admitsFrame({ threadId: THREAD_ID })).toBe(true)
+    h2.completeTurn(TURN_ID, 'interrupted')
+    expect(h2.onDispatchSettledLate).toHaveBeenCalledTimes(1)
+    // A fresh turn is admitted and watched on its own budget.
+    h2.startTurn('turn-2')
+    await vi.advanceTimersByTimeAsync(CODEX_SILENT_TURN_BUDGET_MS)
+    expect(h2.request).toHaveBeenCalledTimes(2)
+    expect(h2.request).toHaveBeenLastCalledWith(
+      'turn/interrupt',
+      { threadId: THREAD_ID, turnId: 'turn-2' },
+      { timeoutMs: CODEX_SILENT_TURN_INTERRUPT_TIMEOUT_MS }
+    )
     h2.watch.dispose()
 
     // Case 3: session superseded / fence moved before timer fires -> no interrupt or close.
@@ -277,7 +309,7 @@ describe('CodexSilentTurnWatch', () => {
 
     await vi.advanceTimersByTimeAsync(CODEX_SILENT_TURN_BUDGET_MS + CODEX_SILENT_TURN_CONFIRM_MS)
     expect(h3.request).not.toHaveBeenCalled()
-    expect(h3.forceCloseUnexpected).not.toHaveBeenCalled()
+    expect(h3.endTurnLocally).not.toHaveBeenCalled()
     h3.watch.dispose()
   })
 
@@ -332,6 +364,6 @@ describe('CodexSilentTurnWatch', () => {
 
     await vi.advanceTimersByTimeAsync(CODEX_SILENT_TURN_BUDGET_MS * 2)
     expect(h.request).not.toHaveBeenCalled()
-    expect(h.forceCloseUnexpected).not.toHaveBeenCalled()
+    expect(h.endTurnLocally).not.toHaveBeenCalled()
   })
 })

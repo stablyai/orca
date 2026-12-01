@@ -141,6 +141,15 @@ export async function acquireCodexStructuredSession(input: {
     const open = codexConnectionOpener(deps, sessionId, launch, startup)
     // Read at spawn: a Windows shared open can fall back to the chat's own server.
     sharedServer = () => opensSharedCodexServer(open)
+    const onNotification = codexAcquisitionNotificationHandler({
+      acquisition,
+      sessionId,
+      dispatchEchoes,
+      primaryThreadId: () => primaryThreadId,
+      notificationRetries,
+      deliver: input.deliver,
+      now: deps.now ?? Date.now
+    })
     const connection = await open(
       {
         command: launch.command,
@@ -150,15 +159,7 @@ export async function acquireCodexStructuredSession(input: {
         ...(launch.envToDelete ? { envToDelete: launch.envToDelete } : {})
       },
       {
-        onNotification: codexAcquisitionNotificationHandler({
-          acquisition,
-          sessionId,
-          dispatchEchoes,
-          primaryThreadId: () => primaryThreadId,
-          notificationRetries,
-          deliver: input.deliver,
-          now: deps.now ?? Date.now
-        }),
+        onNotification,
         onServerRequest: (request) =>
           input.deliver(
             acquisition,
@@ -278,6 +279,7 @@ export async function acquireCodexStructuredSession(input: {
             primaryThreadId = threadId
           },
           forceCloseUnexpected: input.forceCloseUnexpected,
+          deliverLocalNotification: onNotification,
           ...(unbindReadingControl ? { unbindReadingControl } : {})
         },
         openInput
