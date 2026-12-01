@@ -9,7 +9,6 @@ import {
   sanitizeAgentSessionAttachmentName,
   type AgentSessionAttachmentUploadCommitResult
 } from '../../../shared/agent-session/agent-session-attachments'
-import type { AgentSessionPreparedImageSource } from '../../../shared/agent-session/agent-session-attachment-upload'
 import type { RuntimeFilePreviewResult } from '../../../shared/file-content/runtime-file-read'
 import { readAuthorizedDocPreviewFile } from '../../../shared/document-preview/doc-preview-file-access'
 import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
@@ -24,7 +23,6 @@ import { ChunkedUploadRegistry, nextChunkedUploadLength } from './chunked-upload
 import {
   AGENT_SESSION_ATTACHMENT_PART_FILE,
   fittedAttachmentOriginalId,
-  fittedAttachmentUploadId,
   parseAgentSessionAttachmentStorePath
 } from './agent-session-attachment-references'
 
@@ -41,7 +39,6 @@ type InFlightUpload = {
   expectedLength: number
   receivedLength: number
   writing: boolean
-  preparedFor?: AgentSessionPreparedImageSource & { sessionId: string }
 }
 
 export type AgentSessionAttachmentStoreOptions = {
@@ -51,7 +48,6 @@ export type AgentSessionAttachmentStoreOptions = {
 export class AgentSessionAttachmentStore {
   private readonly uploads = new ChunkedUploadRegistry<InFlightUpload>({
     maxConcurrent: UPLOAD_MAX_CONCURRENT,
-    maxOptional: 2,
     ttlMs: UPLOAD_IDLE_TTL_MS,
     tooManyMessage: 'Too many attachment uploads are in progress',
     notFoundMessage: NOT_FOUND,
@@ -73,7 +69,7 @@ export class AgentSessionAttachmentStore {
   isUploadInFlight(uploadId: string): boolean {
     const originalId = fittedAttachmentOriginalId(uploadId)
     return originalId
-      ? this.uploads.has(originalId) || this.fittedImages.hasReaders(uploadId)
+      ? this.fittedImages.hasReaders(uploadId)
       : this.uploads.has(uploadId) || this.contentWrites.has(uploadId)
   }
 
@@ -82,15 +78,11 @@ export class AgentSessionAttachmentStore {
     sessionId: string
     name: string
     byteLength: number
-    preparedFor?: AgentSessionPreparedImageSource
   }): Promise<{ uploadId: string }> {
     if (!this.options.hasSession(args.sessionId)) {
       throw new Error('This chat is not on this host')
     }
-    return this.stageUpload({
-      ...args,
-      preparedFor: args.preparedFor ? { ...args.preparedFor, sessionId: args.sessionId } : undefined
-    })
+    return this.stageUpload(args)
   }
 
   /** Only after the caller has verified the destination on this host. */
@@ -98,21 +90,16 @@ export class AgentSessionAttachmentStore {
     callerKey: string
     name: string
     byteLength: number
-    preparedFor?: InFlightUpload['preparedFor']
   }): Promise<{ uploadId: string }> {
     const name = sanitizeAgentSessionAttachmentName(args.name)
-    const uploadId = this.uploads.create(
-      (id) => ({
-        callerKey: args.callerKey,
-        uploadDir: join(this.rootDir, args.preparedFor ? fittedAttachmentUploadId(id) : id),
-        name,
-        expectedLength: args.byteLength,
-        receivedLength: 0,
-        writing: false,
-        preparedFor: args.preparedFor
-      }),
-      args.preparedFor !== undefined
-    )
+    const uploadId = this.uploads.create((id) => ({
+      callerKey: args.callerKey,
+      uploadDir: join(this.rootDir, id),
+      name,
+      expectedLength: args.byteLength,
+      receivedLength: 0,
+      writing: false
+    }))
     const { uploadDir } = this.uploads.require(uploadId)
     try {
       await mkdir(uploadDir, { recursive: true })
@@ -166,13 +153,8 @@ export class AgentSessionAttachmentStore {
         throw new Error('Attachment upload is incomplete')
       }
       const finalPath = join(upload.uploadDir, upload.name)
-      await this.fittedImages.trackCommit(upload.preparedFor, async () => {
-        const partPath = join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE)
-        await renameFileWithWindowsRetryAsync(partPath, finalPath)
-        if (upload.preparedFor) {
-          this.fittedImages.remember(upload.preparedFor.sessionId, upload.preparedFor, finalPath)
-        }
-      })
+      const partPath = join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE)
+      await renameFileWithWindowsRetryAsync(partPath, finalPath)
       return { path: finalPath, name: upload.name, byteLength: upload.receivedLength }
     } catch (error) {
       await removeQuietly(upload.uploadDir)

@@ -9,7 +9,6 @@ import {
   type DroppedPathConsumer,
   type PreparedDroppedPaths
 } from '../../../../../shared/file-import/native-file-drop-preparation'
-import { PrioritySemaphore } from '../../../../../shared/concurrency/priority-semaphore'
 import { prepareOsFileDropPaths } from './os-file-drop-preparation'
 import { hasOsFileDragTypes } from './os-file-drop-cancellation-guard'
 import {
@@ -27,7 +26,6 @@ export function createOsFileDropSequence(): OsFileDropSequence {
 type OsFileDropContext<Destination> = {
   target: EventTarget | null
   destination?: Destination
-  filesByPath?: ReadonlyMap<string, File>
 }
 
 type OsFileDropOwnerOptions<Destination> = {
@@ -46,7 +44,6 @@ type OsFileDropOwnerOptions<Destination> = {
       sequence: OsFileDropSequence
       /** Web destinations that upload bytes receive held-file tokens because browser drops have no local paths. */
       acceptsBrowserFiles?: boolean
-      keepFileByPath?: (destination: Destination | undefined, file: File, path: string) => boolean
       /** Replaces root liveness for paths; preparation failures still reach onDrop. */
       isDestinationLive?: (context: OsFileDropContext<Destination>) => boolean
       onDrop: (
@@ -57,7 +54,6 @@ type OsFileDropOwnerOptions<Destination> = {
 )
 
 const registeredRoots = new WeakMap<HTMLElement, true>()
-const retainedDropFiles = new PrioritySemaphore(2)
 
 function isNearestOwner(root: HTMLElement, event: DragEvent): boolean {
   for (const entry of event.composedPath()) {
@@ -98,7 +94,6 @@ export function useOsFileDropOwner<Destination = undefined>(
       }
 
       let attached = true
-      const heldFiles = new Set<() => void>()
       const canAccept = (event: DragEvent): boolean => {
         const availability = optionsRef.current.canAccept
         return typeof availability === 'function' ? availability(event) : availability !== false
@@ -142,8 +137,7 @@ export function useOsFileDropOwner<Destination = undefined>(
         const preparationConsumer =
           typeof consumer === 'function' ? consumer(context.destination) : consumer
         const queueDelivery = (
-          prepared: PreparedDroppedPaths | Promise<PreparedDroppedPaths>,
-          releaseFile?: () => void
+          prepared: PreparedDroppedPaths | Promise<PreparedDroppedPaths>
         ): void => {
           sequence.deliveryTail = sequence.deliveryTail
             .then(async () => {
@@ -158,7 +152,6 @@ export function useOsFileDropOwner<Destination = undefined>(
               }
             })
             .catch((error: unknown) => console.error('OS file drop owner callback failed', error))
-            .finally(releaseFile)
         }
         if (files.length > NATIVE_FILE_DROP_MAX_PATHS) {
           queueDelivery({
@@ -188,30 +181,11 @@ export function useOsFileDropOwner<Destination = undefined>(
         }
 
         const paths: string[] = []
-        let releaseFile: (() => void) | undefined
         for (const file of files) {
           try {
             const path = getPathForFile(file)
             if (path) {
               paths.push(path)
-              if (
-                !releaseFile &&
-                currentOptions.keepFileByPath?.(context.destination, file, path)
-              ) {
-                const release = retainedDropFiles.tryAcquire()
-                if (release) {
-                  const filesByPath = new Map([[path, file]])
-                  context.filesByPath = filesByPath
-                  const clear = () => {
-                    filesByPath.clear()
-                    context.filesByPath = undefined
-                    heldFiles.delete(clear)
-                    release()
-                  }
-                  releaseFile = clear
-                  heldFiles.add(clear)
-                }
-              }
             }
           } catch {
             // A virtual file may not have a local path.
@@ -230,7 +204,7 @@ export function useOsFileDropOwner<Destination = undefined>(
           paths: prepared.paths,
           failures: [...resolutionFailures, ...prepared.failures]
         }))
-        queueDelivery(preparation, releaseFile)
+        queueDelivery(preparation)
       }
 
       root.setAttribute(OS_FILE_DROP_OWNER_ATTRIBUTE, '')
@@ -239,7 +213,6 @@ export function useOsFileDropOwner<Destination = undefined>(
       root.addEventListener('drop', onDrop, true)
       detachRef.current = () => {
         attached = false
-        heldFiles.forEach((release) => release())
         root.removeEventListener('dragover', onDragOver, true)
         root.removeEventListener('drop', onDrop, true)
         registeredRoots.delete(root)

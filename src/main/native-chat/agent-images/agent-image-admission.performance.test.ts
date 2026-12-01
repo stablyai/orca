@@ -36,7 +36,7 @@ vi.mock('../../../shared/file-content/node-bounded-file-reader', () => ({
     buffer.set([137, 80, 78, 71, 13, 10, 26, 10])
     buffer.writeUInt32BE(13, 8)
     buffer.write('IHDR', 12)
-    buffer.writeUInt32BE(2, 16)
+    buffer.writeUInt32BE(path.startsWith('/partial') ? 8001 : 2, 16)
     buffer.writeUInt32BE(2, 20)
     buffer.write('IDAT', 37)
     options.onBytesRead?.(buffer.length)
@@ -46,7 +46,7 @@ vi.mock('../../../shared/file-content/node-bounded-file-reader', () => ({
 vi.mock('../agent-session-attachments/agent-session-attachment-store-registry', () => ({
   getAgentSessionAttachmentStore: () => ({
     rootDir: '/copies',
-    fittedImages: { find: () => undefined }
+    fittedImages: { findVerified: () => undefined }
   })
 }))
 vi.mock('./agent-image-publication', () => ({
@@ -195,26 +195,20 @@ it.each([10, 100])(
       throw new Error('read failed after a partial result')
     })
     reader.probe.mockClear()
-    const budget = { remaining: 64 + 41 + 41 }
+    const budget = { remaining: 64 + 41 + 41 + 41 }
     reader.stat.mockResolvedValueOnce({ isFile: () => true, size: 41 })
-    const prepared = { path: '/missing.png', sha256: '' }
-    await expect(fitAgentImagePath('/partial.png', undefined, prepared, budget)).resolves.toBe(
-      '/partial.png'
-    )
-    await expect(fitAgentImagePath('/small.png', undefined, undefined, budget)).resolves.toBe(
-      '/small.png'
-    )
+    await expect(fitAgentImagePath('/partial.png', undefined, budget)).resolves.toBe('/partial.png')
     reader.stat.mockResolvedValueOnce({ isFile: () => true, size: 41 })
-    await expect(fitAgentImagePath('/small.png', undefined, undefined, budget)).resolves.toBe(
-      '/small.png'
-    )
+    await expect(fitAgentImagePath('/small.png', undefined, budget)).resolves.toBe('/small.png')
+    reader.stat.mockResolvedValueOnce({ isFile: () => true, size: 41 })
+    await expect(fitAgentImagePath('/small.png', undefined, budget)).resolves.toBe('/small.png')
     for (let index = 0; index < count; index++) {
-      await fitAgentImagePath(`/candidate-${index}.png`, undefined, undefined, budget)
+      await fitAgentImagePath(`/candidate-${index}.png`, undefined, budget)
     }
     expect(reader.consumed.mock.calls.map((call) => call.slice(0, 2))).toEqual([
       ['/partial.png', 145]
     ])
-    expect(reader.probe.mock.calls).toEqual([['/small.png'], ['/small.png']])
+    expect(reader.probe.mock.calls).toEqual([['/partial.png'], ['/small.png'], ['/small.png']])
     expect(budget.remaining).toBe(1)
   }
 )

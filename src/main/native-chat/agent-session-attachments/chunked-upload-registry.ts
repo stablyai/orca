@@ -2,14 +2,12 @@ import { randomUUID } from 'node:crypto'
 
 type RegistryEntry<T> = {
   value: T
-  optional: boolean
   expiresAt: number
   ttlTimer: ReturnType<typeof setTimeout>
 }
 
 export type ChunkedUploadRegistryOptions<T> = {
   maxConcurrent: number
-  maxOptional?: number
   /** Reset idle expiry on every touch. */
   ttlMs: number
   tooManyMessage: string
@@ -21,7 +19,6 @@ export type ChunkedUploadRegistryOptions<T> = {
 /** Bound uploads and expire idle slots so disappeared clients cannot reserve them forever. */
 export class ChunkedUploadRegistry<T> {
   private readonly entries = new Map<string, RegistryEntry<T>>()
-  private optionalCount = 0
 
   constructor(private readonly options: ChunkedUploadRegistryOptions<T>) {}
 
@@ -29,24 +26,17 @@ export class ChunkedUploadRegistry<T> {
     return this.entries.size
   }
 
-  create(build: (uploadId: string) => T, optional = false): string {
+  create(build: (uploadId: string) => T): string {
     this.pruneExpired()
-    const atCapacity = optional
-      ? this.optionalCount >= (this.options.maxOptional ?? 0)
-      : this.entries.size - this.optionalCount >= this.options.maxConcurrent
-    if (atCapacity) {
+    if (this.entries.size >= this.options.maxConcurrent) {
       throw new Error(this.options.tooManyMessage)
     }
     const uploadId = randomUUID()
     this.entries.set(uploadId, {
       value: build(uploadId),
-      optional,
       expiresAt: Date.now() + this.options.ttlMs,
       ttlTimer: this.scheduleExpiry(uploadId)
     })
-    if (optional) {
-      this.optionalCount++
-    }
     return uploadId
   }
 
@@ -85,9 +75,6 @@ export class ChunkedUploadRegistry<T> {
     }
     clearTimeout(entry.ttlTimer)
     this.entries.delete(uploadId)
-    if (entry.optional) {
-      this.optionalCount--
-    }
     return entry.value
   }
 

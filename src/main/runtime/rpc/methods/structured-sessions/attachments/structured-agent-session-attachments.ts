@@ -55,9 +55,6 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
         const { store, callerKey } = await requireStore(ctx)
         return store.stageUpload({ callerKey, name: params.name, byteLength: params.byteLength })
       }
-      if (params.preparedFor && ctx.caller?.kind !== 'desktop') {
-        throw new Error('Only local desktop attachments can register a prepared copy')
-      }
       const { store, callerKey } = await requireStore(ctx)
       return store.startUpload({ callerKey, ...params })
     }

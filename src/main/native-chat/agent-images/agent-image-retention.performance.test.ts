@@ -1,10 +1,9 @@
 import type * as FileSystem from 'node:fs/promises'
-import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, readdir, rm, truncate, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { fitAgentImagePath, fitAgentMessageImages } from './agent-image-fit-client'
+import { fitAgentImagePath } from './agent-image-fit-client'
 import { AgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store-registry'
 import { sweepAgentSessionAttachments } from '../agent-session-attachments/agent-session-attachment-sweep'
@@ -13,8 +12,7 @@ import * as boundedRead from '../../../shared/file-content/node-bounded-file-rea
 
 const worker = vi.hoisted(() => ({ decode: vi.fn<() => Uint8Array | null>() }))
 const lookup = vi.hoisted(() => ({
-  fitted: vi.fn<(path: string) => Promise<unknown>>(),
-  rename: vi.fn<(from: string, to: string) => Promise<unknown>>()
+  fitted: vi.fn<(path: string) => Promise<unknown>>()
 }))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const fs = await importOriginal<typeof FileSystem>()
@@ -25,11 +23,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     }
     return fs.lstat(...args)
   }
-  const rename = async (...args: Parameters<typeof fs.rename>) => {
-    await lookup.rename(String(args[0]), String(args[1]))
-    return fs.rename(...args)
-  }
-  return { ...fs, lstat, rename }
+  return { ...fs, lstat }
 })
 vi.mock('../../worker-threads/worker-thread-request-queue', () => ({
   WorkerThreadRequestQueue: class {
@@ -48,7 +42,6 @@ afterEach(async () => {
   setAgentSessionAttachmentStore(null)
   worker.decode.mockReset()
   lookup.fitted.mockReset()
-  lookup.rename.mockReset()
   vi.restoreAllMocks()
   for (const root of roots.splice(0)) {
     await rm(root, { recursive: true, force: true })
@@ -195,7 +188,7 @@ it.each([10, 100])('never reads an oversized ACP source in %i handovers', async 
   const read = vi.spyOn(boundedRead, 'readNodeFileWithinLimit')
   for (let index = 0; index < count; index++) {
     await expect(
-      fitAgentImagePath(source, undefined, undefined, undefined, undefined, 20 * 1024 * 1024)
+      fitAgentImagePath(source, undefined, undefined, undefined, 20 * 1024 * 1024)
     ).resolves.toBe(source)
   }
   expect(read).not.toHaveBeenCalled()
@@ -263,7 +256,7 @@ it.each([10, 100])(
       const original = Buffer.concat([png, Buffer.from(String(index))])
       await writeFile(source, original)
       let release: (() => void) | undefined
-      const copy = await fitAgentImagePath(source, undefined, undefined, undefined, (hold) => {
+      const copy = await fitAgentImagePath(source, undefined, undefined, (hold) => {
         release = hold
       })
       expect(copy).not.toBe(source)
@@ -289,47 +282,3 @@ it.each([10, 100])(
     expect(onUploadRemoved).not.toHaveBeenCalled()
   }
 )
-
-it('reuses a browser-fitted copy whose upload commit is still renaming when Send arrives', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'orca-image-commit-race-'))
-  roots.push(root)
-  const store = new AgentSessionAttachmentStore(join(root, 'agent-session-attachments'), {
-    hasSession: () => true
-  })
-  setAgentSessionAttachmentStore(store)
-  const source = join(root, 'shot.png')
-  const original = PNG.sync.write(new PNG({ width: 8001, height: 1 }))
-  await writeFile(source, original)
-  const sha256 = createHash('sha256').update(original).digest('hex')
-  const fittedBytes = PNG.sync.write(new PNG({ width: 100, height: 100 }))
-  const { uploadId } = await store.startUpload({
-    callerKey: 'renderer-1',
-    sessionId: 'race-chat',
-    name: 'fitted.png',
-    byteLength: fittedBytes.byteLength,
-    preparedFor: { path: source, sha256 }
-  })
-  await store.appendChunk({
-    callerKey: 'renderer-1',
-    uploadId,
-    offset: 0,
-    contentBase64: fittedBytes.toString('base64')
-  })
-  const renameStarted = Promise.withResolvers<void>()
-  const releaseRename = Promise.withResolvers<void>()
-  lookup.rename.mockImplementationOnce(async () => {
-    renameStarted.resolve()
-    await releaseRename.promise
-  })
-  const committing = store.commitUpload({ callerKey: 'renderer-1', uploadId })
-  await renameStarted.promise
-  const sending = fitAgentMessageImages(
-    { kind: 'message', role: 'user', blocks: [{ type: 'image-ref', path: source }] },
-    { sessionId: 'race-chat' }
-  )
-  releaseRename.resolve()
-  const committed = await committing
-  const prepared = await sending
-  expect(prepared.blocks).toEqual([{ type: 'image-ref', path: committed.path }])
-  expect(worker.decode).not.toHaveBeenCalled()
-})

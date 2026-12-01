@@ -99,21 +99,6 @@ afterEach(async () => {
   await rm(stateDirectory, { recursive: true, force: true })
 })
 
-it('keeps every ordinary upload slot available during optional fitting uploads', async () => {
-  const original = { callerKey: 'client', sessionId: 'session-1', name: 'shot.png', byteLength: 1 }
-  const copy = {
-    ...original,
-    preparedFor: { path: '/fixture/shot.png', sha256: 'a'.repeat(64) }
-  }
-  await store.startUpload(copy)
-  await store.startUpload(copy)
-  await expect(store.startUpload(copy)).rejects.toThrow('Too many attachment uploads')
-  const uploads = await Promise.all(Array.from({ length: 8 }, () => store.startUpload(original)))
-  await expect(store.startUpload(original)).rejects.toThrow('Too many attachment uploads')
-  await store.abortUpload({ callerKey: original.callerKey, uploadId: uploads[0]!.uploadId })
-  await expect(store.startUpload(original)).resolves.toHaveProperty('uploadId')
-})
-
 function facts(
   overrides: Partial<AgentSessionAttachmentSweepFacts> = {}
 ): AgentSessionAttachmentSweepFacts {

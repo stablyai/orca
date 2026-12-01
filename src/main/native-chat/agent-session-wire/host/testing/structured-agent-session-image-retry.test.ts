@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { createHash } from 'node:crypto'
+import { fitAgentImagePath } from '../../../agent-images/agent-image-fit-client'
 import type { AgentImageFitRequest } from '../../../agent-images/agent-image-fit-protocol'
 import { writeFile, readFile, utimes } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -207,33 +207,18 @@ it.each([false, true])(
     })
     try {
       const source = join(rig.root, 'original.png')
-      const fixtureImage = (edge: number) => {
-        const png = PNG.sync.write(new PNG({ width: edge, height: edge }))
-        return Buffer.concat([png, Buffer.alloc(512 - png.length)])
+      const fixtureImage = (height: number) => {
+        const png = PNG.sync.write(new PNG({ width: 8001, height }))
+        return Buffer.concat([png, Buffer.alloc(Math.max(0, 1024 - png.length))])
       }
-      const original = fixtureImage(2)
+      const original = fixtureImage(1)
       const mtime = new Date('2026-01-01T00:00:00Z')
       await writeFile(source, original)
       await utimes(source, mtime, mtime)
-      const store = getAgentSessionAttachmentStore()!
-      const callerKey = CALLER.callerKey
-      const { uploadId } = await store.startUpload({
-        callerKey,
-        sessionId: SESSION,
-        name: 'view.png',
-        byteLength: original.length,
-        preparedFor: {
-          path: source,
-          sha256: createHash('sha256').update(original).digest('hex')
-        }
-      })
-      await store.appendChunk({
-        callerKey,
-        uploadId,
-        offset: 0,
-        contentBase64: original.toString('base64')
-      })
-      const viewingCopy = await store.commitUpload({ callerKey, uploadId })
+      fitting.enabled = true
+      const viewingCopyPath = await fitAgentImagePath(source)
+      expect(viewingCopyPath).not.toBe(source)
+      fitting.enabled = false
 
       const opener = await rig.workingSend()
       await rig.host.settleLateDispatch({
@@ -272,14 +257,14 @@ it.each([false, true])(
       expect(storageVerdict(strictStorage(storedMessageBody), saved)).toBe('stored')
 
       if (sourceChanged) {
-        await writeFile(source, fixtureImage(3))
+        await writeFile(source, fixtureImage(2))
         await utimes(source, mtime, mtime)
       }
       expect(await rig.sendNow(id)).toMatchObject({ ok: true })
       await eventually(async () => {
         expect(rig.dispatch.mock.calls.at(-1)?.[0].body.blocks).toEqual([
           { type: 'text', text: 'Keep the original screenshot' },
-          { type: 'image-ref', path: sourceChanged ? source : viewingCopy.path }
+          { type: 'image-ref', path: sourceChanged ? source : viewingCopyPath }
         ])
       })
     } finally {

@@ -9,9 +9,6 @@ import {
 } from './native-chat-attachment-notices'
 import type { NativeChatAttachmentOwner } from '../uploads/native-chat-attachment-owner'
 import { stageNativeChatDraftFile } from '../../drafts/native-chat-draft-attachment-staging'
-import { prepareNativeChatLocalImage } from './native-chat-local-image-preparation'
-import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
-import { submissions } from '../../drafts/native-chat-composer-draft-memory'
 import { isAgentInlineImagePath } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import { nativeChatPendingAttachmentScope } from '../chips/native-chat-pending-attachment-scopes'
 import type {
@@ -23,30 +20,12 @@ import type {
   NativeChatReservedAttachment
 } from './native-chat-session-attachment-drop'
 
-export function nativeChatDroppedImageCurrent(
-  scopeKey: string,
-  chipId: string,
-  path: string
-): boolean {
-  const scope = nativeChatPendingAttachmentScope(scopeKey, chipId)
-  const ownsImage = (image: { id: string; path: string }) =>
-    image.id === chipId && image.path === path
-  for (const submission of submissions.get(scope) ?? []) {
-    if (submission.draft?.images?.some(ownsImage)) {
-      return false
-    }
-  }
-  return readNativeChatComposerDraft(scope).images?.some(ownsImage) ?? false
-}
-
 export async function attachNativeChatLocalAttachmentPaths(args: {
   reserved: NativeChatReservedAttachment[]
   owner: NativeChatAttachmentOwner
   chips: NativeChatPendingAttachmentChips
   options?: NativeChatAttachmentFocusOptions
   claimedPaths: Set<string>
-  filesByPath?: ReadonlyMap<string, File>
-  isAttachmentCurrent?: (chipId: string, path: string) => boolean
   isAbandoned: () => boolean
   ownerStillCurrent: () => boolean
   attachResolvedPaths: (
@@ -62,8 +41,6 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
     chips,
     options,
     claimedPaths,
-    filesByPath,
-    isAttachmentCurrent,
     isAbandoned,
     ownerStillCurrent,
     attachResolvedPaths,
@@ -74,9 +51,6 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
     if (pending.length === 0) {
       return
     }
-    const local = owner.kind === 'local' && !owner.stagingScope ? owner : undefined
-    const localSessionId = local?.structuredSessionId
-    const maxBytes = local?.imagePreparationMaxBytes ?? 0
     const readable: typeof pending = []
     for (const entry of pending) {
       if (isAbandoned()) {
@@ -87,8 +61,7 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
         return
       }
       try {
-        const held = readBrowserAttachmentFile(entry.path)
-        if (!held) {
+        if (!readBrowserAttachmentFile(entry.path)) {
           await window.api.fs.stat({ filePath: entry.path, access: userNamedFileAccess() })
         }
         readable.push(entry)
@@ -121,34 +94,19 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
           apply: (insertReferences) => {
             const completion = { focus: false, insertReferences }
             let attached = false
-            let fitOne: { path: string; chipId: string; file: File } | undefined
             for (const { path, chipId } of readable) {
               const scope =
                 owner.kind === 'local' && owner.stagingScope
                   ? nativeChatPendingAttachmentScope(owner.stagingScope, chipId)
                   : null
-              const image = isAgentInlineImagePath(path)
-              const retained = image
+              const retained = isAgentInlineImagePath(path)
                 ? chips.resolve(chipId, path, undefined, completion)
                 : chips.attachReferences([{ id: chipId, path }], completion)
               if (retained && scope) {
                 retainedPaths.add(path)
                 stageNativeChatDraftFile(scope, path)
               }
-              if (retained && image && localSessionId && isAttachmentCurrent && !fitOne) {
-                const file = readBrowserAttachmentFile(path) ?? filesByPath?.get(path)
-                if (file && file.size > 0 && file.size <= maxBytes) {
-                  fitOne = { path, chipId, file }
-                }
-              }
               attached = retained || attached
-            }
-            if (fitOne && localSessionId && isAttachmentCurrent) {
-              offerDroppedImageFit(
-                fitOne,
-                localSessionId,
-                (id, path) => !isAbandoned() && ownerStillCurrent() && isAttachmentCurrent(id, path)
-              )
             }
             return attached
           },
@@ -168,18 +126,4 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
       chips.drop(chipId)
     }
   }
-}
-
-function offerDroppedImageFit(
-  { path, chipId, file }: { path: string; chipId: string; file: File },
-  sessionId: string,
-  isAttachmentCurrent: (chipId: string, path: string) => boolean
-): void {
-  // The original is already attached. Further images use the existing host path.
-  void prepareNativeChatLocalImage(
-    path,
-    sessionId,
-    () => isAttachmentCurrent(chipId, path),
-    file
-  ).catch(() => {})
 }

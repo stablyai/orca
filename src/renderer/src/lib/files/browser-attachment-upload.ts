@@ -2,21 +2,19 @@ import { encodeBase64Bytes } from '@/lib/base64-bytes'
 import { AGENT_SESSION_ATTACHMENT_CHUNK_BYTES } from '../../../../shared/agent-session/agent-session-attachments'
 import {
   uploadAgentSessionAttachment,
-  type AgentSessionAttachmentCall,
-  type AgentSessionPreparedImageSource
+  type AgentSessionAttachmentCall
 } from '../../../../shared/agent-session/agent-session-attachment-upload'
 
 export function uploadBrowserAgentSessionAttachment(
   call: AgentSessionAttachmentCall,
   sessionId: string,
   name: string,
-  file: Blob,
-  preparedFor?: AgentSessionPreparedImageSource
+  file: Blob
 ) {
   return uploadAgentSessionAttachment(
     call,
     sessionId,
-    { name, byteLength: file.size, preparedFor },
+    { name, byteLength: file.size },
     async (append) => {
       let offset = 0
       do {

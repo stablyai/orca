@@ -8,8 +8,6 @@ import {
   AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
   AGENT_SESSION_MESSAGE_IMAGE_MAX_TOTAL_BYTES
 } from '../../../shared/agent-session/agent-session-attachments'
-import { agentImageNeedsFitting } from '../../../shared/clipboard/clipboard-image'
-import { readRasterImageDimensions } from '../../../shared/file-preview/raster-image-dimensions'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { assertWslUncPathRunning, wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { toLinuxPath, toWindowsWslDrivePath } from '../../../shared/file-access/wsl-paths'
@@ -20,10 +18,7 @@ import {
 import { agentInlineImageMimeType } from '../../../shared/native-chat/input/composer/agent-inline-image-types'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { getAgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store-registry'
-import type {
-  AgentSessionFittedImageUploads,
-  PreparedImage
-} from '../agent-session-attachments/agent-session-fitted-image-uploads'
+import type { AgentSessionFittedImageUploads } from '../agent-session-attachments/agent-session-fitted-image-uploads'
 import {
   fittedAttachmentUploadId,
   parseAgentSessionAttachmentStorePath
@@ -88,7 +83,6 @@ async function holdReadyFittedImage(
 export async function fitAgentImagePath(
   path: string,
   signal?: AbortSignal,
-  prepared?: PreparedImage,
   budget?: AgentImageReadBudget,
   hold?: (release: () => void) => void,
   maxBytes?: number
@@ -111,8 +105,7 @@ export async function fitAgentImagePath(
     const outputPath = (fitted: string) =>
       readablePath !== path && path.startsWith('/mnt/') ? toLinuxPath(fitted) : fitted
     const owned = parseAgentSessionAttachmentStorePath(store.rootDir, readablePath)
-    const verifiedKey = prepared ? `${readablePath}\0${prepared.path}` : readablePath
-    const verified = owned && store.fittedImages.findVerified(verifiedKey)
+    const verified = owned && store.fittedImages.findVerified(readablePath)
     if (verified) {
       const version = await statAgentImage(readablePath, signal, maxBytes)
       if (
@@ -132,8 +125,7 @@ export async function fitAgentImagePath(
     }
     try {
       if (
-        (!prepared &&
-          !(await agentImageSourceNeedsFitting(readablePath, signal, budget, maxBytes))) ||
+        !(await agentImageSourceNeedsFitting(readablePath, signal, budget, maxBytes)) ||
         !agentImageDecoderAvailable()
       ) {
         return path
@@ -148,23 +140,6 @@ export async function fitAgentImagePath(
         return path
       }
       const digest = await agentImageDigest(buffer, signal)
-      if (
-        prepared &&
-        digest === prepared.sha256 &&
-        (await holdReadyFittedImage(store.fittedImages, prepared.path, hold, signal))
-      ) {
-        if (owned) {
-          store.fittedImages.rememberVerified(
-            verifiedKey,
-            prepared.path,
-            agentImageFileVersion(stats)
-          )
-        }
-        return outputPath(prepared.path)
-      }
-      if (prepared && !agentImageNeedsFitting(buffer.length, readRasterImageDimensions(buffer))) {
-        return path
-      }
       const uploadId = fittedAttachmentUploadId(
         `${digest.slice(0, 8)}-${digest.slice(8, 12)}-${digest.slice(12, 16)}-${digest.slice(16, 20)}-${digest.slice(20, 32)}`
       )
@@ -205,7 +180,7 @@ export async function fitAgentImagePath(
         hold?.(releaseOutput)
       }
       if (owned) {
-        store.fittedImages.rememberVerified(verifiedKey, fittedPath, agentImageFileVersion(stats))
+        store.fittedImages.rememberVerified(readablePath, fittedPath, agentImageFileVersion(stats))
       }
       return outputPath(fittedPath)
     } finally {
@@ -263,16 +238,9 @@ export async function fitAgentMessageImages(
     if (block.type !== 'image-ref' || !block.path || block.url || fitted.has(block.path)) {
       return
     }
-    const images = sessionId ? getAgentSessionAttachmentStore()?.fittedImages : undefined
-    const prepared =
-      sessionId && images
-        ? await (images.findAfterCommit?.(sessionId, block.path, attachmentSignal) ??
-            images.find(sessionId, block.path))
-        : undefined
     const path = await fitAgentImagePath(
       block.path,
       attachmentSignal,
-      prepared,
       budget,
       hold,
       limits?.maxBytesPerFile
