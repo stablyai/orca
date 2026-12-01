@@ -11,6 +11,7 @@ import { readAgentSessionRecordStore } from '../../runtime/orchestration/address
 import { dropUnreadBotRequests } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
 import { structuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
+import { handOverClosedBotChatRuns } from '../../bots/bot-mail-chat'
 import { botOfSession } from '../../bots/bot-session-tabs'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { DeletedChatConversation } from './deleted-chats'
@@ -166,12 +167,19 @@ export async function deleteOrcaChat(
     chat.records.map((record) => `${ORCA_SESSION_ADDRESS_PREFIX}${record.sessionId}`)
   )
   for (const record of chat.records) {
-    // It never reads for its Runs again: their open worker asks are told now.
-    retireChatRuns(runtime, record.sessionId)
+    if (!bot) {
+      retireChatRuns(runtime, record.sessionId)
+    }
     // An agent the terminal host still keeps for it (or its kept output) goes with it.
     dropListedProviderRelay(record.sessionId)
   }
   if (bot) {
+    // The chat is already forgotten; a failed hand-over must not skip the mail cleanup below.
+    await handOverClosedBotChatRuns(
+      runtime,
+      bot,
+      chat.records.map((record) => record.sessionId)
+    ).catch((error) => console.warn('[bot-chat] could not hand over Runs of a deleted chat', error))
     for (const record of chat.records) {
       // Mail it never read goes unanswered, and its senders hear so.
       await dropUnreadBotRequests(runtime, bot.id, 'chat-deleted', record.sessionId)

@@ -44,28 +44,50 @@ export function botMailSessionStillCurrent(
   return !!recipient && recipient.sessionId === sessionId
 }
 
-/** Closes a room member's chat. The workers it started still report, so its Runs go to the chat
- *  that reads the bot's mail for it now (Home Chat), as its items' mail does. */
+export async function handOverClosedBotChatRuns(
+  runtime: OrcaRuntimeService,
+  bot: Bot,
+  sessionIds: readonly string[]
+): Promise<void> {
+  const db = runtime.getOrchestrationDb()
+  const sources = sessionIds
+    .filter(isOrcaSessionId)
+    .filter(
+      (orcaSessionId) =>
+        db.runsBoundToCoordinator({ orcaSessionId, paneKey: null, terminalHandle: null }).length > 0
+    )
+  if (sources.length === 0) {
+    return
+  }
+  const to = await botHomeMailSession(runtime, bot)
+  if (isOrcaSessionId(to)) {
+    for (const from of sources) {
+      handOverCoordinatorChatRuns(db, from, to)
+    }
+  }
+}
+
+/** Closes a room member's chat and gives its outstanding Runs to Home. */
 export async function closeMemberChat(
   runtime: OrcaRuntimeService,
   member: BotGroupMember
 ): Promise<void> {
-  // A closed host would skip the close, leaving the chat taking mail and its Runs where they are.
   await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
-  await closeStructuredAgentSessionChild(member.sessionId, { runtime })
-  const db = runtime.getOrchestrationDb()
+  const closed = await closeStructuredAgentSessionChild(member.sessionId, { runtime })
   const bot = runtime.bots.list().find((entry) => entry.id === member.botId)
-  const from = member.sessionId
-  if (
-    !bot ||
-    !isOrcaSessionId(from) ||
-    db.runsBoundToCoordinator({ orcaSessionId: from, paneKey: null, terminalHandle: null })
-      .length === 0
-  ) {
+  if (!bot) {
     return
   }
-  const to = await botMailSession(runtime, bot, from)
-  if (isOrcaSessionId(to)) {
-    handOverCoordinatorChatRuns(db, from, to)
+  const handOver = (): Promise<void> =>
+    handOverClosedBotChatRuns(runtime, bot, [member.sessionId]).catch((error) =>
+      console.warn('[bot-chat] could not hand over Runs of a closed member chat', error)
+    )
+  if (closed.stopped) {
+    await handOver()
+  } else if (closed.whenStartEnds) {
+    // A close that waits for a slow start must not hold up closing the other members.
+    void closed.whenStartEnds
+      .then((stopped) => (stopped ? handOver() : undefined))
+      .catch(() => undefined)
   }
 }
