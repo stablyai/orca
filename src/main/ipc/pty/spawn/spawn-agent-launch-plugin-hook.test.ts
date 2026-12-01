@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { z } from 'zod'
+import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setPluginHookRunner } from '../../../plugins/hooks/plugin-hook-dispatch'
 import { resolveLaunchHookShell } from './agent-launch-hook-shell'
@@ -52,7 +53,7 @@ describe('agent.launch.before argv', () => {
   it('tells the hook the shell and offers argv only for a plain command', async () => {
     const seen = runnerReturning((payload) => payload)
     await applyAgentLaunchPluginHook(
-      { launchAgent: 'claude', command: "claude --model 'a b'" },
+      { launchAgent: 'claude', command: 'claude --model=opus -p hi' },
       undefined,
       () => 'powershell'
     )
@@ -61,23 +62,42 @@ describe('agent.launch.before argv', () => {
       undefined,
       () => 'posix'
     )
-    expect(seen[0]).toMatchObject({ shell: 'powershell', argv: ['claude', '--model', 'a b'] })
+    expect(seen[0]).toMatchObject({
+      shell: 'powershell',
+      argv: ['claude', '--model=opus', '-p', 'hi']
+    })
     expect(seen[1]).toMatchObject({ shell: 'posix' })
     expect(seen[1]).not.toHaveProperty('argv')
   })
 
-  it('offers no argv when the command holds an expansion, so the hook cannot freeze it', async () => {
+  it('offers no argv unless every word is plain, so quoting is never parsed', async () => {
     const seen = runnerReturning((payload) => payload)
-    for (const command of ['claude "$HOME"', 'claude "$(pwd)"', 'claude *.md']) {
+    const commands = [
+      'claude "$HOME"',
+      'claude "x\\"\'$HOME\'"',
+      'claude *.md',
+      "claude 'a b'",
+      'FOO=1 claude'
+    ]
+    for (const command of commands) {
       await applyAgentLaunchPluginHook({ launchAgent: 'claude', command }, undefined, () => 'posix')
     }
-    await applyAgentLaunchPluginHook(
-      { launchAgent: 'claude', command: "claude '$HOME'" },
-      undefined,
-      () => 'posix'
-    )
-    expect(seen.slice(0, 3).map((payload) => 'argv' in payload)).toEqual([false, false, false])
-    expect(seen[3]).toMatchObject({ argv: ['claude', '$HOME'] })
+    expect(seen.map((payload) => 'argv' in payload)).toEqual(commands.map(() => false))
+  })
+
+  it('does not predict a shell when a managed SSH login shell may replace it on Windows', () => {
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform')
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    vi.stubEnv(ORCAD_MANAGED_ACTIVATION_ROOT_ENV, 'C:\\orcad')
+    vi.stubEnv('COMSPEC', 'C:\\Windows\\System32\\cmd.exe')
+    try {
+      expect(resolveLaunchHookShell({})).toBe('unknown')
+    } finally {
+      vi.unstubAllEnvs()
+      if (platform) {
+        Object.defineProperty(process, 'platform', platform)
+      }
+    }
   })
 
   it('reports shell unknown for an SSH launch and never requotes a returned argv', async () => {

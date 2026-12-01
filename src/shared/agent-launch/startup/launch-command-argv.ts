@@ -1,45 +1,8 @@
-import { tokenizeStartupCommand, type AgentStartupShell } from './tui-agent-startup-shell'
+// Why this narrow: any quote, backslash, `$`, glob or operator may change meaning once re-quoted, so such commands get no argv.
+const PLAIN_WORD = /^[A-Za-z0-9_./:+,-][A-Za-z0-9_./:+,=-]*$/
 
-const LEADING_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
-// Characters a shell reads as syntax when unquoted; a command holding one is not plain argv.
-const UNQUOTED_SYNTAX = /[;&|<>()$`*?~{}!\n]/
-// Inside double quotes these still expand (variables, substitutions); single quotes are literal.
-const DOUBLE_QUOTED_EXPANSION = /[$`]/
-
-function isPlainLiteralWords(command: string, shell: AgentStartupShell): boolean {
-  // cmd expands %VAR% and treats ^ as an escape in any context.
-  const cmdSyntax = shell === 'cmd' ? /[%^]/ : null
-  let quote: string | null = null
-  for (const char of command) {
-    if (cmdSyntax?.test(char)) {
-      return false
-    }
-    if (quote) {
-      if (char === quote) {
-        quote = null
-      } else if (quote === '"' && DOUBLE_QUOTED_EXPANSION.test(char)) {
-        return false
-      }
-    } else if (char === "'" || char === '"') {
-      quote = char
-    } else if (UNQUOTED_SYNTAX.test(char)) {
-      return false
-    }
-  }
-  return true
-}
-
-/** The command as one program and its arguments, or null when it is a script (operators, expansions, globs, assignments). */
-export function launchCommandArgv(command: string, shell: AgentStartupShell): string[] | null {
-  const tokenized = tokenizeStartupCommand(command, shell)
-  if (
-    !tokenized.ok ||
-    tokenized.tokens.length === 0 ||
-    tokenized.spans.some((span) => span.divergesFromShell) ||
-    LEADING_ASSIGNMENT.test(tokenized.tokens[0]) ||
-    !isPlainLiteralWords(command, shell)
-  ) {
-    return null
-  }
-  return tokenized.tokens
+/** The command as a program and its arguments, or null unless every word is plain literal text. */
+export function launchCommandArgv(command: string): string[] | null {
+  const words = command.trim().split(/\s+/)
+  return words.every((word) => PLAIN_WORD.test(word)) && !words[0].includes('=') ? words : null
 }
