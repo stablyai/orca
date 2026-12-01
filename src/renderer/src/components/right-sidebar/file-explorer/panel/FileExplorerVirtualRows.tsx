@@ -5,6 +5,7 @@ import { cn } from '@/lib/class-names'
 import type { GitFileStatus } from '../../../../../../shared/git/status/git-status-types'
 import { FileExplorerRow } from './FileExplorerRow'
 import { InlineInputRow, type InlineInput } from '../mutations/file-explorer-inline-input-row'
+import type { IgnoreFileEntry } from '../mutations/file-explorer-ignore-file'
 import { STATUS_COLORS } from '../../../../lib/source-control/paths/git-path-decoration'
 import {
   getPathDecoration,
@@ -48,6 +49,7 @@ type FileExplorerVirtualRowsProps = {
   onStartNew: (type: 'file' | 'folder', parentPath: string, depth: number) => void
   onStartRename: (node: TreeNode) => void
   onDuplicate: (node: TreeNode) => void
+  onAddToIgnore: (node: TreeNode, entry: IgnoreFileEntry) => void
   onAddFolderAsProject: (node: TreeNode) => void
   canAddFolderAsProject: (node: TreeNode) => boolean
   onOpenInTerminal: (node: TreeNode) => void
@@ -135,6 +137,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
     onStartNew,
     onStartRename,
     onDuplicate,
+    onAddToIgnore,
     onAddFolderAsProject,
     canAddFolderAsProject,
     onOpenInTerminal,
@@ -251,6 +254,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
               onStartNew={onStartNew}
               onStartRename={onStartRename}
               onDuplicate={onDuplicate}
+              onAddToIgnore={(entry) => onAddToIgnore(n, entry)}
               onAddFolderAsProject={() => onAddFolderAsProject(n)}
               canAddAsProject={canAddFolderAsProject(n)}
               onOpenInTerminal={() => onOpenInTerminal(n)}

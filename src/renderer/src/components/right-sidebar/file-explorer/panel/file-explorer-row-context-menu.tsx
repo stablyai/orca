@@ -38,7 +38,9 @@ import { isRevealOrEditorOpenBlocked } from '@/lib/files/os-open/local-path-open
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { OpenInContextSubmenu } from '../../../file-actions/OpenInContextSubmenu'
 import type { FileExplorerRowProps } from './FileExplorerRow'
+import { FileExplorerAddToIgnoreSubmenu } from './FileExplorerAddToIgnoreSubmenu'
 import {
+  shouldShowAddToIgnoreAction,
   shouldShowCollapseFolderAction,
   shouldShowCopyFileAction,
   shouldShowFindInFolderAction,
@@ -68,6 +70,7 @@ type FileExplorerRowContextMenuProps = Pick<
   | 'onStartNew'
   | 'onStartRename'
   | 'onDuplicate'
+  | 'onAddToIgnore'
   | 'onAddFolderAsProject'
   | 'canAddAsProject'
   | 'onOpenInTerminal'
@@ -92,6 +95,7 @@ export function FileExplorerRowContextMenu({
   onStartNew,
   onStartRename,
   onDuplicate,
+  onAddToIgnore,
   onAddFolderAsProject,
   canAddAsProject,
   onOpenInTerminal,
@@ -191,6 +195,9 @@ export function FileExplorerRowContextMenu({
           <Files />
           {t('auto.components.right.sidebar.FileExplorerRow.0fec99bfd7', 'Duplicate')}
         </ContextMenuItem>
+      )}
+      {shouldShowAddToIgnoreAction(node, connectionId) && (
+        <FileExplorerAddToIgnoreSubmenu onAddToIgnore={onAddToIgnore} />
       )}
       {canAddAsProject && (
         <ContextMenuItem onSelect={onAddFolderAsProject}>

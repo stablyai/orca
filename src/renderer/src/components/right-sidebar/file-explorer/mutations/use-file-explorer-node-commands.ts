@@ -14,6 +14,8 @@ import { folderRelativePathToIncludeGlob } from '../content-search/file-search-i
 import type { InlineInput } from './file-explorer-inline-input-row'
 import type { TreeNode } from '../tree/file-explorer-types'
 import { useFileDuplicate } from './useFileDuplicate'
+import { useFileAddToIgnore } from './useFileAddToIgnore'
+import type { IgnoreFileEntry } from './file-explorer-ignore-file'
 import { useFileExplorerKeys } from '../selection/useFileExplorerKeys'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 
@@ -47,6 +49,7 @@ type UseFileExplorerNodeCommandsResult = {
   handleStartRename: (node: TreeNode) => void
   handleContextMenuDelete: (node: TreeNode) => void
   handleDuplicate: (node: TreeNode) => void
+  handleAddToIgnore: (node: TreeNode, entry: IgnoreFileEntry) => void
   handleRowClick: (node: TreeNode, event: React.MouseEvent<HTMLButtonElement>) => void
   handleCollapseFolderSubtree: (node: TreeNode) => void
   handleFindInFolder: (node: TreeNode) => void
@@ -123,6 +126,17 @@ export function useFileExplorerNodeCommands({
   )
 
   const handleDuplicate = useFileDuplicate({ activeWorktreeId, worktreePath, refreshDir })
+  const addToIgnore = useFileAddToIgnore({ activeWorktreeId, worktreePath, refreshDir })
+  // Like delete: the whole multi-selection only when the context-menu target belongs to it.
+  const handleAddToIgnore = useCallback(
+    (node: TreeNode, entry: IgnoreFileEntry) => {
+      addToIgnore(
+        selectedPaths.has(node.path) && selectedNodes.length > 1 ? selectedNodes : [node],
+        entry
+      )
+    },
+    [addToIgnore, selectedPaths, selectedNodes]
+  )
   const handleRowClick = useCallback(
     (node: TreeNode, event: React.MouseEvent<HTMLButtonElement>) => {
       selectRowWithModifiers(node, event, handleClick)
@@ -176,6 +190,7 @@ export function useFileExplorerNodeCommands({
     handleStartRename: startRename,
     handleContextMenuDelete,
     handleDuplicate,
+    handleAddToIgnore,
     handleRowClick,
     handleCollapseFolderSubtree,
     handleFindInFolder,

@@ -25840,6 +25840,12 @@
       "titleRecycleBin": "Couldn't move '{{name}}' to the Recycle Bin. Delete it permanently?",
       "titleTrash": "Couldn't move '{{name}}' to the Trash. Delete it permanently?",
       "description": "This cannot be undone."
+    },
+    "addToIgnore": {
+      "alreadyPresent": "Already in {{file}}",
+      "failed": "Could not update {{file}}",
+      "label": "Add to ignore",
+      "willCreate": "Will be created at the repo root"
     }
   },
   "sparsePreset": {
