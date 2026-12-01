@@ -8,7 +8,8 @@ const base = {
   memoryMetric: 'footprint',
   daemonPid: 50,
   knownDaemonPid: 50,
-  knownDaemonPidAtEnd: 50
+  knownDaemonPidAtEnd: 50,
+  daemonPidAtEnd: 50
 }
 
 describe('isOrcaMemoryComplete', () => {
@@ -28,7 +29,8 @@ describe('isOrcaMemoryComplete', () => {
         ...base,
         daemonPid: null,
         knownDaemonPid: null,
-        knownDaemonPidAtEnd: null
+        knownDaemonPidAtEnd: null,
+        daemonPidAtEnd: null
       })
     ).toBe(false)
     // A pid file while no daemon is authenticated (starting, degraded): unresolved, not complete.
@@ -37,6 +39,8 @@ describe('isOrcaMemoryComplete', () => {
     )
     // The authenticated daemon changed while the sweep ran.
     expect(isOrcaMemoryComplete({ ...base, knownDaemonPidAtEnd: 51 })).toBe(false)
+    // A replacement daemon published its pid file before the authenticated identity moved.
+    expect(isOrcaMemoryComplete({ ...base, daemonPidAtEnd: 51 })).toBe(false)
     // A daemon is authenticated but the pid file is missing or unreadable.
     expect(isOrcaMemoryComplete({ ...base, daemonPid: null })).toBe(false)
     // A restart in progress: the file and the authenticated daemon disagree.

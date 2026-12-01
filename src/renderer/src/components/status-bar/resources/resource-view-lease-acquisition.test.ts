@@ -90,4 +90,46 @@ describe('acquireResourceViewLease', () => {
     expect(onConfirmed).not.toHaveBeenCalled()
     expect(vi.getTimerCount()).toBe(0)
   })
+
+  it('a late yes to the last attempt still confirms, so main and the panel agree', async () => {
+    const answers: ((accepted: boolean) => void)[] = []
+    const send = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          answers.push(resolve)
+        })
+    )
+    stubLease(send)
+    const onConfirmed = vi.fn()
+    acquireResourceViewLease(onConfirmed, nextResourceViewLeaseSequence)
+    // All three attempts time out with no reply.
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(send).toHaveBeenCalledTimes(3)
+    // An older attempt's late yes: a newer one was sent, so it decides nothing.
+    answers[1](true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(onConfirmed).not.toHaveBeenCalled()
+    answers[2](true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(onConfirmed).toHaveBeenCalledTimes(1)
+  })
+
+  it('a late yes during the wait before a retry confirms and sends no retry', async () => {
+    const answers: ((accepted: boolean) => void)[] = []
+    const send = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          answers.push(resolve)
+        })
+    )
+    stubLease(send)
+    const onConfirmed = vi.fn()
+    acquireResourceViewLease(onConfirmed, nextResourceViewLeaseSequence)
+    await vi.advanceTimersByTimeAsync(LEASE_ACK_TIMEOUT_MS)
+    answers[0](true)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(onConfirmed).toHaveBeenCalledTimes(1)
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(vi.getTimerCount()).toBe(0)
+  })
 })

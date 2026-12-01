@@ -1,4 +1,4 @@
-import { getKnownLocalDaemonPid } from './local-daemon-pid'
+import { getKnownLocalDaemonPid, getLocalDaemonPid } from './local-daemon-pid'
 import type { ProcIndex } from './process-index'
 
 /**
@@ -17,6 +17,8 @@ export function isOrcaMemoryComplete(args: {
   knownDaemonPid: number | null
   /** The same, read again when the sweep finished. */
   knownDaemonPidAtEnd: number | null
+  /** The pid file, read again when the sweep finished. */
+  daemonPidAtEnd: number | null
 }): boolean {
   if (!args.appComplete || args.hostRowCount === 0) {
     return false
@@ -27,6 +29,10 @@ export function isOrcaMemoryComplete(args: {
   }
   // The daemon changed while the sweep ran (restart, new generation): the rows may mix two of them.
   if (args.knownDaemonPid !== args.knownDaemonPidAtEnd) {
+    return false
+  }
+  // A replacement daemon can publish its pid file before the authenticated identity moves to it.
+  if (args.daemonPid !== args.daemonPidAtEnd) {
     return false
   }
   // No source here proves a daemon absent: the pid file reads null when missing and when unreadable,
@@ -51,7 +57,8 @@ export function orcaMemoryProvenance(
       memoryMetric: processIndex.memoryMetric,
       daemonPid: daemon.pid,
       knownDaemonPid: daemon.knownAtStart,
-      knownDaemonPidAtEnd: getKnownLocalDaemonPid()
+      knownDaemonPidAtEnd: getKnownLocalDaemonPid(),
+      daemonPidAtEnd: getLocalDaemonPid()
     }),
     sampledAt: Math.min(now, processIndex.footprintsSampledAt ?? now)
   }

@@ -157,6 +157,21 @@ describe('daemon identity through the collector (C1-04)', () => {
     expect((await collectSharedSnapshot(store)).app.complete).toBe(false)
   })
 
+  it('a pid file that changes while the sweep runs: incomplete', async () => {
+    let pidFile = DAEMON
+    setLocalDaemonPidReader(() => pidFile)
+    setKnownLocalDaemonPidReader(() => DAEMON)
+    host.index = indexOf(rows)
+    let release: () => void = () => {}
+    host.gate = new Promise((resolve) => {
+      release = resolve
+    })
+    const sweep = collectSharedSnapshot(store)
+    pidFile = DAEMON + 1
+    release()
+    expect((await sweep).app.complete).toBe(false)
+  })
+
   it('a daemon that changes while the sweep runs: incomplete', async () => {
     let authenticated = DAEMON
     daemon(DAEMON, () => authenticated)

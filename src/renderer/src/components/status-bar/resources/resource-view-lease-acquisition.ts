@@ -31,13 +31,17 @@ export function callResourceViewLease(active: boolean, sequence: number): Promis
 /**
  * Asks main for this view's Resources lease and calls `onConfirmed` once, only on main's explicit
  * acceptance. A rejected, failed or lost reply retries with a newer sequence, at most three attempts
- * in all; a late reply to an attempt already given up confirms nothing. Returns a cancel.
+ * in all. A late yes still confirms while it answers the most recent attempt (main applied that
+ * sequence, so both agree), and stops any retry; a yes to an older attempt confirms nothing, since a
+ * newer one has been sent. Returns a cancel.
  */
 export function acquireResourceViewLease(
   onConfirmed: () => void,
   nextSequence: () => number
 ): () => void {
   let cancelled = false
+  let confirmed = false
+  let latestAttempt = -1
   const timers = new Set<ReturnType<typeof setTimeout>>()
   const later = (run: () => void, ms: number): void => {
     const timer = setTimeout(() => {
@@ -46,37 +50,45 @@ export function acquireResourceViewLease(
     }, ms)
     timers.add(timer)
   }
+  const clearTimers = (): void => {
+    for (const timer of timers) {
+      clearTimeout(timer)
+    }
+    timers.clear()
+  }
   const attempt = (index: number): void => {
-    if (cancelled) {
+    if (cancelled || confirmed) {
       return
     }
+    latestAttempt = index
     let settled = false
-    const finish = (accepted: boolean): void => {
-      if (settled || cancelled) {
+    const giveUp = (): void => {
+      if (settled || cancelled || confirmed) {
         return
       }
       settled = true
-      if (accepted) {
-        onConfirmed()
-        return
-      }
       const delay = LEASE_RETRY_DELAYS_MS[index]
       if (delay !== undefined) {
         later(() => attempt(index + 1), delay)
       }
     }
-    later(() => finish(false), LEASE_ACK_TIMEOUT_MS)
+    const accept = (): void => {
+      if (cancelled || confirmed || index !== latestAttempt) {
+        return
+      }
+      confirmed = true
+      clearTimers()
+      onConfirmed()
+    }
+    later(giveUp, LEASE_ACK_TIMEOUT_MS)
     callResourceViewLease(true, nextSequence()).then(
-      (accepted) => finish(accepted === true),
-      () => finish(false)
+      (accepted) => (accepted === true ? accept() : giveUp()),
+      giveUp
     )
   }
   attempt(0)
   return () => {
     cancelled = true
-    for (const timer of timers) {
-      clearTimeout(timer)
-    }
-    timers.clear()
+    clearTimers()
   }
 }
