@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { wrapProviderOwnerInTerminalScope } from './terminal-scopes-runtime'
+import { APP_PROVIDER_SLICE, wrapProviderOwnerInTerminalScope } from './terminal-scopes-runtime'
 
 const OWNER = '/opt/orca/bin/orca-provider-exec'
 const OWNER_ARGS = ['--cli-input-fd7', '1000', '3000', 'session', 'stdin-end', '--', 'claude']
 const UNIT = 'orca-daemon-1234-abcd.scope'
-const SLICE = 'orca_ptys_orca_daemon_1234_abcd.slice'
-const SLICE_PATH = `/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/${SLICE}`
+const TERMINAL_SLICE_PATH =
+  '/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/orca_ptys_orca_daemon_1234_abcd.slice'
 const env = { PATH: '/usr/bin', XDG_RUNTIME_DIR: '/run/user/1000', HOME: '/home/u' }
 const direct = { file: OWNER, args: OWNER_ARGS, env }
 
@@ -14,14 +14,19 @@ function wrap(overrides: Parameters<typeof wrapProviderOwnerInTerminalScope>[3] 
     platform: 'linux',
     uid: 1000,
     daemonScopeUnit: () => UNIT,
-    sliceExists: (path) => path === SLICE_PATH,
+    sliceExists: (path) => path === TERMINAL_SLICE_PATH,
     findExecutable: (name) => `/usr/bin/${name}`,
     ...overrides
   })
 }
 
 describe('wrapProviderOwnerInTerminalScope (app side)', () => {
-  it('launches the provider owner in the daemon terminal slice on Linux', () => {
+  it('never binds an app-launched agent to the daemon', () => {
+    expect(APP_PROVIDER_SLICE).toBe('orca_agents.slice')
+    expect(wrap().args.join(' ')).not.toContain('orca_ptys_')
+  })
+
+  it('launches the provider owner in an unbound slice once the terminal slice exists', () => {
     const launch = wrap()
     expect(launch.file).toBe('/usr/bin/systemd-run')
     expect(launch.args.slice(0, 5)).toEqual([
@@ -29,7 +34,7 @@ describe('wrapProviderOwnerInTerminalScope (app side)', () => {
       '--scope',
       '--quiet',
       '--collect',
-      `--slice=${SLICE}`
+      `--slice=${APP_PROVIDER_SLICE}`
     ])
     expect(launch.args[5]).toMatch(
       new RegExp(`^--unit=orca_provider_orca_daemon_1234_abcd_${process.pid}_\\d+\\.scope$`)
@@ -44,7 +49,7 @@ describe('wrapProviderOwnerInTerminalScope (app side)', () => {
     expect(wrap({ platform: 'win32' })).toEqual(direct)
   })
 
-  it('never creates a slice the daemon did not create', () => {
+  it('stays direct until the daemon terminal slice proves scopes work', () => {
     expect(wrap({ sliceExists: () => false })).toEqual(direct)
   })
 

@@ -143,11 +143,14 @@ type ProviderOwnerSliceDeps = {
   uid?: number
 }
 
+/** Top-level and unbound: an agent the app launched must not stop when the daemon does. */
+export const APP_PROVIDER_SLICE = 'orca_agents.slice'
+
 /**
- * Puts a native provider owner (and the agent it starts) in the terminal slice on Linux, so a heavy
- * agent competes with terminals instead of the Orca app or daemon. The daemon reuses its verified
- * runtime; the app joins only a slice that already exists, so it never creates one without the
- * daemon's binding. Terminal limits (TasksMax, memory) stay terminal-only.
+ * Moves a native provider owner (and its agent) out of the Orca app's or daemon's cgroup on Linux,
+ * so a heavy agent cannot starve Orca. The daemon reuses its terminal slice (its relayed agents end
+ * with it anyway); the app uses an unbound slice, only once the daemon's terminal slice proves this
+ * user manager accepts scopes. Terminal limits (TasksMax, memory) are not applied.
  */
 export function wrapProviderOwnerInTerminalScope(
   file: string,
@@ -184,13 +187,14 @@ function appSideScopes(
     return null
   }
   const launchId = terminalLaunchId(unit)
-  const slice = terminalSliceName(launchId)
   const managerRoot = `/sys/fs/cgroup/user.slice/user-${uid}.slice/user@${uid}.service`
-  if (!sliceExists(join(managerRoot, slice))) {
+  if (!sliceExists(join(managerRoot, terminalSliceName(launchId)))) {
     return null
   }
   const find = deps.findExecutable ?? ((name: string) => findExecutableOnPath(name, env.PATH))
   const systemdRun = find('systemd-run')
   const envBinary = find('env')
-  return systemdRun && envBinary ? { slice, systemdRun, envBinary, launchId } : null
+  return systemdRun && envBinary
+    ? { slice: APP_PROVIDER_SLICE, systemdRun, envBinary, launchId }
+    : null
 }
