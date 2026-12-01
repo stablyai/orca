@@ -25,6 +25,7 @@ export function DictationPillShell({
     <div
       data-testid={testId}
       data-dictation-pill=""
+      data-dictation-control=""
       className={cn(
         'flex h-10 items-center gap-2 rounded-full px-2 text-[13px]',
         'border border-border bg-popover/95 text-popover-foreground shadow-floating backdrop-blur',

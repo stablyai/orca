@@ -5,6 +5,7 @@ import { useAudioCapture } from '@/components/dictation/use-audio-capture'
 import { DictationIndicator } from './DictationIndicator'
 import { captureInsertionTarget } from './dictation-insertion-target'
 import { captureDictationContext } from './dictation-context'
+import { watchRecordingForTakeover } from './dictation-composer-takeover'
 import { dictationPillAnchorFor, type DictationPillAnchor } from './dictation-pill-anchor'
 import {
   canRetryDictation,
@@ -241,6 +242,8 @@ export function DictationController({ onFirstRunEnd }: { onFirstRunEnd?: () => v
     const kept = createDictationKeptRecording(insertionTarget, deliver, context)
     deliverRef.current = (text) => deliver(text, kept.target)
     keptRef.current = kept
+    // From the start: words buffered while the engine loads count down too, so typing then keeps a draft.
+    watchRecordingForTakeover(kept, voice.autoSendAfterDictation === true)
     setRecordingKey((key) => key + 1)
     captureInterrupted.current = false
     setCaptureLive(false)
