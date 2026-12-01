@@ -26,12 +26,38 @@ export function admitsAgentSessionBatch(
 
 export function liveContextUsageAfterBatch(
   event: Extract<AgentSessionSubscribeEvent, { type: 'batch' }>,
-  current: AgentSessionContextUsage | null | undefined
+  current: AgentSessionContextUsage | null | undefined,
+  opensSubscription = false
 ): AgentSessionContextUsage | null | undefined {
   if (event.contextUsage !== undefined) {
     return event.contextUsage
   }
+  if (opensSubscription) {
+    return null
+  }
   return event.batch.items.some((item) => isAgentSessionContextClear(item.body)) ? null : current
+}
+
+/** Preserve an active mid-turn overlay across same-epoch catch-up snapshots unless context cleared. */
+export function liveContextUsageAfterSnapshot(
+  state: StructuredAgentSessionState,
+  event: Extract<AgentSessionSubscribeEvent, { type: 'snapshot' | 'reset' }>,
+  opensSubscription = false
+): AgentSessionContextUsage | null | undefined {
+  if (
+    event.type !== 'snapshot' ||
+    opensSubscription ||
+    state.epoch === null ||
+    event.page.epoch !== state.epoch ||
+    !state.liveContextUsage
+  ) {
+    return undefined
+  }
+  const appliedSeq = state.cursor?.sequence ?? 0
+  const cleared = event.page.items.some(
+    (item) => item.sequence > appliedSeq && isAgentSessionContextClear(item.body)
+  )
+  return cleared ? null : state.liveContextUsage
 }
 
 export function isNoopAgentSessionBatch(input: {

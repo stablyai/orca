@@ -66,7 +66,9 @@ it('shows a paused Codex reply tail without saving it', () => {
       return { accepted: true }
     }
     tap.sink.bindLiveText = (source) => {
-      read = source.read
+      if (!source.has) {
+        read = source.read
+      }
       return () => {}
     }
     tap.sink.publishLiveText = () => {
@@ -88,8 +90,10 @@ it('shows a paused Codex reply tail without saving it', () => {
     vi.advanceTimersByTime(60)
     expect(shown).toEqual([`${prefix} paused tail`])
     expect(tap.rows).toHaveLength(saves)
-    vi.advanceTimersByTime(60_000)
+    vi.advanceTimersByTime(9_000)
     expect(tap.rows).toHaveLength(saves)
+    vi.advanceTimersByTime(1_000)
+    expect(tap.rows).toHaveLength(saves + 1)
     translator.dispose()
   } finally {
     vi.useRealTimers()
@@ -175,6 +179,40 @@ it('throttles 4 KB and 16 KB Codex streamed replies to ~5 and ~6 checkpoints wit
     expect(sixteenKb.replySaves).toHaveLength(6)
     expect(sixteenKb.replySaves.at(-1)).toBe(sixteenKb.expected)
     expect(sixteenKb.shown.length).toBeGreaterThanOrEqual(90)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('keeps slow Codex command output progressing every ~2 s despite lacking live-text delivery', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+  try {
+    const tap = recorder()
+    tap.sink.tryAppendItem = (identity, body) => {
+      tap.rows.push({ key: agentJournalItemKey(identity), body })
+      return { accepted: true }
+    }
+    const translator = createCodexJournalTranslator({
+      sink: tap.sink,
+      sessionId: SESSION_ID,
+      primaryThreadId: () => THREAD_ID
+    })
+    for (let sec = 0; sec < 10; sec += 1) {
+      translator.handle(
+        notification('item/commandExecution/outputDelta', {
+          itemId: 'cmd-1',
+          delta: `line-${sec}: ${'x'.repeat(56)}\n`
+        })
+      )
+      vi.advanceTimersByTime(1_000)
+    }
+    const cmdRows = tap.rows.filter((r) => r.body.kind === 'tool-call')
+    expect(cmdRows.length).toBeGreaterThanOrEqual(4)
+    expect(cmdRows.length).toBeLessThanOrEqual(6)
+    const lastBody = cmdRows.at(-1)?.body
+    const lastOutput = lastBody?.kind === 'tool-call' ? (lastBody.output?.head ?? '') : ''
+    expect(lastOutput.length).toBeGreaterThanOrEqual(500)
+    translator.dispose()
   } finally {
     vi.useRealTimers()
   }

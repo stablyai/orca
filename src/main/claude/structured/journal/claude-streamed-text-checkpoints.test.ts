@@ -72,7 +72,7 @@ function harness() {
   }
 }
 
-it('shows a long reply’s paused tail but saves it only when the reply ends', () => {
+it('shows a long reply’s paused tail from memory before saving it at the 10 s max dirty age', () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
   const run = harness()
   const identity = { provider: 'orca' as const, clientMessageId: 'reply' }
@@ -84,11 +84,13 @@ it('shows a long reply’s paused tail but saves it only when the reply ends', (
   vi.advanceTimersByTime(60)
   expect(run.shown).toEqual([`${prefix} paused tail`])
   expect(run.saved).toEqual([prefix])
-  vi.advanceTimersByTime(60_000)
+  vi.advanceTimersByTime(9_000)
   expect(run.saved).toEqual([prefix])
+  vi.advanceTimersByTime(1_000)
+  expect(run.saved).toEqual([prefix, `${prefix} paused tail`])
   run.checkpoints.append(identity, ' final tail')
-  run.checkpoints.finish({ completedAt: 2000 })
-  expect(run.saved).toEqual([prefix, `${prefix} paused tail final tail`])
+  run.checkpoints.finish({ completedAt: 20_000 })
+  expect(run.saved).toEqual([prefix, `${prefix} paused tail`, `${prefix} paused tail final tail`])
   run.dispose()
 })
 
@@ -157,5 +159,66 @@ it('bounds hard-crash exposure to 2 s after a burst and flushes immediately on r
   expect(run.relayAckFlush()).toBe(true)
   expect(run.saved).toHaveLength(3)
   expect(run.saved.at(-1)).toBe(`${'a'.repeat(100)}${'b'.repeat(2000)} tail-before-restart`)
+  run.dispose()
+})
+
+it('bounds slow-stream hard-crash loss to 10 s with ~5 mid-stream writes over 50 s', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+  const run = harness()
+  const identity = { provider: 'orca' as const, clientMessageId: 'slow-stream' }
+  let expected = ''
+  let dirtySince: number | null = null
+  let maxUnsavedAgeMs = 0
+  let lastSavedCount = 0
+
+  for (let sec = 0; sec < 50; sec += 1) {
+    const chunk = String.fromCharCode(65 + (sec % 26)).repeat(64)
+    expected += chunk
+    if (dirtySince === null) {
+      dirtySince = performance.now()
+    }
+    run.checkpoints.append(identity, chunk)
+    for (let step = 0; step < 10; step += 1) {
+      vi.advanceTimersByTime(100)
+      if (run.saved.length > lastSavedCount) {
+        if (dirtySince !== null) {
+          maxUnsavedAgeMs = Math.max(maxUnsavedAgeMs, performance.now() - dirtySince)
+        }
+        lastSavedCount = run.saved.length
+        dirtySince = run.saved.at(-1) === expected ? null : performance.now()
+      } else if (dirtySince !== null) {
+        maxUnsavedAgeMs = Math.max(maxUnsavedAgeMs, performance.now() - dirtySince)
+      }
+    }
+  }
+  const midStreamWrites = run.saved.length
+  run.checkpoints.finish({ completedAt: 51_000 })
+  expect(midStreamWrites).toBeGreaterThanOrEqual(4)
+  expect(midStreamWrites).toBeLessThanOrEqual(6)
+  expect(maxUnsavedAgeMs).toBeLessThanOrEqual(10_000)
+  expect(run.saved.at(-1)).toBe(expected)
+  run.dispose()
+})
+
+it('preserves full buffered text when coalescer eviction drops the oldest stream', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+  const run = harness()
+  const oldest = { provider: 'orca' as const, clientMessageId: 'stream-0' }
+  for (let i = 0; i < 256; i += 1) {
+    const id = i === 0 ? oldest : { provider: 'orca' as const, clientMessageId: `stream-${i}` }
+    run.checkpoints.append(id, 'x'.repeat(64))
+  }
+  run.checkpoints.flush()
+
+  // Append below checkpoint gate and let one 60 ms window skip emission before eviction.
+  run.checkpoints.append(oldest, ' UNSAVED TAIL')
+  vi.advanceTimersByTime(60)
+  run.checkpoints.append(
+    { provider: 'orca' as const, clientMessageId: 'stream-256' },
+    'y'.repeat(64)
+  )
+  run.checkpoints.finish({ completedAt: 5_000 })
+
+  expect(run.saved).toContain(`${'x'.repeat(64)} UNSAVED TAIL`)
   run.dispose()
 })

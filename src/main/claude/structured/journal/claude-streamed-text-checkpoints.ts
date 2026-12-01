@@ -134,7 +134,8 @@ export function createClaudeStreamedTextCheckpoints(
       }
       return save
     },
-    emit: (key, text) => persist(key, text, false)
+    emit: (key, text) => persist(key, text, false),
+    onEvict: (key, text) => persist(key, text, true)
   })
 
   const live = new StructuredAgentSessionLiveTextRows(
@@ -191,6 +192,7 @@ export function createClaudeStreamedTextCheckpoints(
       identities.set(key, identity)
       scopes.set(key, parentToolUseId)
       unsaved.add(key)
+      tracker.noteDirty(key)
       coalescer.append(key, text)
     },
     flush,

@@ -4,7 +4,10 @@ import {
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { createAgentSessionDeltaCoalescer } from '../../../native-chat/agent-session-wire/publication/subscribers/agent-session-delta-coalescer'
 import { StructuredAgentSessionLiveTextRows } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-live-text-rows'
-import { StreamedTextCheckpointTracker } from '../../../native-chat/agent-session-wire/journal-ingress/streamed-text-checkpoint-gate'
+import {
+  STREAMED_TEXT_CHECKPOINT_MIN_INTERVAL_MS,
+  StreamedTextCheckpointTracker
+} from '../../../native-chat/agent-session-wire/journal-ingress/streamed-text-checkpoint-gate'
 import { CodexItemStreamRetention } from './codex-item-stream-retention'
 import { bindCodexCheckpointLiveText, seedCodexKeptStreamText } from './codex-kept-item-stream-text'
 import { appendCodexItemAndPublish } from '../journal/codex-structured-journal-sink'
@@ -88,6 +91,9 @@ export function createCodexStructuredItemStreams(
     )
   }
   const isText = (key: string): boolean => codexShowsLiveText(states.get(key)?.item)
+  // Commands lack ephemeral live-text delivery; cap their unsaved age to 2 s so output stays responsive.
+  const maxDirtyAge = (key: string): number | undefined =>
+    isText(key) ? undefined : STREAMED_TEXT_CHECKPOINT_MIN_INTERVAL_MS
 
   const tracker = new StreamedTextCheckpointTracker({
     schedule: deps.schedule,
@@ -96,7 +102,7 @@ export function createCodexStructuredItemStreams(
       const text = states.get(key) ? coalescer.snapshot(key)?.text : undefined
       if (
         text !== undefined &&
-        tracker.shouldPersist(key, text.length) &&
+        tracker.shouldPersist(key, text.length, maxDirtyAge(key)) &&
         persist(key, text, true)
       ) {
         coalescer.markFlushed(key)
@@ -105,7 +111,7 @@ export function createCodexStructuredItemStreams(
   })
 
   const persist = (key: string, text: string, force: boolean): boolean => {
-    if (!force && !tracker.shouldPersist(key, text.length)) {
+    if (!force && !tracker.shouldPersist(key, text.length, maxDirtyAge(key))) {
       return true
     }
     const state = states.get(key)
@@ -125,13 +131,14 @@ export function createCodexStructuredItemStreams(
     schedule: deps.schedule,
     // Below the gate only a live publication is due, which reads text only for a viewer.
     shouldEmit: (key, textLength) => {
-      const save = tracker.shouldPersist(key, textLength)
+      const save = tracker.shouldPersist(key, textLength, maxDirtyAge(key))
       if (!save && isText(key)) {
         live.publish()
       }
       return save
     },
-    emit: (key, text) => persist(key, text, false)
+    emit: (key, text) => persist(key, text, false),
+    onEvict: (key, text) => persist(key, text, true)
   })
 
   const releaseLiveText = bindCodexCheckpointLiveText(deps.sink, coalescer, tracker.lengths, () =>
@@ -273,6 +280,7 @@ export function createCodexStructuredItemStreams(
           return ADMITTED
         }
         pendingCheckpoints.add(key)
+        tracker.noteDirty(key)
         if (!coalescer.append(key, delta)) {
           return BACKPRESSURED
         }

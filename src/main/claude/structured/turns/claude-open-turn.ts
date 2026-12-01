@@ -58,6 +58,7 @@ export type ClaudeOpenTurnDeps = {
   takePendingContextUsage?: (
     identity: AgentJournalItemIdentity
   ) => AgentSessionContextUsage | undefined
+  onContextUsagePersisted?: () => void
 }
 
 export class ClaudeOpenTurn {
@@ -160,20 +161,7 @@ export class ClaudeOpenTurn {
 
   /** Supersede the previous turn before opening another; a missing result must not leave old work live. */
   open(turn: ClaudeCurrentTurn, observedAt: number): void {
-    this.steerHandoffEnd = null
-    this.usageLimitEvidence = null
-    this.deps.onOpen?.()
-    if (this.current) {
-      this.deps.turnSuperseded()
-      this.deps.endOpenWork(this.current.sessionId, observedAt)
-      this.publish(this.current, {
-        state: 'interrupted',
-        completedAt: observedAt,
-        outcome: 'superseded'
-      })
-    }
-    this.current = turn
-    this.cycleTurn = turn
+    this.startTurn(turn, observedAt)
     this.publish(turn)
     this.deps.sink.setActivity?.(null)
     // Every open clears, since a relaunch can leave the host holding the last process's guess.
@@ -192,22 +180,26 @@ export class ClaudeOpenTurn {
 
   /** The host already wrote the command row; only publish its eventual end. */
   beginCommand(turn: ClaudeCurrentTurn): void {
+    this.startTurn(turn, turn.startedAt)
+    this.deps.sink.setActivity?.(null)
+    this.deps.sink.setPromptSuggestion?.(null)
+  }
+
+  private startTurn(turn: ClaudeCurrentTurn, observedAt: number): void {
     this.steerHandoffEnd = null
     this.usageLimitEvidence = null
     this.deps.onOpen?.()
     if (this.current) {
       this.deps.turnSuperseded()
-      this.deps.endOpenWork(this.current.sessionId, turn.startedAt)
+      this.deps.endOpenWork(this.current.sessionId, observedAt)
       this.publish(this.current, {
         state: 'interrupted',
-        completedAt: turn.startedAt,
+        completedAt: observedAt,
         outcome: 'superseded'
       })
     }
     this.current = turn
     this.cycleTurn = turn
-    this.deps.sink.setActivity?.(null)
-    this.deps.sink.setPromptSuggestion?.(null)
   }
 
   commandInterruptRequested(turnId: string): void {
@@ -304,6 +296,11 @@ export class ClaudeOpenTurn {
     const pending = end ? this.deps.takePendingContextUsage?.(item.identity) : undefined
     const usage = pending || contextUsage ? { ...pending, ...contextUsage } : undefined
     const write = { lifecycle: item.body, ...(usage ? { contextUsage: usage } : {}) }
+    const finishWrite = () => {
+      if (end) {
+        this.deps.onContextUsagePersisted?.()
+      }
+    }
     if (end && stopped) {
       const ran = claudeTurnEndResolution(turn, end, usage, quotaEnd)
       const other = claudeTurnEndResolution(turn, stopped.end, usage, stopped.quotaEnd)
@@ -319,10 +316,12 @@ export class ClaudeOpenTurn {
         })
       ) {
         this.deps.sink.publish({ coalescingKey: item.publishCoalescingKey })
+        finishWrite()
         return
       }
     }
     if (quotaEnd && refineClaudeQuotaTurnEnd(this.deps.sink, item.identity, write)) {
+      finishWrite()
       return
     }
     writeAgentJournalTurnRow(this.deps.sink, { identity: item.identity }, write, {
@@ -331,6 +330,7 @@ export class ClaudeOpenTurn {
     })
     // Separate keys preserve a queued start publication when the end arrives.
     this.deps.sink.publish({ coalescingKey: item.publishCoalescingKey })
+    finishWrite()
   }
 }
 

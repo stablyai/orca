@@ -1,4 +1,7 @@
-import type { AgentSessionContextUsage } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import {
+  sameAgentSessionContextUsageFacts,
+  type AgentSessionContextUsage
+} from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnLifecycle } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
@@ -74,11 +77,19 @@ export class CodexContextUsageTracker {
   private readonly throttle = new TurnContextUsageThrottle<{
     identity: AgentJournalItemIdentity
     contextUsage: AgentSessionContextUsage
-  }>()
+  }>((left, right) => sameAgentSessionContextUsageFacts(left.contextUsage, right.contextUsage))
   private readonly latestByTurn = new Map<string, AgentSessionContextUsage>()
+  private readonly releaseFlush: (() => void) | undefined
   private livePublished = false
 
-  constructor(private readonly sink: StructuredAgentSessionEventSink) {}
+  constructor(private readonly sink: StructuredAgentSessionEventSink) {
+    this.releaseFlush = sink.bindLiveText?.({
+      read: () => [],
+      has: () => this.throttle.hasPending,
+      flush: () => this.flushPending(),
+      deferrable: true
+    })
+  }
 
   record(input: CodexContextUsageRecordInput): void {
     const contextUsage = readCodexContextUsage(input.params, input.capturedAt)
@@ -94,13 +105,13 @@ export class CodexContextUsageTracker {
       } else {
         this.throttle.clear()
       }
-      this.clearLiveContextUsage()
       writeAgentJournalTurnRow(
         this.sink,
         identity ? { identity } : { newest: true },
         { contextUsage },
         { publish: true }
       )
+      this.clearLiveContextUsage()
       return
     }
     const turnKey = agentJournalItemKey(identity)
@@ -124,8 +135,8 @@ export class CodexContextUsageTracker {
       return
     }
     if (decision === 'persist') {
-      this.clearLiveContextUsage()
       writeAgentJournalTurnRow(this.sink, { identity }, { contextUsage }, { publish: true })
+      this.clearLiveContextUsage()
       return
     }
     this.publishLiveContextUsage(contextUsage)
@@ -224,7 +235,7 @@ export class CodexContextUsageTracker {
   }
 
   flushPending(): void {
-    for (const pending of this.throttle.takeAllPending()) {
+    for (const pending of this.throttle.flushAllPending()) {
       writeAgentJournalTurnRow(
         this.sink,
         { identity: pending.identity },
@@ -232,8 +243,14 @@ export class CodexContextUsageTracker {
         { publish: true }
       )
     }
-    this.latestByTurn.clear()
     this.clearLiveContextUsage()
+  }
+
+  dispose(): void {
+    this.flushPending()
+    this.releaseFlush?.()
+    this.throttle.clear()
+    this.latestByTurn.clear()
   }
 
   private publishLiveContextUsage(contextUsage: AgentSessionContextUsage): void {

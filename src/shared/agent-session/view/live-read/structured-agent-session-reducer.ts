@@ -18,7 +18,8 @@ import type { AgentJournalCursor } from '../../journal/agent-session-journal-ide
 import {
   admitsAgentSessionBatch,
   isNoopAgentSessionBatch,
-  liveContextUsageAfterBatch
+  liveContextUsageAfterBatch,
+  liveContextUsageAfterSnapshot
 } from './structured-agent-session-batch-admission'
 import type {
   AgentJournalRenderItem,
@@ -211,6 +212,7 @@ export function reduceStructuredAgentSession(
   }
   if (event.type === 'snapshot' || event.type === 'reset') {
     const requests = currentRequestsAfterEvent(state, event, true)
+    const liveContextUsage = liveContextUsageAfterSnapshot(state, event, action.opensSubscription)
     return {
       ...replacePage(
         event.page,
@@ -222,7 +224,7 @@ export function reduceStructuredAgentSession(
       status: 'ready',
       commands: event.commands,
       promptSuggestion: state.promptSuggestion,
-      // A snapshot omits the list when unchanged since the last frame sent to this subscriber.
+      ...(liveContextUsage !== undefined ? { liveContextUsage } : {}),
       ...queuePublicationRetainingMail(state.queuedMessages, event, event.page, state),
       ...hostClockField(event.hostNow, receivedAt, state.hostClock)
     }
@@ -230,17 +232,18 @@ export function reduceStructuredAgentSession(
   if (!admitsAgentSessionBatch(state, event.batch.cursor)) {
     return state
   }
-  const requests = currentRequestsAfterEvent(state, event, action.opensSubscription === true)
+  const opens = action.opensSubscription === true
+  const requests = currentRequestsAfterEvent(state, event, opens)
   const backgroundTasks =
     event.backgroundTasks !== undefined
       ? admitAgentSessionBackgroundTaskState(event.backgroundTasks, state.backgroundTasks)
-      : action.opensSubscription
+      : opens
         ? undefined
         : state.backgroundTasks
   const activity = event.activity !== undefined ? event.activity : state.activity
   const promptSuggestion =
     event.promptSuggestion !== undefined ? event.promptSuggestion : state.promptSuggestion
-  const liveContextUsage = liveContextUsageAfterBatch(event, state.liveContextUsage)
+  const liveContextUsage = liveContextUsageAfterBatch(event, state.liveContextUsage, opens)
   const liveItems = liveItemsWithinWindow(state, event.batch.items)
   // Fold every roster revision even outside the window; trimmed rows retain their sequence.
   const subagentRoster = foldStructuredAgentSubagentRoster(

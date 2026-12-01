@@ -22,6 +22,7 @@ import { SubscriberLanes } from './agent-session-subscriber-lane-runners'
 import { trackSubscriberRetention } from './agent-session-subscriber-retention'
 import { AgentSessionPromptSuggestionDelivery } from './agent-session-prompt-suggestion-delivery'
 import { AgentSessionContextUsageDelivery } from './agent-session-context-usage-delivery'
+import { emptyAgentSessionBatch } from './agent-session-empty-batch'
 
 // Advance subscriber cursors independently, sending resets or reducer-projected batches as needed.
 
@@ -30,6 +31,15 @@ export type { AgentSessionSubscribersHooks } from './agent-session-subscribe-inp
 export class AgentSessionSubscribers {
   private readonly lanes = new SubscriberLanes({
     deliveryPort: () => this.deliveryPort(),
+    emitContextUsage: (subscriber, { contextUsage, hostNow }) =>
+      this.frames.emit(subscriber, {
+        type: 'batch',
+        sessionId: subscriber.sessionId,
+        batch: emptyAgentSessionBatch(subscriber.cursor),
+        fence: subscriber.fence,
+        hostNow,
+        contextUsage
+      }),
     now: () => this.now(),
     isActive: (subscriber) => this.isActive(subscriber),
     fail: (subscriber, error) => this.fail(subscriber, error)
@@ -60,8 +70,8 @@ export class AgentSessionSubscribers {
   })
   readonly contextUsage = new AgentSessionContextUsageDelivery({
     subscribers: (sessionId) => this.subscribers(sessionId),
-    send: (subscriber, event) =>
-      this.enqueue(subscriber, () => this.frames.emit(subscriber, event())),
+    send: (subscriber, contextUsage, hostNow) =>
+      this.lanes.of(subscriber).contextUsage({ contextUsage, hostNow }),
     now: () => this.now()
   })
 

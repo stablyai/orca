@@ -64,7 +64,8 @@ export function createClaudeJournalTranslator(
     turnSuperseded: () => corrections.abandon(),
     endOpenWork: (...e) => endClaudeStreams(streamedThinking, streamedText, streamedBlocks, ...e),
     onOpen: () => context.markActivity(),
-    takePendingContextUsage: (identity) => context.takePendingForTurn(identity)
+    takePendingContextUsage: (identity) => context.takePendingForTurn(identity),
+    onContextUsagePersisted: () => context.clearLiveIfIdle()
   })
   const context = new ClaudeContextFacts(turn, deps.sink)
   const fallbackId = deps.fallbackIdPrefix ?? 'acquisition'

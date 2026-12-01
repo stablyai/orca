@@ -1,6 +1,7 @@
 export const STREAMED_TEXT_CHECKPOINT_MIN_GROWTH_CHARS = 1024
 export const STREAMED_TEXT_CHECKPOINT_GROWTH_FACTOR = 1.5
 export const STREAMED_TEXT_CHECKPOINT_MIN_INTERVAL_MS = 2_000
+export const STREAMED_TEXT_CHECKPOINT_MAX_DIRTY_AGE_MS = 10_000
 
 export function nextStreamedTextCheckpointLength(checkpointLength: number): number {
   return Math.max(
@@ -13,27 +14,41 @@ export type StreamedTextCheckpointGateInput = {
   checkpointLength: number
   textLength: number
   lastCheckpointAt: number | undefined
+  dirtySince: number | undefined
   now: number
+  maxDirtyAgeMs?: number
 }
 
-/** 0 means persist now; positive ms means growth passed and only the min interval remains; null means growth has not passed. */
+/** 0 means persist now; positive ms means defer until growth cooldown or max dirty age; null means nothing unsaved. */
 export function streamedTextCheckpointDelayMs(
   input: StreamedTextCheckpointGateInput
 ): number | null {
   if (input.checkpointLength <= 0) {
     return 0
   }
-  if (input.textLength < nextStreamedTextCheckpointLength(input.checkpointLength)) {
+  if (input.textLength <= input.checkpointLength) {
     return null
+  }
+  const maxDirtyAgeMs = input.maxDirtyAgeMs ?? STREAMED_TEXT_CHECKPOINT_MAX_DIRTY_AGE_MS
+  const dirtyAge = input.dirtySince === undefined ? 0 : input.now - input.dirtySince
+  const maxAgeDelay =
+    input.dirtySince === undefined
+      ? maxDirtyAgeMs
+      : dirtyAge < 0 || dirtyAge >= maxDirtyAgeMs
+        ? 0
+        : maxDirtyAgeMs - dirtyAge
+  if (input.textLength < nextStreamedTextCheckpointLength(input.checkpointLength)) {
+    return maxAgeDelay
   }
   if (input.lastCheckpointAt === undefined) {
     return 0
   }
   const elapsed = input.now - input.lastCheckpointAt
-  if (elapsed < 0 || elapsed >= STREAMED_TEXT_CHECKPOINT_MIN_INTERVAL_MS) {
-    return 0
-  }
-  return STREAMED_TEXT_CHECKPOINT_MIN_INTERVAL_MS - elapsed
+  const growthDelay =
+    elapsed < 0 || elapsed >= STREAMED_TEXT_CHECKPOINT_MIN_INTERVAL_MS
+      ? 0
+      : STREAMED_TEXT_CHECKPOINT_MIN_INTERVAL_MS - elapsed
+  return Math.min(growthDelay, maxAgeDelay)
 }
 
 export function defaultStreamedTextCheckpointSchedule(run: () => void, ms: number): () => void {
@@ -128,6 +143,7 @@ export class StreamedTextCheckpointCooldown {
 export class StreamedTextCheckpointTracker {
   readonly lengths = new Map<string, number>()
   private readonly times = new Map<string, number>()
+  private readonly dirtySince = new Map<string, number>()
   private readonly now: () => number
   private readonly cooldown: StreamedTextCheckpointCooldown
 
@@ -144,12 +160,25 @@ export class StreamedTextCheckpointTracker {
     )
   }
 
-  shouldPersist(key: string, textLength: number): boolean {
+  noteDirty(key: string): void {
+    if ((this.lengths.get(key) ?? 0) > 0 && !this.dirtySince.has(key)) {
+      this.dirtySince.set(key, this.now())
+    }
+  }
+
+  shouldPersist(key: string, textLength: number, maxDirtyAgeMs?: number): boolean {
+    const checkpointLength = this.lengths.get(key) ?? 0
+    const now = this.now()
+    if (checkpointLength > 0 && textLength > checkpointLength && !this.dirtySince.has(key)) {
+      this.dirtySince.set(key, now)
+    }
     const delayMs = streamedTextCheckpointDelayMs({
-      checkpointLength: this.lengths.get(key) ?? 0,
+      checkpointLength,
       textLength,
       lastCheckpointAt: this.times.get(key),
-      now: this.now()
+      dirtySince: this.dirtySince.get(key),
+      now,
+      ...(maxDirtyAgeMs === undefined ? {} : { maxDirtyAgeMs })
     })
     if (delayMs === 0) {
       this.cooldown.forget(key)
@@ -164,12 +193,14 @@ export class StreamedTextCheckpointTracker {
   markPersisted(key: string, length: number): void {
     this.lengths.set(key, length)
     this.times.set(key, this.now())
+    this.dirtySince.delete(key)
     this.cooldown.forget(key)
   }
 
   forget(key: string): void {
     this.lengths.delete(key)
     this.times.delete(key)
+    this.dirtySince.delete(key)
     this.cooldown.forget(key)
   }
 
@@ -177,5 +208,6 @@ export class StreamedTextCheckpointTracker {
     this.cooldown.dispose()
     this.lengths.clear()
     this.times.clear()
+    this.dirtySince.clear()
   }
 }

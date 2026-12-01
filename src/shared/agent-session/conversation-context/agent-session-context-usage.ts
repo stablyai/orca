@@ -64,12 +64,18 @@ export type AgentSessionContextUsage = {
 
 function sameContextUsed(
   left: AgentSessionContextUsed | undefined,
-  right: AgentSessionContextUsed | undefined
+  right: AgentSessionContextUsed | undefined,
+  includeCapturedAt: boolean
 ): boolean {
   if (left === right) {
     return true
   }
-  if (!left || !right || left.kind !== right.kind || left.capturedAt !== right.capturedAt) {
+  if (
+    !left ||
+    !right ||
+    left.kind !== right.kind ||
+    (includeCapturedAt && left.capturedAt !== right.capturedAt)
+  ) {
     return false
   }
   if (left.kind === 'unknown') {
@@ -115,6 +121,22 @@ export function sameAgentSessionContextUsage(
   return (
     left.window?.tokens === right.window?.tokens &&
     left.window?.capturedAt === right.window?.capturedAt &&
-    sameContextUsed(left.used, right.used)
+    sameContextUsed(left.used, right.used, true)
+  )
+}
+
+/** Compares context usage measurements ignoring capture timestamps, for throttle deduplication. */
+export function sameAgentSessionContextUsageFacts(
+  left: AgentSessionContextUsage | null | undefined,
+  right: AgentSessionContextUsage | null | undefined
+): boolean {
+  if (left === right) {
+    return true
+  }
+  if (!left || !right) {
+    return false
+  }
+  return (
+    left.window?.tokens === right.window?.tokens && sameContextUsed(left.used, right.used, false)
   )
 }

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentSessionContextUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import { selectStructuredAgentContextUsage } from '../../../shared/agent-session/conversation-context/structured-agent-session-context-usage'
+import {
+  EMPTY_STRUCTURED_AGENT_SESSION,
+  reduceStructuredAgentSession
+} from '../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem,
@@ -9,6 +13,9 @@ import type {
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { resolveAgentJournalTurnRowWrite } from './agent-journal-turn-row-revision'
 import type { StructuredAgentSessionEventSink } from '../agent-session-wire/journal-ingress/structured-agent-session-event-sink'
+import { SubscriberDeliveryLane } from '../agent-session-wire/publication/subscribers/agent-session-subscriber-delivery-lane'
+import { AgentSessionContextUsageDelivery } from '../agent-session-wire/publication/subscribers/agent-session-context-usage-delivery'
+import type { Subscriber } from '../agent-session-wire/publication/subscribers/agent-session-subscribe-input'
 import { ClaudeContextFacts } from '../../claude/context-usage/claude-context-facts'
 import { ClaudeOpenTurn } from '../../claude/structured/turns/claude-open-turn'
 import { createCodexJournalTranslator } from '../../codex/structured/journal/codex-structured-journal-translation'
@@ -18,13 +25,20 @@ function createTurnSink() {
   const rows = new Map<string, AgentJournalRenderItem>()
   const writes: { itemId: string; body: AgentJournalItemBody }[] = []
   const liveUpdates: (AgentSessionContextUsage | null)[] = []
+  const order: string[] = []
+  const flushSources = new Set<{ flush: () => void }>()
+  let closed = false
   let sequence = 0
   let currentLive: AgentSessionContextUsage | null = null
 
   const applyRow = (itemId: string, body: AgentJournalItemBody): void => {
+    if (closed) {
+      return
+    }
     const prior = rows.get(itemId)
     sequence += 1
     writes.push({ itemId, body })
+    order.push(`write:${body.kind}`)
     rows.set(itemId, {
       itemId,
       revision: (prior?.revision ?? 0) + 1,
@@ -35,19 +49,30 @@ function createTurnSink() {
   }
 
   const sink: StructuredAgentSessionEventSink = {
+    bindLiveText: (source) => {
+      flushSources.add(source)
+      return () => flushSources.delete(source)
+    },
     appendItem: (identity, body) => applyRow(agentJournalItemKey(identity), body),
     tryAppendItem: (identity, body) => {
+      if (closed) {
+        return { accepted: false, reason: 'closed' }
+      }
       applyRow(agentJournalItemKey(identity), body)
       return { accepted: true }
     },
     appendTombstone: () => {},
     publish: () => {},
-    tryPublish: () => ({ accepted: true }),
+    tryPublish: () => (closed ? { accepted: false, reason: 'closed' } : { accepted: true }),
     setContextUsage: (usage) => {
       currentLive = usage
       liveUpdates.push(usage)
+      order.push(usage === null ? 'live:clear' : 'live:set')
     },
     appendLifecycleBatch: (_settlementId, mutations) => {
+      if (closed) {
+        return { accepted: false, reason: 'closed' }
+      }
       for (const mutation of mutations) {
         if (mutation.kind === 'item') {
           applyRow(agentJournalItemKey(mutation.identity), mutation.body)
@@ -56,6 +81,9 @@ function createTurnSink() {
       return { accepted: true }
     },
     tryAppendLifecycleBatch: (_settlementId, mutations) => {
+      if (closed) {
+        return { accepted: false, reason: 'closed' }
+      }
       for (const mutation of mutations) {
         if (mutation.kind === 'item') {
           applyRow(agentJournalItemKey(mutation.identity), mutation.body)
@@ -64,6 +92,9 @@ function createTurnSink() {
       return { accepted: true }
     },
     tryReviseResolvedItem: (reservedBytes, resolution) => {
+      if (closed) {
+        return { accepted: false, reason: 'closed' }
+      }
       if (resolution.kind !== 'turn-row') {
         return { accepted: true }
       }
@@ -99,7 +130,14 @@ function createTurnSink() {
     sink,
     writes,
     liveUpdates,
+    order,
     rows,
+    drainAndClose: () => {
+      for (const source of flushSources) {
+        source.flush()
+      }
+      closed = true
+    },
     turnWrites: () => writes.filter((w) => w.body.kind === 'turn'),
     selectedUsage: () =>
       selectStructuredAgentContextUsage([...rows.values()], undefined, 0, currentLive)
@@ -269,5 +307,221 @@ describe('mid-turn contextUsage throttling', () => {
     translator.dispose()
     expect(tap.turnWrites()).toHaveLength(beforeDispose + 1)
     expect(tap.selectedUsage()?.usedTokens).toBe(42_000)
+  })
+
+  it('flushes held usage on 15 s repeat, preserves newer Claude outputTokens, and persists before handoff close', () => {
+    const tap = createTurnSink()
+    let facts!: ClaudeContextFacts
+    const turn = new ClaudeOpenTurn({
+      sink: tap.sink,
+      turnSuperseded: () => {},
+      endOpenWork: () => {},
+      takePendingContextUsage: (identity) => facts.takePendingForTurn(identity),
+      onContextUsagePersisted: () => facts.clearLiveIfIdle()
+    })
+    facts = new ClaudeContextFacts(turn, tap.sink)
+    facts.modelWritten('claude-opus-5-5[1m]')
+    turn.open(
+      { turnId: 'turn-1', sessionId: 'claude-sess', userItemId: 'orca:u1', startedAt: 1_000 },
+      1_000
+    )
+    const msg = (inputTokens: number, outputTokens: number) => ({
+      type: 'assistant',
+      session_id: 'claude-sess',
+      uuid: `m-${inputTokens}-${outputTokens}`,
+      message: {
+        model: 'claude-opus-5-5[1m]',
+        usage: { input_tokens: inputTokens, output_tokens: outputTokens }
+      }
+    })
+
+    facts.observeResponse(msg(100_000, 10), 1_000)
+    facts.observeResponse(msg(102_000, 2), 2_000) // held
+    facts.observeResponse(msg(102_000, 500), 3_000) // same inputTokens, newer outputTokens
+    expect(tap.turnWrites()).toHaveLength(2)
+    // Repeating held reading after 15 s persists it and clears live AFTER the turn write.
+    tap.order.length = 0
+    facts.observeResponse(msg(102_000, 500), 17_000)
+    expect(tap.turnWrites()).toHaveLength(3)
+    expect(tap.order).toEqual(['write:turn', 'live:clear'])
+    const persisted = tap.turnWrites().at(-1)?.body as AgentJournalTurnItem
+    expect(
+      persisted.contextUsage?.used?.kind === 'estimate' &&
+        persisted.contextUsage.used.usage.outputTokens
+    ).toBe(500)
+
+    // Held reading is flushed by sink drain BEFORE close (normal relay handoff).
+    facts.observeResponse(msg(105_000, 800), 18_000)
+    expect(tap.turnWrites()).toHaveLength(3)
+    tap.drainAndClose()
+    expect(tap.turnWrites()).toHaveLength(4)
+    facts.dispose()
+    expect(tap.turnWrites()).toHaveLength(4)
+
+    // Codex relay handoff also flushes held reading before sink closes.
+    const codexTap = createTurnSink()
+    let clock = 1_000
+    const codex = createCodexJournalTranslator({
+      sink: codexTap.sink,
+      sessionId: 'codex-handoff',
+      primaryThreadId: () => 'thr-1',
+      now: () => clock
+    })
+    const notify = (method: string, params: unknown): CodexStructuredSessionEvent => ({
+      type: 'notification',
+      sessionId: 'codex-handoff',
+      threadId: 'thr-1',
+      method,
+      params,
+      observedAt: clock
+    })
+    codex.handle(notify('turn/started', { turn: { id: 't1' } }))
+    codex.handle(
+      notify('thread/tokenUsage/updated', {
+        turnId: 't1',
+        tokenUsage: { last: { totalTokens: 20_000 }, modelContextWindow: 200_000 }
+      })
+    )
+    clock = 2_000
+    codex.handle(
+      notify('thread/tokenUsage/updated', {
+        turnId: 't1',
+        tokenUsage: { last: { totalTokens: 21_000 }, modelContextWindow: 200_000 }
+      })
+    )
+    expect(codexTap.turnWrites()).toHaveLength(2)
+    codexTap.drainAndClose()
+    expect(codexTap.turnWrites()).toHaveLength(3)
+    codex.dispose()
+    expect(codexTap.selectedUsage()?.usedTokens).toBe(21_000)
+  })
+
+  it('bounds stalled subscriber context updates and reconciles cursor-resume and catch-up snapshots', async () => {
+    let releaseBlocked!: () => void
+    const blocked = new Promise<void>((resolve) => {
+      releaseBlocked = resolve
+    })
+    const emitted: (AgentSessionContextUsage | null)[] = []
+    const lane = new SubscriberDeliveryLane({
+      catchUp: async () => {},
+      backgroundTasks: async () => {},
+      contextUsage: async (next) => {
+        emitted.push(next.contextUsage)
+      },
+      liveText: async () => {},
+      mergeCatchUp: (pending) => pending,
+      runnable: () => true,
+      failed: () => {},
+      now: () => 1_000
+    })
+
+    lane.ordered(() => blocked)
+    await Promise.resolve()
+    const makeUsage = (usedTokens: number, capturedAt: number): AgentSessionContextUsage => ({
+      used: {
+        kind: 'report',
+        model: 'unknown',
+        usedTokens,
+        windowTokens: 200_000,
+        percentage: Math.round((usedTokens / 200_000) * 100),
+        categories: [],
+        capturedAt
+      }
+    })
+    for (let i = 0; i < 100; i += 1) {
+      lane.contextUsage({
+        contextUsage: makeUsage(20_000 + i * 100, 1_000 + i),
+        hostNow: 1_000 + i
+      })
+    }
+    expect(lane.retention(1_000, new Set()).pending).toBe(2)
+    releaseBlocked()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(emitted).toHaveLength(1)
+    expect(emitted[0]?.used?.kind === 'report' && emitted[0].used.usedTokens).toBe(29_900)
+
+    // Delivery opened() restates null when no live reading is active.
+    const openedValues: (AgentSessionContextUsage | null)[] = []
+    const subscriber = { sessionId: 's1', id: 'sub-1' } as Subscriber
+    const delivery = new AgentSessionContextUsageDelivery({
+      subscribers: () => [subscriber],
+      send: (_sub, usage) => openedValues.push(usage),
+      now: () => 2_000
+    })
+    delivery.opened(subscriber)
+    expect(openedValues).toEqual([null])
+
+    // Reducer preserves valid liveContextUsage across same-epoch catch-up snapshots and clears on cursor-resume open.
+    const basePage = {
+      sessionId: 's1',
+      epoch: 'ep-1',
+      direction: 'tail' as const,
+      liveCursor: { epoch: 'ep-1', sequence: 1 },
+      window: {
+        oldest: null,
+        newest: null,
+        nextCursor: { epoch: 'ep-1', sequence: 1 }
+      },
+      items: [],
+      removedItemIds: [],
+      submissions: [],
+      hasOlder: false,
+      hasNewer: false
+    }
+    let state = reduceStructuredAgentSession(EMPTY_STRUCTURED_AGENT_SESSION, {
+      type: 'event',
+      opensSubscription: true,
+      event: { type: 'snapshot', sessionId: 's1', fence: 1, page: basePage }
+    })
+    state = reduceStructuredAgentSession(state, {
+      type: 'event',
+      event: {
+        type: 'batch',
+        sessionId: 's1',
+        fence: 1,
+        batch: {
+          cursor: { epoch: 'ep-1', sequence: 2 },
+          items: [],
+          removedItemIds: [],
+          submissions: []
+        },
+        contextUsage: makeUsage(21_000, 2_000)
+      }
+    })
+    expect(
+      state.liveContextUsage?.used?.kind === 'report' && state.liveContextUsage.used.usedTokens
+    ).toBe(21_000)
+
+    // Same-epoch catch-up snapshot preserves liveContextUsage.
+    state = reduceStructuredAgentSession(state, {
+      type: 'event',
+      event: {
+        type: 'snapshot',
+        sessionId: 's1',
+        fence: 1,
+        page: { ...basePage, liveCursor: { epoch: 'ep-1', sequence: 3 } }
+      }
+    })
+    expect(
+      state.liveContextUsage?.used?.kind === 'report' && state.liveContextUsage.used.usedTokens
+    ).toBe(21_000)
+
+    // Cursor-resume reconnect batch without contextUsage clears stale liveContextUsage.
+    state = reduceStructuredAgentSession(state, {
+      type: 'event',
+      opensSubscription: true,
+      event: {
+        type: 'batch',
+        sessionId: 's1',
+        fence: 1,
+        batch: {
+          cursor: { epoch: 'ep-1', sequence: 4 },
+          items: [],
+          removedItemIds: [],
+          submissions: []
+        }
+      }
+    })
+    expect(state.liveContextUsage).toBeNull()
   })
 })

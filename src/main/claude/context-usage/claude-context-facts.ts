@@ -1,6 +1,7 @@
 import {
   contextTokensFromUsage,
   MAX_CONTEXT_MODEL_ID_CHARS,
+  sameAgentSessionContextUsageFacts,
   type AgentSessionContextReport,
   type AgentSessionContextUsage,
   type AgentSessionContextWindow
@@ -58,14 +59,22 @@ export class ClaudeContextFacts {
   private readonly throttle = new TurnContextUsageThrottle<{
     identity: AgentJournalItemIdentity
     contextUsage: AgentSessionContextUsage
-  }>()
+  }>((left, right) => sameAgentSessionContextUsageFacts(left.contextUsage, right.contextUsage))
+  private readonly releaseFlush: (() => void) | undefined
   private readonly requestListeners = new Set<ClaudeContextReportListener>()
   private readonly activityListeners = new Set<() => void>()
 
   constructor(
     private readonly turn: ClaudeOpenTurn,
     private readonly sink: StructuredAgentSessionEventSink
-  ) {}
+  ) {
+    this.releaseFlush = sink.bindLiveText?.({
+      read: () => [],
+      has: () => this.throttle.hasPending,
+      flush: () => this.flushPending(),
+      deferrable: true
+    })
+  }
 
   get activityRevision(): number {
     return this.activity
@@ -150,7 +159,7 @@ export class ClaudeContextFacts {
     }
     this.servedModel = model ?? this.servedModel
     const dedupe = JSON.stringify([this.turn.id, usage])
-    if (dedupe === this.lastResponse) {
+    if (dedupe === this.lastResponse && !this.throttle.hasPending) {
       return
     }
     this.lastResponse = dedupe
@@ -164,17 +173,15 @@ export class ClaudeContextFacts {
     }
     const turnIdentity = this.turn.identity
     if (!turnIdentity) {
-      this.clearLiveContextUsage()
       this.write(contextUsage, windowIfNoneHeld ?? undefined)
+      this.setLiveContextUsage(null)
       return
     }
-    const usedTokens = contextTokensFromUsage(usage)
-    const windowTokens = window?.tokens ?? windowIfNoneHeld?.tokens ?? this.knownWindowTokens
     const decision = this.throttle.observe(
       {
         turnKey: agentJournalItemKey(turnIdentity),
-        usedTokens,
-        windowTokens,
+        usedTokens: contextTokensFromUsage(usage),
+        windowTokens: window?.tokens ?? windowIfNoneHeld?.tokens ?? this.knownWindowTokens,
         at: observedAt,
         payload: { identity: turnIdentity, contextUsage }
       },
@@ -184,27 +191,29 @@ export class ClaudeContextFacts {
       return
     }
     if (decision === 'persist') {
-      this.clearLiveContextUsage()
       this.write(contextUsage, windowIfNoneHeld ?? undefined, turnIdentity)
+      this.setLiveContextUsage(null)
       return
     }
     this.usedCounts += 1
-    this.publishLiveContextUsage(contextUsage)
+    this.setLiveContextUsage(contextUsage)
   }
 
   takePendingForTurn(identity: AgentJournalItemIdentity): AgentSessionContextUsage | undefined {
-    const pending = this.throttle.takePending(agentJournalItemKey(identity))
+    return this.throttle.takePending(agentJournalItemKey(identity))?.contextUsage
+  }
+
+  clearLiveIfIdle(): void {
     if (!this.throttle.hasPending) {
-      this.clearLiveContextUsage()
+      this.setLiveContextUsage(null)
     }
-    return pending?.contextUsage
   }
 
   flushPending(): void {
-    for (const pending of this.throttle.takeAllPending()) {
+    for (const pending of this.throttle.flushAllPending()) {
       this.write(pending.contextUsage, undefined, pending.identity)
     }
-    this.clearLiveContextUsage()
+    this.setLiveContextUsage(null)
   }
 
   settle(
@@ -233,7 +242,7 @@ export class ClaudeContextFacts {
       const merged = pending || facts ? { ...pending, ...facts } : undefined
       this.turn.settle(end, merged, stopped)
     }
-    this.clearLiveContextUsage()
+    this.setLiveContextUsage(null)
     this.requestReport(settled)
   }
 
@@ -261,13 +270,15 @@ export class ClaudeContextFacts {
       } else {
         this.throttle.clear()
       }
-      this.clearLiveContextUsage()
     }
     this.write(
       replacesUsed ? { used: { kind: 'report', ...report }, window } : { window },
       undefined,
       target
     )
+    if (replacesUsed) {
+      this.setLiveContextUsage(null)
+    }
   }
 
   subscribeReportRequests(listener: ClaudeContextReportListener): () => void {
@@ -277,21 +288,18 @@ export class ClaudeContextFacts {
 
   dispose(): void {
     this.flushPending()
+    this.releaseFlush?.()
+    this.throttle.clear()
     this.activityListeners.clear()
     this.requestListeners.clear()
   }
 
-  private publishLiveContextUsage(contextUsage: AgentSessionContextUsage): void {
-    this.livePublished = true
-    this.sink.setContextUsage?.(contextUsage)
-  }
-
-  private clearLiveContextUsage(): void {
-    if (!this.livePublished) {
+  private setLiveContextUsage(contextUsage: AgentSessionContextUsage | null): void {
+    if (contextUsage === null && !this.livePublished) {
       return
     }
-    this.livePublished = false
-    this.sink.setContextUsage?.(null)
+    this.livePublished = contextUsage !== null
+    this.sink.setContextUsage?.(contextUsage)
   }
 
   private write(
@@ -316,8 +324,8 @@ export class ClaudeContextFacts {
     this.markActivity()
     this.lastResponse = null
     this.throttle.clear()
-    this.clearLiveContextUsage()
     this.write({ used: { kind: 'unknown', capturedAt: observedAt } })
+    this.setLiveContextUsage(null)
     if (requestReport) {
       this.requestReport(this.turn.identity)
     }

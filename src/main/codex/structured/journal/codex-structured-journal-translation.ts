@@ -277,7 +277,7 @@ function createCodexTranslation(
       genericFrames.flush()
     },
     dispose: () => {
-      contextUsage.flushPending()
+      contextUsage.dispose()
       items.dispose()
       prompts.dispose()
       genericFrames.dispose()

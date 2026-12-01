@@ -21,8 +21,10 @@ type TurnContextUsageEntry<TPayload> = {
   observed: {
     usedTokens: number
     windowTokens: number | null
+    payload?: TPayload
   }
   pending: TPayload | null
+  pendingAt: number | null
 }
 
 function meetsPercentChange(
@@ -39,26 +41,45 @@ function meetsPercentChange(
 export class TurnContextUsageThrottle<TPayload> {
   private readonly turns = new Map<string, TurnContextUsageEntry<TPayload>>()
 
+  constructor(private readonly samePayload?: (left: TPayload, right: TPayload) => boolean) {}
+
   observe(sample: TurnContextUsageSample<TPayload>, force = false): TurnContextUsageDecision {
     const existing = this.turns.get(sample.turnKey)
     if (!existing) {
-      this.storePersisted(sample)
+      this.storePersisted(sample, sample.payload)
       return 'persist'
     }
-    if (
-      !force &&
-      existing.observed.usedTokens === sample.usedTokens &&
-      existing.observed.windowTokens === sample.windowTokens
-    ) {
-      return 'unchanged'
-    }
-    existing.observed = { usedTokens: sample.usedTokens, windowTokens: sample.windowTokens }
     const elapsed = sample.at - existing.persisted.at
+    const intervalElapsed = elapsed < 0 || elapsed >= TURN_CONTEXT_USAGE_MIN_INTERVAL_MS
+    const sameMeasurement =
+      existing.observed.usedTokens === sample.usedTokens &&
+      existing.observed.windowTokens === sample.windowTokens &&
+      (this.samePayload === undefined ||
+        (existing.observed.payload !== undefined &&
+          this.samePayload(existing.observed.payload, sample.payload)))
+    if (!force && sameMeasurement) {
+      if (existing.pending === null || !intervalElapsed) {
+        return 'unchanged'
+      }
+      existing.persisted = {
+        usedTokens: sample.usedTokens,
+        windowTokens: sample.windowTokens,
+        at: sample.at
+      }
+      existing.observed.payload = sample.payload
+      existing.pending = null
+      existing.pendingAt = null
+      return 'persist'
+    }
+    existing.observed = {
+      usedTokens: sample.usedTokens,
+      windowTokens: sample.windowTokens,
+      payload: sample.payload
+    }
     const shouldPersist =
       force ||
       sample.windowTokens !== existing.persisted.windowTokens ||
-      elapsed < 0 ||
-      elapsed >= TURN_CONTEXT_USAGE_MIN_INTERVAL_MS ||
+      intervalElapsed ||
       meetsPercentChange(sample.usedTokens, existing.persisted.usedTokens, sample.windowTokens)
     if (shouldPersist) {
       existing.persisted = {
@@ -67,14 +88,19 @@ export class TurnContextUsageThrottle<TPayload> {
         at: sample.at
       }
       existing.pending = null
+      existing.pendingAt = null
       return 'persist'
     }
     existing.pending = sample.payload
+    existing.pendingAt = sample.at
     return 'hold'
   }
 
-  recordPersisted(sample: Omit<TurnContextUsageSample<TPayload>, 'payload'>): void {
-    this.storePersisted(sample)
+  recordPersisted(
+    sample: Omit<TurnContextUsageSample<TPayload>, 'payload'>,
+    payload?: TPayload
+  ): void {
+    this.storePersisted(sample, payload)
   }
 
   peekPending(turnKey: string): TPayload | null {
@@ -89,6 +115,24 @@ export class TurnContextUsageThrottle<TPayload> {
 
   forget(turnKey: string): void {
     this.turns.delete(turnKey)
+  }
+
+  /** Persist pending entries while preserving each open turn's throttle baseline across mid-turn barriers. */
+  flushAllPending(): TPayload[] {
+    const pending: TPayload[] = []
+    for (const entry of this.turns.values()) {
+      if (entry.pending !== null) {
+        pending.push(entry.pending)
+        entry.persisted = {
+          usedTokens: entry.observed.usedTokens,
+          windowTokens: entry.observed.windowTokens,
+          at: entry.pendingAt ?? entry.persisted.at
+        }
+        entry.pending = null
+        entry.pendingAt = null
+      }
+    }
+    return pending
   }
 
   takeAllPending(): TPayload[] {
@@ -115,7 +159,10 @@ export class TurnContextUsageThrottle<TPayload> {
     this.turns.clear()
   }
 
-  private storePersisted(sample: Omit<TurnContextUsageSample<TPayload>, 'payload'>): void {
+  private storePersisted(
+    sample: Omit<TurnContextUsageSample<TPayload>, 'payload'>,
+    payload?: TPayload
+  ): void {
     this.turns.delete(sample.turnKey)
     this.turns.set(sample.turnKey, {
       persisted: {
@@ -125,9 +172,11 @@ export class TurnContextUsageThrottle<TPayload> {
       },
       observed: {
         usedTokens: sample.usedTokens,
-        windowTokens: sample.windowTokens
+        windowTokens: sample.windowTokens,
+        ...(payload === undefined ? {} : { payload })
       },
-      pending: null
+      pending: null,
+      pendingAt: null
     })
     while (this.turns.size > MAX_TRACKED_TURNS) {
       const oldest = this.turns.keys().next()
