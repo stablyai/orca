@@ -1431,26 +1431,50 @@ fn decode_utf8_stream(carry: &mut Vec<u8>, chunk: &[u8]) -> String {
     out
 }
 
+fn parse_wsl_unc_path(path: &str) -> Option<(String, String)> {
+    let lower = path.to_ascii_lowercase();
+    let rest = if lower.starts_with(r"\\wsl.localhost\") {
+        &path[r"\\wsl.localhost\".len()..]
+    } else if lower.starts_with(r"\\wsl$\") {
+        &path[r"\\wsl$\".len()..]
+    } else {
+        return None;
+    };
+    let mut parts = rest.splitn(2, ['\\', '/']);
+    let distro = parts.next().unwrap_or("").trim();
+    if distro.is_empty() {
+        return None;
+    }
+    let tail = parts.next().unwrap_or("").replace('\\', "/");
+    let linux_path = if tail.is_empty() {
+        "/".to_string()
+    } else if tail.starts_with('/') {
+        tail
+    } else {
+        format!("/{tail}")
+    };
+    Some((distro.to_string(), linux_path))
+}
+
+fn is_wsl_shell_name(shell: Option<&str>) -> bool {
+    let Some(s) = shell.map(str::trim).filter(|s| !s.is_empty()) else {
+        return false;
+    };
+    let base = s.rsplit(['\\', '/']).next().unwrap_or(s).to_ascii_lowercase();
+    matches!(base.as_str(), "wsl" | "wsl.exe")
+}
+
 fn resolve_wsl_distro(req: &CreateOrAttachPayload) -> Option<String> {
-    if let Some(ref explicit) = req.terminal_windows_wsl_distro {
-        let trimmed = explicit.trim();
-        if !trimmed.is_empty() {
-            return Some(trimmed.to_string());
+    if let Some(ref cwd) = req.cwd {
+        if let Some((distro, _)) = parse_wsl_unc_path(cwd) {
+            return Some(distro);
         }
     }
-    if let Some(ref cwd) = req.cwd {
-        let lower = cwd.to_ascii_lowercase();
-        let rest = if lower.starts_with(r"\\wsl.localhost\") {
-            &cwd[r"\\wsl.localhost\".len()..]
-        } else if lower.starts_with(r"\\wsl$\") {
-            &cwd[r"\\wsl$\".len()..]
-        } else {
-            ""
-        };
-        if !rest.is_empty() {
-            let distro = rest.split(['\\', '/']).next().unwrap_or("").trim();
-            if !distro.is_empty() {
-                return Some(distro.to_string());
+    if is_wsl_shell_name(req.shell_override.as_deref()) {
+        if let Some(ref explicit) = req.terminal_windows_wsl_distro {
+            let trimmed = explicit.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_string());
             }
         }
     }
@@ -1469,8 +1493,11 @@ fn resolve_windows_shell_command_args(
     if let Some(distro) = wsl_distro {
         let mut args = vec!["-d".to_string(), distro.to_string()];
         if let Some(dir) = cwd.filter(|c| !c.is_empty()) {
+            let target_dir = parse_wsl_unc_path(dir)
+                .map(|(_, linux_path)| linux_path)
+                .unwrap_or_else(|| dir.to_string());
             args.push("--cd".to_string());
-            args.push(dir.to_string());
+            args.push(target_dir);
         }
         if let Some(cmd) = command.filter(|c| !c.is_empty()) {
             args.push("--".to_string());
@@ -1723,7 +1750,7 @@ mod tests {
             Some("echo hi"),
             None,
             Some("Ubuntu"),
-            Some("/home/user/repo"),
+            Some(r"\\wsl.localhost\Ubuntu\home\user\repo"),
             None,
         );
         assert_eq!(sh, "wsl.exe");
@@ -1731,5 +1758,17 @@ mod tests {
             args,
             vec!["-d", "Ubuntu", "--cd", "/home/user/repo", "--", "sh", "-lc", "echo hi"]
         );
+
+        // UNC path extraction (WSL experimental mode) + non-hijacking of native PowerShell.
+        assert_eq!(
+            super::parse_wsl_unc_path(r"\\wsl.localhost\Ubuntu\home\dev\repo"),
+            Some(("Ubuntu".into(), "/home/dev/repo".into()))
+        );
+        assert_eq!(
+            super::parse_wsl_unc_path(r"\\wsl$\Debian\srv\app"),
+            Some(("Debian".into(), "/srv/app".into()))
+        );
+        assert!(super::is_wsl_shell_name(Some("wsl.exe")));
+        assert!(!super::is_wsl_shell_name(Some("powershell.exe")));
     }
 }
