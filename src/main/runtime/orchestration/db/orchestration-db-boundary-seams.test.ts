@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
 import { OrchestrationDb } from './orchestration-db'
@@ -125,10 +126,10 @@ describe('OrchestrationDb PR 1 boundary seams', () => {
       [first.resource.id, second.resource.id, third.resource.id].sort()
     )
 
-    // Simulate runtime filtering: first is in-turn (suspended), second is concurrently kept before commit.
+    // Simulate runtime filtering: first is in-turn (suspended), second is concurrently user-owned before commit.
     db.suspendWorkerTerminalAutoRelease(first.resource.pane_key!)
     db.db
-      .prepare("UPDATE worker_terminal_resources SET ownership_state = 'kept' WHERE id = ?")
+      .prepare("UPDATE worker_terminal_resources SET ownership_state = 'user_owned' WHERE id = ?")
       .run(second.resource.id)
 
     const claimed = db.commitWorkerTerminalAutoReleaseClaims(
@@ -156,7 +157,7 @@ describe('OrchestrationDb PR 1 boundary seams', () => {
     const task = db.createTask({ runId: run.id, spec: 'worker' })
 
     // Events inside an open transaction must not fire until after COMMIT.
-    const creatorSessionId = createOrcaSessionId()
+    const creatorSessionId = createOrcaSessionId(randomUUID)
     db.db.exec('BEGIN IMMEDIATE')
     const dispatch = db.createDispatchContext({
       taskId: task.id,
@@ -174,7 +175,9 @@ describe('OrchestrationDb PR 1 boundary seams', () => {
       true
     )
     expect(
-      batches[0]?.some((e) => e.kind === 'sessionWorkers' && e.sessionIds.includes(creatorSessionId))
+      batches[0]?.some(
+        (e) => e.kind === 'sessionWorkers' && e.sessionIds.includes(creatorSessionId)
+      )
     ).toBe(true)
 
     // mailReadWanted=false suppresses mailRead events; true emits them post-commit.

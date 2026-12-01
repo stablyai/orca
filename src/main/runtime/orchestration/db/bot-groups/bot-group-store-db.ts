@@ -215,10 +215,10 @@ export function runBotGroupTransaction(this: OrchestrationDbConnection, work: ()
 
 export function deleteBotGroup(this: OrchestrationDbConnection, groupId: string): void {
   const ofGroup = 'SELECT id FROM bot_group_messages WHERE group_id = ?'
-  const operations = `SELECT operation_id FROM bot_group_operations WHERE message_id IN (${ofGroup})`
+  const ops = `SELECT operation_id FROM bot_group_operations WHERE message_id IN (${ofGroup})`
   runBotGroupTransaction.call(this, () => {
     for (const statement of [
-      `DELETE FROM bot_group_worker_operations WHERE operation_id IN (${operations})`,
+      `DELETE FROM bot_group_worker_operations WHERE operation_id IN (${ops})`,
       `DELETE FROM bot_group_operations WHERE message_id IN (${ofGroup})`,
       `DELETE FROM bot_group_remote_asks WHERE message_id IN (${ofGroup})`,
       'DELETE FROM bot_group_pending WHERE group_id = ?',
