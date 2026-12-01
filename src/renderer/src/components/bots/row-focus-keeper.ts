@@ -2,12 +2,11 @@
 // - its focused control is replaced (Pause becomes Resume, Stop goes when the worker ends) or turns
 //   disabled, by itself or by the offline fieldset around the panel: the same slot, else the row's first
 //   usable control, else the panel's settings gear;
-// - React moves the row's node (a reorder: its own node taken out and put back, seen by a mutation
-//   observer on its parent while it holds focus), which drops focus to the page;
 // - the row unmounts and a row with the same identity mounts in the same commit (a worker moving from
 //   Workers to Completed).
+// A reorder needs nothing here: React refocuses the element that had focus after each commit's DOM moves.
 // Focus the user moved away (a press, a touch release, Tab, a screen reader, code) is never taken back:
-// an ordinary blur to the page leaves the row's own node in place, even if a neighbour comes or goes.
+// only a replaced or disabled control counts as lost.
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import {
   isPointerPress,
@@ -71,45 +70,14 @@ export function focusAtPage(doc: Document): boolean {
   return !active || active === doc.body
 }
 
-type Held = RowControl & {
-  control: HTMLElement
-  parent: Element | null
-  /** Its parent's child list while the row holds focus: whether the row's own node was taken out and put
-   *  back (a reorder), which a neighbour leaving or arriving never is. */
-  watch: MutationObserver | null
-  moved: boolean
-}
+type Held = RowControl & { control: HTMLElement }
 
 function hold(row: HTMLElement, control: HTMLElement): Held {
-  const parent = row.parentElement
-  const watch =
-    parent && typeof MutationObserver !== 'undefined' ? new MutationObserver(() => {}) : null
-  watch?.observe(parent!, { childList: true })
-  return {
-    control,
-    label: labelOf(control),
-    index: controlsOf(row).indexOf(control),
-    parent,
-    watch,
-    moved: false
-  }
-}
-
-function release(held: Held | null): void {
-  held?.watch?.disconnect()
-}
-
-function moved(row: HTMLElement, held: Held): boolean {
-  for (const record of held.watch?.takeRecords() ?? []) {
-    if ([...record.removedNodes].includes(row)) {
-      held.moved = true
-    }
-  }
-  return held.moved || row.parentElement !== held.parent
+  return { control, label: labelOf(control), index: controlsOf(row).indexOf(control) }
 }
 
 /** The row lost focus it should get back: a disabled control of its own holds it, or focus fell to the
- *  page because its control was replaced, disabled, or its node moved. */
+ *  page because its control was replaced or disabled. */
 function lost(row: HTMLElement, held: Held): boolean {
   const doc = row.ownerDocument
   const active = doc.activeElement
@@ -119,7 +87,7 @@ function lost(row: HTMLElement, held: Held): boolean {
   if (!focusAtPage(doc) || !row.isConnected) {
     return false
   }
-  return !row.contains(held.control) || !usable(held.control) || moved(row, held)
+  return !row.contains(held.control) || !usable(held.control)
 }
 
 function restore(row: HTMLElement, held: RowControl): void {
@@ -144,7 +112,7 @@ export function useRowFocusKeeper(identity?: string): {
   const held = useRef<Held | null>(null)
   const identityRef = useRef(identity)
   useEffect(trackKeyboardNavigation, [])
-  // Every commit: a replaced, disabled or moved control loses focus without a blur event.
+  // Every commit: a replaced or disabled control loses focus without a blur event.
   useLayoutEffect(() => {
     identityRef.current = identity
     const row = node.current
@@ -165,7 +133,6 @@ export function useRowFocusKeeper(identity?: string): {
     if (lost(row, last)) {
       restore(row, last)
     }
-    release(last)
     const active = row.ownerDocument.activeElement
     held.current = active instanceof HTMLElement && row.contains(active) ? hold(row, active) : null
   })
@@ -174,7 +141,6 @@ export function useRowFocusKeeper(identity?: string): {
       const row = node.current
       const key = identityRef.current
       const last = held.current
-      release(last)
       held.current = null
       // Layout cleanups run before React removes the row, so its focus is still there.
       if (!row || key === undefined || !last || !row.contains(row.ownerDocument.activeElement)) {
@@ -191,7 +157,6 @@ export function useRowFocusKeeper(identity?: string): {
   const onFocus = useCallback((event: React.FocusEvent) => {
     const row = node.current
     if (row && event.target instanceof HTMLElement && row.contains(event.target)) {
-      release(held.current)
       held.current = hold(row, event.target)
     }
   }, [])
@@ -202,17 +167,15 @@ export function useRowFocusKeeper(identity?: string): {
       return
     }
     if (next || isPointerPress()) {
-      release(held.current)
       held.current = null
       return
     }
-    // Focus fell to the page: after the event, tell a move from the user's own blur.
+    // Focus fell to the page: after the event, tell a replaced or disabled control from the user's blur.
     queueMicrotask(() => {
       const last = held.current
       if (last && lost(row, last)) {
         restore(row, last)
       } else if (!row.contains(row.ownerDocument.activeElement)) {
-        release(last)
         held.current = null
       }
     })

@@ -510,15 +510,21 @@ it("keeps a re-keyed row's named control when the controls ahead of it change", 
   expect(document.activeElement).toBe(pauseOf('B'))
 })
 
-it('keeps focus on the same control when React moves its row, with no blur event', async () => {
+it('keeps focus on the same control when React moves its row (control)', async () => {
   const view = render(<List rows={rowsOf('A', 'B', 'C')} />)
-  act(() => pauseOf('C').focus())
+  act(() => pauseOf('A').focus())
+  const rowA = title('A').closest('[data-bot-panel-row]')!
+  const moves: Node[] = []
+  const watch = new MutationObserver((records) =>
+    records.forEach((record) => moves.push(...record.removedNodes))
+  )
+  watch.observe(rowA.parentElement!, { childList: true })
+  // React keeps C in place and moves A (and B) after it.
   view.rerender(<List rows={rowsOf('C', 'A', 'B')} />)
   await act(async () => {})
-  expect(
-    title('C').compareDocumentPosition(title('A')) & Node.DOCUMENT_POSITION_FOLLOWING
-  ).toBeTruthy()
-  expect(document.activeElement).toBe(pauseOf('C'))
+  watch.disconnect()
+  expect(moves).toContain(rowA)
+  expect(document.activeElement).toBe(pauseOf('A'))
 })
 
 it('leaves focus on the page when code blurs a row control that stayed in place', async () => {

@@ -125,7 +125,7 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
   const progressAge = useProgressNoteAge(worker?.progressUpdatedAt)
   const where = workspace ?? props.origin
   const canShowStop = props.running && props.canStop
-  // Its controls keep focus through a reorder, Stop going or turning disabled, and the move to Completed.
+  // Its controls keep focus through Stop going or turning disabled, and the move to Completed.
   const focusKeeper = useRowFocusKeeper(props.dispatchId ? `worker:${props.dispatchId}` : undefined)
   const descriptionId = useId()
   const rowTitle = props.title || t('bots.activity.worker', 'Worker')

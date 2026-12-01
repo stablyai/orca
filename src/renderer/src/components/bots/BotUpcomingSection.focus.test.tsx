@@ -124,7 +124,7 @@ afterEach(() => {
 
 const rowOf = (name: string): HTMLElement =>
   [...document.querySelectorAll<HTMLElement>('[data-bot-panel-row]')].find(
-    (row) => row.dataset.botRowName === name
+    (row) => row.querySelector('button')?.textContent === name
   )!
 const titleOf = (name: string): HTMLElement => rowOf(name).querySelector('button')!
 const moreOf = (name: string): HTMLElement =>

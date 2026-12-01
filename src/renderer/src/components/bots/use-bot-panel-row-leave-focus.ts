@@ -119,8 +119,8 @@ function focusInPlace(
  * the leaving row and its menus is never moved, and nothing moves focus into another section or panel.
  * `name` tells a re-keyed row (same name in its place) from an unrelated one.
  *
- * A row that stays mounted keeps its focus too (`useRowFocusKeeper`): through a reorder, a replaced or
- * disabled control, and offline.
+ * A row that stays mounted keeps its focus too (`useRowFocusKeeper`): through a replaced or disabled
+ * control, and offline.
  */
 export function useBotPanelRowLeaveFocus(
   rowKey: string | undefined,

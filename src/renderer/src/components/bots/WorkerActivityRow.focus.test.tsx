@@ -76,16 +76,21 @@ it('keeps focus on a worker whose focused Stop goes as it ends and moves to Comp
   expect(document.activeElement).toBe(button('Fix login, done'))
 })
 
-it('keeps focus on a worker row React moves within its section', async () => {
+it('keeps focus on a worker row React moves within its section (control)', async () => {
   const view = render(showWorkers(worker('w1', 'Fix login'), worker('w2', 'Write docs')))
-  act(() => button('Write docs, running').focus())
+  act(() => button('Fix login, running').focus())
+  const row = button('Fix login, running').parentElement!
+  const moves: Node[] = []
+  const watch = new MutationObserver((records) =>
+    records.forEach((record) => moves.push(...record.removedNodes))
+  )
+  watch.observe(row.parentElement!, { childList: true })
+  // React keeps Write docs in place and moves Fix login after it.
   view.rerender(showWorkers(worker('w2', 'Write docs'), worker('w1', 'Fix login')))
   await act(async () => {})
-  expect(
-    button('Write docs, running').compareDocumentPosition(button('Fix login, running')) &
-      Node.DOCUMENT_POSITION_FOLLOWING
-  ).toBeTruthy()
-  expect(document.activeElement).toBe(button('Write docs, running'))
+  watch.disconnect()
+  expect(moves).toContain(row)
+  expect(document.activeElement).toBe(button('Fix login, running'))
 })
 
 it('leaves focus on the page when code blurs a worker row that stayed in place', async () => {
