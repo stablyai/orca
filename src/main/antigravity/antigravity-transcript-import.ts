@@ -1,12 +1,18 @@
 import { homedir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, posix, win32 } from 'node:path'
 import {
   directoryTranscriptImport,
   type StructuredAgentTranscriptImport
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { agentSessionRefusalError } from '../../shared/agent-session/failures/agent-session-wire-refusals'
-import { agentSessionAccountHomePath } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import {
+  agentSessionAccountHomePath,
+  isLegacyAgentSessionAccountHome,
+  type AgentSessionAccountHome
+} from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { isTranscriptFile } from '../native-chat/transcript-discovery/transcript-file-presence'
+import { antigravityOrcaHomeFolder } from './antigravity-agy-orca-home'
 import { agyUsesApiKey, isAntigravityHostAccountHome } from './antigravity-host-acp'
 
 /** agy keeps terminal conversations here; the host's `agy acp` reads and writes the same store. */
@@ -18,6 +24,58 @@ const CONVERSATION_ID = /^[A-Za-z0-9][A-Za-z0-9-]{0,127}$/
 
 function isAgyHome(path: string): boolean {
   return isAntigravityHostAccountHome({ variable: 'GEMINI_HOME', path })
+}
+
+function hostHomeCandidates(launchEnv: NodeJS.ProcessEnv, platform: NodeJS.Platform): string[] {
+  const driveHome =
+    launchEnv.HOMEDRIVE && launchEnv.HOMEPATH
+      ? `${launchEnv.HOMEDRIVE}${launchEnv.HOMEPATH}`
+      : undefined
+  const defaultHomes = platform === process.platform ? [homedir()] : []
+  const candidates =
+    platform === 'win32'
+      ? [launchEnv.USERPROFILE, driveHome, launchEnv.HOME, ...defaultHomes]
+      : [launchEnv.HOME, launchEnv.USERPROFILE, driveHome, ...defaultHomes]
+  return [
+    ...new Set(
+      candidates.map((entry) => entry?.trim()).filter((entry): entry is string => Boolean(entry))
+    )
+  ]
+}
+
+/** Chat-to-terminal forks read transcripts from Orca's managed homes or the host's .gemini store. */
+export function resolveAntigravityChatConversationStores(
+  accountHome: AgentSessionAccountHome,
+  launchEnv: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform
+): string[] {
+  if (!isLegacyAgentSessionAccountHome(accountHome)) {
+    return []
+  }
+  const pathOps = platform === 'win32' ? win32 : posix
+  const absoluteStore = (candidate: string): string | null => {
+    const trimmed = candidate.trim()
+    return trimmed && pathOps.isAbsolute(trimmed) ? trimmed : null
+  }
+  if (antigravityOrcaHomeFolder(accountHome)) {
+    const store = absoluteStore(pathOps.join(accountHome.path, ANTIGRAVITY_ACP_HOME))
+    return store ? [store] : []
+  }
+  if (!isAntigravityHostAccountHome(accountHome)) {
+    return []
+  }
+  return [
+    ...new Set(
+      [
+        pathOps.join(accountHome.path, AGY_CONVERSATION_FOLDER),
+        ...hostHomeCandidates(launchEnv, platform).map((home) =>
+          pathOps.join(home, '.gemini', AGY_CONVERSATION_FOLDER)
+        )
+      ]
+        .map(absoluteStore)
+        .filter((store): store is string => Boolean(store))
+    )
+  ]
 }
 
 const directories = directoryTranscriptImport({
