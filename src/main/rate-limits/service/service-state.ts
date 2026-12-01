@@ -3,7 +3,8 @@ import type { LocalAccountRuntimeTarget } from '../../../shared/agent-accounts/l
 import type {
   InactiveAccountUsage,
   ProviderRateLimits,
-  RateLimitState
+  RateLimitState,
+  UsageReadingAccount
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
   type ActiveRateLimitProvider,
@@ -106,6 +107,7 @@ export abstract class RateLimitServiceState {
     configDir: string | null
     home: string | undefined
     provenance: string
+    readingAccount?: UsageReadingAccount
   } | null = null
   /** Where the applied host-runtime Claude/Codex readings were taken. */
   protected usageReadingAccounts: Partial<

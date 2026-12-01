@@ -72,10 +72,17 @@ export async function tryLiveHandoverToRustDaemon(
     )
     exportedCount = exportRes?.exported ?? 0
     const retireRes = await incumbent.request<{ retiring?: boolean }>('shutdownIfIdle', undefined)
-    incumbent.disconnect()
     if (retireRes?.retiring !== true) {
-      throw new Error('Incumbent daemon did not retire cleanly after exportSessions')
+      if (exportedCount > 0) {
+        // Sessions already moved to staged; force-retire the now-empty incumbent without killing
+        // sessions so rebindEndpoint never strands transferred PTYs on the staging socket.
+        await incumbent.request('shutdown', { killSessions: false })
+      } else {
+        incumbent.disconnect()
+        throw new Error('Incumbent daemon did not retire cleanly after exportSessions')
+      }
     }
+    incumbent.disconnect()
 
     // Wait briefly for the retiring incumbent to close its listener before rebinding canonical path.
     const rebindDeadline = Date.now() + 5_000
@@ -108,7 +115,11 @@ export async function tryLiveHandoverToRustDaemon(
       outcome: 'handover_succeeded',
       reason: 'ok'
     })
-    return { child: staged.child, client: canonicalClient }
+    return {
+      child: staged.child,
+      client: canonicalClient,
+      ownsTransferredSessions: exportedCount > 0
+    }
   } catch (error) {
     trackRustNativeDaemonLaunch({
       daemon: 'terminal_host',
