@@ -6,11 +6,13 @@ import {
   readFile,
   rm,
   rmdir,
+  stat,
   writeFile,
   type FileHandle
 } from 'node:fs/promises'
 import { join } from 'node:path'
 import { relativePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
+import { sameAdoptedInode } from './journal-adopted-source-witness'
 
 export const SNAPSHOT_META_FILE = 'meta.json'
 const READ_BYTES = 256 * 1024
@@ -140,18 +142,27 @@ async function filePrefixMatchesSnapshot(
       BigInt(snapshotBytes),
       signal
     )
-    if (!matched && !signal.aborted) {
-      await writeFile(
-        metaPath,
-        JSON.stringify({
-          ...meta,
-          mismatchSize: sizeKey,
-          mismatchMtimeNs: mtimeKey
-        } satisfies SnapshotMeta),
-        { mode: 0o600 }
-      ).catch(() => {})
+    if (!matched) {
+      if (!signal.aborted) {
+        await writeFile(
+          metaPath,
+          JSON.stringify({
+            ...meta,
+            mismatchSize: sizeKey,
+            mismatchMtimeNs: mtimeKey
+          } satisfies SnapshotMeta),
+          { mode: 0o600 }
+        ).catch(() => {})
+      }
+      return false
     }
-    return matched
+    const afterInfo = await stat(meta.sourcePath, { bigint: true }).catch(() => undefined)
+    return (
+      afterInfo !== undefined &&
+      afterInfo.isFile() &&
+      sameAdoptedInode(afterInfo, sourceInfo) &&
+      afterInfo.size >= BigInt(snapshotBytes)
+    )
   } catch {
     return false
   } finally {

@@ -7,6 +7,7 @@ import {
   adoptedSourceChanged,
   sameAdoptedInode,
   sameAdoptedTimes,
+  type AdoptedSourceIdentity,
   type AdoptedSourceWitness
 } from './journal-adopted-source-witness'
 import {
@@ -121,6 +122,35 @@ export async function openClaudeImportSnapshot(path: string, directory: string, 
       }
     }
 
+    async function sourceMatchesSnapshot(
+      expected: AdoptedSourceIdentity,
+      currentSize: bigint,
+      minSize: bigint,
+      signal: AbortSignal
+    ): Promise<boolean> {
+      let snapHandle: FileHandle | undefined
+      try {
+        snapHandle = await open(snapshotPath, 'r')
+        const snapInfo = await snapHandle.stat({ bigint: true })
+        const required = snapInfo.size > minSize ? snapInfo.size : minSize
+        if (!snapInfo.isFile() || currentSize < snapInfo.size) {
+          return false
+        }
+        if (!(await handlesMatchPrefix(handle, snapHandle, snapInfo.size, signal))) {
+          return false
+        }
+        const after = await stat(path, { bigint: true }).catch(() => undefined)
+        return (
+          after !== undefined &&
+          after.isFile() &&
+          sameAdoptedInode(after, expected) &&
+          after.size >= required
+        )
+      } finally {
+        await snapHandle?.close().catch(() => {})
+      }
+    }
+
     async function canSafelyRemoveSnapshot(signal: AbortSignal): Promise<boolean> {
       if (proof) {
         const current = await stat(path, { bigint: true }).catch(() => undefined)
@@ -137,17 +167,7 @@ export async function openClaudeImportSnapshot(path: string, directory: string, 
         if (signal.aborted) {
           return false
         }
-        let snapHandle: FileHandle | undefined
-        try {
-          snapHandle = await open(snapshotPath, 'r')
-          const snapInfo = await snapHandle.stat({ bigint: true })
-          if (!snapInfo.isFile() || current.size < snapInfo.size) {
-            return false
-          }
-          return await handlesMatchPrefix(handle, snapHandle, snapInfo.size, signal)
-        } finally {
-          await snapHandle?.close().catch(() => {})
-        }
+        return await sourceMatchesSnapshot(proof, current.size, proof.provedSize, signal)
       }
       if (copiedBytes === 0n) {
         return true
@@ -170,17 +190,7 @@ export async function openClaudeImportSnapshot(path: string, directory: string, 
       if (signal.aborted || current.size < copiedBytes) {
         return false
       }
-      let snapHandle: FileHandle | undefined
-      try {
-        snapHandle = await open(snapshotPath, 'r')
-        const snapInfo = await snapHandle.stat({ bigint: true })
-        if (!snapInfo.isFile()) {
-          return false
-        }
-        return await handlesMatchPrefix(handle, snapHandle, snapInfo.size, signal)
-      } finally {
-        await snapHandle?.close().catch(() => {})
-      }
+      return await sourceMatchesSnapshot(current, current.size, copiedBytes, signal)
     }
   } catch (error) {
     await handle.close()

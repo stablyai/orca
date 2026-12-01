@@ -1,15 +1,17 @@
 import {
   appendFile,
   mkdir,
+  open,
   readdir,
   rename,
   truncate,
   unlink,
   utimes,
-  writeFile
+  writeFile,
+  type FileHandle
 } from 'node:fs/promises'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { JournalSqlDatabase } from '../database/journal-sql-database'
 import { assertAdoptedSourceWitness } from '../journal-domain-adopted-witness'
 import { SqlAgentSessionJournal } from '../journal-sql-store'
@@ -22,7 +24,10 @@ import {
   admitClaudeImportInstall,
   admitClaudeImportPreparation
 } from './journal-claude-import-admission'
-import { reclaimClaudeImportSnapshots } from './journal-claude-import-snapshot'
+import {
+  openClaudeImportSnapshot,
+  reclaimClaudeImportSnapshots
+} from './journal-claude-import-snapshot'
 import {
   a,
   decodedItems,
@@ -286,4 +291,60 @@ it('completes three concurrent imports without deadlocking when one retries on s
   }
   await Promise.all([run('A', true), run('B', false), run('C', false)])
   expect(completed.sort()).toEqual(['A', 'B', 'C'])
+})
+
+it('preserves snapshots when sourcePath is replaced during prefix comparison in reclaim and live close', async () => {
+  const { directory, root, source } = fixture
+  const content = `${[u, a].map((entry) => JSON.stringify(entry)).join('\n')}\n`
+  const replacement = join(root, '-workspace', 'atomic-replacement.jsonl')
+
+  const replaceOnFirstRead = async (run: () => Promise<void>) => {
+    const probe = await open(source, 'r')
+    const proto = Object.getPrototypeOf(probe) as { read: FileHandle['read'] }
+    await probe.close()
+    const originalRead = proto.read
+    let replaced = false
+    const spy = vi.spyOn(proto, 'read').mockImplementation(async function (
+      this: FileHandle,
+      ...args: Parameters<FileHandle['read']>
+    ) {
+      if (!replaced) {
+        replaced = true
+        await rename(replacement, source)
+      }
+      return await originalRead.apply(this, args)
+    })
+    try {
+      await run()
+    } finally {
+      spy.mockRestore()
+    }
+  }
+
+  // 1. Startup reclamation must preserve the snapshot if sourcePath is replaced mid-comparison.
+  await writeFile(source, content)
+  await writeFile(replacement, `${JSON.stringify(u)}\n`)
+  const reclaimRoot = join(directory, 'import-Race01')
+  const rel = join('projects', '-workspace', `${sessionId}.jsonl`)
+  await mkdir(join(reclaimRoot, 'projects', '-workspace'), { recursive: true })
+  await writeFile(join(reclaimRoot, rel), content)
+  await writeFile(
+    join(reclaimRoot, 'meta.json'),
+    JSON.stringify({ version: 1, sourcePath: source, snapshotRelPath: rel })
+  )
+  await replaceOnFirstRead(() =>
+    reclaimClaudeImportSnapshots(directory, Number.MAX_SAFE_INTEGER, new AbortController().signal)
+  )
+  expect(await readdir(directory)).toEqual(['import-Race01'])
+
+  // 2. Live close (proved + appended -> prefix comparison) must also preserve the snapshot on replace.
+  await writeFile(source, content)
+  await writeFile(replacement, `${JSON.stringify(u)}\n`)
+  const liveDir = join(root, 'live-race-snapshots')
+  const snap = await openClaudeImportSnapshot(source, liveDir, sessionId)
+  await snap.copy(() => {})
+  await snap.prove()
+  await appendFile(source, `${JSON.stringify(next)}\n`)
+  await replaceOnFirstRead(() => snap.close(new AbortController().signal))
+  expect(await readdir(liveDir)).toHaveLength(1)
 })

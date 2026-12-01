@@ -83,16 +83,25 @@ export function observeClaudeImport(
       return
     }
     if (typeof row.type === 'string' && GRAPH_TYPES.has(row.type)) {
-      positions.set(row.uuid, location)
-      if (typeof row.parentUuid === 'string') {
-        parentByUuid.set(row.uuid, row.parentUuid)
-      } else {
-        parentByUuid.delete(row.uuid)
+      if (row.type !== 'progress') {
+        positions.set(row.uuid, location)
       }
-      if (isClaudePreservedMetaUserRecord(row)) {
-        preservedMetaUuids.add(row.uuid)
-      } else if (preservedMetaUuids.size > 0) {
-        preservedMetaUuids.delete(row.uuid)
+      if (row.isSidechain === true) {
+        parentByUuid.delete(row.uuid)
+        if (preservedMetaUuids.size > 0) {
+          preservedMetaUuids.delete(row.uuid)
+        }
+      } else {
+        if (typeof row.parentUuid === 'string') {
+          parentByUuid.set(row.uuid, row.parentUuid)
+        } else {
+          parentByUuid.delete(row.uuid)
+        }
+        if (isClaudePreservedMetaUserRecord(row)) {
+          preservedMetaUuids.add(row.uuid)
+        } else if (preservedMetaUuids.size > 0) {
+          preservedMetaUuids.delete(row.uuid)
+        }
       }
     }
     const attachment = asRecord(row.attachment)
@@ -175,7 +184,14 @@ export function observeClaudeImport(
       }
     },
     hostTools: () => (hostTransforms ? [...toolIds] : []),
-    locationMaps: () => ({ positions, queuedPositions, parentByUuid, preservedMetaUuids })
+    locationMaps: () => ({ positions, queuedPositions, parentByUuid, preservedMetaUuids }),
+    release() {
+      positions.clear()
+      queuedPositions.clear()
+      parentByUuid.clear()
+      preservedMetaUuids.clear()
+      toolIds.clear()
+    }
   }
 }
 

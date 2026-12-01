@@ -104,35 +104,51 @@ async function selectAndProject({
     sdkMessages.push(row)
   }
   if (emittedMeta && allSelectedUuids) {
-    const lastUuid = messages.at(-1)!.uuid
-    const memo = new Map<string, boolean>()
-    const descendsFromLastSelected = (uuid: string): boolean => {
-      const visiting = new Set<string>()
-      let cur: string | undefined = uuid
-      while (
-        cur !== undefined &&
-        !allSelectedUuids.has(cur) &&
-        !memo.has(cur) &&
-        !visiting.has(cur)
-      ) {
-        visiting.add(cur)
-        cur = parentByUuid.get(cur)
-      }
-      const descends = cur !== undefined && (cur === lastUuid || memo.get(cur) === true)
-      for (const node of visiting) {
-        memo.set(node, descends)
-      }
-      return descends
-    }
-    const trailing: string[] = []
+    let hasRemainingMeta = false
     for (const uuid of preservedMetaUuids) {
-      if (!emittedMeta.has(uuid) && !allSelectedUuids.has(uuid) && descendsFromLastSelected(uuid)) {
-        trailing.push(uuid)
+      if (!emittedMeta.has(uuid) && !allSelectedUuids.has(uuid)) {
+        hasRemainingMeta = true
+        break
       }
     }
-    trailing.sort((a, b) => positions.get(a)!.lineIndex - positions.get(b)!.lineIndex)
-    for (const uuid of trailing) {
-      appendMeta(uuid)
+    if (hasRemainingMeta) {
+      const lastUuid = messages.at(-1)!.uuid
+      const childrenByParent = new Map<string, string[]>()
+      for (const [child, parent] of parentByUuid) {
+        if (allSelectedUuids.has(child)) {
+          continue
+        }
+        const children = childrenByParent.get(parent)
+        if (children) {
+          children.push(child)
+        } else {
+          childrenByParent.set(parent, [child])
+        }
+      }
+      const visited = new Set<string>([lastUuid])
+      const stack: string[] = [lastUuid]
+      while (stack.length > 0) {
+        const node = stack.pop()!
+        if (
+          !allSelectedUuids.has(node) &&
+          preservedMetaUuids.has(node) &&
+          !emittedMeta.has(node) &&
+          positions.has(node)
+        ) {
+          emittedMeta.add(node)
+          appendMeta(node)
+        }
+        const children = childrenByParent.get(node)
+        if (children) {
+          for (let i = children.length - 1; i >= 0; i--) {
+            const child = children[i]!
+            if (!visited.has(child)) {
+              visited.add(child)
+              stack.push(child)
+            }
+          }
+        }
+      }
     }
   }
   // Apply the 16 MiB window inside the worker so discarded normalized bodies never cross IPC.

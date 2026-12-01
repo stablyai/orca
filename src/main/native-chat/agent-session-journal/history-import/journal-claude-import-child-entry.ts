@@ -60,21 +60,37 @@ async function prepare(command: Extract<ClaudeImportChildCommand, { type: 'start
     }
     signal.throwIfAborted()
     snapshot = await openClaudeImportSnapshot(command.path, command.directory, command.sessionId)
-    const observed = observeClaudeImport(command.path, command.source, signal)
-    await snapshot.copy(observed.write, signal)
-    await observed.end()
-    const encodedItems = await runSelectionWorker(
-      command.selectionEntry,
-      snapshot.root,
-      command.precompactFlag,
-      {
-        sessionId: command.sessionId,
-        snapshotPath: snapshot.path,
-        hostTools: observed.hostTools(),
-        ...observed.locationMaps()
-      },
+    let observed: ReturnType<typeof observeClaudeImport> | undefined = observeClaudeImport(
+      command.path,
+      command.source,
       signal
     )
+    await snapshot.copy(observed.write, signal)
+    await observed.end()
+    const selectionPromise = (() => {
+      const hostTools = observed.hostTools()
+      const { positions, queuedPositions, parentByUuid, preservedMetaUuids } =
+        observed.locationMaps()
+      const promise = runSelectionWorker(
+        command.selectionEntry,
+        snapshot.root,
+        command.precompactFlag,
+        {
+          sessionId: command.sessionId,
+          snapshotPath: snapshot.path,
+          hostTools,
+          positions,
+          queuedPositions,
+          parentByUuid: preservedMetaUuids.size > 0 ? parentByUuid : new Map(),
+          preservedMetaUuids
+        },
+        signal
+      )
+      observed.release()
+      return promise
+    })()
+    observed = undefined
+    const encodedItems = await selectionPromise
     sendReply({ type: 'prepared', encodedItems })
   } catch (error) {
     sendReply({ type: 'failed', error: journalSqlFailure(error) }, () => {

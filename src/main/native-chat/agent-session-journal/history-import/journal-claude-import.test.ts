@@ -175,6 +175,46 @@ it('uses selected host tool blocks from the last snapshot record', async () => {
   })
 })
 
+it('excludes trailing sidechain Stop-hook feedback directly or through an intermediate sidechain row', async () => {
+  const directSidechain = {
+    ...stopHookFeedback('sidechain-direct', 'a', 'Direct sidechain warning.'),
+    isSidechain: true
+  }
+  const intermediateSidechain = row('sidechain-mid', 'a', 'progress', { isSidechain: true })
+  const chainedSidechain = {
+    ...stopHookFeedback('sidechain-chained', 'sidechain-mid', 'Chained sidechain warning.'),
+    isSidechain: true
+  }
+  const chainedNonSidechain = stopHookFeedback(
+    'through-sidechain',
+    'sidechain-mid',
+    'Through sidechain intermediate.'
+  )
+  const mainFeedback = stopHookFeedback('main-feedback', 'a', 'Main branch warning.')
+  const prepared = await prepare([
+    u,
+    a,
+    directSidechain,
+    intermediateSidechain,
+    chainedSidechain,
+    chainedNonSidechain,
+    mainFeedback
+  ])
+  expect(ids(prepared)).toEqual(['u', 'a', 'main-feedback'])
+})
+
+it('keeps causal parent-before-child order for trailing meta rows after duplicate UUID updates', async () => {
+  const m1 = stopHookFeedback('m1', 'a', 'First warning.')
+  const m2 = stopHookFeedback('m2', 'm1', 'Second warning.')
+  const m1Updated = stopHookFeedback('m1', 'a', 'Updated first warning.')
+  const prepared = await prepare([u, a, m1, m2, m1Updated])
+  const items = decodedItems(prepared)
+  expect(ids(prepared)).toEqual(['u', 'a', 'm1', 'm2'])
+  expect(items[2]?.body).toMatchObject({
+    blocks: [{ text: 'Stop hook feedback: Updated first warning.' }]
+  })
+})
+
 it('refuses Q2 empty selection and cleans up its snapshot', async () => {
   await expect(prepare([u, hidden, row('sys', 'hidden', 'system')])).rejects.toThrow(
     'The saved conversation could not be read.'
