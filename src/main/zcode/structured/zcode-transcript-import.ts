@@ -48,9 +48,9 @@ export const ZCODE_TRANSCRIPT_IMPORT: StructuredAgentTranscriptImport = {
       }
       throw error
     }
-    const { parseZcodeSqliteSessionViaWorker } =
+    const { parseForHost } =
       await import('../../ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-spawn')
-    const session = await parseZcodeSqliteSessionViaWorker({
+    const session = await parseForHost({
       dbPath,
       sessionId: providerSessionId,
       platform: process.platform
