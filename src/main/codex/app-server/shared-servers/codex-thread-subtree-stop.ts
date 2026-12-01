@@ -92,17 +92,23 @@ export async function discoverCodexLoadedSubtree(input: {
   }
 
   let frontier: string[] = []
-  const enqueueIfUnresolved = (threadId: string): void => {
-    if (visited.has(threadId) || input.isHeldByOther?.(threadId)) {
-      return
-    }
-    visited.add(threadId)
-    const cached = input.spawnSources?.get(threadId)
-    if (cached === undefined) {
-      frontier.push(threadId)
-    } else if (cached?.parentThreadId) {
+  const enqueueIfUnresolved = (startId: string): void => {
+    let threadId: string | undefined = startId
+    while (threadId) {
+      if (visited.has(threadId) || input.isHeldByOther?.(threadId)) {
+        return
+      }
+      visited.add(threadId)
+      const cached = input.spawnSources?.get(threadId)
+      if (cached === undefined) {
+        frontier.push(threadId)
+        return
+      }
+      if (!cached?.parentThreadId) {
+        return
+      }
       parentByThread.set(threadId, cached.parentThreadId)
-      enqueueIfUnresolved(cached.parentThreadId)
+      threadId = cached.parentThreadId
     }
   }
 
@@ -132,18 +138,32 @@ export async function discoverCodexLoadedSubtree(input: {
     }
   }
 
-  let ok = !failedAncestor
+  // Unresolved ancestors left in frontier after hitting MAX_ANCESTOR_HOPS leave ownership unproven.
+  let ok = !failedAncestor && frontier.length === 0
   if (ok && failedLoaded.length > 0) {
     // A thread that unloaded while we read it is gone; one still loaded leaves ownership unknown.
     const after = await listCodexLoadedThreads(input.reads).catch(() => null)
     ok = after !== null && failedLoaded.every((threadId) => !after.has(threadId))
   }
-  for (let changed = true; changed;) {
-    changed = false
-    for (const [threadId, parentThreadId] of parentByThread) {
-      if (subtree.has(parentThreadId) && !subtree.has(threadId)) {
-        subtree.add(threadId)
-        changed = true
+  const childrenByParent = new Map<string, string[]>()
+  for (const [threadId, parentThreadId] of parentByThread) {
+    let children = childrenByParent.get(parentThreadId)
+    if (!children) {
+      children = []
+      childrenByParent.set(parentThreadId, children)
+    }
+    children.push(threadId)
+  }
+  const queue = [...subtree]
+  for (let index = 0; index < queue.length; index += 1) {
+    const children = childrenByParent.get(queue[index])
+    if (!children) {
+      continue
+    }
+    for (const childId of children) {
+      if (!subtree.has(childId)) {
+        subtree.add(childId)
+        queue.push(childId)
       }
     }
   }

@@ -120,14 +120,17 @@ export async function stopCodexLeaseWriter(
     if (running.length === 0) {
       break
     }
+    const completions: Promise<boolean>[] = []
     await mapSettledWithConcurrency(
       running,
       CODEX_SHARED_METADATA_READS,
       async ({ threadId, turnId }) => {
         interrupted.add(turnId)
-        const ended = turns.waitUntil(
-          () => turns.runningOn(threadId) !== turnId,
-          requestTimeoutMs + TURN_STOP_PROOF_MS
+        completions.push(
+          turns.waitUntil(
+            () => turns.runningOn(threadId) !== turnId,
+            requestTimeoutMs + TURN_STOP_PROOF_MS
+          )
         )
         // Unsent or refused: the next Stop sends it again.
         await physical.request('turn/interrupt', { threadId, turnId }, options).then(
@@ -137,9 +140,9 @@ export async function stopCodexLeaseWriter(
             lease.refusedInterrupts.add(turnId)
           }
         )
-        await ended
       }
     )
+    await Promise.all(completions)
     // Re-check after every interrupt pass (including the final pass) so any follow-up turn or
     // late-spawning child is either interrupted on pass 1 or fails quiescence proof on pass 2.
     const rechecked = await discoverAndClaimSubtree(reads, lease, requestTimeoutMs, writerOptions)
@@ -243,7 +246,7 @@ async function runUnopenedKeptDelete(
   const result = await server
     .release(lease)
     .catch((): CodexLeaseRelease => ({ writerStopped: false, workloadGone: false }))
-  if (!result.writerStopped && !server.exited) {
+  if (!result.writerStopped || !result.workloadGone) {
     // Never leave a temporary delete lease pinned on a shared server; release it cleanly so a
     // retry can re-discover and interrupt the chat's subtree again.
     lease.endQuietly()

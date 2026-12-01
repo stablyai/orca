@@ -13,9 +13,19 @@ import {
 
 /** Awaits closing an unopened dedicated kept relay before chat deletion commits. */
 export async function stopListedDedicatedProviderRelay(chatKey: string): Promise<boolean> {
-  const relay = keptProviderRelay(chatKey)
+  let relay = keptProviderRelay(chatKey)
   if (!relay) {
-    return (await providerRelayRunGate(chatKey, 'gone')) === 'gone'
+    const verdict = await providerRelayRunGate(chatKey, 'gone')
+    if (verdict === 'gone') {
+      return true
+    }
+    if (verdict !== 'kept') {
+      return false
+    }
+    relay = keptProviderRelay(chatKey)
+    if (!relay) {
+      return false
+    }
   }
   if (sharedProviderRelayDropped(relay.info.agent)) {
     return true
@@ -24,6 +34,15 @@ export async function stopListedDedicatedProviderRelay(chatKey: string): Promise
     try {
       await relay.channel.close(relay.info.relayId)
     } catch {
+      return false
+    }
+    // relayClose resolves even if managed.close left the process live; verify removal/exit.
+    const remaining = await relay.channel.list(undefined, [relay.info.relayId]).catch(() => null)
+    if (!remaining) {
+      return false
+    }
+    const stillListed = remaining.relays.find((info) => info.relayId === relay.info.relayId)
+    if (stillListed && stillListed.exit === null) {
       return false
     }
   }
