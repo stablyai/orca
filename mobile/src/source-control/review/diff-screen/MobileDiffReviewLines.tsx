@@ -17,6 +17,8 @@ import {
   DIFF_LINE_ID_PREFIX,
   MobileDiffReviewCharWidthProbe,
   MobileDiffReviewLine,
+  mobileCodeLineColumns,
+  mobileCodeRowWidth,
   mobileDiffReviewGutterWidth,
   mobileDiffReviewNumberWidth
 } from './MobileDiffReviewLine'
@@ -39,18 +41,7 @@ const RANGE_PICK_LONG_PRESS_MS = 350
 const MAX_SCROLL_ATTEMPTS = 10
 const NO_LINE_NOTES: readonly DiffComment[] = []
 const SCROLL_RETRY_MS = 100
-// The page's default tab-size, so a tabbed line's width matches what it draws.
-const TAB_COLUMNS = 8
-const CODE_END_PADDING = 10
 const NOTES_WIDTH = 40
-
-function lineColumns(text: string): number {
-  let columns = 0
-  for (const char of text) {
-    columns = char === '\t' ? (Math.floor(columns / TAB_COLUMNS) + 1) * TAB_COLUMNS : columns + 1
-  }
-  return columns
-}
 
 export type LineRange = { startLine: number; line: number }
 
@@ -114,7 +105,7 @@ export function MobileDiffReviewLines({
     let columns = 0
     for (const line of lines) {
       digits = Math.max(digits, String(line.newLineNumber ?? line.oldLineNumber ?? '').length)
-      columns = Math.max(columns, lineColumns(line.text))
+      columns = Math.max(columns, mobileCodeLineColumns(line.text))
     }
     return { numberWidth: mobileDiffReviewNumberWidth(digits, charWidth), codeColumns: columns }
   }, [charWidth, lines])
@@ -124,12 +115,8 @@ export function MobileDiffReviewLines({
       ? {
           width: Math.max(
             viewportWidth,
-            Math.ceil(
-              gutterWidth +
-                codeColumns * charWidth +
-                CODE_END_PADDING +
-                (commentsByLine.size > 0 ? NOTES_WIDTH : 0)
-            )
+            mobileCodeRowWidth(gutterWidth, codeColumns, charWidth) +
+              (commentsByLine.size > 0 ? NOTES_WIDTH : 0)
           )
         }
       : {}

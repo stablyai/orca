@@ -1446,7 +1446,6 @@
       "editFileNote": "Edit file note",
       "stale": "Stale",
       "untracked": "Untracked",
-      "notStaged": "Not staged",
       "viewed": "Viewed",
       "renamedFrom": "Renamed from {{oldPath}}",
       "threadsWhenInSync_one": "Its GitHub comment shows here once this branch matches the pull request.",
@@ -1468,6 +1467,7 @@
       "jumpToFile": "{{fileName}}, jump to another file"
     },
     "diffReviewLine": {
+      "fileLine": "Line {{number}}, {{text}}",
       "addedLineNumber": "Added line {{number}}",
       "addedLine": "Added line",
       "deletedLineNumber": "Deleted line {{number}}",
@@ -1491,9 +1491,7 @@
     },
     "htmlPreview": {
       "previewRenderedHtml": "Preview rendered HTML",
-      "preview": "Preview",
       "viewHtmlSource": "View HTML source",
-      "source": "Source",
       "title": "HTML preview"
     },
     "prSidebar": {
@@ -1791,7 +1789,6 @@
       "title": "Files",
       "search": "Jump to file",
       "noMatches": "No files match",
-      "current": "current",
       "viewedFile": "{{path}} viewed"
     },
     "native-chat": {
@@ -2370,8 +2367,6 @@
     "fileMarkdownPreview": {
       "viewSource": "View Markdown source",
       "viewPreview": "View rendered Markdown preview",
-      "copyLoadedSource": "Copy loaded Markdown source",
-      "copySource": "Copy Markdown source",
       "previewMode": "Preview",
       "sourceMode": "Source"
     },
@@ -2388,7 +2383,12 @@
     "filePreviewEditableSource": {
       "editorLabel": "{{title}} editor"
     },
+    "filePreviewActions": {
+      "openInSession": "Open in session",
+      "saveFirst": "Save your changes first"
+    },
     "filePreviewScreen": {
+      "fileActions": "More file actions",
       "loading": "Loading preview...",
       "loadFailed": "Unable to load preview",
       "title": "Preview",
@@ -2417,8 +2417,9 @@
       "tooLargeToSave": "Too large to save from your phone"
     },
     "filePreviewSourceText": {
-      "previewLabel": "File preview",
-      "truncatedNote": "Preview truncated. File size: {{size}}."
+      "truncatedNote": "Preview truncated. File size: {{size}}.",
+      "lineNotLoaded": "Line {{line}} isn't in the loaded part. Showing the end.",
+      "linePastEnd": "Line {{line}} is past the end of the file. Showing the end."
     },
     "markdownPreviewImage": {
       "loadFailed": "Unable to load image",
@@ -2860,9 +2861,6 @@
       "branch": "Branch",
       "staged": "Staged",
       "unstaged": "Unstaged",
-      "positionUncommitted": "{{position}} of {{count}} uncommitted",
-      "positionInCommit": "{{position}} of {{count}} in this commit",
-      "positionViewed": "{{position}} of {{count}} · {{viewedCount}} viewed",
       "commitFiles_one": "{{count}} file",
       "commitFiles_other": "{{count}} files",
       "uncommittedFiles_one": "{{count}} uncommitted",

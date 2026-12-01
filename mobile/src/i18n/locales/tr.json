@@ -1543,7 +1543,6 @@
       "editFileNote": "Dosya notunu düzenle",
       "stale": "Güncel Değil",
       "untracked": "İzlenmeyen",
-      "notStaged": "Stage edilmedi",
       "viewed": "Görüntülendi",
       "renamedFrom": "Önceki adı: {{oldPath}}",
       "threadsWhenInSync_one": "Bu branch pull request ile eşleştiğinde GitHub yorumu burada görünür.",
@@ -1572,7 +1571,8 @@
       "deletedLine": "Silinen satır",
       "deletedLineNumber": "Silinen satır: {{number}}",
       "editNoteOnLine": "{{number}}. satırdaki notu düzenle",
-      "selectLine": "{{number}}. satırı seç"
+      "selectLine": "{{number}}. satırı seç",
+      "fileLine": "Satır {{number}}, {{text}}"
     },
     "dragReorderRow": {
       "dragToReorder": "Yeniden sıralamak için sürükle",
@@ -1599,9 +1599,7 @@
       "dismissNotice": "Bildirimi kapat"
     },
     "htmlPreview": {
-      "preview": "Önizleme",
       "previewRenderedHtml": "İşlenmiş HTML'yi önizle",
-      "source": "Kaynak",
       "title": "HTML önizlemesi",
       "viewHtmlSource": "HTML kaynak kodunu görüntüle"
     },
@@ -1977,7 +1975,6 @@
       "title": "Dosyalar",
       "search": "Dosyaya git",
       "noMatches": "Eşleşen dosya yok",
-      "current": "geçerli",
       "viewedFile": "{{path}} görüntülendi"
     },
     "hostOfflineBanner": {
@@ -2349,8 +2346,6 @@
       "unconfirmed": "Yükleme doğrulanamadı. Klasörü kontrol edin."
     },
     "fileMarkdownPreview": {
-      "copyLoadedSource": "Yüklenen Markdown kaynağını kopyala",
-      "copySource": "Markdown kaynağını kopyala",
       "viewPreview": "İşlenmiş Markdown önizlemesini görüntüle",
       "viewSource": "Markdown kaynağını görüntüle",
       "previewMode": "Önizleme",
@@ -2411,11 +2406,13 @@
       "notUtf8": "Bu dosya UTF-8 metni olmadığı için buradan kaydedilemez",
       "cannotOverwrite": "Diskteki dosya artık burada düzenlenemiyor",
       "tooLargeToSave": "Telefonunuzdan kaydedilemeyecek kadar büyük",
-      "title": "Önizleme"
+      "title": "Önizleme",
+      "fileActions": "Diğer dosya işlemleri"
     },
     "filePreviewSourceText": {
-      "previewLabel": "Dosya önizlemesi",
-      "truncatedNote": "Önizleme kısaltıldı. Dosya boyutu: {{size}}."
+      "truncatedNote": "Önizleme kısaltıldı. Dosya boyutu: {{size}}.",
+      "lineNotLoaded": "{{line}}. satır yüklenen bölümde değil. Son kısım gösteriliyor.",
+      "linePastEnd": "{{line}}. satır dosyanın sonundan sonra. Son kısım gösteriliyor."
     },
     "markdownPreviewImage": {
       "expandFallback": "Görseli genişlet",
@@ -2436,6 +2433,10 @@
       "discard": "Vazgeç",
       "restore": "Geri yükle",
       "unsavedFrom": "Kaydedilmemiş düzenlemeler ({{time}})"
+    },
+    "filePreviewActions": {
+      "openInSession": "Oturumda Aç",
+      "saveFirst": "Önce değişikliklerinizi kaydedin"
     }
   },
   "home": {
@@ -3341,9 +3342,6 @@
       "branch": "Branch",
       "staged": "Hazırlanmış",
       "unstaged": "Hazırlanmamış",
-      "positionUncommitted": "Commit edilmemiş {{count}} dosyadan {{position}}. dosya",
-      "positionInCommit": "Bu commit’teki {{count}} dosyadan {{position}}. dosya",
-      "positionViewed": "{{count}} dosyadan {{position}}. dosya · {{viewedCount}} görüntülendi",
       "commitFiles_one": "{{count}} dosya",
       "commitFiles_other": "{{count}} dosya",
       "uncommittedFiles_one": "{{count}} dosya commit edilmedi",
