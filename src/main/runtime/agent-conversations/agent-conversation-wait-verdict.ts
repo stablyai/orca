@@ -22,12 +22,28 @@ export type AgentSendAdmissionStore = Pick<
 export async function admissionFence(
   store: AgentSendAdmissionStore,
   chat: AgentSendChatTarget,
-  callerKey: string
+  callerKey: string,
+  signal?: AbortSignal
 ): Promise<WaitVerdict | null> {
+  if (signal?.aborted) {
+    return { status: 'unproven', reason: 'unread' }
+  }
   if (!store.getRecord(chat.sessionId)) {
     return { status: 'unproven', reason: 'session_gone' }
   }
-  const admitted = await store.readCommandReceipt({ kind: 'global' }, chat.operationId)
+  let admitted
+  try {
+    admitted = await store.readCommandReceipt(
+      { kind: 'global' },
+      chat.operationId,
+      signal ? { signal } : undefined
+    )
+  } catch {
+    return { status: 'unproven', reason: 'unread' }
+  }
+  if (signal?.aborted) {
+    return { status: 'unproven', reason: 'unread' }
+  }
   if (admitted.verdict === 'absent') {
     return { status: 'unproven', reason: 'admission_missing' }
   }

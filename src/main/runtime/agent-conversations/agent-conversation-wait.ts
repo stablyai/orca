@@ -35,6 +35,7 @@ export type AgentSendWaitHost = StructuredSendObservationHost &
   }
 
 const JOURNAL_WAKE = { flushMs: 300, maxWaitMs: 2_000 }
+const FINAL_PROMPT_CHECK_CAP_MS = 1_000
 
 /** `orca agent wait`: whether the turn that took one `agent send` ended, judged from this host's
  *  stored receipt for this caller and the accepting chat's own journal, never a later one. */
@@ -137,18 +138,17 @@ export async function watchAgentSend(
     error: bump
   })
   try {
-    const fenced = await admissionFence(host.deps.store, chat, callerKey)
+    const fenced = await admissionFence(host.deps.store, chat, callerKey, readController.signal)
     if (fenced) {
       return fenced
     }
-    if (signal?.aborted) {
+    if (readController.signal.aborted) {
       return { status: 'unproven', reason: 'unread' }
     }
     let lastTimedOut: Extract<WaitVerdict, { status: 'timed_out' }> | null = null
     for (;;) {
       const before = changes
-      const readSignal = lastTimedOut === null ? signal : readController.signal
-      const verdict = await readOrUnread(host, chat, false, readSignal)
+      const verdict = await readOrUnread(host, chat, false, readController.signal)
       if (signal?.aborted) {
         return lastTimedOut ?? verdict
       }
@@ -170,11 +170,16 @@ export async function watchAgentSend(
           (next) => (wake = next)
         ))
       ) {
-        // The deadline won: only a running turn needs a final prompt check; never queue after disconnect.
         if (signal?.aborted || lastTimedOut.stage !== 'turn_running') {
           return lastTimedOut
         }
-        return await readOrUnread(host, chat, true, signal)
+        const finalSignal = signal
+          ? AbortSignal.any([signal, AbortSignal.timeout(FINAL_PROMPT_CHECK_CAP_MS)])
+          : AbortSignal.timeout(FINAL_PROMPT_CHECK_CAP_MS)
+        const finalVerdict = await readOrUnread(host, chat, true, finalSignal)
+        return finalVerdict.status === 'unproven' && finalSignal.aborted
+          ? lastTimedOut
+          : finalVerdict
       }
     }
   } finally {

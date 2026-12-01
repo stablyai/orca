@@ -34,7 +34,12 @@ import { RpcDispatcher } from '../rpc/dispatcher'
 import type { RpcResponse } from '../rpc/core'
 import type { RpcDispatchStreamingOptions } from '../rpc/dispatch/dispatcher-stream-options'
 import { AGENT_CONVERSATION_METHODS } from '../rpc/methods/agent-conversations/agent-conversation-methods'
-import { classifyRuntimeLongPoll } from '../rpc/server/runtime-rpc-long-poll'
+import {
+  AGENT_WAIT_LONG_POLL_CAP,
+  classifyRuntimeLongPoll,
+  LONG_POLL_CAP
+} from '../rpc/server/runtime-rpc-long-poll'
+import { MAX_RUNTIME_RPC_CONNECTIONS } from '../rpc/transports/unix-socket-transport'
 import { MUTATION_RECEIPT_MAX_ROWS } from '../orchestration/db/mutation-receipts/mutation-receipt-capacity'
 
 const CHAT = testOrcaSessionId('6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f')
@@ -89,7 +94,7 @@ async function start() {
           : {})
       }
     )
-  const agentWait = async (requestId: string, timeoutMs = 50): Promise<AgentWaitResult> =>
+  const agentWait = async (requestId: string, timeoutMs = 500): Promise<AgentWaitResult> =>
     resultOf<AgentWaitResult>(await dispatch('agent.wait', { requestId, timeoutMs }))
   /** Orca quits and starts again over the same orchestration database and chat records. */
   const restart = async (): Promise<void> => {
@@ -728,5 +733,49 @@ it('completes the orchestration receipt once, rejects non-UUID send IDs, and kee
   expect(
     resultOf<AgentWaitResult>(await dispatch('agent.wait', { requestId: REQUEST_B, timeoutMs: 50 }))
   ).toMatchObject({ status: 'unproven', reason: 'receipt_unavailable' })
+  // A local replay-only retry miss also does not open/create an orchestration DB.
+  vi.spyOn(runtime, 'getExistingOrchestrationDb').mockReturnValueOnce(null)
+  expect(await send(REQUEST_B, 'missing', { replayOnly: true })).toMatchObject({
+    ok: false,
+    error: { code: 'retry_not_replayable' }
+  })
   expect(getDbSpy).not.toHaveBeenCalled()
+})
+
+it('preserves local short-RPC connection headroom and aborts queued receipt reads on disconnect or deadline', async () => {
+  // Both long-poll pools combined must leave at least 16 connections for short RPCs.
+  expect(
+    MAX_RUNTIME_RPC_CONNECTIONS - (LONG_POLL_CAP + AGENT_WAIT_LONG_POLL_CAP)
+  ).toBeGreaterThanOrEqual(16)
+
+  const { send, dispatch, rig: current } = await start()
+  receiptOf(await send(REQUEST_A, 'queued receipt abort'))
+
+  let receiptSignal: AbortSignal | undefined
+  vi.spyOn(current.store, 'readCommandReceipt').mockImplementationOnce(
+    (_scope, _opId, options) =>
+      new Promise((_resolve, reject) => {
+        receiptSignal = options?.signal
+        options?.signal?.addEventListener(
+          'abort',
+          () => reject(new DOMException('Aborted', 'AbortError')),
+          { once: true }
+        )
+      })
+  )
+
+  const controller = new AbortController()
+  const waiting = dispatch(
+    'agent.wait',
+    { requestId: REQUEST_A, timeoutMs: 60_000 },
+    {},
+    { signal: controller.signal }
+  )
+  await vi.waitFor(() => expect(receiptSignal).toBeDefined())
+  controller.abort()
+  expect(receiptSignal?.aborted).toBe(true)
+  expect(resultOf<AgentWaitResult>(await waiting)).toMatchObject({
+    status: 'unproven',
+    reason: 'unread'
+  })
 })
