@@ -336,7 +336,7 @@ export function NativeChatMessageList({
   })
   useNativeChatMessageListHandle(ref, {
     readerAtEnd,
-    beginNavigation: navigation.beginNavigation,
+    beginNavigation: navigation.readerSent,
     scrollToBottom,
     onSent: newRows.dismiss,
     revealFindMatch: readerInput.revealFindMatch,

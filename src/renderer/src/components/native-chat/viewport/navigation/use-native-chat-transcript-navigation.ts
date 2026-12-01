@@ -139,6 +139,8 @@ export function useNativeChatNavigation({
     },
     [issue, nextRequestId]
   )
+  // Whether the bookmark restore took the history hold for its reads, so its give-up can let it go.
+  const restoreHoldRef = useRef(false)
   const historyJump = useNativeChatHistoryJump({
     step: (target) => {
       if (target.kind === 'item') {
@@ -165,35 +167,17 @@ export function useNativeChatNavigation({
       }
       return step === 'cleared' ? 'stop' : step
     },
-    beforeBudgetedPage: holdHistory,
+    beforeBudgetedPage: () => {
+      restoreHoldRef.current = true
+      holdHistory()
+    },
     identity: restoreIdentity,
     sessionKey,
     isVisible,
     loadEarlier
   })
   const { start: startHistoryJump, abort: beginNavigation } = historyJump
-  // Abort paging navigation before any new jump so late history cannot pull the reader back.
-  const selectRailItem = useCallback(
-    (item: NativeChatRailItem) => {
-      beginNavigation()
-      readerLeavesEnd()
-      if (item.slotIndex === null) {
-        startHistoryJump({ kind: 'rail', id: item.id })
-        return
-      }
-      requestRailJump(item)
-    },
-    [beginNavigation, readerLeavesEnd, requestRailJump, startHistoryJump]
-  )
-  const revealDiff = useCallback(
-    (target: NativeChatDiffTarget) => {
-      beginNavigation()
-      readerLeavesEnd()
-      issue({ kind: 'diff', target: { ...target, requestId: nextRequestId() } })
-    },
-    [beginNavigation, issue, nextRequestId, readerLeavesEnd]
-  )
-  const { restoring, noteReaderGesture } = useNativeChatReadingPosition({
+  const { restoring, takeOver } = useNativeChatReadingPosition({
     positionKey: transcriptKey,
     isVisible,
     ready,
@@ -204,6 +188,7 @@ export function useNativeChatNavigation({
     jumpTo: ({ messageId, offset }, settled, budget, identity) =>
       startHistoryJump({ kind: 'item', id: messageId, offset, budget, identity }, (result) => {
         if (result === 'missing' || result === 'failed' || result === 'deferred') {
+          restoreHoldRef.current = false
           releaseHistory()
           if (subagentId === null) {
             scrollToBottom()
@@ -216,11 +201,46 @@ export function useNativeChatNavigation({
     landLoaded: ({ messageId, offset }) =>
       nativeChatItemLanding({ id: messageId, offset }, itemView),
     onGiveUp: () => {
+      // Every try was superseded: a hold the restore took for its reads goes too.
+      if (restoreHoldRef.current) {
+        restoreHoldRef.current = false
+        releaseHistory()
+      }
       if (subagentId !== null) {
         startHistoryJump({ kind: 'subagent', agentId: subagentId })
       }
     }
   })
+  // An explicit navigation or the reader's own scroll ends any restore; going to the newest rows retires its bookmark.
+  const takeNavigation = useCallback(
+    (retire: boolean) => {
+      beginNavigation()
+      restoreHoldRef.current = false
+      takeOver(retire)
+    },
+    [beginNavigation, takeOver]
+  )
+  // Abort paging navigation before any new jump so late history cannot pull the reader back.
+  const selectRailItem = useCallback(
+    (item: NativeChatRailItem) => {
+      takeNavigation(false)
+      readerLeavesEnd()
+      if (item.slotIndex === null) {
+        startHistoryJump({ kind: 'rail', id: item.id })
+        return
+      }
+      requestRailJump(item)
+    },
+    [takeNavigation, readerLeavesEnd, requestRailJump, startHistoryJump]
+  )
+  const revealDiff = useCallback(
+    (target: NativeChatDiffTarget) => {
+      takeNavigation(false)
+      readerLeavesEnd()
+      issue({ kind: 'diff', target: { ...target, requestId: nextRequestId() } })
+    },
+    [takeNavigation, issue, nextRequestId, readerLeavesEnd]
+  )
   useEffect(() => {
     // A returning reader's own row lies past the subagent's spawn, so its restore pages far enough.
     // Opening a subagent pages to its spawn as before, outside a bookmark's allowance, even once that is spent.
@@ -260,14 +280,13 @@ export function useNativeChatNavigation({
     releaseHistory,
     scrollToBottom
   ])
-  const readerTookOver = useCallback(() => {
-    beginNavigation()
-    noteReaderGesture()
-  }, [beginNavigation, noteReaderGesture])
+  const readerTookOver = useCallback(() => takeNavigation(false), [takeNavigation])
+  // A send that shows the newest rows: the reader is working at the end now.
+  const readerSent = useCallback(() => takeNavigation(true), [takeNavigation])
   const jumpToLatest = useCallback(() => {
-    beginNavigation()
+    takeNavigation(true)
     scrollToBottom()
-  }, [beginNavigation, scrollToBottom])
+  }, [takeNavigation, scrollToBottom])
   useNativeChatRailJumpLanding({
     railJump: request.railJump,
     slots,
@@ -280,6 +299,7 @@ export function useNativeChatNavigation({
   return {
     beginNavigation,
     readerTookOver,
+    readerSent,
     selectRailItem,
     revealDiff,
     jumpToLatest,

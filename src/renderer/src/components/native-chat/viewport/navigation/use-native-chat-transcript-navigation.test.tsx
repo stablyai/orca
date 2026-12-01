@@ -278,5 +278,67 @@ it('a subagent view whose queued restore retry gave way to the reader opens norm
   await settle()
   // No restore retry: the superseded read, then the subagent's own paging to its spawn and the exhausted read.
   expect(deep.reads).toBe(10)
-  expect(entry()).toMatchObject({ messageId: 'deep', pages: 0, deferred: true })
+  // The reader scrolled and left at the newest rows, which retires the bookmark.
+  expect(entry()).toBeUndefined()
+})
+
+it('a rail pick, Jump to latest or a send supersedes a restore and its queued retry; only the newest-rows moves retire the bookmark', async () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a rail pick reads only the item's id and slot.
+  const pick = { id: 'end', slotIndex: 0 } as unknown as Parameters<
+    ReturnType<typeof useNativeChatNavigation>['selectRailItem']
+  >[0]
+  const cases = [
+    { act: (n: ReturnType<typeof useNativeChatNavigation>) => n.selectRailItem(pick), kept: true },
+    { act: (n: ReturnType<typeof useNativeChatNavigation>) => n.jumpToLatest(), kept: false },
+    { act: (n: ReturnType<typeof useNativeChatNavigation>) => n.readerSent(), kept: false }
+  ]
+  for (const step of cases) {
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame))
+    const deep = chat(5, 8, 1)
+    bookmark()
+    const navigation = renderNavigation({ chat: deep })
+    await settle()
+    expect(frames).toHaveLength(1)
+    act(() => step.act(navigation.result.current))
+    // The retry frame fires anyway: nothing more is read.
+    act(() => frames[0](0))
+    await settle()
+    expect(deep.reads).toBe(1)
+    if (step.kept) {
+      expect(entry()).toMatchObject({ messageId: 'deep', deferred: true })
+    } else {
+      expect(entry()).toBeUndefined()
+    }
+    navigation.unmount()
+  }
+})
+
+it('a restore whose every try was superseded lets go of the history hold it took', async () => {
+  const deep = chat(5, 8, 5)
+  bookmark()
+  const navigation = renderNavigation({ chat: deep })
+  await settle()
+  expect(deep.reads).toBe(5)
+  expect(navigation.spies.hold).toHaveBeenCalled()
+  expect(navigation.spies.release).toHaveBeenCalledTimes(1)
+  expect(entry()).toMatchObject({ pages: 0, deferred: true })
+})
+
+it('a spent bookmark lands on a later return once its row is loaded, even when subagent paging loaded it', async () => {
+  const deep = chat(5, 8)
+  bookmark(3)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the history step reads only the spawn's sequence.
+  const roster = new Map([
+    ['agent', { rosterPosition: { sequence: 1 } }]
+  ]) as unknown as StructuredAgentSubagentRoster
+  const first = renderNavigation({ chat: deep, subagentId: 'agent', roster })
+  await settle()
+  // The subagent's own paging loaded the bookmarked row; this mount does not move to it.
+  expect(entry()).toMatchObject({ pages: 3, deferred: true })
+  first.unmount()
+  const again = renderNavigation({ chat: deep, subagentId: 'agent', roster })
+  await settle()
+  expect(entry()).toBeUndefined()
+  expect(again.spies.release).not.toHaveBeenCalled()
 })

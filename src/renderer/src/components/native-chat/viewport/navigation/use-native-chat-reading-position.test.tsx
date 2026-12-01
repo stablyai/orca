@@ -85,11 +85,11 @@ function useRestore({ tab, isVisible, host: chat, positionKey = 't', rows, atEnd
     onGiveUp: () => {}
   })
   // The reader's own scroll, as the transcript reports it: navigation stops and the gesture is noted.
-  const takeOver = (): void => {
+  const scrollByReader = (): void => {
     jump.abort()
-    position.noteReaderGesture()
+    position.takeOver(false)
   }
-  return { ...position, takeOver }
+  return { ...position, scrollByReader }
 }
 
 // The slot's tab, read on every render so a rerender can swap it as a reused chat slot does.
@@ -319,7 +319,7 @@ it('a reader who scrolls during a restore and leaves at once replaces the bookma
   bookmark(A)
   const view = render({ tab: A, isVisible: true, host: chat, rows, atEnd: false })
   await settle()
-  act(() => view.result.current.takeOver())
+  act(() => view.result.current.scrollByReader())
   view.rerender({ tab: A, isVisible: false, host: chat, rows, atEnd: false })
   const replaced = entry(A)
   expect(replaced).toMatchObject({ messageId: 'newer', pages: 0, deferred: false })
@@ -332,11 +332,13 @@ it('only a reader gesture lets a leave replace an unreached bookmark, and a gest
   const rows = rowsAway()
   const chat = host(5)
   bookmark(A, 3)
-  const view = render({ tab: A, isVisible: true, host: chat, rows, atEnd: true })
+  const view = render({ tab: A, isVisible: true, host: chat, rows, atEnd: false })
   await settle()
-  // A gesture, then a hide at the end: nothing to leave, and the gesture is spent.
-  act(() => view.result.current.noteReaderGesture())
-  view.rerender({ tab: A, isVisible: false, host: chat, rows, atEnd: true })
+  // A position cached, then a gesture with no new frame: the hide keeps the bookmark, and the gesture is spent.
+  rows.dispatchEvent(new Event('scroll'))
+  act(() => view.result.current.takeOver(false))
+  view.rerender({ tab: A, isVisible: false, host: chat, rows, atEnd: false })
+  expect(entry(A)).toMatchObject({ epoch: 1, deferred: true })
   view.rerender({ tab: A, isVisible: true, host: chat, rows, atEnd: false })
   await settle()
   // A programmatic scroll away from the end then a hide keeps the bookmark.
@@ -346,14 +348,14 @@ it('only a reader gesture lets a leave replace an unreached bookmark, and a gest
   view.rerender({ tab: A, isVisible: true, host: chat, rows, atEnd: false })
   await settle()
   // The reader's own scroll: the gesture, then the scroll it makes.
-  act(() => view.result.current.noteReaderGesture())
+  act(() => view.result.current.takeOver(false))
   rows.dispatchEvent(new Event('scroll'))
   view.rerender({ tab: A, isVisible: false, host: chat, rows, atEnd: false })
   expect(entry(A)).toMatchObject({ messageId: 'newer', pages: 0, deferred: false })
   expect(entry(A)?.epoch).toBeGreaterThan(1)
 })
 
-it('after a landing, leaving away from the end keeps the new place without another gesture', async () => {
+it('after a landing, leaving keeps the landed place without another gesture', async () => {
   const rows = rowsAway()
   const chat = host(1)
   bookmark(A, 0, 5)
@@ -363,7 +365,8 @@ it('after a landing, leaving away from the end keeps the new place without anoth
   await settle()
   expect(entry(A)).toBeUndefined()
   view.rerender({ tab: A, isVisible: false, host: chat, rows, atEnd: false })
-  expect(entry(A)).toMatchObject({ messageId: 'newer', pages: 0, deferred: false })
+  // The landed place, captured as the landing put it: no row read from whatever is laid out now.
+  expect(entry(A)).toMatchObject({ messageId: 'deep', offset: 12, pages: 0, deferred: false })
 })
 
 it('a view that outlived its tab writes nothing into the tab id opened again', async () => {
@@ -373,7 +376,7 @@ it('a view that outlived its tab writes nothing into the tab id opened again', a
   releaseNativeChatViewTabs([A.tabId])
   // The id opens again and starts its own state.
   writeNativeChatViewMemory(A, 'other', 1)
-  act(() => view.result.current.noteReaderGesture())
+  act(() => view.result.current.takeOver(false))
   view.rerender({ tab: A, isVisible: false, host: host(9), rows, atEnd: false })
   expect(entry(A)).toBeUndefined()
 })
@@ -386,12 +389,12 @@ it('a position cached before the reader scrolled again cannot replace an unreach
   await settle()
   rows.dispatchEvent(new Event('scroll'))
   // The reader scrolls and leaves before a frame captures where they went.
-  act(() => view.result.current.noteReaderGesture())
+  act(() => view.result.current.takeOver(false))
   view.rerender({ tab: A, isVisible: false, host: chat, rows, atEnd: false, at: 'older' })
   expect(entry(A)).toMatchObject({ messageId: 'deep', epoch: 1, deferred: true })
   view.rerender({ tab: A, isVisible: true, host: chat, rows, atEnd: false, at: 'later' })
   await settle()
-  act(() => view.result.current.noteReaderGesture())
+  act(() => view.result.current.takeOver(false))
   rows.dispatchEvent(new Event('scroll'))
   view.rerender({ tab: A, isVisible: false, host: chat, rows, atEnd: false, at: 'later' })
   expect(entry(A)).toMatchObject({ messageId: 'later', deferred: false })
@@ -448,7 +451,7 @@ it('a reader who scrolls before a queued retry frame keeps the bookmark waiting,
   chat.resolve('superseded')
   await settle()
   expect(frames).toHaveLength(1)
-  act(() => view.result.current.noteReaderGesture())
+  act(() => view.result.current.takeOver(false))
   act(() => frames[0](0))
   await settle()
   expect(chat.reads).toBe(1)
@@ -459,7 +462,8 @@ it('a reader who scrolls before a queued retry frame keeps the bookmark waiting,
   view.rerender({ tab: A, isVisible: true, host: chat })
   await settle()
   expect(chat.reads).toBe(1)
-  expect(entry(A)).toMatchObject({ messageId: 'deep', deferred: true })
+  // The reader scrolled and left at the newest rows, which retires the bookmark.
+  expect(entry(A)).toBeUndefined()
 })
 
 it('a spent bookmark does not jump on a later reveal just because its row was loaded meanwhile', async () => {
@@ -480,4 +484,49 @@ it('a spent bookmark does not jump on a later reveal just because its row was lo
   await settle()
   expect(chat.steps).toBe(steps)
   expect(entry(A)).toMatchObject({ messageId: 'deep', pages: 3, deferred: true })
+})
+
+it('a reader who returns to the newest rows themselves retires the bookmark; a later return reads nothing', async () => {
+  for (const pages of [1, 3]) {
+    const chat = host(5)
+    bookmark(A, pages)
+    const view = render({ tab: A, isVisible: true, host: chat })
+    await settle()
+    // The reader scrolls (a restore may still be reading) and ends at the newest rows.
+    act(() => view.result.current.scrollByReader())
+    view.rerender({ tab: A, isVisible: false, host: chat })
+    expect(entry(A)).toBeUndefined()
+    view.unmount()
+    const reads = chat.reads
+    render({ tab: A, isVisible: true, host: chat })
+    await settle()
+    expect(chat.reads).toBe(reads)
+  }
+})
+
+it('an explicit navigation away leaves its own target as the place, without another scroll by the reader', async () => {
+  const rows = rowsAway()
+  const chat = host(5)
+  bookmark(A, 3)
+  const view = render({ tab: A, isVisible: true, host: chat, rows, atEnd: false, at: 'older' })
+  await settle()
+  // A rail pick: the restore stops, and the landing's own scroll is captured at the picked row.
+  act(() => view.result.current.takeOver(false))
+  view.rerender({ tab: A, isVisible: true, host: chat, rows, atEnd: false, at: 'picked' })
+  rows.dispatchEvent(new Event('scroll'))
+  view.rerender({ tab: A, isVisible: false, host: chat, rows, atEnd: false, at: 'picked' })
+  expect(entry(A)).toMatchObject({ messageId: 'picked', deferred: false })
+})
+
+it('a landing followed at once by a slot swap leaves the landed place for the outgoing chat, not the incoming rows', async () => {
+  const rows = rowsAway()
+  const chat = host(1)
+  bookmark(A)
+  const view = render({ tab: A, isVisible: true, host: chat, rows, atEnd: false, at: 'incoming' })
+  await settle()
+  chat.resolve('applied')
+  await settle()
+  expect(entry(A)).toBeUndefined()
+  view.rerender({ tab: B, isVisible: true, host: host(9), rows, atEnd: false, at: 'incoming' })
+  expect(entry(A)).toMatchObject({ messageId: 'deep', offset: 12, deferred: false })
 })
