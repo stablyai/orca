@@ -1,11 +1,25 @@
 // Typing surface drivers and probe snapshot aggregation for the combined-load fleet scenario.
 
 const TYPING_CHARS_PER_SECOND = 10
-const ECHO_TIMEOUT_MS = 15_000
+const ECHO_TIMEOUT_MS = 10_000
 const SURFACE_SETTLE_MS = 1_000
 const TYPED_ALPHABET = 'abcdefghijklmnopqrstuvwxyz'
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+function withTimeout(promise, ms, fallback) {
+  let timer = null
+  return Promise.race([
+    promise,
+    new Promise((resolve) => {
+      timer = setTimeout(() => resolve(fallback), ms)
+    })
+  ]).finally(() => {
+    if (timer !== null) {
+      clearTimeout(timer)
+    }
+  })
+}
 
 /** Nearest-rank percentile (e.g. p = 99 for p99); NaN for empty input. */
 export function percentile(values, p) {
@@ -203,19 +217,20 @@ export async function showCleanTerminal(page, worktreeId) {
       )
       await sleep(50)
       const [warmed] = await Promise.all([waitWarmup, page.keyboard.type('x')])
-      if (warmed) {
-        await page.keyboard.press('Backspace')
-        await sleep(200)
+      if (!warmed) {
+        return null
       }
-      return ready
+      await page.keyboard.press('Backspace')
+      await sleep(200)
+      return { ...ready, warmed: true }
     }
     await sleep(200)
   }
   return null
 }
 
-/** Types into the focused terminal, measuring keystroke-to-pty:data echo latency for each key. */
-export async function typeIntoFocusedTerminal({ page, ptyId, windowMs }) {
+/** Installs the persistent terminal echo listener before the storm starts. */
+export async function installTerminalEchoListener(page, ptyId) {
   const focused = await page.evaluate(() => {
     const active = document.activeElement
     return Boolean(
@@ -223,13 +238,7 @@ export async function typeIntoFocusedTerminal({ page, ptyId, windowMs }) {
     )
   })
   if (!focused) {
-    return {
-      samples: [],
-      sent: 0,
-      echoed: 0,
-      timedOut: 0,
-      error: 'focused terminal lost keyboard focus'
-    }
+    return false
   }
   await page.evaluate((targetPtyId) => {
     globalThis.__fleetGateTerminalEcho?.dispose?.()
@@ -293,42 +302,55 @@ export async function typeIntoFocusedTerminal({ page, ptyId, windowMs }) {
       }
     }
   }, ptyId)
+  return true
+}
 
+/** Types into the focused terminal, measuring keystroke-to-pty:data echo latency for each key. */
+export async function typeIntoFocusedTerminal({ page, windowMs }) {
   const samples = []
   let sent = 0
   let echoed = 0
-  let timedOut = 0
+  let stalled = 0
   try {
     const started = Date.now()
     const deadline = started + windowMs
     while (Date.now() < deadline) {
       const char = TYPED_ALPHABET[sent % TYPED_ALPHABET.length]
+      const budgetMs = Math.max(1_000, Math.min(ECHO_TIMEOUT_MS, deadline - Date.now() + 2_000))
       const t0 = performance.now()
-      const [ok] = await Promise.all([
-        page.evaluate(
-          ({ expected, timeoutMs }) =>
-            globalThis.__fleetGateTerminalEcho.waitFor(expected, timeoutMs),
-          { expected: char, timeoutMs: ECHO_TIMEOUT_MS }
-        ),
-        page.keyboard.type(char)
-      ])
+      const ok = await withTimeout(
+        Promise.all([
+          page.evaluate(
+            ({ expected, timeoutMs }) =>
+              globalThis.__fleetGateTerminalEcho.waitFor(expected, timeoutMs),
+            { expected: char, timeoutMs: budgetMs }
+          ),
+          page.keyboard.type(char)
+        ]).then(([matched]) => matched),
+        budgetMs,
+        'timeout'
+      )
       const elapsed = performance.now() - t0
       sent += 1
-      if (ok) {
+      if (ok === true) {
         echoed += 1
         samples.push(elapsed)
       } else {
-        timedOut += 1
+        stalled += 1
+        // Surface passed pre-storm warmup echo check, so a timeout under load is a genuine stall.
+        samples.push(elapsed)
       }
       await sleep(Math.max(0, started + (sent * 1_000) / TYPING_CHARS_PER_SECOND - Date.now()))
     }
   } finally {
-    await page.evaluate(() => {
-      globalThis.__fleetGateTerminalEcho?.dispose?.()
-      delete globalThis.__fleetGateTerminalEcho
-    })
+    await page
+      .evaluate(() => {
+        globalThis.__fleetGateTerminalEcho?.dispose?.()
+        delete globalThis.__fleetGateTerminalEcho
+      })
+      .catch(() => {})
   }
-  return { samples, sent, echoed, timedOut, error: null }
+  return { samples, sent, echoed, stalled, error: null }
 }
 
 /** Shows a clean workspace's native-chat tab and focuses its composer input. */
@@ -411,15 +433,31 @@ export async function showCleanChatComposer(page, preferredWorktreeId, excludedI
         document.querySelector('[data-fleet-gate-combined-composer="1"]')?.focus?.()
       })
       await sleep(SURFACE_SETTLE_MS)
-      return activated
+      // One unmeasured warmup keystroke verifies the composer has focus and accepts input.
+      const beforeLen = await page.evaluate(() => {
+        const input = document.querySelector('[data-fleet-gate-combined-composer="1"]')
+        return (input?.value ?? input?.textContent ?? '').length
+      })
+      await page.keyboard.type('x')
+      await sleep(150)
+      const afterLen = await page.evaluate(() => {
+        const input = document.querySelector('[data-fleet-gate-combined-composer="1"]')
+        return (input?.value ?? input?.textContent ?? '').length
+      })
+      if (afterLen <= beforeLen) {
+        return null
+      }
+      await page.keyboard.press('Backspace')
+      await sleep(150)
+      return { ...activated, warmed: true }
     }
     await sleep(200)
   }
   return null
 }
 
-/** Types into the focused chat composer, measuring keystroke-to-DOM-update latency for each key. */
-export async function typeIntoFocusedComposer({ page, windowMs }) {
+/** Installs the persistent composer DOM observer before the storm starts; returns initial length or null. */
+export async function installComposerEchoListener(page) {
   const focusCheck = await page.evaluate(() => {
     const input = document.querySelector('[data-fleet-gate-combined-composer="1"]')
     const active = document.activeElement
@@ -429,15 +467,9 @@ export async function typeIntoFocusedComposer({ page, windowMs }) {
     return active === input || input.contains(active)
   })
   if (!focusCheck) {
-    return {
-      samples: [],
-      sent: 0,
-      echoed: 0,
-      timedOut: 0,
-      error: 'focused chat composer lost keyboard focus'
-    }
+    return null
   }
-  const initialLen = await page.evaluate(() => {
+  return page.evaluate(() => {
     globalThis.__fleetGateComposerEcho?.dispose?.()
     const readLength = () => {
       const input =
@@ -500,11 +532,14 @@ export async function typeIntoFocusedComposer({ page, windowMs }) {
     }
     return readLength()
   })
+}
 
+/** Types into the focused chat composer, measuring keystroke-to-DOM-update latency for each key. */
+export async function typeIntoFocusedComposer({ page, initialLen, windowMs }) {
   const samples = []
   let sent = 0
   let echoed = 0
-  let timedOut = 0
+  let stalled = 0
   let expectedLen = initialLen + 1
   try {
     const started = Date.now()
@@ -512,15 +547,20 @@ export async function typeIntoFocusedComposer({ page, windowMs }) {
     while (Date.now() < deadline) {
       const char = TYPED_ALPHABET[sent % TYPED_ALPHABET.length]
       const targetLen = expectedLen
+      const budgetMs = Math.max(1_000, Math.min(ECHO_TIMEOUT_MS, deadline - Date.now() + 2_000))
       const t0 = performance.now()
-      const [actualLen] = await Promise.all([
-        page.evaluate(
-          ({ minLen, timeoutMs }) =>
-            globalThis.__fleetGateComposerEcho.waitForLength(minLen, timeoutMs),
-          { minLen: targetLen, timeoutMs: ECHO_TIMEOUT_MS }
-        ),
-        page.keyboard.type(char)
-      ])
+      const actualLen = await withTimeout(
+        Promise.all([
+          page.evaluate(
+            ({ minLen, timeoutMs }) =>
+              globalThis.__fleetGateComposerEcho.waitForLength(minLen, timeoutMs),
+            { minLen: targetLen, timeoutMs: budgetMs }
+          ),
+          page.keyboard.type(char)
+        ]).then(([len]) => len),
+        budgetMs,
+        'timeout'
+      )
       const elapsed = performance.now() - t0
       sent += 1
       if (typeof actualLen === 'number') {
@@ -528,15 +568,19 @@ export async function typeIntoFocusedComposer({ page, windowMs }) {
         echoed += 1
         samples.push(elapsed)
       } else {
-        timedOut += 1
+        stalled += 1
+        expectedLen = targetLen + 1
+        samples.push(elapsed)
       }
       await sleep(Math.max(0, started + (sent * 1_000) / TYPING_CHARS_PER_SECOND - Date.now()))
     }
   } finally {
-    await page.evaluate(() => {
-      globalThis.__fleetGateComposerEcho?.dispose?.()
-      delete globalThis.__fleetGateComposerEcho
-    })
+    await page
+      .evaluate(() => {
+        globalThis.__fleetGateComposerEcho?.dispose?.()
+        delete globalThis.__fleetGateComposerEcho
+      })
+      .catch(() => {})
   }
-  return { samples, sent, echoed, timedOut, error: null }
+  return { samples, sent, echoed, stalled, error: null }
 }
