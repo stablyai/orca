@@ -52,7 +52,9 @@ export function openLinkedFileInEditor(
       return
     }
     // Why: a link to an already-active tab otherwise changes nothing on screen.
-    if (existingViews.some((tab) => tab.id === shown.viewStateId && tab.entityId === shown.fileId)) {
+    if (
+      existingViews.some((tab) => tab.id === shown.viewStateId && tab.entityId === shown.fileId)
+    ) {
       flashRevealedEditorView(shown.viewStateId)
     }
     if (position.line === null) {

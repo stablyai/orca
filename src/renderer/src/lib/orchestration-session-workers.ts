@@ -138,13 +138,12 @@ async function readFeed(feed: Feed): Promise<void> {
     const queued = feed.rereadQueued
     feed.rereadQueued = false
     // Disposed feeds and feeds without viewers must not reread after their current request.
-    if (feeds.get(feedKey(feed.target, feed.sessionId)) !== feed) {
-      return
-    }
-    if (queued && feed.listeners.size > 0) {
-      void readFeed(feed)
-    } else {
-      schedule(feed)
+    if (feeds.get(feedKey(feed.target, feed.sessionId)) === feed) {
+      if (queued && feed.listeners.size > 0) {
+        void readFeed(feed)
+      } else {
+        schedule(feed)
+      }
     }
   }
 }

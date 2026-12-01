@@ -263,6 +263,7 @@ export async function openWorkspaceBrowserTab(
       ),
       ...(destination ? { profileId: destination.sessionProfileId } : {}),
       ...(request.linkContext ? { isCurrentRequest: request.linkContext.isCurrentRequest } : {}),
+      ...(request.linkContext?.canContinue ? { canContinue: request.linkContext.canContinue } : {}),
       ...(destination
         ? {
             onMaterialized: (pageId: string) =>

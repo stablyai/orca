@@ -48,22 +48,31 @@ export function openOwnedSystemHttpLink(
   url: string,
   sourceOwner: HttpLinkSourceOwner | undefined,
   worktreeId: string | null | undefined,
-  openSystem: (url: string) => Promise<void>
+  openSystem: (url: string, canContinue?: () => boolean) => Promise<void>,
+  canContinue?: () => boolean
 ): void {
   if (
     (sourceOwner?.kind !== 'runtime' && sourceOwner?.kind !== 'ssh') ||
     !isLoopbackBrowserUrl(url)
   ) {
-    void openSystem(url)
+    void openSystem(url, canContinue)
     return
   }
   // Loaded on demand: the opener reads the store, which imports link routing.
   void import('@/lib/workspace-ports/server-port-forward-open')
-    .then(({ openServerLoopbackInSystemBrowser, openSshLoopbackInSystemBrowser }) =>
-      sourceOwner.kind === 'ssh'
-        ? openSshLoopbackInSystemBrowser(url, sourceOwner.connectionId)
-        : openServerLoopbackInSystemBrowser(url, sourceOwner.runtimeEnvironmentId, worktreeId)
-    )
+    .then(({ openServerLoopbackInSystemBrowser, openSshLoopbackInSystemBrowser }) => {
+      if (canContinue?.() === false) {
+        return
+      }
+      return sourceOwner.kind === 'ssh'
+        ? openSshLoopbackInSystemBrowser(url, sourceOwner.connectionId, canContinue)
+        : openServerLoopbackInSystemBrowser(
+            url,
+            sourceOwner.runtimeEnvironmentId,
+            worktreeId,
+            canContinue
+          )
+    })
     .catch((error: unknown) => console.error('Failed to open the server port:', error))
 }
 

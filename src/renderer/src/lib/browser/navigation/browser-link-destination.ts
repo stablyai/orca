@@ -52,6 +52,8 @@ export type BrowserLinkOpenContext = {
   linkIntent: LinkOpenIntent | null
   isCurrentRequest?: () => boolean
   canReveal?: () => boolean
+  /** Some callers must drop superseded work, including provisional tabs, instead of keeping it in the background. */
+  canContinue?: () => boolean
 }
 
 /** Credential-bearing requests cannot use their redacted stored URL as an identity. */

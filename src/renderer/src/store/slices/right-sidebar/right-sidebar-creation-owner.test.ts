@@ -115,7 +115,10 @@ describe('Files and Search picks while a workspace is created', () => {
 
     useAppStore.getState().revealInExplorer(PRIOR, filePath)
     expect(useAppStore.getState().activeWorktreeId).toBe(other)
-    expect(useAppStore.getState().pendingExplorerReveal).toMatchObject({ worktreeId: PRIOR, filePath })
+    expect(useAppStore.getState().pendingExplorerReveal).toMatchObject({
+      worktreeId: PRIOR,
+      filePath
+    })
 
     useAppStore.getState().setActiveWorktree(PRIOR)
     const s = useAppStore.getState()

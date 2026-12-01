@@ -40,6 +40,7 @@ export type WebRuntimeBrowserCreationFailureInfo = {
 export type CreateWebRuntimeSessionBrowserTabArgs = {
   worktreeId: string
   isCurrentRequest?: () => boolean
+  canContinue?: () => boolean
   onMaterialized?: (remotePageId: string) => void
   environmentId?: string | null
   url?: string
@@ -175,6 +176,11 @@ export function stageWebRuntimeBrowserCreation(context: WebRuntimeBrowserCreatio
       context.expectedCurrentLocalTabId
     )
     context.unsubscribeFocusGuard = useAppStore.subscribe((state, previousState) => {
+      if (args.canContinue?.() === false) {
+        clearWebSessionFocusIntentIfMatches(intentOwner, args.worktreeId, context.guardedPageId)
+        context.unsubscribeFocusGuard()
+        return
+      }
       if (
         state.activeBrowserTabIdByWorktree === previousState.activeBrowserTabIdByWorktree &&
         state.activeFileIdByWorktree === previousState.activeFileIdByWorktree &&
@@ -264,8 +270,14 @@ export function rehomeWebRuntimeBrowserCreation(
   context.guardedPageId = remotePageId
 }
 
-export function completeWebRuntimeBrowserCreation(context: WebRuntimeBrowserCreationContext): true {
+export function completeWebRuntimeBrowserCreation(
+  context: WebRuntimeBrowserCreationContext,
+  clientHostedPageId?: string
+): true {
   const { args, environmentId, intentOwner, guardedPageId } = context
+  if (clientHostedPageId) {
+    markDesktopPlacedClientPage(environmentId, clientHostedPageId)
+  }
   context.staged = null
   const remainingFocusIntent = context.shouldFocusOnCreate
     ? peekWebSessionFocusIntent(intentOwner, args.worktreeId)
@@ -289,4 +301,17 @@ export function completeWebRuntimeBrowserCreation(context: WebRuntimeBrowserCrea
     remotePageId: guardedPageId
   })
   return true
+}
+
+/** Local proof that this desktop asked for the page here; snapshot rebuilds keep it. */
+function markDesktopPlacedClientPage(environmentId: string, remotePageId: string): void {
+  const state = useAppStore.getState()
+  for (const [pageId, handle] of Object.entries(state.remoteBrowserPageHandlesByPageId)) {
+    if (handle.environmentId === environmentId && handle.remotePageId === remotePageId) {
+      if (!handle.placedHere && handle.placement?.kind === 'client') {
+        state.setRemoteBrowserPageHandle(pageId, { ...handle, placedHere: true })
+      }
+      return
+    }
+  }
 }

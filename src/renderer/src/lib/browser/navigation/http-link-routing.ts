@@ -26,6 +26,7 @@ import {
 } from './http-link-browser-placement'
 import type { HttpLinkBrowserTabState } from './http-link-browser-placement'
 import { resolveModifierRouting } from './http-link-modifier-routing'
+import { openSystemHttpLink } from './system-http-link-open'
 import type { WorkspacePortScanResult } from '../../../../../shared/workspace/ports/workspace-ports'
 import type { AppState } from '@/store/types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -36,16 +37,22 @@ function settleHttpLinkBrowserOpen(
   opening: Promise<string | null | void>,
   reveal: { dispose: () => void },
   background: boolean,
-  onComplete?: OpenHttpLinkOptions['onBrowserOpenComplete']
+  { onBrowserOpenComplete, linkContext }: OpenHttpLinkOptions
 ): void {
-  if (onComplete) {
-    void opening
-      .then((pageId) => onComplete({ pageId: pageId ?? null, background }))
-      .catch(showBrowserOpenFailure)
-      .finally(reveal.dispose)
-    return
-  }
-  void opening.catch(showBrowserOpenFailure).finally(reveal.dispose)
+  const completion = onBrowserOpenComplete
+    ? opening.then((pageId) => {
+        if (linkContext?.canContinue?.() !== false) {
+          onBrowserOpenComplete({ pageId: pageId ?? null, background })
+        }
+      })
+    : opening
+  void completion
+    .catch((error: unknown) => {
+      if (linkContext?.canContinue?.() !== false) {
+        showBrowserOpenFailure(error)
+      }
+    })
+    .finally(reveal.dispose)
 }
 
 export type HttpLinkSourceOwner =
@@ -138,22 +145,7 @@ export function canHttpLinkOpenInSourceGroup(
   return state ? canOpenLinkInSourceGroup(state, workspaceId, sourceTabId) : false
 }
 
-/** The one renderer route to the system browser for an address already resolved for it. */
-export async function openSystemHttpLink(url: string): Promise<void> {
-  await openSystemHttpLinkReportingOutcome(url)
-}
-
-/** openSystemHttpLink for a caller that reports success: false when the launch failed, which it
- *  has already reported. */
-export async function openSystemHttpLinkReportingOutcome(url: string): Promise<boolean> {
-  try {
-    await window.api.shell.openUrl(url)
-    return true
-  } catch {
-    showBrowserOpenFailure(null)
-    return false
-  }
-}
+export { openSystemHttpLink, openSystemHttpLinkReportingOutcome } from './system-http-link-open'
 
 export type HttpLinkDestination = 'orca-browser' | 'system-browser' | 'none'
 
@@ -240,7 +232,7 @@ function executeHttpLink(
         opening,
         reveal,
         opts.onBrowserOpenComplete ? isHttpLinkBackgroundOpen(state) : false,
-        opts.onBrowserOpenComplete
+        opts
       )
       return 'orca-browser'
     }
@@ -269,7 +261,7 @@ function executeHttpLink(
           opening,
           reveal,
           opts.onBrowserOpenComplete ? isHttpLinkBackgroundOpen(state) : false,
-          opts.onBrowserOpenComplete
+          opts
         )
         return
       }
@@ -290,15 +282,16 @@ function executeHttpLink(
   }
 
   const localhostRoute = state ? localhostLabelRouteForHttpLink(url, state, sourceOwner) : null
+  const canContinue = opts.linkContext?.canContinue
   if (!localhostRoute) {
-    openOwnedSystemHttpLink(url, effectiveSourceOwner, worktreeId, openSystemHttpLink)
+    openOwnedSystemHttpLink(url, effectiveSourceOwner, worktreeId, openSystemHttpLink, canContinue)
     return 'system-browser'
   }
   void openLabeledLocalhostLink(url, localhostRoute, (labeledUrl) => {
     if (opts.linkContext?.isCurrentRequest?.() === false) {
       return
     }
-    void openSystemHttpLink(labeledUrl)
+    void openSystemHttpLink(labeledUrl, canContinue)
   })
   return 'system-browser'
 }

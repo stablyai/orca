@@ -55,8 +55,13 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
   args: CreateWebRuntimeSessionBrowserTabArgs,
   environmentId: string
 ): Promise<boolean> {
-  if (!isWebRuntimeSessionActive(environmentId)) {
+  if (args.canContinue?.() === false || !isWebRuntimeSessionActive(environmentId)) {
     return false
+  }
+  const requireCurrentRequest = (): void => {
+    if (args.canContinue?.() === false) {
+      throw new StagedWebRuntimeBrowserTabCancelledError()
+    }
   }
   const context = createWebRuntimeBrowserCreationContext(args, environmentId)
   let stagedWorkspaceId: string | undefined
@@ -72,12 +77,14 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     if (placementPreference !== 'server') {
       try {
         await pauseDuringE2eWebRuntimeBrowserClientHostPreparation()
+        requireCurrentRequest()
         placement = await window.api.runtimeEnvironments.prepareBrowserClientHostPlacement({
           selector: environmentId,
           expectedPairingRevision: context.intentOwner.pairingRevision,
           preference: placementPreference
         })
       } catch (error) {
+        requireCurrentRequest()
         console.warn(
           '[web-runtime-session] failed to prepare client browser host:',
           browserCreateErrorForLog(args.failureLogMode, error)
@@ -91,6 +98,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
         )
       }
     }
+    requireCurrentRequest()
     // An explicit move here must not quietly become another streamed page.
     if (placementPreference === 'client' && placement.kind !== 'client') {
       throw new Error('browser_client_host_unavailable')
@@ -122,6 +130,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       })) as RuntimeRpcResponse<BrowserTabCreateResult>
     )
     context.createdPageId = created.browserPageId
+    requireCurrentRequest()
     if (navigateAfterCreate) {
       const goto = context
         .callEnvironment({
@@ -144,6 +153,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
         })
     }
     await pauseAfterE2eWebRuntimeBrowserCreate(created.browserPageId)
+    requireCurrentRequest()
     // Staged X removes only local rows; catch must retire the host page once create returns its ID.
     // Accepted cancellation bound: until create answers, the unnamed host page can survive up to the RPC timeout, as in unreconciled cleanup.
     // Frame handover replaces staged rows before a pane handle exists; that proves landing, not user cancellation (L284).
@@ -186,6 +196,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
         throw error
       }
     }
+    requireCurrentRequest()
     const expectedGroupId = resolveExpectedGroupId()
     let materialized =
       handedToFrames() ||
@@ -205,6 +216,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
         handedToFrames
       })
     }
+    requireCurrentRequest()
     if (!materialized && expectedGroupId) {
       // Older hosts may create without group targeting; retain the live tab even in the wrong split.
       materialized = hasMaterializedWebRuntimeBrowserPage(
@@ -228,10 +240,10 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       throw new StagedWebRuntimeBrowserTabCancelledError()
     }
     // Materialized rows belong to the snapshot; later failures must not unwind them as staging.
-    if (placement.kind === 'client') {
-      markDesktopPlacedClientPage(environmentId, created.browserPageId)
-    }
-    completeWebRuntimeBrowserCreation(context)
+    completeWebRuntimeBrowserCreation(
+      context,
+      placement.kind === 'client' ? created.browserPageId : undefined
+    )
     pendingInitialOpen.settleRemoteBrowserPendingInitialOpen(
       navigateAfterCreate ? undefined : stagedPageId
     )
@@ -298,17 +310,3 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
 }
 
 registerPairedBrowserTabCreator(createWebRuntimeSessionBrowserTab)
-
-/** Local proof that this desktop asked for the page here; snapshot rebuilds keep it, a server never sets it. */
-function markDesktopPlacedClientPage(environmentId: string, remotePageId: string): void {
-  const state = useAppStore.getState()
-  for (const [pageId, handle] of Object.entries(state.remoteBrowserPageHandlesByPageId)) {
-    if (handle.environmentId === environmentId && handle.remotePageId === remotePageId) {
-      // Only on the server's own word that it landed here.
-      if (!handle.placedHere && handle.placement?.kind === 'client') {
-        state.setRemoteBrowserPageHandle(pageId, { ...handle, placedHere: true })
-      }
-      return
-    }
-  }
-}

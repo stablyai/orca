@@ -117,7 +117,11 @@ export function openDetectedFilePath(
         fileContext
       )
       if (worktreeRootLink) {
-        await openKnownWorktreeRoot(worktreeRootLink, isCurrentRequest, refuseExplicitNonEditorRoute)
+        await openKnownWorktreeRoot(
+          worktreeRootLink,
+          isCurrentRequest,
+          refuseExplicitNonEditorRoute
+        )
         return
       }
     }
