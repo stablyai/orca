@@ -90,25 +90,16 @@ export function codexTurnStarts(turns: readonly Record<string, unknown>[]): Map<
   )
 }
 
-/** Hard ceiling on summary pages walked in one catch-up (3,200 turns at limit=100). */
-export const CODEX_HISTORY_MAX_DISCOVERY_PAGES = 32
-
 /** Known identities exclude themselves, never the older gaps behind them. */
 export async function discoverCodexHistory(
   input: CodexHistoryRead,
   anchor: CodexHistoryJournalView,
-  options?: {
-    /** Stop paging once a covered (inherited parent) turn is reached. */
-    stopAtCovered?: boolean
-    /** Stop paging after a full settled page once every open-tool turn has been seen. */
-    stopAtSettled?: boolean
-    maxPages?: number
-  }
+  /** Helper catch-up stops once it reaches inherited turns or a full settled page with all open tools seen. */
+  helper = false
 ) {
   if (anchor.unresolvedOrigin) {
     throw new Error('no-legacy-origin')
   }
-  const maxPages = options?.maxPages ?? CODEX_HISTORY_MAX_DISCOVERY_PAGES
   const pages: MissingPage[] = []
   const seen = new Set<string>()
   /** Codex's start (seconds) of each turn it lists. */
@@ -121,9 +112,6 @@ export async function discoverCodexHistory(
   do {
     if (cursors.has(cursor)) {
       throw new Error('invalid-cursor')
-    }
-    if (cursors.size >= maxPages) {
-      throw new Error('too-large')
     }
     cursors.add(cursor)
     const page = await readPage(input, cursor, 'summary')
@@ -141,7 +129,7 @@ export async function discoverCodexHistory(
       if (typeof turn.startedAt === 'number') {
         starts.set(id, turn.startedAt)
       }
-      if (options?.stopAtCovered && anchor.covered?.has(id)) {
+      if (helper && anchor.covered?.has(id)) {
         hitCovered = true
         continue
       }
@@ -169,7 +157,7 @@ export async function discoverCodexHistory(
     }
     if (
       hitCovered ||
-      (options?.stopAtSettled &&
+      (helper &&
         selected.size === 0 &&
         knownNewer &&
         openToolsSeen >= (anchor.openTools?.size ?? 0))

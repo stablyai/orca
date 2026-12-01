@@ -279,6 +279,33 @@ it('passes remaining rebuild budget to each helper catch-up and stops immediatel
     })
     expect(seenAfterAbort).toEqual(['a-1'])
     expect(loadedCalls).toEqual([])
+
+    // Aborting while loaded-thread paging is in flight stops the next page from being requested.
+    const pageAbort = new AbortController()
+    let loadedPages = 0
+    await rebuildKeptCodexHelpers({
+      connection: {
+        request: async (method: string) => {
+          if (method === 'thread/loaded/list') {
+            loadedPages++
+            pageAbort.abort()
+            return { data: ['loaded-1'], nextCursor: 'page-2' }
+          }
+          return { thread: {} }
+        }
+      },
+      sessionId: SESSION,
+      primaryThreadId: THREAD,
+      spawned: new Map(),
+      followed: [],
+      working: new Map(),
+      hadHelpers: true,
+      primaryTurnIds: ['t-1'],
+      signal: pageAbort.signal,
+      catchUp: async () => true,
+      onError: () => {}
+    })
+    expect(loadedPages).toBe(1)
   } finally {
     dateNow.mockRestore()
   }

@@ -22,10 +22,7 @@ import {
 } from './codex-kept-loaded-threads'
 import { parentsFirst, spawnOf } from './codex-kept-spawns'
 import { codexChatTurnAt } from './codex-chat-turn-at'
-import type { KeptCodexSpawn, KeptCodexTurn } from './codex-kept-turn-ordinals'
-import { readKeptThread } from './codex-kept-snapshot'
-import { seedKeptTurn } from './codex-kept-turn-seeding'
-import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
+import type { KeptCodexSpawn } from './codex-kept-turn-ordinals'
 
 /** Metadata reads of loaded threads in flight; the server's own limit (four) still holds them. */
 const LOADED_SOURCE_CONCURRENCY = 8
@@ -76,6 +73,7 @@ export async function rebuildKeptCodexHelpers(input: {
   executions?: Pick<CodexSubagentExecutions, 'label' | 'turnOrdinal'>
   catchUp: CodexHelperCatchUp
   signal?: AbortSignal
+  timeoutMs?: number
   rebuildBudgetMs?: number
   onError: (threadId: string, error: unknown) => void
 }): Promise<{ helpers: string[]; spawns: KeptCodexSpawn[]; unrebuilt: ReadonlySet<string> }> {
@@ -154,10 +152,11 @@ export async function rebuildKeptCodexHelpers(input: {
       linkage: (turnId) => helperLinkage(threadId, turnId),
       inherited
     }
-    const own = (ids: readonly string[]) =>
-      turnIdsOf.set(threadId, new Set([...inherited, ...ids]))
+    const own = (ids: readonly string[]) => turnIdsOf.set(threadId, new Set([...inherited, ...ids]))
+    const budgetMs =
+      input.timeoutMs !== undefined ? Math.min(input.timeoutMs, remainingMs) : remainingMs
     const caughtUp = await input
-      .catchUp(threadId, helper, spawnItem(threadId), own, remainingMs)
+      .catchUp(threadId, helper, spawnItem(threadId), own, budgetMs)
       .catch((error: unknown) => {
         input.onError(threadId, error)
         return false
@@ -278,10 +277,12 @@ async function loadedSources(
   if (signal?.aborted) {
     return new Map()
   }
-  const ids = await loadedThreadIds(connection, SOFT_READ_TIMEOUT_MS).catch((error: unknown) => {
-    onError('', error)
-    return []
-  })
+  const ids = await loadedThreadIds(connection, SOFT_READ_TIMEOUT_MS, signal).catch(
+    (error: unknown) => {
+      onError('', error)
+      return []
+    }
+  )
   if (signal?.aborted) {
     return new Map()
   }
@@ -325,53 +326,4 @@ async function loadedSources(
     }
   })
   return sources
-}
-
-/** Latest-turn reads of rebuilt helpers the snapshot didn't follow, a few at once. */
-const HELPER_TURN_CONCURRENCY = 4
-const HELPER_TURN_BUDGET_MS = 10_000
-
-/**
- * Rebuilt helpers the snapshot didn't read get their latest turn read and seeded as it seeds its
- * own (live messages keep their numbering, running commands their rows), so the work restated from
- * them reads as the snapshot's does.
- */
-export async function readKeptCodexHelperTurns(input: {
-  connection: Pick<CodexAppServerConnection, 'request'>
-  translator: Pick<
-    CodexJournalTranslator,
-    'seedKeptTurns' | 'seedTurnOrdinals' | 'seedRunningItems'
-  >
-  threadIds: readonly string[]
-  timeoutMs: number
-  signal?: AbortSignal
-  onError: (threadId: string, error: unknown) => void
-}): Promise<KeptCodexTurn[]> {
-  if (input.signal?.aborted) {
-    return []
-  }
-  const deadline = Date.now() + HELPER_TURN_BUDGET_MS
-  const reads = await readBounded(
-    input.threadIds,
-    HELPER_TURN_CONCURRENCY,
-    deadline,
-    (threadId, ms) =>
-      readKeptThread({
-        connection: input.connection,
-        translator: input.translator,
-        threadId,
-        primary: false,
-        source: null,
-        timeoutMs: Math.min(input.timeoutMs, ms),
-        onError: input.onError
-      }),
-    input.signal
-  )
-  return reads.flatMap((read) => {
-    if (!read?.turn) {
-      return []
-    }
-    seedKeptTurn(input.translator, read.turn)
-    return [read.turn]
-  })
 }

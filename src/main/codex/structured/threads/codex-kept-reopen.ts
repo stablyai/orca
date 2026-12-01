@@ -2,18 +2,17 @@ import type { CodexAppServerConnection } from '../../app-server/codex-app-server
 import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
 import type { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
 import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
-import { openKeptCodexState, type KeptCodexSnapshot } from './codex-kept-snapshot'
-import {
-  readKeptCodexHelperTurns,
-  rebuildKeptCodexHelpers,
-  type CodexHelperCatchUp
-} from './codex-kept-helper-rebuild'
+import { openKeptCodexState, readKeptThread, type KeptCodexSnapshot } from './codex-kept-snapshot'
+import { readBounded } from './codex-kept-loaded-threads'
+import { seedKeptTurn } from './codex-kept-turn-seeding'
+import { rebuildKeptCodexHelpers, type CodexHelperCatchUp } from './codex-kept-helper-rebuild'
 import {
   keptCodexCommandOutputs,
   settleKeptCodexHelperTurns,
   seedCarriedKeptCodexCommands,
   seedKeptCodexCommandOutput,
-  type KeptCodexSpawn
+  type KeptCodexSpawn,
+  type KeptCodexTurn
 } from './codex-kept-turn-ordinals'
 
 /** What the chat's own catch-up saw of its helpers, for their rebuild. */
@@ -82,6 +81,7 @@ export async function reopenKeptCodexState(input: {
     ...(helpers.leads.turnStarts ? { primaryTurnStarts: helpers.leads.turnStarts } : {}),
     ...(helpers.executions ? { executions: helpers.executions } : {}),
     catchUp: helpers.catchUp,
+    timeoutMs: input.timeoutMs,
     ...(input.signal ? { signal: input.signal } : {}),
     onError: input.onError
   })
@@ -142,4 +142,48 @@ async function stillRunning(
     }
   }
   return kept
+}
+
+const HELPER_TURN_CONCURRENCY = 4
+const HELPER_TURN_BUDGET_MS = 10_000
+
+/** Latest-turn reads of rebuilt helpers the snapshot didn't follow, a few at once. */
+async function readKeptCodexHelperTurns(input: {
+  connection: Pick<CodexAppServerConnection, 'request'>
+  translator: Pick<
+    CodexJournalTranslator,
+    'seedKeptTurns' | 'seedTurnOrdinals' | 'seedRunningItems'
+  >
+  threadIds: readonly string[]
+  timeoutMs: number
+  signal?: AbortSignal
+  onError: (threadId: string, error: unknown) => void
+}): Promise<KeptCodexTurn[]> {
+  if (input.signal?.aborted) {
+    return []
+  }
+  const deadline = Date.now() + HELPER_TURN_BUDGET_MS
+  const reads = await readBounded(
+    input.threadIds,
+    HELPER_TURN_CONCURRENCY,
+    deadline,
+    (threadId, ms) =>
+      readKeptThread({
+        connection: input.connection,
+        translator: input.translator,
+        threadId,
+        primary: false,
+        source: null,
+        timeoutMs: Math.min(input.timeoutMs, ms),
+        onError: input.onError
+      }),
+    input.signal
+  )
+  return reads.flatMap((read) => {
+    if (!read?.turn) {
+      return []
+    }
+    seedKeptTurn(input.translator, read.turn)
+    return [read.turn]
+  })
 }

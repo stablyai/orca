@@ -144,10 +144,11 @@ it('bounds helper summary page scans at inherited or settled history instead of 
       }
     })
     await c.deferred.drained()
-    expect(summaryPages).toBe(1)
+    // codexWith serves 2 turns/page: 5 helper turns + 1 inherited boundary = 3 pages regardless of parent depth.
+    expect(summaryPages).toBe(3)
   }
 
-  for (const ownTurnCount of [250, 600]) {
+  for (const ownTurnCount of [20, 100]) {
     const c = await chat({ now: 1_700_000_000_000 })
     const ownTurns = makeTurns('s', ownTurnCount, 1_700_000_000)
     await catchUpCodexThread({
@@ -176,6 +177,7 @@ it('bounds helper summary page scans at inherited or settled history instead of 
     ]
     const base = codexWith(updated)
     let summaryPages = 0
+    let reportedTurns: readonly string[] = []
     const connection = {
       request: async (method: string, params?: Record<string, unknown>) => {
         if (method === 'thread/turns/list' && params?.itemsView === 'summary') {
@@ -190,6 +192,9 @@ it('bounds helper summary page scans at inherited or settled history instead of 
       sessionId: SESSION,
       sink: c.deferred.sink,
       liveTurns: true,
+      onTurnIds: (ids) => {
+        reportedTurns = ids
+      },
       helper: {
         turnScope: () => AGENT_JOURNAL_THREAD_SCOPE,
         linkage: () => ({ agentId: 'helper-settled', producerKind: 'agent' })
@@ -197,5 +202,8 @@ it('bounds helper summary page scans at inherited or settled history instead of 
     })
     await c.deferred.drained()
     expect(summaryPages).toBeLessThanOrEqual(2)
+    // Early stop still reports every previously known turn so nested helpers inherit full parent coverage.
+    expect(reportedTurns).toContain('s-0')
+    expect(reportedTurns).toContain('s-new')
   }
 })

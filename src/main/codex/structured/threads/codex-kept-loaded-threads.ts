@@ -55,11 +55,15 @@ export function readSource(connection: Connection, threadId: string, timeoutMs: 
 /** Threads the app-server holds in memory, a page at a time. */
 export async function loadedThreadIds(
   connection: Connection,
-  timeoutMs: number
+  timeoutMs: number,
+  signal?: AbortSignal
 ): Promise<string[]> {
   const ids: string[] = []
   let cursor: string | null = null
   do {
+    if (signal?.aborted) {
+      return ids
+    }
     const page = readRecord(
       await connection.request(
         'thread/loaded/list',
@@ -69,7 +73,7 @@ export async function loadedThreadIds(
     )
     ids.push(...(Array.isArray(page.data) ? page.data.filter((id) => typeof id === 'string') : []))
     cursor = typeof page.nextCursor === 'string' ? page.nextCursor : null
-  } while (cursor !== null && ids.length < MAX_LOADED_THREADS)
+  } while (cursor !== null && ids.length < MAX_LOADED_THREADS && !signal?.aborted)
   return ids
 }
 

@@ -194,16 +194,7 @@ export async function openCodexStructuredSession(
                     leads,
                     executions: start.subagentExecutions,
                     catchUp: (threadId, helper, onSpawn, onTurnIds, timeoutMs) =>
-                      catchUp(events, threadId, {
-                        liveTurns: true,
-                        helper,
-                        onSpawn,
-                        onTurnIds,
-                        timeoutMs:
-                          deps.requestTimeoutMs !== undefined
-                            ? Math.min(deps.requestTimeoutMs, timeoutMs)
-                            : timeoutMs
-                      })
+                      catchUp(events, threadId, { liveTurns: true, helper, onSpawn, onTurnIds, timeoutMs })
                   }
                 }
               : {}),
