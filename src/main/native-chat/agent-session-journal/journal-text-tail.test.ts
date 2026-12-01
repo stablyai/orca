@@ -13,6 +13,7 @@ import { runJournalTransaction } from './database/journal-database'
 import { writeJournalDomainCurrentItem } from './journal-domain-current-item'
 import { setJournalTextTailWrites } from './journal-text-tail-writes'
 import { createProviderTimelineAssembler } from '../agent-session-timeline/provider-timeline-assembler'
+import type { ProviderTimelineSink } from '../agent-session-timeline/provider-timeline-plan'
 import type { JournalWriterStep } from './writing/journal-writer-step'
 
 const ITEM = 'orca:assistant'
@@ -278,37 +279,36 @@ function assemblerFixture(db: Database.Database) {
   const { commitCommands } = messageFixture(db)
   let writes = 0
   let stepCount = 0
-  let queue: Promise<void> = Promise.resolve()
-  const sink = {
-    tryAppendTransition(transition: {
-      steps: readonly {
-        kind: string
-        resolution?: unknown
-        options?: Record<string, unknown>
-        reservedBytes?: number
-      }[]
-      onResolved?: (outcomes: readonly unknown[], committed?: unknown) => void
-      onPublished?: () => void
-    }) {
-      const steps: JournalWriterStep[] = transition.steps
-        .filter((step) => step.kind === 'item' && step.resolution)
-        .map((step) => ({
-          kind: 'resolved-item' as const,
-          resolution: step.resolution as Extract<
-            JournalWriterStep,
-            { kind: 'resolved-item' }
-          >['resolution'],
-          options: { fence: 1, ...step.options } as Extract<
-            JournalWriterStep,
-            { kind: 'resolved-item' }
-          >['options'],
-          reservedBytes: step.reservedBytes ?? 4096
-        }))
+  const queued: (() => Promise<void>)[] = []
+  let running: Promise<void> = Promise.resolve()
+  let paused = false
+  const pump = () => {
+    if (paused) {
+      return
+    }
+    while (queued.length > 0) {
+      const next = queued.shift()!
+      running = running.then(next)
+    }
+  }
+  const sink: ProviderTimelineSink = {
+    tryAppendTransition(transition) {
+      const steps: JournalWriterStep[] = []
+      for (const step of transition.steps) {
+        if (step.kind === 'item') {
+          steps.push({
+            kind: 'resolved-item',
+            resolution: step.resolution,
+            options: { fence: 1, ...step.options },
+            reservedBytes: step.reservedBytes
+          })
+        }
+      }
       if (steps.length > 0) {
         writes += 1
         stepCount += steps.length
         const savedAt = 100 + writes
-        queue = queue.then(async () => {
+        queued.push(async () => {
           const result = await commitCommands(
             [{ target, operation: { kind: 'steps', steps } }],
             savedAt
@@ -316,19 +316,23 @@ function assemblerFixture(db: Database.Database) {
           const outcome = result.outcomes[0]
           const committed = outcome?.committed ? outcome.value : undefined
           const outcomes = steps.map(() => ({ kind: 'committed' as const, wrote: true }))
-          transition.onResolved?.(outcomes, { outcomes, ...committed })
+          transition.onResolved?.(outcomes, {
+            outcomes,
+            ...(committed?.cursor ? { cursor: committed.cursor } : {})
+          })
           transition.onPublished?.()
         })
       } else {
-        queue = queue.then(() => {
+        queued.push(async () => {
           transition.onPublished?.()
         })
       }
-      return { accepted: true as const }
+      pump()
+      return { accepted: true }
     }
   }
   const assembler = createProviderTimelineAssembler({
-    sink: sink as never,
+    sink,
     sessionId: target.sessionId,
     agent: 'codex',
     generation: 'g1',
@@ -336,7 +340,17 @@ function assemblerFixture(db: Database.Database) {
   })
   return {
     assembler,
-    drain: () => queue,
+    pause: () => {
+      paused = true
+    },
+    resume: () => {
+      paused = false
+      pump()
+    },
+    drain: async () => {
+      pump()
+      await running
+    },
     counts: () => ({ writes, steps: stepCount })
   }
 }
@@ -473,4 +487,44 @@ it('skips redundant close saves with text-tail writes off, while still folding p
   await mid.drain()
   expect(mid.counts().writes).toBe(beforeSecondClose)
   midDb.close()
+})
+
+it('folds a queued save when text-tail writes turn on between admission and execution', async () => {
+  setJournalTextTailWrites(false)
+  const db = new Database(store())
+  const { assembler, pause, resume, drain } = assemblerFixture(db)
+  const base = 'alpha '.repeat(100)
+  assembler.apply({
+    type: 'text.delta',
+    channel: 'assistant',
+    item: { id: 'm-race' },
+    text: base
+  })
+  await drain()
+
+  // Admit the second save while disabled, then re-enable before the writer runs it.
+  pause()
+  assembler.apply({
+    type: 'text.delta',
+    channel: 'assistant',
+    item: { id: 'm-race' },
+    text: 'tail'
+  })
+  assembler.flush()
+  setJournalTextTailWrites(true)
+  resume()
+  await drain()
+  expect(tailRows(db)).toBe(1)
+
+  assembler.apply({ type: 'text.close', item: { id: 'm-race' } })
+  await drain()
+  expect(tailRows(db)).toBe(0)
+  const row = db
+    .prepare(
+      `SELECT json_extract(payload_json,'$.body.blocks[0].text') AS text FROM journal_items
+       WHERE message_role='assistant'`
+    )
+    .get()!
+  expect(row.text).toBe(`${base}tail`)
+  db.close()
 })

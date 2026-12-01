@@ -128,6 +128,9 @@ port.on('message', (request: JournalSqlRequest) => {
   }
   if (request.command.type === 'text-tail-writes') {
     setJournalTextTailWrites(request.command.enabled)
+    if (!request.command.enabled && !closing && !readOnly && db) {
+      tryFoldJournalTextTails(db)
+    }
     return
   }
   if (closing || !db) {

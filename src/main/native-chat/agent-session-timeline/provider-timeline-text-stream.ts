@@ -119,9 +119,12 @@ export function providerTimelineTextResolution(
   }
 }
 
-/** Close saves owed text; when a stream may have an appended tail, also one last whole fold save. */
+/** Close saves owed text; when tails are enabled or were written for this stream, also one last fold save. */
 export function providerTimelineCloseSaves(stream: ProviderTimelineStream, owed: number): boolean {
-  return owed !== stream.queuedLength || (stream.mayHaveTail && stream.queuedLength > 0)
+  return (
+    owed !== stream.queuedLength ||
+    ((stream.mayHaveTail || JOURNAL_TEXT_TAIL_WRITES) && stream.queuedLength > 0)
+  )
 }
 
 /** Flush saves owed text, plus a final fold save when the stream is closing. */
