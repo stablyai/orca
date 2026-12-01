@@ -185,7 +185,7 @@ patchedDependencies:
   '@xterm/addon-webgl@0.20.0-beta.333': 6dc5949b6afef7d5e9197f2b783ca94b108e85b3f9892be44c01d2c34722a01c
   '@xterm/headless@6.1.0-beta.338': dab2eff8a99cb4d8403ca9c38199bdd47fe8c77e931f6c4fec6f62af6d0f1f01
   '@xterm/xterm@6.1.0-beta.340': c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb
-  electron-updater@6.8.12: 5e01677b17eecf18d8b3153551a3293e1c8768490b29078b1bd20540467a1a6b
+  electron-updater@6.8.12: 638ea52073d3a18e593a4ee2a5320f1282c0bbf97ada9e559e9ff231f327d590
   glob@13.0.6: 163edae2cab27bf7a8cf791c9a0ee368b596bfef898e490b3b77e7e44a8f0223
   i18next-cli@1.74.2: 2ee32eef742615cd133e1a6940f027deb3723a8430bb7953bba3a6769b0aac47
   lint-staged@16.4.0: b3b398fa76585526ea579cbb07949ce69c2456afb5ab0b49e10de2de4ea76f6d
@@ -222,9 +222,6 @@ importers:
       '@parcel/watcher':
         specifier: ^2.5.6
         version: 2.5.6
-      electron-updater:
-        specifier: ^6.8.12
-        version: 6.8.12(patch_hash=5e01677b17eecf18d8b3153551a3293e1c8768490b29078b1bd20540467a1a6b)(electron@45.4.1(supports-color@7.2.0))(supports-color@7.2.0)
       i18next:
         specifier: ^26.7.2
         version: 26.7.2(typescript@7.0.2)
@@ -234,9 +231,6 @@ importers:
       node-pty:
         specifier: ^1.1.0
         version: 1.1.0(patch_hash=a5d433185680c215bb202e9778b140b8ff7a8d55d1a156cb075ca74db7989f73)
-      posthog-node:
-        specifier: ^5.52.5
-        version: 5.52.5
       proper-lockfile:
         specifier: 4.1.2
         version: 4.1.2
@@ -283,6 +277,9 @@ importers:
       '@electron/rebuild':
         specifier: ^4.2.1
         version: 4.2.1(supports-color@7.2.0)
+      '@eslint-community/regexpp':
+        specifier: 4.12.2
+        version: 4.12.2
       '@floating-ui/dom':
         specifier: 1.8.0
         version: 1.8.0
@@ -466,6 +463,9 @@ importers:
       electron-builder:
         specifier: 26.15.3
         version: 26.15.3(electron-builder-squirrel-windows@26.15.3)(supports-color@7.2.0)
+      electron-updater:
+        specifier: ^6.8.12
+        version: 6.8.12(patch_hash=638ea52073d3a18e593a4ee2a5320f1282c0bbf97ada9e559e9ff231f327d590)(electron@45.4.1(supports-color@7.2.0))(supports-color@7.2.0)
       electron-vite:
         specifier: ^6.0.0
         version: 6.0.0(@swc/core@1.16.2)(electron@45.4.1(supports-color@7.2.0))(supports-color@7.2.0)(vite@8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
@@ -571,6 +571,9 @@ importers:
       pngjs:
         specifier: ^7.0.0
         version: 7.0.0
+      posthog-node:
+        specifier: ^5.52.5
+        version: 5.52.5
       qrcode:
         specifier: ^1.5.4
         version: 1.5.4
@@ -610,9 +613,6 @@ importers:
       rehype-slug:
         specifier: ^6.0.0
         version: 6.0.0
-      remark-breaks:
-        specifier: ^4.0.0
-        version: 4.0.0
       remark-cjk-friendly:
         specifier: ^2.3.4
         version: 2.3.4(@types/mdast@4.0.4)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@7.2.0))(unified@11.0.5)
@@ -6468,9 +6468,6 @@ packages:
   mdast-util-mdxjs-esm@2.0.1:
     resolution: {integrity: sha512-EcmOpxsZ96CvlP03NghtH1EsLtr0n9Tm4lPUJUBccV9RwUOneqSycg19n5HGzCf+10LozMRSObtVr3ee1WoHtg==}
 
-  mdast-util-newline-to-break@2.0.0:
-    resolution: {integrity: sha512-MbgeFca0hLYIEx/2zGsszCSEJJ1JSCdiY5xQxRcLDDGa8EPvlLPupJ4DSajbMPAnC0je8jfb9TiUATnxxrHUog==}
-
   mdast-util-phrasing@4.1.0:
     resolution: {integrity: sha512-TqICwyvJJpBwvGAMZjj4J2n0X8QWp21b9l0o7eXyVJ25YNWYbJDVIyD1bZXE6WtV6RmKJVYmQAKWa0zWOABz2w==}
 
@@ -7341,9 +7338,6 @@ packages:
 
   rehype-slug@6.0.0:
     resolution: {integrity: sha512-lWyvf/jwu+oS5+hL5eClVd3hNdmwM1kAC0BUvEGD19pajQMIzcNUd/k9GsfQ+FfECvX+JE+e9/btsKH0EjJT6A==}
-
-  remark-breaks@4.0.0:
-    resolution: {integrity: sha512-IjEjJOkH4FuJvHZVIW0QCDWxcG96kCq7An/KVH2NfJe6rKZU2AsHeB3OEjPNRxi4QC34Xdx7I2KGYn6IpT7gxQ==}
 
   remark-cjk-friendly@2.3.4:
     resolution: {integrity: sha512-xhBzjXkumeN5tKXXg6k/THSCZCP6AYV6+wSxnCsPTkxHt60bb9Yk0IWhdD87CFaDCiTqd86LKHtVObcJTmgcow==}
@@ -8759,8 +8753,7 @@ snapshots:
       eslint-visitor-keys: 3.4.3
     optional: true
 
-  '@eslint-community/regexpp@4.12.2':
-    optional: true
+  '@eslint-community/regexpp@4.12.2': {}
 
   '@eslint/config-array@0.23.5(supports-color@7.2.0)':
     dependencies:
@@ -12206,7 +12199,7 @@ snapshots:
 
   electron-to-chromium@1.5.422: {}
 
-  electron-updater@6.8.12(patch_hash=5e01677b17eecf18d8b3153551a3293e1c8768490b29078b1bd20540467a1a6b)(electron@45.4.1(supports-color@7.2.0))(supports-color@7.2.0):
+  electron-updater@6.8.12(patch_hash=638ea52073d3a18e593a4ee2a5320f1282c0bbf97ada9e559e9ff231f327d590)(electron@45.4.1(supports-color@7.2.0))(supports-color@7.2.0):
     dependencies:
       builder-util-runtime: 9.7.1(supports-color@7.2.0)
       fs-extra: 10.1.0
@@ -13524,11 +13517,6 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  mdast-util-newline-to-break@2.0.0:
-    dependencies:
-      '@types/mdast': 4.0.4
-      mdast-util-find-and-replace: 3.0.2
-
   mdast-util-phrasing@4.1.0:
     dependencies:
       '@types/mdast': 4.0.4
@@ -14734,12 +14722,6 @@ snapshots:
       hast-util-heading-rank: 3.0.0
       hast-util-to-string: 3.0.1
       unist-util-visit: 5.1.0
-
-  remark-breaks@4.0.0:
-    dependencies:
-      '@types/mdast': 4.0.4
-      mdast-util-newline-to-break: 2.0.0
-      unified: 11.0.5
 
   remark-cjk-friendly@2.3.4(@types/mdast@4.0.4)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@7.2.0))(unified@11.0.5):
     dependencies:

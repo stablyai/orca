@@ -229,7 +229,7 @@ export function renderCodexAccountsSection(
               t={t}
               getSearchText={(account) => {
                 const plan = getObservedCodexAccountPlan(
-                  model.codexAccountPlans,
+                  model.codexAccountUsage,
                   account,
                   getProviderAccountRuntime(account)
                 )

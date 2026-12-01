@@ -25,7 +25,10 @@ function snapshot(codexTarget: { runtime: 'host' | 'wsl'; wslDistro: string | nu
             weekly: null,
             updatedAt: 1,
             error: null,
-            status: 'ok'
+            status: 'ok',
+            usageMetadata: {
+              readingAccount: { accountId: null, runtime: 'host', wslDistro: null }
+            }
           },
           updatedAt: 1,
           isFetching: false

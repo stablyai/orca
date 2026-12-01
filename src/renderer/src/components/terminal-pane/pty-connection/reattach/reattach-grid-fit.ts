@@ -17,11 +17,29 @@ export function noteReattachAltFrameSkip(
   return skip
 }
 
+// Module-level helper avoids capturing ReattachPayloadContext (connectResult/snapshot) in the deferred fit WeakMap.
+function createDeferredReattachContinuation(
+  session: ReattachPayloadSession,
+  gridPush: { shouldContinue: () => boolean; continuation: () => void },
+  skippedAltFrameCaptureCols: number | null
+): () => void {
+  return () => {
+    gridPush.continuation()
+    // Why: a fit that lands back on the capture grid sends only a same-size SIGWINCH, which apps like OpenTUI ignore; the model still holds the omitted frame.
+    if (gridPush.shouldContinue() && skippedAltFrameCaptureCols === session.pane.terminal.cols) {
+      session.markHiddenOutputRestoreNeeded()
+    }
+  }
+}
+
 /** Fits a reattached pane and pushes the resulting grid to its PTY. */
 export async function fitReattachedPaneToGrid(
   session: ReattachPayloadSession,
   ctx: ReattachPayloadContext
 ): Promise<void> {
+  // Release multi-hundred-KB snapshot/replay buffers once painted so nothing downstream can pin them.
+  ctx.connectResult = null
+  ctx.prefetchedParkModelSnapshot = null
   if (!ctx.isCurrentReattachPayload()) {
     return
   }
@@ -36,16 +54,11 @@ export async function fitReattachedPaneToGrid(
     return
   }
   const gridPush = session.createReattachGridPush(ctx.attemptGeneration, reattachPtyId)
-  const continuation = (): void => {
-    gridPush.continuation()
-    // Why: a fit that lands back on the capture grid sends only a same-size SIGWINCH, which apps like OpenTUI ignore; the model still holds the omitted frame.
-    if (
-      gridPush.shouldContinue() &&
-      ctx.skippedAltFrameCaptureCols === session.pane.terminal.cols
-    ) {
-      session.markHiddenOutputRestoreNeeded()
-    }
-  }
+  const continuation = createDeferredReattachContinuation(
+    session,
+    gridPush,
+    ctx.skippedAltFrameCaptureCols
+  )
   const fit = safeFitAndThen(session.pane, 'reattach-pty-resize', continuation, {
     shouldContinue: gridPush.shouldContinue,
     retryIfUnmeasurable: true,

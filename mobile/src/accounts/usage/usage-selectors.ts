@@ -3,6 +3,10 @@ import { formatResetCountdown } from '../../../../src/shared/agent-usage/rate-li
 import { hasUsageData } from '../../../../src/shared/agent-usage/display/usage-provider-windows'
 import { hostSystemDefaultUsageId } from '../../../../src/shared/agent-accounts/host-system-default-usage'
 import {
+  getObservedAccountUsage,
+  indexAccountUsageObservations
+} from '../../../../src/shared/agent-usage/rate-limits/account-usage-observations'
+import {
   ProviderRateLimitsSchema,
   type AccountsSnapshot,
   type InactiveAccountUsage,
@@ -37,15 +41,66 @@ export function getInactiveProviderUsage(
   return list.find((u) => u.accountId === accountId) ?? null
 }
 
-/** System default's reading: live while it is selected, else the one the host keeps under its usage key. */
+type UsageAccount = {
+  id: string
+  managedAuthRuntime?: 'host' | 'wsl'
+  managedHomeRuntime?: 'host' | 'wsl'
+  wslDistro?: string | null
+}
+
+type AccountUsageReadings = (account: UsageAccount | null) => ProviderRateLimits | null
+
+/** Each account's usage from the readings that name it, never from which account is selected:
+ *  the selection can change while a fetch is in flight. `account` null is System default. */
+export function getAccountUsageReadings(
+  snapshot: AccountsSnapshot,
+  provider: ProviderKey
+): AccountUsageReadings {
+  const active = getActiveProviderRateLimits(snapshot, provider)
+  const observations = indexAccountUsageObservations(
+    active,
+    provider === 'claude'
+      ? snapshot.rateLimits.inactiveClaudeAccounts
+      : snapshot.rateLimits.inactiveCodexAccounts
+  )
+  const target =
+    provider === 'claude' ? snapshot.rateLimits.claudeTarget : snapshot.rateLimits.codexTarget
+  const activeSlot =
+    active?.usageMetadata?.readingAccount ?? active?.usageMetadata?.attemptedAccount
+  // An unnamed WSL target reads the default distro, which its own reading names.
+  const targetDistro =
+    target.runtime === 'wsl' ? (target.wslDistro ?? activeSlot?.wslDistro ?? null) : null
+  // A host that predates the stamp reads only System default while it has no saved accounts.
+  const unstampedSystemDefault =
+    !activeSlot && snapshot[provider].accounts.length === 0 ? active : null
+  return (account) =>
+    account
+      ? // Saved accounts are read in their own runtime's login, whichever target is shown.
+        getObservedAccountUsage(observations, {
+          accountId: account.id,
+          runtime: account.managedHomeRuntime ?? account.managedAuthRuntime ?? 'host',
+          wslDistro: account.wslDistro ?? null
+        })
+      : (unstampedSystemDefault ??
+        getObservedAccountUsage(observations, {
+          accountId: null,
+          runtime: target.runtime,
+          wslDistro: targetDistro
+        }))
+}
+
+/** System default's reading from the slot it names; the loading flag is the live one while it is
+ *  selected, else the one the host sets on its reserved entry. */
 export function getSystemDefaultProviderUsage(
   snapshot: AccountsSnapshot,
   provider: ProviderKey,
-  activeAccountId: string | null
+  activeAccountId: string | null,
+  readingFor: AccountUsageReadings = getAccountUsageReadings(snapshot, provider)
 ): { limits: ProviderRateLimits | null; isFetching: boolean } {
+  const limits = readingFor(null)
   if (activeAccountId === null) {
-    const limits = getActiveProviderRateLimits(snapshot, provider)
-    return { limits, isFetching: limits?.status === 'fetching' }
+    const fetching = getActiveProviderRateLimits(snapshot, provider)?.status === 'fetching'
+    return { limits, isFetching: fetching }
   }
   // A Codex target in WSL selects that distro's own login, which the host keeps no reading for.
   const usageId = hostSystemDefaultUsageId(
@@ -54,7 +109,7 @@ export function getSystemDefaultProviderUsage(
   )
   // A host re-reading an unselected login flags the entry, not the reading's status.
   const entry = usageId ? getInactiveProviderUsage(snapshot, provider, usageId) : null
-  return { limits: entry?.rateLimits ?? null, isFetching: entry?.isFetching === true }
+  return { limits, isFetching: entry?.isFetching === true }
 }
 
 // System-default logins still fetch quota without managed accounts. Show successful provider or any window data; empty unavailable/error means no credentials.
@@ -89,8 +144,7 @@ export function getWindowResetLabel(window: RateLimitWindow | null, now: number)
 export function getOtherUsageProviders(snapshot: AccountsSnapshot): ProviderRateLimits[] {
   const providers: ProviderRateLimits[] = []
   for (const [slot, value] of Object.entries(snapshot.rateLimits)) {
-    // Older hosts still publish Antigravity usage, which Orca no longer shows.
-    if (slot === 'claude' || slot === 'codex' || slot === 'antigravity') {
+    if (slot === 'claude' || slot === 'codex') {
       continue
     }
     const parsed = ProviderRateLimitsSchema.safeParse(value)

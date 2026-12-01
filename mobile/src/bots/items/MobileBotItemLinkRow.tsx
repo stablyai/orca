@@ -21,12 +21,13 @@ import {
   type BotItemGitHubRow,
   type BotItemLinkRow
 } from '../../../../src/shared/bots/bot-item-link-rows'
+import { itemAutomationRowLabel } from '../../../../src/shared/automations/automation-wait-label'
 import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
 import { ListRow } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { openExternalLink } from '../../platform/external-links/external-link'
-import { spacing, typography } from '../../theme/mobile-theme'
+import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { prStateColor } from '../../worktree/row-presentation/WorktreeMetaGlyphs'
@@ -85,16 +86,11 @@ function automationTitle(
   row: Extract<BotItemLinkRow, { kind: 'automation' }>,
   t: Translate
 ): string {
-  return row.name ?? t('bots.items.link.automation', 'Automation')
+  return itemAutomationRowLabel(row, t)
 }
 
-function automationStatusLine(
-  row: Extract<BotItemLinkRow, { kind: 'automation' }>,
-  t: Translate
-): string {
-  return row.active
-    ? t('bots.items.link.automationOn', 'Will wake the agent for this item')
-    : t('bots.items.link.automationEnded', 'Ended')
+function automationStatusLine(t: Translate): string {
+  return t('bots.items.link.automationOn', 'Will wake the agent for this item')
 }
 
 function GitHubIcon({ row }: { row: BotItemGitHubRow }) {
@@ -153,9 +149,7 @@ export function botItemLinkSearchWords(row: BotItemLinkRow, t: Translate): strin
     case 'server-pr':
       return serverPrTitle(t)
     case 'automation':
-      return [row.name ? null : automationTitle(row, t), automationStatusLine(row, t)]
-        .filter(Boolean)
-        .join('\n')
+      return [automationTitle(row, t), automationStatusLine(t)].filter(Boolean).join('\n')
     case 'worker': {
       const state = botItemWorkerState(row.link.state)
       const fallbackTitle =
@@ -269,13 +263,12 @@ export function MobileBotItemLinkRow({
       )
     case 'automation': {
       const title = automationTitle(entry, t)
-      const line = automationStatusLine(entry, t)
+      const line = automationStatusLine(t)
       return (
         <ListRow
           title={title}
           subtitle={line}
           leading={<Hourglass size={ICON} color={colors.textMuted} />}
-          disabled={!entry.active}
         />
       )
     }
@@ -284,5 +277,5 @@ export function MobileBotItemLinkRow({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   trail: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  label: { fontSize: typography.metaSize, color: colors.textMuted, fontVariant: ['tabular-nums'] }
+  label: { ...type.meta, color: colors.textMuted }
 }))

@@ -9,9 +9,9 @@ import { structuredAgentSessionTurnAssistantMessage } from '../../shared/agent-s
 import { structuredAgentSessionTurnFailureLine } from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
 import { structuredAgentSessionSendTurn } from '../../shared/structured-agent-session-send-turn'
 import { readAgentJournalTurnOutcome } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { pendingStructuredAgentSessionPrompt } from '../../shared/agent-session/view/structured-agent-session-projection'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { createKeyedTrailingEdgeCoalescer } from '../runtime/client/events/keyed-trailing-edge-coalescer'
+import { observeStructuredSend } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
 
 /** Why a run has no result of its own (result_unavailable). */
 export type BotRunUnavailable =
@@ -48,7 +48,7 @@ export type BotTurnWatch = {
 
 type BotTurnHost = Pick<
   StructuredAgentSessionHost,
-  'subscribeTurnCompletions' | 'subscribe' | 'journalReads' | 'history' | 'currentWork'
+  'subscribeTurnCompletions' | 'subscribe' | 'journalReads' | 'currentWork'
 >
 
 /** Streaming changes the journal many times a second; the run re-reads it once it settles. */
@@ -58,19 +58,12 @@ const unavailable = (reason: BotRunUnavailable): BotTurnEnd => ({ unavailable: r
 
 /** How the turn this send started ended. Null while it hasn't. */
 async function readRunTurn(host: BotTurnHost, send: BotRunSend): Promise<BotTurnEnd | null> {
-  const { sessionId, clientMessageId } = send
-  // Before the journal: a card handed over between the two reads then shows its handoff.
-  const history = await host.history({ sessionId, direction: 'tail' })
-  const queued =
-    history.ok &&
-    history.page.queuedMessages?.some(
-      (card) => card.messageId === clientMessageId && card.state === 'waiting'
-    ) === true
   // The rows that place this send's turn, not the whole chat: the run re-reads at each change.
-  const { items, submissions } = (
-    await (await host.journalReads(sessionId)).operationWindow({ operationIds: [clientMessageId] })
-  ).snapshot
-  const placed = structuredAgentSessionSendTurn({ items, submissions }, send)
+  // It reads turns, prompts and prose, never tool output.
+  const observed = await observeStructuredSend(host, send, { withoutToolOutput: true })
+  const queued = observed.card?.state === 'waiting'
+  const { items } = observed.journal
+  const placed = structuredAgentSessionSendTurn(observed.journal, send)
   let sent: { itemId: string; turn: AgentJournalTurnLifecycle }
   switch (placed.kind) {
     case 'unsent':
@@ -100,17 +93,8 @@ async function readRunTurn(host: BotTurnHost, send: BotRunSend): Promise<BotTurn
   }
   const shared = placed.kind === 'shared'
   const outcome = readAgentJournalTurnOutcome(sent.turn)
-  // A turn that stops on a question for the user has not finished yet; a failure still ends it. Only
-  // the live agent's questions count: one left by an agent that has since stopped gets no answer.
-  const work = await host.currentWork(sessionId)
-  const asking =
-    work !== null &&
-    items.some(
-      (item) =>
-        item.turnScope?.kind === 'turn' &&
-        item.turnScope.turnItemId === sent.itemId &&
-        pendingStructuredAgentSessionPrompt(work.scope)(item)
-    )
+  // A turn that stops on a question for the user has not finished yet; a failure still ends it.
+  const asking = (await observed.asking(sent.itemId)) !== null
   if (sent.turn.state === 'running' || (outcome === 'success' && asking)) {
     return null
   }

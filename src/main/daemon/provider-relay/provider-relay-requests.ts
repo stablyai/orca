@@ -4,6 +4,7 @@ import { NOTIFY_PREFIX, type DaemonRequest } from '../protocol/daemon-rpc-contra
 import {
   PROVIDER_RELAY_REQUEST_TYPES,
   RELAY_ACKS_MAX,
+  RELAY_LIST_NAMED_MAX,
   type ProviderRelayRequest
 } from '../protocol/daemon-provider-relay-protocol'
 import { jsonObject } from '../../../shared/json-stream/json-value-property'
@@ -12,6 +13,13 @@ import { answerToolRelayFrontRequest } from '../tool-relay-front/daemon-tool-rel
 
 function isRelayRequest(request: DaemonRequest): request is ProviderRelayRequest {
   return PROVIDER_RELAY_REQUEST_TYPES.has(request.type)
+}
+
+/** A listing's named relays (an older app names none, and hears every relay). */
+function namedRelays(relayIds: unknown): string[] | undefined {
+  return Array.isArray(relayIds)
+    ? relayIds.filter((id): id is string => typeof id === 'string').slice(0, RELAY_LIST_NAMED_MAX)
+    : undefined
 }
 
 /** Undefined leaves every other request to the router. */
@@ -46,7 +54,11 @@ export function answerProviderRelayRequest(
           payload.keep,
           payload.toolGrants
         )
-        .then((spawned) => ('relayId' in spawned ? { ...spawned, ...instance } : spawned))
+        .then((spawned) =>
+          'relayId' in spawned
+            ? { ...spawned, ...instance, releaseUsersRecorded: true as const }
+            : spawned
+        )
     case 'relayAttach':
       if (!client.streamSocket) {
         return Promise.reject(new Error('Daemon client connection is incomplete; reconnect'))
@@ -73,7 +85,11 @@ export function answerProviderRelayRequest(
     case 'relayClose':
       return relays.close(relayId, payload.grace).then(() => ({}))
     case 'relayList':
-      return Promise.resolve({ ...relays.list(), ...instance })
+      return Promise.resolve({
+        ...relays.list(namedRelays(payload.relayIds), payload.chatKeys),
+        ...instance,
+        listsChats: true
+      })
     case 'relayDetach':
       return relays.detach(clientId, relayId, payload.policy).then(() => ({}))
   }

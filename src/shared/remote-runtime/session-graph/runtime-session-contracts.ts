@@ -95,6 +95,8 @@ export type RuntimeStatus = {
   /** Absent from older hosts and from hosts whose profile could not persist an installation id. */
   hostDescriptor?: RuntimeHostDescriptor
   terminalWindowsShell?: string | null
+  /** Reported by Windows hosts so clients know whether a saved `git-bash` shell will fall back to PowerShell. */
+  gitBashAvailable?: boolean
   deviceScope?: DeviceScope
   floatingWorkspaceEnabled?: boolean
   // COMPAT(runtimeStatusMobileAliases): added 2026-05-15 for older mobile builds.
@@ -151,6 +153,8 @@ export type RuntimeSyncedLeaf = {
   paneRuntimeId: number
   ptyId: string | null
   paneTitle?: string | null
+  /** Monotonic renderer revision bumped only for renderer-owned clears (`syncRuntimeGraph: true`) so main lets them outrank tracked OSC titles. */
+  paneTitleAuthoritativeRevision?: number
   title?: string | null
   /** True when this leaf is retained by a parked PTY watcher, not mounted in the renderer. */
   parked?: boolean
@@ -165,6 +169,8 @@ export type RuntimeMountedLeaf = {
   parked?: boolean
   /** The pane's title as the window resolves it, a reset of a stuck agent title included. */
   paneTitle?: string | null
+  /** Monotonic renderer revision bumped only for renderer-owned clears (`syncRuntimeGraph: true`). */
+  paneTitleAuthoritativeRevision?: number
 }
 
 export type RuntimeSyncWindowGraph = {
