@@ -119,6 +119,14 @@ export function cloudBotPublishWaitCopy(code: string, t: Translate): string {
         'cloudBots.wait.publish.staleDependency',
         'An earlier task changed, so this change needs to catch up first'
       )
+    // Sandbox Control's blocking refusals: the change can't be published by the bot.
+    case 'workflow_change_needs_human':
+    case 'lfs_change_needs_human':
+    case 'lfs_check_failed':
+      return t(
+        'cloudBots.wait.publish.needsPerson',
+        'This change needs a person to publish it. The bot kept the change for you'
+      )
     case 'writer_changed':
       return t(
         'cloudBots.wait.publish.writerChanged',

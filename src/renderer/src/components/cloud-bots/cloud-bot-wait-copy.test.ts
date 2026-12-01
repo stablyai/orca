@@ -35,6 +35,20 @@ describe('cloud bot wait copy', () => {
     }
   })
 
+  it('tells a person when Sandbox Control refuses a change only a person can publish', () => {
+    const general = cloudBotPublishWaitCopy('something_sandbox_control_said', t)
+    for (const code of [
+      'workflow_change_needs_human',
+      'lfs_change_needs_human',
+      'lfs_check_failed'
+    ]) {
+      const copy = cloudBotWaitCopy(`publish_${code}`, t)
+      plain(copy)
+      expect(copy, code).toMatch(/needs a person to publish it/)
+      expect(copy).not.toBe(general)
+    }
+  })
+
   it('names the tasks a run waits on, one or several', () => {
     expect(cloudBotWaitCopy('task:api', t)).toBe('Waiting for task api')
     expect(cloudBotWaitCopy('task:api,ui', t)).toBe('Waiting for tasks api, ui')

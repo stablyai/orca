@@ -35133,7 +35133,8 @@
         "stopped": "The run was stopped",
         "staleDependency": "An earlier task changed, so this change needs to catch up first",
         "writerChanged": "Someone else is editing this work right now",
-        "failed": "Orca Cloud couldn’t open the pull request"
+        "failed": "Orca Cloud couldn’t open the pull request",
+        "needsPerson": "This change needs a person to publish it. The bot kept the change for you"
       }
     },
     "error": {
