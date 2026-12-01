@@ -1,4 +1,71 @@
+import { useCallback, useContext } from 'react'
+import {
+  ConfirmationDialogContext,
+  type ConfirmationDialogContextValue
+} from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+
+export async function confirmDiscardUnsavedDraft(
+  confirm: ConfirmationDialogContextValue | null,
+  hasUnsavedDraft: boolean,
+  destination: 'projects' | 'hosts'
+): Promise<boolean> {
+  if (!hasUnsavedDraft || !confirm) {
+    return true
+  }
+  const description =
+    destination === 'projects'
+      ? translate(
+          'auto.components.new.workspace.manageSettings.discardForProjectsDescription',
+          'Opening project settings will close this form and discard your unsaved changes.'
+        )
+      : translate(
+          'auto.components.new.workspace.manageSettings.discardForHostsDescription',
+          'Opening host settings will close this form and discard your unsaved changes.'
+        )
+  return confirm({
+    title: translate(
+      'auto.components.new.workspace.manageSettings.discardTitle',
+      'Discard unsaved changes?'
+    ),
+    description,
+    confirmLabel: translate('auto.components.settings.Settings.65358016ea', 'Discard'),
+    confirmVariant: 'destructive',
+    aboveMenus: true
+  })
+}
+
+export function useManageProjectsSettingsAction(
+  hasUnsavedDraft: boolean
+): (repoId: string | null) => void {
+  const confirm = useContext(ConfirmationDialogContext)
+  return useCallback(
+    (repoId: string | null) => {
+      void confirmDiscardUnsavedDraft(confirm, hasUnsavedDraft, 'projects').then((approved) => {
+        if (approved) {
+          openManageProjectsSettings(repoId)
+        }
+      })
+    },
+    [confirm, hasUnsavedDraft]
+  )
+}
+
+export function useManageHostsSettingsAction(
+  hasUnsavedDraft: boolean,
+  onBeforeOpen?: () => void
+): () => void {
+  const confirm = useContext(ConfirmationDialogContext)
+  return useCallback(() => {
+    void confirmDiscardUnsavedDraft(confirm, hasUnsavedDraft, 'hosts').then((approved) => {
+      if (approved) {
+        onBeforeOpen?.()
+        openManageHostsSettings()
+      }
+    })
+  }, [confirm, hasUnsavedDraft, onBeforeOpen])
+}
 
 export function openManageProjectsSettings(repoId?: string | null): void {
   const state = useAppStore.getState()

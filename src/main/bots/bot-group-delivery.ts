@@ -18,7 +18,8 @@ import {
 } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { hasAttachmentStoreReference } from './bot-attachment-images'
 import { admitBotGroupMessageAttachments, botGroupMessageSummary } from './bot-group-attachments'
-import { requireStructuredHost, type BotRunFields } from './bot-chat-session'
+import { requireStructuredHost } from './bot-chat-session'
+import { assertBotRunWanted, type BotRunFields } from './bot-run-message-body'
 import { requireGroupBots } from './bot-group-membership'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { settleDeadGroupMailTurns } from './bot-group-dead-mail-turns'
@@ -176,8 +177,10 @@ export function assertGroupQueuedMessageAllowed(
 function assertTurnActive(
   groups: BotGroupRuntime,
   message: BotGroupMessage,
-  turn: BotGroupTurn
+  turn: BotGroupTurn,
+  run?: BotRunFields
 ): void {
+  assertBotRunWanted(run)
   const group = groups.store.room(message.groupId, message.threadId)
   if (
     !group.members.some(
@@ -235,7 +238,7 @@ export async function deliverTurn(
     if (await (await host.journalReads(turn.sessionId)).operationSent(turn.operationId)) {
       return undefined
     }
-    const beforeRun = () => assertTurnActive(groups, message, turn)
+    const beforeRun = () => assertTurnActive(groups, message, turn, run)
     beforeRun()
     // A hand-off serves the person's post it continues, whose words and images it carries.
     const original =
