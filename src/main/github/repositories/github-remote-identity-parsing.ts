@@ -26,21 +26,28 @@ function parseGitHubRemotePath(path: string): Pick<GitHubRemoteIdentity, 'owner'
 export function remoteUrlUsesSshTransport(remoteUrl: string): boolean {
   const trimmed = remoteUrl.trim().toLowerCase()
   return (
-    isScpStyleRemote(trimmed) || trimmed.startsWith('ssh://') || trimmed.startsWith('git+ssh://')
+    parseScpStyleRemote(trimmed) !== null ||
+    trimmed.startsWith('ssh://') ||
+    trimmed.startsWith('git+ssh://')
   )
 }
 
-/** GitHub SSH certificate users can be org-<id>, not just git. */
-function isScpStyleRemote(remoteUrl: string): boolean {
-  return /^[^@\s/:]+@[^:\s/]+:[^\s]+$/.test(remoteUrl)
+/** Git's `[user@]host:path`; the user is optional and can be org-<id> for SSH certificates, not just git. */
+function parseScpStyleRemote(remoteUrl: string): { host: string; path: string } | null {
+  // Neither a URL scheme nor a Windows drive letter (C:\repo, C:repo) is an SSH host.
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(remoteUrl) || /^[a-z]:/i.test(remoteUrl)) {
+    return null
+  }
+  const match = remoteUrl.match(/^(?:[^@\s/:]+@)?([^@:\s/\\]+):(\S+)$/)
+  return match ? { host: match[1], path: match[2] } : null
 }
 
 /** SSH transport host as written, preserving SCP alias case. */
 export function rawSshTransportHost(remoteUrl: string): string | null {
   const trimmed = remoteUrl.trim()
-  const scpMatch = trimmed.match(/^[^@\s/:]+@([^:]+):/i)
-  if (scpMatch) {
-    return scpMatch[1]
+  const scpRemote = parseScpStyleRemote(trimmed)
+  if (scpRemote) {
+    return scpRemote.host
   }
   try {
     const url = new URL(trimmed)
@@ -67,9 +74,10 @@ export function gitHubSshConfigHostAlias(remoteUrl: string): string | null {
 
 export function parseGitHubRemoteIdentity(remoteUrl: string): GitHubRemoteIdentity | null {
   const trimmed = remoteUrl.trim()
-  const sshMatch = trimmed.match(/^[^@\s/:]+@([^:]+):([^/]+)\/([^/]+?)(?:\.git)?$/i)
-  if (sshMatch) {
-    return { host: normalizeGitHubRemoteHost(sshMatch[1]), owner: sshMatch[2], repo: sshMatch[3] }
+  const scpRemote = parseScpStyleRemote(trimmed)
+  const scpPath = scpRemote?.path.match(/^([^/]+)\/([^/]+?)(?:\.git)?$/i)
+  if (scpRemote && scpPath) {
+    return { host: normalizeGitHubRemoteHost(scpRemote.host), owner: scpPath[1], repo: scpPath[2] }
   }
 
   try {
