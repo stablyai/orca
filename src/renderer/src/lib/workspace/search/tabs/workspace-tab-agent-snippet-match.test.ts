@@ -30,4 +30,26 @@ describe('matchWorkspaceTabAgentSnippet', () => {
       ranges: [{ start: 0, end: 4 }]
     })
   })
+
+  it('maps folded ranges back onto mixed text with a decomposed (NFD) part', () => {
+    const query = preparePaletteQuery('회의록')
+    if (query.state !== 'ready') {
+      throw new Error('expected a ready query')
+    }
+    const text = `Re: ${'회의록'.normalize('NFD')} 정리`
+    expect(matchWorkspaceTabAgentSnippet(agentText(text), query)).toMatchObject({
+      text,
+      ranges: [{ start: 4, end: 11 }]
+    })
+  })
+
+  it('skips composed text whose tokens miss without folding', () => {
+    const query = preparePaletteQuery('회의록')
+    if (query.state !== 'ready') {
+      throw new Error('expected a ready query')
+    }
+    expect(
+      matchWorkspaceTabAgentSnippet(agentText('보고서 정리'.normalize('NFD')), query)
+    ).toBeNull()
+  })
 })

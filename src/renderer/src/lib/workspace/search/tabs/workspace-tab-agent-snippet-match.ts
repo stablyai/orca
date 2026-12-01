@@ -15,12 +15,6 @@ import type { AgentMetadata } from './workspace-tab-agent-metadata'
 
 /** Keep agent-text fallback last and outside token coverage; it preserves snippet search until structured evidence/performance contracts exist. */
 const AGENT_SNIPPET_RANK: PaletteDocumentRank = createPaletteFallbackRank()
-// Latin-1 text is always NFC-stable, so one-byte agent text skips the NFC check.
-const ABOVE_LATIN1 = /[\u0300-\uffff]/
-
-function isDecomposed(text: string): boolean {
-  return ABOVE_LATIN1.test(text) && text.normalize('NFC') !== text
-}
 
 export type WorkspaceTabAgentSnippetMatch = {
   text: string
@@ -62,12 +56,20 @@ function coverAllTokens(text: string, tokens: readonly PaletteQueryToken[]): Mat
   if (lowered.length !== text.length) {
     return coverFoldedTokens(text, tokens)
   }
-  // Non-ASCII query tokens are composed, so decomposed (NFD) text gets a folded retry after the plain match.
   const plain = coverTokens(lowered, tokens, null)
-  if (plain || !tokens.some((token) => NON_ASCII.test(token.text)) || !isDecomposed(text)) {
+  if (plain || !tokens.some((token) => NON_ASCII.test(token.text))) {
     return plain
   }
-  return coverFoldedTokens(text, tokens)
+  // Non-ASCII query tokens are composed, so decomposed (NFD) text may still match once composed.
+  // Why: a whole-string NFC + includes prefilter is cheap; per-character folding only runs on a hit.
+  const composed = text.normalize('NFC')
+  if (composed === text) {
+    return null
+  }
+  const composedLower = composed.toLowerCase()
+  return tokens.every((token) => composedLower.includes(token.text))
+    ? coverFoldedTokens(text, tokens)
+    : null
 }
 
 export function matchWorkspaceTabAgentSnippet(

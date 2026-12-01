@@ -26,8 +26,8 @@ export type RepoSearchQuery = { lower: string; composed: string | null }
 
 // Compose after lowercasing; NFC first can leave J + U+030C split. ASCII
 // queries skip the composed fallback, which only helps non-ASCII queries.
-export function toRepoSearchQuery(trimmedQuery: string): RepoSearchQuery {
-  const lower = trimmedQuery.toLowerCase()
+export function toRepoSearchQuery(rawQuery: string): RepoSearchQuery {
+  const lower = rawQuery.trim().toLowerCase()
   return { lower, composed: NON_ASCII.test(lower) ? lower.normalize('NFC') : null }
 }
 
@@ -61,7 +61,7 @@ export function searchRepos(repos: readonly Repo[], rawQuery: string): readonly 
   if (isRepoSearchQueryTooLarge(rawQuery)) {
     return []
   }
-  const query = toRepoSearchQuery(rawQuery.trim())
+  const query = toRepoSearchQuery(rawQuery)
   if (!query.lower) {
     return repos
   }

@@ -24,7 +24,7 @@ let lastSearch: { search: string; query: RepoSearchQuery } | null = null
 
 function prepareProjectSearch(search: string): RepoSearchQuery {
   if (lastSearch?.search !== search) {
-    lastSearch = { search, query: toRepoSearchQuery(search.trim()) }
+    lastSearch = { search, query: toRepoSearchQuery(search) }
   }
   return lastSearch.query
 }
