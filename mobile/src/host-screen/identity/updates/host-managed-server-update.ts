@@ -108,7 +108,10 @@ async function readStatus(
   }
 }
 
-/** Asks the computer to update its server; a deferral over live terminals waits for Update anyway. */
+/**
+ * Asks the computer to update its server; a deferral over live terminals waits for Update anyway.
+ * Resolves true when the computer refused the update.
+ */
 export async function runManagedServerUpdate(
   desktopClient: RpcClient,
   key: string,
@@ -116,14 +119,15 @@ export async function runManagedServerUpdate(
   /** Whether the computer's own list says its SSH to the server is up, once the phone can ask it. */
   serverConnected: () => Promise<boolean>,
   pastLiveTerminals?: OrcadManagedPastLiveTerminals
-): Promise<void> {
+): Promise<boolean> {
   if (read(key).run.phase === 'updating') {
-    return
+    return false
   }
   const owner = ownerOf(key)
   const incumbentVersion = read(key).status?.activeVersion ?? null
   write(key, owner, (update) => ({ ...update, run: { phase: 'updating' } }))
   let lost: ManagedServerUpdate['run'] | null = null
+  let refused = false
   try {
     const outcome = managedServerUpdate.interpret(
       await managedServerUpdate.request(
@@ -147,6 +151,7 @@ export async function runManagedServerUpdate(
       }))
     } else {
       const confirmation = pastLiveTerminals ? null : orcadUpdateAnywayConfirmation(outcome)
+      refused = confirmation === null
       write(key, owner, (update) => ({
         ...update,
         run: confirmation
@@ -169,7 +174,7 @@ export async function runManagedServerUpdate(
   // A server forgotten meanwhile (its computer removed) is not asked again, nor kept. After a lost
   // reply the desktop's SSH may be down, and a read would make it dial; the next visit reads instead.
   if (owners.get(key) !== owner || (lost !== null && !(await serverConnected()))) {
-    return
+    return refused
   }
   // The server may have moved on (or been moved on by another desktop): read what it runs now.
   await readStatus(desktopClient, key, environmentId, owner)
@@ -184,6 +189,7 @@ export async function runManagedServerUpdate(
       ? { ...update, run: { phase: 'updated' } }
       : update
   )
+  return refused
 }
 
 /** Closes a confirm or a finished result; an update in flight keeps going. */
