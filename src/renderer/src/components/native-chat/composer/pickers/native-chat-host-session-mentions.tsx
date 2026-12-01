@@ -5,6 +5,7 @@ import type { RuntimeTerminalSummary } from '../../../../../../shared/terminal/r
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/chat-pane-address'
+import { parseLegacyNumericPaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import type { OrchestrationAgentReference } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import type { NativeChatRoomMention } from '../native-chat-composer-types'
 
@@ -99,6 +100,17 @@ export function hostSessionMentions(
       row.kind === 'terminal' && row.orcaSessionId ? [[row.paneKey, row.orcaSessionId]] : []
     )
   )
+  // A legacy key names the tab and a transient pane number, so it finds only a tab's sole terminal.
+  const legacyTabAgents = new Map(
+    agents.flatMap((row) => {
+      const legacy = row.kind === 'terminal' ? parseLegacyNumericPaneKey(row.paneKey) : null
+      return legacy && row.orcaSessionId ? [[legacy.tabId, row.orcaSessionId]] : []
+    })
+  )
+  const terminalsPerTab = new Map<string, number>()
+  for (const { tabId } of terminals) {
+    terminalsPerTab.set(tabId, (terminalsPerTab.get(tabId) ?? 0) + 1)
+  }
   const shells = terminals.flatMap((terminal): NativeChatRoomMention[] => {
     if (
       terminal.orphaned ||
@@ -109,7 +121,9 @@ export function hostSessionMentions(
     }
     const key = `host-terminal:${terminal.handle}`
     const label = terminal.paneTitle || terminal.title || terminal.handle
-    const session = terminalAgents.get(`${terminal.tabId}:${terminal.leafId}`)
+    const session =
+      terminalAgents.get(`${terminal.tabId}:${terminal.leafId}`) ??
+      (terminalsPerTab.get(terminal.tabId) === 1 ? legacyTabAgents.get(terminal.tabId) : undefined)
     references.set(key, {
       label,
       address: terminal.handle,
