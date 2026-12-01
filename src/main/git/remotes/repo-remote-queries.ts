@@ -10,7 +10,7 @@ import {
 } from '../refs/resolution/repo-default-base-ref'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { withRepositoryGitCause } from '../repository-git-cause'
-import { listCachedRemoteNames } from './remote-name-listing'
+import { REMOTE_URL_PROBE_TIMEOUT_MS } from './remote-git-probe-timeout'
 import { readRemoteUrl } from './remote-url-read-cache'
 import { stripCredentialsFromMessage } from '../../../shared/git/remotes/git-remote-error'
 
@@ -26,23 +26,42 @@ export async function getRemoteUrl(path: string): Promise<string | null> {
 /**
  * Lists every configured remote with its URL, as `.git/config` orders them.
  *
- * @throws when Git cannot read the remote names, so an unreadable repository is not reported as
- *   one without remotes.
+ * Why `git config --list` and not `git remote`: Git sorts `git remote` by name, so it cannot say
+ * what the config says first. One read returns the name and the URL together, in definition order.
+ *
+ * @throws when Git cannot read the config, so an unreadable repository is not reported as one
+ *   without remotes.
  */
 export async function listRemoteUrls(repoPath: string): Promise<{ name: string; url: string }[]> {
-  const names = await listCachedRemoteNames(repoPath)
-  if (names === null) {
+  let stdout: string
+  try {
+    const answer = await withRepositoryGitCause(
+      repoPath,
+      {},
+      { family: 'refs', reason: 'remote-probe', cache: 'miss' },
+      () =>
+        gitExecFileAsync(['config', '--list'], {
+          cwd: repoPath,
+          timeout: REMOTE_URL_PROBE_TIMEOUT_MS
+        })
+    )
+    stdout = answer.stdout
+  } catch {
     throw new Error('failed to list git remotes')
   }
-  const remotes: { name: string; url: string }[] = []
-  for (const name of names) {
-    const url = await readRemoteUrl({ repoPath }, name)
-    if (url === null) {
-      continue
+  return parseConfiguredRemoteUrls(stdout)
+}
+
+/** `remote.<name>.url` lines in the order the config defines them; the last value of a name wins. */
+function parseConfiguredRemoteUrls(stdout: string): { name: string; url: string }[] {
+  const urls = new Map<string, string>()
+  for (const line of stdout.split(/\r?\n/)) {
+    const match = /^remote\.(.+)\.url=(.*)$/.exec(line)
+    if (match) {
+      urls.set(match[1], match[2])
     }
-    remotes.push({ name, url: stripCredentialsFromMessage(url.trim()) })
   }
-  return remotes
+  return [...urls].map(([name, url]) => ({ name, url: stripCredentialsFromMessage(url.trim()) }))
 }
 
 /** Return the symmetric commit delta, or null when Git cannot prove it. */

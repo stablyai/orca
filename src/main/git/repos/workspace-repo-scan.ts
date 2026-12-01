@@ -1,5 +1,5 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
-import { join, posix, relative, resolve, sep } from 'node:path'
+import { basename, join, posix, relative, resolve, sep } from 'node:path'
 
 /**
  * Repository scan for `git.workspaceRepos` (plan DP-20261129-09 REQ-005).
@@ -40,6 +40,16 @@ async function isGitDirectory(dir: string): Promise<boolean> {
     return info.isDirectory() || info.isFile()
   } catch {
     return false
+  }
+}
+
+/** The checked-out branch and HEAD, or nulls when this repository's gitdir cannot be read. */
+async function readRepoHead(dir: string): Promise<{ branch: string | null; head: string | null }> {
+  try {
+    return await readBranchAndHead(await gitDirOf(dir))
+  } catch {
+    // A `.git` that vanished or cannot be read loses its own metadata, never the whole scan.
+    return { branch: null, head: null }
   }
 }
 
@@ -117,7 +127,7 @@ export async function scanWorkspaceRepos(rootPath: string): Promise<ScannedWorks
   while (queue.length > 0) {
     const { dir, depth } = queue.shift()!
     if (await isGitDirectory(dir)) {
-      const { branch, head } = await readBranchAndHead(await gitDirOf(dir))
+      const { branch, head } = await readRepoHead(dir)
       const relPath = toPosixRelative(rootPath, dir)
       found.push({ relPath, name: posix.basename(relPath) || lastSegment(rootPath), branch, head })
       // Keep walking: a repository nested inside another (a vendored checkout, a submodule, a
@@ -146,5 +156,6 @@ function toPosixRelative(rootPath: string, dir: string): string {
 /** The root directory's own name, used when the root repository's relative path is empty. */
 function lastSegment(path: string): string {
   const trimmed = path.replace(/[/\\]+$/, '')
-  return posix.basename(trimmed) || trimmed
+  // Why the platform basename: the root is a native path, so `C:\work\repo` has a `\` separator.
+  return basename(trimmed) || trimmed
 }
