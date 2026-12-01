@@ -21,7 +21,7 @@ import {
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
 
 export type StructuredSendAdmissionParams = {
-  envelope: { clientOperationId: string }
+  envelope: { clientOperationId: string; expectedRuntimeFence?: number | null }
   body: AgentJournalMessageItem
   delivery?: 'queue-if-active'
   queuedImageCards?: boolean
@@ -73,9 +73,15 @@ export async function admitStructuredAgentSessionSend(
   const staleOptionsAgent = Boolean(
     params.optionsAgent && record && params.optionsAgent !== record.provider
   )
-  // Never bake the outgoing harness's model/effort onto a send composed for a different or pending harness.
+  const staleSwitchFence = Boolean(
+    record?.providerSwitchedAtFence !== undefined &&
+    params.envelope.expectedRuntimeFence !== undefined &&
+    params.envelope.expectedRuntimeFence !== null &&
+    params.envelope.expectedRuntimeFence < record.providerSwitchedAtFence
+  )
+  // Never bake the outgoing harness's model/effort onto a send composed for a previous or pending harness.
   const captured =
-    pendingSwitch || staleOptionsAgent
+    pendingSwitch || staleOptionsAgent || staleSwitchFence
       ? { options: undefined }
       : captureStructuredExecutionOptions(ctx, params.options, params.selection)
   if ('refusal' in captured) {

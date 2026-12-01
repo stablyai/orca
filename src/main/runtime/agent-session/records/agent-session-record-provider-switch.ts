@@ -1,4 +1,5 @@
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { nextAgentSessionFence } from '../../../../shared/agent-session/lifecycle/leases/agent-session-next-fence'
 import {
   agentSessionAccountHomesEqual,
   type AgentSessionAccountHome
@@ -118,6 +119,8 @@ export function commitAgentSessionProviderSwitch(
     : record.providerSwitchedAt
       ? { providerSwitchedAt: record.providerSwitchedAt }
       : {}
+  const nextFence = nextAgentSessionFence(record.lease)
+  const nextLease = { ...record.lease, runtimeFence: nextFence, provenHandleLinkId: null }
   if (
     commit.restorePrevious &&
     previousHandoff &&
@@ -130,11 +133,12 @@ export function commitAgentSessionProviderSwitch(
     return {
       ...kept,
       ...switchedAtField,
+      providerSwitchedAtFence: nextFence,
       provider: commit.provider,
       accountHome: commit.accountHome,
       providerHandleChain: restoredChain,
       ...(restoredBoundary ? { providerContextBoundary: restoredBoundary } : {}),
-      lease: { ...record.lease, provenHandleLinkId: null },
+      lease: nextLease,
       ...(cleanOptions ? { options: cleanOptions } : {}),
       ...(commit.permissionMode ? { permissionMode: commit.permissionMode } : {}),
       updatedAt: commit.now
@@ -143,17 +147,18 @@ export function commitAgentSessionProviderSwitch(
   // Fresh boundary so switching back to a deterministic-ID provider (e.g. Claude) never collides.
   const nextBoundary = {
     operationId: commit.switchBoundaryOperationId ?? `switch:${commit.now}:${commit.provider}`,
-    afterFence: record.lease.runtimeFence,
+    afterFence: nextFence,
     clearedAt: commit.now
   }
   return {
     ...kept,
     ...switchedAtField,
+    providerSwitchedAtFence: nextFence,
     provider: commit.provider,
     accountHome: commit.accountHome,
     providerHandleChain: [],
     providerContextBoundary: nextBoundary,
-    lease: { ...record.lease, provenHandleLinkId: null },
+    lease: nextLease,
     ...(cleanOptions ? { options: cleanOptions } : {}),
     ...(commit.permissionMode ? { permissionMode: commit.permissionMode } : {}),
     ...(commit.handoff ? { providerHandoff: commit.handoff } : {}),

@@ -1,6 +1,9 @@
 // Budgeted context handoff and option/permission sanitization for in-chat harness switches.
 
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalMessageItem
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION,
@@ -123,6 +126,54 @@ export function resolveCompatiblePermissionMode(
   return accepts(currentMode) ? currentMode : undefined
 }
 
+export async function appendHarnessSwitchDivider(
+  journal: AgentSessionJournal,
+  args: {
+    dividerItemId: string
+    fromProvider: StructuredAgentId
+    toProvider: StructuredAgentId
+    toModel?: string
+    fence: number
+  }
+): Promise<void> {
+  await journal.appendItem(
+    { provider: 'orca', clientMessageId: args.dividerItemId },
+    {
+      kind: 'status',
+      presentation: AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION,
+      text: `Switched from ${providerDisplayName(args.fromProvider)} to ${providerDisplayName(args.toProvider)}`,
+      harnessSwitch: {
+        fromAgent: args.fromProvider,
+        toAgent: args.toProvider,
+        ...(args.toModel ? { toModel: args.toModel } : {})
+      }
+    },
+    { fence: args.fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+}
+
+/** Heals a divider omitted if the process crashed between committing the switch record and appending the divider. */
+export async function ensureCommittedProviderSwitchDivider(
+  journal: AgentSessionJournal,
+  record: AgentSessionRecord
+): Promise<boolean> {
+  const handoff = record.providerHandoff
+  if (
+    !handoff?.dividerItemId ||
+    (await journal.reads.itemBody(agentJournalSubmissionKey(handoff.dividerItemId)))
+  ) {
+    return false
+  }
+  await appendHarnessSwitchDivider(journal, {
+    dividerItemId: handoff.dividerItemId,
+    fromProvider: handoff.fromProvider,
+    toProvider: record.provider,
+    toModel: record.options?.model,
+    fence: record.lease.runtimeFence
+  })
+  return true
+}
+
 export async function hasConversationHistorySinceClear(
   journal: AgentSessionJournal,
   currentFence: number
@@ -133,6 +184,20 @@ export async function hasConversationHistorySinceClear(
     checkHistoryOnly: true
   })
   return context.hasConversationHistory === true
+}
+
+export async function hasProviderHandoffBeenConsumed(
+  journal: Pick<AgentSessionJournal, 'reads'>,
+  switchedAtSequence: number,
+  currentClientMessageId: string,
+  currentFence: number
+): Promise<boolean> {
+  const context = await journal.reads.continuationContext({
+    beforeFence: currentFence + 1,
+    excludeSubmission: currentClientMessageId,
+    checkConsumedAfterSequence: switchedAtSequence
+  })
+  return context.handoffAlreadyConsumed === true
 }
 
 /** Builds a budgeted prior-conversation excerpt for the first ordinary turn after a harness switch. */

@@ -26,6 +26,7 @@ import {
 } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import {
   buildStructuredAgentSessionProviderHandoffText,
+  hasProviderHandoffBeenConsumed,
   withProviderHandoffContext
 } from '../operations/structured-agent-session-provider-handoff'
 import { structuredAgentSessionRideAlong } from '../structured-agent-session-ride-along'
@@ -81,8 +82,21 @@ export async function beginSubmissionHandover(
       : withRide
   }
   const loadProviderHandoff = async (): Promise<void> => {
-    const needsHandoff =
-      ctx.record?.()?.providerHandoff?.contextRequired === true && !isPromptCommand(body)
+    const rec = ctx.record?.()
+    let needsHandoff = rec?.providerHandoff?.contextRequired === true && !isPromptCommand(body)
+    if (
+      needsHandoff &&
+      rec?.providerSwitchedAt &&
+      (await hasProviderHandoffBeenConsumed(
+        ctx.journal,
+        rec.providerSwitchedAt.sequence,
+        clientMessageId,
+        ctx.fence
+      ))
+    ) {
+      await ctx.clearProviderHandoff?.()
+      needsHandoff = false
+    }
     providerHandoffPending = needsHandoff
     providerHandoffText = needsHandoff
       ? await buildStructuredAgentSessionProviderHandoffText(

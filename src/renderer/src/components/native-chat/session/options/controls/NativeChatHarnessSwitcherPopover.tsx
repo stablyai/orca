@@ -33,6 +33,7 @@ import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWrit
 import type { AgentSessionPendingProviderSwitchSummary } from '../../../../../../../shared/agent-session/agent-session-wire'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 import {
+  buildHarnessSwitcherChatEntries,
   isInlineHarnessOptionRow,
   pendingDraftForEntry,
   switchOptionsFromChoices
@@ -162,11 +163,10 @@ function HarnessSwitcherBody({
   const draftScope = useAgentPickerDraftScope()
   const chatEntries = useMemo(
     () =>
-      entries.filter(
-        (entry) =>
-          entry.surfaces.includes('chat') ||
-          entry.agent === harnessSwitch.activeAgent ||
-          entry.agent === harnessSwitch.selectedAgent
+      buildHarnessSwitcherChatEntries(
+        entries,
+        harnessSwitch.activeAgent,
+        harnessSwitch.selectedAgent
       ),
     [entries, harnessSwitch.activeAgent, harnessSwitch.selectedAgent]
   )
@@ -354,7 +354,8 @@ function ObservedHarnessSwitcherPopover(
     detectionTarget,
     { wakeOnOpen: true }
   )
-  // Filter to chat-capable rows before inventory acquisition so terminal-only agents start zero catalog jobs.
+  // Filter out terminal-only rows and the active agent (whose options come from the live session)
+  // before inventory acquisition so neither starts unused model-catalog jobs.
   const chatModel = useMemo(
     () =>
       observation.model.state === 'settled'
@@ -362,9 +363,8 @@ function ObservedHarnessSwitcherPopover(
             ...observation.model,
             rows: observation.model.rows.filter(
               (row) =>
-                agentMenuRowSupportsChat(row) ||
-                row.agent === harnessSwitch.activeAgent ||
-                row.agent === harnessSwitch.selectedAgent
+                row.agent !== harnessSwitch.activeAgent &&
+                (agentMenuRowSupportsChat(row) || row.agent === harnessSwitch.selectedAgent)
             )
           }
         : observation.model,
@@ -374,7 +374,7 @@ function ObservedHarnessSwitcherPopover(
     harnessSwitch.worktreeId,
     chatModel,
     true,
-    paneAgent ?? undefined
+    paneAgent && paneAgent !== harnessSwitch.activeAgent ? paneAgent : undefined
   )
   return <HarnessSwitcherBody {...props} entries={observedEntries} />
 }

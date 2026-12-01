@@ -76,6 +76,8 @@ export type AgentSessionProviderSwitchFields = {
   providerHandoff?: AgentSessionProviderHandoff
   /** Journal cursor at the most recent provider switch commit; cards queued earlier drop stale options. */
   providerSwitchedAt?: AgentSessionJournalPosition
+  /** Runtime fence stamped at the most recent provider switch commit; rejects stale pre-switch options. */
+  providerSwitchedAtFence?: number
 }
 
 export type AgentSessionSwitchProviderResult = {
@@ -223,6 +225,7 @@ export function hasValidOptionalProviderSwitchFields(record: {
   pendingProviderSwitch?: unknown
   providerHandoff?: unknown
   providerSwitchedAt?: unknown
+  providerSwitchedAtFence?: unknown
 }): boolean {
   return (
     (record.pendingProviderSwitch === undefined ||
@@ -230,7 +233,11 @@ export function hasValidOptionalProviderSwitchFields(record: {
     (record.providerHandoff === undefined ||
       isAgentSessionProviderHandoff(record.providerHandoff)) &&
     (record.providerSwitchedAt === undefined ||
-      isAgentSessionJournalPosition(record.providerSwitchedAt))
+      isAgentSessionJournalPosition(record.providerSwitchedAt)) &&
+    (record.providerSwitchedAtFence === undefined ||
+      (typeof record.providerSwitchedAtFence === 'number' &&
+        Number.isSafeInteger(record.providerSwitchedAtFence) &&
+        record.providerSwitchedAtFence > 0))
   )
 }
 

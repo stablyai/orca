@@ -1,7 +1,5 @@
 // Commit a staged or immediate in-chat harness switch once the outgoing harness owes no work.
 
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -22,9 +20,10 @@ import {
   isProviderHandoffBoundaryIntact
 } from '../../../runtime/agent-session/records/agent-session-record-provider-switch'
 import {
+  appendHarnessSwitchDivider,
   buildProviderSwitchHandoff,
-  hasConversationHistorySinceClear,
-  providerDisplayName
+  ensureCommittedProviderSwitchDivider,
+  hasConversationHistorySinceClear
 } from './structured-agent-session-provider-handoff'
 
 export type ProviderSwitchHostContext = Pick<
@@ -160,20 +159,13 @@ export async function commitProviderSwitchOnRecord(
     })
   }
   if (hasHistory && dividerItemId) {
-    await session.journal.appendItem(
-      { provider: 'orca', clientMessageId: dividerItemId },
-      {
-        kind: 'status',
-        presentation: AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION,
-        text: `Switched from ${providerDisplayName(fromProvider)} to ${providerDisplayName(target.provider)}`,
-        harnessSwitch: {
-          fromAgent: fromProvider,
-          toAgent: target.provider,
-          ...(target.options?.model ? { toModel: target.options.model } : {})
-        }
-      },
-      { fence: updated.lease.runtimeFence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-    )
+    await appendHarnessSwitchDivider(session.journal, {
+      dividerItemId,
+      fromProvider,
+      toProvider: target.provider,
+      toModel: target.options?.model,
+      fence: updated.lease.runtimeFence
+    })
     context.publish(sessionId, session.journal)
   } else if (hadDividerId && fromProvider === target.provider) {
     await session.journal.appendTombstone(
@@ -194,6 +186,9 @@ export async function commitPendingStructuredAgentSessionProviderSwitch(
 ): Promise<boolean> {
   let record = context.deps.store.getRecord(sessionId)
   const session = context.sessions.get(sessionId)
+  if (record && session && (await ensureCommittedProviderSwitchDivider(session.journal, record))) {
+    context.publish(sessionId, session.journal)
+  }
   if (!record?.pendingProviderSwitch || !session) {
     return false
   }
@@ -280,10 +275,12 @@ export function createHostProviderSwitchHooks(
     now: () => input.deps.now?.() ?? Date.now()
   })
   return {
-    commitPendingProviderSwitch: (sessionId: string, options?: { reconcile?: boolean }) =>
-      input.deps.store.getRecord(sessionId)?.pendingProviderSwitch
+    commitPendingProviderSwitch: (sessionId: string, options?: { reconcile?: boolean }) => {
+      const record = input.deps.store.getRecord(sessionId)
+      return record?.pendingProviderSwitch || record?.providerHandoff?.dividerItemId
         ? commitPendingStructuredAgentSessionProviderSwitch(getContext(), sessionId, options)
-        : Promise.resolve(false),
+        : Promise.resolve(false)
+    },
     clearProviderHandoff: async (sessionId: string): Promise<void> => {
       const ctx = getContext()
       if (!ctx.deps.store.getRecord(sessionId)?.providerHandoff) {

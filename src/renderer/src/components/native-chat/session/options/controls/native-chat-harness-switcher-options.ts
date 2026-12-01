@@ -1,3 +1,5 @@
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentDedicatedChoices } from '../../../../../../../shared/agent-launch/choices/agent-launch-choices'
 import type {
   AgentPickerDraft,
@@ -56,4 +58,34 @@ export function isInlineHarnessOptionRow(descriptor: SessionOptionDescriptor): b
     descriptor.id === 'fastMode' ||
     descriptor.id === 'serviceTier'
   )
+}
+
+export function buildHarnessSwitcherChatEntries(
+  entries: AgentPickerEntry[],
+  activeAgent: string,
+  selectedAgent: string
+): AgentPickerEntry[] {
+  const filtered = entries.filter(
+    (entry) =>
+      entry.surfaces.includes('chat') ||
+      entry.agent === activeAgent ||
+      entry.agent === selectedAgent
+  )
+  if (isTuiAgent(activeAgent) && !filtered.some((entry) => entry.agent === activeAgent)) {
+    return [
+      {
+        agent: activeAgent,
+        label: structuredAgentLabel(activeAgent),
+        rows: [],
+        surfaces: ['chat'],
+        defaultSurface: 'chat',
+        terminal: {},
+        structured: {},
+        catalog: { origin: 'unknown' },
+        catalogRead: 'settled'
+      },
+      ...filtered
+    ]
+  }
+  return filtered
 }

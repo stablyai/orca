@@ -13,7 +13,12 @@ import { journalContextEpoch } from './context-epochs/journal-context-epoch'
 import type { SqliteBindings, SqliteRow } from '../../sqlite/sqlite-statement'
 import { readJournalStoredItem } from './journal-stored-output-rows'
 import { hasJournalStoredOutput, journalItemOutputPreview } from './journal-stored-output'
-import { hasJournalConversationHistorySinceClear } from './journal-sql-history-existence'
+import {
+  hasAcceptedOrdinarySubmissionAfter,
+  hasJournalConversationHistorySinceClear,
+  hydrateContinuationRows,
+  readIndexedConversationFallbackRows
+} from './journal-sql-history-existence'
 import {
   readAllContinuationSubmissions,
   readSelectedItemSubmissions
@@ -21,15 +26,9 @@ import {
 import {
   EXPORT_BOUNDED_PAYLOAD,
   EXPORT_PAYLOAD,
-  ITEM_CLIPPED_SQL,
-  fitOversizedItemToBudget
+  ITEM_CLIPPED_SQL
 } from './journal-sql-continuation-payload'
-import {
-  EXPORT_STORED_BLOB,
-  continuedPayload,
-  resolveInlineContinuationItem,
-  resolveStoredContinuationItem
-} from './journal-stored-output-continuation'
+import { EXPORT_STORED_BLOB, continuedPayload } from './journal-stored-output-continuation'
 
 const PAGE = 256
 const SPILL_WRITE_BYTES = 8 * 1024 * 1024
@@ -116,6 +115,22 @@ function readJournalDomainContinuationContext(
       )
     }
   }
+  if (boundary?.checkConsumedAfterSequence !== undefined) {
+    return {
+      cursor,
+      items: [],
+      submissions: [],
+      continued: [],
+      truncated: false,
+      handoffAlreadyConsumed: hasAcceptedOrdinarySubmissionAfter(
+        db,
+        target,
+        boundary.checkConsumedAfterSequence,
+        boundary.beforeFence,
+        agentJournalSubmissionKey(boundary.excludeSubmission)
+      )
+    }
+  }
   const budget =
     boundary?.maxReplyBytes !== undefined ? { remainingBytes: boundary.maxReplyBytes } : undefined
   const scanBudget =
@@ -144,6 +159,25 @@ function readJournalDomainContinuationContext(
     }
     after = page.next
   }
+  // If >256 excluded status/reasoning rows filled the tail, fetch newest prompts + prose via O(log N) indexes.
+  if (boundary?.excludeStatus && items.length === 0 && truncated) {
+    const fallbackRows = readIndexedConversationFallbackRows(
+      db,
+      target,
+      clear,
+      boundary.beforeFence,
+      agentJournalSubmissionKey(boundary.excludeSubmission)
+    )
+    const fallback = hydrateContinuationRows(
+      db,
+      [target.sessionId, target.epoch],
+      fallbackRows,
+      budget,
+      0
+    )
+    continued.push(...fallback.continued)
+    items.push(...fallback.items)
+  }
   if (budget) {
     items.reverse()
     continued.reverse()
@@ -157,18 +191,6 @@ function readJournalDomainContinuationContext(
   return { cursor, items, submissions, continued, truncated }
 }
 
-function consumeReplyBudget(
-  budget: { remainingBytes: number } | undefined,
-  bytes: number,
-  hasAny: boolean
-): boolean {
-  const fits = !budget || !hasAny || budget.remainingBytes >= bytes
-  if (budget && fits) {
-    budget.remainingBytes -= bytes
-  }
-  return fits
-}
-
 function readJournalDomainContinuationItemsPage(
   db: Database.Database,
   target: { sessionId: string; epoch: string },
@@ -180,7 +202,6 @@ function readJournalDomainContinuationItemsPage(
   scanBudget?: { remainingRows: number }
 ): JournalContinuationItemsPage {
   const prefix = [target.sessionId, target.epoch] as const
-  const continued: JournalContinuedPayload[] = []
   const [cmp, dir] = budget ? ['<', 'DESC'] : ['>', 'ASC']
   const boundaryParams = boundary
     ? [boundary.beforeFence, agentJournalSubmissionKey(boundary.excludeSubmission)]
@@ -199,59 +220,29 @@ function readJournalDomainContinuationItemsPage(
       ${after.length ? `AND (sequence, sequence_index, ordinal)${cmp}(?, ?, ?)` : ''}
     ORDER BY sequence ${dir}, sequence_index ${dir}, ordinal ${dir} LIMIT ?`)
     .iterate(...prefix, clear, ...boundaryParams, ...after, pageLimit)
-  const items: AgentJournalRenderItem[] = []
   let last: SqliteRow | undefined
   let count = 0
-  let budgeted = false
-  let truncated = false
-  for (const row of rows) {
-    last = { sequence: row.sequence, sequence_index: row.sequence_index, ordinal: row.ordinal }
-    count++
-    if (scanBudget) {
-      scanBudget.remainingRows--
+  const result = hydrateContinuationRows(db, prefix, rows, budget, prior, {
+    excludeStatus: boundary?.excludeStatus,
+    scanBudget,
+    onRow: (row) => {
+      last = { sequence: row.sequence, sequence_index: row.sequence_index, ordinal: row.ordinal }
+      count++
     }
-    if (boundary?.excludeStatus && (row.kind === 'status' || row.message_role === 'reasoning')) {
-      continue
-    }
-    const json = String(row.payload_json)
-    const parsed: AgentJournalRenderItem = JSON.parse(json)
-    const stored = hasJournalStoredOutput(parsed)
-    // By the row's marker, not its blob: an older build can leave a blob behind an inline row.
-    const { item, taken } = stored
-      ? resolveStoredContinuationItem(db, prefix, json, parsed, row)
-      : resolveInlineContinuationItem(db, prefix, parsed, row)
-    const clipped = Number(row.clipped) === 1
-    let trimmed = false
-    if (budget) {
-      let itemBytes = Buffer.byteLength(stored ? JSON.stringify(item) : json, 'utf8')
-      if (prior + items.length === 0 && itemBytes > budget.remainingBytes) {
-        trimmed = fitOversizedItemToBudget(item, budget.remainingBytes)
-        if (trimmed) {
-          itemBytes = Buffer.byteLength(JSON.stringify(item), 'utf8')
-        }
-      }
-      if (!consumeReplyBudget(budget, itemBytes, prior + items.length > 0)) {
-        budgeted = true
-        truncated = true
-        break
-      }
-    }
-    if (clipped || trimmed) {
-      truncated = true
-    }
-    if (taken) {
-      const { itemId, revision } = item
-      continued.push({ index: items.length, itemId, revision, ...taken })
-    }
-    items.push(item)
-  }
+  })
+  let { budgeted, truncated } = result
   if (scanBudget && scanBudget.remainingRows <= 0 && count === pageLimit) {
     budgeted = true
     truncated = true
   }
   const tail = !budgeted && count === pageLimit ? last : undefined
   const next: SqliteBindings = tail ? [tail.sequence, tail.sequence_index, tail.ordinal] : []
-  return { items, continued, truncated, next: next.length ? next : null }
+  return {
+    items: result.items,
+    continued: result.continued,
+    truncated,
+    next: next.length ? next : null
+  }
 }
 
 /**

@@ -13,7 +13,6 @@ import {
 import type { AgentSessionWriteNoticePart } from '../../../../../../../shared/agent-session/failures/agent-session-write-notice-copy'
 import { structuredAgentSessionMessageSendMutation } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { structuredAgentSessionBlocksTooLarge } from '../../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
-import { AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY } from '../../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { isStructuredAgentId } from '../../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY } from '../../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import {
@@ -113,7 +112,7 @@ export async function attemptStructuredAgentSessionSend(args: {
   }
   let fence: number | null
   let body = entry.body
-  let sendOptionsAgent =
+  const sendOptionsAgent =
     entry.optionsAgent && isStructuredAgentId(entry.optionsAgent) ? entry.optionsAgent : undefined
   try {
     if (target.kind === 'environment') {
@@ -129,13 +128,6 @@ export async function attemptStructuredAgentSessionSend(args: {
     ) {
       const { skills: _skills, ...compatibleBody } = body
       body = compatibleBody
-    }
-    if (
-      sendOptionsAgent &&
-      target.kind !== 'local' &&
-      !(await structuredAgentSessionHostSupports(target, AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY))
-    ) {
-      sendOptionsAgent = undefined
     }
   } catch (error) {
     return args.abandoned() ? null : { kind: 'not-sent', parts: notSentParts(error) }
