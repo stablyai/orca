@@ -166,6 +166,15 @@ it('settles a direct-only host as unreachable as soon as it refuses the phone', 
   expect(settled()).toEqual([['direct', 'unreachable']])
 })
 
+it('reads a host whose profile lost its relay while the reused client still holds the relay rejection', async () => {
+  fake.catalog = [entry('direct', false)]
+  await mount()
+  await connection('direct', { state: 'reconnecting', pairingRejected: true })
+  expect(settled()).toBeNull()
+  await connection('direct', { state: 'connected', pairingRejected: false })
+  expect(settled()).toEqual([['direct', 'bots']])
+})
+
 it('leaves a relay-paired host both routes refused to the deadline', async () => {
   await mount()
   await connection('direct', { state: 'connected', pairingRejected: false })

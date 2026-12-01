@@ -103,10 +103,7 @@ export function useBotLinkHostAnswers(): BotLinkHostAnswers {
         continue
       }
       // Why: one route's refusal says nothing of the other's, so a relay-paired host waits for the deadline.
-      if (
-        !relayedHostIds.has(entry.hostId) &&
-        (entry.state === 'auth-failed' || entry.pairingRejected)
-      ) {
+      if (entry.state === 'auth-failed' && !relayedHostIds.has(entry.hostId)) {
         startedRef.current.add(entry.hostId)
         record(entry.hostId, [unreachable(entry.hostId)])
       } else if (entry.state === 'connected') {
