@@ -20,11 +20,14 @@ export function updateInstallExitTimeoutMs(platform: NodeJS.Platform = process.p
 }
 
 let exitTimer: ReturnType<typeof setTimeout> | null = null
+let exitGraceTimer: ReturnType<typeof setTimeout> | null = null
+let watchdogGeneration = 0
 
 export function armUpdateInstallExitWatchdog(timeoutMs = updateInstallExitTimeoutMs()): void {
-  if (exitTimer) {
+  if (exitTimer || exitGraceTimer) {
     return
   }
+  const generation = ++watchdogGeneration
   // The install is committed, so CLI callers in surviving terminals should wait, not reopen Orca.
   const userDataPath = restartMarkerUserDataPath()
   if (userDataPath) {
@@ -32,6 +35,9 @@ export function armUpdateInstallExitWatchdog(timeoutMs = updateInstallExitTimeou
   }
   exitTimer = setTimeout(() => {
     exitTimer = null
+    if (watchdogGeneration !== generation) {
+      return
+    }
     recordUpdaterLifecycle(
       'install_exit_watchdog_fired',
       { timeoutMs },
@@ -41,28 +47,35 @@ export function armUpdateInstallExitWatchdog(timeoutMs = updateInstallExitTimeou
       }
     )
     // Exit successfully so ShipIt/launchd can follow the normal relaunch path.
-    let grace: ReturnType<typeof setTimeout> | undefined
-    void Promise.race([
-      recordAgentSessionRuntimeEndAsync('update'),
-      new Promise<void>((resolve) => {
-        grace = setTimeout(resolve, 250)
-        grace.unref?.()
-      })
-    ]).finally(() => {
-      if (grace) {
-        clearTimeout(grace)
+    const finishExit = (): void => {
+      if (exitGraceTimer) {
+        clearTimeout(exitGraceTimer)
+        exitGraceTimer = null
       }
-      app.exit(0)
-    })
+      if (watchdogGeneration === generation) {
+        watchdogGeneration += 1
+        app.exit(0)
+      }
+    }
+    exitGraceTimer = setTimeout(finishExit, 1_000)
+    exitGraceTimer.unref?.()
+    void recordAgentSessionRuntimeEndAsync('update').finally(finishExit)
   }, timeoutMs)
   exitTimer.unref?.()
 }
 
 // Recovery resumes the app; an armed watchdog would kill the restored session.
 export function disarmUpdateInstallExitWatchdog(): void {
-  if (exitTimer) {
-    clearTimeout(exitTimer)
-    exitTimer = null
+  if (exitTimer || exitGraceTimer) {
+    watchdogGeneration += 1
+    if (exitTimer) {
+      clearTimeout(exitTimer)
+      exitTimer = null
+    }
+    if (exitGraceTimer) {
+      clearTimeout(exitGraceTimer)
+      exitGraceTimer = null
+    }
     const userDataPath = restartMarkerUserDataPath()
     if (userDataPath) {
       void clearRuntimeRestartMarker(userDataPath)

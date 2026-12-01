@@ -158,10 +158,12 @@ export function recordAgentSessionRuntimeEndAsync(
       await writeFileDurable(durableWriteTempPath(state.path), state.path, payload)
       state.persisted = true
     } catch {
-      try {
-        await rm(state.path, { force: true })
-      } catch {
-        // Failed removal leaves only the start, so later readers infer crash.
+      if (current === state && !state.persisted) {
+        try {
+          await rm(state.path, { force: true })
+        } catch {
+          // Failed removal leaves only the start, so later readers infer crash.
+        }
       }
     } finally {
       if (state.writeInFlight === write) {

@@ -65,6 +65,9 @@ export async function loadBundledMobileWebBundle(): Promise<BundledMobileWebBund
         }
         continue
       }
+      if (!hasAppEnvironment() || getAppEnvironment().getAppPath() !== appPath) {
+        return null
+      }
       probedRoot = { appPath, root }
       const bundle = parseAndCacheBundledMobileWebBundle(root, manifestPath, raw)
       if (bundle) {
@@ -77,6 +80,9 @@ export async function loadBundledMobileWebBundle(): Promise<BundledMobileWebBund
         missingBundleCheck = { appPath, checkedAt: Date.now() }
       }
       return bundle
+    }
+    if (!hasAppEnvironment() || getAppEnvironment().getAppPath() !== appPath) {
+      return null
     }
     if (validatedRoot?.appPath === appPath) {
       validatedRoot = undefined
