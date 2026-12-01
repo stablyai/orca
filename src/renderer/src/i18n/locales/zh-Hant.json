@@ -30768,8 +30768,8 @@
         "disabledDescription": "Antigravity 在 Orca 中仍可正常使用。"
       },
       "disclaimer": {
-        "title": "顯示 Antigravity 用量？",
-        "body": "官方不支援從外部應用程式查詢 Antigravity 用量，因此此功能預設關閉。若您不介意再開啟。",
+        "title": "在此裝置上顯示 Antigravity 用量？",
+        "body": "官方不支援從外部應用程式查詢 Antigravity 用量，因此此功能預設關閉。開啟後會將此選擇儲存在此裝置上，並檢查此處登入的 agy 帳號；遠端主機各自保留自己的設定。",
         "reassure": "關閉時，Antigravity 在 Orca 中仍可正常使用。",
         "cancel": "取消",
         "confirm": "開啟"

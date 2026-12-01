@@ -31230,8 +31230,8 @@
         "disabledDescription": "Antigravity 在 Orca 中仍可正常使用。"
       },
       "disclaimer": {
-        "title": "显示 Antigravity 用量？",
-        "body": "官方不支持从外部应用查询 Antigravity 用量，因此该功能默认关闭。如您不介意再开启。",
+        "title": "在此设备上显示 Antigravity 用量？",
+        "body": "官方不支持从外部应用查询 Antigravity 用量，因此该功能默认关闭。开启后会将此选择保存在此设备上，并检查此处登录的 agy 账号；远程主机各自保留自己的设置。",
         "reassure": "关闭时，Antigravity 在 Orca 中仍可正常使用。",
         "cancel": "取消",
         "confirm": "开启"
