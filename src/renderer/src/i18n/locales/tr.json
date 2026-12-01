@@ -29470,7 +29470,7 @@
       "confirmTitle": "Botlar kapatılsın mı?",
       "confirmDescription": "Botlarınız kenar çubuğundan gizlenecek ve bu bilgisayardaki botlar mesaj almayı ve otomasyon çalıştırmayı bırakacak. Klasörleri, hafızaları ve sohbetleri oldukları yerde kalır.",
       "turnedOff": "Botlar kapatıldı",
-      "turnedOffDescription": "Ayarlar › Bots bölümünden yeniden açabilirsiniz.",
+      "turnedOffDescription": "Ayarlar › Botlar bölümünden yeniden açabilirsiniz.",
       "undo": "Geri al"
     },
     "settingsView": {

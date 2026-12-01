@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
 import type { ConfirmationDialogContextValue } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { INLINE_ACTION_CLASS_NAMES } from '@/components/ui/sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 
@@ -35,6 +36,7 @@ export async function turnOffBots(
   }
   await useAppStore.getState().updateSettings({ botsEnabled: false })
   toast(translate('bots.sectionMenu.turnedOff', 'Bots turned off'), {
+    classNames: INLINE_ACTION_CLASS_NAMES,
     description: translate(
       'bots.sectionMenu.turnedOffDescription',
       'Turn back on in Settings › Bots.'

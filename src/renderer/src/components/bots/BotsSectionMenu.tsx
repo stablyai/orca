@@ -21,6 +21,7 @@ import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirm
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import { cn } from '@/lib/class-names'
+import { hasBotsSettingsPage } from '@/components/settings/navigation/settings-navigation-bots-sections'
 import { hideBotsOnboardingCard, openBotsSettings, turnOffBots } from './bots-section-switch'
 
 type MenuKind = 'dropdown' | 'context'
@@ -37,6 +38,8 @@ function BotsSectionMenuItems({
   const hasBots = useBots().length > 0
   const Item = kind === 'context' ? ContextMenuItem : DropdownMenuItem
   const Separator = kind === 'context' ? ContextMenuSeparator : DropdownMenuSeparator
+  // Turning off needs Settings › Bots to turn back on, so both go where that page is missing.
+  const canSwitch = hasBotsSettingsPage()
   return (
     <>
       {showHideCard ? (
@@ -45,15 +48,19 @@ function BotsSectionMenuItems({
           {t('bots.sectionMenu.hideCard', 'Hide this card')}
         </Item>
       ) : null}
-      <Item onSelect={() => void turnOffBots(confirm, hasBots)}>
-        <Power className="size-3.5" />
-        {t('bots.sectionMenu.turnOff', 'Turn off bots')}
-      </Item>
-      <Separator />
-      <Item onSelect={openBotsSettings}>
-        <Settings className="size-3.5" />
-        {t('bots.sectionMenu.settings', 'Bot settings…')}
-      </Item>
+      {canSwitch ? (
+        <>
+          <Item onSelect={() => void turnOffBots(confirm, hasBots)}>
+            <Power className="size-3.5" />
+            {t('bots.sectionMenu.turnOff', 'Turn off bots')}
+          </Item>
+          <Separator />
+          <Item onSelect={openBotsSettings}>
+            <Settings className="size-3.5" />
+            {t('bots.sectionMenu.settings', 'Bot settings…')}
+          </Item>
+        </>
+      ) : null}
     </>
   )
 }
@@ -66,6 +73,9 @@ export function BotsSectionContextMenu({
   showHideCard: boolean
   children: React.ReactElement
 }): React.JSX.Element {
+  if (!showHideCard && !hasBotsSettingsPage()) {
+    return children
+  }
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
@@ -91,7 +101,7 @@ export function BotsCardMoreButton({ className }: { className?: string }): React
         <DropdownMenuTrigger asChild>
           <Button
             type="button"
-            variant="ghost-muted"
+            variant="ghost-muted-disclosure"
             size="icon-xs"
             aria-label={t('bots.sectionMenu.cardActions', 'Bots options')}
           >
