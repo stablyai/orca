@@ -127,9 +127,9 @@ export function ShortcutCommandBlock({
       )}
       keywords={[...item.searchKeywords]}
       forceVisible
-      className="group/shortcut @container/shortcut-row flex max-w-none flex-col"
+      className="@container/shortcut-row flex max-w-none flex-col"
     >
-      <div className="relative -mx-2 flex flex-col gap-1 rounded-md px-2 py-1 transition-colors hover:bg-accent/40 focus-within:bg-accent/40 @max-[416px]/shortcut-row:py-1.5">
+      <div className="group/shortcut -mx-2 flex flex-col gap-1 rounded-md px-2 py-1 transition-colors hover:bg-accent/40 focus-within:bg-accent/40 @max-[416px]/shortcut-row:py-1.5">
         <div className="flex min-h-7 items-center gap-3 @max-[416px]/shortcut-row:flex-col @max-[416px]/shortcut-row:items-stretch @max-[416px]/shortcut-row:gap-1.5">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
             <TruncatedSidebarLabel
@@ -188,7 +188,7 @@ export function ShortcutCommandBlock({
               className={cn(
                 'flex shrink-0 items-center gap-0.5',
                 !clearOnly &&
-                  'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 can-hover:group-hover/shortcut:pointer-events-auto can-hover:group-hover/shortcut:opacity-100 can-hover:group-focus-within/shortcut:pointer-events-auto can-hover:group-focus-within/shortcut:opacity-100 can-hover:@max-[416px]/shortcut-row:absolute can-hover:@max-[416px]/shortcut-row:top-1 can-hover:@max-[416px]/shortcut-row:right-0 can-hover:@max-[416px]/shortcut-row:z-10 can-hover:@max-[416px]/shortcut-row:rounded-md can-hover:@max-[416px]/shortcut-row:bg-card can-hover:@max-[416px]/shortcut-row:pl-2'
+                  'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 can-hover:group-hover/shortcut:pointer-events-auto can-hover:group-hover/shortcut:opacity-100 can-hover:group-focus-within/shortcut:pointer-events-auto can-hover:group-focus-within/shortcut:opacity-100 @max-[416px]/shortcut-row:order-last'
               )}
             >
               {!clearOnly && hasBinding && !showAppendSlot ? (
