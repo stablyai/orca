@@ -327,22 +327,19 @@ export class StructuredAgentSessionUsageLimitContinue {
         return
       }
       // An exception cannot prove the message was refused before acceptance; never send it twice.
-      this.attempts.set(
-        id,
-        error instanceof AgentSessionPreDispatchError ? attempt : { ...attempt, unconfirmed: true }
-      )
+      attempt.unconfirmed = !(error instanceof AgentSessionPreDispatchError)
+      this.attempts.set(id, attempt)
       this.deps.host.logger.warn('automatic continue could not be confirmed', {
         scope: 'usage-limit-continue',
         sessionId: id,
         error
       })
     }
-    const unconfirmed = this.attempts.get(id)?.unconfirmed
-    if (!this.disposed && (unconfirmed || attempt.count >= 5)) {
+    if (!this.disposed && (attempt.unconfirmed || attempt.count >= 5)) {
       this.deps.host.onUsageLimitContinueEnded?.({
         sessionId: id,
         turnItemId: cut.turnItemId,
-        reason: unconfirmed ? 'unconfirmed' : 'failed'
+        reason: attempt.unconfirmed ? 'unconfirmed' : 'failed'
       })
     }
     this.deps.publish(id)

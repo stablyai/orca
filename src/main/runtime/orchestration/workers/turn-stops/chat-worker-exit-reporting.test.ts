@@ -275,7 +275,7 @@ async function startWorker({
     await Promise.all(reports)
     return database
       .getRunMailboxHistory(run.id, 20, ['escalation', 'status'])
-      .reverse()
+      .toReversed()
       .map(({ payload }) => JSON.parse(payload ?? 'null'))
   }
   const setAutoContinue = (enabled: boolean) => {
