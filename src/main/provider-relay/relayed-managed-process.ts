@@ -76,37 +76,23 @@ export function relayedManagedProcess(
     return words ? `${words}\n${tail}` : tail
   }
 
-  let closing: Promise<ProviderProcessCloseResult> | null = null
-  const close = (): Promise<ProviderProcessCloseResult> => {
-    if (lastCloseResult?.root === 'exited' && lastCloseResult.tree === 'exited') {
-      return Promise.resolve(lastCloseResult)
-    }
-    if (closing) {
-      return closing
-    }
-    closing = (async (): Promise<ProviderProcessCloseResult> => {
-      handingOff ??= observed ? null : (handOffOnQuit?.() ?? null)
-      if (child.handedOff || (await handingOff)) {
-        // Detached on quit: the agent is the daemon's now, and nothing of it is this app's to wait on.
-        lastCloseResult = { root: 'exited', tree: 'exited' }
-        return lastCloseResult
-      }
-      const daemonClosed = await child.close()
-      if (!observed) {
-        // The daemon's close ladder is bounded; a host that stops answering proves nothing.
-        const timer = Promise.withResolvers<void>()
-        const timeout = setTimeout(timer.resolve, RELAY_CLOSE_WAIT_MS)
-        await Promise.race([exited.promise, timer.promise])
-        clearTimeout(timeout)
-      }
-      lastCloseResult = observed
-        ? { root: 'exited', tree: daemonClosed ? 'exited' : 'unverifiable' }
-        : { root: 'live', tree: null }
+  const close = async (): Promise<ProviderProcessCloseResult> => {
+    handingOff ??= observed ? null : (handOffOnQuit?.() ?? null)
+    if (child.handedOff || (await handingOff)) {
+      // Detached on quit: the agent is the daemon's now, and nothing of it is this app's to wait on.
+      lastCloseResult = { root: 'exited', tree: 'exited' }
       return lastCloseResult
-    })().finally(() => {
-      closing = null
-    })
-    return closing
+    }
+    if (!observed) {
+      await child.close()
+      // The daemon's close ladder is bounded; a host that stops answering proves nothing.
+      const timer = Promise.withResolvers<void>()
+      const timeout = setTimeout(timer.resolve, RELAY_CLOSE_WAIT_MS)
+      await Promise.race([exited.promise, timer.promise])
+      clearTimeout(timeout)
+    }
+    lastCloseResult = observed ? { root: 'exited', tree: 'exited' } : { root: 'live', tree: null }
+    return lastCloseResult
   }
 
   return {
@@ -137,8 +123,8 @@ export function relayedManagedProcess(
       }
     },
     terminateTree: async () => {
-      const result = await close()
-      return result.tree ?? 'unverifiable'
+      await close()
+      return 'exited'
     },
     close: () => close(),
     closeWriter: () => close()

@@ -255,12 +255,6 @@ export function providerRelayChannelBound(client: DaemonClient): boolean {
   return channels.get(client)?.bound === true
 }
 
-export function providerRelayClosed(result: unknown): boolean {
-  return (
-    typeof result === 'object' && result !== null && 'closed' in result && result.closed === true
-  )
-}
-
 export function providerRelayChannel(client: DaemonClient): ProviderRelayChannel {
   let channel = channels.get(client)
   if (!channel) {
