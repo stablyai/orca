@@ -72,11 +72,13 @@ export function useNativeChatHeldOpenBuild<Built extends { slots: NativeChatTran
   // settled head's, which this render resolves, so a result kept for equal inputs stays right.
   const nextHead = useMemo(
     () =>
-      nativeChatHeadTrackAcceptPage(settled, headPaging, committedWindow.read(), {
-        messages,
-        turnKeys,
-        slots: built.slots
-      }),
+      settled.pages === headPaging.pages
+        ? settled
+        : nativeChatHeadTrackAcceptPage(settled, headPaging, committedWindow.read(), {
+            messages,
+            turnKeys,
+            slots: built.slots
+          }),
     [settled, headPaging, committedWindow, messages, turnKeys, built.slots]
   )
   if (nextHead !== head) {

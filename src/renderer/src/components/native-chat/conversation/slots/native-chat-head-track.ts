@@ -126,19 +126,3 @@ export function nativeChatHeadTrackAcceptPage(
   }
   return { ...next, held: withTurns(settled.held, held), heldSince: paging.expanded }
 }
-
-/** One render: settle, then judge a page. `head` itself unless a page, a hold, a release or a
- *  new transcript changed something, so equal inputs always reach the same head. */
-export function nativeChatHeadTrackStep(
-  head: NativeChatHeadTrack,
-  paging: NativeChatHeadPaging,
-  committed: NativeChatTranscriptBuild | null,
-  current: NativeChatTranscriptBuild
-): NativeChatHeadTrack {
-  return nativeChatHeadTrackAcceptPage(
-    nativeChatHeadTrackSettle(head, paging),
-    paging,
-    committed,
-    current
-  )
-}

@@ -3,9 +3,9 @@
 import { expect, it } from 'vitest'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import {
+  nativeChatHeadTrackAcceptPage,
   nativeChatHeadTrackSettle,
   nativeChatHeadTrackStart,
-  nativeChatHeadTrackStep,
   type NativeChatHeadTrack
 } from './native-chat-head-track'
 import { NO_TURNS, type NativeChatTranscriptBuild } from './native-chat-held-open-turns'
@@ -79,7 +79,12 @@ function mount(commit: Commit): Track {
 function step(track: Track, commit: Commit): Track {
   const current = build(commit)
   return {
-    head: nativeChatHeadTrackStep(track.head, paging(commit), track.committed, current),
+    head: nativeChatHeadTrackAcceptPage(
+      nativeChatHeadTrackSettle(track.head, paging(commit)),
+      paging(commit),
+      track.committed,
+      current
+    ),
     committed: current
   }
 }
