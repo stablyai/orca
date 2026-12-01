@@ -4,7 +4,7 @@ import type { ExecutionHostId } from '../../execution-host/execution-host'
 // IPC payload for aiVault:deleteSession.
 export type AiVaultDeleteSessionArgs = {
   agent: AiVaultAgent
-  // Mixed-version optional field; delete validates path/host/agent only, never session identity/liveness.
+  // Mixed-version optional field; when provided for Antigravity, must match the conversation ID in filePath.
   sessionId?: string
   filePath: string
   // The session's host; a runtime-hosted session is deleted by that host.
@@ -19,8 +19,9 @@ export type AiVaultDeleteSessionResult =
   | { outcome: 'failed'; agent: AiVaultAgent; error: string }
 
 // Allow only sessions whose complete unshared data is derivable from the scanned path.
-// Exclude Antigravity/Kimi registries (Antigravity lacks IDs), Codex indexes/hardlink aliases (one-sided deletion reappears), and SQLite rows (OpenCode 1.17.x, Hermes state.db).
+// Exclude Kimi/Kiro registries, Codex indexes/hardlink aliases (one-sided deletion reappears), and SQLite rows (OpenCode 1.17.x, Hermes state.db).
 export const AI_VAULT_DELETABLE_AGENTS = [
+  'antigravity',
   'copilot',
   'cursor',
   'devin',
@@ -82,6 +83,8 @@ export type AiVaultSessionDeleteAllowedResult = {
   resolvedPath: string
   // Remove companions before the transcript so failures leave an on-screen row to retry instead of stranding companions.
   removals: readonly AiVaultSessionDeleteRemoval[]
+  // On-disk transcript witness that must exist as a real file inside its root before deleting any target.
+  witness?: AiVaultSessionDeleteRemoval
 }
 
 export type AiVaultSessionDeleteRejectedResult = {

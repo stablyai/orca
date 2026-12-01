@@ -6,7 +6,10 @@ import {
 } from '../../../../native-chat/transcript-history/opencode/transcript-opencode-sqlite-query'
 import type { AiVaultScanIssue } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { captureOpenCodeSqliteSession } from '../sqlite/session-scanner-opencode-sqlite-capture'
-import { listOpenCodeSqliteSessions } from '../sqlite/session-scanner-opencode-sqlite-list'
+import {
+  listOpenCodeSqliteSessions,
+  readStoredOpenCodeSessionIds
+} from '../sqlite/session-scanner-opencode-sqlite-list'
 import { parseOpenCodeSqliteSession } from '../sqlite/session-scanner-opencode-sqlite'
 import { listOpenCode2SqliteSessions } from '../../opencode2/session-scanner-opencode2-sqlite-list'
 import {
@@ -38,6 +41,10 @@ export async function handleOpenCodeSqliteRequest(
         dbPath: request.dbPath,
         read: (db) => readOpenCode2ForkCoverage(db, request.sessionId, request.sourceSessionId)
       })
+      return { id: request.id, ok: true, value }
+    }
+    if (request.kind === 'stored-session-ids') {
+      const value = readStoredOpenCodeSessionIds(request.dbPath, request.sessionIds)
       return { id: request.id, ok: true, value }
     }
     if (request.kind === 'hermes-history') {

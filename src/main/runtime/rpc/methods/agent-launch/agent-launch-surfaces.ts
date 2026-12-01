@@ -1,5 +1,6 @@
 import {
   agentCopyIdFromLaunchOptions,
+  applyAgentCopyById,
   withoutAgentCopyOption
 } from '../../../../../shared/agent-launch/catalog/agent-copies'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
@@ -8,7 +9,10 @@ import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-
 
 import { callerLaunchSource } from '../../../../agent-launch/agent-started-telemetry'
 import { randomUUID } from 'node:crypto'
-import { narrowStructuredLaunchSeedOptions } from '../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import {
+  narrowStructuredLaunchSeedOptions,
+  structuredLaunchModelSeedOptions
+} from '../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { createStructuredAgentSessionOperationId } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import {
@@ -73,7 +77,18 @@ export function agentLaunchSurfaceFactory(
       // The copy rides in its own create field; as an option a host would refuse it.
       const seeded =
         withoutAgentCopyOption(chatOptions) ??
-        (Object.keys(supported).length > 0 ? supported : undefined)
+        (supported.model
+          ? supportedStructuredSeedOptions(
+              agent,
+              structuredLaunchModelSeedOptions(
+                applyAgentCopyById(context.runtime.requireStore().getSettings(), agentCopy),
+                agent,
+                { ...supported, model: supported.model }
+              )
+            )
+          : Object.keys(supported).length > 0
+            ? supported
+            : undefined)
       // A client that creates chats without starting them starts this one on its first message.
       const atRest =
         firstMessage !== undefined ||
@@ -99,7 +114,7 @@ export function agentLaunchSurfaceFactory(
         },
         worktree: `id:${worktreeId}`,
         agent,
-        ...(chatOptions?.model ? { optionsMode: 'replace-model-selection' as const } : {}),
+        ...(seeded?.model ? { optionsMode: 'replace-model-selection' as const } : {}),
         ...(seeded ? { options: seeded } : {}),
         ...(agentCopy ? { agentCopy } : {}),
         ...(tabId ? { tabId } : {}),
@@ -138,7 +153,8 @@ export function agentLaunchSurfaceFactory(
       paneKey,
       options,
       viewMode,
-      accountEnv
+      accountEnv,
+      signal
     }) => {
       const launchPreferences = toAgentLaunchPreferences(options, agent)
       const attributedLaunchSource = callerLaunchSource(context, launchSource)
@@ -151,6 +167,7 @@ export function agentLaunchSurfaceFactory(
       const created = context.runtime.createTerminal(`id:${worktreeId}`, {
         // An agent launch the caller asked for (CLI, window or paired client) is the user's act.
         wslUserAct: true,
+        ...(signal ? { signal } : {}),
         // Let the runtime build the configured launcher: agent ids are not commands (cursor uses cursor-agent).
         startupAgent: agent,
         terminalImageViewerSupported: terminalImageViewerSupported(context),
@@ -214,8 +231,9 @@ export function agentLaunchSurfaceFactory(
       signal
     }) => {
       const { runtime } = context
+      const launchStarting = freshLaunch || runtime.isTerminalLaunchStarting(handle, agent)
       // A stdin-after-start prompt cannot ride a Windows launch line, so it needs the startup path's Windows proof (#10336).
-      if (freshLaunch && typeof runtime.deliverStartupFollowup === 'function') {
+      if (launchStarting && typeof runtime.deliverStartupFollowup === 'function') {
         return runtime.deliverStartupFollowup(
           handle,
           { agent, prompt: prompt.text },

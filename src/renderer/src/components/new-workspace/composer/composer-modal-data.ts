@@ -11,6 +11,7 @@ import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../..
 import type { WorkspaceStatus } from '../../../../../shared/worktree/types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
+import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
 
 export type ComposerModalData = {
   recovery?: {
@@ -54,4 +55,57 @@ export function composerRecoveryPicks(recovery: ComposerModalData['recovery']): 
 } {
   const { note: _note, agentCopy, ...pick } = recovery ?? { agent: null }
   return { pick, copy: pick.agent && agentCopy ? { agent: pick.agent, copy: agentCopy } : null }
+}
+
+export function hasComposerModalUnsavedDraft(
+  cardProps: {
+    name: string
+    note: string
+    branchNameOverride?: string
+    linkedWorkItem?: LinkedWorkItemSummary | null
+    smartNameSelection: unknown
+  },
+  modalData: ComposerModalData,
+  pickerDraft?: AgentPickerDraft
+): boolean {
+  return (
+    cardProps.name.trim() !== (modalData.prefilledName ?? '').trim() ||
+    cardProps.note.trim() !== (modalData.recovery?.note ?? '').trim() ||
+    Boolean(cardProps.branchNameOverride?.trim()) ||
+    (cardProps.linkedWorkItem?.url ?? null) !== (modalData.linkedWorkItem?.url ?? null) ||
+    cardProps.smartNameSelection !== null ||
+    Boolean(pickerDraft?.pendingArguments?.trim() || pickerDraft?.arguments?.trim())
+  )
+}
+
+/** The modal data a Reopen after a failed create restores: the form as the user left it. */
+export function composerReopenSnapshot(
+  modalData: ComposerModalData,
+  cardProps: Pick<
+    NewWorkspaceComposerCardProps,
+    | 'name'
+    | 'repoId'
+    | 'baseBranch'
+    | 'selectedProjectId'
+    | 'selectedRepoExecutionHostId'
+    | 'selectedProjectHostSetupId'
+  > & { linkedWorkItem?: LinkedWorkItemSummary | null },
+  recovery: NonNullable<ComposerModalData['recovery']>
+): ComposerModalData {
+  return {
+    ...modalData,
+    prefilledName: cardProps.name,
+    initialRepoId: cardProps.repoId,
+    initialBaseBranch: cardProps.baseBranch,
+    initialWorkspaceTarget:
+      cardProps.selectedProjectId && cardProps.selectedRepoExecutionHostId
+        ? {
+            projectId: cardProps.selectedProjectId,
+            hostId: cardProps.selectedRepoExecutionHostId,
+            projectHostSetupId: cardProps.selectedProjectHostSetupId ?? null
+          }
+        : modalData.initialWorkspaceTarget,
+    linkedWorkItem: cardProps.linkedWorkItem,
+    recovery
+  }
 }

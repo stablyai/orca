@@ -8,10 +8,14 @@ import {
   FolderWorkspaceCreateArgs,
   FolderWorkspacePathStatusArgs,
   FolderWorkspaceDeleteArgs,
+  FolderWorkspaceGetArgs,
   FolderWorkspaceUpdateArgs,
   parseProjectGroupIpcArgs
 } from './repo-ipc-arg-schemas'
-import { visibleFolderWorkspaces } from '../../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
+import {
+  visibleFolderWorkspace,
+  visibleFolderWorkspaces
+} from '../../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
 import {
   isLocalWslMoveRow,
   shouldDropWslMoveProjectUpdate
@@ -24,6 +28,15 @@ export function registerFolderWorkspaceHandlers(
     Partial<Pick<OrcaRuntimeService, 'getExistingOrchestrationDb'>>
 ): void {
   ipcMain.handle('folderWorkspaces:list', (): FolderWorkspace[] => visibleFolderWorkspaces(store))
+
+  ipcMain.handle('folderWorkspaces:get', (_event, rawArgs: unknown): FolderWorkspace | null => {
+    const args = parseProjectGroupIpcArgs(
+      FolderWorkspaceGetArgs,
+      rawArgs,
+      'invalid_folder_workspace_get_args'
+    )
+    return visibleFolderWorkspace(store, args.folderWorkspaceId)
+  })
 
   ipcMain.handle('folderWorkspaces:getPathStatus', async (_event, rawArgs: unknown) => {
     const args = parseProjectGroupIpcArgs(

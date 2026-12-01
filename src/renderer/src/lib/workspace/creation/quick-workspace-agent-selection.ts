@@ -67,3 +67,16 @@ export function withQuickWorkspaceAgentCopy(
     legacyLaunchInputs: withCopy(inputs.legacyLaunchInputs)
   }
 }
+
+/** `quickWorkspacePickerInputs` for a launch that may run a named copy of the picked agent. */
+export function quickWorkspaceCopyPickerInputs(
+  draft: AgentPickerDraft | undefined,
+  entry: AgentPickerEntry | undefined,
+  executionHostId: ExecutionHostId | undefined,
+  copyId: string | null | undefined
+): ReturnType<typeof withQuickWorkspaceAgentCopy> {
+  return withQuickWorkspaceAgentCopy(
+    quickWorkspacePickerInputs(draft, entry, executionHostId),
+    copyId
+  )
+}

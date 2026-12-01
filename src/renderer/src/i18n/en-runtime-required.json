@@ -1,5 +1,17 @@
 {
   "accounts": {
+    "antigravity": {
+      "switchSessions": {
+        "bodyFreshCount_one": "{{count}} of them starts a new conversation, because Orca doesn't know which one it was in.",
+        "bodyFreshCount_other": "{{count}} of them start new conversations, because Orca doesn't know which ones they were in.",
+        "body_one": "{{count}} Antigravity session is still running on {{previous}}. Restarting continues the conversation on {{next}}. Busy sessions stop their current work and restart now.",
+        "body_other": "{{count}} Antigravity sessions are still running on {{previous}}. Restarting continues each conversation on {{next}}. Busy sessions stop their current work and restart now.",
+        "freshRestarts_one": "{{count}} starts a new conversation, because Orca doesn't know which one it was in.",
+        "freshRestarts_other": "{{count}} start new conversations, because Orca doesn't know which ones they were in.",
+        "reviewBody_one": "{{count}} Antigravity session wasn't moved to {{next}}.",
+        "reviewBody_other": "{{count}} Antigravity sessions weren't moved to {{next}}."
+      }
+    },
     "claude": {
       "switchSessions": {
         "body_one": "{{count}} Claude session is still running on {{previous}}. Restarting continues the conversation on {{next}}. Busy sessions stop their current work and restart now.",
@@ -19,8 +31,25 @@
     }
   },
   "agentCliUpdate": {
-    "heading_one": "{{count}} CLI update available",
-    "heading_other": "{{count}} CLI updates available",
+    "antigravityProduct": "Antigravity CLI",
+    "auggieProduct": "Auggie",
+    "claudeProduct": "Claude Code",
+    "codebuddyProduct": "CodeBuddy Code",
+    "codexProduct": "Codex CLI",
+    "copilotProduct": "GitHub Copilot CLI",
+    "copilotShortProduct": "Copilot CLI",
+    "cursorProduct": "Cursor CLI",
+    "devinProduct": "Devin CLI",
+    "gooseProduct": "Goose CLI",
+    "grokProduct": "Grok Build",
+    "hermesProduct": "Hermes Agent",
+    "kiloProduct": "Kilo CLI",
+    "kimiProduct": "Kimi Code",
+    "mimoCodeProduct": "MiMo Code",
+    "ompProduct": "OMP",
+    "opencode2Product": "OpenCode 2",
+    "opencodeProduct": "OpenCode",
+    "qwenCodeProduct": "Qwen Code",
     "statusCount_one": "{{count}} CLI update",
     "statusCount_other": "{{count}} CLI updates",
     "toastDone_one": "{{count}} CLI updated",
@@ -106,8 +135,8 @@
         "stoppedUpdate_other": "{{count}} agents stopped when Orca updated."
       },
       "PullRequestPage": {
-        "filesViewed_one": "{{viewed}} / {{count}} file viewed",
-        "filesViewed_other": "{{viewed}} / {{count}} files viewed"
+        "statusChecksFailing_one": "{{count}} check failing",
+        "statusChecksFailing_other": "{{count}} checks failing"
       },
       "QuickOpen": {
         "filesFound_one": "{{count}} file found",
@@ -171,7 +200,9 @@
           "deleteBatchStopped_one": "Could not delete “{{name}}”. {{count}} more was not deleted.",
           "deleteBatchStopped_other": "Could not delete “{{name}}”. {{count}} more were not deleted.",
           "deleteManyDescription_one": "{{count}} artifact will no longer be available at its public link.",
-          "deleteManyDescription_other": "{{count}} artifacts will no longer be available at their public links."
+          "deleteManyDescription_other": "{{count}} artifacts will no longer be available at their public links.",
+          "deleted_one": "{{count}} artifact deleted",
+          "deleted_other": "{{count}} artifacts deleted"
         }
       },
       "automations": {
@@ -216,8 +247,8 @@
           "hostReselection": "Edit the automation and reselect its host before running it."
         },
         "externalScope": {
-          "uncheckedHostCount_one": "External automation managers on {{count}} host could not be checked.",
-          "uncheckedHostCount_other": "External automation managers on {{count}} hosts could not be checked."
+          "uncheckedHostCount_one": "Couldn't check {{count}} host",
+          "uncheckedHostCount_other": "Couldn't check {{count}} hosts"
         },
         "extraAgentArgs": {
           "unsupported": "Extra arguments aren't supported for this agent yet."
@@ -863,6 +894,8 @@
           }
         },
         "serverList": {
+          "sharedLinks_one": "Shared · {{count}} link",
+          "sharedLinks_other": "Shared · {{count}} links",
           "updatesCount_one": "{{count}} update",
           "updatesCount_other": "{{count}} updates"
         },
@@ -1029,8 +1062,8 @@
             "ref": {
               "suggestion": {
                 "toast": {
-                  "staleLocalBranch_one": "Your new worktree is current, but local {{branch}} is {{count}} commit behind, so AI diffs may compare to stale history. Let Orca keep it up to date automatically. Change this anytime in <settings>Settings › {{setting}}</settings>",
-                  "staleLocalBranch_other": "Your new worktree is current, but local {{branch}} is {{count}} commits behind, so AI diffs may compare to stale history. Let Orca keep it up to date automatically. Change this anytime in <settings>Settings › {{setting}}</settings>"
+                  "promptBody_one": "Local {{branch}} is <count>{{count}} commit behind</count>. Orca can sync it so AI diffs stay accurate.",
+                  "promptBody_other": "Local {{branch}} is <count>{{count}} commits behind</count>. Orca can sync it so AI diffs stay accurate."
                 }
               }
             }
@@ -1167,20 +1200,12 @@
       "status": {
         "bar": {
           "NativeChatResumeStatusSegment": {
-            "ariaLabelCount_one": "{{count}} agent available to resume",
-            "ariaLabelCount_other": "{{count}} agents available to resume",
-            "chatsFailedAria_one": "{{count}} agent failed to resume. Click for details.",
-            "chatsFailedAria_other": "{{count}} agents failed to resume. Click for details.",
             "chatsFailedLabel_one": "{{count}} agent failed to resume",
             "chatsFailedLabel_other": "{{count}} agents failed to resume",
-            "checkAriaCount_one": "{{count}} agent to check after resuming. Click for details.",
-            "checkAriaCount_other": "{{count}} agents to check after resuming. Click for details.",
             "checkLabelCount_one": "{{count}} agent to check",
             "checkLabelCount_other": "{{count}} agents to check",
             "labelCount_one": "{{count}} agent to resume",
             "labelCount_other": "{{count}} agents to resume",
-            "resumedAriaCount_one": "{{count}} agent resumed. Click to see it.",
-            "resumedAriaCount_other": "{{count}} agents resumed. Click to see them.",
             "resumedLabelCount_one": "{{count}} agent resumed",
             "resumedLabelCount_other": "{{count}} agents resumed"
           },
@@ -1197,12 +1222,6 @@
             "failedCount_other": "{{count}} server updates failed",
             "updatedCount_one": "{{count}} server updated",
             "updatedCount_other": "{{count}} servers updated"
-          },
-          "ResourceUsageStatusSegment": {
-            "endOrphanTerminals_one": "End {{count}} orphan terminal",
-            "endOrphanTerminals_other": "End {{count}} orphan terminals",
-            "orphanCount_one": "{{count}} orphan",
-            "orphanCount_other": "{{count}} orphans"
           },
           "SkillUpdateStatusSegment": {
             "runningSkills_one": "Updating {{count}} skill…",
@@ -1460,6 +1479,8 @@
         "githubRepo": "{{count}} repositories",
         "githubRepo_one": "a repository",
         "githubRepo_other": "{{count}} repositories",
+        "linearProject_one": "a Linear project",
+        "linearProject_other": "{{count}} Linear projects",
         "linearTeam": "{{count}} Linear teams",
         "linearTeam_one": "a Linear team",
         "linearTeam_other": "{{count}} Linear teams",
@@ -1497,13 +1518,17 @@
       "botPaused": "{{bot}} is paused, so Orca skipped this run.",
       "botsOff": "Bots are turned off in Settings, so Orca skipped this run.",
       "botsOffByTeam": "Bots are turned off by your team, so Orca skipped this run.",
+      "chatDidNotTakeRun": "The agent's chat did not take this run within {{seconds}} s.",
       "destinationChanged": "The automation destination changed before this run could launch.",
+      "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Orca skipped this one.",
       "hooksReviewBlocked": "The agent is waiting for someone to review new or changed hooks (\"Hooks need review\"). Open this run and trust them, or remove them. Scheduled runs keep going and succeed once nothing needs review.",
       "legacyTwinHosts": "This automation was saved before Orca tracked which host it runs on, and its project is on more than one host. Open the automation and pick the host it should run on.",
       "managedHostServer": "Needs migration to {{host}}",
       "missedGraceWindow": "This run was past its missed-run grace window when Orca next checked.",
+      "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",
       "noDispatchHost": "No Orca window was available to launch the automation.",
       "noRunnableHost": "This automation has no host to run on.",
+      "precheckDidNotExit": "Precheck did not exit within {{seconds}} s.",
       "projectPathChanged": "Project path for the selected automation host has changed.",
       "projectSetupMissing": "Project is not set up on the selected automation host anymore.",
       "remoteSchedulingUnavailable": "Remote-server automation scheduling is not available from this Orca client yet. Run this automation on the remote server or update Orca when durable remote scheduling is available.",
@@ -1513,6 +1538,7 @@
       "targetReplaced": "The automation host was removed and re-registered, so this automation must be re-adopted before it can run.",
       "targetSetupMismatch": "Automation run target no longer matches the selected project host setup.",
       "targetUnavailable": "Automation run target is no longer available.",
+      "terminalDidNotStart": "The agent's terminal did not start within {{seconds}} s.",
       "unevaluableSchedule": "Orca could not evaluate this automation and skipped the occurrence.",
       "watchTimedOut": "Orca stopped watching this run after 6h without a completion signal.",
       "workspaceHostAmbiguous": "The automation workspace spans more than one host, so Orca cannot tell which one to run it on.",
@@ -1800,7 +1826,18 @@
     },
     "items": {
       "activity": {
-        "anotherAgent": "Another agent"
+        "anotherAgent": "Another agent",
+        "onPr": "on PR #{{number}}",
+        "setWait": "set wait {{name}}",
+        "waitCancelled": "Wait {{name}} was cancelled",
+        "waitExpired": "Wait {{name}} expired without waking",
+        "waitWoke": "Wait {{name}} woke",
+        "waitWokeAtDeadline": "Wait {{name}} woke at its deadline",
+        "waitWokeOn": "Wait {{name}} woke when {{event}}"
+      },
+      "link": {
+        "automation": "Automation",
+        "watchingPr": "Watching PR #{{number}}"
       },
       "pill": {
         "moveCount_one": "Move {{count}} item to",
@@ -2481,6 +2518,10 @@
       "keywordSignIn": "sign in"
     },
     "native-chat": {
+      "agentMessage": {
+        "foldedCount_one": "{{count}} messages",
+        "foldedCount_other": "{{count}} messages"
+      },
       "approval": {
         "allow": "Allow",
         "deny": "Deny",
@@ -2581,7 +2622,6 @@
         "updatedAutomation": "Updated automation",
         "waitOver": "Wait over",
         "waiting": "Waiting",
-        "waitsFor": "Waits for",
         "webhook": "Webhook",
         "webhookCall": "Webhook call",
         "what": {
@@ -2700,8 +2740,10 @@
         "soul": "Updated soul applied"
       },
       "botCreateOffer": {
+        "agentUnavailable": "Asks for {{agent}} · {{reason}}. Edit to pick an agent.",
         "askedMany": "Asked to take over {{count}} workspaces",
         "askedOne": "Asked to take over 1 workspace",
+        "asksFor": "Asks for {{agent}}",
         "create": "Create bot",
         "created": "Created",
         "createdAskedMany": "Created · asked to take over {{count}} workspaces",
@@ -2719,6 +2761,8 @@
         "originTemplate": "From {{template}}, proposed by {{bot}}",
         "rename": "Rename",
         "reports": "Reports",
+        "runsOn": "Runs on {{agent}}",
+        "runsOnLike": "Runs on {{agent}}, like {{bot}}",
         "takesOver": "Takes over",
         "takesOverMany": "Takes over {{count}} workspaces",
         "takesOverOne": "Takes over 1 workspace",
@@ -2923,6 +2967,7 @@
       "notices": {
         "accountNotMoved": "Couldn't move this chat to {{to}}: {{reason}}",
         "accountSwitch": "Finishing this turn on {{from}}. Your next message uses {{to}}.",
+        "antigravityOutdated": "Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run \"agy update\", then start a new chat.",
         "compaction": "Context compacted",
         "contextCleared": "Context cleared",
         "continuedOutside": "Continued outside this chat.",
@@ -2935,6 +2980,8 @@
         "orcaStopCanContinue": "You can continue in this conversation.",
         "orcaStopCrash": "Orca on {{machine}} stopped unexpectedly while this response was in progress.",
         "orcaStopQuit": "Orca on {{machine}} was closed while this response was in progress.",
+        "orcaStopReboot": "{{machine}} restarted while this response was in progress.",
+        "orcaStopRebootUnnamed": "The remote server restarted while this response was in progress.",
         "orcaStopRemote": "Orca on {{machine}} stopped while this response was in progress.",
         "orcaStopUnnamedServer": "the remote server",
         "orcaStopUpdate": "Orca on {{machine}} restarted for an update while this response was in progress.",
@@ -3155,6 +3202,14 @@
         "clearAllLabel_other": "Clear all {{count}} failed workers",
         "commandCount_one": "{{count}} command",
         "commandCount_other": "{{count}} commands",
+        "elsewhereRowStatic_one": "{{chat}}, {{count}} worker running",
+        "elsewhereRowStatic_other": "{{chat}}, {{count}} workers running",
+        "elsewhereRow_one": "{{chat}}, {{count}} worker running, opens chat",
+        "elsewhereRow_other": "{{chat}}, {{count}} workers running, opens chat",
+        "elsewhereSpoken_one": "{{count}} worker running in other chats",
+        "elsewhereSpoken_other": "{{count}} workers running in other chats",
+        "moreChats_one": "+{{count}} more chat",
+        "moreChats_other": "+{{count}} more chats",
         "newQuestions_one": "{{count}} new worker question waiting on you",
         "newQuestions_other": "{{count}} new worker questions waiting on you",
         "workerCount_one": "{{count}} worker",
@@ -3550,10 +3605,20 @@
     }
   },
   "resourceManager": {
+    "endTerminalsWithNoTab_one": "End {{count}} terminal with no tab",
+    "endTerminalsWithNoTab_other": "End {{count}} terminals with no tab",
     "pty": {
-      "localOwnedCount_one": "{{count}} Orca PTY on this computer",
-      "localOwnedCount_other": "{{count}} Orca PTYs on this computer"
-    }
+      "count_one": "{{count}} PTY",
+      "count_other": "{{count}} PTYs",
+      "endAllRunningCount_one": "{{count}} session is running an agent or another program.",
+      "endAllRunningCount_other": "{{count}} sessions are running agents or other programs.",
+      "endAllUnverifiableCount_one": "Couldn't check for running work in {{count}} terminal.",
+      "endAllUnverifiableCount_other": "Couldn't check for running work in {{count}} terminals.",
+      "endRefusedCount_one": "Could not end {{count}} terminal.",
+      "endRefusedCount_other": "Could not end {{count}} terminals."
+    },
+    "terminalsWithNoTab_one": "{{count}} terminal with no tab",
+    "terminalsWithNoTab_other": "{{count}} terminals with no tab"
   },
   "runtime": {
     "remoteServerPairingErrors": {
@@ -3601,6 +3666,13 @@
   },
   "settings": {
     "agents": {
+      "cliUpdateCheck": {
+        "keywordCheck": "check",
+        "keywordCli": "cli",
+        "keywordUpdate": "update",
+        "keywordUpdates": "updates",
+        "keywordVersion": "version"
+      },
       "defaultSurfaceKeptChat_one": "{{agents}} stays as a chat, as you set.",
       "defaultSurfaceKeptChat_other": "{{agents}} stay as chats, as you set.",
       "defaultSurfaceKeptTerminal_one": "{{agents}} stays in the terminal, as you set.",
@@ -3653,18 +3725,77 @@
         "sendingNotConfigured": "sending diagnostics is not configured for this build"
       }
     },
+    "general": {
+      "about": {
+        "title": "Orca Updates"
+      }
+    },
     "mcp": {
       "serverCount_one": "{{count}} server",
       "serverCount_other": "{{count}} servers"
     },
     "mcpServers": {
+      "agents": {
+        "someOff": "{{count}} agents off",
+        "someOff_one": "{{count}} agent off",
+        "someOff_other": "{{count}} agents off"
+      },
+      "custom": {
+        "addMany": "Add {{count}} servers",
+        "addMany_one": "Add {{count}} server",
+        "addMany_other": "Add {{count}} servers",
+        "found": "Found {{count}} servers",
+        "found_one": "Found {{count}} server",
+        "found_other": "Found {{count}} servers"
+      },
+      "empty": {
+        "copied": "Copied {{count}} servers from {{host}}",
+        "copied_one": "Copied {{count}} server from {{host}}",
+        "copied_other": "Copied {{count}} servers from {{host}}"
+      },
+      "found": {
+        "movedMany_one": "Moved {{count}} server to Orca",
+        "movedMany_other": "Moved {{count}} servers to Orca",
+        "summary": "Found {{count}} servers in {{agents}}",
+        "summary_one": "Found {{count}} server in {{agents}}",
+        "summary_other": "Found {{count}} servers in {{agents}}"
+      },
+      "move": {
+        "allTitle": "Move {{count}} servers to Orca?",
+        "allTitle_one": "Move {{count}} server to Orca?",
+        "allTitle_other": "Move {{count}} servers to Orca?"
+      },
+      "signedInToast": "Signed in to {{name}}",
       "toast": {
+        "addedMany": "{{count}} servers added",
+        "addedMany_one": "{{count}} server added",
+        "addedMany_other": "{{count}} servers added",
+        "newSessionsAllBusy_one": "Applies to new sessions. {{count}} running session is still working.",
+        "newSessionsAllBusy_other": "Applies to new sessions. {{count}} running sessions are still working.",
+        "newSessionsSomeBusy_one": "Applies to new sessions. {{count}} is still working.",
+        "newSessionsSomeBusy_other": "Applies to new sessions. {{count}} are still working.",
+        "restartIdle_one": "Restart {{count}} idle session",
+        "restartIdle_other": "Restart {{count}} idle sessions",
         "restart_one": "Restart {{count}} session",
         "restart_other": "Restart {{count}} sessions",
+        "restartedSkippedDetail_one": "{{count}} session was skipped because it is still working or can’t be resumed.",
+        "restartedSkippedDetail_other": "{{count}} sessions were skipped because they are still working or can’t be resumed.",
+        "restarted_one": "Restarted {{count}} session",
+        "restarted_other": "Restarted {{count}} sessions",
+        "someOff_one": "{{name}} turned off for {{count}} agent",
+        "someOff_other": "{{name}} turned off for {{count}} agents",
+        "someOn_one": "{{name}} turned on for {{count}} agent",
+        "someOn_other": "{{name}} turned on for {{count}} agents",
+        "staleTerminalsAllBusy_one": "{{count}} running session is still working. Restart it when idle to reconnect Orca’s MCP servers.",
+        "staleTerminalsAllBusy_other": "{{count}} running sessions are still working. Restart them when idle to reconnect Orca’s MCP servers.",
         "staleTerminalsOnHost_one": "{{count}} agent terminal on {{host}} uses an older MCP setup",
         "staleTerminalsOnHost_other": "{{count}} agent terminals on {{host}} use an older MCP setup",
+        "staleTerminalsRestartIdleBusy_one": "{{restartable}} idle can be resumed here. {{count}} is still working.",
+        "staleTerminalsRestartIdleBusy_other": "{{restartable}} idle can be resumed here. {{count}} are still working.",
         "staleTerminalsRestartManual_one": "Restart it yourself to reconnect Orca’s MCP servers.",
         "staleTerminalsRestartManual_other": "Restart them yourself to reconnect Orca’s MCP servers.",
+        "staleTerminalsRestartSomeAndBusy_one": "{{restartable}} idle can be resumed here, {{busy}} still working, and 1 to restart yourself.",
+        "staleTerminalsRestartSomeAndBusy_other": "{{restartable}} idle can be resumed here, {{busy}} still working, and {{count}} to restart yourself.",
         "staleTerminalsRestartSome_one": "{{restartable}} can be resumed here. Restart the other one yourself.",
         "staleTerminalsRestartSome_other": "{{restartable}} can be resumed here. Restart the other {{count}} yourself.",
         "staleTerminalsRestart_one": "Restart it to reconnect Orca’s MCP servers.",
@@ -3849,11 +3980,11 @@
         "orcadUnanswered": "Orca’s server in the distro didn’t answer.",
         "peerCheckFailed": "Orca couldn’t ask the WSL host whether another Orca on this computer still uses it: {{detail}}",
         "removalUnrecorded": "Orca couldn’t record what this Remove left running: {{detail}}",
-        "serverIdentityReset": "It runs a reset or reinstalled server, not the one this desktop paired with. Add the host again to pair with it.",
         "restartGaveUp_one": "Could not restart the Orca server in {{distro}} after {{count}} attempt",
         "restartGaveUp_other": "Could not restart the Orca server in {{distro}} after {{count}} attempts",
         "runningListUnavailable": "Windows didn’t report whether the distro is running.",
         "runsAsOtherUser": "Runs as {{user}}. To use {{defaultUser}}, remove the host and add it again.",
+        "serverIdentityReset": "It runs a reset or reinstalled server, not the one this desktop paired with. Add the host again to pair with it.",
         "serviceUnconfirmed": "The WSL service did not confirm whether the distro runs."
       }
     }
@@ -3980,6 +4111,22 @@
       "sessions_other": "{{count}} sessions",
       "turns_one": "{{count}} turn",
       "turns_other": "{{count}} turns"
+    }
+  },
+  "statusBar": {
+    "attention": {
+      "failed_one": "{{count}} failed",
+      "failed_other": "{{count}} failed",
+      "needAttention_one": "{{count}} needs attention",
+      "needAttention_other": "{{count}} need attention",
+      "resumed_one": "{{count}} resumed",
+      "resumed_other": "{{count}} resumed",
+      "toCheck_one": "{{count}} to check",
+      "toCheck_other": "{{count}} to check",
+      "updatesCount_one": "{{count}} update",
+      "updatesCount_other": "{{count}} updates",
+      "updatesNeedAttention_one": "{{count}} update needs attention",
+      "updatesNeedAttention_other": "{{count}} updates need attention"
     }
   },
   "tabHoverCard": {

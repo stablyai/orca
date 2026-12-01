@@ -20,19 +20,19 @@ import { capAnswer } from '../connector-cloud/connector-snapshot'
 import type { ConnectorResult } from '../connector-cloud/connector-cloud-request'
 import type { ConnectorBotPostBody } from '../connector-cloud/connector-replies'
 import type { ConversationKey } from '../external-conversations/external-conversation-types'
-import type { AutomationLaunch } from '../automations/launch/automation-launch'
+import { missedItsThread, type AutomationLaunch } from '../automations/launch/automation-launch'
 import type { BotRunResults } from '../automations/bot-automation-launch'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   alertBotCouldNotStart,
   BOT_COULD_NOT_FINISH_COPY,
+  botRunNotLaunchedAlerts,
   botRunRefusalAlerts,
   notifyBotCouldNotFinish,
   runtimeBotOwnerNotice,
   type BotOwnerNoticeDeps
 } from './bot-could-not-finish'
 import { chatThatTookIt } from './bot-automation-sessions'
-import { missedItsThread } from '../automations/bot-automation-launch'
 import { requireStructuredHost, runtimeBotChats } from './bot-chat-session'
 import { runtimeBotRunNotStarted, showBotRunNotStarted } from './bot-run-not-started'
 import { isQuietBotResult } from '../../shared/bot-quiet-result'
@@ -275,6 +275,12 @@ export function runtimeBotRunRefusals(
   runtime: OrcaRuntimeService
 ): (automation: Pick<Automation, 'name' | 'bot'>, error: string) => void {
   return botRunRefusalAlerts(runtimeBotOwnerNotice(runtime), () => runtime.bots.list())
+}
+
+export function runtimeBotRunsNotLaunched(
+  runtime: OrcaRuntimeService
+): (automation: Pick<Automation, 'name' | 'bot'>) => void {
+  return botRunNotLaunchedAlerts(runtimeBotOwnerNotice(runtime), () => runtime.bots.list())
 }
 
 export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults {

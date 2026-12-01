@@ -1,0 +1,69 @@
+// @vitest-environment happy-dom
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { useCallback, useRef, useState } from 'react'
+import { expect, it, vi } from 'vitest'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
+import type { TaskPageJiraCreationMetadataModel } from '../../jira/creation/use-task-page-jira-creation-metadata'
+import { patchTaskPageGitHubWorkItemPages } from '../mutations/task-page-github-work-item-mutation-pages'
+import { useTaskPagePRCheckHydration } from './use-task-page-pr-check-hydration'
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook reads only id and path to route the read.
+const repo = { id: 'repo-1', path: '/repo', displayName: 'repo' } as Repo
+
+function searchRow(): GitHubWorkItem {
+  return {
+    id: 'pr-7',
+    type: 'pr',
+    number: 7,
+    title: 'Fix',
+    state: 'open',
+    url: 'https://github.com/acme/widgets/pull/7',
+    labels: [],
+    updatedAt: '2026-11-30T00:00:00Z',
+    author: 'octo',
+    repoId: repo.id,
+    headSha: 'abc123',
+    branchName: 'fix'
+  }
+}
+
+// #53448: a list landing swaps in search rows without checks; the row must get its checks back.
+it('restores checks when the list replaces a row that had them', async () => {
+  const fetchPRChecks = vi.fn(async () => [
+    { name: 'ci', status: 'completed', conclusion: 'success', url: null }
+  ])
+  const { result } = renderHook(() => {
+    const [pages, setPages] = useState<(GitHubWorkItem[] | null)[]>([[searchRow()]])
+    const paginationGenerationRef = useRef(0)
+    const patchTaskPageWorkItemRows = useCallback(
+      (
+        key: { id: string; repoId: string },
+        patch: Partial<GitHubWorkItem>,
+        shouldPatch?: (item: GitHubWorkItem) => boolean
+      ) =>
+        setPages((current) => patchTaskPageGitHubWorkItemPages(current, key, patch, shouldPatch)),
+      []
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook reads only these fields of the composed task-page model.
+    const model = {
+      repos: [repo],
+      selectedRepos: [repo],
+      selectedReposKey: repo.id,
+      taskRefreshNonce: 0,
+      workItemsInvalidationNonce: 0,
+      appliedTaskSearch: 'is:pr is:open',
+      paginationGenerationRef,
+      fetchPRChecks,
+      taskSource: 'github',
+      githubMode: 'items',
+      patchTaskPageWorkItemRows
+    } as unknown as TaskPageJiraCreationMetadataModel
+    useTaskPagePRCheckHydration(model, pages[0] ?? [], true)
+    return { row: pages[0]?.[0], setPages }
+  })
+
+  await waitFor(() => expect(result.current.row?.checksSummary?.state).toBe('success'))
+  act(() => result.current.setPages([[searchRow()]]))
+  await waitFor(() => expect(result.current.row?.checksSummary?.state).toBe('success'))
+})
