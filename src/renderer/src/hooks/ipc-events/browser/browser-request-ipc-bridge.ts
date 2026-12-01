@@ -1,5 +1,4 @@
 import { translate } from '@/i18n/i18n'
-import { closeBrowserTabWithReply } from './browser-tab-close-with-reply'
 import { useAppStore } from '../../../store/index'
 import { acquireBrowserAutomationBootstrapLease } from './browser-automation-bootstrap-lease'
 import {
@@ -10,9 +9,10 @@ import {
 import {
   findBrowserTabWorktreeId,
   isBrowserWorkspaceOwnedByPairedServer,
-  isDesktopRenderedBrowserTab,
   resolveRemoteCliBrowserWorkspace
 } from './browser-request-workspace-owner'
+import { createClientHostedTabBesideBrowserPage } from '@/lib/browser/palette/open-client-hosted-link-beside-page'
+import { handleBrowserTabCloseRequest } from './browser-tab-close-request'
 
 function pairedServerWorkspaceError(): string {
   return translate(
@@ -53,6 +53,25 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
   )
   unsubs.push(
     window.api.ui.onRequestTabCreate((data) => {
+      if (data.clientHostedSourcePageId) {
+        void createClientHostedTabBesideBrowserPage({
+          sourcePageId: data.clientHostedSourcePageId,
+          url: data.url,
+          activate: data.activate === true,
+          placementPreference: 'client'
+        }).then(
+          ({ browserPageId, worktreeId }) => {
+            acquireBrowserAutomationBootstrapLease(worktreeId, browserPageId)
+            window.api.ui.replyTabCreate({ requestId: data.requestId, browserPageId })
+          },
+          (err: unknown) =>
+            window.api.ui.replyTabCreate({
+              requestId: data.requestId,
+              error: err instanceof Error ? err.message : 'Tab creation failed'
+            })
+        )
+        return
+      }
       try {
         const store = useAppStore.getState()
         // Why the fallback last: an extension's tab goes where its profile was last used only when
@@ -176,107 +195,5 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
     })
   )
 
-  unsubs.push(
-    window.api.ui.onRequestTabClose((data) => {
-      try {
-        const store = useAppStore.getState()
-        const explicitTargetId = data.tabId ?? null
-        const replyBrowserTabNotFound = (tabId: string): void => {
-          window.api.ui.replyTabClose({
-            requestId: data.requestId,
-            code: 'browser_tab_not_found',
-            error: translate(
-              'auto.hooks.useIpcEvents.0e3cf53060',
-              'Browser tab {{value0}} not found',
-              { value0: tabId }
-            )
-          })
-        }
-        const closeWithReply = (worktreeId: string, workspaceId: string, pageId?: string): void =>
-          closeBrowserTabWithReply({ requestId: data.requestId, worktreeId, workspaceId, pageId })
-        const tabToClose =
-          explicitTargetId ??
-          (data.worktreeId
-            ? (store.activeBrowserTabIdByWorktree?.[data.worktreeId] ?? null)
-            : store.activeBrowserTabId)
-        if (!tabToClose) {
-          window.api.ui.replyTabClose({
-            requestId: data.requestId,
-            error: translate('auto.hooks.useIpcEvents.a8d2bf8e9e', 'No active browser tab to close')
-          })
-          return
-        }
-        const closeWorktreeId = findBrowserTabWorktreeId(store, tabToClose)
-        if (
-          closeWorktreeId &&
-          isBrowserWorkspaceOwnedByPairedServer(store, closeWorktreeId) &&
-          !isDesktopRenderedBrowserTab(store, tabToClose)
-        ) {
-          window.api.ui.replyTabClose({
-            requestId: data.requestId,
-            error: pairedServerWorkspaceError()
-          })
-          return
-        }
-        // Resolve page IDs to workspace IDs for closeBrowserTab; page-close closes the workspace only for its last page.
-        const isWorkspaceId = Object.values(store.browserTabsByWorktree)
-          .flat()
-          .some((ws) => ws.id === tabToClose)
-        if (!isWorkspaceId) {
-          const owningWorkspace = Object.entries(store.browserPagesByWorkspace).find(([, pages]) =>
-            pages.some((p) => p.id === tabToClose)
-          )
-          if (owningWorkspace) {
-            const [workspaceId, pages] = owningWorkspace
-            const owningWorktreeId =
-              Object.entries(store.browserTabsByWorktree).find(([, tabs]) =>
-                tabs.some((tab) => tab.id === workspaceId)
-              )?.[0] ?? null
-            if (data.worktreeId && owningWorktreeId !== data.worktreeId) {
-              replyBrowserTabNotFound(tabToClose)
-              return
-            }
-            if (owningWorktreeId) {
-              closeWithReply(
-                owningWorktreeId,
-                workspaceId,
-                pages.length > 1 ? tabToClose : undefined
-              )
-              return
-            }
-            if (pages.length <= 1) {
-              store.closeBrowserTab(workspaceId)
-            } else {
-              store.closeBrowserPage(tabToClose)
-            }
-            window.api.ui.replyTabClose({ requestId: data.requestId })
-            return
-          }
-        }
-        const owningWorktreeId =
-          Object.entries(store.browserTabsByWorktree).find(([, tabs]) =>
-            tabs.some((tab) => tab.id === tabToClose)
-          )?.[0] ?? null
-        if (owningWorktreeId) {
-          if (data.worktreeId && owningWorktreeId !== data.worktreeId) {
-            replyBrowserTabNotFound(tabToClose)
-            return
-          }
-          closeWithReply(owningWorktreeId, tabToClose)
-          return
-        }
-        if (explicitTargetId) {
-          replyBrowserTabNotFound(explicitTargetId)
-          return
-        }
-        store.closeBrowserTab(tabToClose)
-        window.api.ui.replyTabClose({ requestId: data.requestId })
-      } catch (err) {
-        window.api.ui.replyTabClose({
-          requestId: data.requestId,
-          error: err instanceof Error ? err.message : 'Tab close failed'
-        })
-      }
-    })
-  )
+  unsubs.push(window.api.ui.onRequestTabClose(handleBrowserTabCloseRequest))
 }

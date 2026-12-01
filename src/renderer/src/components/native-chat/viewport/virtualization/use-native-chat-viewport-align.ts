@@ -1,6 +1,6 @@
 // Instant jumps still settle as virtualized rows are measured; retain the target until arrival.
 
-import { useCallback, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 
@@ -51,7 +51,8 @@ export function useNativeChatViewportAlign({
   virtualizer,
   finishReaderTakeover,
   programmaticScrollMarks,
-  holdJumpDrawnAbove
+  holdJumpDrawnAbove,
+  transcriptKey
 }: {
   scrollRef: React.RefObject<HTMLDivElement | null>
   virtualizer: Virtualizer<HTMLDivElement, Element>
@@ -59,6 +60,7 @@ export function useNativeChatViewportAlign({
   programmaticScrollMarks: ProgrammaticScrollMarks
   /** Keeps the virtualizer's `scrollPaddingStart` at the held jump's `drawnAbove` across renders. */
   holdJumpDrawnAbove: (px: number) => void
+  transcriptKey?: string
 }): {
   /** `end` brings the row's end to the viewport's bottom instead, for the newest of a run. */
   /** `inset` lands that many pixels into the row, for a reader returning mid-message. */
@@ -87,6 +89,9 @@ export function useNativeChatViewportAlign({
       })
     | null
   >(null)
+  useLayoutEffect(() => {
+    alignRef.current = null
+  }, [transcriptKey])
 
   const alignToViewportTop = useCallback(
     (element: HTMLElement, edge: NativeChatAlignEdge = 'start', inset = 0) => {

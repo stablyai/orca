@@ -174,7 +174,16 @@ function accountSignedOut(
   const limits = snapshot.rateLimits.codex
   return (
     getCodexAccountAuthWarning({
-      limits: limits ? { status: limits.status, error: limits.error } : null,
+      limits: limits
+        ? {
+            status: limits.status,
+            error: limits.error,
+            usageMetadata: {
+              attemptedAccount: limits.usageMetadata?.attemptedAccount,
+              authFailureAccount: limits.usageMetadata?.authFailureAccount
+            }
+          }
+        : null,
       target: snapshot.rateLimits.codexTarget,
       runtime: { runtime: account.managedHomeRuntime ?? 'host', wslDistro: account.wslDistro },
       activeAccountId,

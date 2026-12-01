@@ -53,6 +53,7 @@ import type { BotWorkspacePlace } from '../../shared/bots/bot-spawned-agent-mute
 import { backfillInstalledBotBackgroundChats } from '../bots/bot-background-chat-backfill'
 import { runtimeBotItems } from '../bots/runtime-bot-items'
 import { botItemOfReport } from '../bots/bot-item-report-fact'
+import { botItemOwnerOfMail } from '../bots/bot-item-owner-admission'
 import { listeningClients } from './orchestration/federation/client-asks/client-ask-listeners'
 
 export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands {
@@ -220,6 +221,8 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
 
   protected override structuredMailReportItem = botItemOfReport(this.botItems)
 
+  protected override structuredMailItemOwner = botItemOwnerOfMail(() => this.bots.list())
+
   abstract deleteAutomation(id: string): Promise<{ removed: boolean; id: string }>
   abstract updateAutomation(id: string, updates: { agentId: Bot['agent'] }): Promise<unknown>
 
@@ -256,6 +259,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
         lookAround: this.lookAround,
         requestTurnEnded: (sessionId, turnId, ended) =>
           this.botSessions.turnEnded(sessionId, turnId, ended),
+        turnReplied: (sessionId, turnId) => this.botSessions.turnReplied(sessionId, turnId),
         recentChats: (botId, sessionId) => this.botSessions.recentChats(botId, sessionId),
         unansweredQuestionNote: (sessionId, botId, clientMessageId) =>
           this.botSessions.unansweredQuestionNote(sessionId, botId, clientMessageId),

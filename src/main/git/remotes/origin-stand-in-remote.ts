@@ -3,6 +3,7 @@ import { deriveOriginStandInRemoteName } from '../../../shared/git/remotes/git-r
 import { readLocalGitConfigSignature } from '../../github/repositories/local-git-config-signature'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { routeLocalGitOptions } from '../command-runner/host-routing/local-git-runtime-route'
+import { withRepositoryGitCause } from '../repository-git-cause'
 import { runCoalescedProbe, type CoalescedProbes } from './coalesced-probe'
 import { REMOTE_URL_PROBE_TIMEOUT_MS } from './remote-git-probe-timeout'
 import { listCachedRemoteNames, type RemoteNameListingGitOptions } from './remote-name-listing'
@@ -43,12 +44,18 @@ async function readUncachedOriginStandInRemoteName(
   effectiveWslDistro: string | undefined,
   admissionTier: RemoteNameListingGitOptions['admissionTier']
 ): Promise<string | null> {
-  const { stdout } = await gitExecFileAsync(['remote', '-v'], {
-    cwd: repoPath,
-    timeout: REMOTE_URL_PROBE_TIMEOUT_MS,
-    ...(effectiveWslDistro ? { wslDistro: effectiveWslDistro } : {}),
-    ...(admissionTier ? { admissionTier } : {})
-  })
+  const { stdout } = await withRepositoryGitCause(
+    repoPath,
+    effectiveWslDistro ? { wslDistro: effectiveWslDistro } : {},
+    { family: 'refs', reason: 'remote-probe', cache: 'miss' },
+    () =>
+      gitExecFileAsync(['remote', '-v'], {
+        cwd: repoPath,
+        timeout: REMOTE_URL_PROBE_TIMEOUT_MS,
+        ...(effectiveWslDistro ? { wslDistro: effectiveWslDistro } : {}),
+        ...(admissionTier ? { admissionTier } : {})
+      })
+  )
   return deriveOriginStandInRemoteName(stdout)
 }
 
@@ -88,21 +95,11 @@ async function readOriginStandInRemoteName(
     }
     originStandInCache.delete(cacheKey)
   }
-  if (configSignatureBefore === undefined) {
-    try {
-      return await readUncachedOriginStandInRemoteName(
-        repoPath,
-        effectiveWslDistro,
-        localGitOptions.admissionTier
-      )
-    } catch {
-      return null
-    }
-  }
 
   // Key in-flight coalescing by observed signature and admission tier so callers seeing newer config
-  // or running interactively never join an older or background probe.
-  const inFlightKey = `${cacheKey}\0${configSignatureBefore}\0${localGitOptions.admissionTier ?? ''}`
+  // or running interactively never join an older or background probe. Unsigned (WSL/UNC) reads
+  // share only the in-flight probe; without a config signature a cached answer could go stale.
+  const inFlightKey = `${cacheKey}\0${configSignatureBefore ?? ''}\0${localGitOptions.admissionTier ?? ''}`
   return runCoalescedProbe(originStandInInFlight, inFlightKey, async (ownsKey) => {
     try {
       const standIn = await readUncachedOriginStandInRemoteName(
@@ -110,7 +107,7 @@ async function readOriginStandInRemoteName(
         effectiveWslDistro,
         localGitOptions.admissionTier
       )
-      if (ownsKey()) {
+      if (ownsKey() && configSignatureBefore !== undefined) {
         const configSignatureAfter = await readLocalGitConfigSignature(configContext)
         if (configSignatureAfter === configSignatureBefore) {
           const cachedAt = Date.now()

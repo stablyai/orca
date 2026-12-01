@@ -17,7 +17,8 @@ vi.mock('../../../browser/guest-lifecycle/manager/browser-manager', () => ({
     awaitGrabSelection: () => new Promise(() => {}),
     cancelGrabOp: () => {},
     getGuestWebContentsId: () => undefined,
-    isGrabPickedElementPresent: async () => true
+    isGrabPickedElementPresent: async () => true,
+    setGrabMode: async () => true
   }
 }))
 
@@ -125,4 +126,48 @@ it("an id-less wait given up mid-wait leaves a newer request's enable arming", a
     cancelled: true
   })
   await expect(newer).resolves.toEqual({ ok: false, reason: 'not-ready' })
+})
+
+it('returns a clean frame mark only for a confirmed clean disable, not for an enable or a missing guest', async () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only identity and lifecycle listeners are touched by grabDocumentScope.
+  const guest = {
+    on: () => {},
+    once: () => {},
+    off: () => {},
+    isDestroyed: () => false
+  } as unknown as Electron.WebContents
+  let liveGuest: Electron.WebContents | null = guest
+  const marked: string[] = []
+  const grab = new RuntimeBrowserGrab(
+    {
+      resolveBrowserCommandTarget: async () => ({ worktreeId: 'wt', browserPageId: 'page-clean' }),
+      resolveBrowserPageWebContents: () => {
+        if (!liveGuest) {
+          throw new Error('gone')
+        }
+        return { browserPageId: 'page-clean', webContents: liveGuest }
+      }
+    },
+    { resolveClientHostedBrowserPage: async () => undefined },
+    (pageId) => marked.push(pageId) + 40
+  )
+
+  await expect(grab.browserGrabSetMode({ page: 'page-clean', enabled: true })).resolves.toEqual({
+    ok: true,
+    clean: false
+  })
+  expect(marked).toEqual([])
+
+  await expect(grab.browserGrabSetMode({ page: 'page-clean', enabled: false })).resolves.toEqual({
+    ok: true,
+    clean: true,
+    cleanFrameMark: 41
+  })
+  expect(marked).toEqual(['page-clean'])
+
+  liveGuest = null
+  await expect(grab.browserGrabSetMode({ page: 'page-clean', enabled: false })).rejects.toThrow(
+    'gone'
+  )
+  expect(marked).toEqual(['page-clean'])
 })

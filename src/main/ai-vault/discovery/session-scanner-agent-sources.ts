@@ -3,12 +3,13 @@ import { basename, dirname, join } from 'node:path'
 import { pathSegments } from './session-file-discovery'
 import { resolveAbsoluteDirOverride } from '../../../shared/file-access/absolute-dir-override'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import type { AiVaultDeletableAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
+import type { AiVaultFileDeletableAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import { resolveGrokSessionsDir } from '../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
 import { uniqueCodexSessionsDirs } from '../scanners/codex/session-scanner-codex-paths'
 import { clineMessagesPathForMetadata } from '../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
 import { isClineSessionMetadataPath } from '../scanners/cline/session-scanner-cline-parser'
 import { cursorChatMetaPath } from '../scanners/cursor/session-scanner-cursor-chat-meta'
+import { defaultDevinCliDirectory } from '../scanners/devin/session-scanner-devin-sources'
 import { devinSessionsDbDependencyPath } from '../scanners/devin/session-scanner-devin-db'
 import { droidSettingsPathForTranscript } from '../scanners/droid/session-scanner-droid-settings'
 import { resolveKimiSessionsDir } from '../scanners/kimi/session-scanner-kimi-paths'
@@ -48,19 +49,6 @@ export function piSessionHistorySessionsDir(): string {
   )
 }
 const PRIME_AGENT_SESSIONS_DIR = primeAgentSessionsDirFromEnv()
-const DEVIN_TRANSCRIPTS_DIR = join(
-  resolveAbsoluteDirOverride(
-    process.env.DEVIN_HOME,
-    process.platform === 'win32'
-      ? join(process.env.APPDATA?.trim() || join(homedir(), 'AppData', 'Roaming'), 'devin', 'cli')
-      : join(
-          process.env.XDG_DATA_HOME?.trim() || join(homedir(), '.local', 'share'),
-          'devin',
-          'cli'
-        )
-  ),
-  'transcripts'
-)
 const DROID_SESSIONS_DIR = join(homedir(), '.factory', 'sessions')
 const DROID_PROJECTS_DIR = join(homedir(), '.factory', 'projects')
 const CLINE_SESSIONS_DIR =
@@ -83,7 +71,7 @@ export type AiVaultAgentSource = {
 }
 
 type AiVaultAgentSourceTable = Record<
-  Exclude<AiVaultDeletableAgent, 'antigravity'>,
+  Exclude<AiVaultFileDeletableAgent, 'antigravity'>,
   AiVaultAgentSource
 > &
   Partial<Record<AiVaultAgent, AiVaultAgentSource>>
@@ -163,18 +151,16 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
   },
   devin: {
     rootDirs: (options, wslHomeDirs) => [
-      ...sessionRootDirs(options.devinTranscriptsDir ?? DEVIN_TRANSCRIPTS_DIR, wslHomeDirs, [
-        '.local',
-        'share',
-        'devin',
-        'cli',
-        'transcripts'
-      ]),
-      // Devin 3000.10.31 exports ATIF to agent_logs by default.
-      ...(options.devinTranscriptsDir ? [] : [join(dirname(DEVIN_TRANSCRIPTS_DIR), 'agent_logs')]),
-      ...wslHomeDirs.map((homeDir) =>
-        join(homeDir, '.local', 'share', 'devin', 'cli', 'agent_logs')
-      )
+      ...(options.devinTranscriptsDir
+        ? [options.devinTranscriptsDir]
+        : [
+            join(defaultDevinCliDirectory(), 'transcripts'),
+            join(defaultDevinCliDirectory(), 'agent_logs')
+          ]),
+      ...[
+        ...(options.devinAccountCliDirs ?? []),
+        ...wslHomeDirs.map((home) => join(home, '.local', 'share', 'devin', 'cli'))
+      ].flatMap((cliDir) => ['transcripts', 'agent_logs'].map((dir) => join(cliDir, dir)))
     ],
     mergeRootDiscoveries: true,
     extensions: ['.json'],
@@ -283,13 +269,13 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
   }
 }
 
-export function sessionDeleteAgentSource(agent: AiVaultDeletableAgent): AiVaultAgentSource {
+export function sessionDeleteAgentSource(agent: AiVaultFileDeletableAgent): AiVaultAgentSource {
   return agent === 'antigravity' ? ANTIGRAVITY_SESSION_SOURCE : AI_VAULT_AGENT_SOURCES[agent]
 }
 
 // The Pi walk labels the OMP transcripts it reads, so an OMP row can sit under Pi's roots too.
 export function sessionRowRootDirs(
-  agent: AiVaultDeletableAgent,
+  agent: AiVaultFileDeletableAgent,
   options: AiVaultScanOptions,
   wslHomeDirs: readonly string[]
 ): string[] {

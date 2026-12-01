@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import type * as OsModule from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { loadUserSshConfig } from './ssh-config-parser'
+import { searchSshConfigHosts } from './ssh-config-host-picker'
+import { loadUserSshConfig, parseSshConfig, sshConfigHostsToTargets } from './ssh-config-parser'
 
 const { homedirMock, hostnameMock, userInfoMock } = vi.hoisted(() => ({
   homedirMock: vi.fn(() => '/home/testuser'),
@@ -239,5 +240,42 @@ Host 'quoted-key' team#1 # comment
       'nested',
       'recursive'
     ])
+  })
+})
+
+describe('ssh config proxy opt-out', () => {
+  it('imports ProxyJump/ProxyCommand none as no proxy, even ahead of a later value', () => {
+    const hosts = parseSshConfig(
+      [
+        'Host bastion',
+        '  HostName bastion.example.com',
+        '  ProxyJump none',
+        '  ProxyJump later-jump',
+        'Host direct',
+        '  ProxyCommand None',
+        'Host web',
+        '  ProxyJump bastion'
+      ].join('\n')
+    )
+
+    const expected = [
+      { alias: 'bastion', jumpHost: undefined, proxyCommand: undefined },
+      { alias: 'direct', jumpHost: undefined, proxyCommand: undefined },
+      { alias: 'web', jumpHost: 'bastion', proxyCommand: undefined }
+    ]
+    expect(
+      sshConfigHostsToTargets(hosts, new Set()).map((target) => ({
+        alias: target.label,
+        jumpHost: target.jumpHost,
+        proxyCommand: target.proxyCommand
+      }))
+    ).toEqual(expected)
+    expect(
+      searchSshConfigHosts(hosts, []).hosts.map((summary) => ({
+        alias: summary.alias,
+        jumpHost: summary.jumpHost,
+        proxyCommand: summary.proxyCommand
+      }))
+    ).toEqual(expected)
   })
 })

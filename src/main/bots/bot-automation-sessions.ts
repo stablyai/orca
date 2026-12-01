@@ -7,13 +7,8 @@ import type { BotAutomationSessions } from '../automations/bot-automation-launch
 import type { BotRunSend } from './bot-run-turn-watch'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { StructuredSessionTurnOutcome } from '../runtime/orchestration/turn-delivery/send-agent-turn'
-import {
-  botMessageBody,
-  runtimeBotChats,
-  startBotSession,
-  type BotRunFields,
-  type botChatSessions
-} from './bot-chat-session'
+import { runtimeBotChats, startBotSession, type botChatSessions } from './bot-chat-session'
+import { botMessageBody, type BotRunFields } from './bot-run-message-body'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { chatIsIdle, stopChat } from '../external-conversations/external-conversation-chat'
 import { botChatTakingMail } from '../runtime/rpc/methods/bots-chats'
@@ -93,8 +88,8 @@ export function botAutomationSessions(
         named,
         ...(beforeFirstMessage || beforeDelivery ? [{ beforeFirstMessage, beforeDelivery }] : [])
       )
-      // The prompt is already in: a failed rename must not disown the run's session.
-      await deps.nameSession(sessionId, title).catch((error: unknown) => {
+      // The prompt is already in: a failed or slow rename must not disown the run's session.
+      void deps.nameSession(sessionId, title).catch((error: unknown) => {
         console.warn('[bots] could not name an automation conversation', error)
       })
       return {
@@ -125,12 +120,7 @@ export function botAutomationSessions(
   }
 }
 
-/** `refuseDuringShutdown`: its new conversations cancel instead of installing the chat host once
- *  the app or server is shutting down (Tidy-up's). */
-export function runtimeBotAutomationSessions(
-  runtime: OrcaRuntimeService,
-  options: { refuseDuringShutdown?: true } = {}
-): BotAutomationSessions {
+export function runtimeBotAutomationSessions(runtime: OrcaRuntimeService): BotAutomationSessions {
   const sessions = botAutomationSessions({
     chats: runtimeBotChats(runtime),
     chatTakingMail: (bot, chatId) => botChatTakingMail(runtime, bot, chatId),
@@ -140,8 +130,7 @@ export function runtimeBotAutomationSessions(
         background: true,
         actsFor,
         ...gates,
-        ...(sessionId ? { sessionId } : {}),
-        ...options
+        ...(sessionId ? { sessionId } : {})
       }),
     sendToGroupRoom: (bot, sessionId, text, run) =>
       sendBotGroupAutomationRun(runtimeBotGroups(runtime), bot, sessionId, text, run),

@@ -25,6 +25,7 @@ import {
   isSubagentBlock,
   isSubagentGroupBlock
 } from '../../../../shared/native-chat/native-chat-types'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 
 /** One offer per crashed run: the same run re-derives the same witness on every start. */
 export function crashCutTeardownId(runtime: string): string {
@@ -34,7 +35,7 @@ export function crashCutTeardownId(runtime: string): string {
 function label(text: string | undefined): string {
   const trimmed = text?.trim() ?? ''
   return trimmed.length > AGENT_SESSION_RESTART_ACTIVITY_MAX_LABEL_LENGTH
-    ? `${trimmed.slice(0, AGENT_SESSION_RESTART_ACTIVITY_MAX_LABEL_LENGTH - 1)}…`
+    ? `${sliceAtCodeUnitLimit(trimmed, AGENT_SESSION_RESTART_ACTIVITY_MAX_LABEL_LENGTH - 1)}…`
     : trimmed
 }
 

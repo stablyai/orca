@@ -262,6 +262,7 @@ export function MobileBotAddConnector(props: {
                 const { name, line, icon } = copy[option.id]
                 return (
                   <ListRow
+                    emphasis="content"
                     key={option.id}
                     leading={icon}
                     title={name}
@@ -286,6 +287,7 @@ export function MobileBotAddConnector(props: {
                 const onBot = props.apps.added.has(app.id)
                 return (
                   <ListRow
+                    emphasis="content"
                     key={app.id}
                     leading={<AppLogoMark slug={app.id} />}
                     title={app.name}
@@ -310,6 +312,7 @@ export function MobileBotAddConnector(props: {
                 const own = curated.get(app.slug)
                 return (
                   <ListRow
+                    emphasis="content"
                     key={app.slug}
                     leading={<AppLogoMark slug={app.slug} />}
                     title={app.name}
