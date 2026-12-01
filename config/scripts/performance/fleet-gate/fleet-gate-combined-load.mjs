@@ -298,6 +298,9 @@ export async function runCombinedLoad({ page, windowMs, runDir, stub, measureSeg
     }
     await sleep(STREAM_SETTLE_MS)
     const activeTitleStreams = await countActiveTitleStreams(page, startedTerminals.terminals)
+    console.log(
+      `[fleet-gate] combined-load setup: ${String(startedTerminals.created)} terminals (${String(activeTitleStreams)} watched), ${String(launchedChats)} chats`
+    )
     if (activeTitleStreams < MIN_ACTIVE_TITLE_STREAMS) {
       problems.push(
         `only ${String(activeTitleStreams)} of ${String(COMBINED_TERMINALS)} streaming terminals reached renderer title consumers`

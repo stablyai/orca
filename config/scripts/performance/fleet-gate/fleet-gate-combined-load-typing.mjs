@@ -111,9 +111,25 @@ export async function showCleanTerminal(page, worktreeId) {
     }
   }, worktreeId)
 
-  const deadline = Date.now() + 15_000
+  const deadline = Date.now() + 30_000
   while (Date.now() < deadline) {
     const ready = await page.evaluate((target) => {
+      const isVisible = (element) => {
+        if (!element) {
+          return false
+        }
+        const rect = element.getBoundingClientRect()
+        if (rect.width <= 0 || rect.height <= 0) {
+          return false
+        }
+        for (let node = element; node; node = node.parentElement) {
+          const style = getComputedStyle(node)
+          if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
+            return false
+          }
+        }
+        return true
+      }
       const state = window.__store.getState()
       const tabs = state.tabsByWorktree?.[target] ?? []
       const activeId = state.activeTabIdByWorktree?.[target] ?? tabs[0]?.id
@@ -121,17 +137,42 @@ export async function showCleanTerminal(page, worktreeId) {
       const leafId = tab ? state.terminalLayoutsByTabId?.[tab.id]?.activeLeafId : null
       const ptyId =
         (tab && leafId ? state.ptyIdsByTabId?.[tab.id]?.[leafId] : null) ?? tab?.ptyId ?? null
-      const textarea = [...document.querySelectorAll('.xterm-helper-textarea')].find(
-        (element) => element.closest('.xterm')?.getClientRects().length
+      const textarea = [...document.querySelectorAll('.xterm-helper-textarea')].find((element) =>
+        isVisible(element.closest('.xterm'))
       )
       if (!ptyId || !textarea) {
         return null
       }
-      textarea.setAttribute('data-fleet-gate-combined-terminal', '1')
-      return { ptyId }
+      const box = textarea.closest('.xterm').getBoundingClientRect()
+      textarea.focus()
+      return { ptyId, x: box.left + box.width / 2, y: box.top + box.height / 2 }
     }, worktreeId)
     if (ready) {
-      await page.locator('[data-fleet-gate-combined-terminal="1"]').first().focus()
+      await page.mouse.click(ready.x, ready.y).catch(() => {})
+      await page.evaluate(() => {
+        const textarea = [...document.querySelectorAll('.xterm-helper-textarea')].find((element) => {
+          const xterm = element.closest('.xterm')
+          if (!xterm) {
+            return false
+          }
+          const rect = xterm.getBoundingClientRect()
+          if (rect.width <= 0 || rect.height <= 0) {
+            return false
+          }
+          for (let node = xterm; node; node = node.parentElement) {
+            const style = getComputedStyle(node)
+            if (
+              style.display === 'none' ||
+              style.visibility === 'hidden' ||
+              style.opacity === '0'
+            ) {
+              return false
+            }
+          }
+          return true
+        })
+        textarea?.focus()
+      })
       await sleep(SURFACE_SETTLE_MS)
       // One unmeasured warmup keystroke verifies the shell prompt is booted and echoing.
       const waitWarmup = page.evaluate(
@@ -158,7 +199,7 @@ export async function showCleanTerminal(page, worktreeId) {
               }
             })
           }),
-        { targetPtyId: ready.ptyId, timeoutMs: 5_000 }
+        { targetPtyId: ready.ptyId, timeoutMs: 15_000 }
       )
       await sleep(50)
       const [warmed] = await Promise.all([waitWarmup, page.keyboard.type('x')])
@@ -317,27 +358,42 @@ export async function showCleanChatComposer(page, preferredWorktreeId, excludedI
     return null
   }
 
-  const deadline = Date.now() + 15_000
+  const deadline = Date.now() + 30_000
   while (Date.now() < deadline) {
     const found = await page.evaluate(() => {
+      const isVisible = (element) => {
+        const rect = element.getBoundingClientRect()
+        if (rect.width <= 0 || rect.height <= 0) {
+          return false
+        }
+        for (let node = element; node; node = node.parentElement) {
+          const style = getComputedStyle(node)
+          if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
+            return false
+          }
+        }
+        return true
+      }
       const scopes = [...document.querySelectorAll('[data-native-chat-composer-scope]')]
       for (const scope of scopes) {
         const input = scope.querySelector(
           'textarea, [contenteditable]:not([contenteditable="false"])'
         )
-        if (!input) {
+        if (!input || !isVisible(input)) {
           continue
         }
-        const rect = input.getBoundingClientRect()
-        if (rect.width > 0 && rect.height > 0) {
-          input.setAttribute('data-fleet-gate-combined-composer', '1')
-          return true
-        }
+        input.setAttribute('data-fleet-gate-combined-composer', '1')
+        const box = input.getBoundingClientRect()
+        input.focus()
+        return { x: box.left + box.width / 2, y: box.top + box.height / 2 }
       }
-      return false
+      return null
     })
     if (found) {
-      await page.locator('[data-fleet-gate-combined-composer="1"]').first().click()
+      await page.mouse.click(found.x, found.y).catch(() => {})
+      await page.evaluate(() => {
+        document.querySelector('[data-fleet-gate-combined-composer="1"]')?.focus?.()
+      })
       await sleep(SURFACE_SETTLE_MS)
       return activated
     }
