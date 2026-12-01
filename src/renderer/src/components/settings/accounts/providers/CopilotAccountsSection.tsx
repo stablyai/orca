@@ -63,6 +63,7 @@ export function CopilotAccountsSection({
   const loading = statusOverride === undefined ? !loaded : false
   const [refreshing, setRefreshing] = useState(false)
   const latestLoad = useRef(0)
+  const surfaceOpen = useRef<Promise<number> | null>(null)
 
   const loadStatus = useCallback(async (): Promise<void> => {
     const generation = latestLoad.current + 1
@@ -94,8 +95,44 @@ export function CopilotAccountsSection({
     void loadStatus()
   }, [loadStatus, statusOverride, storedUsage?.updatedAt])
 
-  const handleRefreshUsage = (): Promise<void> =>
-    refreshShownCopilotUsage(refreshRateLimits, setRefreshing)
+  useEffect(() => {
+    if (statusOverride !== undefined) {
+      return
+    }
+    let releaseId: number | null = null
+    let cancelled = false
+    const opened = window.api.copilotAccounts.openSettingsSurface()
+    surfaceOpen.current = opened
+    void opened.then((id) => {
+      if (cancelled) {
+        void window.api.copilotAccounts.closeSettingsSurface(id)
+        return
+      }
+      releaseId = id
+    })
+    return () => {
+      cancelled = true
+      surfaceOpen.current = null
+      if (releaseId !== null) {
+        const id = releaseId
+        releaseId = null
+        void window.api.copilotAccounts.closeSettingsSurface(id)
+      }
+    }
+  }, [statusOverride])
+
+  const handleRefreshUsage = async (): Promise<void> => {
+    if (surfaceOpen.current) {
+      await surfaceOpen.current.catch(() => undefined)
+    }
+    try {
+      await refreshShownCopilotUsage(refreshRateLimits, setRefreshing)
+    } finally {
+      if (statusOverride === undefined) {
+        await loadStatus()
+      }
+    }
+  }
 
   const signedIn = status?.signedIn === true
   const buckets = copilotUsage?.buckets ?? []
@@ -186,6 +223,8 @@ export function CopilotAccountsSection({
                         )}
                 </p>
               </>
+            ) : status?.error ? (
+              <p className="text-xs font-medium">{status.error}</p>
             ) : (
               <>
                 <p className="text-xs font-medium">
@@ -202,7 +241,9 @@ export function CopilotAccountsSection({
                 </p>
               </>
             )}
-            {status?.error ? <p className="text-xs text-destructive">{status.error}</p> : null}
+            {signedIn && status?.error ? (
+              <p className="text-xs text-destructive">{status.error}</p>
+            ) : null}
           </div>
           <Button
             variant="outline"

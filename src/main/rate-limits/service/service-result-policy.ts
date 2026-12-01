@@ -27,6 +27,26 @@ export function hasUsageWindows(limits: ProviderRateLimits): boolean {
   )
 }
 
+/**
+ * Copilot stamps the CLI login it tried onto a failed reading. When that login is a different
+ * account from the stored allowance, the old windows must not stay up for the stale window.
+ * An unknown login on either side keeps the existing retain path.
+ */
+export function copilotAttemptedLoginChanged(
+  previous: ProviderRateLimits | null | undefined,
+  fresh: ProviderRateLimits
+): boolean {
+  const previousLogin = previous?.usageMetadata?.copilotLogin
+  const attemptedLogin = fresh.usageMetadata?.copilotLogin
+  return (
+    typeof previousLogin === 'string' &&
+    previousLogin.length > 0 &&
+    typeof attemptedLogin === 'string' &&
+    attemptedLogin.length > 0 &&
+    previousLogin !== attemptedLogin
+  )
+}
+
 // Another runtime's or login's last reading must not stand in for this one's failure.
 export function hasKnownProvenanceChange(
   previous: ProviderRateLimits | null,

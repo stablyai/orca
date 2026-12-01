@@ -101,6 +101,9 @@ export type CursorAccountsApi = {
 
 export type CopilotAccountsApi = {
   getStatus: () => Promise<CopilotAccountStatus>
+  /** The Accounts section is open, so a hidden status-bar chip must not skip this fetch. */
+  openSettingsSurface: () => Promise<number>
+  closeSettingsSurface: (id: number) => Promise<void>
 }
 
 export type MinimaxCredentialsApi = {

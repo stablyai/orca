@@ -70,6 +70,7 @@ it('uses the Copilot CLI account instead of a different gh login', async () => {
   const result = await fetchCopilotRateLimits({
     ...options,
     readUser: async () => ({
+      configLogin: 'cli-user',
       payload: {
         login: 'cli-user',
         copilot_plan: 'business',
@@ -117,5 +118,173 @@ it('stays unavailable when gh is missing or signed out', async () => {
     status: 'unavailable',
     error: 'Not signed in to GitHub — run `gh auth login`',
     usageMetadata: { failureKind: 'missing-credentials' }
+  })
+})
+
+const GH_WITH_AIC = {
+  ...FIXTURE,
+  login: 'gh-user',
+  quota_snapshots: {
+    ...FIXTURE.quota_snapshots,
+    premium_interactions: {
+      remaining: 100,
+      entitlement: 200,
+      percent_remaining: 50,
+      unlimited: false
+    }
+  }
+}
+
+it('does not show a different gh account when a Copilot CLI login is set', async () => {
+  const { calls, options } = harness({
+    code: 0,
+    signal: null,
+    stdout: JSON.stringify(GH_WITH_AIC),
+    stderr: '',
+    timedOut: false
+  })
+  const result = await fetchCopilotRateLimits({
+    ...options,
+    readUser: async () => ({ payload: null, configLogin: 'cli-user' })
+  })
+  expect(calls).toHaveLength(1)
+  expect(result.status).toBe('unavailable')
+  expect(result.buckets).toBeUndefined()
+  expect(result.usageMetadata?.copilotLogin).toBe('cli-user')
+})
+
+it('accepts gh when that login is the configured Copilot CLI login', async () => {
+  const { options } = harness({
+    code: 0,
+    signal: null,
+    stdout: JSON.stringify({ ...GH_WITH_AIC, login: 'cli-user' }),
+    stderr: '',
+    timedOut: false
+  })
+  const result = await fetchCopilotRateLimits({
+    ...options,
+    readUser: async () => ({ payload: null, configLogin: 'cli-user' })
+  })
+  expect(result.status).toBe('ok')
+  expect(result.usageMetadata?.copilotLogin).toBe('cli-user')
+  expect(result.buckets?.map((bucket) => bucket.name)).toContain('AIC')
+})
+
+it('does not publish an expired CLI window as a current reading', async () => {
+  const { calls, options } = harness({
+    code: 0,
+    signal: null,
+    stdout: JSON.stringify(FIXTURE),
+    stderr: '',
+    timedOut: false
+  })
+  const result = await fetchCopilotRateLimits({
+    ...options,
+    readUser: async () => ({
+      configLogin: null,
+      payload: {
+        login: 'cli-user',
+        quota_reset_date: '2020-01-01',
+        quota_snapshots: {
+          premium_interactions: {
+            entitlement: 6500,
+            remaining: 440,
+            percent_remaining: 6.7,
+            unlimited: false
+          }
+        }
+      }
+    })
+  })
+  expect(calls).toHaveLength(1)
+  expect(result.status).toBe('ok')
+  expect(result.usageMetadata?.copilotLogin).toBe('gh-user')
+  expect(result.session?.usedPercent).toBe(0)
+  expect(result.buckets?.map((bucket) => bucket.name)).toEqual(['Chat', 'Completions'])
+})
+
+it('stays unavailable when the only windows have already reset', async () => {
+  const { options } = harness({
+    code: 0,
+    signal: null,
+    stdout: JSON.stringify({ ...FIXTURE, quota_reset_date: '2020-01-01' }),
+    stderr: '',
+    timedOut: false
+  })
+  const result = await fetchCopilotRateLimits(options)
+  expect(result.status).toBe('unavailable')
+  expect(result.buckets).toBeUndefined()
+})
+
+it('does not treat Chat alone as the AIC reading that skips gh', async () => {
+  const { calls, options } = harness({
+    code: 0,
+    signal: null,
+    stdout: JSON.stringify(GH_WITH_AIC),
+    stderr: '',
+    timedOut: false
+  })
+  const result = await fetchCopilotRateLimits({
+    ...options,
+    readUser: async () => ({
+      configLogin: null,
+      payload: {
+        login: 'cli-user',
+        quota_reset_date: '2026-12-01',
+        quota_snapshots: {
+          premium_interactions: { entitlement: 0, remaining: 0, unlimited: false },
+          chat: { entitlement: 100, remaining: 40, percent_remaining: 40, unlimited: false }
+        }
+      }
+    })
+  })
+  expect(calls).toHaveLength(1)
+  expect(result.usageMetadata?.copilotLogin).toBe('gh-user')
+  expect(result.buckets?.map((bucket) => bucket.name)).toContain('AIC')
+})
+
+it('keeps the CLI Chat reading when gh belongs to a different login', async () => {
+  const { calls, options } = harness({
+    code: 0,
+    signal: null,
+    stdout: JSON.stringify(GH_WITH_AIC),
+    stderr: '',
+    timedOut: false
+  })
+  const result = await fetchCopilotRateLimits({
+    ...options,
+    readUser: async () => ({
+      configLogin: 'cli-user',
+      payload: {
+        login: 'cli-user',
+        quota_reset_date: '2026-12-01',
+        quota_snapshots: {
+          chat: { entitlement: 100, remaining: 40, percent_remaining: 40, unlimited: false }
+        }
+      }
+    })
+  })
+  expect(calls).toHaveLength(1)
+  expect(result.status).toBe('ok')
+  expect(result.usageMetadata?.copilotLogin).toBe('cli-user')
+  expect(result.buckets?.map((bucket) => bucket.name)).toEqual(['Chat'])
+})
+
+it('records the CLI login it tried when the fallback cannot run', async () => {
+  const { options } = harness({
+    code: 1,
+    signal: null,
+    stdout: '',
+    stderr: '',
+    timedOut: false
+  })
+  const result = await fetchCopilotRateLimits({
+    ...options,
+    resolveCommand: async () => null,
+    readUser: async () => ({ payload: null, configLogin: 'next-user' })
+  })
+  expect(result).toMatchObject({
+    status: 'unavailable',
+    usageMetadata: { failureKind: 'cli-unavailable', copilotLogin: 'next-user' }
   })
 })

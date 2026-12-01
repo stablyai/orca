@@ -3,7 +3,10 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 export type CopilotCliUserRead = {
-  payload: unknown
+  /** Matching CLI cache entry, or null when that login has none. */
+  payload: unknown | null
+  /** Login from config.json. Null when that file names no login, including when it cannot be read. */
+  configLogin: string | null
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -69,13 +72,14 @@ export function copilotAccountFromFiles(
   config: unknown,
   cache: unknown
 ): { signedIn: boolean; login: string | null; planType: string | null } {
+  // Sign-in is config.json only. A cache payload can belong to a previous login and is not an account.
   const configLogin = loginFromConfig(config)
   const payload = selectCopilotCliUserPayload(cache, configLogin)
-  const payloadLogin = isRecord(payload) && typeof payload.login === 'string' ? payload.login : null
-  const login = configLogin ?? payloadLogin
   const planType =
-    isRecord(payload) && typeof payload.copilot_plan === 'string' ? payload.copilot_plan : null
-  return { signedIn: login !== null, login, planType }
+    configLogin && isRecord(payload) && typeof payload.copilot_plan === 'string'
+      ? payload.copilot_plan
+      : null
+  return { signedIn: configLogin !== null, login: configLogin, planType }
 }
 
 function loginFromConfig(config: unknown): string | null {
@@ -112,17 +116,14 @@ export async function readCopilotCliAccount(): Promise<{
 
 /** The CLI user cache, not `gh`, because those can be different GitHub accounts. */
 export async function readCopilotCliUser(): Promise<CopilotCliUserRead | null> {
-  try {
-    const [cacheText, configText] = await Promise.all([
-      readFile(join(copilotCacheHome(), 'copilot-user-cache.json'), 'utf8'),
-      readFile(join(copilotConfigHome(), 'config.json'), 'utf8').catch(() => '')
-    ])
-    const payload = selectCopilotCliUserPayload(
-      parseJsonObject(cacheText),
-      loginFromConfig(parseJsonObject(configText))
-    )
-    return payload ? { payload } : null
-  } catch {
+  const [cacheText, configText] = await Promise.all([
+    readFile(join(copilotCacheHome(), 'copilot-user-cache.json'), 'utf8').catch(() => ''),
+    readFile(join(copilotConfigHome(), 'config.json'), 'utf8').catch(() => '')
+  ])
+  const configLogin = loginFromConfig(parseJsonObject(configText))
+  const payload = selectCopilotCliUserPayload(parseJsonObject(cacheText), configLogin)
+  if (!payload && configLogin === null) {
     return null
   }
+  return { payload: payload ?? null, configLogin }
 }

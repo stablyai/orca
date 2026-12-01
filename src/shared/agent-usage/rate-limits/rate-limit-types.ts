@@ -96,7 +96,11 @@ export type UsageRateLimitMetadata = {
   attemptedAccount?: UsageReadingAccount
   /** Codex: the managed login this auth rejection actually came from. */
   authFailureAccount?: UsageReadingAccount & { accountId: string }
-  /** GitHub login the Copilot payload belongs to. Absent when that payload names no login. */
+  /**
+   * GitHub login this Copilot reading belongs to. A successful gh fallback names only the login
+   * in that payload. A failed read names the Copilot CLI login it tried, and omits this when
+   * that login is unknown.
+   */
   copilotLogin?: string | null
 }
 

@@ -19,6 +19,39 @@ type UsagePolicyUI = {
   statusBarItems?: readonly StatusBarItem[]
 }
 
+let copilotSettingsSurfaces = 0
+const copilotSettingsListeners = new Set<() => void>()
+
+/** Accounts → Copilot is open. Hidden status-bar chips stay quiet; this surface does not. */
+export function isCopilotSettingsSurfaceOpen(): boolean {
+  return copilotSettingsSurfaces > 0
+}
+
+export function retainCopilotSettingsSurface(): () => void {
+  copilotSettingsSurfaces += 1
+  for (const listener of copilotSettingsListeners) {
+    listener()
+  }
+  let released = false
+  return () => {
+    if (released) {
+      return
+    }
+    released = true
+    copilotSettingsSurfaces = Math.max(0, copilotSettingsSurfaces - 1)
+    for (const listener of copilotSettingsListeners) {
+      listener()
+    }
+  }
+}
+
+export function onCopilotSettingsSurfaceChanged(listener: () => void): () => void {
+  copilotSettingsListeners.add(listener)
+  return () => {
+    copilotSettingsListeners.delete(listener)
+  }
+}
+
 /** Decide whether a host may poll a provider's usage from its agent toggle and visible surfaces. */
 export function resolveProviderUsagePolicy(
   provider: GatedUsageProvider,
@@ -49,8 +82,10 @@ export function resolveProviderUsagePolicy(
     case 'cursor':
       return isTuiAgentEnabled('cursor', disabled) || usageSurfaceShown ? 'enabled' : 'disabled'
     case 'copilot':
-      // The chip reads the Copilot CLI cache and does not wait for the binary, so only a hidden surface stops it.
-      return usageSurfaceShown ? 'enabled' : 'disabled'
+      // The chip reads the Copilot CLI cache and does not wait for the binary, so a hidden
+      // status bar stops background polls. The Accounts section is itself a reader: opening
+      // it, and Refresh usage inside it, must still fetch.
+      return usageSurfaceShown || isCopilotSettingsSurfaceOpen() ? 'enabled' : 'disabled'
     case 'muse':
       return isTuiAgentEnabled('muse', disabled) && usageSurfaceShown ? 'enabled' : 'disabled'
     case 'minimax':

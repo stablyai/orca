@@ -90,7 +90,9 @@ export function createCopilotAccountsApi(): NonNullable<Partial<PreloadApi>['cop
           'auto.components.web.preloadApi.copilotAccounts.hostOnly',
           'Copilot sign-in details are only readable on the computer running Orca.'
         )
-      })
+      }),
+    openSettingsSurface: () => Promise.resolve(0),
+    closeSettingsSurface: () => Promise.resolve()
   }
 }
 

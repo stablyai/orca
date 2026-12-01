@@ -31,6 +31,7 @@ function failure(
   failureKind: UsageRateLimitFailureKind,
   error: string,
   updatedAt: number,
+  attemptedLogin: string | null,
   planType?: string | null
 ): ProviderRateLimits {
   return {
@@ -41,7 +42,14 @@ function failure(
     error,
     status,
     ...(planType ? { planType } : {}),
-    usageMetadata: { source: 'cli', attemptedSources: ['cli'], failureKind }
+    usageMetadata: {
+      source: 'cli',
+      attemptedSources: ['cli'],
+      failureKind,
+      // The CLI login this attempt used. Omit it when config.json named none, so a later
+      // failure can still keep the previous allowance.
+      ...(attemptedLogin ? { copilotLogin: attemptedLogin } : {})
+    }
   }
 }
 
@@ -55,6 +63,29 @@ function readPayloadLogin(payload: unknown): string | null {
   }
   const login = payload.login
   return typeof login === 'string' && login.trim() ? login : null
+}
+
+/** A reset that has already arrived is not a current allowance. A missing reset stays current. */
+function currentMapping(
+  mapped: CopilotUsageMapping | null,
+  nowMs: number
+): CopilotUsageMapping | null {
+  if (!mapped) {
+    return null
+  }
+  const buckets = mapped.buckets.filter(
+    (bucket) => typeof bucket.resetsAt !== 'number' || bucket.resetsAt > nowMs
+  )
+  return buckets.length > 0 ? { ...mapped, buckets } : null
+}
+
+function hasAic(mapped: CopilotUsageMapping): boolean {
+  return mapped.buckets.some((bucket) => bucket.name === COPILOT_AIC_BUCKET_NAME)
+}
+
+/** Configured CLI login vs a gh payload that names some other account. An unnamed gh login is not a conflict. */
+function ghLoginConflicts(configLogin: string | null, ghLogin: string | null): boolean {
+  return Boolean(configLogin && ghLogin && configLogin !== ghLogin)
 }
 
 function limitsFromMapping(
@@ -102,38 +133,55 @@ export async function fetchCopilotRateLimits(
   const run = options.runCommand ?? runProcess
   const resolve = options.resolveCommand ?? resolveCommandOnLocalPath
   const resolveEnvironment = options.resolveEnvironment ?? (() => hostShellEnvironment())
-  const cancelled = (): ProviderRateLimits =>
-    failure('error', 'usage-unavailable', 'Copilot usage refresh was cancelled.', now())
+  let attemptedLogin: string | null = null
+  const fail = (
+    status: 'unavailable' | 'error',
+    failureKind: UsageRateLimitFailureKind,
+    error: string,
+    planType?: string | null
+  ): ProviderRateLimits => failure(status, failureKind, error, now(), attemptedLogin, planType)
+  const noAllowance = (): ProviderRateLimits =>
+    fail('unavailable', 'usage-unavailable', 'Copilot reported no usage allowance for this account')
 
   try {
     if (options.signal?.aborted) {
-      return cancelled()
+      return fail('error', 'usage-unavailable', 'Copilot usage refresh was cancelled.')
     }
     const cached = await (options.readUser ?? readCopilotCliUser)()
-    const cachedLimits = cached
-      ? limitsFromMapping(
-          mapCopilotUsagePayload(cached.payload),
-          now(),
-          readPayloadLogin(cached.payload)
-        )
-      : null
-    if (cachedLimits) {
-      return cachedLimits
+    attemptedLogin = cached?.configLogin ?? null
+    const updatedAt = now()
+    const cachedCurrent = currentMapping(
+      cached?.payload != null ? mapCopilotUsagePayload(cached.payload) : null,
+      updatedAt
+    )
+    // Chat or completions alone are not the chip's AIC reading, so they do not skip gh.
+    if (cachedCurrent && hasAic(cachedCurrent)) {
+      const hit = limitsFromMapping(cachedCurrent, updatedAt, readPayloadLogin(cached?.payload))
+      if (hit) {
+        return hit
+      }
     }
+    const cachedLimits = limitsFromMapping(
+      cachedCurrent,
+      updatedAt,
+      readPayloadLogin(cached?.payload)
+    )
     const env = await resolveEnvironment()
     const program = await resolve('gh', {
       platform: options.platform ?? process.platform,
       env
     })
     if (options.signal?.aborted) {
-      return cancelled()
+      return fail('error', 'usage-unavailable', 'Copilot usage refresh was cancelled.')
     }
     if (!program) {
-      return failure(
-        'unavailable',
-        'cli-unavailable',
-        'Copilot usage is unavailable. GitHub CLI (`gh`) was not found on this machine.',
-        now()
+      return (
+        cachedLimits ??
+        fail(
+          'unavailable',
+          'cli-unavailable',
+          'Copilot usage is unavailable. GitHub CLI (`gh`) was not found on this machine.'
+        )
       )
     }
     const result = await run({
@@ -147,52 +195,47 @@ export async function fetchCopilotRateLimits(
       signal: options.signal
     })
     if (options.signal?.aborted) {
-      return cancelled()
+      return fail('error', 'usage-unavailable', 'Copilot usage refresh was cancelled.')
     }
     if (result.timedOut || result.signal !== null) {
-      return failure('error', 'network', 'Copilot usage request timed out', now())
+      return cachedLimits ?? fail('error', 'network', 'Copilot usage request timed out')
     }
     if (result.code !== 0) {
-      return looksUnauthenticated(result.stderr, result.stdout)
-        ? failure(
-            'unavailable',
-            'missing-credentials',
-            'Not signed in to GitHub — run `gh auth login`',
-            now()
-          )
-        : failure('error', 'server', 'Copilot usage request failed', now())
+      return cachedLimits
+        ? cachedLimits
+        : looksUnauthenticated(result.stderr, result.stdout)
+          ? fail(
+              'unavailable',
+              'missing-credentials',
+              'Not signed in to GitHub — run `gh auth login`'
+            )
+          : fail('error', 'server', 'Copilot usage request failed')
     }
     let payload: unknown
     try {
       payload = JSON.parse(result.stdout)
     } catch (error) {
-      return failure(
-        'error',
-        classifyThrownUsageRequestError(error),
-        'Copilot usage response could not be parsed',
-        now()
+      return (
+        cachedLimits ??
+        fail(
+          'error',
+          classifyThrownUsageRequestError(error),
+          'Copilot usage response could not be parsed'
+        )
       )
     }
-    const mapped = limitsFromMapping(
-      mapCopilotUsagePayload(payload),
+    const ghLogin = readPayloadLogin(payload)
+    const ghLimits = limitsFromMapping(
+      currentMapping(mapCopilotUsagePayload(payload), now()),
       now(),
-      readPayloadLogin(payload)
+      ghLogin
     )
-    if (mapped) {
-      return mapped
+    // gh can be a different GitHub account. Do not show that allowance on the configured CLI login.
+    if (ghLoginConflicts(attemptedLogin, ghLogin)) {
+      return cachedLimits ?? noAllowance()
     }
-    return failure(
-      'unavailable',
-      'usage-unavailable',
-      'Copilot reported no usage allowance for this account',
-      now()
-    )
+    return ghLimits ?? cachedLimits ?? noAllowance()
   } catch (error) {
-    return failure(
-      'error',
-      classifyThrownUsageRequestError(error),
-      'Copilot usage request failed',
-      now()
-    )
+    return fail('error', classifyThrownUsageRequestError(error), 'Copilot usage request failed')
   }
 }

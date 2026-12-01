@@ -102,6 +102,18 @@ it('shows only AIC remaining on the Copilot chip when the shared template lists 
   expect(text).not.toContain('% used')
 })
 
+it('does not look like an empty success when Copilot has no AIC bucket', () => {
+  const chatOnly: ProviderRateLimits = {
+    ...COPILOT,
+    buckets: (COPILOT.buckets ?? []).filter((bucket) => bucket.name !== 'AIC')
+  }
+  const { container } = render(<ProviderSegment p={chatOnly} display="used" />)
+  const text = container.textContent ?? ''
+  expect(text).toContain('--')
+  expect(text).not.toContain('%')
+  expect(text).not.toContain('Chat')
+})
+
 it('names a hidden Copilot chip as remaining while other hidden chips follow the global display', () => {
   const { container } = render(
     <UsageOverflowChip hidden={[FABLE, COPILOT]} providerCount={3} display="used" />

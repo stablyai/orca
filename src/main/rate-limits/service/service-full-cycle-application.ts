@@ -2,7 +2,7 @@ import { RateLimitServiceFullCyclePreparation } from './service-full-cycle-prepa
 import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-credentials'
 import { settleSiblingProviderResult } from './service-sibling-provider-result'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
-import { hasKnownProvenanceChange } from './service-result-policy'
+import { copilotAttemptedLoginChanged, hasKnownProvenanceChange } from './service-result-policy'
 import { resolveMuseCycleState, startMuseUsageFetch } from './service-muse-usage-fetch'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
@@ -248,7 +248,9 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       copilot: !copilotEnabledNow
         ? providerDisabledUsageSnapshot('copilot')
         : shouldApplyCopilot
-          ? this.applyStalePolicy(copilot, previousState.copilot)
+          ? copilotAttemptedLoginChanged(previousState.copilot, copilot)
+            ? copilot
+            : this.applyStalePolicy(copilot, previousState.copilot)
           : this.state.copilot,
       zcode:
         !zcodeEnabledNow || this.providerUsageGate.isConfiguredOnlySkipped('zcode')

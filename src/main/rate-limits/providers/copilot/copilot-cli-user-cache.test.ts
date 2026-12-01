@@ -44,6 +44,19 @@ it('falls back to the account that has an AIC allowance', () => {
   expect(selectCopilotCliUserPayload({ copilotUserCache: {} }, null)).toBeNull()
 })
 
+it('does not treat a cache login as a sign-in when config names none', () => {
+  expect(copilotAccountFromFiles(null, cache)).toEqual({
+    signedIn: false,
+    login: null,
+    planType: null
+  })
+  expect(copilotAccountFromFiles({ lastLoggedInUser: { login: 12 } }, cache)).toEqual({
+    signedIn: false,
+    login: null,
+    planType: null
+  })
+})
+
 it('does not use another account allowance when the configured login has no cache', () => {
   const otherAccountWithAllowance = {
     copilotUserCache: {

@@ -335,6 +335,15 @@ export function ProviderSegment({
     )
   }
 
+  // Chat or completions are not the chip. An ok reading with no AIC must not look like a success.
+  if (provider === 'copilot' && p.status === 'ok' && !hasChipWindow) {
+    return (
+      <span className="inline-flex items-center gap-1 text-muted-foreground/50">
+        <ProviderIcon provider={provider} size={12} /> --
+      </span>
+    )
+  }
+
   // Why text: only a calm CLI wait reaches here, and it is not a problem to flag.
   if (p.status === 'error' && !hasChipWindow) {
     return (

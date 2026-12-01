@@ -18,7 +18,10 @@ import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/ho
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
-import { resolveProviderUsagePolicy } from './provider-usage-policy'
+import {
+  onCopilotSettingsSurfaceChanged,
+  resolveProviderUsagePolicy
+} from './provider-usage-policy'
 
 export type ProviderAccountServices = {
   rateLimits: RateLimitService
@@ -224,6 +227,9 @@ export function createProviderAccountServices(
       context
     )
   )
+  onCopilotSettingsSurfaceChanged(() => {
+    rateLimits.reconcileProviderUsage()
+  })
   store.onUIChanged((ui) => {
     const nextVisible = ui?.statusBarVisible !== false
     const nextItems = ui?.statusBarItems

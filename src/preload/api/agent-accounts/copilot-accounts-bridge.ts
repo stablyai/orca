@@ -3,5 +3,9 @@ import type { CopilotAccountStatus } from '../../../shared/agent-usage/rate-limi
 import type { PreloadApi } from '../../api-types'
 
 export const copilotAccountsApi = {
-  getStatus: (): Promise<CopilotAccountStatus> => ipcRenderer.invoke('copilotAccounts:getStatus')
+  getStatus: (): Promise<CopilotAccountStatus> => ipcRenderer.invoke('copilotAccounts:getStatus'),
+  openSettingsSurface: (): Promise<number> =>
+    ipcRenderer.invoke('copilotAccounts:openSettingsSurface'),
+  closeSettingsSurface: (id: number): Promise<void> =>
+    ipcRenderer.invoke('copilotAccounts:closeSettingsSurface', id)
 } satisfies PreloadApi['copilotAccounts']
