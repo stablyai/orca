@@ -5,6 +5,8 @@ import type { FolderStampStat } from './codex-rollout-path-probes'
 // 2 s); finer ones still tick with the system timer (Linux about 4 ms, Windows about 16 ms).
 const COARSE_STAMP_SLACK_MS = 2000
 const FINE_STAMP_SLACK_MS = 100
+// Margin above slack so timer jitter does not wake 1 ms early and mark a listing unsettled.
+const SETTLE_JITTER_MS = 16
 
 function slackFor(entry: Pick<FolderStampStat, 'mtimeNs'>): number {
   return entry.mtimeNs % 1_000_000_000n === 0n ? COARSE_STAMP_SLACK_MS : FINE_STAMP_SLACK_MS
@@ -45,8 +47,8 @@ export function createCodexRolloutFolderStamps(): CodexRolloutFolderStamps {
       return stamp.settled ? 'current' : 'unsettled'
     },
     unsettledFor: (entry) => {
-      const slack = slackFor(entry)
-      return Math.min(slack + 1, Math.max(0, entry.mtimeMs + slack + 1 - Date.now()))
+      const target = slackFor(entry) + SETTLE_JITTER_MS
+      return Math.min(target, Math.max(0, entry.mtimeMs + target - Date.now()))
     },
     listed: (folder, entry, statAt) => {
       stamps.set(folder, {

@@ -5,12 +5,14 @@ import {
   mkdtempSync,
   renameSync,
   rmSync,
+  symlinkSync,
   utimesSync,
   writeFileSync
 } from 'node:fs'
 import type * as fsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { zstdCompressSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createCodexRolloutHistoryReferences } from './codex-rollout-history-references'
 import { deleteCodexRolloutsPermanently } from './codex-rollout-permanent-delete'
@@ -52,7 +54,7 @@ afterEach(() => {
   }
 })
 
-function write(path: string, contents: string): string {
+function write(path: string, contents: string | Buffer): string {
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, contents)
   utimesSync(path, WRITTEN, WRITTEN)
@@ -217,4 +219,110 @@ describe('codex rollout history reference index safety and caps', () => {
     expect(keptReasons).toEqual(['relistCap', 'relistCap'])
     expect(infoLogs.some((line) => line.includes('recent-folder unlink cap reached'))).toBe(true)
   }, 30_000)
+
+  // Creating symlinks on Windows needs Developer Mode or admin rights.
+  it.skipIf(process.platform === 'win32')(
+    'follows a symlinked fork compressed and moved into an already-walked dated folder',
+    async () => {
+      root = mkdtempSync(join(tmpdir(), 'orca-codex-refs-'))
+      vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
+      const home = join(root, 'codex')
+      mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
+      const oldFolder = join(home, ...DATED)
+      const archived = join(home, 'archived_sessions')
+      mkdirSync(archived, { recursive: true })
+
+      const parentId = '00000001-0000-4000-8000-000000000000'
+      const forkId = '00000002-0000-4000-8000-000000000000'
+      const parent = write(
+        join(oldFolder, NUMBERED_NAME('2026-11-01', 1)),
+        rollout(parentId, '/gone')
+      )
+      const forkName = NUMBERED_NAME('2026-11-01', 2)
+      const rawTarget = write(join(root, 'bridge', forkName), rollout(forkId, '/live', parentId))
+      const packedTarget = write(
+        join(root, 'bridge', `${forkName}.zst`),
+        zstdCompressSync(rollout(forkId, '/live', parentId))
+      )
+      const archivedLink = join(archived, forkName)
+      symlinkSync(rawTarget, archivedLink)
+
+      let moved = false
+      onReaddir = (folder) => {
+        if (!moved && folder.endsWith('archived_sessions') && exists(archivedLink)) {
+          moved = true
+          rmSync(archivedLink)
+          symlinkSync(packedTarget, join(oldFolder, `${forkName}.zst`))
+        }
+      }
+
+      const result = await deleteCodexRolloutsPermanently(
+        [{ agent: 'codex', filePath: parent }],
+        async () => true,
+        async () => ({ homes: [home], protectedRoots: [] })
+      )
+
+      expect(moved).toBe(true)
+      expect(result.deleted).toBe(0)
+      expect(exists(parent)).toBe(true)
+    }
+  )
+
+  it('catches a pending unfinished fork that writes its header within 5 s of prepare', async () => {
+    root = mkdtempSync(join(tmpdir(), 'orca-codex-refs-'))
+    vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
+    const home = join(root, 'codex')
+    mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
+    const oldFolder = join(home, ...DATED)
+
+    const parentId = '00000001-0000-4000-8000-000000000000'
+    const forkId = '00000002-0000-4000-8000-000000000000'
+    const parent = write(
+      join(oldFolder, NUMBERED_NAME('2026-11-01', 1)),
+      rollout(parentId, '/gone')
+    )
+    const forkPath = join(oldFolder, NUMBERED_NAME('2026-11-01', 2))
+    writeFileSync(forkPath, '')
+    // ast-grep-ignore: test-no-wall-clock -- places empty file past the 5 s window (<10 min)
+    const sixSecondsAgo = new Date(Date.now() - 6_000)
+    utimesSync(forkPath, sixSecondsAgo, sixSecondsAgo)
+
+    const references = createCodexRolloutHistoryReferences(join(root, 'user-data', 'pending.json'))
+    expect(await references.prepare([home])).toBe(true)
+
+    // Fork finishes writing its header into the existing file immediately after prepare().
+    writeFileSync(forkPath, rollout(forkId, '/live', parentId))
+    const result = await deleteCodexRolloutsPermanently(
+      [{ agent: 'codex', filePath: parent }],
+      async () => true,
+      async () => ({ homes: [home], protectedRoots: [] }),
+      references
+    )
+    await references.save()
+
+    expect(result.deleted).toBe(0)
+    expect(exists(parent)).toBe(true)
+  })
+
+  // Windows chmod does not restrict file reads for the current owner.
+  it.skipIf(process.platform === 'win32')(
+    'keeps EACCES rollouts younger than 10 min blocking instead of skipping them past 5 s',
+    async () => {
+      root = mkdtempSync(join(tmpdir(), 'orca-codex-refs-'))
+      const home = join(root, 'codex')
+      const oldFolder = join(home, ...DATED)
+      const lockedFork = write(
+        join(oldFolder, NUMBERED_NAME('2026-11-01', 2)),
+        rollout('00000002-0000-4000-8000-000000000000', '/live')
+      )
+      // ast-grep-ignore: test-no-wall-clock -- places unreadable file past 5 s but under 10 min
+      const sixSecondsAgo = new Date(Date.now() - 6_000)
+      utimesSync(lockedFork, sixSecondsAgo, sixSecondsAgo)
+      chmodSync(lockedFork, 0o000)
+      restoreModes.push(lockedFork)
+
+      const references = createCodexRolloutHistoryReferences(join(root, 'eacces.json'))
+      expect(await references.prepare([home])).toBe(false)
+    }
+  )
 })

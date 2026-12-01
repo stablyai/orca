@@ -65,6 +65,7 @@ export type CodexRolloutFolderRelists = {
   ): Promise<RelistOutcome>
   /** Records folders unlinked for one rollout; tracked folders count against the own-unlink cap. */
   noteOwnUnlink(folders: readonly string[]): void
+  isTracked(folder: string): boolean
   report(): void
 }
 
@@ -188,11 +189,9 @@ export function createCodexRolloutFolderRelists(signal?: AbortSignal): CodexRoll
       if (own) {
         if (listed.sawNewEntry) {
           ownMutated.delete(folder)
-          if (left === 0) {
-            refused += 1
-            return 'relistCap'
+          if (left > 0) {
+            left -= 1
           }
-          left -= 1
         } else if (stamps.state(folder, entry) === 'current') {
           ownMutated.delete(folder)
         }
@@ -213,6 +212,7 @@ export function createCodexRolloutFolderRelists(signal?: AbortSignal): CodexRoll
         ownUnlinksLeft -= 1
       }
     },
+    isTracked: (folder) => trackedFolders.has(folder),
     report: () => {
       if (refused > 0) {
         console.info(

@@ -7,10 +7,18 @@ import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesy
 import { readCodexRolloutBytes } from '../../../native-chat/transcript-history/codex/codex-rollout-history-stream'
 import { splitTranscriptStreamLines } from '../../../native-chat/transcript-streaming/transcript-stream-lines'
 import type { CodexRolloutRoot } from './codex-rollout-folder-relists'
-import { lstatUnlessAbsent, pathCrossesIntoWsl } from './codex-rollout-path-probes'
+import {
+  linksIntoWsl,
+  lstatUnlessAbsent,
+  pathCrossesIntoWsl,
+  statUnlessAbsent
+} from './codex-rollout-path-probes'
 
 const SESSION_META_MAX_BYTES = 16 * 1024 * 1024
 const HEAD_BYTES = 64 * 1024
+// Brand-new rollouts briefly lack a header while Codex collects git info; past 5 s skip per file.
+const UNFINISHED_HEADER_BLOCK_MS = 5000
+const UNFINISHED_HEADER_GRACE_MS = 10 * 60 * 1000
 
 /**
  * A header's base, cacheable once session metadata (or the first response) was read.
@@ -135,7 +143,21 @@ export async function readHistoryBaseOrMoved(
     if (entry === undefined) {
       return { header: 'failed', path: candidate }
     }
-    if (!entry?.isFile()) {
+    if (!entry) {
+      continue
+    }
+    if (entry.isSymbolicLink()) {
+      if (await linksIntoWsl(candidate)) {
+        continue
+      }
+      const target = await statUnlessAbsent(candidate)
+      if (target === undefined) {
+        return { header: 'failed', path: candidate }
+      }
+      if (!target?.isFile()) {
+        continue
+      }
+    } else if (!entry.isFile()) {
       continue
     }
     const movedHeader = await readHistoryBase(candidate)
@@ -144,4 +166,43 @@ export async function readHistoryBaseOrMoved(
     }
   }
   return { header: 'vanished', path }
+}
+
+export type RolloutHeaderStatus =
+  | { kind: 'settled'; base: string | null }
+  | { kind: 'vanished' }
+  | { kind: 'headerless' }
+  | { kind: 'blocking' }
+  | { kind: 'unfinished'; statPath: string; size: number; mtimeMs: number }
+
+/** Classifies a rollout header, re-probing moved destinations if it vanishes mid-read. */
+export async function readRolloutHeaderStatus(
+  path: string,
+  roots: readonly CodexRolloutRoot[],
+  retried = false
+): Promise<RolloutHeaderStatus> {
+  const { header, path: resolvedPath } = await readHistoryBaseOrMoved(path, roots)
+  if (header === 'vanished') {
+    return { kind: 'vanished' }
+  }
+  if (header === 'failed') {
+    return { kind: 'blocking' }
+  }
+  if (header === 'unreadable' || !header.settled) {
+    const entry = await statUnlessAbsent(resolvedPath)
+    if (!entry) {
+      return entry === null && !retried
+        ? readRolloutHeaderStatus(path, roots, true)
+        : { kind: 'blocking' }
+    }
+    const ageMs = Date.now() - entry.mtimeMs
+    if (ageMs >= UNFINISHED_HEADER_GRACE_MS) {
+      return { kind: 'headerless' }
+    }
+    if (header === 'unreadable' || ageMs < UNFINISHED_HEADER_BLOCK_MS) {
+      return { kind: 'blocking' }
+    }
+    return { kind: 'unfinished', statPath: resolvedPath, size: entry.size, mtimeMs: entry.mtimeMs }
+  }
+  return { kind: 'settled', base: header.base }
 }

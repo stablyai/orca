@@ -3,15 +3,14 @@ import type { Dirent } from 'node:fs'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { codexPhysicalRolloutId } from '../../../native-chat/transcript-history/codex/codex-rollout-history-source'
-import { readHistoryBaseOrMoved } from './codex-rollout-history-base-header'
+import { readRolloutHeaderStatus } from './codex-rollout-history-base-header'
 import { isNamedOn, recentDates } from './codex-rollout-recent-dates'
 import { linksIntoWsl, lstatUnlessAbsent, statUnlessAbsent } from './codex-rollout-path-probes'
 import type { OwnFolderUnlink } from './codex-rollout-folder-stamps'
 import {
   createCodexRolloutFolderRelists,
   resolveCodexRolloutRoots,
-  type CodexRolloutRoot,
-  type RelistListingResult
+  type CodexRolloutRoot
 } from './codex-rollout-folder-relists'
 import {
   createCodexRolloutForkLinks,
@@ -29,13 +28,17 @@ import type {
 
 export type { CodexRolloutHistoryReferences, OwnFolderUnlink, RefreshOutcome }
 
-// Brand-new rollouts briefly lack a header while Codex collects git info; past 5 s skip per file.
-const UNFINISHED_HEADER_BLOCK_MS = 5000
-const UNFINISHED_HEADER_GRACE_MS = 10 * 60 * 1000
 const PENDING_RETRY_MS = 5000
+const STAT_CHECK_CAP = 16
 
 /** A folder, rollout or link to read again: it couldn't be settled yet. */
-type Pending = { kind: 'folder' | 'rollout' | 'link'; rolloutId: string | null; recursive: boolean }
+type PendingStat = { path: string; size: number; mtimeMs: number }
+type Pending = {
+  kind: 'folder' | 'rollout' | 'link'
+  rolloutId: string | null
+  recursive: boolean
+  stat?: PendingStat
+}
 type VisitOutcome = 'settled' | 'unfinished' | 'blocking'
 
 /** The index itself; the sweep runs it in a worker (codex-rollout-history-references-client). */
@@ -71,7 +74,7 @@ export function createCodexRolloutHistoryReferences(
   }
 
   /** Settled on read/vanish/old-unreadable, blocking under 5 s or OS error, unfinished otherwise. */
-  const visitRollout = async (path: string, rolloutId: string): Promise<VisitOutcome> => {
+  const visitRollout = async (path: string, rolloutId: string, pending: Pending) => {
     if (seen.has(rolloutId)) {
       return 'settled'
     }
@@ -80,25 +83,21 @@ export function createCodexRolloutHistoryReferences(
       link(rolloutId, cached)
       return 'settled'
     }
-    const { header, path: resolvedPath } = await readHistoryBaseOrMoved(path, currentRoots)
-    if (header === 'vanished' || header === 'failed') {
-      return header === 'vanished' ? 'settled' : 'blocking'
+    const status = await readRolloutHeaderStatus(path, currentRoots)
+    if (status.kind === 'settled') {
+      link(rolloutId, status.base)
+      await cache!.set(rolloutId, status.base)
+      return 'settled'
     }
-    if (header === 'unreadable' || !header.settled) {
-      const entry = await statUnlessAbsent(resolvedPath)
-      if (!entry) {
-        return entry === null ? 'settled' : 'blocking'
-      }
-      const ageMs = Date.now() - entry.mtimeMs
-      if (ageMs >= UNFINISHED_HEADER_GRACE_MS) {
-        headerless.add(rolloutId)
-        return 'settled'
-      }
-      return ageMs < UNFINISHED_HEADER_BLOCK_MS ? 'blocking' : 'unfinished'
+    if (status.kind === 'headerless') {
+      headerless.add(rolloutId)
+      return 'settled'
     }
-    link(rolloutId, header.base)
-    await cache!.set(rolloutId, header.base)
-    return 'settled'
+    if (status.kind === 'unfinished') {
+      pending.stat = { path: status.statPath, size: status.size, mtimeMs: status.mtimeMs }
+      return 'unfinished'
+    }
+    return status.kind === 'vanished' ? 'settled' : 'blocking'
   }
 
   const visitLink = async (path: string, entry: Pending, visited: Set<string>) => {
@@ -113,12 +112,16 @@ export function createCodexRolloutHistoryReferences(
     dangling.delete(path)
     if (target === null) {
       if (entry.rolloutId) {
+        const entryLink = await lstatUnlessAbsent(path)
+        if (!entryLink) {
+          return entryLink === null ? visitRollout(path, entry.rolloutId, entry) : 'blocking'
+        }
         dangling.set(path, entry.rolloutId)
       }
       return 'settled'
     }
     if (target.isFile()) {
-      return entry.rolloutId ? visitRollout(path, entry.rolloutId) : 'settled'
+      return entry.rolloutId ? visitRollout(path, entry.rolloutId, entry) : 'settled'
     }
     if (!target.isDirectory() || !entry.recursive) {
       return 'settled'
@@ -134,7 +137,7 @@ export function createCodexRolloutHistoryReferences(
   const visit = async (path: string, entry: Pending, visited: Set<string>): Promise<void> => {
     const outcome: VisitOutcome =
       entry.kind === 'rollout'
-        ? await visitRollout(path, entry.rolloutId!)
+        ? await visitRollout(path, entry.rolloutId!, entry)
         : entry.kind === 'folder'
           ? (await walk(path, visited, entry.recursive))
             ? 'settled'
@@ -144,13 +147,6 @@ export function createCodexRolloutHistoryReferences(
     pendingRollouts.delete(path)
     if (outcome !== 'settled') {
       ;(outcome === 'blocking' ? blockingPending : pendingRollouts).set(path, entry)
-    }
-  }
-
-  const retryPending = async (entries: Map<string, Pending>, visited: Set<string>) => {
-    for (const [path, entry] of Array.from(entries)) {
-      signal?.throwIfAborted()
-      await visit(path, entry, visited)
     }
   }
 
@@ -177,14 +173,14 @@ export function createCodexRolloutHistoryReferences(
         await visit(path, { kind: 'link', rolloutId, recursive }, visited)
       }
     }
+    if (relists.isTracked(folder)) {
+      listedNames.set(folder, new Set(entries.map((entry) => entry.name)))
+    }
     return true
   }
 
   /** Reads the names a flat folder gained since its last listing: names only, no stat per known one. */
-  const relistNames = async (
-    folder: string,
-    visited: Set<string>
-  ): Promise<RelistListingResult> => {
+  const relistNames = async (folder: string, visited: Set<string>) => {
     let names: string[]
     try {
       names = await readdir(folder)
@@ -226,10 +222,9 @@ export function createCodexRolloutHistoryReferences(
       cache ??= await loadCodexRolloutHistoryBaseCache(cachePath)
       const visited = new Set<string>()
       const dates = recentDates()
-      const resolved = await resolveCodexRolloutRoots(homes, visited)
-      const { roots } = resolved
+      const { roots, complete: rootsOk } = await resolveCodexRolloutRoots(homes, visited)
       currentRoots = roots
-      let complete = resolved.complete
+      let complete = rootsOk
       let capped = false
       // New rollouts land in today's dated folders; archiving moves them to the flat folder.
       const walked = roots.filter((root) => walkedRoots.has(root.path))
@@ -238,16 +233,24 @@ export function createCodexRolloutHistoryReferences(
       const hasPending = () => blockingPending.size > 0 || pendingRollouts.size > 0
       if (hasPending() && Date.now() - pendingRetriedAt >= PENDING_RETRY_MS) {
         pendingRetriedAt = Date.now()
-        await retryPending(blockingPending, visited)
-        await retryPending(pendingRollouts, visited)
-      }
-      if (recent) {
-        for (const [path, rolloutId] of Array.from(dangling)) {
-          if (isNamedOn(path, dates)) {
-            await visit(path, { kind: 'link', rolloutId, recursive: false }, visited)
-          } else {
-            dangling.delete(path)
+        for (const [path, entry] of [...pendingRollouts, ...blockingPending]) {
+          signal?.throwIfAborted()
+          await visit(path, entry, visited)
+        }
+      } else if (recent && pendingRollouts.size > 0 && pendingRollouts.size <= STAT_CHECK_CAP) {
+        for (const [path, entry] of Array.from(pendingRollouts)) {
+          signal?.throwIfAborted()
+          const st = await statUnlessAbsent(entry.stat?.path ?? path)
+          if (!st || st.size !== entry.stat?.size || st.mtimeMs !== entry.stat?.mtimeMs) {
+            await visit(path, entry, visited)
           }
+        }
+      }
+      for (const [path, rolloutId] of recent ? Array.from(dangling) : []) {
+        if (isNamedOn(path, dates)) {
+          await visit(path, { kind: 'link', rolloutId, recursive: false }, visited)
+        } else {
+          dangling.delete(path)
         }
       }
       for (const root of roots.filter((entry) => !walkedRoots.has(entry.path))) {
@@ -310,12 +313,10 @@ export function createCodexRolloutHistoryReferences(
       return forks.forget(rolloutId)
     },
     noteUnlinked: (unlinks) => {
-      const folders = new Set<string>()
       for (const { folder, fileName } of unlinks) {
         listedNames.get(folder)?.delete(fileName)
-        folders.add(folder)
       }
-      relists.noteOwnUnlink(Array.from(folders))
+      relists.noteOwnUnlink(Array.from(new Set(unlinks.map((entry) => entry.folder))))
     },
     save: async () => {
       relists.report()

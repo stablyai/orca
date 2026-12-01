@@ -306,7 +306,7 @@ export async function sweepStaleThreadLocks(
     const chunk = threadIds.slice(start, start + SWEEP_ID_CHUNK)
     const probe = await startProbe([locksDir], false, [NO_THREAD], undefined, chunk, signal, false)
     signal?.throwIfAborted()
-    if (probe?.answer === 'unavailable') {
+    if (!probe || probe.answer === 'unavailable' || probe.answer === 'unknown') {
       return
     }
   }
