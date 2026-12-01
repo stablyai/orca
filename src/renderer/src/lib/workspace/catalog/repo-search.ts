@@ -18,18 +18,29 @@ export function isRepoSearchQueryTooLarge(
   return isClipboardTextByteLengthOverLimit(query, maxBytes)
 }
 
-// Compose after lowercasing so macOS decomposed (NFD) names match typed text; NFC first can leave J + U+030C split.
-export function foldRepoSearchText(text: string): string {
-  return text.toLowerCase().normalize('NFC')
+export type RepoSearchQuery = { lower: string; composed: string }
+
+// Compose after lowercasing; NFC first can leave J + U+030C split.
+export function toRepoSearchQuery(trimmedQuery: string): RepoSearchQuery {
+  const lower = trimmedQuery.toLowerCase()
+  return { lower, composed: lower.normalize('NFC') }
 }
 
-function matchScore(repo: Repo, query: string): number | null {
-  const displayNameIndex = foldRepoSearchText(repo.displayName).indexOf(query)
+// Plain match first keeps hits like 'cafe' in a decomposed 'Café'; the composed
+// fallback lets typed text find names macOS stored decomposed (NFD).
+export function indexOfRepoSearchText(text: string, query: RepoSearchQuery): number {
+  const lower = text.toLowerCase()
+  const index = lower.indexOf(query.lower)
+  return index !== -1 ? index : lower.normalize('NFC').indexOf(query.composed)
+}
+
+function matchScore(repo: Repo, query: RepoSearchQuery): number | null {
+  const displayNameIndex = indexOfRepoSearchText(repo.displayName, query)
   if (displayNameIndex !== -1) {
     return displayNameIndex
   }
 
-  const pathIndex = foldRepoSearchText(repo.path).indexOf(query)
+  const pathIndex = indexOfRepoSearchText(repo.path, query)
   if (pathIndex !== -1) {
     // Name hits outrank paths (#379); paths only disambiguate fallback matches.
     return PATH_SCORE_OFFSET + pathIndex
@@ -42,9 +53,8 @@ export function searchRepos(repos: readonly Repo[], rawQuery: string): readonly 
   if (isRepoSearchQueryTooLarge(rawQuery)) {
     return []
   }
-  const trimmedQuery = rawQuery.trim()
-  const query = foldRepoSearchText(trimmedQuery)
-  if (!query) {
+  const query = toRepoSearchQuery(rawQuery.trim())
+  if (!query.lower) {
     return repos
   }
 
