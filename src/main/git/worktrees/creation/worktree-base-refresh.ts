@@ -126,7 +126,7 @@ export async function getLocalBaseRefUpdateSuggestionForWorktreeCreate(
     : undefined
 }
 
-function localBaseBranchGit(
+export function localBaseBranchGit(
   options: GitWorktreeExecOptions,
   admission: Pick<GitExecOptions, 'admissionExempt'> = {},
   abandonSignal?: AbortSignal

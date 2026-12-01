@@ -15,8 +15,15 @@ import type { GitPushTarget } from '../../../../shared/worktree/types'
 import { materializeWorktreePushTargetRemote } from '../../../ipc/worktrees/worktree-remote'
 import { assertRuntimeReadWslDistroRunning } from './runtime-wsl-background-read-gate'
 import type { LocalGitProvider } from '../../../providers/git/local-provider'
+import type {
+  LocalBaseBranchSyncRequest,
+  LocalBaseBranchSyncResult,
+  LocalBaseBranchUndoRequest,
+  LocalBaseBranchUndoResult
+} from '../../../../shared/worktree/base-refs/local-base-branch-sync'
 import {
   localGitOptionsForTarget,
+  requireLocalRuntimeGitRoute,
   requireRuntimeGitProvider,
   type RuntimeGitCommandHost,
   type RuntimeGitTarget
@@ -114,6 +121,33 @@ export class RuntimeGitSyncCommands {
     return requireRuntimeGitProvider(target).syncForkDefaultBranch(
       target.worktree.path,
       expectedUpstream
+    )
+  }
+
+  /** Ref-only: runs Git on this host for the created workspace's repo, never in a checkout. */
+  async syncRuntimeLocalBaseBranch(
+    worktreeSelector: string,
+    request: LocalBaseBranchSyncRequest
+  ): Promise<LocalBaseBranchSyncResult> {
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    requireLocalRuntimeGitRoute(target)
+    const { syncLocalBaseBranch } =
+      await import('../../../git/worktrees/creation/local-base-branch-sync-commands')
+    return syncLocalBaseBranch(target.worktree.path, request, localGitOptionsForTarget(target))
+  }
+
+  async undoRuntimeLocalBaseBranchSync(
+    worktreeSelector: string,
+    request: LocalBaseBranchUndoRequest
+  ): Promise<LocalBaseBranchUndoResult> {
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    requireLocalRuntimeGitRoute(target)
+    const { undoLocalBaseBranchSyncOnHost } =
+      await import('../../../git/worktrees/creation/local-base-branch-sync-commands')
+    return undoLocalBaseBranchSyncOnHost(
+      target.worktree.path,
+      request,
+      localGitOptionsForTarget(target)
     )
   }
 

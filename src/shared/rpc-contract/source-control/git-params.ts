@@ -157,6 +157,21 @@ export const GitForkSync = lazyZodSchema(() =>
   })
 )
 
+// Lowercase only: the host compares these to `rev-parse` output.
+const LocalBaseBranchOid = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
+
+export const GitLocalBaseBranchSync = lazyZodSchema(() =>
+  WorktreeSelector.extend({
+    localBranch: z.string().min(1).max(1024),
+    localOid: LocalBaseBranchOid,
+    remoteOid: LocalBaseBranchOid
+  })
+)
+
+export const GitLocalBaseBranchUndoSync = lazyZodSchema(() =>
+  GitLocalBaseBranchSync.extend({ backupBranch: z.string().min(1).max(1100) })
+)
+
 export const GitContinueRebase = lazyZodSchema(() =>
   WorktreeSelector.extend({
     action: z.enum(['continue', 'inspect']).optional(),

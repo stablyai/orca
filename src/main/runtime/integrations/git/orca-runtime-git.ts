@@ -45,6 +45,8 @@ export class RuntimeGitCommands {
   readonly getRuntimeGitUpstreamStatus: RuntimeGitSyncCommands['getRuntimeGitUpstreamStatus']
   readonly fetchRuntimeGit: RuntimeGitSyncCommands['fetchRuntimeGit']
   readonly syncRuntimeGitForkDefaultBranch: RuntimeGitSyncCommands['syncRuntimeGitForkDefaultBranch']
+  readonly syncRuntimeLocalBaseBranch: RuntimeGitSyncCommands['syncRuntimeLocalBaseBranch']
+  readonly undoRuntimeLocalBaseBranchSync: RuntimeGitSyncCommands['undoRuntimeLocalBaseBranchSync']
   readonly pullRuntimeGit: RuntimeGitSyncCommands['pullRuntimeGit']
   readonly fastForwardRuntimeGit: RuntimeGitSyncCommands['fastForwardRuntimeGit']
   readonly rebaseRuntimeGitFromBase: RuntimeGitSyncCommands['rebaseRuntimeGitFromBase']
@@ -142,6 +144,10 @@ export class RuntimeGitCommands {
     this.fetchRuntimeGit = async (...args) => (await getSync()).fetchRuntimeGit(...args)
     this.syncRuntimeGitForkDefaultBranch = async (...args) =>
       (await getSync()).syncRuntimeGitForkDefaultBranch(...args)
+    this.syncRuntimeLocalBaseBranch = async (...args) =>
+      (await getSync()).syncRuntimeLocalBaseBranch(...args)
+    this.undoRuntimeLocalBaseBranchSync = async (...args) =>
+      (await getSync()).undoRuntimeLocalBaseBranchSync(...args)
     this.pullRuntimeGit = async (...args) => (await getSync()).pullRuntimeGit(...args)
     this.fastForwardRuntimeGit = async (...args) => (await getSync()).fastForwardRuntimeGit(...args)
     this.rebaseRuntimeGitFromBase = async (...args) =>

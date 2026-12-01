@@ -1,28 +1,77 @@
 import { useId, useRef, useState } from 'react'
-import { ChevronRight, TriangleAlertIcon, X } from 'lucide-react'
+import { CheckIcon, ChevronRight, OctagonXIcon, TriangleAlertIcon, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useToastHeightChange } from '@/components/ui/toast-height-change'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
+export type LocalBaseRefCardTone = 'warning' | 'success' | 'error'
+
+export type LocalBaseRefCardAction = {
+  label: string
+  tooltip?: string
+  /** Shown while the action runs; the button stays in place, disabled. */
+  pending?: boolean
+  onClick: () => void
+}
+
+function ToneIcon({ tone }: { tone: LocalBaseRefCardTone }): React.JSX.Element {
+  if (tone === 'success') {
+    return <CheckIcon className="size-4 shrink-0 text-status-success" aria-hidden="true" />
+  }
+  if (tone === 'error') {
+    return <OctagonXIcon className="size-4 shrink-0" aria-hidden="true" />
+  }
+  return <TriangleAlertIcon className="size-4 shrink-0" aria-hidden="true" />
+}
+
+function ActionButton({ action }: { action: LocalBaseRefCardAction }): React.JSX.Element {
+  const button = (
+    <Button
+      type="button"
+      variant="secondary"
+      size="xs-notice"
+      disabled={action.pending}
+      onClick={action.onClick}
+    >
+      {action.label}
+    </Button>
+  )
+  if (!action.tooltip || action.pending) {
+    return button
+  }
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{button}</TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {action.tooltip}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
 // Why: the raw Git guidance (incl. the owner worktree path) stays behind the title so the card reads in one line.
 export function LocalBaseRefNotUpdatedCard({
+  tone = 'warning',
   title,
+  titleText,
   reason,
-  detail,
-  disableLabel,
-  disableTooltip,
+  reasonText,
+  action,
+  details,
   closeLabel,
-  onDisable,
   onClose,
   onResize
 }: {
-  title: string
-  reason: string
-  detail: string
-  disableLabel: string
-  disableTooltip: string
+  tone?: LocalBaseRefCardTone
+  title: React.ReactNode
+  /** The whole title, for hover when it is shortened. */
+  titleText: string
+  reason: React.ReactNode
+  reasonText: string
+  action?: LocalBaseRefCardAction
+  /** Behind the title's chevron; no chevron without it. */
+  details?: React.ReactNode
   closeLabel: string
-  onDisable: () => void
   onClose: () => void
   onResize: () => void
 }): React.JSX.Element {
@@ -30,6 +79,11 @@ export function LocalBaseRefNotUpdatedCard({
   const detailId = useId()
   const cardRef = useRef<HTMLDivElement>(null)
   useToastHeightChange(cardRef, onResize)
+  const titleContent = (
+    <span className="flex min-w-0 items-center" title={titleText}>
+      {title}
+    </span>
+  )
   return (
     <div
       ref={cardRef}
@@ -37,22 +91,24 @@ export function LocalBaseRefNotUpdatedCard({
       className="flex w-full flex-col gap-1 rounded-[var(--radius)] border border-[var(--notice-border)] bg-[var(--notice-surface)] p-3 text-[13px] leading-5 text-popover-foreground shadow-notice"
     >
       <div className="flex items-center gap-2">
-        <TriangleAlertIcon className="size-4 shrink-0" aria-hidden="true" />
-        <button
-          type="button"
-          className="flex min-w-0 flex-1 items-center gap-1 rounded-sm text-left font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          onClick={() => setOpen((value) => !value)}
-          aria-expanded={open}
-          aria-controls={detailId}
-        >
-          <span className="truncate" title={title}>
-            {title}
-          </span>
-          <ChevronRight
-            aria-hidden="true"
-            className={`size-3 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none ${open ? 'rotate-90' : ''}`}
-          />
-        </button>
+        <ToneIcon tone={tone} />
+        {details ? (
+          <button
+            type="button"
+            className="flex min-w-0 flex-1 items-center gap-1 rounded-sm text-left font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            onClick={() => setOpen((value) => !value)}
+            aria-expanded={open}
+            aria-controls={detailId}
+          >
+            {titleContent}
+            <ChevronRight
+              aria-hidden="true"
+              className={`size-3 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none ${open ? 'rotate-90' : ''}`}
+            />
+          </button>
+        ) : (
+          <div className="flex min-w-0 flex-1 font-medium">{titleContent}</div>
+        )}
         <Button
           type="button"
           variant="ghost"
@@ -66,28 +122,96 @@ export function LocalBaseRefNotUpdatedCard({
         </Button>
       </div>
       <div className="flex items-center gap-2 pl-6">
-        <p className="min-w-0 flex-1 truncate text-popover-foreground/80" title={reason}>
+        <p
+          className="flex min-w-0 flex-1 items-baseline text-popover-foreground/80"
+          title={reasonText}
+        >
           {reason}
         </p>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button type="button" variant="secondary" size="xs-notice" onClick={onDisable}>
-              {disableLabel}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="top" sideOffset={4}>
-            {disableTooltip}
-          </TooltipContent>
-        </Tooltip>
+        {action ? <ActionButton action={action} /> : null}
       </div>
-      {open ? (
-        <p
-          id={detailId}
-          className="mt-1 ml-6 select-text whitespace-pre-wrap rounded-md bg-muted px-2 py-1.5 font-mono text-xs leading-relaxed text-muted-foreground [overflow-wrap:anywhere]"
-        >
-          {detail}
-        </p>
+      {open && details ? (
+        <div id={detailId} className="ml-6">
+          {details}
+        </div>
       ) : null}
     </div>
+  )
+}
+
+/** The raw Git guidance or output, in the card's detail box. */
+export function LocalBaseRefCardDetailText({ text }: { text: string }): React.JSX.Element {
+  return (
+    <p className="mt-1 select-text whitespace-pre-wrap rounded-md bg-muted px-2 py-1.5 font-mono text-xs leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
+      {text}
+    </p>
+  )
+}
+
+/** One-line text that loses its end when it does not fit. */
+export function TruncatedLine({ text }: { text: string }): React.JSX.Element {
+  return <span className="min-w-0 truncate">{text}</span>
+}
+
+const NAME_TAIL_LENGTH = 8
+
+/** A branch name that loses its middle, not its end, so `release/20…hotfixes` stays recognizable. */
+export function MiddleTruncatedName({
+  name,
+  code = false,
+  tailLength = NAME_TAIL_LENGTH
+}: {
+  name: string
+  code?: boolean
+  /** Characters always kept at the end. */
+  tailLength?: number
+}): React.JSX.Element {
+  const chars = Array.from(name)
+  // Why a large shrink: beside other words in a flex line, the name gives way first.
+  const style = code
+    ? 'shrink-[1000] rounded bg-accent px-1 font-mono text-[12px] text-popover-foreground'
+    : 'shrink-[1000]'
+  if (chars.length <= tailLength + NAME_TAIL_LENGTH) {
+    return <span className={`${style} min-w-[4ch] truncate whitespace-pre`}>{name}</span>
+  }
+  return (
+    <span className={`${style} flex min-w-0 whitespace-pre`}>
+      {/* Why a minimum: the "…" must stay visible, or the cut reads as the whole name. */}
+      <span className="min-w-[2ch] truncate">{chars.slice(0, -tailLength).join('')}</span>
+      <span className="shrink-0">{chars.slice(-tailLength).join('')}</span>
+    </span>
+  )
+}
+
+const NAME_SLOT = ''
+
+/**
+ * Copy with one name in it, laid out so only the name shortens: the words around it never get cut.
+ * `format` is the translated copy with the name replaced by `slot`.
+ */
+export function TextAroundName({
+  format,
+  name,
+  code = false,
+  tailLength
+}: {
+  format: (slot: string) => string
+  name: string
+  code?: boolean
+  tailLength?: number
+}): React.JSX.Element {
+  const parts = format(NAME_SLOT).split(NAME_SLOT)
+  // A short plain name reads as one line of text; only a long one, or a code chip, needs the split.
+  if (parts.length !== 2 || (!code && Array.from(name).length <= NAME_TAIL_LENGTH * 2)) {
+    return <TruncatedLine text={format(name)} />
+  }
+  const [before, after] = parts
+  // The words shrink only once the name is at its minimum (it shrinks 1000x faster).
+  return (
+    <>
+      {before ? <span className="min-w-0 truncate whitespace-pre">{before}</span> : null}
+      <MiddleTruncatedName name={name} code={code} tailLength={tailLength} />
+      {after ? <span className="shrink-0 whitespace-pre">{after}</span> : null}
+    </>
   )
 }

@@ -2,7 +2,10 @@ import { windowsLongPathGitArgs } from '../../git/compatibility/windows-long-pat
 import { retryOnGitLockContention } from '../../git/commands/git-lock-contention'
 import { parseGitRevListAheadBehindCounts } from '../../git/refs/git-rev-list-output'
 import { isShowRefNoMatchError } from '../../git/refs/git-show-ref-no-match'
-import type { LocalBaseRefRefreshResult } from './base-ref-drift-types'
+import type {
+  LocalBaseBranchLocalOnlyCommits,
+  LocalBaseRefRefreshResult
+} from './base-ref-drift-types'
 
 type BranchUse = { reserved: boolean; ownerPath?: string; sharedCheckout?: true }
 
@@ -39,11 +42,17 @@ export type LocalBaseBranchInspection =
   | {
       status: Exclude<LocalBaseRefRefreshStatus, 'updated'>
       shallowHistory?: true
+      localOnly?: LocalBaseBranchLocalOnlyCommits
     }
 
 export type LocalBaseBranchFastForwardOutcome =
   | { status: 'nothing_to_do' }
-  | { status: LocalBaseRefRefreshStatus; ownerWorktreePath?: string; shallowHistory?: true }
+  | {
+      status: LocalBaseRefRefreshStatus
+      ownerWorktreePath?: string
+      shallowHistory?: true
+      localOnly?: LocalBaseBranchLocalOnlyCommits
+    }
 
 // Force a plain fast-forward without hooks, auto-GC, autostash, branch mergeOptions, signature refusal or ignored-file overwrite. Flags override config; older Git ignores unknown keys.
 // /dev/null/<hook> never exists. Git 2.25 has neither ort nor --no-autostash.
@@ -124,8 +133,14 @@ export async function inspectLocalBaseBranch(
   if (owner) {
     return { status: 'nothing_to_do' }
   }
-  return (await isHistoryCutByShallowClone(git, repoPath, localOid, remoteOid))
-    ? { status: 'skipped_not_fast_forward', shallowHistory: true }
+  if (await isHistoryCutByShallowClone(git, repoPath, localOid, remoteOid)) {
+    return { status: 'skipped_not_fast_forward', shallowHistory: true }
+  }
+  return counts.status === 'ok' && counts.ahead > 0
+    ? {
+        status: 'skipped_not_fast_forward',
+        localOnly: { commits: counts.ahead, localOid, remoteOid }
+      }
     : { status: 'skipped_not_fast_forward' }
 }
 
@@ -215,7 +230,8 @@ export function toLocalBaseRefRefreshResult(
     localBranch: names.localBranch,
     status: outcome.status,
     ...(outcome.ownerWorktreePath ? { ownerWorktreePath: outcome.ownerWorktreePath } : {}),
-    ...('shallowHistory' in outcome && outcome.shallowHistory ? { shallowHistory: true } : {})
+    ...('shallowHistory' in outcome && outcome.shallowHistory ? { shallowHistory: true } : {}),
+    ...('localOnly' in outcome && outcome.localOnly ? { localOnly: outcome.localOnly } : {})
   }
 }
 
@@ -228,7 +244,7 @@ async function hasTrackedChanges(git: LocalBaseBranchGit, worktreePath: string):
   return stdout.trim().length > 0
 }
 
-async function revParseCommit(
+export async function revParseCommit(
   git: LocalBaseBranchGit,
   repoPath: string,
   ref: string
@@ -265,7 +281,7 @@ async function isHistoryCutByShallowClone(
   }
 }
 
-async function isRefProvenAbsent(
+export async function isRefProvenAbsent(
   git: LocalBaseBranchGit,
   repoPath: string,
   fullRef: string

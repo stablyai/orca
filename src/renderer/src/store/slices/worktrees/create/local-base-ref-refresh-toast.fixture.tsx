@@ -21,7 +21,7 @@ const showToast = (result: LocalBaseRefRefreshResult): void =>
   showLocalBaseRefRefreshToast(
     result,
     { id: 'wt', repoId: 'repo', displayName: 'feature-login', branch: 'feature-login', path: '/w' },
-    { updateSettings: async () => {} }
+    { updateSettings: async () => {}, runtimeTarget: { kind: 'local' } }
   )
 
 const settle = (ms = 600): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
@@ -183,4 +183,126 @@ export const stackedExpanded = defineFixture({
       ?.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }))
     await new Promise((resolve) => setTimeout(resolve, 600))
   }
+})
+
+// Local-only commits on a branch no worktree has checked out: the one-click Sync card.
+const LOCAL_OID = '1111111111111111111111111111111111111111'
+const REMOTE_OID = '2222222222222222222222222222222222222222'
+const localOnly = (localBranch: string, commits: number): LocalBaseRefRefreshResult => ({
+  status: 'skipped_not_fast_forward',
+  baseRef: `origin/${localBranch}`,
+  localBranch,
+  localOnly: { commits, localOid: LOCAL_OID, remoteOid: REMOTE_OID }
+})
+const MID_BRANCH = 'release/2026-q4-hotfixes'
+
+// Stands in for the host's Git: answers Sync with `result`, or never, to hold the Syncing state.
+const answerSync = (result?: unknown) => (): void => {
+  const api = window.api as unknown as { runtime: { call: (args: unknown) => Promise<unknown> } }
+  api.runtime.call = () =>
+    result === undefined
+      ? new Promise(() => {})
+      : Promise.resolve({ id: 'fixture', ok: true, result, _meta: { runtimeId: 'fixture' } })
+}
+
+const clickButton =
+  (label: string, then?: (frame: HTMLElement) => Promise<void>) =>
+  async (frame: HTMLElement): Promise<void> => {
+    await settle(300)
+    const button = Array.from(
+      frame.ownerDocument.querySelectorAll<HTMLButtonElement>('[data-toast-card] button')
+    ).find((each) => each.textContent === label)
+    button?.click()
+    await settle()
+    await then?.(frame)
+  }
+
+const synced = (backupBranch: string) => ({ ok: true, backupBranch })
+const syncFailed = {
+  ok: false,
+  reason: 'error',
+  message:
+    "error: cannot lock ref 'refs/heads/main': is at 3333333333333333333333333333333333333333 but expected 1111111111111111111111111111111111111111"
+}
+
+export const localOnlyRest = defineFixture({
+  width: 448,
+  render: () => <ToastFrame result={localOnly('main', 2)} width={416} />
+})
+export const localOnlyRestOne = defineFixture({
+  width: 448,
+  render: () => <ToastFrame result={localOnly('main', 1)} width={416} />
+})
+export const localOnlyRestOpen = defineFixture({
+  width: 448,
+  render: () => <ToastFrame result={localOnly('main', 2)} width={416} />,
+  interact: openDetails
+})
+export const localOnlySyncing = defineFixture({
+  width: 448,
+  setup: answerSync(),
+  render: () => <ToastFrame result={localOnly('main', 2)} width={416} />,
+  interact: clickButton('Sync')
+})
+export const localOnlySynced = defineFixture({
+  width: 448,
+  setup: answerSync(synced('main-backup')),
+  render: () => <ToastFrame result={localOnly('main', 2)} width={416} />,
+  interact: clickButton('Sync')
+})
+export const localOnlySyncedOpen = defineFixture({
+  width: 448,
+  setup: answerSync(synced('main-backup')),
+  render: () => <ToastFrame result={localOnly('main', 2)} width={416} />,
+  interact: clickButton('Sync', openDetails)
+})
+export const localOnlySyncFailed = defineFixture({
+  width: 448,
+  setup: answerSync(syncFailed),
+  render: () => <ToastFrame result={localOnly('main', 2)} width={416} />,
+  interact: clickButton('Sync')
+})
+export const localOnlySyncFailedOpen = defineFixture({
+  width: 448,
+  setup: answerSync(syncFailed),
+  render: () => <ToastFrame result={localOnly('main', 2)} width={416} />,
+  interact: clickButton('Sync', openDetails)
+})
+export const localOnlyLongRest = defineFixture({
+  width: 448,
+  render: () => <ToastFrame result={localOnly(MID_BRANCH, 2)} width={416} />
+})
+export const localOnlyLongSynced = defineFixture({
+  width: 448,
+  setup: answerSync(synced(`${MID_BRANCH}-backup`)),
+  render: () => <ToastFrame result={localOnly(MID_BRANCH, 2)} width={416} />,
+  interact: clickButton('Sync')
+})
+export const localOnlyNarrowRest = defineFixture({
+  width: 272,
+  render: () => <ToastFrame result={localOnly(MID_BRANCH, 2)} width={240} />
+})
+export const localOnlyNarrowSyncing = defineFixture({
+  width: 272,
+  setup: answerSync(),
+  render: () => <ToastFrame result={localOnly(MID_BRANCH, 2)} width={240} />,
+  interact: clickButton('Sync')
+})
+export const localOnlyNarrowSynced = defineFixture({
+  width: 272,
+  setup: answerSync(synced(`${MID_BRANCH}-backup-2`)),
+  render: () => <ToastFrame result={localOnly(MID_BRANCH, 2)} width={240} />,
+  interact: clickButton('Sync')
+})
+export const localOnlyNarrowSyncFailed = defineFixture({
+  width: 272,
+  setup: answerSync(syncFailed),
+  render: () => <ToastFrame result={localOnly(MID_BRANCH, 2)} width={240} />,
+  interact: clickButton('Sync')
+})
+export const localOnlyVeryLongNarrowSynced = defineFixture({
+  width: 272,
+  setup: answerSync(synced(`${LONG_BRANCH}-backup`)),
+  render: () => <ToastFrame result={localOnly(LONG_BRANCH, 12)} width={240} />,
+  interact: clickButton('Sync')
 })

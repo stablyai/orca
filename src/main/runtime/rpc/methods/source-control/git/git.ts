@@ -17,6 +17,8 @@ import {
   GitFilePath,
   GitResolveConflict,
   GitForkSync,
+  GitLocalBaseBranchSync,
+  GitLocalBaseBranchUndoSync,
   GitHistory,
   GitRefs,
   GitPush,
@@ -156,6 +158,25 @@ export const GIT_METHODS = [
     params: GitForkSync,
     handler: async (params, { runtime }) =>
       runtime.syncRuntimeGitForkDefaultBranch(params.worktree, params.expectedUpstream)
+  }),
+  defineMethod({
+    name: 'git.syncLocalBaseBranch',
+    permission: 'workspace',
+    params: GitLocalBaseBranchSync,
+    handler: async ({ worktree, localBranch, localOid, remoteOid }, { runtime }) =>
+      runtime.syncRuntimeLocalBaseBranch(worktree, { localBranch, localOid, remoteOid })
+  }),
+  defineMethod({
+    name: 'git.undoLocalBaseBranchSync',
+    permission: 'workspace',
+    params: GitLocalBaseBranchUndoSync,
+    handler: async ({ worktree, localBranch, localOid, remoteOid, backupBranch }, { runtime }) =>
+      runtime.undoRuntimeLocalBaseBranchSync(worktree, {
+        localBranch,
+        localOid,
+        remoteOid,
+        backupBranch
+      })
   }),
   defineMethod({
     name: 'git.pull',
