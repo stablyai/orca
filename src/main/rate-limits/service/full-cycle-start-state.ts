@@ -3,7 +3,6 @@ import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import type {
   ActiveRateLimitProvider,
-  GatedUsageProvider,
   InternalRateLimitState,
   ZcodePlanResolvedConfig
 } from './service-types'
@@ -21,11 +20,12 @@ export function resolveZcodePlanCredential(
 
 export function buildFullCycleStartState(options: {
   previousState: InternalRateLimitState
-  claude: ProviderRateLimits
+  claude: ProviderRateLimits | null
   codexDisabled: boolean
   codexFetchGated: boolean
   codexStateBeforeFetch: ProviderRateLimits | null
   opencodeSkipped: boolean
+  opencodeMissingCredential: boolean
   opencodeConfigChanged: boolean
   miniMaxDisabled: boolean
   miniMaxConfigChanged: boolean
@@ -33,6 +33,7 @@ export function buildFullCycleStartState(options: {
   cursorDisabled: boolean
   copilotDisabled: boolean
   zcodeSkipped: boolean
+  zcodeMissingCredential: boolean
   zcodeConfigChanged: boolean
   withFetchingStatus: (
     limits: ProviderRateLimits | null,
@@ -42,27 +43,25 @@ export function buildFullCycleStartState(options: {
   const { previousState, withFetchingStatus } = options
   const startSlot = (
     skipped: boolean,
-    provider: GatedUsageProvider,
+    provider: ActiveRateLimitProvider,
     previous: ProviderRateLimits | null,
     reset = false
-  ): ProviderRateLimits =>
-    skipped
-      ? providerDisabledUsageSnapshot(provider)
-      : withFetchingStatus(reset ? null : previous, provider)
+  ): ProviderRateLimits | null =>
+    skipped ? previous : withFetchingStatus(reset ? null : previous, provider)
   return {
     ...previousState,
     claude: options.claude,
     codex: options.codexDisabled
-      ? previousState.codex?.updatedAt
-        ? previousState.codex
-        : providerDisabledUsageSnapshot('codex')
+      ? previousState.codex
       : options.codexFetchGated
         ? options.codexStateBeforeFetch
         : withFetchingStatus(previousState.codex, 'codex'),
     opencodeGo: startSlot(
       options.opencodeSkipped,
       'opencode-go',
-      previousState.opencodeGo,
+      options.opencodeMissingCredential
+        ? providerDisabledUsageSnapshot('opencode-go')
+        : previousState.opencodeGo,
       options.opencodeConfigChanged
     ),
     kimi: withFetchingStatus(previousState.kimi, 'kimi'),
@@ -75,6 +74,11 @@ export function buildFullCycleStartState(options: {
     grok: startSlot(options.grokDisabled, 'grok', previousState.grok),
     cursor: startSlot(options.cursorDisabled, 'cursor', previousState.cursor),
     copilot: startSlot(options.copilotDisabled, 'copilot', previousState.copilot),
-    zcode: startSlot(options.zcodeSkipped, 'zcode', previousState.zcode, options.zcodeConfigChanged)
+    zcode: startSlot(
+      options.zcodeSkipped,
+      'zcode',
+      options.zcodeMissingCredential ? providerDisabledUsageSnapshot('zcode') : previousState.zcode,
+      options.zcodeConfigChanged
+    )
   }
 }

@@ -3523,7 +3523,6 @@
       "workflow": "Фоновый процесс"
     },
     "browserTabActionSheet": {
-      "title": "Браузер",
       "hardReload": "Полная перезагрузка"
     },
     "bulkCloseSheetActions": {
@@ -3762,8 +3761,7 @@
       "sourceControl": "Управление исходным кодом",
       "quickCommands": "Быстрые команды",
       "items": "Элементы",
-      "itemsNeedYou": "Элементы, вас ждут: {{count}}",
-      "textSize": "Размер текста"
+      "itemsNeedYou": "Элементы, вас ждут: {{count}}"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "История агентов",
@@ -3924,8 +3922,6 @@
       "discard": "Отменить изменения",
       "discardChanges": "Отменить изменения",
       "discardMessage": "Заменить черновик на телефоне последней версией файла с компьютера?",
-      "file": "Файл",
-      "markdown": "Markdown",
       "markdownNote": "Заметка Markdown",
       "newTab": "Новая вкладка",
       "notesCopied": "Заметки скопированы",
@@ -4062,7 +4058,6 @@
     },
     "useMarkdownActions": {
       "copyFailed": "Не удалось скопировать",
-      "copyPathFailed": "Не удалось скопировать путь",
       "markdownTitle": "Markdown",
       "pathCopied": "Путь скопирован",
       "saveFailed": "Не удалось сохранить",
@@ -4307,11 +4302,6 @@
       "closeFinishedTitle_other": "Закрыть {{count}} завершённой вкладки?"
     },
     "tabRows": {
-      "browser": "Браузер",
-      "markdown": "Заметка Markdown",
-      "file": "Файл",
-      "chat": "Чат",
-      "terminal": "Терминал",
       "asks": "Спрашивает",
       "allowTool": "Разрешить {{tool}}?"
     },
@@ -4372,14 +4362,6 @@
       "skip": "Пропустить",
       "stop": "Стоп",
       "yes": "Да"
-    },
-    "textSizeSheet": {
-      "chatTitle": "Текст чата",
-      "size": "Размер",
-      "moreChat": "Другие настройки текста",
-      "terminalTitle": "Текст терминала",
-      "pointsAndColumns": "{{points}} · столбцов: {{count}}",
-      "moreTerminal": "Другие настройки терминала"
     },
     "orcaCommands": {
       "desktopOnly": "Доступно в приложении на компьютере"
@@ -6175,6 +6157,7 @@
       "botsOff": "Боты выключены в настройках, поэтому Orca пропустил этот запуск.",
       "botMissing": "Бот, от имени которого работает эта автоматизация, больше не существует.",
       "botFolderMissing": "Папка бота больше недоступна.",
+      "runCancelled": "Отменено до того, как Orca увидела завершение.",
       "botPaused": "{{bot}} приостановлен, поэтому Orca пропустил этот запуск.",
       "earlierRunQueued": "Предыдущий запланированный запуск ещё ждал старта, поэтому Orca пропустила этот.",
       "precheckDidNotExit": "Предварительная проверка не завершилась за {{seconds}} с.",
@@ -6420,6 +6403,7 @@
           "kimiCredentialsUnreadable": "Не удалось прочитать учётные данные Kimi",
           "kimiUsageRequestFailed": "Запрос использования Kimi не выполнен",
           "grokUsageRequestFailed": "Запрос использования Grok не выполнен",
+          "grokBuild2UsageUnsupported": "Данные об использовании Grok пока недоступны при входе через Grok Build 2.0",
           "rpcTimeout": "Тайм-аут RPC",
           "rpcFailed": "Сбой RPC",
           "signInWithChatgpt": "Войти через ChatGPT",

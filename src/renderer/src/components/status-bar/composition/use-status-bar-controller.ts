@@ -1,5 +1,5 @@
 import { runWithFinally } from '@/lib/run-with-finally'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useFloatingWorkspaceShortcutLabel } from '@/lib/keyboard/with-shortcut-hint'
 import { useAppStore } from '../../../store/index'
 import { selectFloatingWorkspaceHasUnread } from '../../../store/workspaces/floating/floating-workspace-unread-selector'
@@ -93,26 +93,6 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   }, [remoteOwned])
 
   const refreshDetectedAgents = useAppStore((s) => s.refreshDetectedAgents)
-  const handleRefresh = useCallback(async () => {
-    if (isRefreshing || getUsageOwnerHostScope(remoteOwner) === null) {
-      return
-    }
-    setIsRefreshing(true)
-    await runWithFinally(
-      async () => {
-        // Why: re-run PATH detection so a freshly-installed/removed CLI's bar appears/hides without restarting Orca.
-        await Promise.all([
-          (refreshRemote ?? refreshRateLimits)(),
-          refreshDetectedAgents(undefined, { wakeWslDistro: true, userInitiated: true })
-        ])
-      },
-      () => {
-        if (mountedRef.current) {
-          setIsRefreshing(false)
-        }
-      }
-    )
-  }, [isRefreshing, remoteOwner, refreshRemote, refreshRateLimits, refreshDetectedAgents])
 
   if (!statusBarVisible) {
     return null
@@ -221,6 +201,27 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const showFloatingWorkspaceAttentionDot = !floatingTerminalOpen && hasFloatingUnread
 
   const hostScope = getUsageOwnerHostScope(remoteOwner)
+  const handleRefresh = async (): Promise<void> => {
+    if (isRefreshing || !hostScope) {
+      return
+    }
+    const displayedAccounts = (['claude', 'codex'] as const).filter((provider) =>
+      provider === 'claude' ? showClaude : showCodex
+    )
+    setIsRefreshing(true)
+    await runWithFinally(
+      () =>
+        Promise.all([
+          (refreshRemote ?? refreshRateLimits)(displayedAccounts),
+          refreshDetectedAgents(undefined, { wakeWslDistro: true, userInitiated: true })
+        ]),
+      () => {
+        if (mountedRef.current) {
+          setIsRefreshing(false)
+        }
+      }
+    )
+  }
   const handleUsageDetails = (): void => {
     if (!hostScope) {
       return

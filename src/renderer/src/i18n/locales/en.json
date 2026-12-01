@@ -2769,7 +2769,40 @@
           "localBaseRefNotUpdated": "{{value0}} not updated",
           "localBaseRefNotUpdatedDirty": "Uncommitted changes in {{value0}}.",
           "localBaseRefNotUpdatedNotFastForward": "Local-only commits on {{value0}}.",
-          "localBaseRefNotUpdatedError": "Git error."
+          "localBaseRefNotUpdatedError": "Git error.",
+          "localBaseRefLocalOnlyCommits_one": "{{count}} commit only on local {{value0}}.",
+          "localBaseRefLocalOnlyCommits_other": "{{count}} commits only on local {{value0}}.",
+          "localBaseRefSync": "Sync",
+          "localBaseRefSyncing": "Syncing…",
+          "localBaseRefSyncTooltip_one": "Move {{count}} commit to a new branch, then match {{value0}}",
+          "localBaseRefSyncTooltip_other": "Move {{count}} commits to a new branch, then match {{value0}}",
+          "localBaseRefStopChecking": "Stop checking {{value0}}",
+          "localBaseRefSynced": "{{value0}} synced",
+          "localBaseRefSyncedMoved_one": "New branch {{value0}} has your {{count}} commit",
+          "localBaseRefSyncedMoved_other": "New branch {{value0}} has your {{count}} commits",
+          "localBaseRefSyncedDetail": "{{value0}} now matches {{value1}}.",
+          "localBaseRefUndo": "Undo",
+          "localBaseRefUndoing": "Undoing…",
+          "localBaseRefSyncFailed": "{{value0}} not synced",
+          "localBaseRefSyncChanged": "Local {{value0}} changed since this check.",
+          "localBaseRefSyncCheckedOut": "{{value0}} is checked out now.",
+          "localBaseRefUndoFailed": "{{value0}} not restored",
+          "localBaseRefUndoUncertainTitle": "{{value0}} restore unconfirmed",
+          "localBaseRefUndoChanged": "{{value0}} moved since the sync.",
+          "localBaseRefUndoFailedKept": "Your commits are still on {{value0}}.",
+          "localBaseRefSyncedCheckedOutAfter": "Files in the open {{value0}} checkout weren’t changed.",
+          "localBaseRefRestored": "{{value0}} restored",
+          "localBaseRefRestoredKept": "Your commits stay on {{value0}}",
+          "localBaseRefSyncUncertainTitle": "{{value0}} sync unconfirmed",
+          "localBaseRefSyncUncertainNamed": "{{value0}} may have your commits",
+          "localBaseRefSyncUncertain": "Your commits may be on a new branch starting with {{value0}}-backup",
+          "localBaseRefChecking": "Checking…",
+          "localBaseRefCheckAgain": "Check again",
+          "localBaseRefSyncBusy": "Orca is still finishing other syncs. Try again.",
+          "localBaseRefUndoUncertain": "{{value0}} still has your commits",
+          "localBaseRefSyncUnverifiable": "Orca couldn’t confirm {{value0}} is free.",
+          "localBaseRefSyncNotEligible": "Local {{value0}} no longer qualifies for Sync.",
+          "localBaseRefUndoUnavailable": "Undo is no longer available."
         },
         "repos": {
           "2975400634": "Update Orca server to open non-Git folders on this runtime.",
@@ -3525,6 +3558,7 @@
           "grokAuthUnreadable": "Unable to read Grok auth file",
           "grokBillingConfigMissing": "Grok billing response did not include config",
           "grokBillingUsageMissing": "Grok billing response did not include credit usage",
+          "grokBuild2UsageUnsupported": "Grok usage is not available yet for Grok Build 2.0 sign-ins",
           "grokNotSignedIn": "Not signed in to Grok — run grok login",
           "grokSignInExpired": "Grok sign-in expired — run grok on the computer running Orca; sign in if prompted. No chat message is needed.",
           "grokUsageFailedHttp": "Grok usage request failed (HTTP {{status}})",
@@ -6040,7 +6074,6 @@
             "omniboxPlaceholderWithHistory": "Search open tabs, history, files, URLs, agents…"
           },
           "TabBarQuickCommandsButton": {
-            "a2c7a33831": "Command",
             "20bbd75896": "No commands",
             "196593b6a9": "Remove {{value0}}",
             "15529ede69": "Edit {{value0}}",
@@ -6052,7 +6085,13 @@
             "53b17a4b1b": "Couldn't copy",
             "a9a564b7e7": "Copy {{value0}}",
             "69a1441a21": "Nothing to copy",
-            "192a4616a5": "Quick command actions"
+            "192a4616a5": "Quick command actions",
+            "b82e237a4b": "More quick commands",
+            "85482c57bc": "Run quick command",
+            "b775303755": "Run quick command: {{value0}}",
+            "37e1bb90ce": "Run: {{value0}}",
+            "77ac113df0": "Start {{value0}}: {{value1}}",
+            "7b1c9d6ae1": "Run"
           },
           "shell": {
             "icons": {
@@ -8106,7 +8145,8 @@
           "optionsActiveFilters_one": "Workspace options ({{count}} filter active)",
           "optionsActiveFilters_other": "Workspace options ({{count}} filters active)",
           "optionsFilterCount_one": "Workspace options ({{count}} filter)",
-          "optionsFilterCount_other": "Workspace options ({{count}} filters)"
+          "optionsFilterCount_other": "Workspace options ({{count}} filters)",
+          "clearProjectFilter": "Clear project filter"
         },
         "SshTargetRow": {
           "4677394048": "Connecting…",
@@ -21659,6 +21699,7 @@
         "usageLimitResetsAt": "It resets at {{when}}.",
         "usageLimitSendAfterReset": "Send a message once it resets to continue.",
         "previousExitUnverifiable": "Couldn't stop {{agent}} from before.",
+        "sessionBackendChanged": "Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.",
         "sessionNotRestored": "{{agent}} couldn't reopen its earlier session, so this chat continues in a new one. {{agent}} doesn't remember the earlier messages.",
         "argumentsUnsupportedOption": "Saved Arguments contain an unsupported option ({{option}}).",
         "argumentsMissingValue": "Saved Arguments need a value for {{option}}.",
@@ -27713,7 +27754,8 @@
       "precheckDidNotExit": "Precheck did not exit within {{seconds}} s.",
       "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",
       "chatDidNotTakeRun": "The agent's chat did not take this run within {{seconds}} s.",
-      "terminalDidNotStart": "The agent's terminal did not start within {{seconds}} s."
+      "terminalDidNotStart": "The agent's terminal did not start within {{seconds}} s.",
+      "runCancelled": "Cancelled before Orca saw it finish."
     },
     "extraAgentArgs": {
       "errors": {

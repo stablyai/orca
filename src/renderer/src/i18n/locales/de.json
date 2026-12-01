@@ -3410,6 +3410,7 @@
           "grokAuthUnreadable": "Grok-Authentifizierungsdatei kann nicht gelesen werden",
           "grokBillingConfigMissing": "Die Grok-Abrechnungsantwort enthielt keine Konfiguration",
           "grokBillingUsageMissing": "Die Grok-Abrechnungsantwort enthielt keine Credit-Nutzung",
+          "grokBuild2UsageUnsupported": "Grok-Nutzung ist für Anmeldungen über Grok Build 2.0 noch nicht verfügbar",
           "grokNotSignedIn": "Nicht bei Grok angemeldet — führe grok login aus",
           "grokSignInExpired": "Grok-Anmeldung abgelaufen — führe grok auf dem Computer aus, auf dem Orca läuft, und melde dich an, falls du dazu aufgefordert wirst. Eine Chatnachricht ist nicht nötig.",
           "grokUsageFailedHttp": "Grok-Nutzungsanfrage fehlgeschlagen (HTTP {{status}})",
@@ -5909,7 +5910,6 @@
             "omniboxPlaceholderWithHistory": "Offene Tabs, Verlauf, Dateien, URLs und Agenten suchen…"
           },
           "TabBarQuickCommandsButton": {
-            "a2c7a33831": "Befehl",
             "20bbd75896": "Keine Befehle",
             "196593b6a9": "{{value0}} entfernen",
             "15529ede69": "{{value0}} bearbeiten",
@@ -5921,7 +5921,13 @@
             "53b17a4b1b": "Kopieren fehlgeschlagen",
             "a9a564b7e7": "{{value0}} kopieren",
             "69a1441a21": "Nichts zu kopieren",
-            "192a4616a5": "Aktionen für Schnellbefehle"
+            "192a4616a5": "Aktionen für Schnellbefehle",
+            "b82e237a4b": "Weitere Schnellbefehle",
+            "85482c57bc": "Schnellbefehl ausführen",
+            "b775303755": "Schnellbefehl ausführen: {{value0}}",
+            "37e1bb90ce": "Ausführen: {{value0}}",
+            "77ac113df0": "{{value0}} starten: {{value1}}",
+            "7b1c9d6ae1": "Ausführen"
           },
           "shell": {
             "icons": {
@@ -27352,7 +27358,8 @@
       "precheckDidNotExit": "Die Vorprüfung wurde nicht innerhalb von {{seconds}} s beendet.",
       "newWorkspaceDidNotStart": "Der neue Arbeitsbereich und sein Agent sind nicht innerhalb von {{seconds}} s gestartet.",
       "chatDidNotTakeRun": "Der Chat des Agenten hat diesen Lauf nicht innerhalb von {{seconds}} s angenommen.",
-      "terminalDidNotStart": "Das Terminal des Agenten ist nicht innerhalb von {{seconds}} s gestartet."
+      "terminalDidNotStart": "Das Terminal des Agenten ist nicht innerhalb von {{seconds}} s gestartet.",
+      "runCancelled": "Abgebrochen, bevor Orca das Ende dieses Laufs gesehen hat."
     },
     "extraAgentArgs": {
       "errors": {

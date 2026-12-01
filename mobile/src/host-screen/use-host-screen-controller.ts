@@ -28,7 +28,7 @@ import { useHostRepoMetadata } from './catalog/use-host-repo-metadata'
 import { peekStoredHost, useHostScreenIdentity } from './identity/use-host-screen-identity'
 import { useHostScreenState } from './use-host-screen-state'
 import { useHostViewSettings } from './view-settings/use-host-view-settings'
-import { countActiveWorkspaceFilters } from '../../../src/shared/workspace-view/workspace-row-filters'
+import { summarizeActiveWorkspaceFilters } from '../../../src/shared/workspace-view/workspace-row-filters'
 import { useHostWorktreeActions } from './workspace-actions/use-host-worktree-actions'
 import { useHostWorktreeCatalog } from './catalog/use-host-worktree-catalog'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
@@ -180,14 +180,15 @@ export function useHostScreenController({
     refreshGeneration: catalog.refreshGeneration
   })
   const { collapsedGroups, projectOrderBy } = sectionsResult
-  const { uniqueRepos } = sectionsResult
+  const { uniqueRepos, hiddenProjects } = sectionsResult
   const activeFilterCount = useMemo(
     () =>
-      countActiveWorkspaceFilters(
+      summarizeActiveWorkspaceFilters(
         state.view.filters,
-        uniqueRepos.map((repo) => repo.id)
-      ),
-    [state.view.filters, uniqueRepos]
+        uniqueRepos.map((repo) => repo.id),
+        hiddenProjects.isProjectHidden
+      ).activeFilterCount,
+    [state.view.filters, uniqueRepos, hiddenProjects]
   )
   const existingWorktreePaths = useMemo(() => state.worktrees.map((w) => w.path), [state.worktrees])
   const activeWorktreeScroll = useActiveWorktreeScroll(sectionsResult.sections, collapsedGroups)

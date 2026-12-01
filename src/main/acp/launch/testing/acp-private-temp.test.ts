@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nativeChatScratchFolderName } from '../../../native-chat/conversation-files/native-chat-scratch-folder'
 
 // The terminal host still runs the kept chat's agent.
@@ -22,7 +22,51 @@ installProviderRelayRoute({
 
 const folder = (sessionId: string) => nativeChatScratchFolderName(sessionId).slice(0, 16)
 
+afterEach(() => {
+  vi.useRealTimers()
+})
+
 describe('ACP private temp folders', () => {
+  it('keeps a chat folder whose owner cannot be read until a later sweep reads it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const data = await mkdtemp(join(tmpdir(), 'acp-temp-unreadable-'))
+    const dataRoot = join(data, 'acp-temp', 'antigravity')
+    const kept = join(dataRoot, folder('kept-chat'))
+    const owner = join(kept, '.orca-chat')
+    // A directory makes the owner unreadable on every platform, even to root.
+    await mkdir(owner, { recursive: true })
+    await writeFile(join(kept, 'agent.sock'), '')
+    await mkdir(join(dataRoot, folder('deleted-chat')))
+    const launch = (sessionId: string) =>
+      acpPrivateTempConnect(
+        { spec: { agent: 'antigravity' }, dataDirectory: data, connect: () => ({ onExit() {} }) },
+        () => {},
+        sessionId
+      )
+    const temp = await launch('new-chat')
+    // One unreadable owner doesn't hold back the other folders.
+    await vi.waitFor(async () => {
+      expect(await readdir(dataRoot)).not.toContain(folder('deleted-chat'))
+    })
+    await rm(owner, { recursive: true })
+    await writeFile(owner, 'kept-chat')
+    await vi.waitFor(async () => {
+      vi.setSystemTime(Date.now() + 5 * 60_000)
+      await launch('new-chat')
+      expect(await readFile(owner, 'utf8')).toBe('kept-chat\nkept-relay')
+    })
+    expect((await readdir(kept)).sort()).toEqual(['.orca-chat', 'agent.sock'])
+
+    // The chat's own folder, named by its hash, is still emptied for its fresh spawn.
+    await mkdir(join(temp.env.TMPDIR, '.orca-chat'), { recursive: true })
+    await writeFile(join(temp.env.TMPDIR, 'stale.sock'), '')
+    await temp.beforeHostSpawn()
+    expect(await readdir(temp.env.TMPDIR)).toEqual(['.orca-chat'])
+    expect(await readFile(join(temp.env.TMPDIR, '.orca-chat'), 'utf8')).toBe('new-chat')
+    await rm(temp.env.TMPDIR, { recursive: true, force: true })
+    await rm(data, { recursive: true, force: true })
+  })
+
   it("keeps a chat's folder while its agent runs and empties it only for a fresh spawn", async () => {
     const data = await mkdtemp(join(tmpdir(), 'acp-temp-'))
     const dataRoot = join(data, 'acp-temp', 'antigravity')

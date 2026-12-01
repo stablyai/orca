@@ -15,12 +15,37 @@ import type { GitPushTarget } from '../../../../shared/worktree/types'
 import { materializeWorktreePushTargetRemote } from '../../../ipc/worktrees/worktree-remote'
 import { assertRuntimeReadWslDistroRunning } from './runtime-wsl-background-read-gate'
 import type { LocalGitProvider } from '../../../providers/git/local-provider'
+import type {
+  LocalBaseBranchSyncRequest,
+  LocalBaseBranchSyncResult,
+  LocalBaseBranchUndoResult
+} from '../../../../shared/worktree/base-refs/local-base-branch-sync'
+import type {
+  LocalBaseBranchSyncScope,
+  LocalBaseBranchSyncStatus
+} from '../../../git/worktrees/creation/local-base-branch-sync-commands'
 import {
   localGitOptionsForTarget,
+  requireLocalRuntimeGitRoute,
   requireRuntimeGitProvider,
   type RuntimeGitCommandHost,
   type RuntimeGitTarget
 } from './runtime-git-command-target'
+
+/** One Sync operation as the RPC names it: the created workspace, its repo, the operation and the caller. */
+export type LocalBaseBranchSyncCall = {
+  worktree: string
+  repoId: string
+  operationId: string
+  callerId: string
+}
+
+function syncScope(
+  target: RuntimeGitTarget,
+  call: LocalBaseBranchSyncCall
+): LocalBaseBranchSyncScope {
+  return { repoPath: target.worktree.path, operationId: call.operationId, callerId: call.callerId }
+}
 
 export class RuntimeGitSyncCommands {
   constructor(private readonly host: RuntimeGitCommandHost) {}
@@ -115,6 +140,48 @@ export class RuntimeGitSyncCommands {
       target.worktree.path,
       expectedUpstream
     )
+  }
+
+  /** Ref-only: runs Git on this host for the created workspace's repo, never in a checkout. */
+  async syncRuntimeLocalBaseBranch(
+    call: LocalBaseBranchSyncCall,
+    request: LocalBaseBranchSyncRequest
+  ): Promise<LocalBaseBranchSyncResult> {
+    const target = await this.host.resolveRuntimeGitTarget(call.worktree)
+    requireLocalRuntimeGitRoute(target)
+    // The selector must still name a workspace of the repo the card was about.
+    if (target.repo?.id !== call.repoId) {
+      return { status: 'failed', reason: 'not_eligible' }
+    }
+    const { syncLocalBaseBranch } =
+      await import('../../../git/worktrees/creation/local-base-branch-sync-commands')
+    return syncLocalBaseBranch(syncScope(target, call), request, localGitOptionsForTarget(target))
+  }
+
+  async readRuntimeLocalBaseBranchSyncStatus(
+    call: LocalBaseBranchSyncCall
+  ): Promise<LocalBaseBranchSyncStatus> {
+    const target = await this.host.resolveRuntimeGitTarget(call.worktree)
+    requireLocalRuntimeGitRoute(target)
+    if (target.repo?.id !== call.repoId) {
+      return { status: 'unknown' }
+    }
+    const { readLocalBaseBranchSyncStatus } =
+      await import('../../../git/worktrees/creation/local-base-branch-sync-commands')
+    return readLocalBaseBranchSyncStatus(syncScope(target, call), localGitOptionsForTarget(target))
+  }
+
+  async undoRuntimeLocalBaseBranchSync(
+    call: LocalBaseBranchSyncCall
+  ): Promise<LocalBaseBranchUndoResult> {
+    const target = await this.host.resolveRuntimeGitTarget(call.worktree)
+    requireLocalRuntimeGitRoute(target)
+    if (target.repo?.id !== call.repoId) {
+      return { status: 'failed', reason: 'not_eligible' }
+    }
+    const { undoLocalBaseBranchSyncOnHost } =
+      await import('../../../git/worktrees/creation/local-base-branch-sync-commands')
+    return undoLocalBaseBranchSyncOnHost(syncScope(target, call), localGitOptionsForTarget(target))
   }
 
   async pullRuntimeGit(

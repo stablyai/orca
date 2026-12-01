@@ -13,7 +13,7 @@ export type FetchAllCyclePrepared = {
   codexTarget: NormalizedCodexAccountSelectionTarget
   previousState: InternalRateLimitState
   codexFetchGated: boolean
-  codexDisabled: boolean
+  codexGateAt: number | null
   codexStateBeforeFetch: ProviderRateLimits | null
   codexProvenance: string | null
   codexHomePath: string | null
