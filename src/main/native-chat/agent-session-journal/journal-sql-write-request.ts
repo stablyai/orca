@@ -135,7 +135,7 @@ export async function runJournalSqlWriteRequests(
     assertJournalWritable(readOnly, 'database')
     // Custody reads and handle teardown need no destination write lock or WAL room.
     if (readOnlyEffects) {
-      const responses = []
+      const responses: JournalSqlCommitResponse[] = []
       for (const request of list) {
         responses.push(await applyJournalSqlWriteRequest(context, request))
       }

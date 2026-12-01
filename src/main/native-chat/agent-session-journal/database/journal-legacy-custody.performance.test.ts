@@ -192,7 +192,14 @@ it('closes the source on stop during an item read and takes a fresh anchor on re
   } finally {
     db.close()
   }
-  rmSync(journalDatabasePath(root))
+  const changedSource = openJournalDatabase(journalDatabasePath(root)).db
+  try {
+    changedSource
+      .prepare('DELETE FROM agent_session_attachment_claims WHERE upload_id=?')
+      .run(OWNED)
+  } finally {
+    changedSource.close()
+  }
   const reopened = await fixture.open()
   try {
     writeFileSync(trace, '')
@@ -200,7 +207,7 @@ it('closes the source on stop during an item read and takes a fresh anchor on re
     expect(await facts.legacyCustodyKnown()).toBe(true)
     expect(await facts.candidate(OWNED, 0, false)).toBe('unclaimed')
     await facts.endLegacyCustody(false)
-    expect(readFileSync(trace, 'utf8')).toBe('')
+    expect(readFileSync(trace, 'utf8').trim().split('\n')).toEqual(['open', 'seek', 'close'])
     expect(existsSync(path)).toBe(true)
   } finally {
     await reopened.close()

@@ -1,3 +1,4 @@
+// @orca-isolated-worker -- Suite hooks own the temporary SQL worker bundle.
 import { access, chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
@@ -76,6 +77,12 @@ import {
 } from './agent-session-attachment-references'
 import { openJournalDatabase } from '../agent-session-journal/database/journal-database'
 import { journalDatabasePath } from '../agent-session-journal/database/journal-host-database'
+import { JournalSqlDatabase } from '../agent-session-journal/database/journal-sql-database'
+import {
+  journalSqlWorkerPath,
+  journalSqlReaderPath
+} from '../agent-session-journal/journal-sql-worker-bundle.test-fixture'
+import { structuredAgentSessionAttachmentSweepFacts } from '../../runtime/agent-session/installation/structured-agent-session-attachment-sweep'
 import { AgentSessionAttachmentStore } from './agent-session-attachment-store'
 
 const roots: string[] = []
@@ -108,13 +115,26 @@ it('keeps a legacy-claimed image when a write fails and its folder cannot be rea
   } finally {
     db.close()
   }
-  fault.unreadable = uploadDir
-  const failed = store.storeContent(bytes, '.jpg')
-  await store.whenWritten(failed)
-  expect(await readFile(kept, 'utf8')).toBe('same image bytes')
-  expect(await exists(failed)).toBe(false)
-  fault.unreadable = ''
-  expect(await readdir(uploadDir)).toEqual(['image.png'])
+  const current = await JournalSqlDatabase.open(root, {
+    writerPath: journalSqlWorkerPath(),
+    readerPath: journalSqlReaderPath(),
+    onMaintenanceError: () => {}
+  })
+  try {
+    const custody = structuredAgentSessionAttachmentSweepFacts(current)
+    expect(await custody.legacyCustodyKnown()).toBe(true)
+    expect(await custody.resume(basename(uploadDir))).toBe('protected')
+    fault.unreadable = uploadDir
+    const failed = store.storeContent(bytes, '.jpg')
+    await store.whenWritten(failed)
+    expect(await readFile(kept, 'utf8')).toBe('same image bytes')
+    expect(await exists(failed)).toBe(false)
+    fault.unreadable = ''
+    expect(await readdir(uploadDir)).toEqual(['image.png'])
+    await custody.endLegacyCustody(false)
+  } finally {
+    await current.close()
+  }
 })
 
 const TAKEN = '9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a'

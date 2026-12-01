@@ -193,7 +193,7 @@ async function launch(
 
 it('touches nothing while the original cannot be read, then cancels a mark its claim reached', async () => {
   const root = profile()
-  original(root, (db) => chat(db, 'kept'))
+  original(root, (db) => chat(db, 'session-kept'))
   await launch(root, 0)
   upload(root, OWNED)
   upload(root, ORPHAN)
@@ -205,7 +205,7 @@ it('touches nothing while the original cannot be read, then cancels a mark its c
     db.exec(`CREATE TRIGGER refuse_claim BEFORE INSERT ON agent_session_attachment_claims
       WHEN NEW.upload_id='${OWNED}' BEGIN SELECT RAISE(ABORT, 'refused'); END`)
   })
-  original(root, (db) => claim(db, OWNED, 'kept'))
+  original(root, (db) => claim(db, OWNED, 'session-kept'))
   const bytes = readFileSync(journalDatabasePath(root))
   writeFileSync(journalDatabasePath(root), Buffer.alloc(bytes.length, 1))
 
@@ -230,19 +230,19 @@ it('touches nothing while the original cannot be read, then cancels a mark its c
 
 it('keeps source uploads and exact pairs over two sweeps after a later catalog read fails', async () => {
   const root = profile()
-  original(root, (db) => chat(db, 'kept'))
+  original(root, (db) => chat(db, 'session-kept'))
   await launch(root, 0)
   upload(root, OWNED)
   upload(root, ORPHAN)
   original(root, (db) => {
-    chat(db, 'later')
-    claim(db, OWNED, 'later')
-    claim(db, OTHER, 'later')
+    chat(db, 'session-later')
+    claim(db, OWNED, 'session-later')
+    claim(db, OTHER, 'session-later')
     db.exec('ALTER TABLE agent_session_tabs RENAME COLUMN tab_id TO saved_tab_id')
   })
   destination(root, (db) => {
     // The two absent-folder pairs differ only in whether the source has the exact pair.
-    claim(db, OTHER, 'later')
+    claim(db, OTHER, 'session-later')
     claim(db, OTHER, 'other')
     db.exec(`CREATE TRIGGER refuse_claim BEFORE INSERT ON agent_session_attachment_claims
       WHEN NEW.upload_id='${OWNED}' BEGIN SELECT RAISE(ABORT, 'refused'); END`)
@@ -256,12 +256,12 @@ it('keeps source uploads and exact pairs over two sweeps after a later catalog r
     destination(root, (db) =>
       db.prepare('SELECT session_id FROM agent_session_attachment_claims').get()
     )
-  ).toEqual({ session_id: 'later' })
+  ).toEqual({ session_id: 'session-later' })
 })
 
 it('reaps unrelated uploads when the destination refuses to retain a source claim', async () => {
   const root = profile()
-  original(root, (db) => chat(db, 'kept'))
+  original(root, (db) => chat(db, 'session-kept'))
   await launch(root, 0)
   upload(root, REFUSED)
   upload(root, ORPHAN)
@@ -270,8 +270,8 @@ it('reaps unrelated uploads when the destination refuses to retain a source clai
       WHEN NEW.upload_id='${REFUSED}' BEGIN SELECT RAISE(ABORT, 'refused'); END`)
   )
   original(root, (db) => {
-    chat(db, 'joining')
-    claim(db, REFUSED, 'joining')
+    chat(db, 'session-joining')
+    claim(db, REFUSED, 'session-joining')
   })
 
   await launch(root, 2)
@@ -289,7 +289,7 @@ it('takes a v1.4.219 journal as holding no claims, but not a newer one whose cla
 
   const dropped = profile()
   original(dropped, (db) => {
-    chat(db, 'kept')
+    chat(db, 'session-kept')
     db.exec('DROP TABLE agent_session_attachment_claims')
   })
   upload(dropped, ORPHAN)
@@ -299,14 +299,14 @@ it('takes a v1.4.219 journal as holding no claims, but not a newer one whose cla
 
 it.each(['claim', 'disappearance'])('latches a source %s observed after open', async (change) => {
   const root = profile()
-  original(root, (db) => chat(db, 'kept'))
+  original(root, (db) => chat(db, 'session-kept'))
   upload(root, OWNED)
   upload(root, ORPHAN)
   const source = journalDatabasePath(root)
   const database = await open(root)
   try {
     if (change === 'claim') {
-      original(root, (db) => claim(db, OWNED, 'kept'))
+      original(root, (db) => claim(db, OWNED, 'session-kept'))
     } else {
       renameSync(source, `${source}.moved`)
     }
@@ -380,8 +380,8 @@ it('holds a physical claims table without an upload-leading index', async () => 
 it('keeps the mark and skips prune after a lookup hits SQLITE_BUSY, even after unlock', async () => {
   const root = profile()
   original(root, (db) => {
-    chat(db, 'kept')
-    claim(db, OWNED, 'kept')
+    chat(db, 'session-kept')
+    claim(db, OWNED, 'session-kept')
   })
   const source = new Database(journalDatabasePath(root))
   source.pragma('journal_mode = DELETE')
@@ -476,8 +476,8 @@ it.each(['stored', 'part-only'])(
     await launch(root, 0)
     refuseLegacyClaim(root, id)
     original(root, (db) => {
-      chat(db, 'kept')
-      claim(db, id, 'kept')
+      chat(db, 'session-kept')
+      claim(db, id, 'session-kept')
     })
     const database = await open(root)
     try {
@@ -509,8 +509,8 @@ it('keeps a legacy-claimed folder under an uppercase spelling', async (ctx) => {
   await launch(root, 0)
   refuseLegacyClaim(root, OWNED)
   original(root, (db) => {
-    chat(db, 'kept')
-    claim(db, OWNED, 'kept')
+    chat(db, 'session-kept')
+    claim(db, OWNED, 'session-kept')
   })
   await launch(root)
   expect(readFileSync(join(uppercase, 'shot.png'), 'utf8')).toBe('bytes')
@@ -535,9 +535,9 @@ it('rechecks resumed marks after item retention while a migrated goal releases i
   const path = deterministicUpload(store)
   await store.whenWritten(path)
   const uploadId = basename(dirname(path))
-  original(root, (db) => chat(db, 'kept'))
+  original(root, (db) => chat(db, 'session-kept'))
   await launch(root, 0)
-  destination(root, (db) => claim(db, uploadId, 'kept'))
+  destination(root, (db) => claim(db, uploadId, 'session-kept'))
   rmSync(dirname(path), { recursive: true })
   await launch(root)
   expect(claims(root)).toEqual([])
@@ -545,7 +545,7 @@ it('rechecks resumed marks after item retention while a migrated goal releases i
     db.exec(`CREATE TRIGGER refuse_legacy_claim BEFORE INSERT ON agent_session_attachment_claims
       WHEN NEW.claimed_at=1 BEGIN SELECT RAISE(ABORT, 'refused'); END`)
   )
-  original(root, (db) => claim(db, uploadId, 'kept'))
+  original(root, (db) => claim(db, uploadId, 'session-kept'))
   expect(deterministicUpload(store)).toBe(path)
   await store.whenWritten(path)
   age(dirname(path))
@@ -557,7 +557,7 @@ it('rechecks resumed marks after item retention while a migrated goal releases i
   const journal = await SqlAgentSessionJournal.open({
     database,
     identity: {
-      sessionId: 'kept',
+      sessionId: 'session-kept',
       workspaceId: 'workspace',
       hostId: 'local',
       agent: 'claude',
@@ -607,7 +607,7 @@ it('rechecks resumed marks after item retention while a migrated goal releases i
       {
         kind: 'claim',
         claim: {
-          sessionId: 'kept',
+          sessionId: 'session-kept',
           required: false,
           body: { ...body, blocks: [{ type: 'image-ref', path: racingPath }] },
           now: Date.now()
@@ -635,8 +635,8 @@ it('rechecks resumed marks after item retention while a migrated goal releases i
 it('retains a legacy upload after deleting its whole chat in the current store', async () => {
   const root = profile()
   original(root, (db) => {
-    chat(db, 'deleted')
-    claim(db, OWNED, 'deleted')
+    chat(db, 'session-deleted')
+    claim(db, OWNED, 'session-deleted')
   })
   upload(root, OWNED)
   upload(root, ORPHAN)
@@ -649,14 +649,15 @@ it('retains a legacy upload after deleting its whole chat in the current store',
       legacySessionTabIds: [],
       deletedChats: []
     })
+    expect(store.getRecord('session-deleted')?.lease.claimStatus).toBe('released')
     expect(
       await store.forgetChat({
-        chatId: 'deleted',
-        sessionIds: ['deleted'],
+        chatId: 'session-deleted',
+        sessionIds: ['session-deleted'],
         conversations: []
       })
     ).toBe(true)
-    expect(store.getRecord('deleted')).toBeNull()
+    expect(store.getRecord('session-deleted')).toBeNull()
     const sweep = structuredAgentSessionAttachmentSweepFacts(database)
     await sweepAgentSessionAttachments(attachments(root), sweep)
     await sweepAgentSessionAttachments(attachments(root), sweep)
@@ -667,7 +668,7 @@ it('retains a legacy upload after deleting its whole chat in the current store',
     try {
       expect(
         source.prepare('SELECT upload_id, session_id FROM agent_session_attachment_claims').get()
-      ).toEqual({ upload_id: OWNED, session_id: 'deleted' })
+      ).toEqual({ upload_id: OWNED, session_id: 'session-deleted' })
     } finally {
       source.close()
     }
