@@ -28,6 +28,7 @@ import { installOrcadShutdownSignals } from '../orcad-lifecycle'
 import { retireOrcadDaemonIfIdle } from '../../daemon/orcad-daemon-retirement'
 import { rollbackBarrierRefusal } from '../../../managed-server/lifecycle/orcad-rollback-terminal-barrier'
 import { stopWslHostServer } from '../../../wsl/host-lifecycle/wsl-host-server-stop'
+import { claudeChatConnectionOpener } from '../../../claude/relay/claude-kept-agent-connection'
 import type { OrcadManagedStopRequest } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 
 const tempDirs: string[] = []
@@ -88,15 +89,16 @@ afterEach(() => {
 })
 
 describe('managed-stop release safety (STA-20128 & STA-20129)', () => {
-  it('fences fresh relayed spawns during census-to-stop without falling back to direct spawn, while allowing reattach', async () => {
+  it('fences fresh relayed and reattach-miss direct launches during census-to-stop, while allowing kept reattach', async () => {
     const admission = new TerminalUpdateAdmission(async () => [])
     const current = vi.fn(async () => null)
+    const admitSpawn = vi.fn(async () => (await admission.admit(undefined)).release)
     installProviderRelayRoute({
       current,
       all: async () => [],
       appVersion: '1.5.0',
       idleStopMs: () => null,
-      admitSpawn: async () => (await admission.admit(undefined)).release
+      admitSpawn
     })
 
     admission.close(60_000)
@@ -107,10 +109,46 @@ describe('managed-stop release safety (STA-20128 & STA-20129)', () => {
     ).rejects.toBeInstanceOf(TerminalUpdateAdmissionClosedError)
     expect(current).not.toHaveBeenCalled()
 
-    // Reattach-only path does not consult spawn admission (returns null when no kept relay exists).
+    // Reattach-only miss with appBoundGrants must also refuse instead of falling back to direct open.
+    const directOpen = vi.fn()
+    const opener = claudeChatConnectionOpener(
+      'chat-appbound-1',
+      directOpen as unknown as Parameters<typeof claudeChatConnectionOpener>[1],
+      { appBoundGrants: true }
+    )
     await expect(
-      launchRelayedProviderProcess(dummyLaunch, dummyRelay('chat-reattach-1', { only: 'reattach' }))
-    ).resolves.toBeNull()
+      opener(
+        {
+          pathToClaudeCodeExecutable: process.execPath,
+          cwd: process.cwd(),
+          options: {}
+        } as unknown as Parameters<typeof opener>[0],
+        {}
+      )
+    ).rejects.toBeInstanceOf(TerminalUpdateAdmissionClosedError)
+    expect(directOpen).not.toHaveBeenCalled()
+
+    // Reattaching an already-running kept shared relay bypasses fresh-spawn admission.
+    admitSpawn.mockClear()
+    await expect(
+      launchRelayedProviderProcess(
+        dummyLaunch,
+        dummyRelay('chat-kept-shared-1', {
+          attach: {
+            channel: {
+              client: { isConnected: () => false }
+            } as unknown as NonNullable<ProviderRelayLaunch['attach']>['channel'],
+            info: {
+              relayId: 'relay-1',
+              pid: process.pid,
+              ackedSeq: 0,
+              exit: null
+            } as unknown as NonNullable<ProviderRelayLaunch['attach']>['info']
+          }
+        })
+      )
+    ).rejects.toThrow()
+    expect(admitSpawn).not.toHaveBeenCalled()
   })
 
   it('holds waitForSpawnsToSettle while a fresh relayed spawn is in flight and releases when it settles', async () => {

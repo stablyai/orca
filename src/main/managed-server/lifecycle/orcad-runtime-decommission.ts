@@ -5,6 +5,7 @@ import type {
   OrcadManagedStopResult
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import type { OrcadDaemonRetirementVerdict } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import { ORCAD_UPDATE_ADMISSION_FENCE_MS } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { removeManagedOrcadEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { findManagedSshTwin } from '../../../shared/remote-runtime/host-catalog/runtime-environment-host-key-match'
@@ -177,12 +178,28 @@ async function stopRemote(
   if (!record.active) {
     return { version: null, retirement: null }
   }
-  const census = await collectManagedTerminalCensus(userDataPath, environment, record)
-  const result = await decommissionRemoteOrcad({ ...slot, record, census })
-  if (result.outcome === 'refused') {
-    return refuse(result.verdict, result.code, result.reason)
+  // Fence terminal and relayed-chat spawns across census -> decommission stop so no new work starts after the count.
+  const census = await collectManagedTerminalCensus(userDataPath, environment, record, undefined, {
+    closeAdmissionForMs: ORCAD_UPDATE_ADMISSION_FENCE_MS
+  })
+  let releaseAdmission = census.answered === true
+  try {
+    const result = await decommissionRemoteOrcad({ ...slot, record, census })
+    if (result.outcome === 'refused') {
+      if (result.code === 'orcad_decommission_stop_unsettled') {
+        releaseAdmission = false
+      }
+      return refuse(result.verdict, result.code, result.reason)
+    }
+    releaseAdmission = false
+    return { version: result.version, retirement: result.retirement }
+  } finally {
+    if (releaseAdmission) {
+      await collectManagedTerminalCensus(userDataPath, environment, record, undefined, {
+        closeAdmissionForMs: 0
+      }).catch(() => {})
+    }
   }
-  return { version: result.version, retirement: result.retirement }
 }
 
 async function unlinkEnvironmentLocally(

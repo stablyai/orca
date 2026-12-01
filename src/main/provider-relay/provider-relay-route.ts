@@ -24,3 +24,16 @@ export function installProviderRelayRoute(installed: ProviderRelayRoute | null):
 export function providerRelayRoute(): ProviderRelayRoute | null {
   return route
 }
+
+/** Acquires spawn admission for a fresh launch and always releases it when done. */
+export async function withProviderRelaySpawnAdmission<T>(
+  installed: ProviderRelayRoute,
+  run: () => Promise<T>
+): Promise<T> {
+  const release = await installed.admitSpawn?.()
+  try {
+    return await run()
+  } finally {
+    release?.()
+  }
+}

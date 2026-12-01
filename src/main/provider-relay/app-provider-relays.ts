@@ -25,7 +25,7 @@ import {
   type KeptProviderRelay
 } from './provider-relay-launch-inventory'
 export { type KeptProviderRelay, keptProviderRelay } from './provider-relay-launch-inventory'
-import { providerRelayRoute } from './provider-relay-route'
+import { providerRelayRoute, withProviderRelaySpawnAdmission } from './provider-relay-route'
 import { spendProviderRelayLaunchListing } from './provider-relay-launch-listing'
 import { providerRelayRunGate } from './provider-relay-run-liveness'
 import {
@@ -298,11 +298,14 @@ async function launchRelayed(
     throw new KeptProviderRelayUnreachableError(relay.chatKey)
   }
   const kept = relay.only === 'spawn' ? null : await reattachListed(relay)
-  if (kept || relay.only === 'reattach') {
+  if (kept) {
     return kept
   }
-  const releaseAdmission = await installed.admitSpawn?.()
-  try {
+  // Gate reattach-only misses too so closed admission never falls through to a fresh direct spawn.
+  return withProviderRelaySpawnAdmission(installed, async () => {
+    if (relay.only === 'reattach') {
+      return null
+    }
     const client = await connectedRelayClient(await installed.current().catch(() => null))
     // An agent given one daemon start's tool front never runs under another start.
     await refuseMovedProviderRelayFront(
@@ -346,7 +349,5 @@ async function launchRelayed(
     track(relay.chatKey, child, relay.markers)
     noteProviderRelayRunPlacement(relay.chatKey, client, spawned.relayId, spawned.daemonInstance)
     return { managed: relayedManagedProcess(child), child, reattached: false }
-  } finally {
-    releaseAdmission?.()
-  }
+  })
 }
