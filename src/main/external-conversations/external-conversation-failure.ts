@@ -21,8 +21,7 @@ import {
   type SavedStop
 } from '../native-chat/agent-session-journal/connector-replies/journal-connector-stop-rule'
 
-// Each a different next step for the owner; any other kind but a cancellation (stoppedByCancel) is
-// the agent's own error.
+// Each a different next step for the owner; any other kind is the agent's own error.
 const CATEGORY_OF: Partial<Record<AgentSessionFailureKind, ConnectorFailureCategory>> = {
   notSignedIn: 'signed_out',
   usageLimitReached: 'usage_limit',
@@ -48,33 +47,19 @@ export async function savedStop(chat: StopReadingChat, sessionId: string): Promi
   }
 }
 
-/** A send rejected as cancelled was stopped, by a person or by Orca, before the agent ran it: it
- *  reads as stopped, never as a failure. */
-export function stoppedByCancel(send: Pick<RejectedSend, 'rejection'> | null | undefined): boolean {
-  return readAgentSessionFailureFact(send?.rejection)?.kind === 'cancelled'
-}
-
-/** A rejected send's recovered end: stopped for a cancellation, else failed with why. `queued`: a
- *  send whose card waits in the queue again has none yet; the card's own run answers its rows. */
+/** A rejected send's recovered end, failed with why; none while its card waits in the queue
+ *  again, whose own run answers its rows. A person's Stop already told its rows when it took the
+ *  send back (journal-connector-stop-withdrawal). */
 export function rejectedSendVerdict(
   send: AgentJournalSubmission,
-  rejectionOf: (send: AgentJournalSubmission) => { failure?: ConnectorFailure },
-  queued = false
-): { outcome: 'withdrawn' | 'failed'; failure?: ConnectorFailure } | null {
-  if (
-    queued &&
-    (send.keptAsQueuedMessageId !== undefined ||
-      (send.queuedMessageId !== undefined && queuedHandOffOutcome(send) === 'waiting'))
-  ) {
-    return null
-  }
-  return stoppedByCancel(send)
-    ? { outcome: 'withdrawn' }
-    : { outcome: 'failed', ...rejectionOf(send) }
+  rejectionOf: (send: AgentJournalSubmission) => { failure?: ConnectorFailure }
+): { outcome: 'failed'; failure?: ConnectorFailure } | null {
+  const queued =
+    send.keptAsQueuedMessageId !== undefined ||
+    (send.queuedMessageId !== undefined && queuedHandOffOutcome(send) === 'waiting')
+  return queued ? null : { outcome: 'failed', ...rejectionOf(send) }
 }
 
-/** Never for a cancellation (stoppedByCancel): it has no category, so it would read as the agent's
- *  error. */
 export function connectorFailure(
   fact: AgentSessionFailureFact | undefined,
   agent: string
@@ -97,9 +82,6 @@ export async function rejectedSendRefusal(
   send: RejectedSend | null | undefined
 ): Promise<Delivery> {
   // Read just after the rejection, so the latest Stop is the one that could have caused it.
-  if (stoppedByCancel(send)) {
-    return refused('conversation_cancelled')
-  }
   if (send && stopMayHaveRejected(send)) {
     if (personStopTookBack(send, await savedStop(chat, link.sessionId))) {
       return refused('conversation_cancelled')

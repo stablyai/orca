@@ -183,7 +183,8 @@ function acceptStop(
     writeStop(db, target, sequence, operation.fence, event)
     const cards = withdrawStopTakenBackReplies(db, target, withdrawn, savedAt)
     const ids = cards.map((card) => card.messageId)
-    result.cards.push(...cards)
+    // A card the Stop's own withdrawal returned is published once, as the Stop left it.
+    result.cards = [...result.cards.filter((card) => !ids.includes(card.messageId)), ...cards]
     if (retireJournalDomainEditHolds(db, target, ids)) {
       result.editDeadline = journalDomainEditLeaseDeadline(db, target, savedAt)
     }

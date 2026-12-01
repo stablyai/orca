@@ -74,18 +74,23 @@ function admittedReplies(db: Database.Database, target: Target, messageId: strin
   )
 }
 
-/** The deliveries whose answer key the chat's latest turn, still running or stopped, tells its end
- *  under, one per conversation: its opener's (a continuation's: the cut deliveries it claimed
- *  first), as its fill keys them. A turn that finished on its own tells no Stop to join. */
+/** The deliveries the turn the saved person's Stop stopped tells its end under, one per
+ *  conversation: its opener's (a continuation's: the cut deliveries it claimed first), as its fill
+ *  keys them. None when the Stop named no turn, or that turn ended on its own or only to take a
+ *  steered message: no stopped notice of its own covers anything then. */
 function stoppedTurnAnswers(
   db: Database.Database,
   target: Target
 ): AgentJournalConnectorDelivery[] {
-  const row = db
-    .prepare(`SELECT payload_json FROM journal_items INDEXED BY journal_items_turn_marker
-    WHERE session_id=? AND epoch=? AND hidden=0 AND turn_marker=1
-    ORDER BY sequence DESC, sequence_index DESC, ordinal DESC LIMIT 1`)
-    .get(target.sessionId, target.epoch)
+  const stop = savedStop(db, target)?.event
+  const row =
+    stop?.reason === 'user-stop' && stop.turnId !== undefined
+      ? db
+          .prepare(`SELECT payload_json FROM journal_items INDEXED BY journal_items_named_turn
+    WHERE session_id=? AND epoch=? AND turn_id=? AND hidden=0 AND turn_marker=1
+    ORDER BY sequence DESC LIMIT 1`)
+          .get(target.sessionId, target.epoch, stop.turnId)
+      : undefined
   const turn = row
     ? readAgentJournalTurn(
         readJournalStoredItem(db, [target.sessionId, target.epoch], row.payload_json).body
@@ -94,7 +99,8 @@ function stoppedTurnAnswers(
   const verdict =
     turn && agentTurnVerdict({ state: turn.state, outcome: readAgentJournalTurnOutcome(turn) })
   const stopped =
-    turn?.state === 'running' || verdict === 'cancellation' || verdict === 'interruption'
+    turn?.steered !== true &&
+    (verdict === null || verdict === 'cancellation' || verdict === 'interruption')
   const opener =
     turn?.userItemId && stopped ? readJournalDomainVisibleItem(db, target, turn.userItemId) : null
   const body = opener && opener.body.kind === 'message' ? opener.body : null

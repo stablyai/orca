@@ -149,7 +149,7 @@ export async function readReplyEvidence(
     }
     const submission = submissionByKey(agentJournalSubmissionKey(claimMessageId))
     if (submission?.dispatchState === 'rejected') {
-      return rejectedSendVerdict(submission, rejectionOf)
+      return { outcome: 'failed', ...rejectionOf(submission) }
     }
     if (submission?.dispatchState === 'unknown' && submission.recovered === true) {
       return { outcome: 'interrupted', failure: UNCONFIRMED }
@@ -298,7 +298,7 @@ export function rowVerdict(
   const submission = view.submissionOf(row)
   if (submission && !submission.answeredInTurn) {
     if (submission.dispatchState === 'rejected') {
-      return rejectedSendVerdict(submission, rejectionOf, true)
+      return rejectedSendVerdict(submission, rejectionOf)
     }
     if (
       submission.dispatchState === 'unknown' &&

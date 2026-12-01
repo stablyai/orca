@@ -105,7 +105,12 @@ export function replyEventsOf(rows: readonly Filled[]): ConnectorReplyEvent[] {
     groups.set(key, [...(groups.get(key) ?? []), row])
   }
   const events: ConnectorReplyEvent[] = []
-  for (const group of groups.values()) {
+  // A group holding its answer's own row goes first: one told under that key without it (a message
+  // a Stop withdrew under the stopped turn's key) must not record the turn's request before it.
+  const ownsAnswer = (group: Filled[]) =>
+    group.some((row) => row.deliveryId === row.fill.answerDeliveryId)
+  const ordered = [...groups.values()].sort((a, b) => Number(ownsAnswer(b)) - Number(ownsAnswer(a)))
+  for (const group of ordered) {
     const [first] = group
     const conversation = first && cloudConversation(first.conversation)
     if (!first || !conversation) {

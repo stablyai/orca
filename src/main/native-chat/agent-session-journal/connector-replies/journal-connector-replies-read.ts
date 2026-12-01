@@ -47,7 +47,8 @@ const OWED_COLUMNS = `account,delivery_id,source,external_id,session_id,epoch,me
 /** One page of an account's filled, unsent rows after a delivery id, in key order: what the outbox
  *  sends. Paged so a backlog never outgrows one reader reply. A prose over the cap (kept whole by
  *  an older build) comes cut to one character past it, so the sender still sees it as too long and
- *  cuts it the rest of the way, with its note. */
+ *  cuts it the rest of the way, with its note. A row withdrawn under a stopped turn's answer key
+ *  waits for that turn's own row: told first, it would record the turn's request as withdrawn. */
 export function readOwedJournalConnectorReplies(
   db: Database.Database,
   account: string,
@@ -57,8 +58,12 @@ export function readOwedJournalConnectorReplies(
   return db
     .prepare(`SELECT ${OWED_COLUMNS},
       CASE WHEN octet_length(prose)>? THEN substr(prose,1,?) ELSE prose END AS prose
-      FROM journal_connector_replies
+      FROM journal_connector_replies AS r
       WHERE account=? AND (? IS NULL OR delivery_id>?) AND outcome IS NOT NULL AND sent_at IS NULL
+        AND NOT (outcome='withdrawn' AND answer_delivery_id<>delivery_id AND EXISTS(
+          SELECT 1 FROM journal_connector_replies AS head
+          WHERE head.account=r.account AND head.delivery_id=r.answer_delivery_id
+            AND head.outcome IS NULL))
       ORDER BY delivery_id LIMIT ?`)
     .all(
       JOURNAL_CONNECTOR_REPLY_PROSE_BYTES,

@@ -3,9 +3,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { agentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../shared/agent-session/failures/agent-session-failure-words'
+import {
+  agentSessionFailureWords,
+  type AgentJournalDispatchRejection
+} from '../../shared/agent-session/failures/agent-session-failure-words'
 import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalTurnLifecycle,
+  AgentJournalTurnLifecycleState
+} from '../../shared/agent-session/journal/agent-journal-turn-lifecycle'
+import { checkDispatchAuthority } from '../codex/structured/turns/codex-structured-dispatch-authority'
+import { StructuredAgentSessionInputNotAdmitted } from '../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { ensureAgentSessionAttachmentClaimTables } from '../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import {
@@ -112,47 +121,70 @@ function admit(messageId: string, body: AgentJournalMessageItem, card?: string):
   )
 }
 
-const turn = (state: 'running' | 'interrupted') =>
+type TurnEnd = Partial<Pick<AgentJournalTurnLifecycle, 'outcome' | 'steered'>> & {
+  state: AgentJournalTurnLifecycleState
+}
+
+/** A provider turn the message opened, as its agent reports it. */
+const turn = (id: string, opener: string, end: TurnEnd = { state: 'running' }) =>
   inWriter(() =>
     applyJournalDomainItem(
       db,
       target,
       {
         kind: 'item',
-        identity: { provider: 'claude', sessionId: 'chat-1', uuid: 'turn-1' },
+        identity: { provider: 'claude', sessionId: 'chat-1', uuid: id },
         body: {
           kind: 'turn',
-          turnId: 'turn-1',
-          state,
-          ...(state === 'interrupted' ? { outcome: 'cancellation' as const } : {}),
+          turnId: id,
           startedAt: NOW,
-          userItemId: agentJournalSubmissionKey('m1')
+          userItemId: agentJournalSubmissionKey(opener),
+          ...end
         },
         options: { turnScope: { kind: 'thread' }, fence: 1 }
       },
       now++
     )
   )
+const STOPPED: TurnEnd = { state: 'interrupted', outcome: 'cancellation' }
 
-function msg1Runs(): void {
-  admit('m1', fromSlack('msg1'))
+function runs(messageId: string, deliveryId: string, turnId: string): void {
+  admit(messageId, fromSlack(deliveryId))
   inWriter(() =>
     applyJournalDomainDispatch(
       db,
       target,
       {
         kind: 'dispatch',
-        input: { clientMessageId: 'm1', fence: 1, state: 'accepted', providerIdentity: null }
+        input: { clientMessageId: messageId, fence: 1, state: 'accepted', providerIdentity: null }
       },
       now++
     )
   )
-  turn('running')
+  turn(turnId, messageId)
 }
 
-/** msg1 runs its turn; msg2 arrives from the same thread as a steer card the delivery loop takes. */
+const handOver = (messageId: string) =>
+  inWriter(() =>
+    applyJournalDomainDispatch(
+      db,
+      target,
+      {
+        kind: 'dispatch',
+        input: {
+          clientMessageId: messageId,
+          fence: 1,
+          state: 'pending',
+          turnScope: { kind: 'thread' }
+        }
+      },
+      now++
+    )
+  )
+
+/** msg1 runs turn-1; msg2 arrives from the same thread as a steer card the delivery loop takes. */
 function followUpWaits(body: AgentJournalMessageItem, handedOver: boolean): void {
-  msg1Runs()
+  runs('m1', 'msg1', 'turn-1')
   inWriter(() =>
     applyJournalDomainQueueCommand(
       db,
@@ -164,62 +196,60 @@ function followUpWaits(body: AgentJournalMessageItem, handedOver: boolean): void
   )
   admit('m2', body, 'card-2')
   if (handedOver) {
-    inWriter(() =>
-      applyJournalDomainDispatch(
-        db,
-        target,
-        {
-          kind: 'dispatch',
-          input: {
-            clientMessageId: 'm2',
-            fence: 1,
-            state: 'pending',
-            turnScope: { kind: 'thread' }
-          }
-        },
-        now++
-      )
-    )
+    handOver('m2')
   }
 }
 
-const stop = () =>
+/** A person's Stop of the running turn (null: none was running), as the host accepts it. */
+function stop(liveTurnId: string | null = 'turn-1') {
+  db.exec('BEGIN IMMEDIATE')
+  const accepted = applyJournalDomainControlCommand(
+    db,
+    target,
+    { kind: 'stop-accept', event: { reason: 'user-stop' }, fence: 1, liveTurnId },
+    {},
+    now++
+  )
+  db.exec('COMMIT')
+  return accepted
+}
+
+const reject = (messageId: string, rejection: AgentJournalDispatchRejection) =>
   inWriter(() =>
-    applyJournalDomainControlCommand(
+    applyJournalDomainDispatch(
       db,
       target,
-      { kind: 'stop-accept', event: { reason: 'user-stop' }, fence: 1, liveTurnId: null },
-      {},
+      {
+        kind: 'dispatch',
+        input: { clientMessageId: messageId, fence: 1, state: 'rejected', ...rejection }
+      },
       now++
     )
   )
-
-const cancelled = agentSessionFailureWords(agentSessionFailureFact('cancelled'), {
-  surface: 'rejection'
-})
-// How each agent drops the follow-up it held when the Stop lands.
+const neverSent = agentSessionFailureWords(
+  agentSessionFailureFact('cancelled', { neverReachedAgent: true }),
+  { surface: 'rejection' }
+)
+// Codex's own pre-send check, aborted by the Stop while the follow-up was being handed over.
+function codexRefusal() {
+  const host = { dispatchEchoes: { disarm: () => {} } }
+  const controller = new AbortController()
+  controller.abort()
+  try {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only dispatchEchoes.
+    checkDispatchAuthority(host as never, 'm2', controller.signal)
+  } catch (error) {
+    if (error instanceof StructuredAgentSessionInputNotAdmitted && error.outcome) {
+      return error.outcome
+    }
+  }
+  throw new Error('Codex admitted an aborted send')
+}
+// How each agent drops the follow-up it held when the Stop lands; null: the Stop withdrew it
+// before handover.
 const PROVIDERS = {
   // ACP without steering holds it in memory and rejects it as never sent.
-  acp: () =>
-    inWriter(() =>
-      applyJournalDomainDispatch(
-        db,
-        target,
-        {
-          kind: 'dispatch',
-          input: {
-            clientMessageId: 'm2',
-            fence: 1,
-            state: 'rejected',
-            ...agentSessionFailureWords(
-              agentSessionFailureFact('cancelled', { neverReachedAgent: true }),
-              { surface: 'rejection' }
-            )
-          }
-        },
-        now++
-      )
-    ),
+  acp: () => reject('m2', neverSent),
   // Claude settles the queued input its interrupt cancelled as unrun.
   claude: () =>
     inWriter(() =>
@@ -228,13 +258,21 @@ const PROVIDERS = {
         target,
         {
           kind: 'late-dispatch',
-          input: { clientMessageId: 'm2', fence: 1, state: 'rejected', unrun: true, ...cancelled }
+          input: {
+            clientMessageId: 'm2',
+            fence: 1,
+            state: 'rejected',
+            unrun: true,
+            ...agentSessionFailureWords(agentSessionFailureFact('cancelled'), {
+              surface: 'rejection'
+            })
+          }
         },
         now++
       )
     ),
-  // Codex: the Stop lands before turn/steer is sent; the Stop's own withdrawal rejects it.
-  codex: null
+  'codex during handover': () => reject('m2', codexRefusal()),
+  'codex before handover': null
 } as const
 
 const journal: ConnectorReplyCutJournal = {
@@ -252,9 +290,8 @@ const journal: ConnectorReplyCutJournal = {
   holdForRetry: async (rows) => holdJournalConnectorRepliesForRetry(db, rows) > 0
 }
 
-/** The stopped turn ends; reply recovery settles the chat over its real journal. */
-async function turnEndsAndRecoverySettles(): Promise<void> {
-  turn('interrupted')
+/** Reply recovery settles the chat over its real journal, as it does 2 s after each change. */
+async function recoverySettles(): Promise<void> {
   const recovery = new ConnectorReplyRecovery({
     journal: () => journal,
     chat: () => ({
@@ -279,48 +316,110 @@ async function turnEndsAndRecoverySettles(): Promise<void> {
   await recovery.boot()
 }
 
-const owedEvents = () =>
-  replyEventsOf(
-    readOwedJournalConnectorReplies(db, 'account-a', null, 50).flatMap((row) =>
-      row.fill ? [{ ...row, fill: row.fill }] : []
-    )
+/** The reply events the outbox sends next, in order, and the cloud's accepting them. */
+function told() {
+  const rows = readOwedJournalConnectorReplies(db, 'account-a', null, 50)
+  sentJournalConnectorReplies(db, rows, now++)
+  return replyEventsOf(rows.flatMap((row) => (row.fill ? [{ ...row, fill: row.fill }] : []))).map(
+    ({ outcome, answerDeliveryId, deliveryIds, failure }) => ({
+      outcome,
+      answerDeliveryId,
+      deliveryIds,
+      ...(failure ? { failure: failure.category } : {})
+    })
   )
+}
 const cardState = () => journalDomainQueueRow(db, target, 'card-2')?.card.state
 
 it.each(Object.entries(PROVIDERS))(
   '%s: a Stop takes the waiting thread follow-up out of the queue under the one stopped notice',
-  async (_provider, reject) => {
-    followUpWaits(fromSlack('msg2'), reject !== null)
-    stop()
-    reject?.()
+  async (_provider, rejected) => {
+    followUpWaits(fromSlack('msg2'), rejected !== null)
+    const accepted = stop()
+    rejected?.()
     expect(cardState()).toBe('withdrawn')
-    // Told with the stopped turn's own end, never ahead of it.
-    expect(owedEvents()).toEqual([])
-    await turnEndsAndRecoverySettles()
-    const events = owedEvents()
-    expect(events).toEqual([
-      expect.objectContaining({
-        outcome: 'cancelled',
-        answerDeliveryId: 'msg1',
-        deliveryIds: ['msg1', 'msg2']
-      })
+    const published = accepted.cards.map((card) => card.messageId)
+    expect(new Set(published).size).toBe(published.length)
+    // Settled at once, but told only after the stopped turn's own end, which recovery never
+    // refills while that turn still runs.
+    await recoverySettles()
+    expect(told()).toEqual([])
+    turn('turn-1', 'm1', STOPPED)
+    await recoverySettles()
+    expect(told()).toEqual([
+      { outcome: 'cancelled', answerDeliveryId: 'msg1', deliveryIds: ['msg1'] },
+      { outcome: 'withdrawn', answerDeliveryId: 'msg1', deliveryIds: ['msg1', 'msg2'] }
     ])
-    expect(events[0]?.failure).toBeUndefined()
   }
 )
 
 it('a Stop with nothing waiting tells only the stopped turn', async () => {
-  msg1Runs()
+  runs('m1', 'msg1', 'turn-1')
   stop()
-  await turnEndsAndRecoverySettles()
-  expect(owedEvents().map(({ outcome, deliveryIds }) => ({ outcome, deliveryIds }))).toEqual([
-    { outcome: 'cancelled', deliveryIds: ['msg1'] }
+  turn('turn-1', 'm1', STOPPED)
+  await recoverySettles()
+  expect(told()).toEqual([
+    { outcome: 'cancelled', answerDeliveryId: 'msg1', deliveryIds: ['msg1'] }
   ])
 })
 
-it('a follow-up typed in Orca stays paused in the queue', async () => {
+it.each([
+  ['ACP', () => reject('m2', neverSent)],
+  ['Codex', () => reject('m2', codexRefusal())]
+])('a follow-up typed in Orca stays paused in the queue (%s)', (_agent, rejected) => {
   followUpWaits(typed, true)
   stop()
-  PROVIDERS.acp()
+  rejected()
   expect(cardState()).toBe('waiting')
+})
+
+it('a turn that ends on its own while the Stop lands never answers or fails the follow-up', async () => {
+  // Sorts ahead of msg1, so only the outbox's order sends the turn's own reply first.
+  followUpWaits(fromSlack('a-follow-up'), true)
+  stop()
+  PROVIDERS.acp()
+  turn('turn-1', 'm1', { state: 'completed', outcome: 'failure' })
+  await recoverySettles()
+  expect(told()).toEqual([
+    { outcome: 'failed', answerDeliveryId: 'msg1', deliveryIds: ['msg1'], failure: 'agent_error' },
+    { outcome: 'withdrawn', answerDeliveryId: 'msg1', deliveryIds: ['msg1', 'a-follow-up'] }
+  ])
+})
+
+it('a message a Stop takes back before any turn is told under its own key, not an earlier stopped turn', async () => {
+  runs('m0', 'msg0', 'turn-0')
+  stop('turn-0')
+  turn('turn-0', 'm0', STOPPED)
+  await recoverySettles()
+  told()
+  admit('m1', fromSlack('msg1'))
+  handOver('m1')
+  stop(null)
+  reject('m1', neverSent)
+  expect(told()).toEqual([
+    { outcome: 'withdrawn', answerDeliveryId: 'msg1', deliveryIds: ['msg1'] }
+  ])
+})
+
+it('a turn that ended only to take a steered message covers no follow-up', async () => {
+  followUpWaits(fromSlack('msg2'), true)
+  turn('turn-1', 'm1', { ...STOPPED, steered: true })
+  stop('turn-1')
+  PROVIDERS.acp()
+  await recoverySettles()
+  expect(told()).toContainEqual({
+    outcome: 'withdrawn',
+    answerDeliveryId: 'msg2',
+    deliveryIds: ['msg2']
+  })
+})
+
+it('a send cancelled without a person’s Stop keeps its failure', async () => {
+  admit('m1', fromSlack('msg1'))
+  handOver('m1')
+  reject('m1', neverSent)
+  await recoverySettles()
+  expect(told()).toEqual([
+    { outcome: 'failed', answerDeliveryId: 'msg1', deliveryIds: ['msg1'], failure: 'agent_error' }
+  ])
 })
