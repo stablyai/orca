@@ -18,8 +18,9 @@ export function isRepoSearchQueryTooLarge(
   return isClipboardTextByteLengthOverLimit(query, maxBytes)
 }
 
+// Compose after lowercasing so macOS decomposed (NFD) names match typed text; NFC first can leave J + U+030C split.
 export function foldRepoSearchText(text: string): string {
-  return text.normalize('NFC').toLowerCase()
+  return text.toLowerCase().normalize('NFC')
 }
 
 function matchScore(repo: Repo, query: string): number | null {
