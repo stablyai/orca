@@ -3,13 +3,15 @@ import type { AutomationRunFailureCodeFields } from './automation-run-failure-co
 
 // Real ids across agents: "gpt-5.1-codex", "anthropic/claude-sonnet-4:thinking", "opus[1m]",
 // "model@2025-01-01", "qwen3+vl". At least one letter or digit, so no punctuation-only token.
-const MODEL_ID = /^(?=[^A-Za-z0-9]*[A-Za-z0-9])[A-Za-z0-9._:/@+[\]-]{1,128}$/
+const MAX_MODEL_ID_LENGTH = 128
+const MODEL_ID = /^(?=[^A-Za-z0-9]*[A-Za-z0-9])[A-Za-z0-9._:/@+[\]-]+$/
 
 /** `value` as a model id fit to show, exactly as given, or null: rejected, never repaired. Spaces
  *  (at the ends too), control, format and BiDi characters, ANSI, redaction placeholders and
  *  secret-shaped text all fail. */
 export function automationRunModelId(value: unknown): string | null {
   return typeof value === 'string' &&
+    value.length <= MAX_MODEL_ID_LENGTH &&
     MODEL_ID.test(value) &&
     !/\[redacted/i.test(value) &&
     sanitizeCrashReportString(value) === value

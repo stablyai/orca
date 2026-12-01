@@ -180,6 +180,7 @@ export function createBotAutomationDispatcher(
     const saved = automation.bot?.resultsTo ?? 'chat'
     const route: ThreadRoute =
       saved === 'thread' ? await threadRoute(threads, run, runsIn) : { kind: 'take' }
+    const startsConversation = route.kind !== 'owner' && runsIn === 'new'
     // A new conversation that never opened has no chat to show why: the bot's Chat does.
     const destination: BotRunChat =
       route.kind === 'owner'
@@ -200,9 +201,8 @@ export function createBotAutomationDispatcher(
                 fields,
                 automation.bot?.chat?.homeIfGone
               )
-            : runsIn === 'chat'
-              ? await sessions.sendToChat(target.bot, text, fields)
-              : await sessions.startConversation(target.bot, {
+            : startsConversation
+              ? await sessions.startConversation(target.bot, {
                   text,
                   title: run.title,
                   run: fields,
@@ -212,6 +212,7 @@ export function createBotAutomationDispatcher(
                     ...(run.triggeredBy ? { triggeredBy: run.triggeredBy } : {})
                   }
                 })
+              : await sessions.sendToChat(target.bot, text, fields)
     } catch (error) {
       turns.dispose()
       results.couldNotStart(
@@ -264,7 +265,7 @@ export function createBotAutomationDispatcher(
             run,
             bot: target.bot,
             target: {
-              runsIn,
+              runsIn: startsConversation ? 'new' : 'chat',
               resultsTo,
               letBotReact: automation.bot?.letBotReact === true,
               ...(route.kind === 'take' ? {} : { threadPost: route.conversation })
@@ -275,7 +276,7 @@ export function createBotAutomationDispatcher(
         )
         .finally(() => {
           // Only a conversation the run started is its own to release.
-          if (route.kind === 'take' && runsIn === 'new') {
+          if (startsConversation) {
             void sessions.release(send.sessionId)
           }
         })

@@ -37,6 +37,16 @@ describe('botRunModelFailure', () => {
     }
   })
 
+  it('rejects raw padded model detail at the writer', () => {
+    const failure = {
+      kind: 'modelUnavailable',
+      detail: { text: ' model-x ', audience: 'log' }
+    } as const
+    expect(botRunModelFailure(NEW, { ...failed, failure })).toEqual({
+      errorCode: 'agentModelUnavailable'
+    })
+  })
+
   // OMP reads any unexpected /model reply as modelUnavailable, so a refusal is not proof.
   it('leaves a refused prompt with its stored error', () => {
     expect(botRunModelFailure(NEW, { ...failed, refusal: modelUnavailable('model-x') })).toEqual({})

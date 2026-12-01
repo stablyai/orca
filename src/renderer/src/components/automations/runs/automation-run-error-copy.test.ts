@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { automationRunErrorText, automationRunModelUnavailable } from './automation-run-error-copy'
 
-const STORED = "Codex couldn't use model-x. Pick another model and send again."
+const STORED = "The agent couldn't use gpt-sample-1. Pick another model and send again."
 const UNKNOWN = "This model isn't available. Change it in Edit."
 
 describe('a run whose agent could not use its model', () => {
@@ -9,12 +9,12 @@ describe('a run whose agent could not use its model', () => {
     const run = {
       error: STORED,
       errorCode: 'agentModelUnavailable',
-      errorParams: { model: 'model-x' }
+      errorParams: { model: 'gpt-sample-1' }
     }
-    expect(automationRunErrorText(run)).toBe("model-x isn't available. Change it in Edit.")
+    expect(automationRunErrorText(run)).toBe("gpt-sample-1 isn't available. Change it in Edit.")
     expect(automationRunModelUnavailable(run)).toEqual({
       before: '',
-      model: 'model-x',
+      model: 'gpt-sample-1',
       after: " isn't available. Change it in Edit."
     })
   })
@@ -22,8 +22,8 @@ describe('a run whose agent could not use its model', () => {
   it('says "This model" when the run recorded none fit to show', () => {
     for (const errorParams of [
       undefined,
-      { model: '‮model-x' },
-      { model: 'model-x ' },
+      { model: '\u202egpt-sample-1' },
+      { model: 'gpt-sample-1 ' },
       { model: '[redacted-path]' }
     ]) {
       const run = { error: STORED, errorCode: 'agentModelUnavailable', errorParams }

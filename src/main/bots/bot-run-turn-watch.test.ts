@@ -37,6 +37,14 @@ import type {
   AgentJournalTurnLifecycleState
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
+import type { Automation } from '../../shared/automations/automation-definition'
+import { getDefaultPersistedState } from '../../shared/orca-profiles/constants'
+import { createBotAutomationDispatcher } from '../automations/bot-automation-launch'
+import { runAutomationLaunch } from '../automations/dispatch/automation-launch-runner'
+import {
+  createAutomationRun,
+  updateAutomationRun
+} from '../persistence/scheduling-automations/automation-run-operations'
 import { watchBotTurnEnds } from './bot-run-turn-watch'
 import {
   agentSessionFailureFact,
@@ -289,26 +297,15 @@ const MODEL_FAILURE = agentSessionFailureFact('modelUnavailable', {
 })
 const MODEL_FAILURE_LINE = "The agent couldn't use gpt-sample-1. Pick another model and send again."
 
-/** The run's stored record, as delivery completes it for a new-conversation bot run. */
-function deliverFailedRun(ended: Awaited<ReturnType<typeof steeredRunEndsWithFailedTurn>>) {
-  const deps: BotRunDeliveryDependencies = {
-    notify: () => {},
-    noteToChat: async () => {},
-    sendToChat: async () => {},
-    postAsBot: () => null,
-    cloudSignedOut: () => false,
-    noteToRun: async () => {},
-    replyInThread: () => null,
-    turnForOf: async () => 'none'
-  }
-  return deliverBotRunResult(deps, {
-    automation: { id: 'auto-1', name: 'Sample digest', dtstart: 1 },
-    run: { id: 'run-1', trigger: 'scheduled' },
-    bot: makeTestBot({ agent: 'codex' }),
-    target: { runsIn: 'new', resultsTo: 'none' },
-    sessionId: 'chat',
-    ended
-  })
+const deliveryDeps: BotRunDeliveryDependencies = {
+  notify: () => {},
+  noteToChat: async () => {},
+  sendToChat: async () => {},
+  postAsBot: () => null,
+  cloudSignedOut: () => false,
+  noteToRun: async () => {},
+  replyInThread: () => null,
+  turnForOf: async () => 'none'
 }
 
 function codexSends() {
@@ -326,40 +323,140 @@ function codexSends() {
   }
 }
 
-it('a run whose own turn failed on its model is stored with the model code', async () => {
-  const sent = codexSends()
-  const journal = chatJournal('codex', codexTurnLifecycleIdentity('chat', 'turn-1'))
-  const fingerprint = journal.admit('run')
-  journal.dispatch({
-    clientMessageId: 'run',
-    state: 'pending',
-    turnScope: { kind: 'thread' },
-    fence: 1
-  })
-  journal.writeTurn('running', undefined, 'run')
-  journal.accept('run', codexAcceptedSend('chat', codexEcho(0), sent('run', 'start')))
-  journal.writeStatus(codexEcho(5), MODEL_FAILURE)
-  journal.writeTurn('completed', 'failure', 'run')
-  const host = {
-    subscribeTurnCompletions: () => () => {},
-    subscribe: async () => () => {},
-    history: async () => ({ ok: false }),
-    currentWork: async () => null,
-    journalReads: async () => ({ operationWindow: async () => journal.window() })
+it.each([
+  { destination: 'owner thread', runsIn: 'new', method: 'sendToSession', code: undefined },
+  { destination: 'named bot chat', runsIn: 'chat', method: 'sendToBotChat', code: undefined },
+  { destination: 'home chat', runsIn: 'chat', method: 'sendToChat', code: undefined },
+  {
+    destination: 'new conversation',
+    runsIn: 'new',
+    method: 'startConversation',
+    code: 'agentModelUnavailable'
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake implements every host read the watch makes; its journal reads are the real ones
-  const ended = await watchBotTurnEnds(host as never).next({
-    sessionId: 'chat',
-    clientMessageId: 'run',
-    fingerprint
-  })
-  expect(await deliverFailedRun(ended)).toEqual({
-    status: 'dispatch_failed',
-    error: MODEL_FAILURE_LINE,
-    errorCode: 'agentModelUnavailable',
-    errorParams: { model: 'gpt-sample-1' }
-  })
-})
+] as const)(
+  'records the model failure for a run in its $destination',
+  async ({ destination, runsIn, method, code }) => {
+    const sent = codexSends()
+    const journal = chatJournal('codex', codexTurnLifecycleIdentity('chat', 'turn-1'))
+    const fingerprint = journal.admit('run')
+    journal.dispatch({
+      clientMessageId: 'run',
+      state: 'pending',
+      turnScope: { kind: 'thread' },
+      fence: 1
+    })
+    journal.writeTurn('running', undefined, 'run')
+    journal.accept('run', codexAcceptedSend('chat', codexEcho(0), sent('run', 'start')))
+    journal.writeStatus(codexEcho(5), MODEL_FAILURE)
+    journal.writeTurn('completed', 'failure', 'run')
+    const host = {
+      subscribeTurnCompletions: () => () => {},
+      subscribe: async () => () => {},
+      history: async () => ({ ok: false }),
+      currentWork: async () => null,
+      journalReads: async () => ({ operationWindow: async () => journal.window() })
+    }
+    const bot = makeTestBot({ agent: 'codex' })
+    const automation: Automation = {
+      id: 'auto-1',
+      name: 'Sample digest',
+      prompt: 'Summarize updates.',
+      precheck: null,
+      agentId: 'codex',
+      bot: {
+        botId: bot.id,
+        runsIn,
+        resultsTo: 'thread',
+        ...(destination === 'named bot chat' ? { chat: { sessionId: 'chat' } } : {})
+      },
+      projectId: '',
+      executionTargetType: 'local',
+      executionTargetId: 'local',
+      schedulerOwner: 'local_host_service',
+      workspaceMode: 'existing',
+      workspaceId: null,
+      baseBranch: null,
+      reuseSession: false,
+      timezone: 'UTC',
+      rrule: 'FREQ=DAILY',
+      dtstart: 1,
+      enabled: true,
+      nextRunAt: 1,
+      missedRunPolicy: 'run_once_within_grace',
+      missedRunGraceMinutes: 30,
+      createdAt: 1,
+      updatedAt: 1
+    }
+    const conversation = { source: 'slack', externalId: 'thread-1' } as const
+    const state = getDefaultPersistedState('/sample-home')
+    const operations = {
+      state,
+      flush: () => {},
+      recordManualRun: () => {},
+      getWorkspaceDisplayName: () => null
+    }
+    const run = createAutomationRun(operations, automation, 1, 'event', {
+      source: 'slack',
+      event: 'message',
+      triggerId: 'trigger-1',
+      key: 'event-1',
+      occurredAt: 1,
+      conversation,
+      ...(destination === 'owner thread' ? { threadOwner: { conversation, actsFor: null } } : {})
+    })
+    const receive = async () => ({ sessionId: 'chat', clientMessageId: 'run', fingerprint })
+    const dispatcher = createBotAutomationDispatcher(
+      {
+        startConversation: method === 'startConversation' ? receive : unexpectedSend,
+        sendToSession: method === 'sendToSession' ? receive : unexpectedSend,
+        sendToBotChat: method === 'sendToBotChat' ? receive : unexpectedSend,
+        sendToChat: method === 'sendToChat' ? receive : unexpectedSend,
+        release: async () => {}
+      },
+      {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake implements every host read the watch makes; its journal reads are real
+        watch: async () => watchBotTurnEnds(host as never),
+        couldNotStart: () => {},
+        deliver: (result) => deliverBotRunResult(deliveryDeps, result)
+      },
+      {
+        adopt: () => true,
+        ownerChat: async () => ({ worktreeId: 'workspace', sessionId: 'chat', agent: 'codex' })
+      }
+    )
+    const persisted = Promise.withResolvers<void>()
+    await runAutomationLaunch({
+      automation,
+      run,
+      target: { ok: true, bot, runsIn, cwd: '/sample-home', workspaceId: 'workspace' },
+      dispatcher,
+      transition: (result) => ({
+        applied: true,
+        run: Promise.resolve(updateAutomationRun(operations, { ...result, runId: run.id }))
+      }),
+      markDispatchResult: async (result) => {
+        const stored = updateAutomationRun(operations, result)
+        persisted.resolve()
+        return stored
+      },
+      runPrecheck: async () => null,
+      watchRun: () => {}
+    })
+    await persisted.promise
+    const [stored] = state.automationRuns
+    expect(stored).toMatchObject({
+      status: 'dispatch_failed',
+      chatSessionId: 'chat',
+      error: MODEL_FAILURE_LINE
+    })
+    expect(stored.errorCode).toBe(code)
+    expect(stored.errorParams).toEqual(code ? { model: 'gpt-sample-1' } : undefined)
+  }
+)
+
+async function unexpectedSend(): Promise<never> {
+  throw new Error('Unexpected automation destination')
+}
 
 it('a run steered into a shared turn that failed on its model keeps only its stored error', async () => {
   const sent = codexSends()
@@ -373,7 +470,15 @@ it('a run steered into a shared turn that failed on its model keeps only its sto
     { identity: codexEcho(5), fact: MODEL_FAILURE }
   )
   // The failure may be the person's message's, not the run's.
-  expect(await deliverFailedRun(ended)).toEqual({
+  const completion = await deliverBotRunResult(deliveryDeps, {
+    automation: { id: 'auto-1', name: 'Sample digest', dtstart: 1 },
+    run: { id: 'run-1', trigger: 'scheduled' },
+    bot: makeTestBot({ agent: 'codex' }),
+    target: { runsIn: 'new', resultsTo: 'none' },
+    sessionId: 'chat',
+    ended
+  })
+  expect(completion).toEqual({
     status: 'dispatch_failed',
     error: MODEL_FAILURE_LINE
   })

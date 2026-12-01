@@ -10,8 +10,8 @@ const t: Translate = (_key, fallback, options) => {
   })
 }
 
-const STORED = "Codex couldn't use model-x. Pick another model and send again."
-const NAMED = "model-x isn't available. Change it in Edit."
+const STORED = "The agent couldn't use gpt-sample-1. Pick another model and send again."
+const NAMED = "gpt-sample-1 isn't available. Change it in Edit."
 const UNKNOWN = "This model isn't available. Change it in Edit."
 type RunFields = Parameters<typeof automationRunErrorText>[0]
 const run = (fields: RunFields): RunFields => fields
@@ -19,14 +19,14 @@ const run = (fields: RunFields): RunFields => fields
 describe('a run whose agent could not use its model, on mobile', () => {
   it('names the recorded model, or says "This model" when none is fit to show', () => {
     const coded = { error: STORED, errorCode: 'agentModelUnavailable' }
-    expect(automationRunErrorText(run({ ...coded, errorParams: { model: 'model-x' } }), t)).toBe(
-      NAMED
-    )
+    expect(
+      automationRunErrorText(run({ ...coded, errorParams: { model: 'gpt-sample-1' } }), t)
+    ).toBe(NAMED)
     for (const errorParams of [
       undefined,
-      { model: '\u202emodel-x' },
+      { model: '\u202egpt-sample-1' },
       { model: 'a b' },
-      { model: ' model-x' }
+      { model: ' gpt-sample-1' }
     ]) {
       expect(automationRunErrorText(run({ ...coded, errorParams }), t)).toBe(UNKNOWN)
     }
@@ -38,7 +38,7 @@ describe('a run whose agent could not use its model, on mobile', () => {
       STORED,
       "Claude couldn't use this model. Pick another model and send again.",
       'The sample worker could not start.',
-      "Codex couldn't use model-x. Update Codex to 2.1.0 or later to keep it after a restart, or pick another model and send again."
+      "Codex couldn't use gpt-sample-1. Update Codex to 2.1.0 or later to keep it after a restart, or pick another model and send again."
     ]) {
       expect(automationRunErrorText(run({ error }), t)).toBe(error)
     }
