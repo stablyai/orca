@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import '@testing-library/jest-dom/vitest'
+import { StrictMode } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -119,8 +120,8 @@ function tree() {
   )
 }
 
-function renderDock() {
-  const view = render(tree())
+function renderDock(options?: { strict?: boolean }) {
+  const view = render(tree(), options?.strict ? { wrapper: StrictMode } : undefined)
   fireEvent.click(screen.getByRole('button', { expanded: false }))
   return { update: () => view.rerender(tree()) }
 }
@@ -142,14 +143,14 @@ function identity(patch: Partial<WorkerDockSnapshot['identities'][number]>) {
 }
 
 /** Press Stop, let it fail once, and return to the failure's Retry. */
-async function failFirstStop() {
+async function failFirstStop(options?: { strict?: boolean }) {
   hoisted.rpc.mockImplementation(async (_target, method) => {
     if (method === 'orchestration.workerDockStop' && stopCalls().length === 1) {
       throw new Error('Connection dropped')
     }
     return {}
   })
-  const dock = renderDock()
+  const dock = renderDock(options)
   fireEvent.click(screen.getByRole('button', { name: STOP }))
   await screen.findByText('Connection dropped')
   return dock
@@ -441,12 +442,14 @@ it('cancels a held Space press when the feed is replaced during it, then takes a
 })
 
 /** Retry with focus on it, holding the retried Stop open until the test rejects it. */
-async function retryHeldOpen(beforeRetry?: () => void) {
-  await failFirstStop()
+async function retryHeldOpen(beforeRetry?: () => void, options?: { strict?: boolean }) {
+  await failFirstStop(options)
   let reject: (error: Error) => void = () => {}
+  let resolve: (value: unknown) => void = () => {}
   hoisted.rpc.mockImplementation((_target, method) =>
     method === 'orchestration.workerDockStop'
-      ? new Promise((_resolve, fail) => {
+      ? new Promise((ok, fail) => {
+          resolve = ok
           reject = fail
         })
       : Promise.resolve({})
@@ -461,6 +464,9 @@ async function retryHeldOpen(beforeRetry?: () => void) {
   expect(toggle).toHaveFocus()
   return {
     toggle,
+    resolveLate: async () => {
+      await act(async () => resolve({}))
+    },
     rejectLate: async () => {
       await act(async () => reject(new Error('Connection dropped')))
       await screen.findByText('Connection dropped')
@@ -664,6 +670,7 @@ function recordListeners(target: EventTarget, types: readonly string[]) {
   }
   return {
     live,
+    added: () => add.mock.calls.filter((args) => entry(args) !== null).length,
     since: (before: readonly ListenerEntry[]) =>
       live().filter((current) => !before.some(sameListener(current))),
     restore: () => {
@@ -728,10 +735,14 @@ it('arms a focus claim only for a pressed Retry, and a Dismiss leaves none', asy
     expect(focus.since(before)).toEqual([])
     const dismiss = screen.getByRole('button', { name: 'Dismiss' })
     dismiss.focus()
+    // Count registrations directly so a claim briefly armed by Dismiss before parent cleanup
+    // releases it would still fail.
+    const addsBeforeDismiss = focus.added()
     fireEvent.click(dismiss)
     await act(async () => {})
     expect(screen.queryByText('Connection dropped')).toBeNull()
     expect(toggle).toHaveFocus()
+    expect(focus.added()).toBe(addsBeforeDismiss)
     expect(focus.since(before)).toEqual([])
   } finally {
     focus.restore()
@@ -769,6 +780,71 @@ it('leaves no focus claim when a focused final line leaves for another attempt',
     fireEvent.click(screen.getByRole('button', { name: STOP_BUILDER }))
     await screen.findByText('Host busy')
     expect(screen.getByRole('button', { expanded: true })).toHaveFocus()
+    expect(focus.since(before)).toEqual([])
+  } finally {
+    focus.restore()
+  }
+})
+
+it('keeps Retry-to-failure focus stable across React.StrictMode replay, and Dismiss still clears it', async () => {
+  const focus = recordListeners(document, ['focusin'])
+  try {
+    let before: ListenerEntry[] = []
+    const { toggle, rejectLate } = await retryHeldOpen(
+      () => {
+        before = focus.live()
+      },
+      { strict: true }
+    )
+    await rejectLate()
+    expect(screen.getByRole('button', { name: 'Retry' })).toHaveFocus()
+    expect(focus.since(before)).toEqual([])
+    const dismiss = screen.getByRole('button', { name: 'Dismiss' })
+    dismiss.focus()
+    const addsBeforeDismiss = focus.added()
+    fireEvent.click(dismiss)
+    await act(async () => {})
+    expect(screen.queryByText('Connection dropped')).toBeNull()
+    expect(toggle).toHaveFocus()
+    expect(focus.added()).toBe(addsBeforeDismiss)
+    expect(focus.since(before)).toEqual([])
+  } finally {
+    focus.restore()
+  }
+})
+
+it('keeps Retry-to-settled focus stable across React.StrictMode replay', async () => {
+  const focus = recordListeners(document, ['focusin'])
+  try {
+    let before: ListenerEntry[] = []
+    const { toggle, resolveLate } = await retryHeldOpen(
+      () => {
+        before = focus.live()
+      },
+      { strict: true }
+    )
+    await resolveLate()
+    expect(screen.queryByText('Connection dropped')).toBeNull()
+    expect(toggle).toHaveFocus()
+    expect(focus.since(before)).toEqual([])
+  } finally {
+    focus.restore()
+  }
+})
+
+it('keeps Retry-to-already-stopped focus stable across React.StrictMode replay', async () => {
+  const focus = recordListeners(document, ['focusin'])
+  try {
+    const dock = await failFirstStop({ strict: true })
+    const before = focus.live()
+    hoisted.rows = []
+    hoisted.identities = [identity({ state: 'failed', settlement: 'settled:attempt-1' })]
+    dock.update()
+    const retry = screen.getByRole('button', { name: 'Retry' })
+    retry.focus()
+    fireEvent.click(retry)
+    expect(await screen.findByText('Already stopped')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Dismiss' })).toHaveFocus()
     expect(focus.since(before)).toEqual([])
   } finally {
     focus.restore()

@@ -81,6 +81,9 @@ export function WorkerDockFailureStrip({
   // continues that attempt. A line that leaves any other way (dismissed, a final line, replaced
   // by another attempt's) moves focus to the toggle with no claim left for a later line.
   const continues = useRef<WorkerDockAttempt | undefined>(undefined)
+  // StrictMode replays mount layout effects on the same instance; remember the focused button so
+  // the replay restores it without arming a handoff claim on real Dismiss or unmount.
+  const replayFocus = useRef<{ target: HTMLElement; parkedAt: HTMLElement | null } | null>(null)
   // Claimed on mount and again whenever the line takes another attempt's failure, so an attempt
   // whose next line reuses this one still gets its focus back.
   useLayoutEffect(() => {
@@ -94,14 +97,27 @@ export function WorkerDockFailureStrip({
   // see that focus is inside and park it before the page would get it.
   useLayoutEffect(() => {
     const line = root.current
+    const restore = replayFocus.current
+    replayFocus.current = null
+    if (
+      restore &&
+      line?.contains(restore.target) &&
+      (restore.parkedAt
+        ? document.activeElement === restore.parkedAt
+        : document.activeElement === document.body)
+    ) {
+      restore.target.focus()
+    }
     return () => {
       if (focusHandoff && line?.contains(document.activeElement)) {
-        focusHandoff.park(
-          line.parentElement?.querySelector<HTMLElement>(
-            '[data-native-chat-background-tasks] button[aria-expanded]'
-          ),
-          continues.current
+        const toggle = line.parentElement?.querySelector<HTMLElement>(
+          '[data-native-chat-background-tasks] button[aria-expanded]'
         )
+        const active = document.activeElement instanceof HTMLElement ? document.activeElement : null
+        focusHandoff.park(toggle, continues.current)
+        if (active && !continues.current) {
+          replayFocus.current = { target: active, parkedAt: toggle ?? null }
+        }
       }
     }
   }, [focusHandoff])
