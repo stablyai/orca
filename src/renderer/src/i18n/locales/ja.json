@@ -13742,7 +13742,7 @@
           "clear": "選択解除",
           "removeSelected": "{{count}} 件を削除",
           "restoreRemovedCount": "削除したホストを復元（{{count}}）…",
-          "hostCount": "{{count}} 件のホスト",
+          "hostCount_other": "{{count}} 件のホスト",
           "selectMatching": "一致する {{count}} 件をすべて選択",
           "testSelected": "テスト",
           "clearFilter": "フィルターをクリア",

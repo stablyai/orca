@@ -13863,7 +13863,7 @@
           "clear": "선택 해제",
           "removeSelected": "{{count}}개 제거",
           "restoreRemovedCount": "제거한 호스트 복원({{count}})…",
-          "hostCount": "호스트 {{count}}개",
+          "hostCount_other": "호스트 {{count}}개",
           "selectMatching": "일치하는 {{count}}개 모두 선택",
           "testSelected": "테스트",
           "clearFilter": "필터 지우기",

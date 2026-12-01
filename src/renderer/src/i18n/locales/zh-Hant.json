@@ -14422,7 +14422,7 @@
           "clear": "清除",
           "removeSelected": "移除 {{count}} 台",
           "restoreRemovedCount": "還原已移除的主機（{{count}}）…",
-          "hostCount": "{{count}} 台主機",
+          "hostCount_other": "{{count}} 台主機",
           "selectMatching": "全選 {{count}} 台符合條件的主機",
           "testSelected": "測試",
           "clearFilter": "清除篩選",
