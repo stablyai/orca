@@ -1,14 +1,29 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import Database from '../../sqlite/sync-database'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
+import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { BotItemsStore } from '../../bots/bot-items-store'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { ensureAgentSessionAttachmentClaimTables } from '../../native-chat/agent-session-attachments/agent-session-attachment-claims'
+import { applyJournalDomainItem } from '../../native-chat/agent-session-journal/journal-domain-item'
+import { insertJournalDomainImportedSubmission } from '../../native-chat/agent-session-journal/journal-domain-import-submissions'
+import { migrateJournalDomainSchema } from '../../native-chat/agent-session-journal/journal-domain-schema'
+import { JournalSqlScope } from '../../native-chat/agent-session-journal/journal-sql-scope'
+import { JournalSqlStatusContext } from '../../native-chat/agent-session-journal/journal-sql-status-context'
 import {
   CLEANUP_USAGE_LIMIT_MAX_SCAN_ROWS,
-  readMigratedSavedUsageLimitCut
+  readMigratedSavedUsageLimitCut,
+  usageLimitContinueMessageId,
+  usageLimitContinueTag
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { readJournalSqlUsageLimitCutBounded } from '../../native-chat/agent-session-journal/journal-sql-status-cuts'
 import { buildBotAutomationIndex, isPotentialBotSummary } from './workspace-cleanup-bot-holds'
@@ -624,27 +639,19 @@ describe('bot worktree cleanup N/10N performance contracts', () => {
 
     // 4. Bounded cold journal usage-limit cut stops at maxRows instead of decoding 1,000+ command-history tail rows.
     let yielded = 0
+    const cmdBody = { kind: 'message', role: 'user', command: { name: 'status' } }
     const boundedResult = readJournalSqlUsageLimitCutBounded(
       {
         statusInputs: () => [],
         inputForItem: () => undefined,
-        displayed: () => ({
-          sequence: 100,
-          body: { kind: 'message', role: 'user', command: { name: 'status' } }
-        }),
+        displayed: () => ({ sequence: 100, body: cmdBody }),
         select: ({ kind }: { kind: string }) => ({
           *[Symbol.iterator]() {
-            if (kind === 'users') {
-              for (let i = 1000; i > 0; i--) {
-                yielded += 1
-                yield {
-                  position: { sequence: i, sequenceIndex: 0, ordinal: 0 },
-                  item: {
-                    itemId: `cmd-${i}`,
-                    sequence: i,
-                    body: { kind: 'message', role: 'user', command: { name: 'status' } }
-                  }
-                }
+            for (let i = kind === 'users' ? 1000 : 0; i > 0; i--) {
+              yielded += 1
+              yield {
+                position: { sequence: i, sequenceIndex: 0, ordinal: 0 },
+                item: { itemId: `cmd-${i}`, sequence: i, body: cmdBody }
               }
             }
           }
@@ -654,5 +661,180 @@ describe('bot worktree cleanup N/10N performance contracts', () => {
     )
     expect(boundedResult).toEqual({ bounded: true, cut: null })
     expect(yielded).toBeLessThanOrEqual(CLEANUP_USAGE_LIMIT_MAX_SCAN_ROWS + 1)
+  })
+
+  it('bounds SQLite row reads on failed usage-limit continuations across N and 10N command turns and preserves small chains', () => {
+    const runScenario = (commandTurnCount: number, prevExtraStatuses = 0) => {
+      const db = new Database(':memory:')
+      openDbs.push({ close: () => db.close() })
+      const target = { sessionId: 'chat-cont', epoch: 'epoch-1' }
+      migrateJournalDomainSchema(db)
+      ensureAgentSessionAttachmentClaimTables(db)
+      db.prepare(
+        `INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+         VALUES(?,?,?,0,1)`
+      ).run(target.sessionId, 'ws-1', target.epoch)
+
+      const append = (
+        id: string,
+        body: Parameters<typeof applyJournalDomainItem>[2]['body'],
+        at: number,
+        turnItemId?: string
+      ) =>
+        applyJournalDomainItem(
+          db,
+          target,
+          {
+            kind: 'item',
+            identity: { provider: 'orca', clientMessageId: id },
+            body,
+            options: {
+              fence: 1,
+              turnScope: turnItemId ? { kind: 'turn', turnItemId } : { kind: 'thread' }
+            }
+          },
+          at
+        )
+      const appendTurn = (
+        id: string,
+        outcome: 'success' | 'failure',
+        at: number,
+        userItemId?: string
+      ) =>
+        append(
+          id,
+          {
+            kind: 'turn',
+            turnId: id,
+            ...(userItemId ? { userItemId } : {}),
+            state: 'completed',
+            outcome,
+            startedAt: at - 1,
+            completedAt: at
+          },
+          at
+        )
+      const appendLimit = (id: string, resetsAt: number, at: number, turnItemId: string) =>
+        append(
+          id,
+          {
+            kind: 'status',
+            ...agentSessionFailureWords(
+              agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt } }),
+              { surface: 'row' }
+            )
+          },
+          at,
+          turnItemId
+        )
+
+      const key = (clientMessageId: string) =>
+        agentJournalItemKey({ provider: 'orca', clientMessageId })
+      const prevTurnItemId = key('turn-prev')
+      const prevResetsAt = NOW + 60_000
+      const contMessageId = usageLimitContinueMessageId(
+        NOW + 90_000,
+        usageLimitContinueTag({ turnItemId: prevTurnItemId, resetsAt: prevResetsAt }),
+        '0123456789abcdef'
+      )
+      const contTurnItemId = key('turn-cont')
+
+      db.exec('BEGIN IMMEDIATE')
+      appendTurn('turn-prev', 'failure', NOW + 1_000)
+      for (let i = 0; i < prevExtraStatuses; i++) {
+        append(
+          `prev-status-${i}`,
+          { kind: 'status', tone: 'info', text: `status ${i}` },
+          NOW + 1_500 + i,
+          prevTurnItemId
+        )
+      }
+      appendLimit('turn-prev-limit', prevResetsAt, NOW + 2_000 + prevExtraStatuses, prevTurnItemId)
+      for (let i = 0; i < commandTurnCount; i++) {
+        append(
+          `cmd-user-${i}`,
+          {
+            kind: 'message',
+            role: 'user',
+            blocks: [{ type: 'text', text: '/status' }],
+            command: { name: 'status' }
+          },
+          NOW + 3_000 + i * 2
+        )
+        appendTurn(`cmd-turn-${i}`, 'success', NOW + 3_001 + i * 2, key(`cmd-user-${i}`))
+      }
+      insertJournalDomainImportedSubmission(db, target, {
+        submission: {
+          clientMessageId: contMessageId,
+          origin: 'host',
+          payloadFingerprint: `fp-${contMessageId}`,
+          providerItemId: null,
+          reason: null,
+          submittedAt: NOW + 90_000,
+          resolvedAt: NOW + 90_000,
+          fence: 1,
+          dispatchState: 'accepted',
+          acceptedSequence: 1
+        },
+        sequence: 1,
+        index: 0,
+        ordinal: 1,
+        candidate: false,
+        admittedPersonal: false,
+        echoObserved: true,
+        handover: null,
+        handoverPlace: null,
+        rejection: null,
+        presentationMember: false,
+        normalizedHandOff: false,
+        carries: [],
+        admission: {
+          body: null,
+          providerHandle: null,
+          fence: 1,
+          scope: null,
+          familyId: contMessageId,
+          origin: 'host',
+          sourceKind: null,
+          options: null
+        }
+      })
+      append(
+        contMessageId,
+        { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Continue' }] },
+        NOW + 90_000
+      )
+      appendTurn('turn-cont', 'failure', NOW + 91_000, agentJournalSubmissionKey(contMessageId))
+      appendLimit('turn-cont-limit', NOW + 180_000, NOW + 91_001, contTurnItemId)
+      db.exec('COMMIT')
+
+      const scope = new JournalSqlScope(db, target.sessionId, target.epoch)
+      return {
+        result: readJournalSqlUsageLimitCutBounded(
+          new JournalSqlStatusContext(scope),
+          CLEANUP_USAGE_LIMIT_MAX_SCAN_ROWS
+        ),
+        ...scope.work,
+        contTurnItemId
+      }
+    }
+
+    const small = runScenario(2)
+    expect(small.result.bounded).toBe(false)
+    expect(small.result.cut).toMatchObject({
+      turnItemId: small.contTurnItemId,
+      chain: 1,
+      resetsAt: NOW + 180_000
+    })
+    for (const [a, b] of [
+      [runScenario(250), runScenario(2_500)],
+      [runScenario(0, 250), runScenario(0, 2_500)]
+    ]) {
+      expect(a.result).toEqual({ bounded: true, cut: null })
+      expect(b.result).toEqual({ bounded: true, cut: null })
+      expect(b.rows).toBe(a.rows)
+      expect(a.rows).toBeLessThanOrEqual(400)
+      expect(b.decodedBytes).toBeLessThanOrEqual(a.decodedBytes + 2_048)
+    }
   })
 })
