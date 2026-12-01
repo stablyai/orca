@@ -10867,7 +10867,9 @@
           "cancel": "Cancelar",
           "confirm": "Reiniciar",
           "terminalsUnknown": "O Orca não conseguiu confirmar se há terminais em execução neste host, então não reiniciou o servidor Orca.",
-          "terminalsRunning": "Ainda há {{count}} terminais em execução neste host. Feche-os e reinicie o servidor Orca."
+          "terminalsRunning_one": "Ainda há {{count}} terminal em execução neste host. Feche-o e reinicie o servidor Orca.",
+          "terminalsRunning_many": "Ainda há {{count}} terminais em execução neste host. Feche-os e reinicie o servidor Orca.",
+          "terminalsRunning_other": "Ainda há {{count}} terminais em execução neste host. Feche-os e reinicie o servidor Orca."
         },
         "RuntimeRepairDialog": {
           "title": "Parear {{name}} novamente",

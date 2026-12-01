@@ -13751,7 +13751,7 @@
           "title": "重启 Orca 服务器",
           "description": "Orca 会通过你当前的连接重启此主机上的 Orca 服务器，只有在主机上没有正在运行的终端时才会重启，因为仍然打开的终端会一直无法访问，请先关闭它们",
           "terminalsUnknown": "Orca 无法确认此主机上是否有终端正在运行，因此没有重启 Orca 服务器",
-          "terminalsRunning": "此主机上仍有 {{count}} 个终端在运行，请关闭它们，然后重启 Orca 服务器",
+          "terminalsRunning_other": "此主机上仍有 {{count}} 个终端在运行，请先关闭终端，再重启 Orca 服务器",
           "cancel": "取消",
           "confirm": "重启"
         },

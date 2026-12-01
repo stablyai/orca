@@ -14371,7 +14371,7 @@
           "cancel": "取消",
           "confirm": "重新啟動",
           "terminalsUnknown": "Orca 無法確認此主機上是否有終端機正在執行，因此未重新啟動 Orca 伺服器。",
-          "terminalsRunning": "此主機上仍有 {{count}} 個終端機正在執行。請先關閉，再重新啟動 Orca 伺服器。"
+          "terminalsRunning_other": "此主機上仍有 {{count}} 個終端機正在執行。請先關閉，再重新啟動 Orca 伺服器。"
         },
         "RuntimeRepairDialog": {
           "title": "重新配對 {{name}}",
