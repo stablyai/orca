@@ -48,6 +48,9 @@ export class RestoredMailRedrive {
   private readonly queued = new Set<string>()
   private readonly inFlight = new Set<string>()
   private timer: ReturnType<typeof setTimeout> | undefined
+  private ticking = false
+  private generation = 0
+  private probeErrorWarned = false
 
   constructor(
     private readonly deps: {
@@ -59,7 +62,8 @@ export class RestoredMailRedrive {
   ) {}
 
   start(handles: Iterable<string>): void {
-    if (this.deps.stopped()) {
+    if (this.isStopped()) {
+      this.clearPending()
       return
     }
     const dueAt = this.now() + RESTORED_MAIL_RECHECK_MS[0]
@@ -85,10 +89,43 @@ export class RestoredMailRedrive {
   }
 
   private now(): number {
-    return (this.deps.now ?? Date.now)()
+    try {
+      return (this.deps.now ?? Date.now)()
+    } catch {
+      return Date.now()
+    }
+  }
+
+  private isStopped(): boolean {
+    try {
+      return this.deps.stopped()
+    } catch {
+      return true
+    }
+  }
+
+  private probe(handle: string): RestoredChatAgent {
+    try {
+      return this.deps.agent(handle)
+    } catch (error) {
+      if (!this.probeErrorWarned && !this.isStopped()) {
+        this.probeErrorWarned = true
+        try {
+          console.warn('[orchestration] skipped restored chat mail probe after error', {
+            handle,
+            error
+          })
+        } catch {
+          // A broken stderr must not turn a logged fault into an uncaught timer exception.
+        }
+      }
+      return 'none'
+    }
   }
 
   private clearPending(): void {
+    this.generation++
+    this.probeErrorWarned = false
     if (this.timer !== undefined) {
       clearTimeout(this.timer)
       this.timer = undefined
@@ -114,9 +151,13 @@ export class RestoredMailRedrive {
   }
 
   private arm(): void {
+    if (this.isStopped()) {
+      this.clearPending()
+      return
+    }
     if (
+      this.ticking ||
       this.timer !== undefined ||
-      this.deps.stopped() ||
       this.inFlight.size >= RESTORED_MAIL_MAX_IN_FLIGHT
     ) {
       return
@@ -132,17 +173,18 @@ export class RestoredMailRedrive {
 
   private launch(handle: string): void {
     this.inFlight.add(handle)
-    let result: void | Promise<void>
+    let pending: Promise<void> | undefined
     try {
-      result = this.deps.deliver(handle)
+      const result = this.deps.deliver(handle)
+      if (result && typeof result.then === 'function') {
+        pending = Promise.resolve(result)
+      }
     } catch {
       this.finish(handle)
       return
     }
-    if (result && typeof result.then === 'function') {
-      void Promise.resolve(result)
-        .catch(() => undefined)
-        .finally(() => this.finish(handle))
+    if (pending) {
+      void pending.catch(() => undefined).finally(() => this.finish(handle))
       return
     }
     this.finish(handle)
@@ -150,7 +192,7 @@ export class RestoredMailRedrive {
 
   private finish(handle: string): void {
     this.inFlight.delete(handle)
-    if (this.deps.stopped()) {
+    if (this.isStopped()) {
       this.clearPending()
       return
     }
@@ -159,36 +201,52 @@ export class RestoredMailRedrive {
 
   private tick(): void {
     this.timer = undefined
-    if (this.deps.stopped()) {
+    if (this.isStopped()) {
       this.clearPending()
       return
     }
-    const now = this.now()
-    for (
-      let offered = 0;
-      offered < RESTORED_MAIL_BATCH && this.inFlight.size < RESTORED_MAIL_MAX_IN_FLIGHT;
-      offered++
-    ) {
-      const next = this.next()
-      if (!next || next.entry.dueAt > now) {
-        break
+    this.ticking = true
+    try {
+      const now = this.now()
+      for (
+        let offered = 0;
+        offered < RESTORED_MAIL_BATCH && this.inFlight.size < RESTORED_MAIL_MAX_IN_FLIGHT;
+        offered++
+      ) {
+        if (this.isStopped()) {
+          this.clearPending()
+          return
+        }
+        const next = this.next()
+        if (!next || next.entry.dueAt > now) {
+          break
+        }
+        const { stage, entry } = next
+        this.stages[stage].shift()
+        const gen = this.generation
+        const agent = this.probe(entry.handle)
+        if (this.generation !== gen || this.isStopped()) {
+          if (this.isStopped()) {
+            this.clearPending()
+          }
+          return
+        }
+        if (agent === 'unknown' && stage + 1 < this.stages.length) {
+          this.stages[stage + 1].push({
+            handle: entry.handle,
+            dueAt: now + RESTORED_MAIL_RECHECK_MS[stage + 1]
+          })
+          continue
+        }
+        this.queued.delete(entry.handle)
+        if (agent === 'running') {
+          this.launch(entry.handle)
+        }
       }
-      const { stage, entry } = next
-      this.stages[stage].shift()
-      const agent = this.deps.agent(entry.handle)
-      if (agent === 'unknown' && stage + 1 < this.stages.length) {
-        this.stages[stage + 1].push({
-          handle: entry.handle,
-          dueAt: now + RESTORED_MAIL_RECHECK_MS[stage + 1]
-        })
-        continue
-      }
-      this.queued.delete(entry.handle)
-      if (agent === 'running') {
-        this.launch(entry.handle)
-      }
+    } finally {
+      this.ticking = false
+      this.arm()
     }
-    this.arm()
   }
 }
 

@@ -1,0 +1,194 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { RESTORED_MAIL_BATCH, RestoredMailRedrive } from './restored-mail-redrive'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+  vi.doUnmock('../../../../native-chat/agent-session-wire/host/structured-agent-session-registry')
+  vi.resetModules()
+})
+
+it('contains synchronous target-probe and host-store throws across ticks without stranding or leaking handles', async () => {
+  const registryPath =
+    '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+  vi.resetModules()
+  vi.doMock(registryPath, () => ({
+    getStructuredAgentSessionHost: () => ({
+      agentRunning: (sessionId: string) => {
+        if (sessionId === 'session:agent-throws') {
+          throw new Error('unexpected host running check failure')
+        }
+        return sessionId !== 'session:store-throws' && sessionId !== 'session:recheck-throws'
+      },
+      deps: {
+        store: {
+          getRecord: (sessionId: string) => {
+            if (sessionId === 'session:store-throws') {
+              throw new Error('corrupt session lease record')
+            }
+            if (sessionId === 'session:recheck-throws') {
+              return {
+                lease: {
+                  ownerProcess: 1234,
+                  claimStatus: 'live',
+                  unreconciled: true,
+                  handoffStage: null
+                }
+              }
+            }
+            return undefined
+          }
+        }
+      }
+    })
+  }))
+
+  const { createRuntimeRestoredMailRedrive } = await import('./restored-mail-redrive')
+  vi.useFakeTimers()
+  vi.spyOn(console, 'warn').mockImplementation(() => {
+    const err = Object.assign(new Error('broken stderr'), { code: 'EPIPE' })
+    throw err
+  })
+
+  let failResolve = true
+  let recheckProbes = 0
+  const delivered: string[] = []
+  const redrive = createRuntimeRestoredMailRedrive({
+    hasDb: () => true,
+    closedForQuit: () => false,
+    resolveTarget: (handle) => {
+      if (handle === 'dispatch:resolve-throws' && failResolve) {
+        throw new Error('SQLITE_BUSY: database is locked')
+      }
+      if (handle === 'dispatch:recheck-throws') {
+        recheckProbes++
+        if (recheckProbes >= 2) {
+          throw new Error('SQLITE_IOERR: disk I/O error')
+        }
+        return { sessionId: 'session:recheck-throws' }
+      }
+      if (handle === 'dispatch:agent-throws') {
+        return { sessionId: 'session:agent-throws' }
+      }
+      if (handle === 'dispatch:store-throws') {
+        return { sessionId: 'session:store-throws' }
+      }
+      return { sessionId: `session:${handle}` }
+    },
+    deliver: (handle) => {
+      delivered.push(handle)
+    },
+    now: () => Date.now()
+  })
+
+  // Exceed one batch so surviving handles require both same-tick continuation and re-arming.
+  const healthy = Array.from(
+    { length: RESTORED_MAIL_BATCH + 2 },
+    (_, index) => `dispatch:ok-${index}`
+  )
+  redrive.start([
+    'dispatch:resolve-throws',
+    'dispatch:agent-throws',
+    'dispatch:store-throws',
+    'dispatch:recheck-throws',
+    ...healthy
+  ])
+
+  for (let step = 0; step < 50 && vi.getTimerCount() > 0; step++) {
+    vi.advanceTimersToNextTimer()
+  }
+
+  expect(delivered).toEqual(healthy)
+  expect(redrive.pending).toBe(0)
+  expect(redrive.active).toBe(0)
+  expect(vi.getTimerCount()).toBe(0)
+
+  // Dropped throwing handles must not stay leaked in the queued dedupe set.
+  failResolve = false
+  redrive.start(['dispatch:resolve-throws'])
+  vi.advanceTimersToNextTimer()
+  expect(delivered).toEqual([...healthy, 'dispatch:resolve-throws'])
+  expect(redrive.pending).toBe(0)
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('contains throwing stopped/now callbacks, ignores re-entrant stop requeue, and arms no stale timer after sync delivery', () => {
+  vi.useFakeTimers()
+
+  // 1. Throwing stopped() inside a tick fails closed and clears pending work without throwing.
+  let throwStopped = false
+  const deliveredOnStopThrow: string[] = []
+  const stopping = new RestoredMailRedrive({
+    agent: () => 'running',
+    deliver: (handle) => {
+      deliveredOnStopThrow.push(handle)
+    },
+    stopped: () => {
+      if (throwStopped) {
+        throw new Error('runtime torn down')
+      }
+      return false
+    },
+    now: () => Date.now()
+  })
+  stopping.start(['dispatch:a', 'dispatch:b'])
+  throwStopped = true
+  vi.advanceTimersToNextTimer()
+  expect(deliveredOnStopThrow).toEqual([])
+  expect(stopping.pending).toBe(0)
+  expect(vi.getTimerCount()).toBe(0)
+
+  // 2. Throwing now() inside a tick falls back to Date.now() and still delivers.
+  let throwNow = false
+  const deliveredOnNowThrow: string[] = []
+  const clockFault = new RestoredMailRedrive({
+    agent: () => 'running',
+    deliver: (handle) => {
+      deliveredOnNowThrow.push(handle)
+    },
+    stopped: () => false,
+    now: () => {
+      if (throwNow) {
+        throw new Error('clock unavailable')
+      }
+      return Date.now()
+    }
+  })
+  clockFault.start(['dispatch:clock'])
+  throwNow = true
+  vi.advanceTimersToNextTimer()
+  expect(deliveredOnNowThrow).toEqual(['dispatch:clock'])
+  expect(clockFault.pending).toBe(0)
+  expect(vi.getTimerCount()).toBe(0)
+
+  // 3. Re-entrant stop() during an unknown probe must not re-enqueue into the next stage.
+  const reentrant = new RestoredMailRedrive({
+    agent: () => {
+      reentrant.stop()
+      return 'unknown'
+    },
+    deliver: () => undefined,
+    stopped: () => false,
+    now: () => Date.now()
+  })
+  reentrant.start(['dispatch:reentrant'])
+  vi.advanceTimersToNextTimer()
+  expect(reentrant.pending).toBe(0)
+  expect(vi.getTimerCount()).toBe(0)
+
+  // 4. Synchronous deliveries that drain the queue in one tick must leave zero stale timers.
+  const synced: string[] = []
+  const syncRedrive = new RestoredMailRedrive({
+    agent: () => 'running',
+    deliver: (handle) => {
+      synced.push(handle)
+    },
+    stopped: () => false,
+    now: () => Date.now()
+  })
+  syncRedrive.start(['dispatch:s1', 'dispatch:s2'])
+  vi.advanceTimersToNextTimer()
+  expect(synced).toEqual(['dispatch:s1', 'dispatch:s2'])
+  expect(syncRedrive.pending).toBe(0)
+  expect(vi.getTimerCount()).toBe(0)
+})
