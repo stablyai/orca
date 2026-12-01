@@ -95,3 +95,24 @@ export function useBotItemCommentBoxHandle(
   }))
   return caretToEnd
 }
+
+const INTERACTIVE_CONTROL =
+  '[contenteditable], textarea, button, a, input, select, [role="button"], [tabindex]'
+
+/** Focus the comment input at its end when the user clicks empty card padding rather than an inner control. */
+export function focusBotItemCommentPaddingClick(
+  event: React.MouseEvent<HTMLDivElement>,
+  input: NativeChatComposerInput | null,
+  caretToEnd: () => void
+): void {
+  const target = event.target
+  const control = target instanceof Element ? target.closest(INTERACTIVE_CONTROL) : null
+  if (
+    !input ||
+    (control && event.currentTarget.contains(control)) ||
+    window.getSelection()?.toString()
+  ) {
+    return
+  }
+  caretToEnd()
+}

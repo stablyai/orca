@@ -38,6 +38,7 @@ import {
 import { imageReferencesToPromptMarkers } from '../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers'
 import {
+  focusBotItemCommentPaddingClick,
   useBotItemCommentBoxHandle,
   type BotItemCommentBoxHandle
 } from './use-bot-item-comment-box-handle'
@@ -320,24 +321,8 @@ function BotItemCommentField({
       settle()
     }
   })
-  const focusAtEnd = (event: React.MouseEvent<HTMLDivElement>): void => {
-    const target = event.target
-    const control =
-      target instanceof Element
-        ? target.closest(
-            '[contenteditable], textarea, button, a, input, select, [role="button"], [tabindex]'
-          )
-        : null
-    if (
-      !input.current ||
-      // Only controls inside the card keep the click; the item pane around it is focusable too.
-      (control && event.currentTarget.contains(control)) ||
-      window.getSelection()?.toString()
-    ) {
-      return
-    }
-    caretToEnd()
-  }
+  const focusAtEnd = (event: React.MouseEvent<HTMLDivElement>): void =>
+    focusBotItemCommentPaddingClick(event, input.current, caretToEnd)
   return (
     // Click-to-focus for the padding; the editor itself stays the keyboard target.
     // The chat composer's surface: attach, the text, then mic and send at its foot.
