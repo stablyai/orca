@@ -18,20 +18,26 @@ export function isRepoSearchQueryTooLarge(
   return isClipboardTextByteLengthOverLimit(query, maxBytes)
 }
 
-export type RepoSearchQuery = { lower: string; composed: string }
+export type RepoSearchQuery = { lower: string; composed: string | null }
 
-// Compose after lowercasing; NFC first can leave J + U+030C split.
+const NON_ASCII = /[\u0080-\u{10ffff}]/u
+
+// Compose after lowercasing; NFC first can leave J + U+030C split. ASCII
+// queries skip the composed fallback, which only helps non-ASCII queries.
 export function toRepoSearchQuery(trimmedQuery: string): RepoSearchQuery {
   const lower = trimmedQuery.toLowerCase()
-  return { lower, composed: lower.normalize('NFC') }
+  return { lower, composed: NON_ASCII.test(lower) ? lower.normalize('NFC') : null }
 }
 
 // Plain match first keeps hits like 'cafe' in a decomposed 'Café'; the composed
-// fallback lets typed text find names macOS stored decomposed (NFD).
+// fallback lets typed text find names macOS stored decomposed (NFD). The index
+// is only a ranking score (fallback hits index the composed text).
 export function indexOfRepoSearchText(text: string, query: RepoSearchQuery): number {
   const lower = text.toLowerCase()
   const index = lower.indexOf(query.lower)
-  return index !== -1 ? index : lower.normalize('NFC').indexOf(query.composed)
+  return index !== -1 || query.composed === null
+    ? index
+    : lower.normalize('NFC').indexOf(query.composed)
 }
 
 function matchScore(repo: Repo, query: RepoSearchQuery): number | null {

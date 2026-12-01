@@ -12,6 +12,11 @@ describe('searchRepos', () => {
     expect(searchRepos([repo], '블로그')).toEqual([repo])
   })
 
+  it('finds a composed project name from a query pasted decomposed (NFD)', () => {
+    const repo = { ...decomposedRepo('블로그'), displayName: '블로그' }
+    expect(searchRepos([repo], '블로그'.normalize('NFD'))).toEqual([repo])
+  })
+
   it('still finds a decomposed accented name from a query typed without the accent', () => {
     const repo = decomposedRepo('Café')
     expect(searchRepos([repo], 'cafe')).toEqual([repo])
