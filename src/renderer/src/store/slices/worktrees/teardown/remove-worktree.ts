@@ -168,12 +168,11 @@ export function createRemoveWorktree(
         }
       }
 
-      const targetHostId = requiredExecutionHostId ?? hostId
-      const ver = removalResult?.catalogVersion
       if (removalResult?.replacementCheckoutAtPath) {
-        return keepReplaced(set, get, worktreeId, deleteStateKey, targetHostId, ver)
+        return keepReplaced(set, deleteStateKey)
       }
 
+      const targetHostId = requiredExecutionHostId ?? hostId
       retireRemovedWorktreeCommitDrafts(worktreeId, targetHostId)
       beforeRemoval = retireWorktreeDraftOwners(beforeRemoval)
 

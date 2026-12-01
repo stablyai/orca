@@ -6,7 +6,6 @@ import {
   loadSessionCommitDrafts,
   saveSessionCommitDrafts
 } from '@/lib/source-control/drafts/source-control-commit-draft-session'
-import { isStaleWorktreeCatalogPublication } from '../listing/worktree-catalog-version-state'
 
 const REPO_ID = 'repo-1'
 const WORKTREE_PATH = '/tmp/repo-1-feature'
@@ -94,11 +93,8 @@ describe('removeWorktree replacement checkout outcome', () => {
     vi.clearAllMocks()
   })
 
-  it('skips teardown and refreshes worktrees when a replacement checkout occupies the path, while normal success tears down', async () => {
-    const replacement = setupWorktreeRemovalStore(async () => ({
-      replacementCheckoutAtPath: true,
-      catalogVersion: { epoch: 'host-1', sequence: 5 }
-    }))
+  it('keeps the row without teardown or refresh when a replacement checkout occupies the path, while normal success tears down', async () => {
+    const replacement = setupWorktreeRemovalStore(async () => ({ replacementCheckoutAtPath: true }))
 
     const replacementResult = await replacement.store
       .getState()
@@ -108,20 +104,11 @@ describe('removeWorktree replacement checkout outcome', () => {
     expect(replacement.store.getState().worktreesByRepo[REPO_ID]).toHaveLength(1)
     expect(replacement.store.getState().tabsByWorktree[WORKTREE_ID]).toHaveLength(1)
     expect(replacement.store.getState().deleteStateByWorktreeId).toEqual({})
-    expect(
-      isStaleWorktreeCatalogPublication(replacement.store.getState(), REPO_ID, 'local', {
-        epoch: 'host-1',
-        sequence: 4
-      })
-    ).toBe(true)
     expect(loadSessionCommitDrafts()[WORKTREE_ID]).toBe('wip commit draft')
     expect(replacement.deleteManagedBrowserSessionProfile).not.toHaveBeenCalled()
     expect(replacement.shutdownWorktreeBrowsers).not.toHaveBeenCalled()
     expect(replacement.shutdownWorktreeTerminals).not.toHaveBeenCalled()
-    expect(replacement.fetchWorktrees).toHaveBeenCalledWith(REPO_ID, {
-      executionHostId: 'local',
-      suppressRemoteLineageRefresh: true
-    })
+    expect(replacement.fetchWorktrees).not.toHaveBeenCalled()
 
     const normal = setupWorktreeRemovalStore(async () => ({}))
 
@@ -140,36 +127,5 @@ describe('removeWorktree replacement checkout outcome', () => {
     expect(normal.shutdownWorktreeBrowsers).toHaveBeenCalledTimes(1)
     expect(normal.shutdownWorktreeTerminals).toHaveBeenCalledTimes(1)
     expect(normal.fetchWorktrees).not.toHaveBeenCalled()
-  })
-
-  it('coalesces overlapping replacement refreshes per repo and host with one trailing pass', async () => {
-    let resolveFirst!: (value: boolean) => void
-    let callCount = 0
-    const { store } = setupWorktreeRemovalStore(async () => ({
-      replacementCheckoutAtPath: true
-    }))
-    const fetchWorktrees = vi.fn().mockImplementation(() => {
-      callCount += 1
-      if (callCount === 1) {
-        return new Promise<boolean>((resolve) => {
-          resolveFirst = resolve
-        })
-      }
-      return Promise.resolve(true)
-    })
-    seedStore(store, { fetchWorktrees })
-
-    await Promise.all(
-      Array.from({ length: 10 }, () =>
-        store.getState().removeWorktree({ id: WORKTREE_ID, executionHostId: 'local' }, true)
-      )
-    )
-    expect(fetchWorktrees).toHaveBeenCalledTimes(1)
-
-    resolveFirst(true)
-    await Promise.resolve()
-    await Promise.resolve()
-
-    expect(fetchWorktrees).toHaveBeenCalledTimes(2)
   })
 })
