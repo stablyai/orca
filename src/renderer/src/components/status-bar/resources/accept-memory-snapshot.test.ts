@@ -12,6 +12,8 @@ describe('acceptMemorySnapshot', () => {
     const newer = snapshotOf(2, 2_000)
     expect(acceptMemorySnapshot(newer)).toBe(true)
     expect(acceptMemorySnapshot(snapshotOf(1, 1_000), { memorySnapshotError: null })).toBe(false)
+    // An equal time is the same sweep answered again: no rewrite.
+    expect(acceptMemorySnapshot(snapshotOf(2, 2_000))).toBe(false)
     expect(useAppStore.getState().memorySnapshot).toBe(newer)
   })
 

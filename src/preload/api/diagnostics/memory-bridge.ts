@@ -12,6 +12,8 @@ export const memoryApi = {
   getSnapshot: (
     admission?: ResourceViewAdmission | StatusBarMemoryRefresh
   ): Promise<MemorySnapshot> => ipcRenderer.invoke('memory:getSnapshot', admission),
+  setResourceViewActive: (active: boolean): Promise<void> =>
+    ipcRenderer.invoke('memory:setResourceViewActive', active),
   readPerfNoticeSignals: (): Promise<PerfNoticeSignals> =>
     ipcRenderer.invoke('memory:readPerfNoticeSignals'),
   countHiddenBrowserPages: (hiddenForMs: number): Promise<number> =>

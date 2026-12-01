@@ -56,6 +56,8 @@ export function useResourceMemorySnapshot(active: boolean): () => Promise<void> 
     if (!active) {
       return
     }
+    // Main lets the panel own sampling while this lease holds; the status bar starts no sweep then.
+    void window.api.memory.setResourceViewActive(true).catch(() => {})
     void refresh()
     const timer = window.setInterval(() => {
       void refresh()
@@ -64,6 +66,7 @@ export function useResourceMemorySnapshot(active: boolean): () => Promise<void> 
       current.active = false
       current.epoch++
       window.clearInterval(timer)
+      void window.api.memory.setResourceViewActive(false).catch(() => {})
     }
   }, [active, refresh])
   return refresh

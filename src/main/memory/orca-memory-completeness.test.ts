@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest'
+import { isOrcaMemoryComplete } from './orca-memory-completeness'
+
+const base = {
+  appComplete: true,
+  hostRowCount: 500,
+  platform: 'darwin' as const,
+  memoryMetric: 'footprint',
+  daemonPid: 50,
+  knownDaemonPid: 50
+}
+
+describe('isOrcaMemoryComplete', () => {
+  it('is complete with every reading, footprints on macOS and a resolved daemon', () => {
+    expect(isOrcaMemoryComplete(base)).toBe(true)
+  })
+
+  it('an RSS-only macOS sweep is not complete; RSS is the metric elsewhere', () => {
+    expect(isOrcaMemoryComplete({ ...base, memoryMetric: 'rss' })).toBe(false)
+    expect(isOrcaMemoryComplete({ ...base, platform: 'linux', memoryMetric: 'rss' })).toBe(true)
+  })
+
+  it('tells a known absent daemon from an unresolved one', () => {
+    expect(isOrcaMemoryComplete({ ...base, daemonPid: null, knownDaemonPid: null })).toBe(true)
+    // A daemon is authenticated but the pid file is missing or unreadable.
+    expect(isOrcaMemoryComplete({ ...base, daemonPid: null })).toBe(false)
+    // A restart in progress: the file and the authenticated daemon disagree.
+    expect(isOrcaMemoryComplete({ ...base, daemonPid: 51 })).toBe(false)
+  })
+
+  it('a missing Orca row or an empty host read is not complete', () => {
+    expect(isOrcaMemoryComplete({ ...base, appComplete: false })).toBe(false)
+    expect(isOrcaMemoryComplete({ ...base, hostRowCount: 0 })).toBe(false)
+  })
+})

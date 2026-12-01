@@ -39,6 +39,7 @@ vi.mock('./host-memory', () => ({
 const { collectSharedSnapshot } = await import('./collector')
 
 const MB = 1024 * 1024
+const SWEPT_AT = Date.UTC(2026, 10, 30, 12)
 const store = { getRepo: () => undefined, getWorktreeMeta: () => undefined }
 
 function indexOf(rows: { pid: number; memory: number; memoryApproximate?: true }[]): ProcIndex {
@@ -66,6 +67,9 @@ beforeEach(() => {
   }
   setAppEnvironment(environment)
   host.gate = null
+  // Only Date is faked: the sweep's own time is fixed, its awaits run as usual.
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(SWEPT_AT)
 })
 
 afterEach(() => {
@@ -78,7 +82,7 @@ describe('snapshot provenance (P2-3)', () => {
       { pid: 10, memory: 300 * MB },
       { pid: 20, memory: 400 * MB }
     ])
-    index.footprintsSampledAt = Date.now() - 8_000
+    index.footprintsSampledAt = SWEPT_AT - 8_000
     host.index = index
     const snapshot = await collectSharedSnapshot(store)
     expect(snapshot.app.memory).toBe(700 * MB)

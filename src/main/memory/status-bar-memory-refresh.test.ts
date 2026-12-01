@@ -15,8 +15,9 @@ const store = { getRepo: () => undefined, getWorktreeMeta: () => undefined }
 const eligible = (): boolean => true
 const ineligible = (): boolean => false
 
-function snapshotAt(collectedAt: number): MemorySnapshot {
-  return { ...emptyMemorySnapshot(), collectedAt }
+function snapshotAt(collectedAt: number, complete = true): MemorySnapshot {
+  const empty = emptyMemorySnapshot()
+  return { ...empty, app: { ...empty.app, memory: 1, complete }, collectedAt }
 }
 
 function deps(overrides: Partial<StatusBarRefreshDeps> = {}) {
@@ -28,6 +29,7 @@ function deps(overrides: Partial<StatusBarRefreshDeps> = {}) {
     memoryLevel: () => 'none',
     lastAccepted: () => null,
     inFlight: () => false,
+    panelActive: () => false,
     sweep
   }
   return { deps: { ...base, ...overrides }, sweep, clock }
@@ -126,5 +128,47 @@ describe('start slot (P2-1)', () => {
     const t = deps({ platform: 'win32', lastAccepted: () => recent })
     await expect(refreshMemorySnapshotForStatusBar(store, eligible, t.deps)).resolves.toBe(recent)
     expect(t.sweep).not.toHaveBeenCalled()
+  })
+
+  it('an incomplete sweep is answered but keeps the backoff going', async () => {
+    const t = deps()
+    t.sweep.mockImplementation(() => Promise.resolve(snapshotAt(t.clock.now, false)))
+    await expect(refreshMemorySnapshotForStatusBar(store, eligible, t.deps)).resolves.toMatchObject(
+      {
+        app: { complete: false }
+      }
+    )
+    t.clock.now += MIN
+    await refreshMemorySnapshotForStatusBar(store, eligible, t.deps).catch(() => {})
+    expect(t.sweep).toHaveBeenCalledTimes(1)
+    t.clock.now += MIN
+    await refreshMemorySnapshotForStatusBar(store, eligible, t.deps)
+    expect(t.sweep).toHaveBeenCalledTimes(2)
+  })
+
+  it('cached and joined answers take no start', async () => {
+    const recent = snapshotAt(NOW - 1)
+    const cached = deps({ lastAccepted: () => recent })
+    await refreshMemorySnapshotForStatusBar(store, eligible, cached.deps)
+    const joined = deps({ inFlight: () => true })
+    await refreshMemorySnapshotForStatusBar(store, eligible, joined.deps)
+    // The slot is still free: a stale, idle state starts at once.
+    const fresh = deps()
+    await refreshMemorySnapshotForStatusBar(store, eligible, fresh.deps)
+    expect(fresh.sweep).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Resources owns sampling (P2-4)', () => {
+  it('starts nothing while any Resources view holds a lease, before its first sample or between retries', async () => {
+    const old = snapshotAt(NOW - 10 * MIN)
+    const leased = deps({ panelActive: () => true, lastAccepted: () => old })
+    await expect(refreshMemorySnapshotForStatusBar(store, eligible, leased.deps)).resolves.toBe(old)
+    const firstOpen = deps({ panelActive: () => true })
+    await expect(
+      refreshMemorySnapshotForStatusBar(store, eligible, firstOpen.deps)
+    ).rejects.toThrow(STATUS_BAR_REFRESH_SKIPPED)
+    expect(leased.sweep).not.toHaveBeenCalled()
+    expect(firstOpen.sweep).not.toHaveBeenCalled()
   })
 })

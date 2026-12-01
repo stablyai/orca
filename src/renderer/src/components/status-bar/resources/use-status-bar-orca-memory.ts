@@ -40,11 +40,20 @@ export function useStatusBarOrcaMemory({
   const active = useWindowActive(enabled)
   // The reading time of a sample that aged out with no newer one to replace it.
   const [agedOut, setAgedOut] = useState<number | null>(null)
+  // The newest complete sample seen, so a later partial sweep doesn't blank a valid figure.
+  const [lastComplete, setLastComplete] = useState<OrcaMemorySample | null>(null)
   const lastRequestAt = useRef(-Infinity)
   // Answers that arrive after the figure is turned off are dropped.
   const enabledRef = useRef(enabled)
 
-  const shown = enabled && isValidSample(sample) ? sample : null
+  const valid = enabled && isValidSample(sample) ? sample : null
+  // Why render-time: an effect would paint a stale or disabled value for a frame.
+  if (!enabled && lastComplete !== null) {
+    setLastComplete(null)
+  } else if (valid && (lastComplete === null || valid.sampledAt > lastComplete.sampledAt)) {
+    setLastComplete(valid)
+  }
+  const shown = valid ?? (enabled ? lastComplete : null)
   const sampledAt = shown?.sampledAt ?? null
   const label =
     shown !== null && agedOut !== shown.sampledAt ? formatMemoryCompact(shown.bytes) : null
@@ -79,28 +88,22 @@ export function useStatusBarOrcaMemory({
     }
   }, [active, refresh])
 
-  // Age-out: an active window asks for a newer sample first; an inactive one just hides the figure.
+  // Age-out hides the figure at once; an active window also asks for a newer sample.
   useEffect(() => {
     if (sampledAt === null) {
       return
     }
-    let disposed = false
     const remaining = sampledAt + STATUS_BAR_MEMORY_MAX_AGE_MS - Date.now()
     const timer = setTimeout(
       () => {
-        const settle = active ? refresh(true) : Promise.resolve()
-        void settle.then(() => {
-          if (!disposed) {
-            setAgedOut(sampledAt)
-          }
-        })
+        setAgedOut(sampledAt)
+        if (active) {
+          void refresh(true)
+        }
       },
       Math.max(0, remaining)
     )
-    return () => {
-      disposed = true
-      clearTimeout(timer)
-    }
+    return () => clearTimeout(timer)
   }, [sampledAt, active, refresh])
 
   // Why gated here: a hover on an inactive window must start nothing, not even IPC.

@@ -42,6 +42,8 @@ export type MemoryApi = {
   getSnapshot: (
     admission?: ResourceViewAdmission | StatusBarMemoryRefresh
   ) => Promise<MemorySnapshot>
+  /** The Resources view is showing (or not) in this window; main holds a lease meanwhile. */
+  setResourceViewActive: (active: boolean) => Promise<void>
   readPerfNoticeSignals: () => Promise<PerfNoticeSignals | null>
   countHiddenBrowserPages: (hiddenForMs: number) => Promise<number>
   resourceWindowVisible: () => Promise<boolean>

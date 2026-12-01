@@ -53,20 +53,15 @@ afterEach(() => {
 })
 
 describe('validity', () => {
-  it('shows the snapshot’s Orca figure only when above 0 and at most 10 minutes old', () => {
+  it('shows the snapshot’s Orca figure only when complete and above 0', () => {
     const now = Date.now()
-    const { hook } = mount({
-      enabled: true,
-      sample: { bytes: 1.1 * GB, sampledAt: now, complete: true }
-    })
-    expect(hook.result.current.label).toBe('1.1 GB')
-    hook.rerender({ enabled: true, sample: { bytes: 0, sampledAt: now, complete: true } })
-    expect(hook.result.current.label).toBeNull()
+    const show = (sample: OrcaMemorySample | null) =>
+      mount({ enabled: true, sample }).hook.result.current.label
+    expect(show({ bytes: 1.1 * GB, sampledAt: now, complete: true })).toBe('1.1 GB')
+    expect(show({ bytes: 0, sampledAt: now, complete: true })).toBeNull()
+    expect(show(null)).toBeNull()
     // A sweep with a missing row or an RSS stand-in is not shown, though the panel shows its estimate.
-    hook.rerender({ enabled: true, sample: { bytes: GB, sampledAt: now, complete: false } })
-    expect(hook.result.current.label).toBeNull()
-    hook.rerender({ enabled: true, sample: null })
-    expect(hook.result.current.label).toBeNull()
+    expect(show({ bytes: GB, sampledAt: now, complete: false })).toBeNull()
   })
 
   it('a sample already older than 10 minutes shows nothing once its age-out fires', async () => {
@@ -166,5 +161,24 @@ describe('cadence', () => {
     hook.rerender({ enabled: false, sample: null })
     await act(async () => resolve(snapshotOf(GB)))
     expect(onSnapshot).not.toHaveBeenCalled()
+  })
+
+  it('hides at age-out at once, even while the refresh it starts is pending', async () => {
+    answer = () => new Promise(() => {})
+    const { hook } = mount({ enabled: true, sample: sampleOf(snapshotOf(GB)) })
+    await focus()
+    await advanceFakeTime(STATUS_BAR_MEMORY_MAX_AGE_MS)
+    expect(api.reads).toHaveBeenCalledTimes(2)
+    expect(hook.result.current.label).toBeNull()
+  })
+
+  it('a newer partial sweep does not blank a complete sample that is still valid', () => {
+    const now = Date.now()
+    const { hook } = mount({
+      enabled: true,
+      sample: { bytes: GB, sampledAt: now - 1_000, complete: true }
+    })
+    hook.rerender({ enabled: true, sample: { bytes: 5 * GB, sampledAt: now, complete: false } })
+    expect(hook.result.current.label).toBe('1.0 GB')
   })
 })

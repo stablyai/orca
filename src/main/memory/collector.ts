@@ -9,6 +9,8 @@ import { ORPHAN_WORKTREE_ID } from '../../shared/terminal/pty/orphan-worktree-id
 import { listRegisteredPtys } from './pty-registry'
 import { collectHostMemory } from './host-memory'
 import { readElectronAppMetrics } from './electron-app-metrics'
+import { getLocalDaemonPid } from './local-daemon-pid'
+import { orcaMemoryProvenance } from './orca-memory-completeness'
 import { enumerateHostProcesses } from './host-process-index'
 import { claimProcessTree, claimPtyProcessTrees } from './pty-process-trees'
 import {
@@ -129,6 +131,7 @@ async function runSnapshot(
 ): Promise<MemorySnapshot> {
   const projectGroupName = createProjectGroupNameLookup(store)
   const agentMark = agentRegistrationMark()
+  const daemonPid = getLocalDaemonPid()
   const [processIndex, host] = await Promise.all([
     enumerateHostProcesses({ withStartTimes: hasAgentProcessRegistrations() }),
     collectHostMemory()
@@ -139,7 +142,7 @@ async function runSnapshot(
     browser: browserProcesses,
     hasBrowserProcesses,
     appComplete
-  } = readElectronAppMetrics(getAppEnvironment(), processIndex)
+  } = readElectronAppMetrics(getAppEnvironment(), processIndex, daemonPid)
   const claimed = new Set<number>()
   const ptyTrees = claimPtyProcessTrees(processIndex, listRegisteredPtys(), claimed)
   const agentTrees = listAgentProcessRoots(agentMark).map((root) => ({
@@ -286,8 +289,7 @@ async function runSnapshot(
   const snapshot: MemorySnapshot = {
     app: {
       ...appBuckets,
-      complete: appComplete && processIndex.byPid.size > 0,
-      sampledAt: Math.min(now, processIndex.footprintsSampledAt ?? now),
+      ...orcaMemoryProvenance(appComplete, processIndex, daemonPid, now),
       history: readAppMemoryHistory()
     },
     worktrees,

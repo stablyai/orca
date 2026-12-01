@@ -48,7 +48,8 @@ export const MEMORY_IPC_CHANNELS = [
   'memory:getSnapshot',
   'memory:readPerfNoticeSignals',
   'memory:countHiddenBrowserPages',
-  'memory:resourceWindowVisible'
+  'memory:resourceWindowVisible',
+  'memory:setResourceViewActive'
 ] as const
 
 export function registerLazySecondaryIpcHandlers(

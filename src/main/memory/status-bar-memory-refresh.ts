@@ -6,6 +6,7 @@ import {
   type MemorySnapshotStore
 } from './collector'
 import { readSystemMemoryLevel, type SystemMemoryLevel } from './system-memory-pressure'
+import { hasResourceViewLease } from './resource-view-leases'
 
 /**
  * The floor between sweeps the status bar starts, process-wide: one per minute, and one per
@@ -27,6 +28,8 @@ export type StatusBarRefreshDeps = {
   memoryLevel: () => SystemMemoryLevel
   lastAccepted: () => MemorySnapshot | null
   inFlight: () => boolean
+  /** A Resources view is showing somewhere: the panel owns sampling and the status bar starts nothing. */
+  panelActive: () => boolean
   /** The panel's own sweep, adding no history point unless a recording caller joins it. */
   sweep: (store: MemorySnapshotStore) => Promise<MemorySnapshot>
 }
@@ -37,6 +40,7 @@ const defaultDeps: StatusBarRefreshDeps = {
   memoryLevel: () => readSystemMemoryLevel(),
   lastAccepted: lastAcceptedMemorySnapshot,
   inFlight: isMemorySnapshotInFlight,
+  panelActive: hasResourceViewLease,
   sweep: (store) => collectSharedSnapshot(store, false)
 }
 
@@ -70,20 +74,23 @@ export async function refreshMemorySnapshotForStatusBar(
     result = last
   } else if (deps.inFlight()) {
     result = await deps.sweep(store)
-  } else if (now < nextStartAt || deps.memoryLevel() !== 'none') {
+  } else if (now < nextStartAt || deps.panelActive() || deps.memoryLevel() !== 'none') {
     if (!last) {
       return skipped()
     }
     result = last
   } else {
     nextStartAt = now + floor * Math.min(2 ** failures, MAX_BACKOFF_FACTOR)
+    let succeeded = false
     try {
       result = await deps.sweep(store)
-      failures = 0
-    } catch (error) {
-      failures += 1
-      nextStartAt = now + floor * Math.min(2 ** failures, MAX_BACKOFF_FACTOR)
-      throw error
+      // An incomplete sweep is answered (the status bar hides it) but does not end the backoff.
+      succeeded = result.app.complete === true
+    } finally {
+      failures = succeeded ? 0 : failures + 1
+      if (!succeeded) {
+        nextStartAt = now + floor * Math.min(2 ** failures, MAX_BACKOFF_FACTOR)
+      }
     }
   }
   // A window that lost focus while waiting gets nothing; main keeps the sweep for the next asker.
