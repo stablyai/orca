@@ -6,6 +6,7 @@ import Foundation
 import ImageIO
 import OrcaComputerUseMacOSCore
 import ScreenCaptureKit
+import Security
 
 private let providerName = "orca-computer-use-macos"
 private let providerVersion = "1.0.0"
@@ -5145,7 +5146,7 @@ private final class SocketListener: @unchecked Sendable {
             }
             close(fd)
         }
-        let authorizedPeer = peerProcessId(fd).map(isAuthorizedAgentPeer) == true
+        let authorizedPeer = isAuthorizedAgentPeer(fd: fd)
         let decoder = JSONDecoder()
         AgentConnectionRequestLoop.run(readLine: { readLine(from: fd) }) { line in
             guard let data = line.data(using: .utf8),
@@ -5226,13 +5227,78 @@ private func peerProcessId(_ fd: Int32) -> pid_t? {
     return result == 0 && pid > 0 ? pid : nil
 }
 
-private func isAuthorizedAgentPeer(_ pid: pid_t) -> Bool {
-    guard let command = processCommand(pid),
+private func peerAuditToken(_ fd: Int32) -> audit_token_t? {
+    var token = audit_token_t()
+    var length = socklen_t(MemoryLayout<audit_token_t>.size)
+    let result = withUnsafeMutablePointer(to: &token) { pointer in
+        getsockopt(fd, SOL_LOCAL, LOCAL_PEERTOKEN, pointer, &length)
+    }
+    return result == 0 && length == socklen_t(MemoryLayout<audit_token_t>.size) ? token : nil
+}
+
+private func codeSigningTeamIdentifier(_ code: SecCode) -> String? {
+    var staticCode: SecStaticCode?
+    guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess,
+          let staticCode
+    else {
+        return nil
+    }
+    var info: CFDictionary?
+    guard SecCodeCopySigningInformation(
+        staticCode,
+        SecCSFlags(rawValue: kSecCSSigningInformation),
+        &info
+    ) == errSecSuccess,
+          let dict = info as? [String: Any],
+          let teamId = dict[kSecCodeInfoTeamIdentifier as String] as? String,
+          !teamId.isEmpty
+    else {
+        return nil
+    }
+    return teamId
+}
+
+private let selfSigningTeamIdentifier: String? = {
+    var selfCode: SecCode?
+    guard SecCodeCopySelf([], &selfCode) == errSecSuccess,
+          let selfCode
+    else {
+        return nil
+    }
+    return codeSigningTeamIdentifier(selfCode)
+}()
+
+private func isSignedBySameTeam(auditToken: audit_token_t, expectedTeamId: String) -> Bool {
+    var token = auditToken
+    let tokenData = Data(bytes: &token, count: MemoryLayout<audit_token_t>.size)
+    let attributes = [kSecGuestAttributeAudit as String: tokenData] as CFDictionary
+    var guestCode: SecCode?
+    guard SecCodeCopyGuestWithAttributes(nil, attributes, [], &guestCode) == errSecSuccess,
+          let guestCode,
+          SecCodeCheckValidity(guestCode, [], nil) == errSecSuccess,
+          let peerTeamId = codeSigningTeamIdentifier(guestCode)
+    else {
+        return false
+    }
+    return peerTeamId == expectedTeamId
+}
+
+private func isAuthorizedAgentPeer(fd: Int32) -> Bool {
+    guard let pid = peerProcessId(fd),
+          let command = processCommand(pid),
           command.contains("/out/main/computer-sidecar.js")
               || command.contains("/Contents/Resources/app.asar.unpacked/out/main/computer-sidecar.js")
     else {
         return false
     }
+    // On Team-ID-signed builds, require cryptographic SecCode verification via LOCAL_PEERTOKEN.
+    if let expectedTeamId = selfSigningTeamIdentifier {
+        guard let auditToken = peerAuditToken(fd) else {
+            return false
+        }
+        return isSignedBySameTeam(auditToken: auditToken, expectedTeamId: expectedTeamId)
+    }
+    // Unsigned/ad-hoc local dev builds fall back to bundle-id matching.
     if isTrustedOrcaApplication(pid) {
         return true
     }

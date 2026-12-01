@@ -134,9 +134,8 @@ export function registerFilesystemMutationHandlers(
       if (args.connectionId) {
         throw new SshHostNotServedError(args.connectionId)
       }
-      const sourcePath = await resolveDesktopAuthorizedPath(args.sourcePath, store, {
-        preserveSymlink: true
-      })
+      // Resolve sourcePath through symlinks because copyFile dereferences its source.
+      const sourcePath = await resolveDesktopAuthorizedPath(args.sourcePath, store)
       const destinationPath = await resolveDesktopAuthorizedPath(args.destinationPath, store, {
         preserveSymlink: true
       })
