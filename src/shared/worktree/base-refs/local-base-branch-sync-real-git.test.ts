@@ -69,7 +69,8 @@ async function createDivergedRepo(): Promise<Fixture> {
   return { repoPath, env, localOid, remoteOid, git }
 }
 
-function realGit(fixture: Fixture): LocalBaseBranchGit {
+/** `inWindow` runs after the in-use check passed and before Git starts: where nothing locks out a checkout. */
+function realGit(fixture: Fixture, inWindow?: () => void): LocalBaseBranchGit {
   const exec = (args: string[], cwd: string, stdin?: string) =>
     new Promise<{ stdout: string }>((resolve, reject) => {
       const child = execFile(
@@ -85,16 +86,19 @@ function realGit(fixture: Fixture): LocalBaseBranchGit {
     parseWorktreeList((await exec(['worktree', 'list', '--porcelain'], repoPath)).stdout).find(
       (wt) => wt.branch === fullRef
     )?.path
+  const readBranchUse = async (repoPath: string, fullRef: string) => ({
+    reserved: false,
+    ownerPath: await ownerOf(repoPath, fullRef)
+  })
   return {
     exec,
-    readBranchUse: async (repoPath, fullRef) => ({
-      reserved: false,
-      ownerPath: await ownerOf(repoPath, fullRef)
-    }),
+    readBranchUse,
+    readBranchUseAfterWrite: readBranchUse,
     updateRefUnlessInUse: async (repoPath, fullRef, args, stdin) => {
       if (await ownerOf(repoPath, fullRef)) {
         return false
       }
+      inWindow?.()
       await exec(args, repoPath, stdin)
       return true
     }
@@ -384,6 +388,55 @@ describe('syncLocalBaseBranchToRemote against real Git', () => {
     ).toEqual({ status: 'failed', reason: 'not_eligible' })
     expect(tipOf(fixture, 'main')).toBe(fixture.localOid)
     expect(refExists(fixture, 'refs/heads/main-backup')).toBe(false)
+  })
+})
+
+// Git has no lock between a ref write and a checkout; a write that may have moved HEAD under one must never read clean.
+describe('a checkout that claims the branch between the in-use check and the write', () => {
+  it('flags a Sync', async () => {
+    const fixture = await createDivergedRepo()
+    const racing = realGit(fixture, () => fixture.git(['checkout', '--quiet', 'main']))
+
+    const result = await syncLocalBaseBranchToRemote(racing, fixture.repoPath, request(fixture))
+
+    expect(result).toEqual({ status: 'synced', backupBranch: 'main-backup', checkedOutAfter: true })
+    expect(fixture.git(['symbolic-ref', 'HEAD'])).toBe('refs/heads/main')
+    expect(tipOf(fixture, 'main')).toBe(fixture.remoteOid)
+  })
+
+  it('flags a Sync whose probe after the write failed', async () => {
+    const fixture = await createDivergedRepo()
+    const git = realGit(fixture)
+    const blind: LocalBaseBranchGit = {
+      ...git,
+      readBranchUseAfterWrite: () => Promise.reject(new Error('probe failed'))
+    }
+
+    const result = await syncLocalBaseBranchToRemote(blind, fixture.repoPath, request(fixture))
+
+    expect(result).toEqual({ status: 'synced', backupBranch: 'main-backup', checkedOutAfter: true })
+    expect(tipOf(fixture, 'main')).toBe(fixture.remoteOid)
+    expect(tipOf(fixture, 'main-backup')).toBe(fixture.localOid)
+  })
+
+  it('flags an Undo', async () => {
+    const fixture = await createDivergedRepo()
+    await syncLocalBaseBranchToRemote(realGit(fixture), fixture.repoPath, request(fixture))
+    const racing = realGit(fixture, () => fixture.git(['checkout', '--quiet', 'main']))
+
+    const result = await undoLocalBaseBranchSync(racing, fixture.repoPath, {
+      ...request(fixture),
+      backupBranch: 'main-backup'
+    })
+
+    expect(result).toEqual({
+      status: 'restored',
+      backupBranch: 'main-backup',
+      checkedOutAfter: true
+    })
+    expect(fixture.git(['symbolic-ref', 'HEAD'])).toBe('refs/heads/main')
+    expect(tipOf(fixture, 'main')).toBe(fixture.localOid)
+    expect(tipOf(fixture, 'main-backup')).toBe(fixture.localOid)
   })
 })
 

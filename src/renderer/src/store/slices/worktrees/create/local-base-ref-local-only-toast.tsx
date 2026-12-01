@@ -4,7 +4,12 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { operationParams, settleLostSync } from './local-base-ref-local-only-sync-calls'
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { LocalBaseRefNotUpdatedCard } from './local-base-ref-not-updated-card'
-import { phaseCard, type Phase, type PhaseActions } from './local-base-ref-local-only-phases'
+import {
+  hasCheckedOutWarning,
+  phaseCard,
+  type Phase,
+  type PhaseActions
+} from './local-base-ref-local-only-phases'
 import {
   hasOpenLocalBaseRefToast,
   isLocalBaseRefToastShowing,
@@ -36,7 +41,7 @@ export type LocalOnlyToastContext = {
   stopChecking: (closeToast: () => void) => void
 }
 
-// Why: while Git runs, or while a card says a branch was made, a newer create result must not replace it.
+// Why: while Git runs, or while a card says a branch was made or warns about a checkout, a newer create result must not replace it.
 const pinnedTargets = new Set<string>()
 // Why per operation: a second click must not send a second Undo or a second status check.
 const undosInFlight = new Set<string>()
@@ -45,7 +50,7 @@ const checksInFlight = new Set<string>()
 // Why: sonner's public options omit this, but an in-place variant switch must clear it.
 const CLEAR_INFO_TOAST_FIELDS: Record<string, undefined> = { type: undefined }
 
-/** True while this target's card runs Sync or Undo, or reports a new branch the user has not closed. */
+/** True while this target's card runs Sync or Undo, or reports a new branch or a checkout warning the user has not closed. */
 export function isLocalOnlyCardPinned(target: string): boolean {
   return pinnedTargets.has(target)
 }
@@ -83,7 +88,8 @@ const PINNING_PHASES: ReadonlySet<Phase['kind']> = new Set([
 ])
 
 function showPhase(ctx: LocalOnlyToastContext, phase: Phase): ShownPhase {
-  if (PINNING_PHASES.has(phase.kind)) {
+  const warned = hasCheckedOutWarning(phase)
+  if (PINNING_PHASES.has(phase.kind) || warned) {
     pinnedTargets.add(ctx.target)
   } else {
     pinnedTargets.delete(ctx.target)
@@ -137,9 +143,9 @@ function showPhase(ctx: LocalOnlyToastContext, phase: Phase): ShownPhase {
     toast.custom(
       () => (
         <LocalBaseRefNotUpdatedCard
-          // Remounts only to open the details by default, when a checkout landed as the branch moved.
-          key={phase.kind === 'synced' && phase.checkedOutAfter ? 'synced-checked-out' : 'card'}
-          defaultOpen={phase.kind === 'synced' && phase.checkedOutAfter}
+          // Remounts only to open the details by default, when a checkout may own the branch after the write.
+          key={warned ? `${phase.kind}-checked-out` : 'card'}
+          defaultOpen={warned}
           {...phaseCard(ctx, phase, actions)}
           closeLabel={translate('auto.store.slices.worktrees.localBaseRefClose', 'Close')}
           onClose={close}
@@ -151,8 +157,8 @@ function showPhase(ctx: LocalOnlyToastContext, phase: Phase): ShownPhase {
         className: 'w-[var(--width)]',
         description: undefined,
         // Why Infinity for success too: the card says a new branch was made, which nobody should miss.
-        // A restore only confirms what the user asked for, so it leaves on its own.
-        duration: phase.kind === 'restored' ? undefined : Infinity,
+        // A clean restore only confirms what the user asked for, so it leaves on its own.
+        duration: phase.kind === 'restored' && !warned ? undefined : Infinity,
         closeButton: false,
         dismissible: true,
         onDismiss: onClosed,
@@ -257,7 +263,12 @@ function runUndo(ctx: LocalOnlyToastContext, operationId: string, backupBranch: 
         ctx,
         started,
         result.status === 'restored'
-          ? { kind: 'restored', backupBranch: result.backupBranch }
+          ? {
+              kind: 'restored',
+              backupBranch: result.backupBranch,
+              // An older host omits the flag: plain success.
+              checkedOutAfter: result.checkedOutAfter === true
+            }
           : result.status === 'failed'
             ? { kind: 'undo_failed', operationId, backupBranch, failure: result }
             : { kind: 'undo_uncertain', operationId, backupBranch }

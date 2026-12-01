@@ -304,6 +304,68 @@ describe('local base ref refresh toast', () => {
       expect(isLocalOnlyCardPinned(targetFor('repo-stop'))).toBe(true)
     })
 
+    // An Undo whose post-write probe could not call it clean stays until closed; a clean one leaves on its own.
+    it.each([
+      { checkedOutAfter: true, pinned: true },
+      { checkedOutAfter: undefined, pinned: false }
+    ])('keeps a restored card up only when it warns (%o)', async ({ checkedOutAfter, pinned }) => {
+      const host = stubHost()
+      const repoId = `repo-undo-${pinned}`
+      act(() => showFor(repoId, LOCAL_ONLY))
+      act(() => vi.advanceTimersByTime(0))
+      act(() => fireEvent.click(screen.getByRole('button', { name: 'Sync' })))
+      await act(async () => host.answer({ status: 'synced', backupBranch: 'main-backup' }))
+      act(() => fireEvent.click(screen.getByRole('button', { name: 'Undo' })))
+      await act(async () =>
+        host.answer({ status: 'restored', backupBranch: 'main-backup', checkedOutAfter })
+      )
+      settle()
+
+      expect(host.calls).toEqual(['git.syncLocalBaseBranch', 'git.undoLocalBaseBranchSync'])
+      expect(screen.queryAllByTitle('main restored')).toHaveLength(1)
+      expect(isLocalOnlyCardPinned(targetFor(repoId))).toBe(pinned)
+      // The details open on the in-place undoing -> restored switch; a clean restore has none and no chevron.
+      expect(screen.queryAllByTitle('Check git status on main before committing.')).toHaveLength(
+        pinned ? 1 : 0
+      )
+      expect(
+        screen.queryByRole('button', { name: 'main restored' })?.getAttribute('aria-expanded')
+      ).toBe(pinned ? 'true' : undefined)
+
+      // A later create's result for the same branch.
+      act(() => showFor(repoId, REFRESH))
+      settle()
+      expect(shownTitles()).toEqual(pinned ? [] : [REFRESH_TITLE])
+
+      if (pinned) {
+        act(() => vi.advanceTimersByTime(60_000))
+        expect(screen.queryAllByTitle('main restored')).toHaveLength(1)
+        act(() => fireEvent.click(screen.getByRole('button', { name: 'Close' })))
+        settle()
+        expect(isLocalOnlyCardPinned(targetFor(repoId))).toBe(false)
+        act(() => showFor(repoId, REFRESH))
+        settle()
+        expect(shownTitles()).toEqual([REFRESH_TITLE])
+      }
+    })
+
+    it('lets a clean restored card close on its own', async () => {
+      const host = stubHost()
+      act(() => showFor('repo-undo-clean', LOCAL_ONLY))
+      act(() => vi.advanceTimersByTime(0))
+      act(() => fireEvent.click(screen.getByRole('button', { name: 'Sync' })))
+      await act(async () => host.answer({ status: 'synced', backupBranch: 'main-backup' }))
+      act(() => fireEvent.click(screen.getByRole('button', { name: 'Undo' })))
+      await act(async () => host.answer({ status: 'restored', backupBranch: 'main-backup' }))
+      settle()
+      expect(screen.queryAllByTitle('main restored')).toHaveLength(1)
+
+      act(() => vi.advanceTimersByTime(10_000))
+      settle()
+
+      expect(screen.queryAllByTitle('main restored')).toHaveLength(0)
+    })
+
     it('ignores a Sync from a card that a newer result of another kind replaced', () => {
       const host = stubHost()
       act(() => showFor('repo-replaced', LOCAL_ONLY))

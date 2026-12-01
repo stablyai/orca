@@ -333,3 +333,19 @@ export const localOnlyNarrowRestored = defineFixture({
   render: () => <ToastFrame result={localOnly(MID_BRANCH, 2)} width={240} />,
   interact: clickButton('Sync', clickButton('Undo'))
 })
+export const localOnlyNarrowSyncedCheckedOutAfter = defineFixture({
+  width: 272,
+  setup: answerSync({ ...synced(`${LONG_BRANCH}-backup`), checkedOutAfter: true }),
+  render: () => <ToastFrame result={localOnly(LONG_BRANCH, 2)} width={240} />,
+  interact: clickButton('Sync')
+})
+export const localOnlyNarrowRestoredCheckedOutAfter = defineFixture({
+  width: 272,
+  setup: answerSync(synced(`${LONG_BRANCH}-backup`), {
+    status: 'restored',
+    backupBranch: `${LONG_BRANCH}-backup`,
+    checkedOutAfter: true
+  }),
+  render: () => <ToastFrame result={localOnly(LONG_BRANCH, 2)} width={240} />,
+  interact: clickButton('Sync', clickButton('Undo'))
+})

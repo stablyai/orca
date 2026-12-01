@@ -240,6 +240,15 @@ export function localBaseBranchGit(
           ? { reserved: false, ownerPath: owner.path }
           : shared
     },
+    // Bounded like the pre-write check, under its own key: a stalled disk answers "could not tell" without holding the result.
+    readBranchUseAfterWrite: (repoPath, fullRef) =>
+      checkWithDeadline<Awaited<ReturnType<LocalBaseBranchGit['readBranchUse']>> | undefined>(
+        `after-write\0${options.wslDistro ?? ''}\0${normalizeRuntimePathForComparison(repoPath)}`,
+        PRE_WRITE_CHECK_TIMEOUT_MS,
+        undefined,
+        (_stop, signal) =>
+          localBaseBranchGit(options, admission, signal).readBranchUse(repoPath, fullRef, true)
+      ),
     updateRefUnlessInUse: async (repoPath, fullRef, args, stdin) => {
       const commonDir = await commonDirOf(repoPath)
       // The inspection just ran; resolve before admission, as the recheck below must not run Git in the slot.

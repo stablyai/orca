@@ -43,7 +43,10 @@ export type LocalBaseBranchSyncResult =
   | {
       status: 'synced'
       backupBranch: string
-      /** A checkout claimed the branch in the instant before the write; its files were not touched. */
+      /**
+       * The probe after the write saw a checkout or reservation of the branch, or could not tell. Not proof
+       * a checkout went stale (no files were touched); one that publishes HEAD after the probe still reads clean.
+       */
       checkedOutAfter?: true
     }
   | LocalBaseBranchSyncFailure
@@ -51,7 +54,12 @@ export type LocalBaseBranchSyncResult =
   | { status: 'uncertain'; backupBranch?: string }
 
 export type LocalBaseBranchUndoResult =
-  | { status: 'restored'; backupBranch: string }
+  | {
+      status: 'restored'
+      backupBranch: string
+      /** As on `synced`: the probe after the write saw the branch in use, or could not tell. */
+      checkedOutAfter?: true
+    }
   | LocalBaseBranchSyncFailure
   | { status: 'uncertain'; backupBranch: string }
 
@@ -172,7 +180,7 @@ export async function undoLocalBaseBranchSync(
     }
     const tip = await readTip(git, repoPath, fullRef)
     if (tip === localOid) {
-      return { status: 'restored', backupBranch }
+      return await restored(git, repoPath, fullRef, backupBranch)
     }
     if (tip === remoteOid) {
       return failure('error', error)
@@ -181,7 +189,7 @@ export async function undoLocalBaseBranchSync(
       ? { status: 'uncertain', backupBranch }
       : { status: 'failed', reason: 'changed' }
   }
-  return { status: 'restored', backupBranch }
+  return await restored(git, repoPath, fullRef, backupBranch)
 }
 
 /** For an outcome left uncertain: once Git has had time to finish, a committed write reads as synced; anything else stays uncertain. */
@@ -214,11 +222,34 @@ async function synced(
   fullRef: string,
   backupBranch: string
 ): Promise<LocalBaseBranchSyncResult> {
-  // Git has no lock against a concurrent checkout; say so if one landed in the instant before the write.
-  const use = await git.readBranchUse(repoPath, fullRef, true).catch(() => undefined)
-  return use?.ownerPath || use?.reserved
+  return (await mayBeCheckedOutAfter(git, repoPath, fullRef))
     ? { status: 'synced', backupBranch, checkedOutAfter: true }
     : { status: 'synced', backupBranch }
+}
+
+async function restored(
+  git: LocalBaseBranchGit,
+  repoPath: string,
+  fullRef: string,
+  backupBranch: string
+): Promise<LocalBaseBranchUndoResult> {
+  return (await mayBeCheckedOutAfter(git, repoPath, fullRef))
+    ? { status: 'restored', backupBranch, checkedOutAfter: true }
+    : { status: 'restored', backupBranch }
+}
+
+/** Git has no lock against a concurrent checkout: true when one may own the branch after the write, including when the probe failed or ran out of time. */
+async function mayBeCheckedOutAfter(
+  git: LocalBaseBranchGit,
+  repoPath: string,
+  fullRef: string
+): Promise<boolean> {
+  try {
+    const use = await git.readBranchUseAfterWrite(repoPath, fullRef)
+    return use === undefined || use.reserved || use.ownerPath !== undefined
+  } catch {
+    return true
+  }
 }
 
 /** Why a write was refused at the post-admission recheck: a known owner, or an answer Orca could not get. */

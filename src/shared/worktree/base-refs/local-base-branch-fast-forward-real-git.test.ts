@@ -86,6 +86,8 @@ function realGit(fixture: Fixture, afterInspection?: () => Promise<void> | void)
       reserved: false,
       ownerPath: (await listWorktrees(repoPath)).find((wt) => wt.branch === fullRef)?.path
     }),
+    readBranchUseAfterWrite: async (repoPath, fullRef) =>
+      git.readBranchUse(repoPath, fullRef, true),
     updateRefUnlessInUse: async (repoPath, fullRef, args) => {
       if ((await listWorktrees(repoPath)).some((wt) => wt.branch === fullRef)) {
         return false

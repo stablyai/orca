@@ -258,7 +258,7 @@ export function showLocalBaseRefRefreshToast(
   // Why: one toast per host, repo and branch because creates toward one target share a run, so its result is one fact, not one per create.
   const host = runtimeTarget?.kind === 'environment' ? runtimeTarget.environmentId : 'local'
   const target = `local-base-ref-refresh-failed:${host}:${createdWorktree?.repoId ?? 'unknown'}:${result.localBranch}`
-  // A card running Sync or Undo, or reporting the branch it made, stays until the user closes it.
+  // A card running Sync or Undo, or reporting the branch it made or a checkout warning, stays until the user closes it.
   if (isLocalOnlyCardPinned(target)) {
     return
   }

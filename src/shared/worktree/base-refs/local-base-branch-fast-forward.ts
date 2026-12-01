@@ -14,6 +14,8 @@ export type LocalBaseBranchGit = {
   exec: (args: string[], cwd: string) => Promise<{ stdout: string }>
   /** Whether a rebase or bisect reserves the branch (its worktree shows a detached HEAD), else the path of the worktree that has it checked out, as this host reports it; `sharedCheckout` when no one checkout of the branch itself can be fast-forwarded (several share it, or one has the branch it aliases). `occupancyOnly` callers only need to know it is checked out. */
   readBranchUse: (repo: string, ref: string, occupancyOnly?: boolean) => Promise<BranchUse>
+  /** Occupancy only, bounded by the host's deadline; undefined when it could not answer in time. */
+  readBranchUseAfterWrite: (repo: string, ref: string) => Promise<BranchUse | undefined>
   /** Runs `update-ref args` unless the branch is in use, rechecked once admitted, just before Git starts; false when skipped. `stdin` feeds `update-ref --stdin`. */
   updateRefUnlessInUse: (
     repoPath: string,
