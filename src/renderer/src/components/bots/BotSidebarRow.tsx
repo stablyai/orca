@@ -128,7 +128,7 @@ export function BotSidebarRow({
               }
               return
             }
-            // The unread bell is a button of its own.
+            // The unread bell and title are buttons of their own.
             if (event.target instanceof Element && event.target.closest('button')) {
               return
             }
@@ -163,6 +163,7 @@ export function BotSidebarRow({
                   <div className="flex min-w-0 items-center gap-1.5">
                     <WorktreeTitleInlineRename
                       displayName={name}
+                      asButton
                       showUnreadEmphasis={isUnread}
                       dimReadTitle
                       className="text-[13px] leading-5"

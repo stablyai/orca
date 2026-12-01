@@ -189,7 +189,7 @@ export function BotPanelRow({
       onBlur={onRowBlur}
       data-bot-panel-row={rowKey}
       className={cn(
-        'group/item relative flex min-w-0 items-center gap-2 rounded-sm px-2 py-1 hover:bg-accent has-[:focus-visible]:bg-accent has-[[data-state=open]]:bg-accent',
+        'group/item relative flex min-w-0 items-center gap-2 rounded-sm px-2 py-1 hover:bg-accent has-[:focus-visible]:bg-accent has-[[data-bot-row-actions]:focus-within]:bg-accent has-[[data-state=open]]:bg-accent',
         hasContextMenu &&
           'has-[[data-bot-row-open]:focus-visible]:ring-1 has-[[data-bot-row-open]:focus-visible]:ring-ring has-[[data-bot-row-open]:focus-visible]:ring-inset'
       )}
@@ -227,7 +227,7 @@ export function BotPanelRow({
             'shrink-0 whitespace-nowrap text-xs leading-5 tabular-nums text-muted-foreground',
             actionsShown
               ? 'invisible'
-              : 'group-has-[:focus-visible]/item:invisible group-hover/item:invisible group-has-[[aria-expanded=true]]/item:invisible'
+              : 'group-has-[:focus-visible]/item:invisible group-has-[[data-bot-row-actions]:focus-within]/item:invisible group-hover/item:invisible group-has-[[aria-expanded=true]]/item:invisible'
           )}
         >
           {upcomingShort(next.at, next.now)}
@@ -244,6 +244,7 @@ export function BotPanelRow({
             {title}
           </span>
           <span
+            data-bot-row-actions=""
             className={cn(
               BOT_ITEM_ROW_TABBABLE_ACTIONS,
               'gap-0.5',

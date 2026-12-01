@@ -242,7 +242,8 @@ export function BotUpcomingSection({
     const to =
       row.querySelector<HTMLElement>('button[data-bot-row-more]:not([disabled])') ??
       row.querySelector<HTMLElement>('button')
-    to?.focus()
+    const focusOptions: FocusOptions & { focusVisible?: boolean } = { focusVisible: true }
+    to?.focus(focusOptions)
   }
 
   const confirm = (): void => {

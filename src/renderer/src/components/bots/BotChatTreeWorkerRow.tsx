@@ -208,6 +208,7 @@ export function BotChatTreeWorkerRow({
         )
       }
       meta={stop ? usageLimitStopMeta(t, stop) : <Meta bot={bot} worker={worker} host={host} />}
+      stateLabel={worker.state === 'failed' ? t('bots.activity.stateFailed', 'failed') : undefined}
       detail={
         showChat ? (
           <span className="block truncate text-2xs text-muted-foreground">{line2}</span>

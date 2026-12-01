@@ -71,8 +71,10 @@ function trackPointerInGap(
 export function useBotRowCardPlacement(cardWidth: number = ROW_CARD_WIDTH) {
   const triggerNode = useRef<HTMLElement | null>(null)
   const cardNode = useRef<HTMLElement | null>(null)
+  const [cardElement, setCardElement] = useState<HTMLElement | null>(null)
   const [open, setOpen] = useState(false)
   const [place, setPlace] = useState<BotRowCardPlace | null>(null)
+  const [overflows, setOverflows] = useState(false)
   useEffect(trackKeyboardNavigation, [])
   useLayoutEffect(() => {
     const trigger = triggerNode.current
@@ -113,6 +115,30 @@ export function useBotRowCardPlacement(cardWidth: number = ROW_CARD_WIDTH) {
     }
   }, [open, cardWidth])
   const side = place?.side ?? 'left'
+  // Below or above its row, a card only passes clicks through while it fits without scrolling; an
+  // overflowing card takes pointer and wheel input so its fitted inner scroll stays usable by mouse.
+  useLayoutEffect(() => {
+    if (!open || side === 'left' || !cardElement) {
+      setOverflows(false)
+      return
+    }
+    const measure = (): void => {
+      const next = cardElement.scrollHeight > cardElement.clientHeight + 1
+      setOverflows((last) => (last === next ? last : next))
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(cardElement)
+    if (cardElement.firstElementChild) {
+      observer.observe(cardElement.firstElementChild)
+    }
+    window.addEventListener('resize', measure)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [open, side, cardElement])
+  const passThrough = side !== 'left' && !overflows
 
   const crossing = useRef<{ hold: () => boolean; stop: () => void } | null>(null)
   const settle = useCallback(() => {
@@ -152,8 +178,8 @@ export function useBotRowCardPlacement(cardWidth: number = ROW_CARD_WIDTH) {
       }
       const row = event.currentTarget
       settle()
-      if (side !== 'left') {
-        // A card over the next rows can't be crossed to; leaving the row closes it at once.
+      if (passThrough) {
+        // A non-overflowing card over the next rows can't be crossed to; leaving the row closes it at once.
         close()
         return
       }
@@ -162,7 +188,14 @@ export function useBotRowCardPlacement(cardWidth: number = ROW_CARD_WIDTH) {
       }
       // A fast move can report its destination as the leave coordinate.
       const box = row.getBoundingClientRect()
-      const exit = { x: box.left, y: Math.max(box.top, Math.min(box.bottom, event.clientY)) }
+      const cardBox = cardNode.current?.getBoundingClientRect()
+      const exit =
+        side === 'left'
+          ? { x: box.left, y: Math.max(box.top, Math.min(box.bottom, event.clientY)) }
+          : {
+              x: Math.max(box.left, Math.min(box.right, event.clientX)),
+              y: cardBox && cardBox.bottom <= box.top ? box.top : box.bottom
+            }
       let pointer: Point | null = { x: event.clientX, y: event.clientY }
       let held = false
       const hold = (): boolean => {
@@ -178,7 +211,7 @@ export function useBotRowCardPlacement(cardWidth: number = ROW_CARD_WIDTH) {
       }
       crossing.current = { hold, stop: trackPointerInGap(onMove, close) }
     },
-    [open, side, close, settle]
+    [open, passThrough, side, close, settle]
   )
 
   const onOpenChange = useCallback(
@@ -212,14 +245,15 @@ export function useBotRowCardPlacement(cardWidth: number = ROW_CARD_WIDTH) {
     content: {
       ref: useCallback((node: HTMLElement | null) => {
         cardNode.current = node
+        setCardElement(node)
       }, []),
       onPointerEnter: settle,
       onPointerDownOutside: settle,
       onEscapeKeyDown: settle,
       style: { maxWidth: place?.maxWidth },
-      // Below or above, the card lies over the next rows: the pointer goes through it (and its popper
-      // wrapper, in main.css) to them, so moving down the list reaches the next row, not this card.
-      'data-bot-row-card-pass-through': side === 'left' ? undefined : '',
+      // Below or above, a non-overflowing card lies over the next rows: the pointer goes through it (and
+      // its popper wrapper, in main.css) to them, so moving down the list reaches the next row.
+      'data-bot-row-card-pass-through': passThrough ? '' : undefined,
       side,
       align: 'start' as const,
       sideOffset: place?.sideOffset ?? PANEL_GAP,

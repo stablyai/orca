@@ -42,6 +42,8 @@ type WorktreeTitleInlineRenameProps = {
   wrapTitle?: boolean
   onEditingChange?: (editing: boolean) => void
   onRename: (displayName: string) => Promise<void> | void
+  /** Render the display title as a native button when it is the operable focus stop of its row. */
+  asButton?: boolean
   // Parents request editing once and clear the trigger through onBeginEditingConsumed.
   beginEditing?: boolean
   onBeginEditingConsumed?: () => void
@@ -60,6 +62,7 @@ export function WorktreeTitleInlineRename({
   wrapTitle = false,
   onEditingChange,
   onRename,
+  asButton = false,
   beginEditing = false,
   onBeginEditingConsumed
 }: WorktreeTitleInlineRenameProps): React.JSX.Element {
@@ -70,13 +73,13 @@ export function WorktreeTitleInlineRename({
   const [editing, setEditing] = useState(false)
   const [titleTruncated, setTitleTruncated] = useState(false)
 
-  const measureTitleTruncated = useCallback((element: HTMLSpanElement | null) => {
+  const measureTitleTruncated = useCallback((element: HTMLElement | null) => {
     const nextTruncated = element ? isWorktreeTitleTruncated(element) : false
     setTitleTruncated((current) => (current === nextTruncated ? current : nextTruncated))
   }, [])
 
   const handleRootRef = useCallback(
-    (node: HTMLSpanElement | null): void => {
+    (node: HTMLElement | null): void => {
       titleResizeObserverRef.current?.disconnect()
       titleResizeObserverRef.current = null
       removeTitleResizeListenerRef.current?.()
@@ -195,20 +198,8 @@ export function WorktreeTitleInlineRename({
       ? 'font-normal text-foreground/80'
       : 'font-normal text-foreground'
 
-  const title = (
-    <span
-      key={`title:${titleElementKey}`}
-      ref={handleRootRef}
-      className={cn(
-        'block min-w-0 leading-tight focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring',
-        wrapTitle ? 'break-words whitespace-normal' : 'truncate',
-        titleEmphasisClassName,
-        className
-      )}
-      data-worktree-title-inline-rename=""
-      onDoubleClick={startRename}
-      tabIndex={disabled ? undefined : 0}
-    >
+  const titleContent = (
+    <>
       {/* Why: visible text alone misses the unread state for assistive tech. */}
       {showUnreadEmphasis && (
         <span className="sr-only">
@@ -216,6 +207,42 @@ export function WorktreeTitleInlineRename({
         </span>
       )}
       {displayName}
+    </>
+  )
+
+  const titleClassName = cn(
+    'block min-w-0 leading-tight focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring',
+    wrapTitle ? 'break-words whitespace-normal' : 'truncate',
+    titleEmphasisClassName,
+    className
+  )
+
+  const title = asButton ? (
+    <button
+      type="button"
+      key={`title:${titleElementKey}`}
+      ref={handleRootRef}
+      className={cn('cursor-pointer border-0 bg-transparent p-0 text-left', titleClassName)}
+      data-worktree-title-inline-rename=""
+      onDoubleClick={startRename}
+      onKeyDown={(event) => {
+        if (event.repeat && (event.key === 'Enter' || event.key === ' ')) {
+          event.preventDefault()
+        }
+      }}
+    >
+      {titleContent}
+    </button>
+  ) : (
+    <span
+      key={`title:${titleElementKey}`}
+      ref={handleRootRef}
+      className={titleClassName}
+      data-worktree-title-inline-rename=""
+      onDoubleClick={startRename}
+      tabIndex={disabled ? undefined : 0}
+    >
+      {titleContent}
     </span>
   )
 

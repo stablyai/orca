@@ -31,7 +31,7 @@ function Row(): React.JSX.Element {
   )
 }
 
-const title = (): HTMLElement => screen.getByText('Release crew')
+const title = (): HTMLElement => screen.getByRole('button', { name: 'Release crew' })
 
 it.each([
   ['Shift+F10', { key: 'F10', shiftKey: true }],

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { AgentStateDot, type AgentDotState } from '@/components/agent/status/AgentStateDot'
@@ -41,6 +41,8 @@ export type WorkerActivityRowProps = {
   /** Set by a row that draws its own state, time and line 2 rather than reading a host record. */
   icon?: React.ReactNode
   meta?: React.ReactNode
+  /** Short state word for the row's accessible name ("running", "done", "failed"). */
+  stateLabel?: string
   /** Line 2; null for none. */
   detail?: React.ReactNode
   agent?: string
@@ -118,6 +120,35 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
   const progressNote = worker?.progressNote && showsNote ? worker.progressNote : undefined
   const progressAge = useProgressNoteAge(worker?.progressUpdatedAt)
   const where = workspace ?? props.origin
+  const canShowStop = props.running && props.canStop
+  const mainButtonRef = useRef<HTMLButtonElement | null>(null)
+  const stopButtonRef = useRef<HTMLButtonElement | null>(null)
+  const stopFocusedRef = useRef(false)
+  useLayoutEffect(() => {
+    const stopButton = stopButtonRef.current
+    if (stopping && stopButton && stopButton.ownerDocument.activeElement === stopButton) {
+      mainButtonRef.current?.focus()
+      return
+    }
+    if (!canShowStop && stopFocusedRef.current) {
+      stopFocusedRef.current = false
+      const main = mainButtonRef.current
+      const active = main?.ownerDocument.activeElement
+      if (main && (!active || active === main.ownerDocument.body)) {
+        main.focus()
+      }
+    }
+  }, [canShowStop, stopping])
+  const rowTitle = props.title || t('bots.activity.worker', 'Worker')
+  const rowState =
+    props.stateLabel ??
+    (props.running
+      ? t('bots.activity.stateRunning', 'running')
+      : look?.status === 'error'
+        ? t('bots.activity.stateFailed', 'failed')
+        : t('bots.activity.stateDone', 'done'))
+  // Keep ticking elapsed time out of the accessible name so it stays stable while running.
+  const rowLabel = `${rowTitle}, ${rowState}`
   // The `workspace-details` card is 360 px wide: it needs that much room beside the panel.
   const placement = useBotRowCardPlacement(360)
   return (
@@ -130,6 +161,8 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
       >
         <HoverCardTrigger asChild {...placement.trigger}>
           <ActivityRowButton
+            ref={mainButtonRef}
+            aria-label={rowLabel}
             disabled={!props.onOpen}
             onClick={props.onOpen}
             nested={props.nested}
@@ -145,7 +178,7 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
                 <AgentStateDot state={props.dot} />
               ) : null
             }
-            title={props.title || t('bots.activity.worker', 'Worker')}
+            title={rowTitle}
             meta={
               props.meta !== undefined ? (
                 props.meta
@@ -175,7 +208,7 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
             }
           />
         </HoverCardTrigger>
-        {props.running && props.canStop ? (
+        {canShowStop ? (
           // Shown on hover, as the row's other actions are; centered on the title's line box.
           <span
             className={cn(
@@ -185,6 +218,7 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
             )}
           >
             <Button
+              ref={stopButtonRef}
               type="button"
               variant="ghost"
               size="xs"
@@ -192,7 +226,20 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
                 value0: props.title
               })}
               disabled={stopping}
-              onClick={stop}
+              onFocus={() => {
+                stopFocusedRef.current = true
+              }}
+              onBlur={() => {
+                stopFocusedRef.current = false
+              }}
+              onClick={(event) => {
+                // Hand focus to the row before Stop disables or unmounts, so keyboard Stop never drops to body.
+                if (event.currentTarget.ownerDocument.activeElement === event.currentTarget) {
+                  stopFocusedRef.current = false
+                  mainButtonRef.current?.focus()
+                }
+                stop()
+              }}
             >
               {t('bots.activity.stop', 'Stop')}
             </Button>
