@@ -1,13 +1,14 @@
-import { SkillSetupCommand } from './SkillSetupCommand'
 import { SkillSetupRow } from './SkillSetupRow'
 // COMPAT(wsl-bridge): removed when WSL runs as an orcad host.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Loader2, RefreshCw, Terminal } from 'lucide-react'
 import { toast } from 'sonner'
 import { IntegrationStatusPill } from '../../integrations/presentation/integration-status-pill'
 import { SkillFreshnessStatusPill } from '../freshness/SkillFreshnessStatusPill'
-import { OnboardingInlineCommandTerminal } from '../../onboarding/OnboardingInlineCommandTerminal'
+import { AgentSkillRemoveButton, AgentSkillRemoveStatus } from './AgentSkillRemoveControls'
 import { AgentSkillSetupFailureNotice } from './AgentSkillSetupFailureNotice'
+import { useWslSkillPrerequisiteNotice } from './use-wsl-skill-prerequisite-notice'
+import { WslAgentSkillSetupTerminal } from './WslAgentSkillSetupTerminal'
 import {
   createTerminalSnapshot,
   type SkillTerminalSnapshot
@@ -15,6 +16,8 @@ import {
 import type { WslAgentSkillSetupPanelProps } from './wsl-agent-skill-setup-panel-props'
 import { Button } from '../../ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { useBundledSkillRemove } from '@/hooks/skills/installation/use-bundled-skill-remove'
+import { getSkillDiscoveryTargetForRuntime } from '@/lib/skills/runtime/skill-runtime-command'
 import {
   recheckSurfacesAfterAgentSkillInstall,
   syncSurfacesAfterAgentSkillRecheck
@@ -28,6 +31,7 @@ export function WslAgentSkillSetupPanel({
   description,
   command,
   installedCommand,
+  skillNames,
   terminalTitle,
   terminalAriaLabel,
   terminalWorktreeId,
@@ -49,6 +53,8 @@ export function WslAgentSkillSetupPanel({
   onBeforeOpenTerminal,
   showInstallWhenInstalled = true,
   showRecheckWhenInstalled = true,
+  showRemoveWhenInstalled = true,
+  removeDescription,
   installLabel,
   installedInstallLabel,
   installVariant = 'outline',
@@ -71,22 +77,48 @@ export function WslAgentSkillSetupPanel({
   const [setupAttemptRunning, setSetupAttemptRunning] = useState(false)
   const [setupCommandFailedCode, setSetupCommandFailedCode] = useState<number | null>(null)
   const setupAttemptRunningRef = useRef(false)
-  const [preInstallNoticeVisible, setPreInstallNoticeVisible] = useState(
-    Boolean(preInstallNotice && !installed)
-  )
   const mountedRef = useMountedRef()
-  const readPrerequisiteStatus = useCallback(
-    () => (getPrerequisiteStatus ?? window.api.cli.getInstallStatus)(),
-    [getPrerequisiteStatus]
-  )
+  const { visible: preInstallNoticeVisible, refresh: refreshPreInstallNotice } =
+    useWslSkillPrerequisiteNotice({
+      enabled: Boolean(preInstallNotice),
+      initiallyVisible: Boolean(preInstallNotice && !installed),
+      getPrerequisiteStatus,
+      isPrerequisiteAvailable
+    })
   const activeCommand = installed ? (installedCommand ?? command) : command
   // Pin open terminals to click-time command/runtime because command changes trigger auto-insertion.
   const openTerminalCommand = terminalSnapshot?.copiedCommand ?? activeCommand
+  const wslDiscoveryTarget = useMemo(
+    () => (runtime ? getSkillDiscoveryTargetForRuntime(runtime) : undefined),
+    [runtime]
+  )
+  const recheckAfterRemove = useCallback(
+    () => recheckSurfacesAfterAgentSkillInstall(onRecheck, freshnessSkillName),
+    [freshnessSkillName, onRecheck]
+  )
+  const skillRemove = useBundledSkillRemove({
+    title,
+    skillNames: skillNames ?? [],
+    enabled: Boolean(
+      showRemoveWhenInstalled && installed && skillNames?.length && setupCommandFailedCode === null
+    ),
+    discoveryTarget: wslDiscoveryTarget,
+    removeDescription,
+    onRemoved: recheckAfterRemove
+  })
+  const removing = skillRemove.removing
+  const showRemove =
+    showRemoveWhenInstalled &&
+    installed &&
+    Boolean(skillNames?.length) &&
+    skillRemove.supported &&
+    setupCommandFailedCode === null
 
   const openSetupTerminal = (): void => {
-    if (terminalOpening || setupAttemptRunning) {
+    if (terminalOpening || setupAttemptRunning || removing) {
       return
     }
+    skillRemove.dismissResult()
     const nextSnapshot = createTerminalSnapshot(activeCommand, shellOverride, runtime)
     setTerminalOpening(true)
     if (setupCommandFailedCode !== null) {
@@ -142,50 +174,6 @@ export function WslAgentSkillSetupPanel({
     void (shouldRecheck && recheckSurfacesAfterAgentSkillInstall(onRecheck, freshnessSkillName))
   }, [freshnessSkillName, mountedRef, onRecheck])
 
-  useEffect(() => {
-    if (!preInstallNotice) {
-      setPreInstallNoticeVisible(false)
-      return
-    }
-
-    let canceled = false
-    const refreshCliNotice = async (): Promise<void> => {
-      try {
-        const status = await readPrerequisiteStatus()
-        if (!canceled) {
-          setPreInstallNoticeVisible(!isPrerequisiteAvailable(status))
-        }
-      } catch {
-        if (!canceled) {
-          setPreInstallNoticeVisible(true)
-        }
-      }
-    }
-
-    void refreshCliNotice()
-    window.addEventListener('focus', refreshCliNotice)
-    return () => {
-      canceled = true
-      window.removeEventListener('focus', refreshCliNotice)
-    }
-  }, [isPrerequisiteAvailable, preInstallNotice, readPrerequisiteStatus])
-
-  const refreshPreInstallNotice = async (): Promise<void> => {
-    if (!preInstallNotice) {
-      return
-    }
-    try {
-      const status = await readPrerequisiteStatus()
-      if (mountedRef.current) {
-        setPreInstallNoticeVisible(!isPrerequisiteAvailable(status))
-      }
-    } catch {
-      if (mountedRef.current) {
-        setPreInstallNoticeVisible(true)
-      }
-    }
-  }
-
   const copyActiveCommand = async (): Promise<void> => {
     try {
       await window.api.ui.writeClipboardText(openTerminalCommand)
@@ -237,7 +225,7 @@ export function WslAgentSkillSetupPanel({
           variant={installVariant}
           size="sm"
           onClick={openSetupTerminal}
-          disabled={terminalOpen || installDisabled || terminalOpening}
+          disabled={terminalOpen || installDisabled || terminalOpening || removing}
         >
           {terminalOpening ? (
             <Loader2 className="size-3.5 animate-spin" />
@@ -268,8 +256,8 @@ export function WslAgentSkillSetupPanel({
           }}
           disabled={
             setupCommandFailedCode !== null
-              ? installDisabled || terminalOpening || setupAttemptRunning
-              : loading
+              ? installDisabled || terminalOpening || setupAttemptRunning || removing
+              : loading || removing
           }
         >
           <RefreshCw className={cn('size-3.5', (loading || terminalOpening) && 'animate-spin')} />
@@ -277,6 +265,17 @@ export function WslAgentSkillSetupPanel({
             ? t('auto.components.settings.AgentSkillSetupPanel.retrySetup', 'Retry')
             : t('auto.components.settings.AgentSkillSetupPanel.c689392435', 'Re-check')}
         </Button>
+      ) : null}
+      {showRemove ? (
+        <AgentSkillRemoveButton
+          removing={removing}
+          disabled={
+            installDisabled || terminalOpen || terminalOpening || setupAttemptRunning || loading
+          }
+          onClick={() => {
+            void skillRemove.remove()
+          }}
+        />
       ) : null}
       {terminalOpening ? (
         <p className="basis-full text-[12px] leading-snug text-muted-foreground">
@@ -314,6 +313,11 @@ export function WslAgentSkillSetupPanel({
             error={error}
           >
             <AgentSkillSetupFailureNotice exitCode={setupCommandFailedCode} />
+            <AgentSkillRemoveStatus
+              result={skillRemove.result}
+              onDismiss={skillRemove.dismissResult}
+              className="mt-2"
+            />
             {actionHint}
             {!installed && preInstallNotice && preInstallNoticeVisible ? (
               <p className="mt-2 text-settings-detail text-muted-foreground">{preInstallNotice}</p>
@@ -356,6 +360,11 @@ export function WslAgentSkillSetupPanel({
               ) : null}
               {actionRow}
               <AgentSkillSetupFailureNotice exitCode={setupCommandFailedCode} />
+              <AgentSkillRemoveStatus
+                result={skillRemove.result}
+                onDismiss={skillRemove.dismissResult}
+                className="mt-2"
+              />
               {actionHint ? <div className="mt-2">{actionHint}</div> : null}
               {!installed && preInstallNotice && preInstallNoticeVisible ? (
                 <p className="mt-3 text-[12px] leading-snug text-muted-foreground">
@@ -374,33 +383,19 @@ export function WslAgentSkillSetupPanel({
         ) : null}
       </div>
       {terminalOpen && terminalSnapshot ? (
-        <div
-          className={cn(
-            'min-w-0 max-w-full overflow-hidden',
-            variant === 'card' ? 'px-5 pb-5' : 'mt-2'
-          )}
-        >
-          <SkillSetupCommand command={openTerminalCommand} onCopy={copyActiveCommand} />
-          <OnboardingInlineCommandTerminal
-            key={terminalAttempt}
-            worktreeId={terminalWorktreeId}
-            command={openTerminalCommand}
-            prepareCommandForShell={terminalSnapshot.prepareCommandForShell}
-            title={terminalTitle}
-            description={t(
-              'auto.components.settings.AgentSkillSetupPanel.runCommandDescription',
-              'Press Enter to run the command.'
-            )}
-            ariaLabel={terminalAriaLabel}
-            terminalHeightPx={terminalHeightPx}
-            shellOverride={terminalSnapshot.shellOverride}
-            terminalTopMarginPx={8}
-            descriptionPaddingClassName="px-4 py-2"
-            autoScrollIntoView={false}
-            onTerminalExit={handleTerminalExit}
-            onCommandFinished={handleSetupCommandFinished}
-          />
-        </div>
+        <WslAgentSkillSetupTerminal
+          variant={variant}
+          command={openTerminalCommand}
+          snapshot={terminalSnapshot}
+          attempt={terminalAttempt}
+          worktreeId={terminalWorktreeId}
+          title={terminalTitle}
+          ariaLabel={terminalAriaLabel}
+          heightPx={terminalHeightPx}
+          onCopy={copyActiveCommand}
+          onTerminalExit={handleTerminalExit}
+          onCommandFinished={handleSetupCommandFinished}
+        />
       ) : null}
     </div>
   )

@@ -44,6 +44,7 @@ export function BrowserUseSkillSetupCard(props: {
       installDisabled={Boolean(activeSkillRuntime.installDisabledReason)}
       onBeforeInstall={handleBeforeInstall}
       showRecheckWhenInstalled={false}
+      showRemoveWhenInstalled={false}
       onRecheck={skill.refresh}
       freshnessSkillName={activeSkillRuntime.canUseSkillFreshness ? ORCA_CLI_SKILL_NAME : undefined}
     />

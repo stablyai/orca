@@ -122,6 +122,7 @@ export function FloatingTerminalOrchestrationDialog({
           variant="inline"
           hideHeader
           installLabel={t('auto.components.skills.SkillInstallDialog.39acb9e8f4', 'Install skill')}
+          showRemoveWhenInstalled={false}
           onBeforeInstall={() => {
             useAppStore.getState().recordFeatureInteraction('agent-orchestration-setup')
           }}

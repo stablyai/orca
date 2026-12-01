@@ -58,6 +58,8 @@ export type BundledSkillInstall = {
   ) => Promise<BundledSkillInstallState | null>
   /** Reruns this host's last install. */
   retry: () => void
+  /** Clears settled install output for the current host (e.g. after removing the skill). */
+  reset: () => void
 }
 
 const IDLE: BundledSkillInstallState = { kind: 'idle' }
@@ -159,10 +161,25 @@ export function useBundledSkillInstall(
     }
   }, [install, targetKey])
 
+  const reset = useCallback(() => {
+    if (!targetKey) {
+      return
+    }
+    setStates((current) => {
+      if (!current.has(targetKey)) {
+        return current
+      }
+      const next = new Map(current)
+      next.delete(targetKey)
+      return next
+    })
+  }, [targetKey])
+
   return {
     state: (targetKey && states.get(targetKey)) || IDLE,
     ready: target !== null,
     install,
-    retry
+    retry,
+    reset
   }
 }
