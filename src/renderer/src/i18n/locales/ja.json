@@ -12645,6 +12645,9 @@
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "バージョンを取得できません",
+          "offlineHelp": "Orca はこのサーバーに接続できませんでした。",
+          "showDetails": "詳細を表示",
+          "hideDetails": "詳細を非表示",
           "restartingHelp": "置き換え後のサーバーが、新規バージョンで再接続するのを待っています。",
           "retry": "再試行",
           "update": "サーバーを更新",

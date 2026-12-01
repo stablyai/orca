@@ -13880,6 +13880,9 @@
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "Версия недоступна",
+          "offlineHelp": "Orca не удалось связаться с этим сервером.",
+          "showDetails": "Показать подробности",
+          "hideDetails": "Скрыть подробности",
           "restartingHelp": "Ожидание подключения нового процесса сервера с новой версией.",
           "retry": "Повторить",
           "update": "Обновить сервер",

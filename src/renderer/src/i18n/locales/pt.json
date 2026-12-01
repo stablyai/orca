@@ -8959,6 +8959,9 @@
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "Versão indisponível",
+          "offlineHelp": "O Orca não conseguiu se conectar a este servidor.",
+          "showDetails": "Mostrar detalhes",
+          "hideDetails": "Ocultar detalhes",
           "restartingHelp": "Esperando o servidor substituto se reconectar na nova versão.",
           "retry": "Tentar novamente",
           "update": "Atualizar servidor",

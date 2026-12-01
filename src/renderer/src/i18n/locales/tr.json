@@ -13517,6 +13517,9 @@
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "Sürüm kullanılamıyor",
+          "offlineHelp": "Orca bu sunucuya ulaşamadı.",
+          "showDetails": "Ayrıntıları göster",
+          "hideDetails": "Ayrıntıları gizle",
           "restartingHelp": "Yeni sürümde yeniden bağlanacak yedek sunucu bekleniyor.",
           "retry": "Yeniden dene",
           "update": "Sunucuyu güncelle",

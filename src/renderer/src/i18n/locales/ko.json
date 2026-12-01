@@ -12766,6 +12766,9 @@
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "버전 확인 불가",
+          "offlineHelp": "Orca가 이 서버에 연결하지 못했습니다.",
+          "showDetails": "세부 정보 표시",
+          "hideDetails": "세부 정보 숨기기",
           "restartingHelp": "새 버전으로 교체된 서버가 다시 연결되기를 기다리는 중입니다.",
           "retry": "다시 시도",
           "update": "서버 업데이트",

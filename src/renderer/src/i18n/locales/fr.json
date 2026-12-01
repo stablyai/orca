@@ -13286,6 +13286,9 @@
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "Version indisponible",
+          "offlineHelp": "Orca n’a pas pu joindre ce serveur.",
+          "showDetails": "Afficher les détails",
+          "hideDetails": "Masquer les détails",
           "restartingHelp": "En attente de la reconnexion du serveur de remplacement sur la nouvelle version.",
           "retry": "Réessayer",
           "update": "Mettre à jour le serveur",

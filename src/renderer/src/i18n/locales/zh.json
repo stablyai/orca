@@ -12667,6 +12667,9 @@
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "版本不可用",
+          "offlineHelp": "Orca 无法连接到此服务器。",
+          "showDetails": "显示详情",
+          "hideDetails": "隐藏详情",
           "restartingHelp": "正在等待替代服务器在新版本上重新连接",
           "retry": "重试",
           "update": "更新服务器",

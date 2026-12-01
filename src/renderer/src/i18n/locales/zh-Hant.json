@@ -13361,6 +13361,9 @@
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "無法取得版本資訊",
+          "offlineHelp": "Orca 無法連線到這台伺服器。",
+          "showDetails": "顯示詳情",
+          "hideDetails": "隱藏詳情",
           "restartingHelp": "正在等待替代伺服器在新版本上重新連線。",
           "retry": "重試",
           "update": "更新伺服器",
