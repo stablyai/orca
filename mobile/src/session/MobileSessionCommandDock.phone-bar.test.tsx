@@ -312,7 +312,7 @@ it('lets a reopened inline dock start a fresh attachment while the canceled fram
       getActiveWorktreeConnectionId: async () => null,
       showToast: () => {},
       onError: () => {},
-      onSuccess: () => {}
+      onUploadStart: () => {}
     })
     return (
       <RpcClientProvider client={client}>
