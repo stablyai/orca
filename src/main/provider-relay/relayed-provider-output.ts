@@ -57,7 +57,7 @@ export class RelayedProviderOutput {
   private readonly acks = new RelayedProviderAckQueue((force) => this.ackNow(force))
   private stopped = false
   private releaseAborted = false
-  private freezing = false
+  private frozen = false
 
   constructor(private readonly options: RelayedProviderOutputOptions) {
     this.held = options.passWhileHeld
@@ -156,6 +156,16 @@ export class RelayedProviderOutput {
   /** Active continuation mappings currently retained across cuts. */
   continuationMappings = (): number => this.continuation?.activeMovedCount ?? 0
 
+  /** Active continuation collection sizes currently retained across cuts. */
+  continuationCollectionSizes = () =>
+    this.continuation?.collectionSizes ?? {
+      moved: 0,
+      started: 0,
+      whole: 0,
+      continuedInPlace: 0,
+      endedMoved: 0
+    }
+
   /** Everything through `seq` (all handed on) was released, acked and given up by the daemon. */
   ackedThrough = (seq = this.pushedSeq): boolean =>
     !this.releaseAborted &&
@@ -181,7 +191,7 @@ export class RelayedProviderOutput {
 
   /** Hands held output on in order, in slices; settles once nothing is held or stopped. */
   release(): Promise<void> {
-    if (!this.held || this.stopped) {
+    if (!this.held || this.stopped || this.frozen) {
       return Promise.resolve()
     }
     if (this.stdoutClosed()) {
@@ -191,7 +201,7 @@ export class RelayedProviderOutput {
     this.pump ??= startHeldReplayPump({
       stdout: this.options.stdout,
       held: () => this.held,
-      stopped: () => this.stopped,
+      stopped: () => this.stopped || this.frozen,
       push: (entry) => this.push(entry.seq, entry.line),
       onProgress: this.options.onReplayProgress,
       onStalled: this.options.onReplayStalled,
@@ -199,7 +209,7 @@ export class RelayedProviderOutput {
         this.pump = null
         if (complete) {
           this.held = null
-        } else if (!this.freezing) {
+        } else if (!this.frozen) {
           this.abortHeld()
         }
       }
@@ -207,17 +217,10 @@ export class RelayedProviderOutput {
     return this.pump?.done ?? Promise.resolve()
   }
 
-  /** Stops an active held replay pump before a hand-off flush without aborting acks. */
+  /** Permanently stops held replay pumping before a hand-off flush without aborting acks. */
   freezeRelease(): void {
-    if (!this.pump) {
-      return
-    }
-    this.freezing = true
-    try {
-      this.pump.stop()
-    } finally {
-      this.freezing = false
-    }
+    this.frozen = true
+    this.pump?.stop()
   }
 
   /** Acks everything handed on now, after its durability barrier; `force` saves live text first. */

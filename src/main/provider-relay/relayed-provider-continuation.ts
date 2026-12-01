@@ -54,6 +54,8 @@ const MOVED_QUIET_LINES = 256
 export class RelayedProviderContinuation {
   private readonly started = new Set<string>()
   private readonly moved = new Map<string, string>()
+  /** Moved items whose completion was delivered since the last cut; cleared on the next cut. */
+  private readonly endedMoved = new Set<string>()
   /** Named items not yet seen: one may resume after the replay, while its open work runs. */
   private readonly awaited: Set<string>
   /** Named items whose lines through `savedThrough` are already in the journal (preserved across held cuts). */
@@ -78,6 +80,23 @@ export class RelayedProviderContinuation {
   /** Active moved item continuations currently tracked. */
   get activeMovedCount(): number {
     return this.moved.size
+  }
+
+  /** Active continuation collection sizes currently retained across cuts. */
+  get collectionSizes(): {
+    moved: number
+    started: number
+    whole: number
+    continuedInPlace: number
+    endedMoved: number
+  } {
+    return {
+      moved: this.moved.size,
+      started: this.started.size,
+      whole: this.whole.size,
+      continuedInPlace: this.continuedInPlace.size,
+      endedMoved: this.endedMoved.size
+    }
   }
 
   /** Merges an attach-derived continuation into an already active local held-cut continuation. */
@@ -108,6 +127,7 @@ export class RelayedProviderContinuation {
     this.open = null
     this.cutKeys = null
     this.awaited.clear()
+    this.endedMoved.clear()
     this.sinceMoved = 0
     this.pruned = false
     if (!droppedLines) {
@@ -199,6 +219,7 @@ export class RelayedProviderContinuation {
     if (item.start) {
       // One item per key at a time: a new start ends whatever was moved under it.
       this.started.add(item.key)
+      this.endedMoved.delete(item.key)
       this.moved.delete(item.key)
       this.whole.delete(item.key)
       return [line]
@@ -219,7 +240,7 @@ export class RelayedProviderContinuation {
     }
     let tag = this.moved.get(item.key)
     if (tag === undefined) {
-      if (this.started.has(item.key) || !named) {
+      if (this.started.has(item.key) || this.endedMoved.has(item.key) || !named) {
         if (item.end) {
           this.started.delete(item.key)
         }
@@ -237,7 +258,7 @@ export class RelayedProviderContinuation {
     if (item.end) {
       this.moved.delete(item.key)
       this.whole.delete(item.key)
-      this.started.add(item.key)
+      this.endedMoved.add(item.key)
       return this.hook.finish?.(line, tag) ?? [this.hook.rekey(line, tag)]
     }
     return [this.hook.rekey(line, tag)]

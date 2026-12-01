@@ -662,4 +662,64 @@ describe('relayed provider child', () => {
     expect(seen).toEqual([1])
     expect(acks).toEqual([1])
   })
+
+  it('keeps handoff freeze permanent when close() or kill() arrives during detach final ack', async () => {
+    for (const action of ['close', 'kill'] as const) {
+      const acks: number[] = []
+      let resolveAck!: () => void
+      const relay = fakeProviderRelayChannel({
+        attach: async () => EMPTY_RELAY_ATTACH,
+        ack: async (_relayId: string, seq: number) => {
+          acks.push(seq)
+          await new Promise<void>((resolve) => {
+            resolveAck = resolve
+          })
+          return {}
+        },
+        detach: async () => {}
+      })
+      const child = new RelayedProviderChild({
+        channel: relay.channel,
+        relayId: `r-detach-${action}`,
+        pid: 111,
+        policy,
+        passWhileHeld: () => false
+      })
+      const seen: number[] = []
+      const reader = createProviderRecordReader({
+        stdout: child.stdout,
+        onRecord: (record) => {
+          const n = Number(jsonProperty(record, 'n'))
+          seen.push(n)
+          if (n === 1) {
+            reader.pause()
+          }
+        },
+        onRejected: () => {},
+        onFatal: () => {}
+      })
+      await child.start(0)
+      await turns()
+      relay.sink().line('relayData', 1, JSON.stringify({ n: 1 }))
+      relay.sink().line('relayData', 2, JSON.stringify({ n: 2 }))
+      child.releaseOutput()
+      await turns()
+      expect(seen).toEqual([1])
+
+      const detaching = child.detach(policy(), 100)
+      await turns()
+      reader.resume()
+      if (action === 'close') {
+        await child.close()
+      } else {
+        expect(child.kill()).toBe(false)
+      }
+      await turns()
+      resolveAck()
+      await detaching
+
+      expect(seen).toEqual([1])
+      expect(acks).toEqual([1])
+    }
+  })
 })

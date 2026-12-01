@@ -168,6 +168,9 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
 
   /** Lets held output through, in order, once the consumer can route it. */
   releaseOutput(): void {
+    if (this.handedOff) {
+      return
+    }
     this.parkedExit.markReleasing()
     void this.output.release().then(() => {
       if (this.handedOff) {
@@ -181,11 +184,11 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
   }
 
   kill(signal?: NodeJS.Signals | number): boolean {
-    // A chat that gives up before it was ready still hears the agent's end, after its output.
-    this.releaseOutput()
     if (this.state === 'exited' || this.handedOff) {
       return false
     }
+    // A chat that gives up before it was ready still hears the agent's end, after its output.
+    this.releaseOutput()
     this.killed = true
     void this.options.channel
       .close(this.relayId, signal === 'SIGKILL' ? 'brief' : undefined)
@@ -194,10 +197,10 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
   }
 
   close(grace?: 'brief'): Promise<void> {
-    this.releaseOutput()
     if (this.state === 'exited' || this.handedOff) {
       return Promise.resolve()
     }
+    this.releaseOutput()
     const done = (): void => {}
     return this.options.channel.close(this.relayId, grace).then(done, done)
   }
