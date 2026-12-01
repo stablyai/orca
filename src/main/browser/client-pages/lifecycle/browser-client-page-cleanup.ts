@@ -1,14 +1,20 @@
 import type { BrowserClientPageNetworkRoute } from '../../network/client-routes/browser-client-page-network-route'
 import type { BrowserClientPageRenderer } from '../renderer/browser-client-page-renderer-contract'
 import type { BrowserClientPageRendererIdentity } from '../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
-import type { BrowserRouteGuestLifecycleClaim } from '../../routing/guest-authority/browser-route-page-authority'
+import type {
+  BrowserRouteGuestLifecycleClaim,
+  BrowserRoutePageGuestIdentity
+} from '../../routing/guest-authority/browser-route-page-authority'
 import type { BrowserRouteSessionHandle } from '../../routing/sessions/browser-route-session-state'
 import type { BrowserRouteWebContentsRegistry } from '../../routing/guest-authority/browser-route-webcontents-registry'
 import { browserClientPageIdentity } from '../renderer/browser-client-page-renderer-contract'
 import type { BrowserClientRetainedPage } from './browser-client-page-retained-state'
 
+type CleanupRouteWebContents = Pick<BrowserRouteWebContentsRegistry, 'beginGuestRetirement'> &
+  Partial<Pick<BrowserRouteWebContentsRegistry, 'claimGuestLifecycle' | 'retireObservedGuest'>>
+
 export function createBrowserClientPageCleanup(
-  routeWebContents: Pick<BrowserRouteWebContentsRegistry, 'beginGuestRetirement'>,
+  routeWebContents: CleanupRouteWebContents,
   target: {
     guestMayExist: boolean
     lifecycleClaim: BrowserRouteGuestLifecycleClaim | null
@@ -19,29 +25,69 @@ export function createBrowserClientPageCleanup(
   }
 ): BrowserClientPageCleanup {
   const claim = target.lifecycleClaim
+  const observeViaRendererRetire = target.guestMayExist && !claim
+  let observedDestruction: Promise<void> | null = null
   const beginRetirement = cleanupStep(() => {
-    if (target.guestMayExist && !claim) {
-      throw new Error('Browser client page guest destruction was not observable')
-    }
     if (claim && !routeWebContents.beginGuestRetirement(claim)) {
       throw new Error('Browser client page guest retirement was not admitted')
     }
   })
+  const confirmUnclaimedTarget = cleanupStep(() => {
+    if (observeViaRendererRetire && target.rendererPages.length === 0) {
+      throw new Error('Browser client page guest destruction was not observable')
+    }
+  })
   const retireRenderer = target.rendererPages.map((identity) =>
-    cleanupStep(() => target.renderer?.retirePage(identity))
+    cleanupStep(async () => {
+      if (!observeViaRendererRetire) {
+        await target.renderer?.retirePage(identity)
+        return
+      }
+      if (!target.renderer) {
+        throw new Error('Browser client page guest destruction was not observable')
+      }
+      const retired = await target.renderer.retirePage(identity)
+      if (retired?.status === 'absent') {
+        return
+      }
+      if (retired?.status !== 'retiring') {
+        throw new Error('Browser client page guest destruction was not observable')
+      }
+      const whenDestroyed = retireReportedGuest(routeWebContents, {
+        ...identity,
+        rendererWebContentsId: target.renderer.rendererWebContentsId,
+        webContentsId: retired.webContentsId
+      })
+      if (!whenDestroyed) {
+        throw new Error('Browser client page guest destruction was not observable')
+      }
+      observedDestruction = observedDestruction
+        ? Promise.all([observedDestruction, whenDestroyed]).then(() => undefined)
+        : whenDestroyed
+    })
   )
-  const joinDestruction = cleanupStep(() => claim?.whenDestroyed, false)
+  const joinDestruction = cleanupStep(
+    () => (claim ? claim.whenDestroyed : (observedDestruction ?? undefined)),
+    false
+  )
   // Resource releases may consume their reference before rejecting; preserve that exact result.
   const releaseSession = cleanupStep(() => target.routeSession?.release(), false)
   const releaseRoute = cleanupStep(() => target.route?.release(), false)
   const cleanup = joinCleanupAttempt(async () => {
     const failures: unknown[] = []
     await collectCleanupFailure(beginRetirement, failures)
+    await collectCleanupFailure(confirmUnclaimedTarget, failures)
+    let rendererRetiresSucceeded = true
     for (const retire of retireRenderer) {
-      await collectCleanupFailure(retire, failures)
+      if (!(await collectCleanupFailure(retire, failures))) {
+        rendererRetiresSucceeded = false
+      }
     }
+    const guestObservable =
+      !observeViaRendererRetire || (confirmUnclaimedTarget.succeeded() && rendererRetiresSucceeded)
     const guestDestroyed =
-      !target.guestMayExist || (claim && (await collectCleanupFailure(joinDestruction, failures)))
+      !target.guestMayExist ||
+      (guestObservable && (await collectCleanupFailure(joinDestruction, failures)))
     if (guestDestroyed) {
       await collectCleanupFailure(releaseSession, failures)
       await collectCleanupFailure(releaseRoute, failures)
@@ -53,10 +99,23 @@ export function createBrowserClientPageCleanup(
   return Object.assign(cleanup, {
     nativeNetworkRetired: () =>
       beginRetirement.succeeded() &&
+      (!observeViaRendererRetire ||
+        (confirmUnclaimedTarget.succeeded() && retireRenderer.every((step) => step.succeeded()))) &&
       (!target.guestMayExist || joinDestruction.succeeded()) &&
       releaseSession.succeeded() &&
       releaseRoute.succeeded()
   })
+}
+
+function retireReportedGuest(
+  routeWebContents: CleanupRouteWebContents,
+  registration: BrowserRoutePageGuestIdentity
+): Promise<void> | null {
+  if (routeWebContents.retireObservedGuest) {
+    return routeWebContents.retireObservedGuest(registration)
+  }
+  const claim = routeWebContents.claimGuestLifecycle?.(registration) ?? null
+  return claim ? routeWebContents.beginGuestRetirement(claim) : null
 }
 
 export async function cleanupRetainedBrowserClientPage(
