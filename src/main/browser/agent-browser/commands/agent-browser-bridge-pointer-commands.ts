@@ -157,6 +157,33 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     )
   }
 
+  private preparePositionedPreMove(
+    state: CdpPointerState,
+    x?: number,
+    y?: number
+  ): { positioned: boolean; preMoveParams?: CdpPointerEventParams } {
+    if ((x === undefined) !== (y === undefined)) {
+      throw new BrowserError('invalid_argument', 'Pointer input requires both x and y.')
+    }
+    if (x === undefined || y === undefined) {
+      return { positioned: false }
+    }
+    assertFinitePointerValues({ x, y })
+    if (state.x === x && state.y === y) {
+      return { positioned: true }
+    }
+    const preMoveParams: CdpPointerEventParams = {
+      type: 'mouseMoved',
+      x,
+      y,
+      button: state.button,
+      buttons: state.buttons
+    }
+    state.x = x
+    state.y = y
+    return { positioned: true, preMoveParams }
+  }
+
   async mouseDown(
     button?: string,
     worktreeId?: string,
@@ -170,22 +197,7 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
       browserPageId,
       async (sessionName, target) =>
         this.dispatchPointerEvent(sessionName, target, 'press the pointer', (state) => {
-          const positioned = x !== undefined && y !== undefined
-          let preMoveParams: CdpPointerEventParams | undefined
-          if (positioned) {
-            assertFinitePointerValues({ x, y })
-            if (state.x !== x || state.y !== y) {
-              preMoveParams = {
-                type: 'mouseMoved',
-                x,
-                y,
-                button: state.button,
-                buttons: state.buttons
-              }
-              state.x = x
-              state.y = y
-            }
-          }
+          const { positioned, preMoveParams } = this.preparePositionedPreMove(state, x, y)
           const cdpButton = normalizeCdpPointerButton(button)
           pressCdpPointerButton(state, cdpButton)
           return {
@@ -220,22 +232,7 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
       browserPageId,
       async (sessionName, target) =>
         this.dispatchPointerEvent(sessionName, target, 'release the pointer', (state) => {
-          const positioned = x !== undefined && y !== undefined
-          let preMoveParams: CdpPointerEventParams | undefined
-          if (positioned) {
-            assertFinitePointerValues({ x, y })
-            if (state.x !== x || state.y !== y) {
-              preMoveParams = {
-                type: 'mouseMoved',
-                x,
-                y,
-                button: state.button,
-                buttons: state.buttons
-              }
-              state.x = x
-              state.y = y
-            }
-          }
+          const { positioned, preMoveParams } = this.preparePositionedPreMove(state, x, y)
           const cdpButton = normalizeCdpPointerButton(
             button ?? resolveCdpPointerReleaseButton(state)
           )

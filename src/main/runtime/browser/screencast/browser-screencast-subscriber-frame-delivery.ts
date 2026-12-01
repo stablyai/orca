@@ -6,7 +6,7 @@ import {
   type ScreencastFrameSendOutcome
 } from './remote-browser-screencast-frame-admission'
 
-// Match the frame pacer's backpressure retry interval.
+// Retry held frames at ~60 Hz once socket backpressure or credit clears.
 export const SCREENCAST_PENDING_FRAME_RETRY_MS = 16
 
 /** Retry the newest rejected frame: an idle page may never produce another to replace it. */

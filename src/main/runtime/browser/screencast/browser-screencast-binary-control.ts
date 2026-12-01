@@ -43,7 +43,10 @@ export function attachScreencastBinaryControl(args: {
         deviceScaleFactor: message.deviceScaleFactor,
         mobile: message.mobile
       })
-      subscriber.viewport = nextViewport
+      const hasViewportSize = hasScreencastViewportSize(nextViewport)
+      if (hasViewportSize) {
+        subscriber.viewport = nextViewport
+      }
       let budgetChanged = false
       if (message.maxWidth !== undefined || message.maxHeight !== undefined) {
         const nextMaxWidth = clampInteger(message.maxWidth, 320, 3840, subscriber.budget.maxWidth)
@@ -65,7 +68,7 @@ export function attachScreencastBinaryControl(args: {
           budgetChanged = true
         }
       }
-      if (hasScreencastViewportSize(nextViewport) && active.session) {
+      if (hasViewportSize && active.session) {
         active.viewportOwnerSubscriptionId = subscriptionId
         void active.session.updateViewport(nextViewport).catch(() => {})
       }
