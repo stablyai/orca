@@ -1,8 +1,9 @@
-import { opendir, readdir, rm, utimes } from 'node:fs/promises'
+import { readdir, rm, utimes } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { setImmediate as nextIoTurn, setTimeout as delay } from 'node:timers/promises'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { openDirectory } from '../../../../shared/open-directory'
 import { PROVIDER_SUPERVISOR_MAX_STOP_MS } from '../../../provider-process/provider-process-supervisor'
 import { shareCodexAccountHistory, unshareCodexAccountHistory } from './codex-account-history-links'
 import { isSharedDirectoryName } from './codex-account-history-fastpath'
@@ -80,7 +81,7 @@ export async function pendingResult(
 }
 
 function openMarkerDirectory() {
-  return opendir(PENDING_DIR).catch((error: unknown) => {
+  return openDirectory(PENDING_DIR).catch((error: unknown) => {
     if (isDefinitiveAbsence(error)) {
       return null
     }
