@@ -16,6 +16,10 @@ import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platfo
 
 type CodexThreadAccountMove = { threadId: string; fromHome: string; toHome: string }
 
+function sharesWriterLocks(fromHome: string, toHome: string): Promise<boolean> {
+  return isSameDirectory(join(fromHome, WRITER_LOCKS), join(toHome, WRITER_LOCKS))
+}
+
 async function scopedCodexThreadTransfer(args: CodexThreadAccountMove): Promise<{
   source: string | null
   alreadyThere: boolean
@@ -29,7 +33,11 @@ async function scopedCodexThreadTransfer(args: CodexThreadAccountMove): Promise<
       realpath(source),
       realpath(destination)
     ])
-    await assertMatchingExistingTarget(sourcePath, destinationPath)
+    await assertMatchingExistingTarget(sourcePath, destinationPath, async () => {
+      if (!(await sharesWriterLocks(args.fromHome, args.toHome))) {
+        throw new Error('The accounts share this chat’s history without a shared writer lock.')
+      }
+    })
     return { source, alreadyThere: true }
   }
   const root = await realpath(getOrcaUserDataPath())
@@ -118,10 +126,9 @@ export async function moveCodexThreadIntoAccountHome(
       targetHome: args.toHome,
       systemCodexHomePath: getSystemCodexHomePath(),
       scoped: {
-        copyOnly: !(await isSameDirectory(
-          join(sourceHome, WRITER_LOCKS),
-          join(args.toHome, WRITER_LOCKS)
-        ))
+        copyOnly:
+          !(await sharesWriterLocks(args.fromHome, args.toHome)) ||
+          !(await sharesWriterLocks(sourceHome, args.toHome))
       }
     })
     return

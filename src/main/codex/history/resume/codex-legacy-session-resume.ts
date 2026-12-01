@@ -292,17 +292,21 @@ async function installRollout(
 
 export async function assertMatchingExistingTarget(
   sourcePath: string,
-  targetPath: string
+  targetPath: string,
+  checkSharedWriterLock?: () => Promise<void>
 ): Promise<void> {
   const [sourceStat, targetStat] = await Promise.all([lstat(sourcePath), lstat(targetPath)])
+  const sharedFile = sourceStat.dev === targetStat.dev && sourceStat.ino === targetStat.ino
   if (
     !targetStat.isFile() ||
     targetStat.isSymbolicLink() ||
     sourceStat.size !== targetStat.size ||
-    ((sourceStat.dev !== targetStat.dev || sourceStat.ino !== targetStat.ino) &&
-      (await fileDigest(sourcePath)) !== (await fileDigest(targetPath)))
+    (!sharedFile && (await fileDigest(sourcePath)) !== (await fileDigest(targetPath)))
   ) {
     throw new Error('The destination account has a different copy of this chat’s history.')
+  }
+  if (sharedFile) {
+    await checkSharedWriterLock?.()
   }
 }
 

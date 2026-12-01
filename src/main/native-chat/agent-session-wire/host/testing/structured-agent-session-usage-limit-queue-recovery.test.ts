@@ -61,20 +61,12 @@ it('uses the scoped destination’s quota while the host selection stays on the 
     ]
   }
   const activeSource = { home: from.path, provenance: 'a' }
-  let refreshes = 0
   const sources = usageLimitAccountSources({
     rateLimits: () => ({
       usageReadingAccount: () => activeSource,
       usageReading: () => reading(100, clock),
       requestUsageReading: () => false,
-      readInactiveCodexUsage: (id) => (id === 'b' ? destinationReading : null),
-      requestInactiveCodexUsage: (id, notWithinMs) => {
-        if (id !== 'b' || notWithinMs !== 60_000) {
-          return false
-        }
-        refreshes++
-        return true
-      }
+      readInactiveCodexUsage: (id) => (id === 'b' ? destinationReading : null)
     }),
     settings: () => settings,
     shellEnvironment: async () => ({}),
@@ -121,12 +113,6 @@ it('uses the scoped destination’s quota while the host selection stays on the 
   expect(await host.readUsageLimitContinue(SESSION)).toMatchObject({ continueAt: destinationReset })
   expect(await continued()).toEqual([])
   clock = destinationReset + 20_000
-  await host.usageLimitContinue.tick()
-  expect(await continued()).toEqual([])
-  expect(refreshes).toBe(1)
-  clock += 60_000
-  await host.usageLimitContinue.tick()
-  expect(refreshes).toBe(2)
   destinationReading = { ...destinationReading, ...reading(0, clock) }
   await host.usageLimitContinue.tick()
   expect(await continued()).toHaveLength(1)

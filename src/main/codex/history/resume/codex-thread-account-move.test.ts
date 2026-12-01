@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { link, mkdtemp, mkdir, readFile, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -43,4 +43,9 @@ it('keeps private writer domains separate and refuses an older copy on a return 
     assertCodexThreadAccountDestination({ fromHome: toHome, toHome: fromHome, threadId })
   ).rejects.toThrow('different copy')
   expect(await readFile(source, 'utf8')).toBe('{"first":true}\n')
+  await unlink(destination)
+  await link(source, destination)
+  await expect(assertCodexThreadAccountDestination({ fromHome, toHome, threadId })).rejects.toThrow(
+    'without a shared writer lock'
+  )
 })
