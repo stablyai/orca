@@ -203,7 +203,24 @@ describe('ImportBotDialog search shortcut', () => {
     const harbor = found.sources[0]!.bots[6]!
     harbor.importedAs = { botId: 'earlier', name: 'Old Harbor' }
     mocks.localSources.mockResolvedValue(found)
-    const earlier = { id: 'earlier', name: 'Old Harbor', hostId: 'local', avatar: null } as Bot
+    const earlier: Bot = {
+      id: 'earlier',
+      name: 'Old Harbor',
+      hostId: 'local',
+      folder: 'old-harbor',
+      folderWorkspaceId: 'fw-earlier',
+      agent: 'claude',
+      avatar: null,
+      paused: false,
+      notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+      members: [],
+      slack: null,
+      linear: null,
+      github: null,
+      chatSessionId: null,
+      createdAt: 1,
+      updatedAt: 1
+    }
     mocks.bots.push(earlier)
     renderImport()
     const search = await searchFor('aster')
