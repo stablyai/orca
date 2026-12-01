@@ -142,6 +142,8 @@ export async function fetchCopilotRateLimits(
   ): ProviderRateLimits => failure(status, failureKind, error, now(), attemptedLogin, planType)
   const noAllowance = (): ProviderRateLimits =>
     fail('unavailable', 'usage-unavailable', 'Copilot reported no usage allowance for this account')
+  // Assigned once the cache is read. A throw before that has nothing current to keep.
+  let cachedLimitsNow = (): ProviderRateLimits | null => null
 
   try {
     if (options.signal?.aborted) {
@@ -176,7 +178,7 @@ export async function fetchCopilotRateLimits(
       }
     }
     // Resolve and gh can outlast a reset. Rebuild the fallback when it is returned.
-    const cachedLimitsNow = (): ProviderRateLimits | null => {
+    cachedLimitsNow = (): ProviderRateLimits | null => {
       if (observedAt === null) {
         return null
       }
@@ -253,6 +255,13 @@ export async function fetchCopilotRateLimits(
     }
     return ghLimits ?? cachedLimitsNow() ?? noAllowance()
   } catch (error) {
-    return fail('error', classifyThrownUsageRequestError(error), 'Copilot usage request failed')
+    // A cancelled refresh stays a cancellation. Any other throw uses the same expiry check as a failed exit.
+    if (options.signal?.aborted) {
+      return fail('error', 'usage-unavailable', 'Copilot usage refresh was cancelled.')
+    }
+    return (
+      cachedLimitsNow() ??
+      fail('error', classifyThrownUsageRequestError(error), 'Copilot usage request failed')
+    )
   }
 }

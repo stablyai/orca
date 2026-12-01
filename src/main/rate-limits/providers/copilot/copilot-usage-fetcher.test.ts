@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import type { ProcessResult, ProcessSpec } from '@orca/process-host/process-spec'
 import { expect, it } from 'vitest'
 import type { CopilotCliUserRead } from './copilot-cli-user-cache'
@@ -474,4 +475,107 @@ it('keeps an unexpired cache bucket when gh fails after the wait', async () => {
   expect(result.updatedAt).toBe(OBSERVED_AT)
   expect(result.usageMetadata?.copilotLogin).toBe('cli-user')
   expect(result.buckets?.map((bucket) => bucket.name)).toEqual(['Chat'])
+})
+
+/** The error Node emits when gh cannot be spawned. Nonzero exits resolve; this rejects. */
+async function realSpawnRejection(): Promise<never> {
+  const error = await new Promise<NodeJS.ErrnoException>((resolve) => {
+    const child = spawn('copilot-gh-missing-for-test', [], { windowsHide: true })
+    child.once('error', resolve)
+  })
+  expect(error.code).toBe('ENOENT')
+  throw error
+}
+
+it('keeps a cache that is still current when gh spawn rejects, including the exact reset boundary', async () => {
+  const resetAt = POLLED_AT + 60_000
+  let clock = POLLED_AT
+  const { options } = harness({
+    code: 0,
+    signal: null,
+    stdout: '',
+    stderr: '',
+    timedOut: false
+  })
+  const current = await fetchCopilotRateLimits({
+    ...options,
+    now: () => clock,
+    runCommand: async () => {
+      clock = resetAt - 1
+      return realSpawnRejection()
+    },
+    readUser: async () => chatCache(resetAt)
+  })
+  expect(current.status).toBe('ok')
+  expect(current.updatedAt).toBe(OBSERVED_AT)
+  expect(current.usageMetadata?.copilotLogin).toBe('cli-user')
+  expect(current.buckets?.map((bucket) => bucket.name)).toEqual(['Chat'])
+
+  clock = POLLED_AT
+  const expired = await fetchCopilotRateLimits({
+    ...options,
+    now: () => clock,
+    runCommand: async () => {
+      clock = resetAt
+      return realSpawnRejection()
+    },
+    readUser: async () => chatCache(resetAt)
+  })
+  expect(expired.status).toBe('error')
+  expect(expired.error).toBe('Copilot usage request failed')
+  expect(expired.updatedAt).toBe(resetAt)
+  expect(expired.updatedAt).not.toBe(OBSERVED_AT)
+  expect(expired.buckets).toBeUndefined()
+  expect(expired.session).toBeNull()
+  expect(expired.usageMetadata).toMatchObject({ failureKind: 'network', copilotLogin: 'cli-user' })
+})
+
+it('does not keep a cache when the refresh is cancelled, even if gh spawn rejects', async () => {
+  const controller = new AbortController()
+  const resetAt = POLLED_AT + 60_000
+  const { options } = harness({
+    code: 0,
+    signal: null,
+    stdout: '',
+    stderr: '',
+    timedOut: false
+  })
+  const result = await fetchCopilotRateLimits({
+    ...options,
+    signal: controller.signal,
+    runCommand: async () => {
+      controller.abort()
+      return realSpawnRejection()
+    },
+    readUser: async () => chatCache(resetAt)
+  })
+  expect(result.status).toBe('error')
+  expect(result.error).toBe('Copilot usage refresh was cancelled.')
+  expect(result.updatedAt).toBe(POLLED_AT)
+  expect(result.buckets).toBeUndefined()
+  expect(result.usageMetadata).toMatchObject({
+    failureKind: 'usage-unavailable',
+    copilotLogin: 'cli-user'
+  })
+
+  const afterExit = new AbortController()
+  const exited = await fetchCopilotRateLimits({
+    ...options,
+    signal: afterExit.signal,
+    runCommand: async () => {
+      afterExit.abort()
+      return {
+        code: 1,
+        signal: null,
+        stdout: '',
+        stderr: 'copilot request failed',
+        timedOut: false
+      }
+    },
+    readUser: async () => chatCache(resetAt)
+  })
+  expect(exited.status).toBe('error')
+  expect(exited.error).toBe('Copilot usage refresh was cancelled.')
+  expect(exited.buckets).toBeUndefined()
+  expect(exited.updatedAt).not.toBe(OBSERVED_AT)
 })
