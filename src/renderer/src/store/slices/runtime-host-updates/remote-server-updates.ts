@@ -88,7 +88,10 @@ export const createRemoteServerUpdatesSlice: StateCreator<
     const checkOptions = options
       ? {
           includePrerelease: Boolean(options.includePrerelease),
-          includePerfPrerelease: Boolean(options.includePerfPrerelease)
+          includePerfPrerelease: Boolean(options.includePerfPrerelease),
+          ...(options.ignoreUpdateDelay !== undefined
+            ? { ignoreUpdateDelay: Boolean(options.ignoreUpdateDelay) }
+            : {})
         }
       : undefined
     set({

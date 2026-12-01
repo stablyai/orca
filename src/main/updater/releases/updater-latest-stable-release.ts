@@ -1,7 +1,11 @@
 import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
 import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
 import { isPrereleaseVersion, isValidVersion } from './updater-fallback'
-import { getPlatformManifestStatus, requestReleaseHead } from './updater-release-readiness'
+import {
+  getPlatformManifestStatus,
+  requestReleaseHead,
+  type PlatformManifestStatus
+} from './updater-release-readiness'
 import { isHeldForDaemonProtocol } from './updater-daemon-protocol-hold'
 
 export type LatestStableReleaseTagResult = {
@@ -12,7 +16,11 @@ export type LatestStableReleaseTagResult = {
 
 export async function fetchLatestStableReleaseTag(
   currentVersion: string,
-  runningDaemonProtocolVersion: number = PROTOCOL_VERSION
+  runningDaemonProtocolVersion: number = PROTOCOL_VERSION,
+  options: {
+    probeTagReadiness?: (tag: string) => Promise<PlatformManifestStatus>
+    skipDaemonProtocolHold?: boolean
+  } = {}
 ): Promise<LatestStableReleaseTagResult> {
   try {
     // Resolve only the release-page redirect; installer redirects continue on to signed storage URLs.
@@ -31,11 +39,12 @@ export async function fetchLatestStableReleaseTag(
     if (!isValidVersion(version) || isPrereleaseVersion(version)) {
       return { tag: null }
     }
-    const manifest = await getPlatformManifestStatus(tag)
+    const manifest = await (options.probeTagReadiness ?? getPlatformManifestStatus)(tag)
     if (manifest.readiness !== 'ready') {
       return { tag: null }
     }
-    return isHeldForDaemonProtocol(currentVersion, runningDaemonProtocolVersion, version, manifest)
+    return !options.skipDaemonProtocolHold &&
+      isHeldForDaemonProtocol(currentVersion, runningDaemonProtocolVersion, version, manifest)
       ? { tag: null, daemonProtocolHeldTag: tag }
       : { tag }
   } catch {

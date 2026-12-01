@@ -44,6 +44,11 @@ import { watchRuntimeEnvironmentPreference } from './catalog/runtime-environment
 import { publishRuntimeEnvironmentCatalogChanged } from './catalog/runtime-environment-catalog-broadcast'
 import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { resetDesktopBrowserBridgeEnvironment } from '../browser/desktop-browser-bridge-reconcile'
+import { isReleaseChannel } from '../../../shared/updater/release-channel'
+import { normalizeUpdateDelayDays } from '../../../shared/updater/update-delay'
+import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
+import { clearRemoteServerUpdateApproval } from '../../updater/releases/remote-server-update-approvals'
+import type { RemoteServerUpdatePolicyContext } from '../../updater/releases/remote-server-release-policy'
 
 const remoteRuntimeSubscriptions = new Map<string, RetainedRemoteRuntimeSubscription>()
 const getUserDataPath = getRuntimeEnvironmentRegistryRoot
@@ -102,6 +107,7 @@ export async function invalidateRuntimeEnvironmentTransport(environmentId: strin
   closeSubscriptionsForEnvironment(environmentId)
   retireMobileDesktopRelayEnvironment(environmentId)
   resetDesktopBrowserBridgeEnvironment(environmentId)
+  clearRemoteServerUpdateApproval(environmentId)
   await reactivateRuntimeEnvironmentStatus(environmentId)
   if (!hasLoadedPairedRuntimeBrowserClientHosts()) {
     return
@@ -147,6 +153,23 @@ async function retireStateOfRemovedEnvironments(store: Store): Promise<void> {
 const pendingSubscriptions = new Map<string, PendingRuntimeSubscription>()
 let stopPreferenceWatch: (() => void) | undefined
 
+async function readDesktopRemoteServerUpdatePolicyContext(
+  store: Store
+): Promise<RemoteServerUpdatePolicyContext> {
+  const [{ ensureAutoUpdaterConfigured }, { getEmergencyUpdateFloor }] = await Promise.all([
+    import('../../updater/lifecycle/main-window-updater'),
+    import('../../updater/releases/updater-emergency-policy')
+  ])
+  await ensureAutoUpdaterConfigured()
+  const override = store.getUI().releaseChannelOverride
+  return {
+    teamPolicy: getActiveTeamCapabilities()?.teamPolicy,
+    emergencyFloor: getEmergencyUpdateFloor(),
+    memberChannel: isReleaseChannel(override) ? override : null,
+    getUpdateDelayDays: () => normalizeUpdateDelayDays(store.getSettings().updateDelayDays)
+  }
+}
+
 export async function registerRuntimeEnvironmentHandlers(
   store: Store,
   hostInitialization?: Promise<void>
@@ -173,8 +196,11 @@ export async function registerRuntimeEnvironmentHandlers(
     invalidateTransport: invalidateRuntimeEnvironmentTransport
   })
   registerRuntimeEnvironmentPortForwardHandlers({ getUserDataPath, store })
-  registerRuntimeEnvironmentPassiveHandlers(getUserDataPath, (environment, method, response) =>
-    recordHostRepoCatalogAnswer(store, environment, method, response)
+  registerRuntimeEnvironmentPassiveHandlers(
+    getUserDataPath,
+    (environment, method, response) =>
+      recordHostRepoCatalogAnswer(store, environment, method, response),
+    () => readDesktopRemoteServerUpdatePolicyContext(store)
   )
   setManagedOrcadPairingRepairedListener(invalidateRuntimeEnvironmentTransport)
   setRefusedPairingHandlers({

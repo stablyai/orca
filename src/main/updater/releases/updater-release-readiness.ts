@@ -110,12 +110,17 @@ export function requestReleaseHead(
   })
 }
 
-async function getReleaseAssetReadiness(tag: string, assetName: string): Promise<ReleaseReadiness> {
+async function getReleaseAssetReadiness(
+  tag: string,
+  assetName: string,
+  forceManualRedirect = false
+): Promise<ReleaseReadiness> {
   const isRelativeAsset = !/^https?:\/\//i.test(assetName)
   const isGitHubReleaseAsset =
-    process.platform === 'win32' &&
-    (isRelativeAsset ||
-      /^https:\/\/github\.com\/stablyai\/orca\/releases\/download\//i.test(assetName))
+    forceManualRedirect ||
+    (process.platform === 'win32' &&
+      (isRelativeAsset ||
+        /^https:\/\/github\.com\/stablyai\/orca\/releases\/download\//i.test(assetName)))
   const assetUrl = isRelativeAsset
     ? getReleaseAssetUrl(tag, assetName.split('/').findLast(Boolean) ?? assetName)
     : assetName
@@ -129,6 +134,25 @@ async function getReleaseAssetReadiness(tag: string, assetName: string): Promise
       ? response.statusCode >= 300 && response.statusCode < 400
       : response.statusCode >= 200 && response.statusCode < 300
   return response.statusCode === 404 ? 'not-ready' : ready ? 'ready' : 'unavailable'
+}
+
+/** Ready when any listed release asset exists on the concrete tag (e.g., server checksums or remote platform manifests). */
+export async function getAnyReleaseAssetReadiness(
+  tag: string,
+  assetNames: readonly string[]
+): Promise<PlatformManifestStatus> {
+  if (assetNames.length === 0) {
+    return { readiness: 'ready', daemonProtocolVersion: null }
+  }
+  const results = await Promise.all(
+    assetNames.map((assetName) => getReleaseAssetReadiness(tag, assetName, true))
+  )
+  const readiness: ReleaseReadiness = results.includes('ready')
+    ? 'ready'
+    : results.includes('unavailable')
+      ? 'unavailable'
+      : 'not-ready'
+  return { readiness, daemonProtocolVersion: null }
 }
 
 export async function getPlatformManifestStatus(tag: string): Promise<PlatformManifestStatus> {

@@ -20,6 +20,7 @@ import { readSettingsWithRuntimeEnvironmentPreference } from '../catalog/runtime
 import { verifyAndAddRuntimeEnvironmentFromPairingCode } from '../pairing/runtime-environment-pairing-verification'
 import { publishVerifiedPairing } from '../pairing/runtime-environment-verified-pairing-publish'
 import { getRuntimeEnvironmentStatusSnapshots } from '../connections/runtime-environment-request-connections'
+import type { RemoteServerUpdatePolicyContext } from '../../../updater/releases/remote-server-release-policy'
 import {
   clearRuntimeEnvironmentManualDisconnect,
   isRuntimeEnvironmentManuallyDisconnected
@@ -139,10 +140,11 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
 
 export function registerRuntimeEnvironmentPassiveHandlers(
   getUserDataPath: () => string,
-  recordAnswer?: RecordRuntimeEnvironmentAnswer
+  recordAnswer?: RecordRuntimeEnvironmentAnswer,
+  getRemoteServerUpdatePolicyContext?: () => Promise<RemoteServerUpdatePolicyContext>
 ): void {
   registerPassiveStatusHandler(getUserDataPath)
-  registerPassiveCallHandler(getUserDataPath, recordAnswer)
+  registerPassiveCallHandler(getUserDataPath, recordAnswer, getRemoteServerUpdatePolicyContext)
 }
 
 function registerPassiveStatusHandler(getUserDataPath: () => string): void {
@@ -178,7 +180,8 @@ type RecordRuntimeEnvironmentAnswer = (
 
 function registerPassiveCallHandler(
   getUserDataPath: () => string,
-  recordAnswer?: RecordRuntimeEnvironmentAnswer
+  recordAnswer?: RecordRuntimeEnvironmentAnswer,
+  getRemoteServerUpdatePolicyContext?: () => Promise<RemoteServerUpdatePolicyContext>
 ): void {
   ipcMain.handle(
     'runtimeEnvironments:call',
@@ -236,16 +239,37 @@ function registerPassiveCallHandler(
           _meta: { runtimeId: environment.runtimeId }
         }
       }
+      let callParams = accounts.params
+      if (
+        getRemoteServerUpdatePolicyContext &&
+        (args.method === 'updater.check' || args.method === 'updater.install')
+      ) {
+        const { applyRemoteServerUpdaterPolicyGate } =
+          await import('./runtime-environment-updater-policy-gate')
+        const gate = await applyRemoteServerUpdaterPolicyGate({
+          userDataPath: getUserDataPath(),
+          environment,
+          args,
+          params: callParams,
+          getPolicyContext: getRemoteServerUpdatePolicyContext
+        })
+        if (gate.kind === 'respond') {
+          return isRuntimeEnvironmentManuallyDisconnected(environment.id)
+            ? manuallyDisconnectedResponse(environment)
+            : gate.response
+        }
+        callParams = gate.params
+      }
       let response: RuntimeRpcResponse<unknown>
       try {
         response = await callRuntimeEnvironment(
           getUserDataPath(),
           environment.id,
           args.method,
-          accounts.params,
+          callParams,
           args.timeoutMs,
           args.expectedEnvironmentPairingRevision,
-          rendererOrchestrationEnvelope(args.method, accounts.params, args.orchestrationRequestId),
+          rendererOrchestrationEnvelope(args.method, callParams, args.orchestrationRequestId),
           {
             expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId,
             background: args.background === true,
