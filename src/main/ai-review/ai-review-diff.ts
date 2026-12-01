@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { AiReviewRange } from '../../shared/ai-review/ai-review-types'
 import type { DiffReviewScope } from '../../shared/file-review/diff-comment-types'
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
@@ -5,6 +6,7 @@ import type { GitRuntimeOptions } from '../git/command-runner/git-runtime-option
 import { getBranchCompare } from '../git/source-control/comparisons/branch-compare'
 
 const PATCH_MAX_BUFFER = 64 * 1024 * 1024
+const HASH_BATCH = 100
 const DIFF_FLAGS = ['--no-color', '--no-ext-diff', '--find-renames']
 
 export type AiReviewDiff = {
@@ -55,6 +57,26 @@ async function hasHead(cwd: string, options: GitRuntimeOptions): Promise<boolean
   }
 }
 
+// Paths go as arguments, not stdin lines, so a name containing a newline stays one path.
+async function hashUntracked(
+  cwd: string,
+  untracked: string[],
+  options: GitRuntimeOptions
+): Promise<string> {
+  try {
+    const blobs: string[] = []
+    for (let i = 0; i < untracked.length; i += HASH_BATCH) {
+      blobs.push(
+        await git(cwd, ['hash-object', '--', ...untracked.slice(i, i + HASH_BATCH)], options)
+      )
+    }
+    return blobs.join('')
+  } catch {
+    // Unhashable (e.g. a file removed meanwhile): a unique value keeps this diff from matching an earlier run.
+    return `unhashed:${randomUUID()}`
+  }
+}
+
 async function uncommittedDiff(cwd: string, options: GitRuntimeOptions): Promise<AiReviewDiff> {
   // An unborn branch has no HEAD; its staged index is the whole change.
   const base = (await hasHead(cwd, options)) ? ['HEAD'] : ['--cached']
@@ -64,13 +86,12 @@ async function uncommittedDiff(cwd: string, options: GitRuntimeOptions): Promise
     git(cwd, ['ls-files', '-z', '--others', '--exclude-standard'], options)
   ])
   const untracked = paths(untrackedList)
-  const untrackedBlobs = untracked.length
-    ? // A file removed since the listing only weakens the hash, never the review.
-      await git(cwd, ['hash-object', '--stdin-paths'], options, `${untracked.join('\n')}\n`).catch(
-        () => ''
-      )
-    : ''
-  return { files: paths(names), untracked, patch, untrackedBlobs }
+  return {
+    files: paths(names),
+    untracked,
+    patch,
+    untrackedBlobs: await hashUntracked(cwd, untracked, options)
+  }
 }
 
 async function branchDiff(

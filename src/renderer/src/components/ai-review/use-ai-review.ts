@@ -80,6 +80,8 @@ export function useAiReview(worktreeId: string | null): AiReviewState {
   const [run, setRun] = useState<AiReviewRunStatus | null>(null)
   const [reviewers, setReviewers] = useState<AiReviewReviewer[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Kept apart from action errors so a recovered subscription can clear only its own.
+  const [streamError, setStreamError] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
   const seenRunning = useRef(new Set<string>())
   // Replies for a workspace this hook no longer shows are dropped.
@@ -93,6 +95,7 @@ export function useAiReview(worktreeId: string | null): AiReviewState {
     setRun(null)
     setReviewers(null)
     setError(null)
+    setStreamError(null)
     setStarting(false)
     if (!target || !worktreeId) {
       return
@@ -103,6 +106,7 @@ export function useAiReview(worktreeId: string | null): AiReviewState {
     const follow = (): void => {
       stop = subscribeAiReviewRuns(target, worktreeId, {
         onRun: (next) => {
+          setStreamError(null)
           // The host has no run where this window saw one running (e.g. it restarted): interrupted.
           setRun((current) =>
             current?.state === 'running' && next === null
@@ -117,8 +121,11 @@ export function useAiReview(worktreeId: string | null): AiReviewState {
         },
         onLost: (lost) => {
           if (lost !== undefined) {
-            setError(aiReviewErrorMessage(lost))
+            setStreamError(aiReviewErrorMessage(lost))
           }
+          // Release the lost subscription before a retry registers its replacement.
+          stop()
+          stop = () => {}
           if (!disposed && retry === null) {
             retry = setTimeout(() => {
               retry = null
@@ -211,7 +218,7 @@ export function useAiReview(worktreeId: string | null): AiReviewState {
     target,
     run,
     reviewers,
-    error,
+    error: error ?? streamError,
     starting,
     loadReviewers,
     start,

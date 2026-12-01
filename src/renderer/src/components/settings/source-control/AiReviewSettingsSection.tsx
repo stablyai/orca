@@ -43,11 +43,18 @@ function AiReviewSettings({ settings, updateSettings }: Props): React.JSX.Elemen
   const [draft, setDraft] = useState({ label: '', command: '' })
   const custom = saved.customReviewers ?? []
   // Every save carries the prompt as typed, so a save that follows a prompt edit cannot drop it.
-  const write = (patch: Partial<NonNullable<GlobalSettings['aiReview']>>): Promise<void> =>
+  // A failed save is reported; the typed values stay for a retry.
+  const write = (patch: Partial<NonNullable<GlobalSettings['aiReview']>>): Promise<boolean> =>
     Promise.resolve(
       updateSettings({
         aiReview: { ...saved, promptTemplate: template.trim() ? template : undefined, ...patch }
       })
+    ).then(
+      () => true,
+      (error: unknown) => {
+        toast.error(error instanceof Error ? error.message : String(error))
+        return false
+      }
     )
 
   return (
@@ -107,7 +114,10 @@ function AiReviewSettings({ settings, updateSettings }: Props): React.JSX.Elemen
             value={draft.label}
             aria-label={t('aiReview.settings.namePlaceholder', 'Name')}
             placeholder={t('aiReview.settings.namePlaceholder', 'Name')}
-            onChange={(event) => setDraft({ ...draft, label: event.target.value })}
+            onChange={(event) => {
+              const label = event.target.value
+              setDraft((current) => ({ ...current, label }))
+            }}
           />
           <Input
             className="h-7 min-w-0 flex-1"
@@ -115,25 +125,31 @@ function AiReviewSettings({ settings, updateSettings }: Props): React.JSX.Elemen
             value={draft.command}
             aria-label={t('aiReview.settings.commandLabel', 'Command')}
             placeholder={CUSTOM_COMMAND_EXAMPLE}
-            onChange={(event) => setDraft({ ...draft, command: event.target.value })}
+            onChange={(event) => {
+              const command = event.target.value
+              setDraft((current) => ({ ...current, command }))
+            }}
           />
           <Button
             variant="outline"
             size="xs"
             disabled={!draft.label.trim() || !draft.command.trim()}
             onClick={() => {
-              const label = draft.label.trim()
-              // The typed reviewer stays in the fields until it is saved.
-              write({
+              const submitted = draft
+              const label = submitted.label.trim()
+              // The typed reviewer stays in the fields until it is saved; a newer draft is never cleared.
+              void write({
                 customReviewers: [
                   ...custom,
-                  { id: reviewerId(label, custom), label, command: draft.command.trim() }
+                  { id: reviewerId(label, custom), label, command: submitted.command.trim() }
                 ]
-              }).then(
-                () => setDraft({ label: '', command: '' }),
-                (error: unknown) =>
-                  toast.error(error instanceof Error ? error.message : String(error))
-              )
+              }).then((ok) => {
+                if (ok) {
+                  setDraft((current) =>
+                    current === submitted ? { label: '', command: '' } : current
+                  )
+                }
+              })
             }}
           >
             <Plus />

@@ -130,6 +130,11 @@ export function subscribeAiReviewRuns(
     })
   return () => {
     closed = true
-    unsubscribe?.()
+    // The transport may already have dropped a failed subscription; stopping it twice is harmless.
+    try {
+      unsubscribe?.()
+    } catch {
+      // already closed
+    }
   }
 }

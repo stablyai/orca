@@ -5,12 +5,16 @@ function isMarkdownComment(comment: Pick<DiffComment, 'source'>): boolean {
 }
 
 // Keep the pasted review-note contract deterministic and quote-safe across clients/agents.
-export function formatDiffComment(c: DiffComment): string {
-  const escaped = c.body
+function escapeBody(body: string): string {
+  return body
     .replace(/\\/g, '\\\\')
     .replace(/"/g, '\\"')
     .replace(/\r/g, '\\r')
     .replace(/\n/g, '\\n')
+}
+
+export function formatDiffComment(c: DiffComment): string {
+  const escaped = escapeBody(c.body)
   const locationLabel =
     c.lineNumber === 0
       ? 'Scope: file'
@@ -22,7 +26,12 @@ export function formatDiffComment(c: DiffComment): string {
       `File: ${c.filePath}`,
       locationLabel,
       `Review finding (${formatAiReviewers(c.aiReview)}): ${oneLine(c.aiReview.title)}`,
-      `Details: "${escaped}"`
+      `Details: "${escaped}"`,
+      // Each reviewer that joined this note keeps its own diagnosis.
+      ...(c.aiReview.also ?? []).flatMap((entry) => [
+        `Also flagged (${oneLine(entry.reviewerLabel)}, ${entry.severity}${alsoLines(entry)}): ${oneLine(entry.title)}`,
+        `Details: "${escapeBody(entry.body)}"`
+      ])
     ].join('\n')
   }
   if (!isMarkdownComment(c)) {
@@ -42,6 +51,15 @@ export function formatDiffComment(c: DiffComment): string {
 // Reviewer text stays on its line so it cannot add fields to the note an agent reads.
 function oneLine(text: string): string {
   return text.replace(/\s*[\r\n]+\s*/g, ' ').trim()
+}
+
+function alsoLines(entry: { startLine?: number; lineNumber?: number }): string {
+  if (entry.lineNumber === undefined || entry.lineNumber === 0) {
+    return ''
+  }
+  return entry.startLine !== undefined && entry.startLine !== entry.lineNumber
+    ? `, lines ${entry.startLine}-${entry.lineNumber}`
+    : `, line ${entry.lineNumber}`
 }
 
 function formatAiReviewers(tag: NonNullable<DiffComment['aiReview']>): string {
