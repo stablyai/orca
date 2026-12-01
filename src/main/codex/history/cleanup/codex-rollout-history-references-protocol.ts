@@ -5,6 +5,8 @@ export type CodexRolloutReferencesRequest =
   | { id: number; op: 'scan'; homes: readonly string[] }
   | { id: number; op: 'isReferenced'; rolloutId: string }
   | { id: number; op: 'hasAttachedChild'; threadId: string }
+  | { id: number; op: 'isParentSafeToDelete'; homes: readonly string[]; targetFilePath: string }
+  | { id: number; op: 'noteUnlinked'; dirPath: string }
   | { id: number; op: 'forget'; rolloutId: string; threadId?: string | null }
   | { id: number; op: 'save' }
   | { op: 'abort' }

@@ -1,5 +1,6 @@
+import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { Worker } from 'node:worker_threads'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { spawnWorkerThread } from '../../../worker-threads/worker-thread-spawn'
 import {
   currentWorkerEntryLayout,
@@ -16,6 +17,14 @@ import type {
 
 const WORKER_FILENAME = 'codex-rollout-history-references-worker-entry.js'
 
+export type ReferencesWorker = {
+  on(event: 'message', listener: (value: CodexRolloutReferencesResponse) => void): unknown
+  on(event: 'error', listener: (error: Error) => void): unknown
+  on(event: 'exit', listener: (code: number) => void): unknown
+  postMessage(value: CodexRolloutReferencesRequest): void
+  terminate(): Promise<number>
+}
+
 export function codexRolloutHistoryCachePath(): string {
   return join(getOrcaUserDataPath(), 'codex-rollout-history-bases.json')
 }
@@ -23,6 +32,37 @@ export function codexRolloutHistoryCachePath(): string {
 type Pending = { resolve: (value: unknown) => void; reject: (error: Error) => void }
 type Call = Exclude<CodexRolloutReferencesRequest, { op: 'abort' }>
 type CallBody = Call extends infer C ? (C extends Call ? Omit<C, 'id'> : never) : never
+
+async function findAbsentRoots(homes: readonly string[]): Promise<string[]> {
+  const absent: string[] = []
+  for (const home of homes) {
+    for (const subdir of ['sessions', 'archived_sessions'] as const) {
+      const root = join(home, subdir)
+      try {
+        await lstat(root)
+      } catch (error) {
+        if (isDefinitiveAbsence(error)) {
+          absent.push(root)
+        }
+      }
+    }
+  }
+  return absent
+}
+
+async function anyRootAppeared(roots: readonly string[]): Promise<boolean> {
+  for (const root of roots) {
+    try {
+      await lstat(root)
+      return true
+    } catch (error) {
+      if (!isDefinitiveAbsence(error)) {
+        return true
+      }
+    }
+  }
+  return false
+}
 
 function isFreedForkParents(value: unknown): value is FreedForkParents {
   return (
@@ -41,7 +81,7 @@ function isFreedForkParents(value: unknown): value is FreedForkParents {
  */
 export function createCodexRolloutHistoryReferencesClient(
   signal: AbortSignal,
-  createWorker: (data: CodexRolloutReferencesWorkerData) => Worker = (data) =>
+  createWorker: (data: CodexRolloutReferencesWorkerData) => ReferencesWorker = (data) =>
     spawnWorkerThread(
       resolveWorkerThreadEntryPath(currentWorkerEntryLayout(__dirname), WORKER_FILENAME),
       { name: 'orca-codex-rollout-references', workerData: data }
@@ -49,9 +89,9 @@ export function createCodexRolloutHistoryReferencesClient(
 ): CodexRolloutHistoryReferences & { close(): Promise<void> } {
   const pending = new Map<number, Pending>()
   let nextId = 0
-  let worker: Worker | null = null
+  let worker: ReferencesWorker | null = null
   let failure: Error | null = null
-  const scannedHomes = new Map<string, boolean>()
+  const scannedHomes = new Map<string, { complete: boolean; absentRoots: string[] }>()
 
   const fail = (error: Error): void => {
     failure ??= error
@@ -61,7 +101,7 @@ export function createCodexRolloutHistoryReferencesClient(
     pending.clear()
   }
 
-  const start = (): Worker => {
+  const start = (): ReferencesWorker => {
     const started = createWorker({ cachePath: codexRolloutHistoryCachePath() })
     started.on('message', (response: CodexRolloutReferencesResponse) => {
       const call = pending.get(response.id)
@@ -107,18 +147,35 @@ export function createCodexRolloutHistoryReferencesClient(
 
   return {
     scan: async (homes) => {
+      signal.throwIfAborted()
       const key = homes.join('\0')
       const cached = scannedHomes.get(key)
       if (cached !== undefined) {
-        return cached
+        if (cached.absentRoots.length === 0 || !(await anyRootAppeared(cached.absentRoots))) {
+          return cached.complete
+        }
+        scannedHomes.delete(key)
       }
-      const complete = (await call({ op: 'scan', homes })) === true
-      scannedHomes.set(key, complete)
+      const absentBefore = await findAbsentRoots(homes)
+      let complete = (await call({ op: 'scan', homes })) === true
+      const absentAfter = await findAbsentRoots(homes)
+      // If a root was absent before scan and appeared during scan, re-scan once so the worker walks it.
+      if (absentBefore.some((root) => !absentAfter.includes(root))) {
+        complete = (await call({ op: 'scan', homes })) === true && complete
+      }
+      scannedHomes.set(key, { complete, absentRoots: absentAfter })
       return complete
     },
     isReferenced: async (rolloutId) => (await call({ op: 'isReferenced', rolloutId })) !== false,
     hasAttachedChild: async (threadId) =>
       (await call({ op: 'hasAttachedChild', threadId })) !== false,
+    isParentSafeToDelete: async (homes, targetFilePath) =>
+      (await call({ op: 'isParentSafeToDelete', homes, targetFilePath })) === true,
+    noteUnlinked: async (dirPath) => {
+      if (worker && !failure) {
+        await call({ op: 'noteUnlinked', dirPath }).catch(() => undefined)
+      }
+    },
     forget: async (rolloutId, threadId) => {
       const freed = await call({ op: 'forget', rolloutId, threadId })
       return isFreedForkParents(freed) ? freed : { base: null, attachedParent: null }

@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events'
 import {
   chmodSync,
   lstatSync,
@@ -12,12 +13,22 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { zstdCompressSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createCodexRolloutDeleteKeptCounts,
   deleteCodexRolloutsPermanently
 } from './codex-rollout-permanent-delete'
 import { createCodexRolloutHistoryReferences } from './codex-rollout-history-references'
+import {
+  createCodexRolloutHistoryReferencesClient,
+  type ReferencesWorker
+} from './codex-rollout-history-references-client'
+import type {
+  CodexRolloutReferencesRequest,
+  CodexRolloutReferencesResponse,
+  CodexRolloutReferencesWorkerData
+} from './codex-rollout-history-references-protocol'
 import { rolloutStem } from './codex-rollout-names'
 
 const WRITTEN = new Date('2026-01-01T12:00:00.000Z')
@@ -37,7 +48,7 @@ afterEach(() => {
   }
 })
 
-function write(path: string, contents: string, mtime: Date = WRITTEN): string {
+function write(path: string, contents: string | Buffer, mtime: Date = WRITTEN): string {
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, contents)
   utimesSync(path, mtime, mtime)
@@ -59,7 +70,7 @@ function paginatedRollout(cwd: string): string {
   })}\n`
 }
 
-function forkRollout(cwd: string, parentId: string): string {
+function forkRollout(cwd: string, parentId: string, opts: { attached?: boolean } = {}): string {
   return `${JSON.stringify({
     type: 'session_meta',
     payload: {
@@ -70,9 +81,61 @@ function forkRollout(cwd: string, parentId: string): string {
       originator: 'codex_cli_rs',
       cli_version: '0.172.0',
       history_mode: 'paginated',
-      history_base: { thread_id: parentId, end_ordinal_exclusive: 1, end_byte_offset: 10 }
+      ...(opts.attached
+        ? { attached_thread: true, forked_from_id: parentId }
+        : { history_base: { thread_id: parentId, end_ordinal_exclusive: 1, end_byte_offset: 10 } })
     }
   })}\n`
+}
+
+function createInProcessReferencesWorker(data: CodexRolloutReferencesWorkerData): ReferencesWorker {
+  const emitter = new EventEmitter()
+  const controller = new AbortController()
+  const refs = createCodexRolloutHistoryReferences(data.cachePath, controller.signal)
+  let queue = Promise.resolve()
+
+  const run = async (request: Exclude<CodexRolloutReferencesRequest, { op: 'abort' }>) => {
+    switch (request.op) {
+      case 'scan':
+        return refs.scan(request.homes)
+      case 'isReferenced':
+        return refs.isReferenced(request.rolloutId)
+      case 'hasAttachedChild':
+        return refs.hasAttachedChild(request.threadId)
+      case 'isParentSafeToDelete':
+        return refs.isParentSafeToDelete
+          ? refs.isParentSafeToDelete(request.homes, request.targetFilePath)
+          : true
+      case 'noteUnlinked':
+        await refs.noteUnlinked?.(request.dirPath)
+        return undefined
+      case 'forget':
+        return refs.forget(request.rolloutId, request.threadId)
+      case 'save':
+        await refs.save()
+        return undefined
+    }
+  }
+
+  return Object.assign(emitter, {
+    postMessage: (request: CodexRolloutReferencesRequest) => {
+      if (request.op === 'abort') {
+        controller.abort()
+        return
+      }
+      queue = queue.then(async () => {
+        let response: CodexRolloutReferencesResponse
+        try {
+          response = { id: request.id, ok: true, value: await run(request) }
+        } catch (error) {
+          const failure = error instanceof Error ? error : new Error(String(error))
+          response = { id: request.id, ok: false, name: failure.name, message: failure.message }
+        }
+        emitter.emit('message', response)
+      })
+    },
+    terminate: async () => 0
+  })
 }
 
 function exists(path: string): boolean {
@@ -259,5 +322,107 @@ describe('codex-rollout-history-references edge cases', () => {
 
     expect(second.deleted).toBe(0)
     expect(exists(futureParent)).toBe(true)
+  })
+
+  it('re-checks newly created archived_sessions dirs across repeated client.scan calls', async () => {
+    root = mkdtempSync(join(tmpdir(), 'orca-codex-client-new-archive-'))
+    vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
+    const home = join(root, 'codex')
+    mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
+
+    const parentId = uuid(1001)
+    const parent = write(join(home, ...DATED, NAMED(1001)), paginatedRollout('/gone'))
+    const controller = new AbortController()
+    const client = createCodexRolloutHistoryReferencesClient(
+      controller.signal,
+      createInProcessReferencesWorker
+    )
+
+    try {
+      expect(await client.scan([home])).toBe(true)
+      write(
+        join(home, 'archived_sessions', NAMED(1002)),
+        forkRollout('/live', parentId, { attached: true })
+      )
+
+      const result = await deleteCodexRolloutsPermanently(
+        [{ agent: 'codex', filePath: parent }],
+        async () => true,
+        async () => ({ homes: [home], protectedRoots: [] }),
+        client
+      )
+
+      expect(await client.hasAttachedChild(parentId)).toBe(true)
+      expect(result.deleted).toBe(0)
+      expect(exists(parent)).toBe(true)
+    } finally {
+      await client.close()
+    }
+  })
+
+  it('falls back to a complete .jsonl.zst sibling when a coexisting .jsonl is empty or unfinished', async () => {
+    root = mkdtempSync(join(tmpdir(), 'orca-codex-empty-plain-zst-'))
+    vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
+    const home = join(root, 'codex')
+    mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
+
+    const parentId = uuid(2001)
+    const parent = write(join(home, ...DATED, NAMED(2001)), paginatedRollout('/gone'))
+    write(join(home, ...DATED, NAMED(2002)), '')
+    write(
+      join(home, ...DATED, `${NAMED(2002)}.zst`),
+      zstdCompressSync(forkRollout('/live', parentId))
+    )
+
+    const result = await deleteCodexRolloutsPermanently(
+      [{ agent: 'codex', filePath: parent }],
+      async () => true,
+      async () => ({ homes: [home], protectedRoots: [] })
+    )
+
+    expect(result.deleted).toBe(0)
+    expect(exists(parent)).toBe(true)
+  })
+
+  it('keeps parent when a live fork is restored from archived_sessions into already-walked sessions/', async () => {
+    root = mkdtempSync(join(tmpdir(), 'orca-codex-restore-mid-scan-'))
+    vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
+    const home = join(root, 'codex')
+    mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
+
+    const parentId = uuid(3001)
+    const parent = write(join(home, ...DATED, NAMED(3001)), paginatedRollout('/gone'))
+    const archivedFork = write(
+      join(home, 'archived_sessions', NAMED(3002)),
+      forkRollout('/live', parentId)
+    )
+    const sessionsDirReal = realpathSync(dirname(parent))
+    const restoredFork = join(home, ...DATED, NAMED(3002))
+    let restoredMidScan = false
+
+    const references = createCodexRolloutHistoryReferences(
+      join(root, 'user-data', 'codex-rollout-history-bases.json'),
+      undefined,
+      {
+        onDirectoryListed: (dir) => {
+          if (!restoredMidScan && dir === sessionsDirReal) {
+            restoredMidScan = true
+            renameSync(archivedFork, restoredFork)
+          }
+        }
+      }
+    )
+
+    const result = await deleteCodexRolloutsPermanently(
+      [{ agent: 'codex', filePath: parent }],
+      async () => true,
+      async () => ({ homes: [home], protectedRoots: [] }),
+      references
+    )
+
+    expect(restoredMidScan).toBe(true)
+    expect(exists(restoredFork)).toBe(true)
+    expect(result.deleted).toBe(0)
+    expect(exists(parent)).toBe(true)
   })
 })

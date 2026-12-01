@@ -1,4 +1,4 @@
-import { readdir } from 'node:fs/promises'
+import { readdir, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AiVaultAgent } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
@@ -7,6 +7,7 @@ import { codexRolloutThreadId } from './codex-rollout-names'
 import { readRolloutHeader, type RolloutHistoryMode } from './codex-rollout-history-base-header'
 import { createCodexRolloutForkLinks } from './codex-rollout-fork-links'
 import type { CodexRolloutHistoryReferences } from './codex-rollout-history-references'
+import { createRolloutDirectoryFreshness } from './codex-rollout-directory-freshness'
 
 export type RolloutTarget = { agent: AiVaultAgent; filePath: string }
 
@@ -50,6 +51,8 @@ export async function buildWorkspaceLocalReferences(
 ): Promise<CodexRolloutHistoryReferences> {
   const forks = createCodexRolloutForkLinks()
   const seen = new Set<string>()
+  const listedIds = new Set<string>()
+  const freshness = createRolloutDirectoryFreshness()
   const targetThreadIds = new Set<string>()
   let hasNonLegacyTarget = false
 
@@ -80,15 +83,22 @@ export async function buildWorkspaceLocalReferences(
   if (hasNonLegacyTarget && targetThreadIds.size > 0) {
     for (const home of homes) {
       const archivedDir = join(home, 'archived_sessions')
+      let dirStat
       let entries
       try {
+        dirStat = await stat(archivedDir, { bigint: true })
         entries = await readdir(archivedDir, { withFileTypes: true })
       } catch (error) {
-        if (!isDefinitiveAbsence(error)) {
+        if (isDefinitiveAbsence(error)) {
+          freshness.recordAbsent(archivedDir)
+        } else {
           complete = false
         }
         continue
       }
+      const realArchivedDir = await realpath(archivedDir).catch(() => archivedDir)
+      freshness.recordAlias(archivedDir, realArchivedDir)
+      freshness.recordWalked(realArchivedDir, 'archived', dirStat, entries.length)
       for (const entry of entries) {
         signal?.throwIfAborted()
         if (!entry.isFile()) {
@@ -96,6 +106,9 @@ export async function buildWorkspaceLocalReferences(
         }
         const threadId = codexRolloutThreadId(entry.name)
         const rolloutId = codexPhysicalRolloutId(entry.name)
+        if (rolloutId) {
+          listedIds.add(rolloutId)
+        }
         if (!threadId || !rolloutId || !targetThreadIds.has(threadId) || seen.has(rolloutId)) {
           continue
         }
@@ -114,6 +127,14 @@ export async function buildWorkspaceLocalReferences(
     scan: async () => complete,
     isReferenced: async (rolloutId) => forks.isReferenced(rolloutId),
     hasAttachedChild: async (threadId) => forks.hasAttachedChild(threadId),
+    isParentSafeToDelete: (homeList, targetFilePath) =>
+      hasNonLegacyTarget && targetThreadIds.size > 0
+        ? freshness.isSafeForCandidate(homeList, targetFilePath, listedIds, {
+            includeSessions: false,
+            signal
+          })
+        : Promise.resolve(true),
+    noteUnlinked: (dirPath) => freshness.noteUnlinked(dirPath),
     forget: async (rolloutId, threadId) => forks.forget(rolloutId, threadId),
     save: async () => undefined
   }

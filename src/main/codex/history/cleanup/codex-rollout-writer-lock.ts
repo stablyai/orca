@@ -1,4 +1,4 @@
-import { lstat, readlink, realpath } from 'node:fs/promises'
+import { lstat, readlink, realpath, stat } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
@@ -73,50 +73,55 @@ export function createCodexWriterLockSession(
   deps: CodexWriterLockSessionDeps = {}
 ): CodexWriterLockSession {
   const sweepLockFolder = deps.sweepLockFolder ?? sweepCodexThreadLockFolder
-  // Keyed by normalized canonical locksDir path so aliased homes share swept IDs and status.
+  // Keyed by physical lock-folder identity so aliased homes share swept IDs without merging
+  // distinct POSIX paths (e.g. NFC vs NFD) or reusing stale symlink targets across checks.
   const dirStates = new Map<string, ThreadLockSweepResult>()
   const sweptIdsByDir = new Map<string, Set<string>>()
-  const homeDirKeys = new Map<string, ResolvedHomeLocks>()
+  const preparedDirKeys = new Map<string, string | null>()
   let helperUnavailable = false
 
-  const resolveHome = async (home: string): Promise<ResolvedHomeLocks> => {
-    const homeKey = normalizeRuntimePathForComparison(home)
-    const cached = homeDirKeys.get(homeKey)
-    if (cached) {
-      return cached
-    }
+  const resolveHome = async (
+    home: string,
+    needCanonicalPath: boolean
+  ): Promise<ResolvedHomeLocks> => {
     const locksDir = join(home, WRITER_LOCKS)
     if (await pathCrossesIntoWsl(locksDir)) {
-      const result: ResolvedHomeLocks = { state: 'unreadable', locksDir }
-      homeDirKeys.set(homeKey, result)
-      return result
+      return { state: 'unreadable', locksDir }
     }
     let entry
     try {
       entry = await lstat(locksDir)
     } catch (error) {
-      const state: HomeLockState = isDefinitiveAbsence(error) ? 'absent' : 'unreadable'
-      const result: ResolvedHomeLocks = { state, locksDir }
-      homeDirKeys.set(homeKey, result)
-      return result
+      return { state: isDefinitiveAbsence(error) ? 'absent' : 'unreadable', locksDir }
     }
     if (!entry.isDirectory() && !entry.isSymbolicLink()) {
-      const result: ResolvedHomeLocks = { state: 'unreadable', locksDir }
-      homeDirKeys.set(homeKey, result)
-      return result
+      return { state: 'unreadable', locksDir }
     }
-    let realLocksDir: string
-    try {
-      realLocksDir = await realpath(locksDir)
-    } catch {
-      const result: ResolvedHomeLocks = { state: 'unreadable', locksDir }
-      homeDirKeys.set(homeKey, result)
-      return result
+    let dirStat = entry
+    if (entry.isSymbolicLink()) {
+      try {
+        dirStat = await stat(locksDir)
+      } catch {
+        return { state: 'unreadable', locksDir }
+      }
+      if (!dirStat.isDirectory()) {
+        return { state: 'unreadable', locksDir }
+      }
     }
-    const dirKey = normalizeRuntimePathForComparison(realLocksDir)
-    const result: ResolvedHomeLocks = { state: 'swept', locksDir: realLocksDir, dirKey }
-    homeDirKeys.set(homeKey, result)
-    return result
+    if (process.platform === 'win32' || needCanonicalPath) {
+      let realLocksDir: string
+      try {
+        realLocksDir = await realpath(locksDir)
+      } catch {
+        return { state: 'unreadable', locksDir }
+      }
+      const dirKey =
+        process.platform === 'win32'
+          ? normalizeRuntimePathForComparison(realLocksDir)
+          : `${dirStat.dev}:${dirStat.ino}`
+      return { state: 'swept', locksDir: realLocksDir, dirKey }
+    }
+    return { state: 'swept', locksDir, dirKey: `${dirStat.dev}:${dirStat.ino}` }
   }
 
   const prepareHome = async (
@@ -125,11 +130,17 @@ export function createCodexWriterLockSession(
     signal?: AbortSignal
   ): Promise<ResolvedHomeLocks> => {
     signal?.throwIfAborted()
-    const resolved = await resolveHome(home)
+    const resolved = await resolveHome(home, true)
     if (!resolved.dirKey) {
+      if (resolved.state === 'absent' && !preparedDirKeys.has(home)) {
+        preparedDirKeys.set(home, null)
+      }
       return resolved
     }
     const { dirKey, locksDir } = resolved
+    if (!preparedDirKeys.has(home) || preparedDirKeys.get(home) === null) {
+      preparedDirKeys.set(home, dirKey)
+    }
     let state = dirStates.get(dirKey)
     if (state === 'unavailable' || state === 'unknown') {
       return { state, locksDir, dirKey }
@@ -173,18 +184,25 @@ export function createCodexWriterLockSession(
       }
       let keepsLocks = false
       for (const home of homes) {
-        const { state, locksDir } = await prepareHome(home, [], signal)
-        if (state === 'unreadable') {
+        signal?.throwIfAborted()
+        // Re-resolve per check (exact home path, no cached locksDir) so retargeted symlinks and
+        // distinct Unicode path forms always probe their live lock folder.
+        const resolved = await resolveHome(home, false)
+        if (resolved.state === 'unreadable') {
           return true
         }
-        if (state !== 'absent') {
+        const prepared = preparedDirKeys.get(home)
+        if (prepared !== undefined && prepared !== null && resolved.dirKey !== prepared) {
+          return true
+        }
+        if (resolved.state !== 'absent') {
           keepsLocks = true
         }
         // Always check `<locksDir>/<id>.lock` even when `locksDir` was absent at sweep start:
         // Codex may create the folder and open a thread mid-sweep.
         for (const id of ids) {
           try {
-            await lstat(join(locksDir, `${id}.lock`))
+            await lstat(join(resolved.locksDir, `${id}.lock`))
             return true
           } catch (error) {
             if (!isDefinitiveAbsence(error)) {

@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { invalidateDeletedAiVaultSessionPaths } from '../../../ai-vault/deletion/host-session-delete'
 import { resolveOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { codexRolloutThreadId, rolloutNames, rolloutStem } from './codex-rollout-names'
@@ -127,6 +127,14 @@ async function deleteRollout(
       ctx.kept.stillAllowedFalse += 1
       return 'done'
     }
+    if (
+      ctx.references?.isParentSafeToDelete &&
+      ctx.historyModes.get(rolloutId) !== 'legacy' &&
+      !(await ctx.references.isParentSafeToDelete(homes, target.filePath))
+    ) {
+      ctx.kept.forkIndexIncomplete += 1
+      return 'done'
+    }
     const removed: NameState[] = []
     let outcome: 'ok' | 'changed' | 'open' | 'protected' = 'ok'
     try {
@@ -143,6 +151,11 @@ async function deleteRollout(
       outcome = unlinked.outcome
     } finally {
       ctx.result.freedBytes += freedBytesOf(removed)
+      if (ctx.references?.noteUnlinked && removed.length > 0) {
+        for (const dir of new Set(removed.map((state) => dirname(state.path)))) {
+          await ctx.references.noteUnlinked(dir)
+        }
+      }
     }
     if (outcome === 'changed' || outcome === 'open') {
       ctx.kept[outcome === 'changed' ? 'changedMidCheck' : 'openInCodex'] += 1

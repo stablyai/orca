@@ -1,5 +1,13 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -239,6 +247,53 @@ describe('createCodexWriterLockSession', () => {
       } finally {
         await release()
       }
+    }
+  )
+
+  it.skipIf(process.platform !== 'linux')(
+    'keeps distinct NFC and NFD POSIX homes separate without merging cached lock state',
+    async () => {
+      const container = makeTempHome()
+      const homeNfc = join(container, 'caf\u00e9')
+      const homeNfd = join(container, 'cafe\u0301')
+      mkdirSync(join(homeNfc, 'thread-writer-locks'), { recursive: true })
+      mkdirSync(join(homeNfd, 'thread-writer-locks'), { recursive: true })
+      expect(lstatSync(homeNfc).ino).not.toBe(lstatSync(homeNfd).ino)
+
+      writeFileSync(join(homeNfd, 'thread-writer-locks', `${THREAD_ID}.lock`), '')
+      const sweepLockFolder = vi.fn(
+        async (_locksDir: string, _sweepIds: readonly string[]) => 'swept' as const
+      )
+      const session = createCodexWriterLockSession({ sweepLockFolder })
+      await session.prepare([homeNfc, homeNfd], [THREAD_ID])
+
+      expect(await session.isOpen([homeNfc, homeNfd], STEM)).toBe(true)
+      expect(sweepLockFolder).toHaveBeenCalledTimes(2)
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    're-resolves home symlinks per check and keeps rollouts when a symlink retargets mid-sweep',
+    async () => {
+      const container = makeTempHome()
+      const homeA = join(container, 'home-a')
+      const homeB = join(container, 'home-b')
+      const homeLink = join(container, 'home-link')
+      mkdirSync(join(homeA, 'thread-writer-locks'), { recursive: true })
+      mkdirSync(join(homeB, 'thread-writer-locks'), { recursive: true })
+      symlinkSync(homeA, homeLink)
+      writeFileSync(join(homeB, 'thread-writer-locks', `${THREAD_ID}.lock`), '')
+
+      const sweepLockFolder = vi.fn(
+        async (_locksDir: string, _sweepIds: readonly string[]) => 'swept' as const
+      )
+      const session = createCodexWriterLockSession({ sweepLockFolder })
+      await session.prepare([homeLink], [THREAD_ID])
+      expect(await session.isOpen([homeLink], STEM)).toBe(false)
+
+      unlinkSync(homeLink)
+      symlinkSync(homeB, homeLink)
+      expect(await session.isOpen([homeLink], STEM)).toBe(true)
     }
   )
 })
