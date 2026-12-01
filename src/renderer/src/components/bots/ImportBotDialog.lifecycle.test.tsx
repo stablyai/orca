@@ -3,17 +3,31 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import type * as BotCatalog from '@/lib/bot-catalog'
 import type * as RuntimeRpc from '@/runtime/rpc/calls/runtime-rpc-call'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { useAppStore } from '@/store'
+import type { Bot } from '../../../../shared/bot-types'
 import type { BotImportSource } from '../../../../shared/bots/bot-import'
 import type { BotCreateHostChoice } from './bot-create-hosts'
 import { ImportBotDialog } from './ImportBotDialog'
 
 const mocks = vi.hoisted(() => ({
   localSources: vi.fn<() => Promise<{ sources: BotImportSource[] }>>(),
-  serverSources: vi.fn<() => Promise<{ sources: BotImportSource[] }>>()
+  serverSources: vi.fn<() => Promise<{ sources: BotImportSource[] }>>(),
+  choices: new Array<string>(),
+  bots: new Array<Bot>(),
+  createBot: vi.fn<(...args: unknown[]) => Promise<never>>(),
+  openBotHomeTab: vi.fn(async (_bot: Bot, _options: unknown) => {})
 }))
+
+vi.mock('@/lib/bot-catalog', async (importOriginal) => ({
+  ...(await importOriginal<typeof BotCatalog>()),
+  createBot: mocks.createBot,
+  openBotHomeTab: mocks.openBotHomeTab,
+  readHostBots: () => mocks.bots
+}))
+vi.mock('@/lib/keyboard/shortcut-platform', () => ({ getShortcutPlatform: () => 'darwin' }))
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) => ({
   ...(await importOriginal<typeof RuntimeRpc>()),
@@ -25,7 +39,7 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) => ({
   }
 }))
 vi.mock('./use-bot-agent-choices', () => ({
-  useBotAgentMenu: () => ({ model: { state: 'loading' }, choices: ['claude'] })
+  useBotAgentMenu: () => ({ model: { state: 'loading' }, choices: mocks.choices })
 }))
 vi.mock('./BotRunsOnPicker', () => ({
   BotRunsOnPicker: ({ hostChoice }: { hostChoice: BotCreateHostChoice }) => (
@@ -70,6 +84,11 @@ function sources(names: string[]): { sources: BotImportSource[] } {
 const initial = useAppStore.getState()
 
 beforeEach(() => {
+  mocks.choices.splice(0, Infinity, 'claude')
+  mocks.bots.length = 0
+  // Never settles: these assert what was asked for.
+  mocks.createBot.mockReset().mockReturnValue(new Promise<never>(() => {}))
+  mocks.openBotHomeTab.mockClear()
   mocks.localSources.mockReset().mockResolvedValue(sources(['Harbor', 'Scout']))
   mocks.serverSources.mockReset().mockResolvedValue(sources(['Aster']))
   useAppStore.setState({
@@ -139,4 +158,81 @@ describe('ImportBotDialog lifecycle reset', () => {
       ).toBe('local')
     }
   )
+})
+
+describe('ImportBotDialog search shortcut', () => {
+  const names = ['Scout', 'Aster', 'Birch', 'Cedar', 'Dune', 'Ember', 'Harbor']
+  const searchFor = async (value: string): Promise<HTMLElement> => {
+    const search = await screen.findByRole('combobox', { name: 'Search bots' })
+    fireEvent.change(search, { target: { value } })
+    return search
+  }
+  const chord = (target: HTMLElement, repeat = false) =>
+    fireEvent.keyDown(target, { key: 'Enter', metaKey: true, repeat })
+
+  it('creates the highlighted row once, never the hidden pick or its typed name', async () => {
+    mocks.localSources.mockResolvedValue(sources(names))
+    renderImport()
+    const search = await searchFor('nothing matches')
+    fireEvent.change(nameInput(), { target: { value: 'Scout draft' } })
+    chord(search)
+    expect(mocks.createBot).not.toHaveBeenCalled()
+    await searchFor('harbor')
+    chord(search)
+    chord(search)
+    chord(search, true)
+    expect(mocks.createBot).toHaveBeenCalledOnce()
+    expect(mocks.createBot).toHaveBeenCalledWith(
+      'local',
+      expect.objectContaining({
+        name: 'Harbor',
+        importFrom: {
+          app: 'openclaw',
+          agent: 'harbor',
+          path: '/sandbox/agents/Harbor',
+          name: 'Harbor'
+        }
+      })
+    )
+    expect(nameInput().value).toBe('Harbor')
+  })
+
+  it('leaves the pick alone when its row cannot act, and updates without an agent to create with', async () => {
+    mocks.choices.length = 0
+    const found = sources(names)
+    const harbor = found.sources[0]!.bots[6]!
+    harbor.importedAs = { botId: 'earlier', name: 'Old Harbor' }
+    mocks.localSources.mockResolvedValue(found)
+    const earlier = { id: 'earlier', name: 'Old Harbor', hostId: 'local', avatar: null } as Bot
+    mocks.bots.push(earlier)
+    renderImport()
+    const search = await searchFor('aster')
+    chord(search)
+    expect(nameInput().value).toBe('Scout')
+    expect(mocks.createBot).not.toHaveBeenCalled()
+    await searchFor('harbor')
+    chord(search)
+    expect(mocks.openBotHomeTab).toHaveBeenCalledExactlyOnceWith(earlier, {
+      draft: 'Bring over anything new from Harbor in OpenClaw.'
+    })
+    expect(mocks.createBot).not.toHaveBeenCalled()
+  })
+
+  it('drops a late list from the computer left behind and returns focus to the name', async () => {
+    mocks.localSources.mockResolvedValue(sources(names))
+    let answer = (_value: { sources: BotImportSource[] }): void => {}
+    mocks.serverSources.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    renderImport()
+    const search = await searchFor('harbor')
+    search.focus()
+    fireEvent.click(screen.getByRole('button', { name: 'North station' }))
+    expect(screen.queryByRole('combobox', { name: 'Search bots' })).toBeNull()
+    expect(document.activeElement).toBe(nameInput())
+    fireEvent.click(screen.getAllByRole('button', { name: /this|local/i })[0]!)
+    await searchFor('')
+    answer(sources(['Stale']))
+    await Promise.resolve()
+    expect(screen.queryByText('Stale')).toBeNull()
+    expect(nameInput().value).toBe('Scout')
+  })
 })

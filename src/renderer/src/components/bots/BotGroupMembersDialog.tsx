@@ -130,8 +130,10 @@ export function BotGroupMembersDialog({
     onPick: toggle,
     onSubmit: () => void save()
   })
-  // Keep each row under the same parent when a computer appears or goes offline.
-  const shownByHost = group ? null : Map.groupBy(search.results, (row) => row.item.hostId)
+  // Idle, keep each row under the same parent when a computer appears or goes offline. A query is one
+  // ranked list across computers, so each row names its own.
+  const shownByHost =
+    group || search.filtering ? null : Map.groupBy(search.results, (row) => row.item.hostId)
   const someElsewhere = search.results.some((row) => elsewhere(row.item))
   const renderMember = (row: BotPickMatch<Bot>, hostLabel?: string) => {
     const { item: bot, key, detail, nameRanges, detailRanges } = row
@@ -150,7 +152,7 @@ export function BotGroupMembersDialog({
         pop={!unavailable && popped === key}
         disabled={saving || unavailable}
         describedBy={unavailable ? 'bot-group-same-computer' : undefined}
-        showHost={group !== undefined && manyHosts}
+        showHost={shownByHost === null && manyHosts}
         hostLabel={hostLabel}
         compact={!group}
         onToggle={() => toggle(bot)}

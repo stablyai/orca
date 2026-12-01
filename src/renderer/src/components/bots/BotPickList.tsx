@@ -91,12 +91,11 @@ export function BotPickRows<T>({
   const searchLabel = t('bots.picker.search', 'Search bots')
   const clearLabel = t('bots.picker.clear', 'Clear search')
   return (
-    <div
-      className={compact ? 'flex min-h-0 flex-col' : undefined}
-      style={search.filtering ? { minHeight: unfilteredHeight } : undefined}
-    >
+    <div className={compact ? 'flex min-h-0 flex-col' : undefined}>
       <div
         ref={box}
+        // Filtering keeps the whole bordered box, so neither its edge nor what follows moves.
+        style={search.filtering ? { minHeight: unfilteredHeight } : undefined}
         className={cn(
           'group/bot-picker has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-muted-foreground',
           compact
