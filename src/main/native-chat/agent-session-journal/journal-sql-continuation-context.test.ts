@@ -173,7 +173,61 @@ it('selects recent transcript items before fetching submission metadata for only
       expect(result.context.submissions.map((s) => [s.clientMessageId, s.dispatchState])).toEqual([
         ['m-rejected', 'rejected']
       ])
+      expect(result.context.truncated).toBe(true)
     }
+  } finally {
+    db.close()
+  }
+})
+
+it('clips oversized assistant message text in SQL to fit the reply budget and preserves the stored row', () => {
+  const db = new Database(':memory:')
+  try {
+    migrateJournalDomainSchema(db)
+    db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+      VALUES('chat','workspace','epoch',2,1)`).run()
+    const oversizedText = `START-MARKER ${'a'.repeat(17 * 1024 * 1024)} END-MARKER`
+    const assistant: AgentJournalRenderItem = {
+      itemId: 'assistant-huge',
+      revision: 1,
+      sequence: 2,
+      observedAt: 2,
+      body: {
+        kind: 'message',
+        role: 'assistant',
+        blocks: [{ type: 'text', text: oversizedText }]
+      }
+    }
+    runJournalTransaction(db, () => {
+      writeJournalDomainCurrentItem(db, target, { item: assistant, hidden: false, ownerFence: 1 })
+    })
+    const result = readJournalDomainContinuation(db, target, {
+      kind: 'continuation-context',
+      boundary: { beforeFence: 2, excludeSubmission: 'current', maxReplyBytes: 16 * 1024 * 1024 }
+    })
+    expect(result.kind).toBe('continuation-context')
+    if (result.kind === 'continuation-context') {
+      expect(result.context.truncated).toBe(true)
+      expect(result.context.items).toHaveLength(1)
+      const [exported] = result.context.items
+      expect(exported?.body.kind).toBe('message')
+      if (exported?.body.kind === 'message') {
+        const block = exported.body.blocks[0]
+        expect(block?.type).toBe('text')
+        if (block?.type === 'text') {
+          expect(block.text).toContain('START-MARKER')
+          expect(block.text).toContain('END-MARKER')
+          expect(block.text).toContain('\n…\n')
+          expect(Buffer.byteLength(block.text, 'utf8')).toBeLessThan(64 * 1024)
+        }
+      }
+    }
+    // The saved transcript row in SQLite remains completely intact.
+    const storedLen = Number(
+      db.prepare(`SELECT octet_length(payload_json) AS len FROM journal_items WHERE item_id='assistant-huge'`).get()
+        ?.len
+    )
+    expect(storedLen).toBeGreaterThan(17 * 1024 * 1024)
   } finally {
     db.close()
   }

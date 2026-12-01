@@ -37,6 +37,7 @@ import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
 import { acpNoModelSelected } from '../../turns/acp-model-command'
 import { applyAcpHandshakePermissionMode } from '../../options/acp-live-permission-mode'
+import { syncAcpResumeCursor } from '../../options/acp-session-option-write'
 import {
   acpDeferredPermissionHooks,
   deferAcpPermissionMode
@@ -250,7 +251,12 @@ export async function initializeAcpStructuredSession(
   const resumeCursor =
     connection.kept && !resume?.cursor
       ? undefined
-      : backend?.record(launch, started.response, !takeover ? resume?.cursor : undefined)
+      : backend?.record(
+          launch,
+          started.response,
+          !takeover ? resume?.cursor : undefined,
+          connection.kept ? { kept: true, effectiveModel: options.concreteModelId() } : undefined
+        )
   const link: AgentSessionProviderHandleLink = {
     linkId:
       deps.mintLinkId?.() ?? `${spec.agent}-${acquire.fence}-${started.sessionId}`.slice(0, 128),
@@ -284,6 +290,9 @@ export async function initializeAcpStructuredSession(
   child.resumed = started.kind !== 'new'
   child.childStops = childStops
   child.lane = liveLane
+  child.resumeCursor = resumeCursor
+  child.persistedResumeCursor = resumeCursor
+  child.syncResumeCursor = () => syncAcpResumeCursor(child, deps)
   child.turns = new AcpStructuredTurns({
     steeringSessionId: spec.dialect.sessionSteering?.(initialized) ? started.sessionId : undefined,
     connection,

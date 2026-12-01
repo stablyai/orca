@@ -60,11 +60,14 @@ export async function readReplacementCatchUp(
         return null
       }
     }
-    const context = await journal.reads.continuationContext({
-      beforeFence: input.beforeFence,
-      excludeSubmission: input.submissionId,
-      maxReplyBytes: MAX_CATCH_UP_BYTES
-    })
+    const context = await journal.reads.continuationContext(
+      {
+        beforeFence: input.beforeFence,
+        excludeSubmission: input.submissionId,
+        maxReplyBytes: MAX_CATCH_UP_BYTES
+      },
+      input.signal
+    )
     if (input.signal?.aborted) {
       return null
     }
@@ -86,6 +89,7 @@ export async function readReplacementCatchUp(
         {
           capturedText: snapshot.capturedText ?? '',
           transcriptPath: snapshot.transcriptPath,
+          ...(snapshot.truncated ? { transcriptTruncated: true } : {}),
           sourceAgent: null,
           sourceKind: 'chat'
         },
@@ -94,7 +98,7 @@ export async function readReplacementCatchUp(
       )
     }
   } catch {
-    return null
+    return input.signal?.aborted ? null : { clientMessageId, text: null }
   }
 }
 

@@ -112,7 +112,11 @@ export async function writeContinuationContext({
         context.continued.reduce((sum, part) => sum + part.bytes, 0)
       : Buffer.byteLength(text, 'utf8')
     if (estimatedBytes > maxSnapshotBytes) {
-      return { status: 'current', capturedText }
+      return {
+        status: 'current',
+        capturedText,
+        ...(context.truncated ? { truncated: true } : {})
+      }
     }
   }
   // Spills not yet streamed and removed.
@@ -173,7 +177,11 @@ export async function writeContinuationContext({
       throw error
     }
     if (allowExcerpt) {
-      return { status: 'current', capturedText }
+      return {
+        status: 'current',
+        capturedText,
+        ...(context.truncated ? { truncated: true } : {})
+      }
     }
     if (error instanceof ContinuedPayloadSuperseded) {
       return { status: 'superseded' }
@@ -192,7 +200,8 @@ export async function writeContinuationContext({
   return {
     status: 'current',
     capturedText,
-    transcriptPath: wslDistro ? toLinuxPath(path) : path
+    transcriptPath: wslDistro ? toLinuxPath(path) : path,
+    ...(context.truncated ? { truncated: true } : {})
   }
 }
 

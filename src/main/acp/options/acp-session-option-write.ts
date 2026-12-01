@@ -6,6 +6,9 @@ import {
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
+import { ACP_HANDLE_TRANSPORT } from '../session/acp-structured-agent-definitions'
+import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
+import type { AcpStructuredChild } from '../session/children/acp-structured-child'
 import type { AcpOptionWrite, AcpStructuredOptions } from './acp-structured-options'
 
 export type AcpOptionWriteBound = {
@@ -64,6 +67,7 @@ export async function applyAcpSessionOption(
     spec: { agent: string }
     connection: Pick<AcpStructuredConnection, 'setConfigOption' | 'setModel'>
     options: AcpStructuredOptions
+    syncResumeCursor?: () => void
   },
   input: { key: string; value: string },
   bound: AcpOptionWriteBound
@@ -82,7 +86,72 @@ export async function applyAcpSessionOption(
       value: input.value
     })
   }
+  if (input.key === 'model' || input.key === 'effort') {
+    session.syncResumeCursor?.()
+  }
   return session.options.reported()
+}
+
+/** Serializes mid-session `resumeCursor` updates; monotonic revision guards rollback on failure. */
+export function syncAcpResumeCursor(
+  session: Pick<
+    AcpStructuredChild,
+    | 'sessionId'
+    | 'fence'
+    | 'spec'
+    | 'options'
+    | 'lane'
+    | 'resumeCursor'
+    | 'persistedResumeCursor'
+    | 'resumeCursorWriteRevision'
+    | 'resumeCursorWrite'
+  >,
+  deps: Pick<AcpStructuredSessionAdapterDeps, 'persistResumePoint' | 'logger'>
+): void {
+  const persist = deps.persistResumePoint
+  const withModel = session.spec.conversationBackend?.withModel
+  const nativeId = session.lane?.translator.providerSessionId
+  if (!persist || !withModel || !nativeId) {
+    return
+  }
+  const nextCursor = withModel(session.resumeCursor, session.options.concreteModelId())
+  if (!nextCursor) {
+    return
+  }
+  const revision = (session.resumeCursorWriteRevision ?? 0) + 1
+  session.resumeCursorWriteRevision = revision
+  session.resumeCursor = nextCursor
+  const previous = session.resumeCursorWrite ?? Promise.resolve()
+  const task = previous
+    .then(async () => {
+      await persist({
+        sessionId: session.sessionId,
+        fence: session.fence,
+        handle: {
+          transport: ACP_HANDLE_TRANSPORT,
+          agent: session.spec.agent,
+          nativeId,
+          resumeCursor: nextCursor
+        }
+      })
+      session.persistedResumeCursor = nextCursor
+    })
+    .catch((error: unknown) => {
+      if (session.resumeCursorWriteRevision === revision) {
+        session.resumeCursor = session.persistedResumeCursor
+      }
+      deps.logger?.warn('ACP resume cursor update was not persisted', {
+        scope: 'acp-resume-cursor',
+        sessionId: session.sessionId,
+        error
+      })
+    })
+    .finally(() => {
+      if (session.resumeCursorWrite === task) {
+        session.resumeCursorWrite = undefined
+      }
+    })
+  session.resumeCursorWrite = task
 }
 
 /** A native setter carries its own call deadline, so an unanswered one fails only its send. */

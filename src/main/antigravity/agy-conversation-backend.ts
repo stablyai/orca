@@ -44,15 +44,27 @@ function modelSelectOptionIds(option: ReturnType<typeof modelSelectOption>): str
 }
 
 export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
-  record: (launch, response, cursor) => {
+  record: (launch, response, cursor, reattach) => {
     const recorded = readAgyConversationBackend(cursor)
     const option = modelSelectOption(response)
-    const model = response.models?.currentModelId || option?.currentValue || recorded?.model
+    const startupModel = response.models?.currentModelId || option?.currentValue
+    const model = reattach?.kept
+      ? reattach.effectiveModel && reattach.effectiveModel !== startupModel
+        ? reattach.effectiveModel
+        : (recorded?.model ?? reattach.effectiveModel ?? startupModel)
+      : startupModel || recorded?.model
     return JSON.stringify({
       v: 1,
       auth: recorded?.auth ?? authRoute(launch),
       ...(model && model.length <= 256 ? { model } : {})
     })
+  },
+  withModel: (cursor, model) => {
+    const recorded = readAgyConversationBackend(cursor)
+    if (!recorded || !model || model.length > 256 || recorded.model === model) {
+      return undefined
+    }
+    return JSON.stringify({ ...recorded, model })
   },
   movedBeforeResume: (cursor, launch) => {
     const recorded = readAgyConversationBackend(cursor)

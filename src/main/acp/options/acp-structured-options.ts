@@ -332,6 +332,30 @@ export class AcpStructuredOptions {
   // Match the mode category rather than assuming an agent's config ID.
   modeConfigId = (): string => this.select('mode')?.id ?? 'mode'
 
+  /** Concrete model id this session runs, resolving a family+effort config pair against `availableModels`. */
+  concreteModelId(): string | undefined {
+    const modelOption = this.select('model')
+    const model = this.currentModelValue(modelOption)
+    if (!model) {
+      return undefined
+    }
+    const available = this.models?.availableModels
+    if (!available || available.length === 0) {
+      return model
+    }
+    if (available.some((entry) => entry.modelId === model)) {
+      return model
+    }
+    const effort = this.effortOption()?.currentValue
+    if (effort) {
+      const variant = `${model}-${effort}`
+      if (available.some((entry) => entry.modelId === variant)) {
+        return variant
+      }
+    }
+    return model
+  }
+
   private currentModelValue(modelOption = this.select('model')): string | undefined {
     const raw = (modelOption?.currentValue ?? this.models?.currentModelId) || undefined
     return raw && !this.dialect.invalidOptionValue?.('model', raw) ? raw : undefined

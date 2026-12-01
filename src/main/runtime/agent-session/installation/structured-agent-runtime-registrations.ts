@@ -240,6 +240,12 @@ function createAcpAdapter(
       },
       ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {}),
       onDispatchSettledLate: followUps.onDispatchSettledLate,
+      persistResumePoint: async ({ sessionId, fence, handle }) => {
+        await context.store.updateRecord(sessionId, {
+          kind: 'resume-point',
+          args: { fence, handle, now: Date.now() }
+        })
+      },
       logger: deps.logger,
       onEvent: context.deliverLifecycle
     })

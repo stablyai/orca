@@ -182,7 +182,17 @@ export class AcpStructuredChildren {
 
   private async stopSession(sessionId: string, requested: boolean): Promise<boolean> {
     const session = this.sessions.get(sessionId)
-    if (!session || session.ended) {
+    if (!session) {
+      return true
+    }
+    while (session.resumeCursorWrite) {
+      const pending = session.resumeCursorWrite
+      await pending
+      if (session.resumeCursorWrite === pending) {
+        break
+      }
+    }
+    if (session.ended) {
       return true
     }
     if (!isAcpReadySession(session)) {

@@ -30,8 +30,10 @@ export type AcpConversationBackend = {
   record(
     launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth'>,
     response: AcpSessionStarted['response'],
-    resumedCursor?: string
+    resumedCursor?: string,
+    reattach?: { kept: boolean; effectiveModel?: string }
   ): string | undefined
+  withModel?(cursor: string | undefined, model: string | undefined): string | undefined
   movedBeforeResume?(
     cursor: string | undefined,
     launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth'>

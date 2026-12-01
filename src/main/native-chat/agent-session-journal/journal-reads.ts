@@ -71,6 +71,7 @@ export type JournalContinuationContext = {
   items: readonly AgentJournalRenderItem[]
   submissions: readonly AgentJournalSubmission[]
   continued: readonly JournalContinuedPayload[]
+  truncated: boolean
 }
 
 export type JournalContinuationBoundary = {
@@ -132,7 +133,10 @@ export type AgentSessionJournalReads = {
   newestTurn(): Promise<AgentJournalTurnLifecycle | null>
   namedTurn(turnId: string): Promise<JournalNamedTurn>
   messageOptions(clientMessageId: string): Promise<JournalMessageOptions>
-  continuationContext(boundary?: JournalContinuationBoundary): Promise<JournalContinuationContext>
+  continuationContext(
+    boundary?: JournalContinuationBoundary,
+    signal?: AbortSignal
+  ): Promise<JournalContinuationContext>
   /** Bytes written, or null once the item is gone or revised (nothing written). */
   continuationSpill(spill: JournalContinuationSpill): Promise<number | null>
   /** The newest turn and its rows a restart settled, for the offer a crash leaves. */

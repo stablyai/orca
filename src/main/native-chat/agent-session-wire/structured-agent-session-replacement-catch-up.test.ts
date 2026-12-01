@@ -15,6 +15,9 @@ import {
   openTestAgentSessionDatabase
 } from '../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import { AgentSessionJournal } from '../agent-session-journal/journal-store'
+import { JournalReaderAdmission } from '../agent-session-journal/journal-sql-reader-admission'
+import { journalSqlReads } from '../agent-session-journal/journal-sql-reads'
+import { readReplacementCatchUp } from './structured-agent-session-replacement-catch-up'
 import { beginSubmissionHandover } from './delivery/structured-agent-session-handover'
 import { StructuredAgentSessionInputNotAdmitted } from './delivery/structured-agent-session-input-admission'
 import { structuredAgentSessionRideAlong } from './structured-agent-session-ride-along'
@@ -134,7 +137,8 @@ it('carries the earlier journal once for a replacement, including after it has b
       const delivered = await claim('later', later, 3)
       expect(delivered.outgoing(later)).toEqual(later)
 
-      // A failed export must not write a receipt; once the reader recovers, the next send delivers catch-up.
+      // A non-abort export failure writes the catch-up receipt so subsequent sends do not retry forever;
+      // an aborted export never writes a receipt.
       const brokenLink: AgentSessionProviderHandleLink = {
         ...replacement,
         linkId: 'replacement-broken',
@@ -149,12 +153,18 @@ it('carries the earlier journal once for a replacement, including after it has b
         appendItem: journal.appendItem.bind(journal),
         reads: {
           ...journal.reads,
-          continuationContext: async (boundary?: Parameters<typeof realContinuationContext>[0]) => {
+          continuationContext: async (
+            boundary?: Parameters<typeof realContinuationContext>[0],
+            signal?: AbortSignal
+          ) => {
             reads += 1
-            if (reads === 1) {
-              throw new Error('journal reader worker exited')
+            if (signal?.aborted) {
+              throw signal.reason
             }
-            return realContinuationContext(boundary)
+            if (reads === 1) {
+              throw new Error('journal reader reply limit exceeded')
+            }
+            return realContinuationContext(boundary, signal)
           }
         }
       } as unknown as AgentSessionJournal
@@ -174,18 +184,10 @@ it('carries the earlier journal once for a replacement, including after it has b
       )
       await secondTry.claim(4, scope)
       await secondTry.prepareCatchUp()
-      expect(messageWords(secondTry.outgoing(later))).toContain('[user] Earlier saved message')
-      expect(reads).toBe(2)
-      await secondTry.taken(4)
-      const thirdTry = structuredAgentSessionRideAlong(
-        { sessionId, journal: flakyJournal, record: () => record },
-        submission('fail-3'),
-        later
-      )
-      await thirdTry.claim(4, scope)
-      await thirdTry.prepareCatchUp()
-      expect(thirdTry.outgoing(later)).toEqual(later)
-      expect(reads).toBe(2)
+      expect(secondTry.outgoing(later)).toEqual(later)
+      expect(reads).toBe(1)
+      // Earlier saved transcript remains intact despite the export failure.
+      expect(await journal.reads.itemBody('orca:earlier')).not.toBeNull()
 
       // Agent-sender turns (body.from) also carry replacement catch-up once and record the receipt.
       const agentTurnLink: AgentSessionProviderHandleLink = {
@@ -357,6 +359,158 @@ it('prepares replacement catch-up outside continueInput rebind serialization', a
     }
   } finally {
     await closeTestAgentSessionDatabase(stateDirectory)
+    await rm(stateDirectory, { recursive: true, force: true })
+  }
+})
+
+it('describes truncated snapshots as recent excerpts and non-truncated snapshots as complete records', async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), 'orca-replacement-truncated-'))
+  try {
+    const database = await openTestAgentSessionDatabase(stateDirectory)
+    const journal = await AgentSessionJournal.open({
+      database,
+      identity: {
+        sessionId: 'chat-trunc',
+        workspaceId: 'ws-1',
+        hostId: 'local',
+        agent: 'antigravity',
+        providerHandle: { transport: 'acp', agent: 'antigravity', nativeId: 'native-1' }
+      }
+    })
+    try {
+      await journal.appendItem(
+        { provider: 'orca', clientMessageId: 'msg-1' },
+        { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Short history' }] },
+        { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+      const full = await readReplacementCatchUp(journal, {
+        sessionId: 'chat-trunc',
+        wslDistro: null,
+        linkId: 'link-full',
+        beforeFence: 2,
+        submissionId: 'send-1'
+      })
+      expect(full?.text).toContain('The complete saved chat record is at this path.')
+
+      // Force truncated: true via the real continuation context shape.
+      const baseRead = journal.reads.continuationContext.bind(journal.reads)
+      const truncatedJournal = {
+        stateDirectory: journal.stateDirectory,
+        reads: {
+          ...journal.reads,
+          continuationContext: async (
+            boundary?: Parameters<typeof baseRead>[0],
+            signal?: AbortSignal
+          ) => ({
+            ...(await baseRead(boundary, signal)),
+            truncated: true
+          })
+        }
+      }
+      const truncated = await readReplacementCatchUp(truncatedJournal, {
+        sessionId: 'chat-trunc',
+        wslDistro: null,
+        linkId: 'link-truncated',
+        beforeFence: 2,
+        submissionId: 'send-2'
+      })
+      expect(truncated?.text).toContain('truncated recent saved chat history excerpt')
+      expect(truncated?.text).not.toContain('The complete saved chat record is at this path.')
+    } finally {
+      await journal.close()
+    }
+  } finally {
+    await closeTestAgentSessionDatabase(stateDirectory)
+    await rm(stateDirectory, { recursive: true, force: true })
+  }
+})
+
+it('withdraws queued catch-up exports before reader admission when aborted and returns all credits', async () => {
+  const admission = new JournalReaderAdmission(2)
+  let continuationExecutions = 0
+  const held = [await admission.admit(), await admission.admit()]
+  expect(admission.stats()).toMatchObject({ inFlight: 2, waiting: 0 })
+
+  const reads = journalSqlReads(
+    {
+      point: async (request, options) => {
+        if (request.operation.kind === 'item') {
+          return { kind: 'item', item: null }
+        }
+        const ticket = await admission.admit(options?.signal)
+        try {
+          if (request.operation.kind === 'continuation-context') {
+            continuationExecutions += 1
+            return {
+              kind: 'continuation-context',
+              context: {
+                cursor: { epoch: 'e:0', sequence: 1 },
+                items: [],
+                submissions: [],
+                continued: [],
+                truncated: false
+              }
+            }
+          }
+          throw new Error(`unexpected op ${request.operation.kind}`)
+        } finally {
+          ticket.received(0)
+          ticket.consumed()
+        }
+      }
+    },
+    'chat-abort'
+  )
+
+  const stateDirectory = await mkdtemp(join(tmpdir(), 'orca-replacement-abort-'))
+  try {
+    const journal = { stateDirectory, reads }
+    const cancelledOne = new AbortController()
+    const cancelledTwo = new AbortController()
+    const p1 = readReplacementCatchUp(journal, {
+      sessionId: 'chat-abort',
+      wslDistro: null,
+      linkId: 'l1',
+      beforeFence: 2,
+      submissionId: 's1',
+      signal: cancelledOne.signal
+    })
+    const p2 = readReplacementCatchUp(journal, {
+      sessionId: 'chat-abort',
+      wslDistro: null,
+      linkId: 'l2',
+      beforeFence: 2,
+      submissionId: 's2',
+      signal: cancelledTwo.signal
+    })
+    const live = readReplacementCatchUp(journal, {
+      sessionId: 'chat-abort',
+      wslDistro: null,
+      linkId: 'l3',
+      beforeFence: 2,
+      submissionId: 's3'
+    })
+    // Wait a microtask for all three to reach admission.
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(admission.stats().waiting).toBe(3)
+
+    cancelledOne.abort(new Error('stopped'))
+    cancelledTwo.abort(new Error('stopped'))
+    expect(await p1).toBeNull()
+    expect(await p2).toBeNull()
+    expect(continuationExecutions).toBe(0)
+    expect(admission.stats().waiting).toBe(1)
+
+    for (const ticket of held) {
+      ticket.received(0)
+      ticket.consumed()
+    }
+    const liveResult = await live
+    expect(liveResult).toEqual({ clientMessageId: 'history-catch-up:l3', text: null })
+    expect(continuationExecutions).toBe(1)
+    expect(admission.stats()).toMatchObject({ inFlight: 0, unconsumed: 0, waiting: 0 })
+  } finally {
     await rm(stateDirectory, { recursive: true, force: true })
   }
 })
