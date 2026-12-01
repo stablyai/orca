@@ -213,10 +213,10 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
           getPolicyContext: belowMinPolicy,
           getHostStatus: async () => hostStatus({ appVersion })
         })
-        expect(decision.kind).toBe('respond')
-        if (decision.kind === 'respond' && !decision.response.ok) {
-          expect(decision.response.error.code).toBe('remote_update_policy_blocked')
-        }
+        expect(decision).toMatchObject({
+          kind: 'respond',
+          response: { ok: false, error: { code: 'remote_update_policy_blocked' } }
+        })
       }
     }
 
@@ -263,10 +263,10 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
       getPolicyContext: belowMinPolicy,
       getHostStatus: async () => null
     })
-    expect(missingHost.kind).toBe('respond')
-    if (missingHost.kind === 'respond' && !missingHost.response.ok) {
-      expect(missingHost.response.error.code).toBe('remote_update_policy_blocked')
-    }
+    expect(missingHost).toMatchObject({
+      kind: 'respond',
+      response: { ok: false, error: { code: 'remote_update_policy_blocked' } }
+    })
   })
 
   it('host atomically refuses updater.install on version mismatch and desktop blocks un-aged installs under team delay', async () => {
