@@ -125,7 +125,8 @@ export function emptyTurnRetry(deps: {
             conversation,
             deliveryId,
             ...(carried ? { carried } : {})
-          }))
+          })),
+          emptyRetry: true
         }
       }
       // Not awaited: the turn end goes on, and the retry's own turn fills the rows it claims.

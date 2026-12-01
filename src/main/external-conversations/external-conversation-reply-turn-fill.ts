@@ -11,7 +11,7 @@ import {
 import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
 import { structuredAgentSessionTurnFailure } from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
 import { connectorFailure } from './external-conversation-failure'
-import type { ConversationReplyFill } from './external-conversation-reply-fill'
+import { emptyRetryOf, type ConversationReplyFill } from './external-conversation-reply-fill'
 import type { ReplyRecoveryChat } from './external-conversation-reply-recovery'
 import { turnVerdictOf } from './external-conversation-reply-evidence'
 import { readEndedChatTurnOpener } from './external-conversation-turn-opener'
@@ -53,6 +53,7 @@ export async function fillRecoveredTurn(
       turnItemId: turn.itemId,
       stamps,
       ...(opener ? { openerItemId: opener.itemId } : {}),
+      ...emptyRetryOf(opener?.body),
       outcome,
       ...(record?.startedAt ? { postsSince: record.startedAt } : {}),
       ...(record?.completedAt ? { postsUntil: record.completedAt } : {}),

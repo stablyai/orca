@@ -10,13 +10,17 @@ import {
 } from '../../shared/agent-session/journal/journal-connector-reply-turn'
 import type { ConnectorFailure } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
+import type { AgentJournalConnectorDelivery } from '../../shared/agent-session/journal/agent-journal-bot-message-fields'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { capAnswer } from '../connector-cloud/connector-snapshot'
 import type { AgentSessionJournalReads } from '../native-chat/agent-session-journal/journal-reads'
 import { isQuietBotResult } from '../../shared/bot-quiet-result'
 import { isSlackDirectMessage } from '../../shared/connectors/slack-direct-message'
 import type { EmptyTurnRetry } from './external-conversation-reply-empty-retry'
-import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalItemBody,
+  AgentJournalMessageItem
+} from '../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 
 export type EndedTurnReplies = {
@@ -45,6 +49,9 @@ export type EndedTurnReplies = {
   postsUntil?: number
   /** The live turn end's, never boot recovery's: only it may retry an empty turn. */
   live?: true
+  /** The deliveries it answers as an empty turn's retry (emptyRetryOf): their conversations were
+   *  retried, whether or not their rows are still kept. */
+  retried?: readonly AgentJournalConnectorDelivery[]
   /** How a retry of the turn is asked (retryAskerOf): absent when the turn gets none. */
   askedBy?: Pick<AgentJournalMessageItem, 'origin' | 'asker' | 'connectorConversation'>
 }
@@ -55,6 +62,14 @@ export type FilledTurn = {
   covered: ReadonlySet<string>
   paused: boolean
   resumesAt?: number
+}
+
+/** The deliveries a turn answers as an empty turn's retry, by its opener's claim. */
+export function emptyRetryOf(
+  body: AgentJournalItemBody | undefined
+): Pick<EndedTurnReplies, 'retried'> {
+  const claim = body?.kind === 'message' ? body.connectorClaim : undefined
+  return claim?.emptyRetry ? { retried: claim.origin } : {}
 }
 
 /** Whether the bot's owner sent the message that admitted a row (its journal body's asker): the
@@ -84,6 +99,12 @@ export type UsageLimitPause = (
 ) => Promise<false | { resumesAt?: number }>
 
 const keyOf = (account: string, deliveryId: string): string => `${account}\0${deliveryId}`
+
+const conversationOf = ({
+  account,
+  conversation
+}: Pick<JournalConnectorReplyRow, 'account' | 'conversation'>) =>
+  JSON.stringify([account, conversation.source, conversation.externalId])
 
 /**
  * Takes the session's rows the turn's stamps name and fills the unfilled ones. Returns the
@@ -126,7 +147,7 @@ export function conversationReplyFill(
     // so a partial fill or a deleted row never moves the key.
     const answers = new Map<string, string>()
     for (const stamp of turn.stamps) {
-      const conversation = JSON.stringify([stamp.account, stamp.conversation])
+      const conversation = conversationOf(stamp)
       if (!answers.has(conversation)) {
         answers.set(conversation, stamp.deliveryId)
       }
@@ -150,12 +171,15 @@ export function conversationReplyFill(
     if (await retry?.hold(turn, own)) {
       return { covered, paused: false }
     }
-    const conversationOf = (row: JournalConnectorReplyRow) =>
-      JSON.stringify([row.account, row.conversation])
     // No retry asks again: words before the last tool answer, except where the chat posted its own,
-    // and never in a conversation with a row already retried: an empty retry closes with the
-    // no-answer line, and a request that joined its turn shares that one answer.
-    const retried = new Set(rows.filter((row) => row.emptyRetried === true).map(conversationOf))
+    // and never in a conversation already retried: an empty retry closes with the no-answer line,
+    // and a request that joined its turn shares that one answer. The retry's own claim says so
+    // after the rows it answered were sent and gone.
+    const retried = new Set(
+      [...rows.filter((row) => row.emptyRetried === true), ...(turn.retried ?? [])].map(
+        conversationOf
+      )
+    )
     const answeredIn = (row: JournalConnectorReplyRow): EndedTurnReplies =>
       turn.prose ||
       !turn.earlierProse ||

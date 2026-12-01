@@ -7,6 +7,10 @@ import type {
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 
 import type { EmptyRetrySend } from './external-conversation-reply-empty-retry'
+import {
+  ConnectorReplyOutbox,
+  type ConnectorReplyEvent
+} from '../connector-cloud/connector-reply-outbox'
 
 import { retryAskerOf } from './external-conversation-turn-ends'
 
@@ -159,6 +163,59 @@ describe('an empty turn is asked once more, from its live end only', () => {
     await p.recovery.boot()
     const same = { outcome: 'no_answer', head: 'd1' }
     expect(p.outcomes()).toEqual({ d1: same, d2: same })
+  })
+
+  it('keeps the retry’s one no-answer line for a request steered in, proved only after the first was sent', async () => {
+    const p = asking('accepted')
+    const events: ConnectorReplyEvent[] = []
+    const outbox = new ConnectorReplyOutbox('account-a', () => p.journal, {
+      owed: () => {},
+      wake: () => {},
+      route: () => ({
+        outbox: true,
+        client: {
+          hostName: () => 'laptop',
+          push: (pushed) => events.push(...pushed),
+          post: async () => ({ ok: true, value: {} })
+        }
+      })
+    })
+    const sendOwed = async () => {
+      const from = events.length
+      await outbox.drain()
+      await outbox.accepted(events.slice(from))
+    }
+    admit(p.db, 'm1', asked('d1'))
+    p.show([p.message('m1'), tool('item:t1', 40), ...p.turn('item:t1', 'm1', 'completed')])
+    await liveEnd(p, 'item:t1', 'm1', false)
+    admit(p.db, 'r1', asks[0]!)
+    admit(p.db, 'm2', asked('d2'))
+    const said = p.turn('item:t2', 'r1', 'completed', 'Earlier words.')
+    const items = [...p.items(), p.message('r1'), p.message('m2'), said[0]!, tool('item:t2', 60)]
+    // The retry's live end knows only its claim; the steer into it is proved later.
+    p.show([...items, said[1]!])
+    await p.fillTurn({ ...solo, earlierProse: 'Earlier words.', ...end('r1', 'item:t2') })
+    await sendOwed()
+    expect(p.outcomes()).toEqual({ d2: { outcome: null } })
+    p.show(
+      [...items, said[1]!],
+      [submissionOf('m2', { answeredInTurn: { via: 'steer', turnItemId: 'item:t2' } })]
+    )
+    await p.recovery.boot()
+    await sendOwed()
+    outbox.retire()
+    expect(
+      events.map(({ deliveryIds, answerDeliveryId, outcome, prose }) => ({
+        deliveryIds,
+        answerDeliveryId,
+        outcome,
+        prose
+      }))
+    ).toEqual([
+      { deliveryIds: ['d1'], answerDeliveryId: 'd1', outcome: 'no_answer', prose: undefined },
+      { deliveryIds: ['d1', 'd2'], answerDeliveryId: 'd1', outcome: 'no_answer', prose: undefined }
+    ])
+    expect(p.outcomes()).toEqual({})
   })
 
   it('closes under one answer when the ask is refused, with words from before its tool', async () => {

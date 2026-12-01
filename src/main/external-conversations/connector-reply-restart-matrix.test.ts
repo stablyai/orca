@@ -186,6 +186,27 @@ describe('a restart cut, continued at launch', () => {
     expect(p.outcomes()).toEqual({ d1: answered, d2: answered })
   })
 
+  it('keeps a cut send’s own delivery ahead of the earlier-keyed one it carried', async () => {
+    const p = start({ continuationsSettled: Promise.resolve() })
+    admit(p.db, 'm1', asked('d2', ['d1']))
+    p.show([p.message('m1'), ...p.turn('item:t1', 'm1', 'interrupted')])
+    const claim = await p.recovery.claimFor('chat-1', {
+      turnId: 'provider-item:t1',
+      kind: 'restart'
+    })
+    expect(claim?.origin.map((stamp) => stamp.deliveryId)).toEqual(['d2', 'd1'])
+    admit(p.db, 'c1', {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'Continue.' }],
+      connectorClaim: claim!
+    })
+    p.show([...p.items(), p.message('c1'), ...p.turn('item:t2', 'c1', 'completed', 'Done.')])
+    await p.recovery.boot()
+    const answered = { outcome: 'answered', prose: 'Done.', head: 'd2' }
+    expect(p.outcomes()).toEqual({ d1: answered, d2: answered })
+  })
+
   it('answers through a second continuation when a restart cut the first before its turn opened', async () => {
     const p = start({ continuationsSettled: Promise.resolve() })
     admit(p.db, 'm1', asked('d1'))
@@ -301,6 +322,54 @@ describe('a usage-limit pause', () => {
     p.show([...p.items(), p.message('c2'), ...p.turn('item:t3', 'c2', 'completed', 'Resumed.')])
     await p.recovery.boot()
     expect(p.outcomes()).toEqual({ d1: { outcome: 'answered', prose: 'Resumed.', head: 'd1' } })
+  })
+})
+
+describe('a usage-limit continue naming a continuation’s turn by its item id', () => {
+  it('cuts the continuation’s claim again, so the continue answers it and a send steered in', async () => {
+    const p = start({
+      continuationsSettled: Promise.resolve(),
+      usageLimitDisposition: async () => 'pending'
+    })
+    admit(p.db, 'm1', asked('d1'))
+    p.show([p.message('m1'), ...p.turn('item:t1', 'm1', 'interrupted')])
+    const restart = await p.recovery.claimFor('chat-1', {
+      turnId: 'provider-item:t1',
+      kind: 'restart'
+    })
+    admit(p.db, 'c1', { kind: 'message', role: 'user', blocks: [], connectorClaim: restart! })
+    admit(p.db, 'm2', asked('d2'))
+    const steered = [
+      submissionOf('m2', { answeredInTurn: { via: 'steer', turnItemId: 'item:t2' } })
+    ]
+    p.show(
+      [...p.items(), p.message('c1'), p.message('m2'), ...p.turn('item:t2', 'c1', 'failed')],
+      steered
+    )
+    const resume = await p.recovery.claimFor('chat-1', { turnId: 'item:t2', kind: 'usage_limit' })
+    expect(resume?.origin.map((stamp) => stamp.deliveryId)).toEqual(['d1', 'd2'])
+    const held = async () =>
+      (await p.journal.read('chat-1')).map((row) => [
+        row.deliveryId,
+        row.cut?.turnId,
+        row.claimMessageId
+      ])
+    expect(await held()).toEqual([
+      ['d1', 'item:t2', undefined],
+      ['d2', 'item:t2', undefined]
+    ])
+    admit(p.db, 'c2', { kind: 'message', role: 'user', blocks: [], connectorClaim: resume! })
+    expect(await held()).toEqual([
+      ['d1', 'item:t2', 'c2'],
+      ['d2', 'item:t2', 'c2']
+    ])
+    p.show(
+      [...p.items(), p.message('c2'), ...p.turn('item:t3', 'c2', 'completed', 'Resumed.')],
+      steered
+    )
+    await p.recovery.boot()
+    const answered = { outcome: 'answered', prose: 'Resumed.', head: 'd1' }
+    expect(p.outcomes()).toEqual({ d1: answered, d2: answered })
   })
 })
 
