@@ -1,5 +1,5 @@
 // Activity as an inbox (app rail on): it lists what is addressed to you, requests only you can move and
-// outcomes you haven't read, never work that is merely running. Live progress stays on workspace cards.
+// outcomes, read or not, until you clear them; never work that is merely running. Live progress stays on workspace cards.
 import type { AppState } from '@/store/types'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -39,8 +39,8 @@ export function activityInboxKind(thread: AgentPaneThread): ActivityInboxKind | 
   }
   const status = activityThreadStatusId(thread)
   if (ASK_STATUSES.has(status)) {
-    // A wait whose agent went quiet still asks only while unread; the rail dot reads it the same way.
-    return thread.currentAgentState || thread.unread ? 'ask' : null
+    // A wait whose agent went quiet stays listed once read, like any read row, until you clear it.
+    return 'ask'
   }
   return OUTCOME_STATUSES.has(status) ? 'outcome' : null
 }

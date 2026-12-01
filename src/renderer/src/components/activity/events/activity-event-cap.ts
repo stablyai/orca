@@ -76,10 +76,8 @@ export function capActivityEventsWithHistory(events: ActivityEvent[]): CappedAct
   if (heads.length >= ACTIVITY_EVENTS_CAP) {
     // The reserve pass fills the history budget with pane heads, so older history needs no sorting.
     heads.sort((a, b) => events[b].observedAt - events[a].observedAt || a - b)
-    // Unread pane heads must remain reachable even after read panes fill the history budget.
-    const history = heads
-      .filter((index, rank) => rank < ACTIVITY_EVENTS_CAP || events[index].unread)
-      .map((index) => events[index])
+    // Every pane head stays: Activity lists read rows too, so the budget may only drop older per-pane history.
+    const history = heads.map((index) => events[index])
     return {
       events: mergeActivityEventsWithHistory(history, working),
       history,

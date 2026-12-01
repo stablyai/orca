@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest'
+import type { BotItem } from '../../../../../shared/bots/bot-items'
+import {
+  clearBotItemMarkPatch,
+  isBotItemCleared,
+  isBotItemUnread,
+  pruneBotItemMarksPatch,
+  readBotItemMarkPatch,
+  unreadBotItemMarkPatch
+} from './activity-inbox-bot-item-marks'
+
+const bot = { id: 'b1', hostId: 'local' as const }
+
+function item(uid: string, othersLast: number): BotItem {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these helpers read only uid and othersLastEventId.
+  return { uid, othersLastEventId: `e${othersLast}` } as BotItem
+}
+
+describe('bot item activity marks', () => {
+  it('reads, re-marks unread, clears, and resurfaces on the next event, all in event-id space', () => {
+    const at5 = item('i1', 5)
+    // Unseen by the bot cursor (3) and never read here.
+    expect(isBotItemUnread(at5, 3, undefined)).toBe(true)
+    const read = readBotItemMarkPatch(undefined, at5) ?? undefined
+    expect(isBotItemUnread(at5, 3, read)).toBe(false)
+    // Re-marked unread stays unread even once the bot cursor passes it.
+    const unread = unreadBotItemMarkPatch(read, at5) ?? undefined
+    expect(isBotItemUnread(at5, 9, unread)).toBe(true)
+    // Reading again drops the manual unread.
+    const reread = readBotItemMarkPatch(unread, at5) ?? undefined
+    expect(reread?.unread).toBeUndefined()
+    expect(isBotItemUnread(at5, 9, reread)).toBe(false)
+    // Cleared at its newest event; a later event by someone else brings it back, unread.
+    const cleared = clearBotItemMarkPatch(reread, at5)
+    expect(isBotItemCleared(cleared, at5)).toBe(true)
+    const at7 = item('i1', 7)
+    expect(isBotItemCleared(cleared, at7)).toBe(false)
+    expect(isBotItemUnread(at7, 5, cleared)).toBe(true)
+  })
+
+  it("a host too old to keep a cursor makes every item unread; pruning keeps only the bot's live items", () => {
+    expect(isBotItemUnread(item('i1', 5), null, { seen: 9 })).toBe(true)
+    const marks = {
+      'local\u0000b1\u0000live': { seen: 1 },
+      'local\u0000b1\u0000gone': { seen: 1 },
+      'local\u0000b2\u0000other': { seen: 1 }
+    }
+    expect(pruneBotItemMarksPatch(marks, bot, [{ uid: 'live' }])).toEqual({
+      'local\u0000b1\u0000gone': null
+    })
+  })
+})

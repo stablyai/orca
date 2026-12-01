@@ -1,0 +1,125 @@
+// Keys on a focused inbox row: J/K or arrows move, Enter opens (the row is a button), U toggles read, E or
+// Backspace clears, X picks, Esc drops the picks, Shift+Esc marks all read. Only for focus inside the list
+// itself: a bot item's quick-reply popover is portaled but still bubbles React events through the row.
+import { useCallback, useEffect, useState } from 'react'
+import type React from 'react'
+
+const ROW_ATTRIBUTE = 'data-activity-inbox-key'
+
+function rowButton(list: HTMLElement, key: string): HTMLButtonElement | null {
+  return list.querySelector<HTMLButtonElement>(
+    `[${ROW_ATTRIBUTE}="${CSS.escape(key)}"] [data-activity-inbox-row-button]`
+  )
+}
+
+export function useActivityInboxKeyboard({
+  listRef,
+  orderedKeys,
+  onToggleRead,
+  onClear,
+  onPick,
+  onDropPicks,
+  onMarkAllRead
+}: {
+  listRef: React.RefObject<HTMLElement | null>
+  orderedKeys: readonly string[]
+  onToggleRead: (key: string) => void
+  /** Clears the row; returns whether it left the list, so focus moves on. */
+  onClear: (key: string) => boolean
+  onPick: (key: string, range: boolean) => void
+  /** Returns whether there were picks to drop, so Esc stays free otherwise. */
+  onDropPicks: () => boolean
+  onMarkAllRead: () => void
+}): {
+  focusedKey: string | null
+  onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void
+  onFocus: (event: React.FocusEvent<HTMLElement>) => void
+} {
+  const [focusedKey, setFocusedKey] = useState<string | null>(null)
+  // A row moved to by key may be outside the virtual window; it mounts in the same commit, since the
+  // list always renders its active row, and takes focus right after.
+  const [pendingFocus, setPendingFocus] = useState<string | null>(null)
+  useEffect(() => {
+    const list = listRef.current
+    if (!list || pendingFocus === null) {
+      return
+    }
+    rowButton(list, pendingFocus)?.focus({ preventScroll: false })
+    setPendingFocus(null)
+  }, [listRef, pendingFocus])
+
+  const moveTo = useCallback((key: string | undefined) => {
+    if (key !== undefined) {
+      setFocusedKey(key)
+      setPendingFocus(key)
+    }
+  }, [])
+
+  const onFocus = useCallback((event: React.FocusEvent<HTMLElement>) => {
+    const row = event.target instanceof Element ? event.target.closest(`[${ROW_ATTRIBUTE}]`) : null
+    const key = row?.getAttribute(ROW_ATTRIBUTE)
+    if (key) {
+      setFocusedKey(key)
+    }
+  }, [])
+
+  const onKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLElement>) => {
+      const target = event.target
+      if (
+        !(target instanceof Element) ||
+        !listRef.current?.contains(target) ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        target.closest('input, textarea, [contenteditable="true"]')
+      ) {
+        return
+      }
+      const key = target.closest(`[${ROW_ATTRIBUTE}]`)?.getAttribute(ROW_ATTRIBUTE) ?? null
+      if (event.key === 'Escape') {
+        if (event.shiftKey) {
+          event.preventDefault()
+          onMarkAllRead()
+        } else if (onDropPicks()) {
+          event.preventDefault()
+          event.stopPropagation()
+        }
+        return
+      }
+      if (key === null) {
+        return
+      }
+      const index = orderedKeys.indexOf(key)
+      switch (event.key.toLowerCase()) {
+        case 'j':
+        case 'arrowdown':
+          event.preventDefault()
+          moveTo(orderedKeys[index + 1])
+          return
+        case 'k':
+        case 'arrowup':
+          event.preventDefault()
+          moveTo(orderedKeys[index - 1])
+          return
+        case 'u':
+          event.preventDefault()
+          onToggleRead(key)
+          return
+        case 'x':
+          event.preventDefault()
+          onPick(key, event.shiftKey)
+          return
+        case 'e':
+        case 'backspace':
+          event.preventDefault()
+          if (onClear(key)) {
+            moveTo(orderedKeys[index + 1] ?? orderedKeys[index - 1])
+          }
+      }
+    },
+    [listRef, orderedKeys, moveTo, onToggleRead, onClear, onPick, onDropPicks, onMarkAllRead]
+  )
+
+  return { focusedKey, onKeyDown, onFocus }
+}

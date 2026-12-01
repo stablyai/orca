@@ -13,6 +13,7 @@ import {
   subscribeToBotsAndSeen
 } from './activity-inbox'
 import { useLiveAccessRequests } from './use-live-access-requests'
+import { hasBotItemMarkedUnread } from './activity-inbox-bot-item-marks'
 
 // Same-turn heartbeats keep the epoch, so they never rerun the scan; turn and freshness changes bump it.
 const createAgentAttentionSelector = () =>
@@ -76,9 +77,11 @@ export function useActivityInboxAttention(): ActivityInboxAttention {
   const botTasks = useSyncExternalStore(subscribeToBotsAndSeen, () =>
     hasActivityInboxBotAttention(botsEnabled)
   )
+  // An item you re-marked unread is news again, though the bot's seen cursor has passed it.
+  const markedUnread = useAppStore((state) => hasBotItemMarkedUnread(state.botItemActivityMarks))
   // A request is a to-do: it lights the dot until it is decided or expires.
   const access = useLiveAccessRequests().length > 0
-  return { agents, bots: botsEnabled && (botTasks || access) }
+  return { agents, bots: botsEnabled && (botTasks || markedUnread || access) }
 }
 
 /** The rail's dot: anything at all in the inbox. */

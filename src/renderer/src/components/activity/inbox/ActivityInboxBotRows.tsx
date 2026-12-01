@@ -7,8 +7,8 @@ import {
   subscribeToBotChanges
 } from '@/lib/bot-catalog-snapshot'
 import type { HostAccessRequest } from '@/lib/bot-access-requests'
-import { botRefKey, type BotRef } from '@/lib/bot-hosts'
-import { readBotItemSeen, readBotItemsSeen } from '@/lib/bot-items-seen'
+import { botRefKey } from '@/lib/bot-hosts'
+import { readBotItemsSeen } from '@/lib/bot-items-seen'
 import { useBotItems } from '@/components/bots/items/use-bot-items'
 import { BotItemsReadFailed } from '@/components/bots/items/BotItemsReadFailed'
 import { useAppStore } from '@/store'
@@ -23,7 +23,6 @@ import {
   botItemsNeedingOwnerByBot
 } from '../../../../../shared/bots/bot-item-groups'
 import {
-  botHasNewNeedingYou,
   readActivityInboxBots,
   subscribeToBotsAndSeen,
   type ActivityInboxBot
@@ -37,14 +36,12 @@ const MAX_TIMER_MS = 2 ** 31 - 1
 // A primitive key, so the external-store snapshot is stable between notifications.
 function readBotsNeedingYouKey(): string {
   return readActivityInboxBots(selectBotsEnabled(useAppStore.getState()))
-    .map(
-      ({ bot, count }) => `${botRefKey(bot)}\u0000${count}\u0000${Number(botHasNewNeedingYou(bot))}`
-    )
+    .map(({ bot, count }) => `${botRefKey(bot)}\u0000${count}`)
     .join('\u0001')
 }
 
 export type ActivityInboxBotSources = {
-  /** Bots with something new to you in Needs you since Activity opened; only these have their items read. */
+  /** Bots with items in Needs you; their items are read, since read items stay listed until cleared. */
   bots: ActivityInboxBot[]
   requests: readonly HostAccessRequest[]
 }
@@ -57,25 +54,10 @@ export function useActivityInboxBotSources(): ActivityInboxBotSources {
   const botsKey = useSyncExternalStore(subscribeToBotsAndSeen, readBotsNeedingYouKey)
   // The bot list's identity too, so a renamed bot or a changed itemsStale reaches the rows.
   const allBots = useSyncExternalStore(subscribeToBotChanges, readBots)
-  // A bot stays read for this visit once it had something new, so opening its last item keeps the opened
-  // row visible until you open another row or leave Activity.
-  const [shown, setShown] = useState<Set<string>>(() => new Set())
-  const candidates = useMemo(
+  const bots = useMemo(
     () => recomputeOn([botsKey, allBots], () => readActivityInboxBots(botsEnabled)),
     [botsEnabled, botsKey, allBots]
   )
-  useEffect(() => {
-    setShown((previous) => {
-      const next = new Set(previous)
-      for (const { bot } of candidates) {
-        if (botHasNewNeedingYou(bot)) {
-          next.add(botRefKey(bot))
-        }
-      }
-      return next.size === previous.size ? previous : next
-    })
-  }, [candidates])
-  const bots = candidates.filter(({ bot }) => shown.has(botRefKey(bot)) || botHasNewNeedingYou(bot))
   const requests = useLiveAccessRequests()
   return { bots, requests: botsEnabled ? requests : NO_REQUESTS }
 }
@@ -86,15 +68,6 @@ export function useActivityInboxBotSources(): ActivityInboxBotSources {
  * its list has been read.
  */
 export type BotItemsNeedingYou = { items: BotItem[] | null; seen: number | null }
-
-/** Whether a listed item is new to you: someone else moved it after both the bot's and this item's seen mark. */
-export function isNewToYou(bot: BotRef, item: BotItem, seen: number | null): boolean {
-  if (seen === null) {
-    return true
-  }
-  const othersLast = parseBotItemEventId(item.othersLastEventId) ?? 0
-  return othersLast > seen && othersLast > readBotItemSeen(bot, item.uid)
-}
 
 /**
  * Reads one bot's items while Activity is open, through the same shared read as its Items tab (one read per

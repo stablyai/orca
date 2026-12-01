@@ -30,6 +30,10 @@
       }
     }
   },
+  "activityInbox": {
+    "clearedRows_one": "Cleared {{count}} row",
+    "clearedRows_other": "Cleared {{count}} rows"
+  },
   "agentCliUpdate": {
     "antigravityProduct": "Antigravity CLI",
     "auggieProduct": "Auggie",

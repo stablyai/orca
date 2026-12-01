@@ -1,0 +1,143 @@
+// Bot items in the inbox: which are listed (every Needs you item you haven't cleared), which are read, and the
+// writes behind reading or re-marking them. Per-item marks are this device's; the bot's seen cursor on its host
+// still advances once every listed item of that bot is read, so a paired phone sees them read too.
+import { useAppStore } from '@/store'
+import { botRefKey } from '@/lib/bot-hosts'
+import { markBotItemsSeen, readBotItemsSeen } from '@/lib/bot-items-seen'
+import type { Bot } from '../../../../../shared/bot-types'
+import { botItemEventId, type BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItemActivityMark } from '../../../../../shared/bots/bot-item-activity-marks'
+import type { ActivityInboxEntry } from './activity-inbox-entries'
+import type { BotItemsNeedingYou } from './ActivityInboxBotRows'
+import {
+  botItemMarkKey,
+  botItemOthersLast,
+  isBotItemCleared,
+  isBotItemUnread,
+  pruneBotItemMarksPatch,
+  readBotItemMark,
+  readBotItemMarkPatch,
+  unreadBotItemMarkPatch,
+  type BotItemActivityMarks
+} from './activity-inbox-bot-item-marks'
+
+export type ItemEntry = Extract<ActivityInboxEntry, { kind: 'item' }>
+export type BotItemsByBot = ReadonlyMap<string, BotItemsNeedingYou>
+
+export const itemEntryKey = (bot: Bot, item: BotItem): string =>
+  `item:${botRefKey(bot)}:${item.uid}`
+
+/** Every Needs you item of the counted bots except cleared ones; the opened one stays even once cleared. */
+export function buildBotItemEntries(
+  itemsByBot: BotItemsByBot,
+  countedBotsByKey: ReadonlyMap<string, Bot>,
+  marks: BotItemActivityMarks,
+  openedKey: string | null
+): ItemEntry[] {
+  const entries: ItemEntry[] = []
+  for (const [botKey, { items, seen }] of itemsByBot) {
+    const bot = countedBotsByKey.get(botKey)
+    if (!bot) {
+      continue
+    }
+    // An older host keeps no mark the inbox can read: its items are to-dos, listed until answered.
+    const todo = seen === null
+    for (const item of items ?? []) {
+      const key = itemEntryKey(bot, item)
+      const mark = readBotItemMark(marks, bot, item)
+      if (!todo && isBotItemCleared(mark, item) && openedKey !== key) {
+        continue
+      }
+      entries.push({
+        kind: 'item',
+        key,
+        at: item.lastActivityAt,
+        bot,
+        item,
+        read: !isBotItemUnread(item, seen, mark),
+        ...(todo ? { todo: true as const } : {})
+      })
+    }
+  }
+  return entries
+}
+
+/**
+ * Moves the bot's host cursor up to its newest Needs you event once every item is read or cleared under
+ * `marks`, so the bell and other devices see them done. A later unseen event keeps it where it is.
+ */
+export function advanceBotItemCursors(
+  itemsByBot: BotItemsByBot,
+  bots: Iterable<Bot>,
+  marks: BotItemActivityMarks
+): void {
+  for (const bot of bots) {
+    const state = itemsByBot.get(botRefKey(bot))
+    if (!state?.items?.length || state.seen === null) {
+      continue
+    }
+    const done = state.items.every((item) => {
+      const mark = readBotItemMark(marks, bot, item)
+      return isBotItemCleared(mark, item) || !isBotItemUnread(item, state.seen, mark)
+    })
+    if (!done) {
+      continue
+    }
+    const upTo = Math.max(...state.items.map(botItemOthersLast))
+    if (upTo > readBotItemsSeen(bot)) {
+      void markBotItemsSeen(bot, botItemEventId(upTo))
+    }
+  }
+}
+
+function applyItemMarks(
+  entries: readonly ItemEntry[],
+  next: (mark: BotItemActivityMark | undefined, item: BotItem) => BotItemActivityMark | null
+): BotItemActivityMarks {
+  const state = useAppStore.getState()
+  const patch: Record<string, BotItemActivityMark | null> = {}
+  for (const entry of entries) {
+    const key = botItemMarkKey(entry.bot, entry.item)
+    patch[key] = next(state.botItemActivityMarks[key], entry.item)
+  }
+  state.applyBotItemActivityMarks(patch)
+  return useAppStore.getState().botItemActivityMarks
+}
+
+export function markBotItemEntriesRead(
+  entries: readonly ItemEntry[],
+  itemsByBot: BotItemsByBot
+): void {
+  const news = entries.filter((entry) => !entry.todo && !entry.gone)
+  if (news.length === 0) {
+    return
+  }
+  const marks = applyItemMarks(news, readBotItemMarkPatch)
+  const bots = new Map(news.map((entry) => [botRefKey(entry.bot), entry.bot]))
+  advanceBotItemCursors(itemsByBot, bots.values(), marks)
+}
+
+export function markBotItemEntriesUnread(entries: readonly ItemEntry[]): void {
+  const news = entries.filter((entry) => !entry.todo && !entry.gone)
+  if (news.length > 0) {
+    applyItemMarks(news, unreadBotItemMarkPatch)
+  }
+}
+
+/** Deletes marks of items that left a bot's Needs you, for every bot whose list has been read. */
+export function pruneBotItemMarks(
+  itemsByBot: BotItemsByBot,
+  countedBotsByKey: ReadonlyMap<string, Bot>,
+  marks: BotItemActivityMarks
+): void {
+  const patch: Record<string, null> = {}
+  for (const [botKey, { items }] of itemsByBot) {
+    const bot = countedBotsByKey.get(botKey)
+    if (bot && items) {
+      Object.assign(patch, pruneBotItemMarksPatch(marks, bot, items))
+    }
+  }
+  if (Object.keys(patch).length > 0) {
+    useAppStore.getState().applyBotItemActivityMarks(patch)
+  }
+}
