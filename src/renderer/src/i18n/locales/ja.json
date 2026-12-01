@@ -722,7 +722,8 @@
           "custom": "カスタム",
           "indentation": "インデント",
           "long_lines": "長い行",
-          "about": "バージョン情報"
+          "about": "バージョン情報",
+          "aboutTitle": "バージョン情報"
         }
       },
       "cli": {

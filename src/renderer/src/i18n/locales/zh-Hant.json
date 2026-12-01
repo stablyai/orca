@@ -2160,7 +2160,8 @@
           "custom": "自訂",
           "indentation": "縮排",
           "long_lines": "長行",
-          "about": "關於"
+          "about": "關於",
+          "aboutTitle": "關於"
         }
       },
       "cli": {

@@ -1317,7 +1317,8 @@
           "custom": "personalizado",
           "indentation": "sangría",
           "long_lines": "líneas largas",
-          "about": "acerca de"
+          "about": "acerca de",
+          "aboutTitle": "Acerca de"
         }
       },
       "cli": {

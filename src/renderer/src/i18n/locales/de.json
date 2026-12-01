@@ -1426,7 +1426,8 @@
           "custom": "benutzerdefiniert",
           "indentation": "Einrückung",
           "long_lines": "lange Zeilen",
-          "about": "über"
+          "about": "über",
+          "aboutTitle": "Info"
         }
       },
       "cli": {

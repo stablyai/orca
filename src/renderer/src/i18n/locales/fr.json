@@ -1695,7 +1695,8 @@
           "custom": "personnalisé",
           "indentation": "indentation",
           "long_lines": "lignes longues",
-          "about": "à propos"
+          "about": "à propos",
+          "aboutTitle": "À propos"
         }
       },
       "cli": {
