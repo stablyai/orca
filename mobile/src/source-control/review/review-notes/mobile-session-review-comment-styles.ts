@@ -97,6 +97,19 @@ export const mobileSessionReviewCommentStylesSheet = themedStyleSheet((colors) =
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs
   },
+  markdownCopyButton: {
+    backgroundColor: colors.bgRaised,
+    borderWidth: 0
+  },
+  markdownFloatingButtonActive: {
+    backgroundColor: colors.bgRaised,
+    borderColor: colors.accentBlue
+  },
+  markdownKeyboardDismissButton: {
+    width: 34,
+    justifyContent: 'center',
+    paddingHorizontal: 0
+  },
   markdownSaveButton: {
     backgroundColor: colors.bgRaised
   },

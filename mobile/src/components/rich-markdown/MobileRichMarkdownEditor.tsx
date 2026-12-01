@@ -28,6 +28,8 @@ export type MobileRichMarkdownEditorComponentProps = Omit<
   'onOpenLink'
 > & {
   onOpenLink?: (url: string) => void
+  initialScrollRatio?: number
+  onScrollRatioChange?: (ratio: number) => void
   /** Loads a workspace-relative image path; without it those images stay unloaded. */
   loadImageSource?: (path: string) => Promise<string>
   /** What sits under the format row while editing: the keyboard, or the home indicator when it is down. */
@@ -40,11 +42,14 @@ const IDLE_FORMAT_STATE: MobileRichMarkdownFormatState = { focused: false, activ
 
 // Mount rich-markdown document directly with shared controller/toolbar; call handleMessage, never shell’s window.ReactNativeWebView bridge.
 // Link/Image ask TextInputModal because both native shells’ window.prompt returns null (no dialog delegate).
+// Accept but never call onKeyboardInsetChange: page visualViewport and keyboard-occlusion already measure same cover, so callback would double-lift toolbar.
 function MobileRichMarkdownEditorWebInner({
   content,
   editable,
   onChange,
   onOpenLink,
+  initialScrollRatio,
+  onScrollRatioChange,
   loadImageSource,
   formatRowBottom,
   onEditingChange
@@ -66,6 +71,14 @@ function MobileRichMarkdownEditorWebInner({
   const [formatState, setFormatState] = useState<MobileRichMarkdownFormatState>(IDLE_FORMAT_STATE)
   const editing = formatState.focused && editable
 
+  const onScrollRatioChangeRef = useRef(onScrollRatioChange)
+  useEffect(() => {
+    onScrollRatioChangeRef.current = onScrollRatioChange
+  }, [onScrollRatioChange])
+
+  const initialScrollRatioRef = useRef(initialScrollRatio)
+  const restoredScrollRef = useRef(false)
+
   const send = useCallback((call: (api: RichMarkdownEditorApi) => void) => {
     const mounted = documentRef.current
     if (mounted) {
@@ -80,6 +93,20 @@ function MobileRichMarkdownEditorWebInner({
       setMarkdown: (markdown: string, generation: number) =>
         send((api) => {
           api.setMarkdown(markdown, generation)
+          if (
+            !restoredScrollRef.current &&
+            typeof initialScrollRatioRef.current === 'number' &&
+            initialScrollRatioRef.current > 0
+          ) {
+            const host = hostRef.current
+            if (host instanceof HTMLElement) {
+              const maxScroll = host.scrollHeight - host.clientHeight
+              if (maxScroll > 0) {
+                host.scrollTop = initialScrollRatioRef.current * maxScroll
+                restoredScrollRef.current = true
+              }
+            }
+          }
         }),
       setEditable: (nextEditable: boolean) =>
         send((api) => {
@@ -162,6 +189,33 @@ function MobileRichMarkdownEditorWebInner({
     if (!(host instanceof HTMLElement)) {
       return
     }
+
+    const restoreInitialScroll = () => {
+      if (
+        restoredScrollRef.current ||
+        typeof initialScrollRatioRef.current !== 'number' ||
+        initialScrollRatioRef.current <= 0
+      ) {
+        return
+      }
+      const maxScroll = host.scrollHeight - host.clientHeight
+      if (maxScroll > 0) {
+        host.scrollTop = initialScrollRatioRef.current * maxScroll
+        restoredScrollRef.current = true
+      }
+    }
+
+    const handleScroll = () => {
+      restoredScrollRef.current = true
+      const maxScroll = host.scrollHeight - host.clientHeight
+      if (maxScroll > 0) {
+        const ratio = Math.max(0, Math.min(1, host.scrollTop / maxScroll))
+        onScrollRatioChangeRef.current?.(ratio)
+      }
+    }
+
+    host.addEventListener('scroll', handleScroll, { passive: true })
+
     const live = mountRichMarkdownWebDocument(host, {
       postToHost: (message) => receiveRef.current?.(message),
       promptForUrl,
@@ -172,7 +226,17 @@ function MobileRichMarkdownEditorWebInner({
       call(live.send)
     }
     beforeMountRef.current = []
+
+    restoreInitialScroll()
+    const rafId = requestAnimationFrame(restoreInitialScroll)
+    const timerId = setTimeout(restoreInitialScroll, 50)
+    const timerId2 = setTimeout(restoreInitialScroll, 200)
+
     return () => {
+      cancelAnimationFrame(rafId)
+      clearTimeout(timerId)
+      clearTimeout(timerId2)
+      host.removeEventListener('scroll', handleScroll)
       documentRef.current = null
       // Settle modal before disposing document so command resumes into stopped/refusing document rather than retaining mount scope.
       pendingUrlRef.current?.(null)
