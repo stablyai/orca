@@ -112,10 +112,10 @@ export function ActivityInboxBotItemPopoverFrame({
         aria-label={itemTitle}
         tone="panel"
         side="right"
-        align="start"
+        align="center"
         sideOffset={8}
         collisionPadding={12}
-        sticky="partial"
+        sticky="always"
         wheelScroll
         onOpenAutoFocus={(event) => {
           dismissedFromInsideRef.current = false
@@ -153,7 +153,7 @@ export function ActivityInboxBotItemPopoverFrame({
             event.preventDefault()
           }
         }}
-        className="flex h-[min(560px,var(--radix-popover-content-available-height,560px))] w-[min(400px,var(--radix-popover-content-available-width,400px))] min-w-[280px] flex-col [--bot-item-surface:var(--popover)]"
+        className="flex h-[min(860px,calc(100vh-24px),var(--radix-popover-content-available-height,860px))] w-[min(460px,var(--radix-popover-content-available-width,460px))] min-w-[280px] flex-col [--bot-item-surface:var(--popover)]"
       >
         <ActivityInboxBotItemPopoverPane
           bot={bot}
