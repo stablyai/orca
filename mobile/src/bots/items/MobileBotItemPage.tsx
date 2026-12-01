@@ -19,12 +19,8 @@ import {
 import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
 import { isBotItemReplyingTo } from '../../../../src/shared/bots/bot-item-replying'
 import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
-import {
-  LIST_ROW_PADDING,
-  ListGroup,
-  ListRow,
-  SectionHeader
-} from '../../components/list/ListGroup'
+import { ListGroup, SectionHeader } from '../../components/list/ListGroup'
+import { LIST_ROW_PADDING, ListRow } from '../../components/list/ListRow'
 import { MobileEdgeFade } from '../../components/list/MobileEdgeFade'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'

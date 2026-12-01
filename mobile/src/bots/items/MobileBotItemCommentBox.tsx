@@ -198,10 +198,7 @@ export function MobileBotItemCommentBox({
   // Send waits for every photo's upload, as on the desktop. A second comment queues behind one
   // still in flight: the store posts them in order.
   const canSend =
-    online &&
-    (text.trim().length > 0 || photos.images.length > 0) &&
-    !photos.uploading &&
-    !micLive
+    online && (text.trim().length > 0 || photos.images.length > 0) && !photos.uploading && !micLive
   const send = () => {
     if (canSend) {
       let skills: BotItemCommentSkill[]
