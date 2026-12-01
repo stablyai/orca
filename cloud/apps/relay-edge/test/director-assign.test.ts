@@ -83,15 +83,33 @@ describe('HostRelay as the director', () => {
     expect(await setup('spike').relay.directorAssign(ask())).toEqual({ outcome: 'unavailable' })
   })
 
-  it('with take-back on, takes a settled leftover row back: newer epoch, hello passes, old devices gone', async () => {
+  it('with take-back on, takes a settled leftover row back: newer epoch, hello passes, old devices and invites gone', async () => {
     const { relay, store } = setup({ DIRECTOR_TAKE_BACK: '1' })
-    await relay['store'].applyAssignment({ userId: USER, relayHostId: HOST, cellId: CELL, assignmentEpoch: 2 })
-    await store().createInvite({ userId: USER, relayHostId: HOST }, 'phone-1')
+    const device = {
+      user_id: USER,
+      relay_host_id: HOST,
+      relay_device_id: 'phone-1',
+      current_hash: hashCredential('C'.repeat(43)),
+      current_version: 1,
+      current_expires_at: Date.now() + 86_400_000,
+      grace_hash: null,
+      grace_version: null,
+      grace_expires_at: null,
+      revoked_at: null,
+      updated_at: Date.now()
+    }
+    // On the edge with a device set (as a legacy move onto the edge brings one) and an open invite.
+    await relay['store'].applyAssignment({ userId: USER, relayHostId: HOST, cellId: CELL, assignmentEpoch: 2, devices: [device] })
+    await store().createInvite({ userId: USER, relayHostId: HOST }, 'phone-2')
+    expect(relay['store'].exportDevices()).toHaveLength(1)
+    const invites = () => relay['store']['sql'].exec('SELECT COUNT(*) AS n FROM relay_invites').toArray()[0].n
+    expect(invites()).toBe(1)
     // Moved away (the director exported the devices first), then the other cell went away.
     await relay['store'].applyAssignment({ userId: USER, relayHostId: HOST, cellId: 'us-c1', assignmentEpoch: 3 }, Date.now() - TAKE_BACK_AFTER_MS)
     expect(await relay.directorAssign(ask())).toEqual({ outcome: 'assigned', cellUrl: EDGE_URL, assignmentEpoch: 4 })
     expect(await relay['store'].verifyAssignment(USER, HOST, 4)).toBe(true)
     expect(relay['store'].exportDevices()).toEqual([])
+    expect(invites()).toBe(0)
   })
 
   it('with take-back on, a row that changed recently stays the legacy director\'s', async () => {

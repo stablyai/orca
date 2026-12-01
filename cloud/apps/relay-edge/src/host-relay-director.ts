@@ -31,12 +31,13 @@ export abstract class HostRelayDirector extends HostRelayPhones {
       if (plan.outcome === 'elsewhere') { metric(this.env, 'director', 1, 'assign:elsewhere') }
       return { outcome: plan.outcome }
     }
-    if (current && current.cellId !== cellId) { metric(this.env, 'director', 1, 'assign:take_back') }
+    const takingBack = current !== null && current.cellId !== cellId
     // Erasure index (user-index.ts): the first director-native answer for this host (a new
     // object, or a row a legacy push left) and an account switch. Queued before the assignment
     // is written, so an interrupted assign can leave an extra entry but never a missing one; the
     // alarm sends it, never this request.
-    if (handedUrl === undefined || current?.userId !== ask.userId) {
+    // A take-back too: the row may have changed hands while the host was away, and an add is idempotent.
+    if (handedUrl === undefined || takingBack || current?.userId !== ask.userId) {
       await this.queueUserIndex(ask.relayHostId, userIndexOps(ask.userId, current?.userId ?? null))
     }
     if (plan.write) {
@@ -49,6 +50,7 @@ export abstract class HostRelayDirector extends HostRelayPhones {
         ...(plan.write.wipe ? { devices: [] } : {})
       })
       if (result.outcome !== 'applied') { return { outcome: 'unavailable' } }
+      if (takingBack) { metric(this.env, 'director', 1, 'assign:take_back') }
     }
     if (handedUrl !== ask.cellUrl) { await this.ctx.storage.put(DIRECTOR_URL_KEY, ask.cellUrl) }
     // Arms the daily sweep on a newly placed object (and the index write's first attempt).
