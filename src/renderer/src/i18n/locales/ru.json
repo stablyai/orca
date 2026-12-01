@@ -26226,6 +26226,8 @@
       "transcriptTooLarge": "Разговор {{label}} слишком большой, чтобы загрузить его в историю сессий. Попробуйте продолжить его прямо в {{label}}.",
       "openCodeScannerUnavailable": "История OpenCode пропущена, так как не удалось запустить фоновый сканер; приложение по-прежнему реагирует на действия.",
       "openCodeScanIncomplete": "Сканирование истории OpenCode не завершено: {{detail}}",
+      "orcaJournalScannerUnavailable": "История чатов Orca пропущена, так как не удалось запустить её сканер.",
+      "orcaJournalScanIncomplete": "Сканирование истории чатов Orca не завершено: {{detail}}",
       "openCodeWslReaderPreparing": "Подготовка модуля чтения SQLite в WSL. Обновите Vault после завершения настройки.",
       "openCodeWslReaderNotPrepared": "Модуль чтения SQLite в WSL не подготовлен. Обновите Vault, чтобы повторить попытку.",
       "openCodeDatabaseBusy": "{{label}} сейчас выполняет запись в {{name}}, поэтому история пропущена. Она будет прочитана повторно при следующем обновлении.",
