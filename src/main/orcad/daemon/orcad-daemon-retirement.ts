@@ -1,6 +1,7 @@
 // Daemons outlive orcad; retire only after their atomic cross-generation census proves no live sessions.
 // Busy/unresponsive daemons stay up, and orcad shutdown does not wait indefinitely.
 import {
+  countLiveDaemonSessionsAndRelays,
   releaseDaemonRetirementFence,
   requestIdleDaemonRetirement
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
@@ -17,21 +18,11 @@ export type OrcadDaemonRetirement = {
   lateRetirement?: Promise<boolean>
 }
 
-/** Daemon terminals and the kept chats still running or holding output (ended records aren't). */
 export async function countLiveOrcadDaemonSessions(): Promise<number | null> {
   try {
-    const { countLiveOrcadDaemonWork } = await import('../diagnostics/orcad-terminal-census')
-    return await countLiveOrcadDaemonWork()
+    return await countLiveDaemonSessionsAndRelays()
   } catch {
     return null
-  }
-}
-
-/** Nothing left to keep: the ended agents' records go now, as retiring would take them anyway. */
-async function closeFinishedRelaysWhenIdle(): Promise<void> {
-  if ((await countLiveOrcadDaemonSessions()) === 0) {
-    const { closeFinishedRelays } = await import('./orcad-finished-relays')
-    await closeFinishedRelays()
   }
 }
 
@@ -39,8 +30,6 @@ type RetirementPorts = {
   request: typeof requestIdleDaemonRetirement
   releaseFence: typeof releaseDaemonRetirementFence
   countLiveSessions: typeof countLiveOrcadDaemonSessions
-  /** Before asking: ended agents' records would otherwise keep the daemon busy for a day. */
-  closeFinished: () => Promise<void>
   timeoutMs: number
 }
 
@@ -48,24 +37,14 @@ const DEFAULT_PORTS: RetirementPorts = {
   request: requestIdleDaemonRetirement,
   releaseFence: releaseDaemonRetirementFence,
   countLiveSessions: countLiveOrcadDaemonSessions,
-  closeFinished: closeFinishedRelaysWhenIdle,
   timeoutMs: ORCAD_DAEMON_RETIREMENT_TIMEOUT_MS
 }
 
 export async function retireOrcadDaemonIfIdle(
   ports: Partial<RetirementPorts> = {}
 ): Promise<OrcadDaemonRetirement> {
-  const { request, releaseFence, countLiveSessions, closeFinished, timeoutMs } = {
-    ...DEFAULT_PORTS,
-    ...ports
-  }
-  const attempt = withTimeout(
-    closeFinished().catch(() => {}),
-    timeoutMs,
-    undefined
-  )
-    .then(() => request())
-    .catch(() => ({ state: 'unverifiable' as const }))
+  const { request, releaseFence, countLiveSessions, timeoutMs } = { ...DEFAULT_PORTS, ...ports }
+  const attempt = request().catch(() => ({ state: 'unverifiable' as const }))
   const result = await withTimeout<DaemonIdleRetirementResult | { state: 'timed-out' }>(
     attempt,
     timeoutMs,
