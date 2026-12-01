@@ -66,6 +66,8 @@ export type JournalConnectorReplyRow = JournalConnectorReplyKey & {
   cutFailure?: ConnectorFailure
   /** Its turn ended with no answer and was asked once more; never asked again. */
   emptyRetried?: true
+  /** Owed, but waits until the delivery whose answer key it names was accepted (the owed read). */
+  heldForAnswer?: true
   fill?: Omit<JournalConnectorReplyFill, keyof JournalConnectorReplyKey> & { filledAt: number }
   /** The quiet-marker rule in effect when it was admitted: 'trailing' drops only the trailing
    *  marker. Absent (admitted by an older build): the marker silences the whole reply, except an

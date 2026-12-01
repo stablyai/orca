@@ -105,12 +105,7 @@ export function replyEventsOf(rows: readonly Filled[]): ConnectorReplyEvent[] {
     groups.set(key, [...(groups.get(key) ?? []), row])
   }
   const events: ConnectorReplyEvent[] = []
-  // A group holding its answer's own row goes first: one told under that key without it (a message
-  // a Stop withdrew under the stopped turn's key) must not record the turn's request before it.
-  const ownsAnswer = (group: Filled[]) =>
-    group.some((row) => row.deliveryId === row.fill.answerDeliveryId)
-  const ordered = [...groups.values()].sort((a, b) => Number(ownsAnswer(b)) - Number(ownsAnswer(a)))
-  for (const group of ordered) {
+  for (const group of groups.values()) {
     const [first] = group
     const conversation = first && cloudConversation(first.conversation)
     if (!first || !conversation) {
@@ -150,6 +145,8 @@ export class ConnectorReplyOutbox {
   private waiting = 0
   private running: Promise<void> | null = null
   private again = false
+  // The last drain left a row held for its answer's own row (heldForAnswer).
+  private holding = false
   private retired = false
   private retry: ReturnType<typeof setTimeout> | null = null
 
@@ -188,6 +185,10 @@ export class ConnectorReplyOutbox {
       .sent(ids.map((deliveryId) => ({ account: this.account, deliveryId })))
       .catch((error: unknown) => console.warn('[connector] could not mark replies sent', error))
     this.forget(ids)
+    // A row held for its answer's own row may go once that row was accepted.
+    if (this.holding) {
+      void this.drain()
+    }
   }
 
   /** Signed out or another account: nothing of this one's goes anywhere again. */
@@ -224,6 +225,7 @@ export class ConnectorReplyOutbox {
     // flight, or refused) stays behind the cursor for a later drain; kept counts the refused.
     let after: string | null = null
     let kept = 0
+    this.holding = false
     for (;;) {
       let page: JournalConnectorReplyRow[]
       try {
@@ -239,11 +241,13 @@ export class ConnectorReplyOutbox {
         return
       }
       after = page.at(-1)?.deliveryId ?? after
+      this.holding ||= page.some((row) => row.heldForAnswer)
       const owed = page
         .filter(
           (row): row is Filled =>
             row.account === this.account &&
             row.fill !== undefined &&
+            !row.heldForAnswer &&
             !this.inFlight.has(row.deliveryId)
         )
         .map(fitted)
@@ -316,6 +320,8 @@ export class ConnectorReplyOutbox {
       if (this.retired) {
         return null
       }
+      // A row held for this one is read again on the next pass.
+      this.again ||= this.holding
       this.setWaiting(kept + (left -= 1))
     }
     return left

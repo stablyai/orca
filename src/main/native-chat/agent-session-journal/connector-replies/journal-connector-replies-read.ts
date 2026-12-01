@@ -5,6 +5,8 @@ import {
   type JournalConnectorReplyRow
 } from '../../../../shared/agent-session/journal/journal-connector-reply'
 
+import { CONNECTOR_LIMITS } from '../../../../../cloud/packages/connector-contract/src/connector-limits'
+
 // The reply outbox's reads (design item 125 §3), on the journal's reader workers.
 
 /** Rows not yet accepted: unfilled, or filled and unsent; one session's, or every one. */
@@ -41,31 +43,41 @@ export function hasUnsentJournalConnectorReply(
 
 // Every column a row reads but prose, which a page reads bounded.
 const OWED_COLUMNS = `account,delivery_id,source,external_id,session_id,epoch,message_id,queued,
-  outcome,answer_delivery_id,turn_item_id,failure_json,links_json,took_ms,turn_started_at,filled_at,cut_turn_id,
+  outcome,turn_item_id,failure_json,links_json,took_ms,turn_started_at,filled_at,cut_turn_id,
   cut_kind,claim_message_id,tools_ran,empty_retried`
 
+// A row withdrawn under another delivery's answer key (a message a person's Stop took back while
+// it waited behind that delivery's turn) names that delivery in its reply. It waits until the
+// delivery's own row was accepted (gone), so it can never be told first and record that request
+// as withdrawn: not by timing, retries, splits, pages or the HTTP drain's order. Past the cloud's
+// request wait, when that request has expired unanswered anyway, it goes under its own key.
+const HEAD_OWED = `EXISTS(SELECT 1 FROM journal_connector_replies AS head
+  WHERE head.account=r.account AND head.delivery_id=r.answer_delivery_id)`
+const JOINS_HEAD = `r.outcome='withdrawn' AND r.answer_delivery_id<>r.delivery_id`
+
 /** One page of an account's filled, unsent rows after a delivery id, in key order: what the outbox
- *  sends. Paged so a backlog never outgrows one reader reply. A prose over the cap (kept whole by
+ *  sends, held rows marked. Paged so a backlog never outgrows one reader reply. A prose over the cap (kept whole by
  *  an older build) comes cut to one character past it, so the sender still sees it as too long and
- *  cuts it the rest of the way, with its note. A row withdrawn under a stopped turn's answer key
- *  waits for that turn's own row: told first, it would record the turn's request as withdrawn. */
+ *  cuts it the rest of the way, with its note. */
 export function readOwedJournalConnectorReplies(
   db: Database.Database,
   account: string,
   after: string | null,
-  limit: number
+  limit: number,
+  now = Date.now()
 ): JournalConnectorReplyRow[] {
+  const expired = now - CONNECTOR_LIMITS.requestWaitMs
   return db
     .prepare(`SELECT ${OWED_COLUMNS},
+      CASE WHEN ${JOINS_HEAD} AND ${HEAD_OWED} THEN r.delivery_id ELSE r.answer_delivery_id END
+        AS answer_delivery_id,
+      ${JOINS_HEAD} AND r.filled_at>? AND ${HEAD_OWED} AS held,
       CASE WHEN octet_length(prose)>? THEN substr(prose,1,?) ELSE prose END AS prose
       FROM journal_connector_replies AS r
       WHERE account=? AND (? IS NULL OR delivery_id>?) AND outcome IS NOT NULL AND sent_at IS NULL
-        AND NOT (outcome='withdrawn' AND answer_delivery_id<>delivery_id AND EXISTS(
-          SELECT 1 FROM journal_connector_replies AS head
-          WHERE head.account=r.account AND head.delivery_id=r.answer_delivery_id
-            AND head.outcome IS NULL))
       ORDER BY delivery_id LIMIT ?`)
     .all(
+      expired,
       JOURNAL_CONNECTOR_REPLY_PROSE_BYTES,
       JOURNAL_CONNECTOR_REPLY_PROSE_BYTES + 1,
       account,
@@ -99,6 +111,7 @@ function replyRowOf(row: Record<string, unknown>): JournalConnectorReplyRow {
       : { claimMessageId: String(row.claim_message_id) }),
     ...(row.quiet_rule === 'trailing' ? { quietRule: 'trailing' as const } : {}),
     ...(Number(row.empty_retried) === 1 ? { emptyRetried: true as const } : {}),
+    ...(Number(row.held) === 1 ? { heldForAnswer: true as const } : {}),
     // An unfilled row's failure is its usage-limit cut's, kept for that cut's close.
     ...(outcome === undefined && row.failure_json !== null && row.failure_json !== undefined
       ? { cutFailure: JSON.parse(String(row.failure_json)) }
