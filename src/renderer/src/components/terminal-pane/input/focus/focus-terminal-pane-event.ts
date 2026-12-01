@@ -32,7 +32,7 @@ export function handleFocusTerminalPaneDetail(
     toggleExpandPane
   }: FocusTerminalPaneEventDeps
 ): void {
-  if (!detail?.tabId || detail.tabId !== tabId) {
+  if (!detail?.tabId || detail.tabId !== tabId || detail.signal?.aborted) {
     return
   }
   if (!manager || !detail.leafId) {
@@ -59,17 +59,23 @@ export function handleFocusTerminalPaneDetail(
     // Toggling the expanded pane collapses it, as moving to another pane does.
     toggleExpandPane?.(expandedPaneId)
   }
+  if (detail.signal?.aborted) {
+    return
+  }
   manager.setActivePane(resolution.numericPaneId, { focus: true })
+  if (detail.signal?.aborted) {
+    return
+  }
   if (detail.scrollToBottomIfOutputSinceLastView) {
     scrollToBottomIfOutputSinceLastView?.(resolution.numericPaneId)
   }
-  if (detail.flashFocusedPane) {
+  if (detail.flashFocusedPane && !detail.signal?.aborted) {
     const pane = manager.getPanes().find((candidate) => candidate.id === resolution.numericPaneId)
     if (pane) {
       flashFocusedPaneRim(pane.container)
     }
   }
-  if (detail.ackPaneKeyOnSuccess) {
+  if (detail.ackPaneKeyOnSuccess && !detail.signal?.aborted) {
     acknowledgeAgents([detail.ackPaneKeyOnSuccess])
   }
 }

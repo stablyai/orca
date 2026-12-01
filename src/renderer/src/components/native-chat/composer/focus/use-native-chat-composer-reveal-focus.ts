@@ -6,6 +6,7 @@ import { scheduleNextFrame } from '@/components/terminal-pane/input/ime/terminal
 import { getOverlayFocusOwners } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import type { NativeChatComposerHandle } from '../native-chat-composer-types'
 import { registerNativeChatPane } from './native-chat-composer-mount'
+import { suppressFloatingWorkspaceRevealFocus } from '@/components/floating-terminal/workspace/floating-workspace-activity-reveal'
 import {
   type ComposerFocusText,
   getNativeChatComposerFocusRequestGeneration,
@@ -57,6 +58,7 @@ export function useNativeChatComposerRevealFocus({
   // An explicit tab activation takes focus from inside the pane too, short of a text field.
   const explicitRef = useRef(false)
   const sourceOverlaysRef = useRef<readonly HTMLElement[]>([])
+  const reclaimIntentRef = useRef<{ signal?: AbortSignal; generation: number } | null>(null)
   const [reclaimCount, setReclaimCount] = useState(0)
 
   useLayoutEffect(
@@ -65,6 +67,7 @@ export function useNativeChatComposerRevealFocus({
       claimedRef.current = false
       explicitRef.current = false
       sourceOverlaysRef.current = []
+      reclaimIntentRef.current = null
     },
     []
   )
@@ -83,8 +86,12 @@ export function useNativeChatComposerRevealFocus({
     const reclaim = (
       onlyIfFocusUnclaimed = false,
       sourceOverlays: readonly HTMLElement[] = [],
-      text?: ComposerFocusText
+      text?: ComposerFocusText,
+      signal?: AbortSignal
     ): void => {
+      if (signal?.aborted) {
+        return
+      }
       if (text && 'append' in text) {
         composerRef.current?.appendText(text.append, { glow: true })
       } else if (text?.revealDraft) {
@@ -121,6 +128,10 @@ export function useNativeChatComposerRevealFocus({
       claimedRef.current = false
       explicitRef.current = true
       sourceOverlaysRef.current = sourceOverlays
+      reclaimIntentRef.current = {
+        signal,
+        generation: getNativeChatComposerFocusRequestGeneration()
+      }
       const active = rootRef.current?.ownerDocument.activeElement ?? null
       const siblingComposer = [...mountedComposers].some(
         (ownerRef) => ownerRef !== composerRef && ownerRef.current?.contains(active)
@@ -144,6 +155,7 @@ export function useNativeChatComposerRevealFocus({
       claimedRef.current = false
       explicitRef.current = false
       sourceOverlaysRef.current = []
+      reclaimIntentRef.current = null
       return
     }
     if (claimedTabIdRef.current !== tabId) {
@@ -157,6 +169,15 @@ export function useNativeChatComposerRevealFocus({
     let userInteracted = false
     let attempts = 0
     const requestGeneration = getNativeChatComposerFocusRequestGeneration()
+    const intent =
+      reclaimIntentRef.current?.generation === requestGeneration ? reclaimIntentRef.current : null
+    const focusSignal = intent?.signal
+    const activityOwnsReveal = (): boolean =>
+      rootRef.current?.closest('[data-floating-terminal-panel]') != null &&
+      suppressFloatingWorkspaceRevealFocus(tabId)
+    if (!intent && activityOwnsReveal()) {
+      return
+    }
     const ownerDocument = rootRef.current?.ownerDocument
     const cancelForPointer = (): void => {
       userInteracted = true
@@ -174,10 +195,13 @@ export function useNativeChatComposerRevealFocus({
       claimedRef.current = true
       explicitRef.current = false
       sourceOverlaysRef.current = []
+      reclaimIntentRef.current = null
       stopWatchingUserIntent()
     }
-    ownerDocument?.addEventListener('pointerdown', cancelForPointer, true)
-    ownerDocument?.addEventListener('keydown', cancelForFocusNavigation, true)
+    if (!focusSignal) {
+      ownerDocument?.addEventListener('pointerdown', cancelForPointer, true)
+      ownerDocument?.addEventListener('keydown', cancelForFocusNavigation, true)
+    }
     const claim = (): void => {
       if (cancelled) {
         return
@@ -186,7 +210,12 @@ export function useNativeChatComposerRevealFocus({
         stopWatchingUserIntent()
         return
       }
-      if (userInteracted || getOverlayFocusOwners(rootRef.current ?? undefined).length > 0) {
+      if (
+        userInteracted ||
+        focusSignal?.aborted ||
+        (!intent && activityOwnsReveal()) ||
+        getOverlayFocusOwners(rootRef.current ?? undefined).length > 0
+      ) {
         finish()
         return
       }
@@ -212,6 +241,10 @@ export function useNativeChatComposerRevealFocus({
         return
       }
       composerRef.current?.focus()
+      if (requestGeneration !== getNativeChatComposerFocusRequestGeneration()) {
+        stopWatchingUserIntent()
+        return
+      }
       attempts += 1
       if (attempts < REVEAL_FOCUS_FRAMES) {
         scheduleFrame(claim)

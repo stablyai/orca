@@ -14,6 +14,7 @@ import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
 import type { AppState } from '@/store/types'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
+import { openFloatingActivityThread } from './activity-floating-thread-target'
 
 // Use the scope filter’s focused-host fallback; local would misroute hostless runtime-owned workspaces.
 function getActivityThreadExecutionHostId(
@@ -62,7 +63,7 @@ export function createActivityThreadActions({
   markThreadUnread: (thread: AgentPaneThread) => void
   markThreadsRead: (threads: readonly AgentPaneThread[]) => void
   markThreadsUnread: (threads: readonly AgentPaneThread[]) => void
-  selectThread: (thread: AgentPaneThread) => void
+  selectThread: (thread: AgentPaneThread, signal?: AbortSignal, release?: () => void) => void
   jumpToWorkspace: (thread: AgentPaneThread) => void
   markAllThreadsRead: () => void
 } {
@@ -82,8 +83,16 @@ export function createActivityThreadActions({
 
   const markThreadUnread = (thread: AgentPaneThread): void => markThreadsUnread([thread])
 
-  const activateThreadTarget = (thread: AgentPaneThread): void => {
+  const activateThreadTarget = (
+    thread: AgentPaneThread,
+    signal?: AbortSignal,
+    release?: () => void
+  ): void => {
     const isFloatingTerminal = thread.worktree.id === FLOATING_TERMINAL_WORKTREE_ID
+    if (isFloatingTerminal && signal) {
+      openFloatingActivityThread(thread, signal, release)
+      return
+    }
     const executionHostId = getActivityThreadExecutionHostId(
       thread,
       getSettingsFocusedExecutionHostId(useAppStore.getState().settings)
@@ -99,8 +108,15 @@ export function createActivityThreadActions({
     ) {
       return
     }
+    if (signal?.aborted) {
+      return
+    }
     if (
-      activateStructuredAgentSessionTab({ worktreeId: thread.worktree.id, tabId: thread.tab.id })
+      activateStructuredAgentSessionTab({
+        worktreeId: thread.worktree.id,
+        tabId: thread.tab.id,
+        ...(signal ? { signal } : {})
+      })
     ) {
       if (isFloatingTerminal) {
         revealFloatingWorkspacePanel(useAppStore.getState())
@@ -119,17 +135,33 @@ export function createActivityThreadActions({
       revealFloatingWorkspacePanel(activated)
     }
     activated.setActiveTabType('terminal', thread.worktree.id)
+    if (signal?.aborted) {
+      return
+    }
     const parsed = parsePaneKey(thread.paneKey)
     activateTabAndFocusPane(
       thread.tab.id,
       parsed && parsed.tabId === thread.tab.id ? parsed.leafId : null,
-      { flashFocusedPane: true, scrollToBottomIfOutputSinceLastView: true }
+      {
+        flashFocusedPane: true,
+        scrollToBottomIfOutputSinceLastView: true,
+        ...(signal ? { signal, worktreeId: thread.worktree.id } : {})
+      }
     )
   }
 
-  const selectThread = (thread: AgentPaneThread): void => {
+  const selectThread = (
+    thread: AgentPaneThread,
+    signal?: AbortSignal,
+    release?: () => void
+  ): void => {
+    if (signal?.aborted) {
+      return
+    }
     setSelectedPaneKey?.(thread.paneKey)
-    activateThreadTarget(thread)
+    if (!signal?.aborted) {
+      activateThreadTarget(thread, signal, release)
+    }
   }
 
   const jumpToWorkspace = (thread: AgentPaneThread): void => {

@@ -22,6 +22,8 @@ import { installTerminalPaneMountEvents } from './terminal-pane-mount-events'
 import { cleanupTerminalPaneMount } from './terminal-pane-mount-cleanup'
 import type { UseTerminalPaneLifecycleDeps } from './terminal-pane-lifecycle-types'
 import type { TerminalPaneLifecycleRefs } from './use-terminal-pane-lifecycle-refs'
+import { suppressFloatingWorkspaceRevealFocus } from '@/components/floating-terminal/workspace/floating-workspace-activity-reveal'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 
 export function useTerminalPaneMountLifecycle(
   deps: UseTerminalPaneLifecycleDeps,
@@ -153,7 +155,12 @@ function mountTerminalPane(
   const releaseWebviewDragPassthrough: { current: (() => void) | null } = {
     current: null
   }
-  const queueResizeAll = preparation.queueResizeAll
+  const suppressMountFocus =
+    deps.worktreeId === FLOATING_TERMINAL_WORKTREE_ID &&
+    suppressFloatingWorkspaceRevealFocus(deps.tabId)
+  let mounting = true
+  const queueResizeAll = (focusActive: boolean): void =>
+    preparation.queueResizeAll(focusActive && !(mounting && suppressMountFocus))
   const managerContext = {
     deps,
     refs,
@@ -196,7 +203,8 @@ function mountTerminalPane(
     deps,
     refs,
     ptyDeps,
-    initialLayoutHadBuffers: preparation.initialLayoutHadBuffers
+    initialLayoutHadBuffers: preparation.initialLayoutHadBuffers,
+    suppressFocus: suppressMountFocus
   })
   if (ORCA_LAYOUT_OWNER_IS_MAIN) {
     runBootstrapSplitInMain({
@@ -205,14 +213,16 @@ function mountTerminalPane(
       tabId: deps.tabId,
       ptyDeps,
       issueCommandSplit: deps.issueCommandSplit,
-      isActive: deps.isActive
+      isActive: deps.isActive,
+      suppressFocus: suppressMountFocus
     })
   } else {
     runTerminalPaneBootstrapSplits({
       manager,
       ptyDeps,
       issueCommandSplit: deps.issueCommandSplit,
-      isActive: deps.isActive
+      isActive: deps.isActive,
+      suppressFocus: suppressMountFocus
     })
   }
   if (deps.issueCommandSplit) {
@@ -223,6 +233,7 @@ function mountTerminalPane(
   preparation.syncPaneCount()
   preparation.applyAppearance(manager)
   queueResizeAll(deps.isActive)
+  mounting = false
   deps.persistLayoutSnapshot()
   scheduleRuntimeGraphSync()
   const removeMountEvents = installTerminalPaneMountEvents({

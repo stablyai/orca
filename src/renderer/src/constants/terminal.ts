@@ -18,6 +18,8 @@ export const SYNC_FIT_PANES_EVENT = 'orca-sync-fit-panes'
 
 export type FocusTerminalPaneDetail = {
   tabId: string
+  worktreeId?: string
+  signal?: AbortSignal
   /** Use durable layout leaf UUIDs for cross-component focus; renderer-local PaneManager IDs change on replay/reload. */
   leafId: string | null
   /** Optional paneKey to ack only after the target leaf resolves and focuses. */

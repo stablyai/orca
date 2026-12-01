@@ -14,6 +14,11 @@ import { createFloatingWorkspaceTourInteractionSnapshot } from '@/components/flo
 import { persistFloatingTerminalPanelOpen } from '../state/floating-terminal-panel-view-state'
 import { useAppStore } from '../../../store/index'
 import { selectFloatingVisibleTabCount } from '../../../store/workspaces/floating/floating-workspace-panel-selector'
+import {
+  getFloatingWorkspacePanelAction,
+  registerFloatingWorkspaceActivityRevealOwner,
+  supersedeFloatingWorkspaceActivityReveal
+} from './floating-workspace-activity-reveal'
 
 export type FloatingWorkspacePanelState = ReturnType<typeof useFloatingWorkspacePanel>
 
@@ -79,26 +84,62 @@ export function useFloatingWorkspacePanel() {
     })
   }, [cancelReturnFocusFrame])
 
-  const setOpenWithFocus = useCallback(
-    (nextOpen: SetStateAction<boolean>): void => {
-      const resolvedOpen = typeof nextOpen === 'function' ? nextOpen(open) : nextOpen
+  const commitOpenWithFocus = useCallback(
+    (nextOpen: SetStateAction<boolean>, signal: AbortSignal, requireEnabled = false): void => {
+      const state = useAppStore.getState()
+      if (signal.aborted || (requireEnabled && state.settings?.floatingTerminalEnabled !== true)) {
+        return
+      }
+      const wasOpen = state.floatingWorkspacePanelOpen
+      const resolvedOpen = typeof nextOpen === 'function' ? nextOpen(wasOpen) : nextOpen
       // Telemetry updates Zustand; keep it outside the updater to avoid render-phase writes.
-      if (resolvedOpen && !open) {
-        tourInteractionSnapshotRef.current = createFloatingWorkspaceTourInteractionSnapshot(
-          useAppStore.getState()
-        )
+      if (resolvedOpen && !wasOpen) {
+        const tourSnapshot = createFloatingWorkspaceTourInteractionSnapshot(state)
+        if (
+          signal.aborted ||
+          (requireEnabled && useAppStore.getState().settings?.floatingTerminalEnabled !== true)
+        ) {
+          return
+        }
+        tourInteractionSnapshotRef.current = tourSnapshot
+        cancelReturnFocusFrame()
         rememberReturnFocus()
-      } else if (!resolvedOpen && open) {
+      } else if (!resolvedOpen && wasOpen) {
         restoreReturnFocus()
       }
       setOpen(resolvedOpen)
       // Persist only an enabled panel; an unhydrated flag must not overwrite restored open state.
-      if (enabled) {
+      const latest = useAppStore.getState()
+      if (
+        latest.settings?.floatingTerminalEnabled === true &&
+        latest.floatingWorkspacePanelOpen === resolvedOpen
+      ) {
         persistFloatingTerminalPanelOpen(resolvedOpen)
       }
     },
-    [enabled, open, setOpen, rememberReturnFocus, restoreReturnFocus]
+    [setOpen, cancelReturnFocusFrame, rememberReturnFocus, restoreReturnFocus]
   )
+  const setOpenWithFocus = useCallback(
+    (nextOpen: SetStateAction<boolean>): void => {
+      supersedeFloatingWorkspaceActivityReveal()
+      commitOpenWithFocus(nextOpen, getFloatingWorkspacePanelAction())
+    },
+    [commitOpenWithFocus]
+  )
+
+  useLayoutEffect(() => {
+    if (enabled) {
+      const unregister = registerFloatingWorkspaceActivityRevealOwner((signal) =>
+        commitOpenWithFocus(true, signal, true)
+      )
+      return () => {
+        unregister()
+        if (useAppStore.getState().settings?.floatingTerminalEnabled !== true) {
+          supersedeFloatingWorkspaceActivityReveal()
+        }
+      }
+    }
+  }, [commitOpenWithFocus, enabled])
 
   const openMaximized = useCallback((): void => {
     requestFloatingTerminalOpenMaximized()
@@ -119,7 +160,9 @@ export function useFloatingWorkspacePanel() {
   useEffect(() => {
     // Only hydrated flag-off means disable; closing during settings load would discard restored open state.
     if (settingsHydrated && !enabled) {
-      setOpenWithFocus(false)
+      if (useAppStore.getState().floatingWorkspacePanelOpen) {
+        setOpenWithFocus(false)
+      }
     }
   }, [settingsHydrated, enabled, setOpenWithFocus])
 

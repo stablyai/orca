@@ -1,7 +1,15 @@
 // Activity with the app rail on: one flat list of notifications, newest first, like Slack's Activity. Never a
 // monitor of what is running.
 import { recomputeOn } from '@/lib/recompute-on'
-import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore
+} from 'react'
 import { createPortal } from 'react-dom'
 import { useAppStore } from '@/store'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
@@ -36,7 +44,8 @@ import {
 import { activityInboxKind, isActivityInboxToDo } from './activity-inbox'
 import { botOfWorkspace, isBotWorkspaceId } from './activity-inbox-bot-workspace'
 import { activityThreadStatusId } from '../threads/activity-thread-presentation'
-import { followOpenedRowFocus, withOpenedEntry, type OpenedInboxRow } from './activity-inbox-opened'
+import { withOpenedEntry } from './activity-inbox-opened'
+import { watchActivityInboxOutsideInput } from './activity-inbox-outside-input'
 import {
   ActivityInboxBotItemsReader,
   isNewToYou,
@@ -134,16 +143,18 @@ export default function ActivityInbox({
       ? getFocusedAgentPaneKeyForWorktree(s, s.activeWorktreeId)
       : null
   )
-  // The row you last opened from this list; kept listed and highlighted until you open another, leave
-  // Activity, or (an agent row) move on from its pane. Followed during render, not in an effect, so a row you
-  // switched away from never paints for a frame after it should have gone.
-  const [openedRow, setOpenedRow] = useState<OpenedInboxRow | null>(null)
-  const followedRow = followOpenedRowFocus(openedRow, focusedPaneKey)
-  if (followedRow !== openedRow) {
-    setOpenedRow(followedRow)
-  }
-  const opened = followedRow?.entry ?? null
+  const rootRef = useRef<HTMLDivElement>(null)
+  const attemptRef = useRef<AbortController | null>(null)
+  const [opened, setOpened] = useState<ActivityInboxEntry | null>(null)
   const openedKey = opened?.key ?? null
+  useLayoutEffect(
+    () => () => {
+      const attempt = attemptRef.current
+      attemptRef.current = null
+      attempt?.abort()
+    },
+    []
+  )
   const [itemsByBot, setItemsByBot] = useState<ReadonlyMap<string, BotItemsNeedingYou>>(
     () => new Map()
   )
@@ -229,9 +240,7 @@ export default function ActivityInbox({
         }
         const botOfThread = (thread: AgentPaneThread): Bot | null =>
           botOfWorkspace(useAppStore.getState(), bots, thread.worktree)
-        return withOpenedEntry(all, opened, allThreads, botOfThread).sort(
-          (a, b) => b.at - a.at
-        )
+        return withOpenedEntry(all, opened, allThreads, botOfThread).sort((a, b) => b.at - a.at)
       }),
     [
       agentEntries,
@@ -267,29 +276,66 @@ export default function ActivityInbox({
   // own per-item seen mark so the bot's other unread items stay listed and keep lighting the dot. Once every
   // listed Needs you item of that bot is seen, advance the host's mark up to the newest shown event.
   const openEntry = useCallback(
-    (entry: ActivityInboxEntry) => {
-      setOpenedRow({ entry, focusLanded: false })
+    (entry: ActivityInboxEntry, activate: (signal: AbortSignal, release: () => void) => void) => {
+      const previous = attemptRef.current
+      const attempt = new AbortController()
+      const { signal } = attempt
+      attemptRef.current = attempt
+      previous?.abort()
+      if (signal.aborted) {
+        return
+      }
+      const release = (): void => {
+        if (attemptRef.current === attempt) {
+          attemptRef.current = null
+          setOpened(null)
+          attempt.abort()
+        }
+      }
+      setOpened(entry)
       if (entry.kind !== 'item') {
         setPopoverItem(null)
       }
-      if (entry.kind === 'agent') {
-        markThreadRead(entry.thread)
-      } else if (entry.kind === 'item' && !entry.gone && !entry.todo) {
-        noteBotItemSeen(entry.bot, entry.item.uid, othersLastOf(entry.item))
-        const botState = itemsByBot.get(botRefKey(entry.bot))
-        if (
-          botState?.items &&
-          botState.seen !== null &&
-          botState.items.every((item) => !isNewToYou(entry.bot, item, botState.seen))
-        ) {
-          const upTo = maxOthersLastOf(botState.items)
-          if (upTo > readBotItemsSeen(entry.bot)) {
-            void markBotItemsSeen(entry.bot, botItemEventId(upTo))
+      let openedGestureComplete: (() => void) | undefined
+      try {
+        if (entry.kind === 'agent') {
+          if (rootRef.current) {
+            openedGestureComplete = watchActivityInboxOutsideInput(
+              rootRef.current,
+              actionsTarget,
+              signal,
+              release
+            )
+          }
+          if (!signal.aborted) {
+            markThreadRead(entry.thread)
+          }
+        } else if (entry.kind === 'item' && !entry.gone && !entry.todo) {
+          noteBotItemSeen(entry.bot, entry.item.uid, othersLastOf(entry.item))
+          const botState = itemsByBot.get(botRefKey(entry.bot))
+          if (
+            !signal.aborted &&
+            botState?.items &&
+            botState.seen !== null &&
+            botState.items.every((item) => !isNewToYou(entry.bot, item, botState.seen))
+          ) {
+            const upTo = maxOthersLastOf(botState.items)
+            if (upTo > readBotItemsSeen(entry.bot)) {
+              void markBotItemsSeen(entry.bot, botItemEventId(upTo))
+            }
           }
         }
+        if (!signal.aborted) {
+          activate(signal, release)
+        }
+      } catch (error) {
+        release()
+        throw error
+      } finally {
+        openedGestureComplete?.()
       }
     },
-    [itemsByBot, markThreadRead]
+    [actionsTarget, itemsByBot, markThreadRead]
   )
   useEffect(() => {
     recomputeOn([seenVersion], () => {
@@ -355,12 +401,8 @@ export default function ActivityInbox({
   // To-dos (access requests, an older host's items) are left alone by Mark all read, so they never keep it enabled.
   const hasUnread = hasUnreadThreads || unreadItemRows.length > 0
 
-  // A bot item or access request you opened stays selected until you open another row, wherever focus goes
-  // next (opening one focuses the bot's chat). Otherwise an agent row follows the pane you have focused; until
-  // a focus lands, the agent row you opened keeps the highlight.
   const focusedKey = focusedPaneKey === null ? null : `agent:${focusedPaneKey}`
-  const selectedKey =
-    opened && opened.kind !== 'agent' ? opened.key : (focusedKey ?? opened?.key ?? null)
+  const selectedKey = openedKey ?? focusedKey
 
   // A bot whose items are still being read may hold the only rows: say nothing rather than "all caught up".
   const itemsPending = sources.bots.some(({ bot }) => !itemsByBot.get(botRefKey(bot))?.items)
@@ -385,7 +427,10 @@ export default function ActivityInbox({
   }, [])
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-1.5 pb-2 scrollbar-sleek">
+    <div
+      ref={rootRef}
+      className="flex min-h-0 flex-1 flex-col overflow-y-auto px-1.5 pb-2 scrollbar-sleek"
+    >
       {actions}
       {sources.bots.map(({ bot }) => (
         <ActivityInboxBotItemsReader key={botRefKey(bot)} bot={bot} onItems={onItems} />

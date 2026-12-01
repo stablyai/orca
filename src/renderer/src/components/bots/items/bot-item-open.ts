@@ -13,10 +13,23 @@ function announce(): void {
   listeners.forEach((listener) => listener())
 }
 
-export function openBotItem(bot: BotRef, uid: string): void {
-  request = { bot: botRefKey(bot), uid }
+export function openBotItem(bot: BotRef, uid: string, signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    return
+  }
+  const next = { bot: botRefKey(bot), uid }
+  request = next
   useAppStore.getState().setRightSidebarTab('bot-activity')
-  useAppStore.getState().setRightSidebarOpen(true)
+  if (!signal?.aborted) {
+    useAppStore.getState().setRightSidebarOpen(true)
+  }
+  if (signal?.aborted) {
+    if (request === next) {
+      request = null
+      announce()
+    }
+    return
+  }
   announce()
 }
 
