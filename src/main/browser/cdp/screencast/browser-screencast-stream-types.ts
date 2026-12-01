@@ -50,6 +50,8 @@ export type BrowserScreencastSession = {
   stop: () => void
   done: Promise<void>
   updateViewport: (viewport: BrowserScreencastViewport) => Promise<void>
+  /** Emits a fresh snapshot frame on every active lane (e.g. after clean grab teardown on a static page). */
+  emitSnapshotFrame?: () => void
   /** The lane opened from the start options. */
   firstLane: BrowserScreencastLane
   openLane: (

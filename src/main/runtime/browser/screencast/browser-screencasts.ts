@@ -59,6 +59,13 @@ export class RuntimeBrowserScreencasts {
     >
   ) {}
 
+  emitFreshFrame(browserPageId: string): void {
+    const active = this.activeScreencastsByPageId.get(browserPageId)
+    if (active && !active.stopping) {
+      active.session?.emitSnapshotFrame?.()
+    }
+  }
+
   async browserScreencast(
     params: BrowserScreencastParams,
     stream: {

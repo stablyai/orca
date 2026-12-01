@@ -49,7 +49,8 @@ export class RuntimeBrowserGrab {
       RuntimeBrowserCommandTargets,
       'resolveBrowserCommandTarget' | 'resolveBrowserPageWebContents'
     >,
-    private readonly catalog: Pick<RuntimeBrowserTabCatalog, 'resolveClientHostedBrowserPage'>
+    private readonly catalog: Pick<RuntimeBrowserTabCatalog, 'resolveClientHostedBrowserPage'>,
+    private readonly onCleanTeardown?: (browserPageId: string) => void
   ) {}
 
   /** Passive lookups never wake, mount or wait on a page; a dormant page resolves no guest. */
@@ -153,6 +154,9 @@ export class RuntimeBrowserGrab {
     if (params.enabled && signal?.aborted) {
       cancelBrowserGrabMode(browserPageId, resolveGuest, params.requestId, 'runtime')
       return supersededGrabMode()
+    }
+    if (!params.enabled && result.ok && result.clean === true) {
+      this.onCleanTeardown?.(browserPageId)
     }
     return result
   }
