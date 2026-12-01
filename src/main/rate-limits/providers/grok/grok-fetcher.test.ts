@@ -18,7 +18,8 @@ function writeAuth(entries: Record<string, unknown>): void {
   writeFileSync(join(grokHome, 'auth.json'), JSON.stringify(entries))
 }
 
-const expiry = (offsetMs: number): string => new Date(Date.now() + offsetMs).toISOString()
+const NOW = Date.UTC(2026, 11, 1, 12)
+const expiry = (offsetMs: number): string => new Date(NOW + offsetMs).toISOString()
 const cursorSession = {
   key: 'cursor-token',
   oidc_issuer: 'https://cursor.com',
@@ -26,12 +27,15 @@ const cursorSession = {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(NOW)
   grokHome = mkdtempSync(join(tmpdir(), 'orca-grok-auth-'))
   process.env.GROK_HOME = grokHome
   fetchMock.mockReset()
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   rmSync(grokHome, { recursive: true, force: true })
   if (originalGrokHome === undefined) {
     delete process.env.GROK_HOME
