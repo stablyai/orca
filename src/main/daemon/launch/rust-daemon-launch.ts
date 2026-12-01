@@ -73,7 +73,7 @@ async function relocatePackagedWindowsRustBinary(sourcePath: string): Promise<st
 }
 
 export async function resolveRustDaemonBinary(): Promise<string | null> {
-  if (process.env.ORCA_USE_RUST_DAEMON !== '1') {
+  if (process.env.ORCA_USE_RUST_DAEMON === '0') {
     return null
   }
   const mode = process.platform === 'win32' ? fsConstants.F_OK : fsConstants.X_OK
@@ -133,7 +133,7 @@ export type RustDaemonLaunchResult = {
   client: DaemonClient
 }
 
-/** Opt-in launcher for `native/orca-terminal-host` (`ORCA_USE_RUST_DAEMON=1`); returns null to fall back to Node. */
+/** Launcher for `native/orca-terminal-host` (default ON; set `ORCA_USE_RUST_DAEMON=0` to force Node fallback). */
 export async function tryLaunchRustDaemon(
   params: RustDaemonLaunchParams,
   resolvedBinPath?: string | null
