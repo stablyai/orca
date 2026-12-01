@@ -1,0 +1,57 @@
+import type { AcpTurnEnding } from './acp-dialect'
+
+// agy's line for a Google API error it couldn't run a turn past, e.g. "<warning sign> agent executor error:
+// generating and executing: Error 400, Message: API key not valid. ..., Status: INVALID_ARGUMENT,
+// Details: [map[...]]". The message is Google's own sentence; the status and details are for support.
+// The bundle must stay ASCII, so the warning sign is escaped.
+const MAX_PARSED_LENGTH = 16_384
+// Google names a refused key in its ErrorInfo reason (API_KEY_INVALID, API_KEY_EXPIRED, ...).
+const KEY_REASON = /\breason:API_KEY_[A-Z_]+/
+const EXECUTOR_API_ERROR =
+  /^(\u26a0 agent executor error: [^\n]*?Error (\d{3}), Message: ([^\n]*?)), Status: ([A-Z_]+)(?:, Details: ([^\n]*))?$/
+const PLACEHOLDER_MODEL_ENUM = /^MODEL_PLACEHOLDER_[A-Za-z0-9_]+$/
+const UNKNOWN_PLACEHOLDER_MODEL_KEY = /\bunknown model key MODEL_PLACEHOLDER_[A-Za-z0-9_]+\b/
+
+export const ANTIGRAVITY_POISONED_MODEL_MESSAGE =
+  'Antigravity lost its model configuration and reset this session. Send your message again to continue.'
+
+export const isAntigravityPlaceholderModel = (value: string): boolean =>
+  PLACEHOLDER_MODEL_ENUM.test(value.trim())
+
+export const isAntigravityUnknownPlaceholderModelError = (text: string | undefined): boolean =>
+  text !== undefined && UNKNOWN_PLACEHOLDER_MODEL_KEY.test(text)
+
+/** agy's executor-error line for a Google API error as Google's sentence first, then the whole
+ *  line, broken at its Status and Details, under Details. Other notices keep their own words. */
+export function antigravityExecutorErrorWords(
+  notice: string
+): Pick<AcpTurnEnding, 'failureDetail' | 'failureFrame'> | undefined {
+  if (isAntigravityUnknownPlaceholderModelError(notice)) {
+    return { failureDetail: ANTIGRAVITY_POISONED_MODEL_MESSAGE, failureFrame: notice }
+  }
+  // The lazy groups backtrack on a long line; agy's own lines are far shorter, and a longer one
+  // keeps its raw words.
+  if (notice.length > MAX_PARSED_LENGTH) {
+    return undefined
+  }
+  const match = EXECUTOR_API_ERROR.exec(notice)
+  if (!match) {
+    return undefined
+  }
+  const [, lead, code, rawMessage, status, details] = match
+  const message = rawMessage.trim()
+  const keyRejected = details !== undefined && KEY_REASON.test(details)
+  const failureDetail = !message
+    ? `Google returned error ${code} (${status}).`
+    : keyRejected
+      ? `Google rejected the API key: ${message}`
+      : `Google returned an error: ${message}`
+  return {
+    failureDetail,
+    failureFrame: [
+      lead,
+      `Status: ${status}`,
+      ...(details === undefined ? [] : [`Details: ${details}`])
+    ].join('\n')
+  }
+}

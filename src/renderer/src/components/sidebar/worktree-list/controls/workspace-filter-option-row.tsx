@@ -1,4 +1,5 @@
 import type React from 'react'
+import { setDefaultBranchHiddenByUser } from '../../workspace-visibility/default-branch-visibility-actions'
 import {
   CalendarClock,
   GitBranch,
@@ -12,6 +13,7 @@ import type { AppState } from '@/store/types'
 import { translate } from '@/i18n/i18n'
 import type { WorkspaceViewOptionKey } from '../../../../../../shared/workspace-view/workspace-view-options'
 import { FilterToggleRow } from './FilterToggleRow'
+import { setShowSleepingWorkspacesKeepingActiveRow } from './sleeping-workspaces-visibility'
 
 export type WorkspaceFilterOptionKey = Extract<
   WorkspaceViewOptionKey,
@@ -42,7 +44,7 @@ const FILTER_ROWS: Record<WorkspaceFilterOptionKey, FilterRow> = {
         'Hide sleeping'
       ),
     checked: (state) => !state.showSleepingWorkspaces,
-    set: (hide) => useAppStore.getState().setShowSleepingWorkspaces(!hide)
+    set: (hide) => setShowSleepingWorkspacesKeepingActiveRow(!hide)
   },
   alwaysShowDefaultBranchWorkspace: {
     icon: <GitBranch className="size-3.5" />,
@@ -68,7 +70,7 @@ const FILTER_ROWS: Record<WorkspaceFilterOptionKey, FilterRow> = {
         'Hide default branch'
       ),
     checked: (state) => state.hideDefaultBranchWorkspace,
-    set: (next) => useAppStore.getState().setHideDefaultBranchWorkspace(next)
+    set: setDefaultBranchHiddenByUser
   },
   hideAutomationGeneratedWorkspaces: {
     icon: <CalendarClock className="size-3.5" />,

@@ -12,7 +12,8 @@ import {
   runRemoteServerUpdate,
   type RemoteServerUpdateEntry,
   type RemoteServerUpdateTransport
-} from '@/runtime/hosts/updates/remote-server-update-coordinator'
+} from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import { remoteServerUpdateErrorMessage } from '@/runtime/hosts/updates/remote-server-update-errors'
 import { runRemoteServerUpdateBatch } from '@/runtime/hosts/updates/remote-server-update-batch'
 
 const MAX_CONCURRENT_REMOTE_SERVER_UPDATES = 2
@@ -45,19 +46,34 @@ const transport: RemoteServerUpdateTransport = {
   download: (environmentId) =>
     callRemoteUpdater<RemoteServerUpdaterSnapshot>(environmentId, 'updater.download'),
   install: (environmentId) => callRemoteUpdater(environmentId, 'updater.install'),
-  wait: (milliseconds) => new Promise((resolve) => window.setTimeout(resolve, milliseconds))
+  wait: (milliseconds) => new Promise((resolve) => window.setTimeout(resolve, milliseconds)),
+  describeError: remoteServerUpdateErrorMessage
+}
+
+export type RemoteServerUpdateCheck = {
+  revision: number
+  options?: UpdateCheckOptions
 }
 
 export type RemoteServerUpdatesSlice = {
   remoteServerUpdates: Map<string, RemoteServerUpdateEntry>
   remoteServerUpdateCheckOptions: UpdateCheckOptions | null
+  remoteServerUpdatesCheckRevision: number
   remoteServerUpdatesChecking: boolean
   remoteServerUpdatesRunning: boolean
   remoteServerUpdateDialogOpen: boolean
+  /** Bumped synchronously on every open/close, so results from an earlier opening can be told apart. */
+  remoteServerUpdateDialogOpeningId: number
   remoteServerUpdatesLastCheckedAt: number | null
   setRemoteServerUpdateDialogOpen: (open: boolean) => void
-  refreshRemoteServerUpdates: (options?: UpdateCheckOptions) => Promise<void>
-  startRemoteServerUpdates: (environmentIds?: readonly string[]) => Promise<void>
+  refreshRemoteServerUpdates: (
+    options?: UpdateCheckOptions,
+    behavior?: { preserveFailureDetails: boolean }
+  ) => Promise<RemoteServerUpdateCheck | undefined>
+  startRemoteServerUpdates: (
+    environmentIds?: readonly string[],
+    expectedCheck?: RemoteServerUpdateCheck
+  ) => Promise<void>
 }
 
 export const createRemoteServerUpdatesSlice: StateCreator<
@@ -68,18 +84,23 @@ export const createRemoteServerUpdatesSlice: StateCreator<
 > = (set, get) => ({
   remoteServerUpdates: new Map(),
   remoteServerUpdateCheckOptions: null,
+  remoteServerUpdatesCheckRevision: 0,
   remoteServerUpdatesChecking: false,
   remoteServerUpdatesRunning: false,
   remoteServerUpdateDialogOpen: false,
+  remoteServerUpdateDialogOpeningId: 0,
   remoteServerUpdatesLastCheckedAt: null,
 
   setRemoteServerUpdateDialogOpen: (open) =>
-    set({
+    set((state) => ({
       remoteServerUpdateDialogOpen: open,
+      remoteServerUpdateDialogOpeningId:
+        state.remoteServerUpdateDialogOpeningId +
+        (open === state.remoteServerUpdateDialogOpen ? 0 : 1),
       ...(open ? {} : { remoteServerUpdateCheckOptions: null })
-    }),
+    })),
 
-  refreshRemoteServerUpdates: async (options) => {
+  refreshRemoteServerUpdates: async (options, behavior) => {
     if (get().remoteServerUpdatesChecking || get().remoteServerUpdatesRunning) {
       return
     }
@@ -89,8 +110,12 @@ export const createRemoteServerUpdatesSlice: StateCreator<
           includePerfPrerelease: Boolean(options.includePerfPrerelease)
         }
       : undefined
+    // Even a failed re-check invalidates the last successful check's targets.
+    const previousCheckOptions = get().remoteServerUpdateCheckOptions
+    const revision = get().remoteServerUpdatesCheckRevision + 1
     set({
       remoteServerUpdatesChecking: true,
+      remoteServerUpdatesCheckRevision: revision,
       ...(checkOptions ? { remoteServerUpdateCheckOptions: checkOptions } : {})
     })
     try {
@@ -119,26 +144,54 @@ export const createRemoteServerUpdatesSlice: StateCreator<
             transport,
             checkOptions
           )
+          const previousEntry = previous.get(environment.id)
+          const keepFailure =
+            behavior?.preserveFailureDetails &&
+            entry.phase === 'available' &&
+            previousEntry?.phase === 'failed' &&
+            previousEntry.targetVersion === entry.targetVersion
           set((state) => {
             const next = new Map(state.remoteServerUpdates)
-            next.set(environment.id, entry)
+            next.set(
+              environment.id,
+              keepFailure ? { ...entry, phase: 'failed', error: previousEntry.error } : entry
+            )
             return { remoteServerUpdates: next }
           })
         })
       )
-      set({ remoteServerUpdatesLastCheckedAt: Date.now() })
+      set({
+        remoteServerUpdatesLastCheckedAt: Date.now(),
+        // After a default check, the dialog must dispatch for the targets it now displays.
+        ...(checkOptions ? {} : { remoteServerUpdateCheckOptions: null })
+      })
+      return { revision, options: checkOptions }
+    } catch (error) {
+      // A failed check kept the old targets. Restore their track unless the dialog cleared it.
+      if (checkOptions && get().remoteServerUpdateCheckOptions === checkOptions) {
+        set({ remoteServerUpdateCheckOptions: previousCheckOptions })
+      }
+      throw error
     } finally {
       set({ remoteServerUpdatesChecking: false })
     }
   },
 
-  startRemoteServerUpdates: async (environmentIds) => {
-    if (get().remoteServerUpdatesRunning) {
+  startRemoteServerUpdates: async (environmentIds, expectedCheck) => {
+    // A check in flight is about to replace the targets; starting now would act on a stale cohort.
+    const state = get()
+    if (
+      state.remoteServerUpdatesRunning ||
+      state.remoteServerUpdatesChecking ||
+      (expectedCheck && expectedCheck.revision !== state.remoteServerUpdatesCheckRevision)
+    ) {
       return
     }
     const selected = new Set(environmentIds ?? [])
-    const checkOptions = get().remoteServerUpdateCheckOptions
-    const entries = [...get().remoteServerUpdates.values()].filter(
+    const checkOptions = expectedCheck
+      ? expectedCheck.options
+      : state.remoteServerUpdateCheckOptions
+    const entries = [...state.remoteServerUpdates.values()].filter(
       (entry) =>
         (entry.phase === 'available' || entry.phase === 'failed') &&
         (selected.size === 0 || selected.has(entry.environmentId))

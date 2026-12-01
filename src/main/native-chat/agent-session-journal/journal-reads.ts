@@ -37,6 +37,14 @@ import type {
 /** Which items a visit decodes; a database serves only the named kinds, in sequence order. */
 export type JournalItemFilter = {
   kinds: readonly AgentJournalItemBody['kind'][]
+  /** For visitors that read no output or patch text: a compressed one comes back as its preview. */
+  outputs?: 'preview'
+  /** Only rows still saved as running, found through the unsettled-row index. */
+  running?: boolean
+  /** Only rows this subagent produced (its own section), so its rows are read without the chat's. */
+  agentId?: string
+  /** Aborted: no further page is read, and the visit rejects. */
+  signal?: AbortSignal
 }
 
 export type JournalNamedTurn = {
@@ -63,6 +71,14 @@ export type JournalContinuationContext = {
   items: readonly AgentJournalRenderItem[]
   submissions: readonly AgentJournalSubmission[]
   continued: readonly JournalContinuedPayload[]
+  truncated: boolean
+}
+
+export type JournalContinuationBoundary = {
+  beforeFence: number
+  excludeSubmission: string
+  /** Keep the newest items within this UTF-8 byte budget so large chats stay under the reader reply limit. */
+  maxReplyBytes?: number
 }
 
 export type JournalContinuationSpill = Omit<JournalContinuedPayload, 'index' | 'bytes'> & {
@@ -79,9 +95,9 @@ export type AgentSessionJournalReads = {
   orcaStopCut(): Promise<NativeChatOrcaStopCut | null>
   contextFloor(): Promise<AgentJournalCursor | null>
   cursor(): Promise<AgentJournalCursor>
-  physicalCursor(): Promise<AgentJournalCursor>
+  physicalCursor(signal?: AbortSignal): Promise<AgentJournalCursor>
   lastActivityAt(): Promise<number>
-  historyOrigin(): Promise<JournalReducerState['historyOrigin']>
+  historyOrigin(signal?: AbortSignal): Promise<JournalReducerState['historyOrigin']>
   item(itemId: string): Promise<AgentJournalRenderItem | null>
   itemBody(itemId: string): Promise<AgentJournalItemBody | null>
   itemFence(itemId: string): Promise<number | undefined>
@@ -89,7 +105,7 @@ export type AgentSessionJournalReads = {
     itemId: string
   ): Promise<JournalItemEcho & { ownerFence?: number; executionOwner?: number }>
   hasRecordedItem(itemId: string): Promise<boolean>
-  hasItems(): Promise<boolean>
+  hasItems(signal?: AbortSignal): Promise<boolean>
   presentationRemoved(itemId: string): Promise<boolean>
   canonicalItemId(itemId: string): Promise<string>
   canonicalItemIds(
@@ -101,7 +117,8 @@ export type AgentSessionJournalReads = {
   ): Promise<readonly JournalHistoryItem[]>
   claudeHistoryPrompts(
     sessionId: string,
-    uuids: readonly string[]
+    uuids: readonly string[],
+    signal?: AbortSignal
   ): Promise<readonly JournalHistoryPrompt[]>
   submission(clientMessageId: string): Promise<AgentJournalSubmission | undefined>
   /** `family`: when no send has that id, the current send a queued card of that id was handed over
@@ -117,7 +134,10 @@ export type AgentSessionJournalReads = {
   newestTurn(): Promise<AgentJournalTurnLifecycle | null>
   namedTurn(turnId: string): Promise<JournalNamedTurn>
   messageOptions(clientMessageId: string): Promise<JournalMessageOptions>
-  continuationContext(): Promise<JournalContinuationContext>
+  continuationContext(
+    boundary?: JournalContinuationBoundary,
+    signal?: AbortSignal
+  ): Promise<JournalContinuationContext>
   /** Bytes written, or null once the item is gone or revised (nothing written). */
   continuationSpill(spill: JournalContinuationSpill): Promise<number | null>
   /** The newest turn and its rows a restart settled, for the offer a crash leaves. */

@@ -65,7 +65,7 @@ export function bindLiveDataCallback(session: ConnectPanePtySession): void {
     if (data.length > 0 || meta?.droppedOutput === true) {
       session.hasReceivedPtyOutput = true
       recordAgentHibernationPaneOutput(session.cacheKey)
-      // Why: output is the agent-start signal that ends the relaxed no-evidence process-scan cadence (a starting agent always prints).
+      // Why: output is what arms a foreground read: an agent start always prints, and its exit redraws the prompt.
       session.agentCompletionCoordinator.observeOutputActivity()
     }
     session.observeStartupDraftPasteReadiness(data)
@@ -176,7 +176,7 @@ export function bindLiveDataCallback(session: ConnectPanePtySession): void {
       return
     }
     // Keep source order aligned with sibling producers; xterm's async write buffer made the old inversion latent.
-    if (pendingForegroundQuery?.oscColorQueryData) {
+    if (pendingForegroundQuery?.oscColorQueryData && session.shouldAnswerPaneOscColorQueries()) {
       sendTerminalOscColorQueryReplies(
         pendingForegroundQuery.oscColorQueryData,
         session.pane.terminal,

@@ -1,4 +1,4 @@
-// The row Orca leaves in the owner's chat when its bot asks or hands work to another bot: who it went
+// The row Orca leaves in the chat that asked or handed work to a bot: who it went
 // to, which kind, and its answer or why it wasn't sent, read from Orca's record as that bot's chat changes.
 import { cn } from '@/lib/class-names'
 import { callBotRpc } from '@/lib/bot-hosts'
@@ -11,9 +11,10 @@ import { openBotSession } from '../bots/bot-session-open'
 import { useWorktreeActivityStatus } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { Bot } from '../../../../shared/bot-types'
-import type {
-  BotRequestCard,
-  BotRequestCardReading
+import {
+  botRequestCardRereads,
+  type BotRequestCard,
+  type BotRequestCardReading
 } from '../../../../shared/bots/bot-request-card'
 import { foldBotRequestMail } from './bot-request-folded-mail'
 import {
@@ -23,6 +24,7 @@ import {
 } from '../../../../shared/bots/bot-request-card-view'
 import type { BotCardCopyValues } from '../../../../shared/native-chat/bot-cards/bot-card-copy'
 import { NativeChatEventRow } from './messages/events/NativeChatEventRow'
+import { NativeChatClientAskRequestCard } from './NativeChatClientAskRequestCard'
 import {
   NATIVE_CHAT_INLINE_NAME,
   NATIVE_CHAT_ROW_SHARE
@@ -44,18 +46,19 @@ const say: BotRequestCardSay = (id, values) => PIECES[id](values)
 function useOutcome(
   bot: Bot,
   messageId: string | undefined,
-  status: string
+  status: string,
+  sentAt: number | null
 ): BotRequestCardReading {
   const [reading, setReading] = useState<BotRequestCardReading>({
     outcome: null,
     answer: null,
     mailIds: []
   })
-  const settled = reading.outcome === 'answered' && reading.answer !== null
   const { hostId } = bot
   // An answer or a dropped request lands as that bot's chat changes, so each change rereads it.
+  const settled = reading.outcome !== null
   useEffect(() => {
-    if (settled || !messageId) {
+    if (!messageId || !botRequestCardRereads(settled, sentAt, Date.now())) {
       return
     }
     let live = true
@@ -72,7 +75,7 @@ function useOutcome(
     return () => {
       live = false
     }
-  }, [hostId, messageId, status, bot.paused, bot.chatSessionId, settled])
+  }, [hostId, messageId, settled, sentAt, status, bot.paused, bot.chatSessionId])
   return reading
 }
 
@@ -93,6 +96,17 @@ export function NativeChatBotRequestCard({
 }): React.JSX.Element {
   useTranslation()
   const bot = useBots().find((entry) => entry.id === card.toBotId)
+  // Asked of an agent on a computer paired to this chat's host: read from that host, not a bot's.
+  if (card.client) {
+    return (
+      <NativeChatClientAskRequestCard
+        card={card}
+        client={card.client}
+        cardId={cardId}
+        timestamp={timestamp}
+      />
+    )
+  }
   if (!bot) {
     return (
       <NativeChatEventRow
@@ -119,7 +133,7 @@ function KnownBotRequestCard({
   timestamp: number | null
 }): React.JSX.Element {
   const status = useWorktreeActivityStatus(folderWorkspaceKey(bot.folderWorkspaceId))
-  const reading = useOutcome(bot, card.messageId, status)
+  const reading = useOutcome(bot, card.messageId, status, timestamp)
   // The chat the request went to, unless that is Home now; Home until it's known.
   const { chatId } = reading
   const openChat = () =>
@@ -129,7 +143,7 @@ function KnownBotRequestCard({
   return (
     <NativeChatEventRow
       icon={REQUEST_ICON}
-      badge={!view.sent ? 'failed' : view.dot === 'working' ? 'running' : null}
+      badge={view.badge}
       label={[`${view.heading} ${bot.name}`, subject].filter(Boolean).join(' · ')}
       timestamp={timestamp}
       disclosureKey={cardId ? `bot-request:${cardId}` : undefined}

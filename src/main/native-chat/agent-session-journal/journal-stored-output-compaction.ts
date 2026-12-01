@@ -1,11 +1,12 @@
 import type Database from '../../sqlite/sync-database'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../agent-session-wire/publication/history/agent-session-item-presentation-contract'
+import { JOURNAL_COMPRESSED_WIRE_VERSION } from './journal-domain-item-wire'
 import { journalStoredItemRow } from './journal-stored-output-rows'
 import { JOURNAL_DOMAIN_ITEM_COLUMNS } from './journal-domain-item-read-columns'
 import {
   hydrateJournalItemOutput,
-  JOURNAL_STORED_OUTPUT_WRITES,
+  journalStoredOutputWrites,
   MAX_STORED_TEXT_BYTES
 } from './journal-stored-output'
 
@@ -56,7 +57,7 @@ function compactRow(db: Database.Database, rowid: number, writes: boolean): void
 /** Moves saved tool output and diff text written inline into compressed row blobs, oldest rows first. */
 export function compactJournalStoredOutputPage(
   db: Database.Database,
-  writes = JOURNAL_STORED_OUTPUT_WRITES
+  writes = journalStoredOutputWrites()
 ): JournalStoredOutputCompaction {
   if (!writes) {
     return { kind: 'stored-output-compaction', more: false }
@@ -69,7 +70,7 @@ export function compactJournalStoredOutputPage(
   // Lengths and NULL tests come from record headers, so skipped rows never load their text. Headers
   // are read lazily: a page cut short by its budget never fetches the rows the next page starts at.
   const headers = db
-    .prepare(`SELECT rowid, kind, wire_version, output_blob IS NULL AS inline,
+    .prepare(`SELECT rowid, kind, wire_version, octet_length(output_blob) IS NULL AS inline,
       octet_length(payload_json) AS bytes FROM journal_items WHERE rowid>? ORDER BY rowid LIMIT ?`)
     .iterate(cursor, SCAN_ROWS)
   let scanned = 0
@@ -80,7 +81,9 @@ export function compactJournalStoredOutputPage(
     const size = Number(header.bytes)
     if (
       rows >= PAGE_ROWS ||
-      (rows > 0 && (bytes + size > PAGE_BYTES || performance.now() - started >= PAGE_MS))
+      (rows > 0 && bytes + size > PAGE_BYTES) ||
+      // Time counts from the first header, so a page of skipped rows also stops on time.
+      (scanned > 0 && performance.now() - started >= PAGE_MS)
     ) {
       more = true
       break
@@ -89,7 +92,8 @@ export function compactJournalStoredOutputPage(
     cursor = Number(header.rowid)
     if (
       (header.kind !== 'tool-call' && header.kind !== 'diff') ||
-      header.wire_version !== AGENT_SESSION_ITEM_WIRE_VERSION ||
+      (header.wire_version !== AGENT_SESSION_ITEM_WIRE_VERSION &&
+        header.wire_version !== JOURNAL_COMPRESSED_WIRE_VERSION) ||
       !header.inline ||
       size < MIN_ROW_BYTES ||
       // Judged from the record header: a row this large is never loaded inside a page.

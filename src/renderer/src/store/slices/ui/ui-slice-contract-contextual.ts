@@ -71,6 +71,8 @@ export type UISliceContextual = {
   chatUiLaunchTipVariant: ChatUiLaunchTipVariant | null
   setChatUiLaunchTipVariant: (variant: ChatUiLaunchTipVariant) => void
   featureInteractions: FeatureInteractionState
+  /** Whether the profile had opened the workspace board before this launch; null until persisted UI loads. */
+  workspaceBoardUsedBeforeLaunch: boolean | null
   recordFeatureInteraction: (id: FeatureInteractionId) => Promise<void>
   contextualToursSeenIds: ContextualTourId[]
   contextualToursAutoEligible: boolean | null
@@ -146,9 +148,12 @@ export type UISliceContextual = {
   /** Open intro note's switch position; 'new' previews the new cards without saving. Not persisted. */
   worktreeCardsIntroChoice: WorktreeCardsIntroChoice | null
   setWorktreeCardsIntroChoice: (choice: WorktreeCardsIntroChoice | null) => void
-  /** One-shot pointer at the options button after someone keeps the new cards. Not persisted. */
-  worktreeCardsIntroKeptHintOpen: boolean
-  setWorktreeCardsIntroKeptHintOpen: (open: boolean) => void
+  /** One transient pointer at Workspace options; a new hint replaces the previous one. */
+  workspaceOptionsHint: 'cards-kept' | 'default-branch-shown' | null
+  setWorkspaceOptionsHint: (hint: UISliceContextual['workspaceOptionsHint']) => void
+  /** One-shot default-branch visibility notice; true until hydration so it never flashes. */
+  defaultBranchHiddenNoticeSeen: boolean
+  markDefaultBranchHiddenNoticeSeen: () => void
   claudeDiffPanelNoticeSeen: boolean
   markClaudeDiffPanelNoticeSeen: () => void
   wslMovedSectionCollapsed: boolean

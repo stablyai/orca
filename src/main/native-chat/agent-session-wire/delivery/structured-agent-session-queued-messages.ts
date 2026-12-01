@@ -29,6 +29,8 @@ export type QueuedMessageDrainDeps = {
     journal: SqlAgentSessionJournal
   ) => Promise<JournalAutomaticSelection>
   wakeDelivery: (sessionId: string) => void
+  /** The daemon still holds this chat's agent from the last run; its attach writes and wakes the drain. */
+  keptAgentPending?: (sessionId: string) => Promise<boolean>
   submissionReceipt?: (sessionId: string) => JournalOperationReceipt
   queuedAgentMessageOwed?: StructuredAgentSessionHostDeps['queuedAgentMessageOwed']
   onMessageAdmitted?: StructuredAgentSessionHostDeps['onMessageAdmitted']
@@ -50,6 +52,9 @@ export class StructuredAgentSessionQueuedMessageDrain {
   schedule(sessionId: string): void {
     const journal = this.disposed ? undefined : this.deps.sessions.get(sessionId)?.journal
     if (!journal) {
+      return
+    }
+    if (journal.queuedMessages.waitingCount() === 0 && journal.reopenFloor() === null) {
       return
     }
     if (this.scheduled.has(sessionId)) {
@@ -76,7 +81,14 @@ export class StructuredAgentSessionQueuedMessageDrain {
     if (this.disposed || !session) {
       return
     }
+    // Without its kept agent the chat looks idle, and a card claimed now would start a second turn.
+    if (!session.child && (await this.deps.keptAgentPending?.(sessionId))) {
+      return
+    }
     const journal = session.journal
+    if (journal.queuedMessages.waitingCount() === 0 && journal.reopenFloor() === null) {
+      return
+    }
     const fence = this.deps.conversationFence(sessionId)
     // A guarded host claims only the card its guard passed, asked within the claim's lane.
     let refused: { error: unknown } | undefined

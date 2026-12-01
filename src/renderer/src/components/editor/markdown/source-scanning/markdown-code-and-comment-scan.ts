@@ -36,6 +36,9 @@ function isMatchingFenceCloser(
 
 /** Removes fenced code blocks (respecting blockquotes, list/footnote indentation, and HTML comments) and inline code spans. */
 export function stripMarkdownCode(content: string): string {
+  if (!content.includes('`') && !content.includes('~')) {
+    return content
+  }
   const lastCommentClose = content.lastIndexOf('-->')
   const containers: MarkdownContainer[] = []
   let activeFence: {

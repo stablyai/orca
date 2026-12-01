@@ -92,12 +92,12 @@ function resolveRelativeLoad(fromFile, specifier) {
   throw new Error(`[macos-terminal-host] ${fromFile} loads ${specifier}, which does not exist`)
 }
 
-/** Package specifiers the daemon loads, walking its files from daemon-entry.js. */
-function daemonBareRequires(outMainDir) {
+/** Files and bare package specifiers reachable from daemon-entry.js. */
+function walkDaemonClosure(outMainDir) {
   const builtins = new Set(builtinModules)
   const specifiers = new Set()
   const visited = new Set()
-  const pending = [join(outMainDir, 'daemon-entry.js')]
+  const pending = [resolve(outMainDir, 'daemon-entry.js')]
   while (pending.length > 0) {
     const file = pending.pop()
     if (visited.has(file)) {
@@ -122,7 +122,12 @@ function daemonBareRequires(outMainDir) {
       }
     }
   }
-  return [...specifiers].sort()
+  return { files: [...visited].sort(), specifiers: [...specifiers].sort() }
+}
+
+/** Package specifiers the daemon loads, walking its files from daemon-entry.js. */
+function daemonBareRequires(outMainDir) {
+  return walkDaemonClosure(outMainDir).specifiers
 }
 
 /** Where Node loads package `name` from when required inside `fromDir`, never above `nodeModules`. */
@@ -298,6 +303,8 @@ function assembleMacTerminalHost({ appPath, nodeExecutable, iconPath, info }) {
   mkdirSync(join(paths.bundle, 'Contents', 'MacOS'), { recursive: true })
   cpSync(nodeExecutable, paths.executable)
   chmodSync(paths.executable, 0o755)
+  // Strip local symbols before UUID rewrite/signing; keep global exports for N-API/node-pty.
+  spawnChecked('/usr/bin/strip', ['-x', paths.executable])
   // Terminals' responsible process is this helper, and stock Node's UUID is shared by every install of that build (#21988).
   // Local Network caches one UUID per bundle id, so the helper carries the app's: its own would flip that cache.
   giveMacExecutableUniqueUuid(
@@ -306,7 +313,14 @@ function assembleMacTerminalHost({ appPath, nodeExecutable, iconPath, info }) {
     macAppExecutableName(appPath)
   )
   cpSync(iconPath, paths.icon)
-  cpSync(join(daemonOut, 'main'), join(paths.daemon, 'out', 'main'), { recursive: true })
+  const sourceOutMain = resolve(daemonOut, 'main')
+  const targetOutMain = join(paths.daemon, 'out', 'main')
+  // Copy only daemon-entry.js's reachable closure, not unrelated app chunks (pdf.worker, etc.).
+  for (const file of walkDaemonClosure(sourceOutMain).files) {
+    const destination = join(targetOutMain, relative(sourceOutMain, file))
+    mkdirSync(dirname(destination), { recursive: true })
+    cpSync(file, destination)
+  }
   // Pins out/ to CommonJS so a stray parent package.json cannot change the loader.
   cpSync(join(daemonOut, 'package.json'), paths.outPackageJson)
   copyDaemonPackages(

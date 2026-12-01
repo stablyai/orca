@@ -1,23 +1,8 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import {
-  Animated,
-  Easing,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  type LayoutChangeEvent
-} from 'react-native'
-import {
-  SHEET_CURVE,
-  SHEET_HEIGHT_DURATION_MS
-} from '../../../../components/motion/sheet-motion-values'
+import { Animated, Easing, Platform, View, type LayoutChangeEvent } from 'react-native'
+import { SHEET_CURVE, CONTENT_RESIZE_MS } from '../../../../components/motion/sheet-motion-values'
 import { useReducedMotionEnabled } from '../../../../platform/accessibility/use-reduced-motion'
-import { colors, pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../../theme/themed-styles'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
-import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import type {
   AskAnswerSelection,
   NativeChatAnswerSource
@@ -27,9 +12,14 @@ import { MobileNativeChatAsk } from './MobileNativeChatAsk'
 import { MobileNativeChatPermission } from './MobileNativeChatPermission'
 import type { MobileChatPermission } from './mobile-native-chat-permission'
 import { MobileNativeChatQuestion } from './MobileNativeChatQuestion'
-import { MobileNativeChatStructuredAsk } from './MobileNativeChatStructuredAsk'
+import { MobileNativeChatTerminalAsk } from './MobileNativeChatTerminalAsk'
 import type { MobileNativeChatCollapsedPrompt } from './MobileNativeChatPromptStrip'
+import {
+  MobileNativeChatPromptCardHeaderContext,
+  type MobileNativeChatPromptCardHeader
+} from './MobileNativeChatPromptCardTitle'
 import { mobileChatQuestionKey, type MobileChatQuestion } from './mobile-native-chat-question'
+import { activeMobileNativeChatPrompt } from './use-mobile-prompt-typing-deferral'
 import {
   useMobileNativeChatLowerGeometry,
   useMobileNativeChatLowerRegion
@@ -54,7 +44,10 @@ export function MobileNativeChatPromptCard({
   permission,
   onRespondPermission,
   question,
-  onAnswerQuestion
+  onAnswerQuestion,
+  notice,
+  asker,
+  queue
 }: {
   ask?: AskPrompt | null
   askSendSource?: NativeChatAnswerSource
@@ -79,28 +72,13 @@ export function MobileNativeChatPromptCard({
   onRespondPermission?: (send: string) => Promise<boolean>
   question?: MobileChatQuestion | null
   onAnswerQuestion?: (text: string, prompt?: MobileChatQuestion['prompt']) => Promise<boolean>
-}): React.JSX.Element | null {
-  useMobileColorScheme()
-  const t = useMobileTranslation()
+  /** Why the last answer didn't go, shown on the card that sent it. */
+  notice?: string | null
+} & MobileNativeChatPromptCardHeader): React.JSX.Element | null {
+  const styles = useThemedStyles(stylesSheet)
   const card =
     ask && requiresTerminal ? (
-      <View style={styles.terminalCard}>
-        <Text style={styles.explanation}>
-          {t('chat.promptCard.terminalExplanation', 'Answer this OMP question in the terminal.')}
-        </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('chat.promptCard.answerInTerminal', 'Answer in terminal')}
-          accessibilityState={{ disabled: !onAnswerInTerminal }}
-          disabled={!onAnswerInTerminal}
-          onPress={onAnswerInTerminal}
-          style={({ pressed }) => [styles.terminalButton, pressed && pressedStyle]}
-        >
-          <Text style={styles.terminalButtonText}>
-            {t('chat.promptCard.answerInTerminal', 'Answer in terminal')}
-          </Text>
-        </Pressable>
-      </View>
+      <MobileNativeChatTerminalAsk prompt={ask} onAnswerInTerminal={onAnswerInTerminal} />
     ) : ask ? (
       <MobileNativeChatAsk
         key={askKey ?? 'ask'}
@@ -122,7 +100,10 @@ export function MobileNativeChatPromptCard({
           }
           return accepted
         }}
-        onCollapse={onCollapseAsk}
+        // The agent isn't waiting on an async question, so Not now skips it rather than folding.
+        onCollapse={ask.replyAsMessage ? undefined : onCollapseAsk}
+        autoFocus={!collapsedPrompt}
+        notice={notice}
       />
     ) : permission ? (
       <MobileNativeChatPermission
@@ -133,25 +114,24 @@ export function MobileNativeChatPromptCard({
         onCancel={onCancelPrompt}
         onCollapse={onCollapsePrompt}
         onAnswerInTerminal={onAnswerInTerminal}
-      />
-    ) : question?.questions ? (
-      <MobileNativeChatStructuredAsk
-        key={mobileChatQuestionKey(question)}
-        questions={question.questions}
-        onAnswer={async (answers) => (await onAnswerQuestion?.(answers, question.prompt)) ?? false}
-        onCancel={onCancelPrompt && (() => onCancelPrompt(question.prompt))}
-        onCollapse={onCollapsePrompt}
+        notice={notice}
       />
     ) : question ? (
       <MobileNativeChatQuestion
         key={mobileChatQuestionKey(question)}
         question={question}
-        onAnswer={async (text) => (await onAnswerQuestion?.(text)) ?? false}
+        onAnswer={async (text, prompt) => (await onAnswerQuestion?.(text, prompt)) ?? false}
         onCancel={onCancelPrompt}
         onCollapse={onCollapsePrompt}
+        autoFocus={!collapsedPrompt}
+        notice={notice}
       />
     ) : null
-  const arrival = usePromptCardArrival(card !== null)
+  const arrivalKey =
+    card !== null && !collapsedPrompt
+      ? (activeMobileNativeChatPrompt({ ask, askKey, permission, question })?.id ?? null)
+      : null
+  const arrival = usePromptCardArrival(arrivalKey)
   // Hide without remounting so a collapsed prompt keeps partial selections; the view draws its strip.
   return (
     <PromptCardSlot
@@ -160,7 +140,14 @@ export function MobileNativeChatPromptCard({
       arriving={arrival.arriving}
       onLayout={arrival.onLayout}
     >
-      <Animated.View style={[styles.arrivalLayer, arrival.style]}>{card}</Animated.View>
+      <Animated.View
+        pointerEvents={arrival.arriving ? 'none' : 'auto'}
+        style={[styles.arrivalLayer, arrival.style]}
+      >
+        <MobileNativeChatPromptCardHeaderContext value={asker || queue ? { asker, queue } : null}>
+          {card}
+        </MobileNativeChatPromptCardHeaderContext>
+      </Animated.View>
     </PromptCardSlot>
   )
 }
@@ -178,6 +165,7 @@ function PromptCardSlot({
   onLayout: (event: LayoutChangeEvent) => void
   children: ReactNode
 }) {
+  const styles = useThemedStyles(stylesSheet)
   const lower = useMobileNativeChatLowerRegion()
   const { allocationHeight } = useMobileNativeChatLowerGeometry()
   return (
@@ -207,49 +195,117 @@ const ARRIVAL_EASING = Easing.bezier(...SHEET_CURVE)
 const REDUCED_ARRIVAL_MS = 200
 
 // A card that appears rises out of the composer's edge, so the ask reads as coming from below.
-function usePromptCardArrival(hasCard: boolean) {
+function usePromptCardArrival(arrivalKey: string | null) {
+  const shown = arrivalKey !== null
   const reducedMotion = useReducedMotionEnabled() === true
-  const progress = useRef(new Animated.Value(1)).current
-  // The card's own height, read on the layout after it appears; null while that read is pending.
-  const [travel, setTravel] = useState<number | null>(0)
+  const [progress] = useState(() => new Animated.Value(shown ? 0 : 1))
+  const [prevKey, setPrevKey] = useState(arrivalKey)
+  // Snapshot animation mode on show so a late reduced-motion query resolution never restarts a settled card.
+  const [mode, setMode] = useState<'idle' | 'fade' | 'slide'>(() =>
+    shown ? (reducedMotion ? 'fade' : 'slide') : 'idle'
+  )
+  // Synchronous reset on key change keeps frame 1 at pointerEvents="none" and avoids Commit-1 onLayout races.
+  const [travel, setTravel] = useState<number | null>(() =>
+    shown ? (reducedMotion ? 1 : null) : 0
+  )
+  const generationRef = useRef(0)
+  const lastHeightRef = useRef(0)
+  const prevEffectKeyRef = useRef<string | null>(null)
+  const fallbackRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  let activeMode = mode
+  let activeTravel = shown ? travel : 0
+  if (arrivalKey !== prevKey) {
+    activeMode = shown ? (reducedMotion ? 'fade' : 'slide') : 'idle'
+    activeTravel = activeMode === 'fade' ? 1 : activeMode === 'slide' ? null : 0
+    setPrevKey(arrivalKey)
+    setMode(activeMode)
+    setTravel(activeTravel)
+  }
   useLayoutEffect(() => {
-    if (!hasCard) {
+    const wasShown = prevEffectKeyRef.current !== null
+    prevEffectKeyRef.current = arrivalKey
+    clearTimeout(fallbackRef.current)
+    generationRef.current += 1
+    const generation = generationRef.current
+    if (arrivalKey === null) {
+      lastHeightRef.current = 0
       return
+    }
+    const startTiming = (duration: number) => {
+      Animated.timing(progress, {
+        toValue: 1,
+        duration,
+        easing: ARRIVAL_EASING,
+        useNativeDriver: Platform.OS !== 'web'
+      }).start(() => {
+        if (generationRef.current === generation) {
+          setTravel(0)
+        }
+      })
     }
     progress.setValue(0)
-    setTravel(null)
-    return () => progress.stopAnimation()
-  }, [hasCard, progress])
+    if (activeMode === 'fade') {
+      startTiming(REDUCED_ARRIVAL_MS)
+    } else if (wasShown && lastHeightRef.current > 0) {
+      // Back-to-back replacement may keep the same height (skipping onLayout); slide immediately.
+      setTravel(lastHeightRef.current)
+      startTiming(CONTENT_RESIZE_MS)
+    } else {
+      // Release if ResizeObserver skips onLayout after a rapid collapse/expand toggle.
+      fallbackRef.current = setTimeout(() => {
+        if (generationRef.current === generation) {
+          progress.setValue(1)
+          setTravel(0)
+        }
+      }, CONTENT_RESIZE_MS)
+    }
+    return () => {
+      clearTimeout(fallbackRef.current)
+      generationRef.current += 1
+      progress.stopAnimation()
+    }
+  }, [arrivalKey, activeMode, progress])
   const onLayout = (event: LayoutChangeEvent) => {
-    if (travel !== null) {
+    const height = event.nativeEvent.layout.height
+    if (height > 0) {
+      lastHeightRef.current = height
+    }
+    if (!shown || activeMode !== 'slide' || activeTravel !== null || height <= 0) {
       return
     }
-    setTravel(event.nativeEvent.layout.height)
+    clearTimeout(fallbackRef.current)
+    const generation = generationRef.current
+    setTravel(height)
     Animated.timing(progress, {
       toValue: 1,
-      duration: reducedMotion ? REDUCED_ARRIVAL_MS : SHEET_HEIGHT_DURATION_MS,
+      duration: CONTENT_RESIZE_MS,
       easing: ARRIVAL_EASING,
       useNativeDriver: Platform.OS !== 'web'
-    }).start(({ finished }) => {
-      if (finished) {
+    }).start(() => {
+      if (generationRef.current === generation) {
         setTravel(0)
       }
     })
   }
   const style =
-    travel === null
+    activeTravel === null
       ? { opacity: 0 }
-      : reducedMotion
+      : activeMode === 'fade'
         ? { opacity: progress }
         : {
             transform: [
-              { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [travel, 0] }) }
+              {
+                translateY: progress.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [activeTravel, 0]
+                })
+              }
             ]
           }
-  return { arriving: travel !== 0, onLayout, style }
+  return { arriving: activeTravel !== 0, onLayout, style }
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet(() => ({
   collapsed: { display: 'none' },
   // Clips the rising card to its own slot so it never draws over the composer.
   arriving: { overflow: 'hidden' },
@@ -257,26 +313,5 @@ const styles = themedStyleSheet(() => ({
   arrivalLayer: { flexShrink: 1, minHeight: 0 },
   // Leave the conversation visible above the question, as desktop caps its card.
   shown: { flexShrink: 1, minHeight: 0, maxHeight: '60%' },
-  answering: { maxHeight: '100%' },
-  terminalCard: {
-    backgroundColor: colors.bgPanel,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderSubtle,
-    padding: spacing.md,
-    gap: spacing.sm
-  },
-  explanation: { color: colors.textPrimary, fontSize: typography.bodySize },
-  terminalButton: {
-    alignSelf: 'flex-start',
-    minHeight: 44,
-    justifyContent: 'center',
-    backgroundColor: colors.surfaceBright,
-    borderRadius: radii.control,
-    paddingHorizontal: spacing.md
-  },
-  terminalButtonText: {
-    color: colors.bgBase,
-    fontSize: typography.bodySize,
-    fontWeight: '600'
-  }
+  answering: { maxHeight: '100%' }
 }))

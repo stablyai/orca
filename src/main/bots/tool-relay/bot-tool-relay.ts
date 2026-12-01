@@ -1,90 +1,104 @@
 // Orca's loopback relay for bots' HTTP tools: a bot's agent sends each call to 127.0.0.1 with its own
 // token, and Orca adds the tool's saved headers or its own sign-in's token and streams it to the
-// real server and back.
-import { createHash, randomBytes } from 'node:crypto'
+// real server and back. A host list command server Orca runs once is reached through it too.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { resolve } from 'node:path'
 import { BoundedMap } from '../../../shared/collections/bounded-map'
-import {
-  COMPOSIO_HEADER_SOURCE,
-  COMPOSIO_SESSION_MCP_URL
-} from '../../../shared/composio/composio-apps'
+import { COMPOSIO_HEADER_SOURCE } from '../../../shared/composio/composio-apps'
 import { readComposioKey } from '../../composio/composio-key-store'
+import * as sharedProcesses from '../../mcp-servers/shared-process/shared-mcp-processes'
 import { getMainHttpClient } from '../../network/http-client'
 import { onBotToolCredentialEnded, type BotToolCredentialEnded } from '../bot-tool-credential-ended'
-import {
-  botToolCredentialSource,
-  type BotToolCredentialAnswer,
-  type BotToolCredentialRequest,
-  type BotToolCredentialSource,
-  type BotToolHeaderSource
-} from '../tool-oauth/bot-tool-credential-source'
+import * as credentials from '../tool-oauth/bot-tool-credential-source'
 import { RelayAdmission, type RelayCall } from './bot-tool-relay-admission'
+import { composioHeaderSource } from './bot-tool-relay-composio'
+import * as grants from './bot-tool-relay-grants'
+import { KeptRelayGrants, type RelayGrantAnswer } from './bot-tool-relay-kept-grants'
+import type { ToolRelayKeep } from './bot-tool-relay-fronts'
 import { header, readBody, RelayRefusal } from './bot-tool-relay-requests'
-import { answerSignInNeeded, answerUnavailable } from './bot-tool-relay-sign-in-answer'
-import {
-  sendUpstream,
-  streamUpstreamResponse,
-  refusalProblem,
-  type ReadyAnswer,
-  type RelayFetch
-} from './bot-tool-relay-upstream'
+import * as answers from './bot-tool-relay-sign-in-answer'
+import * as upstreamClient from './bot-tool-relay-upstream'
 
-type Grant = { botId: string; folder: string }
-
-const PATH = /^\/bot-tools\/([A-Za-z0-9_-]{8,64})\/mcp(?:\?.*)?$/
-const MAX_TRACKED_SESSIONS = 1_000
-const MAX_TRACKED_PROBLEMS = 1_000
 /** Why a call was aborted: the agent hung up, or the tool, its sign-in or the bot went. */
 const AGENT_LEFT = Symbol('agent left')
 const CREDENTIAL_ENDED = Symbol('credential ended')
 
-const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex')
+type Forwarded = {
+  owner: string
+  scope: keyof grants.RelayFolders
+  folder: string
+  credentialId: string
+}
 const credentialKey = (folder: string, credentialId: string) => `${folder}\0${credentialId}`
 const SESSION_ENDED = 'This tool’s session ended. Start a new one.'
+
+export { MCP_HOST_LIST_RELAY_OWNER, relayToolUrl, type RelayFolders } from './bot-tool-relay-grants'
 
 export class BotToolRelay {
   private server: Server | null = null
   private port = 0
   private listening: Promise<number> | null = null
   private stopListeningForEnds: (() => void) | null = null
-  private readonly grants = new Map<string, Grant>()
-  private readonly tokens = new Map<string, string>()
+  /** Tokens, and the daemon-held fronts that agents outliving the app reach the relay by. */
+  readonly kept = new KeptRelayGrants(() => this.listen().then(() => this.server))
   /** Which upstream session identity an MCP session was made under, so a changed one starts over. */
-  private readonly sessions = new BoundedMap<string, string>({ maxEntries: MAX_TRACKED_SESSIONS })
-  private readonly problems = new BoundedMap<string, string>({ maxEntries: MAX_TRACKED_PROBLEMS })
+  private readonly sessions = new BoundedMap<string, string>({ maxEntries: 1_000 })
+  private readonly problems = new BoundedMap<string, string>({ maxEntries: 1_000 })
   private readonly admission = new RelayAdmission()
+  private readonly hostCalls = new WeakSet<RelayCall>()
 
   constructor(
-    private readonly fetchUpstream: RelayFetch,
-    private readonly source: BotToolCredentialSource = botToolCredentialSource()
+    private readonly fetchUpstream: upstreamClient.RelayFetch,
+    private readonly source: credentials.BotToolCredentialSource = credentials.botToolCredentialSource(),
+    /** Read when used: the host list's processes import modules that import this one. */
+    private readonly processes: () => sharedProcesses.RelayProcesses | null = () => null
   ) {}
 
-  /** The relay's address and the bot's token for this run of Orca; starts listening on first use. */
-  async grant(botId: string, folder: string): Promise<{ origin: string; token: string }> {
-    const port = await this.listen()
-    let token = this.tokens.get(botId)
-    if (!token) {
-      token = randomBytes(32).toString('base64url')
-      this.tokens.set(botId, token)
-    }
-    this.grants.set(hashToken(token), { botId, folder: resolve(folder) })
-    return { origin: `http://127.0.0.1:${port}`, token }
+  /** Current host-MCP revocation generation for `owner`; pass to `grant` to guard async reads. */
+  hostRevocationGeneration(owner: string): number {
+    return this.kept.hostRevocationGeneration(owner)
   }
 
-  /** The bot a token was granted to in this run of Orca; null once revoked or from another run. */
+  /**
+   * The relay's address and the owner's token for this run of Orca; starts listening on first use.
+   * The token reaches only `folders`, as the owner's latest launch named them.
+   */
+  grant(
+    owner: string,
+    folders: grants.RelayFolders,
+    /** A chat's launch, whose agent may outlive this app: it gets a daemon-held front when it can. */
+    options: { keepFor?: ToolRelayKeep; hostRevocationGeneration?: number } = {}
+  ): Promise<RelayGrantAnswer> {
+    const origin = async () => `http://127.0.0.1:${await this.listen()}`
+    return this.kept.grant(
+      owner,
+      folders,
+      origin,
+      options.keepFor,
+      options.hostRevocationGeneration
+    )
+  }
+
+  /** The bot a token was granted to; null once revoked, or for one no kept agent carries. */
   botOf(token: string): string | null {
-    return this.grants.get(hashToken(token))?.botId ?? null
+    const owner = this.kept.of(token)?.owner ?? null
+    return owner === grants.MCP_HOST_LIST_RELAY_OWNER ? null : owner
   }
 
-  /** A deleted bot's token stops working at once, and its open calls are cut. */
-  revoke(botId: string): void {
-    const token = this.tokens.get(botId)
-    if (token) {
-      this.grants.delete(hashToken(token))
-      this.tokens.delete(botId)
-    }
+  /** A deleted bot's token stops working and its calls are cut at once; daemons then drop its kept grants. */
+  async revoke(botId: string): Promise<void> {
+    const dropped = this.kept.revoke(botId)
     this.admission.abortWhere((call) => call.botId === botId, CREDENTIAL_ENDED)
+    await dropped
+  }
+
+  /** Drops host MCP reach from a bot's live tokens and cuts its in-flight host tool calls. */
+  async revokeHostMcp(botId: string, _botFolder?: string): Promise<void> {
+    this.kept.dropHost(botId)
+    this.admission.abortWhere(
+      (call) => call.botId === botId && this.hostCalls.has(call),
+      CREDENTIAL_ENDED
+    )
   }
 
   /** Why the tool's server last refused, for the Tools row; null when it hasn't. */
@@ -94,6 +108,8 @@ export class BotToolRelay {
 
   /** Stops listening, drops open calls, and forgets every token, session and problem. */
   close(): void {
+    this.kept.close()
+    this.processes()?.close()
     this.admission.abortWhere(() => true, CREDENTIAL_ENDED)
     this.stopListeningForEnds?.()
     this.stopListeningForEnds = null
@@ -102,8 +118,6 @@ export class BotToolRelay {
     this.server = null
     this.port = 0
     this.listening = null
-    this.grants.clear()
-    this.tokens.clear()
     this.sessions.clear()
     this.problems.clear()
   }
@@ -148,16 +162,11 @@ export class BotToolRelay {
     let call: RelayCall | null = null
     let label = ''
     try {
-      const port = this.port
-      const host = req.headers.host
       // A browser page can reach loopback too; Orca's agents send no Origin and name this address.
-      if (
-        req.headers.origin !== undefined ||
-        (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`)
-      ) {
+      if (!this.kept.answers(req, res, this.port) || req.headers.origin !== undefined) {
         throw new RelayRefusal(403, 'Not allowed.')
       }
-      const match = PATH.exec(req.url ?? '')
+      const match = grants.relayToolPath(req.url ?? '')
       if (!match) {
         throw new RelayRefusal(404, 'Not found.')
       }
@@ -165,17 +174,31 @@ export class BotToolRelay {
       if (!['POST', 'GET', 'DELETE'].includes(method)) {
         throw new RelayRefusal(405, 'Method not allowed.')
       }
-      const auth = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')
-      const grant = auth?.[1] ? this.grants.get(hashToken(auth[1])) : undefined
+      const grant = await this.kept.bearer(req)
       if (!grant) {
         throw new RelayRefusal(401, 'This tool needs the bot’s Orca token.')
       }
-      const credentialId = match[1]!
-      label = `${grant.botId} ${credentialId} ${method}`
-      // Counted before any wait for a token, so slow refreshes can't pile up calls.
-      call = this.admission.admit(grant.botId, method, credentialKey(grant.folder, credentialId))
+      const folder =
+        match.scope === 'host' && this.kept.isHostRevoked(grant.owner)
+          ? undefined
+          : grant.folders[match.scope]
+      if (!folder) {
+        throw new RelayRefusal(404, 'This token has no such tool.')
+      }
+      const entry = match.process === undefined ? match.credentialId : `process:${match.process}`
+      label = `${grant.owner} ${entry} ${method}`
+      // Counted before any wait for a token, so slow refreshes can't pile up calls. Every non-bot
+      // session shares the host's token, so only this computer's limits bound its calls.
+      const shared = grant.owner === grants.MCP_HOST_LIST_RELAY_OWNER
+      const key = credentialKey(folder, entry)
+      call = this.kept.admitThroughFront(req, res, () =>
+        this.admission.admit(grant.owner, method, key, !shared, match.process !== undefined)
+      )
       if (!call) {
         throw new RelayRefusal(429, 'Too many tool calls at once.')
+      }
+      if (match.scope === 'host') {
+        this.hostCalls.add(call)
       }
       const { abort } = call
       res.on('close', () => {
@@ -183,7 +206,23 @@ export class BotToolRelay {
           abort.abort(AGENT_LEFT)
         }
       })
-      await this.forward(req, res, grant, credentialId, abort.signal)
+      const { credentialId, process: serverId } = match
+      if (serverId === undefined) {
+        await this.forward(
+          req,
+          res,
+          { owner: grant.owner, scope: match.scope, folder, credentialId },
+          abort.signal
+        )
+        return
+      }
+      // A host list command server Orca runs once: its child answers, not an upstream address.
+      const processes = this.processes()
+      if (!processes) {
+        throw new RelayRefusal(404, 'This token has no such tool.')
+      }
+      const body = method === 'POST' ? await readBody(req) : undefined
+      await processes.handle({ folder, serverId, req, res, body, signal: abort.signal })
     } catch (error) {
       this.fail(res, call?.abort.signal, error, label)
     } finally {
@@ -198,7 +237,7 @@ export class BotToolRelay {
     signal: AbortSignal | undefined,
     error: unknown,
     label: string
-  ): void {
+  ) {
     const reason: unknown = signal?.aborted ? signal.reason : null
     if (reason === AGENT_LEFT || res.headersSent) {
       // A stream that started is cut, never replayed: the call may already have run.
@@ -221,29 +260,44 @@ export class BotToolRelay {
   private async forward(
     req: IncomingMessage,
     res: ServerResponse,
-    grant: Grant,
-    credentialId: string,
+    { owner, scope, folder, credentialId }: Forwarded,
     signal: AbortSignal
   ): Promise<void> {
     const body = req.method === 'POST' ? await readBody(req) : undefined
-    const key = credentialKey(grant.folder, credentialId)
-    const request = { host: 'local', folder: grant.folder, credentialId, signal } as const
-    let answer = await this.ask(request)
+    const key = credentialKey(folder, credentialId)
+    const ask = async (rejected?: string): Promise<credentials.BotToolCredentialAnswer> => {
+      const request = {
+        host: 'local' as const,
+        folder,
+        credentialId,
+        signal,
+        ...(rejected === undefined ? {} : { rejected })
+      }
+      const next = await this.source(request).catch(() => ({ kind: 'unavailable' as const }))
+      signal.throwIfAborted()
+      return next
+    }
+    const sessionId = header(req, 'mcp-session-id')
+    let answer = await ask()
     let upstream: Response
     for (let tries = 1; ; tries += 1) {
       if (answer.kind === 'sign-in-needed') {
-        answerSignInNeeded(req, res, body)
-        return
+        return answers.answerSignInNeeded(req, res, body)
       }
       if (answer.kind === 'unavailable') {
-        answerUnavailable(req, res, body)
-        return
+        return answers.answerUnavailable(req, res, body)
       }
-      if (answer.kind === 'missing') {
-        throw new RelayRefusal(404, 'This bot has no such tool.')
+      if (answer.kind === 'missing' || answer.kind === 'unreadable' || answer.kind === 'lost') {
+        return answers.answerToolGone(req, res, body, scope, answer.kind)
       }
-      this.checkSession(req, key, answer)
-      upstream = await sendUpstream(this.fetchUpstream, req, answer, body, signal)
+      if (sessionId) {
+        const known = this.sessions.get(`${key}\0${sessionId}`)
+        // Saved headers adopt an unknown session; a sign-in never does, so ended sessions can't return.
+        if (known === undefined ? answer.bearer !== undefined : known !== answer.session) {
+          throw new RelayRefusal(404, SESSION_ENDED)
+        }
+      }
+      upstream = await upstreamClient.sendUpstream(this.fetchUpstream, req, answer, body, signal)
       // Only Orca's own sign-in can renew a refused token; saved headers are passed on as refused.
       if (upstream.status !== 401 || answer.bearer === undefined) {
         break
@@ -251,54 +305,10 @@ export class BotToolRelay {
       await upstream.body?.cancel()
       if (tries === 2) {
         // A token fresh from the app was refused too: only a new sign-in helps.
-        answerSignInNeeded(req, res, body)
-        return
+        return answers.answerSignInNeeded(req, res, body)
       }
-      answer = await this.ask({ ...request, rejected: answer.bearer })
+      answer = await ask(answer.bearer)
     }
-    const label = `${grant.botId} ${credentialId} ${req.method}`
-    await this.relayResponse(req, res, key, label, answer, upstream, signal)
-  }
-
-  /**
-   * The source's answer; one that fails outright is a call that can't go through now. A call cut
-   * while it waited (agent gone, tool removed) answers as cut, whatever the source said.
-   */
-  private async ask(request: BotToolCredentialRequest): Promise<BotToolCredentialAnswer> {
-    let answer: BotToolCredentialAnswer
-    try {
-      answer = await this.source(request)
-    } catch {
-      answer = { kind: 'unavailable' }
-    }
-    request.signal.throwIfAborted()
-    return answer
-  }
-
-  /** A session the relay never saw under this upstream identity has to start over. */
-  private checkSession(req: IncomingMessage, key: string, answer: ReadyAnswer): void {
-    const sessionId = header(req, 'mcp-session-id')
-    if (!sessionId) {
-      return
-    }
-    const known = this.sessions.get(`${key}\0${sessionId}`)
-    // Saved headers adopt an unknown session as today; a sign-in never does, so one made under an
-    // ended sign-in can't come back under the next. MCP clients start a new session on 404.
-    const stale = known === undefined ? answer.bearer !== undefined : known !== answer.session
-    if (stale) {
-      throw new RelayRefusal(404, SESSION_ENDED)
-    }
-  }
-
-  private async relayResponse(
-    req: IncomingMessage,
-    res: ServerResponse,
-    key: string,
-    label: string,
-    answer: ReadyAnswer,
-    upstream: Response,
-    signal: AbortSignal
-  ): Promise<void> {
     if (upstream.status >= 300 && upstream.status < 400) {
       await upstream.body?.cancel()
       throw new RelayRefusal(
@@ -307,12 +317,11 @@ export class BotToolRelay {
       )
     }
     if (upstream.status === 401 || upstream.status === 403) {
-      this.problems.set(key, refusalProblem(upstream, answer))
-      console.warn(`[bot-tool-relay] ${label} ${upstream.status}`)
+      this.problems.set(key, upstreamClient.refusalProblem(upstream, answer))
+      console.warn(`[bot-tool-relay] ${owner} ${credentialId} ${req.method} ${upstream.status}`)
     } else if (upstream.ok) {
       this.problems.delete(key)
     }
-    const sessionId = header(req, 'mcp-session-id')
     const returned = upstream.headers.get('mcp-session-id')
     if (returned) {
       this.sessions.set(`${key}\0${returned}`, answer.session)
@@ -320,24 +329,15 @@ export class BotToolRelay {
     if (req.method === 'DELETE' && sessionId && upstream.ok) {
       this.sessions.delete(`${key}\0${sessionId}`)
     }
-    await streamUpstreamResponse(res, upstream, signal)
+    await upstreamClient.streamUpstreamResponse(res, upstream, signal)
   }
 }
-
-/** The owner's current Composio key, read per call so a changed or removed key applies to the next
- *  one; only ever to Composio's own session address, whatever the saved entry names. */
-export const composioHeaderSource =
-  (readKey: () => string | null | Promise<string | null>): BotToolHeaderSource =>
-  async (credential) => {
-    if (!COMPOSIO_SESSION_MCP_URL.test(credential.url)) {
-      return null
-    }
-    const key = await readKey()
-    return key ? { 'x-api-key': key } : null
-  }
 
 /** The relay for this process; upstream calls follow Orca's proxy settings. */
 export const botToolRelay = new BotToolRelay(
   (url, init) => getMainHttpClient().fetch(url, init),
-  botToolCredentialSource({ [COMPOSIO_HEADER_SOURCE]: composioHeaderSource(readComposioKey) })
+  credentials.botToolCredentialSource({
+    [COMPOSIO_HEADER_SOURCE]: composioHeaderSource(readComposioKey)
+  }),
+  () => sharedProcesses.sharedMcpProcesses
 )

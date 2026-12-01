@@ -20,7 +20,7 @@ export async function execFileCaptureToTermination(
   // runProcess already reports spawn cost through spawnProcess.
   let program: string
   try {
-    program = resolveSelectedLocalCommand(command, {
+    program = await resolveSelectedLocalCommand(command, {
       env: options.env,
       cwd: typeof options.cwd === 'string' ? options.cwd : undefined
     })
@@ -45,7 +45,7 @@ export async function execFileCaptureToTermination(
   let guestForce: Promise<boolean> | undefined
   const barrier = termination
     ? { ...termination, force: (child: ChildProcess) => (guestForce ??= termination.force(child)) }
-    : true
+    : (options.terminationBarrier ?? true)
   const pending = runProcess({
     program,
     args,

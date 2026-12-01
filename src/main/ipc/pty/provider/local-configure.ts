@@ -27,7 +27,10 @@ import { localProvider } from './registry'
 import { clearProviderPtyState } from './state-cleanup'
 import { visibleRendererPtys } from '../delivery/visibility-state'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { awaitExplicitAgentPluginGuestReadiness } from '../../../agent-hooks/wsl-relay/wsl-agent-plugin-readiness'
+import {
+  awaitWslAgentPluginGuestReadiness,
+  loadWslHookRelayManager
+} from '../../../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
 import { prepareAntigravityAccountForLaunch } from '../../../antigravity/native-account-launch'
 
 export function configureLocalPtyProvider(args: {
@@ -72,7 +75,7 @@ export function configureLocalPtyProvider(args: {
       launchAgent: ctx?.launchAgent,
       launchCommand: ctx?.command
     })
-    await awaitExplicitAgentPluginGuestReadiness({
+    await awaitWslAgentPluginGuestReadiness({
       settings: ptySettings,
       isWsl: ctx?.isWsl === true,
       distro: ctx?.wslDistro,
@@ -87,15 +90,21 @@ export function configureLocalPtyProvider(args: {
       launchCommand: ctx?.command
     })
     const agentStatusHooksEnabled = isAgentStatusHooksEnabled(ptySettings)
-    const agentsOnPath = agentStatusHooksEnabled
-      ? await detectBareShellPluginAgentsOnPath(ptySettings)
-      : undefined
+    const [agentsOnPath, wslHookRelay] = await Promise.all([
+      agentStatusHooksEnabled
+        ? detectBareShellPluginAgentsOnPath(ptySettings)
+        : Promise.resolve(undefined),
+      ctx?.isWsl === true && agentStatusHooksEnabled
+        ? loadWslHookRelayManager()
+        : Promise.resolve(null)
+    ])
     const env = buildPtyHostEnv(id, baseEnv, {
       isPackaged: getAppEnvironment().isPackaged(),
       resourcesPath: process.resourcesPath,
       userDataPath: getAppEnvironment().getPath('userData'),
       selectedCodexHomePath,
       skipCodexHomeEnv,
+      wslHookRelay,
       stripInheritedOrcaCodexHome: shouldStripInheritedOrcaCodexHome({
         target: codexSelectionTarget,
         selectedCodexHomePath,

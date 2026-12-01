@@ -31,7 +31,7 @@ export async function noteBotGroupMemberReply(
   // The turn this end names, and the rows that place it: a later turn may have ended since.
   const { snapshot } = await (
     await host.journalReads(sessionId)
-  ).operationWindow({ turnIds: [turnId] })
+  ).operationWindow({ turnIds: [turnId], withoutToolOutput: true })
   const row = snapshot.items.find(
     (item) => item.body.kind === 'turn' && item.body.turnId === turnId
   )
@@ -65,7 +65,7 @@ export async function noteBotGroupMemberReply(
     { after, reply }
   )
   if (kept) {
-    groups.changed()
+    groups.changed(owner.group.id)
   }
   await handOffGroupMentions(groups, message, turn, { full: finished.full, saved: finished.text })
 }
