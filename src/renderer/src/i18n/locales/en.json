@@ -1268,7 +1268,6 @@
       "defaultOpensAsChat": "Chat",
       "defaultOpensAsCli": "CLI",
       "save": "Save",
-      "clearDefault": "Clear default agent",
       "autoUnsupported": "Approve for me needs a newer Orca on this host.",
       "permissionsDescription": "How much agents can do without asking you. Agents with custom launch arguments keep them.",
       "permissionsAutoDescription": "<agents>Supported agents</agents> approve safe actions on their own.",
@@ -1343,7 +1342,8 @@
       "agentActions": "{{agent}} actions",
       "showAgentDetails": "Show {{agent}} details",
       "hideAgentDetails": "Hide {{agent}} details",
-      "defaultAutoBadge": "Default · Auto",
+      "defaultAgentTitle": "Default agent",
+      "defaultAgentAuto": "Auto",
       "newAgentsTitle": "New agents",
       "defaultSurfaceServerDescription": "The default for agents {{host}} starts itself, such as from its CLI or orchestration workers. Agents you open from this computer follow This computer's choice."
     },
@@ -8855,16 +8855,18 @@
         "RepoScanUnavailableIndicator": {
           "title": "Worktree scan failed for {{value0}}",
           "retry": "Retry scan",
-          "retained": "Existing worktrees are kept until a scan succeeds. Click the warning icon to retry.",
-          "xcodeLicense": "Apple developer tools require license acceptance before Git can run.",
-          "developerTools": "Apple command-line developer tools are missing or unavailable.",
-          "architectureMismatch": "A Git-related executable could not run because its CPU architecture is incompatible with this execution host. Install Git and related tools for the host architecture.",
-          "copyDiagnostics": "Copy diagnostics",
           "wslStoppedTitle": "WSL distro {{value0}} is stopped",
           "wslUnverifiableTitle": "Couldn't confirm WSL distro {{value0}} is running",
           "wslRetained": "Showing the worktrees Orca already knew about. They refresh when Orca sees the distro running.",
           "wslStartAndScan": "Start distro and scan",
-          "wslStartAndScanHint": "Click the icon to start the distro and scan again."
+          "wslStartAndScanHint": "Click the icon to start the distro and scan again.",
+          "cardTitle": "Couldn't scan worktrees",
+          "xcodeLicenseCause": "Accept the Xcode license to run Git.",
+          "developerToolsCause": "Apple developer tools are missing.",
+          "architectureMismatchCause": "Git doesn't match this host's CPU.",
+          "details": "Details",
+          "retryButton": "Retry",
+          "copyDetails": "Copy details"
         },
         "LocalGitToolchainScanBanner": {
           "xcodeLicenseTitle": "Accept the Xcode license to use Git",
@@ -9325,8 +9327,6 @@
           "0d9e293a02": "Refresh",
           "c9b33eb5c0": "Refreshing…",
           "13647f9f80": "Re-read your shell PATH and re-detect installed agents",
-          "24e032fa34": "Default",
-          "5f986a9b92": "Set as default",
           "cfb3f35775": "Arguments",
           "6f99bf5dd0": "No default arguments",
           "8fbe1f37c1": "Environment",
@@ -14472,7 +14472,7 @@
           },
           "loadFailed": "Orca couldn’t load SSH hosts and unfinished moves. Reopen Settings to try again.",
           "outcome": {
-            "live": "Not done: terminals or chats on this server are still running. Close them and try again.",
+            "live": "Not done: terminals on this server are still running. Close them and try again.",
             "unverifiable": "Not done: Orca couldn’t confirm what is running on this server. Try again when the host is reachable.",
             "migration": "Not done: a move onto this server is unfinished. Resume it first.",
             "deferred": "Not done yet: the server isn’t ready for this. Try again later.",
@@ -23747,6 +23747,8 @@
         "runCard": {
           "title": "Deleting workspaces",
           "progress": "{{done}}/{{total}}",
+          "minimize": "Minimize",
+          "restoreAria": "Deleting workspaces {{done}}/{{total}}",
           "dismiss": "Dismiss",
           "show": "Show"
         },
@@ -30853,7 +30855,6 @@
       "moreMatches_other": "{{count}} more matches. Search for more of a name to narrow it.",
       "searchFailed": "Couldn't search this bot's chats.",
       "searchRetry": "Try again",
-      "showEightMoreWorkers": "Show 8 more workers",
       "showMoreWorkers_one": "Show {{count}} more worker",
       "showMoreWorkers_other": "Show {{count}} more workers",
       "runningCount": "{{count}} running",

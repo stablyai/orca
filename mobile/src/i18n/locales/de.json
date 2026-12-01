@@ -7367,7 +7367,6 @@
       "kindAutomation": "Automatisierungslauf",
       "kindSide": "Nebenchat",
       "replyingState": "Antwortet",
-      "showEightMoreWorkers": "8 weitere Worker anzeigen",
       "showMoreWorkers_one": "{{count}} weiteren Worker anzeigen",
       "showMoreWorkers_other": "{{count}} weitere Worker anzeigen",
       "moreMatches_one": "{{count}} weiterer Treffer. Gib einen längeren Teil des Namens ein, um die Suche einzugrenzen.",

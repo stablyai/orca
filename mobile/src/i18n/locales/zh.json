@@ -8579,7 +8579,6 @@
       "kindAutomation": "自动化运行",
       "kindSide": "支线聊天",
       "replyingState": "正在回复",
-      "showEightMoreWorkers": "再显示 8 个工作者",
       "showMoreWorkers_one": "再显示 {{count}} 个工作者",
       "showMoreWorkers_other": "再显示 {{count}} 个工作者",
       "moreMatches_one": "还有 {{count}} 个匹配结果。输入更完整的名称以缩小范围",

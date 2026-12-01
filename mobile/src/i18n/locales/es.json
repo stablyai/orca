@@ -7542,7 +7542,6 @@
       "kindAutomation": "Ejecución de automatización",
       "kindSide": "Chat secundario",
       "replyingState": "Respondiendo",
-      "showEightMoreWorkers": "Mostrar 8 workers más",
       "showMoreWorkers_many": "Mostrar {{count}} workers más",
       "showMoreWorkers_one": "Mostrar {{count}} worker más",
       "showMoreWorkers_other": "Mostrar {{count}} workers más",

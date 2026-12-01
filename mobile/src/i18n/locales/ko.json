@@ -8282,7 +8282,6 @@
       "kindAutomation": "자동화 실행",
       "kindSide": "사이드 채팅",
       "replyingState": "답변 중",
-      "showEightMoreWorkers": "워커 8개 더 보기",
       "showMoreWorkers_one": "워커 {{count}}개 더 보기",
       "showMoreWorkers_other": "워커 {{count}}개 더 보기",
       "moreMatches_one": "{{count}}개 더 일치합니다. 범위를 좁히려면 이름을 더 입력해 검색하세요.",

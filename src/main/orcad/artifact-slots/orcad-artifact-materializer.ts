@@ -206,8 +206,7 @@ function artifactSources(
         targetManifest.packagedBrowser ? dirname(templateDir) : targetDir,
         targetManifest.browserName
       ),
-      executable: true,
-      optional: true
+      executable: true
     }
   ]
 }

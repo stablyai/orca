@@ -156,7 +156,7 @@ function ChatGroup({
                 ) : null}
                 {hasWorkers && !matches ? (
                   <Pressable
-                    hitSlop={10}
+                    hitSlop={14}
                     accessibilityRole="button"
                     accessibilityState={{ expanded: open }}
                     accessibilityLabel={
@@ -164,9 +164,10 @@ function ChatGroup({
                         ? t('bots.chats.fold', 'Fold {{name}}', { name: title })
                         : t('bots.chats.unfold', 'Unfold {{name}}', { name: title })
                     }
-                    onPress={() =>
+                    onPress={(event) => {
+                      event.stopPropagation()
                       setBotChatFold(hostKey, bot.id, chat.chatId, open ? 'folded' : 'open')
-                    }
+                    }}
                   >
                     <DisclosureChevron expanded={open} collapsedDeg={-90} expandedDeg={0}>
                       <ChevronDown size={16} color={colors.textMuted} />
