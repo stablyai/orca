@@ -229,10 +229,13 @@ async function foundNothing<T extends { command: string }>(
     (await waitForPromiseWithSignal(Promise.resolve(search.cwd?.()), search.signal)) ??
     process.cwd()
   assertStructuredAgentResolutionCurrent(operation)
-  const found = await resolveCliCommandAsync(resolved.command, {
-    pathEnv: relative.map((entry) => resolvePath(from, entry)).join(delimiter),
-    homePath: env?.HOME ?? env?.USERPROFILE
-  })
+  const found = await waitForPromiseWithSignal(
+    resolveCliCommandAsync(resolved.command, {
+      pathEnv: relative.map((entry) => resolvePath(from, entry)).join(delimiter),
+      homePath: env?.HOME ?? env?.USERPROFILE
+    }),
+    search.signal
+  )
   return !isAbsolute(found)
 }
 

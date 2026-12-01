@@ -287,7 +287,6 @@ export function composeStructuredLaunch<L>(
   return async ({ identity, spawnToken, permissionMode }) => {
     const { launch, cwd, env, inheritedEnvToDelete, cliRuntimeCommand, commandEnv } =
       await composedPart(definition, sources, part, identity, permissionMode, spawnToken)
-    admittedRecord(definition, sources.store, identity.sessionId)
     const child = await sealStructuredSessionChildAsync({
       sessionId: identity.sessionId,
       spawnToken,
@@ -295,6 +294,7 @@ export function composeStructuredLaunch<L>(
       inheritedEnvToDelete,
       ...(cliRuntimeCommand ? { cliRuntimeCommand } : {})
     })
+    admittedRecord(definition, sources.store, identity.sessionId)
     return {
       ...launch,
       cwd,

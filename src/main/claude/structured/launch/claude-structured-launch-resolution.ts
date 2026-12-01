@@ -150,12 +150,10 @@ export async function resolveClaudeStructuredInvocation(
   assertStructuredAgentResolutionCurrent(deps.operation)
   deps.signal?.throwIfAborted()
   // Preserve proxy credentials alongside ANTHROPIC_BASE_URL for every account.
-  return {
-    command: sources.command,
-    prefixArgs: sources.prefixArgs,
-    env: await claudeChildEnvAsync(sources, decorateEnv, options),
-    account: auth.account
-  }
+  const env = await claudeChildEnvAsync(sources, decorateEnv, options)
+  assertStructuredAgentResolutionCurrent(deps.operation)
+  deps.signal?.throwIfAborted()
+  return { command: sources.command, prefixArgs: sources.prefixArgs, env, account: auth.account }
 }
 
 export function claudeStructuredLaunchPart(
