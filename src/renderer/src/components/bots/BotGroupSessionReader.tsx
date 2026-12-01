@@ -74,7 +74,7 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
         failedAttempts: 0
       }
     }
-    if (!readCurrent) {
+    if (!visible || !readCurrent) {
       clearTimeout(retryTimerRef.current)
       retryTimerRef.current = undefined
       autoPagingRef.current.lastAttemptedSequence = null
@@ -107,9 +107,8 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     ).length
     if (
       reason === null ||
-      (reason === 'fallback' &&
-        (restoredCount >= NATIVE_CHAT_INITIAL_LIMIT ||
-          controller.journalItems.length >= BOT_GROUP_FALLBACK_MAX_VISITED_ROWS))
+      controller.journalItems.length >= BOT_GROUP_FALLBACK_MAX_VISITED_ROWS ||
+      (reason === 'fallback' && restoredCount >= NATIVE_CHAT_INITIAL_LIMIT)
     ) {
       return
     }
@@ -142,6 +141,7 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
       }
     })
   }, [
+    visible,
     readCurrent,
     hasOlder,
     loadingOlder,
