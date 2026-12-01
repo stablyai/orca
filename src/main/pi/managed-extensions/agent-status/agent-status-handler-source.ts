@@ -24,7 +24,13 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
           ...(kind === 'pi' ? ['    piUiPromptDepth = 0', '    captureNativeChatUi(ctx)'] : []),
           '    syncHeldTurnRepostCheck()',
           '    // Reload replaces registration without ending the turn; preserve status and unread state.',
-          "    if (event.reason === 'reload') return",
+          "    if (event.reason === 'reload') {",
+          '      // A restarted host kept no row to preserve, so an at-rest pane must restate itself (#45906).',
+          '      if (!isTurnInFlight() && !isHeldByChildren() && !lifecycleState.waiting) {',
+          "        post('agent_end', { session_boundary: true }, true)",
+          '      }',
+          '      return',
+          '    }',
           "    post('session_start')",
           ...(kind === 'pi'
             ? [
