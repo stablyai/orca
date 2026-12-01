@@ -8,7 +8,7 @@ import type {
   BrowserScreencastLaneViewers,
   BrowserScreencastSession
 } from '../../../browser/cdp/screencast/browser-screencast-stream-types'
-import { hasScreencastViewportSize } from './browser-screencast-budget'
+import { CLEARED_SCREENCAST_VIEWPORT, hasScreencastViewportSize } from './browser-screencast-budget'
 import type {
   ActiveBrowserScreencastLane,
   ActiveBrowserScreencastPage
@@ -121,19 +121,21 @@ export function leaveScreencastPage(
   lane.subscriptionIds.delete(subscriptionId)
   cancelScreencastSubscriberFrameRetry(subscriber)
   subscriber.resolveDone()
+  if (page.subscribers.size === 0) {
+    page.viewportOwnerSubscriptionId = null
+    page.stopping = true
+    session.stop()
+    return
+  }
   if (page.viewportOwnerSubscriptionId === subscriptionId) {
     const fallback = Array.from(page.subscribers.entries()).findLast(([, candidate]) =>
       hasScreencastViewportSize(candidate.viewport)
     )
     page.viewportOwnerSubscriptionId = fallback?.[0] ?? null
-    if (fallback) {
-      void session.updateViewport(fallback[1].viewport).catch(() => {})
-    }
-  }
-  if (page.subscribers.size === 0) {
-    page.stopping = true
-    session.stop()
-    return
+    // Clear emulation when the last sized owner leaves while sizeless viewers keep the stream open.
+    void session
+      .updateViewport(fallback?.[1].viewport ?? CLEARED_SCREENCAST_VIEWPORT)
+      .catch(() => {})
   }
   leaveScreencastLane(page, lane)
 }

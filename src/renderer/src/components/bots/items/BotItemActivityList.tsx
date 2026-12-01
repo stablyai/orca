@@ -310,10 +310,6 @@ export function BotItemActivityList({
         className="@container/item-activity relative flex flex-col before:absolute before:inset-y-2.5 before:left-[9.5px] before:w-px before:bg-foreground/12"
       >
         {entries.map((entry) => {
-          // An answer reads on its question's lines.
-          if (entry.kind === 'comment' && entry.onAsk) {
-            return null
-          }
           if (entry.kind === 'comment') {
             return (
               <BotItemCommentCard
@@ -342,7 +338,7 @@ export function BotItemActivityList({
               key={entry.key}
               className="relative flex min-w-0 flex-wrap items-start gap-x-2 py-[3px] text-xs leading-[18px] text-muted-foreground"
             >
-              <span className="flex h-[18px] w-5 shrink-0 items-center justify-center bg-sidebar">
+              <span className="flex h-[18px] w-5 shrink-0 items-center justify-center bg-[var(--bot-item-surface,var(--sidebar))]">
                 <EntryIcon entry={entry} />
               </span>
               {/* Any long word (a path, a URL, a linked ref) wraps, so the page never scrolls sideways. */}
@@ -374,7 +370,7 @@ export function BotItemActivityList({
             entries,
             shownAnswers: quickReplies?.sent
           })
-          return row ? (
+          return (
             <BotItemCommentCard
               key={comment.event.id}
               bot={bot}
@@ -384,7 +380,7 @@ export function BotItemActivityList({
               onRetry={() => pending.retry(comment.event.id)}
               onDiscard={() => pending.discard(comment.event.id)}
             />
-          ) : null
+          )
         })}
       </div>
       {entries.some((entry) => entry.kind !== 'worker' && entry.kind !== 'event') ||

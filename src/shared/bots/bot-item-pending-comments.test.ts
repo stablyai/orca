@@ -151,7 +151,7 @@ it('restores a refused reply and rereads the reopened item on the original host'
   }
 })
 
-it('keeps a phone reply recoverable when the current page stops showing it inline', async () => {
+it('shows a phone reply on its own card and keeps it recoverable', async () => {
   const key = 'inline'
   const post = Promise.withResolvers<never>()
   const sender = delivery(key, { post: () => post.promise })
@@ -164,12 +164,12 @@ it('keeps a phone reply recoverable when the current page stops showing it inlin
   pending().send('Yes', [], 'e2', 'e2', false, [], [], intent)
   const first = firstPending(pending())
   const sent = { askId: 'e2', text: 'Yes', answers: ['Yes'], intent }
-  expect(botItemPendingCommentRow(first, { sent })).toBeNull()
-  expect(botItemPendingCommentRow(first, { sent: null })?.entry.event.data.text).toBe('Yes')
+  expect(botItemPendingCommentRow(first, { sent }).entry.event.data.text).toBe('Yes')
+  expect(botItemPendingCommentRow(first, { sent: null }).entry.event.data.text).toBe('Yes')
 
   post.reject(new Error('paused'))
   await setImmediate()
-  expect(botItemPendingCommentRow(firstPending(pending()), { sent })?.notice).toEqual({
+  expect(botItemPendingCommentRow(firstPending(pending()), { sent }).notice).toEqual({
     kind: 'failure',
     canRetry: true
   })

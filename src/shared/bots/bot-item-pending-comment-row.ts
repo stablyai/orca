@@ -4,10 +4,7 @@ import {
   canRetryBotItemPendingComment,
   type BotItemPendingComment
 } from './bot-item-pending-comments'
-import {
-  botItemPendingAnswersOnly,
-  botItemPendingWordsBesideAnswers
-} from './bot-item-sent-answers'
+import { botItemPendingWordsBesideAnswers } from './bot-item-sent-answers'
 import { isBotItemSentComment, type BotItemSentAnswers } from './use-bot-item-question-steps'
 
 export type BotItemPendingCommentNotice =
@@ -58,7 +55,6 @@ function pendingAnswersOnLines(
   return !!(
     shown &&
     ask?.kind === 'comment' &&
-    !ask.onAsk &&
     ask.answers &&
     intent.answers.every(
       (words, index) =>
@@ -82,10 +78,6 @@ export function botItemPendingCommentRow(entry: BotItemPendingComment, lines: Pe
       ? isBotItemSentComment(entry, lines.sent)
       : pendingAnswersOnLines(entry.intent, lines.entries, lines.shownAnswers)
   const beside = onLines ? botItemPendingWordsBesideAnswers(entry) : null
-  // The phone's current submission owns its question lines. Desktop verifies what those lines show.
-  if (onLines && ('sent' in lines ? beside === null : botItemPendingAnswersOnly(entry))) {
-    return null
-  }
   return {
     entry: { event: entry.event, waiting: false, ...(beside === null ? {} : { beside }) },
     notice: botItemPendingCommentNotice(entry)

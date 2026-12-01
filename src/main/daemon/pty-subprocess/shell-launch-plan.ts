@@ -94,7 +94,7 @@ export function createPtyShellLaunchPlan(
       pathWin32.basename(shellPath) === shellPath
     if (resolvedGitBashPath) {
       shellPath = resolvedGitBashPath
-    } else if (shellPath === WINDOWS_GIT_BASH_SHELL) {
+    } else if (shellPath.trim() === WINDOWS_GIT_BASH_SHELL) {
       shellPath = 'powershell.exe'
     } else {
       shellPath = shouldResolvePowerShellFamily

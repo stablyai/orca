@@ -112,7 +112,10 @@ export const MouseWheel = lazyZodSchema(() =>
     dy: z.custom<number>((v) => typeof v === 'number', {
       message: 'Missing required --dy'
     }),
-    dx: OptionalFiniteNumber
+    dx: OptionalFiniteNumber,
+    // Optional cursor position collapses mobile scroll from mouseMove + mouseWheel (2 RTTs) into 1 RTT.
+    x: OptionalFiniteNumber,
+    y: OptionalFiniteNumber
   })
 )
 

@@ -37,6 +37,12 @@
   background-color: transparent;
 }
 
+/* Why: under forced colors the theme already paints OS colors; opting out keeps the DOM renderer's
+   ANSI colors and cursor, matching the WebGL canvas the browser cannot recolor. */
+.xterm .xterm-screen {
+  forced-color-adjust: none;
+}
+
 /* Round DOM scrollbar thumbs; xterm’s square default has no configuration option. */
 .xterm .xterm-scrollable-element > .xterm-scrollbar > .xterm-slider {
   border-radius: 4px;
@@ -159,11 +165,6 @@
 
 .has-multiple-panes .pane-drag-handle:hover {
   opacity: 1;
-}
-
-/* An open orchestration panel (z 15) would otherwise hide this pane's drag strip. */
-.pane:has(> [data-orchestration-crew] > aside) .pane-drag-handle {
-  z-index: 16;
 }
 
 .pane-drag-handle:active {

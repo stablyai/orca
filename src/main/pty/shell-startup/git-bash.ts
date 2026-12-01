@@ -1,13 +1,26 @@
 import { existsSync } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { win32 as pathWin32 } from 'node:path'
-import { WINDOWS_GIT_BASH_SHELL } from '../../../shared/shell/launch/windows-terminal-shell'
+import {
+  resolveAvailableWindowsTerminalShell,
+  WINDOWS_GIT_BASH_SHELL
+} from '../../../shared/shell/launch/windows-terminal-shell'
 
 type GitBashPathOptions = {
   env?: NodeJS.ProcessEnv
   exists?: (path: string) => boolean
   platform?: NodeJS.Platform
 }
+
+type AsyncGitBashPathOptions = {
+  env?: NodeJS.ProcessEnv
+  pathExists?: (path: string) => Promise<boolean>
+  platform?: NodeJS.Platform
+}
+
+const GIT_BASH_AVAILABILITY_CACHE_TTL_MS = 30_000
+let cachedGitBashAvailability: { available: boolean; checkedAt: number } | null = null
+let gitBashProbeInFlight: Promise<boolean> | null = null
 
 function readEnv(env: NodeJS.ProcessEnv, names: string[]): string | undefined {
   for (const name of names) {
@@ -106,21 +119,126 @@ export function resolveGitBashPath(options: GitBashPathOptions = {}): string | n
   return null
 }
 
-export function isGitBashAvailable(): boolean {
-  return resolveGitBashPath() !== null
+function isDefaultAsyncProbeOptions(options: AsyncGitBashPathOptions): boolean {
+  return (
+    options.env === undefined && options.pathExists === undefined && options.platform === undefined
+  )
 }
 
-/** isGitBashAvailable without blocking the event loop, for reads a paired client makes. */
-export async function isGitBashAvailableAsync(): Promise<boolean> {
+export function isGitBashAvailable(): boolean {
+  const available = resolveGitBashPath() !== null
+  cachedGitBashAvailability = { available, checkedAt: Date.now() }
+  return available
+}
+
+/** Warm or refresh the async Git Bash probe without blocking the event loop. */
+export function warmGitBashAvailabilityCache(): Promise<boolean> {
+  if (process.platform !== 'win32') {
+    return Promise.resolve(false)
+  }
+  if (
+    cachedGitBashAvailability &&
+    Date.now() - cachedGitBashAvailability.checkedAt < GIT_BASH_AVAILABILITY_CACHE_TTL_MS
+  ) {
+    return Promise.resolve(cachedGitBashAvailability.available)
+  }
+  gitBashProbeInFlight ??= isGitBashAvailableAsync().finally(() => {
+    gitBashProbeInFlight = null
+  })
+  return gitBashProbeInFlight
+}
+
+/** Warm the Git Bash cache up to `timeoutMs`; a slow probe continues in the background. */
+export function warmGitBashAvailabilityWithin(timeoutMs: number): Promise<boolean | undefined> {
+  if (process.platform !== 'win32') {
+    return Promise.resolve(false)
+  }
+  const probe = warmGitBashAvailabilityCache()
+  if (timeoutMs <= 0) {
+    return Promise.resolve(cachedGitBashAvailability?.available)
+  }
+  return new Promise((resolve) => {
+    let settled = false
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true
+        resolve(cachedGitBashAvailability?.available)
+      }
+    }, timeoutMs)
+    timer.unref?.()
+    void probe.then((available) => {
+      if (!settled) {
+        settled = true
+        clearTimeout(timer)
+        resolve(available)
+      }
+    })
+  })
+}
+
+/** Read the last async-probed Git Bash availability without blocking; refreshes in background when stale. */
+export function readCachedGitBashAvailability(): boolean | undefined {
   if (process.platform !== 'win32') {
     return false
   }
-  for (const candidate of getGitBashCandidatePaths()) {
-    if (isGitForWindowsBashPath(candidate) && (await pathExists(candidate))) {
-      return true
+  if (
+    !cachedGitBashAvailability ||
+    Date.now() - cachedGitBashAvailability.checkedAt >= GIT_BASH_AVAILABILITY_CACHE_TTL_MS
+  ) {
+    void warmGitBashAvailabilityCache()
+  }
+  return cachedGitBashAvailability?.available
+}
+
+export function setGitBashAvailabilityCacheForTests(available: boolean | null): void {
+  cachedGitBashAvailability = available === null ? null : { available, checkedAt: Date.now() }
+  gitBashProbeInFlight = null
+}
+
+/** isGitBashAvailable without blocking the event loop, for reads a paired client makes. */
+export async function isGitBashAvailableAsync(
+  options: AsyncGitBashPathOptions = {}
+): Promise<boolean> {
+  const platform = options.platform ?? process.platform
+  if (platform !== 'win32') {
+    return false
+  }
+  const checkPathExists = options.pathExists ?? pathExists
+  let available = false
+  for (const candidate of getGitBashCandidatePaths(options.env ?? process.env)) {
+    if (isGitForWindowsBashPath(candidate) && (await checkPathExists(candidate))) {
+      available = true
+      break
     }
   }
-  return false
+  if (isDefaultAsyncProbeOptions(options)) {
+    cachedGitBashAvailability = { available, checkedAt: Date.now() }
+  }
+  return available
+}
+
+/** Resolve a saved `git-bash` preference from the non-blocking availability cache. */
+export function resolveCachedWindowsTerminalShell(
+  shell: string | undefined,
+  platform: NodeJS.Platform = process.platform
+): string | undefined {
+  if (platform !== 'win32' || shell?.trim() !== WINDOWS_GIT_BASH_SHELL) {
+    return shell
+  }
+  return resolveAvailableWindowsTerminalShell(shell, readCachedGitBashAvailability()) ?? shell
+}
+
+/** Async Git Bash resolution for spawn and launch preparation paths. */
+export async function resolveEffectiveWindowsTerminalShellAsync(
+  shell: string | undefined,
+  options: AsyncGitBashPathOptions = {}
+): Promise<string | undefined> {
+  const platform = options.platform ?? process.platform
+  if (platform !== 'win32' || shell?.trim() !== WINDOWS_GIT_BASH_SHELL) {
+    return shell
+  }
+  const available = await isGitBashAvailableAsync(options)
+  return resolveAvailableWindowsTerminalShell(shell, available) ?? shell
 }
 
 function pathExists(path: string): Promise<boolean> {
