@@ -1,12 +1,16 @@
 // A bot worker's row: the Chats tab lists it under its chat, an item's Links and a chat's worker strip list it flat.
 import { View } from 'react-native'
 import { CircleX } from 'lucide-react-native'
-import { AGENT_FAILURE_COLOR, AgentStateDot } from '../agents/presentation/AgentStateDot'
+import {
+  AGENT_FAILURE_COLOR,
+  AGENT_STATE_DOT_SIZE,
+  AgentStateDot
+} from '../agents/presentation/AgentStateDot'
 import { ListRow } from '../components/list/ListGroup'
 import { useNow } from '../hooks/use-now'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { spacing } from '../theme/mobile-theme'
+import { radii, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
 import { formatNativeChatDuration } from '../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
@@ -52,14 +56,25 @@ export function botWorkerRestLabel(
   }
 }
 
+/** Still and dashed, as on desktop: its turn is over, so it never spins like a running worker. */
+function AskingMark() {
+  const styles = useThemedStyles(stylesSheet)
+  return (
+    <View style={styles.askingBox} aria-hidden>
+      <View style={styles.askingRing} />
+    </View>
+  )
+}
+
 function WorkerIcon({ state, unreported }: Pick<BotChatTreeWorker, 'state' | 'unreported'>) {
   if (unreported) {
     return <AgentStateDot state="idle" decorative />
   }
   switch (state) {
     case 'running':
-    case 'asking-bot':
       return <AgentStateDot state="working" decorative />
+    case 'asking-bot':
+      return <AskingMark />
     case 'unreachable':
       return <AgentStateDot state="unverifiable" decorative />
     case 'needs-you':
@@ -143,7 +158,22 @@ export function MobileBotWorkerRow({
   )
 }
 
-const stylesSheet = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   // Indent only, no guide line: a worker sits one step under its chat.
-  nested: { paddingLeft: spacing.xl }
+  nested: { paddingLeft: spacing.xl },
+  askingBox: {
+    width: AGENT_STATE_DOT_SIZE,
+    height: AGENT_STATE_DOT_SIZE,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  askingRing: {
+    width: 8,
+    height: 8,
+    borderRadius: radii.pill,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: colors.agentWorking,
+    opacity: 0.85
+  }
 }))
