@@ -16,10 +16,11 @@ export function WorkspaceCleanupRunCard(): React.JSX.Element | null {
   const run = useWorkspaceCleanupRunStore((s) => s.run)
   const minimized = useWorkspaceCleanupRunStore((s) => s.minimized)
   const dialogOpen = useAppStore((s) => s.activeModal === 'workspace-cleanup')
+  const statusBarVisible = useAppStore((s) => s.statusBarVisible)
   const dismissRun = useWorkspaceCleanupRunStore((s) => s.dismissRun)
   const setMinimized = useWorkspaceCleanupRunStore((s) => s.setMinimized)
-  // The dialog already shows this run, and minimizing moves it to the status bar.
-  if (run === null || dialogOpen || minimized) {
+  // The dialog already shows this run, and minimizing moves it to the status bar only when the bar is visible.
+  if (run === null || dialogOpen || (minimized && statusBarVisible)) {
     return null
   }
   return (
@@ -27,7 +28,7 @@ export function WorkspaceCleanupRunCard(): React.JSX.Element | null {
       <LazyWorkspaceCleanupRunCardContent
         run={run}
         onDismiss={() => dismissRun(run.id)}
-        onMinimize={() => setMinimized(true)}
+        onMinimize={statusBarVisible ? () => setMinimized(true) : undefined}
       />
     </Suspense>
   )

@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react'
+import React from 'react'
 import { Loader2, Minus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -22,7 +22,7 @@ export function WorkspaceCleanupRunCardContent({
 }: {
   run: WorkspaceCleanupRun
   onDismiss: () => void
-  onMinimize: () => void
+  onMinimize?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const counts = getWorkspaceCleanupRunCounts(run)
@@ -31,23 +31,18 @@ export function WorkspaceCleanupRunCardContent({
   const runningTitle = t('components.workspace.cleanup.runCard.title', 'Deleting workspaces')
   const minimizeLabel = t('components.workspace.cleanup.runCard.minimize', 'Minimize')
 
-  useEffect(() => {
-    if (!running) {
-      return
-    }
-    const onKeyDown = (event: KeyboardEvent): void => {
-      // Menus, dialogs and the chat composer consume Escape with preventDefault before it bubbles here.
-      if (event.key === 'Escape' && !event.defaultPrevented) {
-        event.preventDefault()
-        onMinimize()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [running, onMinimize])
-
   return (
-    <Card size="notice" role="group" aria-label={runningTitle}>
+    <Card
+      size="notice"
+      role="group"
+      aria-label={runningTitle}
+      onKeyDown={(event) => {
+        if (running && onMinimize && event.key === 'Escape' && !event.defaultPrevented) {
+          event.preventDefault()
+          onMinimize()
+        }
+      }}
+    >
       {/* Only this line is live, and it changes at start and finish, never per workspace. */}
       <p role="status" className="sr-only">
         {running ? runningTitle : finishedTitle}
@@ -76,16 +71,18 @@ export function WorkspaceCleanupRunCardContent({
                   total: counts.total
                 })}
               </span>
-              <Button
-                variant="ghost-muted"
-                size="icon-xs"
-                className="size-[22px] shrink-0"
-                aria-label={minimizeLabel}
-                title={minimizeLabel}
-                onClick={onMinimize}
-              >
-                <Minus className="size-3.5" aria-hidden="true" />
-              </Button>
+              {onMinimize ? (
+                <Button
+                  variant="ghost-muted"
+                  size="icon-xs"
+                  className="size-[22px] shrink-0"
+                  aria-label={minimizeLabel}
+                  title={minimizeLabel}
+                  onClick={onMinimize}
+                >
+                  <Minus className="size-3.5" aria-hidden="true" />
+                </Button>
+              ) : null}
             </>
           ) : (
             <Button

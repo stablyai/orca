@@ -14,7 +14,7 @@ import { getWorkspaceCleanupRunFinishedTitle } from './workspace-cleanup-run-vie
 
 const RING_RADIUS = 4.5
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
-export const WORKSPACE_CLEANUP_CHIP_FINISH_HOLD_MS = 1800
+export const WORKSPACE_CLEANUP_CHIP_FINISH_HOLD_MS = 2700
 export const WORKSPACE_CLEANUP_CHIP_FADE_MS = 300
 
 function ProgressRing({ progress }: { progress: number }): React.JSX.Element {
@@ -105,35 +105,44 @@ export function WorkspaceCleanupStatusChip(): React.JSX.Element | null {
     : finishedTitle
 
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          data-workspace-cleanup-chip=""
-          data-fading={fading ? '' : undefined}
-          {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
-          className={cn(
-            '-ms-1 inline-flex h-[18px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-foreground/[0.06] px-1.5 text-muted-foreground transition-[color,background-color,opacity] duration-300 hover:bg-foreground/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
-            fading && 'opacity-0'
-          )}
-          aria-label={ariaLabel}
-          onClick={() => setMinimized(false)}
-        >
-          {running ? (
-            <ProgressRing progress={counts.total === 0 ? 0 : counts.settled / counts.total} />
-          ) : counts.failed > 0 ? (
-            <AlertCircle className="size-3 shrink-0 text-status-warning-text" aria-hidden="true" />
-          ) : (
-            <Check className="size-3 shrink-0 text-status-success" aria-hidden="true" />
-          )}
-          <span className="whitespace-nowrap text-2xs tabular-nums text-foreground">
-            {progressText}
-          </span>
-        </button>
-      </TooltipTrigger>
-      <TooltipContent side="top" sideOffset={6}>
+    <>
+      {/* Preserves the card's live status announcements at start and finish while minimized. */}
+      <span role="status" className="sr-only">
         {running ? runningTitle : finishedTitle}
-      </TooltipContent>
-    </Tooltip>
+      </span>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            data-workspace-cleanup-chip=""
+            data-fading={fading ? '' : undefined}
+            {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
+            className={cn(
+              '-ms-1 inline-flex h-[18px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-foreground/[0.06] px-1.5 text-muted-foreground transition-[color,background-color,opacity] duration-300 hover:bg-foreground/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+              fading && 'opacity-0'
+            )}
+            aria-label={ariaLabel}
+            onClick={() => setMinimized(false)}
+          >
+            {running ? (
+              <ProgressRing progress={counts.total === 0 ? 0 : counts.settled / counts.total} />
+            ) : counts.failed > 0 ? (
+              <AlertCircle
+                className="size-3 shrink-0 text-status-warning-text"
+                aria-hidden="true"
+              />
+            ) : (
+              <Check className="size-3 shrink-0 text-status-success" aria-hidden="true" />
+            )}
+            <span className="whitespace-nowrap text-2xs tabular-nums text-foreground">
+              {progressText}
+            </span>
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="top" sideOffset={6}>
+          {running ? runningTitle : finishedTitle}
+        </TooltipContent>
+      </Tooltip>
+    </>
   )
 }
