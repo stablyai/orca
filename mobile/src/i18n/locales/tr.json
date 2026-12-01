@@ -1413,6 +1413,11 @@
     "authFailedBannerActions": {
       "repair": "Yeniden eşleştir"
     },
+    "desktopLinkPairing": {
+      "message": "Bu telefon başka bir Orca uygulaması için olan bir bağlantıyla eşleştirildiğinden sohbetleri gizli. Bilgisayarınızda Ayarlar → Mobil bölümündeki kodla yeniden eşleştirin veya sunucunuzda orca pair --mobile komutunu çalıştırın.",
+      "repair": "Yeniden eşleştir",
+      "title": "Sohbetler bu telefonda gizli"
+    },
     "codexResetCredit": {
       "alreadyAppliedTitle": "Sıfırlama zaten uygulandı",
       "available_one": "{{count}} sıfırlama hakkı var",

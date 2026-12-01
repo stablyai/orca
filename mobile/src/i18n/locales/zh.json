@@ -1409,6 +1409,11 @@
     "authFailedBannerActions": {
       "repair": "重新配对"
     },
+    "desktopLinkPairing": {
+      "message": "此手机使用了适用于其他 Orca 应用的链接进行配对，因此其聊天已隐藏。请使用电脑上“设置” → “移动端”中的二维码重新配对，或在服务器上运行 orca pair --mobile。",
+      "repair": "重新配对",
+      "title": "此手机上的聊天已隐藏"
+    },
     "codexResetCredit": {
       "alreadyAppliedTitle": "已执行重置",
       "available_one": "可重置 {{count}} 次",
