@@ -186,7 +186,7 @@
         "gitBlameKeywordAuthor": "作者",
         "gitBlameKeywordCommit": "提交",
         "gitBlameToggleDescription": "显示光标所在行的作者和修改时间，点击可打开对应的提交",
-        "antigravityToggleDescription": "默认关闭。Antigravity 官方不支持此功能，启用需自担风险。"
+        "antigravityToggleDescription": "默认关闭。Antigravity 官方不支持此功能，请自行决定是否开启。"
       },
       "menuBarIcon": {
         "description": "在 macOS 菜单栏中保留 Orca 快捷方式和活动指示器",
@@ -5734,7 +5734,7 @@
           },
           "AntigravityUsageNoticeRow": {
             "aboutAria": "关于 Antigravity 用量",
-            "whyOptIn": "默认关闭。Orca 中的其他功能均正常运行。"
+            "whyOptIn": "默认关闭。关闭时，Antigravity 在 Orca 中仍可正常使用。"
           }
         }
       },
@@ -10539,7 +10539,7 @@
             "meta": "meta",
             "e8d2710689": "Muse 使用情况",
             "ba1f9d39a6": "Antigravity 用量",
-            "antigravityUsageDescription": "在状态栏显示 Antigravity 用量（需手动开启，风险自负）。",
+            "antigravityUsageDescription": "在状态栏中显示 Antigravity 用量（默认关闭，可选）。",
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google"
           }
@@ -25301,7 +25301,7 @@
       },
       "usageMeter": {
         "title": "显示 Antigravity 用量",
-        "description": "Antigravity 官方不支持。使用需自担风险。"
+        "description": "Antigravity 官方不支持。请自行决定是否开启。"
       }
     },
     "claude": {
@@ -31237,18 +31237,18 @@
     "usage": {
       "toast": {
         "enabledTitle": "已开启 Antigravity 用量",
-        "enabledDescription": "使用需自担风险。可随时在用量菜单中关闭。",
+        "enabledDescription": "可随时在用量菜单中关闭。",
         "disabledTitle": "已关闭 Antigravity 用量",
-        "disabledDescription": "Orca 中的其他功能不受影响。"
+        "disabledDescription": "Antigravity 在 Orca 中仍可正常使用。"
       },
       "disclaimer": {
         "title": "显示 Antigravity 用量？",
-        "body": "官方不支持从外部应用查询 Antigravity 用量，因此该功能默认关闭。如需开启，请自担风险。",
-        "reassure": "关闭状态下，Orca 中的其他功能均正常运行。",
+        "body": "官方不支持从外部应用查询 Antigravity 用量，因此该功能默认关闭。如您不介意再开启。",
+        "reassure": "关闭时，Antigravity 在 Orca 中仍可正常使用。",
         "cancel": "取消",
         "confirm": "开启"
       },
-      "submenuNote": "官方不支持。使用需自担风险。",
+      "submenuNote": "官方不支持。已由您自行开启。",
       "turnOff": "关闭用量",
       "turnOnAction": "开启…"
     }

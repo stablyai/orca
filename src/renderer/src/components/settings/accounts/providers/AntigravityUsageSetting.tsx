@@ -20,7 +20,7 @@ export function AntigravityUsageSetting(): React.JSX.Element {
   const title = t('accounts.antigravity.usageMeter.title', 'Show Antigravity usage')
   const description = t(
     'accounts.antigravity.usageMeter.description',
-    'Not officially supported by Antigravity. Use at your own risk.'
+    'Not officially supported by Antigravity. Turn on at your own discretion.'
   )
 
   return (

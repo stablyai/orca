@@ -186,7 +186,7 @@
         "gitBlameKeywordAuthor": "작성자",
         "gitBlameKeywordCommit": "커밋",
         "gitBlameToggleDescription": "커서가 있는 줄의 작성자와 경과 시간을 표시합니다. 클릭하면 커밋이 열립니다.",
-        "antigravityToggleDescription": "기본적으로 꺼져 있습니다. Antigravity에서 공식 지원하지 않으므로 본인 책임하에 사용하세요."
+        "antigravityToggleDescription": "기본적으로 꺼져 있습니다. Antigravity에서 공식 지원하지 않으므로 판단에 따라 켜세요."
       },
       "menuBarIcon": {
         "description": "macOS 메뉴 바에 Orca 바로가기 및 활동 표시기를 유지합니다.",
@@ -5788,7 +5788,7 @@
           },
           "AntigravityUsageNoticeRow": {
             "aboutAria": "Antigravity 사용량 정보",
-            "whyOptIn": "기본적으로 꺼져 있습니다. Orca의 다른 모든 기능은 정상적으로 작동합니다."
+            "whyOptIn": "기본적으로 꺼져 있습니다. 꺼 두어도 Orca에서 Antigravity는 정상적으로 작동합니다."
           }
         }
       },
@@ -10648,7 +10648,7 @@
             "e8d2710689": "Muse 사용량",
             "aff6e6afdf": "IDE 글꼴",
             "ba1f9d39a6": "Antigravity 사용량",
-            "antigravityUsageDescription": "상태 표시줄에 Antigravity 사용량을 표시합니다(선택 활성화, 사용자 책임).",
+            "antigravityUsageDescription": "상태 표시줄에 Antigravity 사용량을 표시합니다(기본적으로 꺼짐, 선택 사항).",
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google"
           }
@@ -25599,7 +25599,7 @@
       },
       "usageMeter": {
         "title": "Antigravity 사용량 표시",
-        "description": "Antigravity에서 공식 지원하지 않습니다. 본인 책임하에 사용하세요."
+        "description": "Antigravity에서 공식 지원하지 않습니다. 판단에 따라 켜세요."
       }
     },
     "claude": {
@@ -31533,18 +31533,18 @@
     "usage": {
       "toast": {
         "enabledTitle": "Antigravity 사용량 표시를 켰습니다",
-        "enabledDescription": "본인 책임하에 사용하세요. 사용량 메뉴에서 언제든지 끌 수 있습니다.",
+        "enabledDescription": "사용량 메뉴에서 언제든지 끌 수 있습니다.",
         "disabledTitle": "Antigravity 사용량 표시를 껐습니다",
-        "disabledDescription": "Orca의 다른 기능에는 영향이 없습니다."
+        "disabledDescription": "Orca에서 Antigravity는 계속 정상적으로 작동합니다."
       },
       "disclaimer": {
         "title": "Antigravity 사용량을 표시할까요?",
-        "body": "외부 앱에서 Antigravity 사용량을 확인하는 기능은 공식 지원되지 않아 기본적으로 꺼져 있습니다. 켜는 경우 본인 책임하에 사용하세요.",
-        "reassure": "꺼 두어도 Orca의 다른 모든 기능은 정상적으로 작동합니다.",
+        "body": "외부 앱에서 Antigravity 사용량을 확인하는 기능은 공식 지원되지 않아 기본적으로 꺼져 있습니다. 괜찮으신 경우에만 켜세요.",
+        "reassure": "꺼 두어도 Orca에서 Antigravity는 정상적으로 작동합니다.",
         "cancel": "취소",
         "confirm": "켜기"
       },
-      "submenuNote": "공식 지원되지 않습니다. 본인 책임하에 사용하세요.",
+      "submenuNote": "공식 지원되지 않습니다. 사용자 판단으로 활성화됨.",
       "turnOff": "사용량 끄기",
       "turnOnAction": "켜기…"
     }

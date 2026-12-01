@@ -1711,7 +1711,7 @@
         "gitBlameKeywordAuthor": "autor",
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "Mostrar o autor e a idade da linha do cursor. Clique para abrir o commit.",
-        "antigravityToggleDescription": "Desativado por padrão. Não tem suporte oficial do Antigravity; use por sua conta e risco."
+        "antigravityToggleDescription": "Desativado por padrão. Não tem suporte oficial do Antigravity; ative a seu critério."
       },
       "menuBarIcon": {
         "description": "Mantém um atalho do Orca e um indicador de atividade na barra de menus do macOS.",
@@ -5297,7 +5297,7 @@
           },
           "AntigravityUsageNoticeRow": {
             "aboutAria": "Sobre o uso do Antigravity",
-            "whyOptIn": "Desativado por padrão. Todo o resto no Orca funciona normalmente."
+            "whyOptIn": "Desativado por padrão. O Antigravity continua funcionando normalmente no Orca com isso desativado."
           }
         }
       },
@@ -6069,7 +6069,7 @@
               "placeholder": "marcador"
             },
             "ba1f9d39a6": "Uso do Antigravity",
-            "antigravityUsageDescription": "Mostrar o uso do Antigravity na barra de status (opcional, use por sua conta e risco).",
+            "antigravityUsageDescription": "Mostrar uso do Antigravity na barra de status (desativado por padrão, opcional).",
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google"
           }
@@ -26228,7 +26228,7 @@
       },
       "usageMeter": {
         "title": "Mostrar uso do Antigravity",
-        "description": "Não tem suporte oficial do Antigravity. Use por sua conta e risco."
+        "description": "Não tem suporte oficial do Antigravity. Ative a seu critério."
       }
     },
     "claude": {
@@ -32078,18 +32078,18 @@
     "usage": {
       "toast": {
         "enabledTitle": "Uso do Antigravity ativado",
-        "enabledDescription": "Use por sua conta e risco. Desative quando quiser no menu de uso.",
+        "enabledDescription": "Desative quando quiser no menu de uso.",
         "disabledTitle": "Uso do Antigravity desativado",
-        "disabledDescription": "Todo o resto no Orca continua igual."
+        "disabledDescription": "O Antigravity continua funcionando normalmente no Orca."
       },
       "disclaimer": {
         "title": "Mostrar uso do Antigravity?",
-        "body": "Consultar o uso do Antigravity por aplicativos externos não tem suporte oficial, por isso fica desativado por padrão. Se ativar, use por sua conta e risco.",
-        "reassure": "Todo o resto no Orca funciona normalmente sem isso.",
+        "body": "Consultar o uso do Antigravity por aplicativos externos não tem suporte oficial, por isso fica desativado por padrão. Ative apenas se estiver confortável com isso.",
+        "reassure": "O Antigravity continua funcionando normalmente no Orca com isso desativado.",
         "cancel": "Cancelar",
         "confirm": "Ativar"
       },
-      "submenuNote": "Sem suporte oficial. Use por sua conta e risco.",
+      "submenuNote": "Sem suporte oficial. Ativado a seu critério.",
       "turnOff": "Desativar uso",
       "turnOnAction": "Ativar…"
     }

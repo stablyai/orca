@@ -930,7 +930,7 @@
         "gitBlameKeywordAuthor": "Autor",
         "gitBlameKeywordCommit": "Commit",
         "gitBlameToggleDescription": "Autor und Alter der Zeile am Cursor anzeigen. Klicke darauf, um den Commit zu öffnen.",
-        "antigravityToggleDescription": "Standardmäßig deaktiviert. Von Antigravity nicht offiziell unterstützt; Nutzung auf eigenes Risiko."
+        "antigravityToggleDescription": "Standardmäßig deaktiviert. Von Antigravity nicht offiziell unterstützt; Aktivierung nach eigenem Ermessen."
       },
       "menuBarIcon": {
         "description": "Eine Orca-Verknüpfung und eine Aktivitätsanzeige in der macOS-Menüleiste anzeigen.",
@@ -6553,7 +6553,7 @@
           },
           "AntigravityUsageNoticeRow": {
             "aboutAria": "Über die Antigravity-Nutzung",
-            "whyOptIn": "Standardmäßig deaktiviert. Alles andere in Orca funktioniert normal."
+            "whyOptIn": "Standardmäßig deaktiviert. Antigravity funktioniert in Orca auch ohne diese Option normal."
           }
         }
       },
@@ -11477,7 +11477,7 @@
             "e8d2710689": "Muse-Nutzung",
             "aff6e6afdf": "IDE-Schriftart",
             "ba1f9d39a6": "Antigravity-Nutzung",
-            "antigravityUsageDescription": "Antigravity-Nutzung in der Statusleiste anzeigen (Opt-in, Nutzung auf eigenes Risiko).",
+            "antigravityUsageDescription": "Antigravity-Nutzung in der Statusleiste anzeigen (standardmäßig aus, optional).",
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google"
           }
@@ -25801,7 +25801,7 @@
       },
       "usageMeter": {
         "title": "Antigravity-Nutzung anzeigen",
-        "description": "Von Antigravity nicht offiziell unterstützt. Nutzung auf eigenes Risiko."
+        "description": "Von Antigravity nicht offiziell unterstützt. Aktivierung nach eigenem Ermessen."
       }
     },
     "claude": {
@@ -31161,18 +31161,18 @@
     "usage": {
       "toast": {
         "enabledTitle": "Antigravity-Nutzung aktiviert",
-        "enabledDescription": "Nutzung auf eigenes Risiko. Jederzeit über das Nutzungsmenü deaktivierbar.",
+        "enabledDescription": "Jederzeit über das Nutzungsmenü deaktivierbar.",
         "disabledTitle": "Antigravity-Nutzung deaktiviert",
-        "disabledDescription": "Alles andere in Orca bleibt unverändert."
+        "disabledDescription": "Antigravity funktioniert in Orca weiterhin normal."
       },
       "disclaimer": {
         "title": "Antigravity-Nutzung anzeigen?",
-        "body": "Das Abfragen der Antigravity-Nutzung aus externen Apps wird nicht offiziell unterstützt und ist daher standardmäßig deaktiviert. Wenn Sie es aktivieren, geschieht dies auf eigenes Risiko.",
-        "reassure": "Alles andere in Orca funktioniert auch ohne diese Option normal.",
+        "body": "Das Abfragen der Antigravity-Nutzung aus externen Apps wird nicht offiziell unterstützt und ist daher standardmäßig deaktiviert. Aktivieren Sie es nur, wenn Sie damit einverstanden sind.",
+        "reassure": "Antigravity funktioniert in Orca auch ohne diese Option normal.",
         "cancel": "Abbrechen",
         "confirm": "Aktivieren"
       },
-      "submenuNote": "Nicht offiziell unterstützt. Nutzung auf eigenes Risiko.",
+      "submenuNote": "Nicht offiziell unterstützt. Nach eigenem Ermessen aktiviert.",
       "turnOff": "Nutzung ausschalten",
       "turnOnAction": "Aktivieren…"
     }

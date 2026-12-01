@@ -31,7 +31,10 @@ export function AntigravityUsageMenu({
       ariaLabel={ariaLabel}
     >
       <p className="px-2 py-1 text-[11.5px] leading-snug text-muted-foreground">
-        {t('antigravity.usage.submenuNote', 'Not officially supported. Use at your own risk.')}
+        {t(
+          'antigravity.usage.submenuNote',
+          'Not officially supported. Enabled at your discretion.'
+        )}
       </p>
       <DropdownMenuSeparator />
       {onDisable ? (

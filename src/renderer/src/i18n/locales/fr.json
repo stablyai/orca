@@ -564,7 +564,7 @@
         "gitBlameKeywordAuthor": "auteur",
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "Afficher l'auteur et l'ancienneté de la ligne du curseur. Cliquez dessus pour ouvrir le commit.",
-        "antigravityToggleDescription": "Désactivé par défaut. Non officiellement pris en charge par Antigravity ; à utiliser à vos propres risques."
+        "antigravityToggleDescription": "Désactivé par défaut. Non officiellement pris en charge par Antigravity ; activez-le à votre discrétion."
       },
       "menuBarIcon": {
         "description": "Garder un raccourci Orca et un indicateur d'activité dans la barre de menus macOS.",
@@ -6247,7 +6247,7 @@
           },
           "AntigravityUsageNoticeRow": {
             "aboutAria": "À propos de l'utilisation d'Antigravity",
-            "whyOptIn": "Désactivé par défaut. Tout le reste dans Orca fonctionne normalement."
+            "whyOptIn": "Désactivé par défaut. Antigravity continue de fonctionner normalement dans Orca même sans cela."
           }
         }
       },
@@ -11248,7 +11248,7 @@
             "e8d2710689": "Utilisation de Muse",
             "aff6e6afdf": "Police de l'IDE",
             "ba1f9d39a6": "Utilisation d’Antigravity",
-            "antigravityUsageDescription": "Afficher l’utilisation d’Antigravity dans la barre d’état (optionnel, à vos propres risques).",
+            "antigravityUsageDescription": "Afficher l'utilisation d'Antigravity dans la barre d'état (désactivé par défaut, facultatif).",
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google"
           }
@@ -26034,7 +26034,7 @@
       },
       "usageMeter": {
         "title": "Afficher l'utilisation d'Antigravity",
-        "description": "Non officiellement pris en charge par Antigravity. À utiliser à vos propres risques."
+        "description": "Non officiellement pris en charge par Antigravity. Activez-le à votre discrétion."
       }
     },
     "claude": {
@@ -31646,18 +31646,18 @@
     "usage": {
       "toast": {
         "enabledTitle": "Utilisation d'Antigravity activée",
-        "enabledDescription": "À vos propres risques. Désactivez-la à tout moment depuis le menu d'utilisation.",
+        "enabledDescription": "Désactivez-la à tout moment depuis le menu d'utilisation.",
         "disabledTitle": "Utilisation d'Antigravity désactivée",
-        "disabledDescription": "Tout le reste dans Orca reste inchangé."
+        "disabledDescription": "Antigravity continue de fonctionner normalement dans Orca."
       },
       "disclaimer": {
         "title": "Afficher l'utilisation d'Antigravity ?",
-        "body": "La consultation de l'utilisation d'Antigravity depuis des applications externes n'est pas officiellement prise en charge ; elle est donc désactivée par défaut. Si vous l'activez, utilisez-la à vos propres risques.",
-        "reassure": "Tout le reste dans Orca fonctionne normalement sans cela.",
+        "body": "La consultation de l'utilisation d'Antigravity depuis des applications externes n'est pas officiellement prise en charge ; elle est donc désactivée par défaut. Ne l'activez que si cela vous convient.",
+        "reassure": "Antigravity continue de fonctionner normalement dans Orca même sans cela.",
         "cancel": "Annuler",
         "confirm": "Activer"
       },
-      "submenuNote": "Non officiellement pris en charge. À vos propres risques.",
+      "submenuNote": "Non officiellement pris en charge. Activé à votre discrétion.",
       "turnOff": "Désactiver l'utilisation",
       "turnOnAction": "Activer…"
     }

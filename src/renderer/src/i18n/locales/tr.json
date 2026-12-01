@@ -930,7 +930,7 @@
         "gitBlameKeywordAuthor": "yazar",
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "İmlecin bulunduğu satırı kimin, ne zaman değiştirdiğini göster. Commit’i açmak için bilgiye tıklayın.",
-        "antigravityToggleDescription": "Varsayılan olarak kapalıdır. Antigravity tarafından resmi olarak desteklenmez; sorumluluk size aittir."
+        "antigravityToggleDescription": "Varsayılan olarak kapalıdır. Antigravity tarafından resmi olarak desteklenmez; kendi tercihinize göre açın."
       },
       "menuBarIcon": {
         "description": "macOS menü çubuğunda bir Orca kısayolu ve etkinlik göstergesi tutun.",
@@ -6553,7 +6553,7 @@
           },
           "AntigravityUsageNoticeRow": {
             "aboutAria": "Antigravity kullanımı hakkında",
-            "whyOptIn": "Varsayılan olarak kapalıdır. Orca içindeki diğer her şey normal şekilde çalışır."
+            "whyOptIn": "Varsayılan olarak kapalıdır. Bu kapalıyken de Antigravity, Orca içinde normal şekilde çalışır."
           }
         }
       },
@@ -11480,7 +11480,7 @@
             },
             "e8d2710689": "Muse kullanımı",
             "ba1f9d39a6": "Antigravity kullanımı",
-            "antigravityUsageDescription": "Durum çubuğunda Antigravity kullanımını göster (isteğe bağlı, sorumluluk size aittir).",
+            "antigravityUsageDescription": "Durum çubuğunda Antigravity kullanımını göster (varsayılan olarak kapalı, isteğe bağlı).",
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google"
           }
@@ -25801,7 +25801,7 @@
       },
       "usageMeter": {
         "title": "Antigravity kullanımını göster",
-        "description": "Antigravity tarafından resmi olarak desteklenmez. Sorumluluk size aittir."
+        "description": "Antigravity tarafından resmi olarak desteklenmez. Kendi tercihinize göre açın."
       }
     },
     "claude": {
@@ -31583,18 +31583,18 @@
     "usage": {
       "toast": {
         "enabledTitle": "Antigravity kullanımı açıldı",
-        "enabledDescription": "Sorumluluk size aittir. Kullanım menüsünden istediğiniz zaman kapatabilirsiniz.",
+        "enabledDescription": "Kullanım menüsünden istediğiniz zaman kapatabilirsiniz.",
         "disabledTitle": "Antigravity kullanımı kapatıldı",
-        "disabledDescription": "Orca içindeki diğer her şey etkilenmeden çalışmaya devam eder."
+        "disabledDescription": "Antigravity, Orca içinde normal şekilde çalışmaya devam eder."
       },
       "disclaimer": {
         "title": "Antigravity kullanımı gösterilsin mi?",
-        "body": "Dış uygulamalardan Antigravity kullanımını kontrol etmek resmi olarak desteklenmediğinden varsayılan olarak kapalıdır. Açarsanız sorumluluk size aittir.",
-        "reassure": "Bu olmadan da Orca içindeki diğer her şey normal şekilde çalışır.",
+        "body": "Dış uygulamalardan Antigravity kullanımını kontrol etmek resmi olarak desteklenmediğinden varsayılan olarak kapalıdır. Yalnızca sizin için uygunsa açın.",
+        "reassure": "Bu kapalıyken de Antigravity, Orca içinde normal şekilde çalışır.",
         "cancel": "İptal",
         "confirm": "Aç"
       },
-      "submenuNote": "Resmi olarak desteklenmez. Sorumluluk size aittir.",
+      "submenuNote": "Resmi olarak desteklenmez. Kendi tercihinizle açıldı.",
       "turnOff": "Kullanımı kapat",
       "turnOnAction": "Aç…"
     }

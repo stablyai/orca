@@ -186,7 +186,7 @@
         "gitBlameKeywordAuthor": "作成者",
         "gitBlameKeywordCommit": "コミット",
         "gitBlameToggleDescription": "カーソル行を最後に変更した人と、その変更からの経過時間を表示します。クリックするとコミットを開きます。",
-        "antigravityToggleDescription": "デフォルトでオフです。Antigravityでは公式にサポートされていないため、自己責任でご利用ください。"
+        "antigravityToggleDescription": "デフォルトでオフです。Antigravityでは公式サポート対象外のため、ご自身の判断でオンにしてください。"
       },
       "menuBarIcon": {
         "description": "macOS メニューバーに Orca のショートカットとアクティビティインジケーターを表示します。",
@@ -5732,7 +5732,7 @@
           },
           "AntigravityUsageNoticeRow": {
             "aboutAria": "Antigravityの使用状況について",
-            "whyOptIn": "デフォルトでオフです。Orcaのその他の機能は通常通り動作します。"
+            "whyOptIn": "デフォルトでオフです。オフのままでも、Orca上でAntigravityは通常通り動作します。"
           }
         }
       },
@@ -10566,7 +10566,7 @@
             "e8d2710689": "Muse 使用量",
             "aff6e6afdf": "IDE フォント",
             "ba1f9d39a6": "Antigravity 使用量",
-            "antigravityUsageDescription": "ステータスバーに Antigravity の使用量を表示します（オプトイン、自己責任）。",
+            "antigravityUsageDescription": "ステータスバーにAntigravityの使用状況を表示します（デフォルトでオフ・任意）。",
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google"
           }
@@ -25264,7 +25264,7 @@
       },
       "usageMeter": {
         "title": "Antigravityの使用状況を表示",
-        "description": "Antigravityでは公式にサポートされていません。自己責任でご利用ください。"
+        "description": "Antigravityでは公式サポート対象外です。ご自身の判断でオンにしてください。"
       }
     },
     "claude": {
@@ -30757,18 +30757,18 @@
     "usage": {
       "toast": {
         "enabledTitle": "Antigravityの使用状況を有効にしました",
-        "enabledDescription": "自己責任でご利用ください。使用状況メニューからいつでもオフにできます。",
+        "enabledDescription": "使用状況メニューからいつでもオフにできます。",
         "disabledTitle": "Antigravityの使用状況をオフにしました",
-        "disabledDescription": "Orcaのその他の機能には影響ありません。"
+        "disabledDescription": "Orca上でAntigravityは引き続き通常通り動作します。"
       },
       "disclaimer": {
         "title": "Antigravityの使用状況を表示しますか？",
-        "body": "外部アプリからAntigravityの使用状況を確認する機能は公式にサポートされていないため、デフォルトでオフになっています。有効にする場合は自己責任でご利用ください。",
-        "reassure": "オフのままでも、Orcaのその他の機能はすべて通常通り動作します。",
+        "body": "外部アプリからAntigravityの使用状況を確認する機能は公式にサポートされていないため、デフォルトでオフになっています。差し支えない場合のみオンにしてください。",
+        "reassure": "オフのままでも、Orca上でAntigravityは通常通り動作します。",
         "cancel": "キャンセル",
         "confirm": "オンにする"
       },
-      "submenuNote": "公式サポート対象外です。自己責任でご利用ください。",
+      "submenuNote": "公式サポート対象外です。ご自身の判断で有効化しています。",
       "turnOff": "使用状況をオフにする",
       "turnOnAction": "オンにする…"
     }

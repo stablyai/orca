@@ -24,7 +24,7 @@ export function enableAntigravityUsageMeter(t: Translate): void {
   toast(t('antigravity.usage.toast.enabledTitle', 'Antigravity usage enabled'), {
     description: t(
       'antigravity.usage.toast.enabledDescription',
-      'Use at your own risk. Turn off anytime from the usage menu.'
+      'Turn off anytime from the usage menu.'
     )
   })
 }
@@ -35,7 +35,7 @@ export function disableAntigravityUsageMeter(t: Translate): void {
   toast(t('antigravity.usage.toast.disabledTitle', 'Antigravity usage turned off'), {
     description: t(
       'antigravity.usage.toast.disabledDescription',
-      'Everything else in Orca is unaffected.'
+      'Antigravity still works normally in Orca.'
     )
   })
 }
@@ -62,14 +62,14 @@ export function AntigravityUsageDisclaimerDialog({
           <DialogDescription>
             {t(
               'antigravity.usage.disclaimer.body',
-              "Checking Antigravity usage from outside apps isn't officially supported, so this is off by default. If you turn it on, use it at your own risk."
+              "Checking Antigravity usage from outside apps isn't officially supported, so this is off by default. Turn it on only if you're comfortable with that."
             )}
           </DialogDescription>
         </DialogHeader>
         <p className="text-[13px] leading-normal text-muted-foreground">
           {t(
             'antigravity.usage.disclaimer.reassure',
-            'Everything else in Orca works normally without it.'
+            'Antigravity still works normally in Orca with this off.'
           )}
         </p>
 
