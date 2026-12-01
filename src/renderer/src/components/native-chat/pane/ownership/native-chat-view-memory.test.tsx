@@ -75,7 +75,8 @@ it('a restore that never reads history keeps its bookmark through the next hide'
     frame(0)
     return 0
   })
-  const bookmark = { messageId: 'row-30', offset: 12 }
+  const bookmark = { messageId: 'row-30', offset: 12, epoch: 1, pages: 0, deferred: false }
+  const kept = { ...bookmark, deferred: true }
   writeNativeChatViewMemory(TAB, 'reading-position:t', bookmark)
   const jumpTo = vi.fn((_position: unknown, settled: (result: 'superseded') => void) =>
     settled('superseded')
@@ -99,10 +100,10 @@ it('a restore that never reads history keeps its bookmark through the next hide'
   const tries = jumpTo.mock.calls.length
   expect(tries).toBe(5)
   view.rerender({ isVisible: false, positionKey: 't' })
-  expect(readNativeChatViewMemory(TAB, 'reading-position:t')).toEqual(bookmark)
+  expect(readNativeChatViewMemory(TAB, 'reading-position:t')).toEqual(kept)
   view.rerender({ isVisible: true, positionKey: 't' })
   expect(jumpTo.mock.calls.length).toBe(tries)
-  expect(readNativeChatViewMemory(TAB, 'reading-position:t')).toEqual(bookmark)
+  expect(readNativeChatViewMemory(TAB, 'reading-position:t')).toEqual(kept)
   // Another transcript in the same view clears its own stale bookmark as usual.
   writeNativeChatViewMemory(TAB, 'reading-position:u', bookmark)
   view.rerender({ isVisible: true, positionKey: 'u' })

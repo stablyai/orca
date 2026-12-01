@@ -121,6 +121,11 @@ function lifeOf(tab: NativeChatViewTab): Map<string, unknown> | null {
   return record ?? null
 }
 
+/** This lifetime of the tab's view state; writes passed it drop once the tab closes, even if its id opens again. */
+export function nativeChatViewLifeOf(tab: NativeChatViewTab): Map<string, unknown> | null {
+  return lifeOf(tab)
+}
+
 /**
  * Writes after the tab closed are dropped, so a late settlement can't recreate a closed tab's record; with `life`,
  * so are writes from a view of an earlier lifetime of a tab id that closed and opened again.
