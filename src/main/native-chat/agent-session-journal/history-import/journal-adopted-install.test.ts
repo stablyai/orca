@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs'
+import { appendFileSync, writeFileSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -56,6 +56,7 @@ function transcript(reply: string) {
   })
   const rows = [
     row('prompt', null, 'user', 'original prompt'),
+    { ...row('side', null, 'user', 'unselected prompt'), isSidechain: true },
     row('stable', 'prompt', 'assistant', reply)
   ]
   return rows.map((entry) => JSON.stringify(entry)).join('\n') + '\n'
@@ -114,7 +115,14 @@ function receiptCount() {
   return db.prepare('SELECT COUNT(*) AS count FROM agent_session_command_receipts').get()?.count
 }
 
-it.each(['rewrite after witness', 'cancel during apply', 'SQL failure during apply'] as const)(
+it.each([
+  'rewrite unselected during apply',
+  'rewrite unselected and append during apply',
+  'rewrite selected during apply',
+  'append during apply',
+  'cancel during apply',
+  'SQL failure during apply'
+] as const)(
   '%s settles history and receipt atomically',
   async (mutation) => {
     const input = await command()
@@ -122,21 +130,51 @@ it.each(['rewrite after witness', 'cancel during apply', 'SQL failure during app
       throw new Error('fixture requires an import')
     }
     const cancelled = input.operation.adoptedHistory!.cancelled
-    db.function('change_source', () => {
-      if (mutation === 'rewrite after witness') {
-        writeFileSync(path, 'rewritten following the final witness\n')
-      } else {
+    let mutated = false
+    db.function('mutate_during_install', () => {
+      if (mutated) {
+        return null
+      }
+      mutated = true
+      if (mutation === 'cancel during apply') {
         Atomics.store(cancelled, 0, 1)
+        return null
+      }
+      if (mutation === 'rewrite selected during apply') {
+        writeFileSync(path, transcript('edited snapshot'))
+      } else if (mutation.startsWith('rewrite unselected')) {
+        writeFileSync(
+          path,
+          transcript('proved snapshot').replace('unselected prompt', 'rewritten content')
+        )
+      }
+      if (mutation.includes('append')) {
+        appendFileSync(
+          path,
+          JSON.stringify({
+            type: 'user',
+            uuid: 'appended',
+            parentUuid: 'stable',
+            sessionId: providerHandle.sessionId,
+            cwd: '/workspace',
+            timestamp: '2026-11-20T10:00:02.000Z',
+            message: { role: 'user', content: 'appended prompt' }
+          }) + '\n'
+        )
       }
       return null
     })
     db.exec(`CREATE TRIGGER during_adoption AFTER INSERT ON journal_items BEGIN
-    ${mutation === 'SQL failure during apply' ? "SELECT RAISE(ABORT, 'install failed');" : 'SELECT change_source();'}
+    ${mutation === 'SQL failure during apply' ? "SELECT RAISE(ABORT, 'install failed');" : 'SELECT mutate_during_install();'}
     END`)
     const applied = await apply(input)
-    if (mutation === 'rewrite after witness') {
+    if (mutation !== 'cancel during apply' && mutation !== 'SQL failure during apply') {
       expect(applied.outcomes[0]).toMatchObject({ committed: true })
       expect(receiptCount()).toBe(1)
+      expect(rows().map(({ item_id }) => item_id)).toEqual([
+        `claude:${providerHandle.sessionId}:prompt`,
+        `claude:${providerHandle.sessionId}:stable`
+      ])
       expect(JSON.parse(String(rows()[1]?.payload_json)).body.blocks).toEqual([
         { type: 'text', text: 'proved snapshot' }
       ])

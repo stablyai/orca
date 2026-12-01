@@ -33,7 +33,7 @@ let source: string
 let directory: string
 let workers: PreparedClaudeImport[]
 let database: JournalSqlDatabase | undefined
-let journal: SqlAgentSessionJournal | undefined
+let openedJournal: SqlAgentSessionJournal | undefined
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'orca-claude-history-'))
@@ -45,9 +45,9 @@ beforeEach(async () => {
 })
 afterEach(async () => {
   await Promise.all(workers.map((worker) => worker.close()))
-  await journal?.close()
+  await openedJournal?.close()
   await database?.close()
-  journal = undefined
+  openedJournal = undefined
   database = undefined
   await rm(root, { recursive: true, force: true })
 })
@@ -80,10 +80,16 @@ const hidden = row('hidden', null, 'user', { isSidechain: true })
 const queue = row('queue', 'a', 'attachment', {
   attachment: { type: 'queued_command', prompt: 'queued', commandMode: 'prompt' }
 })
-const compact = row('boundary', 'a', 'system', {
+const compact = {
+  type: 'system',
   subtype: 'compact_boundary',
+  uuid: 'boundary',
+  parentUuid: 'a',
+  sessionId,
+  cwd,
+  timestamp,
   compactMetadata: { trigger: 'auto', preTokens: 50 }
-})
+}
 const summary = row('summary', 'boundary', 'user', { isCompactSummary: true, isMeta: true })
 const recap = row('recap', 'a', 'system', {
   subtype: 'local_command',
@@ -139,6 +145,27 @@ function ids(prepared: PreparedClaudeImport) {
         ? identity.recordId
         : ''
   )
+}
+
+async function openAdoptedJournal() {
+  database = await JournalSqlDatabase.open(root, {
+    writerPath: journalSqlWorkerPath(),
+    readerPath: journalSqlReaderPath(),
+    onMaintenanceError: (error) => {
+      throw error
+    }
+  })
+  openedJournal = await SqlAgentSessionJournal.open({
+    database,
+    identity: {
+      sessionId: 'adopted',
+      workspaceId: 'workspace',
+      hostId: 'local',
+      agent: 'claude',
+      providerHandle: { kind: 'claude', sessionId, leafUuid: null }
+    }
+  })
+  return openedJournal
 }
 
 it.each([
@@ -373,6 +400,14 @@ it.each([false, true])(
     await utimes(source, stamp, stamp)
     const prepared = await prepare()
     expect(ids(prepared)).toEqual(['u'])
+    const destination = await openAdoptedJournal()
+    await destination.write({
+      kind: 'epoch-replace',
+      reason: 'legacy_import',
+      fence: 1,
+      items: prepared.items
+    })
+    const before = await destination.history({ direction: 'tail', limit: 20 })
     await writeFile(source, saved.replace('"text":"hidden"', '"text":"edited"'))
     await utimes(source, stamp, stamp)
     if (append) {
@@ -381,6 +416,8 @@ it.each([false, true])(
     await expect(prepared.prove()).rejects.toMatchObject({
       code: 'ERR_ORCA_ADOPTED_SOURCE_CHANGED'
     })
+    const after = await destination.history({ direction: 'tail', limit: 20 })
+    expect(after.result.page.items).toEqual(before.result.page.items)
     await prepared.close()
     expect(await readdir(directory)).toHaveLength(1)
   }
@@ -420,23 +457,7 @@ it('removes redundant copies on settlement and preserves unproved crash leftover
 })
 
 it('keeps the full oversized newest item and still refuses an oversized raw record', async () => {
-  database = await JournalSqlDatabase.open(root, {
-    writerPath: journalSqlWorkerPath(),
-    readerPath: journalSqlReaderPath(),
-    onMaintenanceError: (error) => {
-      throw error
-    }
-  })
-  journal = await SqlAgentSessionJournal.open({
-    database,
-    identity: {
-      sessionId: 'adopted',
-      workspaceId: 'workspace',
-      hostId: 'local',
-      agent: 'claude',
-      providerHandle: { kind: 'claude', sessionId, leafUuid: null }
-    }
-  })
+  const journal = await openAdoptedJournal()
   const blocks = 621_372
   const raw =
     '{"type":"assistant","uuid":"newest","parentUuid":null,"sessionId":"' +
@@ -498,23 +519,7 @@ it('keeps the full oversized newest item and still refuses an oversized raw reco
 it.each(['replace', 'unlink', 'rewrite', 'append before proof', 'append'] as const)(
   'checks the proved pathname inside the writer: %s',
   async (mutation) => {
-    database = await JournalSqlDatabase.open(root, {
-      writerPath: journalSqlWorkerPath(),
-      readerPath: journalSqlReaderPath(),
-      onMaintenanceError: (error) => {
-        throw error
-      }
-    })
-    journal = await SqlAgentSessionJournal.open({
-      database,
-      identity: {
-        sessionId: 'adopted',
-        workspaceId: 'workspace',
-        hostId: 'local',
-        agent: 'claude',
-        providerHandle: { kind: 'claude', sessionId, leafUuid: null }
-      }
-    })
+    const journal = await openAdoptedJournal()
     const prepared = await prepare([u])
     if (mutation === 'append before proof') {
       await appendFile(source, JSON.stringify(a) + '\n')
