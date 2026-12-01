@@ -19,7 +19,7 @@ const call = (name: string): AgentJournalItemBody => ({
   state: 'completed'
 })
 
-function window(historyRows: number, turn: [string, AgentJournalItemBody][]) {
+function window(historyRows: number, turn: readonly (readonly [string, AgentJournalItemBody])[]) {
   const visited = new Set<string>()
   const row = (itemId: string, turnItemId: string, body: AgentJournalItemBody) => {
     const item: AgentJournalRenderItem = { itemId, revision: 1, sequence: 0, observedAt: 0, body }
@@ -65,7 +65,7 @@ describe('structuredAgentSessionTurnReply scan', () => {
       ''
     ]
   ] as const)('stops at the turn before for %s', (_, turn, prose, botProse) => {
-    const { items, rowsRead } = window(10_000, [...turn])
+    const { items, rowsRead } = window(10_000, turn)
     expect(structuredAgentSessionTurnReply(items, 't')).toEqual({
       prose,
       botProse,
