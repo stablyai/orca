@@ -83,7 +83,8 @@ const agentSessionRestartActivitySchema = lazyZodSchema(() =>
       .max(AGENT_SESSION_RESTART_ACTIVITY_MAX_PROMPTS),
     tasks: z
       .array(z.object({ kind: z.enum(AGENT_CHILD_WORK_KINDS), label: activityLabel }))
-      .max(AGENT_SESSION_RESTART_ACTIVITY_MAX_TASKS)
+      .max(AGENT_SESSION_RESTART_ACTIVITY_MAX_TASKS),
+    claudeQuestionInterrupted: z.literal(true).optional().catch(undefined)
   })
 )
 

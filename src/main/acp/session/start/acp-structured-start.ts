@@ -24,7 +24,6 @@ import { AcpConnectionClosedError } from '../../transport/acp-errors'
 import { withProviderSpawnAbsence } from '../../../provider-process/provider-executable-missing'
 import { withLostProviderOutcome } from '../../../provider-process/provider-process-exit-status'
 import { acpRefusedStart } from './acp-startup-outcome'
-import { acpLaunchAccountKey } from '../../launch/acp-structured-launch-preparation'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import type { AcpStructuredChildren } from '../children/acp-structured-child-lifecycle'
 
@@ -50,18 +49,16 @@ export async function startAcpStructuredSession(
       deps: deps,
       generation,
       abandoned: () => attempt.signal.aborted,
-      track: (connection, launch, relayId) => {
+      track: (connection, launch) => {
         const { launchAccount: account } = launch.spec
         const prepared = launch.preparedAccount
-        // A kept agent's login is its own spawn's; this launch's preparation says nothing of it.
-        const login =
-          prepared && !('foreign' in prepared) && launch.keptAccount === undefined
-            ? prepared
-            : undefined
-        accountKey = acpLaunchAccountKey(launch)
         // A launch on another home or store, which no saved account names, records none.
-        const foreign =
-          launch.keptAccount === undefined && prepared !== undefined && 'foreign' in prepared
+        const foreign = prepared !== undefined && 'foreign' in prepared
+        const login = prepared && !('foreign' in prepared) ? prepared : undefined
+        accountKey =
+          account?.usedBy?.(launch) === false || foreign
+            ? undefined
+            : (login?.key ?? account?.current() ?? undefined)
         launchedAccountId = foreign ? undefined : account?.launchedId?.(launch, accountKey)
         connection.onExit((_exit, requested, lost) => {
           if (!requested) {
@@ -74,8 +71,7 @@ export async function startAcpStructuredSession(
         account?.spawned?.(connection, {
           sessionId,
           ...(accountKey === undefined ? {} : { key: accountKey }),
-          ...(login ? { prepared: login } : {}),
-          ...(relayId === undefined ? {} : { relayId })
+          ...(login ? { prepared: login } : {})
         })
       },
       onExit: (session) => {
