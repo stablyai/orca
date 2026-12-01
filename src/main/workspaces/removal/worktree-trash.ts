@@ -21,6 +21,7 @@ import {
   normalizeSweepPath,
   readRealDirectoryIdentity,
   recordPinnedIdentity,
+  resolvePinnedDirectoryStates,
   verifyDirectoryChain,
   type PinnedDirectoryIdentities,
   type VerifiedDirectoryStep,
@@ -72,7 +73,8 @@ export async function sweepStaleWorktreeTrash(
     if (signal?.aborted) {
       break
     }
-    if (!(await verifyDirectoryChain(candidate.chain, pinnedIdentities))) {
+    const verifiedChain = await verifyDirectoryChain(candidate.chain, pinnedIdentities)
+    if (!verifiedChain || signal?.aborted) {
       continue
     }
     let entries: string[]
@@ -89,14 +91,14 @@ export async function sweepStaleWorktreeTrash(
         continue
       }
       const entryPath = join(candidate.trashRoot, entry)
-      const entryChain = [...candidate.chain, { path: entryPath }]
+      const entryChain = [...verifiedChain, { path: entryPath }]
       let verified = false
       try {
         await removeHostTree(entryPath, {
           signal,
           beforeAttempt: async () => {
             // Re-verify on every attempt so Windows transient-lock retries cannot follow a swapped ancestor.
-            verified = await verifyDirectoryChain(entryChain, pinnedIdentities)
+            verified = (await verifyDirectoryChain(entryChain, pinnedIdentities)) !== null
             return verified
           }
         })
@@ -112,7 +114,11 @@ export async function sweepStaleWorktreeTrash(
         }
       }
     }
-    if (!signal?.aborted && (await verifyDirectoryChain(candidate.chain, pinnedIdentities))) {
+    if (
+      !signal?.aborted &&
+      (await verifyDirectoryChain(verifiedChain, pinnedIdentities)) !== null &&
+      !signal?.aborted
+    ) {
       await rmdir(toHostRemovalPath(candidate.trashRoot)).catch(() => {})
     }
   }
@@ -168,6 +174,8 @@ async function collectLegacyTrashRoots(
     seenRootKeys.add(resolved)
     normalizedRoots.push({ path: resolved, verifiedChain: input.verifiedChain })
   }
+
+  await resolvePinnedDirectoryStates(pinnedIdentities, signal)
 
   const candidates = new Map<string, LegacyTrashCandidate>()
   const addCandidate = (trashRoot: string, steps: readonly VerifiedDirectoryStep[]): void => {

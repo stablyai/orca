@@ -18,10 +18,14 @@ export type WorktreeTrashSweepRootInput = string | WorktreeTrashSweepRoot
 
 export type PinnedDirectoryIdentities = {
   exact: Map<string, string | null>
+  /** Current inodes observed at pinned paths whose identity changed or conflicted; O(1) alias rejection. */
+  revokedIdentities: Set<string>
+  /** Current inodes observed at pinned paths that still match their collected identity. */
+  activeIdentities: Set<string>
 }
 
 export function createPinnedDirectoryIdentities(): PinnedDirectoryIdentities {
-  return { exact: new Map() }
+  return { exact: new Map(), revokedIdentities: new Set(), activeIdentities: new Set() }
 }
 
 export function normalizeSweepPath(targetPath: string): string {
@@ -63,6 +67,27 @@ export function recordPinnedIdentity(
   pins.exact.set(key, next)
 }
 
+/** Probe each pinned path once in O(R) to classify revoked vs active inodes for O(1) alias checks. */
+export async function resolvePinnedDirectoryStates(
+  pins: PinnedDirectoryIdentities,
+  signal?: AbortSignal
+): Promise<void> {
+  for (const [pinnedPath, pinnedIdentity] of pins.exact) {
+    if (signal?.aborted) {
+      break
+    }
+    const current = await readRealDirectoryIdentity(pinnedPath)
+    if (!current) {
+      continue
+    }
+    if (pinnedIdentity === null || current !== pinnedIdentity) {
+      pins.revokedIdentities.add(current)
+    } else {
+      pins.activeIdentities.add(current)
+    }
+  }
+}
+
 export function applyPinnedIdentities(
   steps: readonly VerifiedDirectoryStep[],
   pins: PinnedDirectoryIdentities
@@ -79,49 +104,37 @@ export function applyPinnedIdentities(
   return pinned
 }
 
-/** Re-verify every directory component from the admitted root down to the target right before touching it. */
+/** Re-verify every directory component from the admitted root down to the target right before touching it, returning a chain with matched alias inodes bound. */
 export async function verifyDirectoryChain(
   steps: readonly VerifiedDirectoryStep[],
   pins?: PinnedDirectoryIdentities
-): Promise<boolean> {
+): Promise<VerifiedDirectoryStep[] | null> {
   if (steps.length === 0) {
-    return false
+    return null
   }
-  const verifiedSteps: { normalized: string; identity: string }[] = []
+  const bound: VerifiedDirectoryStep[] = []
   for (const step of steps) {
     const identity = await readRealDirectoryIdentity(step.path)
     if (identity === null) {
-      return false
+      return null
     }
     if (step.identity && identity !== step.identity) {
-      return false
+      return null
     }
-    const normalized = normalizeSweepPath(step.path)
+    let nextIdentity = step.identity
     if (pins) {
-      const exactPin = pins.exact.get(normalized)
+      const exactPin = pins.exact.get(normalizeSweepPath(step.path))
       if (exactPin === null || (exactPin && identity !== exactPin)) {
-        return false
+        return null
+      }
+      if (identity && pins.revokedIdentities.has(identity)) {
+        return null
+      }
+      if (!nextIdentity && identity && pins.activeIdentities.has(identity)) {
+        nextIdentity = identity
       }
     }
-    verifiedSteps.push({ normalized, identity })
+    bound.push(nextIdentity ? { path: step.path, identity: nextIdentity } : { path: step.path })
   }
-  if (!pins || pins.exact.size === 0) {
-    return true
-  }
-  // Check every pinned path against all verified steps so OS aliases (ASCII/Unicode case, NFD/NFC, overlapping roots, conflicting alias pins) match by inode.
-  for (const [pinnedPath, pinnedIdentity] of pins.exact) {
-    let aliasCurrent: string | null | undefined
-    for (const { normalized, identity } of verifiedSteps) {
-      if (pinnedPath === normalized) {
-        continue
-      }
-      if (aliasCurrent === undefined) {
-        aliasCurrent = await readRealDirectoryIdentity(pinnedPath)
-      }
-      if (aliasCurrent === identity && (pinnedIdentity === null || identity !== pinnedIdentity)) {
-        return false
-      }
-    }
-  }
-  return true
+  return bound
 }

@@ -6,16 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type * as AsarTransparentFs from '../../filesystem/asar-transparent-fs'
 
-const { rmOverride } = vi.hoisted(() => ({
-  rmOverride: {
-    current: null as
-      | ((
-          actualRm: (path: string, options?: Parameters<typeof rm>[1]) => Promise<void>,
-          path: string,
-          options?: Parameters<typeof rm>[1]
-        ) => Promise<void>)
-      | null
-  }
+type RmOverride = (
+  actualRm: (path: string, options?: Parameters<typeof rm>[1]) => Promise<void>,
+  path: string,
+  options?: Parameters<typeof rm>[1]
+) => Promise<void>
+
+const { rmOverride } = vi.hoisted((): { rmOverride: { current: RmOverride | null } } => ({
+  rmOverride: { current: null }
 }))
 
 vi.mock('../../filesystem/asar-transparent-fs', async (importOriginal) => {
