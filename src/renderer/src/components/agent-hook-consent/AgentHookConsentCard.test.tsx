@@ -80,6 +80,15 @@ describe('AgentHookConsentOfferCard', () => {
     const descriptionEl = descriptionId ? document.getElementById(descriptionId) : null
     expect(descriptionEl?.textContent).toBe(expectedLabels.join(', '))
 
+    const toggle = screen.getByRole('button', { name: `Show ${coveredAgents.length} agents` })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(toggle.textContent).toContain(`${coveredAgents.length} agents`)
+    expect(screen.queryAllByRole('img')).toHaveLength(0)
+
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(checkbox.getAttribute('aria-checked')).toBe('true')
+
     const renderedIconLabels = screen
       .getAllByRole('img')
       .map((el) => el.getAttribute('aria-label'))
