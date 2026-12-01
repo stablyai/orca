@@ -56,3 +56,18 @@ it('right-click on the onboarding card offers only Hide, which hides it for good
   renderSection()
   expect(screen.queryByText('Your AI teammate')).toBeNull()
 })
+
+it('clicking Skip hides the onboarding card with the same setting and keeps the header', async () => {
+  renderSection()
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }))
+  })
+  expect(settings.botsOnboardingCardHidden).toBe(true)
+  expect(screen.queryByText('Your AI teammate')).toBeNull()
+  expect(screen.getByText('Bots')).toBeTruthy()
+
+  cleanup()
+  renderSection()
+  expect(screen.queryByText('Your AI teammate')).toBeNull()
+})

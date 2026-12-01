@@ -29764,7 +29764,7 @@
       "newBot": "Nuevo bot",
       "startFromScratch": "Empezar de cero",
       "emptyCardTitle": "Tu compañero de equipo con IA",
-      "emptyTemplates": "Plantillas",
+      "emptySkip": "Omitir",
       "expand": "Expandir Bots",
       "collapse": "Contraer Bots",
       "summary": "{{action}}, total de bots: {{total}}, requieren tu atención: {{attention}}, sin leer: {{unread}}, en actividad: {{working}}",
