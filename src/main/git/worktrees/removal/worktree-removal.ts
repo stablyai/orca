@@ -162,8 +162,7 @@ export async function removeMissingWorktreeRegistration(
   const args = [...windowsLongPathGitArgs(repoPath), 'worktree', 'remove', '--', worktreePath]
   const execOptions = {
     ...gitExecOptions(repoPath, options),
-    ...gitEnvWithoutYesNoPrompt(),
-    admissionExempt: true as const
+    ...gitEnvWithoutYesNoPrompt()
   }
   await pendingWslDriveCheckoutGitRouting(args, execOptions)
   const access = getLocalWorktreePathAccess(options, worktreePath)
