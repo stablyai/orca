@@ -110,7 +110,7 @@ export function buildLineageRowProjection(
         )
         const childInlineOffset = newCardStyle && !statusLane ? 10 : LINEAGE_CHILDREN_INLINE_OFFSET
         left = ancestor.left + WORKTREE_CARD_SURFACE_LEFT_INSET + padding + childInlineOffset
-        right = ancestor.right
+        right = compactLine ? ancestor.right : ancestor.right + 7
         // Why: lane-less new cards start the tree line below the parent card, so keep a 4px gap.
         const firstChildGap = !newCardStyle ? 6 : statusLane ? 0 : 4
         before = compactLine ? 0 : parent === index - 1 ? firstChildGap : 4

@@ -345,7 +345,7 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
   return (
     <Button
       variant="sidebar-chip"
-      size="chip-padded"
+      size="chip-flush"
       type="button"
       draggable={false}
       data-worktree-agent-mark-stack=""
@@ -375,8 +375,9 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
               agentType={kind}
               size={12}
               className={cn(
-                'size-3 shrink-0 grayscale contrast-125',
-                badge === null && 'opacity-85'
+                'size-3 shrink-0 grayscale contrast-125 transition-[opacity,filter] group-hover/agent-stack:opacity-100 group-hover/agent-stack:grayscale-0 group-focus-visible/agent-stack:opacity-100 group-focus-visible/agent-stack:grayscale-0 motion-reduce:transition-none',
+                badge === null && 'opacity-85',
+                compactRootListExpanded && 'opacity-100 grayscale-0'
               )}
             />
             {badge ? <MarkBadgeGlyph badge={badge} /> : null}

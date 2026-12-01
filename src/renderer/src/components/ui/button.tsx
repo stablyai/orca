@@ -91,9 +91,9 @@ const buttonVariants = cva(
         // A small red failure chip the user can open, e.g. a failed rebase.
         'destructive-chip':
           'border border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive',
-        // A sidebar card details-row chip (e.g. agent mark stack): transparent at rest, subtle fill on hover or while expanded.
+        // A sidebar card details-row chip (e.g. agent mark stack): no background fill, subtle text emphasis on hover or while expanded.
         'sidebar-chip':
-          'text-muted-foreground hover:bg-worktree-sidebar-accent hover:text-worktree-sidebar-foreground aria-expanded:bg-worktree-sidebar-accent/70 aria-expanded:text-worktree-sidebar-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring'
+          'text-muted-foreground hover:text-worktree-sidebar-foreground aria-expanded:text-worktree-sidebar-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring'
       },
       size: {
         default: 'h-9 px-4 py-2 has-[>svg]:px-3',
@@ -139,9 +139,12 @@ const buttonVariants = cva(
         'icon-round-compact': 'size-6 rounded-full pointer-coarse:size-8',
         'icon-lg': 'size-10',
         chip: "h-4 gap-0.5 rounded px-0.5 text-[10px] leading-none has-[>svg]:px-0.5 [&_svg:not([class*='size-'])]:size-2.5",
-        // A sidebar card details-row chip (agent mark stack, inline child toggle): `chip`'s height with 6px horizontal padding and 4px gap.
+        // A sidebar card details-row chip (e.g. inline child toggle): `chip`'s height with 6px horizontal padding and 4px gap.
         'chip-padded':
-          "h-4 gap-1 rounded px-1.5 text-[10px] leading-none has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-2.5"
+          "h-4 gap-1 rounded px-1.5 text-[10px] leading-none has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-2.5",
+        // A fill-free sidebar card details-row chip (agent mark stack): `chip-padded`'s height and gap, flush with the row's left edge.
+        'chip-flush':
+          "h-4 gap-1 rounded px-0 text-[10px] leading-none has-[>svg]:px-0 [&_svg:not([class*='size-'])]:size-2.5"
       }
     },
     defaultVariants: {

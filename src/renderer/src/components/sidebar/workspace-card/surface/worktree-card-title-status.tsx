@@ -81,7 +81,7 @@ type TitleStatus = {
   vmFailure: EphemeralVmFailure | null
   /** What the title speaks for: hidden agents, collapsed child workspaces, the workspace's own unread. */
   exceptions: readonly SlotException[]
-  /** Dot and bold: any unread the card holds, including a visible agent line's. */
+  /** Bold title: any unread the card holds, including a visible agent line's. */
   unread: boolean
   pendingBrowserPrompt: boolean
   /** The lane status collapsed descendants claim (needs you, failed, working); null when quiet. */
@@ -334,7 +334,7 @@ function LiveTitleTime({
   return <WorktreeCardTitleTime exceptions={exceptions} at={at} now={now} />
 }
 
-/** The title row's right edge: status (Needs you / Failed / VM state / working / unread / offline) + time. */
+/** The title row's right edge: status (Needs you / Failed / VM state / working / offline) + time. */
 export function WorktreeCardTitleStatus({
   showTime = true
 }: {
@@ -350,7 +350,6 @@ export function WorktreeCardTitleStatus({
   const workingLabel = t('sidebar.cardSlot.working', 'Working')
   const monitoringLabel = t('sidebar.cardSlot.monitoring', 'Monitoring')
   const sleepingLabel = t('auto.components.sidebar.WorktreeCardStatusSlot.sleeping', 'Sleeping')
-  const unreadLabel = t('sidebar.cardSlot.unread', 'Unread result')
   return (
     <>
       {status.showStatus ? (
@@ -400,14 +399,6 @@ export function WorktreeCardTitleStatus({
               ) : null}
             </>
           )}
-          {status.unread ? (
-            <span
-              data-worktree-unread-alert=""
-              title={unreadLabel}
-              aria-hidden="true"
-              className="size-1.5 shrink-0 rounded-full bg-unread"
-            />
-          ) : null}
         </>
       ) : null}
       {showTime && (!status.showStatus || !status.offline || status.vmState) ? (
