@@ -3,7 +3,6 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { EventEmitter } from 'node:events'
-import type { WorkerOptions } from 'node:worker_threads'
 import { afterEach, expect, it, vi } from 'vitest'
 import { journalDomainDatabasePath } from '../../native-chat/agent-session-journal/database/journal-database-paths'
 import { openJournalDomainDatabase } from '../../native-chat/agent-session-journal/database/journal-domain-database'
@@ -23,7 +22,10 @@ vi.mock('../../worker-threads/worker-thread-spawn', async (importOriginal) => {
   return {
     ...original,
     // Exercise real SQLite and admission without requiring a generated bundle.
-    spawnWorkerThread: (entry: string | URL, options: WorkerOptions) => {
+    spawnWorkerThread: (
+      entry: string | URL,
+      options: Parameters<typeof WorkerSpawn.spawnWorkerThread>[1]
+    ) => {
       if (typeof entry !== 'string' || !entry.endsWith('journal-writer-floor-entry.js')) {
         return original.spawnWorkerThread(entry, options)
       }

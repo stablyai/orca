@@ -4,6 +4,7 @@ import { recoverPendingProfileProjectMoves } from '../../orca-profiles/project-t
 import { getActiveProfileStateLocation } from '../../persistence/profile-state/offline-access/profile-state-active-location'
 import { handleMainProcessPreflightFailure } from '../main-process-preflight-failure'
 import { isHostShuttingDown } from '../quit/host-shutdown-state'
+import { quitTeardownStartGate } from '../quit/quit-teardown-start-gate'
 import { assertRunChatRetirementCompatibility } from './run-chat-retirement-compatibility'
 
 export function beginMainProcessProfilePreflight(
@@ -23,7 +24,8 @@ export async function completeMainProcessProfilePreflight(
 ): Promise<boolean> {
   try {
     await assertRunChatRetirementCompatibility(floorRead)
-    if (isHostShuttingDown()) {
+    // Quit admission is synchronous, even while the core teardown module is still loading.
+    if (quitTeardownStartGate.hasStarted() || isHostShuttingDown()) {
       return false
     }
     // Replay moves before either profile opens so neither can see half-committed ownership.
@@ -33,7 +35,7 @@ export async function completeMainProcessProfilePreflight(
     )
     return true
   } catch (error) {
-    if (isHostShuttingDown()) {
+    if (quitTeardownStartGate.hasStarted() || isHostShuttingDown()) {
       return false
     }
     console.error('[startup] Preflight failed:', error)

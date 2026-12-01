@@ -63,7 +63,7 @@ export async function probeJournalRunChatWriterFloor(
     }
     const entry = resolveWorkerThreadEntryPath(currentWorkerEntryLayout(__dirname), ENTRY_FILENAME)
     const worker = spawnWorkerThread(entry, {
-      name: 'orca-journal-writer-floor',
+      name: 'orca-journal-sql-reader',
       workerData: stateDirectory,
       execArgv: []
     })
