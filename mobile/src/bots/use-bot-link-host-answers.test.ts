@@ -4,8 +4,10 @@ import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { HostCatalogEntry } from '../host-catalog/host-profile'
+import type { MobileRelayEndpoint } from '../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import type * as BotLinkHostReads from './bot-link-host-reads'
 import {
   BOT_LINK_HOST_WAIT_MS,
   useBotLinkHostAnswers,
@@ -13,9 +15,15 @@ import {
 } from './use-bot-link-host-answers'
 
 type Connection = { state: ConnectionState; pairingRejected: boolean }
+type FakeHosts = {
+  catalog: HostCatalogEntry[]
+  connections: Map<string, Connection>
+  listeners: Set<() => void>
+  version: number
+}
 
-const fake = vi.hoisted(() => ({
-  catalog: [] as HostCatalogEntry[],
+const fake = vi.hoisted<FakeHosts>(() => ({
+  catalog: [],
   connections: new Map<string, Connection>(),
   listeners: new Set<() => void>(),
   version: 0
@@ -27,11 +35,16 @@ vi.mock('../host-catalog/host-store', () => ({
 
 vi.mock('../transport/connection/use-all-host-clients', async () => {
   const { useMemo, useSyncExternalStore } = await import('react')
+  const { createFakeRpcClient } =
+    await import('../mobile-web-shell/test-support/bridge-host-test-fakes')
   // One client per host for the whole test, as a reused connection keeps it across route changes.
   const clients = new Map<string, RpcClient>()
   const clientOf = (hostId: string) => {
     if (!clients.has(hostId)) {
-      clients.set(hostId, { getGeneration: () => 1, getLastConnectedAt: () => 1 } as never)
+      clients.set(
+        hostId,
+        createFakeRpcClient({ getGeneration: () => 1, getLastConnectedAt: () => 1 })
+      )
     }
     return clients.get(hostId)!
   }
@@ -57,7 +70,7 @@ vi.mock('../transport/connection/use-all-host-clients', async () => {
 })
 
 vi.mock('./bot-link-host-reads', async (importActual) => ({
-  ...(await importActual<typeof import('./bot-link-host-reads')>()),
+  ...(await importActual<typeof BotLinkHostReads>()),
   readBotLinkComputerAnswers: async (_client: RpcClient, pairedHostId: string) => [
     {
       key: `${pairedHostId}\nlocal`,
@@ -68,7 +81,14 @@ vi.mock('./bot-link-host-reads', async (importActual) => ({
   ]
 }))
 
-const RELAY = { url: 'wss://relay.example', hostId: 'relay-host', credential: 'c' } as never
+const RELAY: MobileRelayEndpoint = {
+  v: 1,
+  directorUrl: 'https://director.relay.example',
+  cellUrl: 'https://cell.relay.example',
+  assignmentEpoch: 1,
+  relayHostId: 'AbCdEf0123_-xyZ9',
+  e2eeFraming: 2
+}
 
 function entry(id: string, relayed: boolean): HostCatalogEntry {
   const profile = {
