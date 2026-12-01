@@ -136,13 +136,6 @@ function tabAgentId(tab: MobileSessionTab, hostAgentIdentity: string | undefined
 }
 
 /** The agent whose icon marks the tab; null draws the tab kind's icon. */
-export function mobileSessionTabAgentId(
-  tab: MobileSessionTab,
-  terminals: HostTerminals
-): string | null {
-  return tabAgentId(tab, getMobileTerminalTabHostAgentIdentity(tab, terminals))
-}
-
 export function buildMobileSessionTabSummary(
   tab: MobileSessionTab,
   terminals: HostTerminals,

@@ -154,7 +154,7 @@ function AddToMessageSheet({
       }}
       dragContentToDismiss
     >
-      <SheetHeader title={t('chat.composer.addToMessage', 'Add to message')} onClose={onClose} />
+      <SheetHeader title={t('chat.composer.addToMessage', 'Add to message')} />
       {onPhotos || onFiles ? (
         <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.group}>
           {onPhotos ? (

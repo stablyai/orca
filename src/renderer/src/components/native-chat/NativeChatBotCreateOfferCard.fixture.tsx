@@ -181,9 +181,3 @@ export const editPhone = defineFixture({
     </div>
   )
 })
-
-export const notNow = defineFixture({
-  width: 640,
-  setup: stub([{ ...atlas, offerAnswers: [{ cardId: 'offer-0', dismissed: true }] }]),
-  render: () => <Cards offers={[cutter]} />
-})
