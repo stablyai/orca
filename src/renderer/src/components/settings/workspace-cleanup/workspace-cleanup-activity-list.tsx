@@ -72,21 +72,26 @@ function ActivityRun({
   const chats = run.chatHistory?.deleted ?? 0
   const summary = [
     removedCount > 0
-      ? t('components.settings.workspaceCleanup.activity.removedCount', '{{count}} removed', {
-          count: removedCount
-        })
+      ? {
+          id: 'removed',
+          text: t(
+            'components.settings.workspaceCleanup.activity.removedCount',
+            '{{count}} removed',
+            { count: removedCount }
+          )
+        }
       : null,
     chats > 0
-      ? t(
-          'components.settings.workspaceCleanup.activity.chatsDeletedCount',
-          '{{count}} chats deleted',
-          {
-            count: chats,
-            defaultValue_one: '1 chat deleted'
-          }
-        )
+      ? {
+          id: 'chats',
+          text: t(
+            'components.settings.workspaceCleanup.activity.chatsDeletedCount',
+            '{{count}} chats deleted',
+            { count: chats, defaultValue_one: '1 chat deleted' }
+          )
+        }
       : null
-  ].filter((part): part is string => part !== null)
+  ].filter((part) => part !== null)
   const separator = t('components.settings.workspaceCleanup.listSeparator', ', ')
   const when = uiDateTimeFormat({
     month: 'short',
@@ -133,9 +138,9 @@ function ActivityRun({
                   </span>
                 ) : (
                   summary.map((part, index) => (
-                    <Fragment key={index}>
+                    <Fragment key={part.id}>
                       {index > 0 ? separator : null}
-                      <span className="whitespace-nowrap">{part}</span>
+                      <span className="whitespace-nowrap">{part.text}</span>
                     </Fragment>
                   ))
                 )}
