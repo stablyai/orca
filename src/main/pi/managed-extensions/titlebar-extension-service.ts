@@ -13,7 +13,7 @@ import {
   getPiPrefillExtensionSource
 } from './prefill-extension-source'
 import { ORCA_PI_EXTENSION_FILE, getPiTitlebarExtensionSource } from './titlebar-extension-source'
-import { safeRemoveOverlayAsync } from '../../pty/scrollback/overlay-mirror'
+import { safeRemoveOverlay } from '../../pty/scrollback/overlay-mirror'
 import { migrateLegacyOmpOverlayState } from './legacy-omp-overlay-migration'
 import type { PiAgentKind } from '../../../shared/agent-launch/catalog/pi-agent-kind'
 
@@ -79,7 +79,7 @@ export class PiTitlebarExtensionService {
   }
 
   private safeRemoveOverlay(overlayDir: string, kind: LegacyOverlayAgentKind): void {
-    void safeRemoveOverlayAsync(overlayDir, this.getOverlayRoot(kind)).catch(() => {})
+    safeRemoveOverlay(overlayDir, this.getOverlayRoot(kind))
   }
 
   private writeManagedExtension(path: string, source: string): ManagedExtensionWriteResult {

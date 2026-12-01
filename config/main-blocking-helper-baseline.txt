@@ -1002,7 +1002,7 @@
 1 src/main/persistence/restoring-sessions/floating-workspace-normalization.ts
 1 src/main/persistence/window-save-divergence.ts
 13 src/main/pi/managed-extensions/legacy-omp-overlay-migration.ts
-2 src/main/pi/managed-extensions/titlebar-extension-service.ts
+3 src/main/pi/managed-extensions/titlebar-extension-service.ts
 2 src/main/pi/rpc/launch/rpc-launch-resolution.ts
 1 src/main/plugins/appearance/plugin-appearance-service.ts
 1 src/main/plugins/bootstrap/plugin-bundled-bootstrap.ts
