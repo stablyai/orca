@@ -15,8 +15,8 @@ import {
 import { structuredAgentSessionBlocksTooLarge } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { botItemMailImageBlocks } from './bot-item-mail-images'
 import {
+  structuredMailBatchSource,
   structuredMailMessage,
-  structuredMailSource,
   withConversationNotes
 } from './structured-mail-source'
 
@@ -40,21 +40,19 @@ type StructuredMailBatchContext = {
 
 /** A bound chat's note and reply routing depend on every member agreeing on where its answer lands. */
 function sameConversationPlace(
-  input: StructuredMailBatchContext,
-  messages: readonly MessageRow[],
-  from: AgentMessageSource
+  conversationPlace: ((from: AgentMessageSource) => ChatMailPlace | null) | undefined,
+  batchSource: ReturnType<typeof structuredMailBatchSource>
 ): boolean {
-  const { conversationPlace } = input
   if (!conversationPlace) {
     return true
   }
-  const bound = conversationPlace(from) ?? null
+  const bound = conversationPlace(batchSource.from) ?? null
   // Null means the chat is not bound to an external conversation, so per-member routing cannot differ.
   if (!bound) {
     return true
   }
-  return messages.every((message) => {
-    const own = conversationPlace(structuredMailSource({ ...input, batch: [message] })) ?? null
+  return batchSource.everyMemberSource((ownFrom) => {
+    const own = conversationPlace(ownFrom) ?? null
     return own?.place === bound.place && own?.answersThere === bound.answersThere
   })
 }
@@ -70,11 +68,14 @@ export function structuredMailBatchMessage(
   if (members.some(({ message }) => botItemMailImageBlocks(message).length > 0)) {
     return null
   }
-  const messages = members.map(({ message }) => message)
-  const from = structuredMailSource({ ...input, batch: messages })
-  if (!sameConversationPlace(input, messages, from)) {
+  const batchSource = structuredMailBatchSource({
+    ...input,
+    batch: members.map(({ message }) => message)
+  })
+  if (!sameConversationPlace(input.conversationPlace, batchSource)) {
     return null
   }
+  const { from } = batchSource
   let text = `[Orca: ${members.length} messages, oldest first; a later message from the same sender may supersede an earlier one.]`
   const contents = members.map(({ message, followUp, reportItem }) => {
     const formatted = formatMessageBannerWithContent(message, {
@@ -127,10 +128,11 @@ export function structuredMailPointerBatchMessage(
   }
 ): AgentJournalMessageItem | null {
   const { members } = input
-  const from = structuredMailSource({ ...input, batch: [...members] })
-  if (!sameConversationPlace(input, members, from)) {
+  const batchSource = structuredMailBatchSource({ ...input, batch: [...members] })
+  if (!sameConversationPlace(input.conversationPlace, batchSource)) {
     return null
   }
+  const { from } = batchSource
   const text = formatMessagePointer(
     members.length,
     input.mailboxHandle,
