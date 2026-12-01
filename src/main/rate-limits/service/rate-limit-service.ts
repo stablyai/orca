@@ -50,9 +50,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.usageLastGood = store
     return store.loaded.then((restored) => {
       const seeded = { ...this.state }
-      for (const key of USAGE_PROVIDER_KEYS) {
-        seeded[key] ??= restored[key] ?? null
-      }
+      USAGE_PROVIDER_KEYS.forEach((key) => (seeded[key] ??= restored[key] ?? null))
       this.updateState(seeded)
     })
   }
