@@ -22,7 +22,10 @@ import {
   withoutWindowsDriveMountDirs
 } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { STRUCTURED_CHILD_ENV_TO_DELETE } from '../../runtime/agent-session/environment/structured-session-child-env'
+import { keptRunningProviderRelayPid } from '../../provider-relay/app-provider-relays'
+import { acpSpecRelays } from '../process/acp-relay-work-markers'
 import type {
+  AcpKeptLaunch,
   AcpHostBackendInput,
   AcpHostBackendSettings,
   AcpLaunchSpec
@@ -67,6 +70,26 @@ export function resolveAcpLaunchCommand(
   const { command } = resolve(pathEnv)
   const pinned = command !== spec.command && copyBesidePinnedMembers(command, pin)
   return { command: pinned || spec.command, prefixArgs: [] }
+}
+
+/** A chat's command; one whose agent the host kept still reattaches after an update removed it. */
+export function resolveAcpChatLaunchCommand(
+  spec: AcpLaunchSpec,
+  env: Readonly<Record<string, string>>,
+  options: Parameters<typeof resolveAcpLaunchCommand>[2] & { chat?: string }
+): StructuredAgentCommand & { version?: string; kept?: AcpKeptLaunch } {
+  const kept =
+    options.chat !== undefined &&
+    acpSpecRelays(spec) &&
+    keptRunningProviderRelayPid(options.chat) !== null
+  try {
+    return { ...resolveAcpLaunchCommand(spec, env, options), ...(kept ? { kept: 'running' } : {}) }
+  } catch (error) {
+    if (!kept) {
+      throw error
+    }
+    return { command: spec.command, prefixArgs: [], kept: 'only' }
+  }
 }
 
 /** Chats whose account home a host backend pins launch with its spec. */

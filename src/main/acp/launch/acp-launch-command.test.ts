@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { findHostProgram } from './acp-launch-command'
+import { prepareAcpLaunch } from './acp-structured-launch-preparation'
+import type { AcpKeptLaunch, AcpLaunchSpec } from './acp-launch-contract'
 
 describe('findHostProgram', () => {
   it('keeps /mnt/<drive> paths on native Linux', async () => {
@@ -46,5 +48,60 @@ describe('findHostProgram', () => {
       }
     )
     expect(found).toBeNull()
+  })
+})
+
+describe('prepareAcpLaunch with a kept relay', () => {
+  const baseSpec = (overrides: Partial<AcpLaunchSpec> = {}): AcpLaunchSpec =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: prepareAcpLaunch only reads managedRuntime and account.prepare.
+    ({
+      agent: 'antigravity',
+      command: 'agy',
+      account: {},
+      ...overrides
+    }) as AcpLaunchSpec
+
+  it('downgrades to kept-only when a kept agent loses its managed runtime or login prep fails', async () => {
+    const prepare = vi.fn(async () => {
+      throw new Error('login failed')
+    })
+    const missingRuntime = await prepareAcpLaunch(
+      async () => ({
+        command: 'agy',
+        env: {},
+        spec: baseSpec({
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: prepareAcpLaunch only reads label on throw.
+          managedRuntime: { label: 'Antigravity' } as AcpLaunchSpec['managedRuntime'],
+          account: { prepare }
+        }),
+        kept: 'running' as AcpKeptLaunch
+      }),
+      () => {}
+    )
+    expect(missingRuntime.kept).toBe('only')
+    expect(prepare).not.toHaveBeenCalled()
+
+    const failedLogin = await prepareAcpLaunch(
+      async () => ({
+        command: '/usr/local/bin/agy',
+        env: {},
+        spec: baseSpec({ account: { prepare } }),
+        kept: 'running' as AcpKeptLaunch
+      }),
+      () => {}
+    )
+    expect(failedLogin.kept).toBe('only')
+    expect(prepare).toHaveBeenCalledTimes(1)
+
+    await expect(
+      prepareAcpLaunch(
+        async () => ({
+          command: '/usr/local/bin/agy',
+          env: {},
+          spec: baseSpec({ account: { prepare } })
+        }),
+        () => {}
+      )
+    ).rejects.toThrow('login failed')
   })
 })
