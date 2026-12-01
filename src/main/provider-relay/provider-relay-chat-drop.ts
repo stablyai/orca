@@ -4,11 +4,65 @@ import {
   keptProviderRelay,
   keptProviderRelayUnread
 } from './provider-relay-launch-inventory'
+import { providerRelayRunGate } from './provider-relay-run-liveness'
 import { forgetKeptSharedToolChat } from '../runtime/agent-session/environment/shared-tool-process-callers'
 import {
   sharedProviderRelayChatDropped,
   sharedProviderRelayDropped
 } from './provider-relay-shared-agents'
+
+/** Awaits closing an unopened dedicated kept relay before chat deletion commits. */
+export async function stopListedDedicatedProviderRelay(chatKey: string): Promise<boolean> {
+  let relay = keptProviderRelay(chatKey)
+  if (!relay) {
+    const verdict = await providerRelayRunGate(chatKey, 'gone')
+    if (verdict === 'gone') {
+      return true
+    }
+    if (verdict !== 'kept') {
+      return false
+    }
+    relay = keptProviderRelay(chatKey)
+    if (!relay) {
+      return false
+    }
+  }
+  if (sharedProviderRelayDropped(relay.info.agent)) {
+    return true
+  }
+  let closeResult: unknown
+  let closeFailed = false
+  try {
+    closeResult = await relay.channel.close(relay.info.relayId)
+  } catch {
+    closeFailed = true
+    if (relay.info.exit === null) {
+      return false
+    }
+  }
+  if (
+    !closeFailed &&
+    typeof closeResult === 'object' &&
+    closeResult !== null &&
+    'closed' in closeResult &&
+    closeResult.closed === false
+  ) {
+    return false
+  }
+  // Verify the daemon removed the relay (covers older daemons without `closed` and unproven tree closes).
+  const remaining = await relay.channel.list(undefined, [relay.info.relayId]).catch(() => null)
+  if (!remaining) {
+    return false
+  }
+  const stillListed = remaining.relays.find((info) => info.relayId === relay.info.relayId)
+  if (stillListed) {
+    return false
+  }
+  forgetKeptSharedToolChat(chatKey)
+  forgetKeptProviderRelay(chatKey, relay)
+  forgetProviderRelayRunVerdict(chatKey)
+  return true
+}
 
 /** Ended relays found at launch are dropped once their chat cold-resumes. */
 /** `keepUnread`: output no app took stays with the daemon (it expires there); a deleted chat drops it. */

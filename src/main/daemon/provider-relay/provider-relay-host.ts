@@ -35,6 +35,7 @@ type RelayHostOptions = {
   /** Holds a tool relay front (only where the relay protocol is advertised). */
   toolRelayFront?: boolean
   platform?: NodeJS.Platform
+  prepareDirectory?: (runtimeDir: string) => Promise<Prepared>
   acceptsWork: () => boolean
   onLiveCountChanged: () => void
   log: (event: string, details?: Record<string, unknown>) => void
@@ -248,13 +249,15 @@ export class ProviderRelayHost {
     return acked
   }
 
-  /** A closed chat wants nothing more from its agent, so the ended relay goes with its spool. */
-  async close(relayId: unknown, grace: unknown): Promise<void> {
+  /** A closed chat wants nothing more from its agent; remove the relay only when root and tree are proven exited. */
+  async close(relayId: unknown, grace: unknown): Promise<boolean> {
     const relay = this.requireRelay(relayId)
-    await relay.close(grace === 'brief' ? 'brief' : undefined)
-    if (!relay.live) {
-      this.remove(relay)
+    const { root, tree } = await relay.close(grace === 'brief' ? 'brief' : undefined)
+    if (root !== 'exited' || tree !== 'exited') {
+      return false
     }
+    this.remove(relay)
+    return true
   }
 
   async detach(clientId: string, relayId: unknown, policy?: unknown): Promise<void> {
@@ -337,12 +340,8 @@ export class ProviderRelayHost {
   }
 
   private prepare(): Promise<Prepared> {
-    this.ready ??= prepareProviderRelayDirectory(this.options.runtimeDir).catch(
-      (error: unknown) => {
-        this.ready = null
-        throw error
-      }
-    )
-    return this.ready
+    return (this.ready ??= (this.options.prepareDirectory ?? prepareProviderRelayDirectory)(
+      this.options.runtimeDir
+    ).catch((error: unknown) => ((this.ready = null), Promise.reject(error))))
   }
 }

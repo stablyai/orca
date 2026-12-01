@@ -1,3 +1,4 @@
+import type { ProviderProcessCloseResult } from '../../provider-process/provider-process-close'
 import type { ProviderRelayOptions as RelayOptions } from './provider-relay-options'
 import type {
   ProviderRelayAttachResult,
@@ -240,7 +241,7 @@ export class ProviderRelay {
     return { ackedThrough, truncatedThrough: this.spool.truncatedThrough }
   }
 
-  close(grace?: 'brief'): Promise<unknown> {
+  close(grace?: 'brief'): Promise<ProviderProcessCloseResult> {
     this.input.flush()
     return this.options.managed.close(this.options.tree, grace === 'brief' ? { grace } : undefined)
   }
