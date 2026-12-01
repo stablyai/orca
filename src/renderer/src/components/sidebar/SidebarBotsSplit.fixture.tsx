@@ -47,7 +47,7 @@ const BOTS = [
 // The Projects rows' scroll container, so bot rows line up against it.
 function ProjectsStandIn(): React.JSX.Element {
   return (
-    <div className="worktree-sidebar-scrollbar h-full overflow-y-auto overflow-x-hidden pl-1 scrollbar-sleek">
+    <div className="worktree-sidebar-scrollbar h-full overflow-y-auto overflow-x-hidden pl-1">
       {Array.from({ length: 12 }, (_, index) => (
         <div
           key={index}

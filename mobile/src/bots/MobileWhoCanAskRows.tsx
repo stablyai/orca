@@ -18,12 +18,12 @@ import { botMemberAvatarUrl } from '../../../src/shared/bots/bot-member-avatar-u
 import { connectorAskerInitials } from '../../../src/shared/connectors/connector-message-asker-view'
 import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
 import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-access-contract'
-import { LIST_ROW_PADDING, ListRow } from '../components/list/ListGroup'
+import { LIST_FACE_INSET, LIST_FACE_SLOT, ListRow } from '../components/list/ListGroup'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { PrCommentAvatar } from '../source-control/review/pull-request/comments/PrCommentAvatar'
-import { radii, spacing } from '../theme/mobile-theme'
+import { radii, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { accessRequestGrant, accessRequestLine } from './bot-access-request-copy'
@@ -31,10 +31,10 @@ import { MobileBotAccessDecisionContent } from './MobileBotAccessDecision'
 import { SettingsSection } from '../settings/settings-screen-frame'
 import { mobileBotAccessCopy } from './mobile-bot-access-copy'
 
-// The phone's person face, as pull request threads and group members draw it.
-const FACE = 28
+// The sheets' one face: 32, as the agent rows' faces.
+const FACE = LIST_FACE_SLOT
 /** Where hairlines start in a group of faces, under the names. */
-export const WHO_FACE_INSET = LIST_ROW_PADDING + FACE + spacing.md
+export const WHO_FACE_INSET = LIST_FACE_INSET
 
 /** How a person or app reads here: Slack names its apps "… (app)", which the app's mark already says. */
 export function whoCanAskName(member: Pick<BotMember, 'id' | 'name' | 'kind'>): string {
@@ -62,7 +62,13 @@ export function MobilePersonFace(props: {
   }
   return (
     <View style={styles.face}>
-      <PrCommentAvatar login={props.id} label={connectorAskerInitials(props.name)} size={FACE} />
+      {/* The sheets' one placeholder face: initials at 13/600 on the person's tint. */}
+      <PrCommentAvatar
+        login={props.id}
+        label={connectorAskerInitials(props.name)}
+        size={FACE}
+        labelType={type.buttonCompact}
+      />
       {props.picture && failed !== props.picture ? (
         <Image
           source={{ uri: props.picture }}
@@ -281,7 +287,6 @@ export function MobileWhoCanAskRequestRow(props: {
           title={person}
           subtitle={accessRequestLine(request, t)}
           subtitleLines={1}
-          navigates
           busy={props.busy}
           accessibilityLabel={`${review.accessibilityLabel}, ${accessRequestLine(request, t)}`}
         />

@@ -162,7 +162,7 @@ export function MobileBrowserLoadFailure({
           secondaryAction={
             showProceedUnsafe && failure.proceedUnsafe
               ? {
-                  label: t('browser.loadFailure.proceedUnsafe', 'Proceed Anyway (Unsafe)'),
+                  label: t('browser.loadFailure.proceedUnsafe', 'Proceed anyway (unsafe)'),
                   onPress: failure.proceedUnsafe
                 }
               : null

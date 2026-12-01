@@ -107,8 +107,8 @@ export function NameSheet({
   const title = renaming
     ? t('files.fileExplorerRowActions.rename', 'Rename')
     : type === 'folder'
-      ? t('files.fileExplorerRowActions.newFolder', 'New Folder')
-      : t('files.fileExplorerRowActions.newFile', 'New File')
+      ? t('files.fileExplorerRowActions.newFolder', 'New folder')
+      : t('files.fileExplorerRowActions.newFile', 'New file')
   return (
     <TextInputSheetContent
       title={title}

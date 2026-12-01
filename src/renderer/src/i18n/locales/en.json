@@ -107,6 +107,20 @@
       "keptTitle": "New cards are on",
       "keptBody": "Change it here, under Card style."
     },
+    "defaultBranchHiddenNotice": {
+      "defaultHidden": "Default branch hidden",
+      "show": "show",
+      "dismissAriaLabel": "Got it, keep the default branch hidden",
+      "dismissTooltip": "Got it",
+      "shownTitle": "Showing default branch",
+      "shownBody": "Hide it again here, under Filters.",
+      "hideMenuItem": "Hide Default Branch",
+      "hiddenToast": "Default branch hidden",
+      "hiddenToastDescription": "Show it again from Workspace options, under Filters.",
+      "revealedToast": "Showing default branch",
+      "revealedToastDescription": "Hide it again from Workspace options, under Filters.",
+      "undo": "Undo"
+    },
     "revealFiltered": {
       "title": "Reveal hidden workspace?",
       "description": "The active workspace is hidden in the sidebar. Revealing it will adjust only the filters hiding it.",
@@ -930,7 +944,7 @@
         "gitBlameKeywordAuthor": "author",
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "Show the author and age of the cursor line. Click it to open the commit.",
-        "antigravityToggleDescription": "Off by default. Not officially supported by Antigravity; turn on at your own discretion."
+        "antigravityToggleDescription": "Show Antigravity subscription usage for the active workspace."
       },
       "menuBarIcon": {
         "description": "Keep an Orca shortcut and activity indicator in the macOS menu bar.",
@@ -1156,14 +1170,17 @@
         "edit": "Edit",
         "copy": "Copy password",
         "delete": "Delete…",
-        "neverHeading": "Never saved for {{count}} sites",
+        "neverHeading_one": "Never saved for {{count}} site",
+        "neverHeading_other": "Never saved for {{count}} sites",
         "removeNever": "Remove",
         "importFailed": "Could not import passwords",
         "importDuplicates": "{{count}} already saved",
         "importConflicts": "{{count}} kept because a different password is saved",
-        "importInvalid": "{{count}} unreadable rows",
+        "importInvalid_one": "{{count}} unreadable row",
+        "importInvalid_other": "{{count}} unreadable rows",
         "importUndecryptable": "{{count}} protected by the browser; export a CSV from it instead",
-        "imported": "Imported {{count}} passwords",
+        "imported_one": "Imported {{count}} password",
+        "imported_other": "Imported {{count}} passwords",
         "deleteAllConfirmDescription": "All saved passwords, notes, and never-save sites in the {{profile}} profile will be permanently deleted. This can’t be undone.",
         "deletedAll": "Password data deleted",
         "form": {
@@ -1534,7 +1551,8 @@
           "custom": "custom",
           "indentation": "indentation",
           "long_lines": "long lines",
-          "about": "about"
+          "about": "about",
+          "aboutTitle": "About"
         }
       },
       "cli": {
@@ -1852,12 +1870,16 @@
       "askNewHomeChat": "Ask before a new Home Chat",
       "askNewHomeChatDescription": "Confirm before New Home Chat replaces the conversation a bot carries.",
       "tidyUp": {
-        "readChats": "read {{count}} chats",
+        "readChats_one": "read {{count}} chat",
+        "readChats_other": "read {{count}} chats",
         "took": "took {{value}} min",
-        "merged": "Merged {{count}} repeated lines",
+        "merged_one": "Merged {{count}} repeated line",
+        "merged_other": "Merged {{count}} repeated lines",
         "replaced": "Marked replaced: {{fact}}",
-        "filed": "Filed {{count}} lines into memory/{{topic}}.md",
-        "moved": "Moved {{count}} old lines to memory/archive.md",
+        "filed_one": "Filed {{count}} line into memory/{{topic}}.md",
+        "filed_other": "Filed {{count}} lines into memory/{{topic}}.md",
+        "moved_one": "Moved {{count}} old line to memory/archive.md",
+        "moved_other": "Moved {{count}} old lines to memory/archive.md",
         "reviewTitleNight": "Last night’s tidy-up",
         "reviewTitle": "Last tidy-up",
         "learned": "Learned from chats",
@@ -1883,7 +1905,8 @@
         "every": "How often",
         "everyDescriptionAwake": "If this computer is asleep then, it runs once it is awake. Only after nights with new chats. Each tidy-up uses your {{agent}} plan, like a short chat.",
         "lastTidied": "Last tidied",
-        "changes": "{{count}} changes",
+        "changes_one": "{{count}} change",
+        "changes_other": "{{count}} changes",
         "review": "Review",
         "never": "Not yet. The first comes after a night with new chats.",
         "whileRunning": "Orca must be running on this computer.",
@@ -1943,21 +1966,11 @@
     "updateDelay": {
       "description": "Wait this many days after a release is published before Orca offers it.",
       "none": "No delay",
-      "availableSoon": "Available to you {{relative}}",
-      "availableOn": "Available to you {{date}} ({{relative}})",
-      "clearedTitle": "Orca {{version}} is ready",
-      "heldTitle": "Orca {{version}} is on hold",
-      "released": "Released {{released}}",
-      "progress": "Time until Orca {{version}} is available",
       "skipDelayOnceHint": "Check for this release now. Your delay setting stays the same.",
-      "upToDateWithHeld": "You’re up to date. A newer release is on hold until {{date}}.",
-      "heldReleaseReady": "A newer release is ready. Check for updates to get it.",
       "keywordDelay": "delay",
       "keywordCooldown": "cooldown",
       "keywordSecurity": "security",
       "1b4d825e0e": "Update delay",
-      "ab7e864374": "About update delay",
-      "ee1d96f74a": "Skip delay once",
       "teamManaged": "Set by your team"
     },
     "editorFormatOnSave": {
@@ -2134,7 +2147,6 @@
       "saveFailed": "Could not save automatic updates.",
       "title": "Update behavior",
       "description": "Choose whether Orca stays off, checks in the background, or installs eligible updates automatically.",
-      "info": "About automatic updates",
       "modeOff": "Off",
       "modeNotify": "Check",
       "modeAuto": "Install",
@@ -2142,11 +2154,7 @@
       "modeNotifyDescription": "Checks in the background and notifies you when an update is ready.",
       "modeAutoDescription": "Downloads eligible updates and restarts to install them automatically.",
       "teamDisabled": "Disabled by your team",
-      "teamRequired": "Required by your team",
-      "teamRequiredDescription": "Your team requires eligible Orca updates to be installed.",
-      "idleOff": "Automatic update checks are off.",
-      "idleAuto": "Updates are checked and installed automatically.",
-      "idleTeamDisabled": "Updates are disabled by your team."
+      "teamRequired": "Required by your team"
     },
     "cloudConsole": {
       "manageInBrowser": "Manage in browser",
@@ -2392,6 +2400,75 @@
         "on": "On in this folder",
         "add": "Add a server for this folder",
         "files": "From this folder’s files"
+      }
+    },
+    "about": {
+      "star": {
+        "starred": "Starred"
+      },
+      "servers": {
+        "readyCount": "{{value0}} ready",
+        "updateAll": "Update all",
+        "title": "Servers",
+        "otherCount": "{{value0}} other",
+        "confirmOne": "Restart {{name}}?",
+        "confirmMany": "Restart {{count}} servers?",
+        "liveMayDrop": "Live sessions may drop.",
+        "sessionsMayDrop": "Sessions may drop",
+        "restartCount": "Restart {{count}}?",
+        "restartOne": "Restart?",
+        "updateOne": "Update {{name}}",
+        "retryOne": "Retry {{name}}",
+        "retryAll": "Retry all",
+        "updateAllNarrow": "Update all",
+        "retryAllNarrow": "Retry all",
+        "manualHelp": "Manual update for {{name}}",
+        "updatingCount": "{{value0}} updating",
+        "failedCount": "{{value0}} failed",
+        "failed": "Failed"
+      },
+      "action": {
+        "update": "Update",
+        "check": "Check",
+        "retry": "Retry",
+        "skipDelay": "Skip delay",
+        "checkHeldNow": "Check for {{version}} now. Your delay setting stays the same.",
+        "restart": "Restart",
+        "checkForUpdates": "Check for updates"
+      },
+      "channel": {
+        "unknownVersion": "Orca {{version}} isn't a release build, so its channel can't be changed here.",
+        "running": "Running",
+        "title": "Channel",
+        "switch": "Switch",
+        "unvetted": "Unvetted builds can break; downgrades are allowed."
+      },
+      "status": {
+        "checking": "Checking…",
+        "upToDate": "Up to date",
+        "heldUntil": "{{version}} on hold until {{date}}",
+        "heldNarrow": "{{version}} held · {{date}}",
+        "available": "{{version}} available",
+        "latestForMac": "Latest for this Mac",
+        "ready": "{{version}} ready",
+        "installing": "Installing {{version}}…",
+        "installOnQuit": "Quit to install",
+        "installBlocked": "Install blocked",
+        "blocked": "Blocked",
+        "updateFailed": "Update failed",
+        "checkFailed": "Check failed",
+        "failed": "Failed",
+        "notes": "Notes",
+        "hideDetails": "Hide details",
+        "showDetails": "Show details",
+        "hide": "Hide",
+        "details": "Details",
+        "copyDetails": "Copy details",
+        "copied": "Copied",
+        "copyFailed": "Could not copy details.",
+        "downloadingPercent": "Downloading {{percent}}",
+        "browserBlockGuidance": "End the browser process (PID {{pids}}), then retry. Its server keeps running.",
+        "browserBlockGuidanceMany": "End the browser processes (PIDs {{pids}}), then retry. Their servers keep running."
       }
     }
   },
@@ -2714,7 +2791,40 @@
           "localBaseRefNotUpdated": "{{value0}} not updated",
           "localBaseRefNotUpdatedDirty": "Uncommitted changes in {{value0}}.",
           "localBaseRefNotUpdatedNotFastForward": "Local-only commits on {{value0}}.",
-          "localBaseRefNotUpdatedError": "Git error."
+          "localBaseRefNotUpdatedError": "Git error.",
+          "localBaseRefLocalOnlyCommits_one": "{{count}} commit only on local {{value0}}.",
+          "localBaseRefLocalOnlyCommits_other": "{{count}} commits only on local {{value0}}.",
+          "localBaseRefSync": "Sync",
+          "localBaseRefSyncing": "Syncing…",
+          "localBaseRefSyncTooltip_one": "Move {{count}} commit to a new branch, then match {{value0}}",
+          "localBaseRefSyncTooltip_other": "Move {{count}} commits to a new branch, then match {{value0}}",
+          "localBaseRefStopChecking": "Stop checking {{value0}}",
+          "localBaseRefSynced": "{{value0}} synced",
+          "localBaseRefSyncedMoved_one": "New branch {{value0}} has your {{count}} commit",
+          "localBaseRefSyncedMoved_other": "New branch {{value0}} has your {{count}} commits",
+          "localBaseRefSyncedDetail": "{{value0}} now matches {{value1}}.",
+          "localBaseRefUndo": "Undo",
+          "localBaseRefUndoing": "Undoing…",
+          "localBaseRefSyncFailed": "{{value0}} not synced",
+          "localBaseRefSyncChanged": "Local {{value0}} changed since this check.",
+          "localBaseRefSyncCheckedOut": "{{value0}} is checked out now.",
+          "localBaseRefUndoFailed": "{{value0}} not restored",
+          "localBaseRefUndoUncertainTitle": "{{value0}} restore unconfirmed",
+          "localBaseRefUndoChanged": "{{value0}} moved since the sync.",
+          "localBaseRefUndoFailedKept": "Your commits are still on {{value0}}.",
+          "localBaseRefSyncedCheckedOutAfter": "Files in the open {{value0}} checkout weren’t changed.",
+          "localBaseRefRestored": "{{value0}} restored",
+          "localBaseRefRestoredKept": "Your commits stay on {{value0}}",
+          "localBaseRefSyncUncertainTitle": "{{value0}} sync unconfirmed",
+          "localBaseRefSyncUncertainNamed": "{{value0}} may have your commits",
+          "localBaseRefSyncUncertain": "Your commits may be on a new branch starting with {{value0}}-backup",
+          "localBaseRefChecking": "Checking…",
+          "localBaseRefCheckAgain": "Check again",
+          "localBaseRefSyncBusy": "Orca is still finishing other syncs. Try again.",
+          "localBaseRefUndoUncertain": "{{value0}} still has your commits",
+          "localBaseRefSyncUnverifiable": "Orca couldn’t confirm {{value0}} is free.",
+          "localBaseRefSyncNotEligible": "Local {{value0}} no longer qualifies for Sync.",
+          "localBaseRefUndoUnavailable": "Undo is no longer available."
         },
         "repos": {
           "2975400634": "Update Orca server to open non-Git folders on this runtime.",
@@ -3470,6 +3580,7 @@
           "grokAuthUnreadable": "Unable to read Grok auth file",
           "grokBillingConfigMissing": "Grok billing response did not include config",
           "grokBillingUsageMissing": "Grok billing response did not include credit usage",
+          "grokBuild2UsageUnsupported": "Grok usage is not available yet for Grok Build 2.0 sign-ins",
           "grokNotSignedIn": "Not signed in to Grok — run grok login",
           "grokSignInExpired": "Grok sign-in expired — run grok on the computer running Orca; sign in if prompted. No chat message is needed.",
           "grokUsageFailedHttp": "Grok usage request failed (HTTP {{status}})",
@@ -4864,7 +4975,6 @@
           "statusDownloaded": "Update ready to install",
           "statusError": "Update error"
         },
-        "b3b02a9d84": "Try again",
         "2d6c3703a9": "Your terminal sessions and most chats won't be interrupted during the update."
       },
       "WorktreeJumpPalette": {
@@ -5986,7 +6096,6 @@
             "omniboxPlaceholderWithHistory": "Search open tabs, history, files, URLs, agents…"
           },
           "TabBarQuickCommandsButton": {
-            "a2c7a33831": "Command",
             "20bbd75896": "No commands",
             "196593b6a9": "Remove {{value0}}",
             "15529ede69": "Edit {{value0}}",
@@ -5998,7 +6107,13 @@
             "53b17a4b1b": "Couldn't copy",
             "a9a564b7e7": "Copy {{value0}}",
             "69a1441a21": "Nothing to copy",
-            "192a4616a5": "Quick command actions"
+            "192a4616a5": "Quick command actions",
+            "b82e237a4b": "More quick commands",
+            "85482c57bc": "Run quick command",
+            "b775303755": "Run quick command: {{value0}}",
+            "37e1bb90ce": "Run: {{value0}}",
+            "77ac113df0": "Start {{value0}}: {{value1}}",
+            "7b1c9d6ae1": "Run"
           },
           "shell": {
             "icons": {
@@ -6675,10 +6790,6 @@
           "UsageDisplayToggle": {
             "showRemaining": "Show remaining usage",
             "showUsed": "Show used usage"
-          },
-          "AntigravityUsageNoticeRow": {
-            "aboutAria": "About Antigravity usage",
-            "whyOptIn": "Off by default. Antigravity still works normally in Orca with this off."
           }
         }
       },
@@ -8051,7 +8162,8 @@
           "optionsActiveFilters_one": "Workspace options ({{count}} filter active)",
           "optionsActiveFilters_other": "Workspace options ({{count}} filters active)",
           "optionsFilterCount_one": "Workspace options ({{count}} filter)",
-          "optionsFilterCount_other": "Workspace options ({{count}} filters)"
+          "optionsFilterCount_other": "Workspace options ({{count}} filters)",
+          "clearProjectFilter": "Clear project filter"
         },
         "SshTargetRow": {
           "4677394048": "Connecting…",
@@ -8856,7 +8968,8 @@
           "architectureMismatchCause": "Git doesn't match this host's CPU.",
           "details": "Details",
           "retryButton": "Retry",
-          "copyDetails": "Copy details"
+          "copyDetails": "Copy details",
+          "copied": "Copied"
         },
         "LocalGitToolchainScanBanner": {
           "xcodeLicenseTitle": "Accept the Xcode license to use Git",
@@ -9809,32 +9922,14 @@
           "5cb5475664": "Confirm before closing pinned tabs"
         },
         "GeneralSupportSection": {
-          "af7d9f4396": "Thanks for the support!",
           "6922c1fa2b": "Star Orca on GitHub",
-          "511782265b": "Support the project with a GitHub star.",
-          "55a87e5fd1": "Support Orca",
-          "964acc6bb4": "Star",
-          "397719bee5": "Starring...",
-          "cb65c75b11": "Opening...",
-          "f2d4f877b2": "Open GitHub"
+          "964acc6bb4": "Star"
         },
         "GeneralUpdateSettingsSection": {
-          "8a52ca1d02": "Release notes",
           "02dc082e70": "Could not start the update download.",
           "ceb579abaf": "Check for app updates and install a newer Orca version.",
-          "bd79d412f0": "Update check failed. {{value0}}",
-          "b9ad70c30d": "Update error. {{value0}}",
-          "f40d88390d": "You’re on the latest version.",
-          "31fd7150cf": "Checking for updates...",
-          "d69a09b672": "Updates are checked automatically on launch.",
           "6d27bd46e3": "Check for updates",
-          "downloadUpdate": "Download update",
-          "restartToUpdate": "Restart to update",
-          "versionAvailable": "Version {{version}} is available.",
-          "externallyManagedVersionAvailable": "Version {{version}} is available. Update Orca through your system package manager — Orca cannot install this release itself.",
-          "versionReadyToInstall": "Version {{version}} is ready to install.",
-          "versionInstalling": "Version {{version}} is being installed.",
-          "downloadingVersion": "Downloading version {{version}} ({{percent}}%)…"
+          "externallyManagedVersionAvailable": "Version {{version}} is available. Update Orca through your system package manager — Orca cannot install this release itself."
         },
         "GeneralWorkspaceSettingsSection": {
           "3d538a98f7": "Choose apps available from a workspace's Open in menu.",
@@ -11617,7 +11712,7 @@
             "e8d2710689": "Muse usage",
             "aff6e6afdf": "IDE font",
             "ba1f9d39a6": "Antigravity usage",
-            "antigravityUsageDescription": "Show Antigravity usage in the status bar (off by default, optional).",
+            "antigravityUsageDescription": "Show Antigravity subscription usage in the status bar.",
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google"
           }
@@ -13656,15 +13751,12 @@
         },
         "GeneralRemoteServerUpdates": {
           "serverCount": "{{value0}} paired servers",
-          "availableCount": "{{value0}} ready to update",
           "currentCount": "{{value0}} up to date",
           "manualCount": "{{value0}} manual",
           "offlineCount": "{{value0}} offline",
           "description": "Check and update paired Orca servers from this client.",
-          "updating": "Updating servers…",
           "serverCountOne": "1 paired server",
           "fdd271abf0": "Remote Orca servers",
-          "e4e5937469": "Check for updates",
           "newerCount": "{{value0}} newer than this app"
         },
         "RemoteServerUpdateDialog": {
@@ -13686,7 +13778,8 @@
           "dca6780b3a": "Update remote Orca servers",
           "offlineHelp": "Orca couldn’t reach this server.",
           "showDetails": "Show details",
-          "hideDetails": "Hide details"
+          "hideDetails": "Hide details",
+          "refreshFailed": "Could not check paired servers."
         },
         "RemoteServerUpdateStatus": {
           "checking": "Checking…",
@@ -14051,32 +14144,18 @@
         },
         "ReleaseChannelSection": {
           "switchFailed": "Could not switch to that build.",
-          "title": "Update channel",
-          "description": "Switch update channels or jump to any published build, including older ones. Downgrades are allowed and unvetted builds can be broken.",
-          "devOnly": "Dev only",
-          "adhocWarning": "Windows builds are unsigned. The author may stop maintaining a build, so keep a stable build handy.",
           "loadingBuilds": "Loading builds…",
           "noBuilds": "No builds found",
           "refresh": "Refresh build list",
-          "cacheHint": "Build lists are cached for 5 minutes. Refresh to check for new builds.",
-          "switchTo": "Switch to build",
-          "alreadyRunning": "This is the build you are running.",
           "willSwitch": "{{value0}} → {{value1}}",
           "webUnavailable": "Switching builds is only available in the desktop app.",
-          "devChannelUnsupportedAria": "{{value0}} ({{value1}} only)",
-          "devChannelUnsupported": "{{value0}} builds are produced only for {{value1}}. Linux stays on {{stable}} or {{rc}}.",
           "downloadInstaller": "Download installer",
           "manualInstallHint": "{{value0}} builds are unsigned on Windows, so the in-app updater cannot install one over a signed build. Run the downloaded installer once — Windows will warn about an unknown publisher — and every later switch, including back to {{stable}}, works from here.",
           "stableLabel": "Stable",
-          "stableDescription": "Stable releases for general use.",
           "rcLabel": "RC",
-          "rcDescription": "Release candidates published before a stable release.",
           "hourlyLabel": "Hourly",
-          "hourlyDescription": "Built every hour from main.",
           "adhocLabel": "Ad hoc",
-          "adhocDescription": "One-off builds from a branch for trying changes before they merge.",
-          "devChannelPlatforms": "macOS and Windows",
-          "scheduledWarning": "These builds ship with no test gate. Windows builds are unsigned. Keep a stable build handy."
+          "devChannelPlatforms": "macOS and Windows"
         },
         "VoiceMicrophoneSetting": {
           "systemDefault": "System default",
@@ -14669,7 +14748,8 @@
           "cancel": "Cancel",
           "confirm": "Restart",
           "terminalsUnknown": "Orca couldn’t confirm whether terminals are running on this host, so it didn’t restart Orca’s server.",
-          "terminalsRunning": "{{count}} terminals are still running on this host. Close them, then restart Orca’s server."
+          "terminalsRunning_one": "{{count}} terminal is still running on this host. Close it, then restart Orca’s server.",
+          "terminalsRunning_other": "{{count}} terminals are still running on this host. Close them, then restart Orca’s server."
         },
         "RuntimeRepairDialog": {
           "title": "Re-pair {{name}}",
@@ -14721,7 +14801,8 @@
           "clear": "Clear",
           "removeSelected": "Remove {{count}}",
           "restoreRemovedCount": "Restore removed hosts ({{count}})…",
-          "hostCount": "{{count}} hosts",
+          "hostCount_one": "{{count}} host",
+          "hostCount_other": "{{count}} hosts",
           "selectMatching": "Select all {{count}} matching",
           "testSelected": "Test",
           "clearFilter": "Clear filter",
@@ -18045,7 +18126,9 @@
                 "e7a0d1897e": "Home",
                 "6bd8dff42a": "Rotate",
                 "81b3571a07": "Connect",
-                "868c0f2938": "Working…"
+                "868c0f2938": "Working…",
+                "statusConnected": "Connected",
+                "statusNotConnected": "Not connected"
               }
             },
             "screen": {
@@ -21600,6 +21683,7 @@
         "usageLimitResetsAt": "It resets at {{when}}.",
         "usageLimitSendAfterReset": "Send a message once it resets to continue.",
         "previousExitUnverifiable": "Couldn't stop {{agent}} from before.",
+        "sessionBackendChanged": "Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.",
         "sessionNotRestored": "{{agent}} couldn't reopen its earlier session, so this chat continues in a new one. {{agent}} doesn't remember the earlier messages.",
         "argumentsUnsupportedOption": "Saved Arguments contain an unsupported option ({{option}}).",
         "argumentsMissingValue": "Saved Arguments need a value for {{option}}.",
@@ -22110,12 +22194,7 @@
         "stateUnverifiableCount": "{{value0}} with status unavailable",
         "stateWaitingCount": "{{value0}} waiting",
         "stateWorkingCount": "{{value0}} working",
-        "openAgent": "Open {{value0}}",
-        "needsAttention_one": "{{count}} needs attention",
-        "needsAttention_other": "{{count}} need attention",
-        "workerBadge": "Worker",
-        "subagentBadge": "Subagent",
-        "nameInMessage": "Add {{name}} to message"
+        "openAgent": "Open {{value0}}"
       },
       "jumpToLatest": "Jump to latest",
       "newRowsAnnouncement": "New messages arrived while you were away",
@@ -23404,8 +23483,6 @@
         "elsewhereRowStatic_other": "{{chat}}, {{count}} workers running",
         "elsewhereSpoken_one": "{{count}} worker running in other chats",
         "elsewhereSpoken_other": "{{count}} workers running in other chats",
-        "moreChats_one": "+{{count}} more chat",
-        "moreChats_other": "+{{count}} more chats",
         "otherChats": "Other chats",
         "untitledChat": "Untitled chat"
       },
@@ -24642,41 +24719,10 @@
       "stepCheck": "Check"
     },
     "orchestrationCrew": {
-      "mentionAll": "Mention all",
-      "mentionAgent": "Mention {{name}}:",
-      "mentionInMessage": "Mention in message",
-      "mentionRejected": "The terminal did not accept the agent reference. Try again.",
-      "title": "Orchestration",
-      "sendingUnavailable": "Sending unavailable",
-      "workers_one": "{{count}} worker",
-      "workers_other": "{{count}} workers",
-      "managedBy": "Managed by",
-      "managing": "Managing",
-      "talkingWith": "Talking with",
-      "collapse": "Collapse orchestration panel",
-      "show": "Show orchestration: {{counts}}",
-      "summary": "Orchestration: {{counts}}",
-      "needsYou_one": "{{count}} needs you",
-      "needsYou_other": "{{count}} need you",
-      "waitingPrefix": "Waiting for you · ",
-      "noTask": "No shared task",
-      "open": "Open {{name}}",
-      "more": "More for {{name}}",
-      "openChat": "Open its chat",
-      "copiedAddress": "Copied {{name}}'s address",
-      "copyAddress": "Copy address",
-      "showDetails": "Show {{name}}'s task and reply",
-      "task": "Task",
       "openFailed": "{{name}}: {{detail}}",
       "terminalExited": "This terminal has exited.",
       "openOnHost": "Open this agent on {{host}}.",
-      "cannotLocate": "This host cannot locate this agent. Try again.",
-      "reply": "Reply",
-      "noReply": "No reply yet",
-      "taskFailed": "Failed",
-      "youPreview": "You: {{preview}}",
-      "composerUnavailable": "The message box can't take a mention now",
-      "mentionTip": "Mention {{name}}"
+      "cannotLocate": "This host cannot locate this agent. Try again."
     },
     "orchestration": {
       "workerAutoClose": {
@@ -26002,10 +26048,6 @@
         "unsavedLogin": "agy's earlier login",
         "freshRestarts_one": "{{count}} starts a new conversation, because Orca doesn't know which one it was in.",
         "freshRestarts_other": "{{count}} start new conversations, because Orca doesn't know which ones they were in."
-      },
-      "usageMeter": {
-        "title": "Show Antigravity usage",
-        "description": "Not officially supported by Antigravity. Turn on at your own discretion."
       }
     },
     "claude": {
@@ -27690,7 +27732,8 @@
       "precheckDidNotExit": "Precheck did not exit within {{seconds}} s.",
       "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",
       "chatDidNotTakeRun": "The agent's chat did not take this run within {{seconds}} s.",
-      "terminalDidNotStart": "The agent's terminal did not start within {{seconds}} s."
+      "terminalDidNotStart": "The agent's terminal did not start within {{seconds}} s.",
+      "runCancelled": "Cancelled before Orca saw it finish."
     },
     "extraAgentArgs": {
       "errors": {
@@ -28300,7 +28343,7 @@
       "newBot": "New bot",
       "startFromScratch": "Start from scratch",
       "emptyCardTitle": "Your AI teammate",
-      "emptyTemplates": "Templates",
+      "emptySkip": "Skip",
       "expand": "Expand Bots",
       "collapse": "Collapse Bots",
       "summary": "{{action}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working",
@@ -31894,26 +31937,6 @@
     "progressNote": {
       "earlierSuffix": "(earlier note)",
       "fromSuffix": "(note from {{clock}})"
-    }
-  },
-  "antigravity": {
-    "usage": {
-      "toast": {
-        "enabledTitle": "Antigravity usage enabled",
-        "enabledDescription": "Turn off anytime from the usage menu.",
-        "disabledTitle": "Antigravity usage turned off",
-        "disabledDescription": "Antigravity still works normally in Orca."
-      },
-      "disclaimer": {
-        "title": "Show Antigravity usage on this device?",
-        "body": "Checking Antigravity usage from outside apps isn't officially supported, so this is off by default. Turning it on saves this choice on this device and checks the agy account signed in here; remote hosts keep their own setting.",
-        "reassure": "Antigravity still works normally in Orca with this off.",
-        "cancel": "Cancel",
-        "confirm": "Turn on"
-      },
-      "submenuNote": "Not officially supported. Enabled at your discretion.",
-      "turnOff": "Turn off usage",
-      "turnOnAction": "Turn on…"
     }
   }
 }

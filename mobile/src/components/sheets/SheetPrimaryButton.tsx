@@ -14,6 +14,8 @@ type SheetPrimaryButtonProps = {
   tone?: 'default' | 'merge'
   size?: 'default' | 'compact'
   icon?: LucideIcon
+  accessibilityLabel?: string
+  accessibilityHint?: string
 }
 
 /** A sheet's full-width commit at its foot, e.g. "Create worktree". */
@@ -25,7 +27,9 @@ export function SheetPrimaryButton({
   testID,
   tone = 'default',
   size = 'default',
-  icon: Icon
+  icon: Icon,
+  accessibilityLabel,
+  accessibilityHint
 }: SheetPrimaryButtonProps) {
   const colors = useMobileColors()
   const sheetPrimaryButtonStyles = useThemedStyles(sheetPrimaryButtonStylesSheet)
@@ -50,6 +54,8 @@ export function SheetPrimaryButton({
       onPress={onPress}
       hitSlop={size === 'compact' ? 8 : undefined}
       testID={testID}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
     />
   )
 }

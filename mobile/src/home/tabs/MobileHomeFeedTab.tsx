@@ -74,7 +74,7 @@ export function MobileHomeFeedTab(props: {
   )
   const pageTitle = <MobileHomeTabTitle title={title} tabTitle={tabTitle} />
   // Keychain reads can outlast the splash; show the title instead of a blank frame.
-  if (!data.hostCatalogLoaded) {
+  if (!data.homeListsReady) {
     return (
       <>
         {header}
@@ -102,7 +102,7 @@ export function MobileHomeFeedTab(props: {
     void data.refreshAgents().finally(() => setRefreshing(false))
   }
   const hasBots = data.bots.rows.length > 0
-  const hasActiveAgents = data.activeAgents.length > 0
+  const hasActiveAgents = data.activeAgents.length > 0 || data.activeRowsExpected > 0
   return (
     <>
       {header}
@@ -139,6 +139,7 @@ export function MobileHomeFeedTab(props: {
             <FeedSection>
               <MobileHomeActiveAgents
                 rows={data.activeAgents}
+                expected={data.activeRowsExpected}
                 hosts={data.sortedHosts}
                 now={data.agentList.now}
                 handlers={props.agentHandlers}
