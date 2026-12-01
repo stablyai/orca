@@ -305,26 +305,26 @@ export async function createStructuredAgentSessionForWorktree(args: {
 }): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
   // An at-rest create's ledger row is keyed by its intent, as a client's create is.
   const envelope = args.atRest
-    ? {
-        ...args.envelope,
-        payloadFingerprint: structuredAgentSessionCreateIntentFingerprint(args)
-      }
+    ? { ...args.envelope, payloadFingerprint: structuredAgentSessionCreateIntentFingerprint(args) }
     : args.envelope
+  const { signal, beforeDelivery } = args
+  // An aborted launch also withdraws the opening message once founding is under way.
+  const deliverable = signal
+    ? () => !signal.aborted && (beforeDelivery?.() ?? true)
+    : beforeDelivery
   const prepared = await resolveUncommittedStructuredCreate(
-    () => prepareStructuredAgentSessionCreateForWorktree({ ...args, envelope }),
+    () =>
+      prepareStructuredAgentSessionCreateForWorktree({
+        ...args,
+        envelope,
+        ...(deliverable ? { beforeDelivery: deliverable } : {})
+      }),
     args.agent
   )
   if ('refusal' in prepared) {
     return { ok: false, refusal: prepared.refusal }
   }
   assertAgentPromptRequestActive(args.signal)
-  return commitStructuredAgentSessionCreate({
-    runtime: args.runtime,
-    caller: args.caller,
-    prepared,
-    activate: args.activate,
-    person: args.person,
-    stampsActsFor: args.stampsActsFor,
-    author: args.author
-  })
+  // Commit reads only its own fields from the rest.
+  return commitStructuredAgentSessionCreate({ ...args, prepared })
 }

@@ -6,20 +6,7 @@ import type { UnifiedSessionRow } from './workspace-attribution/resource-usage-m
 import type { ResourceSessionBindingInputs } from './workspace-attribution/resource-session-bindings'
 import type { SortOption } from './popover/resource-usage-resource-tree'
 import { folderWorkspaceToWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import {
-  getResourceUsageAllWorktrees,
-  getResourceUsageBrowserTabsByWorktree,
-  getResourceUsageDeferredSshSessionIdsByTabId,
-  getResourceUsageFolderActivityStamps,
-  getResourceUsageFolderWorkspaces,
-  getResourceUsageProjectGroups,
-  getResourceUsagePtyIdsByTabId,
-  getResourceUsageRepos,
-  getResourceUsageRuntimePaneTitlesByTabId,
-  getResourceUsageTerminalLayoutsByTabId,
-  getResourceUsageTabsByWorktree,
-  getResourceUsageWorktreeActivityStamps
-} from './resource-usage-open-slices'
+import * as openSlices from './resource-usage-open-slices'
 import {
   resolveResourceUsageSpaceScanReady,
   type ResourceUsageSpaceScanSnapshot
@@ -37,6 +24,7 @@ import { getRepoExecutionHostId } from '../../../../../shared/execution-host/exe
 
 import { useResourceViewVisible } from './use-resource-view-visible'
 import { useResourcePtyActions } from './pty/use-resource-pty-actions'
+import { createPtyTabBindingSelector, withPtyTabBindings } from './pty/resource-pty-tab-bindings'
 import { useResourceMemorySnapshot } from './use-resource-memory-snapshot'
 import { trackResourceManagerOpen } from './resource-manager-open-request'
 import { useTranslate } from '@/i18n/use-translate'
@@ -102,39 +90,45 @@ export function useResourceUsageStatusController() {
   )
   // Why: tab titles churn on every keystroke; only the PTYs tab reads the whole map. Resource rows watch their own title.
   const runtimePaneTitlesByTabId = useAppStore((s) =>
-    getResourceUsageRuntimePaneTitlesByTabId(s, ptyViewActive)
+    openSlices.getResourceUsageRuntimePaneTitlesByTabId(s, ptyViewActive)
   )
   // Why: the PTYs tab orders workspaces by Recent, which live stamps hold until the record catches up.
   const worktreeActivityStamps = useAppStore((s) =>
-    getResourceUsageWorktreeActivityStamps(s, ptyViewActive)
+    openSlices.getResourceUsageWorktreeActivityStamps(s, ptyViewActive)
   )
   const folderActivityStamps = useAppStore((s) =>
-    getResourceUsageFolderActivityStamps(s, ptyViewActive)
+    openSlices.getResourceUsageFolderActivityStamps(s, ptyViewActive)
   )
   const ptyActivityStamps = useMemo(
     () => ({ worktreeActivityStamps, folderActivityStamps }),
     [worktreeActivityStamps, folderActivityStamps]
   )
-  const repos = useAppStore((s) => getResourceUsageRepos(s, viewActive))
-  const gitWorktrees = useAppStore((s) => getResourceUsageAllWorktrees(s, viewActive))
-  const folders = useAppStore((s) => getResourceUsageFolderWorkspaces(s, viewActive))
-  const projectGroups = useAppStore((s) => getResourceUsageProjectGroups(s, viewActive))
+  const repos = useAppStore((s) => openSlices.getResourceUsageRepos(s, viewActive))
+  const gitWorktrees = useAppStore((s) => openSlices.getResourceUsageAllWorktrees(s, viewActive))
+  const folders = useAppStore((s) => openSlices.getResourceUsageFolderWorkspaces(s, viewActive))
+  const projectGroups = useAppStore((s) => openSlices.getResourceUsageProjectGroups(s, viewActive))
   const allWorktrees = useMemo(
     () => [...gitWorktrees, ...folders.map(folderWorkspaceToWorktree)],
     [gitWorktrees, folders]
   )
-  const tabsByWorktree = useAppStore((s) => getResourceUsageTabsByWorktree(s, viewActive))
+  const tabsByWorktree = useAppStore((s) =>
+    openSlices.getResourceUsageTabsByWorktree(s, viewActive)
+  )
+  const [selectPtyTabBindings] = useState(createPtyTabBindingSelector)
+  const ptyTabsByWorktree = useAppStore((s) =>
+    selectPtyTabBindings(openSlices.getResourceUsageTabsByWorktree(s, ptyViewActive))
+  )
   const browserTabsByWorktree = useAppStore((s) =>
-    getResourceUsageBrowserTabsByWorktree(s, viewActive)
+    openSlices.getResourceUsageBrowserTabsByWorktree(s, viewActive)
   )
   // Why: full binding maps stay behind open sentinels so unchanged counts don't rerender the closed segment.
-  const ptyIdsByTabId = useAppStore((s) => getResourceUsagePtyIdsByTabId(s, viewActive))
+  const ptyIdsByTabId = useAppStore((s) => openSlices.getResourceUsagePtyIdsByTabId(s, viewActive))
   const terminalLayoutsByTabId = useAppStore((s) =>
-    getResourceUsageTerminalLayoutsByTabId(s, viewActive)
+    openSlices.getResourceUsageTerminalLayoutsByTabId(s, viewActive)
   )
   // Why: sessions awaiting SSH reattach are live on the remote host with no other binding.
   const deferredSshSessionIdsByTabId = useAppStore((s) =>
-    getResourceUsageDeferredSshSessionIdsByTabId(s, viewActive)
+    openSlices.getResourceUsageDeferredSshSessionIdsByTabId(s, viewActive)
   )
   const resourceSnapshot = snapshot
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
@@ -176,6 +170,15 @@ export function useResourceUsageStatusController() {
       deferredSshSessionIdsByTabId,
       workspaceSessionReady
     ]
+  )
+  const ptySessionBindings = useMemo(
+    () =>
+      withPtyTabBindings(ptyTabsByWorktree, {
+        ptyIdsByTabId,
+        terminalLayoutsByTabId,
+        workspaceSessionReady
+      }),
+    [ptyTabsByWorktree, ptyIdsByTabId, terminalLayoutsByTabId, workspaceSessionReady]
   )
 
   // Why: after a kill unmounts the session, focus would fall to <body>; park a ref on the popover body to restore it stably for keyboard users.
@@ -279,6 +282,7 @@ export function useResourceUsageStatusController() {
     localPtyInventory,
     resourcesObservedAt,
     ptyActions,
+    ptySessionBindings,
     resourceSessionBindings,
     runtimePaneTitlesByTabId,
     ptyActivityStamps,

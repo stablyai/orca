@@ -1,15 +1,8 @@
 import { QueuedMessageImageCount } from '@/components/native-chat/queue/NativeChatQueuedMessageImageCount'
 import type { QueuedMessageDragPresentation } from '@/components/native-chat/queue/NativeChatQueuedMessageRows'
 import { useId, useState } from 'react'
-import {
-  AlertCircle,
-  ChevronDown,
-  CornerDownRight,
-  ListEnd,
-  Pencil,
-  Send,
-  Trash2
-} from 'lucide-react'
+import { AlertCircle, CornerDownRight, ListEnd, Pencil, Send, Trash2 } from 'lucide-react'
+import { QueuedMessageExpandToggle } from './NativeChatQueuedMessageExpandToggle'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
@@ -176,8 +169,17 @@ export function NativeChatQueuedMessageCard({
   const typist = useOtherPersonTypist(card.typist)
   const sender = card.from ? (
     <NativeChatAgentMessageSenders from={card.from} chatWorktreeId={chatWorktreeId} queued />
-  ) : typist ? (
-    <NativeChatTypedByQueuedLine typist={typist} />
+  ) : card.itemOwner || typist ? (
+    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2">
+      {card.itemOwner ? (
+        <NativeChatAgentMessageSenders
+          itemOwner={card.itemOwner}
+          chatWorktreeId={chatWorktreeId}
+          queued
+        />
+      ) : null}
+      {typist ? <NativeChatTypedByQueuedLine typist={typist} /> : null}
+    </div>
   ) : null
   if (editor) {
     return (
@@ -386,42 +388,3 @@ export function NativeChatQueuedMessageCard({
 // Steer's glyphs start with their own blank edge: pulled in to the icon buttons' inset (from the
 // button's 6px), the gap before them matches the row's other gaps.
 const STEER_GLYPH = 'size-3 ml-[calc(var(--queued-row-inset)-var(--spacing)*1.5)]'
-
-function QueuedMessageExpandToggle(props: {
-  expanded: boolean
-  /** The opened text element; absent while folded, when no such element exists. */
-  controls: string | undefined
-  onToggle: () => void
-}): React.JSX.Element {
-  const { expanded, controls, onToggle } = props
-  const t = useTranslate()
-  const label = expanded
-    ? t('components.native-chat.queuedMessages.showLess', 'Show less')
-    : t('components.native-chat.queuedMessages.showFullMessage', 'Show full message')
-  const iconClass = cn(
-    'size-4 transition-transform motion-reduce:transition-none',
-    expanded && 'rotate-180'
-  )
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          className="min-h-[24px] min-w-[24px]"
-          aria-label={label}
-          aria-expanded={expanded}
-          aria-controls={controls}
-          onClick={onToggle}
-        >
-          {/* The row's narrowest glyph: at size-4 its full 24px box leaves the same gaps as its neighbors'. */}
-          <ChevronDown className={iconClass} />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="top" sideOffset={4}>
-        {label}
-      </TooltipContent>
-    </Tooltip>
-  )
-}

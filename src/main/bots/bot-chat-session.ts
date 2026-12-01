@@ -42,7 +42,15 @@ import { showBotSessionTab } from './bot-session-tab-show'
 import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { botStructuredHost, requireStructuredHost } from './bot-structured-host'
 
-export type BotChatHost = StructuredAgentTurnHost & BotHomeHost & QueuedCarryHost
+export type BotChatHost = StructuredAgentTurnHost &
+  BotHomeHost &
+  QueuedCarryHost & {
+    deps: {
+      store: {
+        isSessionTabVisible?: (sessionId: string) => boolean
+      }
+    }
+  }
 
 export type BotChatDependencies = {
   bots: Pick<BotController, 'list' | 'setHome'>
@@ -84,8 +92,14 @@ export function botChatSessions(deps: BotChatDependencies) {
 
   /** The owner's Home is shown again if its tab was closed. A teammate's is returned as it is: it
    *  takes mail with its tab closed, so nothing reopens a tab the owner closed. */
-  const shown = async (bot: Bot, of: BotHomeOf, sessionId: string): Promise<string> => {
-    if (of === 'owner') {
+  const shown = async (
+    host: BotChatHost,
+    bot: Bot,
+    of: BotHomeOf,
+    sessionId: string
+  ): Promise<string> => {
+    // Already visible on this host: skip republishing its tab (avoids loading the full host tab index).
+    if (of === 'owner' && host.deps.store.isSessionTabVisible?.(sessionId) !== true) {
       await deps.showTab(bot, sessionId)
     }
     return sessionId
@@ -94,7 +108,7 @@ export function botChatSessions(deps: BotChatDependencies) {
   /** That person's Home session id, created on first use. */
   const ensure = (botId: string, of: BotHomeOf): Promise<string> =>
     underLock(homeLockKey(botId, of), botId, async (host, bot) =>
-      shown(bot, of, await open(host, bot, of))
+      shown(host, bot, of, await open(host, bot, of))
     )
 
   /** Runs `work` on the Home as `ensure` gives it, holding its lock through it, so a reset cannot
@@ -105,7 +119,7 @@ export function botChatSessions(deps: BotChatDependencies) {
     work: (sessionId: string) => Promise<T> | T
   ): Promise<T> =>
     underLock(homeLockKey(botId, of), botId, async (host, bot) =>
-      work(await shown(bot, of, await open(host, bot, of)))
+      work(await shown(host, bot, of, await open(host, bot, of)))
     )
 
   /** Starts a new Home for that person; the old conversation stops and leaves the tab bar but stays
@@ -115,7 +129,7 @@ export function botChatSessions(deps: BotChatDependencies) {
       const retiring = botHome(bot, of)
       const key = sessionLockKey(botId, retiring ? botHomeRootOf(host)(retiring) : '')
       const sessionId = await runKeyedSerializedOperation(queues, key, () => replace(host, bot, of))
-      return shown(bot, of, sessionId)
+      return shown(host, bot, of, sessionId)
     })
 
   /** Holds `key` through admission only: the agent's start and the dispatch settle after it, so

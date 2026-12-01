@@ -1,6 +1,7 @@
 import { ZCODE_PLAN_SITE_BASE_URLS } from '../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import { createHash } from 'node:crypto'
 import { RateLimitServiceFetchPolicy } from './service-fetch-policy'
+import { prepareAntigravityUsageFetch } from './service-antigravity-usage-fetch'
 import type { FetchAllCyclePrepared } from './full-cycle-prepared'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
@@ -109,6 +110,11 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
           baseUrl: ZCODE_PLAN_SITE_BASE_URLS[zcodePlanConfigResult.config.site]
         }
       : null
+    const antigravityEnabled = this.isAntigravityUsageEnabled()
+    const antigravityGeneration = this.antigravityFetchGeneration
+    const antigravityFetchGated =
+      !antigravityEnabled ||
+      (!options?.force && this.shouldSkipAutomatedFetch('antigravity', previousState.antigravity))
     this.updateState({
       ...previousState,
       claude: this.claudeStateAtCycleStart(previousState.claude),
@@ -124,10 +130,23 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
         ? this.withFetchingStatus(null, 'minimax')
         : this.withFetchingStatus(previousState.minimax, 'minimax'),
       grok: this.withFetchingStatus(previousState.grok, 'grok'),
+      antigravity: !antigravityEnabled
+        ? null
+        : antigravityFetchGated
+          ? previousState.antigravity
+          : this.withFetchingStatus(previousState.antigravity, 'antigravity'),
       cursor: this.withFetchingStatus(previousState.cursor, 'cursor'),
       zcode: zcodeConfigChanged
         ? this.withFetchingStatus(null, 'zcode')
         : this.withFetchingStatus(previousState.zcode, 'zcode')
+    })
+    const antigravityResultPromise = prepareAntigravityUsageFetch({
+      signal: this.antigravityUsageFetchSignal(signal),
+      enabled: antigravityEnabled,
+      gated: antigravityFetchGated,
+      previous: previousState.antigravity,
+      target: this.antigravityFetchTarget,
+      networkProxySettings: this.networkProxySettingsResolver?.()
     })
     // Async Keychain/worker DB reads must not delay other providers.
     const cursorResultPromise = Promise.all([
@@ -275,11 +294,15 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       miniMaxGeneration,
       zcodeConfigChanged,
       zcodeGeneration,
+      antigravityGeneration,
+      antigravityEnabled,
+      antigravityFetchGated,
       claudeFetchGated,
       results: [claudeResult, codexResult, opencodeGoResult, kimiResult, miniMaxResult],
       grokResultPromise,
       cursorResultPromise,
-      zcodeResultPromise
+      zcodeResultPromise,
+      antigravityResultPromise
     }
   }
 }

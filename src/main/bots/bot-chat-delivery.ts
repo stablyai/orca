@@ -1,6 +1,4 @@
-import type { AutomationTriggeredBy } from '../../shared/bots/bot-acts-for'
 import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
-import type { StructuredAgentSessionFirstMessage } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   sendAgentTurn,
@@ -9,35 +7,15 @@ import {
 } from '../runtime/orchestration/turn-delivery/send-agent-turn'
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import type { TookOverNotice } from '../../shared/native-chat/took-over-notice'
-import type { AutomationRunMessage } from '../../shared/automations/automation-run-message'
+import {
+  assertBotRunWanted,
+  botMessageBody,
+  botRunAdmission,
+  type BotRunFields
+} from './bot-run-message-body'
 import type { BotChatHost } from './bot-chat-session'
 
-/** What Orca writes on an automation run's message: where what the bot learns came from, who did
- *  the event, and the run itself for the chat's row. */
-export type BotRunFields = {
-  memorySource?: string
-  triggeredBy?: AutomationTriggeredBy
-  automationRun?: AutomationRunMessage
-  images?: readonly { path: string }[]
-  /** The prompt's message id; an automation run's is derived from the run so a restart finds its turn. */
-  messageId?: string
-}
-
-/** A message to a bot's session, as native chat sends it. */
-export function botMessageBody(
-  text: string,
-  { memorySource, triggeredBy, automationRun, images = [] }: BotRunFields = {}
-): StructuredAgentSessionFirstMessage['body'] {
-  const imageBlocks = images.map(({ path }) => ({ type: 'image-ref' as const, path }))
-  return {
-    kind: 'message',
-    role: 'user',
-    blocks: [{ type: 'text', text }, ...imageBlocks],
-    ...(memorySource ? { memorySource } : {}),
-    ...(memorySource && triggeredBy ? { triggeredBy } : {}),
-    ...(automationRun ? { origin: 'automation-run' as const, automationRun } : {})
-  }
-}
+export { botMessageBody, type BotRunFields } from './bot-run-message-body'
 
 /** Who a bot chat's message is from: absent, a person; else another agent, or one of Orca's own turns. */
 export type BotChatSender =
@@ -72,6 +50,8 @@ export const deliver = async (
           ? { from }
           : {}
   const body = { ...botMessageBody(text, run), ...sender }
+  const operationId = run?.messageId ?? mintAgentSessionOperationId(Date.now())
+  assertBotRunWanted(run)
   const outcome = await sendAgentTurn({
     kind: 'structured-session',
     host: turnHost,
@@ -80,9 +60,12 @@ export const deliver = async (
     turn: {
       body,
       ...(from ? {} : { personsMessage: true }),
-      operationId: run?.messageId ?? mintAgentSessionOperationId(Date.now()),
+      operationId,
       expectedRuntimeFence: host.deps.store.requireWritableRecord(sessionId).lease.runtimeFence,
-      delivery: 'queue'
+      delivery: 'queue',
+      // Asked again once a mutation queued ahead of it lets the send run.
+      ...(run?.beforeDelivery ? { beforeRun: () => assertBotRunWanted(run) } : {}),
+      ...botRunAdmission(run, () => assertBotRunWanted(run), sessionId, operationId, body)
     }
   })
   return { sessionId, outcome, fingerprint: agentSessionSendBodyFingerprint(sessionId, body) }

@@ -44,7 +44,7 @@ export function createDirectSocketFraming(args: {
 
 function createV2Framing(args: Parameters<typeof createDirectSocketFraming>[0]) {
   const { events } = args
-  let authenticated = false
+  let readyAccepted = false
   const channel = new PairedE2EEV2PhysicalChannel({
     handshake: createPairedE2EEClientHandshake({
       primitives: MOBILE_PAIRED_E2EE_PRIMITIVES,
@@ -57,18 +57,16 @@ function createV2Framing(args: Parameters<typeof createDirectSocketFraming>[0]) 
     decodeBinary: websocketPayloadToUint8,
     inflateFrame: inflateMobileCompressedFrame,
     onReadyAccepted: () => {
+      readyAccepted = true
       args.emitLog('success', 'Received e2ee_ready (v2)', 'Sending device token')
       events.onReadyAccepted()
     },
-    onAuthenticated: () => {
-      authenticated = true
-      events.onAuthenticated()
-    },
+    onAuthenticated: events.onAuthenticated,
     onText: events.onText,
     onBinary: events.onBinary,
-    // Count handshake failures against auth retries; a legacy reply to a v2 hello must never trigger downgrade.
+    // Pre-ready errors (re-keyed host, legacy ready) count against auth retries; post-ready decrypt/framing errors reconnect.
     onError: (error) =>
-      error instanceof PairedE2EEAuthenticationError || !authenticated
+      error instanceof PairedE2EEAuthenticationError || !readyAccepted
         ? events.onAuthRejected()
         : events.onProtocolError(error)
   })
