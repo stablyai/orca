@@ -13153,7 +13153,6 @@
           "loadingBuilds": "正在加载版本…",
           "noBuilds": "未找到版本",
           "refresh": "刷新版本列表",
-          "willSwitch": "{{value0}} → {{value1}}",
           "webUnavailable": "只能在桌面应用中切换版本",
           "downloadInstaller": "下载安装程序",
           "manualInstallHint": "“{{value0}}”渠道的 Windows 版本未签名，应用内更新无法将其安装到已签名的版本上。请运行一次下载的安装程序，Windows 会提示发布者未知。此后可以在这里切换版本，包括切回{{stable}}",

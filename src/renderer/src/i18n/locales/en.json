@@ -2441,7 +2441,7 @@
         "running": "Running",
         "title": "Channel",
         "switch": "Switch",
-        "unvetted": "Unvetted builds can break; downgrades are allowed."
+        "unvetted": "Unvetted builds can break. Downgrades allowed."
       },
       "status": {
         "checking": "Checking…",
@@ -14147,7 +14147,6 @@
           "loadingBuilds": "Loading builds…",
           "noBuilds": "No builds found",
           "refresh": "Refresh build list",
-          "willSwitch": "{{value0}} → {{value1}}",
           "webUnavailable": "Switching builds is only available in the desktop app.",
           "downloadInstaller": "Download installer",
           "manualInstallHint": "{{value0}} builds are unsigned on Windows, so the in-app updater cannot install one over a signed build. Run the downloaded installer once — Windows will warn about an unknown publisher — and every later switch, including back to {{stable}}, works from here.",
