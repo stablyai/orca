@@ -49,6 +49,10 @@ function reduceTranscript(state: TranscriptState, action: TranscriptAction): Tra
         return state
       }
       break
+    case 'group':
+    case 'recent':
+    case 'sent':
+      break
   }
 
   const data = reduceBotGroupTranscript(state.data, action)
