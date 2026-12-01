@@ -7,23 +7,21 @@ import type { ProcessSpec } from '@orca/process-host/process-spec'
 import { ORCAD_SERVER_ENTRY_FILENAME } from '../../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import type { ServeOrcaAppArgs } from '../../../../shared/remote-runtime/serve-supervisor/orcad-serve-argv'
 import { orcadPendingActivationPath } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
-import { withOrcadActivationLock } from '../../../../main/managed-server/activation/orcad-activation-lock'
-import { readOrcadActivationRecord } from '../../../../main/managed-server/activation/orcad-activation-record-store'
-import { writeOrcadActivationTransaction } from '../../../../main/managed-server/activation/orcad-activation-transaction-store'
-import {
-  createOrcadActivationTransaction,
-  withOrcadActivationIncumbentStopped,
-  withOrcadActivationSnapshot
-} from '../../../../main/managed-server/activation/orcad-activation-transaction-transitions'
-import { orcadSnapshotDirName } from '../../../../main/managed-server/host-state/orcad-state-snapshot'
 import type { OrcadHostTransport } from '../../../../main/managed-server/install/orcad-host-transport'
-import { createLocalOrcadHostTransport } from '../../../../main/managed-server/install/orcad-local-host-transport'
-import { ORCAD_INSTALL_MODEL } from '../../../../main/managed-server/install/remote-install-model'
-import { computeRemoteInstallDir } from '../../../../main/managed-server/install/remote-versioned-install'
 import {
+  computeRemoteInstallDir,
+  createLocalOrcadHostTransport,
+  createOrcadActivationTransaction,
   getRemoteHostPlatform,
-  type RemoteHostPlatform
-} from '../../../../main/ssh/remote-host/ssh-remote-platform'
+  ORCAD_INSTALL_MODEL,
+  orcadSnapshotDirName,
+  readOrcadActivationRecord,
+  withOrcadActivationIncumbentStopped,
+  withOrcadActivationLock,
+  withOrcadActivationSnapshot,
+  writeOrcadActivationTransaction
+} from '../../../../main/managed-server/orcad-serve-update-runtime'
+import type { RemoteHostPlatform } from '../../../../main/ssh/remote-host/ssh-remote-platform'
 import { redactingSpawn, shouldRedactSupervisedStdout } from '../startup/serve-pairing-redaction'
 import {
   buildOrcadServeProcessSpec,

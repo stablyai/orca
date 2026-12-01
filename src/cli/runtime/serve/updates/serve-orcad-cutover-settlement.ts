@@ -7,38 +7,32 @@ import {
   type OrcadPendingActivationIntent
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import type { OrcadActivationLockControl } from '../../../../main/managed-server/activation/orcad-activation-lock'
-import {
-  withActivatedVersion,
-  type OrcadActivationRecord,
-  type OrcadStateSnapshot
+import type {
+  OrcadActivationRecord,
+  OrcadStateSnapshot
 } from '../../../../main/managed-server/activation/orcad-activation-record'
-import { writeOrcadActivationRecord } from '../../../../main/managed-server/activation/orcad-activation-record-store'
 import type { OrcadActivateTransaction } from '../../../../main/managed-server/activation/orcad-activation-transaction'
-import { writeOrcadActivationTransaction } from '../../../../main/managed-server/activation/orcad-activation-transaction-store'
-import { withOrcadActivationCandidateReady } from '../../../../main/managed-server/activation/orcad-activation-transaction-transitions'
-import { orcadSnapshotsRoot } from '../../../../main/managed-server/host-state/orcad-snapshot-room'
-import { execOrcadStateMutationOr } from '../../../../main/managed-server/host-state/orcad-state-mutation-exec'
+import type { OrcadSlotOptions } from '../../../../main/managed-server/activation/orcad-recovery-slot'
 import {
   captureOrcadStateSnapshotCommand,
-  parseOrcadSnapshotCapture
-} from '../../../../main/managed-server/host-state/orcad-state-snapshot'
-import { orcadSnapshotFailureReason } from '../../../../main/managed-server/host-state/orcad-state-snapshot-space'
-import { orcadRemoteBaseDir } from '../../../../main/managed-server/install/orcad-remote-windows-node'
-import {
-  orcadSnapshotPath,
-  recoverOrcadIncumbent
-} from '../../../../main/managed-server/activation/orcad-incumbent-recovery'
-import {
-  resolveOrcadSlotIdentity,
-  type OrcadSlotOptions
-} from '../../../../main/managed-server/activation/orcad-recovery-slot'
-import { gcOldOrcadVersions } from '../../../../main/managed-server/install/orcad-remote-gc'
-import { gcRemoteNodeRuntimeStore } from '../../../../main/managed-server/install/remote-node-runtime-store-gc'
-import {
+  computeRemoteInstallDir,
+  execOrcadStateMutationOr,
+  gcOldOrcadVersions,
+  gcRemoteNodeRuntimeStore,
   ORCAD_INSTALL_MODEL,
-  remoteInstallVersionDirRegex
-} from '../../../../main/managed-server/install/remote-install-model'
-import { computeRemoteInstallDir } from '../../../../main/managed-server/install/remote-versioned-install'
+  orcadRemoteBaseDir,
+  orcadSnapshotFailureReason,
+  orcadSnapshotPath,
+  orcadSnapshotsRoot,
+  parseOrcadSnapshotCapture,
+  recoverOrcadIncumbent,
+  remoteInstallVersionDirRegex,
+  resolveOrcadSlotIdentity,
+  withActivatedVersion,
+  withOrcadActivationCandidateReady,
+  writeOrcadActivationRecord,
+  writeOrcadActivationTransaction
+} from '../../../../main/managed-server/orcad-serve-update-runtime'
 import type { ServeReadiness } from '../../../../main/server/serve-readiness'
 import {
   clearOrcadUpdateFailureNotice,

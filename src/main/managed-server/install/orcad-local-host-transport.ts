@@ -1,10 +1,11 @@
 import { once } from 'node:events'
-import { cp, mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { Duplex } from 'node:stream'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { spawnProcess } from '@orca/process-host'
 import type { PipedProcessSpawner } from '@orca/process-host/process-spec'
+import { copyPath } from '../../../shared/copy-path'
 import {
   createSshOperationAbortError,
   type SshExecOptions
@@ -203,7 +204,7 @@ export function createLocalOrcadHostTransport(
           throw createSshOperationAbortError()
         }
         await mkdir(remoteDir, { recursive: true })
-        await cp(localDir, remoteDir, {
+        await copyPath(localDir, remoteDir, {
           recursive: true,
           force: true,
           verbatimSymlinks: true

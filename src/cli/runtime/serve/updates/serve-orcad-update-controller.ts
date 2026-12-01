@@ -2,11 +2,11 @@ import { join } from 'node:path'
 import type { ServeOrcaAppArgs } from '../../../../shared/remote-runtime/serve-supervisor/orcad-serve-argv'
 import { findBundledWebClientRoot } from '../../../../shared/web-client/bundled-web-client-root'
 import {
+  createLocalOrcadHostTransport,
+  getRemoteHostPlatform,
   initOrcadHeldFenceTokenFile,
   ORCAD_HELD_FENCE_TOKENS_FILE_NAME
-} from '../../../../main/managed-server/activation/orcad-held-fence-tokens'
-import { createLocalOrcadHostTransport } from '../../../../main/managed-server/install/orcad-local-host-transport'
-import { getRemoteHostPlatform } from '../../../../main/ssh/remote-host/ssh-remote-platform'
+} from '../../../../main/managed-server/orcad-serve-update-runtime'
 import { findAppSpeechRecognizerDir } from '../../app-launch/serve-speech-recognizer'
 import { stripElectronRunAsNode } from '../../orca-app-executable'
 import { lastServeChildPid } from '../supervision/serve-supervised-stop'

@@ -19,21 +19,19 @@ import {
   parseOrcadServerTarballVersionFile,
   type OrcadServerTarballVersionInfo
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
-import { readOrcadActivationRecord } from '../../../../main/managed-server/activation/orcad-activation-record-store'
-import { recoverInterruptedOrcadActivation } from '../../../../main/managed-server/activation/orcad-activation-recovery'
 import type { OrcadSlotIdentity } from '../../../../main/managed-server/activation/orcad-recovery-slot'
 import type { OrcadHostTransport } from '../../../../main/managed-server/install/orcad-host-transport'
-import { createLocalOrcadHostTransport } from '../../../../main/managed-server/install/orcad-local-host-transport'
-import { readRemoteOrcadBuildHash } from '../../../../main/managed-server/install/orcad-remote-build-hash'
-import { ORCAD_INSTALL_MODEL } from '../../../../main/managed-server/install/remote-install-model'
 import {
   computeRemoteInstallDir,
-  isRemoteInstallComplete
-} from '../../../../main/managed-server/install/remote-versioned-install'
-import {
+  createLocalOrcadHostTransport,
   getRemoteHostPlatform,
-  type RemoteHostPlatform
-} from '../../../../main/ssh/remote-host/ssh-remote-platform'
+  isRemoteInstallComplete,
+  ORCAD_INSTALL_MODEL,
+  readOrcadActivationRecord,
+  readRemoteOrcadBuildHash,
+  recoverInterruptedOrcadActivation
+} from '../../../../main/managed-server/orcad-serve-update-runtime'
+import type { RemoteHostPlatform } from '../../../../main/ssh/remote-host/ssh-remote-platform'
 import {
   execveThisProcess,
   SERVE_SUPERVISOR_APP_ROOT_ENV

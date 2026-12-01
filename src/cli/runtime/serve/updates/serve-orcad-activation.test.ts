@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import type { ChildProcess } from 'node:child_process'
-import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   ORCAD_SUPERVISOR_READY_MESSAGE_TYPE,
@@ -620,5 +620,38 @@ describe('supervised headless orcad cutover and rollback', () => {
     expect(prepareCalls).toBe(3)
     expect(sleepDelays).toHaveLength(2)
     expect(runCalls).toBe(1)
+  })
+
+  it('registers every runtime src/main import from serve/updates in CLI_MAIN_ENTRY_NAMES and asarUnpack', async () => {
+    const repoRoot = resolve(__dirname, '../../../../..')
+    const updatesDir = __dirname
+    const cliMainEntriesSource = await readFile(
+      join(repoRoot, 'config/build-plugins/cli-main-entry-names.ts'),
+      'utf8'
+    )
+    const builderConfig = await readFile(
+      join(repoRoot, 'config/electron-builder.config.cjs'),
+      'utf8'
+    )
+    const files = (await readdir(updatesDir)).filter(
+      (name) => name.endsWith('.ts') && !name.endsWith('.test.ts')
+    )
+    const runtimeImportPattern =
+      /^import\s+(?!type\b)(?:[^'"]*?\s+from\s+)?['"]\.\.\/\.\.\/\.\.\/\.\.\/main\/([^'"]+)['"]/gmu
+    const importedMainEntries = new Set<string>()
+    for (const file of files) {
+      const source = await readFile(join(updatesDir, file), 'utf8')
+      for (const match of source.matchAll(runtimeImportPattern)) {
+        const entry = match[1]
+        if (entry) {
+          importedMainEntries.add(entry)
+        }
+      }
+    }
+    expect(importedMainEntries.size).toBeGreaterThan(0)
+    for (const entry of importedMainEntries) {
+      expect(cliMainEntriesSource).toContain(`'${entry}'`)
+      expect(builderConfig).toContain(`'out/main/${entry}.js'`)
+    }
   })
 })

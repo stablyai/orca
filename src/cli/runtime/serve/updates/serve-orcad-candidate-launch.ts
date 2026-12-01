@@ -13,11 +13,11 @@ import {
   type OrcadPendingActivationIntent,
   type OrcadUpdateFailureNotice
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import type { OrcadActivationExpectation } from '../../../../main/managed-server/activation/orcad-activation-gate'
 import {
   evaluateOrcadActivation,
-  type OrcadActivationExpectation
-} from '../../../../main/managed-server/activation/orcad-activation-gate'
-import { resolveOrcadActivationReadinessTimeout } from '../../../../main/managed-server/activation/orcad-activation-lock'
+  resolveOrcadActivationReadinessTimeout
+} from '../../../../main/managed-server/orcad-serve-update-runtime'
 import type { ServeReadiness } from '../../../../main/server/serve-readiness'
 import {
   supervisedStopSignal,
