@@ -8,6 +8,8 @@ const NODE_RUNTIME_INCLUDE = [
   'src/main/bots/tool-relay/bot-tool-relay.test.ts',
   // A failed write must surface as Node's async stream 'error', as on Electron main's stdio.
   'src/renderer/src/components/terminal-pane/pty-transport/input/pty-input-write-queue.test.ts',
+  // Node ws honors options.agent (matching Electron main and orcad); Bun's built-in ws ignores agent.
+  'src/shared/network/websocket/env-proxy-websocket-agent.test.ts',
   'src/cli/**/*.test.ts',
   'src/main/persistence/**/*.test.ts',
   'src/main/persistence*.test.ts',
@@ -33,7 +35,11 @@ const NODE_RUNTIME_INCLUDE = [
   'src/shared/workspace-session/workspace-session-salvage.test.ts',
   'src/main/native-chat/paste-files/native-chat-paste-files.test.ts',
   'src/main/native-chat/agent-session-journal/**/*.test.ts',
-  'src/main/runtime/rpc/methods/structured-sessions/attachments/structured-agent-session-visual.test.ts'
+  'src/main/runtime/rpc/methods/structured-sessions/attachments/structured-agent-session-visual.test.ts',
+  // Bun on macOS fails its read-only directory case with ENOTEMPTY; Node passes it.
+  ...(process.platform === 'darwin'
+    ? ['config/scripts/worktree-storage/reclaim-worktree-generated-files.test.mjs']
+    : [])
 ]
 
 /** `filters` limits the SQLite import scan to the tests a filtered CLI run can select. */

@@ -1,3 +1,4 @@
+import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import type { z } from 'zod'
 import {
   isBotGroupMemberSession,
@@ -6,6 +7,7 @@ import {
   type BotGroupTurn
 } from '../../shared/bots/bot-group'
 import { botGroupAudience } from '../../shared/bots/bot-group-mentions'
+import { BOT_GROUP_THREAD_TITLE_MAX_LENGTH } from '../../shared/bots/bot-group-schema'
 import { stripSentImagePromptMarkers } from '../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { sendAgentTurn } from '../runtime/orchestration/turn-delivery/send-agent-turn'
@@ -16,13 +18,14 @@ import {
 } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { hasAttachmentStoreReference } from './bot-attachment-images'
 import { admitBotGroupMessageAttachments, botGroupMessageSummary } from './bot-group-attachments'
-import { requireStructuredHost, type BotRunFields } from './bot-chat-session'
+import { requireStructuredHost } from './bot-chat-session'
+import { assertBotRunWanted, botRunAdmission, type BotRunFields } from './bot-run-message-body'
 import { requireGroupBots } from './bot-group-membership'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { settleDeadGroupMailTurns } from './bot-group-dead-mail-turns'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
 import { botGroupTurnBody } from './bot-group-turn-body'
-import { assertRemotePoster, deliverRemoteAsks } from './bot-group-remote'
+import { deliverRemoteAsks } from './bot-group-remote'
 import { collectRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
 import { remoteAsksFor } from './bot-group-remote-question'
 
@@ -47,18 +50,17 @@ export async function sendBotGroupMessage(
         existing.text !== input.text ||
         (existing.images?.length ?? 0) !== (input.images?.length ?? 0)
       ) {
-        throw new Error('Message identity was already used.')
+        throw new BotFailureError('groupMessageIdReused')
       }
       return existing
     }
     const group = groups.store.room(input.groupId, input.threadId)
     if (group.revision !== input.revision) {
-      throw new Error('The group changed. Review the current members before sending.')
+      throw new BotFailureError('groupChangedBeforeSend')
     }
     if (group.members.length === 0) {
-      throw new Error('Every bot has left this group. Add a bot before sending.')
+      throw new BotFailureError('groupEmptyBeforeSend')
     }
-    assertRemotePoster(groups, group, options.local === true)
     const bots = requireGroupBots(
       groups,
       group.members.map((member) => member.botId)
@@ -124,26 +126,28 @@ export async function sendBotGroupMessage(
   })
   // Marks its asks in flight before any reader can see the post.
   void deliverRemoteAsks(groups, message, remoteBodies)
-  groups.changed()
+  groups.changed(message.groupId)
   for (const turn of message.turns) {
     void deliverTurn(groups, message, turn)
   }
   return message
 }
 
-/** A thread is named by its first post, cut to one line. */
+/** A thread is named by its first post, cut to one line, unless its owner named it first. */
 function titleThread(groups: BotGroupRuntime, threadId: string, message: BotGroupMessage): void {
   const group = groups.store.get(message.groupId)
   if (group.threads?.find((thread) => thread.id === threadId)?.title) {
     return
   }
-  const title = botGroupMessageSummary(message).slice(0, 80)
-  groups.store.put({
+  const title = botGroupMessageSummary(message).slice(0, BOT_GROUP_THREAD_TITLE_MAX_LENGTH)
+  const titled = {
     ...group,
     threads: group.threads?.map((thread) =>
       thread.id === threadId ? { ...thread, title } : thread
     )
-  })
+  }
+  groups.store.put(titled)
+  groups.named(titled)
 }
 
 export function assertGroupQueuedMessageAllowed(
@@ -159,13 +163,13 @@ export function assertGroupQueuedMessageAllowed(
     (turn) => turn.operationId === operationId && turn.sessionId === sessionId
   )
   if (!message || !turn) {
-    throw new Error('The original queued group request cannot be verified.')
+    throw new BotFailureError('groupRequestUnverifiable')
   }
   try {
     assertTurnActive(groups, message, turn)
   } catch (error) {
     recordTurnError(groups, message.id, operationId, error)
-    groups.changed()
+    groups.changed(message.groupId)
     throw error
   }
 }
@@ -173,8 +177,10 @@ export function assertGroupQueuedMessageAllowed(
 function assertTurnActive(
   groups: BotGroupRuntime,
   message: BotGroupMessage,
-  turn: BotGroupTurn
+  turn: BotGroupTurn,
+  run?: BotRunFields
 ): void {
+  assertBotRunWanted(run)
   const group = groups.store.room(message.groupId, message.threadId)
   if (
     !group.members.some(
@@ -183,11 +189,11 @@ function assertTurnActive(
         (member.stoppedThroughSequence ?? 0) < (message.rootSequence ?? message.sequence)
     )
   ) {
-    throw new Error('This group request or member is no longer active.')
+    throw new BotFailureError('groupTurnInactive')
   }
   const bot = groups.runtime.bots.list().find((bot) => bot.id === turn.botId)
   if (!bot || bot.paused || !groups.runtime.bots.enabled()) {
-    throw new Error('This bot is paused or unavailable. No other bot was substituted.')
+    throw new BotFailureError('groupBotUnavailable')
   }
 }
 
@@ -203,7 +209,11 @@ function recordTurnError(
       ...current,
       turns: current.turns.map((item) =>
         item.operationId === operationId
-          ? { ...item, error: error instanceof Error ? error.message : String(error) }
+          ? {
+              ...item,
+              error: error instanceof Error ? error.message : String(error),
+              ...(error instanceof BotFailureError ? { failure: error.data.botFailure } : {})
+            }
           : item
       )
     })
@@ -228,13 +238,12 @@ export async function deliverTurn(
     if (await (await host.journalReads(turn.sessionId)).operationSent(turn.operationId)) {
       return undefined
     }
-    const beforeRun = () => assertTurnActive(groups, message, turn)
+    const beforeRun = () => assertTurnActive(groups, message, turn, run)
     beforeRun()
     // A hand-off serves the person's post it continues, whose words and images it carries.
     const original =
-      (message.mentioned && message.rootRequestId
-        ? groups.store.message(message.rootRequestId)
-        : null) ?? message
+      (message.mentioned && message.rootRequestId && groups.store.message(message.rootRequestId)) ||
+      message
     const body = botGroupTurnBody({
       message,
       original,
@@ -255,7 +264,8 @@ export async function deliverTurn(
           .runtimeFence,
         delivery: 'queue',
         personsMessage: true,
-        beforeRun
+        beforeRun,
+        ...botRunAdmission(run, beforeRun, turn.sessionId, turn.operationId, body)
       }
     })
     if (outcome.kind === 'refused') {
@@ -268,7 +278,7 @@ export async function deliverTurn(
   } finally {
     groups.store.delivered([turn.operationId])
     groups.deliveries.delete(turn.operationId)
-    groups.changed()
+    groups.changed(message.groupId)
   }
 }
 

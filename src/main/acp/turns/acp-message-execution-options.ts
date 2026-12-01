@@ -6,6 +6,7 @@ import {
 import type { AgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
+import { confirmsListedEffortAtSend } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { AcpAgentError } from '../transport/acp-errors'
 import { AcpModelCommandRefusedError } from './acp-model-command'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
@@ -15,6 +16,21 @@ import {
   acpPromptErrorDetail,
   acpSignInRequiredFailure
 } from './acp-prompt-failure'
+
+/** The model command would cancel the turn mail joins; the next prompt applies that pick. */
+export function mailModelCommand(
+  command: ((value: string) => Promise<void>) | undefined,
+  joinsTurn: boolean,
+  turns: { readonly running: boolean }
+): ((value: string) => Promise<void>) | undefined {
+  return command && joinsTurn
+    ? async (value) => {
+        if (!turns.running) {
+          await command(value)
+        }
+      }
+    : command
+}
 
 export async function applyAcpMessageOptions(
   session: AcpStructuredSession,
@@ -28,13 +44,25 @@ export async function applyAcpMessageOptions(
   /** The agent's own model command when its model option is absent or rejects the value. */
   modelCommand?: (value: string) => Promise<void>
 ): Promise<boolean> {
-  if (!requested) {
+  if (!requested || session.turns?.steerCancel.is('recycling')) {
     return true
   }
   const options = withListedModel(session, requested)
   // Thinking precedes effort, so a model's effort is set on the thinking mode it runs.
   for (const key of ['interactionMode', 'model', 'thinking', 'effort', 'fastMode'] as const) {
     const value = key === 'effort' ? offeredEffort(session, options.effort) : options[key]
+    if (
+      key === 'effort' &&
+      value !== undefined &&
+      confirmsListedEffortAtSend(session.spec.agent) &&
+      session.options.refusesEffort(value)
+    ) {
+      const detail = `the selected model has no ${value} reasoning effort. Choose another effort and send again`
+      throw withProviderDiagnostic(
+        new AgentSessionOptionRejectedError(detail),
+        providerDiagnostic(detail, 'person')
+      )
+    }
     if (
       value === undefined ||
       (key === 'interactionMode'
@@ -48,11 +76,14 @@ export async function applyAcpMessageOptions(
       continue
     }
     try {
-      if (key === 'model' && !session.options.write(key, value)) {
+      const write = session.options.write(key, value)
+      if (key === 'model' && !write) {
         if (!modelCommand) {
           continue
         }
         await modelCommand(value)
+      } else if (write && session.options.adoptSatisfiedWrite(key, value, write)) {
+        continue
       } else {
         await setOption(key, value).catch((error: unknown) =>
           key === 'model' &&
@@ -67,7 +98,7 @@ export async function applyAcpMessageOptions(
     } catch (error) {
       signal?.throwIfAborted()
       if (!isCurrent()) {
-        return false
+        return Boolean(session.turns?.steerCancel.is('recycling')) && session.journalClosed === null
       }
       if (error instanceof AgentSessionOptionRejectedError) {
         throw error
@@ -88,7 +119,7 @@ export async function applyAcpMessageOptions(
       throw new AgentSessionOptionRejectedError(error)
     }
     if (!isCurrent()) {
-      return false
+      return Boolean(session.turns?.steerCancel.is('recycling')) && session.journalClosed === null
     }
   }
   return true

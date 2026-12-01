@@ -124,16 +124,18 @@ export async function runSessionSearchPass(
           enumeratedContainers: args.full
             ? sessionSearchEnumeratedContainers(
                 swept.candidates.flatMap(physicalSessionCandidates),
-                issues
+                issues,
+                args.roots.orcaJournalDbPath ? [args.roots.orcaJournalDbPath] : undefined,
+                swept.discoveries
               )
             : undefined,
           emptiedRoots: previousRootsWithFiles
             ? sessionSearchEmptiedRoots(previousRootsWithFiles, rootsWithFiles)
             : new Set(),
           listings: args.listings,
-          referenceOnlyRoots: swept.discoveries
-            .filter((discovery) => discovery.agent === 'hermes')
-            .map((discovery) => discovery.rootDir),
+          retiredFileRoots: swept.discoveries.flatMap((discovery) =>
+            discovery.agent === 'hermes' ? [discovery.rootDir] : (discovery.aliasRootDirs ?? [])
+          ),
           directoryLimit: RETIREMENT_DIRECTORIES_PER_PASS,
           signal
         })
@@ -159,7 +161,7 @@ export async function runSessionSearchPass(
     return {
       rootsWithFiles,
       degradedRoots: mergeDegradedRoots(
-        scanIssueDegradedRoots(roots, issues),
+        scanIssueDegradedRoots(roots, issues, swept.discoveries),
         retirement.degradedRoots,
         unlistable
       ),

@@ -2,7 +2,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { botErrorMessage } from './bot-presentation'
+import { botErrorMessage, botFailureMessage } from './bot-presentation'
 import { changed, subscribe } from './bot-tools-revision'
 import type {
   BotOwnTool,
@@ -18,6 +18,7 @@ import type {
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { openBotHostPageOrSay } from '@/lib/bot-host-page'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { isMcpServerTypedFailureCode } from '../../../../shared/mcp-servers/mcp-servers'
 import {
   begin,
   botToolSignInFailure,
@@ -51,7 +52,13 @@ export function botToolErrorMessage(error: unknown): string {
   if (error instanceof BotToolPasteRefused) {
     return error.message
   }
-  return error instanceof RuntimeRpcCallError && error.code === 'runtime_error' && error.message
+  const coded = botFailureMessage(error)
+  if (coded) {
+    return coded
+  }
+  return error instanceof RuntimeRpcCallError &&
+    (error.code === 'runtime_error' || isMcpServerTypedFailureCode(error.code)) &&
+    error.message
     ? error.message
     : botErrorMessage(error)
 }

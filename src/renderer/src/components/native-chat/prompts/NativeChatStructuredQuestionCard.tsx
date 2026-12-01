@@ -14,20 +14,26 @@ export function NativeChatStructuredQuestionCard({
   onCollapse,
   isSubmitting,
   shouldFocus,
-  answerInputRef
+  answerInputRef,
+  memoryKey,
+  joinedAbove
 }: {
   questions: readonly AgentJournalQuestion[]
+  /** This prompt's occurrence in its chat, so a half-made answer survives a released view. */
+  memoryKey?: string
   onAnswer: (response: AgentSessionPromptResponse) => void
   onCancel: () => void
   onCollapse?: () => void
   isSubmitting?: boolean
   shouldFocus?: boolean
   answerInputRef?: RefObject<HTMLTextAreaElement | null>
+  joinedAbove?: React.ReactNode
 }): React.JSX.Element {
   const card = structuredQuestionCard(questions)
   return (
     <NativeChatQuestionCard
       prompt={card.prompt}
+      memoryKey={memoryKey}
       allowOther={card.allowOther}
       freeTextInputs={card.freeTextInputs}
       onAnswer={(selections) => {
@@ -37,12 +43,11 @@ export function NativeChatStructuredQuestionCard({
         }
       }}
       onCancel={onCancel}
-      // Its host takes an answer for every question, so a skipped step is shown, never sent.
-      requiresEveryAnswer
       onCollapse={onCollapse}
       isSubmitting={isSubmitting}
       shouldFocus={shouldFocus}
       answerInputRef={answerInputRef}
+      joinedAbove={joinedAbove}
     />
   )
 }

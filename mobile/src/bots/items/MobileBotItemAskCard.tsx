@@ -1,32 +1,102 @@
-// The item's waiting ask on the phone, in chat's own question card docked where the comment box is: each
-// open question line with its quick replies (hint, Recommended, pick several where the agent asked so),
-// Other… for your own words, one line at a time when there are several. Every answer posts as one
-// comment, so the agent wakes once. Not now folds it to its line above the comment box.
-import { useState } from 'react'
+// The item's waiting ask in chat's own answer card, docked where the comment box is: each open question
+// with its options (detail, Recommended, pick several where the agent asked so), Other… for your own
+// words, one question at a time when there are several. The answers post as one comment naming the ask,
+// so the agent wakes once; lines left unanswered close as skipped. Not now folds it to the chat's strip.
+import { useContext, useEffect, useRef, useState } from 'react'
+import { Alert, Keyboard, Pressable, Text } from 'react-native'
+import { ChevronUp } from 'lucide-react-native'
 import {
   botItemQuestionLine,
   type BotItemQuestionShape
 } from '../../../../src/shared/bots/bot-item-ask'
 import { botItemAnswersText } from '../../../../src/shared/bots/bot-item-answer-lines'
 import { botItemWaitingAsk } from '../../../../src/shared/bots/bot-item-question-answers'
-import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
+import {
+  BOT_ITEM_LIMITS,
+  type BotItem,
+  type BotItemEvent
+} from '../../../../src/shared/bots/bot-items'
 import type { AskAnswerSelection } from '../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
 import type { AskPrompt } from '../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { pressedStyle, radii, spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileNativeChatAsk } from '../../session/native-chat/input/prompts/MobileNativeChatAsk'
 import type { MobileNativeChatCollapsedPrompt } from '../../session/native-chat/input/prompts/MobileNativeChatPromptStrip'
+import {
+  setMobileComposerFocused,
+  useMobileComposerFocused
+} from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
+import { useMobilePromptTypingDeferral } from '../../session/native-chat/input/prompts/use-mobile-prompt-typing-deferral'
+import { BotItemCommentMicContext } from './bot-item-comment-mic'
+import {
+  readBotItemAskCardDraft,
+  retireBotItemAskCardDraft,
+  saveBotItemAskCardDraft
+} from './bot-item-ask-card-drafts'
+import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers-notice'
 
-type OpenAsk = {
-  askId: string
-  shape: BotItemQuestionShape
-  open: number[]
-  /** Drawn from the item's copy of its question while its event is unread. */
-  standIn?: true
+type OpenAsk = { askId: string; shape: BotItemQuestionShape; open: number[] }
+
+// The answer box opens two lines tall under the question, not chat's three, and grows to the usual seven.
+const ANSWER_LINES = { min: 2, max: 7 }
+
+/** The collapsed question as an inset card matching the comment box below it. */
+export function MobileBotItemAskStrip({
+  prompt
+}: {
+  prompt: MobileNativeChatCollapsedPrompt | null
+}): React.JSX.Element | null {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stripStylesSheet)
+  const t = useMobileTranslation()
+  if (!prompt) {
+    return null
+  }
+  return (
+    <Pressable
+      testID="bot-item-prompt-strip"
+      accessibilityRole="button"
+      accessibilityLabel={`${t('chat.promptStrip.expand', 'Expand')}: ${prompt.title}`}
+      accessibilityState={{ expanded: false }}
+      onPress={prompt.expand}
+      style={({ pressed }) => [styles.stripCard, pressed && pressedStyle]}
+    >
+      <Text style={styles.stripTitle} numberOfLines={2} ellipsizeMode="tail">
+        {prompt.title}
+      </Text>
+      <ChevronUp size={16} color={colors.textMuted} />
+    </Pressable>
+  )
 }
+
+const stripStylesSheet = themedStyleSheet((colors) => ({
+  stripCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    minHeight: 44,
+    marginTop: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radii.surface,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    backgroundColor: colors.sheetGroup
+  },
+  stripTitle: {
+    flex: 1,
+    color: colors.textPrimary,
+    fontSize: typography.bodySize,
+    lineHeight: 20,
+    fontWeight: '600'
+  }
+}))
 
 /** The waiting ask's lines no comment answered yet; the item's own copy of its question stands in until
  *  its event is read. */
-function openAsk(item: BotItem, events: readonly BotItemEvent[]): OpenAsk | null {
+export function botItemOpenAsk(item: BotItem, events: readonly BotItemEvent[]): OpenAsk | null {
   const waiting = botItemWaitingAsk(item, events)
   if (waiting) {
     const open = waiting.answers.flatMap((answer, index) => (answer ? [] : [index]))
@@ -45,8 +115,7 @@ function openAsk(item: BotItem, events: readonly BotItemEvent[]): OpenAsk | null
   return {
     askId: question.eventId,
     shape: { body: '', decisions },
-    open: decisions.map((_, index) => index),
-    standIn: true
+    open: decisions.map((_, index) => index)
   }
 }
 
@@ -67,9 +136,12 @@ function askPrompt({ shape, open }: OpenAsk): AskPrompt {
   }
 }
 
-/** One comment for the card's answers: a line's picks and words as "A, B", each line as a quick reply
- *  of its ask writes it. */
-function answerText({ shape, open }: OpenAsk, selections: readonly AskAnswerSelection[]): string {
+/** One comment for the card's answers, each line as a quick reply of its ask writes it, and the open
+ *  lines it leaves unanswered. */
+function answerOf(
+  { shape, open }: OpenAsk,
+  selections: readonly AskAnswerSelection[]
+): { text: string; skipped: number[] } {
   const answers = shape.decisions.map((): string | null => null)
   selections.forEach((selection, at) => {
     const index = open[at]!
@@ -77,67 +149,139 @@ function answerText({ shape, open }: OpenAsk, selections: readonly AskAnswerSele
     const words = [...labels, selection.other?.trim() ?? ''].filter(Boolean).join(', ')
     answers[index] = words || null
   })
-  // One question takes the words alone, as the comment box sends them.
-  return shape.decisions.length > 1 ? botItemAnswersText(shape, answers) : (answers[0] ?? '')
+  return {
+    // One question takes the words alone, as a quick reply sends them.
+    text: shape.decisions.length > 1 ? botItemAnswersText(shape, answers) : (answers[0] ?? ''),
+    skipped: open.filter((index) => !answers[index])
+  }
 }
 
 export function useMobileBotItemAskSlot({
-  item,
-  events,
+  itemKey,
+  ask,
   online,
-  pending,
-  send
+  replying,
+  loaded,
+  host,
+  onOpenWithCard,
+  send,
+  commentScope,
+  hasDraft = false
 }: {
-  item: BotItem | null
-  events: readonly BotItemEvent[]
+  /** The item on its host, whose card keeps its unsent picks and words when the page closes. */
+  itemKey: string
+  /** Null while nothing waits. */
+  ask: OpenAsk | null
   online: boolean
-  /** An answer is on its way or just landed: the card waits for the item's next event. */
-  pending: boolean
-  send: (text: string) => Promise<'landed' | 'unknown' | 'failed'>
+  /** A reply is on its way: the card stays mounted under the box, so a reply that fails or answers
+   *  nothing gives its picks back. */
+  replying: boolean
+  /** The item is read, so the page has opened. */
+  loaded: boolean
+  /** The host's read of the item and the events loaded so far, which retire its kept card; null
+   *  until read. */
+  host: { item: BotItem; events: readonly BotItemEvent[] } | null
+  /** The page opened with the card up: it starts at its title, not at the end of Activity. */
+  onOpenWithCard: () => void
+  send: (text: string, answering: { askId: string; skipped: readonly number[] }) => void
+  commentScope?: string | null
+  hasDraft?: boolean
 }): {
   card: React.JSX.Element | null
-  /** Folded: the card stays mounted (hidden) so its picks come back on expand. */
+  /** The card or its strip stands for the question. */
+  askOpen: boolean
+  /** The card shows in the comment box's place. */
+  askShown: boolean
+  /** Not now, offline or dictating: the strip shows in the card's place, which stays mounted. */
   strip: MobileNativeChatCollapsedPrompt | null
+  /** Folds the card to its strip, as Not now does. */
+  fold: () => void
 } {
   const t = useMobileTranslation()
   const [folded, setFolded] = useState<string | null>(null)
-  const ask = item ? openAsk(item, events) : null
-  if (!ask) {
-    return { card: null, strip: null }
-  }
-  // A line answered elsewhere, or the event's own shape read (pick several), brings a fresh card.
-  const key = `${ask.standIn ? 'stand-in:' : ''}${ask.askId}:${ask.open.join(',')}`
-  const first = ask.shape.decisions[ask.open[0]!]!
+  // As chat's card, it waits while dictation runs or lands in the box.
+  const mic = useContext(BotItemCommentMicContext)
+  const micBusy = mic?.micActive === true || mic?.micProcessing === true
+  const commentFocused = useMobileComposerFocused(commentScope)
+  const key = ask?.askId ?? null
+  const typingDeferral = useMobilePromptTypingDeferral(key, commentFocused || hasDraft || micBusy)
+  const askOpen = ask !== null && !replying
+  const hidden = folded === key || typingDeferral.deferred
+  const askShown = askOpen && !hidden && online && !micBusy
+  const opened = useRef(false)
+  useEffect(() => {
+    if (!opened.current && loaded) {
+      opened.current = true
+      if (askShown) {
+        onOpenWithCard()
+      }
+    }
+  }, [loaded, askShown, onOpenWithCard])
+  useEffect(() => {
+    // The card takes the comment box's place: a keyboard up for the box would type into it unseen.
+    if (askShown) {
+      Keyboard.dismiss()
+      setMobileComposerFocused(commentScope, false)
+    }
+  }, [askShown, commentScope])
+  const hostItem = host?.item ?? null
+  const hostEvents = host?.events ?? null
+  useEffect(() => {
+    // Each read: a card kept for a replaced, answered or closed ask goes; the open ask's stays
+    // across Back, offline, Not now, a failed Send and history still loading.
+    if (hostItem && hostEvents) {
+      retireBotItemAskCardDraft(itemKey, hostItem, hostEvents)
+    }
+  }, [itemKey, hostItem, hostEvents])
   const fold = (): void => setFolded(key)
+  if (!ask) {
+    return { card: null, askOpen, askShown, strip: null, fold }
+  }
+  const first = ask.shape.decisions[ask.open[0]!]!
   return {
-    // Offline it folds too, so the comment box says so; its picks stay for when the host is back.
+    askOpen,
+    askShown,
+    fold,
     strip:
-      folded === key || !online
-        ? { title: botItemQuestionLine(first.question), expand: () => setFolded(null) }
+      askOpen && !askShown
+        ? {
+            title: botItemQuestionLine(first.question),
+            expand: () => {
+              setFolded(null)
+              typingDeferral.expand()
+            }
+          }
         : null,
+    // One card per ask: a line answered elsewhere leaves it, and the other lines keep their picks.
+    // Offline it folds, so the comment box says why; its picks stay for when the host is back.
     card: (
       <MobileNativeChatAsk
-        key={key}
+        key={ask.askId}
         prompt={askPrompt(ask)}
-        answerPending={pending || !online}
+        questionKeys={ask.open.map(String)}
+        drafts={{
+          saved: readBotItemAskCardDraft(itemKey, ask.askId),
+          onChange: (questions) => saveBotItemAskCardDraft(itemKey, ask.askId, questions)
+        }}
+        answerPending={!online}
         onAnswer={async (selections) => {
-          const text = answerText(ask, selections)
+          const { text, skipped } = answerOf(ask, selections)
           if (!text) {
             return false
           }
-          const outcome = await send(text)
-          if (outcome !== 'landed') {
-            // The comment box under it says why.
-            fold()
+          // The host refuses a longer comment, and every Retry with it: the card keeps its picks.
+          if (text.length > BOT_ITEM_LIMITS.text) {
+            Alert.alert(
+              botItemHeldAnswersLimitNotice(t, { kind: 'text', max: BOT_ITEM_LIMITS.text })
+            )
+            return false
           }
-          return outcome !== 'failed'
-        }}
-        onCancel={async () => {
-          fold()
+          send(text, { askId: ask.askId, skipped })
           return true
         }}
-        cancelLabel={t('bots.items.ask.notNow', 'Not now')}
         onCollapse={fold}
+        autoFocus={askShown}
+        answerLines={ANSWER_LINES}
       />
     )
   }

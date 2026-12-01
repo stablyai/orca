@@ -25,10 +25,11 @@ type RuntimeBrowserScreencastControllerDeps = {
 export class RuntimeBrowserScreencastController {
   private readonly activeByConnection = new Map<
     string,
-    Omit<BrowserScreencastSubscriber, 'drivesAsMobile'>
+    Omit<BrowserScreencastSubscriber, 'drivesAsMobile'> & { targetPage?: string }
   >()
   private readonly activeByPage = new Map<string, Set<BrowserScreencastSubscriber>>()
   private readonly remoteViewerPages = new Set<string>()
+  private readonly pendingTeardownsByPage = new Map<string, Promise<void>>()
 
   constructor(private readonly deps: RuntimeBrowserScreencastControllerDeps) {}
 
@@ -37,6 +38,13 @@ export class RuntimeBrowserScreencastController {
       if (stream.drivesAsMobile) {
         stream.cancel(emitEnd)
       }
+    }
+  }
+
+  /** Tells the page's viewers who drives it, so they lock input while a phone does. */
+  publishDriver(browserPageId: string, driver: RuntimeTerminalDriverState): void {
+    for (const stream of this.activeByPage.get(browserPageId) ?? []) {
+      stream.emitDriver?.(driver)
     }
   }
 
@@ -79,9 +87,33 @@ export class RuntimeBrowserScreencastController {
     const drivesAsMobile = screencastSubscriberDrivesAsMobile(options.clientKind)
     let existingStream = this.activeByConnection.get(connectionKey)
     while (existingStream) {
+      const switchingPages =
+        typeof params.page === 'string' &&
+        typeof existingStream.targetPage === 'string' &&
+        params.page !== existingStream.targetPage
       existingStream.cancel()
+      if (switchingPages) {
+        // Switching to a different browser tab: don't block the new tab's first frame on the old tab's CDP teardown,
+        // but track the teardown by page so an immediate switch back waits for it.
+        const retiringPage = existingStream.targetPage!
+        const retiringDone = existingStream.done
+        this.pendingTeardownsByPage.set(retiringPage, retiringDone)
+        void retiringDone.finally(() => {
+          if (this.pendingTeardownsByPage.get(retiringPage) === retiringDone) {
+            this.pendingTeardownsByPage.delete(retiringPage)
+          }
+        })
+        this.activeByConnection.delete(connectionKey)
+        break
+      }
       await existingStream.done
       existingStream = this.activeByConnection.get(connectionKey)
+    }
+    if (typeof params.page === 'string') {
+      const pendingSamePage = this.pendingTeardownsByPage.get(params.page)
+      if (pendingSamePage) {
+        await pendingSamePage
+      }
     }
     if (options.signal?.aborted) {
       throw new BrowserError('browser_error', 'Browser screencast was cancelled.')
@@ -124,7 +156,12 @@ export class RuntimeBrowserScreencastController {
     }
 
     // Why: rotation can happen before ready, so replacements are connection-scoped immediately.
-    this.activeByConnection.set(connectionKey, { cancel, done: activeDone, connectionKey })
+    this.activeByConnection.set(connectionKey, {
+      cancel,
+      done: activeDone,
+      connectionKey,
+      targetPage: params.page
+    })
     options.signal?.addEventListener('abort', abortScreencast, { once: true })
     try {
       screencast = await this.deps.getCommands().browserScreencast(params, {
@@ -155,7 +192,14 @@ export class RuntimeBrowserScreencastController {
       registeredSubscriptionId = screencast.subscriptionId
       options.emit(screencast.ready)
       readyEmitted = true
+      if (params.driverEvents === 1) {
+        const browserPageId = activeBrowserPageId
+        activePageStream.emitDriver = (driver) =>
+          options.emit({ type: 'driver', browserPageId, driver })
+        activePageStream.emitDriver(this.deps.getDriver(browserPageId))
+      }
       screencast.flushPendingFrame()
+      screencast.startViewerEvents()
       await screencast.session.done
       end(true)
       this.deps.cleanupSubscription(screencast.subscriptionId)

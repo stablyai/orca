@@ -1,4 +1,5 @@
 import { recordBrowserExtensionUsed } from '../../../telemetry/browser-extensions-banner'
+import { browserExtensionSourceProfileId } from '../profile-sessions/browser-extension-route-profiles'
 import { webContents } from 'electron'
 import { noteBrowserExtensionUserGesture } from '../permissions/browser-extension-user-gesture'
 import type { BrowserExtensionActionResult } from '../../../../shared/browser/extensions/browser-extension-types'
@@ -40,10 +41,10 @@ import {
 import {
   describeBrowserExtensionTab,
   getActiveBrowserTabId,
-  openBrowserExtensionTab,
   recordActiveBrowserPage,
   resolveBrowserExtensionTab
 } from '../tabs-and-windows/browser-extension-tab-model'
+import { openBrowserExtensionTab } from '../tabs-and-windows/browser-extension-tab-open'
 import { getPinnedBrowserExtensionIds } from './browser-extension-toolbar-pins'
 import { getBrowserExtensionMainWindow } from '../tabs-and-windows/browser-extension-window-model'
 import {
@@ -54,6 +55,7 @@ import {
 const TOOLBAR_CHANGED_DELAY_MS = 50
 
 type ToolbarPage = {
+  browserPageId: string
   contents: Electron.WebContents
   session: Electron.Session
   profileId: string
@@ -64,11 +66,13 @@ function liveContents(id: number | null): Electron.WebContents | null {
   return contents && !contents.isDestroyed() ? contents : null
 }
 
-/** A browser page whose session runs extensions (a local browser profile), else null. */
+/** A browser page whose session runs extensions, else null. */
 function resolveToolbarPage(browserPageId: string): ToolbarPage | null {
   const contents = liveContents(browserManager.getGuestWebContentsId(browserPageId))
   const profileId = contents ? getBrowserExtensionProfileIdForSession(contents.session) : null
-  return contents && profileId ? { contents, session: contents.session, profileId } : null
+  return contents && profileId
+    ? { browserPageId, contents, session: contents.session, profileId }
+    : null
 }
 
 async function describeToolbarAction(
@@ -113,7 +117,11 @@ export async function getBrowserExtensionToolbarState(
   const rank = (action: BrowserExtensionToolbarAction): number =>
     action.pinned ? pinOrder.indexOf(action.extensionId) : Number.MAX_SAFE_INTEGER
   actions.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
-  return { profileId: page.profileId, actions }
+  return {
+    profileId: page.profileId,
+    browserProfileId: browserExtensionSourceProfileId(page.profileId),
+    actions
+  }
 }
 
 function openPopupForPage(
@@ -131,7 +139,10 @@ function openPopupForPage(
     openTab: (rawUrl) => {
       const resolved = resolveBrowserExtensionRequestedUrl(rawUrl, extension.id)
       if (resolved && (resolved.kind !== 'extension' || resolved.extensionId === extension.id)) {
-        void openBrowserExtensionTab(page.profileId, resolved.url, { active: true }).catch(() => {})
+        void openBrowserExtensionTab(page.profileId, resolved.url, {
+          active: true,
+          sourcePageId: page.browserPageId
+        }).catch(() => {})
       }
     }
   })
