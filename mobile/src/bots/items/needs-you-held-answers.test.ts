@@ -4,9 +4,8 @@ vi.mock('react-native', () => ({
   AppState: { addEventListener: () => ({ remove: () => {} }) }
 }))
 
-const { flushNeedsYouAnswers, holdNeedsYouAnswer, NEEDS_YOU_HOLD_MS } = await import(
-  './needs-you-held-answers'
-)
+const { flushNeedsYouAnswers, holdNeedsYouAnswer, NEEDS_YOU_HOLD_MS } =
+  await import('./needs-you-held-answers')
 
 afterEach(() => {
   vi.useRealTimers()
@@ -17,10 +16,12 @@ describe('held Needs you answers', () => {
     vi.useFakeTimers()
     const sends: string[] = []
     const failed: string[] = []
-    const send = (name: string, failure: string | null = null) => async () => {
-      sends.push(name)
-      return failure
-    }
+    const send =
+      (name: string, failure: string | null = null) =>
+      async () => {
+        sends.push(name)
+        return failure
+      }
     const onFailed = (message: string) => failed.push(message)
 
     const undone = holdNeedsYouAnswer('chat:a', '1', send('undone'), onFailed)
