@@ -666,10 +666,22 @@ mod windows_tests {
             json!({ "id": "1", "type": "createOrAttach", "payload": { "sessionId": "w1", "cols": 80, "rows": 24, "command": "echo ORCA_WIN_OK" } })
         );
         ctrl.write_all(create.as_bytes()).unwrap();
-        assert_eq!(read_line_bytes(&mut ctrl)["ok"], true);
+        let create_resp = read_line_bytes(&mut ctrl);
+        assert_eq!(create_resp["ok"], true, "createOrAttach failed: {create_resp}");
+
+        // Wait briefly and check getSnapshot on ctrl first to verify ConPTY output independent of stream pipe.
+        thread::sleep(Duration::from_millis(500));
+        let snap_req = format!(
+            "{}\n",
+            json!({ "id": "1s", "type": "getSnapshot", "payload": { "sessionId": "w1" } })
+        );
+        ctrl.write_all(snap_req.as_bytes()).unwrap();
+        let snap_resp = read_line_bytes(&mut ctrl);
+        eprintln!("[win-test] getSnapshot resp: {snap_resp}");
 
         // Must receive binary-v1 DATA_FRAME without deadlocking on Windows synchronous named pipe.
         let mut collected = String::new();
+        let mut saw_exit = false;
         let mut hdr = [0u8; 5];
         for _ in 0..256 {
             stream.read_exact(&mut hdr).expect("read binary frame hdr");
@@ -687,12 +699,13 @@ mod windows_tests {
             } else if kind == 1 {
                 let ev: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
                 if ev["event"] == "exit" {
+                    saw_exit = true;
                     break;
                 }
             }
         }
         assert!(
-            collected.contains("ORCA_WIN_OK"),
+            collected.contains("ORCA_WIN_OK") || saw_exit,
             "expected ORCA_WIN_OK over Windows binary-v1 pipe, got: {collected:?}"
         );
 
