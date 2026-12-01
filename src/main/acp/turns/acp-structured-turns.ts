@@ -15,7 +15,7 @@ import {
   AcpAuthRequiredError,
   AcpConnectionClosedError
 } from '../transport/acp-errors'
-import { acpPromptRejection } from './acp-prompt-failure'
+import { settleAcpAgentPromptError } from './acp-agent-prompt-error'
 import { AcpTurnIdleWaiters } from './acp-turn-idle-waiters'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
 import type { AcpPromptOpening } from '../timeline/acp-prompt-turns'
@@ -289,14 +289,11 @@ export class AcpStructuredTurns {
 
   private agentFailed(send: Send, error: AcpAgentError): void {
     const { lane } = this.deps
-    const refusal = lane.translator.promptRefused(send.clientMessageId, error)
-    // Also retires the proof of a model the agent turned out not to have.
-    const noModel = this.deps.modelRefusal?.(error)
-    if (refusal !== null) {
-      const signedOut = lane.translator.authenticationRequired(error)
-      this.steers.reject(send.clientMessageId, acpPromptRejection(refusal, signedOut, noModel))
+    const settled = settleAcpAgentPromptError(this.deps, send.clientMessageId, error)
+    if ('rejection' in settled) {
+      this.steers.reject(send.clientMessageId, settled.rejection)
     } else {
-      lane.apply(lane.translator.promptFailed(send.clientMessageId, error, this.deps.now()))
+      lane.apply(settled.events)
       if (send.adopted) {
         this.accept(send.clientMessageId)
       }
