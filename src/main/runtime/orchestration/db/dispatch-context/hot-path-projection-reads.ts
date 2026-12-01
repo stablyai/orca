@@ -7,7 +7,7 @@ export type HotPathProjectionSnapshot = {
   hasAnyDispatchContexts: boolean
   activeDispatches: DispatchContextRow[]
   workerTerminals: WorkerTerminalResourceRow[]
-  recordedStructuredSessionIds: string[]
+  recordedStructuredSessions: Array<{ dispatchId: string; sessionId: string }>
   runs: Pick<
     RunRow,
     | 'id'
@@ -47,14 +47,17 @@ export function readHotPathProjectionSnapshot(this: OrchestrationDb): HotPathPro
     : []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over worker_terminal_resources matches WorkerTerminalResourceRow.
   const workerTerminals = terminalRows as WorkerTerminalResourceRow[]
-  const recordedStructuredSessionIds = hasAnyDispatchContexts
+  const recordedStructuredSessions = hasAnyDispatchContexts
     ? this.db
         .prepare(
-          `SELECT DISTINCT assignee_orca_session_id AS session_id FROM dispatch_contexts
+          `SELECT id AS dispatch_id, assignee_orca_session_id AS session_id FROM dispatch_contexts
             WHERE assignee_orca_session_id IS NOT NULL AND assignee_handle LIKE ?`
         )
         .all(STRUCTURED_PREFIX_LIKE)
-        .map((row) => String(row.session_id))
+        .map((row) => ({
+          dispatchId: String(row.dispatch_id),
+          sessionId: String(row.session_id)
+        }))
     : []
   // Only non-legacy Runs whose coordinator can be a chat or structured worker affect isChatMailbox.
   const runRows = this.db
@@ -73,7 +76,7 @@ export function readHotPathProjectionSnapshot(this: OrchestrationDb): HotPathPro
     hasAnyDispatchContexts,
     activeDispatches,
     workerTerminals,
-    recordedStructuredSessionIds,
+    recordedStructuredSessions,
     runs
   }
 }

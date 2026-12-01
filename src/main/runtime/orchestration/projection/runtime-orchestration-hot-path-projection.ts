@@ -1,38 +1,21 @@
 import type { OrchestrationDb } from '../db/orchestration-db'
-import type { DispatchContextRow, RunRow } from '../db/orchestration-records'
+import type { DispatchContextRow } from '../db/orchestration-records'
 import type { WorkerTerminalResourceRow } from '../terminal-authority/release/worker-terminal-ownership'
 import { resolveStructuredWorkerAuthority } from '../terminal-authority/structured-sessions/structured-worker-authority'
 import { structuredMailboxCustody } from '../mailbox/routing/structured-session-mail-target'
 import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
 import { structuredWorkerProcessIncarnation } from '../terminal-authority/structured-sessions/structured-worker-identity'
+import {
+  indexActiveDispatchMaps,
+  isChatCoordinatedRun,
+  isLiveTerminal,
+  structuredSessionFromTerminal,
+  unindexActiveDispatchMaps,
+  type HotPathPaneWorkerAuthority,
+  type HotPathRunEntry
+} from './hot-path-projection-index'
 
-type HotPathRunEntry = Pick<
-  RunRow,
-  | 'id'
-  | 'coordinator_handle'
-  | 'coordinator_orca_session_id'
-  | 'coordinator_orca_session_id_generation'
-  | 'consumer_generation'
->
-
-export type HotPathPaneWorkerAuthority = {
-  paneKey: string
-  dispatchId: string
-  terminalHandle: string
-  ownershipState: WorkerTerminalResourceRow['ownership_state']
-}
-
-function isChatCoordinatedRun(run: RunRow): boolean {
-  return (
-    run.legacy === 0 &&
-    ((run.coordinator_handle === null && run.coordinator_orca_session_id !== null) ||
-      isStructuredWorkerHandle(run.coordinator_handle))
-  )
-}
-
-function isLiveTerminal(terminal: WorkerTerminalResourceRow): boolean {
-  return terminal.ownership_state !== 'released' && terminal.release_state !== 'released'
-}
+export type { HotPathPaneWorkerAuthority }
 
 /**
  * Lightweight in-memory projection for hot-path runtime checks (16ms graph ticks,
@@ -54,6 +37,7 @@ export class RuntimeOrchestrationHotPathProjection {
   private readonly paneAuthorityByPaneKey = new Map<string, HotPathPaneWorkerAuthority>()
   private readonly runsById = new Map<string, HotPathRunEntry>()
   private readonly recordedStructuredSessionIds = new Set<string>()
+  private readonly structuredSessionByDispatchId = new Map<string, string>()
   private readonly memoryDbView: OrchestrationDb
 
   constructor() {
@@ -93,7 +77,8 @@ export class RuntimeOrchestrationHotPathProjection {
             sawDeletion = true
             if (
               this.activeDispatchesById.has(event.dispatchId) ||
-              this.terminalByOwner.has(event.dispatchId)
+              this.terminalByOwner.has(event.dispatchId) ||
+              this.structuredSessionByDispatchId.has(event.dispatchId)
             ) {
               changedDispatchIds.add(event.dispatchId)
             }
@@ -103,9 +88,8 @@ export class RuntimeOrchestrationHotPathProjection {
         } else if (event.kind === 'runChanged') {
           if (!event.runId) {
             fullReseed = true
-          } else if (event.change === 'deleted') {
-            this.runsById.delete(event.runId)
-          } else {
+          } else if (event.change !== 'deleted' || this.runsById.has(event.runId)) {
+            // Re-read committed state so a rolled-back DELETE never evicts a live Run.
             changedRunIds.add(event.runId)
           }
         }
@@ -182,6 +166,7 @@ export class RuntimeOrchestrationHotPathProjection {
     this.paneAuthorityByPaneKey.clear()
     this.runsById.clear()
     this.recordedStructuredSessionIds.clear()
+    this.structuredSessionByDispatchId.clear()
   }
 
   private seedFromDb(db: OrchestrationDb): void {
@@ -189,13 +174,19 @@ export class RuntimeOrchestrationHotPathProjection {
     const snapshot = db.readHotPathProjectionSnapshot()
     this.hasDispatches = snapshot.hasAnyDispatchContexts
     for (const dispatch of snapshot.activeDispatches) {
-      this.indexActiveDispatch(dispatch)
+      indexActiveDispatchMaps(
+        dispatch,
+        this.activeDispatchesById,
+        this.activeDispatchByHandle,
+        this.activeDispatchByPaneKey
+      )
     }
     for (const terminal of snapshot.workerTerminals) {
       this.indexTerminal(terminal)
     }
-    for (const sessionId of snapshot.recordedStructuredSessionIds) {
+    for (const { dispatchId, sessionId } of snapshot.recordedStructuredSessions) {
       this.recordedStructuredSessionIds.add(sessionId)
+      this.structuredSessionByDispatchId.set(dispatchId, sessionId)
     }
     for (const run of snapshot.runs) {
       this.runsById.set(run.id, run)
@@ -213,7 +204,14 @@ export class RuntimeOrchestrationHotPathProjection {
 
   private applyDispatchDelta(db: OrchestrationDb, dispatchId: string): void {
     const { dispatch, terminal } = db.readHotPathDispatchDelta(dispatchId)
-    this.unindexActiveDispatch(dispatchId)
+    unindexActiveDispatchMaps(
+      dispatchId,
+      this.activeDispatchesById,
+      this.activeDispatchByHandle,
+      this.activeDispatchByPaneKey
+    )
+    const evictedSessions = new Set<string>()
+    const previousSessionId = this.structuredSessionByDispatchId.get(dispatchId)
     if (dispatch) {
       this.hasDispatches = true
       if (
@@ -222,14 +220,27 @@ export class RuntimeOrchestrationHotPathProjection {
         isStructuredWorkerHandle(dispatch.assignee_handle)
       ) {
         this.recordedStructuredSessionIds.add(dispatch.assignee_orca_session_id)
+        this.structuredSessionByDispatchId.set(dispatch.id, dispatch.assignee_orca_session_id)
       }
       if (dispatch.status === 'pending' || dispatch.status === 'dispatched') {
-        this.indexActiveDispatch(dispatch)
+        indexActiveDispatchMaps(
+          dispatch,
+          this.activeDispatchesById,
+          this.activeDispatchByHandle,
+          this.activeDispatchByPaneKey
+        )
       }
+    } else if (previousSessionId) {
+      this.structuredSessionByDispatchId.delete(dispatchId)
+      evictedSessions.add(previousSessionId)
     }
     const previousTerminal = this.terminalByOwner.get(dispatchId)
     if (previousTerminal) {
       this.unindexTerminal(previousTerminal)
+      const prevSession = !terminal ? structuredSessionFromTerminal(previousTerminal) : null
+      if (prevSession) {
+        evictedSessions.add(prevSession)
+      }
     }
     if (
       terminal &&
@@ -237,35 +248,11 @@ export class RuntimeOrchestrationHotPathProjection {
     ) {
       this.indexTerminal(terminal)
     }
-  }
-
-  private indexActiveDispatch(dispatch: DispatchContextRow): void {
-    this.activeDispatchesById.set(dispatch.id, dispatch)
-    if (dispatch.assignee_handle) {
-      this.activeDispatchByHandle.set(dispatch.assignee_handle, dispatch)
-    }
-    if (dispatch.assignee_pane_key) {
-      this.activeDispatchByPaneKey.set(dispatch.assignee_pane_key, dispatch)
-    }
-  }
-
-  private unindexActiveDispatch(dispatchId: string): void {
-    const previous = this.activeDispatchesById.get(dispatchId)
-    if (!previous) {
-      return
-    }
-    this.activeDispatchesById.delete(dispatchId)
-    if (
-      previous.assignee_handle &&
-      this.activeDispatchByHandle.get(previous.assignee_handle)?.id === dispatchId
-    ) {
-      this.activeDispatchByHandle.delete(previous.assignee_handle)
-    }
-    if (
-      previous.assignee_pane_key &&
-      this.activeDispatchByPaneKey.get(previous.assignee_pane_key)?.id === dispatchId
-    ) {
-      this.activeDispatchByPaneKey.delete(previous.assignee_pane_key)
+    for (const sessionId of evictedSessions) {
+      const incarnation = structuredWorkerProcessIncarnation(sessionId)
+      if (!db.hasRecordedStructuredWorkerSession(sessionId, incarnation)) {
+        this.recordedStructuredSessionIds.delete(sessionId)
+      }
     }
   }
 
@@ -276,11 +263,9 @@ export class RuntimeOrchestrationHotPathProjection {
     }
     if (terminal.process_incarnation) {
       this.terminalByIncarnation.set(terminal.process_incarnation, terminal)
-      if (isStructuredWorkerHandle(terminal.terminal_handle)) {
-        const prefix = structuredWorkerProcessIncarnation('')
-        if (terminal.process_incarnation.startsWith(prefix)) {
-          this.recordedStructuredSessionIds.add(terminal.process_incarnation.slice(prefix.length))
-        }
+      const sessionId = structuredSessionFromTerminal(terminal)
+      if (sessionId) {
+        this.recordedStructuredSessionIds.add(sessionId)
       }
     }
     if (terminal.pane_key && isLiveTerminal(terminal)) {
