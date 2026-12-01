@@ -33,6 +33,7 @@ import {
   normalizeAutomationSetupDecisionForWorkspaceMode
 } from './automation-context-migration'
 import { firstAutomationRunAt } from './automation-schedule-operations'
+import { canonicalAutomationSchedule } from '../../../shared/automations/scheduling/automation-schedule-canonical-form'
 import { botAndTriggerFields } from './automation-bot-trigger-fields'
 import { refuseManagedOrcadHost } from '../../automations/ownership/orcad-fenced-automation'
 import {
@@ -133,7 +134,7 @@ export function createAutomation(
     ),
     reuseSession: input.workspaceMode === 'existing' ? (input.reuseSession ?? false) : false,
     timezone: input.timezone,
-    rrule: input.rrule,
+    rrule: canonicalAutomationSchedule(input.rrule),
     dtstart: input.dtstart,
     enabled: input.enabled ?? true,
     nextRunAt: firstAutomationRunAt(input, operations.storageAuthority, now),
