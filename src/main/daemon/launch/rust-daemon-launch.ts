@@ -3,6 +3,7 @@ import type { ChildProcess } from 'node:child_process'
 import { constants as fsConstants } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import { removeChromiumDisabledSessionBus } from '../../pty/shell-startup/chromium-session-bus-env'
 import { DaemonClient } from '../transport/client/daemon-client'
 import { buildDaemonScriptArgs } from './daemon-launched-child-spawn'
 import { terminateLaunchedDaemonChild } from './daemon-launched-child'
@@ -43,6 +44,7 @@ async function resolveRustDaemonBinary(): Promise<string | null> {
 async function waitForRustDaemonReady(
   socketPath: string,
   tokenPath: string,
+  expectedLaunchNonce: string,
   deadlineMs: number,
   hasExited: () => boolean
 ): Promise<DaemonClient | null> {
@@ -51,7 +53,12 @@ async function waitForRustDaemonReady(
     const client = new DaemonClient({ socketPath, tokenPath })
     try {
       await client.ensureConnectedWithin(Math.min(remaining, 500))
-      return client
+      const identity = client.getDaemonIdentity()
+      if (identity?.launchNonce === expectedLaunchNonce) {
+        return client
+      }
+      client.disconnect()
+      return null
     } catch {
       client.disconnect()
       await new Promise((r) => setTimeout(r, RUST_DAEMON_POLL_INTERVAL_MS))
@@ -85,6 +92,12 @@ export async function tryLaunchRustDaemon(
     return null
   }
   const args = buildDaemonScriptArgs(params, binPath)
+  const daemonEnv: NodeJS.ProcessEnv = {
+    ...process.env,
+    ORCA_USER_DATA_PATH: params.userDataPath
+  }
+  removeChromiumDisabledSessionBus(daemonEnv)
+
   let exited = false
   let child: ChildProcess
   try {
@@ -94,12 +107,16 @@ export async function tryLaunchRustDaemon(
       cwd: params.userDataPath,
       detached: true,
       stdio: 'ignore',
-      env: { ...process.env, ORCA_USER_DATA_PATH: params.userDataPath }
+      env: daemonEnv
     })
   } catch (error) {
     console.warn('[daemon] failed to spawn orca-terminal-host, falling back to Node:', error)
     return null
   }
+  // Absorb async spawn errors (ENOENT/EACCES/ENOEXEC) so main falls back to Node instead of crashing.
+  child.on('error', () => {
+    exited = true
+  })
   child.once('exit', () => {
     exited = true
   })
@@ -108,6 +125,7 @@ export async function tryLaunchRustDaemon(
   const client = await waitForRustDaemonReady(
     params.socketPath,
     params.tokenPath,
+    params.launchNonce,
     Date.now() + RUST_DAEMON_STARTUP_TIMEOUT_MS,
     () => exited
   )

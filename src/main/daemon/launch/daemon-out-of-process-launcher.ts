@@ -185,8 +185,14 @@ export function createOutOfProcessLauncher(
         ...(spawnAdmission ? { spawnAdmission } : {})
       })
       if (rustLaunched) {
+        releaseAdoptionClient()
         adoptionClient = rustLaunched.client
-        return await preserveDaemon()
+        try {
+          return await preserveDaemon()
+        } catch (error) {
+          await terminateLaunchedDaemonChild(rustLaunched.child)
+          throw error
+        }
       }
       const macHandle = await launchMacDaemonFromStableBundle(
         {

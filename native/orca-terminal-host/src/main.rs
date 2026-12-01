@@ -24,6 +24,13 @@ fn main() -> ExitCode {
         }
     };
 
+    // Write auth token before publishing the socket so a polling client can never read a stale token.
+    let token = Uuid::new_v4().to_string();
+    if let Err(err) = write_secret_file(Path::new(&args.token_path), token.as_bytes()) {
+        eprintln!("[orca-terminal-host] failed to write token file: {err}");
+        return ExitCode::from(1);
+    }
+
     let listener = match DaemonListener::bind(&args.socket_path) {
         Ok(l) => l,
         Err(EndpointError::Occupied) => {
@@ -34,12 +41,6 @@ fn main() -> ExitCode {
             return ExitCode::from(1);
         }
     };
-
-    let token = Uuid::new_v4().to_string();
-    if let Err(err) = write_secret_file(Path::new(&args.token_path), token.as_bytes()) {
-        eprintln!("[orca-terminal-host] failed to write token file: {err}");
-        return ExitCode::from(1);
-    }
 
     let started_at_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)

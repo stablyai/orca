@@ -32,6 +32,8 @@ jobs:
   rust:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     timeout-minutes: 20
+    env:
+      CARGO_INCREMENTAL: '0'
     strategy:
       fail-fast: false
       matrix:
