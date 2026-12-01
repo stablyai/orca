@@ -10,6 +10,7 @@ import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { withLaunchModelArgs } from '../../../../shared/agent-session/lifecycle/resume/sleeping-agent-launch-config'
 import type { AgentSessionResumeClaim } from './agent-session-resume-claims'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 
@@ -48,6 +49,8 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       providerSession: AgentProviderSessionMetadata | null
       /** The launch recipe to resume with when the pane's own was retired by the agent's exit. */
       launchConfig?: SleepingAgentLaunchConfig
+      /** A chat's own restart resumes with the model it was launched with; account moves keep the recipe as is. */
+      keepLaunchModel?: boolean
     },
     stillCurrent: () => boolean | Promise<boolean> = () => true
   ): Promise<AgentPaneRestartResult> {
@@ -83,7 +86,9 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
             ? this.resolveMobileSessionResumeCommand(workspace, {
                 ...session,
                 providerSession,
-                launchConfig: session.launchConfig ?? pty.launchConfig ?? undefined
+                launchConfig: session.keepLaunchModel
+                  ? withLaunchModelArgs(session.launchConfig ?? pty.launchConfig ?? undefined)
+                  : (session.launchConfig ?? pty.launchConfig ?? undefined)
               })
             : this.resolveMobileSessionTerminalCommand(workspace, { agent: session.agent })
         )

@@ -289,6 +289,7 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRe
     const result = await this.restartAgentPaneInPlace(pane.ptyId, {
       agent: pane.agent,
       providerSession,
+      keepLaunchModel: true,
       ...(record.launchConfig ? { launchConfig: record.launchConfig } : {})
     })
     return result.ok ? { ok: true } : { ok: false, reason: HOST_RESTART_REFUSALS[result.reason] }

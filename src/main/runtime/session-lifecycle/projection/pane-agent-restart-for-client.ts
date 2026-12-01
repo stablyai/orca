@@ -50,7 +50,11 @@ export abstract class OrcaRuntimeWithPaneAgentRestartForClient extends OrcaRunti
         return { ok: false, reason: 'no_resume' }
       }
     }
-    const result = await this.restartAgentPaneInPlace(pty.ptyId, { agent, providerSession })
+    const result = await this.restartAgentPaneInPlace(pty.ptyId, {
+      agent,
+      providerSession,
+      keepLaunchModel: true
+    })
     return result.ok ? { ok: true } : { ok: false, reason: HOST_RESTART_REFUSALS[result.reason] }
   }
 
