@@ -8823,7 +8823,8 @@
     "cantReach": "Can’t reach {{host}}",
     "credentials": "Credentials",
     "unreadableCommand": "Saved environment values can’t be opened. Re-enter them below.",
-    "reenterHeader": "Re-enter header",
+    "reenterHeader": "Re-enter headers",
+    "reenterHeadersNote": "Saving replaces all saved headers for this server. Enter every header it requires before saving.",
     "reenterEnv": "Re-enter environment value",
     "turnAllOff": "Turn all off",
     "connecting": "Connecting to {{host}}…",
@@ -8843,7 +8844,7 @@
     "restarted_other": "Restarted {{count}} sessions",
     "workspacesCount_one": "{{count}} workspace",
     "workspacesCount_other": "{{count}} workspaces",
-    "unreadableHttp": "Saved sign-in or key can’t be opened. Sign in again, or re-enter its header below."
+    "unreadableHttp": "Saved sign-in or key can’t be opened. Sign in again, or re-enter its headers below."
   },
   "hostFolders": {
     "chooseFolderTitle": "Choose a folder",
