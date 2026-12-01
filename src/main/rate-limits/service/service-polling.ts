@@ -94,12 +94,34 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
       }))
   }
 
-  /** When a provider's reading was last checked; Claude counts its last completed check. */
+  /**
+   * Copilot publishes the CLI cache observation as `updatedAt`. That receipt can be an hour
+   * old after a manual refresh, so automatic refresh counts when this process finished a query.
+   */
+  private lastCopilotCheckCompletedAt: number | null = null
+
+  /** When a provider was last queried. Copilot and Claude do not use the displayed receipt. */
   protected providerCheckedAt(
     provider: ActiveRateLimitProvider,
     limits: ProviderRateLimits
   ): number | null {
-    return provider === 'claude' ? this.lastClaudeCheckCompletedAt : limits.updatedAt
+    if (provider === 'claude') {
+      return this.lastClaudeCheckCompletedAt
+    }
+    if (provider === 'copilot') {
+      return this.lastCopilotCheckCompletedAt
+    }
+    return limits.updatedAt
+  }
+
+  protected async fetchAll(options?: { force?: boolean }): Promise<void> {
+    const copilotPolled = this.isProviderActiveForPolling('copilot')
+    // A joined in-flight cycle does no new Copilot read, so it must not move the query clock.
+    const runsCycle = !this.isFetching || Boolean(options?.force)
+    await super.fetchAll(options)
+    if (runsCycle && copilotPolled) {
+      this.lastCopilotCheckCompletedAt = Date.now()
+    }
   }
 
   /** Whether a failing provider's backoff allows another automatic read now. */
