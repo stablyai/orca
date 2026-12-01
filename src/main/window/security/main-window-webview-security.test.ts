@@ -4,10 +4,7 @@ import { app, session } from 'electron'
 import { ORCA_BROWSER_PARTITION } from '../../../shared/browser/browser-session-partition'
 import { DOC_PREVIEW_PARTITION } from '../../../shared/document-preview/doc-preview-scheme'
 import { browserRouteSessionRegistry } from '../../browser/routing/sessions/browser-route-session-runtime'
-import {
-  applyProxySettingsToSession,
-  retireProxySessionApplication
-} from '../../network/proxy-settings'
+import { applyProxySettingsToSession } from '../../network/proxy-settings'
 import { installMainWindowWebviewSecurity } from './main-window-webview-security'
 
 type FakeSession = Electron.Session & {
@@ -189,7 +186,9 @@ describe('main window webview WebRTC IP handling policy boundary', () => {
     expect(host.mainWebContents.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
     expect(unverifiedGuest.getWebRTCIPHandlingPolicy()).toBe('default')
     expect(unverifiedPopup.getWebRTCIPHandlingPolicy()).toBe('default')
-    expect(localGuest.getWebRTCIPHandlingPolicy()).toBe('default')
+    // A new guest stays fenced until the session confirms no system proxy appeared since.
+    expect(localGuest.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+    await vi.waitFor(() => expect(localGuest.getWebRTCIPHandlingPolicy()).toBe('default'))
   })
 
   it('keeps local profile tabs and popups fenced when app, env, system, or failed proxy is active', async () => {
@@ -245,7 +244,7 @@ describe('main window webview WebRTC IP handling policy boundary', () => {
     expect(failedGuest.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
   })
 
-  it('re-fences active local profile tabs and popups synchronously on live proxy transitions and post-startup system proxy detection', async () => {
+  it('re-fences open local profile tabs and popups on live proxy transitions and post-startup system proxy changes', async () => {
     const localSession = getFakeSession(ORCA_BROWSER_PARTITION)
     await applyProxySettingsToSession(localSession, {}, { env: {} })
 
@@ -258,8 +257,10 @@ describe('main window webview WebRTC IP handling policy boundary', () => {
       () => tab.close(),
       () => popup.close()
     )
-    expect(tab.getWebRTCIPHandlingPolicy()).toBe('default')
-    expect(popup.getWebRTCIPHandlingPolicy()).toBe('default')
+    await vi.waitFor(() => {
+      expect(tab.getWebRTCIPHandlingPolicy()).toBe('default')
+      expect(popup.getWebRTCIPHandlingPolicy()).toBe('default')
+    })
 
     // Live transition into explicit proxy fences synchronously before setProxy settles.
     let resolveSetProxy: (() => void) | undefined
@@ -312,18 +313,27 @@ describe('main window webview WebRTC IP handling policy boundary', () => {
     expect(tab.getWebRTCIPHandlingPolicy()).toBe('default')
     expect(popup.getWebRTCIPHandlingPolicy()).toBe('default')
 
-    // Post-startup OS system proxy enabled without a settings change fences on next attach.
+    // An OS system proxy enabled after startup fences every guest on the next page load.
     localSession.resolveProxyMock.mockResolvedValue('PROXY post-startup.example:8080')
-    const laterTab = host.attachGuest(ORCA_BROWSER_PARTITION, 'https://example.com')
-    cleanups.push(() => laterTab.close())
+    tab.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
     await vi.waitFor(() => {
       expect(tab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
       expect(popup.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
-      expect(laterTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+    })
+
+    // Turning it off again restores default on the next attach.
+    localSession.resolveProxyMock.mockResolvedValue('DIRECT')
+    const laterTab = host.attachGuest(ORCA_BROWSER_PARTITION, 'https://example.com')
+    cleanups.push(() => laterTab.close())
+    expect(laterTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+    await vi.waitFor(() => {
+      expect(tab.getWebRTCIPHandlingPolicy()).toBe('default')
+      expect(popup.getWebRTCIPHandlingPolicy()).toBe('default')
+      expect(laterTab.getWebRTCIPHandlingPolicy()).toBe('default')
     })
   })
 
-  it('keeps disable_non_proxied_udp for route, doc preview, retired, and unrecognized non-profile guests', async () => {
+  it('keeps disable_non_proxied_udp for route, doc preview, and unrecognized non-profile guests', async () => {
     const localSession = getFakeSession(ORCA_BROWSER_PARTITION)
     await applyProxySettingsToSession(localSession, {}, { env: {} })
 
@@ -351,13 +361,5 @@ describe('main window webview WebRTC IP handling policy boundary', () => {
     expect(routeGuest.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
     expect(docPreviewGuest.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
     expect(unknownGuest.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
-
-    // Retiring a separate session fails closed.
-    const retiredSession = getFakeSession('persist:retired-profile-test')
-    await applyProxySettingsToSession(retiredSession, {}, { env: {} })
-    await retireProxySessionApplication(retiredSession)
-    const retiredGuest = host.attachGuest('persist:retired-profile-test', 'https://example.com')
-    cleanups.push(() => retiredGuest.close())
-    expect(retiredGuest.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
   })
 })

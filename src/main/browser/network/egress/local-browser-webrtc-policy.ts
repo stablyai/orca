@@ -15,7 +15,6 @@ const trackedGuestsBySession = new Map<
 >()
 const trackedGuests = new WeakSet<WebContents>()
 const sessionGenerations = new WeakMap<ProxySession, number>()
-const systemProxyDetectedBySession = new WeakSet<ProxySession>()
 const pendingSystemProxyProbes = new WeakSet<ProxySession>()
 
 let nonWebviewGuardInstalled = false
@@ -25,14 +24,6 @@ function isLocalBrowserProfileSession(candidate: Session): boolean {
     browserRouteSessionRegistry.getPartitionForSession(candidate) === null &&
     localSshBrowserPartitionForSession(candidate) === null &&
     browserSessionRegistry.profileIdForSession(candidate) !== null
-  )
-}
-
-function isDirectLocalProfileSession(candidate: Session): boolean {
-  return (
-    isLocalBrowserProfileSession(candidate) &&
-    isProxySessionDirect(candidate) &&
-    !systemProxyDetectedBySession.has(candidate)
   )
 }
 
@@ -53,15 +44,18 @@ function applyLocalBrowserWebRtcPolicy(guest: WebContents, policy: LocalBrowserW
 
 function syncTrackedGuestsForSession(
   proxySession: ProxySession,
-  policyOverride?: LocalBrowserWebRtcPolicy
+  systemProxyDetected = false
 ): void {
   const entry = trackedGuestsBySession.get(proxySession)
   if (!entry) {
     return
   }
   const policy =
-    policyOverride ??
-    (isDirectLocalProfileSession(entry.session) ? 'default' : 'disable_non_proxied_udp')
+    !systemProxyDetected &&
+    isLocalBrowserProfileSession(entry.session) &&
+    isProxySessionDirect(entry.session)
+      ? 'default'
+      : 'disable_non_proxied_udp'
   for (const guest of entry.guests) {
     if (guest.isDestroyed()) {
       entry.guests.delete(guest)
@@ -74,39 +68,31 @@ function syncTrackedGuestsForSession(
   }
 }
 
-function reverifySystemProxyForDirectSession(sess: Session, generation: number): void {
-  if (typeof sess.resolveProxy !== 'function' || pendingSystemProxyProbes.has(sess)) {
+/** Electron reports no OS proxy change, so each attach and page load re-asks the session. */
+function reverifySystemProxyForDirectSession(sess: Session): void {
+  if (pendingSystemProxyProbes.has(sess)) {
     return
   }
   pendingSystemProxyProbes.add(sess)
+  const generation = sessionGenerations.get(sess) ?? 0
   void sess
     .resolveProxy(PROXY_PROBE_URL)
     .then(
-      (resolved) => {
-        if ((sessionGenerations.get(sess) ?? 0) !== generation) {
-          return
-        }
-        if (resolved !== 'DIRECT') {
-          systemProxyDetectedBySession.add(sess)
-          syncTrackedGuestsForSession(sess, 'disable_non_proxied_udp')
-        } else if (systemProxyDetectedBySession.delete(sess)) {
-          syncTrackedGuestsForSession(sess)
-        }
-      },
-      () => {
-        if ((sessionGenerations.get(sess) ?? 0) === generation) {
-          systemProxyDetectedBySession.add(sess)
-          syncTrackedGuestsForSession(sess, 'disable_non_proxied_udp')
-        }
-      }
+      (resolved) => resolved === 'DIRECT',
+      () => false
     )
-    .finally(() => {
+    .then((direct) => {
       pendingSystemProxyProbes.delete(sess)
+      if ((sessionGenerations.get(sess) ?? 0) === generation) {
+        syncTrackedGuestsForSession(sess, !direct)
+      } else if (trackedGuestsBySession.has(sess) && isProxySessionDirect(sess)) {
+        // The answer predates a policy change; guests attached since still wait on a fresh one.
+        reverifySystemProxyForDirectSession(sess)
+      }
     })
 }
 
 onProxySessionReadinessChanged((proxySession) => {
-  systemProxyDetectedBySession.delete(proxySession)
   sessionGenerations.set(proxySession, (sessionGenerations.get(proxySession) ?? 0) + 1)
   syncTrackedGuestsForSession(proxySession)
 })
@@ -139,15 +125,16 @@ export function syncLocalBrowserWebRtcPolicyForGuest(guest: WebContents): void {
         trackedGuestsBySession.delete(guestSession)
       }
     })
+    guest.on('did-start-navigation', (details) => {
+      if (details.isMainFrame && !details.isSameDocument) {
+        syncLocalBrowserWebRtcPolicyForGuest(guest)
+      }
+    })
   }
-  if (isDirectLocalProfileSession(guestSession)) {
-    applyLocalBrowserWebRtcPolicy(guest, 'default')
-    reverifySystemProxyForDirectSession(guestSession, sessionGenerations.get(guestSession) ?? 0)
-  } else {
-    applyLocalBrowserWebRtcPolicy(guest, 'disable_non_proxied_udp')
-    if (isProxySessionDirect(guestSession) && systemProxyDetectedBySession.has(guestSession)) {
-      reverifySystemProxyForDirectSession(guestSession, sessionGenerations.get(guestSession) ?? 0)
-    }
+  // Fenced until the session answers: an OS proxy may have appeared since the last settled check.
+  applyLocalBrowserWebRtcPolicy(guest, 'disable_non_proxied_udp')
+  if (isProxySessionDirect(guestSession)) {
+    reverifySystemProxyForDirectSession(guestSession)
   }
 }
 
