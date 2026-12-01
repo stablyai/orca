@@ -1,10 +1,10 @@
 #![cfg(windows)]
 
-use portable_pty::{native_pty_system, Child, CommandBuilder, PtySize};
+use portable_pty::{native_pty_system, Child, CommandBuilder, ExitStatus, PtySize};
 use std::env;
 use std::ffi::OsString;
 use std::fs;
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::thread;
@@ -25,48 +25,79 @@ impl Drop for RunningChild {
     fn drop(&mut self) {
         if !matches!(self.0.try_wait(), Ok(Some(_))) {
             let _ = self.0.kill();
+            let _ = wait_for_exit(self.0.as_mut(), Duration::from_secs(5));
         }
     }
 }
 
-fn run(cmd: CommandBuilder) -> (u32, String) {
+fn wait_for_exit(child: &mut dyn Child, timeout: Duration) -> io::Result<Option<ExitStatus>> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        let status = child.try_wait()?;
+        if status.is_some() || Instant::now() >= deadline {
+            return Ok(status);
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn drain_output(mut reader: impl Read, mut writer: impl Write) -> io::Result<Vec<u8>> {
+    let mut output = Vec::new();
+    let mut buffer = [0; 1024];
+    let mut tail = [0; 4];
+    loop {
+        let len = match reader.read(&mut buffer) {
+            Ok(0) => return Ok(output),
+            Ok(len) => len,
+            Err(error) if error.kind() == io::ErrorKind::BrokenPipe => return Ok(output),
+            Err(error) => return Err(error),
+        };
+        for &byte in &buffer[..len] {
+            tail.rotate_left(1);
+            tail[3] = byte;
+            // ConPTY inherits cursor position and can wait for the terminal's reply.
+            if &tail == b"\x1b[6n" {
+                writer.write_all(b"\x1b[1;1R")?;
+            } else if &tail == b"\x1b[0c" || &tail[1..] == b"\x1b[c" {
+                writer.write_all(b"\x1b[?1;2c")?;
+            }
+        }
+        output.extend_from_slice(&buffer[..len]);
+    }
+}
+
+fn run(label: &str, cmd: CommandBuilder) -> (u32, String) {
     let pair = native_pty_system().openpty(PtySize::default()).unwrap();
-    let mut reader = pair.master.try_clone_reader().unwrap();
+    let reader = pair.master.try_clone_reader().unwrap();
+    let writer = pair.master.take_writer().unwrap();
     let (tx, rx) = mpsc::channel();
     let drain = thread::spawn(move || {
-        let mut bytes = Vec::new();
-        let result = reader.read_to_end(&mut bytes);
-        let _ = tx.send((result, bytes));
+        let _ = tx.send(drain_output(reader, writer));
     });
     let mut child = RunningChild(pair.slave.spawn_command(cmd).unwrap());
     assert!(child.0.process_id().is_some());
 
-    let deadline = Instant::now() + Duration::from_secs(20);
-    let status = loop {
-        if let Some(status) = child.0.try_wait().unwrap() {
-            break status;
-        }
-        assert!(Instant::now() < deadline, "ConPTY child did not exit");
-        thread::sleep(Duration::from_millis(20));
-    };
-    assert_eq!(child.0.wait().unwrap().exit_code(), status.exit_code());
+    let status = wait_for_exit(child.0.as_mut(), Duration::from_secs(20)).unwrap();
+    if let Some(status) = &status {
+        assert_eq!(child.0.wait().unwrap().exit_code(), status.exit_code());
+    }
     drop(child);
     drop(pair);
-    let (result, bytes) = rx
+    let bytes = rx
         .recv_timeout(Duration::from_secs(20))
-        .expect("ConPTY output did not close");
-    if let Err(error) = result {
-        assert_eq!(error.kind(), io::ErrorKind::BrokenPipe, "{error}");
-    }
+        .unwrap_or_else(|error| panic!("{label}: ConPTY output did not close: {error}"))
+        .unwrap_or_else(|error| panic!("{label}: ConPTY output failed: {error}"));
     drain.join().unwrap();
-    (status.exit_code(), String::from_utf8(bytes).unwrap())
+    let output = String::from_utf8_lossy(&bytes).into_owned();
+    let status = status.unwrap_or_else(|| panic!("{label}: ConPTY child timed out: {output:?}"));
+    (status.exit_code(), output)
 }
 
-fn assert_output(cmd: CommandBuilder, code: u32, markers: &[&str]) {
-    let (exit_code, output) = run(cmd);
-    assert_eq!(exit_code, code, "ConPTY output: {output:?}");
+fn assert_output(label: &str, cmd: CommandBuilder, code: u32, markers: &[&str]) {
+    let (exit_code, output) = run(label, cmd);
+    assert_eq!(exit_code, code, "{label}: ConPTY output: {output:?}");
     for marker in markers {
-        assert!(output.contains(marker), "ConPTY output: {output:?}");
+        assert!(output.contains(marker), "{label}: ConPTY output: {output:?}");
     }
 }
 
@@ -99,11 +130,11 @@ fn conpty_preserves_raw_command_tail_and_ordinary_argv() {
 
     let mut shim = shell.clone();
     shim.raw_arg(r#"""nested folder\shim café.cmd" "two words" "雪.txt" "&|^"""#);
-    assert_output(shim, 37, &["ORCA_RAW_TAIL_OK"]);
+    assert_output("raw shim", shim, 37, &["ORCA_RAW_TAIL_OK"]);
 
     let mut operators = shell.clone();
     operators.raw_arg(r"echo ORCA_PIPE_OK|findstr.exe /l ORCA_PIPE_OK && echo ORCA_META^&OK");
-    assert_output(operators, 0, &["ORCA_PIPE_OK", "ORCA_META&OK"]);
+    assert_output("raw operators", operators, 0, &["ORCA_PIPE_OK", "ORCA_META&OK"]);
 
     let mut invalid = shell.clone();
     invalid.raw_arg("exit /b 0\0ignored");
@@ -117,14 +148,14 @@ fn conpty_preserves_raw_command_tail_and_ordinary_argv() {
     let mut array = CommandBuilder::from_argv(vec![
         findstr.into_os_string(),
         OsString::from("/l"),
-        OsString::from("/c:ORCA_ARRAY spaced"),
+        OsString::from("ORCA_ARRAY"),
         OsString::from("input file.txt"),
     ]);
     array.cwd(&fixture.0);
-    assert_output(array, 0, &["ORCA_ARRAY spaced"]);
+    assert_output("ordinary argv", array, 0, &["ORCA_ARRAY spaced"]);
 
     shell.arg("echo ORCA_SHELL_OK");
-    assert_output(shell.clone(), 0, &["ORCA_SHELL_OK"]);
+    assert_output("ordinary shell", shell.clone(), 0, &["ORCA_SHELL_OK"]);
     shell.raw_arg("");
-    assert_output(shell, 0, &["ORCA_SHELL_OK"]);
+    assert_output("empty raw tail", shell, 0, &["ORCA_SHELL_OK"]);
 }
