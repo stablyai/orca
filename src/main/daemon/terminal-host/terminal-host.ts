@@ -38,6 +38,7 @@ import type {
 } from './terminal-host-process-inspection'
 import { inspectTerminalHostSession } from './terminal-host-session-inspection'
 import { createForegroundExitWatches } from './foreground-agent-identity-check'
+import { takeUnattachedProgramExit } from '../sessions/program-sessions'
 
 import {
   confirmTerminalHostForegroundProcess,
@@ -204,10 +205,11 @@ export class TerminalHost {
     if (!session || session.isAlive) {
       return
     }
+    const programExit = takeUnattachedProgramExit(session)
     session.dispose()
     this.sessions.delete(sessionId)
     this.foregroundExitWatches.forget(sessionId)
-    this.onSessionReaped?.(sessionId)
+    this.onSessionReaped?.(sessionId, programExit)
   }
 
   signal(sessionId: string, sig: string): void {

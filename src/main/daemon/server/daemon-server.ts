@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Socket } from 'node:net'
 import { setImmediate as waitForImmediate } from 'node:timers/promises'
 import { DaemonClientConnections } from './daemon-client-connections'
-import { createDaemonSessionStreams } from './daemon-session-streams'
+import { createDaemonSessionStreams, type DaemonSessionStreams } from './daemon-session-streams'
 import type { BackgroundTransientFactRelay } from '../transport/stream/daemon-background-transient-facts'
 import type { DaemonStreamDataBatcher } from '../transport/stream/daemon-stream-data-batcher'
 import { DaemonEndpointLifecycle } from '../endpoint/publication/daemon-endpoint-lifecycle'
@@ -46,6 +46,7 @@ export class DaemonServer {
   private readonly transientFactRelay: BackgroundTransientFactRelay
   private readonly streamDataBatcher: DaemonStreamDataBatcher
   private readonly attachments: DaemonSessionAttachments
+  private readonly releaseReapedSession: DaemonSessionStreams['releaseReapedSession']
   private readonly historySeedTransfers = new TerminalHistorySeedTransferRegistry()
   private readonly preparations: DaemonPtySpawnPreparations
   private readonly connections: DaemonClientConnections
@@ -75,10 +76,8 @@ export class DaemonServer {
       spawnSubprocess: options.spawnSubprocess,
       spawnGate: this.automaticWork.gate,
       reportReadinessEvent: (event, details) => this.log.log(event, details),
-      onSessionReaped: (sessionId) => {
-        this.attachments.release(sessionId)
-        this.transientFactRelay.onSessionExit(sessionId)
-        this.streamDataBatcher.refreshSessionDroppability(sessionId)
+      onSessionReaped: (sessionId, programExit) => {
+        this.releaseReapedSession(sessionId, programExit)
         options.onPtySessionExit?.(sessionId)
         this.lifecycle.reevaluateIdleShutdown()
       },
@@ -95,6 +94,7 @@ export class DaemonServer {
     this.attachments = streams.attachments
     this.transientFactRelay = streams.transientFactRelay
     this.streamDataBatcher = streams.streamDataBatcher
+    this.releaseReapedSession = streams.releaseReapedSession
     this.preparations = new DaemonPtySpawnPreparations(
       options.preparePtySpawn ?? (() => Promise.resolve())
     )

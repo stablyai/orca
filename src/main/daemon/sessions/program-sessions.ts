@@ -1,13 +1,27 @@
 import type { Session } from './session'
 import type { SessionOutputPlane } from './session-output-plane'
-import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import {
+  resolveProcessExitCause,
+  type TerminalExitCause
+} from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import {
   fitCompletedOutput,
   type TerminalCompletedOutput
 } from '../../../shared/terminal/pty/launch/terminal-completed-output'
 
+/** A program's exit that no attached client heard; the host hands it to every stream at reap. */
+export type UnattachedProgramExit = {
+  code: number
+  incarnationId: string
+  cause: TerminalExitCause
+  completedOutput?: TerminalCompletedOutput
+}
+
 // Sessions that run one program instead of a shell; they keep no history.
-const programSessions = new WeakMap<Session, { droppedStartupOutput?: () => boolean }>()
+const programSessions = new WeakMap<
+  Session,
+  { droppedStartupOutput?: () => boolean; unattachedExit?: UnattachedProgramExit }
+>()
 
 export function markProgramSession(session: Session, droppedStartupOutput?: () => boolean): void {
   programSessions.set(session, { droppedStartupOutput })
@@ -47,11 +61,21 @@ export function finishProgramSessionExit(
     onExit?: (code: number) => void
   }
 ): void {
+  const program = programSessions.get(session)
   const finish = (completed?: TerminalCompletedOutput): void => {
+    // A pending adopter (main re-attaching after a restart) still gets the result at reap.
+    if (program && !session.hasAttachedClients) {
+      program.unattachedExit = {
+        code: exit.code,
+        incarnationId: session.incarnationId,
+        cause: exit.cause ?? resolveProcessExitCause({ exitCode: exit.code }),
+        ...(completed ? { completedOutput: completed } : {})
+      }
+    }
     exit.output.broadcastExit(exit.code, session.incarnationId, exit.cause, completed)
     exit.onExit?.(exit.code)
   }
-  if (isProgramSession(session) && session.hasAttachedClients) {
+  if (program) {
     void captureCompletedProgram(session).then(
       (completed) => finish(completed ?? undefined),
       () => finish()
@@ -59,4 +83,13 @@ export function finishProgramSessionExit(
   } else {
     finish()
   }
+}
+
+export function takeUnattachedProgramExit(session: Session): UnattachedProgramExit | undefined {
+  const program = programSessions.get(session)
+  const exit = program?.unattachedExit
+  if (program) {
+    program.unattachedExit = undefined
+  }
+  return exit
 }

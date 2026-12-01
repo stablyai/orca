@@ -228,6 +228,12 @@ static int exec_exact(char *argv[]) {
         fputs("orca-provider-exec: --exec-exact needs an absolute program path\n", stderr);
         return EXIT_USAGE;
     }
+    // The native terminal host's PTY library always sets SHELL; it marks a prepared environment
+    // that had none, so the program gets exactly the environment it was given.
+    if (getenv("ORCA_EXEC_EXACT_UNSET_SHELL") != NULL) {
+        unsetenv("ORCA_EXEC_EXACT_UNSET_SHELL");
+        unsetenv("SHELL");
+    }
     execve(argv[0], argv, environ);
     fprintf(stderr, "orca-provider-exec: exec %s failed: %s\n", argv[0], strerror(errno));
     return EXIT_EXEC_FAILED;

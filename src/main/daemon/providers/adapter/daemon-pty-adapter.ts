@@ -15,6 +15,7 @@ import { classifyWslBridgeExit, WSL_DISTRO_LOSS_EXIT_CODE } from '../wsl/daemon-
 import { isProvenProcessExit } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { DaemonPtyPreservedHostLoss } from './daemon-pty-preserved-host-loss'
 import type { DaemonPtyAdapterOptions } from './daemon-pty-adapter-options'
+import { bufferedSpawnExit } from './daemon-pty-exited-during-start'
 
 import type { DaemonEvent } from '../../protocol/daemon-stream-events'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
@@ -202,20 +203,14 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
           ...(this.pendingSpawnOperationsBySessionId.get(event.sessionId) ?? []),
           ...this.pendingClaimSpawnOperations
         ])
+        const buffered = bufferedSpawnExit(event.payload)
         for (const operation of pendingOperations) {
           if (operation.ignoreNextExit) {
             operation.ignoreNextExit = false
             continue
           }
           const exits = operation.exitsBySessionId.get(event.sessionId) ?? []
-          exits.push({
-            code: event.payload.code,
-            ...(event.payload.incarnationId ? { incarnationId: event.payload.incarnationId } : {}),
-            ...(event.payload.cause ? { cause: event.payload.cause } : {}),
-            ...(event.payload.completedOutput
-              ? { completedOutput: event.payload.completedOutput }
-              : {})
-          })
+          exits.push(buffered)
           operation.exitsBySessionId.set(event.sessionId, exits)
         }
         const wslDistro = this.wslDistrosBySessionId.get(event.sessionId)
@@ -230,6 +225,7 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
           }
           return
         }
+        buffered.delivered = true
         // Every bridge exit marks a possible stop (unseen to the user; covers poweroff or --shutdown).
         if (wslDistro) {
           this.wslBridgeBootIdentity.noteExit(wslDistro)

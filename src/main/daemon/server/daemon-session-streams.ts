@@ -9,6 +9,7 @@ import { sendDaemonTransientFact } from './daemon-transient-fact-delivery'
 import { DaemonSessionAttachments } from './daemon-session-attachments'
 import type { TerminalHost } from '../terminal-host/terminal-host'
 import type { DaemonFileLog } from '../observability/daemon-file-log'
+import type { UnattachedProgramExit } from '../sessions/program-sessions'
 
 type SessionStreamParts = {
   host: TerminalHost
@@ -16,12 +17,16 @@ type SessionStreamParts = {
   log: DaemonFileLog
 }
 
-/** PTY output to attached clients: the batcher plus background facts that share its order. */
-export function createDaemonSessionStreams(parts: SessionStreamParts): {
+export type DaemonSessionStreams = {
   attachments: DaemonSessionAttachments
   transientFactRelay: BackgroundTransientFactRelay
   streamDataBatcher: DaemonStreamDataBatcher
-} {
+  /** Ends a reaped session's streams; a program's exit no client heard goes to every stream. */
+  releaseReapedSession: (sessionId: string, programExit?: UnattachedProgramExit) => void
+}
+
+/** PTY output to attached clients: the batcher plus background facts that share its order. */
+export function createDaemonSessionStreams(parts: SessionStreamParts): DaemonSessionStreams {
   const attachments = new DaemonSessionAttachments(parts.host)
   const transientFactRelay = new BackgroundTransientFactRelay((sessionId, fact) =>
     sendDaemonTransientFact(attachments, streamDataBatcher, sessionId, fact)
@@ -44,5 +49,18 @@ export function createDaemonSessionStreams(parts: SessionStreamParts): {
       incarnationOf: (sessionId) => parts.host.sessionIncarnation(sessionId)
     }
   )
-  return { attachments, transientFactRelay, streamDataBatcher }
+  const releaseReapedSession = (sessionId: string, programExit?: UnattachedProgramExit): void => {
+    // As the native host does: main's re-attach may still be queued after a restart.
+    if (programExit) {
+      for (const client of parts.connections().values()) {
+        const exit = { type: 'event', event: 'exit', sessionId, payload: programExit } as const
+        streamDataBatcher.enqueueControlEvent(client.clientId, sessionId, exit)
+        streamDataBatcher.flush(client.clientId)
+      }
+    }
+    attachments.release(sessionId)
+    transientFactRelay.onSessionExit(sessionId)
+    streamDataBatcher.refreshSessionDroppability(sessionId)
+  }
+  return { attachments, transientFactRelay, streamDataBatcher, releaseReapedSession }
 }

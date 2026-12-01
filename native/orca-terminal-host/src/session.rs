@@ -1735,11 +1735,19 @@ fn program_command(
         cmd.cwd(cwd);
     }
     cmd.env_clear();
-    for (k, v) in program_environment(req) {
+    let env = program_environment(req);
+    // The terminal library always sets SHELL on Unix; the exec helper removes it again when the
+    // prepared environment has none.
+    if cfg!(unix) && !env.iter().any(|(k, _)| k == "SHELL") {
+        cmd.env(EXEC_EXACT_UNSET_SHELL, "1");
+    }
+    for (k, v) in env {
         cmd.env(k, v);
     }
     Ok(cmd)
 }
+
+const EXEC_EXACT_UNSET_SHELL: &str = "ORCA_EXEC_EXACT_UNSET_SHELL";
 
 fn resolve_shell(req: &CreateOrAttachPayload, wsl_distro: Option<&str>) -> (String, Vec<String>) {
     #[cfg(windows)]

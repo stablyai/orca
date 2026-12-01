@@ -929,7 +929,8 @@ mod unix_tests {
             fs::set_permissions(&helper, fs::Permissions::from_mode(0o755)).unwrap();
         }
         // The exact argv (including an empty argument), only the prepared env, and an early exit.
-        let script = "printf 'OUT|%s|%s|%s|%s' \"$1\" \"$2\" \"$KEPT\" \"${ORCA_PROGRAM_TEST_LEAK-none}${DROPPED-}\"; exit 3";
+        // With no SHELL prepared, the helper is told to drop the one the PTY library inserts.
+        let script = "printf 'OUT|%s|%s|%s|%s|%s' \"$1\" \"$2\" \"$KEPT\" \"${ORCA_PROGRAM_TEST_LEAK-none}${DROPPED-}\" \"${ORCA_EXEC_EXACT_UNSET_SHELL-none}\"; exit 3";
         send_json(
             &mut ctrl_w,
             &json!({
@@ -966,7 +967,7 @@ mod unix_tests {
         assert_eq!(exit["payload"]["incarnationId"], inc.as_str());
         let completed = &exit["payload"]["completedOutput"];
         assert!(
-            completed["data"].as_str().unwrap().contains("OUT|a b||yes|none"),
+            completed["data"].as_str().unwrap().contains("OUT|a b||yes|none|1"),
             "unexpected final screen: {completed}"
         );
         assert_eq!(completed["truncated"], false);

@@ -1,3 +1,4 @@
+import type { UnattachedProgramExit } from '../sessions/program-sessions'
 import type { PtyCreationDisposition } from '../../../shared/terminal/pty/lifecycle/pty-creation-disposition'
 import type { StartupCommandDelivery } from '../../../shared/agent-launch/startup/codex-startup-delivery'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
@@ -30,7 +31,7 @@ export type TerminalHostOptions = {
     cancelSignal?: AbortSignal
   }) => SubprocessHandle | Promise<SubprocessHandle>
   // Login-session death detection needs exits even when no viewer is attached.
-  onSessionReaped?: (sessionId: string) => void
+  onSessionReaped?: (sessionId: string, programExit?: UnattachedProgramExit) => void
   /** A watched foreground agent's process exited; the session itself lives on. */
   onSessionForegroundChange?: (sessionId: string) => void
   /** Use an injected file-log sink because detached daemon stdio is ignored. */

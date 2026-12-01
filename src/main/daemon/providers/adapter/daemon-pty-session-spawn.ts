@@ -8,6 +8,7 @@ import {
   AGENT_SESSION_CLAIM_DAEMON_PROTOCOL_VERSION
 } from '../../protocol/daemon-protocol-version'
 import { TerminalKilledError } from './daemon-pty-lifecycle-errors'
+import { replayUndeliveredProgramExit } from './daemon-pty-exited-during-start'
 import { DaemonPtySpawnResult } from './daemon-pty-spawn-result'
 import type { DaemonPtySpawnContext } from './daemon-pty-spawn-request'
 import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
@@ -302,8 +303,9 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       this.sessionIncarnations.set(sessionId, result.incarnationId)
     }
     this.clearExitedSessionState(sessionId, matchingExit.code, result.incarnationId)
+    replayUndeliveredProgramExit(sessionId, result, matchingExit, this.exitListeners)
     // Exit can beat control or recovery work; return its proof without republishing dead session state.
-    const exitedResult: PtySpawnResult = {
+    return {
       id: sessionId,
       exitedBeforeSpawnReply: true,
       exitCode: matchingExit.code,
@@ -312,7 +314,6 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       ...(result.agentSessionEnsure ? { agentSessionEnsure: result.agentSessionEnsure } : {}),
       ...(!result.isNew ? { isReattach: true } : {})
     }
-    return exitedResult
   }
 
   didExitBeforeSpawnReply(result: PtySpawnResult): boolean {

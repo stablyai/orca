@@ -45,8 +45,11 @@ import { WslBridgeBootIdentity } from '../wsl/daemon-wsl-bridge-boot-identity'
 
 import type { DaemonPtyAdapterOptions } from './daemon-pty-adapter-options'
 
+/** An exit seen while a spawn waited for its reply; `delivered` once it reached the exit listeners. */
+export type BufferedSpawnExit = Omit<DaemonPtyRouterExitEvent, 'id'> & { delivered?: true }
+
 export type PendingDaemonSpawnOperation = {
-  exitsBySessionId: Map<string, Omit<DaemonPtyRouterExitEvent, 'id'>[]>
+  exitsBySessionId: Map<string, BufferedSpawnExit[]>
   ignoredExitIncarnationIds: Set<string>
   ignoreNextExit: boolean
 }
