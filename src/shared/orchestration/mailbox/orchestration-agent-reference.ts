@@ -126,6 +126,10 @@ export function splitAgentReferenceNotes(
     if (!found || !body.includes(`@${found.framed}`)) {
       return null
     }
+    // The send path numbers labels that would repeat; a chip finds its mention by label.
+    if (mentions.some(({ label }) => label === found.mention.label)) {
+      return null
+    }
     mentions.push(found.mention)
   }
   return mentions.length > 0 ? { body, mentions } : null
