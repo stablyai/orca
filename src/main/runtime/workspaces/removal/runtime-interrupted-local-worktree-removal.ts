@@ -260,7 +260,7 @@ async function finishInterruptedLocalWorktreeRemoval(
     throw error
   }
   if (deletable) {
-    const result = await finishRuntimeLocalWorktreeRemoval(
+    return finishRuntimeLocalWorktreeRemoval(
       finishArgs,
       deletable,
       gate,
@@ -268,7 +268,6 @@ async function finishInterruptedLocalWorktreeRemoval(
       checkNotReplaced,
       markerOpts
     )
-    return { result, notifyRemoved: true }
   }
   let result: RemoveWorktreeResult
   let removed = false

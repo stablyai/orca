@@ -1,5 +1,8 @@
 import { worktreeRemovalLifetime } from '../../../workspaces/removal/worktree-removal-lifetime'
-import { CheckoutIdentityRefusal } from '../../../workspaces/removal/worktree-removal-leftover'
+import {
+  CheckoutIdentityRefusal,
+  isCheckoutRegisteredOrUnknown
+} from '../../../workspaces/removal/worktree-removal-leftover'
 import type { GitPushTarget, GitWorktreeInfo } from '../../../../shared/worktree/types'
 import {
   nativeWindowsMarkerMissing,
@@ -160,7 +163,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         guard.markerOptions
       )
     if (!background) {
-      const result = await runFinish()
+      const { result } = await runFinish()
       args.publish()
       return { ...result, ...acceptedFields }
     }
@@ -176,8 +179,10 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         force: args.force
       },
       run: async (stopSignal) => {
-        const result = await runFinish(stopSignal)
-        args.onRemoved()
+        const { result, notifyRemoved } = await runFinish(stopSignal)
+        if (notifyRemoved) {
+          args.onRemoved()
+        }
         return result
       },
       publish: () => args.publish(),
@@ -210,7 +215,7 @@ export async function finishRuntimeLocalWorktreeRemoval(
   checkoutDeleteSignal?: AbortSignal,
   beforeCheckoutDelete?: () => Promise<void>,
   markerOptions: { expectedMarker?: string; forbidAnyMarker?: boolean } = {}
-): Promise<RemoveWorktreeResult> {
+): Promise<{ result: RemoveWorktreeResult; notifyRemoved: boolean }> {
   const { repo, localOptions } = args
   const canonicalPath = refreshed.path
   const native = usesNativeWindowsRemoval(canonicalPath, localOptions)
@@ -218,6 +223,7 @@ export async function finishRuntimeLocalWorktreeRemoval(
     markerOptions.expectedMarker !== undefined || markerOptions.forbidAnyMarker === true
   let removalResult: RemoveWorktreeResult | undefined
   let completed = false
+  let skipPurge = false
   try {
     try {
       removalResult = args.preserveBranchHead(
@@ -236,7 +242,18 @@ export async function finishRuntimeLocalWorktreeRemoval(
       if (error instanceof CheckoutIdentityRefusal || native) {
         throw error
       }
-      const onTrashed = (trashPath: string) => recordWorktreeTrashPath(args.target.id, trashPath)
+      let trashed = false
+      const onTrashed = (trashPath: string) => {
+        trashed = true
+        return recordWorktreeTrashPath(args.target.id, trashPath)
+      }
+      const checkReplacedAfterTrash = () =>
+        trashed
+          ? isCheckoutRegisteredOrUnknown(
+              { repoPath: repo.path, worktreePath: canonicalPath },
+              { ...localOptions, signal: checkoutDeleteSignal }
+            )
+          : Promise.resolve(false)
       const recovered = await recoverPartialLocalWorktreeRemoval({
         error,
         force: args.force,
@@ -255,6 +272,7 @@ export async function finishRuntimeLocalWorktreeRemoval(
       })
       if (recovered) {
         removalResult = recovered
+        skipPurge = await checkReplacedAfterTrash()
         completed = true
       } else if (isOrphanedWorktreeError(error)) {
         await beforeCheckoutDelete?.()
@@ -270,10 +288,13 @@ export async function finishRuntimeLocalWorktreeRemoval(
         await removeMissingWorktreeRegistration(repo.path, canonicalPath, localOptions).catch(
           () => {}
         )
-        await cleanupRemovedWorktreePushTarget(args)
-        await args.finishRemoval(undefined, false, refreshed.head)
+        skipPurge = await checkReplacedAfterTrash()
+        if (!skipPurge) {
+          await cleanupRemovedWorktreePushTarget(args)
+          await args.finishRemoval(undefined, false, refreshed.head)
+        }
         completed = true
-        return {}
+        return { result: {}, notifyRemoved: !skipPurge }
       } else {
         throw new Error(formatWorktreeRemovalError(error, canonicalPath, args.force))
       }
@@ -281,14 +302,16 @@ export async function finishRuntimeLocalWorktreeRemoval(
     // Removal overtakes earlier scans; invalidate their catalogs.
     runWorktreeChangeInvalidators(repo.id)
     completed = true
-    try {
-      await cleanupRemovedWorktreePushTarget(args)
-    } finally {
-      // Awaited so the removal result lands only after the host-state purge (and
-      // the Codex pretrust deletion inside it) has finished.
-      await args.finishRemoval(removalResult, true, refreshed.head)
+    if (!skipPurge) {
+      try {
+        await cleanupRemovedWorktreePushTarget(args)
+      } finally {
+        // Awaited so the removal result lands only after the host-state purge (and
+        // the Codex pretrust deletion inside it) has finished.
+        await args.finishRemoval(removalResult, true, refreshed.head)
+      }
     }
-    return removalResult ?? {}
+    return { result: removalResult ?? {}, notifyRemoved: !skipPurge }
   } finally {
     await gate.finish(completed)
   }

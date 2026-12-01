@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
@@ -22,6 +22,7 @@ import {
   loadWorktreeRemovalRecords,
   retryFailedWorktreeRemoval
 } from '../../../workspaces/removal/worktree-background-removal'
+import type * as WorktreeRemovalTable from '../../../workspaces/removal/worktree-removal-table'
 import {
   closeWorktreeRemovalRecords,
   failedWorktreeRemovals
@@ -39,6 +40,18 @@ import { finishRuntimeLocalWorktreeRemoval } from './runtime-registered-local-wo
 
 const execFileAsync = promisify(execFile)
 installRealWorkerThreadChildProcesses()
+
+let onTrashRecorded: ((trashPath: string) => Promise<void>) | undefined
+vi.mock('../../../workspaces/removal/worktree-removal-table', async (importOriginal) => {
+  const actual = await importOriginal<typeof WorktreeRemovalTable>()
+  return {
+    ...actual,
+    recordWorktreeTrashPath: async (worktreeId: string, trashPath: string) => {
+      await actual.recordWorktreeTrashPath(worktreeId, trashPath)
+      await onTrashRecorded?.(trashPath)
+    }
+  }
+})
 
 let scratchDir = ''
 
@@ -443,4 +456,66 @@ it('does not purge metadata or emit removed when a live checkout occupies the or
   expect(existsSync(worktreePath)).toBe(true)
   expect(purged).toBe(false)
   expect(notified).toBe(false)
+})
+
+it('does not purge metadata or emit removed when a replacement checkout is registered after trash rename', async () => {
+  const repoPath = join(scratchDir, 'repo')
+  const worktreePath = join(scratchDir, 'checkout')
+  await initRepo(repoPath)
+  await git(['worktree', 'add', '-q', worktreePath, '-b', 'feature'], repoPath)
+  const savedGitFile = await import('node:fs/promises').then((fs) =>
+    fs.readFile(join(worktreePath, '.git'), 'utf8')
+  )
+  await git(['worktree', 'remove', '--force', worktreePath], repoPath)
+  await mkdir(worktreePath, { recursive: true })
+  await writeFile(join(worktreePath, '.git'), savedGitFile)
+  await writeFile(join(worktreePath, 'old.txt'), 'old\n')
+  const gitdir = await readCheckoutMarkerIdentity(worktreePath)
+
+  let recordedTrashPath: string | undefined
+  let purged = false
+  onTrashRecorded = async (trashPath) => {
+    recordedTrashPath = trashPath
+    // Recreate a live checkout at the vacated original path before trash deletion finishes.
+    await git(['worktree', 'add', '-q', worktreePath, '-b', 'replacement'], repoPath)
+    await writeFile(join(worktreePath, 'replacement.txt'), 'keep me\n')
+  }
+  try {
+    const accepted: GitWorktreeInfo = {
+      path: worktreePath,
+      branch: 'refs/heads/feature',
+      head: '',
+      isMainWorktree: false,
+      isBare: false
+    }
+    const outcome = await finishRuntimeLocalWorktreeRemoval(
+      {
+        repo: { id: 'repo', path: repoPath, displayName: 'repo', badgeColor: '', addedAt: 0 },
+        target: { id: 'repo::checkout' },
+        removedPushTarget: undefined,
+        store: testRuntimeStore(repoPath),
+        localOptions: {},
+        force: true,
+        deleteBranch: false,
+        closeWatchers: async () => {},
+        preserveBranchHead: (value) => value ?? {},
+        finishRemoval: async () => {
+          purged = true
+        }
+      },
+      accepted,
+      { finish: async () => {} },
+      undefined,
+      () => assertCheckoutNotReplaced({ worktreePath, gitdir }),
+      { expectedMarker: gitdir }
+    )
+
+    expect(recordedTrashPath).toBeTruthy()
+    expect(existsSync(recordedTrashPath!)).toBe(false)
+    expect(existsSync(join(worktreePath, 'replacement.txt'))).toBe(true)
+    expect(purged).toBe(false)
+    expect(outcome.notifyRemoved).toBe(false)
+  } finally {
+    onTrashRecorded = undefined
+  }
 })
