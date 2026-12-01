@@ -63,16 +63,15 @@ export default function BotPeoplePanel(): React.JSX.Element | null {
   )
 }
 
-/** When each person's chats were last active, by account. */
+/** When each person's chats were last active, by account; the owner's (no person) by
+ *  OWNER_VIEW_ACCOUNT. */
 function useLastActive(bot: Bot): ReadonlyMap<string, number> {
   const tree = useBotOwnChatTree(bot)
   return useMemo(() => {
     const lastActive = new Map<string, number>()
     for (const chat of tree.chats) {
-      const id = chat.person?.accountId
-      if (id) {
-        lastActive.set(id, Math.max(lastActive.get(id) ?? 0, chat.lastActiveAt))
-      }
+      const id = chat.person?.accountId ?? OWNER_VIEW_ACCOUNT
+      lastActive.set(id, Math.max(lastActive.get(id) ?? 0, chat.lastActiveAt))
     }
     return lastActive
   }, [tree.chats])
@@ -180,7 +179,10 @@ function TeammatesPeople({
         searchName: ownName ?? '',
         description: t('bots.chats.filter.you', 'You')
       }}
-      owner={{ name: viewer.ownerName ?? t('bots.teamShare.owner', 'Owner') }}
+      owner={{
+        name: viewer.ownerName ?? t('bots.teamShare.owner', 'Owner'),
+        lastActiveAt: lastActive.get(OWNER_VIEW_ACCOUNT) ?? 0
+      }}
       manage={null}
     />
   )
@@ -204,7 +206,7 @@ function PeopleList({
   teammates: readonly (Teammate & { shareId?: string })[]
   you: { name: string; searchName: string; description: string }
   /** On a teammate's window: the owner, whose own workspace opens as anyone's does. */
-  owner?: { name: string } | null
+  owner?: { name: string; lastActiveAt: number } | null
   /** Inviting and removing people: the owner's alone. */
   manage: PeopleManage | null
 }): React.JSX.Element {
@@ -302,7 +304,7 @@ function PeopleList({
               description={ownerLabel}
               selected={viewed === ownerKey}
               fresh={ownerKey !== null && changes.fresh.has(ownerKey)}
-              changedAt={(ownerKey && changes.changedAt.get(ownerKey)) || 0}
+              changedAt={(ownerKey && changes.changedAt.get(ownerKey)) || owner.lastActiveAt}
               onOpen={
                 ownerOpens
                   ? () => viewTeammateWorkspace(bot, OWNER_VIEW_ACCOUNT, 'people-row')

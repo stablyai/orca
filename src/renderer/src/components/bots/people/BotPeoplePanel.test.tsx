@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { formatShortTimeAgo } from '../../../../../shared/time-format/short-time-ago'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
@@ -26,7 +27,11 @@ vi.mock('@/lib/bot-host-orca-account', () => ({
 vi.mock('../team-share/use-bot-panel-sharing', () => ({
   useBotPanelSharing: () => ({ sharing: null, setSharing: () => {}, sharingOffered: true })
 }))
-vi.mock('../use-bot-chat-tree', () => ({ useBotOwnChatTree: () => ({ chats: [] }) }))
+const tree = vi.hoisted(() => {
+  const chats: { lastActiveAt: number; person?: unknown }[] = []
+  return { chats }
+})
+vi.mock('../use-bot-chat-tree', () => ({ useBotOwnChatTree: () => tree }))
 // The owner's list on Alice's copy has a tab she hasn't seen.
 vi.mock('@/runtime/teammate-view/teammate-tab-changes', async () => {
   const keys = await import('../../../../../shared/workspace/identity/person-workspace-key')
@@ -101,6 +106,7 @@ afterEach(() => {
   cleanup()
   vi.clearAllMocks()
   shown = agent
+  tree.chats = []
 })
 
 async function mount(): Promise<void> {
@@ -188,6 +194,25 @@ describe('BotPeoplePanel', () => {
         .getAllByRole('menuitem')
         .map((item) => item.textContent)
     ).toEqual(['View tabs'])
+  })
+
+  it('dates the owner’s row on a teammate’s window by his chats, as anyone’s by theirs', async () => {
+    shown = mateCopy
+    const NOW = 1_800_000_000_000
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+    const hours = (n: number) => NOW - n * 3_600_000
+    // The owner's chat (no person) three hours ago; Bo's five.
+    tree.chats = [
+      { lastActiveAt: hours(3) },
+      { lastActiveAt: hours(5), person: { accountId: 'a2' } }
+    ]
+    try {
+      await mount()
+      expect(screen.getByText(formatShortTimeAgo(hours(3)))).toBeTruthy()
+      expect(screen.getByText(formatShortTimeAgo(hours(5)))).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it.each([
