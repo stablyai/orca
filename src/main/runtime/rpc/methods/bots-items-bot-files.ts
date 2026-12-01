@@ -23,7 +23,9 @@ export async function admitBotItemFiles(
   context: RpcContext,
   item: BotItemRecord,
   text: string,
-  files: readonly string[] | undefined
+  files: readonly string[] | undefined,
+  /** Pre-validated recipient chat (e.g. a `--for` maker comment, which never falls back to Home). */
+  targetChat?: { sessionId: string; title: string | null }
 ): Promise<BotItemCommentAttached> {
   if (!files?.length) {
     return { text, images: [] }
@@ -40,7 +42,8 @@ export async function admitBotItemFiles(
         local: true,
         claim: getAgentSessionAttachmentClaimer(),
         chat: async () =>
-          bot ? { sessionId: await botMailSession(runtime, bot, item.chatId), title: null } : null
+          targetChat ??
+          (bot ? { sessionId: await botMailSession(runtime, bot, item.chatId), title: null } : null)
       },
       text,
       [],

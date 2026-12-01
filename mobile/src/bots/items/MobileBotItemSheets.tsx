@@ -133,7 +133,7 @@ export function MobileBotItemSheets({
         {
           id: 'chat',
           label: t('bots.items.menu.openChat', 'Open {{chat}}', { chat: botItemChatName(row, t) }),
-          icon: row.chat.kind === 'home' ? House : MessageSquare,
+          icon: row.chat.kind === 'home' || row.chat.gone === true ? House : MessageSquare,
           closeBeforePress: true,
           onPress: () => onOpenChat(row)
         },

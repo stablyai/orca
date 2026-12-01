@@ -31,6 +31,7 @@ import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { RpcContext } from '../core'
 import { STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS } from './structured-sessions/attachments/structured-agent-session-attachments'
 import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
+import { BOT_ITEMS_WRITE_METHODS } from './bots-items-write-methods'
 import { admitBotItemFiles } from './bots-items-bot-files'
 import { botItemMailId, sendBotItemMail } from './bots-items-mail'
 
@@ -440,6 +441,62 @@ it('admits bot --file attachments to Home Chat when the item chat is closed or d
     expect(deletedResult.text).toContain('Packet after delete')
     expect(deletedResult.text).toContain('packet.txt')
     expect(claimedFor).toEqual([HOME])
+
+    // A `--for` maker bot commenting with `--file` after the item's original chat closed/deleted
+    // is refused before admitting or claiming any attachment on Home Chat.
+    const makerBot = {
+      id: 'maker-bot',
+      name: 'Maker bot',
+      folderWorkspaceId: 'maker-home',
+      agent: 'claude',
+      chatSessionId: ANOTHER_BOT_HOME
+    }
+    chats.set(
+      ANOTHER_BOT_HOME,
+      agentSessionConversationView(
+        agentSessionRecordFixture({
+          sessionId: ANOTHER_BOT_HOME,
+          location: { workspaceId: folderWorkspaceKey(makerBot.folderWorkspaceId) }
+        })
+      )
+    )
+    const { uid: forUid } = items.add(
+      {
+        ownerBotId: bot.id,
+        chatId: ORIGINAL,
+        source: { kind: 'chat', title: 'Side chat' },
+        madeBy: { botId: makerBot.id, chatId: ANOTHER_BOT_HOME },
+        title: 'Cross-bot item',
+        status: 'working',
+        links: []
+      },
+      { kind: 'bot', botId: makerBot.id, chatId: ANOTHER_BOT_HOME }
+    )
+    claimedFor.length = 0
+    const botComment = BOT_ITEMS_WRITE_METHODS.find(
+      (method) => method.name === 'bots.items.comment'
+    )!
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: exercises bots.items.comment maker refusal against real stores.
+    const makerContext = {
+      orchestrationCaller: { kind: 'session', sessionId: ANOTHER_BOT_HOME },
+      runtime: {
+        bots: { list: () => [bot, makerBot], enabled: () => true, assertEnabled: () => {} },
+        botItems: {
+          store: () => items,
+          chatRootOf: (id: string) => id,
+          chatSource: () => ({ kind: 'home', title: null }),
+          chatTitleOf: () => null
+        },
+        ensureStructuredAgentSessionHost: async () => undefined,
+        publishStructuredAgentSessionTab: async () => undefined,
+        getOrchestrationDb: () => mail,
+        lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
+      }
+    } as unknown as RpcContext
+    await expect(
+      botComment.handler({ item: forUid, text: 'Update', files: [packetPath] }, makerContext)
+    ).rejects.toMatchObject({ code: 'item_closed' })
+    expect(claimedFor).toEqual([])
   } finally {
     setAgentSessionAttachmentStore(null)
     setStructuredAgentSessionHost(null)
