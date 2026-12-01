@@ -36,6 +36,7 @@ export function useMobileSessionTerminalSubscription(
     viewportResubscribeBudgetRef,
     webReadyHandlesRef,
     activeHandleRef,
+    routeShownRef,
     subscribeSeqRef,
     layoutSeqRef,
     scheduleDelayedAction,
@@ -56,6 +57,11 @@ export function useMobileSessionTerminalSubscription(
         diagnostics.streamSkipped(handle, reason, handle === activeHandleRef.current)
       if (!client) {
         logSkippedGate('no-client')
+        return false
+      }
+      // Recovery paths (chat rearm, web-ready) would otherwise reopen a covered session's stream.
+      if (!routeShownRef.current) {
+        logSkippedGate('route-covered')
         return false
       }
       if (clientId === null) {

@@ -118,7 +118,8 @@ export function useMobileNativeChatController(args: {
     chatActive: showNativeChat,
     transcriptLoading: nativeChatSession.transcriptLoading,
     transcriptSettled: nativeChatSession.status === 'ready',
-    connected: connState === 'connected',
+    // A covered chat reads no transcript, so a send's confirmation wait holds until it shows again.
+    connected: connState === 'connected' && !covered,
     onSendError
   })
 
