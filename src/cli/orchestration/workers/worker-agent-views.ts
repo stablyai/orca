@@ -17,6 +17,7 @@ import type {
 type WorkerShowFields = {
   settings?: ReturnType<typeof workerSettings>
   dispatchId: string
+  acquiredAccount?: string
   taskId?: string
   runId?: string
   followUpOf?: string
@@ -52,6 +53,9 @@ export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerSh
     const ownTerminal = value.handedOnTo ? null : value.terminalResource
     return {
       dispatchId: value.dispatch?.id ?? value.worker.dispatchId ?? 'unknown',
+      acquiredAccount: value.acquiredAccount
+        ? `${value.acquiredAccount.provider}:${value.acquiredAccount.accountId}`
+        : undefined,
       taskId: value.dispatch?.taskId,
       runId: value.dispatch?.runId ?? value.projection?.runId,
       followUpOf: value.dispatch?.followUpOf ?? undefined,
