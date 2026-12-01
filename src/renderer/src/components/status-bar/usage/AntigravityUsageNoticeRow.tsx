@@ -1,27 +1,30 @@
 import React, { useId } from 'react'
 import { Info } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
+import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 
-/** Antigravity's usage-menu row: Orca no longer reads its quota, so it says so instead of a meter. */
+/** Antigravity's usage-menu row while background usage checks are off: explains why and offers opt-in. */
 export function AntigravityUsageNoticeRow({
-  mode
+  mode,
+  onEnable
 }: {
   mode: StatusBarUsageMode
+  onEnable?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const nameId = useId()
   const noteId = useId()
   const compact = mode === 'compact'
   const note = compact
-    ? t('auto.components.status.bar.AntigravityUsageNoticeRow.notShownCompact', 'Not shown')
+    ? t('auto.components.status.bar.AntigravityUsageNoticeRow.offCompact', 'Off')
     : t(
-        'auto.components.status.bar.AntigravityUsageNoticeRow.notShown',
-        "Not shown, per Google's guidance"
+        'auto.components.status.bar.AntigravityUsageNoticeRow.offByDefault',
+        "Off by default, per Antigravity team's guidance"
       )
   const info = (
     <Tooltip>
@@ -46,12 +49,20 @@ export function AntigravityUsageNoticeRow({
         className="max-w-60"
       >
         {t(
-          'auto.components.status.bar.AntigravityUsageNoticeRow.why',
-          "To follow Google's guidance, Orca doesn't read Antigravity's live quota. You'll still see a notice when you run out."
+          'auto.components.status.bar.AntigravityUsageNoticeRow.whyOptIn',
+          "This meter is off by default because the Antigravity team asked outside tools not to check usage. You'll still see a notice if you run out."
         )}
       </TooltipContent>
     </Tooltip>
   )
+
+  const enableAction = onEnable ? (
+    <DropdownMenuItem asChild onSelect={onEnable}>
+      <Button type="button" variant="outline" size="xs" data-antigravity-usage-enable="">
+        {t('antigravity.usage.turnOnAction', 'Turn on…')}
+      </Button>
+    </DropdownMenuItem>
+  ) : null
 
   return (
     <div
@@ -69,12 +80,15 @@ export function AntigravityUsageNoticeRow({
             {getAgentLabel('antigravity')}
           </span>
           {compact ? (
-            <span className="ml-auto flex shrink-0 items-center gap-1">
+            <span className="ml-auto flex shrink-0 items-center gap-1.5">
               <span id={noteId} className="text-[11px] text-muted-foreground">
                 {note}
               </span>
               {info}
+              {enableAction}
             </span>
+          ) : enableAction ? (
+            <span className="ml-auto flex shrink-0 items-center">{enableAction}</span>
           ) : null}
         </div>
         {compact ? null : (

@@ -199,4 +199,59 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       grok: this.applyStalePolicy(grok, previousState.grok)
     })
   }
+
+  protected async runFetchAntigravityOnlyCycle(
+    signal: AbortSignal,
+    options?: { force?: boolean }
+  ): Promise<void> {
+    if (signal.aborted) {
+      return
+    }
+    if (!this.isAntigravityUsageEnabled()) {
+      if (this.state.antigravity !== null) {
+        this.updateState({ ...this.state, antigravity: null })
+      }
+      return
+    }
+    if (!options?.force && this.shouldSkipAutomatedFetch('antigravity', this.state.antigravity)) {
+      return
+    }
+    const generation = this.antigravityFetchGeneration
+    const target = this.antigravityFetchTarget
+    const previousState = this.state
+    this.updateState({
+      ...previousState,
+      antigravity: this.withFetchingStatus(previousState.antigravity, 'antigravity')
+    })
+
+    const antigravity = await import('../providers/antigravity/antigravity-usage-fetcher')
+      .then(({ fetchAntigravityRateLimits }) =>
+        fetchAntigravityRateLimits({
+          signal: this.antigravityUsageFetchSignal(signal),
+          target,
+          networkProxySettings: this.networkProxySettingsResolver?.()
+        })
+      )
+      .catch((err): ProviderRateLimits => ({
+        provider: 'antigravity',
+        session: null,
+        weekly: null,
+        updatedAt: Date.now(),
+        error: err instanceof Error ? err.message : 'Unknown error',
+        status: 'error'
+      }))
+
+    if (
+      signal.aborted ||
+      !this.isAntigravityUsageEnabled() ||
+      generation !== this.antigravityFetchGeneration
+    ) {
+      return
+    }
+    this.trackActiveFailureStreak('antigravity', antigravity)
+    this.updateState({
+      ...this.state,
+      antigravity: this.applyStalePolicy(antigravity, previousState.antigravity)
+    })
+  }
 }

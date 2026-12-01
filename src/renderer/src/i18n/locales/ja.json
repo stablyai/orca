@@ -185,7 +185,8 @@
         "gitBlameKeywordBlame": "blame",
         "gitBlameKeywordAuthor": "作成者",
         "gitBlameKeywordCommit": "コミット",
-        "gitBlameToggleDescription": "カーソル行を最後に変更した人と、その変更からの経過時間を表示します。クリックするとコミットを開きます。"
+        "gitBlameToggleDescription": "カーソル行を最後に変更した人と、その変更からの経過時間を表示します。クリックするとコミットを開きます。",
+        "antigravityToggleDescription": "Antigravity チームの指針に従い既定でオフです。有効にすると自己責任で Antigravity 使用量メーターを表示します。"
       },
       "menuBarIcon": {
         "description": "macOS メニューバーに Orca のショートカットとアクティビティインジケーターを表示します。",
@@ -5324,7 +5325,8 @@
             "addAnotherAccount": "別のアカウントを追加…",
             "staleCodexSessions_other": "{{count}} 件の Codex セッションがまだ以前のアカウントを使用しています。",
             "windowWeeks": "{{value0}}週",
-            "museUsageMenu": "Muse 使用量"
+            "museUsageMenu": "Muse 使用量",
+            "antigravityUsageMenu": "Antigravity 使用量"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "アカウントを接続する",
@@ -5729,9 +5731,9 @@
             "showUsed": "使用済みの使用量を表示"
           },
           "AntigravityUsageNoticeRow": {
-            "notShownCompact": "表示しません",
-            "notShown": "Google のガイダンスに従い表示しません",
-            "why": "Google のガイダンスに従い、Orca は Antigravity のリアルタイムの割り当てを読み取りません。使い切ったときは引き続き通知が表示されます。"
+            "offCompact": "オフ",
+            "offByDefault": "Antigravity チームの指針により既定でオフ",
+            "whyOptIn": "Antigravity チームが外部ツールによる使用量確認を控えるよう案内しているため、既定でオフになっています。上限に達したときの通知は引き続き表示されます。"
           }
         }
       },
@@ -10563,7 +10565,11 @@
             "c29089716e": "Kimi 使用量",
             "96e32c1118": "MiniMax 使用量",
             "e8d2710689": "Muse 使用量",
-            "aff6e6afdf": "IDE フォント"
+            "aff6e6afdf": "IDE フォント",
+            "ba1f9d39a6": "Antigravity 使用量",
+            "antigravityUsageDescription": "ステータスバーに Antigravity の使用量を表示します（オプトイン、自己責任）。",
+            "antigravityKeyword": "antigravity",
+            "51b0ccd6a2": "google"
           }
         },
         "auto": {
@@ -14329,7 +14335,7 @@
             "reset": "リセットまでの時間 (例: 3h 15m)",
             "resetAt": "リセット時刻 (例: 20:50)",
             "optional": "内側のプレースホルダーが空の場合は省略されます",
-            "namedUsagePools": "名前付き使用量プール（例: Cursor プランのプール）"
+            "namedUsagePools": "名前付き使用量プール（例: Antigravity や Cursor のプランプール）"
           }
         },
         "RepositoryRemoveProjectSection": {
@@ -25256,6 +25262,11 @@
         "settingDescription": "再起動すると、ターミナル内の各会話が切り替え後のアカウントで継続されます。Orca が会話を特定できない場合は、新規会話が始まります。処理中のセッションは現在の作業を中断します。",
         "unsavedLogin": "agy の以前のログイン",
         "freshRestarts_other": "{{count}} 件は、Orca が元の会話を特定できないため、新規会話を開始します。"
+      },
+      "usageMeter": {
+        "title": "Antigravity 使用量メーターを表示",
+        "description": "Antigravity チームの指針に従い既定でオフです。ステータスバーに表示するためバックグラウンドで残り割り当てを確認します。オフにしてもメーターが非表示になるだけで、チャット、ターミナル、アカウント切り替えは通常どおり使えます。",
+        "enabledNote": "自己責任で有効になっています。Antigravity チームの指針に従う場合はいつでもオフにできます。"
       }
     },
     "claude": {
@@ -30743,5 +30754,33 @@
     "itemNeedsYou": "要対応",
     "accessContextExpires": "アクセスリクエスト · {{source}} · 残り {{left}}",
     "toDo": "要対応"
+  },
+  "antigravity": {
+    "usage": {
+      "ownRiskBadge": "自己責任",
+      "toast": {
+        "enabledTitle": "Antigravity 使用量メーターを有効にしました",
+        "enabledDescription": "自己責任で動作しています。使用量メニューまたは設定からいつでもオフにできます。",
+        "disabledTitle": "Antigravity 使用量メーターをオフにしました",
+        "disabledDescription": "バックグラウンド確認を停止しました。チャット、ターミナル、上限通知には影響しません。"
+      },
+      "disclaimer": {
+        "title": "Antigravity 使用量メーターを有効にしますか？",
+        "subtitle": "この注意は使用量メーターのみに適用されます。",
+        "riskHeading": "オプトインが必要な理由",
+        "riskBody": "Antigravity チームは外部ツールによる使用量確認を行わないよう案内しています。これを有効にすると、Orca はバックグラウンドで残り割り当てを確認します。この方法で使用量を確認するとアカウントがフラグ付けされたという報告もあるため、自己責任でご利用ください。",
+        "reassureHeading": "オフのままでも使える機能",
+        "reassureBody": "チャット、ターミナルセッション、アカウント切り替え、上限到達時の通知は、バックグラウンド確認なしでもすべて通常どおり機能します。",
+        "checkbox": "これが Antigravity チームの指針に反することを理解し、リスクを受け入れます。",
+        "keepOff": "オフのままにする",
+        "confirm": "自己責任で有効にする"
+      },
+      "ownRiskLead": "自己責任でご利用ください。",
+      "inFeatureDisclaimer": "バックグラウンド確認を行うのは使用量メーターのみです。オフにしても Orca での Antigravity 利用には影響しません。",
+      "turnOff": "使用量メーターをオフにする",
+      "turnOnAction": "オンにする…",
+      "ownRiskTooltip": "自己責任で有効になっています。クリックして詳細を表示またはオフにします。",
+      "ownRiskShort": "自己責任"
+    }
   }
 }

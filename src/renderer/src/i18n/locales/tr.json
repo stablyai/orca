@@ -929,7 +929,8 @@
         "gitBlameKeywordBlame": "blame",
         "gitBlameKeywordAuthor": "yazar",
         "gitBlameKeywordCommit": "commit",
-        "gitBlameToggleDescription": "İmlecin bulunduğu satırı kimin, ne zaman değiştirdiğini göster. Commit’i açmak için bilgiye tıklayın."
+        "gitBlameToggleDescription": "İmlecin bulunduğu satırı kimin, ne zaman değiştirdiğini göster. Commit’i açmak için bilgiye tıklayın.",
+        "antigravityToggleDescription": "Antigravity ekibinin yönergeleri gereği varsayılan olarak kapalıdır. Etkinleştirmek Antigravity kullanım göstergesini kendi sorumluluğunuzda gösterir."
       },
       "menuBarIcon": {
         "description": "macOS menü çubuğunda bir Orca kısayolu ve etkinlik göstergesi tutun.",
@@ -6118,7 +6119,8 @@
             "signedOutAccounts": "Oturum kapalı",
             "addAnotherAccount": "Başka hesap ekle…",
             "windowWeeks": "{{value0}} hf",
-            "museUsageMenu": "Muse kullanımı"
+            "museUsageMenu": "Muse kullanımı",
+            "antigravityUsageMenu": "Antigravity Kullanımı"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Bir hesap bağlayın",
@@ -6550,9 +6552,9 @@
             "showUsed": "Kullanılan miktarı göster"
           },
           "AntigravityUsageNoticeRow": {
-            "notShownCompact": "Gösterilmiyor",
-            "notShown": "Google’ın yönergeleri gereği gösterilmiyor",
-            "why": "Google’ın yönergelerine uymak için Orca, Antigravity’nin canlı kotasını okumaz. Kotanız bittiğinde yine de bir bildirim görürsünüz."
+            "offCompact": "Kapalı",
+            "offByDefault": "Antigravity ekibinin yönergeleri gereği varsayılan olarak kapalı",
+            "whyOptIn": "Antigravity ekibi harici araçların kullanımı kontrol etmemesini istediği için bu gösterge varsayılan olarak kapalıdır. Kotanız bittiğinde yine de bildirim görürsünüz."
           }
         }
       },
@@ -11477,7 +11479,11 @@
               "template": "şablon",
               "placeholder": "yer tutucu"
             },
-            "e8d2710689": "Muse kullanımı"
+            "e8d2710689": "Muse kullanımı",
+            "ba1f9d39a6": "Antigravity kullanımı",
+            "antigravityUsageDescription": "Durum çubuğunda Antigravity kullanımını göster (isteğe bağlı, sorumluluk size aittir).",
+            "antigravityKeyword": "antigravity",
+            "51b0ccd6a2": "google"
           }
         },
         "auto": {
@@ -15245,7 +15251,7 @@
             "reset": "sıfırlamaya kalan süre, ör. 3 sa 15 dk",
             "resetAt": "sıfırlama saati, ör. 20:50",
             "optional": "içindeki yer tutuculardan biri boşsa bu bölüm gösterilmez",
-            "namedUsagePools": "adlandırılmış kullanım havuzları, ör. Cursor abonelik planı havuzları"
+            "namedUsagePools": "adlandırılmış kullanım havuzları, örn. Antigravity ve Cursor plan havuzları"
           }
         }
       },
@@ -25793,6 +25799,11 @@
         "unsavedLogin": "agy'nin önceki hesabı",
         "freshRestarts_one": "{{count}} oturum yeni bir konuşma başlatır çünkü Orca o oturumun hangi konuşmaya ait olduğunu bilmiyor.",
         "freshRestarts_other": "Orca hangi konuşmalarda olduklarını bilmediği için {{count}} oturum yeni konuşma başlatır."
+      },
+      "usageMeter": {
+        "title": "Antigravity kullanım göstergesini göster",
+        "description": "Antigravity ekibinin yönergeleri gereği varsayılan olarak kapalıdır. Durum çubuğunda göstermek için kalan kotanızı arka planda kontrol eder. Kapatmak yalnızca göstergeyi gizler; sohbetler, terminaller ve hesap değiştirme normal şekilde çalışmaya devam eder.",
+        "enabledNote": "Kendi sorumluluğunuzda etkinleştirildi. Antigravity ekibinin yönergelerine uymayı tercih ederseniz istediğiniz zaman kapatabilirsiniz."
       }
     },
     "claude": {
@@ -31569,5 +31580,33 @@
     "itemNeedsYou": "Sizi bekliyor",
     "accessContextExpires": "Erişim isteği · {{source}} · {{left}} içinde sona erer",
     "toDo": "Yapılacak"
+  },
+  "antigravity": {
+    "usage": {
+      "ownRiskBadge": "Kendi sorumluluğunuzda",
+      "toast": {
+        "enabledTitle": "Antigravity kullanım göstergesi açıldı",
+        "enabledDescription": "Kendi sorumluluğunuzda çalışıyor. Kullanım menüsünden veya Ayarlar’dan istediğiniz zaman kapatabilirsiniz.",
+        "disabledTitle": "Antigravity kullanım göstergesi kapatıldı",
+        "disabledDescription": "Arka plan kontrolleri durduruldu. Sohbetler, terminaller ve kota bitti uyarıları etkilenmez."
+      },
+      "disclaimer": {
+        "title": "Antigravity kullanım göstergesi açılsın mı?",
+        "subtitle": "Bu uyarı yalnızca kullanım göstergesi içindir.",
+        "riskHeading": "Neden isteğe bağlı",
+        "riskBody": "Antigravity ekibi harici araçların kullanımı kontrol etmemesini istedi. Bunu açarsanız Orca kalan kotanızı arka planda kontrol eder. Bazı kullanıcılar bu şekilde kullanım kontrolü yaparken hesapların işaretlendiğini bildirdi, bu yüzden kendi sorumluluğunuzda kullanın.",
+        "reassureHeading": "Kapalı bırakırsanız ne değişmez",
+        "reassureBody": "Sohbetler, terminal oturumları, hesap değiştirme ve kota bitti uyarıları arka plan kontrolleri olmadan da normal şekilde çalışmaya devam eder.",
+        "checkbox": "Bunun Antigravity ekibinin yönergelerine aykırı olduğunu anlıyorum ve riski kabul ediyorum.",
+        "keepOff": "Kapalı kalsın",
+        "confirm": "Kendi sorumluluğumda aç"
+      },
+      "ownRiskLead": "Kendi sorumluluğunuzda kullanın.",
+      "inFeatureDisclaimer": "Arka plan kontrollerini yalnızca kullanım göstergesi yapar; kapatırsanız Orca’da Antigravity kullanımı etkilenmez.",
+      "turnOff": "Kullanım göstergesini kapat",
+      "turnOnAction": "Aç…",
+      "ownRiskTooltip": "Kendi sorumluluğunuzda açık. Ayrıntılar veya kapatmak için tıklayın.",
+      "ownRiskShort": "Kendi riskiniz"
+    }
   }
 }

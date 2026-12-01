@@ -901,7 +901,8 @@
         "gitBlameKeywordBlame": "追溯",
         "gitBlameKeywordAuthor": "作者",
         "gitBlameKeywordCommit": "提交",
-        "gitBlameToggleDescription": "顯示游標所在行的作者，以及修改距今多久。點選即可開啟該提交。"
+        "gitBlameToggleDescription": "顯示游標所在行的作者，以及修改距今多久。點選即可開啟該提交。",
+        "antigravityToggleDescription": "依 Antigravity 團隊的指引預設關閉。開啟後將在狀態列顯示 Antigravity 用量計，風險自負。"
       },
       "menuBarIcon": {
         "description": "在 macOS 選單列中保留 Orca 捷徑和活動指示器。",
@@ -6049,7 +6050,8 @@
             "addAnotherAccount": "新增其他帳戶…",
             "staleCodexSessions_other": "{{count}} 個 Codex 工作階段仍在使用舊帳戶。",
             "windowWeeks": "{{value0}} 週",
-            "museUsageMenu": "Muse 用量"
+            "museUsageMenu": "Muse 用量",
+            "antigravityUsageMenu": "Antigravity 用量"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "連結帳戶",
@@ -6462,9 +6464,9 @@
             "showUsed": "顯示已用用量"
           },
           "AntigravityUsageNoticeRow": {
-            "notShownCompact": "不顯示",
-            "notShown": "依 Google 的指引不顯示",
-            "why": "為遵循 Google 的指引，Orca 不會讀取 Antigravity 的即時配額。用完時仍會顯示通知。"
+            "offCompact": "已關閉",
+            "offByDefault": "依 Antigravity 團隊的指引預設關閉",
+            "whyOptIn": "由於 Antigravity 團隊要求外部工具不要檢查用量，此用量計預設關閉。配額用完時仍會顯示通知。"
           }
         }
       },
@@ -11321,7 +11323,11 @@
             "c29089716e": "Kimi 用量",
             "96e32c1118": "MiniMax 用量",
             "e8d2710689": "Muse 用量",
-            "aff6e6afdf": "IDE 字型"
+            "aff6e6afdf": "IDE 字型",
+            "ba1f9d39a6": "Antigravity 用量",
+            "antigravityUsageDescription": "在狀態列顯示 Antigravity 用量（需手動開啟，風險自負）。",
+            "antigravityKeyword": "antigravity",
+            "51b0ccd6a2": "google"
           }
         },
         "auto": {
@@ -15062,7 +15068,7 @@
             "reset": "距離重設的時間，例如 3h 15m",
             "resetAt": "重設的時刻，例如 20:50",
             "optional": "其中任一預留位置為空時，整段省略",
-            "namedUsagePools": "具名用量池，例如 Cursor 方案用量池"
+            "namedUsagePools": "命名用量池，例如 Antigravity 與 Cursor 方案池"
           }
         },
         "RepositoryRemoveProjectSection": {
@@ -25454,6 +25460,11 @@
         "settingDescription": "重新啟動後，各終端機對話會使用新帳戶繼續；若 Orca 不知道該對話，則會開始新的對話。忙碌的工作階段會中斷目前的工作。",
         "unsavedLogin": "agy 先前的登入帳戶",
         "freshRestarts_other": "{{count}} 個會開始新的對話，因為 Orca 不知道它們原本的對話。"
+      },
+      "usageMeter": {
+        "title": "顯示 Antigravity 用量計",
+        "description": "依 Antigravity 團隊的指引預設關閉。開啟後會在背景檢查剩餘配額並顯示在狀態列中。關閉只會隱藏用量計，聊天、終端機與切換帳號皆不受影響。",
+        "enabledNote": "已依風險自負方式開啟。若想遵循 Antigravity 團隊的指引，可隨時關閉。"
       }
     },
     "claude": {
@@ -30761,5 +30772,33 @@
     "itemNeedsYou": "需要你",
     "accessContextExpires": "存取要求 · {{source}} · 將於 {{left}} 後過期",
     "toDo": "待辦"
+  },
+  "antigravity": {
+    "usage": {
+      "ownRiskBadge": "風險自負",
+      "toast": {
+        "enabledTitle": "已開啟 Antigravity 用量計",
+        "enabledDescription": "目前以風險自負方式執行。你隨時可以在用量選單或設定中關閉。",
+        "disabledTitle": "已關閉 Antigravity 用量計",
+        "disabledDescription": "已停止背景檢查。聊天、終端機與配額用盡提醒皆不受影響。"
+      },
+      "disclaimer": {
+        "title": "開啟 Antigravity 用量計？",
+        "subtitle": "此提醒僅適用於用量計。",
+        "riskHeading": "為何需要手動開啟",
+        "riskBody": "Antigravity 團隊要求外部工具不要檢查用量。開啟後，Orca 會在背景檢查你的剩餘配額。曾有使用者回報以這種方式檢查用量可能導致帳號被標記，請自行承擔風險。",
+        "reassureHeading": "保持關閉時仍可正常使用的功能",
+        "reassureBody": "聊天、終端機工作階段、帳號切換以及配額用盡提醒皆不需背景檢查，保持關閉仍可正常使用。",
+        "checkbox": "我瞭解這不符合 Antigravity 團隊的指引，並願意自行承擔風險。",
+        "keepOff": "保持關閉",
+        "confirm": "風險自負並開啟"
+      },
+      "ownRiskLead": "風險自負。",
+      "inFeatureDisclaimer": "只有用量計會在背景檢查配額；關閉後不影響你在 Orca 中正常使用 Antigravity。",
+      "turnOff": "關閉用量計",
+      "turnOnAction": "開啟…",
+      "ownRiskTooltip": "已依風險自負方式開啟。點擊檢視詳情或關閉。",
+      "ownRiskShort": "風險自負"
+    }
   }
 }

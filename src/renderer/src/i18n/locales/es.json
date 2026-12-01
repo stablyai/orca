@@ -185,7 +185,8 @@
         "gitBlameKeywordBlame": "blame",
         "gitBlameKeywordAuthor": "autor",
         "gitBlameKeywordCommit": "commit",
-        "gitBlameToggleDescription": "Muestra el autor y la antigüedad de la línea del cursor. Haz clic para abrir el commit."
+        "gitBlameToggleDescription": "Muestra el autor y la antigüedad de la línea del cursor. Haz clic para abrir el commit.",
+        "antigravityToggleDescription": "Desactivado por defecto según las recomendaciones del equipo de Antigravity. Activarlo muestra el medidor de uso bajo tu propio riesgo."
       },
       "menuBarIcon": {
         "description": "Mantén un acceso directo de Orca e indicador de actividad en la barra de menús de macOS.",
@@ -5428,7 +5429,8 @@
             "staleCodexSessions_other": "{{count}} sesiones de Codex siguen en la cuenta anterior.",
             "windowWeeks": "{{value0}} sem",
             "museUsageMenu": "Uso de Muse",
-            "staleCodexSessions_many": "{{count}} sesiones de Codex siguen en la cuenta anterior."
+            "staleCodexSessions_many": "{{count}} sesiones de Codex siguen en la cuenta anterior.",
+            "antigravityUsageMenu": "Uso de Antigravity"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Conectar una cuenta",
@@ -5872,9 +5874,9 @@
             "showUsed": "Mostrar uso consumido"
           },
           "AntigravityUsageNoticeRow": {
-            "notShownCompact": "No se muestra",
-            "notShown": "No se muestra, según las indicaciones de Google",
-            "why": "Para seguir las indicaciones de Google, Orca no lee la cuota en vivo de Antigravity. Seguirás viendo un aviso cuando se agote."
+            "offCompact": "Desactivado",
+            "offByDefault": "Desactivado por defecto, según el equipo de Antigravity",
+            "whyOptIn": "Este medidor está desactivado por defecto porque el equipo de Antigravity pidió a las herramientas externas no consultar el uso. Seguirás viendo un aviso si te quedas sin cuota."
           }
         }
       },
@@ -10825,7 +10827,11 @@
             "c29089716e": "Uso de Kimi",
             "96e32c1118": "Uso de MiniMax",
             "e8d2710689": "Uso de Muse",
-            "aff6e6afdf": "Fuente IDE"
+            "aff6e6afdf": "Fuente IDE",
+            "ba1f9d39a6": "Uso de Antigravity",
+            "antigravityUsageDescription": "Mostrar el uso de Antigravity en la barra de estado (opcional, úsalo bajo tu propio riesgo).",
+            "antigravityKeyword": "antigravity",
+            "51b0ccd6a2": "google"
           }
         },
         "auto": {
@@ -14625,7 +14631,7 @@
             "reset": "tiempo hasta el restablecimiento, p. ej. 3h 15m",
             "resetAt": "hora del restablecimiento, p. ej. 20:50",
             "optional": "se omite cuando un marcador interior está vacío",
-            "namedUsagePools": "grupos de uso con nombre, p. ej., los grupos del plan de Cursor"
+            "namedUsagePools": "grupos de uso con nombre, p. ej., pools de planes de Antigravity y Cursor"
           }
         },
         "RepositoryRemoveProjectSection": {
@@ -25279,6 +25285,11 @@
         "freshRestarts_many": "{{count}} inician conversaciones nuevas, porque Orca no sabe en cuáles estaban.",
         "bodyFreshCount_many": "{{count}} de ellas inician conversaciones nuevas, porque Orca no sabe en cuáles estaban.",
         "body_many": "{{count}} sesiones de Antigravity siguen ejecutándose en {{previous}}. Al reiniciarlas, cada conversación continúa en {{next}}. Las sesiones ocupadas interrumpen lo que están haciendo y se reinician ahora."
+      },
+      "usageMeter": {
+        "title": "Mostrar medidor de uso de Antigravity",
+        "description": "Desactivado por defecto según las recomendaciones del equipo de Antigravity. Consulta tu cuota restante en segundo plano para mostrarla en la barra de estado. Desactivarlo solo oculta el medidor; los chats, terminales y el cambio de cuenta siguen funcionando con normalidad.",
+        "enabledNote": "Activado bajo tu propio riesgo. Puedes desactivarlo en cualquier momento si prefieres seguir las recomendaciones del equipo de Antigravity."
       }
     },
     "claude": {
@@ -31642,5 +31653,33 @@
     "itemNeedsYou": "Te necesita",
     "accessContextExpires": "Solicitud de acceso · {{source}} · Caduca en {{left}}",
     "toDo": "Pendiente"
+  },
+  "antigravity": {
+    "usage": {
+      "ownRiskBadge": "Bajo tu propio riesgo",
+      "toast": {
+        "enabledTitle": "Medidor de uso de Antigravity activado",
+        "enabledDescription": "Activo bajo tu propio riesgo. Puedes desactivarlo en cualquier momento desde el menú de uso o en Configuración.",
+        "disabledTitle": "Medidor de uso de Antigravity desactivado",
+        "disabledDescription": "Se detuvieron las consultas en segundo plano. Los chats, terminales y avisos de límite no se ven afectados."
+      },
+      "disclaimer": {
+        "title": "¿Activar el medidor de uso de Antigravity?",
+        "subtitle": "Este aviso aplica solo al medidor de uso.",
+        "riskHeading": "Por qué debes activarlo manualmente",
+        "riskBody": "El equipo de Antigravity ha pedido a las herramientas externas no consultar el uso. Si lo activas, Orca consultará tu cuota restante en segundo plano. Algunas personas han reportado alertas en su cuenta al consultar el uso así, por lo que lo usas bajo tu propio riesgo.",
+        "reassureHeading": "Lo que conservas si lo dejas desactivado",
+        "reassureBody": "Los chats, las sesiones de terminal, el cambio de cuenta y los avisos cuando se agota la cuota siguen funcionando con normalidad sin consultas en segundo plano.",
+        "checkbox": "Entiendo que esto va en contra de las recomendaciones del equipo de Antigravity y acepto el riesgo.",
+        "keepOff": "Mantener desactivado",
+        "confirm": "Activar bajo mi propio riesgo"
+      },
+      "ownRiskLead": "Úsalo bajo tu propio riesgo.",
+      "inFeatureDisclaimer": "Solo el medidor de uso hace consultas en segundo plano; usar Antigravity en Orca no se ve afectado si lo desactivas.",
+      "turnOff": "Desactivar medidor de uso",
+      "turnOnAction": "Activar…",
+      "ownRiskTooltip": "Activado bajo tu propio riesgo. Haz clic para ver detalles o desactivarlo.",
+      "ownRiskShort": "Propio riesgo"
+    }
   }
 }
