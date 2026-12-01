@@ -244,6 +244,7 @@ export function WorkerDockRoster(props: {
         }
       }}
       onFocusCapture={(event) => {
+        hover.focusMoved()
         // Only the open panel holds its order; the chip alone has none to keep still.
         if (props.expanded) {
           hold()
@@ -271,6 +272,7 @@ export function WorkerDockRoster(props: {
               .workerDockRow ?? null
           )
           release()
+          hover.focusMoved()
         })
       }
     >
@@ -304,8 +306,8 @@ export function WorkerDockRoster(props: {
             total={named.total}
             expanded={props.expanded}
             listId={id}
-            onToggle={() => {
-              hover.press()
+            onToggle={(by) => {
+              hover.press(by)
               // Opening under a pointer already on the dock holds the order at once; closing keeps
               // it until the rows are gone.
               if (!props.expanded) {

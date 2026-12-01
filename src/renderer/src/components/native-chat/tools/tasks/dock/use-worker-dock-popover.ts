@@ -39,9 +39,14 @@ export function useWorkerDockPresence(open: boolean): boolean {
   return open || leaving
 }
 
-/** Hover intent over the pill and its panel, one zone (the panel bridges the gap to the pill): a
- *  mouse resting on the pill opens the panel; leaving the zone closes it after a beat, unless a
- *  click opened it. */
+/** How the panel opened: a mouse resting on the pill, a pointer press on it (pinned until dismissed),
+ *  or a key on it (kept while focus stays in the dock). */
+type WorkerDockOpener = 'hover' | 'press' | 'key'
+
+/** Hover intent over the pill and its panel, one zone (the panel bridges the gap to the pill), and
+ *  the one owner of when the panel closes by itself: a mouse resting on the pill opens it; once the
+ *  pointer is off the zone, focus is out of it and no row dialog is open, it closes after a beat. A
+ *  press on the pill pins what it opens until dismissed. */
 export function useWorkerDockHoverIntent({
   root,
   expanded,
@@ -59,7 +64,8 @@ export function useWorkerDockHoverIntent({
   onLeave: () => void
 }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const byHover = useRef(false)
+  const opener = useRef<WorkerDockOpener | null>(null)
+  const pointerInside = useRef(false)
   const cancel = () => {
     if (timer.current) {
       clearTimeout(timer.current)
@@ -68,31 +74,50 @@ export function useWorkerDockHoverIntent({
   }
   const open = useLatestHandler(() => {
     timer.current = null
-    byHover.current = true
+    opener.current = 'hover'
     onOpen()
   })
-  const close = useLatestHandler(() => {
+  const settle = useLatestHandler(() => {
     timer.current = null
     const element = root.current
-    // A keyboard user inside the panel, or a row's dialog, keeps it open.
-    if (
-      !element ||
-      element.querySelector(':focus-visible:not([data-worker-dock-pill])') ||
-      heldOpen(element)
-    ) {
+    if (!element || pointerInside.current) {
       return
     }
-    byHover.current = false
-    onClose()
+    // A row's dialog or menu, portalled outside the dock, closes without any dock event: look again.
+    if (heldOpen(element)) {
+      timer.current = setTimeout(settle, WORKER_DOCK_CLOSE_DELAY)
+      return
+    }
+    // A keyboard user anywhere in the dock keeps it; over a hover-opened panel, only one inside it
+    // (a mouse press focuses the pill and rows without showing focus).
+    const focused =
+      opener.current === 'key'
+        ? element.contains(document.activeElement)
+        : element.querySelector(':focus-visible:not([data-worker-dock-pill])') !== null
+    if (!focused) {
+      opener.current = null
+      onClose()
+    }
   })
+  // Each time something that holds the panel lets go, it closes a beat later unless another holds.
+  const recheck = () => {
+    cancel()
+    if (expanded && (opener.current === 'hover' || opener.current === 'key')) {
+      timer.current = setTimeout(settle, WORKER_DOCK_CLOSE_DELAY)
+    }
+  }
   const escape = useLatestHandler(() => {
     cancel()
-    byHover.current = false
+    opener.current = null
     onClose()
   })
   useEffect(() => {
     if (!expanded) {
-      byHover.current = false
+      // Closed some other way (outside press, Escape, the pill): no close is left to run.
+      if (opener.current) {
+        cancel()
+      }
+      opener.current = null
       return
     }
     // Opened by the pointer while focus stays elsewhere: Escape closes it first, before the message
@@ -100,7 +125,7 @@ export function useWorkerDockHoverIntent({
     const key = (event: KeyboardEvent) => {
       if (
         event.key === 'Escape' &&
-        byHover.current &&
+        opener.current === 'hover' &&
         root.current &&
         !root.current.contains(document.activeElement) &&
         !heldOpen(root.current)
@@ -122,6 +147,7 @@ export function useWorkerDockHoverIntent({
       if (!pointer(event)) {
         return
       }
+      pointerInside.current = true
       cancel()
       if (!expanded) {
         timer.current = setTimeout(open, WORKER_DOCK_OPEN_DELAY)
@@ -132,15 +158,20 @@ export function useWorkerDockHoverIntent({
       if (!pointer(event)) {
         return
       }
-      cancel()
-      if (expanded && byHover.current) {
-        timer.current = setTimeout(close, WORKER_DOCK_CLOSE_DELAY)
+      pointerInside.current = false
+      recheck()
+    },
+    /** Focus moved into, within or out of the dock. */
+    focusMoved() {
+      if (!pointerInside.current) {
+        recheck()
       }
     },
-    /** A press on the pill toggles the panel; one it opens stays until closed. */
-    press() {
+    /** A press on the pill toggles the panel: a pointer's pins what it opens, a key's is kept while
+     *  focus stays in the dock. */
+    press(by: 'pointer' | 'key') {
       cancel()
-      byHover.current = false
+      opener.current = expanded ? null : by === 'key' ? 'key' : 'press'
     }
   }
 }

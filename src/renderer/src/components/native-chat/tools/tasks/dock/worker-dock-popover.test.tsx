@@ -99,12 +99,53 @@ it('stays open while the pointer crosses from the pill to the panel, then closes
 
 it('a click toggles the panel, and one it opened stays when the pointer leaves', () => {
   render(<Dock onOpen={() => {}} />)
-  fireEvent.click(pill())
+  fireEvent.click(pill(), { detail: 1 })
   expect(pill()).toHaveAttribute('aria-expanded', 'true')
   leave(pill())
   wait(1000)
   expect(pill()).toHaveAttribute('aria-expanded', 'true')
-  fireEvent.click(pill())
+  fireEvent.click(pill(), { detail: 1 })
+  expect(pill()).toHaveAttribute('aria-expanded', 'false')
+})
+
+it('a hover-opened panel a keyboard user entered closes once focus leaves it too', async () => {
+  render(
+    <>
+      <textarea aria-label="Message" />
+      <Dock onOpen={() => {}} />
+    </>
+  )
+  hoverOpen()
+  pill().focus()
+  fireEvent.keyDown(pill(), { key: 'ArrowUp' })
+  expect(document.activeElement).toBe(row())
+  leave(pill())
+  wait(1000)
+  expect(pill()).toHaveAttribute('aria-expanded', 'true')
+  // The dock reads where focus went after the blur settles (a microtask).
+  await act(async () => screen.getByLabelText('Message').focus())
+  wait(WORKER_DOCK_CLOSE_DELAY)
+  expect(pill()).toHaveAttribute('aria-expanded', 'false')
+})
+
+it('a panel opened from the keyboard stays while focus is in the dock and closes when it leaves', async () => {
+  render(
+    <>
+      <textarea aria-label="Message" />
+      <Dock onOpen={() => {}} />
+    </>
+  )
+  pill().focus()
+  fireEvent.click(pill(), { detail: 0 })
+  expect(pill()).toHaveAttribute('aria-expanded', 'true')
+  fireEvent.keyDown(pill(), { key: 'ArrowUp' })
+  enter(pill())
+  leave(pill())
+  wait(1000)
+  expect(pill()).toHaveAttribute('aria-expanded', 'true')
+  // The dock reads where focus went after the blur settles (a microtask).
+  await act(async () => screen.getByLabelText('Message').focus())
+  wait(WORKER_DOCK_CLOSE_DELAY)
   expect(pill()).toHaveAttribute('aria-expanded', 'false')
 })
 
@@ -121,7 +162,7 @@ it('the first click on a row of a hover-opened panel opens that worker', () => {
 
 it('Escape closes the panel from a row and returns focus to the pill', () => {
   render(<Dock onOpen={() => {}} />)
-  fireEvent.click(pill())
+  fireEvent.click(pill(), { detail: 1 })
   row().focus()
   fireEvent.keyDown(row(), { key: 'Escape' })
   expect(pill()).toHaveAttribute('aria-expanded', 'false')
