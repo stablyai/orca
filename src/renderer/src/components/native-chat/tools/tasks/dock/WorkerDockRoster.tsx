@@ -245,7 +245,6 @@ export function WorkerDockRoster(props: {
         }
       }}
       onFocusCapture={(event) => {
-        hover.focusMoved()
         // Only the open panel holds its order; the chip alone has none to keep still.
         if (props.expanded) {
           hold()
@@ -273,7 +272,6 @@ export function WorkerDockRoster(props: {
               .workerDockRow ?? null
           )
           release()
-          hover.focusMoved()
         })
       }
     >

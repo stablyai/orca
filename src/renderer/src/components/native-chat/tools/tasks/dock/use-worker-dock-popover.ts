@@ -7,8 +7,8 @@ export const WORKER_DOCK_OPEN_DELAY = 150
 export const WORKER_DOCK_CLOSE_DELAY = 240
 // Matches the panel's exit animation (duration-150).
 const EXIT_MS = 150
-// A row's dialog or menu is portalled out of the dock, so a keyboard user moving into it keeps the
-// panel. Pointer leave ignores it: any page dialog (a tour card) matches and would pin the panel.
+// A row's dialog or menu is portalled out of the dock: one focus moved into from the dock keeps a
+// keyboard-opened panel. Pointer leave ignores dialogs.
 const KEEPS_OPEN = '[role="dialog"],[role="alertdialog"],[role="menu"]'
 
 /** A dialog or menu open in this pane, or portalled outside every pane; one in another pane's
@@ -42,7 +42,7 @@ export function useWorkerDockPresence(open: boolean): boolean {
 
 /** How the panel opened: a mouse resting on the pill (closes once the pointer is off the pill and
  *  panel, whatever happened meanwhile), a pointer press on it (pinned until dismissed), or a key on
- *  it (kept while focus is in the dock or a row's dialog). */
+ *  it (kept while focus is in the dock or in a dialog opened from it). */
 type WorkerDockOpener = 'hover' | 'press' | 'key'
 
 /** Hover intent over the pill and its panel, one zone (the panel bridges the gap to the pill), and
@@ -71,6 +71,8 @@ export function useWorkerDockHoverIntent({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const opener = useRef<WorkerDockOpener | null>(null)
   const pointerInside = useRef(false)
+  // A dialog or menu focus moved into straight from the dock: a row's, not the page's (a tour card).
+  const dockDialog = useRef<Element | null>(null)
   const cancel = () => {
     if (timer.current) {
       clearTimeout(timer.current)
@@ -82,36 +84,33 @@ export function useWorkerDockHoverIntent({
     opener.current = 'hover'
     onOpen()
   })
+  const dismiss = useLatestHandler(() => {
+    cancel()
+    opener.current = null
+    onClose()
+  })
   const settle = useLatestHandler(() => {
     timer.current = null
     const element = root.current
     if (!element || pointerInside.current) {
       return
     }
-    if (opener.current === 'key') {
-      // A row's dialog closes without any dock event: look again.
-      if (heldOpen(element)) {
-        timer.current = setTimeout(settle, WORKER_DOCK_CLOSE_DELAY)
-        return
-      }
-      if (element.contains(document.activeElement)) {
-        return
-      }
+    const active = document.activeElement
+    const dialog = dockDialog.current
+    if (
+      opener.current === 'key' &&
+      (element.contains(active) || (dialog?.isConnected && dialog.contains(active)))
+    ) {
+      return
     }
-    opener.current = null
-    onClose()
+    dismiss()
   })
   // Each time something that holds the panel lets go, it closes a beat later unless another holds.
-  const recheck = () => {
+  const recheck = useLatestHandler(() => {
     cancel()
     if (expanded && (opener.current === 'hover' || opener.current === 'key')) {
       timer.current = setTimeout(settle, WORKER_DOCK_CLOSE_DELAY)
     }
-  }
-  const escape = useLatestHandler(() => {
-    cancel()
-    opener.current = null
-    onClose()
   })
   useEffect(() => {
     if (!expanded) {
@@ -120,6 +119,7 @@ export function useWorkerDockHoverIntent({
         cancel()
       }
       opener.current = null
+      dockDialog.current = null
       return
     }
     // Opened by the pointer while focus stays elsewhere: Escape closes it first, before the message
@@ -134,17 +134,50 @@ export function useWorkerDockHoverIntent({
       ) {
         event.preventDefault()
         event.stopPropagation()
-        escape()
+        dismiss()
+      }
+    }
+    // A keyboard-opened panel follows focus: into the dock, into a dialog opened from it, or away
+    // (a dialog closing moves focus too).
+    const focusMoved = (event: FocusEvent) => {
+      if (opener.current !== 'key') {
+        return
+      }
+      if (event.type === 'focusin' && event.target instanceof Element) {
+        const dialog = event.target.closest(KEEPS_OPEN)
+        const from = event.relatedTarget
+        if (
+          dialog &&
+          from instanceof Node &&
+          (root.current?.contains(from) || dockDialog.current?.contains(from))
+        ) {
+          dockDialog.current = dialog
+        }
+      }
+      if (!pointerInside.current) {
+        recheck()
       }
     }
     document.addEventListener('keydown', key, true)
-    return () => document.removeEventListener('keydown', key, true)
-  }, [expanded, escape, root])
-  useEffect(() => {
-    if (!shown) {
-      pointerInside.current = false
+    document.addEventListener('focusin', focusMoved, true)
+    document.addEventListener('focusout', focusMoved, true)
+    return () => {
+      document.removeEventListener('keydown', key, true)
+      document.removeEventListener('focusin', focusMoved, true)
+      document.removeEventListener('focusout', focusMoved, true)
     }
-  }, [shown])
+  }, [expanded, dismiss, recheck, root])
+  useEffect(() => {
+    if (shown) {
+      return
+    }
+    // Hidden under the pointer: no leave will come, and nothing is left to open or keep open.
+    pointerInside.current = false
+    cancel()
+    if (expanded && (opener.current === 'hover' || opener.current === 'key')) {
+      dismiss()
+    }
+  }, [shown, expanded, dismiss])
   useEffect(() => cancel, [])
   const pointer = (event: PointerEvent) =>
     event.pointerType === 'mouse' || event.pointerType === 'pen'
@@ -167,12 +200,6 @@ export function useWorkerDockHoverIntent({
       }
       pointerInside.current = false
       recheck()
-    },
-    /** Focus moved into, within or out of the dock: a keyboard-opened panel closes once it is out. */
-    focusMoved() {
-      if (opener.current === 'key' && !pointerInside.current) {
-        recheck()
-      }
     },
     /** A press on the pill toggles the panel: a pointer's pins what it opens, a key's is kept while
      *  focus stays in the dock. */

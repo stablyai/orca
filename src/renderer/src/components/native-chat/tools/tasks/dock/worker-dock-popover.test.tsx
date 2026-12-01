@@ -32,14 +32,21 @@ const worker: WorkerDockRowView = {
   ownerActionsAvailable: true
 }
 
-function Dock({ onOpen }: { onOpen: (row: WorkerDockRowView) => void }) {
+function Dock({
+  onOpen,
+  empty = false
+}: {
+  onOpen: (row: WorkerDockRowView) => void
+  /** No workers: the dock draws nothing. */
+  empty?: boolean
+}) {
   const [expanded, setExpanded] = useState(false)
   return (
     <TooltipProvider>
       <div data-native-chat-root="">
         <WorkerDockRoster
-          identities={[worker]}
-          rows={new Map([[worker.id, worker]])}
+          identities={empty ? [] : [worker]}
+          rows={new Map(empty ? [] : [[worker.id, worker]])}
           visible
           expanded={expanded}
           onExpandedChange={setExpanded}
@@ -194,5 +201,63 @@ it('Escape closes a hover-opened panel while focus stays in the message box', ()
   screen.getByLabelText('Message').focus()
   hoverOpen()
   fireEvent.keyDown(screen.getByLabelText('Message'), { key: 'Escape' })
+  expect(pill()).toHaveAttribute('aria-expanded', 'false')
+})
+
+it('a hover-opened panel whose roster empties under the pointer does not come back open', () => {
+  const { rerender } = render(<Dock onOpen={() => {}} />)
+  hoverOpen()
+  rerender(<Dock onOpen={() => {}} empty />)
+  rerender(<Dock onOpen={() => {}} />)
+  wait(1000)
+  expect(pill()).toHaveAttribute('aria-expanded', 'false')
+})
+
+it('a pending hover open is dropped when the roster empties before it fires', () => {
+  const { rerender } = render(<Dock onOpen={() => {}} />)
+  enter(pill())
+  rerender(<Dock onOpen={() => {}} empty />)
+  rerender(<Dock onOpen={() => {}} />)
+  wait(WORKER_DOCK_OPEN_DELAY * 2)
+  expect(pill()).toHaveAttribute('aria-expanded', 'false')
+})
+
+it('a page dialog (a tour card) does not hold a keyboard-opened panel once focus leaves', () => {
+  render(
+    <>
+      <textarea aria-label="Message" />
+      <section role="dialog" aria-label="Tour card" />
+      <Dock onOpen={() => {}} />
+    </>
+  )
+  pill().focus()
+  fireEvent.click(pill(), { detail: 0 })
+  fireEvent.keyDown(pill(), { key: 'ArrowUp' })
+  act(() => screen.getByLabelText('Message').focus())
+  wait(WORKER_DOCK_CLOSE_DELAY)
+  expect(pill()).toHaveAttribute('aria-expanded', 'false')
+})
+
+it('a dialog opened from the dock holds a keyboard-opened panel until focus leaves it', () => {
+  const { container } = render(
+    <>
+      <textarea aria-label="Message" />
+      <Dock onOpen={() => {}} />
+    </>
+  )
+  pill().focus()
+  fireEvent.click(pill(), { detail: 0 })
+  fireEvent.keyDown(pill(), { key: 'ArrowUp' })
+  const dialog = document.createElement('div')
+  dialog.setAttribute('role', 'dialog')
+  const inside = document.createElement('button')
+  dialog.append(inside)
+  container.append(dialog)
+  act(() => inside.focus())
+  wait(1000)
+  expect(pill()).toHaveAttribute('aria-expanded', 'true')
+  dialog.remove()
+  act(() => screen.getByLabelText('Message').focus())
+  wait(WORKER_DOCK_CLOSE_DELAY)
   expect(pill()).toHaveAttribute('aria-expanded', 'false')
 })
