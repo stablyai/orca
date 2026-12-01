@@ -26,6 +26,7 @@ import {
   useNativeChatKeptRowSizesState
 } from './use-native-chat-kept-row-sizes'
 import { useNativeChatFallbackAnchor } from './use-native-chat-fallback-anchor'
+import { nextKeyedTranscriptState } from '../keyed-transcript-state'
 
 /** Overscan by row because chat rows vary widely in height and rendering cost. */
 export const NATIVE_CHAT_WINDOW_OVERSCAN = 6
@@ -110,11 +111,12 @@ export function useNativeChatTranscriptWindow({
   const scaledGapPx = NATIVE_CHAT_ROW_GAP_PX * typography.spacingScale
   const [jumpDrawnAboveState, setJumpDrawnAboveState] = useState<{
     key: string | undefined
-    px: number
-  }>({ key: transcriptKey, px: 0 })
-  const jumpDrawnAbovePx = jumpDrawnAboveState.key === transcriptKey ? jumpDrawnAboveState.px : 0
+    value: number
+  }>({ key: transcriptKey, value: 0 })
+  const jumpDrawnAbovePx = jumpDrawnAboveState.key === transcriptKey ? jumpDrawnAboveState.value : 0
   const setJumpDrawnAbovePx = useCallback(
-    (px: number) => setJumpDrawnAboveState({ key: transcriptKey, px }),
+    (px: number) =>
+      setJumpDrawnAboveState((previous) => nextKeyedTranscriptState(previous, transcriptKey, px)),
     [transcriptKey]
   )
   const { kept, keepRows, initialMeasurementsCache } = useNativeChatKeptRowSizesState(

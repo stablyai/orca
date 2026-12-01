@@ -19,6 +19,7 @@ import type {
   NativeChatTranscriptScrollOptions
 } from './native-chat-transcript-scroll-types'
 import type { NativeChatAlignEdge } from '../virtualization/use-native-chat-viewport-align'
+import { nextKeyedTranscriptState } from '../keyed-transcript-state'
 
 export function useNativeChatTranscriptScroll({
   scrollRef,
@@ -37,10 +38,11 @@ export function useNativeChatTranscriptScroll({
   onReturnToEnd,
   transcriptKey
 }: NativeChatTranscriptScrollOptions): NativeChatTranscriptScroll {
-  const [showJumpState, setShowJumpState] = useState({ key: transcriptKey, shown: false })
-  const showJump = showJumpState.key === transcriptKey ? showJumpState.shown : false
+  const [showJumpState, setShowJumpState] = useState({ key: transcriptKey, value: false })
+  const showJump = showJumpState.key === transcriptKey ? showJumpState.value : false
   const setShowJump = useCallback(
-    (shown: boolean) => setShowJumpState({ key: transcriptKey, shown }),
+    (shown: boolean) =>
+      setShowJumpState((previous) => nextKeyedTranscriptState(previous, transcriptKey, shown)),
     [transcriptKey]
   )
   const followingRef = useRef(true)
