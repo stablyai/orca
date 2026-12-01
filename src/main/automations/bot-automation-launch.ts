@@ -20,9 +20,10 @@ import {
   automationRunPrompt
 } from './automation-event-prompt'
 import { captureAutomationRunMessage } from './automation-run-message-capture'
-import type { BotRunFields } from '../bots/bot-chat-session'
+import type { BotRunFields } from '../bots/bot-run-message-body'
 import type { AgentJournalAutomationRunNotStartedItem } from '../../shared/agent-journal-orca-card-items'
 import { BotSessionRefusedError } from '../bots/bot-session-refused-error'
+import { AutomationLaunchWithdrawnError } from './launch/automation-launch-gate'
 
 /** Where a bot run's prompt goes; each resolves to the structured session and message that took it. */
 export type BotAutomationSessions = {
@@ -157,7 +158,7 @@ export function createBotAutomationDispatcher(
   results: BotRunResults,
   threads?: BotRunThreads
 ): AutomationBotLauncher {
-  return async ({ automation, run, target }) => {
+  return async ({ automation, run, target, gate }) => {
     const turns = await results.watch()
     const asker = run.event ? automationEventAsker(run.event, target.bot.members) : null
     const text =
@@ -173,7 +174,8 @@ export function createBotAutomationDispatcher(
       memorySource: automationRunMemoryLabel(automation.name, run.event),
       ...(run.triggeredBy ? { triggeredBy: run.triggeredBy } : {}),
       ...(automationRun ? { automationRun } : {}),
-      messageId: automationRunOperationId(run, 'run-message')
+      messageId: automationRunOperationId(run, 'run-message'),
+      beforeDelivery: gate.open
     }
     const { runsIn } = target
     const chosenChat = automation.bot?.chat?.sessionId
@@ -206,6 +208,7 @@ export function createBotAutomationDispatcher(
                   text,
                   title: run.title,
                   run: fields,
+                  beforeDelivery: gate.open,
                   actsFor: {
                     // Its owner: the event is content, whoever made the automation.
                     actsFor: [...OWNER_ACTS_FOR],
@@ -214,6 +217,10 @@ export function createBotAutomationDispatcher(
                 })
     } catch (error) {
       turns.dispose()
+      // A withdrawn run already failed and its owner already heard; its chat gets no card.
+      if (!gate.open()) {
+        throw error
+      }
       results.couldNotStart(
         target.bot,
         automation,
@@ -231,6 +238,11 @@ export function createBotAutomationDispatcher(
         }
       )
       throw error
+    }
+    // A new conversation whose opening message was withdrawn has no turn to watch.
+    if (!gate.open()) {
+      turns.dispose()
+      gate.check()
     }
     // A run in the owning chat waits behind its running turn, so its result is posted through the
     // owning conversation, never by marking a turn that may be another's.
@@ -258,8 +270,15 @@ export function createBotAutomationDispatcher(
       chatSessionId: send.sessionId,
       completion: turns
         .next(send)
-        .then((ended) =>
-          results.deliver({
+        .then((ended) => {
+          // A run that timed out before its prompt landed has already failed; nothing posts for it.
+          if (!gate.open()) {
+            return {
+              status: 'dispatch_failed' as const,
+              error: new AutomationLaunchWithdrawnError().message
+            }
+          }
+          return results.deliver({
             automation,
             run,
             bot: target.bot,
@@ -272,7 +291,7 @@ export function createBotAutomationDispatcher(
             sessionId: send.sessionId,
             ended
           })
-        )
+        })
         .finally(() => {
           // Only a conversation the run started is its own to release.
           if (route.kind === 'take' && runsIn === 'new') {

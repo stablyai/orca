@@ -25,7 +25,7 @@ function rustDaemonCandidates(): string[] {
   ]
 }
 
-async function resolveRustDaemonBinary(): Promise<string | null> {
+export async function resolveRustDaemonBinary(): Promise<string | null> {
   if (process.env.ORCA_USE_RUST_DAEMON !== '1') {
     return null
   }
@@ -85,9 +85,10 @@ export type RustDaemonLaunchResult = {
 
 /** Opt-in launcher for `native/orca-terminal-host` (`ORCA_USE_RUST_DAEMON=1`); returns null to fall back to Node. */
 export async function tryLaunchRustDaemon(
-  params: RustDaemonLaunchParams
+  params: RustDaemonLaunchParams,
+  resolvedBinPath?: string | null
 ): Promise<RustDaemonLaunchResult | null> {
-  const binPath = await resolveRustDaemonBinary()
+  const binPath = resolvedBinPath !== undefined ? resolvedBinPath : await resolveRustDaemonBinary()
   if (!binPath) {
     return null
   }

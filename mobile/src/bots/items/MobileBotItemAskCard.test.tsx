@@ -5,12 +5,14 @@ import { documentQueryClient } from '../../test-support/rpc-recording/react-moun
 import type { BotItemQuestionShape } from '../../../../src/shared/bots/bot-item-ask'
 import { makeTestBotItem } from '../../../../src/shared/bots/bot-item.test-fixture'
 import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
+import { Alert } from 'react-native'
 import { useMobileBotItemAskSlot } from './MobileBotItemAskCard'
 
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() }
 }))
 vi.mock('react-native', () => ({
+  Alert: { alert: vi.fn() },
   ActivityIndicator: 'ActivityIndicator',
   Keyboard: { dismiss: () => {} },
   Pressable: 'Pressable',
@@ -188,6 +190,20 @@ it('keeps the whole card after a Send that didn’t go, though only one line cha
   expect(otherInput()?.props.value).toBe('fix')
   act(() => pressable('Step 2').props.onPress())
   expect(otherInput()?.props.value).toBe('Cam')
+})
+
+it('refuses a Send whose combined answers pass one comment’s limit, keeping its words', async () => {
+  const ask: Ask = { askId: 'e3', shape: two, open: [0, 1] }
+  const send = vi.fn()
+  open('host\0bot\0item-11', ask, send)
+  // Each answer fits; together, with their question lines, they pass 8000 characters.
+  typeOther('a'.repeat(4049))
+  await act(async () => pressable('Next').props.onPress())
+  typeOther('b'.repeat(4049))
+  await act(async () => pressable('Send').props.onPress())
+  expect(send).not.toHaveBeenCalled()
+  expect(Alert.alert).toHaveBeenCalledTimes(1)
+  expect(otherInput()?.props.value).toBe('b'.repeat(4049))
 })
 
 it('keeps the card while the host names its ask, though the loaded history doesn’t show it yet', async () => {

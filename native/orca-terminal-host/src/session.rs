@@ -6,6 +6,7 @@ use crate::protocol::{
 };
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use serde_json::Value;
+use std::collections::HashSet;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -118,6 +119,7 @@ pub struct PtySession {
     pub pane_key: Option<String>,
     pub history_seeded: bool,
     launch_note: Mutex<Option<Value>>,
+    attached_clients: Mutex<HashSet<(String, u64)>>,
     is_alive: AtomicBool,
     startup_query_authority: AtomicBool,
     pause_gate: (Mutex<bool>, Condvar),
@@ -223,6 +225,7 @@ impl PtySession {
             pane_key,
             history_seeded,
             launch_note: Mutex::new(None),
+            attached_clients: Mutex::new(HashSet::new()),
             is_alive: AtomicBool::new(true),
             startup_query_authority: AtomicBool::new(cfg!(windows)),
             pause_gate: (Mutex::new(false), Condvar::new()),
@@ -271,6 +274,7 @@ impl PtySession {
             .spawn(move || {
                 let mut buf = [0u8; 16 * 1024];
                 let mut utf8_carry: Vec<u8> = Vec::new();
+                let mut query_carry: Vec<u8> = Vec::new();
                 loop {
                     {
                         let (lock, cv) = &session_ref.pause_gate;
@@ -302,14 +306,42 @@ impl PtySession {
                             if session_ref.startup_query_authority.load(Ordering::Acquire) {
                                 // Answer ConPTY startup CPR/DA1 queries before a renderer attaches so
                                 // Windows ConPTY does not stall waiting for cursor position reports.
-                                if chunk.windows(4).any(|w| w == b"\x1b[6n") {
+                                // Carry a 3-byte overlap tail so 3-4 byte queries straddling reads still match.
+                                let scan_buf: Vec<u8>;
+                                let scan: &[u8] = if query_carry.is_empty() {
+                                    chunk
+                                } else {
+                                    scan_buf = [&query_carry[..], chunk].concat();
+                                    &scan_buf
+                                };
+                                let cpr_end = scan
+                                    .windows(4)
+                                    .rposition(|w| w == b"\x1b[6n")
+                                    .map(|i| i + 4);
+                                let da1_end = scan
+                                    .windows(3)
+                                    .rposition(|w| w == b"\x1b[c")
+                                    .map(|i| i + 3)
+                                    .max(
+                                        scan.windows(4)
+                                            .rposition(|w| w == b"\x1b[0c")
+                                            .map(|i| i + 4),
+                                    );
+                                if cpr_end.is_some() {
                                     let _ = session_ref.write_raw(b"\x1b[1;1R");
                                 }
-                                if chunk.windows(3).any(|w| w == b"\x1b[c")
-                                    || chunk.windows(4).any(|w| w == b"\x1b[0c")
-                                {
+                                if da1_end.is_some() {
                                     let _ = session_ref.write_raw(b"\x1b[?1;2c");
                                 }
+                                // Keep only the unmatched tail of scan (at most 3 bytes) so multi-byte
+                                // split queries match and completed queries are never answered twice.
+                                let consumed = cpr_end.unwrap_or(0).max(da1_end.unwrap_or(0));
+                                let tail_start = consumed.max(scan.len().saturating_sub(3));
+                                query_carry.clear();
+                                query_carry.extend_from_slice(&scan[tail_start..]);
+                            } else if !query_carry.is_empty() {
+                                query_carry.clear();
+                                query_carry.shrink_to_fit();
                             }
                             let text = decode_utf8_stream(&mut utf8_carry, chunk);
                             let utf16_len = text.encode_utf16().count();
@@ -362,11 +394,14 @@ impl PtySession {
                     .unwrap_or(0);
                 session_ref.is_alive.store(false, Ordering::Release);
                 on_exit(&session_id, &incarnation_id);
+                // Drop the last Arc<PtySession> (freeing the VT grid) before returning pages to the OS.
+                drop(session_ref);
                 sink(StreamEvent::Exit {
                     session_id,
                     code: exit_code,
                     incarnation_id,
                 });
+                release_allocator_memory();
             });
 
         if let Err(err) = spawn_res {
@@ -379,6 +414,25 @@ impl PtySession {
 
     pub fn is_alive(&self) -> bool {
         self.is_alive.load(Ordering::Acquire)
+    }
+
+    pub fn attach_client(&self, client_id: &str, conn_id: u64) {
+        if let Ok(mut clients) = self.attached_clients.lock() {
+            clients.insert((client_id.to_string(), conn_id));
+        }
+    }
+
+    pub fn detach_client(&self, client_id: &str, conn_id: u64) {
+        if let Ok(mut clients) = self.attached_clients.lock() {
+            clients.remove(&(client_id.to_string(), conn_id));
+        }
+    }
+
+    pub fn has_attached_clients(&self) -> bool {
+        self.attached_clients
+            .lock()
+            .ok()
+            .is_some_and(|clients| !clients.is_empty())
     }
 
     pub fn write_raw(&self, bytes: &[u8]) -> Result<(), String> {
@@ -732,6 +786,20 @@ impl PtySession {
         Value::Object(obj)
     }
 }
+
+#[cfg(target_os = "macos")]
+fn release_allocator_memory() {
+    extern "C" {
+        fn malloc_zone_pressure_relief(zone: *mut libc::c_void, goal: libc::size_t) -> libc::size_t;
+    }
+    // SAFETY: Passing NULL relieves pressure across all default macOS malloc zones.
+    unsafe {
+        let _ = malloc_zone_pressure_relief(std::ptr::null_mut(), 0);
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn release_allocator_memory() {}
 
 fn decode_utf8_stream(carry: &mut Vec<u8>, chunk: &[u8]) -> String {
     let input: &[u8] = if carry.is_empty() {

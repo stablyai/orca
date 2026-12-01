@@ -67,6 +67,10 @@ pub struct DaemonPidRecord {
     pub launch_nonce: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spawner_exec_path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub linux_start_ticks: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub boot_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

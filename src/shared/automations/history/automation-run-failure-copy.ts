@@ -41,10 +41,23 @@ export const AUTOMATION_RUN_FAILURE_COPY = {
   botsOffByTeam: 'Bots are turned off by your team, so Orca skipped this run.',
   botMissing: 'The bot this automation runs as no longer exists.',
   botFolderMissing: "The bot's folder is no longer available.",
-  botPaused: '{{bot}} is paused, so Orca skipped this run.'
+  botPaused: '{{bot}} is paused, so Orca skipped this run.',
+  earlierRunQueued:
+    'An earlier scheduled run was still waiting to start, so Orca skipped this one.',
+  precheckDidNotExit: 'Precheck did not exit within {{seconds}} s.',
+  newWorkspaceDidNotStart: 'The new workspace and its agent did not start within {{seconds}} s.',
+  chatDidNotTakeRun: "The agent's chat did not take this run within {{seconds}} s.",
+  terminalDidNotStart: "The agent's terminal did not start within {{seconds}} s."
 } as const
 
 export type AutomationRunFailureCode = keyof typeof AUTOMATION_RUN_FAILURE_COPY
+
+/** A launch step outlived its limit; `seconds` is that limit. */
+export type AutomationLaunchStepTimeoutCode =
+  | 'precheckDidNotExit'
+  | 'newWorkspaceDidNotStart'
+  | 'chatDidNotTakeRun'
+  | 'terminalDidNotStart'
 
 /** Optional wire/persisted fields next to the English `error`; absent on older hosts and records. */
 export type AutomationRunFailureCodeFields = {
@@ -57,7 +70,11 @@ export type AutomationRunFailure = { error: string } & AutomationRunFailureCodeF
 export function automationRunFailure(
   errorCode: Exclude<
     AutomationRunFailureCode,
-    'projectSetupNotReady' | 'wslDistroStopped' | 'managedHostServer' | 'botPaused'
+    | 'projectSetupNotReady'
+    | 'wslDistroStopped'
+    | 'managedHostServer'
+    | 'botPaused'
+    | AutomationLaunchStepTimeoutCode
   >
 ): AutomationRunFailure
 export function automationRunFailure(
@@ -75,6 +92,10 @@ export function automationRunFailure(
 export function automationRunFailure(
   errorCode: 'botPaused',
   params: { bot: string }
+): AutomationRunFailure
+export function automationRunFailure(
+  errorCode: AutomationLaunchStepTimeoutCode,
+  params: { seconds: string }
 ): AutomationRunFailure
 export function automationRunFailure(
   errorCode: AutomationRunFailureCode,
