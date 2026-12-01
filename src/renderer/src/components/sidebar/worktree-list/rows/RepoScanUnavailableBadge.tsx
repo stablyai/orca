@@ -28,7 +28,9 @@ export function RepoScanUnavailableBadge({
   const [pending, setPending] = React.useState(false)
   const [open, setOpen] = React.useState(false)
   const [detailsOpen, setDetailsOpen] = React.useState(false)
-  const [copied, showCopied] = useCopyFeedbackState(false)
+  // Counts copies in the feedback window, so each copy changes the announced text and is read again.
+  const [copyCount, showCopyCount] = useCopyFeedbackState(0)
+  const copied = copyCount > 0
   const triggerRef = React.useRef<HTMLButtonElement>(null)
   const cardRef = React.useRef<HTMLDivElement>(null)
   // Set while focus returns to the icon, so that focus does not reopen the card it just left.
@@ -261,14 +263,17 @@ export function RepoScanUnavailableBadge({
                   'Copy details'
                 )}
                 onClick={() =>
-                  void window.api.ui.writeClipboardText(diagnosticText).then(() => showCopied(true))
+                  void window.api.ui
+                    .writeClipboardText(diagnosticText)
+                    .then(() => showCopyCount(copyCount + 1))
                 }
               >
                 {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
               </Button>
               <span className="sr-only" aria-live="polite">
                 {copied
-                  ? t('auto.components.sidebar.RepoScanUnavailableIndicator.copied', 'Copied')
+                  ? t('auto.components.sidebar.RepoScanUnavailableIndicator.copied', 'Copied') +
+                    (copyCount % 2 === 0 ? '\u00a0' : '')
                   : ''}
               </span>
             </div>
