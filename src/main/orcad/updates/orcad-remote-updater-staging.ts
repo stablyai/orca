@@ -1,18 +1,33 @@
-import { rm } from 'node:fs/promises'
+import { readFile, rm } from 'node:fs/promises'
+import { basename, dirname, join, resolve } from 'node:path'
 import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
-import { ORCAD_TARBALL_CORE_ARTIFACTS } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import { ORCAD_NODE_RUNTIME_MARKER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import {
+  ORCAD_REMOTE_DIRNAME,
+  ORCAD_TARBALL_CORE_ARTIFACTS
+} from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import { readDaemonPidRecord } from '../../daemon/providers/lifecycle/daemon-provider-state'
+import { readOrcadActivationRecord } from '../../managed-server/activation/orcad-activation-record-store'
 import {
   assessOrcadLiveDaemonCrossing,
   CURRENT_ORCAD_DAEMON_PROTOCOL,
   describeDaemonProtocols
 } from '../../managed-server/activation/orcad-daemon-protocol-crossing'
+import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import { createLocalOrcadHostTransport } from '../../managed-server/install/orcad-local-host-transport'
 import { readRemoteOrcadBuildHash } from '../../managed-server/install/orcad-remote-build-hash'
+import { gcOldOrcadVersions } from '../../managed-server/install/orcad-remote-gc'
 import { installOrcadBundle } from '../../managed-server/install/orcad-remote-install'
 import { preflightInstalledOrcad } from '../../managed-server/install/orcad-remote-preflight'
-import { ORCAD_INSTALL_MODEL } from '../../managed-server/install/remote-install-model'
+import {
+  ORCAD_INSTALL_MODEL,
+  remoteInstallVersionDirRegex
+} from '../../managed-server/install/remote-install-model'
+import { gcRemoteNodeRuntimeStore } from '../../managed-server/install/remote-node-runtime-store-gc'
 import { computeRemoteInstallDir } from '../../managed-server/install/remote-versioned-install'
 import type { RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
+import { collectOrcadTerminalCensus } from '../diagnostics/orcad-terminal-census'
 import { downloadAndExtractOrcadRelease } from './orcad-release-archive'
 import type { LinuxServerArch, OrcadReleaseTarget } from './orcad-release-source'
 import { probeOrcadRemoteStoreWritable } from './orcad-remote-updater-eligibility'
@@ -24,12 +39,100 @@ export type StagedOrcadCandidate = {
   remoteDir: string
 }
 
+function slotVersionFromDir(
+  dirPath: string | null | undefined,
+  userDataPath: string
+): string | null {
+  if (!dirPath) {
+    return null
+  }
+  const remoteRoot = resolve(join(userDataPath, ORCAD_REMOTE_DIRNAME))
+  const resolved = resolve(dirPath)
+  if (dirname(resolved) !== remoteRoot) {
+    return null
+  }
+  const match = remoteInstallVersionDirRegex(ORCAD_INSTALL_MODEL).exec(basename(resolved))
+  return match?.[1] ?? null
+}
+
+async function readSlotRuntimePins(
+  userDataPath: string,
+  versions: readonly (string | null | undefined)[]
+): Promise<string[]> {
+  const pins = new Set<string>()
+  for (const version of versions) {
+    if (!version) {
+      continue
+    }
+    const slotDir = computeRemoteInstallDir(ORCAD_INSTALL_MODEL, userDataPath, version, 'posix')
+    try {
+      const sha = (await readFile(join(slotDir, ORCAD_NODE_RUNTIME_MARKER_FILENAME), 'utf8')).trim()
+      if (/^[a-f0-9]{64}$/.test(sha)) {
+        pins.add(sha)
+      }
+    } catch {
+      // Missing slot or marker contributes no pin.
+    }
+  }
+  return [...pins]
+}
+
+export async function gcStandaloneOrcadSlots(options: {
+  userDataPath: string
+  host: RemoteHostPlatform
+  installRoot: string
+  keepSlotDir?: string | null
+  conn?: OrcadHostTransport
+}): Promise<void> {
+  const conn = options.conn ?? createLocalOrcadHostTransport()
+  const record = await readOrcadActivationRecord({
+    conn,
+    host: options.host,
+    remoteHome: options.userDataPath
+  })
+  const daemonEntryPath = readDaemonPidRecord()?.entryPath ?? null
+  const liveDaemonVersion = daemonEntryPath
+    ? slotVersionFromDir(dirname(daemonEntryPath), options.userDataPath)
+    : null
+  const runningSlotVersion = slotVersionFromDir(options.installRoot, options.userDataPath)
+  const keepSlotVersion = slotVersionFromDir(options.keepSlotDir, options.userDataPath)
+  const nodeRuntimePins = await readSlotRuntimePins(options.userDataPath, [
+    record.active,
+    record.previous,
+    liveDaemonVersion,
+    runningSlotVersion,
+    keepSlotVersion
+  ])
+  await gcOldOrcadVersions({
+    conn,
+    host: options.host,
+    remoteHome: options.userDataPath,
+    currentDirAbsPath: options.keepSlotDir ?? options.installRoot,
+    record,
+    liveDaemonVersion,
+    nodeRuntimePins
+  })
+  // When running from the base tarball with no slots in .orca-remote, sweep unreferenced runtimes.
+  if (nodeRuntimePins.length === 0) {
+    await gcRemoteNodeRuntimeStore(conn, options.host, options.userDataPath, {
+      currentPins: []
+    })
+  }
+}
+
 export async function stageAndPreflightOrcadRelease(options: {
   userDataPath: string
+  installRoot: string
   arch: LinuxServerArch
   host: RemoteHostPlatform
   release: OrcadReleaseTarget
   downloadRelease?: typeof downloadAndExtractOrcadRelease
+  conn?: OrcadHostTransport
+  installBundle?: typeof installOrcadBundle
+  preflight?: typeof preflightInstalledOrcad
+  readBuildHash?: typeof readRemoteOrcadBuildHash
+  collectTerminalCensus?: () => Promise<OrcadTerminalCensus>
+  gcUnpinnedSlots?: typeof gcStandaloneOrcadSlots
   onPercent: (percent: number) => void
 }): Promise<StagedOrcadCandidate> {
   if (!(await probeOrcadRemoteStoreWritable(options.userDataPath))) {
@@ -37,7 +140,14 @@ export async function stageAndPreflightOrcadRelease(options: {
   }
   const serverTarget = options.arch === 'arm64' ? 'linux-arm64-glibc' : 'linux-x64-glibc'
   const downloadRelease = options.downloadRelease ?? downloadAndExtractOrcadRelease
+  const installBundle = options.installBundle ?? installOrcadBundle
+  const preflightSlot = options.preflight ?? preflightInstalledOrcad
+  const readBuildHash = options.readBuildHash ?? readRemoteOrcadBuildHash
+  const collectCensus = options.collectTerminalCensus ?? (() => collectOrcadTerminalCensus(0))
+  const gcSlots = options.gcUnpinnedSlots ?? gcStandaloneOrcadSlots
+  const conn = options.conn ?? createLocalOrcadHostTransport()
   let stagingDir: string | null = null
+  let installedSlotDir: string | null = null
 
   try {
     const extracted = await downloadRelease({
@@ -52,14 +162,14 @@ export async function stageAndPreflightOrcadRelease(options: {
       )
     }
     options.onPercent(92)
-    const conn = createLocalOrcadHostTransport()
     const remoteDir = computeRemoteInstallDir(
       ORCAD_INSTALL_MODEL,
       options.userDataPath,
       extracted.fullVersion,
       'posix'
     )
-    await installOrcadBundle(
+    installedSlotDir = remoteDir
+    await installBundle(
       {
         conn,
         host: options.host,
@@ -76,7 +186,7 @@ export async function stageAndPreflightOrcadRelease(options: {
       remoteDir
     )
     options.onPercent(96)
-    const preflight = await preflightInstalledOrcad({
+    const preflight = await preflightSlot({
       conn,
       host: options.host,
       remoteInstallDir: remoteDir,
@@ -87,31 +197,47 @@ export async function stageAndPreflightOrcadRelease(options: {
         runtimeVersion: extracted.nodeVersion
       }
     })
-    const liveProtocols = preflight.liveDaemonProtocols
-    if (liveProtocols && liveProtocols.length > 0) {
+    const census = await collectCensus()
+    const noDaemonStarted =
+      census.liveSessions === null &&
+      census.inProcessSessions === 0 &&
+      Array.isArray(preflight.liveDaemonProtocols) &&
+      preflight.liveDaemonProtocols.length === 0
+    if (!noDaemonStarted) {
       const crossing = assessOrcadLiveDaemonCrossing(
-        {
-          liveSessions: 1,
-          startedSinceActivation: 0,
-          inProcessSessions: 0,
-          daemonProtocolVersion: liveProtocols[0] ?? null,
-          daemonProtocolVersions: liveProtocols
-        },
-        preflight.daemonProtocol ?? CURRENT_ORCAD_DAEMON_PROTOCOL
+        census,
+        preflight.daemonProtocol ?? CURRENT_ORCAD_DAEMON_PROTOCOL,
+        preflight.liveDaemonProtocols ?? undefined
       )
       if (crossing.state === 'strands-live-terminals') {
         throw new Error(
           `Update ${options.release.version} cannot attach live terminal daemon (${describeDaemonProtocols(crossing.unattachable)}). Close active terminals and retry.`
         )
       }
+      if (crossing.state === 'unverifiable') {
+        throw new Error(
+          `Cannot verify whether active terminal sessions would survive updating to ${options.release.version}. Retry once the terminal daemon is healthy or after closing active terminals.`
+        )
+      }
     }
-    const buildHash = await readRemoteOrcadBuildHash({ conn, host: options.host }, remoteDir)
+    const buildHash = await readBuildHash({ conn, host: options.host }, remoteDir)
     return {
       fullVersion: extracted.fullVersion,
       appVersion: extracted.appVersion,
       buildHash,
       remoteDir
     }
+  } catch (error) {
+    if (installedSlotDir) {
+      await gcSlots({
+        userDataPath: options.userDataPath,
+        host: options.host,
+        installRoot: options.installRoot,
+        keepSlotDir: null,
+        conn
+      }).catch(() => undefined)
+    }
+    throw error
   } finally {
     if (stagingDir) {
       await rm(stagingDir, { recursive: true, force: true }).catch(() => undefined)

@@ -7,7 +7,6 @@ import type { ProcessSpec } from '@orca/process-host/process-spec'
 import { ORCAD_SERVER_ENTRY_FILENAME } from '../../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import type { ServeOrcaAppArgs } from '../../../../shared/remote-runtime/serve-supervisor/orcad-serve-argv'
 import { orcadPendingActivationPath } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
-import { findBundledWebClientRoot } from '../../../../shared/web-client/bundled-web-client-root'
 import { withOrcadActivationLock } from '../../../../main/managed-server/activation/orcad-activation-lock'
 import { readOrcadActivationRecord } from '../../../../main/managed-server/activation/orcad-activation-record-store'
 import { writeOrcadActivationTransaction } from '../../../../main/managed-server/activation/orcad-activation-transaction-store'
@@ -16,10 +15,6 @@ import {
   withOrcadActivationIncumbentStopped,
   withOrcadActivationSnapshot
 } from '../../../../main/managed-server/activation/orcad-activation-transaction-transitions'
-import {
-  initOrcadHeldFenceTokenFile,
-  ORCAD_HELD_FENCE_TOKENS_FILE_NAME
-} from '../../../../main/managed-server/activation/orcad-held-fence-tokens'
 import { orcadSnapshotDirName } from '../../../../main/managed-server/host-state/orcad-state-snapshot'
 import type { OrcadHostTransport } from '../../../../main/managed-server/install/orcad-host-transport'
 import { createLocalOrcadHostTransport } from '../../../../main/managed-server/install/orcad-local-host-transport'
@@ -29,8 +24,6 @@ import {
   getRemoteHostPlatform,
   type RemoteHostPlatform
 } from '../../../../main/ssh/remote-host/ssh-remote-platform'
-import { findAppSpeechRecognizerDir } from '../../app-launch/serve-speech-recognizer'
-import { stripElectronRunAsNode } from '../../orca-app-executable'
 import { redactingSpawn, shouldRedactSupervisedStdout } from '../startup/serve-pairing-redaction'
 import {
   buildOrcadServeProcessSpec,
@@ -40,7 +33,9 @@ import {
   configuredOrcadReadinessTimeoutMs,
   readPendingOrcadActivationIntent,
   spawnAndJudgeForegroundCandidate,
-  writeOrcadUpdateFailureNotice
+  stopChildAndWait,
+  writeOrcadUpdateFailureNotice,
+  type CandidateSupervisionHandoff
 } from './serve-orcad-candidate-launch'
 import {
   captureCutoverStateSnapshot,
@@ -50,15 +45,11 @@ import {
   type SupervisedOrcadCutoverResult,
   type SupervisedOrcadUpdate
 } from './serve-orcad-cutover-settlement'
+import { resolveOrcadSlotNodeRuntime } from './serve-orcad-slot-selection'
+import { serveSignalExitError } from '../startup/serve-signal-exit-diagnostic'
 
 export { resolveSupervisedOrcadCutoverOutcome }
 export type { SupervisedOrcadCutoverResult, SupervisedOrcadUpdate }
-import {
-  recoverInterruptedSupervisorActivation,
-  reexecSupervisorForActiveSlot,
-  resolveOrcadSlotNodeRuntime,
-  resolveSupervisedOrcadSlot
-} from './serve-orcad-slot-selection'
 
 function localLinuxHost(): RemoteHostPlatform {
   return getRemoteHostPlatform(process.arch === 'arm64' ? 'linux-arm64' : 'linux-x64')
@@ -72,6 +63,7 @@ export async function executeSupervisedOrcadCutover(options: {
   webClientRoot?: string
   speechRecognizerDir?: string
   exitCode: number
+  childPid?: number | null
   isStopped: () => boolean
   conn?: OrcadHostTransport
   host?: RemoteHostPlatform
@@ -84,7 +76,20 @@ export async function executeSupervisedOrcadCutover(options: {
     return { kind: 'none' }
   }
   if (options.isStopped()) {
+    await rm(orcadPendingActivationPath(options.userDataPath), { force: true }).catch(
+      () => undefined
+    )
     return { kind: 'interrupted' }
+  }
+  if (
+    options.childPid !== undefined &&
+    options.childPid !== null &&
+    intent.incumbentPid !== options.childPid
+  ) {
+    await rm(orcadPendingActivationPath(options.userDataPath), { force: true }).catch(
+      () => undefined
+    )
+    return { kind: 'none' }
   }
   if (options.exitCode !== 0) {
     await rm(orcadPendingActivationPath(options.userDataPath), { force: true }).catch(
@@ -116,189 +121,184 @@ export async function executeSupervisedOrcadCutover(options: {
     port: 0
   }
 
+  const promoted: {
+    current: {
+      spec: ProcessSpec
+      child: ChildProcess
+      handoff: CandidateSupervisionHandoff
+    } | null
+  } = { current: null }
   const postCommitGc: { run: (() => Promise<void>) | null } = { run: null }
-  const result = await withOrcadActivationLock<SupervisedOrcadCutoverResult>(
-    { conn, host, remoteHome: options.userDataPath },
-    async (lock): Promise<SupervisedOrcadCutoverResult> => {
-      const now = new Date()
-      const recordBefore = await readOrcadActivationRecord(slotOpts)
-      const candidateSlotDir = computeRemoteInstallDir(
-        ORCAD_INSTALL_MODEL,
-        options.userDataPath,
-        intent.candidateVersion,
-        'posix'
-      )
-      const runtimeInfo = await resolveOrcadSlotNodeRuntime(options.userDataPath, candidateSlotDir)
-      if (!runtimeInfo) {
+  let result: SupervisedOrcadCutoverResult
+  try {
+    result = await withOrcadActivationLock<SupervisedOrcadCutoverResult>(
+      { conn, host, remoteHome: options.userDataPath },
+      async (lock): Promise<SupervisedOrcadCutoverResult> => {
+        const now = new Date()
+        const recordBefore = await readOrcadActivationRecord(slotOpts)
+        const candidateSlotDir = computeRemoteInstallDir(
+          ORCAD_INSTALL_MODEL,
+          options.userDataPath,
+          intent.candidateVersion,
+          'posix'
+        )
+        const runtimeInfo = await resolveOrcadSlotNodeRuntime(
+          options.userDataPath,
+          candidateSlotDir
+        )
+        if (!runtimeInfo) {
+          await rm(orcadPendingActivationPath(options.userDataPath), { force: true }).catch(
+            () => undefined
+          )
+          await writeOrcadUpdateFailureNotice(
+            options.userDataPath,
+            intent.candidateAppVersion,
+            `Candidate slot ${intent.candidateVersion} is missing its pinned Node runtime.`
+          )
+          return { kind: 'rolled-back' }
+        }
+
+        let transaction = withOrcadActivationIncumbentStopped(
+          createOrcadActivationTransaction({
+            transactionId: randomUUID(),
+            candidateVersion: intent.candidateVersion,
+            appVersion: intent.candidateAppVersion,
+            recordBefore,
+            snapshotDirName: orcadSnapshotDirName(intent.candidateVersion, now.getTime()),
+            now
+          }),
+          now
+        )
+        await writeOrcadActivationTransaction(slotOpts, transaction)
+        lock.retainOnError()
         await rm(orcadPendingActivationPath(options.userDataPath), { force: true }).catch(
           () => undefined
         )
-        await writeOrcadUpdateFailureNotice(
-          options.userDataPath,
-          intent.candidateAppVersion,
-          `Candidate slot ${intent.candidateVersion} is missing its pinned Node runtime.`
-        )
-        return { kind: 'rolled-back' }
-      }
 
-      let transaction = withOrcadActivationIncumbentStopped(
-        createOrcadActivationTransaction({
-          transactionId: randomUUID(),
-          candidateVersion: intent.candidateVersion,
-          appVersion: intent.candidateAppVersion,
-          recordBefore,
-          snapshotDirName: orcadSnapshotDirName(intent.candidateVersion, now.getTime()),
-          now
-        }),
-        now
-      )
-      await writeOrcadActivationTransaction(slotOpts, transaction)
-      lock.retainOnError()
-      await rm(orcadPendingActivationPath(options.userDataPath), { force: true }).catch(
-        () => undefined
-      )
-
-      const snap = await captureCutoverStateSnapshot({
-        slotOpts,
-        userDataPath: options.userDataPath,
-        intent,
-        recordBefore,
-        snapshotDirName: transaction.snapshot.dirName,
-        takenAt: now
-      })
-      if (!snap.ok) {
-        await writeOrcadUpdateFailureNotice(
-          options.userDataPath,
-          intent.candidateAppVersion,
-          snap.reason
-        )
-        lock.recovered()
-        return { kind: 'rolled-back' }
-      }
-      transaction = withOrcadActivationSnapshot(transaction, snap.capture, new Date())
-      await writeOrcadActivationTransaction(slotOpts, transaction)
-
-      const candidateSpec = buildOrcadServeProcessSpec(
-        {
-          kind: 'orcad',
-          runtime: runtimeInfo.runtime,
-          entry: join(candidateSlotDir, ORCAD_SERVER_ENTRY_FILENAME),
-          version: intent.candidateVersion
-        },
-        options.args,
-        options.userDataPath,
-        options.baseEnv,
-        options.webClientRoot,
-        options.speechRecognizerDir,
-        undefined
-      )
-      log(
-        `[serve] Starting candidate orcad ${intent.candidateAppVersion} (${intent.candidateVersion}).`
-      )
-      const judged = await spawnAndJudgeForegroundCandidate({
-        spec: candidateSpec,
-        spawnChild,
-        expected: { buildHash: intent.buildHash, fullVersion: intent.candidateVersion },
-        timeoutMs: options.readinessTimeoutMs ?? configuredOrcadReadinessTimeoutMs(),
-        isStopped: options.isStopped
-      })
-      if (judged.outcome === 'interrupted') {
-        lock.retain()
-        return { kind: 'interrupted' }
-      }
-      if (judged.outcome === 'activated') {
-        postCommitGc.run = await commitActivatedOrcadSlot({
+        const snap = await captureCutoverStateSnapshot({
           slotOpts,
           userDataPath: options.userDataPath,
-          candidateSlotDir,
           intent,
           recordBefore,
-          snapshotRecord: snap.snapshotRecord,
+          snapshotDirName: transaction.snapshot.dirName,
+          takenAt: now
+        })
+        if (!snap.ok) {
+          await writeOrcadUpdateFailureNotice(
+            options.userDataPath,
+            intent.candidateAppVersion,
+            snap.reason
+          )
+          lock.recovered()
+          return { kind: 'rolled-back' }
+        }
+        transaction = withOrcadActivationSnapshot(transaction, snap.capture, new Date())
+        await writeOrcadActivationTransaction(slotOpts, transaction)
+
+        const candidateSpec = buildOrcadServeProcessSpec(
+          {
+            kind: 'orcad',
+            runtime: runtimeInfo.runtime,
+            entry: join(candidateSlotDir, ORCAD_SERVER_ENTRY_FILENAME),
+            version: intent.candidateVersion
+          },
+          options.args,
+          options.userDataPath,
+          options.baseEnv,
+          options.webClientRoot,
+          options.speechRecognizerDir,
+          undefined
+        )
+        log(
+          `[serve] Starting candidate orcad ${intent.candidateAppVersion} (${intent.candidateVersion}).`
+        )
+        const judged = await spawnAndJudgeForegroundCandidate({
+          spec: candidateSpec,
+          spawnChild,
+          expected: { buildHash: intent.buildHash, fullVersion: intent.candidateVersion },
+          timeoutMs: options.readinessTimeoutMs ?? configuredOrcadReadinessTimeoutMs(),
+          isStopped: options.isStopped
+        })
+        if (judged.outcome === 'interrupted') {
+          lock.retain()
+          return { kind: 'interrupted' }
+        }
+        if (judged.outcome === 'activated') {
+          try {
+            postCommitGc.run = await commitActivatedOrcadSlot({
+              slotOpts,
+              userDataPath: options.userDataPath,
+              candidateSlotDir,
+              intent,
+              recordBefore,
+              snapshotRecord: snap.snapshotRecord,
+              transaction,
+              readiness: judged.readiness,
+              log
+            })
+          } catch (error) {
+            await stopChildAndWait(judged.child).catch(() => undefined)
+            judged.handoff.release()
+            throw error
+          }
+          promoted.current = { spec: candidateSpec, child: judged.child, handoff: judged.handoff }
+          return { kind: 'activated', runChild: () => Promise.resolve(0) }
+        }
+        return rollbackRejectedOrcadCandidate({
+          slotOpts,
+          appRoot: options.appRoot,
+          userDataPath: options.userDataPath,
+          intent,
+          recordBefore,
           transaction,
-          readiness: judged.readiness,
+          reason: judged.reason,
+          lock,
           log
         })
-        return {
-          kind: 'activated',
-          runChild: () => superviseRunningOrcadChild(candidateSpec, judged.child, spawnChild)
-        }
+      },
+      async () => {
+        const reason = 'Activation lock is held by another update process.'
+        log(`[serve] ${reason}`)
+        return { kind: 'fenced', reason }
       }
-      return rollbackRejectedOrcadCandidate({
-        slotOpts,
-        appRoot: options.appRoot,
-        userDataPath: options.userDataPath,
-        intent,
-        recordBefore,
-        transaction,
-        reason: judged.reason,
-        lock,
-        log
-      })
-    },
-    async () => {
-      const reason = 'Activation lock is held by another update process.'
-      log(`[serve] ${reason}`)
-      return { kind: 'fenced', reason }
+    )
+  } catch (error) {
+    if (promoted.current) {
+      await stopChildAndWait(promoted.current.child).catch(() => undefined)
+      promoted.current.handoff.release()
+      promoted.current = null
     }
-  )
+    throw error
+  }
   if (postCommitGc.run) {
     void postCommitGc.run()
   }
+  if (result.kind === 'activated' && promoted.current) {
+    const { spec, child, handoff } = promoted.current
+    if (options.isStopped()) {
+      await stopChildAndWait(child).catch(() => undefined)
+      handoff.release()
+      return { kind: 'interrupted' }
+    }
+    const earlyExit = handoff.getObservedExit()
+    if (earlyExit) {
+      handoff.release()
+      return {
+        kind: 'activated',
+        runChild: () =>
+          earlyExit.signal && earlyExit.code === null
+            ? Promise.reject(serveSignalExitError(earlyExit.signal))
+            : Promise.resolve(earlyExit.code ?? 1)
+      }
+    }
+    return {
+      kind: 'activated',
+      runChild: () => {
+        const wait = superviseRunningOrcadChild(spec, child, spawnChild)
+        handoff.release()
+        return wait
+      }
+    }
+  }
   return result
-}
-
-export function createSupervisedOrcadUpdate(options: {
-  appRoot: string
-  userDataPath: string
-  args: ServeOrcaAppArgs
-}): SupervisedOrcadUpdate | null {
-  if (process.platform !== 'linux' || (process.arch !== 'x64' && process.arch !== 'arm64')) {
-    return null
-  }
-  initOrcadHeldFenceTokenFile(join(options.userDataPath, ORCAD_HELD_FENCE_TOKENS_FILE_NAME))
-  const conn = createLocalOrcadHostTransport()
-  const host = localLinuxHost()
-  const baseEnv = stripElectronRunAsNode(process.env)
-  const webClientRoot = findBundledWebClientRoot(options.appRoot)
-  const speechRecognizerDir = findAppSpeechRecognizerDir(options.appRoot)
-  const log = (line: string): void => {
-    process.stderr.write(`${line}\n`)
-  }
-  return {
-    prepareStart: async (isStopped) => {
-      const recovery = await recoverInterruptedSupervisorActivation({
-        appRoot: options.appRoot,
-        userDataPath: options.userDataPath,
-        conn,
-        host,
-        log
-      })
-      if (recovery === 'fenced' || isStopped()) {
-        return recovery
-      }
-      const activeSlot = await resolveSupervisedOrcadSlot({
-        appRoot: options.appRoot,
-        userDataPath: options.userDataPath,
-        conn,
-        host,
-        log
-      })
-      if (activeSlot && !isStopped()) {
-        await reexecSupervisorForActiveSlot({ activeSlot, baseAppRoot: options.appRoot, log })
-      }
-      return 'ready'
-    },
-    handlePendingActivation: (exitCode, isStopped) =>
-      executeSupervisedOrcadCutover({
-        ...options,
-        baseEnv,
-        webClientRoot,
-        speechRecognizerDir,
-        exitCode,
-        isStopped,
-        conn,
-        host,
-        log
-      })
-  }
 }

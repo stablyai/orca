@@ -375,4 +375,92 @@ describe('supervised headless orcad cutover and rollback', () => {
     expect(result.kind).toBe('interrupted')
     await expect(readFile(orcadUpdateNoticePath(userDataPath), 'utf8')).rejects.toThrow()
   })
+
+  it('handles candidate exiting during commit without hanging and clears stale pending intent on stop or pid mismatch', async () => {
+    const root = await makeTempDir('orca-cutover-handoff-')
+    const userDataPath = join(root, 'profile')
+    await mkdir(userDataPath, { recursive: true })
+    const fixture = await createTarballAndCandidateSlot(root, userDataPath)
+    const conn = createLocalOrcadHostTransport()
+    const host = getRemoteHostPlatform('linux-x64')
+    const writeIntent = (incumbentPid: number) =>
+      writeFile(
+        orcadPendingActivationPath(userDataPath),
+        JSON.stringify({
+          schemaVersion: 1,
+          candidateVersion: fixture.candidateVersion,
+          candidateAppVersion: fixture.candidateAppVersion,
+          buildHash: fixture.buildHash,
+          fromVersion: '1.4.290',
+          requestedAt: new Date().toISOString(),
+          incumbentPid
+        })
+      )
+
+    // Operator stop before cutover removes stale pending activation intent.
+    await writeIntent(process.pid)
+    const stoppedResult = await executeSupervisedOrcadCutover({
+      appRoot: fixture.appRoot,
+      userDataPath,
+      args: { supervise: true, noPairing: true },
+      baseEnv: {},
+      exitCode: 0,
+      childPid: process.pid,
+      isStopped: () => true,
+      conn,
+      host,
+      log: () => undefined
+    })
+    expect(stoppedResult.kind).toBe('interrupted')
+    await expect(readFile(orcadPendingActivationPath(userDataPath), 'utf8')).rejects.toThrow()
+
+    // Mismatched incumbentPid ignores and deletes stale pending activation intent.
+    await writeIntent(999999)
+    const mismatchResult = await executeSupervisedOrcadCutover({
+      appRoot: fixture.appRoot,
+      userDataPath,
+      args: { supervise: true, noPairing: true },
+      baseEnv: {},
+      exitCode: 0,
+      childPid: process.pid,
+      isStopped: () => false,
+      conn,
+      host,
+      log: () => undefined
+    })
+    expect(mismatchResult.kind).toBe('none')
+    await expect(readFile(orcadPendingActivationPath(userDataPath), 'utf8')).rejects.toThrow()
+
+    // Candidate exiting right after readiness (during commit/fence release) must not hang runChild().
+    await writeIntent(process.pid)
+    const activatedResult = await executeSupervisedOrcadCutover({
+      appRoot: fixture.appRoot,
+      userDataPath,
+      args: { supervise: true, noPairing: true },
+      baseEnv: {},
+      exitCode: 0,
+      childPid: process.pid,
+      isStopped: () => false,
+      conn,
+      host,
+      readinessTimeoutMs: 5_000,
+      log: () => undefined,
+      spawnChild: () =>
+        makeFakeChild((child) => {
+          child.emit('message', {
+            type: ORCAD_SUPERVISOR_READY_MESSAGE_TYPE,
+            readiness: makeReadiness(fixture.buildHash, fixture.candidateVersion, true)
+          })
+          // Crash immediately while commitActivatedOrcadSlot / fence release are awaiting.
+          setTimeout(() => {
+            Object.defineProperty(child, 'exitCode', { value: 42, writable: true })
+            child.emit('exit', 42, null)
+          }, 5)
+        })
+    })
+    expect(activatedResult.kind).toBe('activated')
+    if (activatedResult.kind === 'activated') {
+      await expect(activatedResult.runChild()).resolves.toBe(42)
+    }
+  })
 })

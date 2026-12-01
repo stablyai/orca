@@ -152,12 +152,12 @@ export function promoteRemoteNodeRuntimeCommand(
         joinRemotePath(
           host,
           args.stageDir,
-          ...nodeRuntimeExecutablePath(args.target, args.archive).split('/')
+          ...nodeRuntimeExecutablePath(args.target, asset.archive).split('/')
         )
       )
   const prepareStep = args.bundledExecutablePath
     ? `cp -- ${quotePosixShell(args.bundledExecutablePath)} ${stagedBinary} || { echo ORCA_NODE_RUNTIME_EXTRACT_FAILED; exit 1; }`
-    : `tar -xzf ${quotePosixShell(joinRemotePath(host, args.stageDir, args.archive))} ${quotePosixShell(nodeRuntimeExecutablePath(args.target, args.archive))} || { echo ORCA_NODE_RUNTIME_EXTRACT_FAILED; exit 1; }`
+    : `tar -xzf ${quotePosixShell(joinRemotePath(host, args.stageDir, args.archive))} ${quotePosixShell(nodeRuntimeExecutablePath(args.target, asset.archive))} || { echo ORCA_NODE_RUNTIME_EXTRACT_FAILED; exit 1; }`
   const binDir = quotePosixShell(joinRemotePath(host, args.runtimeDir, 'bin'))
   const temporary = quotePosixShell(
     joinRemotePath(host, args.runtimeDir, 'bin', `node.${args.token}`)

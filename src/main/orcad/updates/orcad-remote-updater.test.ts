@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { readRemoteServerInstallFailure } from '../../../shared/remote-runtime/host-updates/remote-server-install-failure-probe'
 import { orcadUpdateNoticePath } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { createOrcadRemoteUpdaterController } from './orcad-remote-updater'
+import { stageAndPreflightOrcadRelease } from './orcad-remote-updater-staging'
+import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 
 const tempDirs: string[] = []
 
@@ -127,6 +129,120 @@ describe('createOrcadRemoteUpdaterController capability gating', () => {
       installRoot: activatedSlot
     })
     expect(fromSlot.advertisesCapability).toBe(true)
+
+    // Existing read-only .orca-remote inside a writable profile stays manual.
+    const roUserData = join(root, 'profile-ro-remote')
+    const roRemoteDir = join(roUserData, '.orca-remote')
+    await mkdir(roRemoteDir, { recursive: true })
+    await chmod(roRemoteDir, 0o500)
+    try {
+      const roRemote = await createOrcadRemoteUpdaterController({
+        ...baseOpts,
+        userDataPath: roUserData
+      })
+      expect(roRemote.advertisesCapability).toBe(false)
+    } finally {
+      await chmod(roRemoteDir, 0o700)
+    }
+  })
+
+  it('uses live terminal census rather than hardcoded liveSessions for 2-gen daemon protocol jumps', async () => {
+    const root = await makeTempDir('orca-updater-crossing-')
+    const userDataPath = join(root, 'profile')
+    await mkdir(userDataPath, { recursive: true })
+    const { installRoot } = await createStandaloneTarballFixture(root)
+    const host = getRemoteHostPlatform('linux-x64')
+    const release = {
+      tag: 'v1.4.300',
+      version: '1.4.300',
+      assetName: 'orca-server-linux-x64.tar.gz',
+      tarballUrl: 'https://example.invalid/orca.tar.gz',
+      expectedSha256: 'a'.repeat(64)
+    }
+    const baseStageOpts = {
+      userDataPath,
+      installRoot,
+      arch: 'x64' as const,
+      host,
+      release,
+      onPercent: () => undefined,
+      gcUnpinnedSlots: async () => undefined,
+      downloadRelease: async () => ({
+        stagingDir: join(root, 'stage-noop'),
+        topDir: join(root, 'top'),
+        orcadDir: join(root, 'orcad'),
+        appVersion: '1.4.300',
+        fullVersion: '0.1.0+333333333333',
+        nodeVersion: '22.14.0',
+        nodeSha256: 'b'.repeat(64),
+        bundledNodeExecutablePath: join(root, 'node')
+      }),
+      installBundle: async () => 'uploaded' as const,
+      readBuildHash: async () => 'h'.repeat(64)
+    }
+
+    const basePreflight = {
+      type: 'orca_profile_state_ready' as const,
+      nonce: 'n',
+      runtime: 'node' as const,
+      runtimeVersion: '22.14.0',
+      artifactVersion: '0.1.0+333333333333',
+      sqliteVersion: '3.45.0',
+      revision: 1,
+      daemonProtocol: { protocolVersion: 12, previousProtocolVersions: [11] }
+    }
+
+    // Idle supervised daemon (protocol 10) + candidate supporting only protocol 12: succeeds when liveSessions === 0.
+    const staged = await stageAndPreflightOrcadRelease({
+      ...baseStageOpts,
+      preflight: async () => ({
+        ...basePreflight,
+        liveDaemonProtocols: [10]
+      }),
+      collectTerminalCensus: async () => ({
+        liveSessions: 0,
+        startedSinceActivation: 0,
+        daemonProtocolVersion: null,
+        daemonProtocolVersions: [],
+        inProcessSessions: 0
+      })
+    })
+    expect(staged.fullVersion).toBe('0.1.0+333333333333')
+
+    // With an active terminal on protocol 10, the same 2-gen jump is refused cleanly.
+    await expect(
+      stageAndPreflightOrcadRelease({
+        ...baseStageOpts,
+        preflight: async () => ({
+          ...basePreflight,
+          liveDaemonProtocols: [10]
+        }),
+        collectTerminalCensus: async () => ({
+          liveSessions: 1,
+          startedSinceActivation: 0,
+          daemonProtocolVersion: 10,
+          daemonProtocolVersions: [10],
+          inProcessSessions: 0
+        })
+      })
+    ).rejects.toThrow(/Close active terminals/)
+
+    // Unverifiable daemon crossing when liveSessions > 0 is also refused rather than silently skipped.
+    await expect(
+      stageAndPreflightOrcadRelease({
+        ...baseStageOpts,
+        preflight: async () => ({
+          ...basePreflight,
+          liveDaemonProtocols: null
+        }),
+        collectTerminalCensus: async () => ({
+          liveSessions: 1,
+          startedSinceActivation: 0,
+          daemonProtocolVersion: null,
+          inProcessSessions: 0
+        })
+      })
+    ).rejects.toThrow(/Cannot verify/)
   })
 
   it('surfaces persisted rollback notice on startup and across new runtimeId in failure probe', async () => {

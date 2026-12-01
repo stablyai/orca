@@ -96,6 +96,22 @@ describe.skipIf(process.platform === 'win32')('remote pinned-Node runtime store'
     )
   })
 
+  it('extracts pinned archive member even when uploaded archive has a repair prefix', () => {
+    const host = getRemoteHostPlatform('linux-x64')
+    const pinnedArchive = NODE_RUNTIME_ASSETS['linux-x64-glibc'].archive
+    const expectedMember = `${pinnedArchive.replace(/\.tar\.gz$/, '')}/bin/node`
+    const command = promoteRemoteNodeRuntimeCommand(host, {
+      stageDir: '/tmp/stage',
+      archive: `repair-1-${pinnedArchive}`,
+      runtimeDir: '/tmp/runtimes/node-abc',
+      target: 'linux-x64-glibc',
+      token: 'tok'
+    })
+    expect(command).toContain(`repair-1-${pinnedArchive}`)
+    expect(command).toContain(expectedMember)
+    expect(command).not.toContain(`repair-1-${pinnedArchive.replace(/\.tar\.gz$/, '')}/bin/node`)
+  })
+
   it.skipIf(!archive)(
     'extracts, verifies, self-tests and publishes the official archive on the host',
     () => {

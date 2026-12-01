@@ -1,7 +1,22 @@
-import { access, constants, mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
+import {
+  access,
+  constants,
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  writeFile
+} from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
+import type {
+  RemoteServerUpdaterSnapshot,
+  RemoteServerUpdateSupport
+} from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import type { UpdateStatus } from '../../../shared/updater/update-status-types'
+import type { configureRemoteServerUpdater } from '../../runtime/hosts/management/remote-server-updater'
 import {
   ORCAD_REMOTE_DIRNAME,
   ORCAD_SUPERVISOR_READY_MESSAGE_TYPE,
@@ -30,7 +45,10 @@ export async function probeOrcadRemoteStoreWritable(userDataPath: string): Promi
   try {
     await access(remoteDir, constants.W_OK)
     return true
-  } catch {
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException | null)?.code !== 'ENOENT') {
+      return false
+    }
     try {
       await access(userDataPath, constants.W_OK)
       return true
@@ -101,6 +119,61 @@ export async function writePendingActivationIntent(
   await mkdir(dirname(targetPath), { recursive: true, mode: 0o700 })
   await writeFile(tempPath, `${JSON.stringify(intent, null, 2)}\n`, { mode: 0o600 })
   await rename(tempPath, targetPath)
+}
+
+export const ORCAD_STAGING_DIR_PREFIX = '.staging-'
+
+export async function cleanupStaleOrcadStagingDirs(
+  userDataPath: string,
+  keepDirName?: string
+): Promise<void> {
+  const remoteRoot = join(userDataPath, ORCAD_REMOTE_DIRNAME)
+  let entries
+  try {
+    entries = await readdir(remoteRoot, { withFileTypes: true })
+  } catch {
+    return
+  }
+  for (const entry of entries) {
+    if (
+      !entry.isDirectory() ||
+      !entry.name.startsWith(ORCAD_STAGING_DIR_PREFIX) ||
+      (keepDirName && entry.name === keepDirName)
+    ) {
+      continue
+    }
+    await rm(join(remoteRoot, entry.name), { recursive: true, force: true }).catch(() => undefined)
+  }
+}
+
+export function createManualOrcadUpdaterController(getAppVersion: () => string): {
+  advertisesCapability: false
+  support: RemoteServerUpdateSupport
+  adapter: Parameters<typeof configureRemoteServerUpdater>[0]
+} {
+  const support: RemoteServerUpdateSupport = {
+    installMode: 'unsupported-headless-serve',
+    automatic: false,
+    reason: 'manual-service-update-required'
+  }
+  const rejectManual = (): never => {
+    throw new Error('remote_update_manual_required')
+  }
+  return {
+    advertisesCapability: false,
+    support,
+    adapter: {
+      getSnapshot: (runtimeId): RemoteServerUpdaterSnapshot => ({
+        appVersion: getAppVersion(),
+        runtimeId,
+        support,
+        status: { state: 'idle' }
+      }),
+      check: rejectManual,
+      download: rejectManual,
+      install: rejectManual
+    }
+  }
 }
 
 export function notifySupervisorOrcadReady(readiness: unknown): void {

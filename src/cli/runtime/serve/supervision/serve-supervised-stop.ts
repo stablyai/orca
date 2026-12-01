@@ -18,6 +18,7 @@ export function resetSupervisedServeStop(
   supervisedStop = new AbortController()
   supervisedSpawnGate = gate
   supervisedSpawnHeld = held
+  lastChildPid = null
 }
 
 /** Checked synchronously right before a first spawn: a desktop install may have begun since. */
@@ -39,14 +40,20 @@ export function supervisedStopSignal(): AbortSignal {
 
 type ServeChild = { pid: number | null; stop: () => void }
 let currentChild: ServeChild | null = null
+let lastChildPid: number | null = null
 
 export function currentServeChild(): ServeChild | null {
   return currentChild
 }
 
+export function lastServeChildPid(): number | null {
+  return lastChildPid
+}
+
 /** A stop that reached `--supervise` before this child existed is passed on to it now. */
 export function trackServeChild(child: ServeChild): void {
   currentChild = child
+  lastChildPid = child.pid
   if (supervisedStopRequested) {
     child.stop()
   }

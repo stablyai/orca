@@ -44,6 +44,7 @@ import {
   writeOrcadUpdateFailureNotice
 } from './serve-orcad-candidate-launch'
 import { readBaseTarballVersion, resolveBaseTarballIncumbent } from './serve-orcad-slot-selection'
+import { lastServeChildPid } from '../supervision/serve-supervised-stop'
 
 export type SupervisedOrcadCutoverResult =
   | { kind: 'none' }
@@ -56,7 +57,8 @@ export type SupervisedOrcadUpdate = {
   prepareStart: (isStopped: () => boolean) => Promise<'ready' | 'fenced'>
   handlePendingActivation: (
     exitCode: number,
-    isStopped: () => boolean
+    isStopped: () => boolean,
+    childPid?: number | null
   ) => Promise<SupervisedOrcadCutoverResult>
 }
 
@@ -64,9 +66,10 @@ export async function resolveSupervisedOrcadCutoverOutcome(
   orcadUpdate: SupervisedOrcadUpdate,
   exitCode: number,
   isStopped: () => boolean,
-  log: (line: string) => void
+  log: (line: string) => void,
+  childPid: number | null = lastServeChildPid()
 ): Promise<'none' | 'stop' | 'retry' | (() => Promise<number>)> {
-  const cutover = await orcadUpdate.handlePendingActivation(exitCode, isStopped)
+  const cutover = await orcadUpdate.handlePendingActivation(exitCode, isStopped, childPid)
   if (cutover.kind === 'interrupted') {
     return 'stop'
   }

@@ -12,6 +12,7 @@ import {
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
 import { waitForRecipeJson } from './serve-recipe-json'
 import { superviseForegroundServe } from '../updates/serve-update-supervisor'
+import { serveSignalExitError } from './serve-signal-exit-diagnostic'
 import { isSupervisedSpawnHeld } from '../supervision/serve-supervised-stop'
 import { redactingSpawn, shouldRedactSupervisedStdout } from './serve-pairing-redaction'
 import {
@@ -126,6 +127,12 @@ export function superviseRunningOrcadChild(
   child: ChildProcess,
   spawnChild: (spec: ProcessSpec) => ChildProcess = spawnProcess
 ): Promise<number> {
+  if (child.exitCode !== null) {
+    return Promise.resolve(child.exitCode)
+  }
+  if (child.signalCode !== null) {
+    return Promise.reject(serveSignalExitError(child.signalCode))
+  }
   return superviseForegroundServe({
     spec,
     spawnChild,

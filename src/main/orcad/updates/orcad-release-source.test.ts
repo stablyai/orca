@@ -4,8 +4,9 @@ import { createServer, type RequestListener, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
+import { Writable } from 'node:stream'
 import { afterEach, describe, expect, it } from 'vitest'
-import { downloadAndExtractOrcadRelease } from './orcad-release-archive'
+import { downloadAndExtractOrcadRelease, streamAndHashDownload } from './orcad-release-archive'
 import {
   assertVerifiedReleaseUrl,
   fetchWithVerifiedRedirects,
@@ -235,5 +236,95 @@ describe('orcad-release-source', () => {
     expect(extracted.fullVersion).toBe('0.1.0+abcdef123456')
     expect(extracted.nodeVersion).toBe('22.14.0')
     expect(extracted.nodeSha256).toBe(good.nodeSha256)
+  })
+
+  it('allows slow progressing downloads past the stall timeout, aborts stalls, sweeps stale staging dirs, and catches write stream errors', async () => {
+    const root = await makeTempDir('orca-release-stream-')
+    const userData = join(root, 'profile')
+    await mkdir(join(userData, '.orca-remote', '.staging-orphan-old'), { recursive: true })
+    await writeFile(join(userData, '.orca-remote', '.staging-orphan-old', 'partial.bin'), 'junk')
+    const good = await buildSampleTarball(join(root, 'good'))
+    const { readFile } = await import('node:fs/promises')
+    const goodBytes = await readFile(good.archivePath)
+
+    const { baseUrl } = await startServer((req, res) => {
+      if (req.url === '/download/v1.4.300/orca-server-linux-x64.tar.gz') {
+        res.writeHead(200, { 'content-length': String(goodBytes.byteLength) })
+        const chunkSize = Math.max(1, Math.ceil(goodBytes.byteLength / 4))
+        let offset = 0
+        const sendNext = (): void => {
+          if (offset >= goodBytes.byteLength) {
+            res.end()
+            return
+          }
+          res.write(goodBytes.subarray(offset, offset + chunkSize))
+          offset += chunkSize
+          setTimeout(sendNext, 45)
+        }
+        sendNext()
+        return
+      }
+      if (req.url === '/download/v1.4.302/orca-server-linux-x64.tar.gz') {
+        res.writeHead(200, { 'content-length': '1024' })
+        res.write(Buffer.from('partial'))
+        return
+      }
+      res.writeHead(404)
+      res.end()
+    })
+
+    // 4 chunks x 45ms = ~180ms total > 100ms inactivityTimeoutMs: succeeds because each chunk resets timer.
+    const extracted = await downloadAndExtractOrcadRelease({
+      userDataPath: userData,
+      baseUrlOverride: baseUrl,
+      inactivityTimeoutMs: 120,
+      release: {
+        tag: 'v1.4.300',
+        version: '1.4.300',
+        assetName: 'orca-server-linux-x64.tar.gz',
+        tarballUrl: `${baseUrl}/download/v1.4.300/orca-server-linux-x64.tar.gz`,
+        expectedSha256: good.sha256
+      }
+    })
+    expect(extracted.appVersion).toBe('1.4.300')
+    // Orphan .staging-orphan-old was swept before download started.
+    const entries = await readdir(join(userData, '.orca-remote'))
+    expect(entries).not.toContain('.staging-orphan-old')
+
+    // Genuine stall aborts cleanly once inactivityTimeoutMs elapses.
+    await expect(
+      downloadAndExtractOrcadRelease({
+        userDataPath: userData,
+        baseUrlOverride: baseUrl,
+        inactivityTimeoutMs: 80,
+        release: {
+          tag: 'v1.4.302',
+          version: '1.4.302',
+          assetName: 'orca-server-linux-x64.tar.gz',
+          tarballUrl: `${baseUrl}/download/v1.4.302/orca-server-linux-x64.tar.gz`,
+          expectedSha256: '0'.repeat(64)
+        }
+      })
+    ).rejects.toThrow(/stalled|abort/i)
+
+    // Async write-stream error rejects cleanly instead of crashing via uncaughtException.
+    const failingStream = new Writable({
+      write(_chunk, _enc, cb) {
+        queueMicrotask(() =>
+          cb(Object.assign(new Error('ENOSPC: no space left'), { code: 'ENOSPC' }))
+        )
+      }
+    })
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array([1, 2, 3, 4]))
+        controller.close()
+      }
+    })
+    await expect(
+      streamAndHashDownload(new Response(body), join(root, 'unused.tar.gz'), {
+        fileStream: failingStream
+      })
+    ).rejects.toThrow(/ENOSPC/)
   })
 })

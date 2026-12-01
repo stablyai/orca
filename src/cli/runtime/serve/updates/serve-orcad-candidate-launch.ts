@@ -18,9 +18,18 @@ import {
 } from '../../../../main/managed-server/activation/orcad-activation-gate'
 import { resolveOrcadActivationReadinessTimeout } from '../../../../main/managed-server/activation/orcad-activation-lock'
 import type { ServeReadiness } from '../../../../main/server/serve-readiness'
-import { trackServeChild, untrackServeChild } from '../supervision/serve-supervised-stop'
+import {
+  supervisedStopSignal,
+  trackServeChild,
+  untrackServeChild
+} from '../supervision/serve-supervised-stop'
 
 const CANDIDATE_STOP_GRACE_MS = 10_000
+
+export type CandidateSupervisionHandoff = {
+  release: () => void
+  getObservedExit: () => { code: number | null; signal: NodeJS.Signals | null } | null
+}
 
 export async function readPendingOrcadActivationIntent(
   userDataPath: string
@@ -81,7 +90,7 @@ export function configuredOrcadReadinessTimeoutMs(): number {
   )
 }
 
-async function stopChildAndWait(child: ChildProcess): Promise<void> {
+export async function stopChildAndWait(child: ChildProcess): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null) {
     return
   }
@@ -107,11 +116,17 @@ export async function spawnAndJudgeForegroundCandidate(options: {
   timeoutMs: number
   isStopped: () => boolean
 }): Promise<
-  | { outcome: 'activated'; child: ChildProcess; readiness: ServeReadiness }
+  | {
+      outcome: 'activated'
+      child: ChildProcess
+      readiness: ServeReadiness
+      handoff: CandidateSupervisionHandoff
+    }
   | { outcome: 'rejected'; reason: string }
   | { outcome: 'interrupted' }
 > {
   const child = options.spawnChild(options.spec)
+  const stopSignal = supervisedStopSignal()
   const tracked = {
     pid: child.pid ?? null,
     stop: () => {
@@ -120,13 +135,22 @@ export async function spawnAndJudgeForegroundCandidate(options: {
       }
     }
   }
+  const onStopAbort = (): void => {
+    tracked.stop()
+  }
+  stopSignal.addEventListener('abort', onStopAbort, { once: true })
   trackServeChild(tracked)
+  const releaseBase = (): void => {
+    stopSignal.removeEventListener('abort', onStopAbort)
+    untrackServeChild(tracked)
+  }
 
   type WaitResult =
     | { kind: 'ready'; readiness: ServeReadiness }
     | { kind: 'exit'; code: number | null; signal: NodeJS.Signals | null }
     | { kind: 'error'; error: Error }
     | { kind: 'timeout' }
+    | { kind: 'stopped' }
 
   const waitResult = await new Promise<WaitResult>((resolveWait) => {
     let settled = false
@@ -136,10 +160,20 @@ export async function spawnAndJudgeForegroundCandidate(options: {
       }
       settled = true
       clearTimeout(timer)
+      stopSignal.removeEventListener('abort', onWaitStop)
       child.off('message', onMessage)
       child.off('exit', onExit)
       child.off('error', onError)
       resolveWait(result)
+    }
+    const onWaitStop = (): void => finish({ kind: 'stopped' })
+    if (options.isStopped() || stopSignal.aborted) {
+      finish({ kind: 'stopped' })
+      return
+    }
+    if (child.exitCode !== null || child.signalCode !== null) {
+      finish({ kind: 'exit', code: child.exitCode, signal: child.signalCode })
+      return
     }
     const onMessage = (value: unknown): void => {
       const readiness = parseCandidateReadyMessage(value)
@@ -154,30 +188,31 @@ export async function spawnAndJudgeForegroundCandidate(options: {
       finish({ kind: 'error', error })
     }
     const timer = setTimeout(() => finish({ kind: 'timeout' }), options.timeoutMs)
+    stopSignal.addEventListener('abort', onWaitStop, { once: true })
     child.on('message', onMessage)
     child.once('exit', onExit)
     child.once('error', onError)
   })
 
-  if (options.isStopped()) {
-    untrackServeChild(tracked)
+  if (options.isStopped() || waitResult.kind === 'stopped') {
     await stopChildAndWait(child)
+    releaseBase()
     return { outcome: 'interrupted' }
   }
   if (waitResult.kind === 'error') {
-    untrackServeChild(tracked)
+    releaseBase()
     return { outcome: 'rejected', reason: `Could not start candidate: ${waitResult.error.message}` }
   }
   if (waitResult.kind === 'exit') {
-    untrackServeChild(tracked)
+    releaseBase()
     return {
       outcome: 'rejected',
       reason: `Candidate exited before readiness (code=${String(waitResult.code)}, signal=${String(waitResult.signal)}).`
     }
   }
   if (waitResult.kind === 'timeout') {
-    untrackServeChild(tracked)
     await stopChildAndWait(child)
+    releaseBase()
     return {
       outcome: 'rejected',
       reason: `Candidate did not report readiness within ${options.timeoutMs}ms.`
@@ -186,11 +221,31 @@ export async function spawnAndJudgeForegroundCandidate(options: {
 
   const verdict = evaluateOrcadActivation(waitResult.readiness, options.expected)
   if (verdict.decision === 'activate') {
-    // superviseRunningOrcadChild takes over tracking once the activation lock releases.
-    untrackServeChild(tracked)
-    return { outcome: 'activated', child, readiness: waitResult.readiness }
+    // Keep child tracked and observe exits across commit and lock release until supervision attaches.
+    let observedExit: { code: number | null; signal: NodeJS.Signals | null } | null =
+      child.exitCode !== null || child.signalCode !== null
+        ? { code: child.exitCode, signal: child.signalCode }
+        : null
+    const onPromotedExit = (code: number | null, signal: NodeJS.Signals | null): void => {
+      observedExit ??= { code, signal }
+    }
+    if (!observedExit) {
+      child.once('exit', onPromotedExit)
+    }
+    const handoff: CandidateSupervisionHandoff = {
+      release: () => {
+        child.off('exit', onPromotedExit)
+        releaseBase()
+      },
+      getObservedExit: () =>
+        observedExit ??
+        (child.exitCode !== null || child.signalCode !== null
+          ? { code: child.exitCode, signal: child.signalCode }
+          : null)
+    }
+    return { outcome: 'activated', child, readiness: waitResult.readiness, handoff }
   }
-  untrackServeChild(tracked)
   await stopChildAndWait(child)
+  releaseBase()
   return { outcome: 'rejected', reason: verdict.reason }
 }

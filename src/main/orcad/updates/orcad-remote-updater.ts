@@ -22,6 +22,8 @@ import type { downloadAndExtractOrcadRelease } from './orcad-release-archive'
 import { resolveOrcadReleaseTarget, type OrcadReleaseTarget } from './orcad-release-source'
 import {
   asLinuxServerArch,
+  cleanupStaleOrcadStagingDirs,
+  createManualOrcadUpdaterController,
   detectStandaloneOrcadInstall,
   notifySupervisorOrcadReady,
   probeOrcadRemoteStoreWritable,
@@ -29,6 +31,7 @@ import {
   writePendingActivationIntent
 } from './orcad-remote-updater-eligibility'
 import {
+  gcStandaloneOrcadSlots,
   stageAndPreflightOrcadRelease,
   type StagedOrcadCandidate
 } from './orcad-remote-updater-staging'
@@ -49,6 +52,9 @@ export type OrcadRemoteUpdaterSetupOptions = {
   getAppVersion?: () => string
   resolveRelease?: typeof resolveOrcadReleaseTarget
   downloadRelease?: typeof downloadAndExtractOrcadRelease
+  stageRelease?: typeof stageAndPreflightOrcadRelease
+  gcUnpinnedSlots?: typeof gcStandaloneOrcadSlots
+  isSlotComplete?: (remoteDir: string) => Promise<boolean>
 }
 
 function defaultAppVersion(): string {
@@ -76,32 +82,7 @@ export async function createOrcadRemoteUpdaterController(
     (await probeOrcadRemoteStoreWritable(options.userDataPath))
 
   if (!eligible || arch === null) {
-    const manualSupport: RemoteServerUpdateSupport = {
-      installMode: 'unsupported-headless-serve',
-      automatic: false,
-      reason: 'manual-service-update-required'
-    }
-    return {
-      advertisesCapability: false,
-      support: manualSupport,
-      adapter: {
-        getSnapshot: (runtimeId): RemoteServerUpdaterSnapshot => ({
-          appVersion: getAppVersion(),
-          runtimeId,
-          support: manualSupport,
-          status: { state: 'idle' }
-        }),
-        check: () => {
-          throw new Error('remote_update_manual_required')
-        },
-        download: () => {
-          throw new Error('remote_update_manual_required')
-        },
-        install: () => {
-          throw new Error('remote_update_manual_required')
-        }
-      }
-    }
+    return createManualOrcadUpdaterController(getAppVersion)
   }
 
   const support: RemoteServerUpdateSupport = {
@@ -114,12 +95,32 @@ export async function createOrcadRemoteUpdaterController(
     ...ORCAD_INSTALL_MODEL,
     requiredArtifacts: () => [...ORCAD_TARBALL_CORE_ARTIFACTS]
   }
+  const stageRelease = options.stageRelease ?? stageAndPreflightOrcadRelease
+  const gcSlots = options.gcUnpinnedSlots ?? gcStandaloneOrcadSlots
+  const checkSlotComplete =
+    options.isSlotComplete ??
+    ((remoteDir: string) =>
+      isRemoteInstallComplete(
+        createLocalOrcadHostTransport(),
+        tarballInstallModel,
+        remoteDir,
+        host
+      ))
+  await cleanupStaleOrcadStagingDirs(options.userDataPath).catch(() => undefined)
 
   let status: UpdateStatus = await readInitialFailureStatus(options.userDataPath)
   let checkedRelease: OrcadReleaseTarget | null = null
   let stagedCandidate: StagedOrcadCandidate | null = null
   let activeOperation: 'checking' | 'downloading' | 'installing' | null = null
   let operationGeneration = 0
+
+  const gcSupersededSlots = (keepSlotDir: string | null): Promise<void> =>
+    gcSlots({
+      userDataPath: options.userDataPath,
+      host,
+      installRoot: options.installRoot,
+      keepSlotDir
+    }).catch(() => undefined)
 
   const getSnapshot = (runtimeId: string): RemoteServerUpdaterSnapshot => ({
     appVersion: getAppVersion(),
@@ -155,6 +156,7 @@ export async function createOrcadRemoteUpdaterController(
       checkedRelease = resolved.release
       if (stagedCandidate && stagedCandidate.appVersion !== resolved.release.version) {
         stagedCandidate = null
+        await gcSupersededSlots(null)
       }
       status = { state: 'available', version: resolved.release.version, changelog: null }
     } catch (error) {
@@ -174,13 +176,16 @@ export async function createOrcadRemoteUpdaterController(
   }
 
   const runDownload = async (generation: number, release: OrcadReleaseTarget): Promise<void> => {
+    const previousStaged = stagedCandidate
     try {
-      const staged = await stageAndPreflightOrcadRelease({
+      const staged = await stageRelease({
         userDataPath: options.userDataPath,
+        installRoot: options.installRoot,
         arch,
         host,
         release,
         downloadRelease: options.downloadRelease,
+        gcUnpinnedSlots: gcSlots,
         onPercent: (percent) => {
           if (generation === operationGeneration && activeOperation === 'downloading') {
             status = { state: 'downloading', percent, version: release.version }
@@ -189,6 +194,9 @@ export async function createOrcadRemoteUpdaterController(
       })
       if (generation === operationGeneration) {
         stagedCandidate = staged
+        if (previousStaged && previousStaged.remoteDir !== staged.remoteDir) {
+          await gcSupersededSlots(staged.remoteDir)
+        }
         status = { state: 'downloaded', version: staged.appVersion }
       }
     } catch (error) {
@@ -242,31 +250,27 @@ export async function createOrcadRemoteUpdaterController(
         if (status.state !== 'downloaded' || !stagedCandidate) {
           throw new Error('remote_update_not_downloaded')
         }
-        if (!(await probeOrcadRemoteStoreWritable(options.userDataPath))) {
-          throw new Error('Update storage directory is not writable.')
-        }
         const candidate = stagedCandidate
-        const complete = await isRemoteInstallComplete(
-          createLocalOrcadHostTransport(),
-          tarballInstallModel,
-          candidate.remoteDir,
-          host
-        )
-        if (!complete) {
-          stagedCandidate = null
-          status = {
-            state: 'error',
-            failurePhase: 'install',
-            version: candidate.appVersion,
-            message: 'Staged update slot is incomplete. Download the update again.',
-            retryable: true
-          }
-          throw new Error('remote_update_not_downloaded')
-        }
         const fromVersion = getAppVersion()
+        // Reserve ownership synchronously before any await so concurrent installs cannot race.
         activeOperation = 'installing'
-        status = { state: 'downloaded', version: candidate.appVersion, installing: true }
         try {
+          if (!(await probeOrcadRemoteStoreWritable(options.userDataPath))) {
+            throw new Error('Update storage directory is not writable.')
+          }
+          const complete = await checkSlotComplete(candidate.remoteDir)
+          if (!complete) {
+            stagedCandidate = null
+            status = {
+              state: 'error',
+              failurePhase: 'install',
+              version: candidate.appVersion,
+              message: 'Staged update slot is incomplete. Download the update again.',
+              retryable: true
+            }
+            throw new Error('remote_update_not_downloaded')
+          }
+          status = { state: 'downloaded', version: candidate.appVersion, installing: true }
           await writePendingActivationIntent(options.userDataPath, {
             schemaVersion: 1,
             candidateVersion: candidate.fullVersion,
@@ -278,12 +282,14 @@ export async function createOrcadRemoteUpdaterController(
           })
         } catch (error) {
           activeOperation = null
-          status = {
-            state: 'error',
-            failurePhase: 'install',
-            version: candidate.appVersion,
-            message: errorMessage(error),
-            retryable: true
+          if (status.state !== 'error') {
+            status = {
+              state: 'error',
+              failurePhase: 'install',
+              version: candidate.appVersion,
+              message: errorMessage(error),
+              retryable: true
+            }
           }
           throw error
         }

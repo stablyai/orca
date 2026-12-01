@@ -66,19 +66,41 @@ export async function fetchWithVerifiedRedirects(
     method?: 'GET' | 'HEAD'
     allowLoopbackHttp: boolean
     signal?: AbortSignal
+    headersTimeoutOnly?: boolean
+    timeoutMs?: number
     fetcher?: typeof fetch
   }
 ): Promise<{ response: Response; finalUrl: string }> {
   const fetcher = options.fetcher ?? fetch
   const method = options.method ?? 'GET'
+  const timeoutMs = options.timeoutMs ?? FETCH_TIMEOUT_MS
   let current = assertVerifiedReleaseUrl(initialUrl, options.allowLoopbackHttp).toString()
 
   for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop += 1) {
-    const response = await fetcher(current, {
-      method,
-      redirect: 'manual',
-      signal: options.signal ?? AbortSignal.timeout(FETCH_TIMEOUT_MS)
-    })
+    const hopController = options.headersTimeoutOnly ? new AbortController() : null
+    const hopTimer = hopController
+      ? setTimeout(
+          () => hopController.abort(new Error(`Release request timed out after ${timeoutMs}ms.`)),
+          timeoutMs
+        )
+      : null
+    const signal = hopController
+      ? options.signal
+        ? AbortSignal.any([options.signal, hopController.signal])
+        : hopController.signal
+      : (options.signal ?? AbortSignal.timeout(timeoutMs))
+    let response: Response
+    try {
+      response = await fetcher(current, {
+        method,
+        redirect: 'manual',
+        signal
+      })
+    } finally {
+      if (hopTimer) {
+        clearTimeout(hopTimer)
+      }
+    }
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get('location')
       if (!location) {

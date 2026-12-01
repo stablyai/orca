@@ -53,7 +53,7 @@ import {
   servedAppImageForBrowser,
   supervisedAppImageUpdate
 } from './serve/updates/serve-appimage-update'
-import { createSupervisedOrcadUpdate } from './serve/updates/serve-orcad-activation'
+import { createSupervisedOrcadUpdate } from './serve/updates/serve-orcad-update-controller'
 import { relocateThisServeSupervisor } from './serve/supervision/serve-supervisor-relocation'
 import {
   noteServeSupervisorStart,

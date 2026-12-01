@@ -119,4 +119,26 @@ describe('createLocalOrcadHostTransport', () => {
       })
     ).rejects.toThrow()
   })
+
+  it('closes and terminates the spawned local child when transport signal aborts', async () => {
+    const controller = new AbortController()
+    const transport = createLocalOrcadHostTransport({ signal: controller.signal })
+    const channel = await transport.exec('sleep 30')
+    let exited = false
+    channel.once('exit', () => {
+      exited = true
+    })
+    const errorPromise = new Promise<Error>((resolve) => channel.once('error', resolve))
+    controller.abort()
+    const error = await errorPromise
+    expect(error.name).toBe('AbortError')
+    await new Promise<void>((resolve) => {
+      if (exited) {
+        resolve()
+        return
+      }
+      channel.once('exit', () => resolve())
+    })
+    expect(exited).toBe(true)
+  })
 })

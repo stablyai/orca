@@ -120,6 +120,7 @@ export function createLocalOrcadHostTransport(
       })
       const channel = wrapLocalCommandProcess(child)
       const endOnAbort = (): void => {
+        channel.close()
         channel.destroy(createSshOperationAbortError())
       }
       options.signal?.addEventListener('abort', endOnAbort, { once: true })
