@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
-import { readAccountsOnce, readIsNewest } from './usage-accounts-read'
+import { readAccountsOnce, readShouldLand } from './usage-accounts-read'
 
 const snapshot = {
   claude: { accounts: [], activeAccountId: null },
@@ -15,68 +15,85 @@ const snapshot = {
   }
 }
 
-function client(reply: () => Promise<RpcResponse>, lastConnectedAt: () => number | null) {
-  return { sendRequest: reply, getLastConnectedAt: lastConnectedAt }
+// The reply settles 100 ms after it was sent, so a read dated at settle time would show up as 1100.
+function client(result: RpcResponse, connection = { connectedAt: 50, generation: 1 }) {
+  return {
+    sendRequest: async () => {
+      vi.advanceTimersByTime(100)
+      return result
+    },
+    getLastConnectedAt: () => connection.connectedAt,
+    getGeneration: () => connection.generation
+  }
 }
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.setSystemTime(1000)
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 describe('readAccountsOnce', () => {
   it('returns the snapshot, dated by when it was sent', async () => {
-    const outcome = await readAccountsOnce(
-      client(
-        async () => ({ id: '1', ok: true, result: snapshot }),
-        () => 50
-      ),
-      () => 100
-    )
-    expect(outcome).toMatchObject({ kind: 'snapshot', sentAt: 100 })
+    const outcome = await readAccountsOnce(client({ id: '1', ok: true, result: snapshot }))
+    expect(outcome).toMatchObject({ kind: 'snapshot', sentAt: 1000 })
   })
 
-  it('fails on an error reply or a snapshot this phone cannot read', async () => {
-    const error = await readAccountsOnce(
-      client(
-        async () => ({ id: '1', ok: false, error: { code: 'method_not_found', message: 'nope' } }),
-        () => 50
-      ),
-      () => 100
-    )
-    expect(error).toEqual({ kind: 'failed', sentAt: 100 })
-    const unreadable = await readAccountsOnce(
-      client(
-        async () => ({ id: '1', ok: true, result: { claude: 1 } }),
-        () => 50
-      ),
-      () => 100
-    )
-    expect(unreadable).toEqual({ kind: 'failed', sentAt: 100 })
-  })
-
-  it('drops a reply that settles after a reconnect, success or failure', async () => {
-    let connectedAt = 50
-    const reconnecting = (result: RpcResponse) =>
-      client(
-        async () => {
-          connectedAt = 150
-          return result
-        },
-        () => connectedAt
-      )
-    expect(
-      await readAccountsOnce(reconnecting({ id: '1', ok: true, result: snapshot }), () => 100)
-    ).toEqual({ kind: 'superseded' })
-    connectedAt = 50
+  it('fails on an error reply or a snapshot this phone cannot read, dated by the send', async () => {
     expect(
       await readAccountsOnce(
-        reconnecting({ id: '1', ok: false, error: { code: 'x', message: 'closed' } }),
-        () => 100
+        client({ id: '1', ok: false, error: { code: 'method_not_found', message: 'nope' } })
       )
-    ).toEqual({ kind: 'superseded' })
+    ).toEqual({ kind: 'failed', sentAt: 1000 })
+    vi.setSystemTime(1000)
+    expect(await readAccountsOnce(client({ id: '1', ok: true, result: { claude: 1 } }))).toEqual({
+      kind: 'failed',
+      sentAt: 1000
+    })
+  })
+
+  it('drops a reply when the connection or its generation changed while it was out', async () => {
+    for (const change of [
+      (c: { connectedAt: number; generation: number }) => (c.connectedAt = 1050),
+      (c: { connectedAt: number; generation: number }) => (c.generation = 2)
+    ]) {
+      for (const result of [
+        { id: '1', ok: true, result: snapshot } as const,
+        { id: '1', ok: false, error: { code: 'x', message: 'closed' } } as const
+      ]) {
+        const connection = { connectedAt: 50, generation: 1 }
+        const reading = client(result, connection)
+        const send = reading.sendRequest
+        reading.sendRequest = async () => {
+          change(connection)
+          return send()
+        }
+        expect(await readAccountsOnce(reading)).toEqual({ kind: 'superseded' })
+      }
+    }
   })
 })
 
-describe('readIsNewest', () => {
-  it('lets a read land only over data no newer than its send', () => {
-    expect(readIsNewest(100, 0)).toBe(true)
-    expect(readIsNewest(100, 100)).toBe(true)
-    expect(readIsNewest(100, 120)).toBe(false)
+describe('readShouldLand', () => {
+  const sentAt = 1000
+  it('replaces nothing, an unreadable snapshot, or a restored one, whatever their dates', () => {
+    expect(readShouldLand(sentAt, { data: undefined, dataUpdatedAt: 0, restored: false })).toBe(
+      true
+    )
+    expect(readShouldLand(sentAt, { data: null, dataUpdatedAt: 5000, restored: false })).toBe(true)
+    expect(readShouldLand(sentAt, { data: snapshot, dataUpdatedAt: 5000, restored: true })).toBe(
+      true
+    )
+  })
+
+  it('replaces a read snapshot only when it is no newer than the send', () => {
+    expect(readShouldLand(sentAt, { data: snapshot, dataUpdatedAt: 1000, restored: false })).toBe(
+      true
+    )
+    expect(readShouldLand(sentAt, { data: snapshot, dataUpdatedAt: 1001, restored: false })).toBe(
+      false
+    )
   })
 })

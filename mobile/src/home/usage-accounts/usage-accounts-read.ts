@@ -16,27 +16,36 @@ const accountsList = bindDeferredRpcOperation(
 export type AccountsReadOutcome =
   | { kind: 'snapshot'; snapshot: AccountsSnapshot; sentAt: number }
   | { kind: 'failed'; sentAt: number }
-  /** Settled after a reconnect: it speaks for the old connection, so it is dropped. */
+  /** The connection changed while it was out: it speaks for the old one, so it is dropped. */
   | { kind: 'superseded' }
 
 /** One accounts.list read (no usage refresh), dated by when it was sent rather than when it settled. */
 export async function readAccountsOnce(
-  client: Pick<RpcClient, 'sendRequest' | 'getLastConnectedAt'>,
-  now: () => number = Date.now
+  client: Pick<RpcClient, 'sendRequest' | 'getLastConnectedAt' | 'getGeneration'>
 ): Promise<AccountsReadOutcome> {
-  const sentAt = now()
-  const reconnectedSince = () => (client.getLastConnectedAt() ?? 0) > sentAt
+  const sentAt = Date.now()
+  // A relay cutover can move the connection mid-read; compare the connection itself, not the clock.
+  const connectedAt = client.getLastConnectedAt()
+  const generation = client.getGeneration?.()
+  const superseded = () =>
+    client.getLastConnectedAt() !== connectedAt || client.getGeneration?.() !== generation
   try {
     const snapshot = accountsList.interpret(
       await accountsList.request(client, { refreshUsage: false })
     )
-    return reconnectedSince() ? { kind: 'superseded' } : { kind: 'snapshot', snapshot, sentAt }
+    return superseded() ? { kind: 'superseded' } : { kind: 'snapshot', snapshot, sentAt }
   } catch {
-    return reconnectedSince() ? { kind: 'superseded' } : { kind: 'failed', sentAt }
+    return superseded() ? { kind: 'superseded' } : { kind: 'failed', sentAt }
   }
 }
 
-/** A read only lands if nothing newer (a streamed snapshot) arrived while it was out. */
-export function readIsNewest(sentAt: number, cachedUpdatedAt: number): boolean {
-  return cachedUpdatedAt <= sentAt
+/**
+ * Whether a read replaces what the cache holds: always over nothing, an unreadable (null) snapshot or one
+ * restored from storage (whose date may be ahead of a clock set back), else only over data no newer than its send.
+ */
+export function readShouldLand(
+  sentAt: number,
+  cached: { data: unknown; dataUpdatedAt: number; restored: boolean }
+): boolean {
+  return cached.data == null || cached.restored || cached.dataUpdatedAt <= sentAt
 }

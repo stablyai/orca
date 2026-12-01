@@ -16,7 +16,7 @@ import { useHostClient } from '../../transport/connection/host-client-hooks'
 import { selectHomeUsageSections } from '../tabs/home-usage-cards'
 import { USAGE_PROVIDER_TITLES } from '../tabs/home-usage-rows'
 import { UsageAccountsPage } from './UsageAccountsPage'
-import { readAccountsOnce, readIsNewest } from './usage-accounts-read'
+import { readAccountsOnce, readShouldLand } from './usage-accounts-read'
 
 /**
  * One desktop's logins for one provider, from the accounts snapshot Home's stream keeps. With nothing live on
@@ -67,8 +67,15 @@ export function MobileUsageAccountsScreen(props: {
         setFailedAt(outcome.sentAt)
         return
       }
+      // Anything it doesn't replace is a valid snapshot newer than this read, so the page is live without it.
       const key = accountsSnapshotKey(hostId)
-      if (readIsNewest(outcome.sentAt, queryClient.getQueryState(key)?.dataUpdatedAt ?? 0)) {
+      const cached = queryClient.getQueryState(key)
+      const lands = readShouldLand(outcome.sentAt, {
+        data: cached?.data,
+        dataUpdatedAt: cached?.dataUpdatedAt ?? 0,
+        restored: holdsRestoredHostQueryData(queryClient, hashKey(key))
+      })
+      if (lands) {
         queryClient.setQueryData(key, outcome.snapshot)
       }
     })
