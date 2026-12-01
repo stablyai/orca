@@ -128,7 +128,10 @@ function SampleApproval({
           ) : null}
         </div>
         <div
-          className={cn('truncate', asking ? 'text-agent-question-text' : 'text-muted-foreground')}
+          className={cn(
+            'leading-snug break-words',
+            asking ? 'text-agent-question-text' : 'text-muted-foreground'
+          )}
         >
           {preview}
         </div>
