@@ -19,7 +19,7 @@ import {
   ConnectorHelloWakeOfferSchema
 } from '../../../cloud/packages/connector-contract/src/wake-messages'
 import type { ConnectorResult } from './connector-cloud-request'
-import { CONNECTOR_CLOUD_ITEM_LINKS_FEATURE } from '../../shared/connector-cloud-features'
+import { ITEM_LINKS_FEATURE } from '../../../cloud/packages/connector-contract/src/item-links'
 import type { ConnectorMachine, ConnectorTransport } from './connector-machine'
 import { jsonBytes } from './connector-snapshot'
 
@@ -48,7 +48,7 @@ const FEATURES = [
   CONNECTOR_REPLIES_OUTBOX_FEATURE,
   CONNECTOR_WAKE_FEATURE,
   CONNECTOR_RESUME_FEATURE,
-  CONNECTOR_CLOUD_ITEM_LINKS_FEATURE
+  ITEM_LINKS_FEATURE
 ]
 const PROMPT_KINDS = ['approval', 'question']
 // Listed by hand: a source joins only once this build's seam handles its conversations.

@@ -1,4 +1,4 @@
-// Which item numbers an agent's link may name (bot-item-references.ts), read for the profile in use
+// Which item numbers an agent's link may name (connector-item-links.ts), read for the profile in use
 // before a post leaves: items are never deleted, so every number up to the profile's newest is one.
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { botItemsStoreFile } from './bot-items-input'

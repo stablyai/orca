@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { CONNECTOR_CLOUD_ITEM_LINKS_FEATURE } from '../../shared/connector-cloud-features'
+import { ITEM_LINKS_FEATURE } from '../../../cloud/packages/connector-contract/src/item-links'
 import { CONNECTOR_ACTIONS_PATH } from '../../shared/connector-action-contract'
 import { CONNECTOR_PATHS } from '../../shared/connectors/connector-cloud-paths'
 import { ConnectorCloud } from './connector-cloud'
@@ -11,7 +11,7 @@ import { connectorOutboundBody } from './connector-item-links'
 import { FakeConnectorCloud } from './fake-connector-cloud.test-fixture'
 
 const TEXT = 'See [Header copy](item:737), [Old](item:9999) and `[Code](item:737)`.'
-const SIGNS = new Set([CONNECTOR_CLOUD_ITEM_LINKS_FEATURE])
+const SIGNS = new Set([ITEM_LINKS_FEATURE])
 const only737 = async () => (number: number) => number === 737
 
 describe('every agent text a connector request carries', () => {
@@ -62,10 +62,11 @@ describe('every agent text a connector request carries', () => {
     })
   })
 
-  it('leaves the text as written while the item numbers cannot be read', async () => {
+  it('links nothing while the item numbers cannot be read', async () => {
     const facts = { cloudFeatures: SIGNS, known: async () => null }
-    const body = { text: TEXT }
-    expect(await connectorOutboundBody(CONNECTOR_PATHS.replies, body, facts)).toBe(body)
+    expect(await connectorOutboundBody(CONNECTOR_PATHS.replies, { text: TEXT }, facts)).toEqual({
+      text: 'See Header copy, Old and `[Code](item:737)`.'
+    })
   })
 
   it('applies to a command sent through the connector, before it leaves', async () => {

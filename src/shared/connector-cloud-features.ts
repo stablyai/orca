@@ -92,7 +92,3 @@ export const CONNECTOR_REPLIES_PAUSED_FEATURE = 'replies.paused'
 /** This Orca takes a send's `resume` (Resume on a failed turn's status). Its own constant, as the
  *  cloud's contract keeps it. */
 export const CONNECTOR_RESUME_FEATURE = 'resume'
-
-/** The cloud signs an agent's `[words](item:<number>)` in its answers and replies into an Open in
- *  Orca link to that item. Its own constant, as the cloud keeps it. */
-export const CONNECTOR_CLOUD_ITEM_LINKS_FEATURE = 'answers.itemLinks'

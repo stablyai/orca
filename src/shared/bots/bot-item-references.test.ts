@@ -4,13 +4,13 @@ import { unified } from 'unified'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import {
-  botItemReference,
   mayHoldItemLinks,
   rewriteItemLinks,
   type ItemLinkTreeNode
-} from './bot-item-references'
+} from '../../../cloud/packages/connector-contract/src/item-links'
+import { botItemReference } from './bot-item-references'
 
-// The connector runs the same corpus against its copy (cloud item-links.test.ts).
+// The machine's parser (remark-parse) over the shared walker; the connector runs the same corpus.
 const corpus = z
   .object({
     cases: z.array(

@@ -1,5 +1,5 @@
 {
-  "comment": "Each case: `text`, and what it reads as when every item link is pointed at https://o.test/<n>, and when every one is its words. Run by the machine (bot-item-references.ts) and the connector (item-links.ts).",
+  "comment": "Each case: `text`, and what it reads as when every item link is pointed at https://o.test/<n>, and when every one is its words. Run through the machine's parser (remark-parse) and the connector's (mdast-util-from-markdown).",
   "cases": [
     {
       "name": "a link",

@@ -1,7 +1,7 @@
 // An agent points at a piece of its tracked work with a Markdown link to `item:<number>`. The machine
 // and the connector each decide what becomes of those links before text goes out, on the same
-// CommonMark tree, so code, images and escaped brackets are never touched. Mirrored on the machine in
-// src/shared/bots/bot-item-references.ts; both read test-fixtures/item-links.json.
+// CommonMark tree, so code, images and escaped brackets are never touched. The machine imports this
+// file as is (src/main/connector-cloud/connector-item-links.ts); both run test-fixtures/item-links.json.
 
 /** Listed by a cloud that signs item links into Open in Orca links, and by a machine that sends
  *  only the ones it can open. Kept out of CONNECTOR_CLOUD_FEATURES: only the code that signs lists it. */
@@ -42,11 +42,6 @@ function itemLinksIn(text: string, node: ItemLinkTreeNode, found: ItemLink[]): I
     itemLinksIn(text, child, found)
   }
   return found
-}
-
-/** The item numbers `text`'s links name, in order. `root`: `text` parsed as CommonMark. */
-export function itemLinkNumbers(text: string, root: ItemLinkTreeNode): number[] {
-  return itemLinksIn(text, root, []).map((link) => link.number)
 }
 
 /** `text` with each item link as `fate` decides; everything else exactly as written. */
