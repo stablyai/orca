@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
 import { listWorkerCreatedWorktrees } from './worker-created-worktrees'
+import {
+  bindWorkerTerminal,
+  listWorkerBoundTerminals
+} from '../worker-terminal/worker-bound-terminals'
 
 const FAILED_AT = '2026-11-30T10:00:00.000Z'
 
@@ -117,5 +121,32 @@ describe('a worker that failed before its terminal existed', () => {
       reason: 'no_owned_resource'
     })
     expect(listWorkerCreatedWorktrees(db).has('repo::/wt/pty')).toBe(false)
+  })
+
+  // worker-release closes these by the released Dispatch: the table links them through dispatch_id.
+  it("lists a failed chat worker's setup tab under its own dispatch for release to close", () => {
+    const db = openDb()
+    const dispatchId = failedWorkerWithoutTerminal(
+      db,
+      'repo::/wt/chat-setup',
+      'failed',
+      'structworker_setup'
+    )
+    bindWorkerTerminal(db, {
+      dispatchId,
+      terminalHandle: 'term_setup',
+      paneKey: 'tab-1:leaf-1',
+      role: 'setup'
+    })
+
+    expect(db.requestWorkerTerminalRelease(dispatchId).disposition).toBe('already_released')
+    expect(listWorkerBoundTerminals(db, dispatchId)).toEqual([
+      {
+        terminal_handle: 'term_setup',
+        dispatch_id: dispatchId,
+        pane_key: 'tab-1:leaf-1',
+        role: 'setup'
+      }
+    ])
   })
 })
