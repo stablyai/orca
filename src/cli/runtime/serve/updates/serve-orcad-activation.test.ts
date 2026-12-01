@@ -1,0 +1,378 @@
+import { createHash } from 'node:crypto'
+import { EventEmitter } from 'node:events'
+import type { ChildProcess } from 'node:child_process'
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  ORCAD_SUPERVISOR_READY_MESSAGE_TYPE,
+  ORCAD_TARBALL_CORE_ARTIFACTS,
+  orcadPendingActivationPath,
+  orcadUpdateNoticePath,
+  parseOrcadUpdateFailureNotice
+} from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import { readOrcadActivationRecord } from '../../../../main/managed-server/activation/orcad-activation-record-store'
+import { createLocalOrcadHostTransport } from '../../../../main/managed-server/install/orcad-local-host-transport'
+import type { ServeReadiness } from '../../../../main/server/serve-readiness'
+import { getRemoteHostPlatform } from '../../../../main/ssh/remote-host/ssh-remote-platform'
+import { superviseServeService } from '../supervision/serve-supervised-service'
+import { executeSupervisedOrcadCutover } from './serve-orcad-activation'
+import {
+  recoverInterruptedSupervisorActivation,
+  resolveSupervisedOrcadSlot
+} from './serve-orcad-slot-selection'
+
+const tempDirs: string[] = []
+
+async function makeTempDir(prefix: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), prefix))
+  tempDirs.push(dir)
+  return dir
+}
+
+afterEach(async () => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()!
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+async function createTarballAndCandidateSlot(
+  root: string,
+  userDataPath: string,
+  options: { baseAppVersion?: string; candidateVersion?: string; candidateAppVersion?: string } = {}
+): Promise<{
+  appRoot: string
+  candidateVersion: string
+  candidateAppVersion: string
+  buildHash: string
+  nodeSha256: string
+}> {
+  const baseAppVersion = options.baseAppVersion ?? '1.4.290'
+  const candidateVersion = options.candidateVersion ?? '0.1.0+abcdef123456'
+  const candidateAppVersion = options.candidateAppVersion ?? '1.4.300'
+  const nodeSha256 = 'a'.repeat(64)
+
+  const appRoot = join(root, 'orca-server')
+  await mkdir(join(appRoot, 'orcad'), { recursive: true })
+  await mkdir(join(appRoot, 'bin'), { recursive: true })
+  await writeFile(
+    join(appRoot, 'VERSION'),
+    `orca ${baseAppVersion}\norcad 0.1.0+111111111111\nnode 22.14.0\ntarget linux-x64-glibc\n`
+  )
+  await writeFile(join(appRoot, 'bin', 'orca-ide'), '#!/bin/sh\n')
+  await writeFile(join(appRoot, 'orcad', 'orcad.js'), '// base launcher\n')
+
+  const runtimePath = join(
+    userDataPath,
+    '.orca-remote',
+    'runtimes',
+    `node-${nodeSha256}`,
+    'bin',
+    'node'
+  )
+  await mkdir(join(userDataPath, '.orca-remote', 'runtimes', `node-${nodeSha256}`, 'bin'), {
+    recursive: true
+  })
+  await writeFile(runtimePath, '#!/bin/sh\nexit 0\n')
+  await chmod(runtimePath, 0o755)
+
+  const slotDir = join(userDataPath, '.orca-remote', `orcad-${candidateVersion}`)
+  await mkdir(join(slotDir, 'out', 'cli'), { recursive: true })
+  const launcherBytes = `// candidate ${candidateVersion}\n`
+  const buildHash = createHash('sha256').update(launcherBytes).digest('hex').slice(0, 16)
+  for (const rel of ORCAD_TARBALL_CORE_ARTIFACTS) {
+    const full = join(slotDir, ...rel.split('/'))
+    const body =
+      rel === 'orcad.js'
+        ? launcherBytes
+        : rel === '.version'
+          ? `${candidateVersion}\n`
+          : rel === '.runtime-node'
+            ? `${nodeSha256}\n`
+            : '{}'
+    await writeFile(full, body)
+  }
+  await writeFile(join(slotDir, '.install-complete'), '')
+  return { appRoot, candidateVersion, candidateAppVersion, buildHash, nodeSha256 }
+}
+
+function makeFakeChild(
+  behavior: (
+    child: EventEmitter & {
+      exitCode: number | null
+      signalCode: NodeJS.Signals | null
+      kill: () => boolean
+    }
+  ) => void
+): ChildProcess {
+  const child = Object.assign(new EventEmitter(), {
+    pid: 42424,
+    exitCode: null as number | null,
+    signalCode: null as NodeJS.Signals | null,
+    kill() {
+      if (child.exitCode === null && child.signalCode === null) {
+        child.signalCode = 'SIGTERM'
+        queueMicrotask(() => child.emit('exit', null, 'SIGTERM'))
+      }
+      return true
+    }
+  })
+  queueMicrotask(() => behavior(child))
+  return child as unknown as ChildProcess
+}
+
+function makeReadiness(
+  buildHash: string,
+  buildVersion: string,
+  daemonHealthy: boolean
+): ServeReadiness {
+  return {
+    runtimeId: 'rt-candidate',
+    boundEndpoint: 'ws://127.0.0.1:4999',
+    advertisedEndpoint: 'ws://127.0.0.1:4999',
+    managedWslCliReconciliation: 'settled',
+    pairing: {
+      available: false,
+      reason: 'disabled_by_operator',
+      guidance: 'disabled'
+    },
+    health: {
+      buildHash,
+      buildVersion,
+      nodeVersion: '22.14.0',
+      nodeAbi: '127',
+      platform: 'linux',
+      arch: 'x64',
+      pid: 42424,
+      terminalDaemon: {
+        state: daemonHealthy ? 'live' : 'degraded',
+        ownsFreshSessions: daemonHealthy,
+        pid: 42425,
+        buildVersion,
+        entryPath: null,
+        protocolVersion: 1,
+        cgroupUnit: null,
+        selfTest: {
+          ok: daemonHealthy,
+          coverage: 'pty-spawn',
+          verdict: daemonHealthy ? 'healthy' : 'pty-spawn-unhealthy',
+          durationMs: 12
+        }
+      }
+    }
+  }
+}
+
+describe('supervised headless orcad cutover and rollback', () => {
+  it('activates a healthy candidate, commits orcad-active.json, and avoids crash-brake strikes', async () => {
+    const root = await makeTempDir('orca-cutover-ok-')
+    const userDataPath = join(root, 'profile')
+    await mkdir(userDataPath, { recursive: true })
+    await writeFile(join(userDataPath, 'orca-data.json'), JSON.stringify({ state: 'before' }))
+    const fixture = await createTarballAndCandidateSlot(root, userDataPath)
+
+    await writeFile(
+      orcadPendingActivationPath(userDataPath),
+      JSON.stringify({
+        schemaVersion: 1,
+        candidateVersion: fixture.candidateVersion,
+        candidateAppVersion: fixture.candidateAppVersion,
+        buildHash: fixture.buildHash,
+        fromVersion: '1.4.290',
+        requestedAt: new Date().toISOString(),
+        incumbentPid: process.pid
+      })
+    )
+
+    const conn = createLocalOrcadHostTransport()
+    const host = getRemoteHostPlatform('linux-x64')
+    const result = await executeSupervisedOrcadCutover({
+      appRoot: fixture.appRoot,
+      userDataPath,
+      args: { supervise: true, noPairing: true },
+      baseEnv: {},
+      exitCode: 0,
+      isStopped: () => false,
+      conn,
+      host,
+      readinessTimeoutMs: 5_000,
+      log: () => undefined,
+      spawnChild: () =>
+        makeFakeChild((child) => {
+          child.emit('message', {
+            type: ORCAD_SUPERVISOR_READY_MESSAGE_TYPE,
+            readiness: makeReadiness(fixture.buildHash, fixture.candidateVersion, true)
+          })
+        })
+    })
+
+    expect(result.kind).toBe('activated')
+    const record = await readOrcadActivationRecord({ conn, host, remoteHome: userDataPath })
+    expect(record.active).toBe(fixture.candidateVersion)
+    expect(record.activeAppVersion).toBe(fixture.candidateAppVersion)
+
+    // Active slot wins while >= base tarball, and base tarball wins if operator manually upgrades.
+    const selected = await resolveSupervisedOrcadSlot({
+      appRoot: fixture.appRoot,
+      userDataPath,
+      conn,
+      host
+    })
+    expect(selected?.version).toBe(fixture.candidateVersion)
+
+    await writeFile(
+      join(fixture.appRoot, 'VERSION'),
+      'orca 1.5.0\norcad 0.1.0+999999999999\nnode 22.14.0\ntarget linux-x64-glibc\n'
+    )
+    const superseded = await resolveSupervisedOrcadSlot({
+      appRoot: fixture.appRoot,
+      userDataPath,
+      conn,
+      host
+    })
+    expect(superseded).toBeNull()
+  })
+
+  it('rolls back a candidate that fails daemon health check, writes failure notice, and keeps zero brake strikes', async () => {
+    const root = await makeTempDir('orca-cutover-rollback-')
+    const userDataPath = join(root, 'profile')
+    await mkdir(userDataPath, { recursive: true })
+    await writeFile(join(userDataPath, 'orca-data.json'), JSON.stringify({ intact: true }))
+    const fixture = await createTarballAndCandidateSlot(root, userDataPath)
+
+    await writeFile(
+      orcadPendingActivationPath(userDataPath),
+      JSON.stringify({
+        schemaVersion: 1,
+        candidateVersion: fixture.candidateVersion,
+        candidateAppVersion: fixture.candidateAppVersion,
+        buildHash: fixture.buildHash,
+        fromVersion: '1.4.290',
+        requestedAt: new Date().toISOString(),
+        incumbentPid: process.pid
+      })
+    )
+
+    const conn = createLocalOrcadHostTransport()
+    const host = getRemoteHostPlatform('linux-x64')
+    const brakeWrites: unknown[] = []
+    let runCount = 0
+    let triggerStop: (() => void) | null = null
+
+    const exitCode = await superviseServeService({
+      userDataPath,
+      executable: process.execPath,
+      force: false,
+      readInstallEvidence: async () => ({ kind: 'clear' }),
+      buildIdentity: () => 'test-build',
+      readBrake: () => null,
+      writeBrake: (_path, record) => brakeWrites.push(record),
+      clearBrake: () => undefined,
+      onStopSignal: (listener) => {
+        triggerStop = listener
+        return () => undefined
+      },
+      log: () => undefined,
+      orcadUpdate: {
+        prepareStart: () =>
+          recoverInterruptedSupervisorActivation({
+            appRoot: fixture.appRoot,
+            userDataPath,
+            conn,
+            host
+          }),
+        handlePendingActivation: (code, isStopped) =>
+          executeSupervisedOrcadCutover({
+            appRoot: fixture.appRoot,
+            userDataPath,
+            args: { supervise: true, noPairing: true },
+            baseEnv: {},
+            exitCode: code,
+            isStopped,
+            conn,
+            host,
+            readinessTimeoutMs: 5_000,
+            log: () => undefined,
+            spawnChild: () =>
+              makeFakeChild((child) => {
+                child.emit('message', {
+                  type: ORCAD_SUPERVISOR_READY_MESSAGE_TYPE,
+                  readiness: makeReadiness(fixture.buildHash, fixture.candidateVersion, false)
+                })
+              })
+          })
+      },
+      runOnce: async () => {
+        runCount += 1
+        if (runCount === 1) {
+          // Planned incumbent exit for update.
+          return 0
+        }
+        // Second run is the rolled-back incumbent; stop supervisor cleanly.
+        triggerStop?.()
+        return 0
+      }
+    })
+
+    expect(exitCode).toBe(0)
+    expect(runCount).toBe(2)
+    expect(brakeWrites).toHaveLength(0)
+
+    const record = await readOrcadActivationRecord({ conn, host, remoteHome: userDataPath })
+    expect(record.active).toBeNull()
+
+    const notice = parseOrcadUpdateFailureNotice(
+      await readFile(orcadUpdateNoticePath(userDataPath), 'utf8')
+    )
+    expect(notice?.failurePhase).toBe('install')
+    expect(notice?.targetVersion).toBe('1.4.300')
+    expect(notice?.message).toContain('rolled back')
+  })
+
+  it('treats operator stop during candidate wait as interruption without rollback notice', async () => {
+    const root = await makeTempDir('orca-cutover-interrupt-')
+    const userDataPath = join(root, 'profile')
+    await mkdir(userDataPath, { recursive: true })
+    const fixture = await createTarballAndCandidateSlot(root, userDataPath)
+
+    await writeFile(
+      orcadPendingActivationPath(userDataPath),
+      JSON.stringify({
+        schemaVersion: 1,
+        candidateVersion: fixture.candidateVersion,
+        candidateAppVersion: fixture.candidateAppVersion,
+        buildHash: fixture.buildHash,
+        fromVersion: '1.4.290',
+        requestedAt: new Date().toISOString(),
+        incumbentPid: process.pid
+      })
+    )
+
+    const conn = createLocalOrcadHostTransport()
+    const host = getRemoteHostPlatform('linux-x64')
+    let stopped = false
+
+    const result = await executeSupervisedOrcadCutover({
+      appRoot: fixture.appRoot,
+      userDataPath,
+      args: { supervise: true, noPairing: true },
+      baseEnv: {},
+      exitCode: 0,
+      isStopped: () => stopped,
+      conn,
+      host,
+      readinessTimeoutMs: 5_000,
+      log: () => undefined,
+      spawnChild: () =>
+        makeFakeChild((child) => {
+          stopped = true
+          child.kill()
+        })
+    })
+
+    expect(result.kind).toBe('interrupted')
+    await expect(readFile(orcadUpdateNoticePath(userDataPath), 'utf8')).rejects.toThrow()
+  })
+})

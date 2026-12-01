@@ -9,7 +9,8 @@ import {
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import {
   censusNeedsHostDaemonProtocols,
-  CURRENT_ORCAD_DAEMON_PROTOCOL
+  CURRENT_ORCAD_DAEMON_PROTOCOL,
+  type OrcadDaemonProtocolFacts
 } from './orcad-daemon-protocol-crossing'
 
 export type OrcadUpdatePlan = ReturnType<typeof planOrcadUpdate>
@@ -47,14 +48,15 @@ export function asksCandidateForLiveDaemons(
 export function orcadUpdatePlanner(
   record: OrcadActivationRecord,
   candidateVersion: string,
-  force: OrcadUpdateForce | undefined
+  force: OrcadUpdateForce | undefined,
+  candidateDaemonProtocol: OrcadDaemonProtocolFacts = CURRENT_ORCAD_DAEMON_PROTOCOL
 ): (census: OrcadTerminalCensus, hostDaemonProtocols?: readonly number[]) => OrcadUpdatePlan {
   return (census, hostDaemonProtocols) =>
     planOrcadUpdate({
       record,
       candidateVersion,
       census,
-      candidateDaemonProtocol: CURRENT_ORCAD_DAEMON_PROTOCOL,
+      candidateDaemonProtocol,
       ...(hostDaemonProtocols ? { hostDaemonProtocols } : {}),
       ...(force !== undefined ? { force } : {})
     })

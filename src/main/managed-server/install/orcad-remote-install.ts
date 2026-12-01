@@ -51,6 +51,14 @@ export async function installOrcadBundle(
     nodeRuntimeOfflineArchivePath?: string
     /** Per-source connect budget for the host's own download fallback. */
     nodeRuntimeHostConnectTimeoutSeconds?: number
+    /** Local verified-tarball Node binary and identity overrides for cross-version updates. */
+    bundledNodeExecutablePath?: string
+    expectedNodeSha256?: string
+    expectedNodeVersion?: string
+    /** Override completeness manifest for cross-version verified-tarball installs. */
+    requiredArtifacts?: readonly string[]
+    /** Skip running-build chmod list when tar extraction already preserved POSIX modes. */
+    skipExecutableChmod?: boolean
     /** WSL opt-in: reuse a matching stat signature previously hashed to this pin. */
     recordedNodeRuntimeProbe?: boolean
     /** WSL opt-in: wait through to stale takeover instead of giving up at the step timeout. */
@@ -81,13 +89,20 @@ export async function installOrcadBundle(
       archivePath: options.nodeRuntimeArchive,
       offlineArchivePath: options.nodeRuntimeOfflineArchivePath,
       hostConnectTimeoutSeconds: options.nodeRuntimeHostConnectTimeoutSeconds,
+      bundledNodeExecutablePath: options.bundledNodeExecutablePath,
+      expectedNodeSha256: options.expectedNodeSha256,
+      expectedNodeVersion: options.expectedNodeVersion,
       signal: options.signal,
       ...(options.recordedNodeRuntimeProbe
         ? { posixProbeCommand: recordedRemoteNodeRuntimeProbeCommand }
         : {})
     })
   }
-  const installModel = isStandaloneSlot ? ORCAD_STANDALONE_INSTALL_MODEL : ORCAD_INSTALL_MODEL
+  const slotModel = isStandaloneSlot ? ORCAD_STANDALONE_INSTALL_MODEL : ORCAD_INSTALL_MODEL
+  const requiredArtifacts = options.requiredArtifacts
+  const installModel = requiredArtifacts
+    ? { ...slotModel, requiredArtifacts: () => [...requiredArtifacts] }
+    : slotModel
   if (
     await isRemoteInstallComplete(options.conn, installModel, remoteDir, options.host, {
       signal: options.signal
@@ -149,7 +164,7 @@ export async function installOrcadBundle(
     await uploadRemoteInstallDirectory(conn, options.localOrcadDir, remoteDir, options.host, {
       signal
     })
-    if (options.host.os !== 'win32') {
+    if (options.host.os !== 'win32' && !options.skipExecutableChmod) {
       await execCommand(
         conn,
         executablePermissionsCommand(options.host, remoteDir, options.target, isStandaloneSlot),

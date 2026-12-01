@@ -1,0 +1,196 @@
+import type { ChildProcess } from 'node:child_process'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
+import type { ProcessSpec } from '@orca/process-host/process-spec'
+import { ORCAD_STARTUP_READINESS_TIMEOUT_MS } from '../../../../shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
+import {
+  ORCAD_ACTIVATION_READINESS_TIMEOUT_TEST_ENV,
+  ORCAD_SUPERVISOR_READY_MESSAGE_TYPE,
+  orcadPendingActivationPath,
+  orcadUpdateNoticePath,
+  parseOrcadPendingActivationIntent,
+  type OrcadPendingActivationIntent,
+  type OrcadUpdateFailureNotice
+} from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import {
+  evaluateOrcadActivation,
+  type OrcadActivationExpectation
+} from '../../../../main/managed-server/activation/orcad-activation-gate'
+import { resolveOrcadActivationReadinessTimeout } from '../../../../main/managed-server/activation/orcad-activation-lock'
+import type { ServeReadiness } from '../../../../main/server/serve-readiness'
+import { trackServeChild, untrackServeChild } from '../supervision/serve-supervised-stop'
+
+const CANDIDATE_STOP_GRACE_MS = 10_000
+
+export async function readPendingOrcadActivationIntent(
+  userDataPath: string
+): Promise<OrcadPendingActivationIntent | null> {
+  try {
+    return parseOrcadPendingActivationIntent(
+      await readFile(orcadPendingActivationPath(userDataPath), 'utf8')
+    )
+  } catch {
+    return null
+  }
+}
+
+export async function writeOrcadUpdateFailureNotice(
+  userDataPath: string,
+  targetVersion: string,
+  message: string
+): Promise<void> {
+  const path = orcadUpdateNoticePath(userDataPath)
+  const tempPath = `${path}.${process.pid}.tmp`
+  const notice: OrcadUpdateFailureNotice = {
+    schemaVersion: 1,
+    failurePhase: 'install',
+    targetVersion,
+    message,
+    failedAt: new Date().toISOString()
+  }
+  await mkdir(dirname(path), { recursive: true, mode: 0o700 })
+  await writeFile(tempPath, `${JSON.stringify(notice, null, 2)}\n`, { mode: 0o600 })
+  await rename(tempPath, path)
+}
+
+export async function clearOrcadUpdateFailureNotice(userDataPath: string): Promise<void> {
+  await rm(orcadUpdateNoticePath(userDataPath), { force: true }).catch(() => undefined)
+}
+
+function parseCandidateReadyMessage(value: unknown): ServeReadiness | null {
+  if (!value || typeof value !== 'object') {
+    return null
+  }
+  const msg = value as { type?: unknown; readiness?: unknown }
+  if (
+    msg.type !== ORCAD_SUPERVISOR_READY_MESSAGE_TYPE ||
+    !msg.readiness ||
+    typeof msg.readiness !== 'object'
+  ) {
+    return null
+  }
+  return msg.readiness as ServeReadiness
+}
+
+export function configuredOrcadReadinessTimeoutMs(): number {
+  const raw = process.env[ORCAD_ACTIVATION_READINESS_TIMEOUT_TEST_ENV]
+  const parsed = raw ? Number(raw) : undefined
+  return resolveOrcadActivationReadinessTimeout(
+    parsed !== undefined && Number.isSafeInteger(parsed) ? parsed : undefined,
+    ORCAD_STARTUP_READINESS_TIMEOUT_MS
+  )
+}
+
+async function stopChildAndWait(child: ChildProcess): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) {
+    return
+  }
+  await new Promise<void>((resolveExit) => {
+    const killTimer = setTimeout(() => {
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill('SIGKILL')
+      }
+    }, CANDIDATE_STOP_GRACE_MS)
+    killTimer.unref?.()
+    child.once('exit', () => {
+      clearTimeout(killTimer)
+      resolveExit()
+    })
+    child.kill('SIGTERM')
+  })
+}
+
+export async function spawnAndJudgeForegroundCandidate(options: {
+  spec: ProcessSpec
+  spawnChild: (spec: ProcessSpec) => ChildProcess
+  expected: OrcadActivationExpectation
+  timeoutMs: number
+  isStopped: () => boolean
+}): Promise<
+  | { outcome: 'activated'; child: ChildProcess; readiness: ServeReadiness }
+  | { outcome: 'rejected'; reason: string }
+  | { outcome: 'interrupted' }
+> {
+  const child = options.spawnChild(options.spec)
+  const tracked = {
+    pid: child.pid ?? null,
+    stop: () => {
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill('SIGTERM')
+      }
+    }
+  }
+  trackServeChild(tracked)
+
+  type WaitResult =
+    | { kind: 'ready'; readiness: ServeReadiness }
+    | { kind: 'exit'; code: number | null; signal: NodeJS.Signals | null }
+    | { kind: 'error'; error: Error }
+    | { kind: 'timeout' }
+
+  const waitResult = await new Promise<WaitResult>((resolveWait) => {
+    let settled = false
+    const finish = (result: WaitResult): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      clearTimeout(timer)
+      child.off('message', onMessage)
+      child.off('exit', onExit)
+      child.off('error', onError)
+      resolveWait(result)
+    }
+    const onMessage = (value: unknown): void => {
+      const readiness = parseCandidateReadyMessage(value)
+      if (readiness) {
+        finish({ kind: 'ready', readiness })
+      }
+    }
+    const onExit = (code: number | null, signal: NodeJS.Signals | null): void => {
+      finish({ kind: 'exit', code, signal })
+    }
+    const onError = (error: Error): void => {
+      finish({ kind: 'error', error })
+    }
+    const timer = setTimeout(() => finish({ kind: 'timeout' }), options.timeoutMs)
+    child.on('message', onMessage)
+    child.once('exit', onExit)
+    child.once('error', onError)
+  })
+
+  if (options.isStopped()) {
+    untrackServeChild(tracked)
+    await stopChildAndWait(child)
+    return { outcome: 'interrupted' }
+  }
+  if (waitResult.kind === 'error') {
+    untrackServeChild(tracked)
+    return { outcome: 'rejected', reason: `Could not start candidate: ${waitResult.error.message}` }
+  }
+  if (waitResult.kind === 'exit') {
+    untrackServeChild(tracked)
+    return {
+      outcome: 'rejected',
+      reason: `Candidate exited before readiness (code=${String(waitResult.code)}, signal=${String(waitResult.signal)}).`
+    }
+  }
+  if (waitResult.kind === 'timeout') {
+    untrackServeChild(tracked)
+    await stopChildAndWait(child)
+    return {
+      outcome: 'rejected',
+      reason: `Candidate did not report readiness within ${options.timeoutMs}ms.`
+    }
+  }
+
+  const verdict = evaluateOrcadActivation(waitResult.readiness, options.expected)
+  if (verdict.decision === 'activate') {
+    // superviseRunningOrcadChild takes over tracking once the activation lock releases.
+    untrackServeChild(tracked)
+    return { outcome: 'activated', child, readiness: waitResult.readiness }
+  }
+  untrackServeChild(tracked)
+  await stopChildAndWait(child)
+  return { outcome: 'rejected', reason: verdict.reason }
+}

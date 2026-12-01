@@ -1,4 +1,5 @@
 /** The app selects the local serve runtime; the CLI runs that selection. */
+import type { ChildProcess } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { runProcess, spawnProcess } from '@orca/process-host'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
@@ -23,6 +24,7 @@ import {
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { SPEECH_RECOGNIZER_DIR_ENV } from '../../../../shared/speech/native-recognizer/speech-recognizer-package'
 import { ORCA_SERVE_SUPERVISED_ENV } from '../../../../shared/remote-runtime/serve-supervisor/serve-supervised-terminal-durability'
+import { resolveSupervisedOrcadRuntimeSelection } from '../updates/serve-orcad-slot-selection'
 
 /** A first run may download and verify the pinned Node; bound it well past that. */
 const SELECTION_TIMEOUT_MS = 10 * 60_000
@@ -33,10 +35,19 @@ export async function resolveLocalServeRuntime(
     appRoot: string
     userDataPath: string
     usesMacUpdateHandoff: boolean
+    supervise?: boolean
     env?: NodeJS.ProcessEnv
   },
   run: typeof runProcess = runProcess
 ): Promise<ServeRuntimeSelection> {
+  const activeSlot = await resolveSupervisedOrcadRuntimeSelection(
+    options.appRoot,
+    options.userDataPath,
+    options.supervise === true
+  )
+  if (activeSlot) {
+    return activeSlot
+  }
   // orcad has no updater; keep Electron for packaged macOS update handoffs unless orcad is asked for,
   // e.g. over SSH with no desktop login, where Electron cannot start.
   if (options.usesMacUpdateHandoff && (options.env ?? process.env)[SERVE_RUNTIME_ENV] !== 'orcad') {
@@ -70,8 +81,8 @@ export async function resolveLocalServeRuntime(
   }
 }
 
-/** Electron serve binds every interface (`exposeNetworkByDefault`); orcad does it on request. */
-export function serveWithOrcad(
+/** Build the foreground orcad ProcessSpec shared by normal launch and supervised cutover. */
+export function buildOrcadServeProcessSpec(
   selection: Extract<ServeRuntimeSelection, { kind: 'orcad' }>,
   args: ServeOrcaAppArgs,
   userDataPath: string,
@@ -79,16 +90,21 @@ export function serveWithOrcad(
   baseEnv: NodeJS.ProcessEnv,
   /** The app's browser client; the slot does not carry one, so orcad serves it from here. */
   webClientRoot?: string,
-  /** orcad’s slot has no speech recognizer; use the app’s copy. */
+  /** orcad's slot has no speech recognizer; use the app's copy. */
   speechRecognizerDir?: string,
   appImagePath?: string
-): Promise<number> {
-  const spec: ProcessSpec = {
+): ProcessSpec {
+  return {
     program: selection.runtime,
     args: [selection.entry, ...orcadServeArgs(args, webClientRoot)],
     detached: args.recipeJson === true,
     cwd: dirname(selection.entry),
-    stdio: args.recipeJson === true ? ['ignore', 'pipe', 'inherit'] : 'inherit',
+    stdio:
+      args.recipeJson === true
+        ? ['ignore', 'pipe', 'inherit']
+        : args.supervise === true
+          ? ['inherit', 'inherit', 'inherit', 'ipc']
+          : 'inherit',
     env: {
       ...baseEnv,
       // The desktop's profile: its instance lock makes the two refuse each other.
@@ -103,6 +119,44 @@ export function serveWithOrcad(
       [ORCA_SERVE_SUPERVISED_ENV]: args.supervise === true ? '1' : ''
     }
   }
+}
+
+export function superviseRunningOrcadChild(
+  spec: ProcessSpec,
+  child: ChildProcess,
+  spawnChild: (spec: ProcessSpec) => ChildProcess = spawnProcess
+): Promise<number> {
+  return superviseForegroundServe({
+    spec,
+    spawnChild,
+    child,
+    handoffPath: null,
+    expectedHandoff: null
+  })
+}
+
+/** Electron serve binds every interface (`exposeNetworkByDefault`); orcad does it on request. */
+export function serveWithOrcad(
+  selection: Extract<ServeRuntimeSelection, { kind: 'orcad' }>,
+  args: ServeOrcaAppArgs,
+  userDataPath: string,
+  /** The caller's environment without `ELECTRON_RUN_AS_NODE`. */
+  baseEnv: NodeJS.ProcessEnv,
+  /** The app's browser client; the slot does not carry one, so orcad serves it from here. */
+  webClientRoot?: string,
+  /** orcad's slot has no speech recognizer; use the app's copy. */
+  speechRecognizerDir?: string,
+  appImagePath?: string
+): Promise<number> {
+  const spec = buildOrcadServeProcessSpec(
+    selection,
+    args,
+    userDataPath,
+    baseEnv,
+    webClientRoot,
+    speechRecognizerDir,
+    appImagePath
+  )
   const spawnChild = shouldRedactSupervisedStdout(args.supervise === true)
     ? redactingSpawn(spawnProcess)
     : spawnProcess
@@ -113,11 +167,5 @@ export function serveWithOrcad(
   if (args.recipeJson) {
     return waitForRecipeJson(child)
   }
-  return superviseForegroundServe({
-    spec,
-    spawnChild,
-    child,
-    handoffPath: null,
-    expectedHandoff: null
-  })
+  return superviseRunningOrcadChild(spec, child, spawnChild)
 }
