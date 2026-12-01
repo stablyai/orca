@@ -40,13 +40,25 @@ const NON_DEFAULT_LOCALE_URLS: Record<Exclude<SupportedUiLocale, 'en'>, string> 
 
 const LOCALE_CATALOG_URLS = new Map<string, string>(Object.entries(NON_DEFAULT_LOCALE_URLS))
 
+const GZIP_MAGIC_0 = 0x1f
+const GZIP_MAGIC_1 = 0x8b
+
 // Built-in catalogs ship every CLDR plural form (sync:localization-catalog), so they load as-is.
+// Production builds emit gzip-compressed catalogs; dev/unit tests serve plain JSON.
 async function fetchLocaleCatalog(url: string): Promise<Record<string, unknown>> {
   const response = await fetch(url, { cache: 'no-cache' })
   if (!response.ok) {
     throw new Error(`Language catalog request failed: ${response.status}`)
   }
-  return response.json()
+  if (typeof response.arrayBuffer !== 'function') {
+    return response.json()
+  }
+  const bytes = new Uint8Array(await response.arrayBuffer())
+  if (bytes.length >= 2 && bytes[0] === GZIP_MAGIC_0 && bytes[1] === GZIP_MAGIC_1) {
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
+    return new Response(stream).json()
+  }
+  return JSON.parse(new TextDecoder().decode(bytes))
 }
 
 // The provider, onboarding switcher and backend can ask for one locale at once; share the fetch.

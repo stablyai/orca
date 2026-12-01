@@ -1,8 +1,9 @@
+import { gzipSync } from 'node:zlib'
 import type { Plugin } from 'vite'
 
 const LOCALE_SOURCE_PATH_RE = /(?:^|[\\/])src[\\/]i18n[\\/]locales[\\/][^\\/]+\.json$/
 
-/** Minifies emitted ?url locale JSON catalogs without altering source formatting. */
+/** Minifies and gzip-compresses emitted ?url locale JSON catalogs without altering source formatting. */
 export function createMinifyLocaleJsonPlugin(): Plugin {
   return {
     name: 'orca-minify-locale-json',
@@ -23,7 +24,7 @@ export function createMinifyLocaleJsonPlugin(): Plugin {
             ? output.source
             : Buffer.from(output.source).toString('utf8')
         const minified = JSON.stringify(JSON.parse(raw))
-        output.source = typeof output.source === 'string' ? minified : Buffer.from(minified, 'utf8')
+        output.source = gzipSync(Buffer.from(minified, 'utf8'), { level: 9 })
       }
     }
   }
