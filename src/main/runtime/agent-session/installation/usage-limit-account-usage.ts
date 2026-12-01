@@ -60,6 +60,8 @@ type AccountSettings = Partial<
     GlobalSettings,
     | 'claudeManagedAccounts'
     | 'codexManagedAccounts'
+    | 'activeCodexManagedAccountId'
+    | 'activeCodexManagedAccountIdsByRuntime'
     | 'nativeChatInheritShellEnvironment'
     | 'nativeChatShellEnvironmentVariables'
     | 'agentDefaultEnv'

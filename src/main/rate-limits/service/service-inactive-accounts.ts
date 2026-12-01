@@ -9,58 +9,6 @@ import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-dela
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export abstract class RateLimitServiceInactiveAccounts extends RateLimitServicePolling {
-  private readonly chatCodexReadAt = new Map<string, number>()
-  private chatCodexReadInFlight = false
-
-  readInactiveCodexUsage(accountId: string): ProviderRateLimits | null {
-    return this.inactiveCodexCache.get(accountId) ?? null
-  }
-
-  requestInactiveCodexUsage(accountId: string, notWithinMs = 60_000): boolean {
-    const reading = this.readInactiveCodexUsage(accountId)
-    const now = Date.now()
-    if (
-      this.chatCodexReadInFlight ||
-      this.inactiveCodexFetchInFlight ||
-      this.inactiveCodexFetching.has(accountId) ||
-      this.isRetryAfterActive(reading) ||
-      now - Math.max(this.chatCodexReadAt.get(accountId) ?? 0, reading?.updatedAt ?? 0) <
-        notWithinMs
-    ) {
-      return false
-    }
-    const account = this.inactiveCodexAccountsResolver?.().find((entry) => entry.id === accountId)
-    if (!account) {
-      return false
-    }
-    this.chatCodexReadAt.set(accountId, now)
-    this.chatCodexReadInFlight = true
-    const generation = this.inactiveCodexAccountsGeneration
-    const controller = this.beginFetchCycle()
-    void Promise.resolve()
-      .then(() => account.resolveHome())
-      .then(async (home) => {
-        if (
-          home.kind === 'ready' &&
-          !controller.signal.aborted &&
-          generation === this.inactiveCodexAccountsGeneration
-        ) {
-          await this.readInactiveCodexAccount(
-            account,
-            { ...home, backendUsageOnly: true },
-            generation,
-            controller.signal
-          )
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        this.chatCodexReadInFlight = false
-        this.finishFetchCycle(controller)
-      })
-    return true
-  }
-
   async fetchInactiveClaudeAccountsOnOpen(nativeChatPreview = false): Promise<void> {
     const isEnabled = (): boolean =>
       this.isClaudeOAuthUsageEnabled() &&
@@ -213,7 +161,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     }
   }
 
-  private async readInactiveCodexAccount(
+  protected async readInactiveCodexAccount(
     account: InactiveCodexAccountInfo,
     home: Extract<InactiveCodexHome, { kind: 'ready' }>,
     fetchGeneration: number,
@@ -318,7 +266,6 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
   }
 
   evictInactiveCodexCache(accountId: string): void {
-    this.chatCodexReadAt.delete(accountId)
     // Clear one account without invalidating sibling fetches/results.
     this.inactiveCodexCache.delete(accountId)
     this.inactiveCodexFetching.delete(accountId)
