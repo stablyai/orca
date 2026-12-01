@@ -1,6 +1,10 @@
 import { dispatchClaudeCommand } from './turns/claude-structured-command-dispatch'
 import { isKillDeliveredExitReceipt } from './lifecycle/claude-kill-delivered-exit-receipt'
 import { manageClaudeMcp } from './lifecycle/claude-structured-mcp'
+import {
+  claudeSessionCommands,
+  refreshClaudeMcpSkills
+} from './mcp-skills/claude-mcp-skill-session'
 import { claudeAcquireFailure } from '../sdk-transport/claude-startup-failure'
 import { claudeStartPublication, openClaudeStart } from './startup/claude-structured-start-ending'
 import { AgentSessionStartEndings } from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
@@ -202,7 +206,8 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
     })
   backgroundTaskStops = controlActions.claudeBackgroundTaskStops(this.sessions)
   relayOpenWork = controlActions.claudeRelayOpenWorkOf(this.sessions)
-  readCommands = (id: string) => this.sessions.get(id)?.commands.commands
+  readCommands = (id: string) => claudeSessionCommands(this.sessions.get(id))
+  refreshCommands = (id: string) => refreshClaudeMcpSkills(this.sessions.get(id))
   manageMcp: NonNullable<StructuredAgentSessionAdapter['manageMcp']> = (record, operation) =>
     manageClaudeMcp(this.sessions, record.sessionId, operation)
   readonly atRestCommands: ClaudeStructuredSessionAdapterDeps['atRestCommands']

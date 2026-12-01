@@ -264,6 +264,9 @@ export function useMobileNativeChatComposerMenu(input: {
       }
       return
     }
+    if (row.kind === 'skill' && row.unavailableReason) {
+      return
+    }
     const next = applyPickerSuggestion(value, cursor, row)
     // A skill at the start becomes the leading chip; mid-prompt it stays plain text like desktop.
     const leadingSkill =

@@ -38,6 +38,8 @@ export type NativeChatPickerItem =
       path?: string
       /** Distinguishes same-named reported files independently of description or scanner scope. */
       location?: string
+      /** Shown with this reason instead of its description; picking it does nothing. */
+      unavailableReason?: string
     }
 
 export type NativeChatSkillDiscoverySnapshot = {

@@ -21,6 +21,7 @@ import {
   claudeDispatchMessageContent,
   claudeDispatchRejection
 } from './claude-structured-dispatch-content'
+import { withClaudeMcpSkill } from '../mcp-skills/claude-mcp-skill-session'
 import { dispatchWriteOutcomeUnknownReason } from '../../../native-chat/agent-session-journal/projection/journal-dispatch-doubt-reasons'
 import { DISPATCH_REJECTED_QUEUE_FULL } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import {
@@ -143,6 +144,14 @@ export async function dispatchClaudeTurn(
   try {
     content = await claudeDispatchMessageContent(input.body)
   } catch (error) {
+    return { state: 'rejected', ...claudeDispatchContentRejection(error) }
+  }
+  try {
+    content = await withClaudeMcpSkill(session, content, input.signal)
+  } catch (error) {
+    if (isAbortSignalReason(input.signal, error)) {
+      throw error
+    }
     return { state: 'rejected', ...claudeDispatchContentRejection(error) }
   }
   if (session.dispatchWaiters.length >= MAX_ACTIVE_DISPATCH_WAITERS) {

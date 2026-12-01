@@ -29,7 +29,10 @@ export function locatedPickerSkill(
   }
 }
 
-type ReportedSkillCopy = Pick<NativeChatSessionSkill, 'description' | 'argumentHint'>
+type ReportedSkillCopy = Pick<
+  NativeChatSessionSkill,
+  'description' | 'argumentHint' | 'unavailableReason'
+>
 
 function argumentHintCopy(reported: ReportedSkillCopy | undefined): { argumentHint?: string } {
   const hint = reported?.argumentHint
@@ -47,7 +50,16 @@ export function withReportedSkillCopy(
     (reported?.description
       ? sliceAtCodeUnitLimit(stripUnsafeDisplayCharacters(reported.description), 240)
       : null)
-  return { ...skill, description, ...argumentHintCopy(reported) }
+  const unavailableReason = reported?.unavailableReason
+    ? sliceAtCodeUnitLimit(stripUnsafeDisplayCharacters(reported.unavailableReason), 240)
+    : ''
+  return {
+    ...skill,
+    ...(unavailableReason
+      ? { description: unavailableReason, unavailableReason }
+      : { description }),
+    ...argumentHintCopy(reported)
+  }
 }
 
 // Names are inserted PTY tokens, never visual prefixes. CSS truncates display; reject unsafe lengths without slicing tokens.

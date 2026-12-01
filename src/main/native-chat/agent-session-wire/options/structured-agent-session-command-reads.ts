@@ -1,6 +1,9 @@
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import { AT_REST_COMMANDS_READ_BUDGET_MS } from './at-rest-command-catalog'
 
+/** How long a menu read waits for a live list's own additions; a later change is pushed. */
+const LIVE_COMMANDS_REFRESH_BUDGET_MS = 3_000
+
 export function createStructuredAgentSessionCommandReads(
   deps: () => Pick<StructuredAgentSessionHostDeps, 'adapter' | 'store'>
 ) {
@@ -24,7 +27,18 @@ export function createStructuredAgentSessionCommandReads(
     const live = adapter.readCommands?.(sessionId)
     const record = store.getRecord(sessionId)
     if (live !== undefined || !record) {
-      return { commands: live, ...(commandsOnRequest ? { commandsPending: false } : {}) }
+      if (live !== undefined && adapter.refreshCommands) {
+        let timer: ReturnType<typeof setTimeout> | undefined
+        await Promise.race([
+          adapter.refreshCommands(sessionId),
+          new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, LIVE_COMMANDS_REFRESH_BUDGET_MS)
+          })
+        ])
+        clearTimeout(timer)
+      }
+      const commands = adapter.readCommands?.(sessionId) ?? live
+      return { commands, ...(commandsOnRequest ? { commandsPending: false } : {}) }
     }
     const commands = adapter.atRestCommands?.settled
       ? await adapter.atRestCommands.settled(
