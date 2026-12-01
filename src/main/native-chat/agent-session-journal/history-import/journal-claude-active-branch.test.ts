@@ -15,7 +15,7 @@ afterEach(() => {
   }
 })
 
-function transcript(rows: object[], eol = '\n'): string {
+function transcript(rows: Record<string, unknown>[], eol = '\n'): string {
   const dir = mkdtempSync(join(tmpdir(), 'claude-branch-'))
   dirs.push(dir)
   const filePath = join(dir, 'session-1.jsonl')
@@ -77,7 +77,7 @@ describe('readClaudeActiveBranch', () => {
   })
 
   it('relinks preserved compaction segments and messages as Claude does on resume', async () => {
-    const boundary = (uuid: string, compactMetadata: object) => ({
+    const boundary = (uuid: string, compactMetadata: Record<string, unknown>) => ({
       ...base,
       type: 'system',
       subtype: 'compact_boundary',

@@ -1,5 +1,3 @@
-import { existsSync } from 'node:fs'
-import { dirname, join } from 'node:path'
 import { spawnWorkerThread } from '../../../worker-threads/worker-thread-spawn'
 import {
   currentWorkerEntryLayout,
@@ -122,7 +120,6 @@ async function runWorker(job: ClaudeActiveBranchJob, signal?: AbortSignal): Prom
 }
 
 function workerPath(): string {
-  const entry = resolveWorkerThreadEntryPath(currentWorkerEntryLayout(__dirname), WORKER_FILENAME)
-  // Rollup can place this client in a shared chunk beside the worker entries.
-  return [entry, join(dirname(entry), '..', WORKER_FILENAME)].find(existsSync) ?? entry
+  // The layout resolves a shared-chunk caller to the main bundle folder beside the entries.
+  return resolveWorkerThreadEntryPath(currentWorkerEntryLayout(__dirname), WORKER_FILENAME)
 }
