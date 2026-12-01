@@ -4,9 +4,13 @@
 # Prune: pnpm check:main-timer-ipc-sync-fs-ratchet --prune
 1 src/main/ai-vault/parse-cache/session-parse-cache-persistence.ts # scanner child process only (not Electron main)
 1 src/main/codex/history/shared-store/codex-account-history-passes.ts # WSL-only /proc/mounts lookup
+1 src/main/daemon/admission/host-terminal-ledger.ts # split out to STA-20497
+1 src/main/ipc/native-chat.ts # split out to STA-20498 (wsl-transcript-fs-process-spawn)
 1 src/main/ipc/pty/ipc/newer-daemon-hold.ts # Windows-only process table fallback
 1 src/main/ipc/pty/ipc/spawn.ts # Windows SSH-managed host login shell check only
-1 src/main/ipc/runtime-environments/connectivity/runtime-environment-connectivity-handlers.ts # ephemeral VM runtime store
+2 src/main/ipc/runtime-environments/connectivity/runtime-environment-connectivity-handlers.ts # ephemeral VM runtime store + STA-20495 (e2ee host latch)
 1 src/main/ipc/runtime-environments/subscriptions/runtime-environment-subscription-handlers.ts # ephemeral VM runtime store
+1 src/main/ipc/worktrees/listing/register-worktree-catalog-handlers.ts # split out to STA-20498 (wsl-transcript-fs-process-spawn)
 1 src/main/ipc/wsl/wsl-drive-unc-conversion-handlers.ts # Windows WSL-only profile project transfer state
 1 src/main/ipc/wsl/wsl-move-handlers.ts # Windows WSL-only move release bounded file read
+1 src/main/runtime/orchestration/terminal-authority/release/worker-terminal-auto-release-scheduler.ts # split out to STA-20498 (wsl-transcript-fs-process-spawn)

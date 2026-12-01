@@ -8,6 +8,7 @@ import {
   type NamedQuitTeardown
 } from './quit-teardown-deadline'
 import { quitTeardownStartGate } from './quit-teardown-start-gate'
+import { setUnreadDockBadgeCount } from '../../dock/unread-badge'
 import { destroySystemTray } from '../../tray/system-tray'
 import { waitForMacMenuBarRetirement } from '../../tray/mac-menu-bar-tray'
 import { applyTeamPolicyBeforeQuit, isQuittingForUpdate } from '../../updater/updater-service-slot'
@@ -60,6 +61,7 @@ function stopNativeObserversAndTray(updateQuitInProgress: boolean): void {
   }
   // Remove the Windows tray icon only after renderer vetoes are past.
   destroySystemTray()
+  setUnreadDockBadgeCount(0)
 }
 
 function retireBrowsers(): NamedQuitTeardown[] {
@@ -159,16 +161,13 @@ function installWillQuitHandler(): void {
           // After the teardown, so they save every write it accepted; each never rejects.
           closeDataStores: async () => {
             const [
-              { closeBrowserExtensionInstallStore },
               { closeBrowserExtensionProfileDocumentStores },
               { closeBrowserExtensionProfileStateStore }
             ] = await Promise.all([
-              import('../../browser/extensions/installation/browser-extension-install-store'),
               import('../../browser/extensions/profile-storage/browser-extension-profile-document-store'),
               import('../../browser/extensions/profile-storage/browser-extension-profile-state-store')
             ])
             await Promise.all([
-              closeBrowserExtensionInstallStore(),
               closeBrowserExtensionProfileDocumentStores(),
               closeBrowserExtensionProfileStateStore()
             ])

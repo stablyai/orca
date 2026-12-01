@@ -1,11 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, posix } from 'node:path'
-import {
-  renameFileWithWindowsRetry,
-  renameFileWithWindowsRetryAsync
-} from '../../../shared/file-write/windows-retry-file-operations'
+import { renameFileWithWindowsRetry } from '../../../shared/file-write/windows-retry-file-operations'
 import { isProcessAlive } from '../endpoint/identity/daemon-process-inspection'
 import {
   ensureOwnedPrivateDir,
@@ -98,9 +94,6 @@ export class HostTerminalLedger {
   private dirFailed = false
   private published: HostTerminalShare | null = null
   private refreshTimer: ReturnType<typeof setInterval> | null = null
-  private writeGeneration = 0
-  private refreshSeq = 0
-  private closed = false
 
   constructor(private readonly options: HostTerminalLedgerOptions) {
     this.pid = options.pid ?? process.pid
@@ -131,54 +124,19 @@ export class HostTerminalLedger {
     }
   }
 
-  private refreshInFlight = false
-
   start(): void {
     if (this.refreshTimer || this.options.dir === null) {
       return
     }
     this.refreshTimer = setInterval(() => {
-      if (this.published !== null && !this.refreshInFlight) {
-        this.refreshInFlight = true
-        void this.writeRefreshAsync(this.published).finally(() => {
-          this.refreshInFlight = false
-        })
+      if (this.published !== null) {
+        this.write(this.published)
       }
     }, REFRESH_INTERVAL_MS)
     this.refreshTimer.unref?.()
   }
 
-  private async writeRefreshAsync(share: HostTerminalShare): Promise<void> {
-    const dir = this.options.dir
-    if (this.closed || dir === null || this.dirFailed || !this.dirReady) {
-      return
-    }
-    const generation = this.writeGeneration
-    const path = join(dir, `${this.pid}.json`)
-    const tmpPath = `${path}.refresh.${++this.refreshSeq}.tmp`
-    const entry: HostTerminalLedgerEntry = {
-      schemaVersion: 1,
-      pid: this.pid,
-      updatedAt: this.now(),
-      ...share,
-      automaticAdmits: recentAutomaticAdmits(share.automaticAdmits, this.now())
-    }
-    try {
-      await writeFile(tmpPath, JSON.stringify(entry), { mode: 0o600 })
-      if (this.closed || this.writeGeneration !== generation) {
-        await rm(tmpPath, { force: true }).catch(() => {})
-        return
-      }
-      await renameFileWithWindowsRetryAsync(tmpPath, path)
-    } catch {
-      await rm(tmpPath, { force: true }).catch(() => {})
-      // Best-effort heartbeat; tryReserve/publish recreates the directory if needed.
-    }
-  }
-
   close(): void {
-    this.closed = true
-    this.writeGeneration += 1
     if (this.refreshTimer) {
       clearInterval(this.refreshTimer)
       this.refreshTimer = null
@@ -215,8 +173,6 @@ export class HostTerminalLedger {
   }
 
   private write(share: HostTerminalShare, retried = false): void {
-    this.closed = false
-    this.writeGeneration += 1
     this.published = share
     const dir = this.usableDir()
     if (dir === null) {

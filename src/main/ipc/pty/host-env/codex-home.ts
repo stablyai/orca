@@ -10,11 +10,6 @@ import {
   getCodexPaneAccount,
   recordCodexPaneAccount
 } from '../../../codex/configuration/homes/codex-pane-account-registry'
-import {
-  forgetCodexPaneAccountAsync,
-  getCodexPaneAccountAsync,
-  recordCodexPaneAccountAsync
-} from '../../../codex/configuration/homes/codex-pane-account-registry-async'
 import type { CodexPaneHomeRoute } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
 import { resolveCodexPaneLaunchAccount } from '../../../codex/configuration/homes/codex-pane-launch-account'
 import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
@@ -231,33 +226,6 @@ export function recordCodexPaneAccountForSpawn(args: {
   recordCodexPaneAccount(args.ptyId, record)
 }
 
-export function recordCodexPaneAccountForSpawnAsync(args: {
-  ptyId: string | undefined
-  isDaemonHostSpawn: boolean
-  isReattach: boolean
-  pinnedByResume: boolean
-  launchCodexHomePath: string | null
-  target: CodexAccountSelectionTarget
-  settings: GlobalSettings | undefined
-}): Promise<void> {
-  if (!args.ptyId || !args.isDaemonHostSpawn || args.isReattach) {
-    return Promise.resolve()
-  }
-  const record = args.settings
-    ? resolveCodexPaneLaunchAccount({
-        pinnedByResume: args.pinnedByResume,
-        launchCodexHomePath: args.launchCodexHomePath,
-        systemCodexHomePath: getSystemCodexHomePath(),
-        settings: args.settings,
-        target: args.target
-      })
-    : null
-  if (!record) {
-    return forgetCodexPaneAccountAsync(args.ptyId)
-  }
-  return recordCodexPaneAccountAsync(args.ptyId, record)
-}
-
 export function snapshotCodexPaneHomeRoutes(
   ptyIds: readonly (string | null | undefined)[]
 ): ReadonlyMap<string, CodexPaneHomeRoute | null> {
@@ -267,19 +235,6 @@ export function snapshotCodexPaneHomeRoutes(
       continue
     }
     routes.set(ptyId, getCodexPaneAccount(ptyId)?.homeRoute ?? null)
-  }
-  return routes
-}
-
-export async function snapshotCodexPaneHomeRoutesAsync(
-  ptyIds: readonly (string | null | undefined)[]
-): Promise<ReadonlyMap<string, CodexPaneHomeRoute | null>> {
-  const routes = new Map<string, CodexPaneHomeRoute | null>()
-  for (const ptyId of ptyIds) {
-    if (!ptyId || routes.has(ptyId)) {
-      continue
-    }
-    routes.set(ptyId, (await getCodexPaneAccountAsync(ptyId))?.homeRoute ?? null)
   }
   return routes
 }

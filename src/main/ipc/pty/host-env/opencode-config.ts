@@ -6,10 +6,6 @@ import {
   openCode2HookService,
   openCodeHookService
 } from '../../../opencode/status-hooks/hook-service'
-import {
-  prepareDefaultOpenCodePluginsAsync,
-  refreshDefaultLegacyOpenCodePluginAsync
-} from '../../../opencode/status-hooks/opencode-plugin-config-writer'
 import { resolveOpenCodeSourceConfigDir } from './pi-agent'
 import { restoreOrStripOverlayEnv } from '../../../../shared/agent-launch/startup/agent-overlay-env'
 import { selectOpenCodeHookAgent } from '../../../../shared/agent-launch/startup/opencode-launch-command'
@@ -39,8 +35,8 @@ export function captureOpenCodeSourceConfig(
     }
   }
   // A daemon or sibling shell can retain a retired path that main no longer sees.
-  void refreshDefaultLegacyOpenCodePluginAsync('opencode')
-  void refreshDefaultLegacyOpenCodePluginAsync('opencode2')
+  openCodeHookService.refreshLegacySharedPlugin()
+  openCode2HookService.refreshLegacySharedPlugin()
   const directory = resolveOpenCodeSourceConfigDir(env, inheritedEnv)
   return { inheritedEnv, directory: isLegacyDirectory(directory) ? undefined : directory }
 }
@@ -91,11 +87,7 @@ export function applyOpenCodeStatusPluginEnv(
       ...executionEnv,
       XDG_CONFIG_HOME: shellConfigHome ?? executionEnv.XDG_CONFIG_HOME
     })
-    if (!config.directory) {
-      void prepareDefaultOpenCodePluginsAsync(agent, defaultConfigDir)
-    } else {
-      Object.assign(env, service.buildPtyEnv(id, config.directory, defaultConfigDir))
-    }
+    Object.assign(env, service.buildPtyEnv(id, config.directory, defaultConfigDir))
   }
   if (env.OPENCODE_CONFIG_DIR) {
     // Shell startup can re-export the default; preserve this pane's overlay and original source.

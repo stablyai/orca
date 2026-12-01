@@ -11,6 +11,8 @@ export type GitOperationCause = {
     | 'creation-base-refresh'
     | 'branch-search'
     | 'branch-snapshot'
+    | 'tracked-upstream'
+    | 'remote-probe'
     | 'status-read'
     | 'remote-fetch'
     | 'base-refresh'

@@ -1,6 +1,7 @@
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { readNodeFileWithinLimit } from '../../../file-content/node-bounded-file-reader'
-import { writeSecureFileAsync } from '../../../secure-storage/secure-file'
+import { readNodeFileSyncWithinLimit } from '../../../file-content/node-bounded-file-reader'
+import { writeSecureJsonFile } from '../../../secure-storage/secure-file'
 import type { PairedE2EEV2LatchStore } from '../paired-e2ee-framing-policy'
 
 export type NodeE2EEV2HostLatchStore = PairedE2EEV2LatchStore & {
@@ -39,116 +40,58 @@ export function remoteRuntimeE2EEV2HostLatchStore(): NodeE2EEV2HostLatchStore {
  * app and the CLI through the profile directory; a null path keeps the latch in memory only.
  */
 export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2EEV2HostLatchStore {
-  const latched = new Set<string>()
-  const pendingLatches = new Set<string>()
-  const pendingUnlatches = new Set<string>()
-  let hydrated = !filePath
-  let persistQueue: Promise<void> = Promise.resolve()
-
-  const hydrateFromDisk = async (): Promise<Set<string>> => {
-    await persistQueue.catch(() => {})
-    const diskHosts = await readLatchedHostsAsync(filePath)
-    for (const key of diskHosts) {
-      if (!pendingUnlatches.has(key)) {
-        latched.add(key)
-      }
+  let latched: Set<string> | null = null
+  const load = (): Set<string> => {
+    const current = latched ?? new Set<string>()
+    for (const key of readLatchedHosts(filePath)) {
+      current.add(key)
     }
-    for (const key of pendingLatches) {
-      latched.add(key)
-    }
-    hydrated = true
-    return latched
+    latched = current
+    return current
   }
-
-  const enqueuePersist = (): void => {
-    if (!filePath) {
-      return
-    }
-    persistQueue = persistQueue
-      .catch(() => {})
-      .then(async () => {
-        if (pendingLatches.size === 0 && pendingUnlatches.size === 0) {
-          return
-        }
-        const added = new Set(pendingLatches)
-        const removed = new Set(pendingUnlatches)
-        pendingLatches.clear()
-        pendingUnlatches.clear()
-        const diskHosts = await readLatchedHostsAsync(filePath)
-        const merged = new Set(diskHosts)
-        for (const key of removed) {
-          merged.delete(key)
-        }
-        for (const key of added) {
-          merged.add(key)
-        }
-        for (const key of merged) {
-          if (!pendingUnlatches.has(key)) {
-            latched.add(key)
-          }
-        }
-        hydrated = true
-        const hosts = [...merged].slice(-MAX_LATCHED_HOSTS)
-        await writeSecureFileAsync(filePath, `${JSON.stringify({ version: 1, hosts })}\n`)
-      })
-      .catch((error) => {
-        // The in-memory latch still applies for this process.
-        console.warn('[remote-runtime] Could not save the E2EE v2 host list:', error)
-      })
-  }
-
-  if (filePath) {
-    void hydrateFromDisk()
-  }
-
   return {
     // Why re-read: the other process (desktop or CLI) may have latched the host since.
     hydrate: async () => {
-      await hydrateFromDisk()
+      load()
     },
-    isLatched: (hostPublicKeyB64) => {
-      if (latched.has(hostPublicKeyB64)) {
-        return true
-      }
-      if (!hydrated) {
-        return pendingUnlatches.has(hostPublicKeyB64) ? false : null
-      }
-      return false
-    },
+    // Why never null: the file read is synchronous, so the answer is always known.
+    isLatched: (hostPublicKeyB64) => (latched ?? load()).has(hostPublicKeyB64),
     latch: (hostPublicKeyB64) => {
-      if (!hostPublicKeyB64) {
+      const current = latched ?? load()
+      if (!hostPublicKeyB64 || current.has(hostPublicKeyB64)) {
         return
       }
-      pendingUnlatches.delete(hostPublicKeyB64)
-      if (hydrated && latched.has(hostPublicKeyB64)) {
-        return
-      }
-      latched.add(hostPublicKeyB64)
-      pendingLatches.add(hostPublicKeyB64)
-      enqueuePersist()
+      current.add(hostPublicKeyB64)
+      persist(filePath, load())
     },
     unlatch: (hostPublicKeyB64) => {
-      if (!hostPublicKeyB64) {
-        return
+      const current = load()
+      if (current.delete(hostPublicKeyB64)) {
+        persist(filePath, current)
       }
-      const deleted = latched.delete(hostPublicKeyB64)
-      pendingLatches.delete(hostPublicKeyB64)
-      if (hydrated && !deleted) {
-        return
-      }
-      pendingUnlatches.add(hostPublicKeyB64)
-      enqueuePersist()
     }
   }
 }
 
-async function readLatchedHostsAsync(filePath: string | null): Promise<string[]> {
+function persist(filePath: string | null, hosts: Set<string>): void {
   if (!filePath) {
+    return
+  }
+  try {
+    writeSecureJsonFile(filePath, { version: 1, hosts: [...hosts].slice(-MAX_LATCHED_HOSTS) })
+  } catch (error) {
+    // The in-memory latch still applies for this process.
+    console.warn('[remote-runtime] Could not save the E2EE v2 host list:', error)
+  }
+}
+
+function readLatchedHosts(filePath: string | null): string[] {
+  if (!filePath || !existsSync(filePath)) {
     return []
   }
   try {
     const parsed: unknown = JSON.parse(
-      (await readNodeFileWithinLimit(filePath, MAX_FILE_BYTES)).buffer.toString('utf8')
+      readNodeFileSyncWithinLimit(filePath, MAX_FILE_BYTES).buffer.toString('utf8')
     )
     const hosts =
       typeof parsed === 'object' && parsed !== null && 'hosts' in parsed ? parsed.hosts : null

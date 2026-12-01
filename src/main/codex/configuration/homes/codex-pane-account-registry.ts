@@ -167,21 +167,6 @@ const mutations = new CodexPaneAccountRegistryMutations({
   write: writeRegistry
 })
 
-export const _registryState = {
-  getRegistryPath,
-  parseRegistry,
-  parseRegistryJson,
-  isAuthoritativeRegistry,
-  getCached: (): CodexPaneAccountRegistryFile | null => cachedRegistry,
-  setCached: (value: CodexPaneAccountRegistryFile | null, authoritative: boolean): void => {
-    cachedRegistry = value
-    cachedRegistryIsAuthoritative = authoritative
-  },
-  setAuthoritative: (authoritative: boolean): void => {
-    cachedRegistryIsAuthoritative = authoritative
-  }
-}
-
 export function recordCodexPaneAccount(ptyId: string, record: CodexPaneAccountRecord | null): void {
   // Retain one-shot spawn attribution during read failures, then merge it into recovered state.
   mutations.record(ptyId, record)

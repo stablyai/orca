@@ -141,16 +141,13 @@ function installBrowserExtensionSupport(): void {
       await import('./register-browser-extension-namespaces')
     registerBrowserExtensionNamespaces()
   })
-  void Promise.all([
-    import('./installation/browser-extension-install-store').then(
-      ({ getBrowserExtensionInstallStore }) => getBrowserExtensionInstallStore().preload()
-    ),
-    import('./profile-storage/browser-extension-profile-state-store').then(
-      ({ getBrowserExtensionProfileStateStore }) => getBrowserExtensionProfileStateStore().preload()
+  void import('./profile-storage/browser-extension-profile-state-store')
+    .then(({ getBrowserExtensionProfileStateStore }) =>
+      getBrowserExtensionProfileStateStore().preload()
     )
-  ]).catch((error: unknown) => {
-    console.warn('[browser-extensions] Could not preload extension stores:', error)
-  })
+    .catch((error: unknown) => {
+      console.warn('[browser-extensions] Could not preload extension stores:', error)
+    })
   installBrowserExtensionApiHost()
   installBrowserExtensionSessionServices()
   installBrowserExtensionToolbarNotifications()

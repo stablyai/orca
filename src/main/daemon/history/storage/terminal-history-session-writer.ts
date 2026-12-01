@@ -1,4 +1,11 @@
-import { promises as fsPromises } from 'node:fs'
+import {
+  closeSync,
+  fstatSync,
+  openSync,
+  readFileSync,
+  readSync,
+  promises as fsPromises
+} from 'node:fs'
 import { join } from 'node:path'
 import {
   decodeLogHeader,
@@ -7,15 +14,16 @@ import {
   LOG_HEADER_BYTES
 } from './terminal-history-log'
 import { updateTerminalHistoryProbedCwd, type SessionMeta } from './terminal-history-metadata'
-import { clearTerminalHistoryRecoveryProtectionAsync } from './terminal-history-recovery-quarantine'
+import { clearTerminalHistoryRecoveryProtection } from './terminal-history-recovery-quarantine'
 import type { PendingOutputRecord } from '../../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
 import { TERMINAL_HISTORY_CHECKPOINT_MAX_BYTES } from './terminal-history-file-limits'
 import { serializeTerminalCheckpointWithinLimit } from '../restoration/terminal-checkpoint-serializer'
 import {
   PRIVATE_FILE_MODE,
-  tightenPathModeAsync
+  tightenPathMode
 } from '../../endpoint/publication/daemon-private-file-modes'
+import { tightenTerminalHistorySessionDirMode } from './terminal-history-session-files'
 
 // Bound replay work and disk use; a full log requests a checkpoint before accepting more output.
 const LOG_MAX_BYTES = 5 * 1024 * 1024
@@ -36,13 +44,15 @@ export class TerminalHistorySessionWriter {
     this.logPath = join(dir, 'output.log')
     this.logGeneration = fresh ? 0 : null
     this.logBytes = fresh ? 0 : null
+    // Warm attach must tighten files created with older, umask-derived permissions.
+    tightenTerminalHistorySessionDirMode(dir)
   }
 
   async appendIncrements(
     seq: number,
     records: PendingOutputRecord[]
   ): Promise<'ok' | 'needs-checkpoint'> {
-    await this.resolveLogState()
+    this.resolveLogState()
     const batch = encodeLogBatch(seq, records)
     const projectedBytes = Math.max(this.logBytes ?? 0, LOG_HEADER_BYTES) + batch.length
     if (projectedBytes > LOG_MAX_BYTES) {
@@ -63,10 +73,10 @@ export class TerminalHistorySessionWriter {
     snapshot: TerminalSnapshot,
     opts?: { pendingOutputSeq?: number }
   ): Promise<{ result: 'committed' } | { result: 'retryable'; error: Error }> {
-    const meta = await this.readMeta()
+    const meta = this.readMeta()
     // Preserve probed or metadata cwd until the shell sends OSC 7.
     const effectiveCwd = snapshot.cwd ?? meta?.lastProbedCwd ?? meta?.cwd ?? null
-    await this.resolveLogState()
+    this.resolveLogState()
     const generation = (this.logGeneration ?? 0) + 1
     let data: string
     try {
@@ -92,7 +102,7 @@ export class TerminalHistorySessionWriter {
     // Create temporary files privately before publishing the checkpoint.
     await fsPromises.writeFile(tmpPath, data, { mode: PRIVATE_FILE_MODE })
     // Creation mode does not tighten a temporary file left by an earlier crash.
-    await tightenPathModeAsync(tmpPath, PRIVATE_FILE_MODE)
+    tightenPathMode(tmpPath, PRIVATE_FILE_MODE)
     await fsPromises.rename(tmpPath, this.checkpointPath)
     await fsPromises.writeFile(this.logPath, encodeLogHeader(generation), {
       mode: PRIVATE_FILE_MODE
@@ -103,13 +113,13 @@ export class TerminalHistorySessionWriter {
     if (meta?.lastProbedCwd !== undefined) {
       await updateTerminalHistoryProbedCwd(this.dir, null)
     }
-    await clearTerminalHistoryRecoveryProtectionAsync(this.dir)
+    clearTerminalHistoryRecoveryProtection(this.dir)
     return { result: 'committed' }
   }
 
   async recordProbedCwd(cwd: string): Promise<void> {
     if (this.lastRecordedCwd === null) {
-      const meta = await this.readMeta()
+      const meta = this.readMeta()
       this.lastRecordedCwd = meta?.lastProbedCwd ?? meta?.cwd ?? null
     }
     if (cwd === this.lastRecordedCwd) {
@@ -120,23 +130,22 @@ export class TerminalHistorySessionWriter {
   }
 
   // Warm writers must extend the existing generation without clobbering its log.
-  private async resolveLogState(): Promise<void> {
+  private resolveLogState(): void {
     if (this.logBytes !== null && this.logGeneration !== null) {
       return
     }
     let headerGeneration: number | null = null
     let size = 0
     try {
-      const handle = await fsPromises.open(this.logPath, 'r')
+      const fd = openSync(this.logPath, 'r')
       try {
-        size = (await handle.stat()).size
+        size = fstatSync(fd).size
         const header = Buffer.alloc(LOG_HEADER_BYTES)
-        const { bytesRead } = await handle.read(header, 0, LOG_HEADER_BYTES, 0)
-        if (bytesRead === LOG_HEADER_BYTES) {
+        if (readSync(fd, header, 0, LOG_HEADER_BYTES, 0) === LOG_HEADER_BYTES) {
           headerGeneration = decodeLogHeader(header)
         }
       } finally {
-        await handle.close()
+        closeSync(fd)
       }
     } catch {
       // An unreadable log falls back to a fresh header using the checkpoint generation.
@@ -147,21 +156,21 @@ export class TerminalHistorySessionWriter {
       return
     }
     this.logBytes = 0
-    this.logGeneration = (await this.readCheckpointGeneration()) ?? 0
+    this.logGeneration = this.readCheckpointGeneration() ?? 0
   }
 
-  private async readCheckpointGeneration(): Promise<number | null> {
+  private readCheckpointGeneration(): number | null {
     try {
-      const checkpoint = JSON.parse(await fsPromises.readFile(this.checkpointPath, 'utf-8'))
+      const checkpoint = JSON.parse(readFileSync(this.checkpointPath, 'utf-8'))
       return typeof checkpoint.generation === 'number' ? checkpoint.generation : null
     } catch {
       return null
     }
   }
 
-  private async readMeta(): Promise<SessionMeta | null> {
+  private readMeta(): SessionMeta | null {
     try {
-      return JSON.parse(await fsPromises.readFile(join(this.dir, 'meta.json'), 'utf-8'))
+      return JSON.parse(readFileSync(join(this.dir, 'meta.json'), 'utf-8'))
     } catch {
       return null
     }
