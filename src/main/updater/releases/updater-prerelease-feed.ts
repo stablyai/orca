@@ -59,7 +59,12 @@ export type FetchNewerReleaseTagOptions = {
 
 type FetchNewerReleaseTagsBaseResult =
   | { tags: string[]; state: 'ready' }
-  | { tags: string[]; state: 'no-newer'; daemonProtocolHeldTag?: string }
+  | {
+      tags: string[]
+      state: 'no-newer'
+      daemonProtocolHeldTag?: string
+      hadChannelCandidates?: boolean
+    }
   | { tags: string[]; state: 'not-ready'; lastGoodTag?: string }
   | { tags: string[]; state: 'unavailable'; unavailableReason: 'feed' | 'manifest' }
 
@@ -206,7 +211,7 @@ async function resolveNewerReleaseTags(
     ({ version }) => compareVersions(version, currentVersion) > 0
   )
   if (newestNewerIndex === -1) {
-    return { tags: [], state: 'no-newer' }
+    return { tags: [], state: 'no-newer', hadChannelCandidates: candidates.length > 0 }
   }
 
   // Bound probes when cancelled releases leave multiple entries without manifests.

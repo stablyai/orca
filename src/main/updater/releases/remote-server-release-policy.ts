@@ -268,7 +268,10 @@ export async function resolveRemoteServerReleaseTarget(
       ? { kind: 'not-available', delayedUpdate }
       : { kind: 'unavailable' }
   }
-  if (result.state === 'no-newer' || result.releaseDelay?.heldRelease) {
+  if (
+    result.releaseDelay?.heldRelease ||
+    (result.state === 'no-newer' && (selection.includePrerelease || result.hadChannelCandidates))
+  ) {
     return { kind: 'not-available', delayedUpdate }
   }
   // Atom feed timeout/outage with zero delay still falls back to /releases/latest for stable releases.

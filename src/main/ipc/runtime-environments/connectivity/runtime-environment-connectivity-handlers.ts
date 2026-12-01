@@ -219,6 +219,8 @@ function registerPassiveCallHandler(
         return wslMoveUndoSpawnFencedResponse(environment, args.method)
       }
       let callParams = args.params
+      let expectedPairingRevision = args.expectedEnvironmentPairingRevision
+      let expectedRuntimeId = args.expectedEnvironmentRuntimeId
       if (
         args.method === 'updater.check' ||
         args.method === 'updater.download' ||
@@ -238,6 +240,8 @@ function registerPassiveCallHandler(
           return decision.response
         }
         callParams = decision.params
+        expectedPairingRevision ??= environment.pairingRevision ?? environment.createdAt
+        expectedRuntimeId ??= decision.validatedRuntimeId
       }
       void desktopChatCreationHistory(getUserDataPath()).recordCreate(
         environment.id,
@@ -279,10 +283,10 @@ function registerPassiveCallHandler(
           args.method,
           accounts.params,
           args.timeoutMs,
-          args.expectedEnvironmentPairingRevision,
+          expectedPairingRevision,
           rendererOrchestrationEnvelope(args.method, accounts.params, args.orchestrationRequestId),
           {
-            expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId,
+            expectedEnvironmentRuntimeId: expectedRuntimeId,
             background: args.background === true,
             wake: args.wake === true
           }

@@ -106,7 +106,11 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
       getHostStatus: async () => hostStatus(),
       resolveTarget: async () => ({ kind: 'target', targetTag: 'v2.1.0', delayedUpdate: null })
     })
-    expect(decision).toEqual({ kind: 'forward', params: { targetTag: 'v2.1.0' } })
+    expect(decision).toEqual({
+      kind: 'forward',
+      params: { targetTag: 'v2.1.0' },
+      validatedRuntimeId: 'rt_host'
+    })
   })
 
   it('refuses older hosts without pinned capability when team policy is active, but keeps old behavior without team policy', async () => {
@@ -140,7 +144,11 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
       }),
       getHostStatus: async () => olderHost
     })
-    expect(legacy).toEqual({ kind: 'forward', params: { includePrerelease: true } })
+    expect(legacy).toEqual({
+      kind: 'forward',
+      params: { includePrerelease: true },
+      validatedRuntimeId: 'rt_host'
+    })
   })
 
   it('enforces disableUpdates on updater.check, updater.download, and updater.install even with an unmet minimumVersion', async () => {
@@ -186,7 +194,11 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
       getHostStatus: async () => hostStatus(),
       deps: { fetchReleaseTags }
     })
-    expect(decision).toEqual({ kind: 'forward', params: { expectedVersion: '2.1.0' } })
+    expect(decision).toEqual({
+      kind: 'forward',
+      params: { expectedVersion: '2.1.0' },
+      validatedRuntimeId: 'rt_host'
+    })
 
     const unagedInstall = await enforceRemoteServerUpdaterPolicy({
       method: 'updater.install',

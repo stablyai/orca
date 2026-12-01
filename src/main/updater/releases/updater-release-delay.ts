@@ -32,6 +32,8 @@ export type ReleaseDelayResult = {
   heldRelease: HeldRelease | null
   /** Whether a tag outside the probed candidates (stable fallback) has provably aged out. */
   isTagOldEnough: (tag: string) => boolean
+  /** Whether the tag was present in the release list evaluated for this delay check. */
+  hasTag?: (tag: string) => boolean
 }
 
 // Unknown dates fail closed: a delay exists to avoid unvetted releases.
@@ -58,7 +60,8 @@ export function applyReleaseDelay(
       isTagOldEnough: (tag) => {
         const entry = allTags.find((candidate) => candidate.tag === tag)
         return entry !== undefined && isOldEnough(entry)
-      }
+      },
+      hasTag: (tag) => allTags.some((candidate) => candidate.tag === tag)
     }
   }
 }

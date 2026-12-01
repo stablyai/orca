@@ -258,7 +258,7 @@ describe('remote-server-release-policy perf contracts', () => {
         params: undefined,
         settingsReader: null
       })
-      expect(decision).toEqual({ kind: 'forward', params: undefined })
+      expect(decision).toEqual({ kind: 'forward', params: undefined, validatedRuntimeId: 'rt_1' })
     }
     expect(getRuntimeEnvironmentStatusSnapshotMock).toHaveBeenCalledTimes(10)
     expect(getRuntimeEnvironmentStatusSnapshotsMock).not.toHaveBeenCalled()

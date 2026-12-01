@@ -40,7 +40,7 @@ export type RemoteServerUpdaterPolicyMethod =
   | 'updater.install'
 
 export type RemoteServerUpdaterPolicyDecision =
-  | { kind: 'forward'; params: unknown }
+  | { kind: 'forward'; params: unknown; validatedRuntimeId?: string }
   | { kind: 'respond'; response: RuntimeRpcResponse<unknown> }
 
 const fail = (
@@ -131,11 +131,11 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
           'This server is too old to enforce your team’s update policy. Update Orca on the server manually.',
           hostRuntimeId
         )
-      : { kind: 'forward', params: options.params }
+      : { kind: 'forward', params: options.params, validatedRuntimeId: hostRuntimeId }
   }
 
   if (method === 'updater.download') {
-    return { kind: 'forward', params: options.params }
+    return { kind: 'forward', params: options.params, validatedRuntimeId: hostRuntimeId }
   }
 
   if (method === 'updater.install') {
@@ -169,7 +169,7 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
     ) {
       return blockedByPolicy(method, hostRuntimeId)
     }
-    return { kind: 'forward', params: parsed.data }
+    return { kind: 'forward', params: parsed.data, validatedRuntimeId: hostRuntimeId }
   }
 
   const parsed = getCompiledSchema(UpdaterCheckParams).safeParse(options.params ?? {})
@@ -227,7 +227,8 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
     params: {
       targetTag: resolved.targetTag,
       ...(isPerfPrereleaseTag(resolved.targetTag) ? { includePerfPrerelease: true } : {})
-    }
+    },
+    validatedRuntimeId: hostRuntimeId
   }
 }
 

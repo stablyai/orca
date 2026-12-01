@@ -128,7 +128,8 @@ export async function isPinnedInstallAllowedByDelay(options: {
   ) {
     return true
   }
-  if (result.releaseDelay.heldRelease?.tag === tag) {
+  // If the feed already contains this tag (e.g. a recent Atom update) and rejected it, never override with an older REST published_at.
+  if (result.releaseDelay.heldRelease?.tag === tag || result.releaseDelay.hasTag?.(tag)) {
     return false
   }
   // A staged update evicted from Atom by newer aged-out releases still clears the delay once found in REST history.
