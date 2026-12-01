@@ -36,6 +36,7 @@ import { matchesSettingsSearch } from '../search/settings-search'
 import { getSettingOwnershipSummary } from '../page/setting-ownership'
 import { useTranslate } from '@/i18n/use-translate'
 import { HostedReviewCreationDefaults } from './HostedReviewCreationDefaults'
+import { aiReviewSettingsSection } from './AiReviewSettingsSection'
 
 type CommitMessageAiPaneProps = {
   settings: GlobalSettings
@@ -296,6 +297,8 @@ export function CommitMessageAiPane({
       />
     )
   }
+
+  sections.push(aiReviewSettingsSection(searchQuery, { settings, updateSettings }, t))
 
   return (
     <div

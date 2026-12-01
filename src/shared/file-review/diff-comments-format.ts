@@ -17,6 +17,14 @@ export function formatDiffComment(c: DiffComment): string {
       : c.startLine !== undefined && c.startLine !== c.lineNumber
         ? `Lines: ${c.startLine}-${c.lineNumber}`
         : `Line: ${c.lineNumber}`
+  if (c.aiReview) {
+    return [
+      `File: ${c.filePath}`,
+      locationLabel,
+      `Review finding (${formatAiReviewers(c.aiReview)}): ${c.aiReview.title}`,
+      `Details: "${escaped}"`
+    ].join('\n')
+  }
   if (!isMarkdownComment(c)) {
     return [`File: ${c.filePath}`, locationLabel, `User comment: "${escaped}"`].join('\n')
   }
@@ -29,6 +37,12 @@ export function formatDiffComment(c: DiffComment): string {
     ...(excerpt ? [`Excerpt:\n${quoteMarkdownNoteExcerpt(excerpt)}`] : []),
     `User comment: "${escaped}"`
   ].join('\n')
+}
+
+function formatAiReviewers(tag: NonNullable<DiffComment['aiReview']>): string {
+  return [tag, ...(tag.also ?? [])]
+    .map((entry) => `${entry.reviewerLabel}, ${entry.severity}`)
+    .join('; ')
 }
 
 export function quoteMarkdownNoteExcerpt(text: string): string {

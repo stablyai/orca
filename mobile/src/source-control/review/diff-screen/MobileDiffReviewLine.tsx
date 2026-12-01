@@ -159,7 +159,11 @@ export const MobileDiffReviewLine = memo(function MobileDiffReviewLine({
                 <MessageSquare
                   size={13}
                   color={
-                    staleCommentIds.has(comment.id) ? colors.statusAmber : colors.textSecondary
+                    staleCommentIds.has(comment.id)
+                      ? colors.statusAmber
+                      : comment.aiReview?.severity === 'blocker'
+                        ? colors.statusRed
+                        : colors.textSecondary
                   }
                   strokeWidth={2}
                 />
