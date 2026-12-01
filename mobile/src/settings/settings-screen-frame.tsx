@@ -49,11 +49,14 @@ export function SettingsScreen({
   trailing,
   children,
   overlays,
-  fillContent = false
+  fillContent = false,
+  holdsTextField = false
 }: SettingsNavBarProps & {
   children: ReactNode
   /** Lets a centred loading or empty state fill the space under the bar. */
   fillContent?: boolean
+  /** A search or text field scrolls with the rows: the first tap on a row lands while its keyboard is up. */
+  holdsTextField?: boolean
   /** Sheets and pickers, kept outside the scroll view so their backdrop covers the screen. */
   overlays?: ReactNode
 }) {
@@ -69,6 +72,8 @@ export function SettingsScreen({
           { paddingBottom: insets.bottom + spacing.xl }
         ]}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps={holdsTextField ? 'handled' : undefined}
+        keyboardDismissMode={holdsTextField ? 'on-drag' : undefined}
       >
         {children}
       </ScrollView>

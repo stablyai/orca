@@ -22,7 +22,9 @@ export const mobileHomeUsageStylesSheet = themedStyleSheet((colors) => ({
     color: colors.textMuted,
     fontVariant: ['tabular-nums']
   },
-  meter: { flexDirection: 'row', alignItems: 'center', height: 16, marginTop: 5 },
+  meter: { flexDirection: 'row', alignItems: 'center', minHeight: 16, marginTop: 5 },
+  // Grows past the check column for a longer label ("7 Tage") or larger text, rather than clipping it.
+  meterLeading: { minWidth: LEADING_COLUMN_WIDTH, flexShrink: 0, paddingRight: spacing.xs },
   meterLabel: { fontSize: 12, color: colors.textMuted },
   track: {
     flex: 1,
@@ -45,7 +47,11 @@ export const mobileHomeUsageStylesSheet = themedStyleSheet((colors) => ({
     textAlign: 'right',
     fontVariant: ['tabular-nums']
   },
+  meterValueRemaining: { minWidth: 64 },
   meterValueMuted: { color: colors.textMuted },
+  // The small spinner is 20 pt; scaled into the 16 pt line so a loading row is no taller than a loaded one.
+  meterSpinner: { height: 16, alignItems: 'flex-end', justifyContent: 'center' },
+  meterSpinnerGlyph: { transform: [{ scale: 0.8 }] },
   empty: {
     alignItems: 'center',
     paddingHorizontal: spacing.xl,

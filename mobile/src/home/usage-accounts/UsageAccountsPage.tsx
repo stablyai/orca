@@ -66,6 +66,8 @@ export function UsageAccountsPage(props: {
     checked: sort === key,
     onPress: () => setSort(key)
   }))
+  // The first group carries the "Updated" note, whichever one that is.
+  const updated = formatUsageUpdated(props.updatedAt, props.now, t)
   const rowHint = t('home.usage.openComputerAccountsHint', 'Opens this computer’s accounts')
 
   const body = (() => {
@@ -94,7 +96,7 @@ export function UsageAccountsPage(props: {
               title={t('home.usage.inUse', 'In use')}
               count={inUse.length}
               first={false}
-              aside={formatUsageUpdated(props.updatedAt, props.now, t)}
+              aside={updated}
             />
             <UsageAccountGroup
               cards={inUse}
@@ -111,6 +113,7 @@ export function UsageAccountsPage(props: {
               title={t('home.usage.noUsage', 'No usage')}
               count={noUsage.length}
               first={false}
+              aside={inUse.length === 0 ? updated : undefined}
             />
             <UsageAccountGroup
               cards={noUsage}
@@ -129,6 +132,7 @@ export function UsageAccountsPage(props: {
     <SettingsScreen
       title={props.title}
       onBack={props.onBack}
+      holdsTextField
       trailing={
         props.cards && !props.emptyMessage ? (
           <NavBarButton

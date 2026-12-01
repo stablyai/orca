@@ -36,7 +36,6 @@ function card(
   return {
     accountId: email,
     email,
-    subtitle: null,
     active: false,
     limits,
     fetching: false,

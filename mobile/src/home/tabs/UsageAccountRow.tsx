@@ -1,7 +1,12 @@
 import { Check } from 'lucide-react-native'
 import { memo, useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming
+} from 'react-native-reanimated'
 import { formatUsageBarValue, usageBarFill } from '../../accounts/usage/UsageBar'
 import { useUsagePercentageDisplay } from '../../accounts/usage/usage-percentage-display-preference'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -22,14 +27,25 @@ export function usageCardLabel(card: HomeUsageCard, t: Translate): string {
     : getManagedAccountPrimaryLabel({ email: card.email, displayName: card.displayName })
 }
 
-/** "2h 14m" until the 5h window resets; null when the host sent no reset time. */
-function sessionResetLabel(card: HomeUsageCard, now: number, t: Translate): string | null {
+/** "2h 14m" until the 5h window resets, or "Resetting" once it's due; null when the host sent no reset time. */
+function sessionReset(
+  card: HomeUsageCard,
+  now: number,
+  t: Translate
+): { shown: string; spoken: string } | null {
   const resetsAt = card.metered ? card.limits?.session?.resetsAt : null
   if (resetsAt == null) {
     return null
   }
   const duration = formatResetDuration(resetsAt - now)
-  return duration === 'now' ? t('home.usage.resettingNow', 'Resetting') : duration
+  if (duration === 'now') {
+    const resetting = t('home.usage.resettingNow', 'Resetting')
+    return { shown: resetting, spoken: resetting }
+  }
+  return {
+    shown: duration,
+    spoken: t('home.usage.resetsIn', 'resets in {{time}}', { time: duration })
+  }
 }
 
 /**
@@ -50,7 +66,7 @@ export const UsageAccountRow = memo(function UsageAccountRow(props: {
   const [pressed, setPressed] = useState(false)
   const { card } = props
   const name = usageCardLabel(card, t)
-  const reset = sessionResetLabel(card, props.now, t)
+  const reset = sessionReset(card, props.now, t)
   const windows: { key: UsageWindowKey; label: string }[] = [
     { key: 'session', label: t('accounts.screen.sessionWindow', '5h') },
     { key: 'weekly', label: t('accounts.screen.weeklyWindow', '7d') }
@@ -75,7 +91,7 @@ export const UsageAccountRow = memo(function UsageAccountRow(props: {
     card.email != null && card.email !== name ? card.email : null,
     card.active ? t('home.usage.active', 'Active') : null,
     spoken[0],
-    reset ? t('home.usage.resetsIn', 'resets in {{time}}', { time: reset }) : null,
+    reset?.spoken,
     spoken[1]
   ]
     .filter(Boolean)
@@ -101,7 +117,7 @@ export const UsageAccountRow = memo(function UsageAccountRow(props: {
         </Text>
         {reset ? (
           <Text style={styles.reset} numberOfLines={1}>
-            {reset}
+            {reset.shown}
           </Text>
         ) : null}
       </View>
@@ -136,33 +152,34 @@ function UsageWindowMeter(props: {
     display,
     colors
   )
-  const width = useSharedValue(props.reducedMotion ? (shown ?? 0) : 0)
-
-  useEffect(() => {
-    width.value = props.reducedMotion
-      ? (shown ?? 0)
-      : withTiming(shown ?? 0, { duration: 450, easing: HOME_EASE_OUT })
-  }, [props.reducedMotion, shown, width])
-
-  const fillStyle = useAnimatedStyle(() => ({ width: `${width.value}%` }))
+  // "66% left" is wider than "42%"; one width for the column keeps every bar's right end in line.
+  const valueStyle = [styles.meterValue, display === 'remaining' && styles.meterValueRemaining]
 
   return (
     <View style={styles.meter} importantForAccessibility="no-hide-descendants">
-      <View style={styles.leading}>
-        <Text style={styles.meterLabel}>{props.label}</Text>
+      <View style={styles.meterLeading}>
+        <Text style={styles.meterLabel} numberOfLines={1}>
+          {props.label}
+        </Text>
       </View>
       {cell.kind === 'missing' ? (
         <View style={styles.trackGap} />
       ) : (
         <View style={[styles.track, weekly && styles.trackWeekly]}>
-          <Animated.View style={[styles.fill, { backgroundColor: color }, fillStyle]} />
+          <UsageWindowFill percent={shown ?? 0} color={color} reducedMotion={props.reducedMotion} />
         </View>
       )}
       {cell.kind === 'loading' ? (
-        <ActivityIndicator size="small" color={colors.textSecondary} style={styles.meterValue} />
+        <View style={[valueStyle, styles.meterSpinner]}>
+          <ActivityIndicator
+            size="small"
+            color={colors.textSecondary}
+            style={styles.meterSpinnerGlyph}
+          />
+        </View>
       ) : (
         <Text
-          style={[styles.meterValue, (weekly || cell.kind === 'missing') && styles.meterValueMuted]}
+          style={[valueStyle, (weekly || cell.kind === 'missing') && styles.meterValueMuted]}
           numberOfLines={1}
         >
           {formatUsageBarValue(cell.kind === 'value' ? shown : null, display, t)}
@@ -170,4 +187,20 @@ function UsageWindowMeter(props: {
       )}
     </View>
   )
+}
+
+// Mounted only for a window with a reading (or one on the way), so a dash costs no animation.
+function UsageWindowFill(props: { percent: number; color: string; reducedMotion: boolean }) {
+  const styles = useThemedStyles(mobileHomeUsageStylesSheet)
+  const width = useSharedValue(props.reducedMotion ? props.percent : 0)
+
+  useEffect(() => {
+    width.value = props.reducedMotion
+      ? props.percent
+      : withTiming(props.percent, { duration: 450, easing: HOME_EASE_OUT })
+    return () => cancelAnimation(width)
+  }, [props.reducedMotion, props.percent, width])
+
+  const fillStyle = useAnimatedStyle(() => ({ width: `${width.value}%` }))
+  return <Animated.View style={[styles.fill, { backgroundColor: props.color }, fillStyle]} />
 }

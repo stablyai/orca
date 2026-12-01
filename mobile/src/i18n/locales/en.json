@@ -900,7 +900,8 @@
       "inUse": "In use",
       "noUsage": "No usage",
       "sortBy": "Sort by {{column}}",
-      "searchAccounts": "Search accounts"
+      "searchAccounts": "Search accounts",
+      "listUnavailable": "This list isn’t available. Go back to Usage."
     },
     "activeAgents": {
       "heading": "Active",

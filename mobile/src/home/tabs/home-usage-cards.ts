@@ -8,15 +8,12 @@ import {
 } from '../../accounts/usage/usage-selectors'
 import type { AccountsSnapshot, ProviderRateLimits } from '../../accounts/accounts-snapshot'
 import { getActiveCodexAccountIdForRateLimitTarget } from '../../accounts/usage/codex-reset-credit'
-import { getCodexAccountDisplayDetail } from '../../../../src/shared/agent-accounts/codex-account-display-label'
 
 export type HomeUsageCard = {
   /** The managed account's id, or null for the agent's own login (System default). */
   accountId: string | null
   email: string | null
   displayName?: string
-  /** Claude's organization, or Codex's workspace plus an id prefix when accounts share an email. */
-  subtitle: string | null
   active: boolean
   limits: ProviderRateLimits | null
   fetching: boolean
@@ -42,19 +39,9 @@ function activeAccountId(snapshot: AccountsSnapshot, provider: ProviderKey): str
 }
 
 function managedAccounts(snapshot: AccountsSnapshot, provider: ProviderKey) {
-  return provider === 'claude'
-    ? snapshot.claude.accounts.map((account) => ({
-        id: account.id,
-        email: account.email,
-        displayName: account.displayName,
-        subtitle: account.organizationName ?? null
-      }))
-    : snapshot.codex.accounts.map((account) => ({
-        id: account.id,
-        email: account.email,
-        displayName: account.displayName,
-        subtitle: getCodexAccountDisplayDetail(account, snapshot.codex.accounts)
-      }))
+  return (provider === 'claude' ? snapshot.claude.accounts : snapshot.codex.accounts).map(
+    (account) => ({ id: account.id, email: account.email, displayName: account.displayName })
+  )
 }
 
 /** One card per login on the provider, active first; an unselected System default shows once the host has its reading. */
@@ -70,7 +57,6 @@ export function selectHomeUsageCards(
     cards.push({
       accountId: null,
       email: null,
-      subtitle: null,
       active: activeId === null,
       limits: systemDefault.limits,
       fetching: systemDefault.isFetching,
@@ -85,7 +71,6 @@ export function selectHomeUsageCards(
       accountId: account.id,
       email: account.email,
       displayName: account.displayName,
-      subtitle: account.subtitle,
       active,
       limits,
       fetching: active ? limits?.status === 'fetching' : inactive?.isFetching === true,
