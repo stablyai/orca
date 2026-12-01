@@ -162,6 +162,8 @@
   align-items: center;
   justify-content: flex-end;
   overflow-x: auto;
+  /* The word count hides on the same container query as the editor surface. */
+  container-type: inline-size;
 }
 
 .github-markdown-composer-tabbar-toolbar .rich-markdown-editor-toolbar {
