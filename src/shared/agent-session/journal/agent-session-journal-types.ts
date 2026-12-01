@@ -1,5 +1,5 @@
 import type { AgentJournalBotMessageFields } from './agent-journal-bot-message-fields'
-import type { AgentJournalTypedBy } from './agent-journal-typed-by'
+import type { AgentJournalTypedBy, AgentJournalOversizedMetadata } from './agent-journal-typed-by'
 import type { AgentSessionForkedFromMark } from '../conversation-naming/agent-session-fork-name'
 import type {
   AgentJournalApprovalMatchedAskRule,
@@ -283,7 +283,7 @@ export type AgentJournalThreadGoalState =
   | { state: 'set'; goal: AgentJournalThreadGoal }
   | { state: 'cleared' }
 
-type AgentJournalStatusItemFields = {
+type AgentJournalStatusItemFields = AgentJournalOversizedMetadata & {
   kind: 'status'
   /** Optional display hints; unknown values retain the ordinary text fallback. */
   presentation?: string
