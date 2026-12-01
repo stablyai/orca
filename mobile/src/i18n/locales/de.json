@@ -3303,8 +3303,7 @@
       "workflow": "Arbeitsablauf im Hintergrund"
     },
     "browserTabActionSheet": {
-      "hardReload": "Ohne Cache neu laden",
-      "title": "Browser"
+      "hardReload": "Ohne Cache neu laden"
     },
     "bulkCloseSheetActions": {
       "closeOtherTabs": "Andere Tabs schließen"
@@ -3532,8 +3531,7 @@
       "sourceControl": "Quellcodeverwaltung",
       "itemsNeedYou": "Einträge, {{count}} brauchen dich",
       "quickCommands": "Schnellbefehle",
-      "items": "Einträge",
-      "textSize": "Textgröße"
+      "items": "Einträge"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agentenverlauf",
@@ -3699,8 +3697,6 @@
       "discard": "Verwerfen",
       "discardChanges": "Änderungen verwerfen",
       "discardMessage": "Entwurf auf dem Smartphone durch die neueste Datei vom Desktop ersetzen?",
-      "file": "Datei",
-      "markdown": "Markdown",
       "markdownNote": "Markdown-Notiz",
       "newTab": "Neuer Tab",
       "notesCopied": "Notizen kopiert",
@@ -3830,7 +3826,6 @@
     },
     "useMarkdownActions": {
       "copyFailed": "Kopieren fehlgeschlagen",
-      "copyPathFailed": "Pfad konnte nicht kopiert werden",
       "markdownTitle": "Markdown",
       "pathCopied": "Pfad kopiert",
       "saveFailed": "Speichern fehlgeschlagen",
@@ -4115,11 +4110,6 @@
       "closeTab": "Tab schließen"
     },
     "tabRows": {
-      "browser": "Browser",
-      "markdown": "Markdown-Notiz",
-      "file": "Datei",
-      "chat": "Chat",
-      "terminal": "Terminal",
       "asks": "Fragt",
       "allowTool": "{{tool}} zulassen?"
     },
@@ -4147,14 +4137,6 @@
       "hint": "Zeigt alle Tabs",
       "needYou_one": "{{count}} braucht dich",
       "needYou_other": "{{count}} brauchen dich"
-    },
-    "textSizeSheet": {
-      "chatTitle": "Chat-Text",
-      "size": "Größe",
-      "moreChat": "Weitere Texteinstellungen",
-      "terminalTitle": "Terminal-Text",
-      "pointsAndColumns": "{{points}} · {{count}} Spalten",
-      "moreTerminal": "Weitere Terminal-Einstellungen"
     },
     "terminalChatContinuation": {
       "busy": "Ein anderer Chat oder ein anderes Terminal wird geöffnet. Warte kurz und versuche es dann erneut.",

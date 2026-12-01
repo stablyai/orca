@@ -25,9 +25,7 @@ import type {
 import type { MobileDisplayMode } from '../terminal/session/mobile-terminal-model'
 import type { TerminalRecord as Terminal } from '../terminal/session/inventory/mobile-terminal-records'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
-import { useMobileSessionTabActionTargets } from './tabs/use-mobile-session-tab-action-targets'
 import type { MobileSessionFoundationModel } from './use-mobile-session-foundation'
-import type { MobileSessionTextSizeSheetKind } from './MobileSessionTextSizeSheet'
 
 export function useMobileSessionScreenState(scope: MobileSessionFoundationModel) {
   const { worktreeId, initialCreateWarning } = scope
@@ -74,8 +72,6 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
   const [showQuickCommands, setShowQuickCommands] = useState(false)
   const [showHeaderMoreActions, setShowHeaderMoreActions] = useState(false)
   const [showTerminalLayout, setShowTerminalLayout] = useState(false)
-  const [textSizeSheet, setTextSizeSheet] = useState<MobileSessionTextSizeSheetKind | null>(null)
-  const sessionTabActionTargets = useMobileSessionTabActionTargets()
   const [discardMarkdownTarget, setDiscardMarkdownTarget] = useState<Extract<
     MobileSessionTab,
     { type: 'markdown' }
@@ -169,9 +165,6 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
     setShowHeaderMoreActions,
     showTerminalLayout,
     setShowTerminalLayout,
-    textSizeSheet,
-    setTextSizeSheet,
-    ...sessionTabActionTargets,
     discardMarkdownTarget,
     setDiscardMarkdownTarget,
     leaveDrafts,

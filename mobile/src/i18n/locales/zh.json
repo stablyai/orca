@@ -3296,8 +3296,7 @@
       "workflow": "后台工作流程"
     },
     "browserTabActionSheet": {
-      "hardReload": "硬刷新",
-      "title": "浏览器"
+      "hardReload": "硬刷新"
     },
     "bulkCloseSheetActions": {
       "closeOtherTabs": "关闭其他标签页"
@@ -3525,8 +3524,7 @@
       "sourceControl": "源代码管理",
       "itemsNeedYou": "事项，{{count}} 个需要你",
       "quickCommands": "快捷命令",
-      "items": "事项",
-      "textSize": "文字大小"
+      "items": "事项"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "智能体历史记录",
@@ -3692,8 +3690,6 @@
       "discard": "放弃",
       "discardChanges": "放弃更改",
       "discardMessage": "是否用桌面上的最新文件替换手机草稿？",
-      "file": "文件",
-      "markdown": "Markdown",
       "markdownNote": "Markdown 笔记",
       "newTab": "新标签页",
       "notesCopied": "注释已复制",
@@ -3823,7 +3819,6 @@
     },
     "useMarkdownActions": {
       "copyFailed": "无法复制",
-      "copyPathFailed": "无法复制路径",
       "markdownTitle": "Markdown",
       "pathCopied": "路径已复制",
       "saveFailed": "保存失败",
@@ -4108,11 +4103,6 @@
       "closeTab": "关闭标签页"
     },
     "tabRows": {
-      "browser": "浏览器",
-      "markdown": "Markdown 笔记",
-      "file": "文件",
-      "chat": "聊天",
-      "terminal": "终端",
       "asks": "提问",
       "allowTool": "允许 {{tool}}？"
     },
@@ -4123,14 +4113,6 @@
       "hint": "显示所有标签页",
       "needYou_one": "{{count}} 个需要你",
       "needYou_other": "{{count}} 个需要你"
-    },
-    "textSizeSheet": {
-      "chatTitle": "聊天文字",
-      "size": "大小",
-      "moreChat": "更多文字设置",
-      "terminalTitle": "终端文字",
-      "pointsAndColumns": "{{points}} · {{count}} 列",
-      "moreTerminal": "更多终端设置"
     },
     "browserProfile": {
       "title": "配置文件",
