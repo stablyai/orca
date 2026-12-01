@@ -7,7 +7,7 @@ import {
   readSavedCursorRegister,
   serializeWithAbsoluteCursor
 } from '../../../shared/terminal/replay/terminal-serialize-absolute-cursor'
-import { advancePreScannedPartialEscapeTail } from '../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
+import { advancePartialEscapeTail } from '../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import { CONPTY_DA1_RESPONSE } from '../../../shared/terminal/protocol/queries/conpty-device-attributes'
 import { resizeLikeOwnPty } from './conpty-reflow-viewport'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../shared/terminal/replay/terminal-scrollback-policy'
@@ -50,13 +50,16 @@ export type HeadlessEmulatorOptions = Pick<ITerminalOptions, 'windowsPty'> & {
 export type HeadlessEmulatorWriteOptions = {
   /** Opt in only for live chunks; seed, hydration and snapshot writes must never reply. */
   forwardQueryReplies?: boolean
-  /** Pre-computed partial escape tail for this chunk; reused only when `before` matches current state. */
-  preScannedEscapeTail?: { before: string; after: string }
-  /** Pre-extracted OSC title from live ingestion; reused only when the chunk has no OSC 7 and ends cleanly. */
-  preScannedOscTitle?: { title: string | null; cleanTail: boolean }
 }
 
-type TerminalWithSynchronousWrite = Terminal & { _core?: { writeSync?: (data: string) => void } }
+type TerminalWithSynchronousWrite = Terminal & {
+  _core?: {
+    writeSync?: (data: string) => void
+    coreService?: {
+      kittyKeyboard?: { flags?: number }
+    }
+  }
+}
 
 export class HeadlessEmulator {
   protected terminal: Terminal
@@ -168,12 +171,15 @@ export class HeadlessEmulator {
   }
 
   write(data: string, opts: HeadlessEmulatorWriteOptions = {}): Promise<void> {
-    if (this.disposed || this.tryWriteSync(data, opts)) {
+    if (this.disposed) {
       return Promise.resolve()
     }
+
     const forwardQueryReplies = opts.forwardQueryReplies === true
-    const { preScannedEscapeTail, preScannedOscTitle } = opts
-    this.oscText.scanOrApplyPreScanned(data, preScannedOscTitle)
+    if (this.tryWriteSync(data, { forwardQueryReplies })) {
+      return Promise.resolve()
+    }
+    this.oscText.scan(data)
     // The empty-write callback opens forwarding at this chunk’s position in xterm’s async FIFO.
     if (forwardQueryReplies) {
       this.terminal.write('', () => {
@@ -185,11 +191,7 @@ export class HeadlessEmulator {
         if (forwardQueryReplies) {
           this.queryReplyForwardingDepth -= 1
         }
-        this.partialEscapeTail = advancePreScannedPartialEscapeTail(
-          this.partialEscapeTail,
-          data,
-          preScannedEscapeTail
-        )
+        this.partialEscapeTail = advancePartialEscapeTail(this.partialEscapeTail, data)
         resolve()
       })
     })
@@ -197,32 +199,31 @@ export class HeadlessEmulator {
 
   /** Apply cold-restore bytes before snapshotting; return false if the private sync API is unavailable. */
   writeSync(data: string): boolean {
-    return !this.disposed && this.tryWriteSync(data)
+    if (this.disposed) {
+      return false
+    }
+    return this.tryWriteSync(data)
   }
 
   private tryWriteSync(data: string, opts: HeadlessEmulatorWriteOptions = {}): boolean {
-    const core = (this.terminal as TerminalWithSynchronousWrite)._core
-    if (typeof core?.writeSync !== 'function') {
+    const writeSync = (this.terminal as TerminalWithSynchronousWrite)._core?.writeSync
+    if (typeof writeSync !== 'function') {
       return false
     }
-    this.oscText.scanOrApplyPreScanned(data, opts.preScannedOscTitle)
+    this.oscText.scan(data)
     const forwardQueryReplies = opts.forwardQueryReplies === true
     if (forwardQueryReplies) {
       this.queryReplyForwardingDepth += 1
     }
     // Queued PTY writes could leave a snapshot with half-cleared TUI rows.
     try {
-      core.writeSync(data)
+      writeSync.call((this.terminal as TerminalWithSynchronousWrite)._core, data)
     } finally {
       if (forwardQueryReplies) {
         this.queryReplyForwardingDepth -= 1
       }
     }
-    this.partialEscapeTail = advancePreScannedPartialEscapeTail(
-      this.partialEscapeTail,
-      data,
-      opts.preScannedEscapeTail
-    )
+    this.partialEscapeTail = advancePartialEscapeTail(this.partialEscapeTail, data)
     return true
   }
 
