@@ -117,6 +117,11 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
     this.peerMailRelay.ensure(environmentId, options)
   }
 
+  /** Whether the pairing store still holds this server; true when there is no store to ask. */
+  async isOrchestrationEnvironmentPaired(environmentId: string): Promise<boolean> {
+    return (await this.orchestrationEnvironmentTransport?.hasEnvironment?.(environmentId)) !== false
+  }
+
   /** What the pull loop last heard from a paired server, without asking it. */
   getPeerServerAnswerStatus(environmentId: string): PeerServerAnswerStatus | undefined {
     return this.peerMailRelay?.answerStatus(environmentId)

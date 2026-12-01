@@ -19,47 +19,6 @@ export type PairedServerDecision = 'allow' | 'not_now' | 'once' | 'always' | 'de
 
 export type PairedServerRoute = { serverKey: string; environmentId: string }
 
-// Per database: how often each environment's pairing was removed, and the removed pairings. A host
-// added again can keep its environment id (WSL does), so only the old pairing is refused.
-type Retired = { removals: Map<string, number>; pairings: Set<string> }
-const retiredByDb = new WeakMap<object, Retired>()
-
-function retiredOf(runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>): Retired {
-  const db = runtime.getOrchestrationDb()
-  let retired = retiredByDb.get(db)
-  if (!retired) {
-    retired = { removals: new Map(), pairings: new Set() }
-    retiredByDb.set(db, retired)
-  }
-  return retired
-}
-
-/** The pairing is gone: a switch change still on its way never writes for it. */
-export function retirePairedServerAccess(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
-  environmentId: string,
-  pairing: string | undefined
-): void {
-  const retired = retiredOf(runtime)
-  retired.removals.set(environmentId, (retired.removals.get(environmentId) ?? 0) + 1)
-  if (pairing) {
-    retired.pairings.add(pairing)
-  }
-}
-
-/** Taken before a write's first await: false once the environment's pairing was removed since, or
- *  when `pairing` is one already removed. */
-export function pairedServerPairingWatch(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
-  environmentId: string
-): (pairing?: string) => boolean {
-  const retired = retiredOf(runtime)
-  const removals = retired.removals.get(environmentId) ?? 0
-  return (pairing) =>
-    (retired.removals.get(environmentId) ?? 0) === removals &&
-    !(pairing && retired.pairings.has(pairing))
-}
-
 const allows = (decision: PairedServerDecision): boolean =>
   decision === 'allow' || decision === 'always' || decision === 'once'
 
@@ -120,11 +79,15 @@ function applyAccess(
 export async function setPairedServerAgentAccess(
   runtime: OrcaRuntimeService,
   route: PairedServerRoute,
-  allowed: boolean,
-  stillPaired: () => boolean = pairedServerPairingWatch(runtime, route.environmentId)
+  allowed: boolean
 ): Promise<boolean> {
   const serverName = await pairedServerName(runtime, route.environmentId)
-  return applyAccess(runtime, route, allowed, serverName, stillPaired)
+  // The last await: the write follows in the same step, and a removal drops the row after deleting
+  // the pairing, so a write either lands before that drop or finds the pairing gone.
+  if (!(await runtime.isOrchestrationEnvironmentPaired(route.environmentId))) {
+    return false
+  }
+  return applyAccess(runtime, route, allowed, serverName)
 }
 
 /** A person's answer to a server's prompt; false when another answer got there first. */
@@ -138,12 +101,16 @@ export async function decidePairedServerAsk(
   if (card?.state !== 'card') {
     return false
   }
-  const stillPaired = pairedServerPairingWatch(runtime, card.environment_id)
+  const serverName = await pairedServerName(runtime, card.environment_id)
+  // The last await, as for the switch.
+  if (!(await runtime.isOrchestrationEnvironmentPaired(card.environment_id))) {
+    return false
+  }
   return applyAccess(
     runtime,
     { serverKey: card.server_key, environmentId: card.environment_id },
     allows(decision),
-    await pairedServerName(runtime, card.environment_id),
-    () => stillPaired() && getPairedServerAsk(db, messageId)?.state === 'card'
+    serverName,
+    () => getPairedServerAsk(db, messageId)?.state === 'card'
   )
 }

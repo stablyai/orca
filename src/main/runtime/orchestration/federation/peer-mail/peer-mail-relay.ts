@@ -162,10 +162,7 @@ export class PeerMailRelay {
         }
         failures = 0
       } catch (error) {
-        unreachable = listeningPullUnreachable(loop, error)
-        if (unreachable) {
-          break
-        }
+        // Removal first: a listening pull to a removed server fails as unreachable too.
         if (await this.isEnvironmentRemoved(environmentId)) {
           // A removed server cannot answer for its Runs' work again; their Tasks here fail with why.
           try {
@@ -176,6 +173,10 @@ export class PeerMailRelay {
               error
             )
           }
+          break
+        }
+        unreachable = listeningPullUnreachable(loop, error)
+        if (unreachable) {
           break
         }
         failures += 1

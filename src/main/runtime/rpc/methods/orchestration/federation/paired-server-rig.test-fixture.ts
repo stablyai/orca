@@ -55,6 +55,8 @@ type RigState = {
   refused: number
   capable: boolean
   connected: boolean
+  /** The pairing store no longer holds the server. */
+  removed?: boolean
   /** Holds a refused ready-only call until it settles. */
   refusing?: Promise<void>
   pulls: Record<string, unknown>[]
@@ -114,7 +116,7 @@ export function usePairedServerRig() {
       homePeerFingerprint: state.pairing
     }),
     list: async () => [{ environmentId: 'env_s', name: 'Build Box' }],
-    hasEnvironment: () => true,
+    hasEnvironment: () => !state.removed,
     onEnvironmentVerified: (listener) => {
       verified.add(listener)
       return () => verified.delete(listener)

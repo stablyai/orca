@@ -3,7 +3,6 @@
 // on or off.
 import { defineMethod, type RpcContext } from '../../core'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
-import { peerMailPairing } from '../../../orchestration/federation/peer-mail/peer-mail-delivery'
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 import {
   knownServerAsksSupport,
@@ -11,7 +10,6 @@ import {
 } from '../../../orchestration/federation/paired-server-asks/paired-server-asks-pull'
 import {
   decidePairedServerAsk,
-  pairedServerPairingWatch,
   setPairedServerAgentAccess
 } from '../../../orchestration/federation/paired-server-asks/paired-server-ask-decisions'
 import {
@@ -157,8 +155,6 @@ export const PAIRED_SERVER_ASKS_METHODS = [
     params: PairedServerSetAccessParams,
     handler: async (params, ctx) => {
       requirePerson(ctx, "change whether a paired server's agents may message agents here")
-      // Taken first, so a removal while this resolves refuses the write.
-      const stillPaired = pairedServerPairingWatch(ctx.runtime, params.environmentId)
       const server = await ctx.runtime
         .resolveOrchestrationWorkerServer(params.environmentId)
         .catch(() => null)
@@ -167,8 +163,7 @@ export const PAIRED_SERVER_ASKS_METHODS = [
         (await setPairedServerAgentAccess(
           ctx.runtime,
           { serverKey: server.peerFingerprint, environmentId: params.environmentId },
-          params.allowed,
-          () => stillPaired(peerMailPairing(server))
+          params.allowed
         ))
       if (!applied) {
         throw new OrchestrationError(

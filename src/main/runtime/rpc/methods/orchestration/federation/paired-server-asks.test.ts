@@ -402,31 +402,11 @@ describe('agents on a paired server messaging an agent on this computer', () => 
     )
 
     await settlePairedServerAsksOnRemoval(rig.computer.runtime, 'env_s')
-    // A switch change still on its way when the pairing went writes nothing.
-    await expect(
-      call('pairedServerAsks.setServerAccess', { environmentId: 'env_s', allowed: true })
-    ).rejects.toThrow('no longer paired')
 
     expect(access()).toBeNull()
     expect(listeningClients(rig.server.runtime, 'install_a')).toEqual([])
     expect(awaiting(sent.message.id)).toBeNull()
     expect(awaiting(waiting.message.id)).toBeNull()
-  })
-
-  it('lets a host added again under the same environment id answer and switch at once', async () => {
-    await listening()
-    await settlePairedServerAsksOnRemoval(rig.computer.runtime, 'env_s')
-
-    // Added again under its id with a new pairing, as a WSL host is.
-    state.pairing = 'fingerprint_b'
-    await listening()
-    const sent = await ask()
-    await vi.waitFor(async () => expect(await cards()).toHaveLength(1))
-    expect(
-      await call('pairedServerAsks.decide', { messageId: sent.message.id, decision: 'allow' })
-    ).toEqual({ decided: true })
-    await setAccess(false)
-    expect(access()).toBe('dismissed')
   })
 
   it("holds a teammate's turn on the server to the teammate on this computer", async () => {
