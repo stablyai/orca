@@ -1,6 +1,7 @@
+import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as RuntimeGitCommandTargetModule from './runtime-git-command-target'
 import type { RuntimeGitCommandHost } from './runtime-git-command-target'
 import { RuntimeGitStatusCommands } from './runtime-git-status-commands'
@@ -23,7 +24,19 @@ vi.mock('./runtime-git-command-target', async (importOriginal) => {
   }
 })
 
-const worktreePath = join(tmpdir(), 'orca-runtime-git-remotes-ws')
+// Repository containment runs on real paths, so the worktree is a real directory.
+let worktreePath = ''
+let nestedRepoPath = ''
+
+beforeAll(async () => {
+  worktreePath = await mkdtemp(join(tmpdir(), 'orca-runtime-git-remotes-ws-'))
+  await mkdir(join(worktreePath, 'pkg', 'sub'), { recursive: true })
+  nestedRepoPath = await realpath(join(worktreePath, 'pkg', 'sub'))
+})
+
+afterAll(async () => {
+  await rm(worktreePath, { recursive: true, force: true })
+})
 
 function createCommands() {
   const resolveRuntimeGitTarget = vi.fn(async () => ({
@@ -50,7 +63,7 @@ describe('getRuntimeGitRemotes', () => {
 
     await expect(commands.getRuntimeGitRemotes('id:ws-1', 'pkg/sub')).resolves.toEqual(remotes)
     expect(resolveRuntimeGitTarget).toHaveBeenCalledWith('id:ws-1')
-    expect(provider.listRemoteUrls).toHaveBeenCalledWith(join(worktreePath, 'pkg', 'sub'))
+    expect(provider.listRemoteUrls).toHaveBeenCalledWith(nestedRepoPath)
   })
 
   it('TC-007-2 reads the worktree itself when no repository is named', async () => {
