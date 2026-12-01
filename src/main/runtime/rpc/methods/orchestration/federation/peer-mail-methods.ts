@@ -113,7 +113,10 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
         )
       }
       // A retry after a lost answer is acknowledged even if the recipient has since gone.
-      const delivered = async (): Promise<{ message: { id: string; to: string } } | null> => {
+      const delivered = async (): Promise<{
+        message: { id: string; to: string }
+        botRequest?: boolean
+      } | null> => {
         const message = db.getPeerMailMessage(params.messageId)
         if (!message) {
           return null
@@ -132,8 +135,9 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
         const receipt = { message: { id: params.messageId, to: params.to } }
         const stored = db.getMessageById(params.messageId)
         // A retry reads the hold again; bot mail reports none, as its first answer did, and read mail is held no longer.
-        return !stored || db.getBotRequest(params.messageId)
-          ? receipt
+        const botRequest = db.getBotRequest(params.messageId) !== undefined
+        return !stored || botRequest
+          ? { ...receipt, ...(botRequest ? { botRequest } : {}) }
           : withDeliveryHoldWarning(receipt, runtime, db, stored.to_handle, stored.read !== 0)
       }
       // A replay needs no routing, so it never waits on the recipient's preparation.
@@ -144,7 +148,7 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
       const senderSnapshot = peerMailSenderSnapshot(params.senderLabel, params.sender)
       const routed = await deliverPeerMailToBot(runtime, params, peerFingerprint, senderSnapshot)
       if (routed === 'delivered') {
-        return { message: { id: params.messageId, to: params.to } }
+        return { message: { id: params.messageId, to: params.to }, botRequest: true }
       }
       const { to, body = params.body } = routed
       const landed = await storePeerMailForAgent(

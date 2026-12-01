@@ -177,7 +177,7 @@ export function pairedServerPullParams(
     .map((bot) => ({ id: bot.id, name: bot.name }))
   // Past the cap the server is told some go unnamed, so it never reads the list as all of them.
   const more = askable.length > bots.length ? { moreBots: true } : {}
-  return { clientAsks: { ...asks.wire, bots, ...more } }
+  return { clientAsks: { ...asks.wire, bots, ...more, botOutcomes: true } }
 }
 
 /** The server answered: a pairing not announced yet is announced now. */

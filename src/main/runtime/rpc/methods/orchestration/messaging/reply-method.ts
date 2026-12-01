@@ -18,6 +18,7 @@ import {
 import { exposeMessage } from './mailbox-message-receipt'
 import { recordReceiptBeforeNudge, replayMutationNudge } from './mutation-replay-nudge'
 import { botAnswerPayload, groupAnswerTurn } from './bot-request-outcome'
+import { recordBotRequestDelegationWake } from '../../../../orchestration/db/bot-requests/bot-request-delegations'
 import { runtimeBotGroups } from '../../../../../bots/bot-group-runtime'
 import { resolveCheckedReplyRecipient } from './reply-follow-up'
 import { replyAccess } from './reply-access'
@@ -206,6 +207,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         payload: botAnswerPayload(db, original, answerTurn !== null)
       })
       db.markAsRead([original.id], { kind: 'reply' })
+      recordBotRequestDelegationWake(db, original.id, stored.id)
       return stored
     })
     // Written only now, so a reply refused above (the room's second answer) never shows in it.

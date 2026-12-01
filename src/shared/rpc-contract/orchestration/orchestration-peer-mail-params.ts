@@ -72,6 +72,7 @@ export const PeerMailClientAsksPull = lazyZodSchema(() =>
       .catch(undefined),
     /** It allows more agents than `bots` could name. */
     moreBots: z.boolean().optional().catch(undefined),
+    botOutcomes: z.boolean().optional(),
     /** Ends the session now; the pull answers at once. */
     leave: z.boolean().optional()
   })

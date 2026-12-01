@@ -31,8 +31,11 @@ import { botRequestsTurnAnswered } from '../../../../../bots/bot-turn-answered-r
 import { readChatRequestError } from '../../../../orchestration/workers/turn-stops/chat-request-error-read'
 import { redactFailure } from '../../../../orchestration/workers/turn-stops/worker-turn-stop-wording'
 import { failureNamingHostCap } from './turn-host-cap-refusal'
-
-const ACTIVE_DISPATCH = new Set(['pending', 'dispatched'])
+import {
+  hasBotRequestDelegation,
+  parentBotRequestOf
+} from '../../../../orchestration/db/bot-requests/bot-request-delegations'
+import { botRequestHasActiveWorkers } from '../../../../orchestration/db/bot-requests/bot-request-workers'
 
 /** The payload a reply to a request carries: what the sender does with the answer. */
 export function botAnswerPayload(
@@ -134,7 +137,14 @@ export async function noteBotRequestPost(
     const answerRef = record ? botRequestAnswerRef(record) : null
     // A message ref in the thread starts with the thread's ref.
     if (answerRef && ref && `${ref}:`.startsWith(`${answerRef}:`)) {
-      db.recordBotRequestOutcome(requestId, 'posted')
+      runLifecycleWriteTransaction(db.db, 'bot_request_posted', () => {
+        let id: string | null = requestId
+        while (id !== null && db.recordBotRequestOutcome(id, 'posted')) {
+          const parent = parentBotRequestOf(db, id)
+          const parentRecord = parent ? botRequestRecord(db, parent) : null
+          id = parentRecord && botRequestAnswerRef(parentRecord) === answerRef ? parent : null
+        }
+      })
     }
   }
 }
@@ -203,13 +213,11 @@ async function settleBotRequests(
     return
   }
   // Its workers' reports wake it again, still on these requests.
-  const working = db
-    .listDispatchIdsCreatedBySession(sessionId, 50)
-    .some((id) => ACTIVE_DISPATCH.has(db.getDispatchContextById(id)?.status ?? ''))
+  const working = botRequestHasActiveWorkers(db, sessionId)
   const messages = working ? [] : open.map((id) => db.getMessageById(id))
   await ensureSenderRecords(runtime, messages)
   for (const message of messages) {
-    if (message) {
+    if (message && !hasBotRequestDelegation(db, message.id)) {
       tellSender(runtime, db, message, 'unanswered', why, reason)
     }
   }

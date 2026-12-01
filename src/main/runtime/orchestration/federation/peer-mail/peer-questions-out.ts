@@ -8,6 +8,7 @@ import { peerMailLocalRecipient, peerMailPairing } from './peer-mail-delivery'
 import type { OrchestrationWorkerServer } from '../environment-transport'
 import type { PeerMailRelayPayload } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import type { z } from 'zod'
+import { completeUnpairedBotRequestDelegations } from '../../db/bot-requests/bot-request-delegations'
 export function recordPeerQuestionOut(
   db: OrchestrationDb,
   question: {
@@ -92,6 +93,7 @@ export function tellUnpairedPeerQuestions(
           pairing: peerMailPairing(params.server)
         }
       : { ...params, pairing: params.currentPairing ?? null }
+  completeUnpairedBotRequestDelegations(db, params.environmentId, pairing)
   const waiting = db.db
     .prepare(
       `SELECT message_id, conversation_id, asker, thread_id FROM peer_questions_out

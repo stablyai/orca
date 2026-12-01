@@ -7,6 +7,11 @@ import {
   tellUnpairedPeerQuestions
 } from './peer-questions-out'
 import { storePeerReply } from './peer-reply-store'
+import {
+  botRequestOfMail,
+  hasOpenBotRequestDelegation,
+  linkBotRequestDelegation
+} from '../../db/bot-requests/bot-request-delegations'
 
 const REMOVED = "Build Box was removed from this Orca's paired servers."
 
@@ -106,6 +111,52 @@ describe('questions asked of an agent on a paired computer', () => {
     settlePeerQuestionsOut(db, conversationId(), { replyTo: 'msg_handoff', threadId: 'thread_1' })
 
     expect(open()).toEqual(['msg_q'])
+  })
+
+  it('releases a delegated bot request from its paired conversation and exact child id', () => {
+    const route = db.getPeerMailConversation(conversationId())!
+    const admission = db.admitBotRequest({
+      rootKey: 'root',
+      fromBotId: 'asker',
+      toBotId: 'helper',
+      purpose: 'handoff',
+      depth: 1,
+      record: '{}',
+      message: {
+        from: 'term_upstream',
+        to: 'term_asker',
+        subject: 'Original handoff',
+        type: 'handoff'
+      }
+    })
+    if (admission.kind !== 'sent') {
+      throw new Error('Expected new parent request')
+    }
+    const parent = admission.message.id
+    linkBotRequestDelegation(
+      db,
+      'msg_child',
+      { id: parent, taker: 'terminal:term_asker' },
+      {
+        conversationId: route.conversation_id
+      }
+    )
+    const reply = {
+      senderLabel: 'term_b on Build Box',
+      fromAddress: 'term_b',
+      subject: 'Re: Handoff',
+      body: 'Done',
+      threadId: 'shared_thread'
+    }
+    storePeerReply(runtime, db, route, 'msg_unrelated', { ...reply, replyTo: 'msg_other' })
+    expect(hasOpenBotRequestDelegation(db, parent)).toBe(true)
+
+    storePeerReply(runtime, db, route, 'msg_return', { ...reply, replyTo: 'msg_child' })
+    expect(hasOpenBotRequestDelegation(db, parent)).toBe(false)
+    expect(botRequestOfMail(db, 'msg_return')).toBe(parent)
+    expect(
+      db.db.prepare('SELECT awaiting FROM bot_requests WHERE message_id = ?').get(parent)
+    ).toEqual({ awaiting: 1 })
   })
 
   it("settles the oldest open question of its thread for an older Orca's reply, once per reply", () => {

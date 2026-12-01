@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import {
   ORCHESTRATION_PEER_BOT_MAIL_RUNTIME_CAPABILITY,
+  ORCHESTRATION_PEER_BOT_OUTCOMES_RUNTIME_CAPABILITY,
   ORCHESTRATION_PEER_MAIL_FILES_RUNTIME_CAPABILITY,
   ORCHESTRATION_PEER_MAIL_RUNTIME_CAPABILITY,
   ORCHESTRATION_PEER_MAIL_TYPES_RUNTIME_CAPABILITY
@@ -41,7 +42,7 @@ const RuntimeStatusCapabilities = lazyZodSchema(() =>
 const DELIVER_TIMEOUT_MS = 15_000
 // An older server returns none; one this Orca cannot read is dropped, since the mail is already stored.
 const PeerMailDeliverResult = lazyZodSchema(() =>
-  z.object({ warnings: z.array(z.unknown()).max(8).optional() })
+  z.object({ warnings: z.array(z.unknown()).max(8).optional(), botRequest: z.boolean().optional() })
 )
 const PeerMailDeliveryHeld = lazyZodSchema(() =>
   z.object({
@@ -88,7 +89,7 @@ export async function requirePeerMailServer(
   selector: string,
   toBot = false,
   type?: z.infer<typeof PeerMailMessageType>
-): Promise<OrchestrationWorkerServer & { takesFiles: boolean }> {
+): Promise<OrchestrationWorkerServer & { takesFiles: boolean; reportsBotOutcomes: boolean }> {
   const server = await runtime.resolveOrchestrationWorkerServer(selector)
   const status = RuntimeStatusCapabilities.safeParse(
     await runtime.callOrchestrationWorkerServer(
@@ -138,7 +139,10 @@ export async function requirePeerMailServer(
   }
   const takesFiles =
     status.data.capabilities?.includes(ORCHESTRATION_PEER_MAIL_FILES_RUNTIME_CAPABILITY) === true
-  return { ...server, takesFiles }
+  const reportsBotOutcomes = status.data.capabilities.includes(
+    ORCHESTRATION_PEER_BOT_OUTCOMES_RUNTIME_CAPABILITY
+  )
+  return { ...server, takesFiles, reportsBotOutcomes }
 }
 
 /** The pairing credential the server knows this Orca by; a re-pair starts new conversations under it. */
@@ -169,7 +173,7 @@ export async function deliverPeerMail(
     sender: PeerMailSender
     askers?: readonly BotRequestAsker[]
   }
-): Promise<z.infer<typeof PeerMailDeliveryHeld>[]> {
+): Promise<{ warnings: z.infer<typeof PeerMailDeliveryHeld>[]; botRequest: boolean }> {
   const result = await runtime.callOrchestrationWorkerServer(
     server.environmentId,
     'orchestration.peerMailDeliver',
@@ -195,8 +199,13 @@ export async function deliverPeerMail(
     undefined,
     { expectedEnvironmentPairingRevision: server.pairingRevision }
   )
-  const warnings = PeerMailDeliverResult.safeParse(result).data?.warnings ?? []
-  return warnings.flatMap((warning) => PeerMailDeliveryHeld.safeParse(warning).data ?? [])
+  const delivered = PeerMailDeliverResult.safeParse(result).data
+  return {
+    warnings: (delivered?.warnings ?? []).flatMap(
+      (warning) => PeerMailDeliveryHeld.safeParse(warning).data ?? []
+    ),
+    botRequest: delivered?.botRequest === true
+  }
 }
 
 /** Queues one reply on a conversation a paired Orca opened here, for it to pull. It names the

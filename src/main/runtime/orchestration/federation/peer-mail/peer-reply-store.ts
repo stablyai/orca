@@ -8,6 +8,7 @@ import type { MessageRow } from '../../db/orchestration-records'
 import { presentImportedPeerItem } from '../../mailbox/formatting/imported-peer-item-presentation'
 import { peerMailLocalRecipient } from './peer-mail-delivery'
 import { settlePeerQuestionsOut } from './peer-questions-out'
+import { completePeerBotRequestDelegation } from '../../db/bot-requests/bot-request-delegations'
 
 /** Stores a reply on a conversation this Orca opened, once; a replay finds the stored row. Pulled
  *  from a paired server, or returned by a paired computer whose agents this Orca's agents asked. */
@@ -42,7 +43,14 @@ export function storePeerReply(
       ...carried
     },
     // The reply and the question it settles commit together, so a replay finds both done.
-    onFirstStore: () => settlePeerQuestionsOut(db, conversation.conversation_id, payload)
+    onFirstStore: () => {
+      const conversationId = conversation.conversation_id
+      settlePeerQuestionsOut(db, conversationId, payload)
+      const requestId = payload.botAnswer?.requestId ?? payload.notice?.requestId ?? payload.replyTo
+      if (requestId) {
+        completePeerBotRequestDelegation(db, requestId, conversationId, messageId)
+      }
+    }
   })
   return stored.duplicate ? undefined : stored.message
 }

@@ -23,6 +23,7 @@ export type ClientAskListener = {
   bots: { id: string; name: string }[]
   /** It allows more than it could name. */
   moreBots?: true
+  botOutcomes?: true
   /** When a pull of its last started or was answered, on `monotonicNow`'s clock. */
   seenAt: number
   /** `systemPowerGeneration()` then: a suspend or resume since means it hasn't been seen awake since. */
@@ -134,6 +135,7 @@ export function clientAskPullStarted(
     session: pull.session,
     bots: pull.bots ?? [],
     ...(pull.moreBots ? { moreBots: true as const } : {}),
+    ...(pull.botOutcomes ? { botOutcomes: true as const } : {}),
     seenAt: now,
     powerGeneration: generation,
     pullId: (lastPullId += 1)

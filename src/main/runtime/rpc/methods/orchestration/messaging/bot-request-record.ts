@@ -7,6 +7,51 @@ import type { BotRequestActsFor } from '../../../../../bots/bot-request-asker'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { runtimeChatHost } from '../../../../../external-conversations/external-conversation-chat'
 import type { ActingSender } from './bot-recipient'
+import type { GroupPeerScope } from '../../../../../bots/bot-group-peer-requests'
+import { requestAskersOf } from '../../../../../bots/bot-request-askers-of'
+
+export function createBotRequestRecord(input: {
+  acting: ActingSender
+  target: Bot
+  purpose: BotRequestRecord['purpose']
+  depth: number
+  groupScope: GroupPeerScope | null
+  itemId?: string
+  pairedSender?: PairedSender
+  asked: Pick<BotRequestRecord, 'askedInConversation'>
+  answers: Pick<BotRequestRecord, 'answersRequest'>
+}): BotRequestRecord {
+  const { acting, target, groupScope } = input
+  return {
+    ...(groupScope
+      ? {
+          group: {
+            id: groupScope.group.id,
+            rootRequestId: groupScope.rootRequestId,
+            rootSequence: groupScope.rootSequence,
+            sourceSessionId: groupScope.source.sessionId,
+            targetSessionId: groupScope.target.sessionId
+          }
+        }
+      : {}),
+    ...(input.itemId ? { item: input.itemId } : {}),
+    ...botRequestSender(acting.bot, input.pairedSender),
+    ...(acting.worker ? { fromWorker: true } : {}),
+    toBotId: target.id,
+    toBotName: target.name,
+    purpose: input.purpose,
+    depth: input.depth,
+    askers: requestAskersOf(acting.turn),
+    askedBy: acting.turn.askedBy,
+    request: groupScope?.originalHumanInstruction ?? acting.turn.request,
+    conversation: acting.conversation,
+    ...(acting.triggeredBy ? { triggeredBy: acting.triggeredBy } : {}),
+    ...(acting.turn.origin ? { origin: acting.turn.origin } : {}),
+    ...(acting.turn.originPlace ? { originPlace: acting.turn.originPlace } : {}),
+    ...input.asked,
+    ...input.answers
+  }
+}
 
 /** The record this host wrote for a request; null for mail that isn't one. */
 export function botRequestRecord(db: OrchestrationDb, messageId: string): BotRequestRecord | null {
@@ -58,21 +103,32 @@ export function askedInConversation(
   return asked ? { askedInConversation: sessionId } : {}
 }
 
-/** The first request from another chat that the sending turn answers, when that request wants an answer
- *  (not status): what this request brings back is passed on there, not left on this chat's card. A
- *  worker's send is its own. */
+/** A send can name a request with --thread-id. Otherwise only an unambiguous open request owns it. */
 export function answersRequest(
   db: OrchestrationDb,
-  acting: Pick<ActingSender, 'worker' | 'turn'>
+  acting: Pick<ActingSender, 'worker' | 'turn'>,
+  threadId?: string
 ): Pick<BotRequestRecord, 'answersRequest'> {
   if (acting.worker) {
     return {}
   }
-  // A turn can take several requests at once; status mail among them wants no answer.
-  const id = acting.turn.requestIds.find((requestId) => {
-    const purpose = botRequestRecord(db, requestId)?.purpose
-    return purpose !== undefined && purpose !== 'status'
-  })
+  const open = db.db.prepare(
+    `SELECT 1 FROM bot_requests r WHERE r.message_id = ? AND r.purpose <> 'status'
+     AND NOT EXISTS (SELECT 1 FROM bot_request_outcomes o WHERE o.message_id = r.message_id)`
+  )
+  const ids = new Set(acting.turn.requestIds)
+  if (threadId && ids.has(threadId) && open.get(threadId)) {
+    return { answersRequest: threadId }
+  }
+  let id: string | undefined
+  for (const candidate of ids) {
+    if (open.get(candidate)) {
+      if (id) {
+        return {}
+      }
+      id = candidate
+    }
+  }
   return id ? { answersRequest: id } : {}
 }
 

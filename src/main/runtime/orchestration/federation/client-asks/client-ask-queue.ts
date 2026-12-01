@@ -7,6 +7,8 @@ import { forgetPeerQuestionOut, tellUnpairedPeerQuestions } from '../peer-mail/p
 import { notifyPeerMailQueued } from '../peer-mail/peer-mail-waiters'
 import { clientDeviceEnvironmentPattern, CLIENT_ENVIRONMENT_PREFIX } from './client-ask-environment'
 import { forgetClientAskDevice } from './client-ask-listeners'
+import { completePeerBotRequestDelegation } from '../../db/bot-requests/bot-request-delegations'
+import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 
 export type ClientItemKind = 'client_ask' | 'client_reply' | 'client_ask_withdraw'
 
@@ -143,7 +145,9 @@ export function withdrawClientAsksOf(runtime: OrcaRuntimeService, askers: readon
         .all(asker, `${CLIENT_ENVIRONMENT_PREFIX}%`)
         .map((row) => String(row.conversation_id))
       for (const conversationId of conversations) {
-        withdrawConversationAsks(db, conversationId)
+        runLifecycleWriteTransaction(db.db, 'withdraw_client_asks', () =>
+          withdrawConversationAsks(db, conversationId)
+        )
       }
     }
   } catch (error) {
@@ -161,6 +165,7 @@ function withdrawConversationAsks(db: OrchestrationDb, conversationId: string): 
   for (const ask of asks) {
     const messageId = String(ask.message_id)
     forgetPeerQuestionOut(db, messageId)
+    completePeerBotRequestDelegation(db, messageId, conversationId)
     if (ask.acked_at === null) {
       db.db
         .prepare(

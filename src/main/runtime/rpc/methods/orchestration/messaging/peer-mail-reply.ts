@@ -144,7 +144,7 @@ export async function replyOverPeerMail(args: {
     localParty: conversation.local_party ?? '',
     localPaneKey: conversation.local_pane_key
   })
-  const held = await deliverPeerMail(runtime, server, current, {
+  const { warnings: held } = await deliverPeerMail(runtime, server, current, {
     id,
     to: route.remote_party,
     senderLabel,

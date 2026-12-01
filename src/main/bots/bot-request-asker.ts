@@ -76,6 +76,8 @@ export type BotActingTurn = {
 export type BotActingTurnLookups = {
   /** Whether a message is a bot request Orca admitted. */
   isBotRequest: (messageId: string) => boolean
+  /** Resolve a notice that delivers a request or brings back its delegated work. */
+  requestOfMail?: (messageId: string) => string | null
   /** Whom an admitted bot request acts for, from Orca's record of it; null when unreadable. */
   botRequestActsFor: (messageId: string) => BotRequestActsFor | null
   /** Whom the conversation acts for, as Orca recorded it when the conversation started. */
@@ -115,12 +117,12 @@ type ItemReading =
 /** The bot requests a message delivered, by their mail ids; none for any other message. */
 export function botRequestIdsOf(
   body: AgentJournalItemBody,
-  isBotRequest: (messageId: string) => boolean
+  isBotRequest: (messageId: string) => boolean,
+  requestOfMail?: BotActingTurnLookups['requestOfMail']
 ): string[] {
   const mail = body.kind === 'message' ? body.from?.orchestration : undefined
-  return mail?.message === 'mail-notice'
-    ? mail.messages.map((message) => message.messageId).filter(isBotRequest)
-    : []
+  const ids = mail?.message === 'mail-notice' ? mail.messages.map(({ messageId }) => messageId) : []
+  return requestOfMail ? ids.flatMap((id) => requestOfMail(id) ?? []) : ids.filter(isBotRequest)
 }
 
 function readItem(body: AgentJournalItemBody, lookups: BotActingTurnLookups): ItemReading {
@@ -128,7 +130,7 @@ function readItem(body: AgentJournalItemBody, lookups: BotActingTurnLookups): It
     return { kind: 'agent' }
   }
   if (body.from) {
-    const messageIds = botRequestIdsOf(body, lookups.isBotRequest)
+    const messageIds = botRequestIdsOf(body, lookups.isBotRequest, lookups.requestOfMail)
     return messageIds.length > 0 ? { kind: 'request', messageIds } : { kind: 'agent' }
   }
   if (body.asker) {

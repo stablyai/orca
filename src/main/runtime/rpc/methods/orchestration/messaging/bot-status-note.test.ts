@@ -8,7 +8,10 @@ import type * as RecipientRouting from './recipient-routing'
 import {
   caller,
   DOCS_CHAT,
+  DOCS_REQUEST,
+  journals,
   memoryBotItemsRemote,
+  message,
   RANGER_CHAT,
   RANGER_THREAD,
   sessionsOf,
@@ -42,6 +45,53 @@ const RANGER = { kind: 'bot', botId: 'ranger', chatId: RANGER_THREAD } as const
 const RANGER_HOME_ADDRESS = `orca_session_id:${RANGER_THREAD}`
 const RANGER_CHAT_ADDRESS = `orca_session_id:${RANGER_CHAT}`
 const RANGER_THIRD_CHAT = '55555555-5555-4555-8555-555555555555'
+
+it('links a new chat handoff to the named request when the sending turn took two', async () => {
+  const harness = createOrchestrationRpcHarness()
+  const mail = setupBotMail(harness)
+  try {
+    const ask = (subject: string) =>
+      mail.sent(RANGER_THREAD, { to: 'bot:Docs', type: 'handoff', subject })
+    const { message: first } = await ask('Fix setup')
+    const { message: second } = await ask('Fix closing')
+    journals[DOCS_CHAT] = [
+      message('taken together', {
+        from: {
+          kind: 'agent',
+          senders: [],
+          orchestration: {
+            message: 'mail-notice',
+            mailbox: DOCS_CHAT,
+            dispatchId: null,
+            messages: [first, second].map(({ id }) => ({
+              messageId: id,
+              runId: null,
+              from: RANGER_HOME_ADDRESS
+            }))
+          }
+        }
+      })
+    ]
+
+    const { message: child } = await mail.sent(DOCS_CHAT, {
+      to: 'bot:Docs',
+      chat: 'new',
+      type: 'handoff',
+      threadId: second.id
+    })
+
+    expect(mail.db.getMessageById(child.id)?.to_handle).toBe(`orca_session_id:${DOCS_REQUEST}`)
+    expect(JSON.parse(mail.db.getBotRequest(child.id)!.record).answersRequest).toBe(second.id)
+    expect(
+      mail.db.db
+        .prepare('SELECT parent_id FROM bot_request_delegations WHERE child_id = ?')
+        .get(child.id)
+    ).toEqual({ parent_id: second.id })
+  } finally {
+    vi.restoreAllMocks()
+    harness.cleanup()
+  }
+})
 
 describe('a bot status to another bot is recorded on its item, not delivered', () => {
   const harness = createOrchestrationRpcHarness()

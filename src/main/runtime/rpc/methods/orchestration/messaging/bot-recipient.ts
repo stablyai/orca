@@ -47,6 +47,7 @@ import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/ses
 import type { PairedSender } from '../../../../../../shared/orchestration/mailbox/paired-sender-name'
 import { isOwnBackgroundWake, toOtherChat } from './bot-chat-self-mail'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { botRequestOfMail } from '../../../../orchestration/db/bot-requests/bot-request-delegations'
 
 export { toOtherChat }
 
@@ -315,6 +316,7 @@ export async function readBotTurn(
   const actsFor = recorded?.actsFor ?? [{ kind: 'unknown' as const }]
   const lookups = {
     isBotRequest: (messageId: string) => db.getBotRequest(messageId) !== undefined,
+    requestOfMail: (messageId: string) => botRequestOfMail(db, messageId),
     botRequestActsFor: (messageId: string) => botRequestActsFor(db, messageId),
     conversationActsFor: actsFor,
     automationPlace: (run?: AutomationRunMessage) =>

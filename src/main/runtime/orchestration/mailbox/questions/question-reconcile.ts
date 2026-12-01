@@ -5,6 +5,8 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { selectOrchestrationPointerBatch } from '../terminal-pointer/mailbox-pointer-eligibility'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
+import { hasOpenBotRequestDelegation } from '../../db/bot-requests/bot-request-delegations'
+import { botRequestHasActiveWorkers } from '../../db/bot-requests/bot-request-workers'
 
 /** What a decision reads about a party (a taker key, or a linked worker's), read fresh by the caller. */
 export type QuestionPartyFacts = {
@@ -132,7 +134,10 @@ export function takersLinkedTo(db: OrchestrationDb, dispatchId: string): string[
        UNION SELECT q.taken_by FROM up JOIN question_threads q ON q.message_id = up.for_id
        WHERE q.awaiting = 1
        UNION SELECT r.taken_by FROM up JOIN remote_owned_questions r ON r.message_id = up.for_id
-       WHERE r.awaiting = 1`
+       WHERE r.awaiting = 1
+       UNION SELECT b.taken_by FROM dispatch_contexts d JOIN bot_requests b
+         ON b.taken_by = 'session:' || d.creator_orca_session_id
+       WHERE d.id = ?1 AND b.purpose = 'handoff' AND b.awaiting = 1`
     )
     .all(dispatchId)
     .flatMap(({ taken_by }) => (typeof taken_by === 'string' ? [taken_by] : []))
@@ -152,10 +157,18 @@ export function reconcileQuestions(
   const told: QuestionNotice[] = []
   for (const { messageId, kind } of candidates) {
     const table = QUESTION_TABLE[kind]
+    const handoff = kind === 'bot' && db.getBotRequest(messageId)?.purpose === 'handoff'
     const notice = runLifecycleWriteTransaction(db.db, 'agent_question_notice', () => {
       // Decided again inside the write, so a commit that raced the reads above is seen; a worker
       // ask told just before can have woken the worker started for this one.
-      if (busy(db, facts, taker) || linkedWorking(db, facts, messageId)) {
+      if (
+        (kind === 'bot' && hasOpenBotRequestDelegation(db, messageId)) ||
+        (handoff &&
+          taker.startsWith('session:') &&
+          botRequestHasActiveWorkers(db, taker.slice('session:'.length))) ||
+        busy(db, facts, taker) ||
+        linkedWorking(db, facts, messageId)
+      ) {
         return null
       }
       const still = db.db

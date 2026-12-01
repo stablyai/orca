@@ -62,6 +62,9 @@ export const ORCHESTRATION_PEER_MAIL_TYPES_RUNTIME_CAPABILITY =
 /** Peer mail also reaches its bots (`bot:`, `--chat`, questions), admitted as its own bot mail is. */
 export const ORCHESTRATION_PEER_BOT_MAIL_RUNTIME_CAPABILITY =
   'orchestration.peer-bot-mail.v1' as const
+/** Reports bot handoff outcomes, including withdrawal, to the paired asker. */
+export const ORCHESTRATION_PEER_BOT_OUTCOMES_RUNTIME_CAPABILITY =
+  'orchestration.peer-bot-outcomes.v1' as const
 /** Peer mail about a bot's item also carries files uploaded here for that item's chat. */
 export const ORCHESTRATION_PEER_MAIL_FILES_RUNTIME_CAPABILITY =
   'orchestration.peer-mail-files.v1' as const
@@ -108,6 +111,7 @@ export const ORCHESTRATION_RUNTIME_CAPABILITIES = [
   ORCHESTRATION_PEER_MAIL_RUNTIME_CAPABILITY,
   ORCHESTRATION_PEER_MAIL_TYPES_RUNTIME_CAPABILITY,
   ORCHESTRATION_PEER_BOT_MAIL_RUNTIME_CAPABILITY,
+  ORCHESTRATION_PEER_BOT_OUTCOMES_RUNTIME_CAPABILITY,
   ORCHESTRATION_PEER_MAIL_FILES_RUNTIME_CAPABILITY,
   ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
   ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY

@@ -15,7 +15,12 @@ import type { RpcContext } from '../../../core'
 import { parseBotAddress } from '../../../../../../shared/bot-roster'
 import { recordReceiptBeforeNudge } from './mutation-replay-nudge'
 import { peerMailLocalCaller } from './peer-mail-local-caller'
-import { peerMailSendingAskers } from './peer-mail-sending-askers'
+import { peerMailSendingContext } from './peer-mail-sending-askers'
+import {
+  completePeerBotRequestDelegation,
+  confirmPeerBotRequestDelegation,
+  linkBotRequestDelegation
+} from '../../../../orchestration/db/bot-requests/bot-request-delegations'
 import { sendClientAsk } from './client-ask-send'
 import type { SendParams } from './send-params'
 import type { SendRecipientWarning } from './recipient-routing'
@@ -66,10 +71,16 @@ export async function sendPeerMail(args: {
   const toBot =
     parseBotAddress(to) !== null || params.chat !== undefined || params.item !== undefined
   const server = await requirePeerMailServer(runtime, params.on, toBot, type)
-  const askers = await peerMailSendingAskers(runtime, args.orchestrationCaller, caller, {
-    ...params,
-    to
-  })
+  const { askers, parent } = await peerMailSendingContext(
+    runtime,
+    args.orchestrationCaller,
+    caller,
+    {
+      ...params,
+      to,
+      trackDelegation: server.reportsBotOutcomes && type !== 'status'
+    }
+  )
   const conversation = runtime.getOrchestrationDb().openHomePeerMailConversation({
     environmentId: server.environmentId,
     peerFingerprint: peerMailPairing(server),
@@ -91,6 +102,7 @@ export async function sendPeerMail(args: {
         ]
       : []
   const db = runtime.getOrchestrationDb()
+  const conversationId = conversation.conversation_id
   if (type === 'question') {
     // Kept until its answer or notice comes back, so an unpair can tell the asker none will;
     // recorded first, so an answer pulled before delivery returns still settles it.
@@ -103,8 +115,11 @@ export async function sendPeerMail(args: {
       threadId: params.threadId
     })
   }
+  if (parent) {
+    linkBotRequestDelegation(db, id, parent, { conversationId, confirming: true })
+  }
   try {
-    const held = await deliverPeerMail(runtime, server, conversation, {
+    const delivered = await deliverPeerMail(runtime, server, conversation, {
       id,
       to,
       senderLabel: peerMailSenderLabel(runtime, caller.address),
@@ -119,10 +134,20 @@ export async function sendPeerMail(args: {
       sender: peerMailSender(runtime, caller.address),
       ...(askers ? { askers } : {})
     })
-    warnings.push(...held)
+    warnings.push(...delivered.warnings)
+    if (parent) {
+      if (delivered.botRequest) {
+        confirmPeerBotRequestDelegation(db, id)
+      } else {
+        completePeerBotRequestDelegation(db, id, conversationId)
+      }
+    }
   } catch (error) {
     if (type === 'question') {
       forgetPeerQuestionOut(db, id)
+    }
+    if (parent) {
+      completePeerBotRequestDelegation(db, id, conversationId)
     }
     throw error
   }

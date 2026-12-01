@@ -28,7 +28,9 @@ import { recordReceiptBeforeNudge } from './mutation-replay-nudge'
 import type { SendParams } from './send-params'
 import type { SendRecipientWarning } from './recipient-routing'
 import { peerMailLocalCaller } from './peer-mail-local-caller'
-import { peerMailSendingAskers } from './peer-mail-sending-askers'
+import { peerMailSendingContext } from './peer-mail-sending-askers'
+import { linkBotRequestDelegation } from '../../../../orchestration/db/bot-requests/bot-request-delegations'
+import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import { clientAskCard } from './client-ask-card'
 
 const NOTHING_SENT = { effectsApplied: false } as const
@@ -75,7 +77,16 @@ export async function sendClientAsk(args: {
     )
   }
   const caller = peerMailLocalCaller({ ...args, from: params.from })
-  const askers = await peerMailSendingAskers(runtime, args.orchestrationCaller, caller, { to })
+  const { askers, parent } = await peerMailSendingContext(
+    runtime,
+    args.orchestrationCaller,
+    caller,
+    {
+      to,
+      threadId: params.threadId,
+      trackDelegation: type.data !== 'status'
+    }
+  )
   const cardFor = (computer: { installationId: string; computer: string }) =>
     clientAskCard({
       asker: caller.address,
@@ -130,11 +141,12 @@ export async function sendClientAsk(args: {
     })
   }
   try {
-    queueClientItem(db, {
-      conversationId: conversation.conversation_id,
-      messageId: id,
-      kind: 'client_ask',
-      payload
+    runLifecycleWriteTransaction(db.db, 'queue_client_ask', () => {
+      const conversationId = conversation.conversation_id
+      if (parent && client.botOutcomes) {
+        linkBotRequestDelegation(db, id, parent, { conversationId })
+      }
+      queueClientItem(db, { conversationId, messageId: id, kind: 'client_ask', payload })
     })
   } catch (error) {
     forgetPeerQuestionOut(db, id)

@@ -15,6 +15,7 @@ import {
 } from '../orchestration/mailbox/questions/question-party-facts'
 import { mailTakerKey, sessionMailTaker } from '../orchestration/db/messages/mail-taker'
 import { isMailboxTerminalTakingInput } from '../orchestration/mailbox/routing/mailbox-owner'
+import { recoverUnconfirmedBotRequestDelegations } from '../orchestration/db/bot-requests/bot-request-delegations'
 
 const OrcaRuntimeSidebarBase: typeof OrcaRuntimeWithAgentTransitions = ORCA_SIDEBAR_INPUTS_IS_MAIN
   ? OrcaRuntimeWithSidebarTemporal
@@ -30,6 +31,7 @@ export abstract class OrcaRuntimeWithAgentQuestions extends OrcaRuntimeSidebarBa
     notices: QuestionReconcilerInstall['notices']
   ): void {
     this.stopQuestionReconciler?.()
+    recoverUnconfirmedBotRequestDelegations(db)
     const installed = installQuestionReconciler(db, {
       reads: this.questionPartyReads(),
       notices,

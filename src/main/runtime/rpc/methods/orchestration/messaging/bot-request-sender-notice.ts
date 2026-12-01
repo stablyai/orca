@@ -31,6 +31,10 @@ import { lookupOrcaAgentSession } from '../../../../orchestration/mailbox/routin
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import { replySubject } from '../../../../../../shared/orchestration/mailbox/reply-subject'
 import { isLegacyAttachmentRefusal } from './legacy-attachment-recipient-refusal'
+import {
+  isBotRequestDelegatedChild,
+  recordBotRequestDelegationWake
+} from '../../../../orchestration/db/bot-requests/bot-request-delegations'
 
 // Session senders resolve against the session records, which a restart leaves uninstalled until asked.
 export async function ensureSenderRecords(
@@ -58,7 +62,8 @@ export function tellSender(
     settled()
     return true
   }
-  const body = botRequestUnansweredText(record, why, reason)
+  const upstreamWaiting = why === 'ended' && isBotRequestDelegatedChild(db, request.id)
+  const body = botRequestUnansweredText(record, why, reason, upstreamWaiting)
   if (tellPeerSender(runtime, db, request, outcome, body, settled)) {
     return true
   }
@@ -67,7 +72,8 @@ export function tellSender(
   const passiveHandoffEnded =
     why === 'ended' &&
     record.purpose === 'handoff' &&
-    (Boolean(record.group) || answeredOnCard(record))
+    (Boolean(record.group) || answeredOnCard(record)) &&
+    !upstreamWaiting
   const sender = passiveHandoffEnded ? 'gone' : reachableSender(runtime, db, request)
   if (sender === 'unverified') {
     return false
@@ -78,7 +84,7 @@ export function tellSender(
     if (!db.recordBotRequestOutcome(request.id, outcome) || sender === 'gone') {
       return null
     }
-    return db.insertMessage({
+    const message = db.insertMessage({
       from: request.to_handle,
       to: sender.to,
       subject: replySubject(request.subject),
@@ -86,6 +92,8 @@ export function tellSender(
       threadId: request.thread_id ?? request.id,
       runId: sender.runId
     })
+    recordBotRequestDelegationWake(db, request.id, message.id)
+    return message
   })
   if (told) {
     // After any write this runs inside commits: the nudge routes mail in a transaction of its own.
