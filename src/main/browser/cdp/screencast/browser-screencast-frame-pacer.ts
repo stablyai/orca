@@ -94,8 +94,9 @@ export function createBrowserScreencastFramePacer(
     if (isClosed() || isStopping()) {
       return false
     }
-    // Skip re-encoding and transmitting byte-identical idle frames while still ACKing CDP.
-    if (isDuplicateFrame(frame)) {
+    // Skip re-encoding byte-identical live CDP frames while still ACKing CDP.
+    // Never suppress snapshot captures (sessionId === undefined), which deliver the first frame to joining/reconnecting viewers on a still page.
+    if (frame.sessionId !== undefined && isDuplicateFrame(frame)) {
       return true
     }
     lastFrameSentAt = Date.now()

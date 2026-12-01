@@ -4,6 +4,7 @@ import type { BrowserBackResult } from '../../../../shared/browser/runtime/runti
 import { BrowserError } from '../../browser-error'
 
 const HISTORY_NAVIGATION_TIMEOUT_MS = 5_000
+const ERR_ABORTED = -3
 
 /** Navigates Electron history in-process to avoid spawning the external agent-browser CLI per tap. */
 export async function navigateWebContentsHistory(
@@ -17,21 +18,38 @@ export async function navigateWebContentsHistory(
     direction === 'back' ? wc.navigationHistory.canGoBack() : wc.navigationHistory.canGoForward()
   if (canGo) {
     await new Promise<void>((resolve) => {
+      let settled = false
       const done = (): void => {
+        if (settled) {
+          return
+        }
+        settled = true
         clearTimeout(timer)
-        wc.removeListener('did-navigate', done)
         wc.removeListener('did-navigate-in-page', done)
         wc.removeListener('did-finish-load', done)
-        wc.removeListener('did-fail-load', done)
+        wc.removeListener('did-stop-loading', done)
+        wc.removeListener('did-fail-load', onFailLoad)
         wc.removeListener('destroyed', done)
         resolve()
       }
+      // Ignore ERR_ABORTED from an earlier load cancelled by goBack/goForward, and ignore subframe failures.
+      const onFailLoad = (
+        _event: Electron.Event,
+        errorCode: number,
+        _errorDescription: string,
+        _validatedUrl: string,
+        isMainFrame: boolean
+      ): void => {
+        if (isMainFrame && errorCode !== ERR_ABORTED) {
+          done()
+        }
+      }
       const timer = setTimeout(done, HISTORY_NAVIGATION_TIMEOUT_MS)
       timer.unref?.()
-      wc.once('did-navigate', done)
       wc.once('did-navigate-in-page', done)
       wc.once('did-finish-load', done)
-      wc.once('did-fail-load', done)
+      wc.once('did-stop-loading', done)
+      wc.on('did-fail-load', onFailLoad)
       wc.once('destroyed', done)
       if (direction === 'back') {
         wc.navigationHistory.goBack()

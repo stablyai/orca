@@ -3,6 +3,7 @@ import type {
   BrowserTypeResult
 } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import { assertClipboardTextWriteWithinLimitWithYield } from '../../../../shared/clipboard/clipboard-text'
+import { iterateBrowserTextInsertionChunks } from '../../../../shared/browser/automation/browser-text-insertion-chunks'
 import { BrowserError } from '../../browser-error'
 import { acquireElectronDebugger } from '../../cdp/debugger/electron-debugger-lease'
 import {
@@ -75,9 +76,9 @@ export abstract class AgentBrowserBridgeKeyCommands extends AgentBrowserBridgeCa
       worktreeId,
       browserPageId,
       async (sessionName, target) => {
-        // Insert text directly over CDP in-process instead of spawning an external agent-browser CLI per keystroke.
+        // Insert text directly over CDP in-process (chunked for large pastes) instead of spawning an external agent-browser CLI.
         if (text.length > 0) {
-          await this.pressKeysInPage(sessionName, target, [text])
+          await this.pressKeysInPage(sessionName, target, iterateBrowserTextInsertionChunks(text))
         }
         return { inserted: true }
       },
