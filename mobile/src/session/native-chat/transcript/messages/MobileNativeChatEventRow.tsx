@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronRight, X } from 'lucide-react-native'
-import { AGENT_WORKING_COLOR, WorkingRing } from '../../../../agents/presentation/AgentStateDot'
+import { WorkingRing } from '../../../../agents/presentation/AgentStateDot'
 import { radii, spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -24,20 +24,22 @@ export type MobileNativeChatEventBadge = 'running' | 'failed'
 /** The row's 14pt mark with its state in a badge at the bottom right: a spinner while it runs, a red ✕ when it failed. */
 function MobileNativeChatEventIcon({
   children,
-  badge
+  badge,
+  wide = false
 }: {
   children: ReactNode
   badge?: MobileNativeChatEventBadge | null
+  wide?: boolean
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   return (
-    <View style={styles.mark}>
+    <View style={wide ? styles.markWide : styles.mark}>
       {children}
       {badge ? (
         <View style={styles.badge}>
           {badge === 'running' ? (
-            <WorkingRing color={AGENT_WORKING_COLOR} style={styles.spinner} />
+            <WorkingRing color={colors.agentWorking} style={styles.spinner} />
           ) : (
             <View style={styles.failed}>
               <X size={6} color={colors.bgBase} strokeWidth={4} />
@@ -56,6 +58,7 @@ function MobileNativeChatEventIcon({
  */
 export function MobileNativeChatEventRow({
   icon,
+  wideIcon = false,
   badge,
   children,
   label,
@@ -70,6 +73,8 @@ export function MobileNativeChatEventRow({
   testID
 }: {
   icon: ReactNode
+  /** True when `icon` is a multi-icon stack wider than a single 14pt mark. */
+  wideIcon?: boolean
   /** Its state on the mark; VoiceOver hears it with the row's words. */
   badge?: MobileNativeChatEventBadge | null
   /** The row's words: the name in primary text, the rest muted; given whether its details are open. */
@@ -124,7 +129,9 @@ export function MobileNativeChatEventRow({
           accessibilityLabel={!toggles && state ? state : undefined}
           style={[styles.icon, line]}
         >
-          <MobileNativeChatEventIcon badge={badge}>{icon}</MobileNativeChatEventIcon>
+          <MobileNativeChatEventIcon badge={badge} wide={wideIcon}>
+            {icon}
+          </MobileNativeChatEventIcon>
         </View>
         {/* box-none keeps a subtitle's own buttons tappable over the row's button. */}
         <View pointerEvents="box-none" style={subtitle ? styles.stack : styles.wordsBox}>
@@ -210,6 +217,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.bgRaised
   },
   mark: { width: ICON, height: ICON, alignItems: 'center', justifyContent: 'center' },
+  markWide: { minWidth: ICON, height: ICON, alignItems: 'center', justifyContent: 'center' },
   badge: {
     position: 'absolute',
     right: -4,

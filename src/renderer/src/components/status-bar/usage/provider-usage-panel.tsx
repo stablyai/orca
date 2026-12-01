@@ -2,6 +2,11 @@ import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  createPoolGroupLabelIndex,
+  isGroupedUsagePool,
+  type PoolGroupLabelIndex
+} from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { formatResetDuration } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
@@ -23,6 +28,7 @@ import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCo
 import { recomputeOn } from '@/lib/recompute-on'
 import { ProviderExtraUsageSection } from './provider-extra-usage-section'
 import { formatWindowLabel } from './rate-limit-window-localized-label'
+import { formatPoolCardLabel } from './usage-pool-label'
 import { formatResetsInCaption } from './usage-reset-caption'
 import { UsageBar, UsageValue } from './usage-meter'
 
@@ -79,6 +85,9 @@ export function ProviderIcon({
   }
   if (provider === 'kimi') {
     return <AgentIcon agent="kimi" size={size} />
+  }
+  if (provider === 'antigravity') {
+    return <AgentIcon agent="antigravity" size={size} />
   }
   if (provider === 'minimax') {
     return <MiniMaxIcon size={size} />
@@ -138,16 +147,23 @@ export function getWindowSections(
   p: ProviderRateLimits,
   t?: Translate
 ): { label: string; window: RateLimitWindow | null }[] {
+  const poolLabels = createPoolGroupLabelIndex(p.buckets ?? [])
   return getUsageWindowSections(p).map((section) => ({
-    label: getWindowSectionLabel(section, t),
+    label: getWindowSectionLabel(section, poolLabels, t),
     window: section.window
   }))
 }
 
-function getWindowSectionLabel(section: UsageWindowSection, t: Translate = translate): string {
+function getWindowSectionLabel(
+  section: UsageWindowSection,
+  poolLabels: PoolGroupLabelIndex,
+  t: Translate = translate
+): string {
   switch (section.kind) {
     case 'bucket':
-      return section.name
+      return isGroupedUsagePool(section.window)
+        ? formatPoolCardLabel(section.window, poolLabels, t)
+        : section.name
     case 'session':
       // Why: name the window by its length ("5h") when known, matching the roster and status bar.
       return section.window && section.window.windowMinutes > 0
@@ -276,7 +292,8 @@ export function ProviderPanel({
 
   if (
     p.status === 'error' &&
-    (signInRequired || (!p.session && !p.weekly && !p.fableWeekly && !p.monthly))
+    (signInRequired ||
+      (!p.session && !p.weekly && !p.fableWeekly && !p.monthly && !p.buckets?.length))
   ) {
     return (
       <div className={`text-xs ${className ?? 'w-full'}`}>
@@ -374,7 +391,7 @@ export function ProviderPanel({
       {p.error ? (
         <ErrorMessage
           message={p.error}
-          stale={!!(p.session || p.weekly || p.fableWeekly || p.monthly)}
+          stale={!!(p.session || p.weekly || p.fableWeekly || p.monthly || p.buckets?.length)}
           inverted={inverted}
         />
       ) : null}
