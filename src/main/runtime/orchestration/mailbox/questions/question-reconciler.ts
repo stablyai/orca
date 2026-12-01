@@ -11,10 +11,11 @@ import {
   dispatchCreatorSessions,
   linkedDispatches,
   nextUnobservedHoldEnd,
-  ownSessionsFor,
+  ownOpenDispatches,
   reconcileQuestions,
   remoteAskTakers,
   takersLinkedTo,
+  type QuestionDecision,
   type QuestionNoticeWriter,
   type QuestionPartyFacts
 } from './question-reconcile'
@@ -50,6 +51,8 @@ export class QuestionReconciler {
   private readonly chains = new Map<string, Promise<void>>()
   /** Takers held by a worker Orca can't observe yet, decided again when that hold's bound ends. */
   private readonly bounds = new Map<string, ReturnType<typeof setTimeout>>()
+  /** Set by start's stop: a decision resuming after it writes nothing and arms no timer. */
+  private stopped = false
 
   constructor(
     private readonly db: OrchestrationDb,
@@ -62,6 +65,7 @@ export class QuestionReconciler {
     this.decideAll(decide)
     return () => {
       stop()
+      this.stopped = true
       this.bounds.forEach((timer) => clearTimeout(timer))
       this.bounds.clear()
     }
@@ -96,7 +100,7 @@ export class QuestionReconciler {
 
   /** Decides this taker's questions, after any decision already running for it. */
   request(taker: string): void {
-    if (this.queued.has(taker)) {
+    if (this.stopped || this.queued.has(taker)) {
       return
     }
     this.queued.add(taker)
@@ -206,6 +210,9 @@ export class QuestionReconciler {
   }
 
   private async decide(taker: string): Promise<void> {
+    if (this.stopped) {
+      return
+    }
     const candidates = awaitingQuestions(this.db, taker)
     const questions = candidates.map((question) => question.messageId)
     if (questions.length === 0) {
@@ -213,20 +220,23 @@ export class QuestionReconciler {
       this.unverified.delete(taker)
       return
     }
-    const sessions = (party: string) => chatSessionIds(this.deps.reads, party)
-    const linked = () => [
+    const linked = (own: readonly string[]) => [
       ...new Set(
-        candidates.flatMap(({ messageId, kind }) =>
-          linkedDispatches(this.db, messageId, ownSessionsFor(kind, taker, sessions))
-        )
+        candidates.flatMap(({ messageId, kind }) => linkedDispatches(this.db, messageId, kind, own))
       )
     ]
     const workersOf = (ids: readonly string[]) =>
       ids.flatMap((id) => dispatchParty(this.db, id) ?? [])
-    const dispatches = linked()
+    // The taker's own open Dispatches, read only when it holds a bot's question.
+    const ownOf = (sessions: readonly string[]) =>
+      candidates.some(({ kind }) => kind === 'bot') ? ownOpenDispatches(this.db, sessions) : []
+    const dispatches = linked(ownOf(chatSessionIds(this.deps.reads, taker)))
     const parties = [taker, ...workersOf(dispatches)]
     // Wording first, so nothing is awaited between the facts and the write.
     const write = await this.deps.notices(taker, questions)
+    if (this.stopped) {
+      return
+    }
     const changes = new Set<string>()
     this.changing.add(changes)
     let facts: QuestionPartyFacts
@@ -234,6 +244,9 @@ export class QuestionReconciler {
       facts = await readQuestionPartyFacts(this.db, this.deps.reads, parties)
     } finally {
       this.changing.delete(changes)
+    }
+    if (this.stopped) {
+      return
     }
     // A party, mailbox or Dispatch it read changed while it read: tell nothing on those facts. A
     // party that started running holds the questions until its stop; anything else decides again.
@@ -247,34 +260,45 @@ export class QuestionReconciler {
             ]
           : [])
       ].some((key) => changes.has(key))
+    // Read once after the awaits; nothing below awaits, so the write sees what these saw.
+    const decision: QuestionDecision = {
+      now: Date.now(),
+      own: ownOf(facts.chatSessions(taker))
+    }
+    const linkedNow = linked(decision.own)
     // A worker that started or attached while it read has no facts read: decided again with them.
-    const unread = workersOf(linked()).some((party) => !parties.includes(party))
+    const unread = workersOf(linkedNow).some((party) => !parties.includes(party))
     if (unread || changedWhileRead('party')) {
       this.request(taker)
     } else if (!changedWhileRead('running')) {
-      this.record(taker, parties, facts, this.tell(taker, facts, write))
-      this.bound(taker, linked())
+      this.record(taker, parties, facts, this.tell(taker, facts, write, decision))
+      this.bound(taker, linkedNow, decision.now)
       return
     }
     this.record(taker, parties, facts, questions)
   }
 
   /** Decides again when the hold of a linked worker Orca can't observe yet ends. */
-  private bound(taker: string, dispatches: readonly string[]): void {
-    const end = this.awaiting.has(taker) ? nextUnobservedHoldEnd(this.db, dispatches) : null
+  private bound(taker: string, dispatches: readonly string[], now: number): void {
+    const end = this.awaiting.has(taker) ? nextUnobservedHoldEnd(this.db, dispatches, now) : null
     if (end === null) {
       return
     }
     const timer = setTimeout(() => {
       this.bounds.delete(taker)
       this.request(taker)
-    }, end - Date.now())
+    }, end - now)
     timer.unref?.()
     this.bounds.set(taker, timer)
   }
 
   /** Tells what is owed now; the ids still held. */
-  private tell(taker: string, facts: QuestionPartyFacts, write: QuestionNoticeWriter): string[] {
+  private tell(
+    taker: string,
+    facts: QuestionPartyFacts,
+    write: QuestionNoticeWriter,
+    decision: QuestionDecision
+  ): string[] {
     let unverified = false
     reconcileQuestions(
       this.db,
@@ -284,7 +308,8 @@ export class QuestionReconciler {
         unverified ||= result === 'unverified'
         return result
       },
-      taker
+      taker,
+      decision
     )
     if (unverified) {
       this.unverified.add(taker)
