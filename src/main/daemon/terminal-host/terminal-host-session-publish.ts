@@ -70,6 +70,7 @@ export async function spawnAndPublishSession(
       ...(opts.launchAgent ? { launchAgent: opts.launchAgent } : {}),
       shellOverride: opts.shellOverride,
       terminalShellArgs: opts.terminalShellArgs,
+      ...(opts.shellWrapperRoot ? { shellWrapperRoot: opts.shellWrapperRoot } : {}),
       terminalWindowsWslDistro: opts.terminalWindowsWslDistro,
       terminalWindowsPowerShellImplementation: opts.terminalWindowsPowerShellImplementation,
       isCanceled: opts.isCanceled,

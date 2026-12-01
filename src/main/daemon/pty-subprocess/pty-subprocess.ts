@@ -31,6 +31,8 @@ export type PtySubprocessOptions = {
   shellOverride?: string
   /** Unix interactive profile args are ignored for command and agent launches. */
   terminalShellArgs?: string[]
+  /** The app's wrapper tree, already validated at admission (`validateAppShellWrapperRoot`). */
+  shellWrapperRoot?: string
   terminalWindowsWslDistro?: string | null
   terminalWindowsPowerShellImplementation?: 'auto' | 'powershell.exe' | 'pwsh.exe'
   onCreationDisposition?: (disposition: PtyCreationDisposition) => void

@@ -6,10 +6,10 @@ import {
   getPowerShellOsc133Bootstrap,
   isPowerShellExecutableName
 } from '../../pty/shell-startup/powershell-osc133-bootstrap'
-import { getFishCodexShellLaunchPreflight } from '../../../shared/shell/launch/agents/codex-shell-function'
-import { getFishClaudeShellFunction } from '../../../shared/shell/launch/agents/claude-shell-function'
-import { getFishXdgDataDirsLaunchEnv } from '../../pty/shell-startup/fish-xdg-data-dirs-handoff'
-import { getFishShellReadyInitCommand } from '../../pty/shell-startup/shell-templates'
+import {
+  fishArgsSkipConfig,
+  getFishXdgDataDirsLaunchEnv
+} from '../../pty/shell-startup/fish-xdg-data-dirs-handoff'
 import {
   encodeShellStartupFeatures,
   SHELL_STARTUP_FEATURE_ENV,
@@ -19,17 +19,18 @@ import { resolveShellWrapperRoot } from '../../pty/shell-startup/shell-wrapper-c
 import { writeShellWrapperFiles } from '../../pty/shell-startup/shell-wrapper-file-writer'
 import {
   buildDaemonShellReadyWrapperFiles,
-  getDaemonShellReadyWrapperPaths
+  buildFishStartupInit,
+  getDaemonShellReadyWrapperPaths,
+  getFishStartupInitPath
 } from './daemon-shell-ready-wrapper-fileset'
 import {
   inheritedZdotdirEnv,
   resolveInheritedZdotdir
 } from '../../pty/shell-startup/zsh-wrapper-dir-ownership'
-import { SHELL_READY_MARKER } from './daemon-shell-ready-marker'
 
 const ORCA_USER_DATA_PATH_ENV = 'ORCA_USER_DATA_PATH'
 
-function getShellReadyWrapperBaseDir(): string {
+export function getShellReadyWrapperBaseDir(): string {
   const userDataPath = process.env[ORCA_USER_DATA_PATH_ENV]
   // Isolate content-addressed trees from older daemons that overwrite the legacy shell-ready directory.
   // Temp fallback serves old/test launchers; production supplies ORCA_USER_DATA_PATH.
@@ -56,8 +57,8 @@ function getRequiredShellReadyWrapperPaths(root = getShellReadyWrapperRoot()): r
 }
 
 // A zero-byte .zshenv can suppress user config, so mere file presence is insufficient.
-function shellReadyWrappersExist(): boolean {
-  return getRequiredShellReadyWrapperPaths().every((path) => {
+function wrapperTreeComplete(root: string): boolean {
+  return getRequiredShellReadyWrapperPaths(root).every((path) => {
     try {
       return statSync(path).size > 0
     } catch {
@@ -66,23 +67,37 @@ function shellReadyWrappersExist(): boolean {
   })
 }
 
-function ensureShellReadyWrappers(): boolean {
+// Why: a daemon outlives app updates, so the app writes its own wrappers and names them per spawn.
+// Their entry paths (`getDaemonShellReadyWrapperPaths`) are a contract with older daemons: never move them.
+// `appWrapperRoot` arrives already validated (`validateAppShellWrapperRoot` in createOrAttach admission).
+function appFishStartupInit(root: string | undefined, emitReadyMarker: boolean): string | null {
+  // `builtin source` bypasses any user-defined `source` function/alias and works on every fish version.
+  return root ? `builtin source ${quoteFish(getFishStartupInitPath(root, emitReadyMarker))}` : null
+}
+
+// fish single quotes treat `\\` and `\'` as escapes, unlike POSIX ones.
+function quoteFish(value: string): string {
+  return `'${value.replace(/[\\']/g, '\\$&')}'`
+}
+
+/** The daemon's own wrapper tree, written if missing; null when it can't be completed. */
+function ownShellReadyWrapperRoot(): string | null {
   if (process.platform === 'win32') {
-    return false
+    return null
   }
   const root = getShellReadyWrapperRoot()
   // Reuse nonempty files at the content-derived path to avoid replacing live wrappers on each spawn.
-  if (!shellReadyWrappersExist()) {
+  if (!wrapperTreeComplete(root)) {
     const written = writeShellWrapperFiles(
       buildDaemonShellReadyWrapperFiles(root),
       '[daemon/shell-ready]'
     )
-    if (!written || !shellReadyWrappersExist()) {
-      return false
+    if (!written || !wrapperTreeComplete(root)) {
+      return null
     }
   }
 
-  return true
+  return root
 }
 
 export function resolvePtyShellPath(env: Record<string, string>): string {
@@ -107,6 +122,31 @@ export function shellPathSupportsPtyStartupBarrier(shellPath: string): boolean {
   return shellName === 'zsh' || shellName === 'bash' || shellName === 'fish'
 }
 
+export function shellLaunchUsesWrapperTree(
+  shellPath: string,
+  features: readonly ShellStartupFeature[],
+  options?: {
+    hasStartupCommand?: boolean
+    shellArgs?: readonly string[]
+  }
+): boolean {
+  if (process.platform === 'win32') {
+    return false
+  }
+  const shellName = pathWin32.basename(basename(shellPath)).toLowerCase()
+  if (shellName === 'zsh' || shellName === 'bash') {
+    return features.length > 0
+  }
+  if (shellName === 'fish') {
+    return (
+      features.includes('ready') ||
+      Boolean(options?.hasStartupCommand) ||
+      !fishArgsSkipConfig(options?.shellArgs ?? [])
+    )
+  }
+  return false
+}
+
 export type ShellLaunchConfig = {
   args: string[] | null
   env: Record<string, string>
@@ -126,6 +166,7 @@ export function getShellLaunchConfig(
     hasStartupCommand?: boolean
     inheritedXdgDataDirs: string | undefined
     shellArgs?: readonly string[]
+    appWrapperRoot?: string
   }
 ): ShellLaunchConfig {
   const shellName = pathWin32.basename(basename(shellPath)).toLowerCase()
@@ -134,7 +175,8 @@ export function getShellLaunchConfig(
     if (features.length === 0) {
       return UNWRAPPED
     }
-    if (!ensureShellReadyWrappers()) {
+    const root = options?.appWrapperRoot ?? ownShellReadyWrapperRoot()
+    if (!root) {
       // Fall back rather than point ZDOTDIR at incomplete wrappers that suppress user config.
       return { args: ['-l'], env: {}, supportsReadyMarker: false }
     }
@@ -142,7 +184,7 @@ export function getShellLaunchConfig(
       args: ['-l'],
       env: {
         ...inheritedZdotdirEnv(resolveInheritedZdotdir(process.env)),
-        ZDOTDIR: join(getShellReadyWrapperRoot(), 'zsh'),
+        ZDOTDIR: join(root, 'zsh'),
         [SHELL_STARTUP_FEATURE_ENV]: encodeShellStartupFeatures(features)
       },
       supportsReadyMarker: features.includes('ready')
@@ -150,11 +192,13 @@ export function getShellLaunchConfig(
   }
 
   if (shellName === 'bash') {
-    if (features.length === 0 || !ensureShellReadyWrappers()) {
+    const root =
+      features.length === 0 ? null : (options?.appWrapperRoot ?? ownShellReadyWrapperRoot())
+    if (!root) {
       return UNWRAPPED
     }
     return {
-      args: ['--rcfile', join(getShellReadyWrapperRoot(), 'bash', 'rcfile')],
+      args: ['--rcfile', join(root, 'bash', 'rcfile')],
       env: {
         [SHELL_STARTUP_FEATURE_ENV]: encodeShellStartupFeatures(features)
       },
@@ -182,7 +226,8 @@ export function getShellLaunchConfig(
       args: [
         '-l',
         '-C',
-        `${getFishShellReadyInitCommand(SHELL_READY_MARKER, features.includes('ready'))}\n${getFishCodexShellLaunchPreflight() + getFishClaudeShellFunction()}`
+        appFishStartupInit(options?.appWrapperRoot, features.includes('ready')) ??
+          buildFishStartupInit(features.includes('ready'))
       ],
       env: {},
       supportsReadyMarker: features.includes('ready')
@@ -190,14 +235,15 @@ export function getShellLaunchConfig(
   }
 
   // Preserve plain fish argv by delivering integrations through its environment.
-  if (shellName === 'fish' && ensureShellReadyWrappers()) {
+  // A no-config fish never loads the snippet, so skip resolving (and checking) any wrapper tree.
+  const fishRoot =
+    shellName === 'fish' && !fishArgsSkipConfig(options?.shellArgs ?? [])
+      ? (options?.appWrapperRoot ?? ownShellReadyWrapperRoot())
+      : null
+  if (fishRoot) {
     return {
       args: null,
-      env: getFishXdgDataDirsLaunchEnv(
-        getShellReadyWrapperRoot(),
-        options?.inheritedXdgDataDirs,
-        options?.shellArgs
-      ),
+      env: getFishXdgDataDirsLaunchEnv(fishRoot, options?.inheritedXdgDataDirs, options?.shellArgs),
       supportsReadyMarker: false
     }
   }

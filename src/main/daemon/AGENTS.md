@@ -59,7 +59,9 @@ weeks, so bumps on a frequent release train pile up old daemons.
   once it has no terminals: at the next launch on every platform, and before a new terminal
   mid-session where stale-daemon recycling is on (packaged macOS, orcad everywhere;
   `daemon-replacement-preflight.ts`, `daemon-pty-daemon-recovery.ts`). Until then, new terminals
-  get that daemon's code.
+  get that daemon's code, except shell integration: the app writes its own wrapper tree and names it
+  per spawn (`appShellWrappers`, `shell-readiness/shell-ready.ts`). Put spawn-time scripts there,
+  not in daemon-only code.
 - **Exception:** a daemon fix that must reach new terminals before the old daemon drains (data loss,
   security, a broken spawn) may still bump. Say why in the version comment.
 - **Additions are hello capabilities.** A new request type, or a new field an older daemon would

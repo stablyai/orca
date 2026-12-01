@@ -220,7 +220,8 @@ export function createPtyShellLaunchPlan(
       {
         hasStartupCommand: Boolean(opts.command),
         inheritedXdgDataDirs: env.XDG_DATA_DIRS,
-        shellArgs: userShellArgs
+        shellArgs: userShellArgs,
+        appWrapperRoot: opts.shellWrapperRoot
       }
     )
     Object.assign(env, shellLaunch.env)

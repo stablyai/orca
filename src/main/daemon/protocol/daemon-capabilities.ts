@@ -7,7 +7,10 @@ import type { DaemonRequest } from './daemon-rpc-contract'
 export const DAEMON_CAPABILITY_BASELINE_PROTOCOL_VERSION = 66
 
 /** Everything this bundle serves beyond the v66 wire. Never remove or redefine a shipped entry. */
-export const DAEMON_CAPABILITIES = [] as const satisfies readonly string[]
+export const DAEMON_CAPABILITIES = [
+  // Uses the app's shell wrapper tree named in createOrAttach `shellWrapperRoot`.
+  'appShellWrappers'
+] as const satisfies readonly string[]
 
 export type DaemonCapability = (typeof DAEMON_CAPABILITIES)[number]
 

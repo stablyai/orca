@@ -54,6 +54,8 @@ export type CreateOrAttachRequest = {
     /** Preserve the selected shell instead of defaulting to the daemon’s platform fallback. */
     shellOverride?: string
     terminalShellArgs?: string[]
+    /** The app's wrapper tree for this spawn (`appShellWrappers`); the daemon uses its own without it. */
+    shellWrapperRoot?: string
     /** Preferred WSL distro for generic `wsl.exe` launches. */
     terminalWindowsWslDistro?: string | null
     /** Preserve the selected PowerShell implementation so daemon and local spawns resolve the same executable. */

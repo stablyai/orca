@@ -9,6 +9,11 @@ import {
 } from './daemon-pty-runtime-state'
 import { isDaemonGoneError } from '../../endpoint/identity/daemon-endpoint-errors'
 import { HISTORY_SEED_TRANSFER_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
+import { daemonServes } from '../../protocol/daemon-capabilities'
+import {
+  mayUseAppShellWrapperTree,
+  prepareAppShellWrapperRoot
+} from '../../shell-readiness/app-shell-wrapper-tree'
 import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
 import { NdjsonLineTooLongError } from '../../../../shared/json-stream/main-process-ndjson-framer'
 import {
@@ -26,6 +31,30 @@ import { isMissingWorkingDirectoryError } from '../../../providers/working-direc
 /** A daemon kept running across an update trusts `interactive` even for a claimed resume. */
 function forwardedSpawnIntent(intent: SpawnIntent, claim: unknown): SpawnIntent {
   return intent === 'interactive' && claim !== undefined ? 'automatic-restore' : intent
+}
+
+/** Interrupts one caller on abort without canceling shared background preparation. */
+function awaitWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) {
+    return promise
+  }
+  if (signal.aborted) {
+    return Promise.reject(new Error('client_disconnected'))
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new Error('client_disconnected'))
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(error)
+      }
+    )
+  })
 }
 
 export type DaemonPtySpawnContext = {
@@ -108,11 +137,32 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
     context: DaemonPtySpawnContext,
     historySeedSegments: readonly string[] | null
   ): Promise<CreateOrAttachResult> {
-    const requestCreateOrAttach = (
+    const requestCreateOrAttach = async (
       historySeed: string | undefined,
       historySeedTransferId: string | undefined
-    ) => {
+    ): Promise<CreateOrAttachResult> => {
       const { opts } = context
+      if (opts.signal?.aborted) {
+        throw new Error('client_disconnected')
+      }
+      // New terminals get this build's shell integration even on a daemon an older build started.
+      const shellWrapperRoot =
+        !context.attachOnly && daemonServes(this.client.getDaemonIdentity(), 'appShellWrappers')
+          ? await awaitWithAbort(
+              (async () =>
+                (await mayUseAppShellWrapperTree({
+                  shellOverride: opts.shellOverride,
+                  env: opts.env,
+                  envToDelete: opts.envToDelete,
+                  command: opts.command,
+                  launchAgent: opts.launchAgent,
+                  terminalShellArgs: opts.terminalShellArgs
+                }))
+                  ? prepareAppShellWrapperRoot()
+                  : null)(),
+              opts.signal
+            )
+          : null
       if (opts.signal?.aborted) {
         throw new Error('client_disconnected')
       }
@@ -130,6 +180,7 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
         ...(context.attachOnly && !context.emulateLegacyAttachOnly ? { attachOnly: true } : {}),
         shellOverride: context.attachOnly ? undefined : opts.shellOverride,
         terminalShellArgs: context.attachOnly ? undefined : opts.terminalShellArgs,
+        ...(shellWrapperRoot ? { shellWrapperRoot } : {}),
         terminalWindowsWslDistro: context.attachOnly ? undefined : opts.terminalWindowsWslDistro,
         terminalWindowsPowerShellImplementation: context.attachOnly
           ? undefined

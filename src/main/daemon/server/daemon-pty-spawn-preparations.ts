@@ -119,19 +119,45 @@ export class DaemonPtySpawnPreparations {
     )
   }
 
+  async awaitUnlessCanceled<T>(
+    sessionId: string,
+    preparation: PendingPtySpawnPreparation,
+    task: Promise<T>
+  ): Promise<T> {
+    if (this.isCanceled(preparation)) {
+      throw new TerminalAttachCanceledError(sessionId)
+    }
+    // Return protocol cancellation before shutdown tears down the client transport.
+    const cancellation = this.cancellationByPreparation.get(preparation)
+    if (!cancellation) {
+      const value = await task
+      if (this.isCanceled(preparation)) {
+        throw new TerminalAttachCanceledError(sessionId)
+      }
+      return value
+    }
+    const taskOutcome = task.then(
+      (value) => ({ status: 'resolved' as const, value }),
+      (error: unknown) => ({ status: 'rejected' as const, error })
+    )
+    const outcome = await Promise.race([
+      taskOutcome,
+      cancellation.promise.then(() => ({ status: 'canceled' as const }))
+    ])
+    if (outcome.status === 'canceled' || this.isCanceled(preparation)) {
+      throw new TerminalAttachCanceledError(sessionId)
+    }
+    if (outcome.status === 'rejected') {
+      throw outcome.error
+    }
+    return outcome.value
+  }
+
   async prepareUnlessCanceled(
     sessionId: string,
     preparation: PendingPtySpawnPreparation
   ): Promise<void> {
-    // Return protocol cancellation before shutdown tears down the client transport.
-    const cancellation = this.cancellationByPreparation.get(preparation)
-    const preparationTask = cancellation
-      ? Promise.race([this.preparePtySpawn(), cancellation.promise])
-      : this.preparePtySpawn()
-    await preparationTask
-    if (this.isCanceled(preparation)) {
-      throw new TerminalAttachCanceledError(sessionId)
-    }
+    await this.awaitUnlessCanceled(sessionId, preparation, this.preparePtySpawn())
   }
 
   finish(sessionId: string, preparation: PendingPtySpawnPreparation): void {
