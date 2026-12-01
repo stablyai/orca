@@ -122,11 +122,15 @@ export function TabBarQuickCommandsButton({
   const totalVisible = repoCommands.length + globalCommands.length
   const hasAnyCommands = totalVisible > 0
   const noopOverflowOpenChange = useMemo(() => () => {}, [])
+  const handlesEmptyOverflowShortcut =
+    Boolean(repoId) && !hasAnyCommands && Boolean(onOverflowMenuOpenChange)
   // Keep the Open Quick Commands shortcut and app-menu toggle reachable via ⋯ when no commands exist yet.
   useTabBarQuickCommandsShortcut({
-    isFocused: isFocused && Boolean(repoId) && !hasAnyCommands && Boolean(onOverflowMenuOpenChange),
-    menuOpen: overflowMenuOpen,
-    onOpenChange: onOverflowMenuOpenChange ?? noopOverflowOpenChange
+    isFocused: isFocused && handlesEmptyOverflowShortcut,
+    menuOpen: handlesEmptyOverflowShortcut ? overflowMenuOpen : false,
+    onOpenChange: handlesEmptyOverflowShortcut
+      ? (onOverflowMenuOpenChange ?? noopOverflowOpenChange)
+      : noopOverflowOpenChange
   })
 
   const addRepoCommand = (hostId: ExecutionHostId): void => {

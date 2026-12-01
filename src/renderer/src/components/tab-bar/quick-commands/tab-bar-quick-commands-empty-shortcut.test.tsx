@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { installAppKeyboardRouter } from '@/lib/keyboard/app-keyboard-router'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { TOGGLE_QUICK_COMMANDS_MENU_EVENT } from '@/lib/terminal/quick-commands/quick-commands-menu-events'
@@ -14,19 +15,30 @@ const REMOTE_REPO_ID = 'remote-repo-1'
 const REMOTE_WORKTREE_ID = `${REMOTE_REPO_ID}::/srv/remote-repo`
 const GROUP_ID = 'group-remote-empty'
 
-function EmptyRemoteHostHarness() {
-  const [overflowOpen, setOverflowOpen] = useState(false)
+function EmptyRemoteHostHarness({
+  worktreeId = REMOTE_WORKTREE_ID,
+  initialOverflowOpen = false
+}: {
+  worktreeId?: string
+  initialOverflowOpen?: boolean
+}) {
+  const [overflowOpen, setOverflowOpen] = useState(initialOverflowOpen)
   return (
-    <ConfirmationDialogProvider>
-      <div data-overflow-open={String(overflowOpen)} />
-      <TabBarQuickCommandsButton
-        worktreeId={REMOTE_WORKTREE_ID}
-        groupId={GROUP_ID}
-        isFocused={true}
-        overflowMenuOpen={overflowOpen}
-        onOverflowMenuOpenChange={setOverflowOpen}
-      />
-    </ConfirmationDialogProvider>
+    <TooltipProvider>
+      <ConfirmationDialogProvider>
+        <div data-overflow-open={String(overflowOpen)} />
+        <button type="button" data-open-overflow="" onClick={() => setOverflowOpen(true)}>
+          open
+        </button>
+        <TabBarQuickCommandsButton
+          worktreeId={worktreeId}
+          groupId={GROUP_ID}
+          isFocused={true}
+          overflowMenuOpen={overflowOpen}
+          onOverflowMenuOpenChange={setOverflowOpen}
+        />
+      </ConfirmationDialogProvider>
+    </TooltipProvider>
   )
 }
 
@@ -96,5 +108,43 @@ describe('TabBarQuickCommandsButton empty remote shortcut', () => {
       )
     })
     expect(indicator?.getAttribute('data-overflow-open')).toBe('true')
+  })
+
+  it('does not auto-close the overflow menu when commands exist', () => {
+    useAppStore.setState({
+      settings: {
+        ...getDefaultSettings('/tmp'),
+        terminalQuickCommands: [
+          {
+            id: 'cmd-1',
+            label: 'Dev',
+            command: 'pnpm dev',
+            appendEnter: true,
+            scope: { type: 'global' }
+          }
+        ]
+      }
+    })
+    const { container } = render(<EmptyRemoteHostHarness />)
+    expect(container.querySelector('[data-quick-commands-trigger]')).not.toBeNull()
+    const openButton = container.querySelector<HTMLButtonElement>('[data-open-overflow]')
+    act(() => {
+      openButton?.click()
+    })
+    expect(
+      container.querySelector('[data-overflow-open]')?.getAttribute('data-overflow-open')
+    ).toBe('true')
+  })
+
+  it('does not auto-close the overflow menu in a split group without a repo', () => {
+    const { container } = render(<EmptyRemoteHostHarness worktreeId="folder::/tmp/no-repo" />)
+    expect(container.querySelector('[data-quick-commands-trigger]')).toBeNull()
+    const openButton = container.querySelector<HTMLButtonElement>('[data-open-overflow]')
+    act(() => {
+      openButton?.click()
+    })
+    expect(
+      container.querySelector('[data-overflow-open]')?.getAttribute('data-overflow-open')
+    ).toBe('true')
   })
 })
