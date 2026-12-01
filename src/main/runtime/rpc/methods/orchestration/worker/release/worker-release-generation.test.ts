@@ -111,8 +111,12 @@ describe('a release superseded by a keep-open', () => {
     const { dispatchId } = await fixture.startSettledWorker()
     vi.mocked(fixture.runtime.closeTerminal).mockClear()
     const observeA = holdNextObservation()
+    const observed = vi.mocked(fixture.runtime.showTerminal).mock.calls.length
     const a = fixture.call('orchestration.workerRelease', { dispatch: dispatchId })
-    await vi.waitFor(() => expect(fixture.runtime.showTerminal).toHaveBeenCalled())
+    // A's own observation is the held one.
+    await vi.waitFor(() =>
+      expect(vi.mocked(fixture.runtime.showTerminal).mock.calls.length).toBeGreaterThan(observed)
+    )
     const b = await keepOpenThenRelease(dispatchId)
     const observeB = holdNextObservation()
     const captures = vi.mocked(fixture.runtime.getExactWorkerProviderSession)
@@ -132,11 +136,10 @@ describe('a release superseded by a keep-open', () => {
   })
 
   it('skips, before observing, a queued request that a later keep-open overtook', async () => {
-    const { dispatchId, proof } = await lostWorker()
+    const { dispatchId, proof, proving } = await lostWorker()
     const a = fixture.call('orchestration.workerRelease', { dispatch: dispatchId })
-    await vi.waitFor(() =>
-      expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe('requested')
-    )
+    // A is inside its held exit proof before the terminal comes back.
+    await vi.waitFor(() => expect(proving).toHaveBeenCalledTimes(1))
     fixture.terminalBack()
     const b = await keepOpenThenRelease(dispatchId)
     const c = await keepOpenThenRelease(dispatchId)
