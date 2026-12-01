@@ -56,6 +56,24 @@ describe('normalizeBrowserPageReference', () => {
     )
     expect(normalizeBrowserPageReference('popup:12')).toBe('popup:12')
   })
+
+  it('reads the identifier each command needs out of a whole pasted Copy Tab ID block', async () => {
+    expect(
+      normalizeBrowserPageReference(
+        `orcaTabId: ${BROWSER_TAB}\ntabKind: browser\nbrowserPageId: page-9\n`
+      )
+    ).toBe('page-9')
+    expect(normalizeBrowserPageReference(`orcaTabId: ${BROWSER_TAB}\r\ntabKind: browser`)).toBe(
+      BROWSER_TAB
+    )
+    const { client } = clientReturning(inventory)
+    await expect(
+      resolveTerminalReference(client, `orcaTabId: ${TERMINAL_TAB}\ntabKind: terminal`)
+    ).resolves.toBe('term_one')
+    expect(
+      chatSessionForTabId(`orcaTabId: agent-chat-tab-v1-1\ntabKind: chat\norcaSessionId: sess-42`)
+    ).toBe('sess-42')
+  })
 })
 
 describe('resolveTerminalReference', () => {

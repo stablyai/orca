@@ -20,17 +20,32 @@ export type SessionTabsInventory = {
 }
 
 const TAB_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const COPIED_LABEL_RE = /^orcaTabId:\s*/i
+/** The value of one `key: value` line of a pasted Copy Tab ID block; null when the line is absent. */
+function copiedField(value: string, key: string): string | null {
+  const prefix = `${key.toLowerCase()}:`
+  for (const line of value.split(/\r?\n/)) {
+    const trimmed = line.trim()
+    if (trimmed.toLowerCase().startsWith(prefix)) {
+      return trimmed.slice(prefix.length).trim() || null
+    }
+  }
+  return null
+}
 
-/** A pasted `orcaTabId: <id>` line or padded id reads as the bare, lower-case UUID. */
+/** The tab id of a pasted reference: its `orcaTabId` line, or the value itself when unlabeled. */
+function copiedTabValue(value: string): string {
+  return copiedField(value, 'orcaTabId') ?? value.trim()
+}
+
+/** A pasted Copy Tab ID block, `orcaTabId: <id>` line, or padded id reads as the bare, lower-case UUID. */
 function copiedTabId(value: string): string | null {
-  const id = value.trim().replace(COPIED_LABEL_RE, '')
+  const id = copiedTabValue(value)
   return TAB_ID_RE.test(id) ? id.toLowerCase() : null
 }
 
-/** Normalize a pasted `orcaTabId: <uuid>` or padded/upper-case UUID for `--page`; the runtime resolves aliases without an extra RPC. */
+/** Normalize a pasted Copy Tab ID block or tab UUID for `--page`; the runtime resolves tab-id aliases without an extra RPC. */
 export function normalizeBrowserPageReference(page: string): string {
-  return copiedTabId(page) ?? page
+  return copiedField(page, 'browserPageId') ?? copiedTabId(page) ?? page
 }
 
 export function findTerminalsForTabId(
@@ -53,7 +68,12 @@ const CHAT_TAB_PREFIXES = ['structured-agent-session-', 'agent-session:']
 
 /** The chat session a copied chat tab id names, read from the id itself; null for anything else. */
 export function chatSessionForTabId(value: string): string | null {
-  const id = value.trim().replace(COPIED_LABEL_RE, '')
+  // Reopened chat tabs do not embed the session id, so the block's own line wins.
+  const copiedSession = copiedField(value, 'orcaSessionId')
+  if (copiedSession) {
+    return copiedSession
+  }
+  const id = copiedTabValue(value)
   const prefix = CHAT_TAB_PREFIXES.find((candidate) => id.startsWith(candidate))
   return prefix ? id.slice(prefix.length) || null : null
 }
