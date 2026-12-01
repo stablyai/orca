@@ -12,8 +12,6 @@ export class StructuredMailboxParking {
   private readonly sessionsOf = new Map<string, Set<string>>()
   /** Sessions with parked mail hear their own journal, coordinators included, not only status edges. */
   private readonly watches = new Map<string, () => void>()
-  /** Delegated session that triggered a localized journal edge; null forces a full settle. */
-  private readonly changedSession = new Map<string, string | null>()
 
   constructor(
     private readonly deps: {
@@ -111,24 +109,6 @@ export class StructuredMailboxParking {
 
   parkedFor(sessionId: string): [string, ParkedMailbox][] {
     return Array.from(this.parked.get(sessionId) ?? [])
-  }
-
-  noteActivity(mailboxHandle: string, sessionId: string, owner: string | undefined): void {
-    const prev = this.changedSession.get(mailboxHandle)
-    this.changedSession.set(
-      mailboxHandle,
-      owner && sessionId !== owner && (prev === undefined || prev === sessionId) ? sessionId : null
-    )
-  }
-
-  clearNarrowed(mailboxHandle: string): void {
-    this.changedSession.set(mailboxHandle, null)
-  }
-
-  takeNarrowed(mailboxHandle: string, owner: string | null): string | undefined {
-    const narrowed = this.changedSession.get(mailboxHandle) ?? undefined
-    this.changedSession.delete(mailboxHandle)
-    return narrowed && narrowed !== owner ? narrowed : undefined
   }
 
   forget(sessionId: string): void {

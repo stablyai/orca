@@ -521,7 +521,7 @@ describe('item-scoped work turns', () => {
     await vi.waitFor(() => expect(chatHost.sentOrder).toHaveLength(1))
     const session = chatHost.sentOrder[0]!.sessionId
 
-    await router.turnReplied(session, 'turn_quiet')
+    await router.turnEnded(session, 'turn_quiet', { outcome: 'success' })
     await vi.waitFor(() => expect(publishedNotes).toHaveLength(1))
     expect(publishedNotes[0]!.note.reply).toBe('Answered directly on the item.')
     expect(itemTurnHomeNoteBody(publishedNotes[0]!.note).text).not.toContain('NO_REPLY')

@@ -187,17 +187,6 @@ export class BotItemTurnRouter<TBot extends Pick<Bot, 'id' | 'paused'> = Bot> {
     })
   }
 
-  /** Publish owed Home reply as soon as the turn replies (before any child workers hold turnEnded). */
-  async turnReplied(sessionId: string, turnId: string): Promise<void> {
-    const active = this.ensureActiveBySession(sessionId)
-    if (!active) {
-      return
-    }
-    await settleItemTurnDeliveries(this.deps, active, turnId, 'finished', (s) =>
-      this.persistActive(s)
-    )
-  }
-
   async turnEnded(sessionId: string, turnId: string, ended?: TurnEndedVerdict): Promise<void> {
     const active = this.ensureActiveBySession(sessionId)
     if (!active) {

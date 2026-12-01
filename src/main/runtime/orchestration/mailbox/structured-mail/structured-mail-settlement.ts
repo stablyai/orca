@@ -21,9 +21,6 @@ export async function settleStructuredMailSends(input: {
   cliCommand: OrchestrationCliCommand
   owed: (sessionId: string, messageIds: readonly string[]) => QueuedMessageOwed
   repoint?: (row: StructuredMailSendRow) => boolean
-  /** When set, only cards for this session are observed; other sessions' rows stay outstanding
-   *  without re-observing every sibling delegated session on one localized journal edge. */
-  onlySessionId?: string
   /** Whether a send the chat still holds as waiting is overdue, so in doubt; and, after the settle,
    *  the sends still waiting. */
   overdue?: {
@@ -31,7 +28,7 @@ export async function settleStructuredMailSends(input: {
     waiting: (rows: readonly StructuredMailSendRow[]) => void
   }
 }): Promise<StructuredMailSettlement> {
-  const { db, mailboxHandle, host, onlySessionId } = input
+  const { db, mailboxHandle, host } = input
   const outstanding = new Set<string>()
   const resend: StructuredMailResend[] = []
   // Once per chat after the pass, however many of its cards the queue may now hand over.
@@ -40,10 +37,6 @@ export async function settleStructuredMailSends(input: {
   // A card's rows settle together, against one observation taken after any withdrawal.
   const cards = new Map<string, StructuredMailSendRow[]>()
   for (const row of db.getStructuredMailSends(mailboxHandle)) {
-    if (onlySessionId && row.session_id !== onlySessionId) {
-      outstanding.add(row.message_id)
-      continue
-    }
     const key = `${row.session_id}\0${row.operation_id}`
     const card = cards.get(key)
     if (card) {

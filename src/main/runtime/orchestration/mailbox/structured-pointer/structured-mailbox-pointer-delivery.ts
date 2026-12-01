@@ -44,7 +44,6 @@ export class OrchestrationStructuredMailboxPointerDelivery<
   private readonly authority: mailCustody.StructuredMailAuthority
   private readonly settledState = new StructuredMailSettledState()
   private readonly overdue = new StructuredMailOverdue((mailboxHandle) => {
-    this.parking.clearNarrowed(mailboxHandle)
     this.settledState.invalidate(mailboxHandle)
     this.deliverForHandle(mailboxHandle)
   })
@@ -111,8 +110,6 @@ export class OrchestrationStructuredMailboxPointerDelivery<
   onJournalActivity(sessionId: string): void {
     // The watch stays through its own redrive: only a move, or the last obligation ending, ends it.
     for (const [mailboxHandle, parked] of this.parking.parkedFor(sessionId)) {
-      const owner = this.deps.resolveStructuredTarget(mailboxHandle)?.sessionId
-      this.parking.noteActivity(mailboxHandle, sessionId, owner)
       this.settledState.invalidate(mailboxHandle)
       void this.deliver(mailboxHandle, parked.reservedTypes).catch(() => undefined)
     }
@@ -151,7 +148,6 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       return
     }
     for (const mailboxHandle of scope) {
-      this.parking.clearNarrowed(mailboxHandle)
       this.settledState.invalidate(mailboxHandle)
       // Cleanup can hand mail back as undelivered, older than any wait has read past.
       this.burst.end(mailboxHandle)
@@ -212,7 +208,6 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         idle.set(sessionId, read)
         return read
       }
-      const onlySessionId = this.parking.takeNarrowed(mailboxHandle, owner)
       const { outstanding, resend, released } =
         this.settledState.needsSettling(mailboxHandle, owner) || this.authority.ended(mailboxHandle)
           ? await this.settledState.settle(mailboxHandle, owner, () =>
@@ -221,7 +216,6 @@ export class OrchestrationStructuredMailboxPointerDelivery<
                 mailboxHandle,
                 host: this.deps.host,
                 cliCommand: this.deps.getCliCommand(),
-                onlySessionId,
                 repoint: (row) => this.authority.repointOnce(row),
                 overdue: {
                   check: async (row, epoch) =>

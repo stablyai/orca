@@ -125,12 +125,7 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
         .turnEnded(sessionId, turnId, ended)
         .catch((error: unknown) => console.warn('[bots] could not settle an item work turn', error))
     },
-    turnReplied: (sessionId, turnId) => {
-      botTurnReplied(runtime, sessionId, turnId)
-      void itemTurns
-        .turnReplied(sessionId, turnId)
-        .catch((error: unknown) => console.warn('[bots] could not publish item turn reply', error))
-    },
+    turnReplied: (sessionId, turnId) => botTurnReplied(runtime, sessionId, turnId),
     requestFailed: (failure) =>
       void import('../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')
         .then(({ settleBotRequestFailure }) => settleBotRequestFailure(runtime, failure))
