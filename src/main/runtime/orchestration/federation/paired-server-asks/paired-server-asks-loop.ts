@@ -19,7 +19,7 @@ import { PAIRED_CLIENT_BOTS_MAX } from '../../../../../shared/rpc-contract/orche
 import type { Bot } from '../../../../../shared/bot-types'
 import { onPeerMailQueued } from '../peer-mail/peer-mail-waiters'
 import {
-  followServerRoute,
+  removedServerRoutes,
   knownServerAsksSupport,
   noteAnnounced,
   owesAnnouncement,
@@ -124,6 +124,24 @@ export async function refreshPairedServerAsks(
   }
 }
 
+/** Rows of this server kept under a pairing that is gone are settled as that removal, by the one
+ *  owner every removal ends in. Loaded lazily: the removal module reads this loop's state. */
+async function retireRemovedServerRoutes(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  asks: PairedServerAsks,
+  paired: ReadonlySet<string>
+): Promise<void> {
+  const removed = removedServerRoutes(db, asks, paired)
+  if (removed.length === 0) {
+    return
+  }
+  const { settleRemovedPairedServerAsks } = await import('./paired-server-ask-removal')
+  for (const environmentId of removed) {
+    settleRemovedPairedServerAsks(runtime, environmentId)
+  }
+}
+
 async function beginPairedServerAsks(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
@@ -133,7 +151,7 @@ async function beginPairedServerAsks(
   activeOf(runtime).set(asks.environmentId, asks)
   const paired = await pairedEnvironments(transport)
   if (paired) {
-    followServerRoute(db, asks, paired)
+    await retireRemovedServerRoutes(runtime, db, asks, paired)
   }
   if (!watchedDatabases.has(db.db)) {
     watchedDatabases.add(db.db)
@@ -239,7 +257,7 @@ export async function announcePairedServers(
       continue
     }
     if (paired) {
-      followServerRoute(db, asks, paired)
+      await retireRemovedServerRoutes(runtime, db, asks, paired)
     }
     const forceOnce = owesAnnouncement(db, asks)
     if (forceOnce || listensForPairedServerAsks(runtime)) {

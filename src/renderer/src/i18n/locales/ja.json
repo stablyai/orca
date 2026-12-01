@@ -1533,8 +1533,8 @@
     "pairedServerAccess": {
       "thisServer": "このサーバー",
       "sectionTitle": "他のコンピューターからのメッセージ",
-      "tooltip": "許可したコンピューターの Agentは、ここのボットにメッセージやリクエストを送れます。",
-      "switchLabel": "{{server}} の Agentがここのボットにメッセージを送ることを許可",
+      "tooltip": "許可したコンピューターの Agent は、ここのボットにメッセージやリクエストを送れます。",
+      "switchLabel": "{{server}} の Agent がここのボットにメッセージを送ることを許可",
       "updateServer": "{{server}} の Orca を更新してください"
     }
   },
@@ -6506,7 +6506,7 @@
           "installed": "インストールと検証が完了しました。",
           "updated": "更新と検証が完了しました。",
           "unchanged": "まったく同じバージョンが既にインストールされています。",
-          "partial": "インストール済みですが、一部の Agentへの配置に対応が必要です。",
+          "partial": "インストール済みですが、一部のエージェントへの配置に対応が必要です。",
           "removed": "削除しました。",
           "cancelled": "インストールをキャンセルしました。",
           "incomplete": "インストールが完了しませんでした。"
@@ -22072,8 +22072,8 @@
         "title": "{{from}} がこのコンピュータ上の {{to}} にメッセージを送ろうとしています",
         "allow": "許可",
         "notNow": "今はしない",
-        "serverTitle": "{{server}} の Agentがここのボットにメッセージを送ることを許可しますか？",
-        "serverTitlePills": "<server>{{server}}</server> の Agentがここのボットにメッセージを送ることを許可しますか？"
+        "serverTitle": "{{server}} の Agent がここのボットにメッセージを送ることを許可しますか？",
+        "serverTitlePills": "<server>{{server}}</server> の Agent がここのボットにメッセージを送ることを許可しますか？"
       },
       "clientAsk": {
         "declined": "拒否しました",
@@ -28924,7 +28924,7 @@
       "whereItRuns": "{{need}} · 実行元のコンピュータで開いてください",
       "pairedAsk": "{{from}} が {{name}} にメッセージを送ろうとしています",
       "pairedAskThisServer": "このサーバー",
-      "pairedServerAccess": "{{server}} の Agentがここのボットにメッセージを送ることを許可しますか？"
+      "pairedServerAccess": "{{server}} の Agent がここのボットにメッセージを送ることを許可しますか？"
     },
     "panel": {
       "idle": "アイドル",

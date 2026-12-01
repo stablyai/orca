@@ -1,9 +1,11 @@
 // A person's choice about a paired server: let its agents message agents here, or not. Allowing
 // admits every ask waiting behind the server's prompt; Not now (or turning it off) declines them and
-// every later one without asking again. An older phone's once/always count as allow, deny as Not now.
+// every later one without asking again. An older phone's "Allow once" delivers that one message and
+// leaves the switch as it was; its always counts as allow, deny as Not now.
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 import {
+  admitPairedServerCard,
   admitPairedServerCardsOf,
   getPairedServerAsk,
   listPairedServerAsks,
@@ -19,8 +21,8 @@ export type PairedServerDecision = 'allow' | 'not_now' | 'once' | 'always' | 'de
 
 export type PairedServerRoute = { serverKey: string; environmentId: string }
 
-const allows = (decision: PairedServerDecision): boolean =>
-  decision === 'allow' || decision === 'always' || decision === 'once'
+const allows = (decision: Exclude<PairedServerDecision, 'once'>): boolean =>
+  decision === 'allow' || decision === 'always'
 
 /** The server's name as this computer's own catalog has it, for the decline its askers read. */
 export async function pairedServerName(
@@ -105,6 +107,16 @@ export async function decidePairedServerAsk(
   // The last await, as for the switch.
   if (!(await runtime.isOrchestrationEnvironmentPaired(card.environment_id))) {
     return false
+  }
+  if (decision === 'once') {
+    if (!admitPairedServerCard(db, messageId)) {
+      return false
+    }
+    // The server's next waiting ask, if any, shows the prompt again.
+    notifyPairedServerCardsChanged(runtime)
+    runtime.ensureOrchestrationPeerMailRelay(card.environment_id)
+    admitPairedServerAsksNow(runtime, card.environment_id)
+    return true
   }
   return applyAccess(
     runtime,

@@ -14,7 +14,7 @@ import type { OrchestrationWorkerServer } from '../environment-transport'
 import {
   getAnnouncedPairing,
   recordAnnouncedPairing,
-  rerouteServer
+  serverRouteEnvironments
 } from '../../db/federation/paired-server-asks-store'
 
 const STATUS_TIMEOUT_MS = 15_000
@@ -194,19 +194,15 @@ export function noteAnnounced(db: OrchestrationDb, asks: PairedServerAsks, seenA
   delete asks.wire.previousPairing
 }
 
-/** The same server answers under a pairing the old one's rows don't name: they follow it, but only
- *  once the old pairing is gone, so two pairings to one server never pull rows back and forth. */
-export function followServerRoute(
+/** The pairings this server's rows are kept under that are no longer paired: removed while this
+ *  computer couldn't settle them (offline, by the CLI, or on an older build). Their rows are retired,
+ *  never carried to the pairing the server answers under now, so a re-pair starts off. */
+export function removedServerRoutes(
   db: OrchestrationDb,
   asks: PairedServerAsks,
   pairedEnvironments: ReadonlySet<string>
-): void {
-  const announced = getAnnouncedPairing(db, asks.serverKey)
-  if (
-    announced &&
-    announced.environmentId !== asks.environmentId &&
-    !pairedEnvironments.has(announced.environmentId)
-  ) {
-    rerouteServer(db, asks.serverKey, asks.environmentId)
-  }
+): string[] {
+  return serverRouteEnvironments(db, asks.serverKey).filter(
+    (environmentId) => !pairedEnvironments.has(environmentId)
+  )
 }
