@@ -1,9 +1,15 @@
-import type { AgentJournalSnapshot } from '../agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSnapshot
+} from '../agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '../agent-session/lifecycle/records/agent-session-turn-record'
 import { structuredAgentTurnAnchors } from '../native-chat/transcript/turns/native-chat-turn-membership'
 import { botGroupOperationAdmitted } from './bot-group'
 
-type GroupJournal = Pick<AgentJournalSnapshot, 'items' | 'submissions'>
+type GroupJournal = {
+  items: readonly AgentJournalRenderItem[]
+  submissions: AgentJournalSnapshot['submissions']
+}
 
 /** True when the loaded window starts mid-turn, so a turn's opening prompt and submission sit off-page. */
 function botGroupWindowSplitsTurn(snapshot: GroupJournal): boolean {
