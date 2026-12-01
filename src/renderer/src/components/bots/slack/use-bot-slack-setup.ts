@@ -7,7 +7,11 @@ import { botSlackCalls } from '@/lib/bot-connector-host-calls'
 import { openBotHostPageOrSay } from '@/lib/bot-host-page'
 import { refreshBotSlack, slackReturnUrl, slackTeamState } from '@/lib/bot-slack-state'
 import { botSlackApps, type Bot } from '../../../../../shared/bot-types'
-import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
+import {
+  BOT_SLACK_DESKTOP_ERRORS,
+  type BotSlackResult,
+  type ConnectorBotSlackAppResponse
+} from '../../../../../shared/connector-bot-slack-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { botSlackErrorMessage } from './bot-slack-copy'
 import { useBotHostLabel } from '../use-bot-host-label'
@@ -145,7 +149,7 @@ export function useBotSlackSetup(
         return
       }
       if (result.error !== 'grant_expired') {
-        setStep({ kind: 'failed', code: result.error, teamId })
+        setStep({ kind: 'failed', code: result.error, teamId, detail: result.detail })
         return
       }
       // A token lapsed only where this bot's app was made with one; other bots' workspaces may
@@ -167,7 +171,10 @@ export function useBotSlackSetup(
       const app = code.ok
         ? await window.api.slackHandOff
             .redeem({ code: code.value.code })
-            .catch(() => ({ ok: false as const, error: BOT_SLACK_DESKTOP_ERRORS.failed }))
+            .catch((): BotSlackResult<ConnectorBotSlackAppResponse> => ({
+              ok: false,
+              error: BOT_SLACK_DESKTOP_ERRORS.failed
+            }))
         : code
       if (!app.ok) {
         // Installed meanwhile (by anyone): the dialog shows it, with who can ask.
@@ -189,7 +196,8 @@ export function useBotSlackSetup(
                 code: app.error,
                 teamId,
                 handOff: true,
-                local: code.ok || undefined
+                local: code.ok || undefined,
+                detail: app.detail
               }
         )
         return

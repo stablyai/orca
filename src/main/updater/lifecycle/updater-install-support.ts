@@ -1,4 +1,4 @@
-import { hasInProcessTerminalSessions } from '../../ipc/pty/provider/kill-all'
+import { hasAutomaticInstallBlockingWork } from './automatic-install-blocking-work'
 import { prepareRendererForUpdate } from '../../window/renderer-relays/native-unload-coordinator'
 import { wslMoveInstallHold } from './updater-wsl-move-install-hold'
 import { app } from 'electron'
@@ -30,6 +30,7 @@ import {
   teamAllowsUpdate,
   type TeamUpdatePolicy
 } from '../releases/updater-release-policy'
+import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
 
 export abstract class UpdaterInstallSupport extends UpdaterCheckState {
   protected configureTeamReleaseChannel(
@@ -49,7 +50,7 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
     tags: readonly string[]
   ): void {
     this.teamUpdateApproval = { policy, tags }
-    this.getAutoUpdater().setFeedURL({ provider: 'generic', url })
+    this.getAutoUpdater().setFeedURL(getGenericUpdateFeedOptions(url))
   }
 
   protected allowsCurrentTeamUpdate(version: string): boolean {
@@ -167,7 +168,7 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
     const wslHold = wslMoveInstallHold()
     const hold = wslHold
       ? { message: wslHold.message }
-      : automatic && hasInProcessTerminalSessions()
+      : automatic && hasAutomaticInstallBlockingWork()
         ? { ...updaterCodedMessage('automaticInstallTerminalBusy'), retryable: false }
         : null
     if (!hold) {

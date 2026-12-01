@@ -68,6 +68,7 @@ const CONTRAST_RULE_DEFINITIONS: readonly ContrastRule[] = [
   },
   { ...textPair('--host-badge', '--host-badge-foreground'), over: '--worktree-sidebar' },
   textPair('--tab-active', '--tab-active-foreground'),
+  textPair('--tab-active', '--tab-unfocused-active-foreground'),
   textPair('--tab-inactive', '--tab-inactive-foreground'),
   // Hovered inactive tabs take the active text color.
   textPair('--tab-inactive', '--tab-active-foreground'),
@@ -144,6 +145,7 @@ export const RINGS: readonly (readonly [string, string])[] = [
   ['--sidebar-ring', '--sidebar'],
   ['--worktree-sidebar-ring', '--worktree-sidebar'],
   ['--tab-active-indicator', '--tab-active'],
+  ['--tab-unfocused-active-foreground', '--tab-active'],
   // The same line marks the active right sidebar tool.
   ['--tab-active-indicator', '--sidebar']
 ]
@@ -151,9 +153,12 @@ export const MIN_RING_CONTRAST = 2
 // Why a floor, not opaque: Orca's own dark borders are 7% white; 0 or near-0 alpha hides them.
 export const BORDERS = [
   '--border',
+  '--floating-border',
+  '--menu-separator',
   '--input',
   '--sidebar-border',
   '--worktree-sidebar-border',
+  '--worktree-sidebar-section-divider',
   '--worktree-sidebar-active-border',
   '--split-divider',
   '--split-divider-hover'

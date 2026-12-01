@@ -1,3 +1,5 @@
+import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { retireWorkspaceActivityStamps } from '../slices/worktrees/session/workspace-activity-stamps'
 import { continueFolderLaunchDrafts } from '@/components/native-chat/drafts/native-chat-launch-draft-continuity'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
@@ -52,7 +54,7 @@ export function createFolderWorkspaceCatalogActions(
           current.projectGroups
         )
       )
-      const { folderWorkspaces } = mergeFetchedFolderWorkspaceCatalog(
+      const { folderWorkspaces, removedFolderWorkspaces } = mergeFetchedFolderWorkspaceCatalog(
         catalog,
         current.folderWorkspaces,
         current.projectGroups
@@ -72,7 +74,16 @@ export function createFolderWorkspaceCatalogActions(
           }
       const workspacePatch = arrayElementsUnchanged(folderWorkspaces, current.folderWorkspaces)
         ? null
-        : { folderWorkspaces, folderWorkspacePathStatuses: {} }
+        : {
+            folderWorkspaces,
+            folderWorkspacePathStatuses: {},
+            ...retireWorkspaceActivityStamps(
+              current,
+              removedFolderWorkspaces.map((folder) => ({
+                identity: getFolderWorkspaceHostIdentity(folder)
+              }))
+            )
+          }
       return catalogPatch || workspacePatch ? { ...catalogPatch, ...workspacePatch } : current
     })
     return applied

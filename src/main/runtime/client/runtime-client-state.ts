@@ -14,7 +14,7 @@ import {
   getRepoExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
-import { killAllProcessesForWorktree } from '../workspaces/removal/worktree-teardown'
+import { killAllProcessesForWorktree } from '../workspaces/removal/lazy-worktree-teardown'
 import type { MemorySnapshot, StatsSummary } from '../../../shared/diagnostics/process-stats-types'
 import { collectMemorySnapshot } from '../../memory/collector'
 import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-ui-state-types'
