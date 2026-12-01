@@ -24,14 +24,7 @@
       "openapiUrl": null
     }
   },
-  "capabilities": [
-    {
-      "name": "discovery.manifest",
-      "version": 1,
-      "tier": "optional",
-      "description": "Serves this discovery manifest; no credentialed operation."
-    }
-  ],
+  "capabilities": [],
   "limits": {
     "defaultPageSize": 50,
     "maxPageSize": 200,

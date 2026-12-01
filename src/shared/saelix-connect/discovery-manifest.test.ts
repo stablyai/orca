@@ -170,6 +170,23 @@ describe('discovery manifest authentication', () => {
     }
   })
 
+  it('accepts an empty capability list for a discovery-only instance', () => {
+    const result = parseFixture('valid/discovery-manifest-level1.json')
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.manifest.capabilities).toEqual([])
+    }
+  })
+
+  it('rejects an empty capability list when authentication is advertised', () => {
+    const manifest = validManifest()
+    manifest.capabilities = []
+    expect(firstFailure(validate(manifest))).toMatchObject({
+      code: 'capability_core_missing',
+      path: '/capabilities'
+    })
+  })
+
   it('accepts an empty authentication list without tokens.revoke', () => {
     const manifest = validManifest()
     manifest.api.authentication = []

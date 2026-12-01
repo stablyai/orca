@@ -82,8 +82,7 @@ export function readCapabilities(
     '',
     { missing: 'manifest_missing_member', invalid: 'capabilities_invalid' },
     context,
-    (value, path) => readCapability(value, path, context, seenNames),
-    { minItems: 1 }
+    (value, path) => readCapability(value, path, context, seenNames)
   )
   if (capabilities === undefined) {
     return undefined
