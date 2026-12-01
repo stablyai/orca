@@ -28,12 +28,14 @@ export async function detectOpenCodeCredentialBackend(
     return null
   }
   try {
+    // mise/asdf/Volta shims dispatch on argv[0]; realpath would run the manager itself.
     const binary = await realpath(program)
     const identity = await stat(binary)
     const environmentDigest = createHash('sha256')
       .update(JSON.stringify(Object.entries(environment).sort(([a], [b]) => a.localeCompare(b))))
       .digest('hex')
     const key = JSON.stringify([
+      program,
       binary,
       identity.dev,
       identity.ino,
@@ -47,7 +49,7 @@ export async function detectOpenCodeCredentialBackend(
     if (cached && cached.expiresAt > Date.now()) {
       return await cached.result
     }
-    const result = probeBackend(binary, environment, cwd)
+    const result = probeBackend(program, environment, cwd)
     const entry = { result, expiresAt: Number.POSITIVE_INFINITY }
     probes.set(key, entry)
     if (probes.size > MAX_PROBES) {
