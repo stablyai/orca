@@ -40,6 +40,7 @@ import { useNativeChatComposerError } from './composer/controls/use-native-chat-
 import { useNativeChatProvisionalLaunch } from './host-access/use-native-chat-provisional-launch'
 import { NativeChatRowActionsProvider } from './messages/actions/NativeChatRowActionsProvider'
 import { NativeChatQueuedMessageList } from './queue/NativeChatQueuedMessageList'
+import { useNativeChatJustQueuedEnterSteer } from './queue/use-native-chat-just-queued-enter-steer'
 import { cancelStructuredPrompt } from './session/structured/writes/native-chat-structured-stop-controls'
 import { useNativeChatBotHome } from './NativeChatBotHomeScope'
 import { useNativeChatPaneFork } from '@/components/native-chat/messages/actions/use-native-chat-fork'
@@ -191,6 +192,16 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   })
 
   const bot = useNativeChatBotHome(session, controller, transport, ownerWorktreeId, hostExecution)
+  const justQueuedEnter = useNativeChatJustQueuedEnterSteer({
+    sessionId: props.sessionId,
+    chatActive: props.isVisible && props.isFocusedGroup,
+    isWorking: controller.isWorking,
+    stopping: bot.stopControls.stopping,
+    steerHeld: bot.stopControls.stopping || hostHeld || install.sendBlockedReason !== null,
+    pending: controller.pending,
+    submissions: controller.submissions,
+    queuedMessages: submits.queuedMessages
+  })
 
   const { setup, notices } = useNativeChatStructuredPaneNotices({
     props,
@@ -326,7 +337,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
               )}
               {nativeChatStructuredAsyncQuestion(props, controller, session, transport, submits)}
               <NativeChatQueuedMessageList
-                controller={submits.queuedMessages}
+                controller={justQueuedEnter.queuedMessages}
                 chatWorktreeId={ownerWorktreeId ?? null}
                 agentName={agentLabel}
                 statedFailures={startFailures}
@@ -345,7 +356,10 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 agentLabel={agentLabel}
                 setupFailedInCard={viewState.kind === 'ready' && bot.setupFailed}
                 composerStopControls={bot.stopControls.composer}
-                steerHead={bot.stopControls.stopping ? undefined : submits.queuedMessages.steerHead}
+                steerHead={
+                  bot.stopControls.stopping ? undefined : justQueuedEnter.queuedMessages.steerHead
+                }
+                justQueuedEnter={justQueuedEnter.composer}
                 transport={transport}
                 notices={notices}
                 messages={session.messages}

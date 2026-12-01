@@ -8,6 +8,7 @@ export function useNativeChatDraftEvents({
   handleDraftOrCaretChange,
   flushDraftAppends,
   flushPendingAttachments,
+  onUserEdit,
   draft
 }: {
   draft: string
@@ -17,16 +18,18 @@ export function useNativeChatDraftEvents({
   handleDraftOrCaretChange: (text: string, caret: number) => void
   flushDraftAppends: () => void
   flushPendingAttachments: () => void
+  onUserEdit?: () => void
 }) {
   const onDraftChange = useCallback(
     (value: string, element: NativeChatComposerInput) => {
+      onUserEdit?.()
       const caret = element.selectionStart ?? value.length
       setDraft(value)
       setCaret(caret)
       handleDraftOrCaretChange(value, caret)
       setActiveSuggestion(0)
     },
-    [setDraft, setCaret, handleDraftOrCaretChange, setActiveSuggestion]
+    [onUserEdit, setDraft, setCaret, handleDraftOrCaretChange, setActiveSuggestion]
   )
   return {
     onDraftChange,

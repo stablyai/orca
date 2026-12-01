@@ -9,6 +9,7 @@ import {
 import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { isMacPlatform } from '../../pane/routing/native-chat-shortcut'
+import { isPlainJustQueuedEnterKey } from '../../../../../../shared/native-chat/input/composer/native-chat-just-queued-enter-steer'
 import type { NativeChatMentionFiles } from '../pickers/use-native-chat-mention-files'
 import type { NativeChatComposerSendIntent } from '../submit/native-chat-composer-send-intent'
 import {
@@ -40,6 +41,8 @@ export type UseNativeChatComposerKeyDownArgs = {
   steerHead?: (() => boolean) | undefined
   /** Cmd/Ctrl+Enter on an empty composer sends the head card now: where its other way is a steer, or no turn runs (a stopped, paused queue). */
   chordSteersHead?: boolean
+  /** Plain Enter on an empty composer steers the message just queued in the current session. */
+  steerJustQueued?: (() => boolean) | undefined
   setActiveSuggestion: Dispatch<SetStateAction<number>>
   setDraft: Dispatch<SetStateAction<string>>
   setCaret: Dispatch<SetStateAction<number>>
@@ -62,6 +65,7 @@ export function useNativeChatComposerKeyDown({
   send,
   steerHead,
   chordSteersHead = false,
+  steerJustQueued,
   setActiveSuggestion,
   setDraft,
   setCaret
@@ -147,6 +151,23 @@ export function useNativeChatComposerKeyDown({
       if (event.key === 'Enter' && !event.shiftKey) {
         event.preventDefault()
         if (!modified) {
+          if (
+            isPlainJustQueuedEnterKey({
+              key: event.key,
+              shiftKey: event.shiftKey,
+              altKey: event.altKey,
+              metaKey: event.metaKey,
+              ctrlKey: event.ctrlKey,
+              repeat: event.repeat,
+              isComposing: isComposing() || event.nativeEvent.isComposing,
+              keyCode: event.keyCode
+            }) &&
+            draft === '' &&
+            !hasAttachments &&
+            steerJustQueued?.()
+          ) {
+            return
+          }
           send()
         } else if (draft.trim() !== '' || hasAttachments) {
           // The other thing than the setting, for this one message.
@@ -203,6 +224,7 @@ export function useNativeChatComposerKeyDown({
       send,
       steerHead,
       chordSteersHead,
+      steerJustQueued,
       setActiveSuggestion,
       setCaret,
       setDraft

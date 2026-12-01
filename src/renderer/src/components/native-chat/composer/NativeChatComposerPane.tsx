@@ -6,7 +6,7 @@ import { useNativeChatComposerCaret } from './editor/use-native-chat-composer-ca
 import { useNativeChatComposerInterrupt } from './submit/use-native-chat-composer-interrupt'
 import { useNativeChatContextUsageSummary } from '../usage/use-native-chat-context-usage-summary'
 import { useNativeChatDraft } from '../drafts/use-native-chat-draft'
-import { useNativeChatDraftEvents } from './editor/use-native-chat-draft-events'
+import { useNativeChatComposerInputEvents } from './editor/use-native-chat-composer-input-events'
 import { useNativeChatComposerRecall } from '../drafts/use-native-chat-composer-recall'
 import { useNativeChatLaunchDraftAdoption } from '../drafts/use-native-chat-launch-draft-adoption'
 import { useNativeChatComposerMentions } from '../native-chat-composer-room'
@@ -19,7 +19,6 @@ import { nativeChatComposerSendState } from './submit/native-chat-composer-send-
 import { useNativeChatSteerChordPreview } from './controls/use-native-chat-steer-chord-preview'
 import { useNativeChatComposerHandle } from './editor/use-native-chat-composer-handle'
 import { useNativeChatFileDrops } from '../attachments/intake/use-native-chat-file-drops'
-import { useNativeChatComposerKeyDown } from './editor/use-native-chat-composer-keydown'
 import { useNativeChatSendLifecycle } from '../session/terminal/send/use-native-chat-send-lifecycle'
 import { useNativeChatComposerSessionOptions } from './controls/use-native-chat-composer-session-options'
 import {
@@ -64,6 +63,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       launchSeed,
       structuredTransport,
       steerHead,
+      justQueuedEnter,
       recallSource,
       inputOwnedByCard = false,
       notices: chatNotices,
@@ -130,8 +130,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       editor: { textareaRef, setDraft, setCaret, setActiveSuggestion },
       setNotice
     })
-    const { classifySend, clearSkillOrigin, completeItem, dismiss, handleDraftOrCaretChange } =
-      picker
+    const { classifySend, clearSkillOrigin, completeItem } = picker
     const mentions = useNativeChatComposerMentions(room, draft, picker, {
       terminalTabId,
       structuredWorktreeId: structuredTransport?.worktreeId,
@@ -237,7 +236,9 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         isComposing: imeEnterGesture.isComposing,
         clearSkillOrigin,
         setDraft,
-        setCaret
+        setCaret,
+        onQueuedMessage: editSession ? undefined : justQueuedEnter?.arm,
+        onNonQueuedSend: editSession ? undefined : justQueuedEnter?.disarm
       })
     )
 
@@ -324,42 +325,36 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       resolveTarget
     })
 
-    const handleKeyDown = useNativeChatComposerKeyDown({
-      autocomplete: autocomplete,
-      mentionFiles: mentions.mentionFiles,
-      completeMention: mentions.chooseMention,
-      mentionKey: mentions.handleKey,
-      activeSuggestion,
-      draft,
-      recall: editSession ? undefined : recall.recall,
-      isComposing: imeEnterGesture.isComposing,
-      completePickerItem: editSession ? chooseEditItem : goalMode.interceptPick(completeItem),
-      dispatchPickerCommand: editSession
-        ? chooseEditItem
-        : goalMode.interceptPick(orcaCommands.interceptPick(dispatchPickerCommand)),
-      dismissPicker: dismiss,
-      interrupt: editSession?.cancel ?? (escapeStops ? interrupt : undefined),
-      send,
-      hasAttachments: imageAttachments.length > 0,
-      ...(!editSession && steerHead ? { steerHead } : {}),
-      chordSteersHead: sendButton.chordSteersHead,
-      setActiveSuggestion: picker.navigateSuggestion,
-      setDraft,
-      setCaret
-    })
-
     const pickerOpen = autocomplete.mode !== 'none'
-    const steerChord = useNativeChatSteerChordPreview(root, sendButton, steerHead, send, pickerOpen)
-
-    const draftEvents = useNativeChatDraftEvents({
+    const inputEvents = useNativeChatComposerInputEvents({
+      draftScopeKey,
       draft,
       setDraft,
       setCaret,
+      activeSuggestion,
       setActiveSuggestion,
-      handleDraftOrCaretChange,
-      flushDraftAppends,
-      flushPendingAttachments: attachments.flushPendingAttachments
+      editSessionActive: editSession !== undefined,
+      goalMode,
+      launchPromptActive: launchPrompt !== undefined,
+      disabled,
+      isDictating: dictation.isDictating,
+      imeEnterGesture,
+      justQueuedEnter,
+      mentions,
+      picker,
+      orcaCommands,
+      attachments,
+      recall: recall.recall,
+      chooseEditItem,
+      dispatchPickerCommand,
+      interrupt: editSession?.cancel ?? (escapeStops ? interrupt : undefined),
+      send,
+      steerHead,
+      chordSteersHead: sendButton.chordSteersHead,
+      flushDraftAppends
     })
+
+    const steerChord = useNativeChatSteerChordPreview(root, sendButton, steerHead, send, pickerOpen)
 
     const workspace = { terminalTabId, structuredTransport, isWorking }
     const workspaceFooter =
@@ -391,9 +386,9 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             afterStop={afterStop}
             attachDisabled={attachDisabled}
             {...nativeChatDictationFieldProps(dictation)}
-            imeEnterGesture={imeEnterGesture}
-            {...draftEvents}
-            onKeyDown={handleKeyDown}
+            imeEnterGesture={inputEvents.imeEnterGesture}
+            {...inputEvents.draftEvents}
+            onKeyDown={inputEvents.onKeyDown}
             onPaste={handlePasteEvent}
             pickerListboxId={picker.listboxId}
             onChoosePickerItem={goalMode.interceptPick(orcaCommands.interceptPick(completeItem))}
