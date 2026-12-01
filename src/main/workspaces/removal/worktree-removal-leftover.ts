@@ -242,7 +242,7 @@ export async function retryFailedRemovalUnlessRegistered(
     } catch (error) {
       // The recorded intent no longer describes this folder; the next delete starts fresh instead of looping on the refusal.
       if (failed.gitdir && failedWorktreeRemovals.delete(worktreeId)) {
-        void persistWorktreeRemovalRecords()
+        void persistWorktreeRemovalRecords([worktreeId])
       }
       throw error
     }

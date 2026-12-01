@@ -28,7 +28,7 @@ export async function withUnregisteredRemovalCheckouts(
   repoId: string,
   gitWorktrees: GitWorktreeInfo[]
 ): Promise<GitWorktreeInfo[]> {
-  let droppedFailure = false
+  const droppedFailureIds: string[] = []
   const failures = new Map(
     [...failedWorktreeRemovals.values()]
       .filter((record) => record.repoId === repoId)
@@ -45,7 +45,7 @@ export async function withUnregisteredRemovalCheckouts(
         return { ...row, removalError: record.failure?.message }
       }
       failedWorktreeRemovals.delete(record.worktreeId)
-      droppedFailure = true
+      droppedFailureIds.push(record.worktreeId)
       return row
     })
   }
@@ -75,11 +75,11 @@ export async function withUnregisteredRemovalCheckouts(
       })
     } else if (failed) {
       failedWorktreeRemovals.delete(record.worktreeId)
-      droppedFailure = true
+      droppedFailureIds.push(record.worktreeId)
     }
   }
-  if (droppedFailure) {
-    void persistWorktreeRemovalRecords()
+  if (droppedFailureIds.length > 0) {
+    void persistWorktreeRemovalRecords(droppedFailureIds)
   }
   return leftovers.length === 0 ? gitWorktrees : [...gitWorktrees, ...leftovers]
 }
