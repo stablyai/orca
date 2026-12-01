@@ -5,7 +5,8 @@ import {
 import {
   clampInteger,
   hasScreencastViewportSize,
-  normalizeScreencastViewport
+  normalizeScreencastViewport,
+  screencastViewportsEqual
 } from './browser-screencast-budget'
 import type {
   ActiveBrowserScreencastPage,
@@ -23,6 +24,22 @@ export function attachScreencastBinaryControl(args: {
   const { active, subscriptionId, subscriber, registerBinaryMessageHandler } = args
   if (!registerBinaryMessageHandler) {
     return false
+  }
+  let viewportUpdateSeq = 0
+  let budgetUpdateSeq = 0
+  let viewportUpdateFailed = false
+  const emitViewportUpdated = (viewport: ActiveBrowserScreencastSubscriber['viewport']): void => {
+    subscriber.emit?.({
+      type: 'viewportUpdated',
+      viewportWidth: viewport.viewportWidth,
+      viewportHeight: viewport.viewportHeight,
+      deviceScaleFactor: viewport.deviceScaleFactor,
+      mobile: viewport.mobile
+    })
+  }
+  const emitControlError = (error: unknown, fallback: string): void => {
+    const message = error instanceof Error && error.message ? error.message : fallback
+    subscriber.emit?.({ type: 'error', message })
   }
   try {
     subscriber.stopBinaryControl = registerBinaryMessageHandler((bytes) => {
@@ -44,6 +61,11 @@ export function attachScreencastBinaryControl(args: {
         mobile: message.mobile
       })
       const hasViewportSize = hasScreencastViewportSize(nextViewport)
+      const viewportChanged =
+        hasViewportSize &&
+        (active.viewportOwnerSubscriptionId !== subscriptionId ||
+          !screencastViewportsEqual(subscriber.viewport, nextViewport) ||
+          viewportUpdateFailed)
       if (hasViewportSize) {
         subscriber.viewport = nextViewport
       }
@@ -68,12 +90,52 @@ export function attachScreencastBinaryControl(args: {
           budgetChanged = true
         }
       }
-      if (hasViewportSize && active.session) {
-        active.viewportOwnerSubscriptionId = subscriptionId
-        void active.session.updateViewport(nextViewport).catch(() => {})
+      if (hasViewportSize) {
+        if (!active.session) {
+          viewportUpdateFailed = true
+        } else if (!viewportChanged) {
+          emitViewportUpdated(nextViewport)
+        } else {
+          active.viewportOwnerSubscriptionId = subscriptionId
+          viewportUpdateFailed = false
+          const updateSeq = ++viewportUpdateSeq
+          void active.session.updateViewport(nextViewport).then(
+            () => {
+              if (
+                updateSeq !== viewportUpdateSeq ||
+                !active.subscribers.has(subscriptionId) ||
+                active.stopping
+              ) {
+                return
+              }
+              emitViewportUpdated(nextViewport)
+            },
+            (error: unknown) => {
+              if (
+                updateSeq !== viewportUpdateSeq ||
+                !active.subscribers.has(subscriptionId) ||
+                active.stopping
+              ) {
+                return
+              }
+              viewportUpdateFailed = true
+              emitControlError(error, 'Failed to update browser viewport.')
+            }
+          )
+        }
       }
       if (budgetChanged) {
-        void applyScreencastLaneFrameBudget(active, subscriber.lane).catch(() => {})
+        const budgetSeq = ++budgetUpdateSeq
+        void applyScreencastLaneFrameBudget(active, subscriber.lane).catch((error: unknown) => {
+          if (
+            budgetSeq !== budgetUpdateSeq ||
+            !active.subscribers.has(subscriptionId) ||
+            active.stopping
+          ) {
+            return
+          }
+          emitControlError(error, 'Failed to update browser stream budget.')
+        })
       }
     })
     return true
