@@ -24,8 +24,14 @@ export abstract class HostRelayDirector extends HostRelayPhones {
     const cellId = this.config.cellId
     const handedUrl = await this.ctx.storage.get<string>(DIRECTOR_URL_KEY)
     const current = this.store.assignment()
-    const plan = planDirectorAssign({ current, handedUrl, frozen: this.store.frozen(), cellId, ask })
-    if (plan.outcome !== 'assign') { return { outcome: plan.outcome } }
+    const takeBack = directorConfig(this.env)?.takeBack ?? false
+    const updatedAt = this.store.assignmentUpdatedAt()
+    const plan = planDirectorAssign({ current, handedUrl, frozen: this.store.frozen(), cellId, ask, takeBack, updatedAt, now: Date.now() })
+    if (plan.outcome !== 'assign') {
+      if (plan.outcome === 'elsewhere') { metric(this.env, 'director', 1, 'assign:elsewhere') }
+      return { outcome: plan.outcome }
+    }
+    if (current && current.cellId !== cellId) { metric(this.env, 'director', 1, 'assign:take_back') }
     // Erasure index (user-index.ts): the first director-native answer for this host (a new
     // object, or a row a legacy push left) and an account switch. Queued before the assignment
     // is written, so an interrupted assign can leave an extra entry but never a missing one; the
