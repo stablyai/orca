@@ -140,6 +140,7 @@ function MenuRow({
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ disabled: row.kind === 'skill' && Boolean(row.unavailableReason) }}
+      accessibilityHint={row.kind === 'skill' ? row.unavailableReason : undefined}
       accessibilityLabel={
         row.kind === 'skill' && row.location ? `${row.token}, ${row.location}` : label
       }
