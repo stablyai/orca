@@ -2,6 +2,7 @@ import type { BrowserGuestIdleDiscardToken } from '../../../../../shared/browser
 import { clearLiveBrowserUrl } from '../describe-page/live-browser-url-registry'
 import { retireBrowserGuestMetadata } from './metadata/browser-guest-metadata-cache'
 import {
+  browserGuestActivity,
   registerBrowserGuestActivity,
   unregisterBrowserGuestActivity,
   invalidateBrowserGuestActivity
@@ -28,6 +29,11 @@ let dragListenerRetainers = 0
 let nativeDragPassthroughRelease: (() => void) | null = null
 const dragPassthroughPreviousPointerEvents = new Map<Electron.WebviewTag, string>()
 const rendererRecoveryPendingPageIds = new Set<string>()
+const discardingWebviews = new WeakSet<Electron.WebviewTag>()
+const visibleDiscardRecoveryByPageId = new Map<
+  string,
+  { webview: Electron.WebviewTag; recover: () => void }
+>()
 const webviewLifecycleListeners = new Map<
   string,
   {
@@ -172,8 +178,8 @@ export function registerPersistentWebview(
     invalidateBrowserGuestActivity(browserTabId)
   }
   const onGuestDestroyed = (): void => {
-    // Intentional removal also emits destroyed; only attached guests need recovery.
-    if (webview.isConnected) {
+    // Intentional removal or an in-flight Memory Saver discard also emits destroyed.
+    if (webview.isConnected && !discardingWebviews.has(webview)) {
       rendererRecoveryPendingPageIds.add(browserTabId)
       invalidateBrowserGuestActivity(browserTabId)
     }
@@ -237,6 +243,24 @@ export function isBrowserPageRendererRecoveryPending(browserTabId: string): bool
   return rendererRecoveryPendingPageIds.has(browserTabId)
 }
 
+export function isPersistentWebviewDiscarding(webview: Electron.WebviewTag): boolean {
+  return discardingWebviews.has(webview)
+}
+
+export function registerVisibleWebviewDiscardRecovery(
+  browserTabId: string,
+  webview: Electron.WebviewTag,
+  recover: () => void
+): () => void {
+  const entry = { webview, recover }
+  visibleDiscardRecoveryByPageId.set(browserTabId, entry)
+  return () => {
+    if (visibleDiscardRecoveryByPageId.get(browserTabId) === entry) {
+      visibleDiscardRecoveryByPageId.delete(browserTabId)
+    }
+  }
+}
+
 function moveFocusToRendererIfWebviewOwnsFocus(webview: Electron.WebviewTag): boolean {
   if (typeof document === 'undefined' || typeof window === 'undefined') {
     return false
@@ -266,28 +290,35 @@ export function moveFocusToRendererBeforeWebviewDetach(webview: Electron.Webview
   moveFocusToRendererIfWebviewOwnsFocus(webview)
 }
 
-/** Main has reserved this exact guest; no await may separate reservation from removal. */
-export function discardPersistentWebview(
+/** Main runs beforeunload before destroying this exact guest; remove the DOM host only if unloaded. */
+export async function discardPersistentWebview(
   browserTabId: string,
   webview: Electron.WebviewTag,
   webContentsId: number,
   policyToken?: BrowserGuestIdleDiscardToken
-): boolean {
+): Promise<boolean> {
   if (
     webviewRegistry.get(browserTabId) !== webview ||
-    webview.getWebContentsId() !== webContentsId
+    webview.getWebContentsId() !== webContentsId ||
+    discardingWebviews.has(webview)
   ) {
     return false
   }
-  if (
-    !window.api.browser.reserveGuestDiscard({
+  discardingWebviews.add(webview)
+  let discarded = false
+  try {
+    discarded = await window.api.browser.reserveGuestDiscard({
       browserPageId: browserTabId,
       webContentsId,
       ...(policyToken ? { policyToken } : {})
     })
-  ) {
+  } finally {
+    discardingWebviews.delete(webview)
+  }
+  if (!discarded) {
     return false
   }
+  const becameVisible = browserGuestActivity.get(browserTabId)?.visible === true
   try {
     retireBrowserGuestMetadata(webview, webContentsId)
   } catch {
@@ -299,8 +330,11 @@ export function discardPersistentWebview(
     registeredWebContentsIds.delete(browserTabId)
     clearLiveBrowserUrl(browserTabId)
   }
-  void window.api.browser
-    .acknowledgeGuestRemoval({ browserPageId: browserTabId, webContentsId })
-    .catch(() => {})
+  if (becameVisible) {
+    const recovery = visibleDiscardRecoveryByPageId.get(browserTabId)
+    if (recovery?.webview === webview) {
+      recovery.recover()
+    }
+  }
   return true
 }

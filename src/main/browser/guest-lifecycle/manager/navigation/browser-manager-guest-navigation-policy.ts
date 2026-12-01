@@ -16,7 +16,7 @@ import {
   BrowserManagerGuestPopupPolicy,
   isLocalFileLinkFromLocalPage
 } from '../popups/browser-manager-guest-popup-policy'
-import { allowPageUnload } from '../../navigation/browser-guest-unload-policy'
+import { createBrowserGuestUnloadPolicyHandler } from '../../navigation/browser-guest-unload-policy'
 import { initiatingFrameUrl } from '../../prompts/browser-external-app-launch'
 import { isSameExtensionNavigation } from '../../../../../shared/browser/extensions/browser-extension-url'
 import {
@@ -264,7 +264,8 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       const { processId, routingId } = guest.mainFrame
       guest.emit('did-fail-load', {}, -20, 'ERR_BLOCKED_BY_CLIENT', url, true, processId, routingId)
     })
-    guest.on('will-prevent-unload', allowPageUnload)
+    const unloadPolicyHandler = createBrowserGuestUnloadPolicyHandler(guest)
+    guest.on('will-prevent-unload', unloadPolicyHandler)
     const handleDestroyed = (): void => {
       const browserTabId = this.tabIdByWebContentsId.get(guest.id)
       // Primary guests also own per-page callbacks that capture their WebContents.
@@ -297,7 +298,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
         guest.off('did-fail-provisional-load', subframeSettled)
         guest.off('ipc-message', subframeUnloaded)
         guest.off('did-fail-load', didFailLoadHandler)
-        guest.off('will-prevent-unload', allowPageUnload)
+        guest.off('will-prevent-unload', unloadPolicyHandler)
       }
     }
   }

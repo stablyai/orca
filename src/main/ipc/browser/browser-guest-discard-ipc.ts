@@ -12,7 +12,7 @@ import { ipcMain, webContents } from 'electron'
 import { normalizeBrowserGuestSrc } from '../../../shared/browser/extensions/browser-extension-url'
 import {
   prepareBrowserPageAttach,
-  reserveBrowserPageDiscard,
+  discardBrowserPage,
   acknowledgeBrowserPageRemoval
 } from '../../browser/guest-lifecycle/browser-page-memory'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
@@ -98,9 +98,10 @@ export function registerBrowserGuestDiscardHandlers(): void {
     }
   )
   ipcMain.removeAllListeners('browser:reserveGuestDiscard')
-  ipcMain.on(
+  ipcMain.removeHandler('browser:reserveGuestDiscard')
+  ipcMain.handle(
     'browser:reserveGuestDiscard',
-    (
+    async (
       event,
       args: {
         browserPageId?: unknown
@@ -115,36 +116,39 @@ export function registerBrowserGuestDiscardHandlers(): void {
           typeof args?.browserPageId !== 'string' ||
           typeof args.webContentsId !== 'number'
         ) {
-          return
+          return false
         }
         const guest = browserManager.getAuthorizedGuest(args.browserPageId, event.sender.id)
         if (!guest || guest.id !== args.webContentsId) {
-          return
+          return false
         }
         if (
           args.policyToken &&
           (args.policyToken.rendererId !== event.sender.id ||
             !scheduler.admit(args.browserPageId, guest.id, args.policyToken))
         ) {
-          return
+          return false
         }
         if (
           (!args.policyToken ||
             readBrowserGuestDiscardAdmission(guest, true).protection === 'discardable') &&
           !browserManager.isGuestMemoryProtected(args.browserPageId) &&
-          (reserveBrowserPageDiscard(args.browserPageId, guest) ||
-            freeBrowserClientPageGuest(args.browserPageId, guest))
+          ((await discardBrowserPage(args.browserPageId, guest)) ||
+            (await freeBrowserClientPageGuest(args.browserPageId, guest)))
         ) {
           committed = true
           browserManager.unregisterGuest(args.browserPageId, 'guest-destroyed')
         } else if (
+          !guest.isDestroyed() &&
           browserManager.readGuestDiscardProtection(args.browserPageId, guest).protection !==
-          'discardable'
+            'discardable'
         ) {
           browserManager.invalidateGuestMemoryProtection(guest)
         }
+        return committed
       } catch {
         console.warn('[BrowserManager] Guest discard admission failed')
+        return false
       } finally {
         if (
           !committed &&
@@ -154,7 +158,6 @@ export function registerBrowserGuestDiscardHandlers(): void {
         ) {
           scheduler.refuse(args.browserPageId, args.webContentsId, args.policyToken)
         }
-        event.returnValue = committed
       }
     }
   )

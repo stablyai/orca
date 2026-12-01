@@ -76,8 +76,10 @@ export function updateBrowserGuestProtection(event: BrowserGuestDiscardProtectio
   } catch {
     return
   }
+  if (entry.protection === event.protection) {
+    return
+  }
   entry.protection = event.protection
-  invalidateBrowserGuestActivity(event.browserPageId)
 }
 
 export function reportBrowserGuestVisibility(pageId: string): void {

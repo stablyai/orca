@@ -2,7 +2,10 @@ import type { WebContents } from 'electron'
 import type { AgentBrowserBridge } from '../agent-browser/agent-browser-bridge'
 import type { BrowserManager } from '../guest-lifecycle/manager/browser-manager'
 import { getBrowserJavaScriptDialog } from '../guest-lifecycle/prompts/browser-javascript-dialogs'
-import { readBrowserGuestDiscardAdmission } from '../guest-lifecycle/manager/registration/browser-guest-discard-protection'
+import {
+  clearBrowserGuestUnloadProtection,
+  readBrowserGuestDiscardAdmission
+} from '../guest-lifecycle/manager/registration/browser-guest-discard-protection'
 import { rendererPublicationThrottle } from '../../window/visibility/renderer-publication-throttle'
 import {
   readBrowserMemorySaverPolicy,
@@ -31,6 +34,7 @@ export function mustKeepOffscreenPage(
     deps.bridge?.isRoutedPage(browserPageId) === true ||
     deps.bridge?.holdsPageNetworkState(browserPageId) === true ||
     getBrowserJavaScriptDialog(contents.id) !== null ||
+    contents.debugger.isAttached() ||
     readBrowserGuestDiscardAdmission(contents, true).protection !== 'discardable' ||
     deps.browserManager.getPopupPages().some((popup) => popup.openerBrowserPageId === browserPageId)
   )
@@ -70,6 +74,7 @@ export class OffscreenPageIdleClock {
     }
     const stopObserving = rendererPublicationThrottle.observe(contents, (leased) => {
       if (leased) {
+        clearBrowserGuestUnloadProtection(contents)
         this.clear(browserPageId)
       } else {
         idleSince = this.now()

@@ -20,6 +20,8 @@ import {
 import type { ServeBrowserPageState } from '../../runtime/browser/headless/serve-browser-tab-layout'
 import { followPublicationLeasesWithFrameRate } from './offscreen-page-frame-rate'
 import { mustKeepOffscreenPage, OffscreenPageIdleClock } from './offscreen-page-idle-freeing'
+import { browserGuestShowsFormPost } from '../guest-lifecycle/browser-guest-freeing'
+import { attemptBrowserGuestUnload } from '../guest-lifecycle/navigation/browser-guest-unload-policy'
 import { WEB_CONTENTS_MAX_LISTENERS_PER_EVENT } from '../../window/web-contents-listener-budget'
 import { loadOffscreenPageUrl } from './offscreen-page-load'
 
@@ -164,7 +166,9 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     }
 
     if (worktreeId) {
-      const onIdle = (): void => this.freeIdlePage(browserPageId, worktreeId, win, onIdle)
+      const onIdle = (): void => {
+        void this.freeIdlePage(browserPageId, worktreeId, win, onIdle)
+      }
       this.idleClock.track(browserPageId, win.webContents, onIdle)
     }
 
@@ -251,13 +255,17 @@ export class OffscreenBrowserBackend implements BrowserBackend {
   }
 
   /** Frees an unused page's renderer; its saved tab stays listed and the next use restores it. */
-  private freeIdlePage(
+  private async freeIdlePage(
     browserPageId: string,
     worktreeId: string,
     win: BrowserWindow,
     onIdle: () => void
-  ): void {
-    if (this.windowsByPageId.get(browserPageId) !== win || win.isDestroyed()) {
+  ): Promise<void> {
+    if (
+      this.shutdownStarted ||
+      this.windowsByPageId.get(browserPageId) !== win ||
+      win.isDestroyed()
+    ) {
       return
     }
     const isSaved = this.options.isPageSaved
@@ -266,25 +274,53 @@ export class OffscreenBrowserBackend implements BrowserBackend {
       mustKeepOffscreenPage(browserPageId, win.webContents, {
         browserManager: this.browserManager,
         bridge: this.options.getAgentBrowserBridge?.() ?? null
-      })
+      }) ||
+      browserGuestShowsFormPost(win.webContents)
     ) {
       this.idleClock.restart(browserPageId, win.webContents, onIdle)
       return
     }
-    // Tabs closed while freed never come back through this backend; drop their history here.
-    for (const [pageId, page] of this.freedPages) {
-      if (!isSaved({ browserPageId: pageId, worktreeId: page.worktreeId })) {
-        this.freedPages.delete(pageId)
-      }
+    let entries: Electron.NavigationEntry[]
+    let index: number
+    try {
+      const history = win.webContents.navigationHistory
+      entries = redactBrowserHistorySnapshot(history.getAllEntries())
+      index = history.getActiveIndex()
+    } catch {
+      this.idleClock.restart(browserPageId, win.webContents, onIdle)
+      return
     }
-    const history = win.webContents.navigationHistory
-    this.freedPages.set(browserPageId, {
-      worktreeId,
-      entries: redactBrowserHistorySnapshot(history.getAllEntries()),
-      index: history.getActiveIndex()
+    const result = await attemptBrowserGuestUnload(win.webContents, () => {
+      if (this.shutdownStarted || this.windowsByPageId.get(browserPageId) !== win) {
+        return
+      }
+      // Tabs closed while freed never come back through this backend; drop their history here.
+      for (const [pageId, page] of this.freedPages) {
+        if (!isSaved({ browserPageId: pageId, worktreeId: page.worktreeId })) {
+          this.freedPages.delete(pageId)
+        }
+      }
+      this.freedPages.set(browserPageId, { worktreeId, entries, index })
+      this.windowsByPageId.delete(browserPageId)
+      this.idleClock.untrack(browserPageId)
+      // Downloads outlive the page, as they do when its renderer dies.
+      this.browserManager.unregisterGuest(browserPageId, 'guest-destroyed')
+      void this.retirePageOwner(browserPageId)
     })
-    // Downloads outlive the page, as they do when its renderer dies.
-    void this.releasePage(browserPageId, 'guest-destroyed')
+    if (result === 'unloaded') {
+      if (!win.isDestroyed()) {
+        endDebuggerSessions(win)
+        win.destroy()
+      }
+      return
+    }
+    if (
+      !this.shutdownStarted &&
+      this.windowsByPageId.get(browserPageId) === win &&
+      !win.isDestroyed()
+    ) {
+      this.idleClock.restart(browserPageId, win.webContents, onIdle)
+    }
   }
 
   private async releasePage(

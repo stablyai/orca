@@ -4,7 +4,7 @@ import { webContents } from 'electron'
 import type { BrowserGuestPolicy } from './browser-guest-policy-profile'
 import type { PopupOwnerContext } from '../../popups/browser-popup-ownership'
 import { BrowserManagerGuestCleanup } from './browser-manager-guest-cleanup'
-import { allowPageUnload } from '../../navigation/browser-guest-unload-policy'
+import { createBrowserGuestUnloadPolicyHandler } from '../../navigation/browser-guest-unload-policy'
 import {
   installDocPreviewGuestPolicy,
   readDocPreviewGuestBoundPageId,
@@ -286,7 +286,8 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
       this.cleanupGuestPolicyAttachment(guest.id)
     }
     guest.on('destroyed', handleDestroyed)
-    guest.on('will-prevent-unload', allowPageUnload)
+    const unloadPolicyHandler = createBrowserGuestUnloadPolicyHandler(guest)
+    guest.on('will-prevent-unload', unloadPolicyHandler)
     this.policyCleanupByGuestId.set(guest.id, () => {
       disposeDocPolicy()
       disposeDiscardProtection()
@@ -294,7 +295,7 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
       disposeShortcutForwarding()
       try {
         guest.off('destroyed', handleDestroyed)
-        guest.off('will-prevent-unload', allowPageUnload)
+        guest.off('will-prevent-unload', unloadPolicyHandler)
         guest.off('before-mouse-event', reportPress)
       } catch {
         // guest may already be destroyed

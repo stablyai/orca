@@ -1,11 +1,10 @@
 import {
   installBrowserGuestIdleProtection,
-  readBrowserGuestIdleProtection
+  readBrowserGuestIdleProtection,
+  readBrowserGuestSemanticVisibility,
+  setBrowserGuestSemanticVisibility as setIdleGuestSemanticVisibility
 } from './browser-guest-idle-protection'
-export {
-  setBrowserGuestSemanticVisibility,
-  registerBrowserSessionNotificationGrant
-} from './browser-guest-idle-protection'
+export { registerBrowserSessionNotificationGrant } from './browser-guest-idle-protection'
 import { randomUUID } from 'node:crypto'
 import {
   type BrowserPageStateFormData,
@@ -22,6 +21,7 @@ type ProtectionOwner = {
   dirty: boolean | null
   navigating: boolean
   currentEdited: boolean
+  unloadProtected: boolean
   currentPost: boolean
   currentPostChecked: boolean
   mediaGranted: boolean
@@ -30,6 +30,7 @@ type ProtectionOwner = {
   pictureInPicture: boolean | null
   pdf: boolean | null
   changed: () => void
+  publish: () => void
 }
 const owners = new WeakMap<Electron.WebContents, ProtectionOwner>()
 export function invalidateBrowserGuestDiscardProtection(guest: Electron.WebContents): void {
@@ -60,6 +61,9 @@ export function readBrowserGuestDiscardProtection(
   }
   if (owner.dirty) {
     return result('protected', 'edits')
+  }
+  if (owner.unloadProtected) {
+    return result('protected', 'beforeunload')
   }
   // Restore reloads a POST entry as a plain GET, so reopening a POST result would show another page.
   if (owner.currentPost) {
@@ -114,11 +118,13 @@ export function installBrowserGuestDiscardProtection(
 ): () => void {
   const owner: ProtectionOwner = {
     changed,
+    publish: () => {},
     generation: null,
     dirty: null,
     unavailable: false,
     navigating: false,
     currentEdited: false,
+    unloadProtected: false,
     currentPost: false,
     currentPostChecked: false,
     mediaGranted: false,
@@ -139,6 +145,7 @@ export function installBrowserGuestDiscardProtection(
     published = next
     changed()
   }
+  owner.publish = () => publish()
   const invalidate = (): void => {
     owner.generation = null
     owner.dirty = null
@@ -221,6 +228,7 @@ export function installBrowserGuestDiscardProtection(
   }
   const committed = (): void => {
     owner.currentEdited = false
+    owner.unloadProtected = false
     // Set when a discard finds Chromium recorded a form body; read only then, not on every load.
     owner.currentPost = false
     owner.currentPostChecked = false
@@ -282,6 +290,34 @@ export function installBrowserGuestDiscardProtection(
     guest.off('did-navigate', committed)
     guest.off('did-navigate-in-page', inPageNavigation)
   }
+}
+
+export function setBrowserGuestSemanticVisibility(
+  guest: Electron.WebContents,
+  visible: boolean | null
+): void {
+  setIdleGuestSemanticVisibility(guest, visible)
+  if (visible === true) {
+    clearBrowserGuestUnloadProtection(guest)
+  }
+}
+
+export function protectBrowserGuestUnload(guest: Electron.WebContents): void {
+  const owner = owners.get(guest)
+  if (!owner || owner.unloadProtected || readBrowserGuestSemanticVisibility(guest) === true) {
+    return
+  }
+  owner.unloadProtected = true
+  owner.publish()
+}
+
+export function clearBrowserGuestUnloadProtection(guest: Electron.WebContents): void {
+  const owner = owners.get(guest)
+  if (!owner || !owner.unloadProtected) {
+    return
+  }
+  owner.unloadProtected = false
+  owner.publish()
 }
 
 export function protectBrowserGuestMedia(guest: Electron.WebContents): void {

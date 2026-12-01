@@ -15,6 +15,7 @@ import {
 } from './browser-page-memory-state'
 import { forgetBrowserPageAttach, guestLoads } from './browser-page-attach'
 import { browserGuestShowsFormPost, canFreeBrowserGuest } from './browser-guest-freeing'
+import { attemptBrowserGuestUnload } from './navigation/browser-guest-unload-policy'
 export {
   prepareBrowserPageAttach,
   admitBrowserPageAttach,
@@ -186,15 +187,10 @@ export function canReserveBrowserPageDiscard(pageId: string, guest: Electron.Web
   )
 }
 
-export function reserveBrowserPageDiscard(pageId: string, guest: Electron.WebContents): boolean {
-  const page = pages.get(pageId)
-  if (!page || !canReserveBrowserPageDiscard(pageId, guest)) {
-    return false
-  }
-  let history: History
+function snapshotBrowserPageHistory(guest: Electron.WebContents): History | null {
   try {
     if (browserGuestShowsFormPost(guest)) {
-      return false
+      return null
     }
     // pageState restores scroll and form contents; it can hold typed secrets, so it stays in memory only.
     const entries = redactBrowserHistorySnapshot(
@@ -210,10 +206,21 @@ export function reserveBrowserPageDiscard(pageId: string, guest: Electron.WebCon
       index >= entries.length ||
       entries.some((entry) => !entry.url)
     ) {
-      return false
+      return null
     }
-    history = { entries, index }
+    return { entries, index }
   } catch {
+    return null
+  }
+}
+
+export function reserveBrowserPageDiscard(pageId: string, guest: Electron.WebContents): boolean {
+  const page = pages.get(pageId)
+  if (!page || !canReserveBrowserPageDiscard(pageId, guest)) {
+    return false
+  }
+  const history = snapshotBrowserPageHistory(guest)
+  if (!history) {
     return false
   }
   page.history = history
@@ -230,6 +237,39 @@ export function reserveBrowserPageDiscard(pageId: string, guest: Electron.WebCon
     console.warn('[BrowserManager] Retired guest throttle release failed')
   }
   return true
+}
+
+export async function discardBrowserPage(
+  pageId: string,
+  guest: Electron.WebContents
+): Promise<boolean> {
+  const page = pages.get(pageId)
+  if (!page || !canReserveBrowserPageDiscard(pageId, guest)) {
+    return false
+  }
+  const history = snapshotBrowserPageHistory(guest)
+  if (!history) {
+    return false
+  }
+  let committed = false
+  const result = await attemptBrowserGuestUnload(guest, () => {
+    if (pages.get(pageId) !== page || page.guest !== guest) {
+      return
+    }
+    committed = true
+    page.history = history
+    page.guest = null
+    getBrowserPageIdleDiscard().retired(pageId, guest.id)
+    delete page.invalidation
+    const releaseThrottle = page.releaseThrottle
+    page.releaseThrottle = null
+    try {
+      releaseThrottle?.()
+    } catch {
+      console.warn('[BrowserManager] Retired guest throttle release failed')
+    }
+  })
+  return result === 'unloaded' && committed
 }
 
 export async function acknowledgeBrowserPageRemoval(

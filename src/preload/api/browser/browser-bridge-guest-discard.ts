@@ -13,7 +13,8 @@ export const browserGuestDiscardApi = {
     return () => ipcRenderer.removeListener('browser:guest-idle-discard-due', listener)
   },
   preparePageAttach: (args) => ipcRenderer.invoke('browser:preparePageAttach', args),
-  reserveGuestDiscard: (args) => ipcRenderer.sendSync('browser:reserveGuestDiscard', args) === true,
+  reserveGuestDiscard: (args) =>
+    ipcRenderer.invoke('browser:reserveGuestDiscard', args).then((result) => result === true),
   acknowledgeGuestRemoval: (args) => ipcRenderer.invoke('browser:acknowledgeGuestRemoval', args),
   wakeClientPage: (args) => ipcRenderer.invoke('browser:wakeClientPage', args),
   getGuestDiscardProtection: (args) =>

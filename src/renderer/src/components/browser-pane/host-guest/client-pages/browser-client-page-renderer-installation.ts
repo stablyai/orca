@@ -49,16 +49,21 @@ export function findBrowserClientPageWebview(browserPageId: string): Electron.We
   return activeRendererPageRegistry?.findAttachedWebview?.(browserPageId) ?? null
 }
 
-/** Hands a hidden This-device page to main, which retires its guest while the server keeps it. */
-export function freeBrowserClientPage(
+/** Hands a hidden This-device page to main, which checks beforeunload and retires its guest. */
+export async function freeBrowserClientPage(
   browserPageId: string,
   webview: Electron.WebviewTag,
   webContentsId: number,
   policyToken: BrowserGuestIdleDiscardToken
-): boolean {
-  const freed =
-    findBrowserClientPageWebview(browserPageId) === webview &&
-    window.api.browser.reserveGuestDiscard({ browserPageId, webContentsId, policyToken })
+): Promise<boolean> {
+  if (findBrowserClientPageWebview(browserPageId) !== webview) {
+    return false
+  }
+  const freed = await window.api.browser.reserveGuestDiscard({
+    browserPageId,
+    webContentsId,
+    policyToken
+  })
   if (freed) {
     markBrowserClientPageFreed(browserPageId)
   }

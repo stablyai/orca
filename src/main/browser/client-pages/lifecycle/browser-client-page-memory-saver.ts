@@ -1,5 +1,10 @@
 import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import { canFreeBrowserGuest } from '../../guest-lifecycle/browser-guest-freeing'
+import {
+  browserGuestShowsFormPost,
+  canFreeBrowserGuest
+} from '../../guest-lifecycle/browser-guest-freeing'
+import { attemptBrowserGuestUnload } from '../../guest-lifecycle/navigation/browser-guest-unload-policy'
+import { BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import { assertBrowserClientPageCommandNotAborted } from '../execution/browser-client-page-command-admission'
 import { assertBrowserClientPageAdmission } from './browser-client-page-admission'
 import {
@@ -37,6 +42,7 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
   private readonly waking = new Map<string, WakeEntry>()
   private readonly reopening = new Map<string, Promise<void>>()
   private readonly busy = new Map<string, number>()
+  private readonly probing = new Set<string>()
   private readonly lifetime = new AbortController()
   private wakeEpoch = new AbortController()
 
@@ -86,26 +92,48 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
       !page.reconciling &&
       page.inventory.state === 'active' &&
       !this.busy.has(browserPageId) &&
+      !this.probing.has(browserPageId) &&
       this.host.isSettled(browserPageId) &&
       canFreeBrowserGuest(guest)
     )
   }
 
-  free(browserPageId: string, guest: Electron.WebContents): boolean {
+  async free(browserPageId: string, guest: Electron.WebContents): Promise<boolean> {
     const page = this.host.pages.get(browserPageId)
     if (!page || !this.canFree(browserPageId, guest)) {
       return false
     }
-    return commitFreedLivePage({
-      browserPageId,
-      page,
-      guest,
-      pages: this.host.pages,
-      freedPages: this.freed,
-      failedPages: this.host.failedPages,
-      dependencies: this.host.dependencies,
-      cleanupPage: (target) => this.host.cleanupPage(target)
-    })
+    const currentUrl = guest.getURL()
+    if (
+      browserGuestShowsFormPost(guest) ||
+      !currentUrl ||
+      currentUrl.length > BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH
+    ) {
+      return false
+    }
+    this.probing.add(browserPageId)
+    let committed = false
+    try {
+      const result = await attemptBrowserGuestUnload(guest, () => {
+        if (this.host.pages.get(browserPageId) !== page || page.retiring || page.reconciling) {
+          return
+        }
+        committed = commitFreedLivePage({
+          browserPageId,
+          page,
+          guest,
+          currentUrl,
+          pages: this.host.pages,
+          freedPages: this.freed,
+          failedPages: this.host.failedPages,
+          dependencies: this.host.dependencies,
+          cleanupPage: (target) => this.host.cleanupPage(target)
+        })
+      })
+      return result === 'unloaded' && committed
+    } finally {
+      this.probing.delete(browserPageId)
+    }
   }
 
   wake(browserPageId: string): Promise<boolean> | null {

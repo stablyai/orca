@@ -103,6 +103,7 @@ export function commitFreedLivePage(input: {
   browserPageId: string
   page: BrowserClientRetainedPage
   guest: Electron.WebContents
+  currentUrl?: string
   pages: Map<string, BrowserClientRetainedPage>
   freedPages: Map<string, FreedPage>
   failedPages: Map<string, BrowserClientHostedPageInventory>
@@ -110,9 +111,9 @@ export function commitFreedLivePage(input: {
   cleanupPage(page: BrowserClientRetainedPage): Promise<void>
 }): boolean {
   const { browserPageId, page, guest } = input
-  const currentUrl = guest.getURL()
+  const currentUrl = input.currentUrl ?? guest.getURL()
   if (
-    browserGuestShowsFormPost(guest) ||
+    (input.currentUrl === undefined && browserGuestShowsFormPost(guest)) ||
     !currentUrl ||
     currentUrl.length > BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH
   ) {
@@ -122,7 +123,11 @@ export function commitFreedLivePage(input: {
   input.dependencies.guestBinding.release(page.registration, 'guest-destroyed')
   const scheduler = getBrowserPageIdleDiscard()
   scheduler.retired(browserPageId, guest.id)
-  guest.once('destroyed', () => scheduler.destroyed(browserPageId, guest.id))
+  if (guest.isDestroyed()) {
+    scheduler.destroyed(browserPageId, guest.id)
+  } else {
+    guest.once('destroyed', () => scheduler.destroyed(browserPageId, guest.id))
+  }
   const freed: FreedPage = {
     inventory: Object.freeze({ ...page.inventory, currentUrl }),
     createEvent: page.createEvent,

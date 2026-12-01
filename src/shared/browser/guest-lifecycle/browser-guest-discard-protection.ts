@@ -8,6 +8,7 @@ export type BrowserGuestDiscardProtection = {
   reason:
     | 'clean'
     | 'edits'
+    | 'beforeunload'
     | 'post'
     | 'audio'
     | 'frames'
@@ -43,7 +44,7 @@ export type BrowserGuestDiscardApi = {
     browserPageId: string
     webContentsId: number
     policyToken?: BrowserGuestIdleDiscardToken
-  }) => boolean
+  }) => Promise<boolean>
   /** Remakes a This-device page Memory Saver freed; false when it was not freed. */
   wakeClientPage: (args: { browserPageId: string }) => Promise<boolean>
   acknowledgeGuestRemoval: (args: {

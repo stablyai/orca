@@ -178,7 +178,7 @@ function subscribeBrowserPagePrompts(confirm: ConfirmationDialogContextValue): (
 
   const syncWatchers = (): void => {
     if (pending.size > 0 && !stopWatchers) {
-      const stopActivity = onBrowserGuestActivity(() => reconcile())
+      const stopActivity = onBrowserGuestActivity((pageId) => reconcile(pageId))
       const stopStore = useAppStore.subscribe((state, prev) => {
         if (
           state.activeGroupIdByWorktree !== prev.activeGroupIdByWorktree ||
@@ -223,12 +223,15 @@ function subscribeBrowserPagePrompts(confirm: ConfirmationDialogContextValue): (
       .catch(() => {})
   }
 
-  const reconcile = (): void => {
+  const reconcile = (changedPageId?: string): void => {
     if (disposed) {
       return
     }
     for (const entry of pending.values()) {
-      if (entry.closed) {
+      if (
+        entry.closed ||
+        (changedPageId !== undefined && entry.request.browserPageId !== changedPageId)
+      ) {
         continue
       }
       const ready = canShowBrowserPagePrompt(entry.request.browserPageId)

@@ -35,12 +35,13 @@ export function useTerminalBrowserRetention(): void {
   useEffect(() => {
     return installBrowserGuestPageRetention({
       isBlocked: browserPageVetoesGuestEviction,
-      discard: (pageId, webview, webContentsId, policyToken) => {
-        const discarded = discardPersistentWebview(pageId, webview, webContentsId, policyToken)
+      discard: async (pageId, webview, webContentsId, policyToken) => {
+        const discarded = await discardPersistentWebview(pageId, webview, webContentsId, policyToken)
         if (discarded) {
           releaseBrowserPageMount(pageId)
+          return true
         }
-        return discarded || freeBrowserClientPage(pageId, webview, webContentsId, policyToken)
+        return freeBrowserClientPage(pageId, webview, webContentsId, policyToken)
       }
     })
   }, [])
