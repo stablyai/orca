@@ -33,11 +33,14 @@ export function isAbsoluteConfigPath(file: string, windows: boolean): boolean {
 }
 
 function windowsPathDependsOnCwd(searchPath: string): boolean {
+  // Single quotes are literal in Windows PATH, so treat entries containing them conservatively.
+  if (searchPath.includes("'")) {
+    return true
+  }
   let start = 0
   while (start < searchPath.length) {
-    const quote = searchPath[start]
-    const quoted = quote === '"' || quote === "'"
-    const close = quoted ? searchPath.indexOf(quote, start + 1) : start
+    const quoted = searchPath[start] === '"'
+    const close = quoted ? searchPath.indexOf('"', start + 1) : start
     if (close === -1) {
       return true
     }
@@ -87,7 +90,8 @@ export function readGitConfigEnvironment(
     return null
   }
   const searchPath = windows ? (env.Path ?? env.PATH) : env.PATH
-  // Windows also searches the child cwd unless that search is explicitly disabled.
+  // With the opt-out unset, Windows keys executable lookup and config discovery by worktree.
+  // The assumption that libuv honors this opt-out remains unverified on native Windows.
   const windowsSearchesCwd = windows && !env.NoDefaultCurrentDirectoryInExePath
   const cwdDependentGit =
     windowsSearchesCwd ||

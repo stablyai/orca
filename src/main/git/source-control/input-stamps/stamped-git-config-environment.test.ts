@@ -5,7 +5,7 @@ const cwdA = String.raw`C:\repos\a`
 const cwdB = String.raw`D:\repos\b`
 const windowsEnv = {
   HOME: String.raw`C:\Users\git-fixture`,
-  Path: String.raw`;"C:\Program Files\Git; Tools\cmd";;'D:\Tools\Git\cmd';`,
+  Path: String.raw`;"C:\Program Files\Git; Tools\cmd";;D:\Tools\Git\cmd;`,
   PATHEXT: '.COM;.EXE;.BAT;.CMD'
 }
 
@@ -26,6 +26,8 @@ it('permits stable Windows lookup with cwd lookup disabled, quoted paths and emp
   expect(stableB?.key).toBe(stableA?.key)
   for (const Path of [
     `${windowsEnv.Path}""`,
+    String.raw`C:\Git\cmd;'D:\Tools\Git\cmd'`,
+    String.raw`C:\Git\cmd;'D:\Tools\Git\cmd;relative'`,
     String.raw`C:\bin;\git\bin`,
     String.raw`"C:\Git\cmd`,
     String.raw`C:\Git\cmd;D:tools`

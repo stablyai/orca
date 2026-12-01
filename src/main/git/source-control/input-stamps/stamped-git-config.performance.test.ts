@@ -79,6 +79,8 @@ beforeEach(async () => {
   setEnv('XDG_CONFIG_HOME', root)
   setEnv('GIT_CONFIG_GLOBAL', globalCfg)
   setEnv('GIT_CONFIG_NOSYSTEM', '1')
+  // Default Windows lookup partitions executable identity and discovery by worktree.
+  // This sharing fixture assumes libuv honors the opt-out, which is unverified on native Windows.
   setEnv('NoDefaultCurrentDirectoryInExePath', '1')
   vi.useFakeTimers({ shouldAdvanceTime: true })
 })
