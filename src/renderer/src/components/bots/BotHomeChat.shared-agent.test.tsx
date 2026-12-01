@@ -216,7 +216,8 @@ async function mountOn(environmentId: string): Promise<void> {
   publishBots([hostAgent()], undefined, hostId)
   unmount = render(<BotHomeChat workspaceId={WORKSPACE} />).unmount
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    // One task turn: every host call the mount started (all promise-chained) has settled.
+    await new Promise((resolve) => setTimeout(resolve, 0))
   })
 }
 
@@ -277,7 +278,7 @@ describe("opening a shared agent's page", () => {
       )
     )
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 50))
+      await new Promise((resolve) => setTimeout(resolve, 0))
     })
     expect(selection()).toEqual({ group: TERMINAL_TAB, type: 'terminal' })
     expect(hostMethods(SHARED_ENV)).not.toContain('session.tabs.activate')

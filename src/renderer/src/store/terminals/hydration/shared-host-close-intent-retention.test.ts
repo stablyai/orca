@@ -26,7 +26,9 @@ const PAIRED_ENVIRONMENT: KnownRuntimeEnvironment = {
   preferredEndpointId: ''
 }
 
-const intent = (worktreeId: string) => [{ hostTabIds: ['tab-1'], worktreeId, closedAt: Date.now() }]
+const CLOSED_AT = 1_796_090_860_000
+
+const intent = (worktreeId: string) => [{ hostTabIds: ['tab-1'], worktreeId, closedAt: CLOSED_AT }]
 
 /** Startup hydration of tabs this window closed while each host was away. */
 function hydrateCloses() {
