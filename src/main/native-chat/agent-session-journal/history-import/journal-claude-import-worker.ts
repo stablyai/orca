@@ -1,7 +1,5 @@
-import { existsSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { spawnHeavyWorker } from '../../../utility-worker-host/heavy-worker-spawn'
-import { getForkedChildEntryPath } from '../../../worker-threads/forked-child-entry-path'
 import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath
@@ -101,14 +99,12 @@ async function readReply<Type extends 'prepared' | 'proved'>(
 
 function claudeImportWorkerEntries() {
   const layout = currentWorkerEntryLayout(__dirname)
-  const worker = resolveWorkerThreadEntryPath(layout, 'journal-claude-import-worker-entry.js')
   const selectionName = 'journal-claude-selection-entry.js'
-  const adjacent = join(dirname(worker), selectionName)
   return {
-    worker,
+    worker: resolveWorkerThreadEntryPath(layout, 'journal-claude-import-worker-entry.js'),
     selection:
-      (layout.isPackaged && layout.resourcesPath) || !existsSync(adjacent)
-        ? getForkedChildEntryPath(selectionName)
-        : adjacent
+      layout.isPackaged && layout.resourcesPath
+        ? join(layout.resourcesPath, 'app.asar.unpacked', 'out', 'main', selectionName)
+        : join(layout.moduleDir, selectionName)
   }
 }

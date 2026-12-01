@@ -9,7 +9,6 @@ import {
   failedAcquisitionSettlement,
   preSpawnFailureInWords
 } from './structured-agent-session-failed-create-refusal'
-import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 
 import type {
   AgentSessionAttachResult,
@@ -18,23 +17,17 @@ import type {
 import { agentSessionLeaseAdmitsWriter } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
   admitAttachOrRefuse,
   attachJournal,
   classifyStoreFailure,
   reserveRequestFor,
-  type AgentSessionAttachAuthority,
-  type AgentSessionAttachParams,
   type AttachedJournal
 } from './structured-agent-session-attach'
-import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import {
   adapterSupportsCreateIfDeclared,
   hostCanStartRecord
 } from '../providers/structured-agent-session-provider-support'
-import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
-import type { StructuredAgentSessionEventSink } from '../journal-ingress/structured-agent-session-event-sink'
 import { resolveAgentSessionReplayOutcome } from '../operations/structured-agent-session-replay-outcome'
 import { captureAttachedHydration } from './structured-agent-session-attach-hydration'
 import { acquireOwner } from './structured-agent-session-acquisition'
@@ -44,74 +37,11 @@ import {
   prepareAdoptedTranscript,
   type PreparedAdoptedTranscript
 } from './structured-agent-session-adopted-import'
-import {
-  withAgentSessionCreatePhase,
-  type AgentSessionCreatePhaseRecorder
-} from '../../../observability/agent-session-instrumentation'
-import type { StructuredAgentSessionStartupAttempt } from '../startup/structured-agent-session-startup-attempt-contract'
-import type { StructuredAgentSessionStartupProgress } from '../startup/structured-agent-session-startup-tracking'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
-import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
-import {
-  heldStructuredAgentSessionAttachLock,
-  type StructuredAgentSessionAttachLock
-} from './structured-agent-session-attach-lock'
+import { withAgentSessionCreatePhase } from '../../../observability/agent-session-instrumentation'
+import { heldStructuredAgentSessionAttachLock } from './structured-agent-session-attach-lock'
+import type { AttachedOwner, AttachFlowInput } from './structured-agent-session-attach-context'
 
-export type AttachedOwner = 'acquired' | 'kept' | 'none'
-
-export type AttachFlowInput = {
-  store: AgentSessionRecordStore
-  adapter: StructuredAgentSessionAdapter
-  agents: Pick<StructuredAgentRegistry, 'definition'>
-  logger: StructuredAgentSessionLogger
-  authority: AgentSessionAttachAuthority
-  callerKey: string
-  telemetryCaller?: () => string | undefined
-  params: AgentSessionAttachParams
-  now: () => number
-  recordPhase?: AgentSessionCreatePhaseRecorder
-  /** Stop/close cancellation must not wait behind acquisition. */
-  acquireSignal?: AbortSignal
-  resolveClaudeLaunchEnvironment?: () => Promise<Record<string, string>>
-  /** Absent means the caller already holds serialization. */
-  lock?: StructuredAgentSessionAttachLock
-  /** Transient catalog used to validate new-chat choices. */
-  models?: Parameters<typeof reserveRequestFor>[0]['models']
-  startupAttemptId?: string
-  /** Mint before acquisition so spawn callbacks identify the same registered attempt. */
-  onStartupAttempt?: (
-    attempt: StructuredAgentSessionStartupAttempt
-  ) => StructuredAgentSessionStartupProgress
-  startupOptions?: Readonly<Record<string, string>>
-  launchPermissionMode?: (
-    record: AgentSessionRecord
-  ) => Promise<AgentChatPermissionChoice | undefined>
-  /** Publish journal before new-owner sends; distinguish newly starting, retained live and resting owners. */
-  onAttached: (
-    attached: AttachedJournal,
-    acquisitionGeneration: string | null,
-    owner: AttachedOwner,
-    /** The account the spawned child launched under, as far as its adapter reports one. */
-    launched: { accountHome?: AgentSessionAccountHome; accountKey?: string }
-  ) => Promise<void> | void
-  /** Wait outside commits for sink drains/provider reads. */
-  beforePublish?: (owner: AttachedOwner) => Promise<void>
-  /** Commit outcome before indexing the child as session-owned. */
-  onPublish?: (attached: AttachedJournal, recordOutcome: () => Promise<void>) => Promise<void>
-  eventSink?: StructuredAgentSessionEventSink
-  /** Prevent acquisition-window events from reaching superseded journals. */
-  onAcquiring?: () => Promise<void> | void
-  /** Refuses the spawn while a terminal may still be writing the record's conversation. */
-  assertNoTerminalWriter?: (record: AgentSessionRecord) => Promise<void>
-  /** Settles writes already captured by the superseded journal before opening another. */
-  beforeJournalOpen?: () => Promise<void> | void
-  /** Adopt the conversation’s journal; attach never owns its open. */
-  openConversation: (record: AgentSessionRecord) => Promise<AgentSessionJournal>
-  /** Report release failure cause and whether provider-root exit was observed. */
-  onAcquisitionReleased?: (cause: unknown, verdict: { rootGone: boolean }) => void
-  /** Provider words stay host-side, outside refusals. */
-  onAcquisitionFailed?: (error: unknown) => void
-}
+export type { AttachedOwner, AttachFlowInput } from './structured-agent-session-attach-context'
 
 export async function performAttach(
   input: AttachFlowInput
@@ -143,7 +73,7 @@ export async function performAttach(
 
   const lock = input.lock ?? heldStructuredAgentSessionAttachLock(input.acquireSignal)
   const preparation = {
-    stateDirectory: store.stateDirectory,
+    stateDirectory: input.stateDirectory,
     launchEnv: input.authority.launchEnv,
     resolveClaudeLaunchEnvironment: input.resolveClaudeLaunchEnvironment,
     signal: lock.signal

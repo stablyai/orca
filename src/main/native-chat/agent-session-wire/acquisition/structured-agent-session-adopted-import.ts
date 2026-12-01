@@ -10,42 +10,21 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import type { AgentSessionAttachParams, AttachedJournal } from './structured-agent-session-attach'
 import type { JournalReplacementItem } from '../../agent-session-journal/context-epochs/journal-epoch-replacement'
 import { prepareLegacyTranscriptImport } from '../../agent-session-journal/history-import/journal-legacy-import'
-import {
-  throwIfSignalAborted,
-  waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
+import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import type { StructuredAgentSessionAttachContext } from './structured-agent-session-attach-context'
-import {
-  ADOPTED_DESTINATION_CHANGED,
-  ADOPTED_SOURCE_CHANGED,
-  type AdoptedHistoryInstall
-} from '../../agent-session-journal/history-import/journal-adopted-source-witness'
-import { claudeImportSnapshotDirectory } from '../../agent-session-journal/history-import/journal-claude-import-snapshot'
-import { prepareClaudeImport } from '../../agent-session-journal/history-import/journal-claude-import-worker'
 import type { JournalOperationReceipt } from '../../agent-session-journal/writing/journal-row-writer'
-import { pickAllowedEnv } from '../../../ai-vault/scan-service/session-scanner-service-env'
-
-type TranscriptPreparationOptions = {
-  stateDirectory: string
-  launchEnv?: NodeJS.ProcessEnv
-  resolveClaudeLaunchEnvironment?: () => Promise<Record<string, string>>
-  signal?: AbortSignal
-}
+import {
+  prepareClaudeAdoption,
+  type ClaudeAdoption,
+  type TranscriptPreparationOptions
+} from './structured-agent-session-claude-adoption'
 
 export type PreparedAdoptedTranscript = JournalReplacementItem[] | ClaudeAdoption | null
-
-type ClaudeAdoption = {
-  apply<T>(
-    journal: AttachedJournal['journal'],
-    write: (items: JournalReplacementItem[], proof: AdoptedHistoryInstall) => Promise<T>
-  ): Promise<T | undefined>
-  close(): Promise<void>
-}
 
 export async function prepareCreateTranscript(
   context: StructuredAgentSessionAttachContext,
   params: AgentSessionAttachParams,
-  record: AgentSessionRecord
+  launchEnv: NodeJS.ProcessEnv | undefined
 ) {
   if (!params.adopt || params.fork) {
     return { ok: true as const, items: null, close: undefined }
@@ -62,7 +41,7 @@ export async function prepareCreateTranscript(
   const prepared = await prepareAdoptedTranscript(params, {
     signal: acquisition.signal,
     stateDirectory: database.stateDirectory,
-    launchEnv: record.launchEnv,
+    launchEnv,
     resolveClaudeLaunchEnvironment: context.deps.resolveClaudeLaunchEnvironment
   })
   if (!prepared.ok) {
@@ -119,86 +98,6 @@ export async function prepareAdoptedTranscript(
 export async function closeAdoptedTranscript(prepared: PreparedAdoptedTranscript): Promise<void> {
   if (prepared && !Array.isArray(prepared)) {
     await prepared.close()
-  }
-}
-
-function failureCode(error: unknown): unknown {
-  return error instanceof Error && 'code' in error ? error.code : undefined
-}
-
-async function prepareClaudeAdoption(
-  adopt: NonNullable<AgentSessionAttachParams['adopt']>,
-  options: TranscriptPreparationOptions
-): Promise<ClaudeAdoption> {
-  if (!adopt.transcriptPath) {
-    throw agentSessionRefusalError('agent_session_identity_required', {
-      reason: 'transcriptNotFound'
-    })
-  }
-  const flag = 'CLAUDE_CODE_DISABLE_PRECOMPACT_SKIP'
-  const launchEnv = await waitForPromiseWithSignal(
-    options.resolveClaudeLaunchEnvironment?.() ?? Promise.resolve(options.launchEnv ?? {}),
-    options.signal
-  )
-  const input = {
-    path: adopt.transcriptPath,
-    directory: claudeImportSnapshotDirectory(options.stateDirectory),
-    sessionId: adopt.providerHandle.nativeId,
-    source: adopt.source,
-    precompactFlag: pickAllowedEnv([flag], launchEnv, process.platform)[flag]
-  }
-  const { signal } = options
-  let retry = true
-  async function captureWithRetry() {
-    while (true) {
-      try {
-        return await prepareClaudeImport(input, signal)
-      } catch (error) {
-        if (failureCode(error) !== ADOPTED_SOURCE_CHANGED || !retry) {
-          throw error
-        }
-        retry = false
-      }
-    }
-  }
-  let prepared = await captureWithRetry()
-  return {
-    async apply(journal, write) {
-      const cancelled = new Int32Array(new SharedArrayBuffer(4))
-      const abort = () => Atomics.store(cancelled, 0, 1)
-      signal?.addEventListener('abort', abort, { once: true })
-      try {
-        while (true) {
-          throwIfSignalAborted(signal)
-          const cursor = journal.cursor()
-          if (cursor.sequence > 1) {
-            return undefined
-          }
-          try {
-            const witness = await prepared.prove()
-            return await write(prepared.items, { witness, cursor, cancelled })
-          } catch (error) {
-            if (failureCode(error) === ADOPTED_DESTINATION_CHANGED) {
-              return undefined
-            }
-            if (failureCode(error) !== ADOPTED_SOURCE_CHANGED) {
-              throw error
-            }
-            if (!retry) {
-              throw agentSessionRefusalError('agent_session_identity_required', {
-                reason: 'transcriptUnreadable'
-              })
-            }
-            retry = false
-            await prepared.close()
-            prepared = await captureWithRetry()
-          }
-        }
-      } finally {
-        signal?.removeEventListener('abort', abort)
-      }
-    },
-    close: () => prepared.close()
   }
 }
 

@@ -20,8 +20,8 @@ import {
   retireJournalDomainEditHolds
 } from './journal-domain-edit-leases'
 import { appendJournalSqlEvent } from './journal-sql-event-tail'
+import { journalDomainPublicCursor } from './journal-domain-context-head'
 import {
-  journalDomainPublicCursor,
   replaceJournalDomainContext,
   type JournalDomainContextReplacement
 } from './journal-domain-context-replacement'

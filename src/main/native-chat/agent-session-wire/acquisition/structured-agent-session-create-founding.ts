@@ -1,12 +1,5 @@
 import type { StructuredAgentSessionCreateOptions } from './structured-agent-session-create-options'
 import { settleOpeningThenRegister } from './structured-agent-session-opening-withdrawal'
-import {
-  openingMessageReceipt,
-  openingMessageReceiptRefusal
-} from '../operations/structured-agent-session-command-receipt'
-
-import { CommandReceiptExistsError } from '../../agent-session-journal/writing/command-receipt-transaction'
-
 import { readForkHydration } from './agent-session-fork-founding'
 
 import { agentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
@@ -14,8 +7,6 @@ import { agentSessionConversationView } from '../../../../shared/agent-session/l
 import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/floating-workspace-worktree'
 
 import { isAgentSessionCreateAdmissionRefusal } from '../../../../shared/agent-session/failures/agent-session-definitive-refusal'
-
-import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 
@@ -49,16 +40,9 @@ import {
   hostCanStartRecord
 } from '../providers/structured-agent-session-provider-support'
 
-import {
-  performSend,
-  type AgentSessionTurnContext
-} from '../operations/structured-agent-session-turns'
-
-import { observedReceipt } from '../operations/structured-agent-session-operation-settlement'
-
 import { resolveAgentSessionReplayOutcome } from '../operations/structured-agent-session-replay-outcome'
 
-import { openingMessageOptions } from '../options/structured-agent-session-execution-options'
+import { sendFoundingOpening } from './structured-agent-session-founding-opening'
 
 export async function foundConversation(
   context: StructuredAgentSessionAttachContext,
@@ -157,7 +141,7 @@ export async function foundConversation(
   }
   const prepared = replayed
     ? { ok: true as const, items: null, close: undefined }
-    : await prepareCreateTranscript(context, params, candidate.record)
+    : await prepareCreateTranscript(context, params, request.launchEnv)
   if (!prepared.ok) {
     const { refusal } = prepared
     return {
@@ -217,53 +201,14 @@ export async function foundConversation(
       await params.fork?.revalidate()
       if (first) {
         await options.beforeFirstMessage?.()
-        const send = (adoptedReplacement?: AgentSessionTurnContext['adoptedReplacement']) =>
-          performSend(
-            {
-              sessionId,
-              forkInstall: installation,
-              adoptedReplacement,
-              journal: session.journal,
-              fence,
-              adapter: deps.adapter,
-              agents: deps.agents,
-              agent: params.agent,
-              logger: deps.logger,
-              resolvedBy: callerKey,
-              persistedOptions: candidate.record.options,
-              persistOptions: async () => {},
-              publish: () => {},
-              operationReceipt: observedReceipt(
-                store,
-                openingMessageReceipt(store, request, first.clientMessageId)
-              ),
-              now: context.now
-            },
-            {
-              ...first,
-              payloadFingerprint: agentSessionSendBodyFingerprint(sessionId, first.body),
-              origin: 'client',
-              source: { kind: 'user' },
-              ...(first.selection === undefined
-                ? openingMessageOptions(candidate.record.options)
-                : {})
-            },
-            caller.userClient,
-            caller.telemetryOwnerKey
-          ).catch((error: unknown) => {
-            if (!(error instanceof CommandReceiptExistsError)) {
-              throw error
-            }
-            return {
-              ok: false as const,
-              refusal: openingMessageReceiptRefusal(error, first.clientMessageId, params.envelope)
-            }
-          })
-        const sent = params.fork
-          ? await params.fork.withAdmission(() => send())
-          : ((await openingAdoption?.apply(session.journal, (items, adoptedHistory) =>
-              send({ items, adoptedHistory })
-            )) ?? (await send()))
+        const sent = await sendFoundingOpening(context, caller, params, {
+          first,
+          record: candidate.record,
+          journal: session.journal,
+          installation,
+          request,
+          openingAdoption
+        })
         if (!sent.ok) {
           return sent
         }

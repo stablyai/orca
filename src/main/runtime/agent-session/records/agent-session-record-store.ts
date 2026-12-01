@@ -72,10 +72,6 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   readonly conversationReceipts: ReturnType<typeof createAgentSessionConversationReceipts>
   private clearedFrom: { lineage: object; predecessors: Map<string, string[]> } | undefined
 
-  get stateDirectory(): string {
-    return this.journalDatabase.stateDirectory
-  }
-
   private constructor(
     transactions: AgentSessionStoreTransactions,
     readonly hostId: string,

@@ -120,7 +120,7 @@ async function prepare(
   options: { signal?: AbortSignal; selection?: string; precompactFlag?: string } = {}
 ) {
   if (rows) {
-    await writeFile(source, rows.map((entry) => JSON.stringify(entry)).join('\n') + '\n')
+    await writeFile(source, `${rows.map((entry) => JSON.stringify(entry)).join('\n')}\n`)
   }
   const prepared = await prepareClaudeImport(
     {
@@ -162,7 +162,7 @@ async function openAdoptedJournal() {
       workspaceId: 'workspace',
       hostId: 'local',
       agent: 'claude',
-      providerHandle: { kind: 'claude', sessionId, leafUuid: null }
+      providerHandle: { agent: 'claude', transport: 'claude-sdk', nativeId: sessionId }
     }
   })
   return openedJournal
@@ -388,13 +388,13 @@ it('returns unavailable for the selected empty chain and for an isolated loader 
   )
   await expect(prepare([u], { selection: 'missing.js' })).rejects.toThrow('could not be read')
   expect(await readdir(directory)).toEqual([])
-  expect(await readFile(source, 'utf8')).toBe(JSON.stringify(u) + '\n')
+  expect(await readFile(source, 'utf8')).toBe(`${JSON.stringify(u)}\n`)
 })
 
 it.each([false, true])(
   're-hashes the same handle after a timestamp-restored rewrite (append=%s)',
   async (append) => {
-    const saved = [u, hidden].map((entry) => JSON.stringify(entry)).join('\n') + '\n'
+    const saved = `${[u, hidden].map((entry) => JSON.stringify(entry)).join('\n')}\n`
     const stamp = new Date('2026-11-20T10:00:01.000Z')
     await writeFile(source, saved)
     await utimes(source, stamp, stamp)
@@ -411,7 +411,7 @@ it.each([false, true])(
     await writeFile(source, saved.replace('"text":"hidden"', '"text":"edited"'))
     await utimes(source, stamp, stamp)
     if (append) {
-      await appendFile(source, JSON.stringify(a) + '\n')
+      await appendFile(source, `${JSON.stringify(a)}\n`)
     }
     await expect(prepared.prove()).rejects.toMatchObject({
       code: 'ERR_ORCA_ADOPTED_SOURCE_CHANGED'
@@ -436,14 +436,14 @@ it('removes redundant copies on settlement and preserves unproved crash leftover
   await cancelled.close()
   expect(await readdir(directory)).toEqual([])
 
-  const partial = join(directory, 'import-ABCDEF', 'projects', '-workspace', sessionId + '.jsonl')
+  const partial = join(directory, 'import-ABCDEF', 'projects', '-workspace', `${sessionId}.jsonl`)
   await mkdir(join(directory, 'import-ABCDEF', 'projects', '-workspace'), { recursive: true })
   await writeFile(partial, '{"type":"user"')
   await mkdir(join(directory, 'import-EMPTY0', 'projects', '-workspace'), { recursive: true })
   await mkdir(join(root, 'import-OUTSID'))
   const completeCrash = join(directory, 'import-CRASH0', 'projects', '-workspace')
   await mkdir(completeCrash, { recursive: true })
-  await writeFile(join(completeCrash, sessionId + '.jsonl'), JSON.stringify(u) + '\n')
+  await writeFile(join(completeCrash, `${sessionId}.jsonl`), `${JSON.stringify(u)}\n`)
   database = await JournalSqlDatabase.open(root, {
     writerPath: journalSqlWorkerPath(),
     readerPath: journalSqlReaderPath(),
@@ -456,19 +456,23 @@ it('removes redundant copies on settlement and preserves unproved crash leftover
   expect(await readdir(root)).toContain('import-OUTSID')
 })
 
+// This fixture sends the full 16 MiB payload through both workers and SQLite.
 it('keeps the full oversized newest item and still refuses an oversized raw record', async () => {
   const journal = await openAdoptedJournal()
   const blocks = 621_372
-  const raw =
-    '{"type":"assistant","uuid":"newest","parentUuid":null,"sessionId":"' +
-    sessionId +
-    '","cwd":"/probe","message":{"content":[' +
-    '"x",'.repeat(blocks - 1) +
-    '"xx"]},"probePadding":"' +
-    'p'.repeat(14_291_564) +
-    '"}'
+  const content = new Array<string>(blocks - 1).fill('x')
+  content.push('xx')
+  const raw = JSON.stringify({
+    type: 'assistant',
+    uuid: 'newest',
+    parentUuid: null,
+    sessionId,
+    cwd: '/probe',
+    message: { content },
+    probePadding: 'p'.repeat(14_291_564)
+  })
   expect(Buffer.byteLength(raw)).toBe(16_777_215)
-  await writeFile(source, raw + '\n')
+  await writeFile(source, `${raw}\n`)
   const prepared = await prepareClaudeImport(
     {
       directory,
@@ -512,7 +516,7 @@ it('keeps the full oversized newest item and still refuses an oversized raw reco
     presentation: 'history-item-too-large',
     text: 'This part of the chat was too large to show.'
   })
-  await writeFile(source, raw.slice(0, -2) + 'pp"}\n')
+  await writeFile(source, `${raw.slice(0, -2)}pp"}\n`)
   await expect(prepare()).rejects.toThrow('Session transcript record exceeds 16777216 byte limit')
 }, 120_000)
 
@@ -522,13 +526,13 @@ it.each(['replace', 'unlink', 'rewrite', 'append before proof', 'append'] as con
     const journal = await openAdoptedJournal()
     const prepared = await prepare([u])
     if (mutation === 'append before proof') {
-      await appendFile(source, JSON.stringify(a) + '\n')
+      await appendFile(source, `${JSON.stringify(a)}\n`)
     }
     const witness = await prepared.prove()
     const cursor = journal.cursor()
-    const bytes = JSON.stringify(u) + '\n'
+    const bytes = `${JSON.stringify(u)}\n`
     if (mutation === 'replace') {
-      await rename(source, source + '.previous')
+      await rename(source, `${source}.previous`)
       await writeFile(source, bytes)
     } else if (mutation === 'unlink') {
       await unlink(source)
@@ -536,7 +540,7 @@ it.each(['replace', 'unlink', 'rewrite', 'append before proof', 'append'] as con
       await writeFile(source, bytes.replace('"text":"u"', '"text":"z"'))
       await utimes(source, new Date('2026-11-20'), new Date('2026-11-20'))
     } else if (mutation === 'append') {
-      await appendFile(source, JSON.stringify(a) + '\n')
+      await appendFile(source, `${JSON.stringify(a)}\n`)
     }
     const write = journal.write({
       kind: 'epoch-replace',

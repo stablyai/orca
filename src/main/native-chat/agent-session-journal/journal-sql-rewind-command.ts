@@ -12,9 +12,9 @@ import type { JournalWriterCommand } from './journal-writer-command'
 import { JournalSqlScope } from './journal-sql-scope'
 import { planJournalDomainRewindCut } from './journal-domain-rewind-cut'
 import {
-  readJournalDomainContextHead,
-  journalDomainPublicCursor
-} from './journal-domain-context-replacement'
+  journalDomainPublicCursor,
+  readJournalDomainContextHead
+} from './journal-domain-context-head'
 import { journalDomainEventItem } from './journal-domain-item-removal'
 import { restoreRetainedFailures } from './journal-domain-retained-failures'
 import { removeJournalDomainRewindSuffix } from './journal-domain-rewind-removal'

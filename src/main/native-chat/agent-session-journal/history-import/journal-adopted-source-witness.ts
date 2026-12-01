@@ -1,4 +1,4 @@
-import { statSync, type BigIntStats } from 'node:fs'
+import type { BigIntStats } from 'node:fs'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 
 export type AdoptedSourceIdentity = Pick<BigIntStats, 'dev' | 'ino' | 'mtimeNs' | 'ctimeNs'>
@@ -29,23 +29,6 @@ export function sameAdoptedInode(a: AdoptedSourceIdentity, b: AdoptedSourceIdent
 
 export function sameAdoptedTimes(a: AdoptedSourceIdentity, b: AdoptedSourceIdentity): boolean {
   return a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs
-}
-
-export function assertAdoptedSourceWitness(witness: AdoptedSourceWitness): void {
-  let current: BigIntStats | undefined
-  try {
-    current = statSync(witness.path, { bigint: true, throwIfNoEntry: false })
-  } catch {
-    throw adoptedSourceChanged()
-  }
-  if (
-    !current?.isFile() ||
-    !sameAdoptedInode(current, witness) ||
-    current.size < witness.cutoff ||
-    (current.size === witness.cutoff && !sameAdoptedTimes(current, witness))
-  ) {
-    throw adoptedSourceChanged()
-  }
 }
 
 export function assertAdoptedImportActive(install: AdoptedHistoryInstall | undefined): void {

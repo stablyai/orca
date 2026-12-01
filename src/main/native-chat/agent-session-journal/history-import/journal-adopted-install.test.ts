@@ -59,7 +59,7 @@ function transcript(reply: string) {
     { ...row('side', null, 'user', 'unselected prompt'), isSidechain: true },
     row('stable', 'prompt', 'assistant', reply)
   ]
-  return rows.map((entry) => JSON.stringify(entry)).join('\n') + '\n'
+  return `${rows.map((entry) => JSON.stringify(entry)).join('\n')}\n`
 }
 
 async function command(): Promise<JournalWriterCommand> {
@@ -122,78 +122,75 @@ it.each([
   'append during apply',
   'cancel during apply',
   'SQL failure during apply'
-] as const)(
-  '%s settles history and receipt atomically',
-  async (mutation) => {
-    const input = await command()
-    if (input.operation.kind !== 'epoch-replace') {
-      throw new Error('fixture requires an import')
-    }
-    const cancelled = input.operation.adoptedHistory!.cancelled
-    let mutated = false
-    db.function('mutate_during_install', () => {
-      if (mutated) {
-        return null
-      }
-      mutated = true
-      if (mutation === 'cancel during apply') {
-        Atomics.store(cancelled, 0, 1)
-        return null
-      }
-      if (mutation === 'rewrite selected during apply') {
-        writeFileSync(path, transcript('edited snapshot'))
-      } else if (mutation.startsWith('rewrite unselected')) {
-        writeFileSync(
-          path,
-          transcript('proved snapshot').replace('unselected prompt', 'rewritten content')
-        )
-      }
-      if (mutation.includes('append')) {
-        appendFileSync(
-          path,
-          JSON.stringify({
-            type: 'user',
-            uuid: 'appended',
-            parentUuid: 'stable',
-            sessionId: providerHandle.sessionId,
-            cwd: '/workspace',
-            timestamp: '2026-11-20T10:00:02.000Z',
-            message: { role: 'user', content: 'appended prompt' }
-          }) + '\n'
-        )
-      }
+] as const)('%s settles history and receipt atomically', async (mutation) => {
+  const input = await command()
+  if (input.operation.kind !== 'epoch-replace') {
+    throw new Error('fixture requires an import')
+  }
+  const cancelled = input.operation.adoptedHistory!.cancelled
+  let mutated = false
+  db.function('mutate_during_install', () => {
+    if (mutated) {
       return null
-    })
-    db.exec(`CREATE TRIGGER during_adoption AFTER INSERT ON journal_items BEGIN
+    }
+    mutated = true
+    if (mutation === 'cancel during apply') {
+      Atomics.store(cancelled, 0, 1)
+      return null
+    }
+    if (mutation === 'rewrite selected during apply') {
+      writeFileSync(path, transcript('edited snapshot'))
+    } else if (mutation.startsWith('rewrite unselected')) {
+      writeFileSync(
+        path,
+        transcript('proved snapshot').replace('unselected prompt', 'rewritten content')
+      )
+    }
+    if (mutation.includes('append')) {
+      appendFileSync(
+        path,
+        `${JSON.stringify({
+          type: 'user',
+          uuid: 'appended',
+          parentUuid: 'stable',
+          sessionId: providerHandle.sessionId,
+          cwd: '/workspace',
+          timestamp: '2026-11-20T10:00:02.000Z',
+          message: { role: 'user', content: 'appended prompt' }
+        })}\n`
+      )
+    }
+    return null
+  })
+  db.exec(`CREATE TRIGGER during_adoption AFTER INSERT ON journal_items BEGIN
     ${mutation === 'SQL failure during apply' ? "SELECT RAISE(ABORT, 'install failed');" : 'SELECT mutate_during_install();'}
     END`)
-    const applied = await apply(input)
-    if (mutation !== 'cancel during apply' && mutation !== 'SQL failure during apply') {
-      expect(applied.outcomes[0]).toMatchObject({ committed: true })
-      expect(receiptCount()).toBe(1)
-      expect(rows().map(({ item_id }) => item_id)).toEqual([
-        `claude:${providerHandle.sessionId}:prompt`,
-        `claude:${providerHandle.sessionId}:stable`
-      ])
-      expect(JSON.parse(String(rows()[1]?.payload_json)).body.blocks).toEqual([
-        { type: 'text', text: 'proved snapshot' }
-      ])
-    } else {
-      expect(applied.outcomes[0]).toMatchObject({
-        committed: false,
-        error: {
-          message: expect.stringContaining(
-            mutation === 'cancel during apply'
-              ? 'The saved conversation import was cancelled.'
-              : 'install failed'
-          )
-        }
-      })
-      expect(rows()).toEqual([])
-      expect(receiptCount()).toBe(0)
-    }
+  const applied = await apply(input)
+  if (mutation !== 'cancel during apply' && mutation !== 'SQL failure during apply') {
+    expect(applied.outcomes[0]).toMatchObject({ committed: true })
+    expect(receiptCount()).toBe(1)
+    expect(rows().map(({ item_id }) => item_id)).toEqual([
+      `claude:${providerHandle.sessionId}:prompt`,
+      `claude:${providerHandle.sessionId}:stable`
+    ])
+    expect(JSON.parse(String(rows()[1]?.payload_json)).body.blocks).toEqual([
+      { type: 'text', text: 'proved snapshot' }
+    ])
+  } else {
+    expect(applied.outcomes[0]).toMatchObject({
+      committed: false,
+      error: {
+        message: expect.stringContaining(
+          mutation === 'cancel during apply'
+            ? 'The saved conversation import was cancelled.'
+            : 'install failed'
+        )
+      }
+    })
+    expect(rows()).toEqual([])
+    expect(receiptCount()).toBe(0)
   }
-)
+})
 
 it('keeps original bodies, ids and order when a founding retry targets a populated journal', async () => {
   const initial = await command()

@@ -172,6 +172,7 @@ async function runAttachUnderAbort(
     const attached = await performAttach({
       models: priorRecord ? undefined : options.catalogModels,
       store: context.deps.store,
+      stateDirectory: context.deps.journalDatabase.stateDirectory,
       adapter: context.deps.adapter,
       agents: context.deps.agents,
       logger: context.deps.logger,
