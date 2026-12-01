@@ -1,7 +1,15 @@
 // Why not all non-ascii punctuation: titles keep `・`, `–` and `·` unencoded in a url
 // (`/wiki/ジョン・スミス`), so only brackets, quotes, spaces and sentence marks end one.
 // Escaped CJK sentence marks 、。，．！？：；｡､…‥— keep this module's chunk one-byte in V8.
-const PROSE_URL_TERMINATOR_SOURCE = String.raw`(?![\0-\x7f])[\p{Ps}\p{Pe}\p{Pi}\p{Pf}\p{Z}\u3001\u3002\uFF0C\uFF0E\uFF01\uFF1F\uFF1A\uFF1B\uFF61\uFF64\u2026\u2025\u2014]`
+const NON_ASCII_TERMINATOR_SOURCE = String.raw`(?![\0-\x7f])[\p{Ps}\p{Pe}\p{Pi}\p{Pf}\p{Z}\u3001\u3002\uFF0C\uFF0E\uFF01\uFF1F\uFF1A\uFF1B\uFF61\uFF64\u2026\u2025\u2014]`
+
+// Why an ascii `)` only when non-ascii follows: GFM trims a balanced `)` at the end of an autolink
+// literal, but `(https://x)\uB300\uB85C` runs into the suffix, so the `)` is no longer at the end and stays
+// inside the url. Splitting there restores the balanced-paren trim. `]` is left out because it
+// legitimately ends a bracketed IPv6 host (`http://[::1]\u3002`); other ascii punctuation is rare here.
+const ASCII_CLOSE_THEN_NON_ASCII_SOURCE = String.raw`\x29(?=[^\0-\x7f])`
+
+const PROSE_URL_TERMINATOR_SOURCE = `(?:${NON_ASCII_TERMINATOR_SOURCE}|${ASCII_CLOSE_THEN_NON_ASCII_SOURCE})`
 
 const NOT_PROSE_URL_TERMINATOR = `(?!${PROSE_URL_TERMINATOR_SOURCE})`
 
