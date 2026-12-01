@@ -157,15 +157,7 @@ export class RuntimeAccountController {
   }
 
   dataAccountsSnapshot(): ManagedDataAccountsSnapshot {
-    if (!hasAppEnvironment()) {
-      return {}
-    }
-    const service = getManagedDataAccountService()
-    return {
-      opencode: service.list('opencode'),
-      devin: service.list('devin'),
-      kimi: service.list('kimi')
-    }
+    return this.streamDataAccountsSnapshot()
   }
 
   addDataFromHome(
