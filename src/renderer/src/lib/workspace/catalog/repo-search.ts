@@ -18,13 +18,17 @@ export function isRepoSearchQueryTooLarge(
   return isClipboardTextByteLengthOverLimit(query, maxBytes)
 }
 
+export function foldRepoSearchText(text: string): string {
+  return text.normalize('NFC').toLowerCase()
+}
+
 function matchScore(repo: Repo, query: string): number | null {
-  const displayNameIndex = repo.displayName.toLowerCase().indexOf(query)
+  const displayNameIndex = foldRepoSearchText(repo.displayName).indexOf(query)
   if (displayNameIndex !== -1) {
     return displayNameIndex
   }
 
-  const pathIndex = repo.path.toLowerCase().indexOf(query)
+  const pathIndex = foldRepoSearchText(repo.path).indexOf(query)
   if (pathIndex !== -1) {
     // Name hits outrank paths (#379); paths only disambiguate fallback matches.
     return PATH_SCORE_OFFSET + pathIndex
@@ -38,7 +42,7 @@ export function searchRepos(repos: readonly Repo[], rawQuery: string): readonly 
     return []
   }
   const trimmedQuery = rawQuery.trim()
-  const query = trimmedQuery.toLowerCase()
+  const query = foldRepoSearchText(trimmedQuery)
   if (!query) {
     return repos
   }

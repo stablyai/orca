@@ -10,23 +10,23 @@ import {
   CommandList
 } from '@/components/ui/command'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
-import { searchRepos } from '@/lib/workspace/catalog/repo-search'
+import { foldRepoSearchText, searchRepos } from '@/lib/workspace/catalog/repo-search'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { useTranslate } from '@/i18n/use-translate'
 
 function projectCommandFilter(_value: string, search: string, keywords?: string[]): number {
-  const query = search.trim().toLowerCase()
+  const query = foldRepoSearchText(search.trim())
   if (!query) {
     return 1
   }
 
   const [displayName = '', path = ''] = keywords ?? []
-  const displayNameIndex = displayName.toLowerCase().indexOf(query)
+  const displayNameIndex = foldRepoSearchText(displayName).indexOf(query)
   if (displayNameIndex !== -1) {
     return 2 + 1 / (displayNameIndex + 1)
   }
 
-  const pathIndex = path.toLowerCase().indexOf(query)
+  const pathIndex = foldRepoSearchText(path).indexOf(query)
   if (pathIndex !== -1) {
     return 1 + 1 / (pathIndex + 1)
   }
