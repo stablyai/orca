@@ -799,7 +799,7 @@ fn dispatch_rpc(
         }
         "closeStartupQueryAuthority" => {
             let seq = get_session(state, payload)
-                .map(|s| s.output_sequence())
+                .map(|s| s.close_startup_query_authority())
                 .unwrap_or(0);
             (Ok(json!({ "appliedSeq": seq })), false)
         }

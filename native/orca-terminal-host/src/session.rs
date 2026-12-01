@@ -119,6 +119,7 @@ pub struct PtySession {
     pub history_seeded: bool,
     launch_note: Mutex<Option<Value>>,
     is_alive: AtomicBool,
+    startup_query_authority: AtomicBool,
     pause_gate: (Mutex<bool>, Condvar),
     background_gate: Mutex<bool>,
     output: Mutex<SessionOutputState>,
@@ -223,6 +224,7 @@ impl PtySession {
             history_seeded,
             launch_note: Mutex::new(None),
             is_alive: AtomicBool::new(true),
+            startup_query_authority: AtomicBool::new(cfg!(windows)),
             pause_gate: (Mutex::new(false), Condvar::new()),
             background_gate: Mutex::new(false),
             output: Mutex::new(SessionOutputState {
@@ -297,6 +299,18 @@ impl PtySession {
                         Ok(0) | Err(_) => break,
                         Ok(n) => {
                             let chunk = &buf[..n];
+                            if session_ref.startup_query_authority.load(Ordering::Acquire) {
+                                // Answer ConPTY startup CPR/DA1 queries before a renderer attaches so
+                                // Windows ConPTY does not stall waiting for cursor position reports.
+                                if chunk.windows(4).any(|w| w == b"\x1b[6n") {
+                                    let _ = session_ref.write_raw(b"\x1b[1;1R");
+                                }
+                                if chunk.windows(3).any(|w| w == b"\x1b[c")
+                                    || chunk.windows(4).any(|w| w == b"\x1b[0c")
+                                {
+                                    let _ = session_ref.write_raw(b"\x1b[?1;2c");
+                                }
+                            }
                             let text = decode_utf8_stream(&mut utf8_carry, chunk);
                             let utf16_len = text.encode_utf16().count();
                             let seq = if let Ok(mut out) = session_ref.output.lock() {
@@ -542,7 +556,8 @@ impl PtySession {
         }
     }
 
-    pub fn output_sequence(&self) -> u64 {
+    pub fn close_startup_query_authority(&self) -> u64 {
+        self.startup_query_authority.store(false, Ordering::Release);
         self.output.lock().map(|o| o.output_seq).unwrap_or(0)
     }
 
