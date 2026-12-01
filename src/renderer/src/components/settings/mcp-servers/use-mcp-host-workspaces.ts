@@ -1,10 +1,14 @@
 // The workspaces a server's checklist names on a host: its repos by repo id, its folder workspaces as
 // `folder:<id>`. Never a worktree, so a choice holds for every worktree of a repo.
-import { useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -12,6 +16,29 @@ import { isHostIdentityContinued } from '@/runtime/rpc/environment-revisions/hos
 import { isRemovedRuntimeHostId } from '@/store/host-catalog/removed-runtime-host-rows'
 
 export type McpHostWorkspace = { key: string; name: string; kind: 'repo' | 'folder' }
+
+const READY_REMOVED = 1
+const READY_REPOS = 2
+const READY_FOLDERS = 4
+const CATALOGS_READY = READY_REPOS | READY_FOLDERS
+
+function selectMcpHostCatalogFlags(
+  state: Pick<
+    AppState,
+    'repoCatalogByHost' | 'folderWorkspaceCatalogByHost' | 'removedRuntimeEnvironmentIds'
+  >,
+  hostId: ExecutionHostId
+): number {
+  if (isRemovedRuntimeHostId(hostId, state.removedRuntimeEnvironmentIds)) {
+    return READY_REMOVED
+  }
+  const repoCatalog = state.repoCatalogByHost[hostId]
+  const folderCatalog = state.folderWorkspaceCatalogByHost[hostId]
+  return (
+    (repoCatalog && isHostIdentityContinued(repoCatalog.identity) ? READY_REPOS : 0) |
+    (folderCatalog && isHostIdentityContinued(folderCatalog.identity) ? READY_FOLDERS : 0)
+  )
+}
 
 export function useMcpHostWorkspaces(target: RuntimeClientTarget): McpHostWorkspace[] {
   const hostId = getRuntimeTargetHostId(target)
@@ -43,15 +70,101 @@ export function useMcpHostWorkspaces(target: RuntimeClientTarget): McpHostWorksp
 export function useMcpHostWorkspacesLoading(target: RuntimeClientTarget): boolean {
   const hostId = getRuntimeTargetHostId(target)
   // Why not the current connection: rows outlive a reconnect, and a refetch that fails after one would lock the toggle for good.
-  return useAppStore((state) => {
-    const repoCatalog = state.repoCatalogByHost[hostId]
-    const folderCatalog = state.folderWorkspaceCatalogByHost[hostId]
-    return !(
-      repoCatalog &&
-      folderCatalog &&
-      !isRemovedRuntimeHostId(hostId, state.removedRuntimeEnvironmentIds) &&
-      isHostIdentityContinued(repoCatalog.identity) &&
-      isHostIdentityContinued(folderCatalog.identity)
-    )
+  return useAppStore((state) => selectMcpHostCatalogFlags(state, hostId) !== CATALOGS_READY)
+}
+
+export type McpHostWorkspacesCatalogState = {
+  loading: boolean
+  retrying: boolean
+  canRetry: boolean
+  retry: () => void
+}
+
+/**
+ * Tracks a host's repo and folder catalog readiness, runs one bounded refresh for missing catalogs
+ * on page entry, and exposes a manual retry if that attempt fails.
+ */
+export function useMcpHostWorkspacesCatalog(
+  target: RuntimeClientTarget
+): McpHostWorkspacesCatalogState {
+  const environmentId = target.kind === 'environment' ? target.environmentId : null
+  const hostId = getRuntimeTargetHostId(target)
+  const flags = useAppStore((state) => selectMcpHostCatalogFlags(state, hostId))
+  const removed = (flags & READY_REMOVED) !== 0
+  const loading = flags !== CATALOGS_READY
+
+  const [retryingState, setRetryingState] = useState<{ hostId: ExecutionHostId; active: boolean }>({
+    hostId,
+    active: false
   })
+  const mountedRef = useRef(true)
+  const requestIdRef = useRef(0)
+  const activeRequestRef = useRef<{ hostId: ExecutionHostId; id: number } | null>(null)
+  const attemptedHostRef = useRef<ExecutionHostId | null>(null)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  const refreshMissing = useCallback(() => {
+    if (activeRequestRef.current?.hostId === hostId) {
+      return
+    }
+    const store = useAppStore.getState()
+    const currentFlags = selectMcpHostCatalogFlags(store, hostId)
+    if ((currentFlags & READY_REMOVED) !== 0 || currentFlags === CATALOGS_READY) {
+      return
+    }
+    const tasks: Promise<unknown>[] = []
+    if ((currentFlags & READY_REPOS) === 0) {
+      tasks.push(
+        environmentId === null
+          ? store.fetchRepos({ runtimeEnvironmentId: null })
+          : store.fetchRuntimeEnvironmentRepos(environmentId)
+      )
+    }
+    if ((currentFlags & READY_FOLDERS) === 0) {
+      tasks.push(store.fetchFolderWorkspaces({ runtimeEnvironmentId: environmentId }))
+    }
+    if (tasks.length === 0) {
+      return
+    }
+    const id = ++requestIdRef.current
+    activeRequestRef.current = { hostId, id }
+    setRetryingState({ hostId, active: true })
+    void Promise.allSettled(tasks).finally(() => {
+      if (activeRequestRef.current?.id === id) {
+        activeRequestRef.current = null
+        if (mountedRef.current) {
+          setRetryingState({ hostId, active: false })
+        }
+      }
+    })
+  }, [environmentId, hostId])
+
+  useEffect(() => {
+    if (activeRequestRef.current && activeRequestRef.current.hostId !== hostId) {
+      activeRequestRef.current = null
+    }
+    if (!loading || removed) {
+      attemptedHostRef.current = null
+      return
+    }
+    if (attemptedHostRef.current === hostId) {
+      return
+    }
+    attemptedHostRef.current = hostId
+    refreshMissing()
+  }, [hostId, loading, refreshMissing, removed])
+
+  const retrying = retryingState.hostId === hostId && retryingState.active
+  return {
+    loading,
+    retrying,
+    canRetry: loading && !removed,
+    retry: refreshMissing
+  }
 }
