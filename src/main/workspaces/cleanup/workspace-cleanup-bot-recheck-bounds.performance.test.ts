@@ -3,7 +3,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type Database from '../../sqlite/sync-database'
+import Database from '../../sqlite/sync-database'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { BotItemsStore } from '../../bots/bot-items-store'
@@ -103,6 +103,21 @@ describe('bot worktree cleanup removal-recheck O(1) bounds', () => {
       // Still 1 total scan across 75 + 750 rechecks: O(1) index builds, 0 unrelated paths returned.
       expect(fileTableScans).toBe(1)
 
+      // Interleaved unrelated bot-item writes (title edits) must NOT invalidate the warmed file-hold index.
+      const updateTitle = db.prepare(`UPDATE items SET title = ? WHERE uid = 'item-bulk'`)
+      for (let i = 0; i < 75; i++) {
+        updateTitle.run(`Bulk edited ${i}`)
+        const res = readActiveBotItemCleanupHolds(db, {
+          dispatches: [],
+          prs: [],
+          automations: [],
+          worktreePaths: [i === 0 ? '/worktrees/wt-held' : `/worktrees/wt-clean-${i}`]
+        })
+        expect(res.verified).toBe(true)
+        expect(res.heldWorktreePaths).toEqual(i === 0 ? ['/worktrees/wt-held'] : [])
+      }
+      expect(fileTableScans).toBe(1)
+
       // Mutating active_item_links on this connection immediately invalidates and holds the new path.
       db.prepare(
         `INSERT INTO active_item_links (item_uid, kind, ref) VALUES ('item-bulk', 'file', ?)`
@@ -116,6 +131,23 @@ describe('bot worktree cleanup removal-recheck O(1) bounds', () => {
       expect(afterInsert.heldWorktreePaths).toEqual(['/worktrees/wt-new'])
       expect(fileTableScans).toBe(2)
 
+      // Cross-connection file-link insert via item_links trigger must also invalidate immediately.
+      const peerDb = new Database(dbPath)
+      cleanups.push(() => peerDb.close())
+      peerDb
+        .prepare(
+          `INSERT INTO item_links (item_uid, kind, ref, added_event) VALUES ('item-bulk', 'file', ?, 2)`
+        )
+        .run('/worktrees/wt-peer/app.ts')
+      const afterPeerInsert = readActiveBotItemCleanupHolds(db, {
+        dispatches: [],
+        prs: [],
+        automations: [],
+        worktreePaths: ['/worktrees/wt-peer']
+      })
+      expect(afterPeerInsert.heldWorktreePaths).toEqual(['/worktrees/wt-peer'])
+      expect(fileTableScans).toBe(3)
+
       // Deleting that active file link immediately invalidates and releases the path.
       db.prepare(
         `DELETE FROM active_item_links WHERE item_uid = 'item-bulk' AND kind = 'file' AND ref = ?`
@@ -127,7 +159,7 @@ describe('bot worktree cleanup removal-recheck O(1) bounds', () => {
         worktreePaths: ['/worktrees/wt-new']
       })
       expect(afterDelete.heldWorktreePaths).toEqual([])
-      expect(fileTableScans).toBe(3)
+      expect(fileTableScans).toBe(4)
     } finally {
       prepareSpy.mockRestore()
     }

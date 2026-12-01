@@ -1,6 +1,7 @@
 // The bot items file: forward-only migrations by `user_version`, each one transaction, and its rows'
 // shapes. A newer Orca's file opens read-only.
 import type SyncDatabase from '../sqlite/sync-database'
+import { ensureActiveItemLinksTable } from './bot-items-cleanup-holds-read'
 import type {
   BotItemActor,
   BotItemChatKind,
@@ -223,43 +224,6 @@ const ACTIVE_ITEM_LINKS_TRIGGERS_SQL = `
   END;
 `
 
-/** Maintains links of open items and items with owed mail so cleanup never scans closed history or unrelated items. */
-function ensureActiveItemLinks(db: SyncDatabase): void {
-  const exists = Boolean(
-    db
-      .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'active_item_links'")
-      .get()
-  )
-  if (!exists) {
-    db.exec('BEGIN IMMEDIATE')
-    try {
-      db.exec(`
-        CREATE TABLE IF NOT EXISTS active_item_links (
-          kind TEXT NOT NULL,
-          ref TEXT NOT NULL,
-          item_uid TEXT NOT NULL,
-          PRIMARY KEY (kind, ref, item_uid)
-        ) WITHOUT ROWID;
-        INSERT OR IGNORE INTO active_item_links(kind, ref, item_uid)
-        SELECT l.kind, l.ref, l.item_uid
-          FROM (
-            SELECT uid FROM items WHERE status NOT IN ('done', 'canceled')
-            UNION
-            SELECT DISTINCT item_uid AS uid FROM item_events WHERE mail = 'owed'
-          ) AS active
-          CROSS JOIN item_links AS l ON l.item_uid = active.uid;
-        ${ACTIVE_ITEM_LINKS_TRIGGERS_SQL}
-      `)
-      db.exec('COMMIT')
-    } catch (error) {
-      db.exec('ROLLBACK')
-      throw error
-    }
-    return
-  }
-  db.exec(ACTIVE_ITEM_LINKS_TRIGGERS_SQL)
-}
-
 /** Runs the steps a file lacks; false when a newer Orca wrote it, so it must stay read-only. */
 export function migrateBotItems(db: SyncDatabase): boolean {
   const version = Number(db.pragma('user_version', { simple: true }) ?? 0)
@@ -278,7 +242,7 @@ export function migrateBotItems(db: SyncDatabase): boolean {
     }
   }
   db.exec(BOT_ITEMS_INDEX_SQL)
-  ensureActiveItemLinks(db)
+  ensureActiveItemLinksTable(db, ACTIVE_ITEM_LINKS_TRIGGERS_SQL)
   return true
 }
 
