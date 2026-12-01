@@ -86,10 +86,27 @@ export function submissionBytesByItemId(
 }
 
 export function oversizedHistoryItem(item: AgentJournalRenderItem): AgentJournalRenderItem {
-  return {
+  const typedBy = item.body.kind === 'message' ? item.body.typedBy : undefined
+  const body = {
+    ...agentSessionHostStatusBody('history-item-too-large'),
+    originalBytes: Buffer.byteLength(JSON.stringify(item), 'utf8')
+  }
+  const marker = {
     ...item,
     itemId: boundJournalKeyComponent(item.itemId),
-    body: agentSessionHostStatusBody('history-item-too-large')
+    shortened: true as const
+  }
+  // Keep the fallback small enough for a bounded mobile frame.
+  const provenanceFits =
+    typedBy &&
+    Buffer.byteLength(JSON.stringify({ ...marker, body: { ...body, typedBy } }), 'utf8') <=
+      BOUNDED_FRAME_CONTENT_BUDGET_BYTES / 8
+  return {
+    ...marker,
+    body: {
+      ...body,
+      ...(typedBy ? (provenanceFits ? { typedBy } : { typedByOmitted: true as const }) : {})
+    }
   }
 }
 

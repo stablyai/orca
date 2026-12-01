@@ -65,3 +65,9 @@ export function otherPersonTypistWords(
       })
   return { name: typist.name, computer, label }
 }
+
+export type AgentJournalOversizedMetadata = {
+  typedBy?: AgentJournalTypedBy
+  typedByOmitted?: true
+  originalBytes?: number
+}

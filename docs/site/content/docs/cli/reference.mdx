@@ -262,6 +262,8 @@ Every agent, chat or terminal, has an Orca session ID (`orca_session_id:<id>`), 
 
 `agent read` reads the conversation, not a screen: a chat's history, or a terminal agent's own transcript. The agent need not be running and reading never starts it. A terminal agent can be read while Orca knows where its transcript is (it is open, or asleep in a workspace; on Windows, a sleeping WSL agent only once its tab is reopened). The read can start with a state (`state` in `--json`) for the latest turn its own history records: `working` means that history shows an unfinished turn, so its reply may not be there yet, and `done` means the turn ended with its reply in the read. A terminal agent that exited mid-turn may keep reading `working`; check `orca agent show`. No state means unknown, never done. `agent list` and `agent show` report the last state known to Orca, which may differ. To message an agent, use `orca orchestration send` with its terminal handle (a terminal agent) or `orca_session_id:<id>` (a chat), not `orca terminal send`; a sleeping terminal agent can't be messaged, so reopen its workspace first.
 
+History transport can replace an oversized item with a shortened status marker. Its `originalBytes` measures the replaced serialized item; message provenance is retained as `typedBy` when it fits, or `typedByOmitted` is set when it does not. The complete item remains available through `agentSession.item`.
+
 ## Chats
 
 ```bash
