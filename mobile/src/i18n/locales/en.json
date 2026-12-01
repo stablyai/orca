@@ -903,13 +903,13 @@
       "offManyTitle": "Bots are off on your computers",
       "offManyBody": "To turn them on, open Orca on each computer and go to Settings › Bots › Enable bots.",
       "waits": {
-        "questions_one": "question",
+        "questions_one": "{{count}} question",
         "questions_other": "{{count}} questions",
-        "access_one": "access request",
+        "access_one": "{{count}} access request",
         "access_other": "{{count}} access requests",
-        "workers_one": "worker",
+        "workers_one": "{{count}} worker",
         "workers_other": "{{count}} workers",
-        "items_one": "item",
+        "items_one": "{{count}} item",
         "items_other": "{{count}} items"
       },
       "pairComputer": "Pair a computer to see its bots here.",
@@ -2084,7 +2084,8 @@
       "willMergeWhenReady": "Will merge when ready",
       "mergeWhenReady": "Merge when ready",
       "viewedOf": "{{viewed}} of {{total}} viewed",
-      "commentsOnFiles": "{{comments}} comments on {{files}} files",
+      "fileComments_one": "{{count}} comment",
+      "fileComments_other": "{{count}} comments",
       "filesChanged_one": "{{count}} file changed",
       "filesChanged_other": "{{count}} files changed",
       "editDescription": "Edit description",
@@ -2148,13 +2149,19 @@
       "namesAndMore": "{{names}} and {{count}} more",
       "running": "{{count}} running",
       "filterComments": "Filter comments",
+      "unresolved": "Unresolved",
+      "all": "All",
+      "resolved": "Resolved",
+      "commentsSubtitleUnresolved": "#{{number}} · {{count}} unresolved",
+      "commentsSubtitleAll": "#{{number}} · {{count}} in all",
+      "comment": "Comment",
+      "previewSuggestion": "Suggested change",
+      "previewNoText": "Code or images only",
+      "showAll": "Show all",
       "commentOnPr": "Comment on #{{number}}…",
-      "unresolvedCount": "Unresolved {{count}}",
       "allCount": "All {{count}}",
       "noUnresolved": "No unresolved threads.",
-      "resolvedCount": "Resolved {{count}}",
       "hideBots": "Hide bots",
-      "bot": "bot",
       "commentActions": "More for this comment",
       "replyAndMore": "{{body}} (+{{count}} more)",
       "severityCritical": "Critical",
@@ -2529,9 +2536,6 @@
       "discard": "Discard",
       "copyLoaded": "Copy loaded",
       "loading": "Loading document…"
-    },
-    "nativeChatCardHeaderAction": {
-      "collapse": "Collapse"
     },
     "nativeChatFloatingControls": {
       "scrollToLatest": "Scroll to latest"
@@ -3552,7 +3556,11 @@
     },
     "promptCard": {
       "terminalExplanation": "Answer this OMP question in the terminal.",
-      "answerInTerminal": "Answer in terminal"
+      "answerInTerminal": "Answer in terminal",
+      "asks": "{{name}} asks",
+      "queue": "{{position}} of {{total}}",
+      "queueLabel": "{{position}} of {{total}} waiting",
+      "stop": "Stop"
     },
     "promptStrip": {
       "expand": "Expand"
@@ -3760,7 +3768,8 @@
       "awaiting": "Awaiting user input:",
       "awaitingUnnamed": "Awaiting user input",
       "asked": "Asked:",
-      "questionCount": "{{value0}} questions"
+      "questionCount": "{{value0}} questions",
+      "waitingForYou": "Waiting for your answer"
     },
     "hostStatus": {
       "historyRepaired": "Part of this chat's history couldn't be loaded.",
@@ -6002,6 +6011,8 @@
       "memberCount_one": "{{count}} bot",
       "memberCount_other": "{{count}} bots",
       "memberCount": "{{count}} bots",
+      "memberAgents_one": "{{count}} agent",
+      "memberAgents_other": "{{count}} agents",
       "moreCount_one": "{{count}} more",
       "moreCount_other": "{{count}} more",
       "moreCount": "{{count}} more",
@@ -6794,7 +6805,6 @@
         "replaced": "The agent asked a new question. Read it, then reply.",
         "replacedByNewer": "Replaced by a newer question",
         "skipped": "Skipped",
-        "notNow": "Not now",
         "heldImagesLimit": "Your answers go as one comment, which takes up to {{max}} photos. Remove some and try again.",
         "heldSkillsLimit": "Your answers go as one comment, which takes up to {{max}} skills. Remove some and try again.",
         "heldTextLimit": "Your answers go as one comment, which takes up to {{max}} characters. Shorten an answer and try again."
@@ -6808,7 +6818,6 @@
       "whereItRuns": "{{need}} · open it where it runs",
       "actionFor": "{{action}}: {{title}}",
       "open": "Open",
-      "chat": "Your chat with {{name}}",
       "access": "{{person}} asked for access",
       "fixConnector": "Open {{name}}",
       "pairedAsk": "{{from}} wants to message {{name}}",
