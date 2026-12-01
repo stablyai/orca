@@ -72,9 +72,13 @@ export function PairedServerAskCardView({
   onDecide: (decision: Decision) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const server =
-    card.serverName || t('components.native-chat.pairedServerAsk.thisServer', 'this server')
   const legacy = card.kind !== 'server_access'
+  // Each title takes the fallback in its own grammatical case, as the Needs you row's does.
+  const server =
+    card.serverName ||
+    (legacy
+      ? t('components.native-chat.pairedServerAsk.thisServer', 'this server')
+      : t('bots.needs.pairedAskThisServer', 'this server'))
   // An older host asks per message, so its card keeps its own choices.
   const options = legacy
     ? [

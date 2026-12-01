@@ -223,9 +223,12 @@ function decideAsk(
     holdPairedServerAsk(db, { ...row, bot_id: bot.id, state: 'admit' })
   } else {
     holdPairedServerAsk(db, { ...row, bot_id: bot.id, state: 'card' })
-    // Only the server's first waiting ask shows a prompt; the rest wait behind it.
+    // Only the server's first waiting ask shows a prompt; a later one joins its waiting list, which
+    // the server chat's ask rows read on a chats notice.
     if (listPairedServerAsks(db, { state: 'card', serverKey: asks.serverKey }).length === 1) {
       notifyPairedServerCardsChanged(runtime, [bot.id])
+    } else {
+      runtime.notifyBotsChanged({ kinds: ['chats'] })
     }
   }
 }

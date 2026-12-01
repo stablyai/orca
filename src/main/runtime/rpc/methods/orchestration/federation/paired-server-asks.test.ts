@@ -141,6 +141,29 @@ describe('agents on a paired server messaging an agent on this computer', () => 
     expect(access()).toBeNull()
   })
 
+  it("tells the server chat's readers when a later ask joins a server's waiting list", async () => {
+    const chatsNotices: unknown[] = []
+    const stop = rig.computer.runtime.onClientEvent((event) => {
+      if (event.type === 'botsChanged' && event.kinds?.includes('chats')) {
+        chatsNotices.push(event)
+      }
+    })
+    try {
+      await listening()
+      const first = await ask()
+      await vi.waitFor(() => expect(chatsNotices).not.toHaveLength(0), { timeout: 3000 })
+      chatsNotices.length = 0
+
+      const second = await ask({ to: 'bot:notes', subject: 'Second' })
+      await vi.waitFor(async () =>
+        expect((await cards())[0]?.waitingMessageIds).toEqual([first.message.id, second.message.id])
+      )
+      await vi.waitFor(() => expect(chatsNotices).not.toHaveLength(0), { timeout: 3000 })
+    } finally {
+      stop()
+    }
+  })
+
   it('lists the prompt even when its ask cannot be read', async () => {
     holdPairedServerAsk(rig.computer.db, {
       message_id: 'm_broken',
@@ -159,7 +182,7 @@ describe('agents on a paired server messaging an agent on this computer', () => 
     ).toEqual({ decided: true })
   })
 
-  it.each(['allow', 'once'])(
+  it.each(['allow', 'always'])(
     '%s turns the switch on, delivers every waiting ask, and lists every active agent',
     async (decision) => {
       vi.mocked(rig.computer.runtime.bots.list).mockReturnValue([
@@ -199,6 +222,30 @@ describe('agents on a paired server messaging an agent on this computer', () => 
       )
     }
   )
+
+  it("an older phone's Allow once delivers that one message and leaves the server off", async () => {
+    await listening()
+    const first = await ask()
+    const second = await ask({ subject: 'Second' })
+    await vi.waitFor(async () => expect(await cards()).toHaveLength(1))
+
+    expect(
+      await call('pairedServerAsks.decide', { messageId: first.message.id, decision: 'once' })
+    ).toEqual({ decided: true })
+
+    await vi.waitFor(() =>
+      expect(rig.computer.db.getUnreadMessages(DOCS_HOME).map((mail) => mail.id)).toEqual([
+        first.message.id
+      ])
+    )
+    expect(access()).toBeNull()
+    expect(await call('pairedServerAsks.servers', {})).toMatchObject({
+      servers: [{ environmentId: 'env_s', access: null }]
+    })
+    // The next held message asks again.
+    expect((await cards()).map((card) => card.messageId)).toEqual([second.message.id])
+    expect(connectedClientRosters(rig.server.runtime)[0]?.bots).toEqual([])
+  })
 
   it('answers a delivered ask back to the asker and settles its question', async () => {
     await allowed()
