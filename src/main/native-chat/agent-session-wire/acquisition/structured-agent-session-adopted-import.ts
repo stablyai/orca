@@ -45,7 +45,7 @@ export async function prepareCreateTranscript(
   const acquisition = context.runtimeState.acquireAborts.begin(params.envelope.sessionId)
   const prepared = await prepareAdoptedTranscript(params, {
     signal: acquisition.signal,
-    stateDirectory: database.stateDirectory,
+    snapshotStorage: database,
     launchEnv,
     resolveClaudeLaunchEnvironment: context.deps.resolveClaudeLaunchEnvironment
   })

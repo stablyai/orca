@@ -29,6 +29,7 @@ import type { StructuredAgentSessionEventSink } from '../journal-ingress/structu
 import type { StructuredAgentSessionStartupAttempt } from '../startup/structured-agent-session-startup-attempt-contract'
 import type { StructuredAgentSessionStartupProgress } from '../startup/structured-agent-session-startup-tracking'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
+import type { TranscriptPreparationOptions } from './structured-agent-session-claude-adoption'
 import type {
   AgentSessionAttachAuthority,
   AgentSessionAttachParams,
@@ -40,7 +41,7 @@ export type AttachedOwner = 'acquired' | 'kept' | 'none'
 
 export type AttachFlowInput = {
   store: AgentSessionRecordStore
-  stateDirectory: string
+  snapshotStorage: TranscriptPreparationOptions['snapshotStorage']
   adapter: StructuredAgentSessionAdapter
   agents: Pick<StructuredAgentRegistry, 'definition'>
   logger: StructuredAgentSessionLogger

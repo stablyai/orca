@@ -7,6 +7,7 @@ import {
 import type {
   JournalSqlRequest,
   JournalSqlResponse,
+  JournalSqlSnapshotReclaim,
   JournalSqlTiming
 } from './journal-sql-protocol'
 import { JournalSqlWriterStallReport } from './journal-sql-writer-stall-report'
@@ -171,6 +172,15 @@ export class JournalSqlOwner {
   promote(sessionId: string): void {
     if (!this.failure && !this.didExit && !this.closing) {
       this.worker.postMessage({ id: 0, command: { type: 'promote', sessionId } })
+    }
+  }
+
+  scheduleSnapshotReclaim(snapshotName: string): void {
+    if (!this.failure && !this.didExit && !this.closing) {
+      this.worker.postMessage({
+        type: 'reclaimSnapshots',
+        snapshotName
+      } satisfies JournalSqlSnapshotReclaim)
     }
   }
 

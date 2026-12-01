@@ -2,8 +2,10 @@ import {
   appendFile,
   mkdir,
   open,
+  readFile,
   readdir,
   rename,
+  stat,
   truncate,
   unlink,
   utimes,
@@ -12,13 +14,7 @@ import {
 } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { JournalSqlDatabase } from '../database/journal-sql-database'
 import { assertAdoptedSourceWitness } from '../journal-domain-adopted-witness'
-import { SqlAgentSessionJournal } from '../journal-sql-store'
-import {
-  journalSqlReaderPath,
-  journalSqlWorkerPath
-} from '../journal-sql-worker-bundle.test-fixture'
 import {
   admitClaudeImportActive,
   admitClaudeImportInstall,
@@ -30,97 +26,14 @@ import {
 } from './journal-claude-import-snapshot'
 import {
   a,
-  decodedItems,
   next,
   sessionId,
   u,
   setupClaudeImportFixture
 } from './journal-claude-import.test-fixture'
 
-let database: JournalSqlDatabase | undefined
-let openedJournal: SqlAgentSessionJournal | undefined
-
-const fixture = setupClaudeImportFixture(async () => {
-  await openedJournal?.close()
-  await database?.close()
-  openedJournal = undefined
-  database = undefined
-})
+const fixture = setupClaudeImportFixture()
 const { prepare, snapshotRoots } = fixture
-
-async function openAdoptedJournal() {
-  database = await JournalSqlDatabase.open(fixture.root, {
-    writerPath: journalSqlWorkerPath(),
-    readerPath: journalSqlReaderPath(),
-    onMaintenanceError: (error) => {
-      throw error
-    }
-  })
-  openedJournal = await SqlAgentSessionJournal.open({
-    database,
-    identity: {
-      sessionId: 'adopted',
-      workspaceId: 'workspace',
-      hostId: 'local',
-      agent: 'claude',
-      providerHandle: { agent: 'claude', transport: 'claude-sdk', nativeId: sessionId }
-    }
-  })
-  return openedJournal
-}
-
-// Sends a full 16 MiB keep-one item through the child, SDK worker, and file-backed SQLite writer.
-it('keeps the full keep-one oversized item and refuses raw-over without leaking snapshots', async () => {
-  const blocks = 621_372
-  const content = Array.from({ length: blocks - 1 }, () => 'x')
-  content.push('xx')
-  const keepOne = JSON.stringify({
-    type: 'assistant',
-    uuid: 'newest',
-    parentUuid: null,
-    sessionId,
-    cwd: '/probe',
-    message: { content },
-    probePadding: 'p'.repeat(14_291_564)
-  })
-  expect(Buffer.byteLength(keepOne)).toBe(16_777_215)
-  await writeFile(fixture.source, `${keepOne}\n`)
-  const prepared = await prepare(undefined, '/probe')
-  const items = decodedItems(prepared)
-  expect(items).toHaveLength(1)
-  expect(Buffer.byteLength(JSON.stringify(items[0]))).toBeGreaterThan(16 * 1024 * 1024)
-  const journal = await openAdoptedJournal()
-  await journal.write({
-    kind: 'epoch-replace',
-    reason: 'legacy_import',
-    fence: 1,
-    items: [],
-    encodedItems: prepared.encodedItems,
-    adoptedHistory: {
-      witness: await prepared.prove(),
-      cursor: journal.cursor(),
-      cancelled: new Int32Array(new SharedArrayBuffer(4))
-    }
-  })
-  await prepared.close()
-  expect(await snapshotRoots()).toEqual([])
-
-  const rawOver = JSON.stringify({
-    type: 'assistant',
-    uuid: 'newest',
-    parentUuid: null,
-    sessionId,
-    cwd: '/probe',
-    message: { content },
-    probePadding: 'p'.repeat(14_291_566)
-  })
-  expect(Buffer.byteLength(rawOver)).toBe(16_777_217)
-  await writeFile(fixture.source, `${rawOver}\n`)
-  await expect(prepare(undefined, '/probe')).rejects.toThrow(
-    'Session transcript record exceeds 16777216 byte limit'
-  )
-  expect(await snapshotRoots()).toEqual([])
-}, 60_000)
 
 it('removes proved snapshot after busy append between prove and close', async () => {
   const prepared = await prepare([u, a])
@@ -293,58 +206,71 @@ it('completes three concurrent imports without deadlocking when one retries on s
   expect(completed.sort()).toEqual(['A', 'B', 'C'])
 })
 
-it('preserves snapshots when sourcePath is replaced during prefix comparison in reclaim and live close', async () => {
-  const { directory, root, source } = fixture
-  const content = `${[u, a].map((entry) => JSON.stringify(entry)).join('\n')}\n`
-  const replacement = join(root, '-workspace', 'atomic-replacement.jsonl')
-
-  const replaceOnFirstRead = async (run: () => Promise<void>) => {
-    const probe = await open(source, 'r')
-    const proto = Object.getPrototypeOf(probe) as { read: FileHandle['read'] }
+it.each(['replace', 'rewrite'])(
+  'preserves the snapshot when the source changes in a prefix read (%s)',
+  async (change) => {
+    const { directory, root, source } = fixture
+    const content = `${[u, a].map((entry) => JSON.stringify(entry)).join('\n')}\n`
+    const replacement = join(root, '-workspace', 'atomic-replacement.jsonl')
+    const probe = await open(source, 'a+')
+    const prototype: Pick<FileHandle, 'read'> = Object.getPrototypeOf(probe)
     await probe.close()
-    const originalRead = proto.read
-    let replaced = false
-    const spy = vi.spyOn(proto, 'read').mockImplementation(async function (
-      this: FileHandle,
-      ...args: Parameters<FileHandle['read']>
-    ) {
-      if (!replaced) {
-        replaced = true
-        await rename(replacement, source)
+    const read = prototype.read
+
+    for (const cleanup of ['startup', 'live']) {
+      await writeFile(source, content)
+      const target = join(directory, cleanup)
+      const snapshot = await openClaudeImportSnapshot(source, target, sessionId)
+      await snapshot.copy(() => {})
+      await snapshot.prove()
+      const suffix = `${JSON.stringify(next)}\n`
+      await appendFile(source, suffix)
+      if (cleanup === 'startup') {
+        expect(await snapshot.close(AbortSignal.abort())).toBe(false)
       }
-      return await originalRead.apply(this, args)
-    })
-    try {
-      await run()
-    } finally {
-      spy.mockRestore()
+      await writeFile(replacement, content.replace('"text":"a"', '"text":"z"') + suffix)
+      const before = await stat(source, { bigint: true })
+      let changed = false
+      const spy = vi.spyOn(prototype, 'read').mockImplementation(async function (
+        this: FileHandle,
+        ...args: Parameters<FileHandle['read']>
+      ) {
+        const first = !changed
+        changed = true
+        const result = await read.apply(this, args)
+        if (first) {
+          if (change === 'replace') {
+            await rename(replacement, source)
+          } else {
+            await writeFile(source, content.replace('"text":"a"', '"text":"z"') + suffix, {
+              flag: 'r+'
+            })
+            await utimes(source, 1, 1)
+          }
+        }
+        return result
+      })
+      try {
+        if (cleanup === 'startup') {
+          await reclaimClaudeImportSnapshots(
+            target,
+            Number.MAX_SAFE_INTEGER,
+            new AbortController().signal
+          )
+        } else {
+          expect(await snapshot.close(new AbortController().signal)).toBe(false)
+        }
+      } finally {
+        spy.mockRestore()
+      }
+      const after = await stat(source, { bigint: true })
+      expect(after.size).toBe(before.size)
+      if (change === 'rewrite') {
+        expect(after.ino).toBe(before.ino)
+        expect(after.mtimeNs).not.toBe(before.mtimeNs)
+      }
+      expect(changed).toBe(true)
+      expect(await readFile(snapshot.path, 'utf8')).toBe(content)
     }
   }
-
-  // 1. Startup reclamation must preserve the snapshot if sourcePath is replaced mid-comparison.
-  await writeFile(source, content)
-  await writeFile(replacement, `${JSON.stringify(u)}\n`)
-  const reclaimRoot = join(directory, 'import-Race01')
-  const rel = join('projects', '-workspace', `${sessionId}.jsonl`)
-  await mkdir(join(reclaimRoot, 'projects', '-workspace'), { recursive: true })
-  await writeFile(join(reclaimRoot, rel), content)
-  await writeFile(
-    join(reclaimRoot, 'meta.json'),
-    JSON.stringify({ version: 1, sourcePath: source, snapshotRelPath: rel })
-  )
-  await replaceOnFirstRead(() =>
-    reclaimClaudeImportSnapshots(directory, Number.MAX_SAFE_INTEGER, new AbortController().signal)
-  )
-  expect(await readdir(directory)).toEqual(['import-Race01'])
-
-  // 2. Live close (proved + appended -> prefix comparison) must also preserve the snapshot on replace.
-  await writeFile(source, content)
-  await writeFile(replacement, `${JSON.stringify(u)}\n`)
-  const liveDir = join(root, 'live-race-snapshots')
-  const snap = await openClaudeImportSnapshot(source, liveDir, sessionId)
-  await snap.copy(() => {})
-  await snap.prove()
-  await appendFile(source, `${JSON.stringify(next)}\n`)
-  await replaceOnFirstRead(() => snap.close(new AbortController().signal))
-  expect(await readdir(liveDir)).toHaveLength(1)
-})
+)

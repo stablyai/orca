@@ -18,9 +18,10 @@ const signal = abort.signal
 process.once('disconnect', () => abort.abort())
 let snapshot: Awaited<ReturnType<typeof openClaudeImportSnapshot>> | undefined
 let work: Promise<void> = Promise.resolve()
+let closing: Promise<void> | undefined
 
 function sendReply(reply: ClaudeImportChildReply, afterSend?: () => void) {
-  if (!process.send) {
+  if (!process.connected || !process.send) {
     afterSend?.()
     return
   }
@@ -59,7 +60,12 @@ async function prepare(command: Extract<ClaudeImportChildCommand, { type: 'start
       throw new Error('The saved conversation could not be read.')
     }
     signal.throwIfAborted()
-    snapshot = await openClaudeImportSnapshot(command.path, command.directory, command.sessionId)
+    snapshot = await openClaudeImportSnapshot(
+      command.path,
+      command.directory,
+      command.sessionId,
+      command.snapshotName
+    )
     let observed: ReturnType<typeof observeClaudeImport> | undefined = observeClaudeImport(
       command.path,
       command.source,
@@ -153,12 +159,15 @@ function runSelectionWorker(
   })
 }
 
-async function close() {
-  const owned = snapshot
-  snapshot = undefined
-  try {
-    await owned?.close(signal)
-  } finally {
-    process.disconnect?.()
-  }
+function close(): Promise<void> {
+  return (closing ??= closeSnapshot())
+}
+
+async function closeSnapshot() {
+  const removed = await snapshot?.close(signal).catch(() => false)
+  sendReply({ type: 'closed', snapshotRetained: removed !== true }, () => {
+    if (process.connected) {
+      process.disconnect?.()
+    }
+  })
 }

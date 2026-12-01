@@ -22,6 +22,7 @@ import type { JournalSqlStoredRecords } from '../journal-sql-database-read'
 /** The runtime owns workers, never a writable connection or a retained chat projection. */
 type JournalSqlDatabaseOptions = {
   readerPath?: string
+  writerPath?: string
   onMaintenanceError: (error: unknown, sessionId?: string) => void
   /** Each periodic maintenance pass, for owners that recover their own work on it. */
   onMaintenanceTick?: () => void
@@ -69,10 +70,7 @@ export class JournalSqlDatabase {
     )
   }
 
-  static async open(
-    stateDirectory: string,
-    options: JournalSqlDatabaseOptions & { writerPath?: string }
-  ): Promise<JournalSqlDatabase> {
+  static async open(stateDirectory: string, options: JournalSqlDatabaseOptions) {
     const filename = journalDomainDatabasePath(stateDirectory)
     const writer = await JournalSqlOwner.start(filename, stateDirectory, options.writerPath)
     try {
@@ -86,6 +84,9 @@ export class JournalSqlDatabase {
   get isClosed(): boolean {
     return this.closed
   }
+
+  scheduleSnapshotReclaim = (snapshotName: string): void =>
+    this.writer.scheduleSnapshotReclaim(snapshotName)
 
   set onFault(listener: (error: Error) => void) {
     this.writer.onFault = listener

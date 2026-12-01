@@ -1,32 +1,36 @@
-import { createHash } from 'node:crypto'
-import { createWriteStream } from 'node:fs'
-import { mkdir, mkdtemp, open, rm, stat, writeFile, type FileHandle } from 'node:fs/promises'
+import { createHash, randomUUID } from 'node:crypto'
+import { createWriteStream, type BigIntStats } from 'node:fs'
+import { mkdir, open, rm, stat, writeFile, type FileHandle } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import {
   adoptedSourceChanged,
   sameAdoptedInode,
   sameAdoptedTimes,
-  type AdoptedSourceIdentity,
   type AdoptedSourceWitness
 } from './journal-adopted-source-witness'
 import {
   handlesMatchPrefix,
   removeEmptySnapshotTree,
+  snapshotSourceUnchanged,
   SNAPSHOT_META_FILE,
   type SnapshotMeta
 } from './journal-claude-import-snapshot-reclaim'
 
 export { reclaimClaudeImportSnapshots } from './journal-claude-import-snapshot-reclaim'
 
-const SNAPSHOT_PREFIX = 'import-'
 const READ_BYTES = 256 * 1024
 
 export function claudeImportSnapshotDirectory(stateDirectory: string): string {
   return join(stateDirectory, 'claude-import-snapshots')
 }
 
-export async function openClaudeImportSnapshot(path: string, directory: string, sessionId: string) {
+export async function openClaudeImportSnapshot(
+  path: string,
+  directory: string,
+  sessionId: string,
+  snapshotName = `import-${randomUUID()}`
+) {
   const handle = await open(path, 'r')
   try {
     const initial = await handle.stat({ bigint: true })
@@ -41,7 +45,8 @@ export async function openClaudeImportSnapshot(path: string, directory: string, 
     }
     const cutoff = initial.size
     await mkdir(directory, { recursive: true, mode: 0o700 })
-    const root = await mkdtemp(join(directory, SNAPSHOT_PREFIX))
+    const root = join(directory, snapshotName)
+    await mkdir(root, { mode: 0o700 })
     const bucket = basename(dirname(path))
     const snapshotRelPath = join('projects', bucket, `${sessionId}.jsonl`)
     const project = join(root, 'projects', bucket)
@@ -108,11 +113,12 @@ export async function openClaudeImportSnapshot(path: string, directory: string, 
       return proof
     }
 
-    async function close(signal: AbortSignal) {
+    async function close(signal: AbortSignal): Promise<boolean> {
       try {
         if (await canSafelyRemoveSnapshot(signal)) {
           await rm(snapshotPath, { force: true })
           await rm(metaPath, { force: true })
+          return true
         }
       } catch {
         // Retain the private copy when source coverage cannot be proved.
@@ -120,32 +126,24 @@ export async function openClaudeImportSnapshot(path: string, directory: string, 
         await handle.close()
         await removeEmptySnapshotTree(root)
       }
+      return false
     }
 
     async function sourceMatchesSnapshot(
-      expected: AdoptedSourceIdentity,
-      currentSize: bigint,
-      minSize: bigint,
+      sourceInfo: BigIntStats,
       signal: AbortSignal
     ): Promise<boolean> {
       let snapHandle: FileHandle | undefined
       try {
         snapHandle = await open(snapshotPath, 'r')
         const snapInfo = await snapHandle.stat({ bigint: true })
-        const required = snapInfo.size > minSize ? snapInfo.size : minSize
-        if (!snapInfo.isFile() || currentSize < snapInfo.size) {
+        if (!snapInfo.isFile() || sourceInfo.size < snapInfo.size) {
           return false
         }
         if (!(await handlesMatchPrefix(handle, snapHandle, snapInfo.size, signal))) {
           return false
         }
-        const after = await stat(path, { bigint: true }).catch(() => undefined)
-        return (
-          after !== undefined &&
-          after.isFile() &&
-          sameAdoptedInode(after, expected) &&
-          after.size >= required
-        )
+        return await snapshotSourceUnchanged(path, sourceInfo)
       } finally {
         await snapHandle?.close().catch(() => {})
       }
@@ -167,7 +165,7 @@ export async function openClaudeImportSnapshot(path: string, directory: string, 
         if (signal.aborted) {
           return false
         }
-        return await sourceMatchesSnapshot(proof, current.size, proof.provedSize, signal)
+        return await sourceMatchesSnapshot(current, signal)
       }
       if (copiedBytes === 0n) {
         return true
@@ -183,14 +181,14 @@ export async function openClaudeImportSnapshot(path: string, directory: string, 
         return false
       }
       // O(1) untouched-source check: safe on refusal, cancel and quit without a full-file reread.
-      if (current.size === initial.size && sameAdoptedTimes(initial, current)) {
+      if (currentPath.size === initial.size && sameAdoptedTimes(initial, currentPath)) {
         return true
       }
-      // Never start a full-file reread during cancellation; startup reclamation verifies leftovers.
-      if (signal.aborted || current.size < copiedBytes) {
+      // Cancellation leaves the full-file reread to the SQL worker.
+      if (signal.aborted || currentPath.size < copiedBytes) {
         return false
       }
-      return await sourceMatchesSnapshot(current, current.size, copiedBytes, signal)
+      return await sourceMatchesSnapshot(currentPath, signal)
     }
   } catch (error) {
     await handle.close()

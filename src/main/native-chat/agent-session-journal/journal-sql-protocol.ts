@@ -4,6 +4,8 @@ import type { JournalWriterEffect, JournalWriterEffectResult } from './journal-w
 import type { JournalSqlFailure } from './journal-sql-failure'
 import type { JournalSqlMaintenance, JournalSqlMaintenanceResult } from './journal-sql-maintenance'
 
+export type JournalSqlSnapshotReclaim = { type: 'reclaimSnapshots'; snapshotName: string }
+
 export type JournalSqlRequest = {
   id: number
   batch?: { sessionId: string; steps: number; bytes: number }

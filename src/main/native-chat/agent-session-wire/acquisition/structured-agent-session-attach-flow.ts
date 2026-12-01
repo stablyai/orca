@@ -73,7 +73,7 @@ export async function performAttach(
 
   const lock = input.lock ?? heldStructuredAgentSessionAttachLock(input.acquireSignal)
   const preparation = {
-    stateDirectory: input.stateDirectory,
+    snapshotStorage: input.snapshotStorage,
     launchEnv: input.authority.launchEnv,
     resolveClaudeLaunchEnvironment: input.resolveClaudeLaunchEnvironment,
     signal: lock.signal

@@ -10,12 +10,14 @@ import {
   writeFile,
   type FileHandle
 } from 'node:fs/promises'
+import type { BigIntStats } from 'node:fs'
 import { join } from 'node:path'
 import { relativePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
-import { sameAdoptedInode } from './journal-adopted-source-witness'
+import { sameAdoptedInode, sameAdoptedTimes } from './journal-adopted-source-witness'
 
 export const SNAPSHOT_META_FILE = 'meta.json'
 const READ_BYTES = 256 * 1024
+const SNAPSHOT_NAME = /^import-(?:[A-Za-z0-9]{6}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/
 
 export type SnapshotMeta = {
   version: 1
@@ -23,6 +25,53 @@ export type SnapshotMeta = {
   snapshotRelPath: string
   mismatchSize?: string
   mismatchMtimeNs?: string
+}
+
+export function createClaudeImportSnapshotReclaimer(directory: string, signal: AbortSignal) {
+  const startupTime = Date.now()
+  const pending = new Set<string | undefined>()
+  let running: Promise<void> | undefined
+
+  function enqueue(snapshotName?: string): void {
+    if (!signal.aborted) {
+      pending.add(snapshotName)
+      running ??= Promise.resolve().then(drain)
+    }
+  }
+
+  async function drain(): Promise<void> {
+    try {
+      for (const name of pending) {
+        if (signal.aborted) {
+          return
+        }
+        if (name === undefined) {
+          await reclaimClaudeImportSnapshots(directory, startupTime, signal).catch(() => {})
+        } else {
+          const root = join(directory, name)
+          const info = await lstat(root).catch(() => undefined)
+          if (info?.isDirectory()) {
+            await reclaimSnapshotRoot(root, signal).catch(() => {})
+          }
+        }
+        pending.delete(name)
+      }
+    } finally {
+      pending.clear()
+      running = undefined
+    }
+  }
+
+  return {
+    scheduleAll: () => enqueue(),
+    // Live requests name roots retired by exited import children.
+    schedule(snapshotName: string) {
+      if (SNAPSHOT_NAME.test(snapshotName)) {
+        enqueue(snapshotName)
+      }
+    },
+    whenIdle: () => running ?? Promise.resolve()
+  }
 }
 
 export async function reclaimClaudeImportSnapshots(
@@ -43,7 +92,7 @@ export async function reclaimClaudeImportSnapshots(
       if (!job || signal.aborted) {
         return
       }
-      if (job.isDirectory() && /^import-[A-Za-z0-9]{6}$/.test(job.name)) {
+      if (job.isDirectory() && SNAPSHOT_NAME.test(job.name)) {
         const rootPath = join(directory, job.name)
         const info = await lstat(rootPath).catch(() => undefined)
         const createdAt = info ? (info.birthtimeMs > 0 ? info.birthtimeMs : info.mtimeMs) : 0
@@ -156,19 +205,24 @@ async function filePrefixMatchesSnapshot(
       }
       return false
     }
-    const afterInfo = await stat(meta.sourcePath, { bigint: true }).catch(() => undefined)
-    return (
-      afterInfo !== undefined &&
-      afterInfo.isFile() &&
-      sameAdoptedInode(afterInfo, sourceInfo) &&
-      afterInfo.size >= BigInt(snapshotBytes)
-    )
+    return await snapshotSourceUnchanged(meta.sourcePath, sourceInfo)
   } catch {
     return false
   } finally {
     await snapHandle?.close().catch(() => {})
     await sourceHandle?.close().catch(() => {})
   }
+}
+
+export async function snapshotSourceUnchanged(path: string, before: BigIntStats): Promise<boolean> {
+  const after = await stat(path, { bigint: true }).catch(() => undefined)
+  return (
+    after !== undefined &&
+    after.isFile() &&
+    sameAdoptedInode(after, before) &&
+    after.size === before.size &&
+    sameAdoptedTimes(after, before)
+  )
 }
 
 export async function handlesMatchPrefix(

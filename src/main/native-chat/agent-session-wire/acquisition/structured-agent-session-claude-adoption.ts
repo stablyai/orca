@@ -7,6 +7,7 @@ import {
   waitForPromiseWithSignal
 } from '../../../../shared/concurrency/abort-signal-reason'
 import { pickAllowedEnv } from '../../../ai-vault/scan-service/session-scanner-service-env'
+import type { JournalSqlDatabase } from '../../agent-session-journal/database/journal-sql-database'
 import {
   ADOPTED_DESTINATION_CHANGED,
   ADOPTED_SOURCE_CHANGED,
@@ -18,7 +19,7 @@ import { prepareClaudeImport } from '../../agent-session-journal/history-import/
 import type { AgentSessionAttachParams, AttachedJournal } from './structured-agent-session-attach'
 
 export type TranscriptPreparationOptions = {
-  stateDirectory: string
+  snapshotStorage: Pick<JournalSqlDatabase, 'stateDirectory' | 'scheduleSnapshotReclaim'>
   launchEnv?: NodeJS.ProcessEnv
   resolveClaudeLaunchEnvironment?: () => Promise<Record<string, string>>
   signal?: AbortSignal
@@ -70,7 +71,7 @@ export async function prepareClaudeAdoption(
   }
   const input = {
     path: adopt.transcriptPath,
-    directory: claudeImportSnapshotDirectory(options.stateDirectory),
+    directory: claudeImportSnapshotDirectory(options.snapshotStorage.stateDirectory),
     sessionId: adopt.providerHandle.nativeId,
     source: adopt.source,
     precompactFlag:
@@ -81,7 +82,12 @@ export async function prepareClaudeAdoption(
   async function captureWithRetry() {
     while (true) {
       try {
-        return await prepareClaudeImport(input, signal)
+        return await prepareClaudeImport(
+          input,
+          signal,
+          undefined,
+          options.snapshotStorage.scheduleSnapshotReclaim
+        )
       } catch (error) {
         if (failureCode(error) !== ADOPTED_SOURCE_CHANGED || !retry) {
           refuseUnreadableTranscript(error, signal)

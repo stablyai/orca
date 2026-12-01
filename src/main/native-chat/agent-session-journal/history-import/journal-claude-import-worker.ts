@@ -1,4 +1,5 @@
 import { forkProcess } from '@orca/process-host/fork-process'
+import { randomUUID } from 'node:crypto'
 import { join, resolve } from 'node:path'
 import {
   pickAllowedEnv,
@@ -25,6 +26,7 @@ export type ClaudeImportChildCommand =
   | ({
       type: 'start'
       selectionEntry: string
+      snapshotName: string
     } & ClaudeImportWorkerInput)
   | { type: 'abort' }
   | { type: 'prove' }
@@ -34,6 +36,7 @@ export type ClaudeImportChildReply =
   | { type: 'prepared'; encodedItems: Uint8Array }
   | { type: 'proved'; witness: AdoptedSourceWitness }
   | { type: 'failed'; error: JournalSqlFailure }
+  | { type: 'closed'; snapshotRetained: boolean }
 
 export type PreparedClaudeImport = {
   encodedItems: Uint8Array
@@ -44,7 +47,8 @@ export type PreparedClaudeImport = {
 export async function prepareClaudeImport(
   input: ClaudeImportWorkerInput,
   signal?: AbortSignal,
-  entries = claudeImportChildEntries()
+  entries = claudeImportChildEntries(),
+  onSnapshotReclaimNeeded?: (snapshotName: string) => void
 ): Promise<PreparedClaudeImport> {
   signal?.throwIfAborted()
   const releaseActive = await admitClaudeImportActive(signal)
@@ -70,9 +74,12 @@ export async function prepareClaudeImport(
     throw error
   }
   const activeChild = child
+  // The parent knows which root to retire even if the child exits before replying.
+  const snapshotName = `import-${randomUUID()}`
   const exited = Promise.withResolvers<void>()
   let pending = Promise.withResolvers<ClaudeImportChildReply>()
   let finished = false
+  let snapshotRetained = true
   const send = (command: ClaudeImportChildCommand) => {
     if (!finished && activeChild.connected) {
       activeChild.send(command, (error) => {
@@ -84,20 +91,29 @@ export async function prepareClaudeImport(
   }
   const abort = () => send({ type: 'abort' })
   signal?.addEventListener('abort', abort, { once: true })
-  activeChild.on('message', (message: ClaudeImportChildReply) => pending.resolve(message))
+  activeChild.on('message', (message: ClaudeImportChildReply) => {
+    if (message.type === 'closed') {
+      snapshotRetained = message.snapshotRetained
+    } else {
+      pending.resolve(message)
+    }
+  })
   activeChild.on('error', (error) => pending.reject(error))
   activeChild.once('close', () => {
     finished = true
     signal?.removeEventListener('abort', abort)
     pending.reject(new Error('The saved conversation reader stopped.'))
     exited.resolve()
+    if (snapshotRetained) {
+      onSnapshotReclaimNeeded?.(snapshotName)
+    }
   })
   try {
     if (signal?.aborted) {
       abort()
       throw signal.reason
     }
-    send({ type: 'start', ...input, selectionEntry: entries.selection })
+    send({ type: 'start', ...input, selectionEntry: entries.selection, snapshotName })
     const prepared = await readReply(pending.promise, 'prepared')
     releasePreparation()
     if (signal?.aborted) {
