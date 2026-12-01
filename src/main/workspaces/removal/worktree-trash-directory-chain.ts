@@ -1,10 +1,7 @@
-import { win32 } from 'node:path'
+import { resolve } from 'node:path'
 import { lstatBigInt, realpath } from '../../filesystem/asar-transparent-fs'
 import { toHostRemovalPath } from '../../filesystem/host-tree-removal'
 import { stripWin32LongPathPrefix } from '../../../shared/file-access/windows-path-access'
-import { getPathOps } from './worktree-removal-home-guard'
-
-const SHORT_NAME_BASENAME_PATTERN = /~[0-9]+(?:\.|$)/
 
 export type VerifiedDirectoryStep = {
   path: string
@@ -24,10 +21,8 @@ export type WorktreeTrashSweepRootInput = string | WorktreeTrashSweepRoot
 
 export type PinnedDirectoryIdentities = {
   exact: Map<string, string | null>
-  /** OS-canonical paths indexed by symmetric NFC+case fold for O(1) alias lookup (case, Unicode, 8.3 short names, `\\?\`). */
+  /** OS-canonical paths indexed by symmetric NFC+case fold for O(1) alias lookup (case, Unicode, `\\?\`). */
   byCanonicalFold: Map<string, Map<string, string | null>>
-  /** Pinned paths whose own basename is a Windows 8.3 short name (e.g. `APPLIC~1`), grouped by folded parent canonical path. */
-  shortLeafByParentFold: Map<string, Map<string, string | null>>
   /** Current inodes observed at pinned paths whose identity changed or conflicted; O(1) alias rejection. */
   revokedIdentities: Set<string>
 }
@@ -36,17 +31,13 @@ export function createPinnedDirectoryIdentities(): PinnedDirectoryIdentities {
   return {
     exact: new Map(),
     byCanonicalFold: new Map(),
-    shortLeafByParentFold: new Map(),
     revokedIdentities: new Set()
   }
 }
 
 export function normalizeSweepPath(targetPath: string): string {
-  // On Windows, a single leading backslash (`\workspaces`) is drive-root-relative, not POSIX.
-  if (process.platform === 'win32' && targetPath.startsWith('\\')) {
-    return win32.resolve(targetPath)
-  }
-  return getPathOps(targetPath).resolve(targetPath)
+  // Native host resolve preserves POSIX `//...` paths on macOS/Linux and Win32 `\...` drive-root-relative paths on Windows while stripping trailing slashes.
+  return resolve(targetPath)
 }
 
 function foldCanonicalPath(canonicalPath: string): string {
@@ -98,15 +89,6 @@ export async function readVerifiedDirectoryStep(
   }
 }
 
-function shortNameFirstChar(basename: string): string {
-  const stripped = basename.replace(/^[\s.]+/, '')
-  return (stripped[0] ?? '').toLowerCase()
-}
-
-function shortLeafParentKey(parentFold: string, basename: string): string {
-  return `${parentFold}|${shortNameFirstChar(basename)}`
-}
-
 export function recordPinnedIdentity(
   pins: PinnedDirectoryIdentities,
   step: VerifiedDirectoryStep
@@ -130,18 +112,6 @@ export function recordPinnedIdentity(
   const nextCanonical =
     existingCanonical === undefined || existingCanonical === step.identity ? step.identity : null
   bucket.set(canonical, nextCanonical)
-
-  const baseName = getPathOps(key).basename(key)
-  if (process.platform === 'win32' && SHORT_NAME_BASENAME_PATTERN.test(baseName)) {
-    const parentCanonical = getPathOps(canonical).dirname(canonical)
-    const shortKey = shortLeafParentKey(foldCanonicalPath(parentCanonical), baseName)
-    let shortBucket = pins.shortLeafByParentFold.get(shortKey)
-    if (!shortBucket) {
-      shortBucket = new Map()
-      pins.shortLeafByParentFold.set(shortKey, shortBucket)
-    }
-    shortBucket.set(key, next)
-  }
 }
 
 /** Probe each pinned path once in O(R) to record revoked inodes for O(1) alias checks. */
@@ -189,36 +159,20 @@ async function hasConflictingCanonicalAlias(
   pins: PinnedDirectoryIdentities
 ): Promise<boolean> {
   const bucket = pins.byCanonicalFold.get(foldCanonicalPath(normalizedCanonical))
-  if (bucket && bucket.size === 1) {
+  if (!bucket || bucket.size !== 1) {
     // On case-insensitive volumes, at most one on-disk spelling exists per folded key (multi-pin alias conflicts are already in revokedIdentities).
-    const firstEntry = bucket.entries().next().value
-    if (firstEntry) {
-      const [pinnedCanonical, pinnedIdentity] = firstEntry
-      if (pinnedCanonical !== normalizedCanonical) {
-        const aliasCurrent = await readRealDirectoryIdentity(pinnedCanonical)
-        if (aliasCurrent === identity && (pinnedIdentity === null || identity !== pinnedIdentity)) {
-          return true
-        }
-      }
-    }
+    return false
   }
-  if (pins.shortLeafByParentFold.size > 0) {
-    const pathOps = getPathOps(normalizedCanonical)
-    const shortKey = shortLeafParentKey(
-      foldCanonicalPath(pathOps.dirname(normalizedCanonical)),
-      pathOps.basename(normalizedCanonical)
-    )
-    const shortLeaves = pins.shortLeafByParentFold.get(shortKey)
-    if (shortLeaves) {
-      for (const [pinnedShortPath, pinnedIdentity] of shortLeaves) {
-        const aliasCurrent = await readRealDirectoryIdentity(pinnedShortPath)
-        if (aliasCurrent === identity && (pinnedIdentity === null || identity !== pinnedIdentity)) {
-          return true
-        }
-      }
-    }
+  const firstEntry = bucket.entries().next().value
+  if (!firstEntry) {
+    return false
   }
-  return false
+  const [pinnedCanonical, pinnedIdentity] = firstEntry
+  if (pinnedCanonical === normalizedCanonical) {
+    return false
+  }
+  const aliasCurrent = await readRealDirectoryIdentity(pinnedCanonical)
+  return aliasCurrent === identity && (pinnedIdentity === null || identity !== pinnedIdentity)
 }
 
 /** Re-verify every directory component from the admitted root down to the target, returning the chain with observed `dev:ino` bound for retry safety. */
@@ -267,7 +221,7 @@ export async function verifyDirectoryChain(
       ...(current.canonicalPath ? { canonicalPath: current.canonicalPath } : {})
     })
   }
-  // Defer alias fallback probes until every step in the chain exists, avoiding extra stats when `.orca-worktree-trash` is absent.
+  // Defer O(1) alias fallback probes until every step in the chain exists, avoiding extra stats when `.orca-worktree-trash` is absent.
   if (pins && unpinnedCanonicalChecks.length > 0) {
     for (const { normalizedCanonical, identity } of unpinnedCanonicalChecks) {
       if (await hasConflictingCanonicalAlias(normalizedCanonical, identity, pins)) {
