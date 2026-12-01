@@ -21,7 +21,7 @@ it('refuses reattach-only launches after an unanswered spawn', async () => {
   const closed: unknown[] = []
   let listOrphan = false
   let currentCalls = 0
-  let currentClient: DaemonClient | null = {
+  const fakeClient = {
     ensureConnectedWithin: async () => {},
     getDaemonIdentity: () => ({ providerRelay: true, pid: 1, launchNonce: 'daemon-1' }),
     onEvent: () => () => {},
@@ -59,8 +59,9 @@ it('refuses reattach-only launches after an unanswered spawn', async () => {
       }
       return {}
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the relay launch path calls only these members
-  } as unknown as DaemonClient
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the relay launch path calls only these members
+  let currentClient: DaemonClient | null = fakeClient as unknown as DaemonClient
 
   installProviderRelayRoute({
     current: async () => {
