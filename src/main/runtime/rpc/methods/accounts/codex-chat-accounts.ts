@@ -164,10 +164,7 @@ export const CODEX_CHAT_ACCOUNT_METHODS = [
         const current = store.getRecord(sessionId)
         return (
           current !== null &&
-          !(
-            current.conversationCommand?.command === 'clear' &&
-            current.conversationCommand.phase === 'committed'
-          ) &&
+          clearedInto(current) === null &&
           current.accountOverride === record.accountOverride &&
           current.launchedAccount === record.launchedAccount &&
           current.providerHandleChain.at(-1)?.handle.nativeId === head &&
