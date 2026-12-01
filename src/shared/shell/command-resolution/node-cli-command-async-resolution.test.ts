@@ -82,13 +82,13 @@ describe('resolveCliCommandAsync cancellation and negative caching', () => {
     expect(fsStatControl.count).toBe(0)
 
     const controller = new AbortController()
-    let releaseFirstStat: (() => void) | null = null
+    const firstStatGate = { release: () => {} }
     const firstStatEntered = new Promise<void>((resolve) => {
       fsStatControl.beforeStat = () => {
         fsStatControl.beforeStat = null
         resolve()
         return new Promise<void>((release) => {
-          releaseFirstStat = release
+          firstStatGate.release = release
         })
       }
     })
@@ -102,10 +102,11 @@ describe('resolveCliCommandAsync cancellation and negative caching', () => {
     expect(fsStatControl.count).toBe(1)
 
     controller.abort(new Error('cancelled mid-walk'))
-    releaseFirstStat?.()
+    firstStatGate.release()
     await expect(lookup).rejects.toThrow('cancelled mid-walk')
-    // Wait a tick to ensure no abandoned loop keeps admitting stat calls.
-    await new Promise((resolve) => setTimeout(resolve, 10))
+    // Flush pending microtasks to ensure no abandoned loop keeps admitting stat calls.
+    await new Promise<void>((resolve) => queueMicrotask(resolve))
+    await new Promise<void>((resolve) => queueMicrotask(resolve))
     expect(fsStatControl.count).toBe(1)
   })
 
@@ -115,13 +116,13 @@ describe('resolveCliCommandAsync cancellation and negative caching', () => {
       delimiter
     )
 
-    let releaseFirstStat: (() => void) | null = null
+    const firstStatGate = { release: () => {} }
     const firstStatEntered = new Promise<void>((resolve) => {
       fsStatControl.beforeStat = () => {
         fsStatControl.beforeStat = null
         resolve()
         return new Promise<void>((release) => {
-          releaseFirstStat = release
+          firstStatGate.release = release
         })
       }
     })
@@ -141,7 +142,7 @@ describe('resolveCliCommandAsync cancellation and negative caching', () => {
     controller.abort(new Error('caller 1 cancelled'))
     await expect(abortedCaller).rejects.toThrow('caller 1 cancelled')
 
-    releaseFirstStat?.()
+    firstStatGate.release()
     await expect(activeCaller).resolves.toBe('shared-missing-cli')
     const singleWalkStats = fsStatControl.count
 
