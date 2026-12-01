@@ -46,7 +46,6 @@ export type BotGroupPagingTracker = {
   failedAttempts: number
   inFlight: boolean
   legacyHostKey: string | null
-  legacyPages: number
 }
 
 export function createBotGroupPagingTracker(): BotGroupPagingTracker {
@@ -57,8 +56,7 @@ export function createBotGroupPagingTracker(): BotGroupPagingTracker {
     settledKey: null,
     failedAttempts: 0,
     inFlight: false,
-    legacyHostKey: null,
-    legacyPages: 0
+    legacyHostKey: null
   }
 }
 
@@ -73,7 +71,6 @@ export function resetBotGroupPagingTracker(
   paging.settledKey = null
   paging.failedAttempts = 0
   paging.inFlight = false
-  paging.legacyPages = 0
 }
 
 export function classifyMissingBotGroupOperations(

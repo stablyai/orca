@@ -526,7 +526,7 @@ describe('bot-group missing-operation gating, rejected ops, and room-order legac
     })
   })
 
-  it('does not set admittedOnPage for accepted operations before a /clear floor and retries failed legacy pages without burning budget', async () => {
+  it('does not set admittedOnPage for accepted operations before a /clear floor and loads full history on a legacy host', async () => {
     const clearItem: AgentJournalRenderItem = {
       itemId: 'clear-row',
       revision: 1,
@@ -558,14 +558,10 @@ describe('bot-group missing-operation gating, rejected ops, and room-order legac
     )
     expect(classified.admittedOnPage).toBe(false)
 
-    // 900-row journal on legacy host: 4th fallback page fails once then succeeds on retry.
-    vi.useFakeTimers()
-    const sessionId = 'bot-group-member-legacy-retry-budget'
-    const journal = buildTurnJournal(36, 25)
-    const server = registerSyntheticSession(sessionId, journal, {
-      legacyHost: true,
-      failBeforeOnCalls: [4]
-    })
+    // 1,100-row journal (6 pages) on a legacy host lacking earlierOperations restores full history as on main.
+    const sessionId = 'bot-group-member-legacy-full-history'
+    const journal = buildTurnJournal(44, 25)
+    registerSyntheticSession(sessionId, journal, { legacyHost: true })
     const box: { current: BotGroupSession | null } = { current: null }
     render(
       <BotGroupSessionReader
@@ -577,11 +573,9 @@ describe('bot-group missing-operation gating, rejected ops, and room-order legac
         }}
       />
     )
-    for (let step = 0; step < 20; step += 1) {
-      await vi.advanceTimersByTimeAsync(500)
-    }
-    // 3 successful pages + 1 failed 4th attempt + 1 retried 4th page that succeeds = 5 before calls.
-    expect(server.historyRequests.filter((req) => req.direction === 'before')).toHaveLength(5)
-    expect(box.current?.journalItems.length).toBe(875)
+    await waitFor(() => {
+      expect(box.current?.journalItems.length).toBe(1100)
+      expect(box.current?.groupTurnItems('op-1').length).toBe(25)
+    })
   })
 })

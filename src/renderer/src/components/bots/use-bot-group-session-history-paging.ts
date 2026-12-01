@@ -12,8 +12,6 @@ import {
 
 const BOT_GROUP_OLDER_PAGE_RETRIES = 3
 const BOT_GROUP_OLDER_PAGE_RETRY_BASE_MS = 500
-/** Cap legacy fallback paging when an older host lacks `agentSession.earlierOperations`. */
-const BOT_GROUP_LEGACY_FALLBACK_PAGES = 4
 
 export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptions): void {
   const {
@@ -177,7 +175,7 @@ export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptio
       })
     }
 
-    const runLoadOlder = (legacyFallback = false): void => {
+    const runLoadOlder = (): void => {
       paging.inFlight = true
       void loadOlder().then(
         (result) => {
@@ -187,9 +185,6 @@ export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptio
           paging.inFlight = false
           if (result === 'applied') {
             paging.failedAttempts = 0
-            if (legacyFallback) {
-              paging.legacyPages += 1
-            }
             setPagingTick((tick) => tick + 1)
             return
           }
@@ -214,25 +209,13 @@ export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptio
     }
 
     const startedMissingKey = missingState.missingKey
-    const tryLegacyFallback = (): void => {
-      if (paging.legacyPages < BOT_GROUP_LEGACY_FALLBACK_PAGES) {
-        runLoadOlder(true)
-      } else if (missingKeyRef.current !== startedMissingKey) {
-        setPagingTick((tick) => tick + 1)
-      } else {
-        paging.settledKey = boundaryKey
-      }
-    }
 
     if (
       (paging.targetSequence !== null && oldestSequence > paging.targetSequence) ||
-      missingState.admittedOnPage
+      missingState.admittedOnPage ||
+      paging.legacyHostKey === hostKey
     ) {
       runLoadOlder()
-      return
-    }
-    if (paging.legacyHostKey === hostKey) {
-      tryLegacyFallback()
       return
     }
 
@@ -269,7 +252,7 @@ export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptio
         paging.inFlight = false
         if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
           paging.legacyHostKey = hostKey
-          tryLegacyFallback()
+          runLoadOlder()
           return
         }
         scheduleFailureRetry()
