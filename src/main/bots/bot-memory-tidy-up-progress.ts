@@ -10,18 +10,28 @@ export function beginTidyUp(state: BotTidyUpState, sessionId: string, now: numbe
 export type TidyUpProgress = {
   through: number
   pendingChats?: BotTidyUpState['pendingChats']
+  pausedDraft?: BotTidyUpState['pausedDraft']
 }
 
 /** Applying a partial draft retains the original input for the next run. */
 export function tidyUpProgress(
-  from: number,
-  until: number,
-  sessionIds: string[],
+  prior: BotTidyUpState,
+  scan: { from: number; until: number; sessionIds: string[] },
+  pilot: boolean,
   reread: boolean
 ): TidyUpProgress {
-  return reread && sessionIds.length > 0
-    ? { through: from, pendingChats: { until, sessionIds } }
-    : { through: until }
+  const { from, until, sessionIds } = scan
+  const pendingChats =
+    reread && sessionIds.length > 0
+      ? { until, sessionIds, ...(pilot ? { pilot: true as const } : {}) }
+      : undefined
+  const interruptedDraft =
+    prior.pendingChats && !prior.pendingChats.pilot ? { ...prior.pendingChats, from } : undefined
+  return {
+    through: pendingChats ? from : until,
+    pendingChats,
+    pausedDraft: pilot ? (prior.pausedDraft ?? interruptedDraft) : undefined
+  }
 }
 
 export function endTidyUp(
@@ -45,8 +55,6 @@ export function endTidyUp(
         ? { ...run, endedAt: now, ...failure }
         : run
     ),
-    ...('through' in outcome
-      ? { through: outcome.through, pendingChats: outcome.pendingChats, lastAppliedAt: now }
-      : {})
+    ...('through' in outcome ? { ...outcome, lastAppliedAt: now } : {})
   }
 }

@@ -166,15 +166,19 @@ export class BotTidyUpRunner {
     let chatCount = 0
     try {
       const at = tidyUpState(this.deps.store.get(bot.id))
-      const readFrom = at.through ?? at.firstFrom ?? startedAt - TIDY_UP_FIRST_LOOKBACK_MS
+      const scanStart = at.through ?? at.firstFrom ?? startedAt - TIDY_UP_FIRST_LOOKBACK_MS
       // Before any run applied, where reading starts is kept first, so a run that fails, can't
       // read its chats, or is cut off by a restart never moves the next one's start later.
       if (at.through === undefined && at.firstFrom === undefined) {
-        this.change(bot.id, (state) => ({ ...state, firstFrom: readFrom }))
+        this.change(bot.id, (state) => ({ ...state, firstFrom: scanStart }))
       }
-      const readUntil = at.pendingChats?.until ?? startedAt
+      const pilot = (await this.deps.fs.statFile(join(folder, TIDY_UP_OPS_PILOT_FILE))) !== null
+      const resumeDraft = pilot ? undefined : at.pausedDraft
+      const pending = resumeDraft ?? at.pendingChats
+      const readFrom = resumeDraft?.from ?? scanStart
+      const readUntil = pending?.until ?? startedAt
       const chats = await this.deps
-        .newChats(bot, readFrom, readUntil, at.pendingChats?.sessionIds)
+        .newChats(bot, readFrom, readUntil, pending?.sessionIds)
         .catch((error: unknown) => {
           console.warn('[bots] tidy-up could not read its chats', error)
           return null
@@ -189,15 +193,13 @@ export class BotTidyUpRunner {
         }
         return
       }
-      if (chats.length === 0 && by === 'scheduled' && !at.pendingChats) {
+      if (chats.length === 0 && by === 'scheduled' && !pending) {
         this.change(bot.id, (state) => ({ ...state, checkedAt: startedAt }))
         return
       }
       chatCount = chats.length
       const memory = (await this.deps.fs.readText(join(folder, 'MEMORY.md'))) ?? ''
       const files = await this.deps.memoryFiles(folder)
-      // The marker counts by being there: its contents are never read.
-      const pilot = (await this.deps.fs.statFile(join(folder, TIDY_UP_OPS_PILOT_FILE))) !== null
       // A pilot bot never falls back to the whole-file reply: it waits until its file fits.
       if (pilot && !memoryFitsOps(memory)) {
         this.change(bot.id, (state) => beginTidyUp(state, sessionId, startedAt))
@@ -258,10 +260,10 @@ export class BotTidyUpRunner {
         ended = outcome.opsFailed
           ? { error: outcome.opsFailed, alerted: false }
           : tidyUpProgress(
-              readFrom,
-              readUntil,
-              chats.map((chat) => chat.sessionId),
-              rereadChats === true || (pilot && at.pendingChats !== undefined)
+              at,
+              { from: readFrom, until: readUntil, sessionIds: chats.map((chat) => chat.sessionId) },
+              pilot,
+              rereadChats === true
             )
         // Its own row, read now: a summary without it only loses its Undo link.
         historyRows = await this.deps.memory.history(bot.id).catch(() => [])

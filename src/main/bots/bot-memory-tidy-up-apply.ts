@@ -87,7 +87,12 @@ export async function applyTidyUpOps(
   const applied = await applyTidyUpPlan(deps, run, plan, run.migration)
   return 'error' in applied
     ? applied
-    : { ...applied, skipped: checked?.skipped ?? [], ...(opsFailed ? { opsFailed } : {}) }
+    : {
+        ...applied,
+        skipped: checked?.skipped ?? [],
+        rereadChats: realSkips.length > 0,
+        ...(opsFailed ? { opsFailed } : {})
+      }
 }
 
 function joinedPlans(first: TidyUpPlan | null, then: TidyUpPlan | null): TidyUpPlan {

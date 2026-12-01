@@ -65,7 +65,16 @@ const BotLookSchema = lazyZodSchema(() =>
         pastSessionIds: z.array(z.string()).optional(),
         through: z.number().optional(),
         lastAppliedAt: z.number().optional(),
-        pendingChats: z.object({ until: z.number(), sessionIds: z.array(z.string()) }).optional(),
+        pendingChats: z
+          .object({
+            until: z.number(),
+            sessionIds: z.array(z.string()),
+            pilot: z.literal(true).optional()
+          })
+          .optional(),
+        pausedDraft: z
+          .object({ from: z.number(), until: z.number(), sessionIds: z.array(z.string()) })
+          .optional(),
         firstFrom: z.number().optional(),
         checkedAt: z.number().optional(),
         last: BotTidyUpSummarySchema.optional().catch(undefined),

@@ -73,7 +73,9 @@ export type BotTidyUpState = BackgroundRuns & {
   through?: number
   lastAppliedAt?: number
   /** The previous draft still had input. Replay its original sessions and time window first. */
-  pendingChats?: { until: number; sessionIds: string[] }
+  pendingChats?: { until: number; sessionIds: string[]; pilot?: true }
+  /** Ops can finish a scan without adding facts. Resume the unfinished draft if draft mode returns. */
+  pausedDraft?: { from: number; until: number; sessionIds: string[] }
   /** Before any tidy-up applied: where the first one that failed read its chats from. */
   firstFrom?: number
   /** When it last found nothing new to tidy, so it waits for the next night. */
