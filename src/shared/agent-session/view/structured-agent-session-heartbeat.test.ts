@@ -39,6 +39,10 @@ it('renders a Codex heartbeat update as Markdown and omits quiet results', () =>
 it('does not flash partial envelope tags and keeps unrelated transcript text', () => {
   const sample = '<automation_id>sample-monitor\nDONT_NOTIFY\nNothing changed.'
   const unknown = '<heartbeat>\n<automation_id>sample-monitor</automation_id><decision>OTHER'
+  const indented = sample
+    .split('\n')
+    .map((line) => `    ${line}`)
+    .join('\n')
   const fenced = ['```text', sample, '```'].join('\n')
   const rows = projectStructuredItemsToNativeChat([
     message('streaming', '<heartbeat>\n<automation_id>sample-monitor', 'assistant', 'running'),
@@ -50,11 +54,24 @@ it('does not flash partial envelope tags and keeps unrelated transcript text', (
     ),
     message('user', sample, 'user'),
     message('unknown', unknown),
-    message('example', fenced)
+    message('example', fenced),
+    message('indented', indented)
   ])
   expect(rows.map(({ id, blocks }) => ({ id, blocks }))).toEqual([
     { id: 'user', blocks: [{ type: 'text', text: sample }] },
     { id: 'unknown', blocks: [{ type: 'text', text: unknown }] },
-    { id: 'example', blocks: [{ type: 'text', text: fenced }] }
+    { id: 'example', blocks: [{ type: 'text', text: fenced }] },
+    { id: 'indented', blocks: [{ type: 'text', text: indented }] }
   ])
+})
+
+it('preserves Markdown code indentation within the notification and after it', () => {
+  const rows = projectStructuredItemsToNativeChat([
+    message(
+      'notify',
+      '<heartbeat>\n<automation_id>sample-monitor\nNOTIFY\n' +
+        '<message>\n    alpha\n    beta\n</message>\n</heartbeat>\n\n    gamma'
+    )
+  ])
+  expect(rows[0]?.blocks).toEqual([{ type: 'text', text: '    alpha\n    beta\n\n    gamma' }])
 })
