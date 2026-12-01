@@ -1,5 +1,4 @@
 import { asyncQuestionSourceScope } from '../../../../src/shared/native-chat/input/native-chat-ask'
-import { useRouteShown } from '../../navigation/route-shown'
 import { useCallback, useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
@@ -35,6 +34,7 @@ export function useMobileNativeChatController(args: {
   nativeChatInputLeaseReady: boolean
   /** Live socket state; the lease collapses on disconnect but one render later. */
   connState: ConnectionState
+  covered: boolean
   agentSessionHostSupport?: StructuredAgentSessionHostSupport | null
   onSendError: Parameters<typeof useMobileNativeChatSessionLane>[0]['onSendError']
   // Any accepted chat write clears the held failure banner, including answers and permission replies.
@@ -75,10 +75,8 @@ export function useMobileNativeChatController(args: {
 
   // Fixed hook order mounts the lane before drafts; defer Edit’s append through a ref and delete nothing until copying succeeds.
   const appendComposerTextRef = useRef<(text: string) => boolean>(() => false)
-  const covered = !useRouteShown()
   const nativeChatLane = useMobileNativeChatSessionLane({
     ...args,
-    covered,
     composerScopeKey: mobileNativeChatScopeKey(hostId, worktreeId, activeSessionTabId),
     structured: activeChatStructured,
     resolution: activeChatResolution,
@@ -90,7 +88,7 @@ export function useMobileNativeChatController(args: {
   })
   const { structuredSession: structuredNativeChat, session: nativeChatSession } = nativeChatLane
   // CI result lines come only from structured sessions' journals, so a terminal chat reads nothing.
-  const readsCiLines = showNativeChat && activeChatStructured && !covered
+  const readsCiLines = showNativeChat && activeChatStructured && !args.covered
   const showsCiResultLines = useMobileNativeChatCiResultLines(args.pairedHostClient, readsCiLines)
   const {
     draftKey: chatDraftKey,
@@ -118,8 +116,7 @@ export function useMobileNativeChatController(args: {
     chatActive: showNativeChat,
     transcriptLoading: nativeChatSession.transcriptLoading,
     transcriptSettled: nativeChatSession.status === 'ready',
-    // A covered chat reads no transcript, so a send's confirmation wait holds until it shows again.
-    connected: connState === 'connected' && !covered,
+    connected: connState === 'connected' && !args.covered,
     onSendError
   })
 

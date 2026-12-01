@@ -61,12 +61,15 @@ export function useMobileSessionController() {
       ? [nativeChatDictation.activeHandle]
       : []
   }
-  const { visibleTerminalHandles, visibleTerminalHandlesRef, routeShownRef } = nativeChatDictation
-  // Under another screen no terminal streams: they part as a hidden tab's do and resume on return.
+  // Under another screen its terminals park as a hidden tab's do, and resume on return.
   const routeShown = useRouteShown()
+  if (!routeShown) {
+    nativeChatDictation.visibleTerminalHandles = []
+  }
+  const { visibleTerminalHandles, visibleTerminalHandlesRef, routeShownRef } = nativeChatDictation
   useLayoutEffect(() => {
     routeShownRef.current = routeShown
-    visibleTerminalHandlesRef.current = routeShown ? visibleTerminalHandles : []
+    visibleTerminalHandlesRef.current = visibleTerminalHandles
   })
   const subscriptionFoundation = Object.assign(
     nativeChatDictation,

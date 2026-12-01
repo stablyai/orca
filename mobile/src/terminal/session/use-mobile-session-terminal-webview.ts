@@ -8,7 +8,6 @@ import { TERMINAL_ORDERED_INPUT_CAPABILITY } from '../../../../src/shared/termin
 import { useRouteCapability } from '../../worktree/execution-hosts/use-workspace-client'
 import { pendingSelectionWantsHandle } from '../../session/tabs/pending-session-selection'
 import { useEffect, useCallback, useRef } from 'react'
-import { useRouteShown } from '../../navigation/route-shown'
 import type { TerminalWebViewHandle } from '../webview/terminal-webview-contract'
 import type { TerminalFrame } from '../webview/terminal-webview-messages'
 import type { MobileSessionTabSwitchingModel } from '../../session/tabs/use-mobile-session-tab-switching'
@@ -258,8 +257,6 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
   )
 
   const visibleKey = visibleTerminalHandles.join('\0')
-  // The ref is empty while covered; this reruns the reconcile when that flips.
-  const routeShown = useRouteShown()
   const connStateSeenRef = useRef(connState)
   useEffect(() => {
     const visible = visibleTerminalHandlesRef.current
@@ -276,7 +273,7 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
         subscribeToTerminal(handle)
       }
     }
-  }, [visibleKey, routeShown, connState, subscribeToTerminal, terminalResume, unsubscribeTerminal])
+  }, [visibleKey, connState, subscribeToTerminal, terminalResume, unsubscribeTerminal])
 
   // Hidden xterms reflow to a new text size on their own, so the host's record of their screens no longer fits them.
   useEffect(() => {
