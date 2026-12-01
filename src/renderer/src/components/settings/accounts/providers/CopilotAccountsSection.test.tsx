@@ -6,6 +6,7 @@ import type {
   ProviderRateLimits
 } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { useAppStore } from '../../../../store/index'
+import { COPILOT_UNCONFIRMED_TEXT } from '../../../../../../shared/agent-usage/rate-limits/copilot-unconfirmed'
 import { CopilotAccountsSection } from './CopilotAccountsSection'
 
 const UNCONFIRMED = 'The sign-in for this reading is not confirmed.'
@@ -81,7 +82,7 @@ it('hides the login notice when the reading matches the shown account', () => {
   expect(container.textContent).toMatch(/this account.s AI credits/)
 })
 
-it('shows a read error instead of the signed-out guidance and keeps the AIC value', () => {
+it('shows a read error instead of the signed-out guidance and does not show the AIC value', () => {
   const { container } = render(
     <CopilotAccountsSection
       status={{
@@ -97,7 +98,29 @@ it('shows a read error instead of the signed-out guidance and keeps the AIC valu
   expect(container.textContent).toContain('Unable to read Copilot sign-in')
   expect(container.textContent).not.toContain('No Copilot CLI sign-in found')
   expect(container.textContent).not.toContain('copilot login')
-  expect(container.textContent).toContain('88%')
+  expect(container.textContent).not.toContain('88%')
+  expect(container.textContent).not.toContain('AIC left')
+})
+
+it('shows the same unconfirmed sentence as the chip and does not attribute leftover AIC', () => {
+  const { container } = render(
+    <CopilotAccountsSection
+      status={{
+        signedIn: false,
+        login: null,
+        planType: null,
+        error: null,
+        configRead: 'unconfirmed'
+      }}
+      usage={usage('cli-user')}
+    />
+  )
+  expect(container.textContent).toContain(COPILOT_UNCONFIRMED_TEXT)
+  expect(container.textContent).not.toContain('No Copilot CLI sign-in found')
+  expect(container.textContent).not.toContain('copilot login')
+  expect(container.textContent).not.toContain('88%')
+  expect(container.textContent).not.toContain('AIC left')
+  expect(container.textContent).not.toContain('cli-user')
 })
 
 it('shows the signed-out guidance only after a successful read with no login', () => {
@@ -121,22 +144,14 @@ it('re-reads sign-in after a refresh that keeps the previous usage', async () =>
   const previousApi = window.api
   const previousRefresh = useAppStore.getState().refreshRateLimits
   const previousLimits = useAppStore.getState().rateLimits
-  const getStatus = vi
-    .fn()
-    .mockResolvedValueOnce({
-      signedIn: true,
-      login: 'a',
-      planType: null,
-      error: null,
-      configRead: 'ok'
-    })
-    .mockResolvedValueOnce({
-      signedIn: true,
-      login: 'b',
-      planType: null,
-      error: null,
-      configRead: 'ok'
-    })
+  const unconfirmed = {
+    signedIn: false,
+    login: null,
+    planType: null,
+    error: null,
+    configRead: 'unconfirmed' as const
+  }
+  const getStatus = vi.fn().mockResolvedValueOnce(unconfirmed).mockResolvedValueOnce(unconfirmed)
   Reflect.set(window, 'api', {
     ...previousApi,
     copilotAccounts: {
@@ -151,9 +166,11 @@ it('re-reads sign-in after a refresh that keeps the previous usage', async () =>
   })
   const view = render(<CopilotAccountsSection />)
   try {
-    expect(await view.findByText('a')).toBeTruthy()
+    expect(await view.findByText(COPILOT_UNCONFIRMED_TEXT)).toBeTruthy()
+    expect(view.container.textContent).not.toContain('88%')
     fireEvent.click(view.getByRole('button', { name: 'Refresh usage' }))
-    expect(await view.findByText('b')).toBeTruthy()
+    expect(await view.findByText(COPILOT_UNCONFIRMED_TEXT)).toBeTruthy()
+    expect(view.container.textContent).not.toContain('88%')
     expect(getStatus).toHaveBeenCalledTimes(2)
   } finally {
     view.unmount()

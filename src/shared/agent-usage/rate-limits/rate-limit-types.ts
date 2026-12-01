@@ -97,11 +97,12 @@ export type UsageRateLimitMetadata = {
   /** Codex: the managed login this auth rejection actually came from. */
   authFailureAccount?: UsageReadingAccount & { accountId: string }
   /**
-   * GitHub login this Copilot reading belongs to. A successful gh fallback names only the login
-   * in that payload. A failed read names the Copilot CLI login it tried, and omits this when
-   * that login is unknown.
+   * GitHub login this Copilot reading belongs to. Omitted when the account is unconfirmed,
+   * so a cache or gh login is not attached to that reading.
    */
   copilotLogin?: string | null
+  /** This Copilot reading must not be shown as a confirmed account or its remaining credits. */
+  copilotUnconfirmed?: boolean
 }
 
 export type ProviderRateLimits = {
@@ -179,8 +180,11 @@ export type GrokAccountStatus = {
   error: string | null
 }
 
-/** A finished config.json read, including no login. Failures are not the signed-out state. */
-export type CopilotConfigRead = 'ok' | 'read-error' | 'parse-error'
+/**
+ * `unconfirmed` means config.json was not opened. `ok` with no login is signed out.
+ * Read and parse failures are neither signed out nor unconfirmed.
+ */
+export type CopilotConfigRead = 'ok' | 'read-error' | 'parse-error' | 'unconfirmed'
 
 export type CopilotAccountStatus = {
   signedIn: boolean

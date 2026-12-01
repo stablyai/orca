@@ -7,6 +7,7 @@ import { DEFAULT_STATUS_BAR_USAGE_FORMAT } from '../../../../shared/status-bar/s
 import type { UsageRowWidths } from './composition/status-bar-usage-collapse'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '../../store/index'
+import { COPILOT_UNCONFIRMED_TEXT } from '../../../../shared/agent-usage/rate-limits/copilot-unconfirmed'
 import { StatusBarUsageArea } from './StatusBarUsageArea'
 import { previewUsageController } from './status-bar-usage-area-preview'
 
@@ -87,7 +88,8 @@ it('omits the shared Used label and its measured width when only Copilot is show
     <StatusBarUsageArea controller={previewUsageController([COPILOT], 'used')} />
   )
   const text = triggerText(container)
-  expect(text).toContain('88% left')
+  expect(text).toContain(COPILOT_UNCONFIRMED_TEXT)
+  expect(text).not.toContain('88%')
   expect(text).not.toContain('Used')
   expect(container.querySelector('[data-measure-unit]')).toBeNull()
 })
@@ -99,7 +101,8 @@ it('keeps the shared Used label when another provider shares the row', () => {
   )
   const text = triggerText(container)
   expect(text).toContain('Used')
-  expect(text).toContain('88% left')
+  expect(text).toContain(COPILOT_UNCONFIRMED_TEXT)
+  expect(text).not.toContain('88%')
   expect(container.querySelector('[data-measure-unit]')).not.toBeNull()
 })
 

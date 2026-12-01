@@ -931,7 +931,7 @@
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "Show the author and age of the cursor line. Click it to open the commit.",
         "antigravityToggleDescription": "Off by default. Not officially supported by Antigravity; turn on at your own discretion.",
-        "copilotToggleDescription": "Show remaining AI credits from the Copilot CLI account. GitHub CLI is only the fallback."
+        "copilotToggleDescription": "Copilot account and remaining AI credits are unconfirmed."
       },
       "menuBarIcon": {
         "description": "Keep an Orca shortcut and activity indicator in the macOS menu bar.",
@@ -11707,7 +11707,7 @@
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google",
             "copilotUsage": "Copilot usage",
-            "copilotUsageDescription": "Show GitHub Copilot quota in the status bar.",
+            "copilotUsageDescription": "The status bar shows the Copilot account and remaining AI credits as unconfirmed.",
             "copilot": "copilot",
             "github": "github"
           }
@@ -15482,7 +15482,8 @@
         },
         "CopilotAccountsSection": {
           "title": "Copilot",
-          "subtitle": "Copilot CLI is the primary source of AI credits. GitHub CLI is the fallback. Orca only reads usage and never changes that login.",
+          "subtitle": "Orca does not read Copilot CLI credentials.",
+          "unconfirmed": "Copilot account and remaining AI credits are unconfirmed.",
           "dashboardLink": "GitHub Copilot",
           "loading": "Loading…",
           "signedIn": "Signed in",

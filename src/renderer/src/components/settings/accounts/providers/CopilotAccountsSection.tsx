@@ -11,6 +11,7 @@ import type {
   ProviderRateLimits
 } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { COPILOT_AIC_BUCKET_NAME } from '../../../../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
+import { copilotUnconfirmedLabel } from '../../../../../../shared/agent-usage/rate-limits/copilot-unconfirmed'
 import { getDisplayedUsagePercentage } from '../../../../../../shared/agent-usage/display/usage-percentage-display'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { matchesSettingsSearch } from '../../search/settings-search'
@@ -136,6 +137,7 @@ export function CopilotAccountsSection({
   }
 
   const signedIn = status?.signedIn === true
+  const unconfirmed = status?.configRead === 'unconfirmed'
   const buckets = copilotUsage?.buckets ?? []
   const aic = buckets.find((bucket) => bucket.name === COPILOT_AIC_BUCKET_NAME) ?? null
   const detailBuckets = buckets.filter((bucket) => bucket.name !== COPILOT_AIC_BUCKET_NAME)
@@ -167,7 +169,7 @@ export function CopilotAccountsSection({
         }
         description={t(
           'auto.components.settings.CopilotAccountsSection.subtitle',
-          'Copilot CLI is the primary source of AI credits. GitHub CLI is the fallback. Orca only reads usage and never changes that login.'
+          'Orca does not read Copilot CLI credentials.'
         )}
         action={
           <a
@@ -194,6 +196,8 @@ export function CopilotAccountsSection({
               <p className="text-xs text-muted-foreground">
                 {t('auto.components.settings.CopilotAccountsSection.loading', 'Loading…')}
               </p>
+            ) : unconfirmed ? (
+              <p className="text-xs font-medium">{copilotUnconfirmedLabel(t)}</p>
             ) : signedIn ? (
               <>
                 <p className="truncate text-xs font-medium">
@@ -262,7 +266,7 @@ export function CopilotAccountsSection({
           </Button>
         </div>
 
-        {aic ? (
+        {signedIn && !unconfirmed && aic ? (
           <SearchableSetting
             title={t('auto.components.settings.CopilotAccountsSection.usageTitle', 'AI credits')}
             description={

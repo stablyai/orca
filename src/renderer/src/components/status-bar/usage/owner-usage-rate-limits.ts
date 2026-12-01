@@ -6,6 +6,7 @@ import type {
   UsageRateLimitMetadata
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import { copilotUnconfirmedUsage } from '../../../../../shared/agent-usage/rate-limits/copilot-unconfirmed'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import {
@@ -121,7 +122,8 @@ export function describeUnverifiableOwner(
 function adoptRemoteRateLimits(remote: RemoteOwnerRateLimits): DisplayedOwnerRateLimits {
   // Default fields omitted by older hosts without substituting viewer credentials or usage.
   // Optional providers keep undefined. Null stays pending, so an old host that leaves the key
-  // out does not hide the setup CTA the way an explicit null does. A snapshot keeps its identity.
+  // out does not hide the setup CTA the way an explicit null does. A snapshot keeps its identity,
+  // except Copilot: a remote allowance is not a confirmed account's remaining credits.
   return {
     ...remote,
     claude: remote.claude ?? null,
@@ -133,7 +135,8 @@ function adoptRemoteRateLimits(remote: RemoteOwnerRateLimits): DisplayedOwnerRat
     cursor: remote.cursor ?? null,
     zcode: remote.zcode,
     muse: remote.muse,
-    copilot: remote.copilot,
+    copilot:
+      remote.copilot == null ? remote.copilot : copilotUnconfirmedUsage(remote.copilot.updatedAt),
     minimaxCookieConfigured: remote.minimaxCookieConfigured === true,
     minimaxApiKeyConfigured: remote.minimaxApiKeyConfigured === true,
     opencodeGoApiKeyConfigured: remote.opencodeGoApiKeyConfigured === true,

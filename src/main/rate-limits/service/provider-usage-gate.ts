@@ -40,6 +40,18 @@ export function hasZcodeConfiguredCredential(result: ZcodePlanResolvedConfig): b
   return Boolean(result.config.apiKey) || result.error !== null
 }
 
+/** Kept windows are not this account's confirmed remaining credits. */
+function markCopilotUnconfirmed(reading: ProviderRateLimits): ProviderRateLimits {
+  return {
+    ...reading,
+    usageMetadata: {
+      ...reading.usageMetadata,
+      copilotLogin: undefined,
+      copilotUnconfirmed: true
+    }
+  }
+}
+
 /** A reset that has arrived is not a current Copilot window. A missing reset stays current. */
 function restoredCopilotReading(
   saved: ProviderRateLimits | null,
@@ -56,16 +68,21 @@ function restoredCopilotReading(
   const session = keep(saved.session)
   const weekly = keep(saved.weekly)
   if (!session && !weekly && !buckets?.length) {
-    return {
+    return markCopilotUnconfirmed({
       ...saved,
       session: null,
       weekly: null,
       buckets: undefined,
       status: 'unavailable',
       error: null
-    }
+    })
   }
-  return { ...saved, session, weekly, ...(saved.buckets ? { buckets } : {}) }
+  return markCopilotUnconfirmed({
+    ...saved,
+    session,
+    weekly,
+    ...(saved.buckets ? { buckets } : {})
+  })
 }
 
 /** Tracks per-provider usage policies, abort signals, and configured-only probe skips. */

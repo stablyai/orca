@@ -99,8 +99,13 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
       }
     }
 
-    // Unavailability and a rejected Codex login clear the prior reading and its provenance.
-    if (fresh.status === 'unavailable' || isCodexUsageSignInRequired(fresh)) {
+    // Unavailability, an unconfirmed Copilot reading, and a rejected Codex login clear the prior
+    // reading. A cancelled or failed Copilot refresh must not keep the previous allowance.
+    if (
+      fresh.status === 'unavailable' ||
+      fresh.usageMetadata?.copilotUnconfirmed === true ||
+      isCodexUsageSignInRequired(fresh)
+    ) {
       return fresh
     }
 

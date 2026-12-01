@@ -1,13 +1,41 @@
 import { EventEmitter } from 'node:events'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import type * as FsPromises from 'node:fs/promises'
+import type * as NodeFs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import type { IpcMainInvokeEvent } from 'electron'
 
-const { handlers } = vi.hoisted(() => ({
-  handlers: new Map<string, (event: unknown, ...args: unknown[]) => unknown>()
-}))
+const { handlers, configReads } = vi.hoisted(() => {
+  const paths: string[] = []
+  return {
+    handlers: new Map<string, (event: unknown, ...args: unknown[]) => unknown>(),
+    configReads: { paths }
+  }
+})
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>()
+  return {
+    ...actual,
+    readFile: async (...args: Parameters<typeof actual.readFile>) => {
+      configReads.paths.push(String(args[0]))
+      return actual.readFile(...args)
+    }
+  }
+})
+
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof NodeFs>()
+  return {
+    ...actual,
+    readFileSync: (...args: Parameters<typeof actual.readFileSync>) => {
+      configReads.paths.push(String(args[0]))
+      return actual.readFileSync(...args)
+    }
+  }
+})
 
 vi.mock('electron', () => ({
   ipcMain: {
@@ -185,33 +213,31 @@ it('does not retain a settings surface for a renderer that is already gone', asy
   }
 })
 
-it('keeps an unreadable config.json distinct from being signed out', async () => {
+it('does not open config.json and reports the account unconfirmed', async () => {
   await withCopilotHomes(async ({ home }) => {
-    await mkdir(join(home, 'config.json'))
-    const directory = await invoke(STATUS, fakeWindow(1).event())
-    await rm(join(home, 'config.json'), { recursive: true, force: true })
-    const missing = await invoke(STATUS, fakeWindow(2).event())
-    await writeFile(join(home, 'config.json'), '{', 'utf8')
-    const broken = await invoke(STATUS, fakeWindow(3).event())
-    expect(directory).toMatchObject({
-      configRead: 'read-error',
-      signedIn: false,
-      error: 'Copilot config.json could not be read (EISDIR)'
-    })
-    expect(missing).toEqual({
+    configReads.paths.length = 0
+    const unconfirmed = {
       signedIn: false,
       login: null,
       planType: null,
       error: null,
-      configRead: 'ok'
-    })
-    expect(directory).not.toEqual(missing)
-    expect(broken).toMatchObject({
-      configRead: 'parse-error',
-      signedIn: false,
-      error: 'Copilot config.json could not be parsed'
-    })
-    expect(broken).not.toEqual(missing)
-    expect(broken).not.toEqual(directory)
+      configRead: 'unconfirmed'
+    }
+    await mkdir(join(home, 'config.json'))
+    const directory = await invoke(STATUS, fakeWindow(1).event())
+    await rm(join(home, 'config.json'), { recursive: true, force: true })
+    const missing = await invoke(STATUS, fakeWindow(2).event())
+    await writeFile(
+      join(home, 'config.json'),
+      JSON.stringify({ fixtureMarker: 'fixture-marker', lastLoggedInUser: { login: 'cli-user' } }),
+      'utf8'
+    )
+    const marked = await invoke(STATUS, fakeWindow(3).event())
+    const target = join(home, 'config.json')
+    expect(directory).toEqual(unconfirmed)
+    expect(missing).toEqual(unconfirmed)
+    expect(marked).toEqual(unconfirmed)
+    expect(JSON.stringify(marked)).not.toContain('fixture-marker')
+    expect(configReads.paths.filter((path) => path === target)).toEqual([])
   })
 })

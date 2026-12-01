@@ -44,7 +44,11 @@ export function isProviderConfigured(
   provider: ProviderRateLimits | null | undefined
 ): provider is ProviderRateLimits {
   // Older main processes may omit newer provider keys during HMR.
-  if (provider == null || provider.status === 'unavailable') {
+  // An unconfirmed Copilot reading stays visible. Other unavailable snapshots stay hidden.
+  if (provider == null) {
+    return false
+  }
+  if (provider.status === 'unavailable' && provider.usageMetadata?.copilotUnconfirmed !== true) {
     return false
   }
   if (provider.status === 'fetching' && !hasUsageData(provider)) {

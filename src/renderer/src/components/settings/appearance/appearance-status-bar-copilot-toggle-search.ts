@@ -14,7 +14,7 @@ export function getCopilotStatusBarToggleSearchEntry(): {
     title: translate('auto.components.settings.appearance.search.copilotUsage', 'Copilot usage'),
     description: translate(
       'auto.components.settings.appearance.search.copilotUsageDescription',
-      'Show GitHub Copilot quota in the status bar.'
+      'The status bar shows the Copilot account and remaining AI credits as unconfirmed.'
     ),
     keywords: [
       ...translateSearchKeyword(
@@ -27,7 +27,7 @@ export function getCopilotStatusBarToggleSearchEntry(): {
     ],
     toggleDescription: translate(
       'settings.appearance.statusBar.copilotToggleDescription',
-      'Show remaining AI credits from the Copilot CLI account. GitHub CLI is only the fallback.'
+      'Copilot account and remaining AI credits are unconfirmed.'
     )
   }
 }

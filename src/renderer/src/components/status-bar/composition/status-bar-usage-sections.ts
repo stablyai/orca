@@ -4,7 +4,6 @@ import type {
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { isCursorUsageBucket } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
-import { COPILOT_AIC_BUCKET_NAME } from '../../../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { formatRateLimitWindowChipLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
@@ -26,9 +25,8 @@ export function getStatusBarUsageSections(
     return []
   }
   if (p.provider === 'copilot') {
-    // The chip is remaining AI credits. Chat and completions stay in the details panel.
-    const aic = (p.buckets ?? []).find((bucket) => bucket.name === COPILOT_AIC_BUCKET_NAME)
-    return aic ? [{ key: aic.name, window: aic, label: aic.name, labelFirst: true }] : []
+    // The account is unconfirmed, so neither the chip nor its overflow shows an AIC percentage.
+    return []
   }
   if (mode === 'compact') {
     // Why 'all': the status bar keeps its original headline, Fable included.

@@ -73,6 +73,8 @@ it('drops an AIC window that reset while Copilot was hidden and keeps a current 
   expect(restored?.status).toBe('ok')
   expect(restored?.session).toBeNull()
   expect(restored?.buckets?.map((bucket) => bucket.name)).toEqual(['Chat'])
+  expect(restored?.usageMetadata?.copilotUnconfirmed).toBe(true)
+  expect(restored?.usageMetadata?.copilotLogin).toBeUndefined()
 })
 
 it('does not restore an AIC percentage when every Copilot window has reset', () => {
@@ -80,6 +82,7 @@ it('does not restore an AIC percentage when every Copilot window has reset', () 
   expect(restored?.status).toBe('unavailable')
   expect(restored?.session).toBeNull()
   expect(restored?.buckets).toBeUndefined()
+  expect(restored?.usageMetadata?.copilotUnconfirmed).toBe(true)
   expect(restored).not.toBe(providerDisabledUsageSnapshot('copilot'))
 })
 
@@ -88,4 +91,6 @@ it('restores a Copilot AIC window that is still in the future', () => {
   expect(restored?.status).toBe('ok')
   expect(restored?.session?.usedPercent).toBe(40)
   expect(restored?.buckets?.map((bucket) => bucket.name)).toEqual(['AIC', 'Chat'])
+  expect(restored?.usageMetadata?.copilotUnconfirmed).toBe(true)
+  expect(restored?.usageMetadata?.copilotLogin).toBeUndefined()
 })

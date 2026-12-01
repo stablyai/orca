@@ -5,6 +5,8 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import { DEFAULT_STATUS_BAR_USAGE_FORMAT } from '../../../../../shared/status-bar/status-bar-usage-format'
 import { useAppStore } from '../../../store/index'
 import * as usageSections from '../composition/status-bar-usage-sections'
+import { COPILOT_UNCONFIRMED_TEXT } from '../../../../../shared/agent-usage/rate-limits/copilot-unconfirmed'
+import { ProviderPanel } from './provider-usage-panel'
 import { ProviderSegment } from './StatusBarProviderSegment'
 import { UsageOverflowChip } from './usage-overflow-chip'
 
@@ -91,15 +93,16 @@ it('keeps naming hidden providers in the overflow chip tooltip', () => {
   expect(chipTitle(container)).toBe('Also: Claude Fable 96% used')
 })
 
-it('shows only AIC remaining on the Copilot chip when the shared template lists every bucket', () => {
+it('shows the unconfirmed sentence instead of an AIC percentage', () => {
   useAppStore.setState({ statusBarUsageFormat: { template: '{buckets}' } })
   const { container } = render(<ProviderSegment p={COPILOT} display="used" />)
   const text = container.textContent ?? ''
-  expect(text).toContain('AIC')
-  expect(text).toContain('88% left')
+  expect(text).toContain(COPILOT_UNCONFIRMED_TEXT)
+  expect(text).not.toContain('88%')
+  expect(text).not.toContain('AIC')
   expect(text).not.toContain('Chat')
   expect(text).not.toContain('Completions')
-  expect(text).not.toContain('% used')
+  expect(text).not.toContain('%')
 })
 
 it('does not look like an empty success when Copilot has no AIC bucket', () => {
@@ -109,12 +112,13 @@ it('does not look like an empty success when Copilot has no AIC bucket', () => {
   }
   const { container } = render(<ProviderSegment p={chatOnly} display="used" />)
   const text = container.textContent ?? ''
-  expect(text).toContain('--')
+  expect(text).toContain(COPILOT_UNCONFIRMED_TEXT)
+  expect(text).not.toContain('--')
   expect(text).not.toContain('%')
   expect(text).not.toContain('Chat')
 })
 
-it('shows a warning on a narrow chip when a failed Copilot refresh still has Chat', () => {
+it('shows unconfirmed instead of a warning when a failed Copilot refresh still has Chat', () => {
   const failed: ProviderRateLimits = {
     ...COPILOT,
     status: 'error',
@@ -124,15 +128,24 @@ it('shows a warning on a narrow chip when a failed Copilot refresh still has Cha
   }
   const { container } = render(<ProviderSegment p={failed} compact mode="compact" display="used" />)
   const text = container.textContent ?? ''
-  expect(container.querySelector('.lucide-triangle-alert')).not.toBeNull()
+  expect(text).toContain(COPILOT_UNCONFIRMED_TEXT)
+  expect(container.querySelector('.lucide-triangle-alert')).toBeNull()
   expect(text).not.toContain('--')
   expect(text).not.toContain('AIC')
   expect(text).not.toContain('%')
+})
+
+it('shows the same unconfirmed sentence in the details panel', () => {
+  const { container } = render(<ProviderPanel p={COPILOT} />)
+  const text = container.textContent ?? ''
+  expect(text).toContain(COPILOT_UNCONFIRMED_TEXT)
+  expect(text).not.toContain('88%')
+  expect(text).not.toContain('AIC')
 })
 
 it('names a hidden Copilot chip as remaining while other hidden chips follow the global display', () => {
   const { container } = render(
     <UsageOverflowChip hidden={[FABLE, COPILOT]} providerCount={3} display="used" />
   )
-  expect(chipTitle(container)).toBe('Also: Claude Fable 96% used, Copilot AIC 88% left')
+  expect(chipTitle(container)).toBe(`Also: Claude Fable 96% used, ${COPILOT_UNCONFIRMED_TEXT}`)
 })

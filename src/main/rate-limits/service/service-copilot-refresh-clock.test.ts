@@ -201,13 +201,12 @@ it('still refetches another provider from its own updatedAt one second after a m
   }
 })
 
-it('drops a Copilot window that reset after the cache was stored and before this query', async () => {
+it('does not publish a cached AIC or a gh allowance on the first lookup', async () => {
   const retrievedAt = start - 60 * 60 * 1000
-  const resetAt = new Date(start - 30 * 60 * 1000).toISOString()
   copilotDoubles.readUser.mockResolvedValue({
     payload: {
       login: 'cli-user',
-      quota_reset_date: resetAt,
+      quota_reset_date: '2026-12-01',
       quota_snapshots: {
         premium_interactions: {
           entitlement: 6500,
@@ -243,13 +242,67 @@ it('drops a Copilot window that reset after the cache was stored and before this
   const service = new RateLimitService()
   try {
     const state = await service.refresh()
-    expect(copilotDoubles.runCommand).toHaveBeenCalledTimes(1)
+    expect(copilotDoubles.readUser).toHaveBeenCalledTimes(1)
+    expect(copilotDoubles.runCommand).not.toHaveBeenCalled()
+    expect(state.copilot?.usageMetadata?.copilotUnconfirmed).toBe(true)
+    expect(state.copilot?.usageMetadata?.copilotLogin).toBeUndefined()
+    expect(state.copilot?.session).toBeNull()
+    expect(state.copilot?.buckets).toBeUndefined()
     expect(state.copilot?.updatedAt).toBe(start)
     expect(state.copilot?.updatedAt).not.toBe(retrievedAt)
-    expect(state.copilot?.session?.usedPercent).toBe(60)
-    expect(state.copilot?.status).toBe('ok')
   } finally {
     service.stop()
+  }
+})
+
+it('replaces a previous Copilot allowance when usage is refreshed', async () => {
+  const copilot = vi.mocked(fetchCopilotRateLimits)
+  copilot.mockImplementationOnce(async () => cachedCopilotReading())
+  const service = new RateLimitService()
+  try {
+    const first = await service.refresh()
+    expect(first.copilot?.session?.usedPercent).toBe(93.3)
+    const second = await service.refresh()
+    expect(copilotDoubles.runCommand).not.toHaveBeenCalled()
+    expect(second.copilot?.usageMetadata?.copilotUnconfirmed).toBe(true)
+    expect(second.copilot?.usageMetadata?.copilotLogin).toBeUndefined()
+    expect(second.copilot?.session).toBeNull()
+    expect(second.copilot?.buckets).toBeUndefined()
+  } finally {
+    service.stop()
+  }
+})
+
+class CopilotPolicyProbe extends RateLimitService {
+  apply(fresh: ProviderRateLimits, previous: ProviderRateLimits | null): ProviderRateLimits {
+    return this.applyStalePolicy(fresh, previous)
+  }
+}
+
+it('does not keep a previous Copilot allowance when the refresh is cancelled', () => {
+  const probe = new CopilotPolicyProbe()
+  try {
+    const fresh: ProviderRateLimits = {
+      provider: 'copilot',
+      session: null,
+      weekly: null,
+      updatedAt: start,
+      error: 'Copilot usage refresh was cancelled.',
+      status: 'error',
+      usageMetadata: {
+        source: 'cli',
+        attemptedSources: ['cli'],
+        failureKind: 'usage-unavailable',
+        copilotUnconfirmed: true
+      }
+    }
+    const kept = probe.apply(fresh, cachedCopilotReading())
+    expect(kept).toBe(fresh)
+    expect(kept.session).toBeNull()
+    expect(kept.buckets).toBeUndefined()
+    expect(kept.usageMetadata?.copilotLogin).toBeUndefined()
+  } finally {
+    probe.stop()
   }
 })
 

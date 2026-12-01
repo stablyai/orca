@@ -113,7 +113,18 @@ it('treats an explicit null optional provider as pending and keeps a snapshot', 
   const withSnapshots = adopt(remoteWithRequiredSettled({ zcode, muse, copilot }))
   expect(withSnapshots.zcode).toBe(zcode)
   expect(withSnapshots.muse).toBe(muse)
-  expect(withSnapshots.copilot).toBe(copilot)
+  expect(withSnapshots.copilot).not.toBe(copilot)
+  expect(withSnapshots.copilot).toMatchObject({
+    provider: 'copilot',
+    status: 'ok',
+    session: null,
+    updatedAt: 5,
+    error: null,
+    usageMetadata: { copilotUnconfirmed: true }
+  })
+  expect(withSnapshots.copilot?.buckets).toBeUndefined()
+  expect(withSnapshots.copilot?.usageMetadata?.copilotLogin).toBeUndefined()
+  expect(JSON.stringify(withSnapshots.copilot)).not.toContain('AIC')
 })
 
 it('leaves every omitted optional provider undefined', () => {

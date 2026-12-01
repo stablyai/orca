@@ -31,6 +31,7 @@ import { formatUsageChipTitle } from './usage-chip-title'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, useIntlLocale, type Translate } from '@/i18n/use-translate'
 import { getStatusBarUsageSections } from '../composition/status-bar-usage-sections'
+import { copilotUnconfirmedLabel } from '../../../../../shared/agent-usage/rate-limits/copilot-unconfirmed'
 import { GroupedPoolUsage } from './usage-grouped-pools'
 import { formatStatusBarSectionLabel } from './usage-pool-label'
 import {
@@ -264,7 +265,7 @@ export function ProviderSegment({
   const usageFormat = useAppStore((state) => state.statusBarUsageFormat)
   const template = resolveStatusBarUsageTemplate(usageFormat, provider)
   // A shared template can name every bucket and the global Used/Remaining choice.
-  // Copilot's chip stays AIC remaining, including the word left.
+  // Copilot stays on the unconfirmed sentence, so a template cannot turn it into a percentage.
   const chipTemplate = provider === 'copilot' ? null : template
   const statusLabel = p ? getProviderUsageStatusLabel(p, t) : ''
   // Why: not a problem; the CLI updates its own login the next time it runs.
@@ -308,6 +309,16 @@ export function ProviderSegment({
     )
   }
 
+  if (provider === 'copilot') {
+    const unconfirmed = copilotUnconfirmedLabel(t)
+    return (
+      <span className="inline-flex items-center gap-1 text-muted-foreground" title={unconfirmed}>
+        <ProviderIcon provider={provider} size={12} />
+        <span className="text-[11px] font-medium">{unconfirmed}</span>
+      </span>
+    )
+  }
+
   if (p.status === 'unavailable') {
     return (
       <span className="inline-flex items-center gap-1 text-muted-foreground/50">
@@ -331,15 +342,6 @@ export function ProviderSegment({
       <span className="inline-flex items-center gap-1 text-muted-foreground">
         <UsageErrorAlert label={description} />
         <ProviderIcon provider={provider} size={12} />
-      </span>
-    )
-  }
-
-  // Chat or completions are not the chip. An ok reading with no AIC must not look like a success.
-  if (provider === 'copilot' && p.status === 'ok' && !hasChipWindow) {
-    return (
-      <span className="inline-flex items-center gap-1 text-muted-foreground/50">
-        <ProviderIcon provider={provider} size={12} /> --
       </span>
     )
   }
