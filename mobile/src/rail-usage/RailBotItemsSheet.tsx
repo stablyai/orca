@@ -199,9 +199,9 @@ export function RailBotItemsSheet({
             openOwnerId.current = ownerId
             walk.open(item, section)
           }}
-          onLongPress={() => {
+          onLongPress={(anchor) => {
             sheetOwnerId.current = ownerId
-            setSheet({ kind: 'row', item })
+            setSheet({ kind: 'row', item, anchor })
           }}
         />
       )
