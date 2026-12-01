@@ -249,6 +249,32 @@ async function startWorker({
     ])
     timeline.flush()
   }
+  const providerError = async (kind: 'providerRetrying' | 'providerResponseFailed') => {
+    timeline.apply([
+      {
+        type: 'item.open',
+        item: kind,
+        join: { turn: 'work' },
+        body: {
+          kind: 'status',
+          ...agentSessionFailureWords(agentSessionFailureFact(kind), { surface: 'row' })
+        }
+      },
+      ...(kind === 'providerResponseFailed'
+        ? [
+            {
+              type: 'turn.end',
+              turn: 'work',
+              state: 'completed',
+              outcome: 'failure',
+              at: NOW
+            } as const
+          ]
+        : [])
+    ])
+    await sink.written?.()
+    await Promise.all(reports)
+  }
   const record = () => current.store.requireWritableRecord(SESSION)
   const project = () =>
     projectWorkerFleet({
@@ -295,6 +321,7 @@ async function startWorker({
     endTimeline,
     finishAtUsageLimit,
     writePartialReply,
+    providerError,
     readReports,
     reportExit,
     resume,
@@ -308,6 +335,30 @@ async function startWorker({
     mailWorker
   }
 }
+
+it('settles a worker and wakes its Run only after the provider exhausts its retries', async () => {
+  const worker = await startWorker()
+  const wakeStates: string[] = []
+  worker.deps.notify = () => {
+    wakeStates.push(worker.database.getDispatchContextById(worker.dispatch.id)?.status ?? '')
+  }
+
+  await worker.providerError('providerRetrying')
+  expect(worker.database.getWorkerDispatch(worker.dispatch.id)?.state).toBe('ready')
+  expect(wakeStates).toEqual([])
+
+  await worker.providerError('providerResponseFailed')
+  const reports = worker.database.getUnreadRunMailbox(worker.task.run_id, 20, ['worker_done'])
+  expect(worker.database.getDispatchContextById(worker.dispatch.id)?.status).toBe('failed')
+  expect(worker.database.getWorkerDispatch(worker.dispatch.id)?.state).toBe('failed')
+  expect(reports).toHaveLength(1)
+  expect(JSON.parse(reports[0]!.payload ?? 'null')).toMatchObject({
+    dispatchId: worker.dispatch.id,
+    outcome: 'failed',
+    failureKind: 'providerResponseFailed'
+  })
+  expect(wakeStates).toEqual(['failed'])
+})
 
 it('reports the same interrupted request once and offers in-place resume after the adapter settles it first', async () => {
   const worker = await startWorker()

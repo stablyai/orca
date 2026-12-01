@@ -1,5 +1,8 @@
 import type { AgentPaneChange } from '../../../../agent-hooks/observations/agent-transition-detector'
-import { agentVerdictDisplayMark } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
+import {
+  agentMainAgentVerdict,
+  agentVerdictDisplayMark
+} from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   hookRowAgentPhase,
@@ -35,6 +38,7 @@ import {
 } from '../../db/worker-presence/worker-presence-store'
 import { resolveTerminalWorkerDispatch } from './terminal-worker-dispatch'
 import { terminalRequestError } from './terminal-request-error'
+import { reportWorkerTurnFailure } from '../reports/worker-turn-failure-report'
 export { resolveTerminalWorkerDispatch }
 
 export type TerminalWorkerTurnStopsDeps = WorkerTurnStopReportDeps & {
@@ -169,6 +173,25 @@ export class TerminalWorkerTurnStops {
       !resolved ||
       (this.deps.getProcessIncarnation(resolved.handle) ?? resolved.handle) !== incarnation
     ) {
+      return
+    }
+    if (
+      agentMainAgentVerdict(stop.row) === 'failure' &&
+      requestError?.kind !== 'usageLimitReached' &&
+      (resolved.target.kind === 'remote' ||
+        resolved.db.getWorkerDispatch(resolved.target.dispatch.id))
+    ) {
+      reportWorkerTurnFailure(
+        resolved.db,
+        resolved.target,
+        {
+          from: resolved.handle,
+          text: requestError?.text ?? 'The agent ended its turn with an error.',
+          detail: requestError?.detail ?? lastOutput,
+          kind: requestError?.kind
+        },
+        this.deps
+      )
       return
     }
     // A failed turn already reported while its children ran is the same failure once they settle.

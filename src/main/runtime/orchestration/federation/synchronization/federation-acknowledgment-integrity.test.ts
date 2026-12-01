@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../../db/orchestration-db'
+import { TerminalWorkerTurnStops } from '../../workers/turn-stops/terminal-worker-turn-stops'
+import {
+  parseFederatedLifecycle,
+  parseRelayedMessage
+} from '../../legacy-remote-home/federation-sync-message'
 import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
@@ -10,7 +15,7 @@ describe('federation acknowledgment integrity', () => {
 
   afterEach(() => db?.close())
 
-  function createReadyAttachment(protocolVersion: number): {
+  function createAttachment(protocolVersion: number): {
     db: OrchestrationDb
     dispatchId: string
   } {
@@ -30,6 +35,11 @@ describe('federation acknowledgment integrity', () => {
         payloadHash: `attach_hash_${protocolVersion}`
       }
     })
+    return { db, dispatchId }
+  }
+
+  function createReadyAttachment(protocolVersion: number) {
+    const { db, dispatchId } = createAttachment(protocolVersion)
     db.recordRemoteAttachmentStage({
       dispatchId,
       stage: 'input_accepted',
@@ -37,6 +47,77 @@ describe('federation acknowledgment integrity', () => {
     })
     return { db, dispatchId }
   }
+
+  it('relays a terminal worker’s failed turn as a settlement the Run home can acknowledge once', async () => {
+    const { db, dispatchId } = createAttachment(3)
+    const taskId = 'task_protocol_3'
+    const paneKey = 'tab:11111111-1111-4111-8111-111111111111'
+    const handle = 'term_worker'
+    db.prepareRemoteAttachmentAuthority({
+      dispatchId,
+      paneKey,
+      processIncarnation: 'worker:1',
+      terminalHandle: handle,
+      worktreeId: 'test-workspace',
+      setupState: 'not_applicable',
+      effects: []
+    })
+    db.markRemoteAttachmentReady(dispatchId)
+    const stops = new TerminalWorkerTurnStops({
+      getDb: () => db,
+      isWaitingForMail: () => false,
+      notify: () => {},
+      readHookRow: () => ({
+        agentType: 'codex',
+        paneKey,
+        connectionId: null,
+        prompt: '',
+        receivedAt: 10,
+        stateStartedAt: 10,
+        state: 'done',
+        mainAgent: { state: 'done', outcome: 'failure', stateStartedAt: 10 }
+      }),
+      setTimer: () => ({ cancel: () => {} }),
+      getHandle: () => handle,
+      getProcessIncarnation: () => 'worker:1',
+      readScreen: async () => ({
+        handle,
+        tail: ['The provider stream closed.'],
+        status: 'running',
+        truncated: false,
+        nextCursor: null
+      }),
+      takeOpenApproval: async () => null,
+      markApprovalReported: () => {}
+    })
+
+    await stops.reportRestingPane(paneKey)
+    await stops.reportRestingPane(paneKey)
+    const relays = db.listPendingFederationRelay(dispatchId, 'to_home')
+    expect(relays).toHaveLength(1)
+    const relay = relays[0]!
+    expect(relay.kind).toBe('worker_done')
+    expect(
+      parseFederatedLifecycle(
+        parseRelayedMessage(relay.payload),
+        relay.message_id,
+        dispatchId,
+        taskId
+      )
+    ).toMatchObject({
+      kind: 'worker_report',
+      taskId,
+      outcome: 'failed'
+    })
+    expect(db.getRemoteDispatchAttachment(dispatchId)?.state).toBe('ready')
+    db.acknowledgeFederationRelay({
+      dispatchId,
+      direction: 'to_home',
+      throughSequence: relay.sequence,
+      settleRemoteReports: [{ sequence: relay.sequence, outcome: 'failed' }]
+    })
+    expect(db.getRemoteDispatchAttachment(dispatchId)?.state).toBe('failed')
+  })
 
   function enqueueCompletion(
     target: OrchestrationDb,

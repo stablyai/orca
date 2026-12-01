@@ -20,6 +20,7 @@ import { parsePayload } from './chat-worker-usage-limit-stall-report'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
 import { observeWorkerEnd } from '../lifecycle/worker-exit-observation'
+import { reportWorkerTurnFailure } from '../reports/worker-turn-failure-report'
 
 type ChatWorkerDispatch = { dispatch: DispatchContextRow; from: string }
 
@@ -211,6 +212,15 @@ export async function escalateChatWorkerError(
           },
           deps
         )
+        continue
+      }
+      if (
+        request.kind === 'turn' &&
+        request.outcome === 'failure' &&
+        kind !== 'usageLimitReached' &&
+        db.getWorkerDispatch(dispatch.id)
+      ) {
+        reportWorkerTurnFailure(db, { kind: 'local', dispatch }, { from, text, detail, kind }, deps)
         continue
       }
       observeWorker(
