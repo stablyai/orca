@@ -29454,7 +29454,7 @@
       "title": "Bots",
       "newBot": "Yeni bot",
       "emptyCardTitle": "Yapay zekâ takım arkadaşınız",
-      "emptyTemplates": "Şablonlar",
+      "emptySkip": "Atla",
       "expand": "Botları genişlet",
       "collapse": "Botları daralt",
       "summary": "{{action}}: {{total}} bot; {{attention}} bot sizden işlem bekliyor, {{unread}} okunmamış, {{working}} bot çalışıyor",

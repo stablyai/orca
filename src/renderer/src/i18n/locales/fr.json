@@ -29546,7 +29546,7 @@
       "newBot": "Nouveau bot",
       "startFromScratch": "Partir de zéro",
       "emptyCardTitle": "Votre coéquipier IA",
-      "emptyTemplates": "Modèles",
+      "emptySkip": "Ignorer",
       "expand": "Déplier la section Bots",
       "collapse": "Replier la section Bots",
       "summary": "{{action}} · bots : {{total}} · à traiter : {{attention}} · non lus : {{unread}} · en activité : {{working}}",

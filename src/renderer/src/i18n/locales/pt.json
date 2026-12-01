@@ -30541,7 +30541,7 @@
       "title": "Bots",
       "newBot": "Novo bot",
       "emptyCardTitle": "Seu colega de equipe de IA",
-      "emptyTemplates": "Modelos",
+      "emptySkip": "Pular",
       "expand": "Expandir bots",
       "collapse": "Recolher bots",
       "summary": "{{action}}, {{total}} bots, {{attention}} precisam de você, {{unread}} não lidos, {{working}} trabalhando",

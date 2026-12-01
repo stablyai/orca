@@ -30058,7 +30058,7 @@
       "title": "Bots",
       "newBot": "Новый бот",
       "emptyCardTitle": "Ваш ИИ-коллега",
-      "emptyTemplates": "Шаблоны",
+      "emptySkip": "Пропустить",
       "expand": "Развернуть «Боты»",
       "collapse": "Свернуть «Боты»",
       "summary": "{{action}}, ботов: {{total}}, требуют вас: {{attention}}, непрочитанных: {{unread}}, работают: {{working}}",
