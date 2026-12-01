@@ -70,7 +70,13 @@ export function useStructuredAgentSessionRailOutline({
     hasOlder: state.hasOlder,
     contextFloor: agentSessionContextFloorSequence(contextFloor, state.epoch)
   })
-  const requestKey = enabled && view.kind === 'stale' ? cacheKey : null
+  const [revalidatedKey, setRevalidatedKey] = useState<string | null>(null)
+  const requestKey =
+    enabled &&
+    cacheKey !== null &&
+    (view.kind === 'stale' || (view.kind === 'fresh' && revalidatedKey !== cacheKey))
+      ? cacheKey
+      : null
   const [retry, setRetry] = useState<{ key: string | null; attempt: number }>({
     key: null,
     attempt: 0
@@ -94,6 +100,7 @@ export function useStructuredAgentSessionRailOutline({
             rememberRailOutline(resultKey, result)
             if (resultKey === requestKey) {
               setStored({ key: resultKey, outline: result })
+              setRevalidatedKey(resultKey)
             }
           }
         },
