@@ -10,7 +10,11 @@ import {
 } from '../../../../../../../shared/agent-session/identity/orca-session-address'
 import type { WorkerTerminalReleaseRuntime } from '../../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
 import type { StructuredWorkerIdentity } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
-import { stopStructuredWorkerForRelease } from './structured-worker-release-stop'
+import {
+  answerStructuredReleaseRejection,
+  stopStructuredWorkerForRelease
+} from './structured-worker-release-stop'
+import { TRANSIENT_WORKER_RELEASE_RECOVERY } from './worker-release-close-error'
 import { reopenWorkerChat } from '../follow-up/worker-follow-up-placement'
 
 const BOT_CHAT = createOrcaSessionId(randomUUID)
@@ -188,7 +192,7 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
     return dispatchId
   }
 
-  async function release(dispatchId: string) {
+  async function release(dispatchId: string, { asCompletion = false } = {}) {
     const resource = db.getWorkerTerminalResourceByOwner(dispatchId)!
     const structured: StructuredWorkerIdentity = {
       handle: resource.terminal_handle,
@@ -199,17 +203,162 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
       worktreeId: resource.worktree_id ?? '',
       hostScope: { kind: 'local', hostId: 'local' }
     }
-    const receipt = await stopStructuredWorkerForRelease({
-      structured,
-      dispatchId,
-      resource,
-      runtime,
-      db,
+    // Admitted before any keep-open, at revision 0.
+    const stop = { structured, dispatchId, resource, runtime, db, admittedAttempt: 0 }
+    const lane = { admitted: false }
+    const stopping = stopStructuredWorkerForRelease({
+      ...stop,
+      lane,
       archiveSource: null,
       archiveStatus: null
     })
+    // Completion answers a rejection outside its PTY catch, this way.
+    const receipt = await (asCompletion
+      ? stopping.catch((error: unknown) =>
+          answerStructuredReleaseRejection({ ...stop, lane, error })
+        )
+      : stopping)
     return { receipt, row: db.getWorkerTerminalResource(resource.id)! }
   }
+
+  /** Keep open, Allow Auto-Close and the timer's claim, through their real writers: a newer automatic request. */
+  function claimNewerRequest(dispatchId: string) {
+    const paneKey = `chat_${dispatchId}`
+    // The worker finished, as the timer's claim requires.
+    db.db
+      .prepare("UPDATE worker_dispatches SET state = 'succeeded' WHERE dispatch_id = ?")
+      .run(dispatchId)
+    expect(db.keepWorkerTerminalOpen(paneKey)).toBe(1)
+    expect(db.allowWorkerTerminalAutoClose(paneKey, () => 0)).toBe(1)
+    expect(db.claimDueWorkerTerminalAutoReleases(Date.now())).toBe(1)
+    return db.getWorkerTerminalResourceByOwner(dispatchId)!
+  }
+
+  /** Sleep reaches the lane only after a newer request became durable, then `finish`es. */
+  function sleepAfterNewerRequest(
+    dispatchId: string,
+    finish: (admit: ((sessionId: string, work: typeof laneWork) => boolean) | undefined) => boolean
+  ) {
+    const seen: { newer?: ReturnType<typeof claimNewerRequest> } = {}
+    sleepWorkspaces.mockImplementationOnce(async (_request, admit) => {
+      seen.newer = claimNewerRequest(dispatchId)
+      const stopped = finish(admit)
+      return [{ worktreeId: 'wt-made', chatFailed: !stopped, receipts: [] }]
+    })
+    return seen
+  }
+
+  const superseded = (dispatchId: string) =>
+    `An earlier release of this terminal was superseded; newer release intent is pending. Check with: orca orchestration worker-show --dispatch ${dispatchId} --json`
+
+  it.each(['busy', 'unknown'] as const)(
+    'never defers, or restarts, a newer automatic request from a stale lane admission (%s)',
+    async (state) => {
+      const dispatchId = armAutoRelease(
+        startWorker({ from: BOT_CHAT, worktreeId: 'wt-made', createdIt: true })
+      )
+      const seen = sleepAfterNewerRequest(dispatchId, (admit) =>
+        Boolean(admit?.('worker-chat', { sessionId: 'worker-chat', state }))
+      )
+
+      const { receipt, row } = await release(dispatchId)
+
+      expect(receipt).toMatchObject({
+        state: 'release_pending',
+        processAction: 'none',
+        recovery: superseded(dispatchId)
+      })
+      expect(row).toEqual(seen.newer)
+      expect(mocks.close).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each(['chunk_load_failed', 'Terminal endpoint not connected', 'terminal not found'])(
+    'answers a stop rejected after a newer request became durable without touching it (%s)',
+    async (message) => {
+      const dispatchId = armAutoRelease(
+        startWorker({ from: BOT_CHAT, worktreeId: 'wt-made', createdIt: true })
+      )
+      const seen = sleepAfterNewerRequest(dispatchId, () => {
+        throw new Error(message)
+      })
+
+      const { receipt, row } = await release(dispatchId, { asCompletion: true })
+
+      expect(receipt).toMatchObject({
+        state: 'release_pending',
+        processAction: 'none',
+        recovery: superseded(dispatchId)
+      })
+      // Field for field: still requested at the newer revision, with no error and no settle.
+      expect(row).toEqual(seen.newer)
+    }
+  )
+
+  it.each([
+    ['Terminal endpoint not connected', 'release_pending', 'releasing'],
+    ['chunk_load_failed', 'release_unknown', 'unknown'],
+    // An absent target after a rejected stop proves no exit: never settled.
+    ['terminal not found', 'release_unknown', 'unknown']
+  ] as const)(
+    'answers its own rejected stop from its own row, and never settles it (%s)',
+    async (message, state, releaseState) => {
+      sleepWorkspaces.mockRejectedValueOnce(new Error(message))
+
+      const { receipt, row } = await release(
+        startWorker({ from: BOT_CHAT, worktreeId: 'wt-made', createdIt: true }),
+        { asCompletion: true }
+      )
+
+      expect(receipt).toMatchObject({ state, processAction: 'none', lastError: message })
+      if (state === 'release_pending') {
+        expect(receipt.recovery).toBe(TRANSIENT_WORKER_RELEASE_RECOVERY)
+      }
+      expect(row.release_state).toBe(releaseState)
+    }
+  )
+
+  it('reports a same-revision request made after its own lane deferred as pending, not superseded', async () => {
+    const dispatchId = armAutoRelease(
+      startWorker({ from: BOT_CHAT, worktreeId: 'wt-made', createdIt: true })
+    )
+    sleepWorkspaces.mockImplementationOnce(async (_request, admit) => {
+      expect(admit?.('worker-chat', { sessionId: 'worker-chat', state: 'busy' })).toBe(false)
+      // The coordinator releases the deferred worker: no keep-open, so the revision stays.
+      db.db
+        .prepare("UPDATE worker_dispatches SET state = 'succeeded' WHERE dispatch_id = ?")
+        .run(dispatchId)
+      expect(db.requestWorkerTerminalRelease(dispatchId).disposition).toBe('requested')
+      return [{ worktreeId: 'wt-made', chatFailed: true, receipts: [] }]
+    })
+
+    const { receipt, row } = await release(dispatchId)
+
+    expect(receipt).toMatchObject({
+      state: 'release_pending',
+      processAction: 'none',
+      recovery: `A release request for this terminal is still pending; recovery will retry it after the next terminal inventory. Check with: orca orchestration worker-show --dispatch ${dispatchId} --json`
+    })
+    expect(row.release_state).toBe('requested')
+  })
+
+  it('reports a close only once its own lane admitted it', async () => {
+    const dispatchId = armAutoRelease(
+      startWorker({ from: BOT_CHAT, worktreeId: 'wt-made', createdIt: true })
+    )
+    sleepWorkspaces.mockImplementationOnce(async (_request, admit) => {
+      expect(admit?.('worker-chat', { sessionId: 'worker-chat', state: 'idle' })).toBe(true)
+      throw new Error('chunk_load_failed')
+    })
+
+    const { receipt, row } = await release(dispatchId, { asCompletion: true })
+
+    expect(receipt).toMatchObject({
+      state: 'release_unknown',
+      processAction: 'closed_agent_terminal'
+    })
+    expect(row.release_state).toBe('unknown')
+  })
 
   it('sleeps instead of closing, settles the release, and drops the parked mail', async () => {
     const { receipt, row } = await release(

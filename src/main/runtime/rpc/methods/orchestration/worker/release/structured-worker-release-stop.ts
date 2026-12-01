@@ -12,6 +12,11 @@ import {
 import type { WorkerReleaseReceipt } from './worker-release-completion'
 import { releaseUnknownRecovery } from './worker-release-unknown-recovery'
 import { sleepChatWorkerForRelease } from './chat-worker-release-sleep'
+import { classifyReleaseRow } from './worker-release-admission'
+import {
+  classifyWorkerTerminalCloseError,
+  TRANSIENT_WORKER_RELEASE_RECOVERY
+} from './worker-release-close-error'
 import { releaseStructuredWorkerSession } from '../../structured-workers/orchestration-structured-worker-session'
 import type { StructuredAgentSessionCloseWork } from '../../../../../../native-chat/agent-session-wire/termination/structured-agent-session-close-work'
 
@@ -24,6 +29,9 @@ export async function stopStructuredWorkerForRelease(args: {
   db: OrchestrationDb
   archiveSource: string | null
   archiveStatus: string | null
+  admittedAttempt: number
+  /** Set by this release's own lane admission, the only evidence its automatic close was attempted. */
+  lane: { admitted: boolean }
 }): Promise<WorkerReleaseReceipt> {
   const { structured, dispatchId, resource, runtime, db } = args
   // Only an automatic release can be refused; an explicit one keeps cutting through a hung start.
@@ -40,10 +48,16 @@ export async function stopStructuredWorkerForRelease(args: {
       ? await stopStructuredWorker(structured, runtime, admitClose)
       : { stopped: false, closeAttempted: slept === 'unproven' }
   if (!stop.stopped) {
-    const current = db.getWorkerTerminalResource(resource.id)
-    if (current?.owner_dispatch_id !== dispatchId || current.release_state !== 'releasing') {
-      // Refused in the session lane: Keep open, a new turn, a fall back to manual release, or another custody.
-      return receiptForUnchangedRelease(dispatchId, current)
+    // A close counts as attempted only if explicit, or if this release's own lane admitted it.
+    const processAction =
+      stop.closeAttempted && (!admitClose || args.lane.admitted) ? 'closed_agent_terminal' : 'none'
+    // Refused in the session lane: Keep open, a new turn, a newer release, or another custody.
+    const admission = classifyReleaseRow(db, dispatchId, resource.id, args.admittedAttempt, {
+      requireReleasing: true,
+      processAction
+    })
+    if (admission.kind === 'answered') {
+      return admission.receipt
     }
     const unknown = db.markWorkerTerminalReleaseUnknown(
       resource.id,
@@ -56,7 +70,7 @@ export async function stopStructuredWorkerForRelease(args: {
     return {
       dispatchId,
       state: 'release_unknown',
-      processAction: stop.closeAttempted ? 'closed_agent_terminal' : 'none',
+      processAction,
       archive: { source: args.archiveSource, status: args.archiveStatus },
       lastError: unknown.release_error ?? stop.reason,
       recovery: releaseUnknownRecovery(dispatchId)
@@ -68,11 +82,21 @@ export async function stopStructuredWorkerForRelease(args: {
 /** An automatic release's last word in the session lane: still this worker's row and chat, and resting. */
 function automaticReleaseAdmission(args: {
   structured: StructuredWorkerIdentity
+  dispatchId: string
   resource: WorkerTerminalResourceRow
   db: OrchestrationDb
+  admittedAttempt: number
+  lane: { admitted: boolean }
 }): (work: StructuredAgentSessionCloseWork) => boolean {
   const { structured, resource, db } = args
   return (work) => {
+    // A newer release (Keep open, Allow Auto-Close, a new claim) is never deferred or spent by this one.
+    const admission = classifyReleaseRow(db, args.dispatchId, resource.id, args.admittedAttempt, {
+      requireReleasing: true
+    })
+    if (admission.kind !== 'current') {
+      return false
+    }
     const current = db.getWorkerTerminalResource(resource.id)
     if (
       current?.owner_dispatch_id !== resource.owner_dispatch_id ||
@@ -94,7 +118,51 @@ function automaticReleaseAdmission(args: {
       () => !sameSubject || work.state !== 'idle',
       !sameSubject || work.state === 'unknown'
     )
+    args.lane.admitted ||= sameSubject && admitted
     return sameSubject && admitted
+  }
+}
+
+/**
+ * A rejected Sleep or stop is no exit evidence, so it never settles. Only this release's own committed
+ * row, at its revision, may be marked unknown; anything newer is answered from the row as it is.
+ */
+export function answerStructuredReleaseRejection(args: {
+  db: OrchestrationDb
+  dispatchId: string
+  resource: WorkerTerminalResourceRow
+  admittedAttempt: number
+  lane: { admitted: boolean }
+  error: unknown
+}): WorkerReleaseReceipt {
+  const { db, dispatchId, resource } = args
+  const processAction = args.lane.admitted ? 'closed_agent_terminal' : 'none'
+  const admission = classifyReleaseRow(db, dispatchId, resource.id, args.admittedAttempt, {
+    requireReleasing: true,
+    processAction
+  })
+  if (admission.kind === 'answered') {
+    return admission.receipt
+  }
+  const { reason, transient } = classifyWorkerTerminalCloseError(args.error)
+  if (transient) {
+    return {
+      dispatchId,
+      state: 'release_pending',
+      processAction,
+      archive: archiveSummary(admission.row),
+      lastError: reason,
+      recovery: TRANSIENT_WORKER_RELEASE_RECOVERY
+    }
+  }
+  const unknown = db.markWorkerTerminalReleaseUnknown(resource.id, reason, dispatchId)
+  return {
+    dispatchId,
+    state: 'release_unknown',
+    processAction,
+    archive: archiveSummary(unknown),
+    lastError: unknown.release_error ?? reason,
+    recovery: releaseUnknownRecovery(dispatchId)
   }
 }
 
