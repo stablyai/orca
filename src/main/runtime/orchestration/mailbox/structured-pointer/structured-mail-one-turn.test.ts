@@ -320,7 +320,7 @@ describe('structured mail: one turn per wake', () => {
 
   it('a takeover mid-batch leaves the rest to the new owner', async () => {
     let owner = SESSION
-    const other = '00000000-0000-4000-8000-000000000002'
+    const other = testOrcaSessionId('00000000-0000-4000-8000-000000000002')
     chat.startsTurns = true
     chat.afterSend = () => {
       owner = other
