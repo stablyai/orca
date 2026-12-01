@@ -6333,6 +6333,7 @@
     },
     "sections": {
       "needsYou": "Requieren tu atención",
+      "failed": "Fallido",
       "working": "Trabajando",
       "done": "Terminados",
       "offline": "Sin conexión",

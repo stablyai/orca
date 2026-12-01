@@ -174,11 +174,12 @@ const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   const preview = agentListPreview(agent, group, title)
   const needsYou = group === 'needs-you'
   // The Agents section's word for a permission prompt, not the workspace rows' "Needs attention".
-  const stateWord = !needsYou
-    ? ''
-    : row.dotState === 'permission'
-      ? t('agents.sections.needsYou', 'Needs you')
-      : agentStateLabel(row.dotState, t)
+  const stateWord =
+    !needsYou && group !== 'failed'
+      ? ''
+      : row.dotState === 'permission'
+        ? t('agents.sections.needsYou', 'Needs you')
+        : agentStateLabel(row.dotState, t)
   const spokenState = row.dotState === 'monitoring' ? agentStateLabel(row.dotState, t) : stateWord
   const place = [
     props.footer === 'agent' ? formatAgentTypeLabel(agent.agentType) : row.entry.workspaceName,
@@ -307,7 +308,13 @@ const MobileAgentListRow = memo(function MobileAgentListRow(props: {
               <Text style={styles.preview} numberOfLines={1}>
                 {stateWord ? (
                   <Text
-                    style={row.dotState === 'failed' ? styles.stateFailed : styles.stateNeedsYou}
+                    style={
+                      row.dotState === 'failed'
+                        ? styles.stateFailed
+                        : needsYou
+                          ? styles.stateNeedsYou
+                          : undefined
+                    }
                   >
                     {stateWord}
                   </Text>

@@ -6156,6 +6156,7 @@
     },
     "sections": {
       "needsYou": "需要你",
+      "failed": "失敗",
       "working": "執行中",
       "done": "已完成",
       "offline": "離線",
