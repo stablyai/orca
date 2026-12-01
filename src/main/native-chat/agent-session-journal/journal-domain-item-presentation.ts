@@ -90,10 +90,8 @@ export function readJournalDomainClientForm(
     ) {
       const wireJson = decompressJournalWireBlob(row.wire_blob, Number(row.client_bytes))
       if (wireJson !== null) {
-        const item = hydrateJournalItemOwner(
-          JSON.parse(wireJson) as AgentJournalRenderItem,
-          row.item_owner_json
-        )
+        const parsed: AgentJournalRenderItem = JSON.parse(wireJson)
+        const item = hydrateJournalItemOwner(parsed, row.item_owner_json)
         return rememberAgentJournalItemWireForm(
           item,
           Number(row.client_bytes) + hydratedItemOwnerWireBytes(item, row.item_owner_json)

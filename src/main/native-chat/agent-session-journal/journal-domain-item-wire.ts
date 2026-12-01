@@ -1,16 +1,14 @@
 import { constants, zstdCompressSync, zstdDecompressSync } from 'node:zlib'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES } from '../../../shared/remote-runtime/remote-runtime-memory-limits'
 import { HISTORY_PAGE_CONTENT_BUDGET_BYTES } from '../agent-session-wire/publication/history/agent-session-history-page-bounds'
 import {
   agentJournalItemForWire,
   shortenedAgentJournalItem
 } from '../agent-session-wire/publication/history/agent-session-item-wire-form'
 import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../agent-session-wire/publication/history/agent-session-item-presentation-contract'
+import { JOURNAL_ITEM_DETAIL_MAX_BYTES } from './journal-item-detail-limit'
 
-// The client form cuts tool/diff heads and whole items over the page budget; skipping the
-// form elsewhere only overstates a size, which shortens a page but never drops content.
-export const JOURNAL_ITEM_DETAIL_MAX_BYTES = REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES - 64 * 1024
+export { JOURNAL_ITEM_DETAIL_MAX_BYTES } from './journal-item-detail-limit'
 
 /**
  * Wire version for compressed `wire_blob` rows: `wire_json` is NULL, `wire_bytes` preserves the

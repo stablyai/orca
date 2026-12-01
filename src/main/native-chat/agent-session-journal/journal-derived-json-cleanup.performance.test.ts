@@ -210,7 +210,10 @@ function measureHistoryWireRead(itemCount: number, outputBytesPerItem: number) {
       if (row.client_json !== null) {
         payloadJsonsRead++
       }
-      const wireBlob = row.wire_blob as Uint8Array
+      if (!(row.wire_blob instanceof Uint8Array)) {
+        throw new Error('expected wire_blob Uint8Array')
+      }
+      const wireBlob = row.wire_blob
       totalWireBlobBytes += wireBlob.byteLength
       totalDecompressedWireBytes += zstdDecompressSync(wireBlob.subarray(1)).byteLength
     }

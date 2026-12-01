@@ -7,7 +7,7 @@ import type { JournalPagedMaintenanceKind, JournalSqlMaintenance } from './journ
 import { JournalSavedChatConversion } from './journal-saved-chat-conversion'
 import { DeletedChatsDiscardPass } from '../../telemetry/deleted-chats-telemetry'
 import { JournalStoredOutputPass } from './journal-stored-output-pass'
-import { JournalDerivedJsonCleanupPass } from './journal-derived-json-cleanup'
+import { JournalDerivedJsonCleanupPass } from './journal-derived-json-cleanup-pass'
 
 const MINUTE = 60_000
 const COMPACTION_INTERVAL = 6 * 60 * MINUTE

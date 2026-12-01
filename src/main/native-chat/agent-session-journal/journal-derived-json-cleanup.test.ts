@@ -28,6 +28,7 @@ import {
   JOURNAL_DERIVED_JSON_CLEANUP_CURSOR
 } from './journal-derived-json-cleanup'
 import { applyJournalSqlMaintenance } from './journal-sql-maintenance'
+import { JOURNAL_EPOCH_TABLES } from './journal-domain-maintenance'
 import { readJournalSqlDatabase } from './journal-sql-database-read'
 import { JournalSqlBackgroundMaintenance } from './journal-sql-background-maintenance'
 import { JournalSqlActivity } from './journal-sql-activity'
@@ -776,7 +777,10 @@ describe('selective outline_source_json, compressed wire_blob, and resumable cle
     expect(v265ToolRow.wire_version).toBe(JOURNAL_COMPRESSED_WIRE_VERSION)
     expect(v265ToolRow.wire_version).not.toBe(AGENT_SESSION_ITEM_WIRE_VERSION)
     expect(v265ToolRow.wire_json).toBeNull()
-    const blob = v265ToolRow.output_blob as Uint8Array
+    if (!(v265ToolRow.output_blob instanceof Uint8Array)) {
+      throw new Error('expected output_blob Uint8Array')
+    }
+    const blob = v265ToolRow.output_blob
     expect(blob[0]).toBe(1)
     const v265Decompressed = JSON.parse(zstdDecompressSync(blob.subarray(1)).toString('utf8'))
     expect(v265Decompressed).toBe(LARGE_OUTPUT)
@@ -806,5 +810,55 @@ describe('selective outline_source_json, compressed wire_blob, and resumable cle
         .prepare(`SELECT 1 AS ok FROM journal_items WHERE item_id='v265-write-after-downgrade'`)
         .get()
     ).toEqual({ ok: 1 })
+  })
+
+  it('bounds complete SQLite records including scalar text columns and includes wire_blob in epoch deletion budgets', () => {
+    const db = openMemoryDb()
+    // 1. Failing input from audit: non-root turn with 200 KiB turn_id + 200 KiB provider_turn_id
+    //    and 150 KiB payload (>512 KiB complete record even though payload+outline < 512 KiB).
+    const bigTurnId = 't'.repeat(200 * 1024)
+    const mediumPayload = JSON.stringify({ pad: 'p'.repeat(150 * 1024) })
+    db.prepare(
+      `INSERT INTO journal_items(
+        session_id,epoch,item_id,ordinal,revision,sequence,sequence_index,owner_fence,
+        hidden,root,kind,turn_id,provider_turn_id,outline_source_json,payload_json,placement_json
+      ) VALUES(?,?,'oversized-turn-id',1,1,1,0,1,0,0,'turn',?,?,'{"redundant":1}',?,'{"itemId":"oversized-turn-id"}')`
+    ).run(TARGET.sessionId, TARGET.epoch, bigTurnId, bigTurnId, mediumPayload)
+
+    // 2. Failing input from batch check: small payload/outline with oversized queue_failure_report_turn_item_id.
+    const bigReportId = 'r'.repeat(530 * 1024)
+    db.prepare(
+      `INSERT INTO journal_items(
+        session_id,epoch,item_id,ordinal,revision,sequence,sequence_index,owner_fence,
+        hidden,root,kind,queue_failure_report_turn_item_id,outline_source_json,payload_json,placement_json
+      ) VALUES(?,?,'oversized-report-id',2,1,2,0,1,0,1,'tool-call',?,'{"redundant":1}','{}','{}')`
+    ).run(TARGET.sessionId, TARGET.epoch, bigReportId)
+
+    // 3. Normal eligible row right after both oversized rows must still be cleaned cleanly.
+    db.prepare(
+      `INSERT INTO journal_items(
+        session_id,epoch,item_id,ordinal,revision,sequence,sequence_index,owner_fence,
+        hidden,root,kind,outline_source_json,payload_json,placement_json
+      ) VALUES(?,?,'normal-tool-after',3,1,3,0,1,0,1,'tool-call','{"redundant":1}','{}','{}')`
+    ).run(TARGET.sessionId, TARGET.epoch)
+
+    while (cleanupJournalDerivedJsonPage(db).more) {
+      // Drain.
+    }
+
+    const rows = db
+      .prepare(
+        'SELECT item_id, outline_source_json IS NOT NULL AS has_outline FROM journal_items ORDER BY ordinal'
+      )
+      .all()
+    expect(rows).toEqual([
+      { item_id: 'oversized-turn-id', has_outline: 1 },
+      { item_id: 'oversized-report-id', has_outline: 1 },
+      { item_id: 'normal-tool-after', has_outline: 0 }
+    ])
+
+    // 4. Epoch maintenance payload accounting includes wire_blob.
+    const itemsTable = JOURNAL_EPOCH_TABLES.find((table) => table.name === 'journal_items')
+    expect(itemsTable?.payload).toContain('wire_blob')
   })
 })

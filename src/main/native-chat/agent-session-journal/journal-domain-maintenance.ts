@@ -33,6 +33,7 @@ export const JOURNAL_EPOCH_TABLES: readonly {
       'payload_json',
       'original_stop_note_json',
       'wire_json',
+      'wire_blob',
       'detail_json',
       'outline_source_json',
       'output_blob',

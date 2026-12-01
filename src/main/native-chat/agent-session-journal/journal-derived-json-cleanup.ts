@@ -9,32 +9,50 @@ import {
 /** Last rowid examined by the one-time derived-JSON cleanup; never rescans behind it. */
 export const JOURNAL_DERIVED_JSON_CLEANUP_CURSOR = 'journal.derived-json-cleanup.cursor'
 
-// Hard bounds on complete rewritten SQLite record bytes (including retained payload and blobs) per
-// row and per writer transaction so an oversized inline row can never stall the sole journal writer.
+// Hard bounds on complete rewritten SQLite record bytes (every column + SQLite record/cell header)
+// per row and per writer transaction so an oversized record can never stall the sole journal writer.
 const SCAN_ROWS = 512
 const PAGE_ROWS = 64
 const MAX_ROW_REWRITE_BYTES = 512 * 1024
 const PAGE_REWRITE_BYTES = 512 * 1024
-const RECORD_OVERHEAD_BYTES = 512
 const PAGE_MS = 5
-const PAGES_PER_TICK = 256
-const PAGE = { kind: 'derived-json-cleanup' } as const
 
 export type JournalDerivedJsonCleanup = {
   kind: 'derived-json-cleanup'
   more: boolean
 }
 
-/** One-time background pass clearing legacy redundant outline JSON and compressing wire JSON; stops once finished. */
-export class JournalDerivedJsonCleanupPass {
-  private done = false
+const headerSqlByDb = new WeakMap<Database.Database, string>()
 
-  async tick(pages: (page: typeof PAGE, limit: number) => Promise<boolean>): Promise<void> {
-    if (this.done) {
-      return
-    }
-    this.done = !(await pages(PAGE, PAGES_PER_TICK))
+/**
+ * Builds the header-only scan query summing `octet_length(col)` across every column in
+ * `journal_items` plus a strict upper bound for SQLite varint/cell headers (`32 + 9 * cols`).
+ * Every `octet_length` reads only the record header serial type (no overflow page reads).
+ */
+function cleanupHeaderSql(db: Database.Database): string {
+  const cached = headerSqlByDb.get(db)
+  if (cached !== undefined) {
+    return cached
   }
+  const columns = db
+    .prepare(`SELECT name FROM pragma_table_info('journal_items')`)
+    .all()
+    .map((row) => String(row.name))
+  const headerOverhead = 32 + 9 * columns.length
+  const sumColumns = columns
+    .map((name) => `COALESCE(octet_length("${name.replaceAll('"', '""')}"), 0)`)
+    .join(' + ')
+  const recordBytesExpr =
+    sumColumns.length > 0 ? `${headerOverhead} + ${sumColumns}` : String(headerOverhead)
+  const sql = `SELECT rowid, root, kind, message_role, wire_version,
+      octet_length(outline_source_json) AS outline_bytes,
+      octet_length(wire_json) AS wire_json_bytes,
+      COALESCE(octet_length(detail_json), 0) AS detail_bytes,
+      COALESCE(octet_length(original_stop_note_json), 0) AS stop_bytes,
+      (${recordBytesExpr}) AS record_bytes
+    FROM journal_items WHERE rowid>? ORDER BY rowid LIMIT ?`
+  headerSqlByDb.set(db, sql)
+  return sql
 }
 
 function keepsOutlineSource(root: unknown, kind: unknown, messageRole: unknown): boolean {
@@ -81,21 +99,7 @@ export function cleanupJournalDerivedJsonPage(db: Database.Database): JournalDer
   const initialCursor = saved ? Number(saved.value) : 0
   let cursor = Number.isFinite(initialCursor) ? initialCursor : 0
 
-  const headers = db
-    .prepare(
-      `SELECT rowid, root, kind, message_role, wire_version,
-        octet_length(payload_json) AS payload_bytes,
-        COALESCE(octet_length(output_blob), 0) AS blob_bytes,
-        COALESCE(octet_length(wire_blob), 0) AS wire_blob_bytes,
-        octet_length(outline_source_json) AS outline_bytes,
-        octet_length(wire_json) AS wire_json_bytes,
-        COALESCE(octet_length(detail_json), 0) AS detail_bytes,
-        COALESCE(octet_length(original_stop_note_json), 0) AS stop_bytes,
-        COALESCE(octet_length(placement_json), 0) AS placement_bytes,
-        COALESCE(octet_length(item_owner_json), 0) AS owner_bytes
-      FROM journal_items WHERE rowid>? ORDER BY rowid LIMIT ?`
-    )
-    .iterate(cursor, SCAN_ROWS)
+  const headers = db.prepare(cleanupHeaderSql(db)).iterate(cursor, SCAN_ROWS)
 
   let clearOutlineOnly: ReturnType<Database.Database['prepare']> | undefined
   let compressWireOnly: ReturnType<Database.Database['prepare']> | undefined
@@ -128,17 +132,7 @@ export function cleanupJournalDerivedJsonPage(db: Database.Database): JournalDer
       continue
     }
 
-    const rewriteBytes =
-      Number(header.payload_bytes) +
-      Number(header.blob_bytes) +
-      Number(header.wire_blob_bytes) +
-      Number(header.detail_bytes) +
-      Number(header.stop_bytes) +
-      Number(header.placement_bytes) +
-      Number(header.owner_bytes) +
-      (header.outline_bytes === null ? 0 : Number(header.outline_bytes)) +
-      (header.wire_json_bytes === null ? 0 : Number(header.wire_json_bytes)) +
-      RECORD_OVERHEAD_BYTES
+    const rewriteBytes = Number(header.record_bytes)
 
     // Skip rows whose complete SQLite record exceeds the single-row rewrite cap while advancing cursor.
     if (rewriteBytes > MAX_ROW_REWRITE_BYTES) {
