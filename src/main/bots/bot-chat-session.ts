@@ -14,6 +14,8 @@ import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requ
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { nameNewHome, type BotHomeHost } from './bot-home-chat-name'
 export { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
+import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   sendAgentTurn,
@@ -42,7 +44,6 @@ import { botStartOptions } from './bot-start-options'
 import { BotSessionRefusedError } from './bot-session-refused-error'
 import { showBotSessionTab } from './bot-session-tab-show'
 import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
-import { botStructuredHost, requireStructuredHost } from './bot-structured-host'
 
 export type BotChatHost = StructuredAgentTurnHost &
   BotHomeHost &
@@ -253,7 +254,17 @@ export function botWorkspaceSelector(bot: Pick<Bot, 'folderWorkspaceId'>): strin
   return `id:${folderWorkspaceKey(bot.folderWorkspaceId)}`
 }
 
-export { requireStructuredHost } from './bot-structured-host'
+/** Installs the native-chat host on first use. */
+export async function requireStructuredHost(
+  runtime: OrcaRuntimeService
+): Promise<StructuredAgentSessionHost> {
+  await runtime.ensureStructuredAgentSessionHost()
+  const installed = getStructuredAgentSessionHost()
+  if (!installed) {
+    throw new Error('structured_sessions_unavailable')
+  }
+  return installed
+}
 
 /** A new native chat in the bot's home, through native chat's own create, on the bot's agent (and its
  *  model, options and permission override, if any); the launch adds the preamble. With `message`, that message starts it,
@@ -268,8 +279,6 @@ export async function startBotSession(
     background?: true
     /** Whom the conversation acts for, recorded before it starts; unrecorded, its first message says. */
     actsFor?: BotConversationActsFor
-    /** Background work that cancels instead of installing the host once it is shutting down. */
-    refuseDuringShutdown?: true
   } & Pick<StructuredAgentSessionCreateOptions, 'beforeFirstMessage' | 'beforeDelivery'> = {}
 ): Promise<string> {
   const sessionId = input.sessionId ?? randomUUID()
@@ -294,7 +303,7 @@ export async function startBotSession(
     ...launch,
     ...(permissionMode ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permissionMode } : {})
   }
-  const host = botStructuredHost(runtime, input.refuseDuringShutdown)
+  const host = () => requireStructuredHost(runtime)
   const create = input.background
     ? createBackgroundStructuredAgentSession
     : createStructuredAgentSessionForWorktree
