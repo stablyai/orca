@@ -1,23 +1,26 @@
 import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { MessageSquare, Plus, Users } from 'lucide-react-native'
+import { Archive, ArrowLeft, MessageSquare, Plus, Users, X } from 'lucide-react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { feedback, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { useClosedBotGroupThreads } from './use-closed-bot-group-threads'
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
 
 /** A group's rooms as the session's old tab bar drew tabs: the room you're in, the count of rooms, and +
  *  for a new thread. The original room comes first, then each thread as the desktop opened them. */
 export function MobileBotGroupRoomBar({
   group,
+  hostId,
   threadId,
   createDisabled,
   onOpenRoom,
   onNewThread
 }: {
-  group: Pick<BotGroup, 'name' | 'threads'>
+  group: Pick<BotGroup, 'id' | 'name' | 'threads'>
+  hostId: string
   threadId: string | undefined
   createDisabled: boolean
   onOpenRoom: (threadId: string | undefined) => void
@@ -26,15 +29,22 @@ export function MobileBotGroupRoomBar({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const [listing, setListing] = useState(false)
+  const [listing, setListing] = useState<'open' | 'closed' | null>(null)
+  const { closedThreads, ready, setClosed } = useClosedBotGroupThreads(hostId, group.id)
   const newThread = t('bots.groups.newThreadTab', 'New thread')
+  const closeThread = t('bots.groups.closeThread', 'Close thread')
+  const closedThreadsLabel = t('bots.groups.closedThreads', 'Closed threads')
+  const threadRooms = (group.threads ?? []).map((thread) => ({
+    id: thread.id,
+    label: thread.title ?? newThread,
+    icon: MessageSquare
+  }))
+  const closedRooms = threadRooms.filter(
+    (room) => room.id !== threadId && closedThreads.has(room.id)
+  )
   const rooms = [
     { id: undefined, label: group.name, icon: Users },
-    ...(group.threads ?? []).map((thread) => ({
-      id: thread.id,
-      label: thread.title ?? newThread,
-      icon: MessageSquare
-    }))
+    ...threadRooms.filter((room) => room.id === threadId || !closedThreads.has(room.id))
   ]
   const listed = rooms.find((room) => room.id === threadId)
   // A thread just made shows before the read that lists it lands.
@@ -47,7 +57,7 @@ export function MobileBotGroupRoomBar({
       <View style={styles.tabCell}>
         <Pressable
           style={({ pressed }) => [styles.tabPress, pressed && styles.cellPressed]}
-          onPress={() => setListing(true)}
+          onPress={() => setListing('open')}
           accessibilityRole="button"
           accessibilityLabel={active.label}
           accessibilityHint={t('session.tabBar.hint', 'Shows all tabs')}
@@ -62,7 +72,7 @@ export function MobileBotGroupRoomBar({
       </View>
       <Pressable
         style={({ pressed }) => [styles.sideCell, pressed && styles.cellPressed]}
-        onPress={() => setListing(true)}
+        onPress={() => setListing('open')}
         accessibilityRole="button"
         accessibilityLabel={countLabel}
         accessibilityHint={t('session.tabBar.hint', 'Shows all tabs')}
@@ -87,16 +97,63 @@ export function MobileBotGroupRoomBar({
         <Plus size={18} color={colors.textPrimary} strokeWidth={2.2} />
       </Pressable>
       <ActionSheetModal
-        visible={listing}
-        title={group.name}
-        actions={rooms.map((room) => ({
-          id: room.id ?? 'room',
-          label: room.label,
-          icon: room.icon,
-          checked: room.id === threadId,
-          onPress: () => onOpenRoom(room.id)
-        }))}
-        onClose={() => setListing(false)}
+        visible={listing !== null}
+        title={listing === 'closed' ? closedThreadsLabel : group.name}
+        actions={
+          listing === 'closed'
+            ? [
+                {
+                  label: t('bots.groups.back', 'Back'),
+                  icon: ArrowLeft,
+                  group: 'navigation',
+                  skipAutoClose: true,
+                  onPress: () => setListing('open')
+                },
+                ...closedRooms.map((room) => ({
+                  ...room,
+                  onPress: () => {
+                    setClosed(room.id, false)
+                    onOpenRoom(room.id)
+                  }
+                }))
+              ]
+            : [
+                ...rooms.map((room) => ({
+                  id: room.id ?? 'room',
+                  label: room.label,
+                  icon: room.icon,
+                  checked: room.id === threadId,
+                  onPress: () => onOpenRoom(room.id)
+                })),
+                ...(threadId
+                  ? [
+                      {
+                        label: closeThread,
+                        icon: X,
+                        disabled: !ready,
+                        group: 'thread-actions',
+                        onPress: () => {
+                          setClosed(threadId, true)
+                          onOpenRoom(undefined)
+                        }
+                      }
+                    ]
+                  : []),
+                ...(closedRooms.length > 0
+                  ? [
+                      {
+                        label: closedThreadsLabel,
+                        icon: Archive,
+                        group: 'thread-actions',
+                        navigates: true,
+                        skipAutoClose: true,
+                        onPress: () => setListing('closed')
+                      }
+                    ]
+                  : [])
+              ]
+        }
+        onClose={() => setListing(null)}
       />
     </View>
   )

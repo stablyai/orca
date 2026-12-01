@@ -6571,6 +6571,8 @@
         "needsYouCount_many": "{{count}} precisam de você",
         "workingCount_many": "{{count}} trabalhando"
       },
+      "closeThread": "Fechar conversa",
+      "closedThreads": "Conversas fechadas",
       "newThreadTab": "Nova thread",
       "newThreadHint": "recomeça do zero",
       "newThread": "Nova thread em {{name}}",

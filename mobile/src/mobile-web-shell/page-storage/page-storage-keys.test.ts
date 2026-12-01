@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  closedBotGroupThreadsStorageKey,
   isPageStorageKey,
   isPageStorageKeyForRoute,
+  pageReadsStorageKey,
   pageRouteWorkspace,
+  pageStorageKeysForRoute,
   pageStorageEntriesForInit,
   PAGE_STORAGE_MAX_VALUE_CHARS
 } from './page-storage-keys'
@@ -82,6 +85,28 @@ describe('the allowlist narrowed to one session', () => {
     expect(isPageStorageKeyForRoute('orca:nativeChatTabs:host-1:wt-1', 'host-1', HOST_ROUTE)).toBe(
       false
     )
+  })
+})
+
+describe('closed bot group thread preferences', () => {
+  const route = '/h/host%201/group/group%3Aone'
+  const key = closedBotGroupThreadsStorageKey('host 1', 'group:one')
+
+  it('lets only the matching group page on that host read or write its key', () => {
+    expect(pageStorageKeysForRoute('host 1', route)).toContain(key)
+    expect(isPageStorageKeyForRoute(key, 'host 1', route)).toBe(true)
+    expect(isPageStorageKeyForRoute(key, 'host 2', route)).toBe(false)
+    expect(isPageStorageKeyForRoute(key, 'host 1', '/h/host%201/group/group%3Atwo', true)).toBe(
+      false
+    )
+    expect(isPageStorageKeyForRoute(key, 'host 1', '/h/host%201/session/group%3Aone', true)).toBe(
+      false
+    )
+  })
+
+  it('withholds the key from older web pages', () => {
+    expect(pageReadsStorageKey(key, null)).toBe(false)
+    expect(pageReadsStorageKey(key, ['orca:closedBotGroupThreads:'])).toBe(true)
   })
 })
 

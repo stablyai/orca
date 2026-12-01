@@ -231,7 +231,8 @@ export function MobileBotGroupRoom({
       />
       {anyRoomGroup?.threads?.length || threadId ? (
         <MobileBotGroupRoomBar
-          group={anyRoomGroup ?? { name: '', threads: [] }}
+          group={anyRoomGroup ?? { id: groupId, name: '', threads: [] }}
+          hostId={hostId}
           threadId={threadId}
           createDisabled={!connected || startingThread}
           onOpenRoom={setThreadId}
