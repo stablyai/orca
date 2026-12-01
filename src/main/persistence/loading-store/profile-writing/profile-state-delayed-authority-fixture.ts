@@ -4,6 +4,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, vi } from 'vitest'
 import type { AutomationRun } from '../../../../shared/automations/history/automation-run'
+import type {
+  AutomationRunsPatchInput,
+  ProfileStateAutomationRunsPatch
+} from '../../profile-state/automation-runs/profile-state-automation-runs-model'
+import { serializeAutomationRunsPatch } from '../../profile-state/automation-runs/profile-state-automation-runs-patch-codec'
 import { buildProfileStateCutoverFixture } from '../../profile-state-cutover-fixture'
 import { ProfileStateSqliteAuthority } from '../../profile-state/profile-state-sqlite-authority'
 import { writeVersionedProfileStateExport } from '../../profile-state/legacy-json/profile-state-versioned-export'
@@ -32,6 +37,7 @@ export class DelayedAuthority implements AsyncProfileStateAuthority {
     | undefined
   readonly captures: ProfileStateDomainReplacement[][] = []
   readonly patchCaptures: ProfileStateDomainPatch[][] = []
+  readonly automationRunPatchCaptures: ProfileStateAutomationRunsPatch[] = []
   private failNext = false
   readonly close = vi.fn(async () => {
     this.inner.close()
@@ -80,32 +86,66 @@ export class DelayedAuthority implements AsyncProfileStateAuthority {
   }
   async writeCompleteSerializedDomains(
     replacements: readonly ProfileStateDomainReplacement[],
-    patches?: readonly ProfileStateDomainPatch[]
+    patches?: readonly ProfileStateDomainPatch[],
+    automationRunsPatch?: AutomationRunsPatchInput
   ) {
     const captured = structuredClone(replacements)
     const capturedPatches = patches && structuredClone(patches)
+    const capturedRunPatch = automationRunsPatch
+      ? serializeAutomationRunsPatch(automationRunsPatch)
+      : undefined
     this.captures.push([...captured])
     this.patchCaptures.push([...(capturedPatches ?? [])])
+    if (capturedRunPatch) {
+      this.automationRunPatchCaptures.push(capturedRunPatch)
+    }
     await this.dispatch(
       () =>
         this.inner.writeCompleteSerializedDomains(captured, {
           patches: capturedPatches,
-          patching: profileStateWriterPatching
+          patching: profileStateWriterPatching,
+          ...(capturedRunPatch ? { automationRunsPatch: capturedRunPatch } : {})
         }),
       true
     )
   }
   async writeSerializedAutomationRuns(
     replacements: readonly ProfileStateDomainReplacement[],
-    runs: readonly AutomationRun[]
+    runs: readonly AutomationRun[],
+    patches?: readonly ProfileStateDomainPatch[]
   ) {
     const captured = structuredClone(replacements)
     const capturedRuns = structuredClone(runs)
-    // As the writer worker runs `write-automation`, so patched domains refresh its committed copy.
+    const capturedPatches = patches && structuredClone(patches)
+    this.captures.push([...captured])
+    this.patchCaptures.push([...(capturedPatches ?? [])])
+    // As the writer worker runs `write-automation`, committing run deltas and patches atomically.
     await this.dispatch(
       () =>
         this.inner.writeSerializedDomains(captured, {
           automationRunsAfter: capturedRuns,
+          patches: capturedPatches,
+          patching: profileStateWriterPatching
+        }),
+      true
+    )
+  }
+  async writeAutomationRunsPatch(
+    replacements: readonly ProfileStateDomainReplacement[],
+    patch: AutomationRunsPatchInput,
+    patches?: readonly ProfileStateDomainPatch[]
+  ) {
+    const captured = structuredClone(replacements)
+    const capturedRunPatch = serializeAutomationRunsPatch(patch)
+    const capturedPatches = patches && structuredClone(patches)
+    this.captures.push([...captured])
+    this.patchCaptures.push([...(capturedPatches ?? [])])
+    this.automationRunPatchCaptures.push(capturedRunPatch)
+    await this.dispatch(
+      () =>
+        this.inner.writeSerializedDomains(captured, {
+          automationRunsPatch: capturedRunPatch,
+          patches: capturedPatches,
           patching: profileStateWriterPatching
         }),
       true

@@ -1,10 +1,11 @@
 import { useRef, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, View, Text } from 'react-native'
 import { Edit3, Trash2, type LucideIcon } from 'lucide-react-native'
-import { radii, spacing, typography } from '../../theme/mobile-theme'
+import { radii, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
+import { SheetHeader } from '../nav-bar/SheetHeader'
 import { LIST_LEADING_INSET, LIST_ROW_PADDING, ListGroup, ListRow } from '../list/ListGroup'
 
 export type ActionSheetAction = {
@@ -19,7 +20,7 @@ export type ActionSheetAction = {
   status?: string
   /** Marks the choice that is current, as a trailing check. */
   checked?: boolean
-  /** Opens another screen or sheet: a trailing chevron. */
+  /** Pushes another page (or a page inside this sheet): a trailing chevron. */
   navigates?: boolean
   /** Actions sharing a group sit in one rounded group, the groups in order of first use. */
   group?: string
@@ -38,6 +39,11 @@ type Props = {
   message?: string
   /** Names the subject with its icon: drawn in a tile, with the title large and the message under it. */
   headerIcon?: ReactNode
+  /** The sheet header every sheet draws: the title centred under the grabber, no close button. */
+  centeredTitle?: boolean
+  /** One short line under a centred title, e.g. what kind of tab it is. */
+  subtitle?: string
+  subtitleAccessibilityLabel?: string
   /** Puts destructive actions in their own group below the rest. */
   groupDestructive?: boolean
   actions: ActionSheetAction[]
@@ -63,6 +69,9 @@ type ContentProps = {
   titleAccessibilityLabel?: string
   message?: string
   headerIcon?: ReactNode
+  centeredTitle?: boolean
+  subtitle?: string
+  subtitleAccessibilityLabel?: string
   groupDestructive?: boolean
   /** Drawn between the header and the actions. */
   children?: ReactNode
@@ -76,6 +85,9 @@ export function ActionSheetContent({
   titleAccessibilityLabel,
   message,
   headerIcon,
+  centeredTitle = false,
+  subtitle,
+  subtitleAccessibilityLabel,
   groupDestructive = false,
   children,
   actions,
@@ -94,9 +106,20 @@ export function ActionSheetContent({
           ]
         : [{ key: 'actions', actions }]
   ).filter((group) => group.actions.length > 0)
+  const centered = centeredTitle && title !== undefined && title !== null && title !== ''
   return (
     <>
-      {headerIcon ? (
+      {centered ? (
+        <>
+          <SheetHeader
+            title={title}
+            titleAccessibilityLabel={titleAccessibilityLabel}
+            subtitle={subtitle}
+            subtitleAccessibilityLabel={subtitleAccessibilityLabel}
+          />
+          {message ? <Text style={styles.centeredMessage}>{message}</Text> : null}
+        </>
+      ) : headerIcon ? (
         <View style={[styles.header, styles.subjectHeader]}>
           <View style={styles.subjectTile}>{headerIcon}</View>
           <View style={styles.subjectText}>
@@ -140,7 +163,7 @@ export function ActionSheetContent({
         <ListGroup
           key={group.key}
           separatorInset={LIST_LEADING_INSET}
-          style={index > 0 ? styles.laterGroup : undefined}
+          style={centered ? styles.titledGroup : index > 0 ? styles.laterGroup : undefined}
         >
           {group.actions.map((action) => {
             const Icon = iconForAction(action.label, action.destructive, action.icon)
@@ -180,7 +203,9 @@ export function ActionSheetContent({
         </ListGroup>
       ))}
       {cancelLabel && onClose ? (
-        <ListGroup style={groups.length > 0 ? styles.laterGroup : undefined}>
+        <ListGroup
+          style={centered ? styles.titledGroup : groups.length > 0 ? styles.laterGroup : undefined}
+        >
           <Pressable
             accessibilityRole="button"
             onPress={onClose}
@@ -211,6 +236,8 @@ export function ActionSheetModal({
   titleAccessibilityLabel,
   message,
   headerIcon,
+  centeredTitle,
+  subtitle,
   groupDestructive,
   actions,
   cancelLabel,
@@ -247,6 +274,8 @@ export function ActionSheetModal({
         titleAccessibilityLabel={titleAccessibilityLabel}
         message={message}
         headerIcon={headerIcon}
+        centeredTitle={centeredTitle}
+        subtitle={subtitle}
         groupDestructive={groupDestructive}
         actions={sequencedActions}
         cancelLabel={cancelLabel}
@@ -261,15 +290,18 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: LIST_ROW_PADDING,
     paddingBottom: spacing.sm
   },
+  // Centred like an iOS action sheet's title.
   title: {
     fontSize: 13,
     fontWeight: '500',
-    color: colors.textSecondary
+    color: colors.textSecondary,
+    textAlign: 'center'
   },
   message: {
     fontSize: typography.metaSize,
     color: colors.textMuted,
-    marginTop: 2
+    marginTop: 2,
+    textAlign: 'center'
   },
   subjectHeader: {
     flexDirection: 'row',
@@ -288,6 +320,14 @@ const stylesSheet = themedStyleSheet((colors) => ({
   subjectText: { flex: 1, minWidth: 0, gap: 2 },
   subjectTitle: { fontSize: 16, fontWeight: '600', color: colors.textPrimary },
   subjectMessage: { fontSize: 13, color: colors.textSecondary },
+  // Under a centred title, spaced as the composer's + sheet; a message wraps between them.
+  centeredMessage: {
+    ...type.footnote,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    paddingHorizontal: spacing.lg
+  },
+  titledGroup: { marginTop: spacing.lg },
   laterGroup: { marginTop: spacing.md },
   // A ListRow's 48 pt and 15 pt title, centred: the row answers the sheet rather than naming a thing.
   cancelRow: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },

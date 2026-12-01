@@ -60,6 +60,8 @@ type CachedAiVaultList = {
 
 // Least recently used first.
 const cachedLists = new Map<string, CachedAiVaultList>()
+// One per cached list, cleared whenever the list leaves the cache.
+const expiryTimers = new Map<string, NodeJS.Timeout>()
 let scanCoordinator = new AiVaultScanCoordinator()
 // Reject cache writes from scans that began before invalidation, or late results can resurrect deleted sessions.
 let cacheGeneration = 0
@@ -141,7 +143,7 @@ export async function listAiVaultSessions(
           // A forced refresh supersedes every list: an older one for another scope (the
           // scope-only view a full list also serves) must not be served after it.
           if (args?.force === true) {
-            cachedLists.clear()
+            forgetAllCachedLists()
             forcedRefreshEpoch++
           }
           rememberCachedList({
@@ -179,14 +181,30 @@ function servingCachedList(
   return undefined
 }
 
+function forgetCachedList(key: string): void {
+  cachedLists.delete(key)
+  clearTimeout(expiryTimers.get(key))
+  expiryTimers.delete(key)
+}
+
+function forgetAllCachedLists(): void {
+  for (const key of cachedLists.keys()) {
+    forgetCachedList(key)
+  }
+}
+
 function rememberCachedList(entry: CachedAiVaultList): void {
-  cachedLists.delete(entry.key)
+  forgetCachedList(entry.key)
   cachedLists.set(entry.key, entry)
+  // An expired list is never served, and a whole history's list is tens of MB of main's heap.
+  const timer = setTimeout(() => forgetCachedList(entry.key), entry.expiresAt - Date.now())
+  timer.unref()
+  expiryTimers.set(entry.key, timer)
   for (const oldest of cachedLists.keys()) {
     if (cachedLists.size <= AI_VAULT_CACHE_MAX_ENTRIES) {
       break
     }
-    cachedLists.delete(oldest)
+    forgetCachedList(oldest)
   }
 }
 
@@ -197,7 +215,7 @@ export function aiVaultSessionListCacheGeneration(): number {
 // Invalidate cached results and disarm in-flight cache writes after deletion.
 export function invalidateAiVaultSessionListCache(): void {
   cacheGeneration++
-  cachedLists.clear()
+  forgetAllCachedLists()
   // A deleted WSL session must not come back as a carried-over row.
   resetAiVaultWslSessionCarryover()
 }
