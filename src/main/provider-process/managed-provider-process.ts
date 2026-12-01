@@ -136,9 +136,6 @@ export function spawnManagedProviderProcess(
   const exitProof = new RetryableProcessExitProof(options.acceptClose ?? acceptProviderWriterClose)
   let stderrDetached = false
   const stderr = new ProviderStderrTail(child, options)
-  if (options.onOutput) {
-    observeReaderOutput(child.stdout, options.onOutput)
-  }
   let resolveExit = (): void => {}
   const exitPromise = new Promise<void>((resolve) => {
     resolveExit = resolve
@@ -317,20 +314,4 @@ export function spawnManagedProviderProcess(
       return known ? Promise.resolve(known) : close(tree, closeOptions)
     }
   }
-}
-
-/** A premature data listener would drain stdout before a late reader can subscribe. */
-function observeReaderOutput(
-  stdout: Pick<NodeJS.ReadableStream, 'on' | 'removeListener'>,
-  onOutput: () => void
-): void {
-  const onSubscribe = (event: string | symbol): void => {
-    if (event !== 'data' && event !== 'readable') {
-      return
-    }
-    stdout.removeListener('newListener', onSubscribe)
-    // newListener fires before registration; attach after the reader via a microtask.
-    queueMicrotask(() => stdout.on('data', onOutput))
-  }
-  stdout.on('newListener', onSubscribe)
 }

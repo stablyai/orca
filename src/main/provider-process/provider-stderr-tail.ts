@@ -20,6 +20,7 @@ export class ProviderStderrTail {
   private detached = false
   private readonly lineMaxChars: number
   private readonly decoder = new StringDecoder('utf8')
+  private readonly detachStdoutOutput: (() => void) | null
 
   constructor(
     private readonly child: ProviderChild,
@@ -29,6 +30,9 @@ export class ProviderStderrTail {
     // Use a local decoder (never setEncoding) so detaching stops UTF-8 decoding too.
     child.stderr.on('data', this.onData)
     child.stderr.once('end', this.onEnd)
+    this.detachStdoutOutput = options.onOutput
+      ? observeReaderOutput(child.stdout, options.onOutput)
+      : null
   }
 
   read(): string {
@@ -43,6 +47,7 @@ export class ProviderStderrTail {
     this.detached = true
     this.child.stderr.off('data', this.onData)
     this.child.stderr.off('end', this.onEnd)
+    this.detachStdoutOutput?.()
     this.flush()
     detachInheritedReadable(this.child.stderr)
     this.child.detachInheritedStream?.('stderr')
@@ -87,6 +92,37 @@ export class ProviderStderrTail {
   private retainLine(line: string, cut: boolean): void {
     if (line && !this.options.onStderrLine?.(line, cut) && !cut) {
       this.tail = `${this.tail}${line}\n`.slice(-STDERR_TAIL_MAX_CHARS)
+    }
+  }
+}
+
+/** A premature data listener would drain stdout before a late reader can subscribe. */
+function observeReaderOutput(
+  stdout: Pick<NodeJS.ReadableStream, 'on' | 'removeListener'>,
+  onOutput: () => void
+): () => void {
+  let detached = false
+  let attached = false
+  const onSubscribe = (event: string | symbol): void => {
+    if (event !== 'data' && event !== 'readable') {
+      return
+    }
+    stdout.removeListener('newListener', onSubscribe)
+    // newListener fires before registration; attach after the reader via a microtask.
+    queueMicrotask(() => {
+      if (!detached) {
+        attached = true
+        stdout.on('data', onOutput)
+      }
+    })
+  }
+  stdout.on('newListener', onSubscribe)
+  return () => {
+    detached = true
+    stdout.removeListener('newListener', onSubscribe)
+    if (attached) {
+      attached = false
+      stdout.removeListener('data', onOutput)
     }
   }
 }

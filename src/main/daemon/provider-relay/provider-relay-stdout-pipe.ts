@@ -7,7 +7,7 @@ import type { ProviderRelayOptions } from './provider-relay-options'
 /** Quiet, unpaused flush window after root exit before detaching an inherited stdout pipe. */
 export const RELAY_POST_EXIT_FLUSH_MS = 250
 /** Bound on draining unread stdout and sending `relayExit` before removing a closed relay. */
-export const RELAY_CLOSE_DRAIN_WAIT_MS = 5_000
+export const RELAY_CLOSE_DRAIN_WAIT_MS = 2_000
 
 type StdoutPipeOptions = {
   child: ProviderChild
@@ -54,6 +54,7 @@ export class ProviderRelayStdoutPipe {
   private readingPaused = false
   private timer: ReturnType<typeof setTimeout> | null = null
   private confirm: ReturnType<typeof setImmediate> | null = null
+  private ending: Promise<void> | null = null
   private readonly flushMs: number
   private readonly waiters = new Set<() => void>()
 
@@ -151,6 +152,31 @@ export class ProviderRelayStdoutPipe {
     }
   }
 
+  /** Waits up to `waitMs` until `ready()` holds, then finishes open stdout if still needed. */
+  async drainForClose(
+    ready: () => boolean,
+    stdoutEnded: () => boolean,
+    waitMs = RELAY_CLOSE_DRAIN_WAIT_MS
+  ): Promise<boolean> {
+    this.syncReading()
+    await this.waitUntil(ready, waitMs)
+    if (!ready() && !stdoutEnded()) {
+      await this.finishNow(waitMs)
+    }
+    return ready()
+  }
+
+  /** Gives libuv one poll phase, then detaches an open stdout pipe and flushes the line reader. */
+  async finishNow(waitMs = RELAY_CLOSE_DRAIN_WAIT_MS): Promise<void> {
+    if (!this.detached) {
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      this.finish()
+    }
+    if (this.ending) {
+      await waitAtMost(this.ending, waitMs)
+    }
+  }
+
   private readonly onData = (chunk: Buffer): void => {
     if (this.detached) {
       return
@@ -172,7 +198,7 @@ export class ProviderRelayStdoutPipe {
     }
     this.detach()
     this.options.onFailed('line-unreadable')
-    void this.lines.dispose().then(() => this.options.onEnded())
+    this.ending = this.lines.dispose().then(() => this.options.onEnded())
   }
 
   private finish(): void {
@@ -180,7 +206,7 @@ export class ProviderRelayStdoutPipe {
       return
     }
     this.detach()
-    void this.lines.end().then(() => this.options.onEnded())
+    this.ending = this.lines.end().then(() => this.options.onEnded())
   }
 
   private scheduleFlush(): void {

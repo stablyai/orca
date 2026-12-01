@@ -253,8 +253,7 @@ export class ProviderRelayHost {
   async close(relayId: unknown, grace: unknown): Promise<void> {
     const relay = this.requireRelay(relayId)
     await relay.close(grace === 'brief' ? 'brief' : undefined)
-    if (!relay.live) {
-      await relay.drainExitForClose()
+    if (!relay.live && (await relay.drainExitForClose())) {
       this.remove(relay)
     }
   }

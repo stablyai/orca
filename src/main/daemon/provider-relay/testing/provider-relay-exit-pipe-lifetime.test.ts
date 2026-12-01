@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer, connect, type Socket } from 'node:net'
@@ -264,12 +265,13 @@ describe('provider relay exit and inherited pipe lifetime', () => {
     }
   })
 
-  // Requirement 3: after retirement, detach inherited stderr — 0 callbacks, 0 decoding at N and 10N.
+  // Requirement 3: after retirement, detach inherited stderr and stdout activity callbacks —
+  // 0 callbacks, 0 decoding at N and 10N departed owners.
   it.each([100, 1_000])(
-    'detaches inherited stderr after retirement with zero callbacks or decoding across %i departed owners',
+    'detaches inherited stderr and stdout callbacks after retirement with zero work across %i departed owners',
     async (count) => {
       let postRetirementCallbacks = 0
-      const openStderrStreams: PassThrough[] = []
+      const openStreams: { stdout: PassThrough; stderr: PassThrough }[] = []
       const retiredManaged: ManagedProviderProcess[] = []
 
       for (let i = 0; i < count; i++) {
@@ -301,24 +303,32 @@ describe('provider relay exit and inherited pipe lifetime', () => {
         stderr.write(`before-exit-${i}\n`)
         child.exitCode = 0
         child.emit('exit', 0, null)
+        // Flush microtask so observeReaderOutput attaches before testing detachment.
+        await Promise.resolve()
         await relay.dispose()
         retired = true
-        openStderrStreams.push(stderr)
+        openStreams.push({ stdout, stderr })
         retiredManaged.push(managed)
       }
 
-      // Every departed stderr stream has 0 data/end listeners and no UTF-8 decoder.
-      let remainingDataListeners = 0
-      for (const stderr of openStderrStreams) {
-        remainingDataListeners += stderr.listenerCount('data') + stderr.listenerCount('end')
+      // Every departed stdout/stderr stream has 0 data/end listeners and no UTF-8 decoder.
+      let remainingListeners = 0
+      for (const { stdout, stderr } of openStreams) {
+        remainingListeners +=
+          stdout.listenerCount('data') +
+          stdout.listenerCount('end') +
+          stderr.listenerCount('data') +
+          stderr.listenerCount('end')
       }
-      expect(remainingDataListeners).toBe(0)
+      expect(remainingListeners).toBe(0)
 
-      // Surviving descendants write 100 chunks each to inherited stderr after retirement.
-      const chunk = Buffer.from('survivor-stderr-line\n')
-      for (const stderr of openStderrStreams) {
+      // Surviving descendants write 100 chunks each to BOTH stdout and stderr after retirement.
+      const outChunk = Buffer.from('survivor-stdout-line\n')
+      const errChunk = Buffer.from('survivor-stderr-line\n')
+      for (const { stdout, stderr } of openStreams) {
         for (let c = 0; c < 100; c++) {
-          stderr.write(chunk)
+          stdout.write(outChunk)
+          stderr.write(errChunk)
         }
       }
       await new Promise((resolve) => setImmediate(resolve))
@@ -333,7 +343,10 @@ describe('provider relay exit and inherited pipe lifetime', () => {
   // Requirement 3 (SuspendedJobChild): detachInheritedStream removes close listeners so open
   // inherited stdout/stderr sockets retain no child/managed/relay graph and never EPIPE survivors.
   it('detaches SuspendedJobChild socket close listeners without destroying open inherited sockets', async () => {
-    const pipePrefix = join(dir, 'suspended')
+    const pipePrefix =
+      process.platform === 'win32'
+        ? `\\\\.\\pipe\\orca-test-suspended-${process.pid}-${randomUUID()}`
+        : join(dir, 'suspended')
     const servers = await Promise.all(
       [0, 1, 2].map(async (slot) => {
         const pipePath = `${pipePrefix}-${slot}`
@@ -583,5 +596,146 @@ describe('provider relay exit and inherited pipe lifetime', () => {
     expect(result).toEqual({ root: 'exited', tree: 'exited' })
     expect(receivedLines.join('')).toContain('final-unread-before-close')
     expect(host.liveCount).toBe(0)
+  })
+
+  // Requirement 4 (noisy survivor): close on a naturally exited root with a chatty descendant still
+  // detaches stdout without EPIPE and delivers relayExit instead of timing out as 'live'.
+  it('delivers relayExit on host.close even while a surviving descendant keeps writing to stdout', async () => {
+    const pair = await createSocketPair()
+    cleanups.push(() => pair.close())
+    const stderr = new PassThrough()
+    const { managed, child } = spawnFakeManaged(pair.reader, stderr)
+    const host = new ProviderRelayHost({
+      runtimeDir: dir,
+      appVersion: '1.0.0',
+      entryPath: null,
+      platform: 'darwin',
+      acceptsWork: () => true,
+      onLiveCountChanged: () => {},
+      log: () => {}
+    })
+    cleanups.push(() => host.dispose())
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test injects deterministic spawn/reaper for close-with-noisy-survivor check.
+    ;(host as unknown as { ready: Promise<unknown> }).ready = Promise.resolve({
+      directory: join(dir, 'chat-relay'),
+      spawn: () => managed,
+      reaper: () => ({
+        capture: async () => {},
+        reap: async () => 'exited',
+        treeVerdict: 'exited'
+      })
+    })
+    const spawned = await host.spawn(
+      {
+        command: process.execPath,
+        args: [],
+        cwd: dir,
+        env: {},
+        ownerExecutable: join(dir, 'orca-provider-exec')
+      },
+      'chat-noisy-survivor'
+    )
+    if (!('relayId' in spawned)) {
+      throw new Error('expected spawned relay')
+    }
+    const { relayId } = spawned
+
+    const streamSocket = new PassThrough()
+    let rawFrames = ''
+    streamSocket.on('data', (chunk: Buffer) => {
+      rawFrames += chunk.toString('utf8')
+    })
+    await host.attach('app-1', { socket: streamSocket }, relayId, 0)
+
+    // Root exits naturally while a surviving descendant keeps writing every 40 ms (< 250 ms flush).
+    child.exitCode = 0
+    child.emit('exit', 0, null)
+    let writeError: Error | null = null
+    pair.writer.on('error', (error) => {
+      writeError = error
+    })
+    const spam = setInterval(() => {
+      if (!pair.writer.destroyed) {
+        pair.writer.write('survivor-tick\n')
+      }
+    }, 40)
+    cleanups.push(() => clearInterval(spam))
+
+    await host.close(relayId, undefined)
+
+    expect(rawFrames).toContain('"relayExit"')
+    expect(host.liveCount).toBe(0)
+    expect(writeError).toBeNull()
+    expect(pair.reader.destroyed).toBe(false)
+  })
+
+  // Requirement 4 (blocked replay): host.close keeps the relay until an active replay delivers relayExit.
+  it('keeps the relay during a blocked replay until replay finishes and sends relayExit', async () => {
+    const stdout = new PassThrough()
+    const stderr = new PassThrough()
+    const { managed, child } = spawnFakeManaged(stdout, stderr)
+    const host = new ProviderRelayHost({
+      runtimeDir: dir,
+      appVersion: '1.0.0',
+      entryPath: null,
+      platform: 'darwin',
+      acceptsWork: () => true,
+      onLiveCountChanged: () => {},
+      log: () => {}
+    })
+    cleanups.push(() => host.dispose())
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test injects deterministic spawn/reaper for close-during-blocked-replay check.
+    ;(host as unknown as { ready: Promise<unknown> }).ready = Promise.resolve({
+      directory: join(dir, 'chat-relay'),
+      spawn: () => managed,
+      reaper: () => ({
+        capture: async () => {},
+        reap: async () => 'exited',
+        treeVerdict: 'exited'
+      })
+    })
+    const spawned = await host.spawn(
+      {
+        command: process.execPath,
+        args: [],
+        cwd: dir,
+        env: {},
+        ownerExecutable: join(dir, 'orca-provider-exec')
+      },
+      'chat-blocked-replay'
+    )
+    if (!('relayId' in spawned)) {
+      throw new Error('expected spawned relay')
+    }
+    const { relayId } = spawned
+
+    // Buffer a line while detached so the next attach has a replay to perform.
+    stdout.write('replayed-line\n')
+    await new Promise<void>((resolve) => setImmediate(resolve))
+
+    const slowSocket = new PassThrough()
+    let needDrain = true
+    Object.defineProperty(slowSocket, 'writableNeedDrain', { get: () => needDrain })
+    let rawFrames = ''
+    slowSocket.on('data', (chunk: Buffer) => {
+      rawFrames += chunk.toString('utf8')
+    })
+    const attaching = host.attach('app-1', { socket: slowSocket }, relayId, 0)
+    await vi.waitFor(() => expect(rawFrames).toContain('replayed-line'))
+
+    child.stdin.once('finish', () => {
+      child.exitCode = 0
+      child.emit('exit', 0, null)
+      stdout.end()
+    })
+    // Close while replay is blocked on slowSocket drain: relay must NOT be removed before relayExit!
+    await host.close(relayId, undefined)
+    expect(host.liveCount).toBe(1)
+
+    // Unblock replay drain: attach completes and delivers relayExit.
+    needDrain = false
+    slowSocket.emit('drain')
+    await attaching
+    expect(rawFrames).toContain('"relayExit"')
   })
 })
