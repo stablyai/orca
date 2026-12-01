@@ -71,7 +71,6 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     },
     ref
   ): React.JSX.Element {
-    // Own drafts and attachments by pane/conversation so reconnect PTY replacement and UI mode changes cannot discard unsent input.
     const imeEnterGesture = useImeEnterGestureOwnership()
     const { draft, setDraft, flushDraftAppends } = useNativeChatDraft(
       draftScopeKey,
@@ -209,7 +208,6 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     })
 
     const dictation = useNativeChatDictation(textareaRef, disabled)
-    // What option commands and PTY sends share to reach, and read, the agent's input line.
     const ptyCommandTarget = {
       agent,
       disabled,
@@ -336,6 +334,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         : goalMode.interceptPick(orcaCommands.interceptPick(dispatchPickerCommand)),
       dismissPicker: dismiss,
       interrupt: editSession?.cancel ?? (escapeStops ? interrupt : undefined),
+      blurOnEscape: inputOwnedByCard,
       send,
       hasAttachments: imageAttachments.length > 0,
       ...(!editSession && steerHead ? { steerHead } : {}),
