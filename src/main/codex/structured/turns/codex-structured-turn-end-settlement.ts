@@ -149,7 +149,7 @@ export function settleCodexSendsInEndedTurn(
     return
   }
   const settled = session.dispatchEchoes.endTurn(session.threadId, turnId, end)
-  if (session.silentTurnWatch?.takeStalledTurn(turnId)) {
+  if (session.silentTurnWatch?.wasStalledTurn(turnId)) {
     for (const { clientMessageId } of settled) {
       void onDispatchSettledLate?.({
         sessionId: frame.sessionId,

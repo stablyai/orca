@@ -98,7 +98,8 @@ export function codexConnectionOpener(
         skillRoots,
         codexVersion: launch.codexVersion ?? null,
         // A shared server runs no daemon tool front: a bot's tools here end with this app, so its run does.
-        keepable: !launch.appBoundGrants
+        keepable: !launch.appBoundGrants,
+        ...(startup.signal ? { signal: startup.signal } : {})
       })
       .catch((error: unknown) => {
         // A chat nobody waits for any more gets no server of its own.

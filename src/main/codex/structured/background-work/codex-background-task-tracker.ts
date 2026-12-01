@@ -67,6 +67,18 @@ export class CodexBackgroundTaskTracker {
     return this.terminalStops === 'supported'
   }
 
+  hasWorkingChildren(): boolean {
+    return this.executions.workingChildren().length > 0
+  }
+
+  hasLiveCommands(): boolean {
+    return this.commands.openKeys().length > 0
+  }
+
+  hasProtectedWork(): boolean {
+    return this.hasWorkingChildren() || this.hasLiveCommands()
+  }
+
   /** Starts one probe once a command has a process ID; unknown results permit retry. */
   beginTerminalStopProbe(): boolean {
     if (this.terminalStops !== 'unknown' || !this.commands.holdsProcess) {

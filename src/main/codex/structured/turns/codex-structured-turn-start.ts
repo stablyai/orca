@@ -21,6 +21,7 @@ import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-ser
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { codexRunningOrOpeningTurn, codexStopTarget } from './codex-structured-turn-open-wait'
 import { codexDispatchRejection } from './codex-structured-turn-end-settlement'
+import { AGENT_SESSION_STALLED_TURN_SEND_REASON } from '../../../../shared/agent-session/delivery/agent-session-stalled-turn-send'
 
 /** false means correlation capacity refused the send before writing; null turnId means an unnamed answer. */
 export async function startCodexTurn(
@@ -34,9 +35,12 @@ export async function startCodexTurn(
   if (!host.dispatchEchoes.arm(input.clientMessageId, input.requestedAt)) {
     return false
   }
-  // Interrupt-acknowledged turns cannot take steers while awaiting completion.
+  // Interrupt-acknowledged or silent-recovering turns cannot take steers while awaiting completion.
   const steerable = (turnId: string | null | undefined): turnId is string =>
-    typeof turnId === 'string' && turnId !== '' && !host.abortedTurnIds?.has(turnId)
+    typeof turnId === 'string' &&
+    turnId !== '' &&
+    !host.abortedTurnIds?.has(turnId) &&
+    !host.silentTurnWatch?.blocksSteer(turnId)
   let runningTurnId: string | null
   try {
     runningTurnId = await codexRunningOrOpeningTurn(host, input.signal)
@@ -230,10 +234,6 @@ export async function dispatchCodexTurn(
   input: CodexTurnInput & { sessionId: string },
   timeoutMs: number | undefined
 ): Promise<AgentSessionDispatchOutcome> {
-  // Codex would only add it to a stopped turn it never ended, where it cannot run: never sent.
-  if (session.silentTurnWatch?.refusesSends()) {
-    return { state: 'rejected', ...codexDispatchRejection(agentSessionFailureFact('notDelivered')) }
-  }
   let answer: { turnId: string | null; via: AgentJournalTurnJoin } | false
   // Capture wire order at reply receipt, before async continuations run.
   let answeredAt: number | undefined
@@ -272,13 +272,20 @@ export async function dispatchCodexTurn(
   }
   // An answer read after the turn it names already ended is settled by that end.
   if (answer.turnId) {
-    session.dispatchEchoes.bindTurn(
+    const ended = session.dispatchEchoes.bindTurn(
       input.clientMessageId,
       session.threadId,
       answer.turnId,
       answer.via,
       answeredAt
     )
+    if (
+      ended &&
+      ended.status !== 'completed' &&
+      session.silentTurnWatch?.wasStalledTurn(answer.turnId)
+    ) {
+      return { state: 'unknown', reason: AGENT_SESSION_STALLED_TURN_SEND_REASON }
+    }
   } else {
     session.dispatchEchoes.answered(
       input.clientMessageId,

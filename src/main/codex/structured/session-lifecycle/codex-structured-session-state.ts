@@ -205,6 +205,8 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly'> & {
   translator: CodexJournalTranslator | null
   /** Ephemeral compatibility roster; durable child records own runtime state. */
   backgroundTasks: CodexBackgroundTaskTracker
+  /** Kept reattach snapshot had read errors: background/child work may be unknown and is protected. */
+  keptStateUnproven?: boolean
   skillReport?: CodexSkillReport
   unbindReadingControl?: () => void
   /** Terminates this exact child as an unexpected death and enters host recovery. */

@@ -76,6 +76,9 @@ export function readCodexMessageSteeringInputs(
   ) {
     return { kind: 'codex-unavailable' }
   }
+  if (session.silentTurnWatch?.holdsSteers()) {
+    return { kind: 'codex-no-steer' }
+  }
   return { kind: 'codex', compiler: captureCodexMessageCompilerInputs(session) }
 }
 

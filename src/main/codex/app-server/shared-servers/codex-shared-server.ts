@@ -9,6 +9,7 @@ import {
   type CodexSharedServerProcessSweep
 } from './codex-shared-server-chat-workload'
 import type { CodexSharedServerFrame } from './codex-shared-server-frames'
+import { CodexSharedServerRetirement } from './codex-shared-server-safe-close'
 import type { DescendantTreeVerdict } from '../../../pty/process-retirement/pty-descendant-exit-verification'
 import type { CodexSharedServerSpec } from './codex-shared-server-key'
 import type { CodexSharedServerLease } from './codex-shared-server-lease'
@@ -32,6 +33,7 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
   draining = false
   private hasExited = false
   private reaping: Promise<void> | null = null
+  readonly retirement = new CodexSharedServerRetirement(this)
   /** Threads a leaving chat is still cleaning up; a chat resuming one waits for that. */
   private readonly releasingThreads = new Map<string, Promise<void>>()
   private readonly releases = new WeakMap<CodexSharedServerLease, Promise<CodexLeaseRelease>>()
@@ -61,7 +63,15 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
           codexSharedRelayAs(relayed.chatKey, this.keep, relayed.attach)
         )
       : connect
-    this.ready = startCodexSharedServer(this, retiringHungCodexServers(opener), relayed)
+    this.turns.onChanged(() => this.retirement.tryCloseWhenSafe())
+    this.ready = startCodexSharedServer(
+      this,
+      retiringHungCodexServers<CodexSharedServerLease>(opener, {
+        getRequestOwner: this.retirement.currentRequestLease,
+        onHung: (method, owner) => this.retirement.onHangDetected(method, owner, this.pid)
+      }),
+      relayed
+    )
   }
 
   /** The transport, once connected (startCodexSharedServer sets it). */
@@ -78,7 +88,6 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
   get pid(): number | undefined {
     return this.physicalConnection?.pid
   }
-
   get exited(): boolean {
     return this.hasExited
   }
@@ -210,7 +219,7 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
         this.keep.limited(this.physicalConnection, { priority: -1 })
       ))
     if (!writerStopped && !this.hasExited) {
-      await this.stopIfAlone(lease)
+      await this.retirement.stopIfAlone(lease, this.pid)
     }
     if (this.hasExited) {
       // An exit mid-wait ends every turn waiter without a turn/completed; only the reaped tree
@@ -246,7 +255,7 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     )
     const workloadGone = abandonedGone && commandsGone && unsubscribed
     if (!workloadGone && !this.hasExited) {
-      await this.stopIfAlone(lease)
+      await this.retirement.stopIfAlone(lease, this.pid)
     }
     if (this.hasExited) {
       return this.reapedVerdict()
@@ -277,21 +286,6 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
 
   threadReleased(threadId: string): Promise<void> {
     return this.releasingThreads.get(threadId) ?? Promise.resolve()
-  }
-
-  /** A chat's work that its own cleanup couldn't stop or prove gone: with no other chat on the
-   *  server, stop the server (its exit reaps the tree); else drain it so it ends with the last. */
-  private async stopIfAlone(lease: CodexSharedServerLease): Promise<void> {
-    this.draining = true
-    // A reattached server may run kept work of chats not open here yet: those count as others.
-    const others =
-      [...this.leases].some((other) => other !== lease) ||
-      this.physicalConnection?.relay?.reattached === true
-    if (others || !this.physicalConnection) {
-      console.warn(`[codex-shared-server] pid ${this.pid ?? '?'}: chat work outlived cleanup`)
-      return
-    }
-    await this.physicalConnection.close()
   }
 
   /** Whether the process's descendants (the chats' commands) were proven gone when it closed. */
@@ -345,6 +339,7 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     }
     this.hasExited = true
     this.draining = true
+    this.retirement.clear()
     this.turns.endAll()
     this.backlogs.dispose()
     // Root exit says nothing of the commands it ran; reap and judge the tree for every chat.

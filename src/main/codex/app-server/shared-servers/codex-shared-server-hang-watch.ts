@@ -8,8 +8,12 @@ export const CODEX_SHARED_SERVER_HUNG_MS = 120_000
 /** Opens a shared server that retires itself once it stops answering: a request stays
  *  outstanding while no frame arrives. Its chats end as an unexpected exit and each reconnects
  *  to a fresh server on its next message. */
-export function retiringHungCodexServers(
-  connect: typeof spawnCodexAppServerConnection
+export function retiringHungCodexServers<Owner = unknown>(
+  connect: typeof spawnCodexAppServerConnection,
+  watchOptions?: {
+    getRequestOwner?: () => Owner | undefined
+    onHung?: (method: string, owner: Owner | undefined) => void
+  }
 ): typeof spawnCodexAppServerConnection {
   return async (launch, handlers = {}, spawnImpl) => {
     let frames = 0
@@ -31,16 +35,18 @@ export function retiringHungCodexServers(
     )
     const send = connection.request.bind(connection)
     connection.request = (method, params, options = {}) => {
-      if (options.exemptFromHangWatch) {
-        return send(method, params, options)
-      }
+      const owner = watchOptions?.getRequestOwner?.()
       const framesBefore = frames
       const timer = setTimeout(() => {
         if (frames === framesBefore && !connection.closed) {
-          console.warn(
-            `[codex-shared-server] pid ${connection.pid ?? '?'} answered nothing for ${CODEX_SHARED_SERVER_HUNG_MS} ms after ${method}; retiring it`
-          )
-          void connection.close()
+          if (watchOptions?.onHung) {
+            watchOptions.onHung(method, owner)
+          } else {
+            console.warn(
+              `[codex-shared-server] pid ${connection.pid ?? '?'} answered nothing for ${CODEX_SHARED_SERVER_HUNG_MS} ms after ${method}; retiring it`
+            )
+            void connection.close()
+          }
         }
       }, CODEX_SHARED_SERVER_HUNG_MS)
       timer.unref?.()

@@ -42,6 +42,7 @@ import { codexAcquireFailure } from '../../app-server/codex-startup-outcome'
 import { openCodexStart, recoverCodexRewindAtStart } from './codex-structured-start-verdict'
 import { CodexComposerPredictions } from '../turns/codex-composer-predictions'
 import { codexHoldsLiveProviderProcess } from './codex-live-provider-process'
+import { syncCodexSilentTurnRecoveryState } from '../turns/codex-silent-turn-escalation'
 
 export class CodexStructuredSessionAdapter implements SessionAdapter {
   private readonly sessions = new Map<string, CodexSession>()
@@ -113,9 +114,18 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
       notificationRetries: this.notificationRetries,
       deliver: (acquisition, sessionId, event, retainedBytes) =>
         this.deliver(acquisition, sessionId, event, retainedBytes),
-      handleServerRequest: (sessionId, request) => this.handleServerRequest(sessionId, request),
+      handleServerRequest: (sessionId, request) =>
+        ev.deliverCodexServerRequest(sessionId, this.sessions.get(sessionId), request, (s, e) =>
+          this.emit(s, e)
+        ),
       handleUnhandledFrame: (sessionId, kind, payload) =>
-        this.handleUnhandledFrame(sessionId, kind, payload),
+        ev.deliverCodexUnhandledFrame(
+          sessionId,
+          this.sessions.get(sessionId),
+          kind,
+          payload,
+          (s, e) => this.emit(s, e)
+        ),
       forceCloseUnexpected: (sessionId, fence, acquisitionGeneration, reason) =>
         this.teardown.forceCloseUnexpected(sessionId, fence, acquisitionGeneration, reason)
     }).catch((error: unknown) => {
@@ -167,8 +177,9 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
       // Only an admitted turn end settles; a refused one settles on the retry that lands.
       turnEnd.settleCodexSendsInEndedTurn(session, event, this.deps.onDispatchSettledLate)
       // Child records observe refused frames only after a retry reaches the journal.
-      session.backgroundTasks.observe(event, session.prompts.takeAbandonedCommands())
-      // After the journal and the parent's republished row, never ahead of either.
+      if (session.backgroundTasks.observe(event, session.prompts.takeAbandonedCommands())) {
+        syncCodexSilentTurnRecoveryState(session)
+      }
       session.backgroundTasks.publishChildWork()
       startCodexTerminalStopProbe(this.sessions, event.sessionId, session, this.deps)
       this.predictions.observe(session, event)
@@ -176,21 +187,6 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     requestEndWait.settleCodexRequestEndWaiters(session)
     this.deps.onEvent?.(event)
     return admission
-  }
-
-  private handleServerRequest(
-    sessionId: string,
-    request: Parameters<typeof ev.deliverCodexServerRequest>[2]
-  ): void {
-    ev.deliverCodexServerRequest(sessionId, this.sessions.get(sessionId), request, (s, e) =>
-      this.emit(s, e)
-    )
-  }
-
-  private handleUnhandledFrame(sessionId: string, kind: string, params: unknown): void {
-    ev.deliverCodexUnhandledFrame(sessionId, this.sessions.get(sessionId), kind, params, (s, e) =>
-      this.emit(s, e)
-    )
   }
 
   /** Test-only compatibility roster; host decisions use durable child records. */
@@ -327,19 +323,18 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   captureMessageSteeringInputs: NonNullable<SessionAdapter['captureMessageSteeringInputs']> = (
     input
   ) => messageOptions.readCodexMessageSteeringInputs(this.sessions.get(input.sessionId), input)
-
-  projectOptions = (sessionId: string, options: Readonly<Record<string, string>>) =>
-    projectCodexSessionOptions(this.sessions.get(sessionId), options)
-
-  closeSession: NonNullable<SessionAdapter['closeSession']> = (sessionId, observeClose) =>
-    this.teardown.close(sessionId, observeClose)
-  forceCloseSession = (sessionId: string): Promise<boolean> => this.teardown.forceClose(sessionId)
+  steeringMode: NonNullable<SessionAdapter['steeringMode']> = (id) =>
+    this.sessions.get(id)?.silentTurnWatch?.holdsSteers() ? 'queue' : undefined
+  projectOptions = (id: string, options: Readonly<Record<string, string>>) =>
+    projectCodexSessionOptions(this.sessions.get(id), options)
+  closeSession: NonNullable<SessionAdapter['closeSession']> = (id, observe) =>
+    this.teardown.close(id, observe)
+  forceCloseSession = (id: string): Promise<boolean> => this.teardown.forceClose(id)
   disposeSession: NonNullable<SessionAdapter['disposeSession']> = this.closeSession
   closeAll = (): Promise<void> => this.teardown.closeAll()
   releaseAcquisition = (input: { sessionId: string }): Promise<boolean> =>
     this.teardown.close(input.sessionId)
-  hasOwnedAcquisition = (sessionId: string): boolean =>
-    this.acquisitions.get(sessionId) !== undefined || this.sessions.has(sessionId)
-
+  hasOwnedAcquisition = (id: string): boolean =>
+    this.acquisitions.get(id) !== undefined || this.sessions.has(id)
   private session = (id: string): CodexSession => requireLiveCodexSession(this.sessions, id)
 }

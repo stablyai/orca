@@ -52,6 +52,7 @@ export type CodexKeptServer = {
   readonly exited: boolean
   /** Re-judges the server once a chat left. */
   ended: () => void
+  readonly retirement: { withRequestLease: <T>(lease: CodexSharedServerLease, run: () => T) => T }
   stop: () => Promise<boolean>
 }
 
@@ -99,7 +100,11 @@ export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexShared
    */
   limited(
     connection: CodexAppServerConnection,
-    { priority = 0, live = () => true }: { priority?: number; live?: () => boolean } = {}
+    {
+      priority = 0,
+      live = () => true,
+      lease
+    }: { priority?: number; live?: () => boolean; lease?: CodexSharedServerLease } = {}
   ): Pick<CodexAppServerConnection, 'request'> {
     return {
       request: async (method, params, options) => {
@@ -123,7 +128,8 @@ export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexShared
             )
           }
           const left = remaining === null ? {} : { timeoutMs: remaining }
-          return await connection.request(method, params, { ...options, ...left })
+          const run = () => connection.request(method, params, { ...options, ...left })
+          return await (lease ? this.server.retirement.withRequestLease(lease, run) : run())
         } finally {
           release()
         }
@@ -132,9 +138,12 @@ export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexShared
   }
 
   /** A chat's thread-state reads on this server; `live` is whether the chat still waits on them. */
-  metadataReads = (live: () => boolean): Pick<CodexAppServerConnection, 'request'> | undefined => {
+  metadataReads = (
+    live: () => boolean,
+    lease?: CodexSharedServerLease
+  ): Pick<CodexAppServerConnection, 'request'> | undefined => {
     const connection = this.server.physicalConnection
-    return connection ? this.limited(connection, { live }) : undefined
+    return connection ? this.limited(connection, { live, ...(lease ? { lease } : {}) }) : undefined
   }
 
   /** Nothing is held back from the ack: Codex has every chat's content. */

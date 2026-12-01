@@ -4,6 +4,7 @@ import type { CodexJournalTranslationAdmission } from '../journal/codex-structur
 import * as codexRewind from '../threads/codex-structured-rewind'
 import type { CodexSession, CodexStructuredSessionEvent } from './codex-structured-session-state'
 import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
+import { readRecord } from '../../app-server/codex-item-field-readers'
 
 type EmitCodexEvent = (
   session: CodexSession,
@@ -20,6 +21,12 @@ export function translateCodexNotification(input: {
   emit: EmitCodexEvent
 }): CodexJournalTranslationAdmission {
   const { sessionId, session, method, params, observedAt, dispatchSequenceAtReceipt } = input
+  if (method === 'serverRequest/resolved') {
+    const requestId = readRecord(params).requestId
+    if (typeof requestId === 'number' || typeof requestId === 'string') {
+      session.prompts.resolveRequest(requestId, readCodexThreadId(params) ?? session.threadId)
+    }
+  }
   codexRewind.observeCodexRewindActivity(session, method, params)
   session.turnOpenWaits.observe(session.threadId, method, params)
   return deliverCodexNotification(
@@ -109,6 +116,7 @@ export function deliverCodexServerRequest(
       `Orca could not durably record ${request.method} prompt (${admission.reason})`
     )
   }
+  session.silentTurnWatch?.syncHolds()
   return admission
 }
 

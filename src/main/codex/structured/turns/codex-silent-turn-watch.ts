@@ -1,118 +1,34 @@
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
-import { AGENT_SESSION_STALLED_TURN_SEND_REASON } from '../../../../shared/agent-session/delivery/agent-session-stalled-turn-send'
-import type {
-  CodexSession,
-  CodexStructuredSessionAdapterDeps
-} from '../session-lifecycle/codex-structured-session-state'
-import type { KeptCodexTurn } from '../threads/codex-kept-turn-ordinals'
+import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
+import { classifyCodexSilentTurnNotification } from './codex-silent-turn-activity'
 import {
-  CODEX_SILENT_TURN_TOOL_ITEM_TYPES,
-  classifyCodexSilentTurnNotification
-} from './codex-silent-turn-activity'
+  applyCodexSilentTurnEffect,
+  escalateOwnCodexSilentTurn,
+  isCodexTurnSilenceHeld,
+  protectedCodexOwnWorkReason,
+  rememberStalledCodexTurn,
+  type CodexSilentTurnSession,
+  type CodexSilentTurnWatch,
+  type CodexSilentTurnWatchDeps
+} from './codex-silent-turn-escalation'
 import { interruptCodexTurn } from './codex-structured-turn-cancellation'
+
+export type { CodexSilentTurnSession, CodexSilentTurnWatch, CodexSilentTurnWatchDeps }
 
 /** Bound silent open turns when the upstream stream sends only keepalives. */
 export const CODEX_SILENT_TURN_BUDGET_MS = 10 * 60 * 1000
 export const CODEX_SILENT_TURN_INTERRUPT_TIMEOUT_MS = 10_000
 export const CODEX_SILENT_TURN_CONFIRM_MS = 10_000
 
-export type CodexSilentTurnSession = Pick<
-  CodexSession,
-  | 'threadId'
-  | 'fence'
-  | 'acquisitionGeneration'
-  | 'ended'
-  | 'activeTurnIds'
-  | 'abortedTurnIds'
-  | 'dispatchEchoes'
-  | 'turnOpenWaits'
-  | 'connection'
-> & { prompts: Pick<CodexSession['prompts'], 'sizes'> }
-
 type WatchedTurnState = {
   readonly turnId: string
   readonly activeTools: Set<string>
   lastActivityAt: number
   timer: ReturnType<typeof setTimeout> | null
+  held: boolean
   recovering: boolean
-  /** Codex never confirmed the interrupt: the turn stays open and new sends are refused. */
   unconfirmed: boolean
-  /** Bumped by each Stop, so a recovery that a Stop overtook stands down. */
   stops: number
-}
-
-export type CodexSilentTurnWatch = {
-  seedRunningTurn: (turnId: string, runningToolItemIds?: readonly string[]) => void
-  observeNotification: (threadId: string, method: string, params: unknown) => void
-  /** An answer to a prompt, whole or partial: the person acted, so the budget restarts. */
-  observeAnswer: () => void
-  noteExplicitStop: (turnId?: string) => void
-  takeStalledTurn: (turnId: string) => boolean
-  /** A turn whose interrupt Codex never confirmed: sends would only join it and never run. */
-  refusesSends: () => boolean
-  dispose: () => void
-}
-
-export type CodexSilentTurnWatchDeps = {
-  sessionId: string
-  session: () => CodexSilentTurnSession | undefined
-  isCurrent: () => boolean
-  onStrandedSends: (clientMessageIds: readonly string[]) => void
-  budgetMs?: number
-  interruptTimeoutMs?: number
-  confirmMs?: number
-  interruptTurn?: typeof interruptCodexTurn
-}
-
-export function attachCodexSilentTurnWatch(input: {
-  sessionId: string
-  session: CodexSession
-  sessions: ReadonlyMap<string, CodexSession>
-  deps: Pick<
-    CodexStructuredSessionAdapterDeps,
-    | 'silentTurnBudgetMs'
-    | 'silentTurnInterruptTimeoutMs'
-    | 'silentTurnConfirmMs'
-    | 'onDispatchSettledLate'
-  >
-  keptTurns: readonly KeptCodexTurn[]
-}): void {
-  const { sessionId, session, sessions, deps, keptTurns } = input
-  const watch = createCodexSilentTurnWatch({
-    sessionId,
-    session: () => sessions.get(sessionId),
-    isCurrent: () => sessions.get(sessionId) === session && !session.ended,
-    onStrandedSends: (clientMessageIds) => {
-      for (const clientMessageId of clientMessageIds) {
-        void deps.onDispatchSettledLate?.({
-          sessionId,
-          clientMessageId,
-          state: 'unknown',
-          reason: AGENT_SESSION_STALLED_TURN_SEND_REASON
-        })
-      }
-    },
-    ...(deps.silentTurnBudgetMs !== undefined ? { budgetMs: deps.silentTurnBudgetMs } : {}),
-    ...(deps.silentTurnInterruptTimeoutMs !== undefined
-      ? { interruptTimeoutMs: deps.silentTurnInterruptTimeoutMs }
-      : {}),
-    ...(deps.silentTurnConfirmMs !== undefined ? { confirmMs: deps.silentTurnConfirmMs } : {})
-  })
-  for (const turn of keptTurns) {
-    if (turn.threadId === session.threadId && turn.status === 'inProgress') {
-      // Reattach replays no starts, so every tool the snapshot shows running holds the turn.
-      watch.seedRunningTurn(
-        turn.turnId,
-        turn.items
-          .filter(
-            (item) =>
-              item.status === 'inProgress' && CODEX_SILENT_TURN_TOOL_ITEM_TYPES.has(item.type)
-          )
-          .map((item) => item.id)
-      )
-    }
-  }
-  session.silentTurnWatch = watch
 }
 
 export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): CodexSilentTurnWatch {
@@ -123,6 +39,7 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
   const turns = new Map<string, WatchedTurnState>()
   const stalledTurnIds = new Set<string>()
   let disposed = false
+  let closingOwnServer = false
 
   const clearTurnTimer = (state: WatchedTurnState): void => {
     if (state.timer !== null) {
@@ -131,9 +48,24 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
     }
   }
 
-  // One deadline per turn: activity only moves lastActivityAt, and the timer re-reads it.
-  const schedule = (state: WatchedTurnState): void => {
-    if (disposed || state.recovering || state.unconfirmed || state.timer !== null) {
+  const isHeld = (state: WatchedTurnState, session: CodexSilentTurnSession): boolean =>
+    isCodexTurnSilenceHeld(state.activeTools.size, session)
+
+  const hasActiveTools = (): boolean => [...turns.values()].some((w) => w.activeTools.size > 0)
+  const hasAnyUnconfirmed = (): boolean => [...turns.values()].some((w) => w.unconfirmed)
+  const targetTurn = (params: unknown): WatchedTurnState | undefined =>
+    readCodexTurnId(params) !== null
+      ? turns.get(readCodexTurnId(params)!)
+      : [...turns.values()].at(-1)
+
+  const schedule = (state: WatchedTurnState, session: CodexSilentTurnSession): void => {
+    if (
+      disposed ||
+      state.recovering ||
+      state.unconfirmed ||
+      state.timer !== null ||
+      isHeld(state, session)
+    ) {
       return
     }
     const due = Math.max(0, state.lastActivityAt + budgetMs - Date.now())
@@ -145,37 +77,62 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
     state.timer = timer
   }
 
-  const noteActivity = (state: WatchedTurnState): void => {
-    state.lastActivityAt = Date.now()
-    schedule(state)
+  const syncTurnTimer = (state: WatchedTurnState, session: CodexSilentTurnSession): void => {
+    if (disposed || state.recovering || state.unconfirmed) {
+      clearTurnTimer(state)
+      return
+    }
+    if (isHeld(state, session)) {
+      clearTurnTimer(state)
+      state.held = true
+      return
+    }
+    if (state.held) {
+      state.held = false
+      state.lastActivityAt = Date.now()
+    }
+    schedule(state, session)
   }
 
-  // Any request still waiting on the person holds the turn, a helper's or a partly answered one.
-  const held = (state: WatchedTurnState, session: CodexSilentTurnSession): boolean =>
-    state.activeTools.size > 0 || session.prompts.sizes.prompts > 0
+  const noteActivity = (state: WatchedTurnState, session: CodexSilentTurnSession): void => {
+    state.lastActivityAt = Date.now()
+    syncTurnTimer(state, session)
+  }
+
+  const escalateOwnServer = (state: WatchedTurnState, session: CodexSilentTurnSession): void => {
+    if (closingOwnServer || disposed || !deps.isCurrent() || session.ended) {
+      return
+    }
+    closingOwnServer = escalateOwnCodexSilentTurn({
+      sessionId: deps.sessionId,
+      session,
+      turnId: state.turnId,
+      hasActiveWatchedTools: hasActiveTools(),
+      logger: deps.logger,
+      onDone: () => {
+        closingOwnServer = false
+      }
+    })
+  }
 
   const onDeadline = (state: WatchedTurnState): void => {
     if (disposed || turns.get(state.turnId) !== state) {
-      return
-    }
-    if (Date.now() - state.lastActivityAt < budgetMs) {
-      schedule(state)
       return
     }
     const session = deps.session()
     if (!session || session.ended || !deps.isCurrent()) {
       return
     }
-    if (held(state, session)) {
-      // A running tool or a waiting person is not silence; count again from now.
-      noteActivity(state)
+    if (isHeld(state, session)) {
+      state.held = true
+      return
+    }
+    if (Date.now() - state.lastActivityAt < budgetMs) {
+      schedule(state, session)
       return
     }
     void recoverSilentTurn(state, session)
   }
-
-  const targetTurn = (params: unknown): WatchedTurnState | undefined =>
-    turns.get(readCodexTurnId(params) ?? '') ?? [...turns.values()].at(-1)
 
   const recoverSilentTurn = async (
     state: WatchedTurnState,
@@ -185,7 +142,8 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
       return
     }
     state.recovering = true
-    stalledTurnIds.add(state.turnId)
+    clearTurnTimer(state)
+    rememberStalledCodexTurn(stalledTurnIds, state.turnId)
     const { fence, acquisitionGeneration, threadId } = session
     const stops = state.stops
     const stillCurrent = (): boolean =>
@@ -198,15 +156,12 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
       session.fence === fence &&
       session.acquisitionGeneration === acquisitionGeneration &&
       session.activeTurnIds?.has(state.turnId) === true
-    // A failed or unanswered interrupt falls through to the bounded wait for Codex's own end.
     await interrupt({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: interruptCodexTurn reads only connection, threadId, abortedTurnIds, and dispatchEchoes.
       session: session as CodexSession,
       threadId,
       turnId: state.turnId,
-      requestTimeoutMs: interruptTimeoutMs,
-      // An unanswered automatic stop must not retire a shared server other chats still use.
-      exemptFromHangWatch: true
+      requestTimeoutMs: interruptTimeoutMs
     }).catch(() => undefined)
     if (!stillCurrent()) {
       return
@@ -215,27 +170,31 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
     if (!stillCurrent()) {
       return
     }
-    // Codex never ended the turn. Ending it here would hide whatever it runs next, so it stays
-    // open: sends it holds are settled once as unknown, and new ones are refused unrun.
+    // Codex never confirmed the end: retain correlation and escalate by actual server ownership.
     state.recovering = false
     state.unconfirmed = true
-    stalledTurnIds.delete(state.turnId)
-    const stranded = session.dispatchEchoes.endTurn(threadId, state.turnId, {
-      status: 'interrupted'
-    })
-    deps.onStrandedSends(stranded.map(({ clientMessageId }) => clientMessageId))
+    if (session.connection.sharedRecovery) {
+      session.connection.sharedRecovery.quarantine(
+        () => protectedCodexOwnWorkReason(session, state.turnId, hasActiveTools()) === null
+      )
+    } else {
+      escalateOwnServer(state, session)
+    }
   }
 
   const startTurn = (turnId: string, runningToolItemIds: readonly string[] = []): void => {
     if (disposed) {
       return
     }
+    const session = deps.session()
     const existing = turns.get(turnId)
     if (existing) {
       for (const itemId of runningToolItemIds) {
         existing.activeTools.add(`item:${itemId}`)
       }
-      noteActivity(existing)
+      if (session) {
+        noteActivity(existing, session)
+      }
       return
     }
     const state: WatchedTurnState = {
@@ -243,12 +202,32 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
       activeTools: new Set(runningToolItemIds.map((itemId) => `item:${itemId}`)),
       lastActivityAt: Date.now(),
       timer: null,
+      held: false,
       recovering: false,
       unconfirmed: false,
       stops: 0
     }
     turns.set(turnId, state)
-    schedule(state)
+    if (session) {
+      syncTurnTimer(state, session)
+    }
+  }
+
+  const syncAllHolds = (): void => {
+    if (disposed) {
+      return
+    }
+    const session = deps.session()
+    if (!session || session.ended || !deps.isCurrent()) {
+      return
+    }
+    for (const state of turns.values()) {
+      if (state.unconfirmed && !session.connection.sharedRecovery) {
+        escalateOwnServer(state, session)
+      } else {
+        syncTurnTimer(state, session)
+      }
+    }
   }
 
   return {
@@ -272,53 +251,70 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
         if (turnId && state) {
           clearTurnTimer(state)
           turns.delete(turnId)
+          if (!hasAnyUnconfirmed()) {
+            session.connection.sharedRecovery?.clearQuarantine()
+          }
         }
+        return
+      }
+      if (method === 'serverRequest/resolved') {
+        syncAllHolds()
         return
       }
       const state = targetTurn(params)
-      if (!state) {
-        return
-      }
-      const effect = classifyCodexSilentTurnNotification(method, params)
-      if (effect.kind === 'tool-started') {
-        state.activeTools.add(effect.key)
-        noteActivity(state)
-      } else if (effect.kind === 'tool-completed') {
-        if (state.activeTools.delete(effect.key) || effect.genuine) {
-          noteActivity(state)
-        }
-      } else if (effect.kind === 'genuine-activity') {
-        noteActivity(state)
+      if (
+        state &&
+        applyCodexSilentTurnEffect(
+          state.activeTools,
+          classifyCodexSilentTurnNotification(method, params)
+        )
+      ) {
+        noteActivity(state, session)
       }
     },
 
     observeAnswer: () => {
-      if (disposed) {
+      const session = disposed ? undefined : deps.session()
+      if (!session || session.ended || !deps.isCurrent()) {
         return
       }
       for (const state of turns.values()) {
-        noteActivity(state)
+        noteActivity(state, session)
       }
     },
 
+    syncHolds: syncAllHolds,
+
     noteExplicitStop: (turnId) => {
+      const session = disposed ? undefined : deps.session()
       const stopped = turnId === undefined ? [...turns.values()] : [turns.get(turnId)]
       for (const state of stopped) {
         if (!state) {
           continue
         }
-        // Stop owns this turn's end and its held sends now; a refused Stop leaves a fresh budget.
+        // Stop owns this turn's end now; a refused Stop leaves a fresh budget.
         state.stops += 1
         state.recovering = false
+        state.unconfirmed = false
+        state.held = false
         stalledTurnIds.delete(state.turnId)
         clearTurnTimer(state)
-        noteActivity(state)
+        state.lastActivityAt = Date.now()
+        if (session) {
+          syncTurnTimer(state, session)
+        }
+      }
+      if (session && !hasAnyUnconfirmed()) {
+        session.connection.sharedRecovery?.clearQuarantine()
       }
     },
 
-    takeStalledTurn: (turnId) => stalledTurnIds.delete(turnId),
+    wasStalledTurn: (turnId) => stalledTurnIds.has(turnId),
 
-    refusesSends: () => [...turns.values()].some((state) => state.unconfirmed),
+    holdsSteers: () => [...turns.values()].some((state) => state.recovering || state.unconfirmed),
+
+    blocksSteer: (turnId) =>
+      turns.get(turnId)?.recovering === true || turns.get(turnId)?.unconfirmed === true,
 
     dispose: () => {
       disposed = true

@@ -8,9 +8,11 @@ import type {
 import type { CodexSharedServerFrame } from './codex-shared-server-frames'
 import { CodexSharedLeaseQueue } from './codex-shared-lease-queue'
 import { sendCodexLeaseRequest } from './codex-shared-server-lease-requests'
+import { CodexSharedLeaseRecovery } from './codex-shared-server-safe-close'
 import {
   dispatchCodexLeaseFrame,
   endCodexLeaseQuietly,
+  codexSharedLeaseRecoveryView,
   codexSharedLeaseRelayView,
   registerCodexSharedLeaseChat,
   type CodexLeaseRelease,
@@ -37,6 +39,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
   readonly interruptedTurns = new Set<string>()
   /** Interrupts Codex refused; the next Stop re-sends them, but they never wake a retry. */
   readonly refusedInterrupts = new Set<string>()
+  readonly recovery = new CodexSharedLeaseRecovery()
   readonly outstanding = new Set<(error: Error) => void>()
   /** Threads that opened after this chat left, and the server letting each go. */
   readonly abandonedThreads = new Set<string>()
@@ -94,10 +97,19 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
   endQuietly(): void {
     if (this.state !== 'ended') {
       this.state = 'ended'
+      this.recovery.clear()
       this.workload = () => 'exited'
       endCodexLeaseQuietly(this)
     }
   }
+
+  get isClosing(): boolean {
+    return this.state === 'closing'
+  }
+
+  readonly sharedRecovery = codexSharedLeaseRecoveryView(this, (check) =>
+    this.recovery.setProtectedWorkload(check)
+  )
 
   get pid(): number | undefined {
     return this.host.pid
@@ -159,13 +171,17 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
 
   respond(id: number | string, result: unknown): void {
     if (this.state === 'open' && this.host.answer(id)) {
+      this.recovery.resolveServerRequest(id)
       this.host.connection.respond(id, result)
+      this.host.turnsChanged()
     }
   }
 
   respondWithError(id: number | string, code: number, message: string): void {
     if (this.state === 'open' && this.host.answer(id)) {
+      this.recovery.resolveServerRequest(id)
       this.host.connection.respondWithError(id, code, message)
+      this.host.turnsChanged()
     }
   }
 
@@ -232,6 +248,9 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     if (frame.kind === 'request' && (this.state !== 'open' || this.shedding)) {
       this.host.refuse(frame)
       return
+    }
+    if (frame.kind === 'request') {
+      this.recovery.addServerRequest(frame.request.id)
     }
     dispatchCodexLeaseFrame(this.handlers, frame, (error) => this.fail(error, true))
   }
@@ -348,6 +367,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
       return
     }
     this.state = 'ended'
+    this.recovery.clear()
     this.unregister()
     this.queue.drop()
     this.workload = typeof workload === 'function' ? workload : () => workload

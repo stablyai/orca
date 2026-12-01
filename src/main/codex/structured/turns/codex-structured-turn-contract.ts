@@ -26,7 +26,7 @@ export type CodexTurnHost = {
   /** Running turns whose interrupt Codex already answered: aborted, so never steered. */
   abortedTurnIds?: ReadonlySet<string>
   turnOpenWaits: Pick<CodexTurnOpenWaits, 'wait'>
-  silentTurnWatch?: Pick<CodexSilentTurnWatch, 'refusesSends'>
+  silentTurnWatch?: Pick<CodexSilentTurnWatch, 'blocksSteer' | 'wasStalledTurn'>
 }
 
 export type CodexTurnInput = {
