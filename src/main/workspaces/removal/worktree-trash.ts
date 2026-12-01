@@ -97,8 +97,11 @@ export async function sweepStaleWorktreeTrash(
         await removeHostTree(entryPath, {
           signal,
           beforeAttempt: async () => {
-            // Re-verify on every attempt so Windows transient-lock retries cannot follow a swapped ancestor.
-            verified = (await verifyDirectoryChain(entryChain, pinnedIdentities)) !== null
+            // Re-verify on every attempt so Windows transient-lock retries and post-prepass alias replacements cannot slip through.
+            verified =
+              (await verifyDirectoryChain(entryChain, pinnedIdentities, {
+                checkAllAliases: true
+              })) !== null
             return verified
           }
         })
@@ -116,7 +119,8 @@ export async function sweepStaleWorktreeTrash(
     }
     if (
       !signal?.aborted &&
-      (await verifyDirectoryChain(verifiedChain, pinnedIdentities)) !== null &&
+      (await verifyDirectoryChain(verifiedChain, pinnedIdentities, { checkAllAliases: true })) !==
+        null &&
       !signal?.aborted
     ) {
       await rmdir(toHostRemovalPath(candidate.trashRoot)).catch(() => {})

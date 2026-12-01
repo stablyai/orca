@@ -1,3 +1,4 @@
+import { win32 } from 'node:path'
 import { lstatBigInt } from '../../filesystem/asar-transparent-fs'
 import { toHostRemovalPath } from '../../filesystem/host-tree-removal'
 import { getPathOps } from './worktree-removal-home-guard'
@@ -29,6 +30,10 @@ export function createPinnedDirectoryIdentities(): PinnedDirectoryIdentities {
 }
 
 export function normalizeSweepPath(targetPath: string): string {
+  // On Windows, a single leading backslash (`\workspaces`) is drive-root-relative, not POSIX.
+  if (process.platform === 'win32' && targetPath.startsWith('\\')) {
+    return win32.resolve(targetPath)
+  }
   return getPathOps(targetPath).resolve(targetPath)
 }
 
@@ -107,12 +112,14 @@ export function applyPinnedIdentities(
 /** Re-verify every directory component from the admitted root down to the target right before touching it, returning a chain with matched alias inodes bound. */
 export async function verifyDirectoryChain(
   steps: readonly VerifiedDirectoryStep[],
-  pins?: PinnedDirectoryIdentities
+  pins?: PinnedDirectoryIdentities,
+  options?: { checkAllAliases?: boolean }
 ): Promise<VerifiedDirectoryStep[] | null> {
   if (steps.length === 0) {
     return null
   }
   const bound: VerifiedDirectoryStep[] = []
+  const verifiedSteps: { normalized: string; identity: string }[] = []
   for (const step of steps) {
     const identity = await readRealDirectoryIdentity(step.path)
     if (identity === null) {
@@ -121,9 +128,10 @@ export async function verifyDirectoryChain(
     if (step.identity && identity !== step.identity) {
       return null
     }
+    const normalized = normalizeSweepPath(step.path)
     let nextIdentity = step.identity
     if (pins) {
-      const exactPin = pins.exact.get(normalizeSweepPath(step.path))
+      const exactPin = pins.exact.get(normalized)
       if (exactPin === null || (exactPin && identity !== exactPin)) {
         return null
       }
@@ -134,7 +142,25 @@ export async function verifyDirectoryChain(
         nextIdentity = identity
       }
     }
+    verifiedSteps.push({ normalized, identity })
     bound.push(nextIdentity ? { path: step.path, identity: nextIdentity } : { path: step.path })
+  }
+  if (options?.checkAllAliases && pins && pins.exact.size > 0) {
+    // Re-check live alias pins right before deletion/rmdir so replacements after the O(R) pre-pass cannot slip through.
+    for (const [pinnedPath, pinnedIdentity] of pins.exact) {
+      let aliasCurrent: string | null | undefined
+      for (const { normalized, identity } of verifiedSteps) {
+        if (pinnedPath === normalized) {
+          continue
+        }
+        if (aliasCurrent === undefined) {
+          aliasCurrent = await readRealDirectoryIdentity(pinnedPath)
+        }
+        if (aliasCurrent === identity && (pinnedIdentity === null || identity !== pinnedIdentity)) {
+          return null
+        }
+      }
+    }
   }
   return bound
 }
