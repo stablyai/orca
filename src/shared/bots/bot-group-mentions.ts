@@ -20,8 +20,9 @@ export type BotGroupMention = {
 
 const EVERYONE = '@everyone'
 const MENTION_START = /(^|[^\p{L}\p{N}_.@])@/gu
-const MENTION_END = /^(?:$|[\s,:;!?)]|\.(?:\s|$))/u
-const LEADING_GAP = /^[\s,:!?]*$/u
+const MENTION_END = /^(?:$|[\s,:;!?)，、。：；！？）]|\.(?:\s|$))/u
+const LEADING_GAP = /^[\s,:!?，、：！？]*$/u
+const GLUED_PROSE = /^[\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u
 // A member's reply addresses `@Name` wherever the name is not run into more word characters.
 const REPLY_MENTION_END = /^(?![\p{L}\p{N}_])/u
 const QUOTED_ROOM_HISTORY = /<quoted_room_history>[\s\S]*?(?:<\/quoted_room_history>|(?![\s\S]))/gu
@@ -46,6 +47,7 @@ export function botGroupMentions(
 ): BotGroupMention[] {
   const mentions: BotGroupMention[] = []
   let leadingEnd: number | null = 0
+  const ends = (after: string) => nameEnd.test(after) || GLUED_PROSE.test(after)
   for (const found of text.matchAll(MENTION_START)) {
     const start = found.index + found[1].length
     // Matches never overlap: an `@` inside a name already matched is part of that name.
@@ -57,11 +59,11 @@ export function botGroupMentions(
     const named = members.filter(
       (bot) =>
         rest.slice(1, 1 + bot.name.length).toLocaleLowerCase() === bot.name.toLocaleLowerCase() &&
-        nameEnd.test(rest.slice(1 + bot.name.length))
+        ends(rest.slice(1 + bot.name.length))
     )
     const longest = Math.max(0, ...named.map((bot) => bot.name.length))
     const best = named.filter((bot) => bot.name.length === longest)
-    const broadcast = /^@everyone/iu.test(rest) && nameEnd.test(rest.slice(EVERYONE.length))
+    const broadcast = /^@everyone/iu.test(rest) && ends(rest.slice(EVERYONE.length))
     // A member name spelled here (`Everyone Helper`) wins; one named exactly `Everyone` is ambiguous.
     const clash = broadcast && longest === EVERYONE.length - 1
     const mention: BotGroupMention =
