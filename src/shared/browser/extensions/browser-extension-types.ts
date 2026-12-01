@@ -69,3 +69,10 @@ export type BrowserExtensionSummaryListResult = {
 }
 export type BrowserExtensionReloadParams = { extensionId?: string; path?: string }
 export type BrowserExtensionReloadResult = { extensionId: string }
+export type BrowserExtensionLoadParams = { path: string; profileId?: string }
+export type BrowserExtensionLoadResult = Pick<
+  BrowserExtensionSummary,
+  'id' | 'name' | 'version'
+> & {
+  enabledProfileIds: string[]
+}
