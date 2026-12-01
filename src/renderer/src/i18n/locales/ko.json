@@ -31527,8 +31527,8 @@
         "disabledDescription": "Orca에서 Antigravity는 계속 정상적으로 작동합니다."
       },
       "disclaimer": {
-        "title": "Antigravity 사용량을 표시할까요?",
-        "body": "외부 앱에서 Antigravity 사용량을 확인하는 기능은 공식 지원되지 않아 기본적으로 꺼져 있습니다. 괜찮으신 경우에만 켜세요.",
+        "title": "이 기기에서 Antigravity 사용량을 표시할까요?",
+        "body": "외부 앱에서 Antigravity 사용량을 확인하는 기능은 공식 지원되지 않아 기본적으로 꺼져 있습니다. 켜면 이 선택이 이 기기에 저장되고 여기에 로그인된 agy 계정을 확인합니다. 원격 호스트는 각자의 설정을 유지합니다.",
         "reassure": "꺼 두어도 Orca에서 Antigravity는 정상적으로 작동합니다.",
         "cancel": "취소",
         "confirm": "켜기"

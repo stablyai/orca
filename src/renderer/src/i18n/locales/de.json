@@ -31153,8 +31153,8 @@
         "disabledDescription": "Antigravity funktioniert in Orca weiterhin normal."
       },
       "disclaimer": {
-        "title": "Antigravity-Nutzung anzeigen?",
-        "body": "Das Abfragen der Antigravity-Nutzung aus externen Apps wird nicht offiziell unterstützt und ist daher standardmäßig deaktiviert. Aktivieren Sie es nur, wenn Sie damit einverstanden sind.",
+        "title": "Antigravity-Nutzung auf diesem Gerät anzeigen?",
+        "body": "Das Abfragen der Antigravity-Nutzung aus externen Apps wird nicht offiziell unterstützt und ist daher standardmäßig deaktiviert. Wenn Sie dies aktivieren, wird die Auswahl auf diesem Gerät gespeichert und das hier angemeldete agy-Konto abgefragt; Remote-Hosts behalten ihre eigene Einstellung.",
         "reassure": "Antigravity funktioniert in Orca auch ohne diese Option normal.",
         "cancel": "Abbrechen",
         "confirm": "Aktivieren"
