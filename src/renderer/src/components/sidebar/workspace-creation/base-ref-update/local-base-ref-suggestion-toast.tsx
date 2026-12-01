@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Trans } from 'react-i18next'
@@ -36,9 +36,11 @@ function toastId(
 
 function ToastDismissButton({
   label,
+  disabled,
   onClick
 }: {
   label: string
+  disabled?: boolean
   onClick: () => void
 }): React.JSX.Element {
   return (
@@ -46,8 +48,9 @@ function ToastDismissButton({
       type="button"
       data-close-button
       aria-label={label}
+      disabled={disabled}
       onClick={onClick}
-      className="absolute -top-2.5 -left-2.5 grid size-[22px] cursor-pointer place-items-center rounded-full border border-[var(--notice-border)] bg-[var(--notice-surface)] text-[var(--notice-description)] transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className="absolute -top-2.5 -start-2.5 grid size-6 cursor-pointer place-items-center rounded-full border border-[var(--notice-border)] bg-[var(--notice-surface)] text-[var(--notice-description)] transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
     >
       <X className="size-3" aria-hidden="true" />
     </button>
@@ -64,31 +67,38 @@ function SuggestionToastConfirmedCard({
   onDismiss: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const cardRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    cardRef.current?.focus()
+  }, [])
 
   return (
     <div
+      ref={cardRef}
+      tabIndex={-1}
       data-toast-card
-      className="relative flex w-full flex-col gap-3 rounded-xl border border-[var(--notice-border)] bg-[var(--notice-surface)] p-4 text-popover-foreground shadow-notice"
+      className="relative flex w-full flex-col gap-3 rounded-xl border border-[var(--notice-border)] bg-[var(--notice-surface)] p-4 text-popover-foreground shadow-notice focus:outline-none"
     >
       <ToastDismissButton
         label={t('auto.components.sidebar.local.base.ref.suggestion.toast.dismiss', 'Dismiss')}
         onClick={onDismiss}
       />
       <div className="min-w-0">
-        <p className="text-[15px] font-semibold leading-[1.3] tracking-[-0.005em] text-popover-foreground">
+        <p className="text-[15px] font-semibold leading-[1.3] tracking-[-0.005em] text-popover-foreground [overflow-wrap:anywhere]">
           {t(
             'auto.components.sidebar.local.base.ref.suggestion.toast.confirmedTitle',
-            '{{branch}} is up to date',
-            { branch: suggestion.localBranch }
+            'Auto-sync is on'
           )}
         </p>
-        <p className="mt-0.5 text-[13px] leading-[1.45] text-[var(--notice-description)]">
+        <p className="mt-0.5 text-[13px] leading-[1.45] text-[var(--notice-description)] [overflow-wrap:anywhere]">
           <Trans
             i18n={i18n}
             defaults={t(
               'auto.components.sidebar.local.base.ref.suggestion.toast.confirmedBody',
-              'Orca will keep it that way. <settings>Settings</settings>'
+              'Orca updates {{branch}} when you create a workspace. <settings>Settings</settings>'
             )}
+            values={{ branch: suggestion.localBranch }}
             components={{
               settings: (
                 <button
@@ -108,12 +118,20 @@ function SuggestionToastConfirmedCard({
 function SuggestionToastPromptCard({
   suggestion,
   deps,
+  onSaveStart,
+  onSaveEnd,
+  isDismissed,
   onConfirmed,
+  onNotNow,
   onDismiss
 }: {
   suggestion: LocalBaseRefUpdateSuggestion
   deps: SuggestionToastDeps
+  onSaveStart: () => void
+  onSaveEnd: () => void
+  isDismissed: () => boolean
   onConfirmed: () => void
+  onNotNow: () => void
   onDismiss: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -122,18 +140,26 @@ function SuggestionToastPromptCard({
   const keepLocalMainUpToDateTitle = getKeepLocalMainUpToDateTitle(t)
 
   const turnOn = (): void => {
-    if (saving) {
+    if (saving || isDismissed()) {
       return
     }
     setSaving(true)
+    onSaveStart()
     void Promise.resolve(updateSettings({ refreshLocalBaseRefOnWorktreeCreate: true }))
       .then(() => {
         if (getSettings()?.refreshLocalBaseRefOnWorktreeCreate !== true) {
           throw new Error('settings_not_persisted')
         }
-        onConfirmed()
+        onSaveEnd()
+        if (!isDismissed()) {
+          onConfirmed()
+        }
       })
       .catch(() => {
+        onSaveEnd()
+        if (isDismissed()) {
+          return
+        }
         setSaving(false)
         toast.error(
           t(
@@ -158,17 +184,18 @@ function SuggestionToastPromptCard({
     >
       <ToastDismissButton
         label={t('auto.components.sidebar.local.base.ref.suggestion.toast.dismiss', 'Dismiss')}
+        disabled={saving}
         onClick={onDismiss}
       />
       <div className="min-w-0">
-        <p className="text-[15px] font-semibold leading-[1.3] tracking-[-0.005em] text-popover-foreground">
+        <p className="text-[15px] font-semibold leading-[1.3] tracking-[-0.005em] text-popover-foreground [overflow-wrap:anywhere]">
           {t(
             'auto.components.sidebar.local.base.ref.suggestion.toast.promptTitle',
             'Keep {{branch}} up to date?',
             { branch: suggestion.localBranch }
           )}
         </p>
-        <p className="mt-0.5 text-[13px] leading-[1.45] text-[var(--notice-description)]">
+        <p className="mt-0.5 text-[13px] leading-[1.45] text-[var(--notice-description)] [overflow-wrap:anywhere]">
           <Trans
             i18n={i18n}
             defaults={t(
@@ -182,18 +209,18 @@ function SuggestionToastPromptCard({
             )}
             values={{ branch: suggestion.localBranch }}
             components={{
-              count: <strong className="font-semibold text-popover-foreground" />
+              count: <strong className="font-semibold tabular-nums text-popover-foreground" />
             }}
           />
         </p>
       </div>
-      <div className="flex items-center justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <Button
           type="button"
           variant="ghost-muted"
           size="sm-notice"
           disabled={saving}
-          onClick={onDismiss}
+          onClick={onNotNow}
         >
           {t('auto.components.sidebar.local.base.ref.suggestion.toast.notNow', 'Not now')}
         </Button>
@@ -217,7 +244,26 @@ export function showLocalBaseRefUpdateSuggestionToast(
   }
 
   const id = toastId(suggestion, deps.settingsHostScope)
-  const dismiss = (): void => {
+  let inFlight = false
+  let dismissed = false
+  let skipPersistDismiss = false
+
+  const dismissPromptPermanently = (): void => {
+    if (inFlight) {
+      return
+    }
+    toast.dismiss(id)
+  }
+
+  const dismissPromptForSession = (): void => {
+    if (inFlight) {
+      return
+    }
+    skipPersistDismiss = true
+    toast.dismiss(id)
+  }
+
+  const dismissConfirmed = (): void => {
     toast.dismiss(id)
   }
 
@@ -233,6 +279,10 @@ export function showLocalBaseRefUpdateSuggestionToast(
   }
 
   const onDismissPrompt = (): void => {
+    dismissed = true
+    if (inFlight || skipPersistDismiss) {
+      return
+    }
     if (deps.getSettings()?.refreshLocalBaseRefOnWorktreeCreate === true) {
       return
     }
@@ -247,7 +297,7 @@ export function showLocalBaseRefUpdateSuggestionToast(
         <SuggestionToastConfirmedCard
           suggestion={suggestion}
           onOpenSettings={openSetting}
-          onDismiss={dismiss}
+          onDismiss={dismissConfirmed}
         />
       ),
       {
@@ -267,8 +317,16 @@ export function showLocalBaseRefUpdateSuggestionToast(
       <SuggestionToastPromptCard
         suggestion={suggestion}
         deps={deps}
+        onSaveStart={() => {
+          inFlight = true
+        }}
+        onSaveEnd={() => {
+          inFlight = false
+        }}
+        isDismissed={() => dismissed}
         onConfirmed={showConfirmed}
-        onDismiss={dismiss}
+        onNotNow={dismissPromptForSession}
+        onDismiss={dismissPromptPermanently}
       />
     ),
     {

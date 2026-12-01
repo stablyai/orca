@@ -75,6 +75,20 @@ export const promptLongestCount = defineFixture({
   )
 })
 
+export const promptLongBranch = defineFixture({
+  width: 380,
+  render: () => (
+    <SuggestionToastFrame
+      suggestion={{
+        baseRef: 'origin/release/2026-11-very-long-unbroken-branch-name',
+        localBranch: 'release/2026-11-very-long-unbroken-branch-name',
+        behind: 125
+      }}
+      width={320}
+    />
+  )
+})
+
 export const confirmed = defineFixture({
   width: 400,
   render: () => <SuggestionToastFrame suggestion={defaultSuggestion} width={340} />,
