@@ -46,6 +46,16 @@ export function isAgentSessionOpen(tabs: AgentSessionTabTable, sessionId: string
   return tabs.tabIdFor(sessionId) !== undefined || tabs.isInBackground(sessionId)
 }
 
+/** A reserve over an existing chat keeps Ultracode only while that chat stayed open. */
+export function resumedAgentSessionRecord(
+  tabs: AgentSessionTabTable,
+  record: AgentSessionRecord
+): AgentSessionRecord {
+  return isAgentSessionOpen(tabs, record.sessionId)
+    ? restoredAgentSessionRecord(record)
+    : closedAgentSessionRecord(record)
+}
+
 /** Runs before the tab change, so a reopen still sees whether the chat was open. */
 export function retireClosedAgentSessionOptions(
   state: AgentSessionStoreState,

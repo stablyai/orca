@@ -2,9 +2,7 @@
 
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import {
-  closedAgentSessionRecord,
-  isAgentSessionOpen,
-  restoredAgentSessionRecord,
+  resumedAgentSessionRecord,
   type AgentSessionAdmissionModels
 } from '../records/agent-session-record-options'
 import { chatAgentsShareConversations } from '../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
@@ -213,8 +211,7 @@ export function applyAgentSessionReservation(
     throw agentSessionRefusalError('agent_session_conflict', { reason: 'sessionExists' })
   }
   assertReservedTabUnheld(state, request, legacyIds)
-  const open = isAgentSessionOpen(effectiveAgentSessionTabs(state, legacyIds), existing.sessionId)
-  const resumed = open ? restoredAgentSessionRecord(existing) : closedAgentSessionRecord(existing)
+  const resumed = resumedAgentSessionRecord(effectiveAgentSessionTabs(state, legacyIds), existing)
   const pinned = {
     ...resumed,
     ...(!existing.launchArgs && request.launchArgs ? { launchArgs: [...request.launchArgs] } : {}),
