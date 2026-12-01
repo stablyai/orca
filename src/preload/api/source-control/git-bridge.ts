@@ -30,9 +30,6 @@ import type { PreloadApi } from '../../api-types'
 
 type AbortArgs = { worktreePath: string; connectionId?: string } & GitAbortOperationRequest
 
-/** A repository inside the worktree, as a workspace-relative path; absent reads the worktree. */
-type RepoScopedArgs = { repoPath?: string }
-
 export const gitApi = {
   status: (args: {
     worktreePath: string
@@ -103,17 +100,15 @@ export const gitApi = {
   ): Promise<ContinueRebaseResult> => ipcRenderer.invoke('git:continueRebase', args),
   rebaseAutoStash: (args: { worktreePath: string; connectionId?: string }): Promise<boolean> =>
     ipcRenderer.invoke('git:rebaseAutoStash', args),
-  diff: (
-    args: {
-      worktreePath: string
-      filePath: string
-      staged: boolean
-      compareAgainstHead?: boolean
-      oldPath?: string
-      connectionId?: string
-      wakeWslDistro?: boolean
-    } & RepoScopedArgs
-  ) => ipcRenderer.invoke('git:diff', args),
+  diff: (args: {
+    worktreePath: string
+    filePath: string
+    staged: boolean
+    compareAgainstHead?: boolean
+    oldPath?: string
+    connectionId?: string
+    wakeWslDistro?: boolean
+  }) => ipcRenderer.invoke('git:diff', args),
   branchCompare: (args: { worktreePath: string; baseRef: string; connectionId?: string }) =>
     ipcRenderer.invoke('git:branchCompare', args),
   commitCompare: (args: { worktreePath: string; commitId: string; connectionId?: string }) =>
@@ -167,17 +162,15 @@ export const gitApi = {
     connectionId?: string
     wakeWslDistro?: boolean
   }) => ipcRenderer.invoke('git:branchDiff', args),
-  commitDiff: (
-    args: {
-      worktreePath: string
-      commitOid: string
-      parentOid?: string | null
-      filePath: string
-      oldPath?: string
-      connectionId?: string
-      wakeWslDistro?: boolean
-    } & RepoScopedArgs
-  ) => ipcRenderer.invoke('git:commitDiff', args),
+  commitDiff: (args: {
+    worktreePath: string
+    commitOid: string
+    parentOid?: string | null
+    filePath: string
+    oldPath?: string
+    connectionId?: string
+    wakeWslDistro?: boolean
+  }) => ipcRenderer.invoke('git:commitDiff', args),
   commit: (args: {
     worktreePath: string
     message: string
