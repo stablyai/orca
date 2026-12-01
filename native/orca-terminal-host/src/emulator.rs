@@ -442,7 +442,12 @@ fn find_alt_screen_enter(bytes: &[u8]) -> Option<usize> {
 }
 
 fn parse_osc7_file_uri(uri: &str) -> Option<String> {
-    if uri.len() < 7 || !uri[..7].eq_ignore_ascii_case("file://") {
+    // Check raw bytes first so a multibyte UTF-8 character straddling byte 7 can never panic.
+    if !uri
+        .as_bytes()
+        .get(..7)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"file://"))
+    {
         return None;
     }
     let without_scheme = &uri[7..];
@@ -911,6 +916,9 @@ mod tests {
             Some("C:/Users/dev/my app")
         );
         assert_eq!(parse_osc7_file_uri("file://localhost/tmp/bad%00path"), None);
+        // Multibyte UTF-8 straddling byte 7 must return None without panicking.
+        assert_eq!(parse_osc7_file_uri("éééé/not-a-file-uri"), None);
+        assert_eq!(parse_osc7_file_uri("abc🐳def"), None);
     }
 
     #[test]

@@ -179,7 +179,7 @@ mod unix_tests {
             .to_string();
         send_json(
             &mut ctrl_w,
-            &json!({ "id": "1c", "type": "appendHistorySeedTransfer", "payload": { "transferId": tid, "chunk": "SEEDED_LINE\r\n" } }),
+            &json!({ "id": "1c", "type": "appendHistorySeedTransfer", "payload": { "transferId": tid, "index": 0, "data": "SEEDED_LINE\r\n" } }),
         );
         assert_eq!(read_json_line(&mut ctrl_r)["ok"], true);
         send_json(
@@ -409,6 +409,85 @@ mod unix_tests {
             thread::sleep(Duration::from_millis(30));
         }
         assert!(pruned, "naturally exited session must be auto-pruned");
+
+        // 8b. agentSessionEnsure: invalid claim rejected before spawn; valid claim creates then adopts same ptyId.
+        send_json(
+            &mut ctrl_w,
+            &json!({
+                "id": "8c",
+                "type": "createOrAttach",
+                "payload": {
+                    "sessionId": "bad-claim",
+                    "cols": 80,
+                    "rows": 24,
+                    "agentSessionEnsure": { "claim": { "digestVersion": 2 }, "surface": {} }
+                }
+            }),
+        );
+        let bad_claim = read_json_line(&mut ctrl_r);
+        assert_eq!(bad_claim["ok"], false);
+        assert_eq!(bad_claim["error"], "agent_session_identity_required");
+
+        let valid_ensure = json!({
+            "claim": {
+                "digestVersion": 1,
+                "keyId": "k1",
+                "identityDigest": "id-digest-1",
+                "worktreeScopeDigest": "wt-digest-1",
+                "agent": "claude"
+            },
+            "surface": {
+                "worktreeId": "wt-1",
+                "tabId": "tab-1",
+                "leafId": "leaf-1",
+                "terminalHandle": "term-1"
+            }
+        });
+        send_json(
+            &mut ctrl_w,
+            &json!({
+                "id": "8d",
+                "type": "createOrAttach",
+                "payload": {
+                    "sessionId": "claimed-1",
+                    "cols": 80,
+                    "rows": 24,
+                    "shellOverride": "/bin/sh",
+                    "agentSessionEnsure": valid_ensure
+                }
+            }),
+        );
+        let created_claim = read_json_line(&mut ctrl_r);
+        assert_eq!(created_claim["ok"], true);
+        assert_eq!(created_claim["payload"]["agentSessionEnsure"]["disposition"], "created");
+        assert_eq!(created_claim["payload"]["agentSessionEnsure"]["owner"]["ptyId"], "claimed-1");
+
+        // Second request with a different sessionId but same claim must adopt claimed-1.
+        send_json(
+            &mut ctrl_w,
+            &json!({
+                "id": "8e",
+                "type": "createOrAttach",
+                "payload": {
+                    "sessionId": "claimed-2",
+                    "cols": 80,
+                    "rows": 24,
+                    "shellOverride": "/bin/sh",
+                    "agentSessionEnsure": valid_ensure
+                }
+            }),
+        );
+        let adopted_claim = read_json_line(&mut ctrl_r);
+        assert_eq!(adopted_claim["ok"], true);
+        assert_eq!(adopted_claim["payload"]["isNew"], false);
+        assert_eq!(adopted_claim["payload"]["agentSessionEnsure"]["disposition"], "adopted");
+        assert_eq!(adopted_claim["payload"]["agentSessionEnsure"]["owner"]["ptyId"], "claimed-1");
+
+        send_json(
+            &mut ctrl_w,
+            &json!({ "id": "8f", "type": "kill", "payload": { "sessionId": "claimed-1" } }),
+        );
+        assert_eq!(read_json_line(&mut ctrl_r)["ok"], true);
 
         send_json(&mut ctrl_w, &json!({ "id": "9", "type": "shutdownIfIdle" }));
         let idle = read_json_line(&mut ctrl_r);

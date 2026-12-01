@@ -96,6 +96,13 @@ pub struct RpcResponseErr {
     pub error: String,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentSessionEnsureRequest {
+    pub claim: Value,
+    pub surface: Value,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateOrAttachPayload {
@@ -117,11 +124,18 @@ pub struct CreateOrAttachPayload {
     #[serde(default)]
     pub terminal_shell_args: Option<Vec<String>>,
     #[serde(default)]
+    pub terminal_windows_wsl_distro: Option<String>,
+    #[serde(default)]
+    #[cfg_attr(unix, allow(dead_code))]
+    pub terminal_windows_power_shell_implementation: Option<String>,
+    #[serde(default)]
     pub launch_agent: Option<String>,
     #[serde(default)]
     pub history_seed: Option<String>,
     #[serde(default)]
     pub history_seed_transfer_id: Option<String>,
+    #[serde(default)]
+    pub agent_session_ensure: Option<AgentSessionEnsureRequest>,
 }
 
 #[derive(Debug, Clone, Serialize)]
