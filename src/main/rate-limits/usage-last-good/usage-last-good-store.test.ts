@@ -83,6 +83,7 @@ async function persistThenRestart(
     kimi: readings.kimi ?? null,
     minimax: null,
     grok: null,
+    antigravity: null,
     cursor: null,
     zcode: null,
     muse: null
