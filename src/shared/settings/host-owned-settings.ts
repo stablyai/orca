@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import type { GlobalSettings } from './global-settings-types'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
   ProviderAccountOrderSchema,
   ProviderAccountOrderUpdateSchema
@@ -71,7 +72,7 @@ export const HOST_OWNED_SETTING_KEYS = HostOwnedSettingsSchema.keyof().options
 /** Optional fields for the strict settings.update schema. */
 export const HOST_OWNED_SETTING_UPDATE_SHAPE = {
   ...HostOwnedSettingsSchema.partial().shape,
-  providerAccountOrder: ProviderAccountOrderUpdateSchema.optional()
+  providerAccountOrder: lazyZodSchema(() => ProviderAccountOrderUpdateSchema.optional())
 }
 
 /** A host's reported value, or undefined when an older host neither reports nor accepts the key. */
