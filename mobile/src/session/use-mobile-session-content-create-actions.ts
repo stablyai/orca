@@ -147,6 +147,7 @@ export function useMobileSessionContentCreateActions(
           url,
           page: provisionalPageId,
           activate: true,
+          waitForRegistration: true,
           ...(profileId ? { profileId } : {})
         },
         { timeoutMs: 30_000 }

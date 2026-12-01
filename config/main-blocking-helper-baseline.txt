@@ -395,19 +395,17 @@
 13 src/main/daemon/executable-host/windows/daemon-host-relocation.ts
 4 src/main/daemon/health/daemon-health.ts
 3 src/main/daemon/health/daemon-liveness-report.ts
-6 src/main/daemon/history/restoration/history-reader.ts # +1: openDirectorySync replaces its own opendirSync (sync-fs count dropped by 1); one-shot restore listing
-16 src/main/daemon/history/storage/history-manager.ts
+4 src/main/daemon/history/restoration/history-reader.ts # +1: openDirectorySync replaces its own opendirSync (sync-fs count dropped by 1); one-shot restore listing
+13 src/main/daemon/history/storage/history-manager.ts
 3 src/main/daemon/history/storage/terminal-history-file-reader.ts
 6 src/main/daemon/history/storage/terminal-history-metadata.ts
-4 src/main/daemon/history/storage/terminal-history-permission-repair.ts
 2 src/main/daemon/history/storage/terminal-history-recovery-quarantine.ts
 2 src/main/daemon/history/storage/terminal-history-session-files.ts
-3 src/main/daemon/history/storage/terminal-history-session-tombstone.ts
-3 src/main/daemon/history/storage/terminal-history-session-writer.ts
+1 src/main/daemon/history/storage/terminal-history-session-writer.ts
 1 src/main/daemon/launch/daemon-bundle-staleness.ts
 5 src/main/daemon/launch/daemon-endpoint-adoption.ts
 7 src/main/daemon/launch/daemon-generation-liveness.ts
-3 src/main/daemon/launch/daemon-launch-paths.ts
+2 src/main/daemon/launch/daemon-launch-paths.ts
 1 src/main/daemon/launch/daemon-launched-child-spawn.ts
 8 src/main/daemon/launch/daemon-launched-child.ts
 19 src/main/daemon/launch/daemon-out-of-process-launcher.ts
@@ -1056,9 +1054,8 @@
 4 src/main/providers/shell-launch/windows/windows-interactive-login-spawn.ts
 3 src/main/pty/history/fish-history-session.ts
 1 src/main/pty/history/history-gc-worktree-ids.ts
-23 src/main/pty/history/terminal-history-deletion.ts
-13 src/main/pty/history/terminal-history-gc.ts
-1 src/main/pty/history/terminal-history-session-folder-gc.ts
+6 src/main/pty/history/terminal-history-deletion.ts
+9 src/main/pty/history/terminal-history-gc.ts
 6 src/main/pty/history/terminal-history.ts
 2 src/main/pty/process-retirement/posix-pty-process-groups.ts
 3 src/main/pty/scrollback/overlay-mirror.ts
@@ -1358,7 +1355,7 @@
 2 src/main/startup/profile-startup/single-instance-lock.ts
 12 src/main/startup/pty-startup/main-process-pty-startup.ts
 1 src/main/startup/quit/main-process-quit.ts # superseded-session unlink on a rare memory-only sign-in or rotation stays ordered with the sync saves, sign-out and quit flush (#44285)
-6 src/main/startup/runtime-startup/launch-serve-mode.ts # one-shot headless serve startup split out of main-process-runtime-launch.ts for lazy desktop boot (net -1)
+5 src/main/startup/runtime-startup/launch-serve-mode.ts # one-shot headless serve startup split out of main-process-runtime-launch.ts for lazy desktop boot (net -1)
 8 src/main/startup/runtime-startup/main-process-runtime-launch.ts
 3 src/main/startup/runtime-startup/main-process-runtime-service.ts
 1 src/main/startup/serve-launch/headless-serve-ssh-registration.ts

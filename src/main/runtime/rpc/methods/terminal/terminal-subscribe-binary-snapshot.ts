@@ -73,7 +73,8 @@ async function publishSnapshot(
   if (state.closed) {
     return
   }
-  let read = await runtime.readTerminal(params.terminal)
+  // Binary subscribers render from the serialized binary snapshot frames and ignore subscribed.lines.
+  let read = sendBinary ? null : await runtime.readTerminal(params.terminal)
   // Share metadata with publication; re-read displayMode is omitted here and budgeted at its widest.
   const scrollbackFrame = { kind: 'scrollback' } as const
   let serialized = await serializeBudgetedMobileSnapshot(
@@ -143,7 +144,9 @@ async function publishSnapshot(
   }
   let rendererSeed: { seq?: number } | null = null
   if (rendererReady && seedsFromRenderer()) {
-    read = await runtime.readTerminal(params.terminal)
+    if (!sendBinary) {
+      read = await runtime.readTerminal(params.terminal)
+    }
     const stableRendererSnapshot = await serializeStableMobileRendererSnapshot(
       runtime,
       ptyId,
@@ -180,7 +183,9 @@ async function publishSnapshot(
     state.pendingOutput.splice(0)
     state.pendingOutputBytes = 0
     state.pendingOutputOverflowed = false
-    read = await runtime.readTerminal(params.terminal)
+    if (!sendBinary) {
+      read = await runtime.readTerminal(params.terminal)
+    }
     serialized = await serializeBudgetedMobileSnapshot(
       runtime,
       ptyId,
@@ -208,8 +213,10 @@ async function publishSnapshot(
   emit({
     type: 'subscribed',
     streamId: state.streamId,
-    lines: read.tail,
-    truncated: initialOutputOverflowed || (!sendBinary && isTerminalReadPayloadIncomplete(read)),
+    lines: read ? read.tail : [],
+    truncated:
+      initialOutputOverflowed ||
+      (!sendBinary && read !== null && isTerminalReadPayloadIncomplete(read)),
     cols: serialized?.cols ?? size?.cols,
     rows: serialized?.rows ?? size?.rows,
     displayMode: state.displayMode,

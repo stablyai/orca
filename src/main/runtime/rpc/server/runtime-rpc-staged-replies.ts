@@ -32,7 +32,12 @@ export class RuntimeRpcStagedReplies {
     const replyId = randomUUID()
     this.replies.set(replyId, { deviceId, text, bytes, timer: this.expiry(replyId) })
     this.stagedBytes += bytes
-    return { replyId, length: text.length }
+    const partOffsets = computeStagedReplyPartOffsets(text)
+    return {
+      replyId,
+      length: text.length,
+      ...(partOffsets.length > 1 ? { partOffsets } : {})
+    }
   }
 
   /** The part at `offset`, or null when this device has no such reply; the last part frees it. */
@@ -120,6 +125,23 @@ export class RuntimeRpcStagedReplies {
       this.stagedBytes -= reply.bytes
     }
   }
+}
+
+function computeStagedReplyPartOffsets(text: string): number[] {
+  const offsets: number[] = []
+  let offset = 0
+  while (offset < text.length) {
+    offsets.push(offset)
+    let end = Math.min(offset + RUNTIME_RPC_STAGED_REPLY_PART_CHARS, text.length)
+    if (end < text.length && isHighSurrogate(text.charCodeAt(end - 1))) {
+      end -= 1
+    }
+    if (end <= offset) {
+      break
+    }
+    offset = end
+  }
+  return offsets
 }
 
 function isHighSurrogate(code: number): boolean {
