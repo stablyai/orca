@@ -32,6 +32,7 @@ import { useBotItemHeldAnswers } from './bot-item-held-answers'
 import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
 
 const NO_ANSWERS: readonly (BotItemEvent | null)[] = []
+const NO_CHECKS: ReadonlySet<string> = new Set()
 const NO_HELD_SCOPE = 'bot-item-answers:none'
 
 export function BotItemQuestionLines({
@@ -165,6 +166,16 @@ export function BotItemQuestionLines({
                   question={decision.question}
                   quickReplies={decision.replies}
                   multi={decision.multi === true}
+                  // Checked rows stay here, beside the box, whose Enter answers with them first.
+                  checked={actions.checks?.of(`${askId}:${index}`)}
+                  onCheckedChange={
+                    actions.checks
+                      ? (update) =>
+                          actions.checks?.set(`${askId}:${index}`, (previous) =>
+                            update(previous ?? NO_CHECKS)
+                          )
+                      : undefined
+                  }
                   onPick={(reply, edit) => {
                     const text = botItemQuickReplyText(shape, decision, reply)
                     if (edit) {
@@ -173,8 +184,11 @@ export function BotItemQuestionLines({
                       actions.send(text)
                     }
                   }}
-                  onSendChecked={actions.send}
-                  onAnswerInBox={(checked) => actions.type(checked || undefined)}
+                  onSendChecked={(words) => {
+                    actions.checks?.set(`${askId}:${index}`, undefined)
+                    actions.send(words)
+                  }}
+                  onAnswerInBox={() => actions.type()}
                 />
               ) : null}
             </div>

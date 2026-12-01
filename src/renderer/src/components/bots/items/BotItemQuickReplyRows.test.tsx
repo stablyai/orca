@@ -48,7 +48,7 @@ it.each([
 })
 
 function actions(): BotItemQuickReplyActions {
-  return { send: vi.fn(), edit: vi.fn(), restore: vi.fn(() => true), type: vi.fn() }
+  return { send: vi.fn(), edit: vi.fn(), restore: vi.fn(() => true), type: vi.fn(), focus: vi.fn() }
 }
 
 const TWO = botItemQuestionShape({
@@ -75,6 +75,7 @@ function steps(over: Partial<BotItemQuestionSteps> = {}): BotItemQuestionSteps {
     send: vi.fn(() => 'empty' as const),
     sending: false,
     boxEmpty: true,
+    boxPlain: false,
     draftingLine: null,
     ...over
   }
@@ -134,7 +135,9 @@ it("several questions: Type your answer… on a reopened line leaves the box's w
   // The line keeps its words, and the box's draft still answers the line it started on.
   expect(shown.bind).not.toHaveBeenCalled()
   expect(box.restore).not.toHaveBeenCalled()
-  expect(box.type).toHaveBeenCalledTimes(1)
+  // Focus only: "Replying to" and the draft's target stay as they are.
+  expect(box.type).not.toHaveBeenCalled()
+  expect(box.focus).toHaveBeenCalledTimes(1)
 })
 
 it.each([

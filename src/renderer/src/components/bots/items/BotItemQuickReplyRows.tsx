@@ -2,7 +2,7 @@
 // card's surface, then Type your answer…, which answers in the comment box (it takes files too), so
 // the ask has one text field. Keys 1–n pick a row and n+1 goes to the box while the item's pane has
 // focus outside any text field. A pick-several question (`multi`) renders checkboxes: rows toggle on
-// click or key 1–n until Send or Next submits every checked option as one reply.
+// click or key 1–n until Send or Next submits them, or the box's Enter sends them before its words.
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Check, Star } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -19,9 +19,9 @@ const EMPTY_CHECKS: ReadonlySet<string> = new Set()
 const ROW =
   'flex min-h-[34px] w-full items-center gap-2 rounded-md px-2 text-left text-[13px] leading-[19px]'
 
-/** An open question and its rows: a tinted block inset from the body on both sides. */
+/** An open question and its rows: a tinted block on the body's edges. */
 export const BOT_ITEM_OPEN_QUESTION_BLOCK =
-  'mx-2 rounded-[10px] border border-border bg-foreground/[0.035] p-2 dark:bg-foreground/[0.04]'
+  'rounded-[10px] border border-border bg-foreground/[0.035] p-2 dark:bg-foreground/[0.04]'
 
 /** The open question's words, on the rows' key column. */
 export const BOT_ITEM_OPEN_QUESTION_TEXT = 'px-2 pt-0.5 font-semibold [&_p]:font-semibold'
@@ -51,6 +51,7 @@ export function BotItemQuickReplyRows({
   checked: heldChecks,
   onCheckedChange,
   onSendChecked,
+  canSubmit,
   onAnswerInBox,
   current,
   rowsRef
@@ -68,9 +69,11 @@ export function BotItemQuickReplyRows({
   onCheckedChange?: (update: (previous: ReadonlySet<string>) => ReadonlySet<string>) => void
   /** Multi: Send or Next submits the checked rows' words as one reply. */
   onSendChecked?: (words: string) => void
-  /** Answer in your own words in the comment box, which names this question again. `checked`: on a
-   *  pick-several question, the checked rows' words, carried into the box to add to ('' otherwise). */
-  onAnswerInBox: (checked: string) => void
+  /** Multi: Send or Next can go; by default, once a row is checked. */
+  canSubmit?: boolean
+  /** Answer in your own words in the comment box, which names this question again. A pick-several
+   *  question's checked rows stay here, and the box's Enter sends them before its words. */
+  onAnswerInBox: () => void
   /** The reply picked before, on a line reopened to change it. */
   current?: string
   rowsRef?: React.RefObject<HTMLDivElement | null>
@@ -84,11 +87,7 @@ export function BotItemQuickReplyRows({
   const replies = orderedReplies(quickReplies)
   const suggested = t('bots.items.ask.suggested', 'Suggested')
   const answerKey = replies.length + 1
-  const checkedWords = (extra?: string): string =>
-    botItemPicksText(
-      quickReplies,
-      extra && !checked.has(extra) ? new Set([...checked, extra]) : checked
-    )
+  const checkedWords = (): string => botItemPicksText(quickReplies, checked)
   const clearUncontrolled = (): void => {
     if (!onCheckedChange) {
       setOwnChecked(EMPTY_CHECKS)
@@ -109,18 +108,19 @@ export function BotItemQuickReplyRows({
       return next
     })
   }
+  const submittable = canSubmit ?? checked.size > 0
+  /** `extra`: a row Alt- or Shift-clicked, checked first on a pick-several question. */
   const answerInBox = (extra?: string): void => {
-    const words = multi ? checkedWords(extra) : ''
-    if (multi) {
-      clearUncontrolled()
+    if (multi && extra && !checked.has(extra)) {
+      setChecked((previous) => new Set([...previous, extra]))
     }
-    onAnswerInBox(words)
+    onAnswerInBox()
   }
   const sendChecked = (): void => {
-    const words = checkedWords()
-    if (!words) {
+    if (!submittable) {
       return
     }
+    const words = checkedWords()
     clearUncontrolled()
     onSendChecked?.(words)
   }
@@ -253,7 +253,7 @@ export function BotItemQuickReplyRows({
             size="sm"
             variant={multiAction === 'next' ? 'outline' : 'default'}
             className="shrink-0"
-            disabled={checked.size === 0}
+            disabled={!submittable}
             onClick={sendChecked}
           >
             {multiAction === 'next'

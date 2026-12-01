@@ -16,7 +16,8 @@ const actions: BotItemQuickReplyActions = {
   send: () => {},
   edit: () => {},
   restore: () => true,
-  type: () => {}
+  type: () => {},
+  focus: () => {}
 }
 
 const MERGE: BotItemAsk = {

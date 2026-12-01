@@ -4,22 +4,27 @@
 // lines left open as no answer. A line answered, or sent and on its way, folds the same and stays. The
 // comment box below is the ask's one text field: its Enter holds the words, with their images, files
 // and skills, as the answer of the line its "Replying to" names, like a pick. A pick-several line
-// keeps its checked rows until Next, Send or a move to another line holds them.
+// keeps its checked rows here, beside the box, until Next, Send, the box's Enter or a move to
+// another line takes them.
 import { LoaderCircle } from 'lucide-react'
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import {
-  botItemPicksText,
   botItemQuestionLine,
-  botItemSplitMultiAnswer,
   type BotItemQuestionShape
 } from '../../../../../shared/bots/bot-item-ask'
 import {
   botItemHeldAnswerIsReply,
   type BotItemHeldAnswer
 } from '../../../../../shared/bots/bot-item-held-answers'
+import {
+  botItemJoinMulti,
+  botItemSameHeldAnswer,
+  botItemSplitHeldMulti,
+  useBotItemLineChecks
+} from './bot-item-line-checks'
 import { BotItemMarkdown } from './BotItemMarkdown'
 import { BotItemFoldedLine } from './BotItemFoldedAnswer'
 import {
@@ -102,30 +107,27 @@ export function BotItemQuestionStep({
   const sendButton = useRef<HTMLButtonElement | null>(null)
   // After a pick, focus moves on: to the next open line's first control, else to Send.
   const moveFocus = useRef(false)
-  // Per line, checked rows on a pick-several question before Next or Send commits them.
-  const [checks, setChecks] = useState<Readonly<Record<number, ReadonlySet<string> | undefined>>>(
-    {}
-  )
+  // Checked rows of pick-several lines, beside the box (whose Enter answers with them), by line id.
+  const ownChecks = useBotItemLineChecks()
+  const lineChecks = actions.checks ?? ownChecks
+  const idOf = (index: number): string => `${steps.askId}:${index}`
   // A held answer to put back in the box once the shown line's checked rows are held.
   const pendingRestore = useRef<{ index: number; pick: BotItemHeldAnswer } | null>(null)
   // A picked line reopened by Change (the steps keep it); its pick, or a new one, folds it again.
-  const { picks, lines, sending, reopened } = steps
+  const { picks, lines, sending, reopened, boxEmpty, draftingLine } = steps
   const shown =
     reopened !== null && lines.includes(reopened) ? reopened : lines.find((index) => !picks[index])
   const shownDecision = shown === undefined ? undefined : shape.decisions[shown]
   const shownMulti = shownDecision?.multi === true
-  const heldSplit = (index: number): { labels: Set<string>; other: string } =>
-    botItemSplitMultiAnswer(shape.decisions[index]!.replies, picks[index]?.words ?? '')
-  const checkedOf = (
-    map: Readonly<Record<number, ReadonlySet<string> | undefined>>,
-    index: number
-  ): ReadonlySet<string> => map[index] ?? heldSplit(index).labels
-  const shownChecked = shown !== undefined && shownMulti ? checkedOf(checks, shown) : EMPTY_CHECKS
-  // A pick-several line's answer as checked now (answers with own words, images or skills edit in the box).
-  const shownWords =
-    shown !== undefined && shownDecision && shownMulti
-      ? botItemPicksText(shownDecision.replies, shownChecked)
-      : ''
+  const split = (index: number) => botItemSplitHeldMulti(shape.decisions[index]!, picks[index])
+  const checkedOf = (index: number): ReadonlySet<string> =>
+    lineChecks.of(idOf(index)) ?? split(index).labels
+  /** A pick-several line's answer as checked here, with its held words, images and skills kept. */
+  const multiAnswerOf = (index: number): BotItemHeldAnswer | null =>
+    botItemJoinMulti(shape.decisions[index]!, checkedOf(index), split(index).rest)
+  const shownChecked = shown !== undefined && shownMulti ? checkedOf(shown) : EMPTY_CHECKS
+  const shownNext = shown !== undefined && shownMulti ? multiAnswerOf(shown) : null
+  const shownChanged = shown !== undefined && lineChecks.of(idOf(shown)) !== undefined
   const hasOtherOpen =
     shown !== undefined && lines.some((index) => index !== shown && !picks[index])
   useLayoutEffect(() => {
@@ -141,58 +143,67 @@ export function BotItemQuestionStep({
         sendButton.current
     )
   })
-  const setCheck = (index: number, next: ReadonlySet<string> | undefined): void =>
-    setChecks((previous) => ({ ...previous, [index]: next }))
   // The line's pick again keeps it and folds the line, as a new pick does.
-  const hold = (index: number, words: string): void => {
-    steps.pick(index, words)
-    setCheck(index, undefined)
+  const hold = (index: number, answer: string | BotItemHeldAnswer): void => {
+    steps.pick(index, answer)
+    lineChecks.set(idOf(index), undefined)
     moveFocus.current = true
   }
   /** The shown pick-several line's checked rows, held (never posted) before another line shows. True
-   *  when a hold was made, which shows in the picks on the next render. */
+   *  when a hold was made, which shows in the picks on the next render. The line the box answers
+   *  keeps its rows beside the box instead, for its Enter. */
   const holdShown = (): boolean => {
-    if (shown === undefined || !shownMulti || checks[shown] === undefined) {
+    if (shown === undefined || !shownMulti || !shownChanged || shown === draftingLine) {
       return false
     }
-    setCheck(shown, undefined)
-    if (!shownWords) {
+    lineChecks.set(idOf(shown), undefined)
+    if (!shownNext) {
       if (shown === reopened && picks[shown]) {
         steps.pick(shown, '', true)
         return true
       }
       return false
     }
-    if (botItemHeldAnswerIsReply(picks[shown], shownWords)) {
+    if (botItemSameHeldAnswer(picks[shown], shownNext)) {
       return false
     }
-    steps.pick(shown, shownWords, true)
+    steps.pick(shown, shownNext, true)
     return true
   }
   /** The line's held answer when it is your own words, not one of its replies (or, on a pick-several
-   *  line, not only its checked rows). */
+   *  line, more than its checked rows). */
   const ownAnswer = (index: number): BotItemHeldAnswer | null => {
     const pick = picks[index]
     const decision = shape.decisions[index]!
     if (!pick || decision.replies.some((r) => botItemHeldAnswerIsReply(pick, r.label))) {
       return null
     }
-    if (
-      decision.multi &&
-      !heldSplit(index).other &&
-      pick.images.length === 0 &&
-      pick.skills.length === 0
-    ) {
-      return null
+    if (!decision.multi) {
+      return pick
     }
-    return pick
+    const { rest } = split(index)
+    return rest.words || rest.images.length > 0 || rest.skills.length > 0 ? pick : null
+  }
+  const ownWords = (index: number, words: BotItemHeldAnswer | string): void => {
+    // Your words for this line, in the box: they take over its pick, and Enter answers it. A held
+    // answer stays held until the box's draft is saved, so a reload can't lose it. A pick-several
+    // line's rows stay checked here; only the rest goes in the box.
+    if (typeof words !== 'string') {
+      const back = shape.decisions[index]!.multi ? split(index).rest : words
+      if (actions.restore({ words: back.words, images: back.images, skills: back.skills })) {
+        steps.bind(index)
+      }
+      return
+    }
+    steps.bind(index)
+    actions.edit(words)
   }
   const change = (index: number): void => {
     const own = ownAnswer(index)
     // Your own words go back into the box, their images, files and skills too: the box is the ask's
-    // one text field. Words already there keep their own line: a single-pick line reopens with its
-    // answer kept, while a pick-several answer with words, images or skills waits for the box.
-    if (own && steps.boxEmpty) {
+    // one text field. Words already there keep their own line, so the line reopens with its answer
+    // kept, which Type your answer… puts back once the box is free.
+    if (own && boxEmpty) {
       // The shown line's checked rows are held first; the box takes the answer once that shows, as
       // two writes in one click would race.
       if (holdShown()) {
@@ -202,36 +213,43 @@ export function BotItemQuestionStep({
       }
       return
     }
-    if (own && shape.decisions[index]!.multi) {
-      actions.type()
-      return
-    }
     holdShown()
     // A pick-several line's checks come back from its held answer.
-    setCheck(index, undefined)
+    lineChecks.set(idOf(index), undefined)
     steps.reopen(index)
     moveFocus.current = true
   }
   const send = (): void => {
-    const override =
-      shown !== undefined && shownMulti && checks[shown] !== undefined
-        ? { index: shown, words: shownWords || null }
+    steps.send(
+      shown !== undefined && shownChanged && shownMulti
+        ? { index: shown, words: shownNext }
         : undefined
-    if (steps.send(override) === 'sent' && shown !== undefined) {
-      setCheck(shown, undefined)
-    }
+    )
   }
-  const ownWords = (index: number, words: BotItemHeldAnswer | string): void => {
-    // Your words for this line, in the box: they take over its pick, and Enter answers it. A held
-    // answer stays held until the box's draft is saved, so a reload can't lose it.
-    if (typeof words !== 'string') {
-      if (actions.restore(words)) {
-        steps.bind(index)
+  /** Type your answer…, or its key: answer this line in the box. */
+  const answerInBox = (): void => {
+    if (shown === undefined) {
+      return
+    }
+    // Another line's words in the box keep their line, and a comment of its own stays one: the box
+    // just takes focus.
+    if (steps.boxPlain || (draftingLine !== null && draftingLine !== shown)) {
+      actions.focus()
+      return
+    }
+    const own = ownAnswer(shown)
+    if (own) {
+      // A reopened line's own words go back into an empty box; with words already there, both stay.
+      if (boxEmpty) {
+        ownWords(shown, own)
+      } else {
+        actions.focus()
       }
       return
     }
-    steps.bind(index)
-    actions.edit(words)
+    // The box answers this line (a draft naming none is taken up); checked rows stay checked here.
+    steps.bind(shown)
+    actions.type()
   }
   const runAfterHold = useEffectEvent(() => {
     const restore = pendingRestore.current
@@ -249,9 +267,9 @@ export function BotItemQuestionStep({
   const hasHeld = (index: number): boolean =>
     Boolean(picks[index]) && (index !== reopened || !shape.decisions[index]!.multi)
   const count = shape.decisions.filter(
-    (_, index) => hasHeld(index) || answered[index] || (index === shown && Boolean(shownWords))
+    (_, index) => hasHeld(index) || answered[index] || (index === shown && Boolean(shownNext))
   ).length
-  const canSend = Boolean(shownWords) || lines.some(hasHeld)
+  const canSend = Boolean(shownNext) || lines.some(hasHeld)
   return (
     <>
       {shape.decisions.map((decision, index) => {
@@ -293,37 +311,22 @@ export function BotItemQuestionStep({
             multiAction={hasOtherOpen ? 'next' : 'none'}
             checked={shownMulti ? shownChecked : undefined}
             onCheckedChange={(update) =>
-              setChecks((previous) => ({
-                ...previous,
-                [shown]: update(checkedOf(previous, shown))
-              }))
+              lineChecks.set(idOf(shown), (previous) => update(previous ?? checkedOf(shown)))
             }
-            onSendChecked={(words) => hold(shown, words)}
+            canSubmit={Boolean(shownNext)}
+            onSendChecked={() => {
+              if (shownNext) {
+                hold(shown, shownNext)
+              }
+            }}
             onPick={(reply, edit) =>
               edit
-                ? steps.boxEmpty
+                ? boxEmpty
                   ? ownWords(shown, reply.label)
-                  : actions.type()
+                  : actions.focus()
                 : hold(shown, reply.label)
             }
-            onAnswerInBox={(checked) => {
-              // A reopened line's own words go back into an empty box, to change them. While the box
-              // holds another line's words, both stay put and the box just takes focus.
-              const own = ownAnswer(shown)
-              const otherLineInBox = steps.draftingLine !== null && steps.draftingLine !== shown
-              if (own && steps.boxEmpty) {
-                ownWords(shown, own)
-                return
-              }
-              if (own || otherLineInBox) {
-                actions.type()
-                return
-              }
-              // Checked rows go along into the box, to add to.
-              steps.bind(shown)
-              setCheck(shown, undefined)
-              actions.type(checked || undefined)
-            }}
+            onAnswerInBox={answerInBox}
             current={picks[shown]?.words}
           />
         </div>

@@ -249,7 +249,7 @@ export function BotItemBody({
     [fileContext?.fileLinkContext, runtimeContext]
   )
   // `waitingLine`: the question the comment box names, until a reply is on its way.
-  const { steps, sent, quick, fromBox, answerNone, answerWaiting, waitingLine, replyMark } =
+  const { steps, sent, quick, fromBox, answerNone, answerWaiting, waitingLine, replyMark, checks } =
     useBotItemQuestionSteps(bot, item, view.events, sendLatest, pending.shown, view.eventsRead)
   const quickReplies = useMemo(
     () =>
@@ -263,18 +263,19 @@ export function BotItemBody({
             },
             restore: (answer: BotItemHeldAnswer, plain?: boolean) => {
               // A comment of its own answers no line, whatever the box names next.
-              const bind = plain ? answerNone : answerWaiting
-              bind()
+              ;(plain ? answerNone : answerWaiting)()
               return comment.current?.restore(answer, plain) ?? false
             },
             type: (words?: string) => {
               answerWaiting()
               comment.current?.answer(words)
             },
+            focus: () => comment.current?.focusEnd(),
+            checks,
             steps,
             sent
           },
-    [deleted, comment, quick, answerNone, answerWaiting, steps, sent]
+    [deleted, comment, quick, answerNone, answerWaiting, checks, steps, sent]
   )
   // The waiting question's comment, with its words and quick replies, is read even when it is older
   // than the loaded page (later comments can push it back): earlier pages load until it shows.

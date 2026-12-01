@@ -125,7 +125,8 @@ const NO_ACTIONS = {
   send: () => {},
   edit: () => {},
   restore: () => true,
-  type: () => {}
+  type: () => {},
+  focus: () => {}
 }
 const replacedLabel = (): HTMLElement[] =>
   screen.queryAllByRole('button', { name: 'Replaced by a newer question' })

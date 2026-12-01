@@ -13,7 +13,8 @@ const actions: BotItemQuickReplyActions = {
   send: () => {},
   edit: () => {},
   restore: () => true,
-  type: () => {}
+  type: () => {},
+  focus: () => {}
 }
 
 function ask(id: string, data: BotItemAsk): BotItemEvent {
