@@ -354,6 +354,4 @@ export class BotChatTreeIndex {
   }
 }
 
-export function createBotChatTreeIndex(deps: BotChatTreeIndexDeps): BotChatTreeIndex {
-  return new BotChatTreeIndex(deps)
-}
+export const createBotChatTreeIndex = (deps: BotChatTreeIndexDeps) => new BotChatTreeIndex(deps)
