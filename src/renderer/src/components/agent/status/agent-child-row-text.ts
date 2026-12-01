@@ -1,4 +1,5 @@
 import {
+  type AgentChildRowCopy,
   agentChildRowDetailText as sharedAgentChildRowDetailText,
   agentChildRowLeadTrail,
   agentChildRowName as sharedAgentChildRowName
@@ -22,14 +23,20 @@ export function agentChildRowNoUpdateLabel(row: AgentChildRowModel, now: number)
   return agentNoUpdateLabel({ updatedAt: row.recencyAt }, now)
 }
 
-const AGENT_CHILD_ROW_COPY = {
-  stateLabel: agentStateLabel,
-  ended: () => translate('components.agentChildRow.ended', 'Ended'),
-  sayBackgroundTask: sayBackgroundTaskTranslated
+function agentChildRowCopy(t: Translate): AgentChildRowCopy {
+  return {
+    stateLabel: (state) => agentStateLabel(state, t),
+    ended: () => t('components.agentChildRow.ended', 'Ended'),
+    sayBackgroundTask: sayBackgroundTaskTranslated
+  }
 }
 
-export function agentChildRowDetailText(row: AgentChildRowModel, now: number): string {
-  return sharedAgentChildRowDetailText(row, now, AGENT_CHILD_ROW_COPY)
+export function agentChildRowDetailText(
+  row: AgentChildRowModel,
+  now: number,
+  t: Translate = translate
+): string {
+  return sharedAgentChildRowDetailText(row, now, agentChildRowCopy(t))
 }
 
 /** The line beneath a full-width row: what the child said, or that it ended; '' otherwise. */
@@ -44,10 +51,15 @@ export function agentChildRowMessageLine(
 }
 
 /** The row's name, or its state when the child reported none. */
-export function agentChildRowName(row: AgentChildRowModel): string {
-  return sharedAgentChildRowName(row, agentStateLabel)
+export function agentChildRowName(row: AgentChildRowModel, t: Translate = translate): string {
+  return sharedAgentChildRowName(row, (state) => agentStateLabel(state, t))
 }
 
-export function agentChildRowText(row: AgentChildRowModel, now: number): AgentChildRowText {
-  return agentChildRowLeadTrail(agentChildRowName(row), agentChildRowDetailText(row, now))
+/** Pass the render's t where a memoized caller must follow a language switch. */
+export function agentChildRowText(
+  row: AgentChildRowModel,
+  now: number,
+  t: Translate = translate
+): AgentChildRowText {
+  return agentChildRowLeadTrail(agentChildRowName(row, t), agentChildRowDetailText(row, now, t))
 }
