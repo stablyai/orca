@@ -137,5 +137,5 @@ export function DeleteWorktreeDialogFooter({
       )}
     </DialogFooter>
   )
-  return start ? <div className="shrink-0 border-t border-border pt-3">{footer}</div> : footer
+  return footer
 }

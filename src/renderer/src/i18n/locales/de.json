@@ -7625,14 +7625,14 @@
           "removeBatchMixed_other": "<target>{{count}} Arbeitsbereiche</target> aus Orca entfernen. Git-Worktrees werden auch aus git und vom Datenträger entfernt; bei Ordner-Arbeitsbereichen wird nur der Orca-Eintrag entfernt.",
           "removeBatchGit_one": "Löscht {{count}} Worktree und seinen Branch (der Branch bleibt erhalten, wenn er nicht gemergt ist).",
           "removeBatchGit_other": "Löscht {{count}} Worktrees und ihre Branches (nicht gemergte Branches bleiben erhalten).",
-          "removeWithChildrenFolder_one": "<target/> und <descendants>{{count}} untergeordneten Arbeitsbereich</descendants> aus Orca entfernen. Projektordner auf dem Datenträger werden nicht gelöscht.",
-          "removeWithChildrenFolder_other": "<target/> und <descendants>{{count}} untergeordnete Arbeitsbereiche</descendants> aus Orca entfernen. Projektordner auf dem Datenträger werden nicht gelöscht.",
-          "removeWithChildrenMixed_one": "<target/> und <descendants>{{count}} untergeordneten Arbeitsbereich</descendants> aus Orca entfernen. Git-Worktrees werden auch aus git und vom Datenträger entfernt; bei Ordner-Arbeitsbereichen wird nur der Orca-Eintrag entfernt.",
-          "removeWithChildrenMixed_other": "<target/> und <descendants>{{count}} untergeordnete Arbeitsbereiche</descendants> aus Orca entfernen. Git-Worktrees werden auch aus git und vom Datenträger entfernt; bei Ordner-Arbeitsbereichen wird nur der Orca-Eintrag entfernt.",
-          "removeWithChildrenGit_one": "<target/> und <descendants>{{count}} untergeordneten Arbeitsbereich</descendants> aus git entfernen und ihre Arbeitsbereichsordner löschen.",
-          "removeWithChildrenGit_other": "<target/> und <descendants>{{count}} untergeordnete Arbeitsbereiche</descendants> aus git entfernen und ihre Arbeitsbereichsordner löschen.",
+          "removeWithChildrenFolder_one": "Entfernt diesen Workspace und {{count}} Unter-Workspace aus Orca. Ordner auf der Festplatte bleiben erhalten.",
+          "removeWithChildrenFolder_other": "Entfernt diesen Workspace und {{count}} Unter-Workspaces aus Orca. Ordner auf der Festplatte bleiben erhalten.",
+          "removeWithChildrenMixed_one": "Entfernt diesen Workspace und {{count}} Unter-Workspace aus Orca. Git-Worktrees werden von der Festplatte gelöscht.",
+          "removeWithChildrenMixed_other": "Entfernt diesen Workspace und {{count}} Unter-Workspaces aus Orca. Git-Worktrees werden von der Festplatte gelöscht.",
+          "removeWithChildrenGit_one": "Löscht diesen Workspace und {{count}} Unter-Workspace von der Festplatte.",
+          "removeWithChildrenGit_other": "Löscht diesen Workspace und {{count}} Unter-Workspaces von der Festplatte.",
           "removeSingleFolderFromOrca": "Entfernt ihn aus Orca. Der Ordner auf der Festplatte bleibt erhalten.",
-          "deleteSingleWorktreeAndBranch": "Löscht den Worktree und lokale Änderungen. Der zugehörige Branch wird gelöscht, wenn er gemergt wurde."
+          "deleteSingleWorktreeAndBranch": "Löscht diesen Workspace von der Festplatte."
         },
         "DeleteWorktreeDirtyChangeHint": {
           "showLoadedPaths": "Geladene Pfade anzeigen",
@@ -23574,7 +23574,9 @@
           "checkingDetails": "Wird geprüft…",
           "unavailableDetails": "Details nicht verfügbar",
           "none": "Keine nicht committeten Änderungen",
-          "noUnsaved": "Keine ungespeicherten Dateien"
+          "noUnsaved": "Keine ungespeicherten Dateien",
+          "noneLower": "keine uncommitteten Änderungen",
+          "checkingShort": "Prüfen…"
         },
         "unsavedEdits": {
           "discarded_one": "Nicht gespeicherte Änderungen in {{count}} Datei werden verworfen:",
@@ -23602,6 +23604,23 @@
           "morePaths_other": "und {{count}} weitere ignorierte Pfade",
           "listLabel": "Ignorierte lokale Dateien, die verloren gehen",
           "incompleteNotice": "Die Prüfung wurde vorzeitig beendet; möglicherweise werden noch weitere ignorierte Dateien in diesem Worktree gelöscht."
+        },
+        "localOnlyFiles": {
+          "countPlus": "{{count}}+ rein lokale Dateien",
+          "count_one": "{{count}} rein lokale Datei",
+          "count_other": "{{count}} rein lokale Dateien",
+          "unavailable": "Rein lokale Dateien nicht geprüft",
+          "unchecked": "Rein lokale Dateien konnten nicht vollständig geprüft werden",
+          "checking": "Rein lokale Dateien werden geprüft…",
+          "sectionTitle": "Rein lokale Dateien",
+          "shortPlus": "{{count}}+ lokal",
+          "short": "{{count}} lokal",
+          "none": "Keine rein lokalen Dateien",
+          "showPaths": "Rein lokale Pfade anzeigen",
+          "morePaths_one": "und {{count}} weiterer rein lokaler Pfad",
+          "morePaths_other": "und {{count}} weitere rein lokale Pfade",
+          "incompleteNotice": "Prüfung frühzeitig beendet; weitere rein lokale Dateien in diesem Worktree könnten gelöscht werden.",
+          "listLabel": "Rein lokale Dateien, die gelöscht werden"
         }
       },
       "atRiskLocalFiles": {
@@ -25962,7 +25981,14 @@
         "one": "Folgendes geht verloren: {{what}}",
         "all": "{{changes}}, {{files}} und ignorierte Dateien gehen verloren",
         "withIgnored": "{{what}} und ignorierte Dateien gehen verloren",
-        "ignoredOnly": "Ignorierte Dateien gehen verloren"
+        "ignoredOnly": "Ignorierte Dateien gehen verloren",
+        "allLocalOnly": "{{changes}}, {{files}} und rein lokale Dateien gehen verloren",
+        "withLocalOnly": "{{what}} und rein lokale Dateien gehen verloren",
+        "localOnlyOnly": "Rein lokale Dateien werden gelöscht",
+        "uncommittedShort": "{{count}} nicht committet",
+        "uncountedShort": "Nicht committet",
+        "unsavedShort": "{{count}} ungespeichert",
+        "unpushedShort": "{{count}} nicht gepusht"
       },
       "unsavedSuffix": "(nicht gespeichert)",
       "onHost": "Auf {{host}}",
@@ -25975,13 +26001,22 @@
       "withChildrenTitle_other": "{{name}} und {{count}} untergeordnete Arbeitsbereiche löschen?",
       "allVerb": "Alle löschen",
       "singleTitle": "{{name}} löschen?",
-      "forceExplanation": "Git konnte ihn wegen vorhandener Änderungen nicht löschen. Erzwungenes Löschen entfernt diese Änderungen trotzdem.",
+      "forceExplanation": "Git konnte nicht löschen, da noch nicht committete Änderungen vorliegen.",
       "errorDetails": "Details",
       "changesIncomplete": "Einige Änderungen konnten nicht vollständig geprüft werden.",
       "parentWorkspace": "Übergeordneter Arbeitsbereich",
       "workspacesToReview": "Zu prüfende Arbeitsbereiche",
       "workspaceDetails": "Details zum ausgewählten Arbeitsbereich",
-      "workspaceKept": "Wird behalten"
+      "workspaceKept": "Wird behalten",
+      "genericFailure": "Workspace konnte nicht gelöscht werden.",
+      "showDetails": "Details anzeigen",
+      "workspaceCount_one": "{{count}} Workspace",
+      "workspaceCount_other": "{{count}} Workspaces",
+      "keptShort": "Behalten",
+      "childrenPreservedShort": "Wird zu einem obersten Workspace.",
+      "keepChildren": "Unter-Workspaces behalten",
+      "unpushedCommitsLine_one": "{{count}} nicht gepushter Commit",
+      "unpushedCommitsLine_other": "{{count}} nicht gepushte Commits"
     }
   },
   "projectBoard": {

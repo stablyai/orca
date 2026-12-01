@@ -19,15 +19,17 @@ export function DeleteWorktreeDialogDescription({
   targetName: string | undefined
 }): React.JSX.Element {
   return (
-    <DialogDescription>
-      <Trans
-        i18n={i18n}
-        defaults={description}
-        components={{
-          target: <span className={targetClassName}>{targetName}</span>,
-          descendants: <span className="font-medium text-foreground" />
-        }}
-      />
+    <DialogDescription title={description.replace(/<[^>]+>/g, '')}>
+      <span className="block min-w-0 truncate">
+        <Trans
+          i18n={i18n}
+          defaults={description}
+          components={{
+            target: <span className={targetClassName}>{targetName}</span>,
+            descendants: <span className="font-medium text-foreground" />
+          }}
+        />
+      </span>
     </DialogDescription>
   )
 }
@@ -54,7 +56,9 @@ export function DeleteWorktreeDialogHeading({
   const remoteHostLabel = host && host.kind !== 'local' ? hostLabelById.get(host.id) : undefined
   return (
     <DialogHeader>
-      <DialogTitle className="break-all">{title}</DialogTitle>
+      <DialogTitle title={title}>
+        <span className="block min-w-0 truncate">{title}</span>
+      </DialogTitle>
       {remoteHostLabel ? (
         <DialogDescription size="compact">
           {t('worktree.delete.onHost', 'On {{host}}', { host: remoteHostLabel })}

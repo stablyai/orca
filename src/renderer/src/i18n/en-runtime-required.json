@@ -968,12 +968,12 @@
           "removeBatchGit_other": "Deletes {{count}} worktrees and their branches (kept if unmerged).",
           "removeBatchMixed_one": "Remove <target>{{count}} workspace</target> from Orca. Git worktrees will also be removed from git and disk; folder workspaces will only remove the Orca workspace entry.",
           "removeBatchMixed_other": "Remove <target>{{count}} workspaces</target> from Orca. Git worktrees will also be removed from git and disk; folder workspaces will only remove the Orca workspace entry.",
-          "removeWithChildrenFolder_one": "Remove <target/> and <descendants>{{count}} child workspace</descendants> from Orca. Project folders on disk will not be deleted.",
-          "removeWithChildrenFolder_other": "Remove <target/> and <descendants>{{count}} child workspaces</descendants> from Orca. Project folders on disk will not be deleted.",
-          "removeWithChildrenGit_one": "Remove <target/> and <descendants>{{count}} child workspace</descendants> from git and delete their workspace folders.",
-          "removeWithChildrenGit_other": "Remove <target/> and <descendants>{{count}} child workspaces</descendants> from git and delete their workspace folders.",
-          "removeWithChildrenMixed_one": "Remove <target/> and <descendants>{{count}} child workspace</descendants> from Orca. Git worktrees will also be removed from git and disk; folder workspaces will only remove the Orca workspace entry.",
-          "removeWithChildrenMixed_other": "Remove <target/> and <descendants>{{count}} child workspaces</descendants> from Orca. Git worktrees will also be removed from git and disk; folder workspaces will only remove the Orca workspace entry."
+          "removeWithChildrenFolder_one": "Removes this workspace and {{count}} child from Orca. Folders on disk are kept.",
+          "removeWithChildrenFolder_other": "Removes this workspace and {{count}} children from Orca. Folders on disk are kept.",
+          "removeWithChildrenGit_one": "Deletes this workspace and {{count}} child from disk.",
+          "removeWithChildrenGit_other": "Deletes this workspace and {{count}} children from disk.",
+          "removeWithChildrenMixed_one": "Removes this workspace and {{count}} child from Orca. Git worktrees are deleted from disk.",
+          "removeWithChildrenMixed_other": "Removes this workspace and {{count}} children from Orca. Git worktrees are deleted from disk."
         },
         "DeleteWorktreeDirtyChangeHint": {
           "changesLost_one": "{{count}} uncommitted change will be lost",
@@ -3442,10 +3442,24 @@
       },
       "delete": {
         "ignoredFiles": {
+          "checking": "Checking ignored files…",
+          "incompleteNotice": "Check stopped early; more ignored files in this worktree may also be deleted.",
+          "listLabel": "Ignored local files that will be lost",
+          "lostIncomplete": "{{count}}+ ignored files will be lost",
           "lost_one": "{{count}} ignored file will be lost",
           "lost_other": "{{count}} ignored files will be lost",
           "morePaths_one": "and {{count}} more ignored path",
-          "morePaths_other": "and {{count}} more ignored paths"
+          "morePaths_other": "and {{count}} more ignored paths",
+          "none": "No ignored local files",
+          "showPaths": "Show ignored paths",
+          "unavailable": "Ignored files not checked"
+        },
+        "ignoredFilesUnchecked": "Ignored files could not be fully checked",
+        "localOnlyFiles": {
+          "count_one": "{{count}} local-only file",
+          "count_other": "{{count}} local-only files",
+          "morePaths_one": "and {{count}} more local-only path",
+          "morePaths_other": "and {{count}} more local-only paths"
         },
         "unsavedEdits": {
           "blocked_one": "Save or close {{count}} unsaved file in {{name}} first",
@@ -4266,14 +4280,26 @@
   },
   "worktree": {
     "delete": {
+      "childrenPreservedDescription": "Direct children will become top-level workspaces. Their files, terminals, and nested children will be kept.",
+      "detachChildren": "Detach and keep child workspaces",
       "loss": {
+        "all": "{{changes}}, {{files}} and ignored files will be lost",
         "changes_one": "{{count}} uncommitted change",
         "changes_other": "{{count}} uncommitted changes",
+        "ignoredOnly": "Ignored files will be lost",
         "unsavedFiles_one": "{{count}} unsaved file",
-        "unsavedFiles_other": "{{count}} unsaved files"
+        "unsavedFiles_other": "{{count}} unsaved files",
+        "withIgnored": "{{what}} and ignored files will be lost"
       },
+      "parentWorkspace": "Parent workspace",
+      "unpushedCommitsLine_one": "{{count}} unpushed commit",
+      "unpushedCommitsLine_other": "{{count}} unpushed commits",
       "withChildrenTitle_one": "Delete {{name}} and {{count}} child workspace?",
-      "withChildrenTitle_other": "Delete {{name}} and {{count}} child workspaces?"
+      "withChildrenTitle_other": "Delete {{name}} and {{count}} child workspaces?",
+      "workspaceCount_one": "{{count}} workspace",
+      "workspaceCount_other": "{{count}} workspaces",
+      "workspaceDetails": "Selected workspace details",
+      "workspaceKept": "Will be kept"
     }
   },
   "worktreeJumpPalette": {

@@ -14181,17 +14181,17 @@
           "removeBatchGit_one": "Exclui {{count}} worktree e sua branch (a branch é mantida se não tiver sido mesclada).",
           "removeBatchGit_other": "Exclui {{count}} worktrees e suas branches (as branches não mescladas são mantidas).",
           "removeBatchGit_many": "Exclui {{count}} worktrees e suas branches (as branches não mescladas são mantidas).",
-          "removeWithChildrenFolder_one": "Remover <target/> e <descendants>{{count}} espaço de trabalho filho</descendants> do Orca. As pastas dos projetos no disco não serão excluídas.",
-          "removeWithChildrenFolder_other": "Remover <target/> e <descendants>{{count}} espaços de trabalho filhos</descendants> do Orca. As pastas dos projetos no disco não serão excluídas.",
+          "removeWithChildrenFolder_one": "Remove este workspace e {{count}} filho do Orca. As pastas no disco são mantidas.",
+          "removeWithChildrenFolder_other": "Remove este workspace e {{count}} filhos do Orca. As pastas no disco são mantidas.",
           "removeWithChildrenFolder_many": "Remover <target/> e <descendants>{{count}} espaços de trabalho filhos</descendants> do Orca. As pastas dos projetos no disco não serão excluídas.",
-          "removeWithChildrenMixed_one": "Remover <target/> e <descendants>{{count}} espaço de trabalho filho</descendants> do Orca. Os worktrees Git também serão removidos do git e do disco; nos espaços de trabalho de pasta, apenas a entrada no Orca será removida.",
-          "removeWithChildrenMixed_other": "Remover <target/> e <descendants>{{count}} espaços de trabalho filhos</descendants> do Orca. Os worktrees Git também serão removidos do git e do disco; nos espaços de trabalho de pasta, apenas a entrada no Orca será removida.",
+          "removeWithChildrenMixed_one": "Remove este workspace e {{count}} filho do Orca. Worktrees Git são excluídas do disco.",
+          "removeWithChildrenMixed_other": "Remove este workspace e {{count}} filhos do Orca. Worktrees Git são excluídas do disco.",
           "removeWithChildrenMixed_many": "Remover <target/> e <descendants>{{count}} espaços de trabalho filhos</descendants> do Orca. Os worktrees Git também serão removidos do git e do disco; nos espaços de trabalho de pasta, apenas a entrada no Orca será removida.",
-          "removeWithChildrenGit_one": "Remover <target/> e <descendants>{{count}} espaço de trabalho filho</descendants> do git e excluir suas pastas de espaço de trabalho.",
-          "removeWithChildrenGit_other": "Remover <target/> e <descendants>{{count}} espaços de trabalho filhos</descendants> do git e excluir suas pastas de espaço de trabalho.",
+          "removeWithChildrenGit_one": "Exclui este workspace e {{count}} filho do disco.",
+          "removeWithChildrenGit_other": "Exclui este workspace e {{count}} filhos do disco.",
           "removeWithChildrenGit_many": "Remover <target/> e <descendants>{{count}} espaços de trabalho filhos</descendants> do git e excluir suas pastas de espaço de trabalho.",
           "removeSingleFolderFromOrca": "Remove-o do Orca. A pasta no disco é mantida.",
-          "deleteSingleWorktreeAndBranch": "Exclui o worktree e as alterações locais. A branch também é excluída se já tiver sido mesclada."
+          "deleteSingleWorktreeAndBranch": "Exclui este workspace do disco."
         },
         "ImportedWorktreesVisibilityLine": {
           "b7a87dc32f": "Mostrar worktree",
@@ -24719,7 +24719,9 @@
           "checkingDetails": "Verificando…",
           "unavailableDetails": "Detalhes indisponíveis",
           "none": "Nenhuma alteração não commitada",
-          "noUnsaved": "Nenhum arquivo não salvo"
+          "noUnsaved": "Nenhum arquivo não salvo",
+          "noneLower": "sem alterações não confirmadas",
+          "checkingShort": "Verificando…"
         },
         "unsavedEdits": {
           "discarded_one": "As alterações não salvas em {{count}} arquivo serão descartadas:",
@@ -24753,6 +24755,25 @@
           "morePaths_many": "e mais {{count}} caminhos ignorados",
           "listLabel": "Arquivos locais ignorados que serão perdidos",
           "incompleteNotice": "A verificação parou antes do fim; mais arquivos ignorados nesta worktree também podem ser excluídos."
+        },
+        "localOnlyFiles": {
+          "countPlus": "{{count}}+ arquivos somente locais",
+          "count_one": "{{count}} arquivo somente local",
+          "count_other": "{{count}} arquivos somente locais",
+          "count_many": "{{count}} arquivos somente locais",
+          "unavailable": "Arquivos somente locais não verificados",
+          "unchecked": "Não foi possível verificar totalmente os arquivos somente locais",
+          "checking": "Verificando arquivos somente locais…",
+          "sectionTitle": "Arquivos somente locais",
+          "shortPlus": "{{count}}+ locais",
+          "short": "{{count}} locais",
+          "none": "Nenhum arquivo somente local",
+          "showPaths": "Mostrar caminhos somente locais",
+          "morePaths_one": "e mais {{count}} caminho somente local",
+          "morePaths_other": "e mais {{count}} caminhos somente locais",
+          "morePaths_many": "e mais {{count}} caminhos somente locais",
+          "incompleteNotice": "A verificação parou cedo; outros arquivos somente locais nesta worktree também podem ser excluídos.",
+          "listLabel": "Arquivos somente locais que serão excluídos"
         }
       },
       "atRiskLocalFiles": {
@@ -26401,7 +26422,14 @@
         "one": "O seguinte será perdido: {{what}}",
         "all": "{{changes}}, {{files}} e os arquivos ignorados serão perdidos",
         "withIgnored": "{{what}} e os arquivos ignorados serão perdidos",
-        "ignoredOnly": "Os arquivos ignorados serão perdidos"
+        "ignoredOnly": "Os arquivos ignorados serão perdidos",
+        "allLocalOnly": "{{changes}}, {{files}} e arquivos somente locais serão perdidos",
+        "withLocalOnly": "{{what}} e arquivos somente locais serão perdidos",
+        "localOnlyOnly": "Arquivos somente locais serão excluídos",
+        "uncommittedShort": "{{count}} não confirmadas",
+        "uncountedShort": "Não confirmadas",
+        "unsavedShort": "{{count}} não salvos",
+        "unpushedShort": "{{count}} não enviados"
       },
       "unsavedSuffix": "(não salvo)",
       "onHost": "Em {{host}}",
@@ -26415,13 +26443,24 @@
       "withChildrenTitle_many": "Excluir {{name}} e {{count}} espaços de trabalho filhos?",
       "allVerb": "Excluir tudo",
       "singleTitle": "Excluir {{name}}?",
-      "forceExplanation": "O Git não conseguiu excluí-lo porque há alterações. A exclusão forçada remove essas alterações mesmo assim.",
+      "forceExplanation": "O Git não pôde excluir porque há alterações não confirmadas.",
       "errorDetails": "Detalhes",
       "changesIncomplete": "Não foi possível verificar completamente algumas alterações.",
       "parentWorkspace": "Espaço de trabalho pai",
       "workspacesToReview": "Espaços de trabalho para revisar",
       "workspaceDetails": "Detalhes do espaço de trabalho selecionado",
-      "workspaceKept": "Será mantido"
+      "workspaceKept": "Será mantido",
+      "genericFailure": "Não foi possível excluir o workspace.",
+      "showDetails": "Mostrar detalhes",
+      "workspaceCount_one": "{{count}} workspace",
+      "workspaceCount_other": "{{count}} workspaces",
+      "workspaceCount_many": "{{count}} workspaces",
+      "keptShort": "Mantido",
+      "childrenPreservedShort": "Tornar-se-á um workspace de nível superior.",
+      "keepChildren": "Manter filhos",
+      "unpushedCommitsLine_one": "{{count}} commit não enviado",
+      "unpushedCommitsLine_other": "{{count}} commits não enviados",
+      "unpushedCommitsLine_many": "{{count}} commits não enviados"
     }
   },
   "projectBoard": {

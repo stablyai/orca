@@ -7,10 +7,8 @@ import './delete-worktree-flow'
 import { runWorktreeDeletesInParallel } from './worktree-delete-execution'
 import { getWorktreeDeleteErrorToShow } from './worktree-delete-error-display'
 import { getWorkspaceDeleteLineage } from './workspace-delete-lineage'
-import {
-  DeleteWorktreeKeepChildren,
-  DeleteWorktreeLineageReview
-} from './DeleteWorktreeLineageReview'
+import { DeleteWorktreeKeepChildren } from './DeleteWorktreeKeepChildren'
+import { DeleteWorktreeLineageReview } from './DeleteWorktreeLineageReview'
 import { DeleteWorktreeDialogFooter } from './DeleteWorktreeDialogFooter'
 import { DeleteWorktreeDialogHeading } from './DeleteWorktreeDialogDescription'
 import { DeleteWorktreeTargetPreview } from './DeleteWorktreeTargetPreview'
@@ -311,7 +309,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <DialogContent
-        size={hasLineageReview ? 'review' : isBatchDelete ? 'list' : 'confirm'}
+        size={hasLineageReview ? 'form' : isBatchDelete ? 'list' : 'confirm'}
         surface="security"
         scrollable
         busy={isDeleting || isSavingForcePreference || isDetachingChildren}
@@ -363,13 +361,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
           />
         ) : null}
 
-        {hasLineageReview && error ? (
-          <div className="scrollbar-sleek max-h-1/4 shrink-0 space-y-2 overflow-y-auto">
-            {error}
-          </div>
-        ) : (
-          error
-        )}
+        {error}
 
         <DeleteWorktreeDialogFooter
           start={

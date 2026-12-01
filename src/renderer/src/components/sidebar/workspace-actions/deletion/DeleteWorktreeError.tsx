@@ -9,19 +9,24 @@ export function DeleteWorktreeError({
   canForceDelete: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  return canForceDelete ? (
-    <>
-      <DialogError>
-        {t(
-          'worktree.delete.forceExplanation',
-          'Git couldn’t delete it because it has changes. Force delete removes them anyway.'
-        )}
+  const summary = canForceDelete
+    ? t(
+        'worktree.delete.forceExplanation',
+        "Git couldn't delete it because it has uncommitted changes."
+      )
+    : t('worktree.delete.genericFailure', "Couldn't delete workspace.")
+  return (
+    <div className="min-w-0 space-y-1.5">
+      <DialogError title={summary}>
+        <span className="block min-w-0 truncate">{summary}</span>
       </DialogError>
-      <DialogDisclosure label={t('worktree.delete.errorDetails', 'Details')} variant="code">
+      <DialogDisclosure
+        label={t('worktree.delete.showDetails', 'Show details')}
+        variant="code"
+        status="muted"
+      >
         <p className="whitespace-pre-wrap break-all">{message}</p>
       </DialogDisclosure>
-    </>
-  ) : (
-    <DialogError className="whitespace-pre-wrap break-all">{message}</DialogError>
+    </div>
   )
 }

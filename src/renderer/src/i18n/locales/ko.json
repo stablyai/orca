@@ -6814,14 +6814,14 @@
           "removeBatchMixed_other": "Orca에서 <target>워크스페이스 {{count}}개</target>를 제거합니다. Git 워크트리는 git과 디스크에서도 제거됩니다. 폴더 워크스페이스는 Orca 항목만 제거됩니다.",
           "removeBatchGit_one": "워크트리 {{count}}개와 해당 브랜치를 삭제합니다 (병합되지 않은 브랜치는 유지됩니다).",
           "removeBatchGit_other": "워크트리 {{count}}개와 해당 브랜치를 삭제합니다(병합되지 않은 브랜치는 유지됩니다).",
-          "removeWithChildrenFolder_one": "Orca에서 <target/>와(과) <descendants>하위 워크스페이스 {{count}}개</descendants>를 제거합니다. 디스크의 프로젝트 폴더는 삭제되지 않습니다.",
-          "removeWithChildrenFolder_other": "Orca에서 <target/> 및 <descendants>하위 워크스페이스 {{count}}개</descendants>를 제거합니다. 디스크의 프로젝트 폴더는 삭제되지 않습니다.",
-          "removeWithChildrenMixed_one": "Orca에서 <target/>와(과) <descendants>하위 워크스페이스 {{count}}개</descendants>를 제거합니다. Git 워크트리는 git과 디스크에서도 제거되며, 폴더 워크스페이스는 Orca의 워크스페이스 항목만 제거됩니다.",
-          "removeWithChildrenMixed_other": "Orca에서 <target/> 및 <descendants>하위 워크스페이스 {{count}}개</descendants>를 제거합니다. Git 워크트리는 git과 디스크에서도 제거됩니다. 폴더 워크스페이스는 Orca 항목만 제거됩니다.",
-          "removeWithChildrenGit_one": "git에서 <target/>와(과) <descendants>하위 워크스페이스 {{count}}개</descendants>를 제거하고 해당 워크스페이스 폴더를 삭제합니다.",
-          "removeWithChildrenGit_other": "git에서 <target/> 및 <descendants>하위 워크스페이스 {{count}}개</descendants>를 제거하고 해당 워크스페이스 폴더를 삭제합니다.",
+          "removeWithChildrenFolder_one": "이 워크스페이스와 하위 {{count}}개를 Orca에서 제거합니다. 디스크의 폴더는 유지됩니다.",
+          "removeWithChildrenFolder_other": "이 워크스페이스와 하위 {{count}}개를 Orca에서 제거합니다. 디스크의 폴더는 유지됩니다.",
+          "removeWithChildrenMixed_one": "이 워크스페이스와 하위 {{count}}개를 Orca에서 제거합니다. Git 워크트리는 디스크에서 삭제됩니다.",
+          "removeWithChildrenMixed_other": "이 워크스페이스와 하위 {{count}}개를 Orca에서 제거합니다. Git 워크트리는 디스크에서 삭제됩니다.",
+          "removeWithChildrenGit_one": "이 워크스페이스와 하위 {{count}}개를 디스크에서 삭제합니다.",
+          "removeWithChildrenGit_other": "이 워크스페이스와 하위 {{count}}개를 디스크에서 삭제합니다.",
           "removeSingleFolderFromOrca": "Orca에서 제거합니다. 디스크의 폴더는 유지됩니다.",
-          "deleteSingleWorktreeAndBranch": "워크트리와 로컬 변경 사항을 삭제합니다. 브랜치는 병합된 경우 삭제합니다."
+          "deleteSingleWorktreeAndBranch": "이 워크스페이스를 디스크에서 삭제합니다."
         },
         "DeleteWorktreeDirtyChangeHint": {
           "showLoadedPaths": "불러온 경로 표시",
@@ -22798,7 +22798,9 @@
           "checkingDetails": "확인 중…",
           "unavailableDetails": "세부 정보를 사용할 수 없음",
           "none": "커밋되지 않은 변경 사항 없음",
-          "noUnsaved": "저장하지 않은 파일 없음"
+          "noUnsaved": "저장하지 않은 파일 없음",
+          "noneLower": "커밋되지 않은 변경 없음",
+          "checkingShort": "확인 중…"
         },
         "unsavedEdits": {
           "discarded_one": "파일 {{count}}개의 저장되지 않은 편집 내용이 버려집니다:",
@@ -22826,6 +22828,23 @@
           "morePaths_other": "무시된 경로 {{count}}개 더",
           "listLabel": "사라질 무시된 로컬 파일",
           "incompleteNotice": "확인이 중간에 멈췄습니다. 이 워크트리의 무시된 파일이 더 삭제될 수 있습니다."
+        },
+        "localOnlyFiles": {
+          "countPlus": "로컬 전용 파일 {{count}}+개",
+          "count_one": "로컬 전용 파일 {{count}}개",
+          "count_other": "로컬 전용 파일 {{count}}개",
+          "unavailable": "로컬 전용 파일 확인 불가",
+          "unchecked": "로컬 전용 파일을 모두 확인하지 못했습니다",
+          "checking": "로컬 전용 파일 확인 중…",
+          "sectionTitle": "로컬 전용 파일",
+          "shortPlus": "로컬 {{count}}+",
+          "short": "로컬 {{count}}",
+          "none": "로컬 전용 파일 없음",
+          "showPaths": "로컬 전용 경로 표시",
+          "morePaths_one": "외 로컬 전용 경로 {{count}}개",
+          "morePaths_other": "외 로컬 전용 경로 {{count}}개",
+          "incompleteNotice": "확인이 일찍 중단되었습니다. 이 워크트리의 다른 로컬 전용 파일도 삭제될 수 있습니다.",
+          "listLabel": "삭제될 로컬 전용 파일"
         }
       },
       "atRiskLocalFiles": {
@@ -25921,7 +25940,14 @@
         "one": "{{what}}이(가) 사라집니다",
         "all": "{{changes}}, {{files}} 및 무시된 파일이 사라집니다",
         "withIgnored": "{{what}} 및 무시된 파일이 사라집니다",
-        "ignoredOnly": "무시된 파일이 사라집니다"
+        "ignoredOnly": "무시된 파일이 사라집니다",
+        "allLocalOnly": "{{changes}}, {{files}} 및 로컬 전용 파일이 손실됩니다",
+        "withLocalOnly": "{{what}} 및 로컬 전용 파일이 손실됩니다",
+        "localOnlyOnly": "로컬 전용 파일이 삭제됩니다",
+        "uncommittedShort": "미커밋 {{count}}",
+        "uncountedShort": "미커밋",
+        "unsavedShort": "미저장 {{count}}",
+        "unpushedShort": "미푸시 {{count}}"
       },
       "unsavedSuffix": "(저장 안 됨)",
       "onHost": "{{host}}에 있음",
@@ -25934,13 +25960,22 @@
       "withChildrenTitle_other": "{{name}} 및 하위 워크스페이스 {{count}}개를 삭제할까요?",
       "allVerb": "모두 삭제",
       "singleTitle": "{{name}}을(를) 삭제할까요?",
-      "forceExplanation": "변경 사항이 있어 Git이 삭제하지 못했습니다. 강제로 삭제하면 변경 사항도 삭제됩니다.",
+      "forceExplanation": "커밋되지 않은 변경 사항이 있어 Git에서 삭제할 수 없습니다.",
       "errorDetails": "세부 정보",
       "changesIncomplete": "일부 변경 사항을 완전히 확인하지 못했습니다.",
       "parentWorkspace": "상위 워크스페이스",
       "workspacesToReview": "검토할 워크스페이스",
       "workspaceDetails": "선택한 워크스페이스 세부 정보",
-      "workspaceKept": "유지됨"
+      "workspaceKept": "유지됨",
+      "genericFailure": "워크스페이스를 삭제하지 못했습니다.",
+      "showDetails": "세부 정보 표시",
+      "workspaceCount_one": "워크스페이스 {{count}}개",
+      "workspaceCount_other": "워크스페이스 {{count}}개",
+      "keptShort": "유지됨",
+      "childrenPreservedShort": "최상위 워크스페이스가 됩니다.",
+      "keepChildren": "하위 유지",
+      "unpushedCommitsLine_one": "푸시되지 않은 커밋 {{count}}개",
+      "unpushedCommitsLine_other": "푸시되지 않은 커밋 {{count}}개"
     }
   },
   "mediaPreview": {

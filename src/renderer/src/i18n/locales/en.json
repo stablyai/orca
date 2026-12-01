@@ -7806,14 +7806,14 @@
           "removeBatchMixed_other": "Remove <target>{{count}} workspaces</target> from Orca. Git worktrees will also be removed from git and disk; folder workspaces will only remove the Orca workspace entry.",
           "removeBatchGit_one": "Deletes {{count}} worktree and its branch (kept if unmerged).",
           "removeBatchGit_other": "Deletes {{count}} worktrees and their branches (kept if unmerged).",
-          "removeWithChildrenFolder_one": "Remove <target/> and <descendants>{{count}} child workspace</descendants> from Orca. Project folders on disk will not be deleted.",
-          "removeWithChildrenFolder_other": "Remove <target/> and <descendants>{{count}} child workspaces</descendants> from Orca. Project folders on disk will not be deleted.",
-          "removeWithChildrenMixed_one": "Remove <target/> and <descendants>{{count}} child workspace</descendants> from Orca. Git worktrees will also be removed from git and disk; folder workspaces will only remove the Orca workspace entry.",
-          "removeWithChildrenMixed_other": "Remove <target/> and <descendants>{{count}} child workspaces</descendants> from Orca. Git worktrees will also be removed from git and disk; folder workspaces will only remove the Orca workspace entry.",
-          "removeWithChildrenGit_one": "Remove <target/> and <descendants>{{count}} child workspace</descendants> from git and delete their workspace folders.",
-          "removeWithChildrenGit_other": "Remove <target/> and <descendants>{{count}} child workspaces</descendants> from git and delete their workspace folders.",
+          "removeWithChildrenFolder_one": "Removes this workspace and {{count}} child from Orca. Folders on disk are kept.",
+          "removeWithChildrenFolder_other": "Removes this workspace and {{count}} children from Orca. Folders on disk are kept.",
+          "removeWithChildrenMixed_one": "Removes this workspace and {{count}} child from Orca. Git worktrees are deleted from disk.",
+          "removeWithChildrenMixed_other": "Removes this workspace and {{count}} children from Orca. Git worktrees are deleted from disk.",
+          "removeWithChildrenGit_one": "Deletes this workspace and {{count}} child from disk.",
+          "removeWithChildrenGit_other": "Deletes this workspace and {{count}} children from disk.",
           "removeSingleFolderFromOrca": "Removes it from Orca. The folder on disk is kept.",
-          "deleteSingleWorktreeAndBranch": "Deletes the worktree, local changes, and its branch if merged."
+          "deleteSingleWorktreeAndBranch": "Deletes this workspace from disk."
         },
         "DeleteWorktreeDirtyChangeHint": {
           "showLoadedPaths": "Show loaded paths",
@@ -23883,7 +23883,9 @@
           "checkingDetails": "Checking…",
           "unavailableDetails": "Details unavailable",
           "none": "No uncommitted changes",
-          "noUnsaved": "No unsaved files"
+          "noUnsaved": "No unsaved files",
+          "noneLower": "no uncommitted changes",
+          "checkingShort": "Checking…"
         },
         "unsavedEdits": {
           "discarded_one": "Unsaved edits in {{count}} file will be discarded:",
@@ -23911,6 +23913,23 @@
           "morePaths_other": "and {{count}} more ignored paths",
           "listLabel": "Ignored local files that will be lost",
           "incompleteNotice": "Check stopped early; more ignored files in this worktree may also be deleted."
+        },
+        "localOnlyFiles": {
+          "countPlus": "{{count}}+ local-only files",
+          "count_one": "{{count}} local-only file",
+          "count_other": "{{count}} local-only files",
+          "unavailable": "Local-only files not checked",
+          "unchecked": "Local-only files could not be fully checked",
+          "checking": "Checking local-only files…",
+          "sectionTitle": "Local-only files",
+          "shortPlus": "{{count}}+ local-only",
+          "short": "{{count}} local-only",
+          "none": "No local-only files",
+          "showPaths": "Show local-only paths",
+          "morePaths_one": "and {{count}} more local-only path",
+          "morePaths_other": "and {{count}} more local-only paths",
+          "incompleteNotice": "Check stopped early; more local-only files in this worktree may also be deleted.",
+          "listLabel": "Local-only files that will be deleted"
         }
       },
       "atRiskLocalFiles": {
@@ -26296,7 +26315,14 @@
         "one": "{{what}} will be lost",
         "all": "{{changes}}, {{files}} and ignored files will be lost",
         "withIgnored": "{{what}} and ignored files will be lost",
-        "ignoredOnly": "Ignored files will be lost"
+        "ignoredOnly": "Ignored files will be lost",
+        "allLocalOnly": "{{changes}}, {{files}} and local-only files will be lost",
+        "withLocalOnly": "{{what}} and local-only files will be lost",
+        "localOnlyOnly": "Local-only files will be deleted",
+        "uncommittedShort": "{{count}} uncommitted",
+        "uncountedShort": "Uncommitted",
+        "unsavedShort": "{{count}} unsaved",
+        "unpushedShort": "{{count}} unpushed"
       },
       "unsavedSuffix": "(unsaved)",
       "onHost": "On {{host}}",
@@ -26309,13 +26335,22 @@
       "withChildrenTitle_other": "Delete {{name}} and {{count}} child workspaces?",
       "allVerb": "Delete all",
       "singleTitle": "Delete {{name}}?",
-      "forceExplanation": "Git couldn’t delete it because it has changes. Force delete removes them anyway.",
+      "forceExplanation": "Git couldn't delete it because it has uncommitted changes.",
       "errorDetails": "Details",
       "changesIncomplete": "Some changes couldn’t be fully checked.",
       "parentWorkspace": "Parent workspace",
       "workspacesToReview": "Workspaces to review",
       "workspaceDetails": "Selected workspace details",
-      "workspaceKept": "Will be kept"
+      "workspaceKept": "Will be kept",
+      "unpushedCommitsLine_one": "{{count}} unpushed commit",
+      "unpushedCommitsLine_other": "{{count}} unpushed commits",
+      "genericFailure": "Couldn't delete workspace.",
+      "showDetails": "Show details",
+      "workspaceCount_one": "{{count}} workspace",
+      "workspaceCount_other": "{{count}} workspaces",
+      "keptShort": "Kept",
+      "childrenPreservedShort": "Will become a top-level workspace.",
+      "keepChildren": "Keep children"
     }
   },
   "projectBoard": {
