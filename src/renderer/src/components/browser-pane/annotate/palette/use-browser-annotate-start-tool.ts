@@ -5,6 +5,9 @@ import {
   type BrowserAnnotateStartTool
 } from '../../../../../../shared/browser/element-grab/browser-annotate-start-tool'
 
+// The store updates only when a settings write resolves; compare against the newest pick so the last one wins.
+let pendingLastUsedTool: BrowserAnnotateStartTool | null = null
+
 /** The tool a toolbar Annotate click starts, and the recorder for the 'last-used' choice. */
 export function useBrowserAnnotateStartTool(): {
   startTool: BrowserAnnotateStartTool
@@ -16,9 +19,14 @@ export function useBrowserAnnotateStartTool(): {
     // Only 'last-used' reads it, so other choices skip the settings write.
     if (
       settings?.browserAnnotateButtonStartTool === 'last-used' &&
-      settings.browserAnnotateLastUsedTool !== tool
+      (pendingLastUsedTool ?? settings.browserAnnotateLastUsedTool) !== tool
     ) {
-      void updateSettings({ browserAnnotateLastUsedTool: tool })
+      pendingLastUsedTool = tool
+      void updateSettings({ browserAnnotateLastUsedTool: tool }).finally(() => {
+        if (pendingLastUsedTool === tool) {
+          pendingLastUsedTool = null
+        }
+      })
     }
   }, [])
   return { startTool, rememberTool }
