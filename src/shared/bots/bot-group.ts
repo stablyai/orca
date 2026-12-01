@@ -10,7 +10,6 @@ import type { BotGroup, BotGroupMember, BotGroupMessage } from './bot-group-sche
 
 export {
   BotGroupCreate,
-  BotGroupRead,
   BotGroupUpdate,
   BotGroupReorder,
   BotGroupSend,
@@ -20,12 +19,15 @@ export {
   BotGroupDelete
 } from './bot-group-command-schemas'
 
+export { BotGroupReplyMode, botGroupOwnerMessageBlocks } from './bot-group-schema'
 export {
-  BotGroupReplyMode,
-  botGroupOwnerMessageBlocks,
+  BOT_GROUP_PAGE_REPLY_MAX,
+  botGroupPageReply,
   botGroupTurnReplyText,
+  botGroupTurnShowsNothing,
   withBotGroupTurnAnswer
-} from './bot-group-schema'
+} from './bot-group-reply-preview'
+export { BotGroupRead, BotGroupTurnRows } from './bot-group-read-schema'
 export type {
   BotGroup,
   BotGroupLatest,

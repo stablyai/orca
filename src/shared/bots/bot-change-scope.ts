@@ -53,6 +53,12 @@ export type BotChangeScope = {
   /** `groupIds` as a peer's notice carried it, unread: only an open room reads it (botGroupRoomConcerned),
    *  so a reader that wants no room never walks the list. */
   receivedGroupIds?: readonly unknown[]
+  /** Changed post IDs by JSON room and thread identity. */
+  groupPosts?: Readonly<Record<string, readonly string[]>>
+  /** Room keys that exceeded the bounded changed-post list and must recover their page. */
+  overflowRoomPosts?: readonly string[]
+  scopedRoomPosts?: true
+  roomPostsOnly?: true
 }
 
 /** The notice of these changed items, by bot; null for none. */
@@ -74,6 +80,7 @@ export function botItemsChangeScope(
 export type BotChangeInterest = {
   botId?: string
   kinds: readonly BotChangeKind[]
+  roomPosts?: true
 }
 
 /** A bot's work: its chats tree and Activity. */
@@ -95,6 +102,9 @@ export const BOT_VIEW_KINDS: readonly BotChangeKind[] = [...BOT_WORK_KINDS, 'set
 export function botChangeConcerns(scope: BotChangeScope | undefined, interest: BotChangeInterest) {
   if (!scope) {
     return true
+  }
+  if (scope.roomPostsOnly && !interest.roomPosts) {
+    return false
   }
   const known = new Set<string>(BOT_CHANGE_KINDS)
   const kinds =
@@ -149,6 +159,12 @@ export type PendingBotChanges = {
   itemUids: Map<string, Set<string> | null>
   /** The rooms a `groups` change named; null once one named none (every room), absent before any. */
   groupIds?: Set<string> | null
+  groupPosts?: Map<string, Set<string>>
+  overflowRoomPosts?: Set<string>
+  /** A merged general room notice makes every transcript recover its visible page. */
+  unscopedRoomPosts?: true
+  /** A non-post room change means the catalog may need a refresh too. */
+  groupCatalogChanged?: true
 }
 
 export function pendingBotChanges(): PendingBotChanges {
@@ -162,6 +178,29 @@ export function addBotChange(pending: PendingBotChanges, scope: BotChangeScope):
   const kinds: readonly (BotChangeKind | typeof ANY_KIND)[] =
     scope.kinds && scope.kinds.length > 0 ? scope.kinds : [ANY_KIND]
   if (kinds.includes('groups') || kinds.includes(ANY_KIND)) {
+    if (!scope.roomPostsOnly) {
+      pending.groupCatalogChanged = true
+    }
+    if (!scope.scopedRoomPosts) {
+      pending.unscopedRoomPosts = true
+    }
+    for (const [room, postIds] of Object.entries(scope.groupPosts ?? {})) {
+      pending.groupPosts ??= new Map()
+      const posts = pending.groupPosts.get(room) ?? new Set<string>()
+      for (const id of postIds) {
+        if (posts.size < 40 || posts.has(id)) {
+          posts.add(id)
+        } else {
+          pending.overflowRoomPosts ??= new Set()
+          pending.overflowRoomPosts.add(room)
+        }
+      }
+      pending.groupPosts.set(room, posts)
+    }
+    for (const room of scope.overflowRoomPosts ?? []) {
+      pending.overflowRoomPosts ??= new Set()
+      pending.overflowRoomPosts.add(room)
+    }
     // A change naming no room (no list, or an empty one) reaches every room.
     if (!scope.groupIds?.length || pending.groupIds === null) {
       pending.groupIds = null
@@ -225,8 +264,28 @@ export function botChangeNotice(pending: PendingBotChanges): BotChangeScope {
     ...(sameBots || scoped.length === 0 ? {} : { kindBots: Object.fromEntries(scoped) }),
     ...(named.length > 0 ? { itemUids: Object.fromEntries(named) } : {}),
     ...(pending.kinds.has('workers') ? { namesItems: true as const } : {}),
-    ...(groupIds ? { groupIds } : {})
+    ...(groupIds ? { groupIds } : {}),
+    ...(pending.groupPosts?.size
+      ? {
+          groupPosts: Object.fromEntries(
+            [...pending.groupPosts].map(([room, posts]) => [room, [...posts]])
+          )
+        }
+      : {}),
+    ...(pending.groupPosts?.size && !pending.unscopedRoomPosts
+      ? { scopedRoomPosts: true as const }
+      : {}),
+    ...(pending.overflowRoomPosts?.size
+      ? { overflowRoomPosts: [...pending.overflowRoomPosts] }
+      : {}),
+    ...(pending.kinds.size === 1 && pending.kinds.has('groups') && !pending.groupCatalogChanged
+      ? { roomPostsOnly: true as const }
+      : {})
   }
+}
+
+export function botGroupRoomNoticeKey(groupId: string, threadId?: string): string {
+  return JSON.stringify([groupId, threadId])
 }
 
 /** Whether an open room of `groupId` re-reads for this notice: a `groups` change (or one of any or an
@@ -247,6 +306,19 @@ export function botGroupRoomConcerned(scope: BotChangeScope | undefined, groupId
   return rooms && rooms.size > 0 ? rooms.has(groupId) : true
 }
 
+/** The changed room posts for one open transcript; an unscoped notice also refreshes its page. */
+export function botGroupChangedPosts(
+  scope: BotChangeScope | undefined,
+  groupId: string,
+  threadId?: string
+): { ids: readonly string[]; recover: boolean } | null {
+  const key = botGroupRoomNoticeKey(groupId, threadId)
+  const posts = scope?.groupPosts?.[key] ?? scope?.groupPosts?.[groupId]
+  const recover =
+    !scope || (scope.overflowRoomPosts?.includes(key) ?? false) || !scope.scopedRoomPosts
+  return scope?.scopedRoomPosts && !posts && !recover ? null : { ids: posts ?? [], recover }
+}
+
 // Each notice's rooms as a set, built once however many open rooms ask.
 const roomSets = new WeakMap<readonly unknown[], ReadonlySet<string>>()
 
@@ -259,103 +331,8 @@ function namedRooms(groupIds: readonly unknown[]): ReadonlySet<string> {
   return rooms
 }
 
-/** The scope a runtime event carries, read loosely (a peer of another version may send anything). */
-export function readBotChangeScope(event: unknown): BotChangeScope | undefined {
-  if (!event || typeof event !== 'object') {
-    return undefined
-  }
-  const botIds =
-    'botIds' in event && Array.isArray(event.botIds)
-      ? event.botIds.filter((id): id is string => typeof id === 'string')
-      : undefined
-  const kinds =
-    'kinds' in event && Array.isArray(event.kinds)
-      ? event.kinds.filter((kind): kind is BotChangeKind => typeof kind === 'string')
-      : undefined
-  const kindBots = 'kindBots' in event ? readStringLists(event.kindBots) : undefined
-  const needsYou = 'needsYou' in event ? readBotNeedsYouCounts(event.needsYou) : undefined
-  // Kept as sent: only an open room walks it, once per notice.
-  // A notice read once already (the preload's, a paired host's) carries it as `receivedGroupIds`.
-  const receivedGroupIds: readonly unknown[] | undefined =
-    'groupIds' in event && Array.isArray(event.groupIds)
-      ? event.groupIds
-      : 'receivedGroupIds' in event && Array.isArray(event.receivedGroupIds)
-        ? event.receivedGroupIds
-        : undefined
-  return botIds || kinds
-    ? {
-        ...(botIds ? { botIds } : {}),
-        ...(kinds ? { kinds } : {}),
-        ...(kindBots ? { kindBots } : {}),
-        ...(needsYou ? { needsYou } : {}),
-        ...(receivedGroupIds ? { receivedGroupIds } : {})
-      }
-    : undefined
-}
-
-/** `readBotChangeScope` with the items it names (`itemUids`, `namesItems`), for Items lists that read
- *  just those; kept apart so readers that don't stay as small as they were. */
-export function readBotChangeScopeWithItems(event: unknown): BotChangeScope | undefined {
-  const scope = readBotChangeScope(event)
-  if (!scope || !event || typeof event !== 'object') {
-    return scope
-  }
-  const itemUids = 'itemUids' in event ? readStringLists(event.itemUids) : undefined
-  return {
-    ...scope,
-    ...(itemUids ? { itemUids } : {}),
-    ...('namesItems' in event && event.namesItems === true ? { namesItems: true as const } : {})
-  }
-}
-
-/** A record of string lists (`kindBots`, `itemUids`), read loosely. */
-function readStringLists(value: unknown): Record<string, string[]> | undefined {
-  if (!value || typeof value !== 'object') {
-    return undefined
-  }
-  const out: Record<string, string[]> = {}
-  for (const [kind, bots] of Object.entries(value)) {
-    if (Array.isArray(bots)) {
-      out[kind] = bots.filter((id): id is string => typeof id === 'string')
-    }
-  }
-  return out
-}
-
-function readBotNeedsYouCounts(value: unknown): BotNeedsYouCounts | undefined {
-  if (
-    !value ||
-    typeof value !== 'object' ||
-    !('at' in value) ||
-    typeof value.at !== 'number' ||
-    !('counts' in value) ||
-    !value.counts ||
-    typeof value.counts !== 'object'
-  ) {
-    return undefined
-  }
-  const counts = readNumbers(value.counts) ?? {}
-  const staleInMs =
-    'staleInMs' in value && typeof value.staleInMs === 'number' ? value.staleInMs : undefined
-  const othersLast = 'othersLast' in value ? readNumbers(value.othersLast) : undefined
-  return {
-    counts,
-    at: value.at,
-    ...(staleInMs !== undefined ? { staleInMs } : {}),
-    ...(othersLast ? { othersLast } : {})
-  }
-}
-
-/** A record of numbers (each bot's), read loosely; undefined for anything but an object. */
-export function readNumbers(value: unknown): Record<string, number> | undefined {
-  if (!value || typeof value !== 'object') {
-    return undefined
-  }
-  const out: Record<string, number> = {}
-  for (const [key, number] of Object.entries(value)) {
-    if (typeof number === 'number') {
-      out[key] = number
-    }
-  }
-  return out
-}
+export {
+  readBotChangeScope,
+  readBotChangeScopeWithItems,
+  readNumbers
+} from './bot-change-scope-wire'
