@@ -36,6 +36,9 @@ export function acpModelMenuModels(input: {
       : model.id === currentModel
         ? undefined
         : dialect.familyEfforts?.(model.id, state?.availableModels ?? [])
+    // The running model's live menu is the set its session can set, so it supplies the levels and
+    // the advertised menu only names the default. A static menu must not hide a live `max`.
+    const liveMenuForRunningModel = model.id === currentModel && sessionEfforts.length > 0
     // A current-session menu supplies no negative evidence about an unobserved model. An empty
     // advertised menu marked unknown says the dialect has no opinion, not that the model has none.
     const sessionMenu =
@@ -48,7 +51,9 @@ export function acpModelMenuModels(input: {
       ...model,
       isDefault: false,
       // Fall back to the running session's menu when the advertised menu is empty.
-      ...(advertised && (advertised.efforts.length > 0 || model.id !== currentModel)
+      ...(advertised &&
+      !liveMenuForRunningModel &&
+      (advertised.efforts.length > 0 || model.id !== currentModel)
         ? advertised
         : sessionMenu),
       ...(advertised?.declaredDefaultEffort !== undefined

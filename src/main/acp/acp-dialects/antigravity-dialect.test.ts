@@ -102,3 +102,47 @@ it('leaves a model it says nothing about unknown, not known-empty', () => {
     effortsKnown: false
   })
 })
+
+it('lets the running model keep the levels its live effort menu reports', () => {
+  // agy can report a level the static menu does not know (`max`); the session can set that one,
+  // so the picker must offer the live menu rather than the three static levels.
+  const availableModels = ORCHESTRATOR_LISTING.split('\n').map((line) => {
+    const [modelId, name] = line.split('\t')
+    return { modelId, name }
+  })
+  const options = antigravityModelChoices(availableModels)
+  const modelOption = {
+    type: 'select' as const,
+    id: 'model',
+    name: 'Model',
+    currentValue: 'gemini-pro-orchestrator',
+    options: options.map(({ id, label }) => ({ value: id, name: label }))
+  }
+  const effortOption = {
+    type: 'select' as const,
+    id: 'thought_level',
+    name: 'Thinking',
+    currentValue: 'max',
+    options: [
+      { value: 'low', name: 'Low' },
+      { value: 'high', name: 'High' },
+      { value: 'max', name: 'Max' }
+    ]
+  }
+  const listed = acpModelMenuModels({
+    dialect: ANTIGRAVITY_ACP_DIALECT,
+    modelOption,
+    effortOption,
+    state: { availableModels, currentModelId: 'gemini-pro-orchestrator' },
+    currentModel: 'gemini-pro-orchestrator'
+  })
+  expect(listed.find((model) => model.id === 'gemini-pro-orchestrator')?.efforts.map(({ value }) => value)).toEqual([
+    'low',
+    'high',
+    'max'
+  ])
+  // A model the session is not running keeps its advertised menu.
+  expect(
+    listed.find((model) => model.id === 'gemini-pro-orchestrator-neon')?.efforts.map(({ value }) => value)
+  ).toEqual(['low', 'medium', 'high'])
+})
