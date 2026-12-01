@@ -29,28 +29,33 @@ const PROSE_URL_BREAK = new RegExp(
   `${PROSE_URL_TERMINATOR_SOURCE}|${ASCII_CLOSER_BEFORE_NON_ASCII_SOURCE}`,
   'gu'
 )
-const URL_START = /https?:\/\/|www\./gi
+const URL_START = /https?:\/\/|www\./iy
+const WHITESPACE = /\s/u
 
 // A regex cannot count, so `/wiki/Foo_(bar)・baz` keeps its `)` only after counting the url's own parens.
-function closesParenInUrl(text: string, index: number): boolean {
-  if (text[index] !== ')') {
-    return false
-  }
-  let wordStart = index
-  while (wordStart > 0 && !/\s/u.test(text[wordStart - 1])) {
-    wordStart--
-  }
-  const word = text.slice(wordStart, index)
-  let start = 0
-  URL_START.lastIndex = 0
-  for (let match = URL_START.exec(word); match; match = URL_START.exec(word)) {
-    start = match.index
-  }
+// One forward pass from each word's last url start, so long unbroken text stays linear.
+function parensClosedInUrl(text: string): Set<number> {
+  const closed = new Set<number>()
   let depth = 0
-  for (let i = start; i < word.length; i++) {
-    depth += word[i] === '(' ? 1 : word[i] === ')' ? -1 : 0
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i]
+    if (char === '(') {
+      depth++
+    } else if (char === ')') {
+      if (depth > 0) {
+        closed.add(i)
+      }
+      depth--
+    } else if (WHITESPACE.test(char)) {
+      depth = 0
+    } else if (char === 'h' || char === 'H' || char === 'w' || char === 'W') {
+      URL_START.lastIndex = i
+      if (URL_START.test(text)) {
+        depth = 0
+      }
+    }
   }
-  return depth > 0
+  return closed
 }
 
 export function isProseUrlTerminator(char: string): boolean {
@@ -59,9 +64,10 @@ export function isProseUrlTerminator(char: string): boolean {
 
 /** Index of the first whitespace or terminator, where a url starting the text ends, or -1. */
 export function findProseUrlEnd(text: string): number {
+  let closed: Set<number> | undefined
   PROSE_URL_END.lastIndex = 0
   for (let match = PROSE_URL_END.exec(text); match; match = PROSE_URL_END.exec(text)) {
-    if (!closesParenInUrl(text, match.index)) {
+    if (text[match.index] !== ')' || !(closed ??= parensClosedInUrl(text)).has(match.index)) {
       return match.index
     }
   }
@@ -74,9 +80,10 @@ export function splitAtProseUrlTerminators(text: string): string[] {
   let pieceStart = 0
   let runStart = -1
   let runEnd = -1
+  let closed: Set<number> | undefined
   PROSE_URL_BREAK.lastIndex = 0
   for (let match = PROSE_URL_BREAK.exec(text); match; match = PROSE_URL_BREAK.exec(text)) {
-    if (closesParenInUrl(text, match.index)) {
+    if (text[match.index] === ')' && (closed ??= parensClosedInUrl(text)).has(match.index)) {
       continue
     }
     if (match.index !== runEnd) {
