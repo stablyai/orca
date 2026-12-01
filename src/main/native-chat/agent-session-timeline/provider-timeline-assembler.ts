@@ -18,7 +18,11 @@ import {
 import type { ProviderTimelineEvent } from './provider-timeline-event'
 import { createLegacyProviderTimelineIdentityScheme } from './provider-timeline-identity'
 import { ProviderTimelinePlan, type ProviderTimelineSink } from './provider-timeline-plan'
-import { ProviderTimelineRows, type ProviderTimelineTurnRef } from './provider-timeline-rows'
+import {
+  providerKey,
+  ProviderTimelineRows,
+  type ProviderTimelineTurnRef
+} from './provider-timeline-rows'
 import { ProviderTimelineState } from './provider-timeline-state'
 import {
   applyProviderTimelineTextClose,
@@ -27,7 +31,6 @@ import {
   type ProviderTimelineTextHost
 } from './provider-timeline-text-events'
 import { ProviderTimelineTextStreams } from './provider-timeline-text-streams'
-import { providerKey } from './provider-timeline-rows'
 import {
   planProviderTimelineBarrier,
   planProviderTimelineWrites

@@ -33,7 +33,11 @@ export async function prepareAcpLaunch<
   Launch extends {
     command: string
     env: Record<string, string>
-    spec: AcpLaunchSpec
+    spec: {
+      command: string
+      managedRuntime?: Pick<NonNullable<AcpLaunchSpec['managedRuntime']>, 'label'>
+      account: Pick<AcpLaunchSpec['account'], 'prepare'>
+    }
     antigravityChatAuth?: AntigravityChatAuthConfig
     release?: () => Promise<void>
     preparedAccount?: AcpPreparedAccount

@@ -339,7 +339,5 @@ export class AcpStructuredTurns {
     )
   }
 
-  private notifyIdle(): void {
-    this.idleWaiters.wake()
-  }
+  private notifyIdle = (): void => this.idleWaiters.wake()
 }

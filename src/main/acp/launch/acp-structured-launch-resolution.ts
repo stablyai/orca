@@ -32,7 +32,8 @@ import {
   withNativeChatVisualsEnv
 } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import type { AcpKeptLaunch, AcpLaunchSpec, AcpPreparedAccount } from './acp-launch-contract'
-import { acpLaunchSpecForAccount, resolveAcpChatLaunchCommand } from './acp-launch-command'
+import { acpLaunchSpecForAccount, resolveAcpLaunchCommand } from './acp-launch-command'
+import { keptRunningProviderRelayPid } from '../../provider-relay/app-provider-relays'
 import { homeBeforeFirstTurn } from './acp-launch-home-before-first-turn'
 import {
   nothingExchangedOn,
@@ -159,7 +160,22 @@ async function readAcpLaunchInvocation(
     assertStructuredAgentResolutionCurrent(deps.operation)
   }
   Object.assign(env, spec.env)
-  const invocation = resolveAcpChatLaunchCommand(spec, env, { ...deps, commandSettings })
+  const kept =
+    deps.chat !== undefined &&
+    acpSpecRelays(spec) &&
+    keptRunningProviderRelayPid(deps.chat) !== null
+  let invocation: StructuredAgentCommand & { version?: string; kept?: AcpKeptLaunch }
+  try {
+    invocation = {
+      ...resolveAcpLaunchCommand(spec, env, { ...deps, commandSettings }),
+      ...(kept ? { kept: 'running' } : {})
+    }
+  } catch (error) {
+    if (!kept) {
+      throw error
+    }
+    invocation = { command: spec.command, prefixArgs: [], kept: 'only' }
+  }
   return { ...invocation, env, envToDelete, spec, ...(auth ? { antigravityChatAuth: auth } : {}) }
 }
 

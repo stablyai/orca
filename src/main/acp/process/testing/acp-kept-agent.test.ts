@@ -195,7 +195,7 @@ describe('kept ACP agent reattach', () => {
     })
     await child.start(1)
     expect(restorableAcpSession(acpKeptAgent(child), 's1')).toMatchObject({
-      kind: 'load',
+      kind: 'resume',
       sessionId: 's1'
     })
     expect(restorableAcpSession(acpKeptAgent(child), 's2')).toBeNull()
