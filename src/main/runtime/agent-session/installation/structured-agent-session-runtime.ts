@@ -25,7 +25,6 @@ import { migrateLegacyNativeChatVisualsFolders } from '../../../native-chat/conv
 
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import { withinAwakeDeadline } from '../../../power/awake-deadline'
-import { outsideLaunchAbortScope } from '../../../agent-launch/launch-abort-scope'
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-send-settlement'
 
 import {
@@ -73,10 +72,7 @@ export function ensureStructuredAgentSessionHost(
   // A failed or wedged open must not poison the slot forever — the next call retries.
   if (!installing) {
     const attempt = { abandoned: false }
-    // Other callers wait on this install too, so it never inherits one launch's abort.
-    const work = outsideLaunchAbortScope(() =>
-      install(typeof deps === 'function' ? deps() : deps, attempt)
-    )
+    const work = install(typeof deps === 'function' ? deps() : deps, attempt)
     // An abandoned attempt's own refusal reaches no one.
     work.catch(() => {})
     const pending = withinAwakeDeadline(

@@ -1,7 +1,6 @@
 // Share mutation admission/planning/publication. Conversation writes need no child lease;
 // provider-only effects start their child before admission, sends start through delivery.
 
-import { launchAborted } from '../../../agent-launch/launch-abort-scope'
 import {
   forgetNativeChatPrompt,
   rememberNativeChatPrompt
@@ -95,10 +94,6 @@ export function sendStructuredAgentSessionTurn(
           const blocked = structuredAgentSessionSendBlock(record)
           if (blocked) {
             return blocked
-          }
-          // A launch given up while this send waited (an automation run that timed out) sends nothing.
-          if (launchAborted()) {
-            throw new Error('request_aborted')
           }
           await params.beforeRun?.()
           if (params.userSend && !params.body.command) {

@@ -24,7 +24,8 @@ import type { AutomationRun } from '../../shared/automations/history/automation-
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { Store } from '../persistence/loading-store/store'
-import { launchAborted } from '../agent-launch/launch-abort-scope'
+import { agentLaunchSurfaceFactory } from '../runtime/rpc/methods/agent-launch/agent-launch-surfaces'
+import { OrcaRuntimeWithGroupFolderSetup } from '../runtime/workspaces/creation/runtime-group-folder-setup-host'
 import { StructuredAgentSessionDeliveryLoop } from '../native-chat/agent-session-wire/delivery/structured-agent-session-delivery-loop'
 import { StructuredAgentSessionQueuedMessageDrain } from '../native-chat/agent-session-wire/delivery/structured-agent-session-queued-messages'
 import { OrchestrationMailboxNotificationCoordinator } from '../runtime/orchestration/mailbox/notifications/mailbox-notification-coordinator'
@@ -521,28 +522,64 @@ describe('a launch step that timed out is withdrawn', () => {
     expect(delivered).toBe(false)
   })
 
-  it("never starts a new workspace's agent or sends its prompt once the workspace finishes late", async () => {
+  it("never starts a new workspace's agent, its setup tabs or its prompt once the workspace finishes late", async () => {
     const { store, automation } = await storeWith({ workspaceMode: 'new_per_run' })
     const created = hold(undefined)
-    const signals: (AbortSignal | undefined)[] = []
+    const createSignals: (AbortSignal | undefined)[] = []
+    const terminalSignals: (AbortSignal | undefined)[] = []
+    const provisionSignals: (AbortSignal | undefined)[] = []
     const readinessReads = vi.fn(() => 'pty-1')
+    // The workspace's own terminal startup, through the ports a real create uses.
+    const portsHost = {
+      ptyController: { spawn: () => {} },
+      shouldProvisionWorktreeInBackground: () => false,
+      createTerminal: async (_selector: string, options: { signal?: AbortSignal }) => {
+        terminalSignals.push(options.signal)
+        return { handle: 'terminal-1' }
+      },
+      deliverStartupFollowup: (
+        handle: string,
+        followup: { agent: 'claude'; prompt: string },
+        options: { signal?: AbortSignal }
+      ) =>
+        deliverStartupFollowupPrompt(
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an aborted delivery returns before reading the runtime
+          {} as Parameters<typeof deliverStartupFollowupPrompt>[0],
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: delivery reads the host's pty first; nothing else is reached
+          { getPtyId: readinessReads } as unknown as Parameters<
+            typeof deliverStartupFollowupPrompt
+          >[1],
+          handle,
+          followup,
+          options
+        ),
+      provisionManagedWorktreeTerminals: async (options: { signal?: AbortSignal }) => {
+        provisionSignals.push(options.signal)
+        return { setupSpawned: false, setupTerminalHandle: null }
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the ports are protected; built here exactly as a create builds them
+    const portsOf = (
+      OrcaRuntimeWithGroupFolderSetup.prototype as unknown as {
+        localWorktreeTerminalPorts: (
+          args: { signal?: AbortSignal },
+          activate: () => void
+        ) => {
+          createTerminal: (selector: string, options: object) => Promise<unknown>
+          sendFollowup: (handle: string, followup: object, terminal: unknown) => void
+          provision: (options: object) => Promise<unknown>
+        }
+      }
+    ).localWorktreeTerminalPorts
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a new-workspace launch reads only createManagedWorktree here
     const runtime = {
       createManagedWorktree: async (args: { signal?: AbortSignal }) => {
-        signals.push(args.signal)
+        createSignals.push(args.signal)
         await created.held
-        // The workspace's startup hands its agent the prompt, as worktree creation does.
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: delivery reads the host's pty first; nothing else is reached
-        const host = { getPtyId: readinessReads } as unknown as Parameters<
-          typeof deliverStartupFollowupPrompt
-        >[1]
-        await deliverStartupFollowupPrompt(
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above
-          {} as Parameters<typeof deliverStartupFollowupPrompt>[0],
-          host,
-          'terminal-1',
-          { agent: 'claude', prompt: 'Check' }
-        )
+        const ports = portsOf.call(portsHost, args, () => {})
+        await ports.createTerminal('id:r1::wt2', {})
+        ports.sendFollowup('terminal-1', { agent: 'claude', prompt: 'Check' }, {})
+        await ports.provision({ worktreeSelector: 'id:r1::wt2' })
         return new Promise(() => {})
       }
     } as unknown as OrcaRuntimeService
@@ -565,55 +602,28 @@ describe('a launch step that timed out is withdrawn', () => {
       status: 'dispatch_failed',
       errorCode: 'newWorkspaceDidNotStart'
     })
-    expect(signals[0]?.aborted).toBe(true)
+    // Each spawn gets the aborted signal, which terminal creation checks before it spawns.
+    expect(
+      [...createSignals, ...terminalSignals, ...provisionSignals].map((x) => x?.aborted)
+    ).toEqual([true, true, true])
     expect(readinessReads).not.toHaveBeenCalled()
-    service.stop()
-  })
-
-  it("withdraws a chat's opening message on any launch path, even one that passes no check", async () => {
-    const { store, automation } = await storeWith({ launchSetupPatch: { surface: 'chat' } })
-    const opened = hold(undefined)
-    const withdrawn: (string | undefined)[] = []
-    const service = new AutomationService(store, {
-      terminalLauncher: {
-        launch: async () => ({ workspaceId: 'r1::wt1', terminalSessionId: 'unused' }),
-        available: () => true
-      },
-      // A launch path that forgot the gate: only the opening message's own check is left.
-      chatDispatcher: async () => {
-        await opened.held
-        withdrawn.push(
-          refusedOpeningMessage({
-            firstMessage: {
-              clientMessageId: 'opening-1',
-              body: { kind: 'message', role: 'user', blocks: [] }
-            }
-          })
-        )
-        return new Promise(() => {})
-      }
-    })
-
-    await failThenWake(
-      service,
-      store,
-      automation.id,
-      STRUCTURED_AGENT_SESSION_START_WAIT_MS,
-      opened.release
-    )
-
-    expect(withdrawn).toEqual(['opening-1'])
     service.stop()
   })
 
   it("keeps a chat's delivery, queued drain and mail working for later sends after a run that started them timed out", async () => {
     const { store, automation } = await storeWith({ launchSetupPatch: { surface: 'chat' } })
     const later = hold(undefined)
-    // Whether the low points (a send, a prompt write) would refuse work for someone else later on.
+    // Whether a later chat's opening message, for someone else, would still be kept.
     const refusedLater: Record<string, boolean> = {}
     const probe = (name: string) =>
       later.held.then(() => {
-        refusedLater[name] = launchAborted()
+        refusedLater[name] =
+          refusedOpeningMessage({
+            firstMessage: {
+              clientMessageId: `later-${name}`,
+              body: { kind: 'message', role: 'user', blocks: [] }
+            }
+          }) !== undefined
       })
     // Long-lived per-session work, started by the run's committed send and kept for later turns.
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: run is private; the spy replaces it with a stand-in for the provider's delivery
@@ -650,7 +660,6 @@ describe('a launch step that timed out is withdrawn', () => {
         void delivery.wake('s1')
         drain.schedule('s1')
         mail.notifyMessageArrived('run:other-agent')
-        void probe('launch')
         return new Promise(() => {})
       }
     })
@@ -663,39 +672,22 @@ describe('a launch step that timed out is withdrawn', () => {
       later.release
     )
 
-    expect(refusedLater).toEqual({ launch: true, delivery: false, drain: false, mail: false })
+    expect(refusedLater).toEqual({ delivery: false, drain: false, mail: false })
     service.stop()
   })
 
-  it('stops reading a timed-out launch once it settles, so nothing it started stays refused', async () => {
-    const { store, automation } = await storeWith({ launchSetupPatch: { surface: 'chat' } })
-    const settles = hold(undefined)
-    const later = hold(undefined)
-    const refused: boolean[] = []
-    const service = new AutomationService(store, {
-      terminalLauncher: {
-        launch: async () => ({ workspaceId: 'r1::wt1', terminalSessionId: 'unused' }),
-        available: () => true
-      },
-      chatDispatcher: async () => {
-        // Started inside the launch with no boundary of its own.
-        void later.held.then(() => refused.push(launchAborted()))
-        await settles.held
-        throw new Error('the late launch gave up')
-      }
-    })
+  it("passes a launch's abort on to the terminal a structured launch falls back to", async () => {
+    const signal = new AbortController().signal
+    const createTerminal = vi.fn(() => Promise.reject(new Error('stop here')))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the terminal surface reads only createTerminal before it spawns
+    const context = { runtime: { createTerminal } } as unknown as Parameters<
+      typeof agentLaunchSurfaceFactory
+    >[0]
 
-    await failThenWake(
-      service,
-      store,
-      automation.id,
-      STRUCTURED_AGENT_SESSION_START_WAIT_MS,
-      settles.release
-    )
-    later.release()
-    await vi.advanceTimersByTimeAsync(1_000)
+    await agentLaunchSurfaceFactory(context)
+      .createTerminalAgent({ worktreeId: 'r1::wt1', agent: 'claude', signal })
+      .catch(() => {})
 
-    expect(refused).toEqual([false])
-    service.stop()
+    expect(createTerminal).toHaveBeenCalledWith('id:r1::wt1', expect.objectContaining({ signal }))
   })
 })

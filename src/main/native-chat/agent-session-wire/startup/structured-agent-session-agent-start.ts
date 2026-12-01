@@ -1,7 +1,6 @@
 // Only queued work or provider operations start children. Run waits outside serialization;
 // fence each state commit so concurrent sends remain immediately acceptable.
 
-import { outsideLaunchAbortScope } from '../../../agent-launch/launch-abort-scope'
 import type {
   SubmissionRejectionFact,
   ProviderDiagnostic
@@ -94,12 +93,13 @@ export async function claimStructuredAgentSessionAgent(
   if (child && !child.close) {
     return { outcome: Promise.resolve({ ok: true }) }
   }
-  // The provider child serves every later turn, so it never inherits one launch's abort.
   return {
-    outcome: outsideLaunchAbortScope(() =>
-      registerStructuredAgentSessionStart(context, sessionId, startedFor, (lock, attemptId) =>
+    outcome: registerStructuredAgentSessionStart(
+      context,
+      sessionId,
+      startedFor,
+      (lock, attemptId) =>
         runStart(context, sessionId, startedFor, lock, attemptId, telemetryCallerKey)
-      )
     )
   }
 }

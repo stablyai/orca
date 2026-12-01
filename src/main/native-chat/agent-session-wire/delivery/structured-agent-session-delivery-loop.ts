@@ -1,4 +1,3 @@
-import { outsideLaunchAbortScope } from '../../../agent-launch/launch-abort-scope'
 import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-session-delivery-loop-deps'
 // Accept sends separately, then derive each delivery step from journal/child state. Wait outside
 // serialization for startup/readiness/provider calls so acceptance and Stop stay responsive.
@@ -69,8 +68,7 @@ export class StructuredAgentSessionDeliveryLoop {
     const progress = new DeliveryProgress()
     this.running.set(sessionId, progress)
     this.deps.activityChanged?.(sessionId)
-    // A session's delivery outlives whoever woke it: it never inherits that caller's launch abort.
-    const run = outsideLaunchAbortScope(() => this.run(sessionId, progress)).finally(() => {
+    const run = this.run(sessionId, progress).finally(() => {
       if (this.runs.get(sessionId) === run) {
         this.runs.delete(sessionId)
         if (this.running.get(sessionId) === progress) {

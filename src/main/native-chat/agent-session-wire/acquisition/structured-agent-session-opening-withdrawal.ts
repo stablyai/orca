@@ -8,7 +8,6 @@ import { agentSessionFailureFact } from '../../../../shared/agent-session/failur
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
 import type { StructuredAgentSessionCreateOptions } from './structured-agent-session-create-options'
-import { launchAborted } from '../../../agent-launch/launch-abort-scope'
 
 const withheld = new Set<string>()
 
@@ -23,12 +22,12 @@ export function refusedOpeningMessage(
   options: Pick<StructuredAgentSessionCreateOptions, 'firstMessage' | 'beforeDelivery'>
 ): string | undefined {
   const first = options.firstMessage
-  if (!first || (!options.beforeDelivery && !launchAborted())) {
+  if (!first || !options.beforeDelivery) {
     return undefined
   }
   let kept = false
   try {
-    kept = !launchAborted() && (options.beforeDelivery?.() ?? true)
+    kept = options.beforeDelivery()
   } catch {
     kept = false
   }

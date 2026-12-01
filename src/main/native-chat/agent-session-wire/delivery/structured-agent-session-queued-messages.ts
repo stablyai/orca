@@ -1,4 +1,3 @@
-import { outsideLaunchAbortScope } from '../../../agent-launch/launch-abort-scope'
 import { randomUUID } from 'node:crypto'
 import { createStructuredAgentSessionOperationId } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type {
@@ -62,20 +61,19 @@ export class StructuredAgentSessionQueuedMessageDrain {
       return
     }
     this.scheduled.add(sessionId)
-    // The drain serves every queued message, so it never inherits its scheduler's launch abort.
-    void outsideLaunchAbortScope(() =>
-      this.deps.serialize(sessionId, () => {
+    void this.deps
+      .serialize(sessionId, () => {
         this.scheduled.delete(sessionId)
         return this.step(sessionId)
       })
-    ).catch((error: unknown) => {
-      this.scheduled.delete(sessionId)
-      this.deps.logger.warn('draining queued messages failed', {
-        scope: 'queued-drain',
-        sessionId,
-        error
+      .catch((error: unknown) => {
+        this.scheduled.delete(sessionId)
+        this.deps.logger.warn('draining queued messages failed', {
+          scope: 'queued-drain',
+          sessionId,
+          error
+        })
       })
-    })
   }
 
   private async step(sessionId: string): Promise<void> {

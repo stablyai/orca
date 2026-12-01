@@ -1,4 +1,3 @@
-import { outsideLaunchAbortScope } from '../../../agent-launch/launch-abort-scope'
 import { sessionCrewChanges } from '../../orchestration/crew/crew-changes'
 // Launch admission opens the single-writer store before chat-host installation; both must reuse this instance.
 
@@ -74,8 +73,7 @@ export function openAgentSessionRecordStoreOnce(
   }
   const slot: RecordStoreSlot = {
     stateDirectory: location.stateDirectory,
-    // Process-wide: the store and its workers never inherit the first opener's launch abort.
-    opened: outsideLaunchAbortScope(() => openRecordStore(location)).then(
+    opened: openRecordStore(location).then(
       (opened) => {
         if (opened.journalDatabase.readOnly) {
           location.logger.warn(

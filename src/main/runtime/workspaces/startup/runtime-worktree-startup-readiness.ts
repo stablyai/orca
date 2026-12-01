@@ -1,5 +1,4 @@
 import { assertAgentPromptRequestActive } from '../../terminal/input/agent-prompt-signals'
-import { launchAbortSignal } from '../../../agent-launch/launch-abort-scope'
 import type { TerminalReadinessCreation } from '../../terminal/wait/launched-agent-composer-readiness'
 import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
 import { isAgentForegroundProcess } from '../../../../shared/agent-status/process/agent-process-recognition'
@@ -51,7 +50,7 @@ export async function deliverStartupFollowupPrompt(
   { agent, prompt }: WorktreeStartupFollowup,
   options: StartupFollowupPromptOptions = {}
 ): Promise<boolean> {
-  const signal = launchAbortSignal(options.signal)
+  const { signal } = options
   try {
     assertAgentPromptRequestActive(signal)
     const ptyId = host.getPtyId(handle)

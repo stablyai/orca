@@ -111,7 +111,7 @@ export abstract class OrcaRuntimeWithGroupFolderSetup extends OrcaRuntimeWithGet
         void this.deliverStartupFollowup(handle, followup, { terminalCreation: terminal, signal })
       },
       provision: (options) =>
-        this.provisionManagedWorktreeTerminals({ ...options, ...launchContext }, worktree),
+        this.provisionManagedWorktreeTerminals({ ...options, ...launchContext, signal }, worktree),
       activate
     }
   }

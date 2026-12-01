@@ -1,4 +1,3 @@
-import { outsideLaunchAbortScope } from '../../../../agent-launch/launch-abort-scope'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type {
   OrchestrationMailboxOwner,
@@ -92,10 +91,7 @@ export class OrchestrationMailboxNotificationCoordinator<
         waiters ? [...waiters].flatMap((waiter) => waiter.typeFilter ?? []) : []
       )
       // Let a check awakened in this drain mark its rows read before the push re-reads them.
-      // Mail for another agent never inherits the notifier's launch abort.
-      queueMicrotask(() =>
-        outsideLaunchAbortScope(() => this.deps.deliverForHandle(mailboxHandle, reservedTypes))
-      )
+      queueMicrotask(() => this.deps.deliverForHandle(mailboxHandle, reservedTypes))
       return
     }
     this.deps.resolveMessageWaiters(consumers)
