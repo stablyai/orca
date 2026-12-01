@@ -265,9 +265,8 @@ export class Session extends SessionProcessInspection {
     this.subprocess.releaseMasterFdAfterHandover?.()
   }
 
-  resetInputModes(): void {
+  resetInputModes = (): void =>
     this.output.applyInputModeGround(this.recoveryBarrier.groundInputModes())
-  }
 
   prepareForFinalSnapshot(): string {
     const held = this.shellReady.releaseHeldBytes()

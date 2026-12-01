@@ -688,7 +688,7 @@ mod unix_tests {
             let mut r = BufReader::new(s.try_clone().unwrap());
             send_json(
                 &mut s,
-                &json!({ "type": "hello", "version": 66, "token": token, "clientId": cid, "role": "control" }),
+                &json!({ "type": "hello", "version": 67, "token": token, "clientId": cid, "role": "control" }),
             );
             assert_eq!(read_json_line(&mut r)["ok"], true);
             (s, r)
