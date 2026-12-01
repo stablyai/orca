@@ -73,12 +73,20 @@ async function relocatePackagedWindowsRustBinary(sourcePath: string): Promise<st
 }
 
 export async function resolveRustDaemonBinary(): Promise<string | null> {
-  if (process.env.ORCA_USE_RUST_DAEMON === '0') {
-    trackRustNativeDaemonLaunch({
-      daemon: 'terminal_host',
-      outcome: 'fallback_node',
-      reason: 'disabled_env'
-    })
+  // Default ON on macOS & Linux (ORCA_USE_RUST_DAEMON=0 kill switch); opt-in on Windows
+  // (ORCA_USE_RUST_DAEMON=1) until inbox-ConPTY first-keystroke & orcad adoption parity land.
+  const enabled =
+    process.platform === 'win32'
+      ? process.env.ORCA_USE_RUST_DAEMON === '1'
+      : process.env.ORCA_USE_RUST_DAEMON !== '0'
+  if (!enabled) {
+    if (process.platform !== 'win32') {
+      trackRustNativeDaemonLaunch({
+        daemon: 'terminal_host',
+        outcome: 'fallback_node',
+        reason: 'disabled_env'
+      })
+    }
     return null
   }
   const mode = process.platform === 'win32' ? fsConstants.F_OK : fsConstants.X_OK
@@ -151,7 +159,7 @@ export type RustDaemonLaunchResult = {
   client: DaemonClient
 }
 
-/** Launcher for `native/orca-terminal-host` (default ON; set `ORCA_USE_RUST_DAEMON=0` to force Node fallback). */
+/** Launcher for `native/orca-terminal-host` (default ON on macOS/Linux; `ORCA_USE_RUST_DAEMON=0` opt-out, `=1` opt-in on Windows). */
 export async function tryLaunchRustDaemon(
   params: RustDaemonLaunchParams,
   resolvedBinPath?: string | null
