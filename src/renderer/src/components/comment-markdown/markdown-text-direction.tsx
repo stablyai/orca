@@ -212,9 +212,11 @@ export function MarkdownListItem({
   return (
     <li
       value={value}
+      // Why: plaintext picks "React" in "React هو…" as first strong; a generated, uncopyable mark applies itemDir.
+      data-bidi-mark={mixedInList ? (itemDir === 'rtl' ? '\u200F' : '\u200E') : undefined}
       className={cn(
         className,
-        mixedInList && '[unicode-bidi:plaintext]',
+        mixedInList && '[unicode-bidi:plaintext] before:content-[attr(data-bidi-mark)]',
         mixedInList && (listDir === 'rtl' ? 'text-right' : 'text-left')
       )}
     >
