@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useMemo } from 'react'
-import { Activity } from 'lucide-react'
+import { Activity, Moon } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
@@ -23,6 +23,8 @@ import {
 import { selectAgentRowsUnread } from '../activity/worktree-card-agent-ack-inputs'
 import { selectSendTargetControlInputs } from '../activity/worktree-card-send-target-inputs'
 import { useWorktreeAgentExpansionState } from '../activity/worktree-card-agents-expansion-state'
+import { useWorktreeActivityStatus } from '../activity/use-worktree-activity-status'
+import { useWorktreeActivityStatuses } from '../activity/use-worktree-activity-statuses'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import {
   collectLineageSlotTargets,
@@ -65,6 +67,7 @@ import { WorktreeCardVmStateBadge } from './WorktreeCardVmStateBadge'
 
 const NO_DESCENDANTS: readonly HostScopedWorktreeKey[] = []
 const NO_EXCEPTIONS: readonly SlotException[] = []
+const EMPTY_WORKTREE_IDS: readonly string[] = []
 
 type TitleStatus = {
   offline: boolean
@@ -205,15 +208,33 @@ export function WorktreeCardTitleStatusProvider({
   // the same dot even when the line is visible, or expanding hides where the unread came from.
   const unread =
     sleepingMail || titleRowUnread({ lines: signals.allSignals, collapsedLineage, workspaceUnread })
+  const ownWorktreeStatus = useWorktreeActivityStatus(worktree.id)
+  const collapsedChildStatuses = useWorktreeActivityStatuses(
+    lineageCollapsed ? (card.lineageChildWorktreeIds ?? EMPTY_WORKTREE_IDS) : EMPTY_WORKTREE_IDS
+  )
   const lineageStatus = lineageLaneStatus(collapsedLineage)
   const activitySignals = [...signals.allSignals, ...collapsedLineage]
-  const liveWork: TitleStatus['liveWork'] = activitySignals.some(
-    (s) => s.kind === 'working' && !s.monitoring
-  )
-    ? 'working'
-    : activitySignals.some((s) => s.kind === 'working')
-      ? 'monitoring'
-      : null
+  let childWorking = false
+  let childMonitoring = false
+  for (const childStatus of collapsedChildStatuses.values()) {
+    if (childStatus === 'working') {
+      childWorking = true
+      break
+    }
+    if (childStatus === 'monitoring') {
+      childMonitoring = true
+    }
+  }
+  const liveWork: TitleStatus['liveWork'] =
+    ownWorktreeStatus === 'working' ||
+    childWorking ||
+    activitySignals.some((s) => s.kind === 'working' && !s.monitoring)
+      ? 'working'
+      : ownWorktreeStatus === 'monitoring' ||
+          childMonitoring ||
+          activitySignals.some((s) => s.kind === 'working')
+        ? 'monitoring'
+        : null
   const value = useMemo<TitleStatus>(
     () => ({
       offline,
@@ -297,7 +318,6 @@ export function WorktreeCardTitleStatus({
   }
   const hasLoudPill = status.exceptions.some((e) => e.kind === 'needs' || e.kind === 'failed')
   const pendingPromptLabel = t('browserTab.pendingPrompt', 'Page is waiting for a response')
-  const showActivity = !hasLoudPill && !status.sleeping
   return (
     <>
       {status.pendingBrowserPrompt ? (
@@ -315,7 +335,7 @@ export function WorktreeCardTitleStatus({
             exceptions={status.exceptions}
             resolveTargets={status.resolveTargets}
           />
-          {showActivity && status.liveWork === 'working' ? (
+          {!hasLoudPill && status.liveWork === 'working' ? (
             <span
               title={t('sidebar.cardSlot.working', 'Working')}
               aria-hidden="true"
@@ -323,13 +343,21 @@ export function WorktreeCardTitleStatus({
             >
               <AgentWorkingSpinner className="size-2.5 border-[1.5px]" />
             </span>
-          ) : showActivity && status.liveWork === 'monitoring' ? (
+          ) : !hasLoudPill && status.liveWork === 'monitoring' ? (
             <span
               title={t('sidebar.cardSlot.monitoring', 'Monitoring')}
               aria-hidden="true"
               className="inline-flex size-3.5 shrink-0 items-center justify-center"
             >
               <Activity className="size-3 text-agent-working" aria-hidden="true" />
+            </span>
+          ) : !hasLoudPill && status.sleeping ? (
+            <span
+              title={t('auto.components.sidebar.WorktreeCardStatusSlot.sleeping', 'Sleeping')}
+              aria-hidden="true"
+              className="inline-flex size-3.5 shrink-0 items-center justify-center"
+            >
+              <Moon className="size-3 text-muted-foreground" aria-hidden="true" />
             </span>
           ) : null}
         </>

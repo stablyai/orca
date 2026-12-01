@@ -67,7 +67,7 @@
                 },
                 {
                   "el": "RuntimeHostMark",
-                  "when": "host.kind == 'runtime' && place.lineHostLabel == null"
+                  "when": "!vars.newStyle && host.kind == 'runtime' && place.lineHostLabel == null"
                 },
                 { "el": "LineAgents", "when": "place.compactLine" },
                 { "el": "LineAgentMore", "when": "place.compactLine" },
@@ -178,16 +178,16 @@
               "props": { "grow": true, "align": "center", "gap": "md", "overflow": "clip" },
               "children": [
                 {
-                  "el": "ChildToggle",
-                  "when": "vars.line2Children",
-                  "props": { "inline": true }
-                },
-                {
                   "el": "RepoChip",
                   "when": "vars.line2Project",
                   "props": {
                     "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming"
                   }
+                },
+                {
+                  "el": "ChildToggle",
+                  "when": "vars.line2Children",
+                  "props": { "inline": true }
                 },
                 {
                   "el": "AgentMarkStack",
