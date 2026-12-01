@@ -22088,7 +22088,7 @@
         "copyIdentity": "Copiar {{value0}}",
         "detachedCommit": "Commit {{head}} (no es una rama)",
         "mainCheckout": "Checkout principal",
-        "turnWorking": "Espera a que termine este chat.",
+        "turnWorking": "Espera a que termine este turno.",
         "worktree": "Worktree"
       },
       "creationChatNotOpened": "Tu worktree está listo, pero no se pudo abrir el chat. Reintenta para abrirlo con tu mensaje.",

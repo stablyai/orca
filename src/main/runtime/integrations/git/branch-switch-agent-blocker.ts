@@ -68,10 +68,10 @@ function blockerMessage(row: AgentSwitchRow, onlyProcessIsLive: boolean): string
     return `Exit ${agent} before switching branches.`
   }
   if (row.workingMode === 'monitoring') {
-    return `Stop ${agent}'s background task before switching branches.`
+    return `Stop or wait for ${agent}'s background task before switching branches.`
   }
   if (row.state !== 'working') {
-    return `Answer ${agent} before switching branches.`
+    return `Answer or dismiss ${agent} before switching branches.`
   }
   return `Wait for ${agent} to finish before switching branches.`
 }

@@ -21602,7 +21602,7 @@
         "copyIdentity": "{{value0}} をコピー",
         "detachedCommit": "コミット {{head}}（ブランチではありません）",
         "mainCheckout": "メインチェックアウト",
-        "turnWorking": "このチャットの完了を待ってください。",
+        "turnWorking": "このターンの完了を待ってください。",
         "worktree": "ワークツリー"
       },
       "creationChatNotOpened": "ワークツリーの準備はできましたが、チャットを開けませんでした。再試行すると、メッセージを入力した状態でチャットを開きます。",

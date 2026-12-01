@@ -21475,7 +21475,7 @@
         "copyIdentity": "复制 {{value0}}",
         "detachedCommit": "提交 {{head}}（非分支）",
         "mainCheckout": "主工作树",
-        "turnWorking": "请等待此聊天完成",
+        "turnWorking": "请等待此聊天回合完成",
         "worktree": "工作树"
       },
       "explicitChatWindows": "此智能体的聊天暂不支持 Windows。请改为在终端中打开",

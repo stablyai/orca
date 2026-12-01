@@ -22456,7 +22456,7 @@
         "copyIdentity": "Copier {{value0}}",
         "detachedCommit": "Commit {{head}} (pas une branche)",
         "mainCheckout": "Copie principale",
-        "turnWorking": "Attendez que ce chat termine.",
+        "turnWorking": "Attendez la fin de ce tour.",
         "worktree": "Worktree"
       },
       "creationChatNotOpened": "Votre worktree est prêt, mais le chat n’a pas pu s’ouvrir. Réessayez pour l’ouvrir avec votre message.",
@@ -25604,7 +25604,7 @@
       "dirty_one": "Validez ou abandonnez {{count}} fichier modifié avant de changer de branche.",
       "dirty_other": "Validez ou abandonnez {{count}} fichiers modifiés avant de changer de branche.",
       "dirty_many": "Validez ou abandonnez {{count}} fichiers modifiés avant de changer de branche.",
-      "agentWorking": "Attendez que l’agent termine.",
+      "agentWorking": "Attendez que l’agent ait terminé.",
       "listFailed": "Orca n’a pas pu lister les branches locales. Rouvrez le sélecteur.",
       "discoveryFailed": "Orca n’a pas pu rechercher les branches distantes. Vous pouvez toujours passer à une branche locale ou créer une branche.",
       "switchFailed": "Orca n’a pas pu changer de branche. Réessayez.",

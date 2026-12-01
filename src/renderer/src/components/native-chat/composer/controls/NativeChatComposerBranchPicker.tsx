@@ -52,7 +52,7 @@ export function NativeChatComposerBranchPicker({
         turnActive
           ? t(
               'components.native-chat.composerWorkspace.turnWorking',
-              'Wait for this chat to finish.'
+              "Wait for this chat's turn to finish."
             )
           : undefined
       }
