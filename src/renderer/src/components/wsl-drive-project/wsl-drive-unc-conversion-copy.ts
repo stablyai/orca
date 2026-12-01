@@ -39,6 +39,7 @@ function blockerMessage(blocker: WslDriveUncConversionBlocker, drivePath: string
       )
     case 'windows-git-missing':
     case 'wsl-authored-worktrees':
+    case 'worktree-links-unreadable':
       return wslDriveProjectBlockerMessage(blocker)
     case 'state-conflict':
       if (blocker.cause === 'differing-saved-data') {

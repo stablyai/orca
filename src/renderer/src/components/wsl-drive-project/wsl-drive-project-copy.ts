@@ -31,6 +31,12 @@ export function wslDriveProjectBlockerMessage(
         'WSL Git created these workspaces, and Git for Windows cannot read them: {{paths}}. Remove them, or keep this project on WSL Git.',
         { paths: blocker.paths.join(', ') }
       )
+    case 'worktree-links-unreadable':
+      return t(
+        'wslDriveProject.blocker.worktreeLinksUnreadable',
+        'Orca could not read this repository’s worktree records at {{path}}, so it did not convert. Check that the folder is reachable, then try again.',
+        { path: blocker.path }
+      )
     case 'worktree-folder-in-distro':
       return t(
         'wslDriveProject.blocker.worktreeFolder',
