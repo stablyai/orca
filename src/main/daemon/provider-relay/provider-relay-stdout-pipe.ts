@@ -8,6 +8,8 @@ import type { ProviderRelayOptions } from './provider-relay-options'
 export const RELAY_POST_EXIT_FLUSH_MS = 250
 /** Bound on draining unread stdout and sending `relayExit` before removing a closed relay. */
 export const RELAY_CLOSE_DRAIN_WAIT_MS = 5_000
+/** Max extra bytes admitted past the spool cap while draining an exited agent's stdout on close. */
+export const RELAY_CLOSE_DRAIN_MAX_BYTES = 2 * 1024 * 1024
 
 type StdoutPipeOptions = {
   child: ProviderChild
@@ -15,7 +17,7 @@ type StdoutPipeOptions = {
   lineSpillBytes?: number
   flushMs?: number
   isLive: () => boolean
-  isBackpressured: () => boolean
+  isPendingFull: () => boolean
   onLine: (line: string, bytes: number) => void
   onLargeLine: (bytes: number) => void
   onFailed: (reason: ProviderRelayFailure) => void
@@ -25,7 +27,7 @@ type StdoutPipeOptions = {
 
 type RelayPipeCallbacks = Pick<
   StdoutPipeOptions,
-  'isLive' | 'isBackpressured' | 'onLine' | 'onFailed' | 'onEnded' | 'onBusyChanged'
+  'isLive' | 'isPendingFull' | 'onLine' | 'onFailed' | 'onEnded' | 'onBusyChanged'
 >
 
 /**
@@ -50,6 +52,9 @@ export class ProviderRelayStdoutPipe {
   }
   private readonly lines: ProviderRelayLineReader
   private busy = false
+  private spoolPaused = false
+  private closeDrainWaiters = 0
+  private closeDrainBytes = 0
   private detached = false
   private readingPaused = false
   private timer: ReturnType<typeof setTimeout> | null = null
@@ -61,7 +66,12 @@ export class ProviderRelayStdoutPipe {
     this.flushMs = options.flushMs ?? RELAY_POST_EXIT_FLUSH_MS
     this.lines = new ProviderRelayLineReader({
       spillPath: options.spillPath,
-      onLine: options.onLine,
+      onLine: (line, bytes) => {
+        if (this.closeDrainWaiters > 0 && this.spoolPaused && !options.isLive()) {
+          this.closeDrainBytes += bytes
+        }
+        options.onLine(line, bytes)
+      },
       onBusy: (busy) => {
         this.busy = busy
         options.onBusyChanged()
@@ -76,9 +86,18 @@ export class ProviderRelayStdoutPipe {
     stdout.on('error', this.onError)
   }
 
+  /** Tracks spool memory/file pressure and clears close-drain accounting once pressure lifts. */
+  setSpoolPaused(paused: boolean): void {
+    this.spoolPaused = paused
+    if (!paused) {
+      this.closeDrainBytes = 0
+    }
+    this.syncReading()
+  }
+
   /** Syncs pause/resume and post-exit flush state with current backpressure and root liveness. */
   syncReading(): void {
-    const paused = this.busy || this.options.isBackpressured()
+    const paused = this.isPaused()
     if (paused !== this.readingPaused) {
       this.readingPaused = paused
       if (!this.detached) {
@@ -151,11 +170,27 @@ export class ProviderRelayStdoutPipe {
     }
   }
 
-  /** Waits up to `waitMs` until `ready()` holds without discarding buffered stdout. */
+  /** Waits up to `waitMs` until `ready()` holds, restoring normal spool pressure on exit/timeout. */
   async drainForClose(ready: () => boolean, waitMs = RELAY_CLOSE_DRAIN_WAIT_MS): Promise<boolean> {
+    if (ready()) {
+      return true
+    }
+    this.closeDrainWaiters += 1
     this.syncReading()
-    await this.waitUntil(ready, waitMs)
-    return ready()
+    try {
+      await this.waitUntil(ready, waitMs)
+      return ready()
+    } finally {
+      this.closeDrainWaiters -= 1
+      this.syncReading()
+    }
+  }
+
+  private isPaused(): boolean {
+    const spoolBackpressured =
+      this.spoolPaused &&
+      (this.closeDrainWaiters === 0 || this.closeDrainBytes >= RELAY_CLOSE_DRAIN_MAX_BYTES)
+    return this.busy || spoolBackpressured || this.options.isPendingFull()
   }
 
   private readonly onData = (chunk: Buffer): void => {
@@ -192,7 +227,7 @@ export class ProviderRelayStdoutPipe {
 
   private scheduleFlush(): void {
     this.cancelFlush()
-    if (this.detached || this.options.isLive() || this.busy || this.options.isBackpressured()) {
+    if (this.detached || this.options.isLive() || this.isPaused()) {
       return
     }
     const { stdout } = this.options.child
@@ -224,7 +259,7 @@ export class ProviderRelayStdoutPipe {
   }
 
   private settleFlush(): void {
-    if (this.detached || this.options.isLive() || this.busy || this.options.isBackpressured()) {
+    if (this.detached || this.options.isLive() || this.isPaused()) {
       return
     }
     const { stdout } = this.options.child

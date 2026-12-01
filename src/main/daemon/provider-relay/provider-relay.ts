@@ -37,7 +37,6 @@ export class ProviderRelay {
   /** Orca stopped this agent (a chat's close, idle stop, lost output, shutdown), not its own exit. */
   closeRequested = false
   private disposed = false
-  private drainingClose = false
   private readonly stdoutPipe: ProviderRelayStdoutPipe
   private exitAnnounced = false
   private spoolPaused = false
@@ -63,7 +62,7 @@ export class ProviderRelay {
       onPressureChanged: (paused) => {
         this.spoolPaused = paused
         this.attachment?.whilePaused(paused, this.askedSeq)
-        this.stdoutPipe.syncReading()
+        this.stdoutPipe.setSpoolPaused(paused)
       },
       drained: () => this.attachment?.drained() ?? Promise.resolve(),
       onFileLost: () => this.fail('spool-unreadable'),
@@ -73,8 +72,7 @@ export class ProviderRelay {
     })
     this.stdoutPipe = ProviderRelayStdoutPipe.forRelay(options, {
       isLive: () => this.live,
-      isBackpressured: () =>
-        !this.drainingClose && (this.spoolPaused || (this.live && this.pending.full)),
+      isPendingFull: () => this.live && this.pending.full,
       onLine: (line, bytes) => void (this.idleStop.quiet(line) || this.appendLine(line, bytes)),
       onFailed: (reason) => this.fail(reason),
       onEnded: () => this.stdoutDone(),
@@ -246,10 +244,6 @@ export class ProviderRelay {
       this.disposed ||
       this.attachment === null ||
       (this.exitAnnounced && this.exitSentTo === this.attachment)
-    if (ready()) {
-      return true
-    }
-    this.drainingClose = true
     return this.stdoutPipe.drainForClose(ready, waitMs)
   }
 

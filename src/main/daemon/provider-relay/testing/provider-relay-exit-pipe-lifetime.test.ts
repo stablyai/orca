@@ -674,4 +674,116 @@ describe('provider relay exit and inherited pipe lifetime', () => {
       vi.useRealTimers()
     }
   })
+
+  // Audit/perf-scan regression: close timeout restores spool backpressure and bounds close-drain
+  // admission so a retained relay with continued descendant output cannot grow to 64 MiB.
+  it('restores spool backpressure after close timeout and bounds retained output across a 64 MiB burst', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const stdout = new PassThrough()
+      const stderr = new PassThrough()
+      const { managed, child } = spawnFakeManaged(stdout, stderr)
+      const host = new ProviderRelayHost({
+        runtimeDir: dir,
+        appVersion: '1.0.0',
+        entryPath: null,
+        platform: 'darwin',
+        acceptsWork: () => true,
+        onLiveCountChanged: () => {},
+        log: () => {}
+      })
+      cleanups.push(() => host.dispose())
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test injects deterministic spawn/reaper for close-drain memory bound check.
+      ;(host as unknown as { ready: Promise<unknown> }).ready = Promise.resolve({
+        directory: join(dir, 'chat-relay'),
+        spawn: () => managed,
+        reaper: () => ({
+          capture: async () => {},
+          reap: async () => 'exited',
+          treeVerdict: 'exited'
+        })
+      })
+      const spawned = await host.spawn(
+        {
+          command: process.execPath,
+          args: [],
+          cwd: dir,
+          env: {},
+          ownerExecutable: join(dir, 'orca-provider-exec')
+        },
+        'chat-close-memory-bound'
+      )
+      if (!('relayId' in spawned)) {
+        throw new Error('expected spawned relay')
+      }
+      const { relayId } = spawned
+
+      // Attach with a blocked replay after saturating the 1 MiB spool memory cap.
+      const chunk64k = `${'m'.repeat(64 * 1024 - 1)}\n`
+      const slowSocket = new PassThrough()
+      let needDrain = true
+      Object.defineProperty(slowSocket, 'writableNeedDrain', { get: () => needDrain })
+      let rawFrames = ''
+      slowSocket.on('data', (chunk: Buffer) => {
+        rawFrames += chunk.toString('utf8')
+      })
+      // Seed one line detached so attach enters replay mode and blocks on slowSocket drain.
+      stdout.write('seed-line\n')
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      const attaching = host.attach('app-1', { socket: slowSocket }, relayId, 0)
+      await vi.waitFor(() => expect(rawFrames).toContain('seed-line'))
+
+      for (let i = 0; i < 20; i++) {
+        stdout.write(chunk64k)
+      }
+      await vi.waitFor(() => expect(stdout.isPaused()).toBe(true))
+
+      // Root exits naturally while a descendant keeps stdout open; close times out and retains relay.
+      child.exitCode = 0
+      child.emit('exit', 0, null)
+      const closing = host.close(relayId, undefined)
+
+      // Feed 1,024 x 64 KiB (64 MiB) across the close window and after timeout.
+      for (let i = 0; i < 512; i++) {
+        stdout.write(chunk64k)
+      }
+      await vi.advanceTimersByTimeAsync(5_500)
+      await closing
+      expect(host.liveCount).toBe(1)
+      expect(stdout.isPaused()).toBe(true)
+
+      const seqAfterTimeout = host.list([relayId]).relays[0]?.nextSeq ?? 0
+      for (let i = 0; i < 512; i++) {
+        stdout.write(chunk64k)
+      }
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      const seqAfterPostTimeoutFlood = host.list([relayId]).relays[0]?.nextSeq ?? 0
+
+      // Post-timeout writes admit 0 lines because backpressure was restored, and total admitted
+      // lines across the 64 MiB burst stay bounded near 1 MiB cap + 2 MiB close-drain headroom.
+      expect(seqAfterPostTimeoutFlood).toBe(seqAfterTimeout)
+      expect(seqAfterPostTimeoutFlood).toBeLessThanOrEqual(60)
+      expect(stdout.isPaused()).toBe(true)
+
+      // Recovery control: unblocking replay and acking drains remaining output and delivers relayExit.
+      needDrain = false
+      slowSocket.emit('drain')
+      await attaching
+      stdout.end()
+      let guard = 0
+      while (host.liveCount > 0 && guard < 100) {
+        guard += 1
+        const info = host.list([relayId]).relays[0]
+        if (!info) {
+          break
+        }
+        host.ack('app-1', relayId, info.nextSeq - 1)
+        await new Promise<void>((resolve) => setImmediate(resolve))
+      }
+      expect(rawFrames).toContain('"relayExit"')
+      expect(host.liveCount).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
