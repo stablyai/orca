@@ -165,7 +165,7 @@ export function reportCliError(error: unknown, json: boolean, context: CliErrorC
     }
   } else if (concise) {
     // Recovery detail goes to stdout so stderr stays the one-line failure.
-    const [first = '', ...detail] = formatCliError(error, context).split('\n')
+    const [first = '', ...detail] = formatCliError(error, context).split(/\r?\n/)
     if (detail.length > 0) {
       console.log(detail.join('\n'))
     }
@@ -183,7 +183,7 @@ export function formatOrchestrationErrorLine(
   level: 'error' | 'warning' = 'error'
 ): string {
   const firstLine = message.split(/\r?\n/)[0] ?? ''
-  return `${level}: ${escapeTerminalControlCharacters(code)}: ${escapeTerminalControlCharacters(firstLine)}`
+  return `${level}: ${escapeTerminalControlCharacters(code, true)}: ${escapeTerminalControlCharacters(firstLine, true)}`
 }
 
 function cliErrorJsonResponse(

@@ -423,6 +423,33 @@ describe('host text on the stderr line', () => {
   }
 })
 
+describe('thrown errors on the concise stderr line', () => {
+  it('escapes a line break in a host error code', async () => {
+    script[RELEASE_TARGET] = () => ({
+      error: { code: 'bad\nerror: forged', message: 'denied', data: { effectsApplied: false } }
+    })
+    for (const mode of [[], ['--json']]) {
+      const result = await run(['worker-release', '--dispatch', 'd1', ...mode])
+      expect(result.exitCode).toBe(1)
+      expect(result.err).toEqual(['error: bad\\x0aerror: forged: denied'])
+      expect(result.err.join('')).not.toContain('\n')
+    }
+  })
+
+  it('cuts a CRLF message without a trailing carriage return', async () => {
+    script[RELEASE_TARGET] = () => ({
+      error: {
+        code: 'forbidden',
+        message: 'first part\r\nsecond part',
+        data: { effectsApplied: false }
+      }
+    })
+    const result = await run(['worker-release', '--dispatch', 'd1'])
+    expect(result.exitCode).toBe(1)
+    expect(result.err).toEqual(['error: forbidden: first part'])
+  })
+})
+
 describe('request identity', () => {
   it('forwards an explicit retry ID once', async () => {
     script[RELEASE_TARGET] = () => receiptReply(releaseUnknown)
