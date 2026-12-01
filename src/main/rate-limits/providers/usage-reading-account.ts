@@ -13,10 +13,11 @@ export function withUsageReadingAccount(
     return limits
   }
   const authFailureAccount =
+    readingAccount.accountId !== null &&
     limits.provider === 'codex' &&
     limits.status === 'error' &&
     isCodexUsageSignInRequired(limits)
-      ? readingAccount
+      ? { ...readingAccount, accountId: readingAccount.accountId }
       : undefined
   return {
     ...limits,

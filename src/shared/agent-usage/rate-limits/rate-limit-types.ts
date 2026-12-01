@@ -91,7 +91,7 @@ export type UsageRateLimitMetadata = {
   /** Claude/Codex: the slot this fetch tried, so a failure names its account like a success does. */
   attemptedAccount?: UsageReadingAccount
   /** Codex: the managed login this auth rejection actually came from. */
-  authFailureAccount?: UsageReadingAccount
+  authFailureAccount?: UsageReadingAccount & { accountId: string }
 }
 
 export type ProviderRateLimits = {
