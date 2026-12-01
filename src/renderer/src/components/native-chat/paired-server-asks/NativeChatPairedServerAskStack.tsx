@@ -132,6 +132,7 @@ export function PairedServerAskCardView({
       submittingOption={submitting}
       placement="stacked"
       wrapOptions
+      iconClassName="text-theme-accent"
     />
   )
 }

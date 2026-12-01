@@ -25,3 +25,27 @@ export const card = defineFixture({
     />
   )
 })
+
+export const narrowLongHost = defineFixture({
+  width: 320,
+  render: () => (
+    <PairedServerAskCardView
+      card={{
+        kind: 'server_access',
+        messageId: 'msg_2',
+        waitingMessageIds: ['msg_2'],
+        environmentId: 'env_long_host',
+        serverName: 'prod-us-west-2-gpu-cluster-worker-node-042.internal',
+        botId: 'mac-lead',
+        rootSession: '',
+        from: { label: 'prod-us-west-2-gpu-cluster-worker-node-042.internal', sender: null },
+        subject: '',
+        body: '',
+        createdAt: '2026-11-22 10:00:00'
+      }}
+      botName="mac-lead"
+      submitting={undefined}
+      onDecide={() => {}}
+    />
+  )
+})
