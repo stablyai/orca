@@ -11,6 +11,8 @@ export type L12RunEvidence = {
   ok: boolean
   checks: L12Check[]
   entries: L12Entry[]
+  /** Branches a worker pushed to the scratch repository in this run, for cleanup. */
+  pushedBranches: string[]
 }
 
 /** Keys whose values identify an installation or carry a credential; replaced by a short hash or dropped. */
@@ -89,7 +91,7 @@ export class L12Recorder {
     host: string,
     private readonly now: () => number
   ) {
-    this.evidence = { run, host, ok: true, checks: [], entries: [] }
+    this.evidence = { run, host, ok: true, checks: [], entries: [], pushedBranches: [] }
   }
 
   record(step: string, data: unknown): void {

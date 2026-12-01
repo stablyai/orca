@@ -44,6 +44,9 @@ export type L12Harness = {
   unreachableCommit(): Promise<L12Scratch>
 }
 
+/** The only repository a live run may start workers on: R1, R2 and R4 make a worker push there. */
+export const L12_SCRATCH_REPO = 'stablyai/orca-bots-scratch'
+
 export type L12Options = {
   repo: string
   spec: string
@@ -119,6 +122,7 @@ async function offlineThenConsumedOnce(h: L12Harness, o: L12Options, rec: L12Rec
     workRef
   )
   if (branch) {
+    rec.evidence.pushedBranches.push(branch)
     const sha = await h.remoteBranch(branch)
     rec.record('GitHub branch', { branch, sha })
     rec.check('branch is on GitHub', sha !== null)
@@ -202,6 +206,8 @@ async function startAccepted(
   rec.check('receipt is durable', receipt?.durable === true, receipt)
   rec.check('placement orca-cloud', r.placement === 'orca-cloud', r.placement)
   rec.check('phase provisioning', r.phase === 'provisioning', r.phase)
+  const repo = (r.input as { repo?: string } | undefined)?.repo
+  rec.check(`input repository is ${L12_SCRATCH_REPO}`, repo === L12_SCRATCH_REPO, repo)
   const ids = { dispatchId: r.dispatchId, taskId: r.taskId, attemptId: r.attemptId }
   if (
     !rec.check(
