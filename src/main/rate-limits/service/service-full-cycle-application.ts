@@ -172,10 +172,9 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
             reading: this.state.codex
           }
         : null
-    const [grokSettled, cursorSettled, copilotSettled, zcodeSettled] = await Promise.all([
+    const [grokSettled, cursorSettled, zcodeSettled] = await Promise.all([
       grokResultPromise,
       cursorResultPromise,
-      copilotResultPromise,
       zcodeResultPromise
     ])
     if (signal.aborted) {
@@ -183,12 +182,10 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     }
     const shouldApplyGrok = !grokDisabled && isCurrent('grok')
     const shouldApplyCursor = !cursorDisabled && isCurrent('cursor')
-    const shouldApplyCopilot = !copilotDisabled && isCurrent('copilot')
     const shouldApplyZcode =
       !zcodeSkipped && isCurrent('zcode') && zcodeGeneration === this.zcodeFetchGeneration
     const grok = settleSiblingProviderResult('grok', grokSettled)
     const cursor = settleSiblingProviderResult('cursor', cursorSettled)
-    const copilot = settleSiblingProviderResult('copilot', copilotSettled)
     const settledZcode = settleSiblingProviderResult('zcode', zcodeSettled)
     const zcode =
       shouldApplyZcode && !isZcodeUsageCredentialCurrent(settledZcode)
@@ -215,9 +212,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     if (shouldApplyCursor) {
       this.trackActiveFailureStreak('cursor', cursor)
     }
-    if (shouldApplyCopilot) {
-      this.trackActiveFailureStreak('copilot', copilot)
-    }
     if (shouldApplyZcode) {
       this.trackActiveFailureStreak('zcode', zcode)
     }
@@ -229,11 +223,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
           ? cursor
           : this.applyStalePolicy(cursor, previousState.cursor)
         : this.state.cursor,
-      copilot: shouldApplyCopilot
-        ? copilotAttemptedLoginChanged(previousState.copilot, copilot)
-          ? copilot
-          : this.applyStalePolicy(copilot, previousState.copilot)
-        : this.state.copilot,
       zcode: !shouldApplyZcode
         ? this.state.zcode
         : zcodeConfigChanged
@@ -241,6 +230,24 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
           : zcode.status === 'error' && !sameZcodeAccount
             ? zcode
             : this.applyStalePolicy(zcode, previousState.zcode)
+    })
+    // Copilot's gh probe can use the whole timeout. Settled siblings stay ahead of it.
+    const copilotSettled = await copilotResultPromise
+    if (signal.aborted) {
+      return
+    }
+    const shouldApplyCopilot = !copilotDisabled && isCurrent('copilot')
+    const copilot = settleSiblingProviderResult('copilot', copilotSettled)
+    if (shouldApplyCopilot) {
+      this.trackActiveFailureStreak('copilot', copilot)
+    }
+    this.updateState({
+      ...this.state,
+      copilot: shouldApplyCopilot
+        ? copilotAttemptedLoginChanged(previousState.copilot, copilot)
+          ? copilot
+          : this.applyStalePolicy(copilot, previousState.copilot)
+        : this.state.copilot
     })
 
     // Published separately so slow CLI probes never delay the sibling batch above.

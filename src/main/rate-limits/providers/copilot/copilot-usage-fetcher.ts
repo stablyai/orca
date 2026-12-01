@@ -150,6 +150,10 @@ export async function fetchCopilotRateLimits(
       return fail('error', 'usage-unavailable', 'Copilot usage refresh was cancelled.')
     }
     const cached = await (options.readUser ?? readCopilotCliUser)()
+    // The read can outlast the caller. A current AIC hit below must not hide that cancellation.
+    if (options.signal?.aborted) {
+      return fail('error', 'usage-unavailable', 'Copilot usage refresh was cancelled.')
+    }
     if (cached?.configRead === 'read-error' || cached?.configRead === 'parse-error') {
       return fail(
         'error',

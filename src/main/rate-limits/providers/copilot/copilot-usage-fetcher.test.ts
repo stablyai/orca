@@ -1,4 +1,7 @@
 import { spawn } from 'node:child_process'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { ProcessResult, ProcessSpec } from '@orca/process-host/process-spec'
 import { expect, it } from 'vitest'
 import type { CopilotCliUserRead } from './copilot-cli-user-cache'
@@ -234,30 +237,63 @@ it('stays unavailable when the only windows have already reset', async () => {
   expect(result.buckets).toBeUndefined()
 })
 
-it('does not treat Chat alone as the AIC reading that skips gh', async () => {
-  const { calls, options } = harness({
-    code: 0,
-    signal: null,
-    stdout: JSON.stringify(GH_WITH_AIC),
-    stderr: '',
-    timedOut: false
-  })
-  const result = await fetchCopilotRateLimits({
-    ...options,
-    readUser: async () =>
-      cliCache(null, {
-        login: 'cli-user',
-        quota_reset_date: '2026-12-01',
-        quota_snapshots: {
-          premium_interactions: { entitlement: 0, remaining: 0, unlimited: false },
-          chat: { entitlement: 100, remaining: 40, percent_remaining: 40, unlimited: false }
+it('does not treat a selected Chat-only cache entry as the AIC reading that skips gh', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'copilot-chat-only-'))
+  const home = join(root, 'home')
+  const cache = join(root, 'cache')
+  await mkdir(home)
+  await mkdir(cache)
+  await writeFile(
+    join(home, 'config.json'),
+    JSON.stringify({ lastLoggedInUser: { login: 'cli-user' } })
+  )
+  await writeFile(
+    join(cache, 'copilot-user-cache.json'),
+    JSON.stringify({
+      copilotUserCache: {
+        'cli-user': {
+          retrievedAt: new Date(OBSERVED_AT).toISOString(),
+          response: {
+            login: 'cli-user',
+            quota_reset_date: '2026-12-01',
+            quota_snapshots: {
+              chat: { entitlement: 100, remaining: 40, percent_remaining: 40, unlimited: false }
+            }
+          }
         }
-      })
-  })
-  expect(calls).toHaveLength(1)
-  expect(result.updatedAt).toBe(POLLED_AT)
-  expect(result.usageMetadata?.copilotLogin).toBe('gh-user')
-  expect(result.buckets?.map((bucket) => bucket.name)).toContain('AIC')
+      }
+    })
+  )
+  const previousHome = process.env.COPILOT_HOME
+  const previousCache = process.env.COPILOT_CACHE_HOME
+  process.env.COPILOT_HOME = home
+  process.env.COPILOT_CACHE_HOME = cache
+  try {
+    const { calls, options } = harness({
+      code: 0,
+      signal: null,
+      stdout: JSON.stringify({ ...GH_WITH_AIC, login: 'cli-user' }),
+      stderr: '',
+      timedOut: false
+    })
+    const result = await fetchCopilotRateLimits({ ...options, readUser: undefined })
+    expect(calls).toHaveLength(1)
+    expect(result.updatedAt).toBe(POLLED_AT)
+    expect(result.usageMetadata?.copilotLogin).toBe('cli-user')
+    expect(result.buckets?.map((bucket) => bucket.name)).toContain('AIC')
+  } finally {
+    if (previousHome === undefined) {
+      delete process.env.COPILOT_HOME
+    } else {
+      process.env.COPILOT_HOME = previousHome
+    }
+    if (previousCache === undefined) {
+      delete process.env.COPILOT_CACHE_HOME
+    } else {
+      process.env.COPILOT_CACHE_HOME = previousCache
+    }
+    await rm(root, { recursive: true, force: true })
+  }
 })
 
 it('keeps the CLI Chat reading when gh belongs to a different login', async () => {
@@ -477,15 +513,78 @@ it('keeps an unexpired cache bucket when gh fails after the wait', async () => {
   expect(result.buckets?.map((bucket) => bucket.name)).toEqual(['Chat'])
 })
 
-/** The error Node emits when gh cannot be spawned. Nonzero exits resolve; this rejects. */
-async function realSpawnRejection(): Promise<never> {
+const CURRENT_AIC = {
+  login: 'cli-user',
+  copilot_plan: 'business',
+  quota_reset_date: '2026-12-01',
+  quota_snapshots: {
+    premium_interactions: {
+      entitlement: 6500,
+      remaining: 440,
+      percent_remaining: 6.7,
+      unlimited: false
+    }
+  }
+}
+
+it('returns cancellation when the cache read aborts before a current AIC hit', async () => {
+  const controller = new AbortController()
+  const { calls, options } = harness({
+    code: 0,
+    signal: null,
+    stdout: JSON.stringify(GH_WITH_AIC),
+    stderr: '',
+    timedOut: false
+  })
+  const result = await fetchCopilotRateLimits({
+    ...options,
+    signal: controller.signal,
+    readUser: async () => {
+      controller.abort()
+      return cliCache('cli-user', CURRENT_AIC)
+    }
+  })
+  expect(calls).toEqual([])
+  expect(result.status).toBe('error')
+  expect(result.error).toBe('Copilot usage refresh was cancelled.')
+  expect(result.updatedAt).toBe(POLLED_AT)
+  expect(result.buckets).toBeUndefined()
+})
+
+it('keeps a current AIC cache hit while the signal is still active', async () => {
+  const controller = new AbortController()
+  const { calls, options } = harness({
+    code: 0,
+    signal: null,
+    stdout: JSON.stringify(GH_WITH_AIC),
+    stderr: '',
+    timedOut: false
+  })
+  const result = await fetchCopilotRateLimits({
+    ...options,
+    signal: controller.signal,
+    readUser: async () => cliCache('cli-user', CURRENT_AIC)
+  })
+  expect(controller.signal.aborted).toBe(false)
+  expect(calls).toEqual([])
+  expect(result.status).toBe('ok')
+  expect(result.updatedAt).toBe(OBSERVED_AT)
+  expect(result.usageMetadata?.copilotLogin).toBe('cli-user')
+  expect(result.buckets?.map((bucket) => bucket.name)).toContain('AIC')
+})
+
+/** Fixed rejection for fetcher fallback tests. The spawn assertion stays outside the fetcher. */
+function enoentRejection(): Promise<never> {
+  return Promise.reject(Object.assign(new Error('spawn failed'), { code: 'ENOENT' }))
+}
+
+it('reports a missing gh binary as ENOENT outside the fetcher', async () => {
   const error = await new Promise<NodeJS.ErrnoException>((resolve) => {
     const child = spawn('copilot-gh-missing-for-test', [], { windowsHide: true })
     child.once('error', resolve)
   })
   expect(error.code).toBe('ENOENT')
-  throw error
-}
+})
 
 it('keeps a cache that is still current when gh spawn rejects, including the exact reset boundary', async () => {
   const resetAt = POLLED_AT + 60_000
@@ -502,7 +601,7 @@ it('keeps a cache that is still current when gh spawn rejects, including the exa
     now: () => clock,
     runCommand: async () => {
       clock = resetAt - 1
-      return realSpawnRejection()
+      return enoentRejection()
     },
     readUser: async () => chatCache(resetAt)
   })
@@ -517,7 +616,7 @@ it('keeps a cache that is still current when gh spawn rejects, including the exa
     now: () => clock,
     runCommand: async () => {
       clock = resetAt
-      return realSpawnRejection()
+      return enoentRejection()
     },
     readUser: async () => chatCache(resetAt)
   })
@@ -545,7 +644,7 @@ it('does not keep a cache when the refresh is cancelled, even if gh spawn reject
     signal: controller.signal,
     runCommand: async () => {
       controller.abort()
-      return realSpawnRejection()
+      return enoentRejection()
     },
     readUser: async () => chatCache(resetAt)
   })

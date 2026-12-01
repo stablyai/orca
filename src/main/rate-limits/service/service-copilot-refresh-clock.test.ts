@@ -7,6 +7,7 @@ import {
 } from '../providers/copilot/copilot-usage-fetcher'
 import { fetchActiveClaudeRateLimits } from '../providers/claude/claude-active-usage-fetch'
 import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
+import { fetchGrokRateLimits } from '../providers/grok/grok-fetcher'
 import { fetchKimiRateLimits } from '../providers/kimi/kimi-fetcher'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { RateLimitService } from './rate-limit-service'
@@ -47,7 +48,9 @@ vi.mock('../providers/kimi/kimi-fetcher', () => ({ fetchKimiRateLimits: vi.fn() 
 vi.mock('../providers/minimax/minimax-fetcher', () => ({
   fetchMiniMaxRateLimits: unavailable('minimax')
 }))
-vi.mock('../providers/grok/grok-fetcher', () => ({ fetchGrokRateLimits: unavailable('grok') }))
+vi.mock('../providers/grok/grok-fetcher', () => ({
+  fetchGrokRateLimits: vi.fn(unavailable('grok'))
+}))
 vi.mock('../providers/grok/grok-auth', () => ({
   readGrokAuthSession: () => ({ status: 'missing' })
 }))
@@ -96,6 +99,7 @@ beforeEach(() => {
   vi.mocked(fetchActiveClaudeRateLimits).mockReset().mockImplementation(unavailable('claude'))
   vi.mocked(fetchCodexRateLimits).mockReset().mockImplementation(unavailable('codex'))
   vi.mocked(fetchKimiRateLimits).mockReset().mockImplementation(unavailable('kimi'))
+  vi.mocked(fetchGrokRateLimits).mockReset().mockImplementation(unavailable('grok'))
   const copilot = vi.mocked(fetchCopilotRateLimits)
   copilot.mockReset()
   if (throughCopilotFetcher) {
@@ -245,6 +249,57 @@ it('drops a Copilot window that reset after the cache was stored and before this
     expect(state.copilot?.session?.usedPercent).toBe(60)
     expect(state.copilot?.status).toBe('ok')
   } finally {
+    service.stop()
+  }
+})
+
+it('publishes settled Grok before a still-running Copilot read', async () => {
+  vi.useRealTimers()
+  const copilot = Promise.withResolvers<ProviderRateLimits>()
+  vi.mocked(fetchCopilotRateLimits).mockReturnValueOnce(copilot.promise)
+  vi.mocked(fetchGrokRateLimits).mockResolvedValueOnce({
+    provider: 'grok',
+    session: { usedPercent: 66, windowMinutes: 300, resetsAt: null, resetDescription: null },
+    weekly: null,
+    updatedAt: start,
+    error: null,
+    status: 'ok'
+  })
+  const service = new RateLimitService()
+  const pending = service.refresh()
+  try {
+    const deadline = Date.now() + 5_000
+    let mid = await service.getState()
+    while (mid.grok?.session?.usedPercent !== 66) {
+      if (Date.now() > deadline) {
+        throw new Error('Grok was not published while Copilot was still running')
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      mid = await service.getState()
+    }
+    expect(mid.copilot?.status).not.toBe('ok')
+    copilot.resolve({
+      provider: 'copilot',
+      session: { usedPercent: 42, windowMinutes: 300, resetsAt: null, resetDescription: null },
+      weekly: null,
+      updatedAt: start,
+      error: null,
+      status: 'ok'
+    })
+    await pending
+    const done = await service.getState()
+    expect(done.grok?.session?.usedPercent).toBe(66)
+    expect(done.copilot?.session?.usedPercent).toBe(42)
+    expect(done.muse?.status).toBe('unavailable')
+  } finally {
+    copilot.resolve({
+      provider: 'copilot',
+      session: null,
+      weekly: null,
+      updatedAt: start,
+      error: null,
+      status: 'unavailable'
+    })
     service.stop()
   }
 })

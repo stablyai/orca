@@ -40,6 +40,34 @@ export function hasZcodeConfiguredCredential(result: ZcodePlanResolvedConfig): b
   return Boolean(result.config.apiKey) || result.error !== null
 }
 
+/** A reset that has arrived is not a current Copilot window. A missing reset stays current. */
+function restoredCopilotReading(
+  saved: ProviderRateLimits | null,
+  now: number
+): ProviderRateLimits | null {
+  if (!saved) {
+    return null
+  }
+  const keep = (window: ProviderRateLimits['session']): ProviderRateLimits['session'] =>
+    window && (typeof window.resetsAt !== 'number' || window.resetsAt > now) ? window : null
+  const buckets = saved.buckets?.filter(
+    (bucket) => typeof bucket.resetsAt !== 'number' || bucket.resetsAt > now
+  )
+  const session = keep(saved.session)
+  const weekly = keep(saved.weekly)
+  if (!session && !weekly && !buckets?.length) {
+    return {
+      ...saved,
+      session: null,
+      weekly: null,
+      buckets: undefined,
+      status: 'unavailable',
+      error: null
+    }
+  }
+  return { ...saved, session, weekly, ...(saved.buckets ? { buckets } : {}) }
+}
+
 /** Tracks per-provider usage policies, abort signals, and configured-only probe skips. */
 export class ProviderUsageGate {
   private museUsageEnabledResolver: MuseUsageEnabledResolver | null = null
@@ -246,7 +274,9 @@ export class ProviderUsageGate {
         continue
       }
       if (state[slot] === disabledSnapshot) {
-        nextState[slot] = this.takeSuspendedReading(provider)
+        const restored = this.takeSuspendedReading(provider)
+        nextState[slot] =
+          provider === 'copilot' ? restoredCopilotReading(restored, Date.now()) : restored
         stateChanged = true
         reEnabled = true
       }
