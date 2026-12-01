@@ -24,14 +24,14 @@ export function registerMemoryHandlers(store: Store, ipc: IpcHandleRegistrar = i
       admission?: ResourceViewAdmission | StatusBarMemoryRefresh
     ): Promise<MemorySnapshot> => {
       if (isStatusBarMemoryRefresh(admission)) {
+        // Only an Orca window, and only while it is focused, shown and not minimized; read again after waits.
         const sender = BrowserWindow.fromWebContents(event.sender)
-        // Only a focused, shown, unminimized window may start a sweep.
-        const active =
+        const eligible = (): boolean =>
           sender !== null &&
           !sender.isDestroyed() &&
           sender.isFocused() &&
           isResourceWindowVisible(sender)
-        return refreshMemorySnapshotForStatusBar(store, active)
+        return refreshMemorySnapshotForStatusBar(store, eligible)
       }
       assertResourceViewVisible(event, admission)
       return collectAcceptedMemorySnapshot(store)

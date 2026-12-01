@@ -7,20 +7,27 @@ import {
 } from './collector'
 import { readSystemMemoryLevel, type SystemMemoryLevel } from './system-memory-pressure'
 
-/** A sweep newer than this answers a status bar refresh. Windows sweeps start PowerShell, so 5 minutes there. */
+/**
+ * The floor between sweeps the status bar starts, process-wide: one per minute, and one per
+ * 5 minutes on Windows, where a sweep starts PowerShell. A snapshot newer than this answers instead.
+ */
 export function statusBarRefreshMinAgeMs(platform: NodeJS.Platform = process.platform): number {
   return platform === 'win32' ? 5 * 60_000 : 60_000
 }
+
+/** Consecutive failed status bar sweeps double the floor, up to 16 times. */
+const MAX_BACKOFF_FACTOR = 16
 
 export const STATUS_BAR_REFRESH_SKIPPED = 'status_bar_refresh_skipped'
 
 export type StatusBarRefreshDeps = {
   now: () => number
   platform: NodeJS.Platform
+  /** Unknown or unreadable counts as no pressure, as everywhere else that reads it. */
   memoryLevel: () => SystemMemoryLevel
   lastAccepted: () => MemorySnapshot | null
   inFlight: () => boolean
-  /** The panel's own sweep, adding no history point. */
+  /** The panel's own sweep, adding no history point unless a recording caller joins it. */
   sweep: (store: MemorySnapshotStore) => Promise<MemorySnapshot>
 }
 
@@ -33,25 +40,57 @@ const defaultDeps: StatusBarRefreshDeps = {
   sweep: (store) => collectSharedSnapshot(store, false)
 }
 
+// Reserved before a status bar sweep starts and kept through its failure, across every window.
+let nextStartAt = Number.NEGATIVE_INFINITY
+let failures = 0
+
+function skipped(): Promise<MemorySnapshot> {
+  return Promise.reject(new Error(STATUS_BAR_REFRESH_SKIPPED))
+}
+
 /**
- * The status bar has no collector of its own: it refreshes through the panel's sweep. A recent
- * snapshot from any caller answers; a sweep in flight is joined; a new sweep starts only for an
- * active window and never while the OS reports memory pressure. A failed sweep rejects.
+ * The status bar has no collector of its own; it refreshes through the panel's sweep. Every answer,
+ * cached, joined or new, needs a sender that is eligible now (focused, shown, not minimized) and
+ * again once any wait ends; otherwise it is skipped, never an error for the panel. A new sweep needs
+ * the process-wide start slot and no OS memory pressure. A failed sweep rejects.
  */
-export function refreshMemorySnapshotForStatusBar(
+export async function refreshMemorySnapshotForStatusBar(
   store: MemorySnapshotStore,
-  senderActive: boolean,
+  senderEligible: () => boolean,
   deps: StatusBarRefreshDeps = defaultDeps
 ): Promise<MemorySnapshot> {
+  if (!senderEligible()) {
+    return skipped()
+  }
+  const floor = statusBarRefreshMinAgeMs(deps.platform)
   const last = deps.lastAccepted()
-  if (last && deps.now() - last.collectedAt < statusBarRefreshMinAgeMs(deps.platform)) {
-    return Promise.resolve(last)
+  const now = deps.now()
+  let result: MemorySnapshot
+  if (last && now - last.collectedAt < floor) {
+    result = last
+  } else if (deps.inFlight()) {
+    result = await deps.sweep(store)
+  } else if (now < nextStartAt || deps.memoryLevel() !== 'none') {
+    if (!last) {
+      return skipped()
+    }
+    result = last
+  } else {
+    nextStartAt = now + floor * Math.min(2 ** failures, MAX_BACKOFF_FACTOR)
+    try {
+      result = await deps.sweep(store)
+      failures = 0
+    } catch (error) {
+      failures += 1
+      nextStartAt = now + floor * Math.min(2 ** failures, MAX_BACKOFF_FACTOR)
+      throw error
+    }
   }
-  if (deps.inFlight()) {
-    return deps.sweep(store)
-  }
-  if (!senderActive || deps.memoryLevel() !== 'none') {
-    return last ? Promise.resolve(last) : Promise.reject(new Error(STATUS_BAR_REFRESH_SKIPPED))
-  }
-  return deps.sweep(store)
+  // A window that lost focus while waiting gets nothing; main keeps the sweep for the next asker.
+  return senderEligible() ? result : skipped()
+}
+
+export function resetStatusBarRefreshForTest(): void {
+  nextStartAt = Number.NEGATIVE_INFINITY
+  failures = 0
 }

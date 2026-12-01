@@ -91,3 +91,37 @@ describe('bucketElectronMetrics', () => {
     expect(result.hasBrowserProcesses).toBe(false)
   })
 })
+
+describe('appComplete', () => {
+  const metrics = [
+    { pid: 10, type: 'Browser', memory: { workingSetSize: 100 } },
+    { pid: 30, type: 'Tab', memory: { workingSetSize: 100 } }
+  ]
+  const browserPids = new Set([30])
+
+  it('is true only when every Orca process and the known daemon had a host reading', () => {
+    const full = makeProcIndex([
+      { pid: 10, memory: 400 },
+      { pid: 50, memory: 100 }
+    ])
+    expect(bucketElectronMetrics(metrics, full, browserPids, 50).appComplete).toBe(true)
+    // Browser pages are not Orca's, so a missing page row doesn't matter.
+    expect(bucketElectronMetrics(metrics, full, browserPids, null).appComplete).toBe(true)
+  })
+
+  it('is false for a missing Orca row, an RSS stand-in, or a known daemon with no row', () => {
+    expect(bucketElectronMetrics(metrics, makeProcIndex([]), browserPids, null).appComplete).toBe(
+      false
+    )
+    const approximate = makeProcIndex([{ pid: 10, memory: 400 }])
+    const row = approximate.byPid.get(10)
+    if (row) {
+      row.memoryApproximate = true
+    }
+    expect(bucketElectronMetrics(metrics, approximate, browserPids, null).appComplete).toBe(false)
+    expect(
+      bucketElectronMetrics(metrics, makeProcIndex([{ pid: 10, memory: 400 }]), browserPids, 50)
+        .appComplete
+    ).toBe(false)
+  })
+})

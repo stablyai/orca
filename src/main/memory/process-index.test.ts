@@ -64,3 +64,20 @@ describe('a process tree on Windows after PID reuse', () => {
     ).toEqual([100, 300])
   })
 })
+
+describe('buildProcessIndex footprints', () => {
+  it('marks rows a footprint sample missed as RSS stand-ins', () => {
+    const rows = [
+      { pid: 1, ppid: 0, cpu: 0, memory: 10 },
+      { pid: 2, ppid: 1, cpu: 0, memory: 20 }
+    ]
+    const index = buildProcessIndex(rows, new Map([[1, 5]]), 'rss')
+    expect(index.byPid.get(1)).toMatchObject({ memory: 5 })
+    expect(index.byPid.get(1)?.memoryApproximate).toBeUndefined()
+    expect(index.byPid.get(2)?.memoryApproximate).toBe(true)
+    expect(
+      buildProcessIndex([{ pid: 3, ppid: 0, cpu: 0, memory: 1 }], null, 'rss').byPid.get(3)
+        ?.memoryApproximate
+    ).toBeUndefined()
+  })
+})

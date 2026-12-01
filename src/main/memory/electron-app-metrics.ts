@@ -8,6 +8,8 @@ export type ElectronAppBuckets = {
   app: Omit<AppMemory, 'history'>
   browser: UsageValues
   hasBrowserProcesses: boolean
+  /** Every Orca process (browser pages aside) and the daemon had a host reading in its metric. */
+  appComplete: boolean
 }
 
 function electronMetricMemoryBytes(proc: AppProcessMetric, processIndex: ProcIndex): number {
@@ -30,6 +32,7 @@ export function bucketElectronMetrics(
   const other = { cpu: 0, memory: 0, privateMemory: 0 }
   const browser = { cpu: 0, memory: 0, privateMemory: 0 }
   let hasBrowserProcesses = false
+  let appComplete = true
 
   const electronPids = new Set<number>()
   for (const proc of metrics) {
@@ -52,6 +55,11 @@ export function bucketElectronMetrics(
       }
     }
 
+    if (target !== browser) {
+      const hostRow = processIndex.byPid.get(proc.pid)
+      // Electron's own value is resident size on macOS: an estimate, not the panel's metric.
+      appComplete &&= hostRow !== undefined && hostRow.memory > 0 && !hostRow.memoryApproximate
+    }
     target.cpu += cpu
     target.memory += memoryBytes
     target.privateMemory += privateBytes
@@ -59,6 +67,10 @@ export function bucketElectronMetrics(
 
   // The terminal daemon is detached from Electron, so getAppMetrics omits it; its PTY children stay with their worktrees.
   const daemon = daemonPid === null ? undefined : processIndex.byPid.get(daemonPid)
+  if (daemonPid !== null && !electronPids.has(daemonPid)) {
+    // A known daemon with no row (restarting, or gone mid-sweep) leaves Orca's total short.
+    appComplete &&= daemon !== undefined && !daemon.memoryApproximate
+  }
   if (daemon && !electronPids.has(daemon.pid)) {
     other.cpu += daemon.cpu
     other.memory += daemon.memory
@@ -83,7 +95,8 @@ export function bucketElectronMetrics(
       })
     },
     browser: usage(browser),
-    hasBrowserProcesses
+    hasBrowserProcesses,
+    appComplete: appComplete && metrics.length > 0
   }
 }
 

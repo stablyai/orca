@@ -7,14 +7,16 @@ import { formatMemoryCompact } from './popover/resource-usage-metrics'
 // Why: focus flapping and repeated hovers inside this gap send no IPC; main answers from its cache anyway.
 export const STATUS_BAR_ORCA_MEMORY_EVENT_GAP_MS = 15_000
 
-export type OrcaMemorySample = { bytes: number; collectedAt: number }
+/** `sampledAt` is when the oldest reading behind `bytes` was taken; `complete` that every Orca process had a real one. */
+export type OrcaMemorySample = { bytes: number; sampledAt: number; complete: boolean }
 
 function isValidSample(sample: OrcaMemorySample | null): sample is OrcaMemorySample {
   return (
     sample !== null &&
+    sample.complete &&
     Number.isFinite(sample.bytes) &&
     sample.bytes > 0 &&
-    Number.isFinite(sample.collectedAt)
+    Number.isFinite(sample.sampledAt)
   )
 }
 
@@ -22,7 +24,7 @@ function isValidSample(sample: OrcaMemorySample | null): sample is OrcaMemorySam
  * The status bar's Orca figure is a view of the snapshot the Resources panel shows; it has no
  * collector. It asks for the panel's sweep when this window gains focus, when its tooltip opens, and
  * when the shown sample ages out while the window is active; main answers from a recent snapshot or
- * runs one sweep. A sample older than the age bound, or not above 0, shows nothing.
+ * runs one sweep. A sample that is incomplete, not above 0, or older than the age bound shows nothing.
  */
 export function useStatusBarOrcaMemory({
   enabled,
@@ -36,14 +38,20 @@ export function useStatusBarOrcaMemory({
   onSnapshot: (snapshot: MemorySnapshot) => void
 }): { label: string | null; onLookedAt: () => void } {
   const active = useWindowActive(enabled)
-  // The collection time of a sample that aged out with no newer one to replace it.
+  // The reading time of a sample that aged out with no newer one to replace it.
   const [agedOut, setAgedOut] = useState<number | null>(null)
   const lastRequestAt = useRef(-Infinity)
+  // Answers that arrive after the figure is turned off are dropped.
+  const enabledRef = useRef(enabled)
 
   const shown = enabled && isValidSample(sample) ? sample : null
-  const collectedAt = shown?.collectedAt ?? null
+  const sampledAt = shown?.sampledAt ?? null
   const label =
-    shown !== null && agedOut !== shown.collectedAt ? formatMemoryCompact(shown.bytes) : null
+    shown !== null && agedOut !== shown.sampledAt ? formatMemoryCompact(shown.bytes) : null
+
+  useEffect(() => {
+    enabledRef.current = enabled
+  }, [enabled])
 
   const refresh = useCallback(
     (force: boolean): Promise<void> => {
@@ -52,7 +60,15 @@ export function useStatusBarOrcaMemory({
         return Promise.resolve()
       }
       lastRequestAt.current = now
-      return window.api.memory.getSnapshot({ statusBarRefresh: true }).then(onSnapshot, () => {})
+      return window.api.memory.getSnapshot({ statusBarRefresh: true }).then(
+        (snapshot) => {
+          if (enabledRef.current) {
+            onSnapshot(snapshot)
+          }
+        },
+        // Skips and failures are the status bar's alone; the panel's error state is untouched.
+        () => {}
+      )
     },
     [onSnapshot]
   )
@@ -65,17 +81,17 @@ export function useStatusBarOrcaMemory({
 
   // Age-out: an active window asks for a newer sample first; an inactive one just hides the figure.
   useEffect(() => {
-    if (collectedAt === null) {
+    if (sampledAt === null) {
       return
     }
     let disposed = false
-    const remaining = collectedAt + STATUS_BAR_MEMORY_MAX_AGE_MS - Date.now()
+    const remaining = sampledAt + STATUS_BAR_MEMORY_MAX_AGE_MS - Date.now()
     const timer = setTimeout(
       () => {
         const settle = active ? refresh(true) : Promise.resolve()
         void settle.then(() => {
           if (!disposed) {
-            setAgedOut(collectedAt)
+            setAgedOut(sampledAt)
           }
         })
       },
@@ -85,7 +101,7 @@ export function useStatusBarOrcaMemory({
       disposed = true
       clearTimeout(timer)
     }
-  }, [collectedAt, active, refresh])
+  }, [sampledAt, active, refresh])
 
   // Why gated here: a hover on an inactive window must start nothing, not even IPC.
   const onLookedAt = useCallback((): void => {

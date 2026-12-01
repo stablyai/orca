@@ -29,7 +29,16 @@ export function installFakeSnapshotApi(read: () => Promise<MemorySnapshot>) {
 export function snapshotOf(orcaBytes: number, collectedAt = Date.now()): MemorySnapshot {
   const zero = { cpu: 0, memory: 0 }
   return {
-    app: { cpu: 0, memory: orcaBytes, main: zero, renderer: zero, other: zero, history: [] },
+    app: {
+      cpu: 0,
+      memory: orcaBytes,
+      main: zero,
+      renderer: zero,
+      other: zero,
+      complete: true,
+      sampledAt: collectedAt,
+      history: []
+    },
     worktrees: [],
     host: {
       totalMemory: 0,

@@ -13,6 +13,8 @@ export type ProcRow = {
   memory: number
   /** Committed bytes, including paged-out memory; absent when unavailable. */
   privateMemory?: number
+  /** Set when a sweep had footprints but none for this process, so `memory` is RSS, not footprint. */
+  memoryApproximate?: true
   /** Executable basename; never a path or command line. */
   name?: string
   /** Creation time in 100 ns ticks (Windows CIM only); orders a parent before its children. */
@@ -25,6 +27,8 @@ export type ProcIndex = {
   /** Missing commit counters must not look like measured zero. */
   hasPrivateMemory: boolean
   memoryMetric: ProcessMemoryMetric
+  /** When the footprints in this index were read; older than the sweep when a cached sample was reused. */
+  footprintsSampledAt?: number
 }
 
 /** Index one host process sweep; macOS footprints replace RSS so shared framework pages are not summed per process. */
@@ -40,6 +44,8 @@ export function buildProcessIndex(
     const footprint = footprints?.get(row.pid)
     if (footprint !== undefined) {
       row.memory = footprint
+    } else if (footprints) {
+      row.memoryApproximate = true
     }
     byPid.set(row.pid, row)
     hasPrivateMemory ||= row.privateMemory !== undefined

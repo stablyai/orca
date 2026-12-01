@@ -44,7 +44,8 @@ import {
 export type { MemorySnapshotStore } from './memory-snapshot-buckets'
 export { collectSubtree, parsePsOutput } from './process-index'
 
-let inflight: Promise<MemorySnapshot> | null = null
+type HistoryIntent = { record: boolean }
+let inflight: { promise: Promise<MemorySnapshot>; history: HistoryIntent } | null = null
 let lastAccepted: MemorySnapshot | null = null
 
 /** The newest snapshot a sweep produced, whoever asked for it. */
@@ -56,16 +57,21 @@ export function isMemorySnapshotInFlight(): boolean {
   return inflight !== null
 }
 
-/** recordHistory false (status bar refreshes) adds no history point; a caller joining that sweep gets none either. */
+/**
+ * recordHistory false (status bar refreshes) adds no history point. A recording caller (the panel,
+ * paired or diagnostics) that joins such a sweep before it records turns recording back on.
+ */
 export function collectSharedSnapshot(
   store: MemorySnapshotStore,
   recordHistory = true
 ): Promise<MemorySnapshot> {
   // Runtime callers share one process-wide store, so coalesced sweeps use the same data source.
   if (inflight) {
-    return inflight
+    inflight.history.record ||= recordHistory
+    return inflight.promise
   }
-  inflight = runSnapshot(store, recordHistory)
+  const history: HistoryIntent = { record: recordHistory }
+  const promise = runSnapshot(store, history)
     .then((snapshot) => {
       lastAccepted = snapshot
       return snapshot
@@ -77,7 +83,8 @@ export function collectSharedSnapshot(
     .finally(() => {
       inflight = null
     })
-  return inflight
+  inflight = { promise, history }
+  return promise
 }
 
 /** Paired and diagnostics callers keep receiving an empty snapshot when a sweep fails. */
@@ -118,7 +125,7 @@ function addUsage(target: RowTotals, usage: UsageValues): void {
 
 async function runSnapshot(
   store: MemorySnapshotStore,
-  recordHistory: boolean
+  history: HistoryIntent
 ): Promise<MemorySnapshot> {
   const projectGroupName = createProjectGroupNameLookup(store)
   const agentMark = agentRegistrationMark()
@@ -130,7 +137,8 @@ async function runSnapshot(
   const {
     app: appBuckets,
     browser: browserProcesses,
-    hasBrowserProcesses
+    hasBrowserProcesses,
+    appComplete
   } = readElectronAppMetrics(getAppEnvironment(), processIndex)
   const claimed = new Set<number>()
   const ptyTrees = claimPtyProcessTrees(processIndex, listRegisteredPtys(), claimed)
@@ -244,6 +252,8 @@ async function runSnapshot(
 
   // Write before reading history to include this sample and refresh active-worktree retention.
   const now = Date.now()
+  // Read after every await, so a recording caller that joined the sweep counts.
+  const recordHistory = history.record
   if (recordHistory) {
     pushAppMemoryHistory(appBuckets.memory, now)
   }
@@ -274,7 +284,12 @@ async function runSnapshot(
   const agentProcesses = usageOf(agents, hasPrivateMemory)
 
   const snapshot: MemorySnapshot = {
-    app: { ...appBuckets, history: readAppMemoryHistory() },
+    app: {
+      ...appBuckets,
+      complete: appComplete && processIndex.byPid.size > 0,
+      sampledAt: Math.min(now, processIndex.footprintsSampledAt ?? now),
+      history: readAppMemoryHistory()
+    },
     worktrees,
     ...(asPaired ? {} : { agentProcesses }),
     ...(hasBrowserProcesses ? { browserProcesses } : {}),

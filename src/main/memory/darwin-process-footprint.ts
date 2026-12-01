@@ -24,8 +24,11 @@ type FootprintSource = {
   parse: (stdout: string) => Map<number, number>
 }
 
-let cache: { sampledAt: number; footprints: ReadonlyMap<number, number> } | null = null
-let inflight: Promise<ReadonlyMap<number, number> | null> | null = null
+/** Footprints with the time they were read; a cached or carried sample keeps its own time. */
+export type FootprintSample = { sampledAt: number; footprints: ReadonlyMap<number, number> }
+
+let cache: FootprintSample | null = null
+let inflight: Promise<FootprintSample | null> | null = null
 let helperAvailable: boolean | undefined
 let supported = true
 
@@ -83,13 +86,13 @@ async function currentSource(): Promise<FootprintSource> {
 /** Per-pid physical footprint on macOS, or null when unavailable (callers fall back to RSS). */
 export async function readDarwinProcessFootprints(
   now = Date.now()
-): Promise<ReadonlyMap<number, number> | null> {
+): Promise<FootprintSample | null> {
   if (!supported) {
     return null
   }
   const source = await currentSource()
   if (cache && now - cache.sampledAt < source.refreshMs) {
-    return cache.footprints
+    return cache
   }
   inflight ??= sampleFootprints(source).finally(() => {
     inflight = null
@@ -97,17 +100,15 @@ export async function readDarwinProcessFootprints(
   return inflight
 }
 
-async function sampleFootprints(
-  source: FootprintSource
-): Promise<ReadonlyMap<number, number> | null> {
+async function sampleFootprints(source: FootprintSource): Promise<FootprintSample | null> {
   const footprints = await runSource(source)
   if (footprints) {
     cache = { sampledAt: Date.now(), footprints }
-    return footprints
+    return cache
   }
-  // A transient failure keeps the last good sample; a source that never answered is dropped.
+  // A transient failure keeps the last good sample, with its own time; a source that never answered is dropped.
   if (cache) {
-    return cache.footprints
+    return cache
   }
   if (source !== TOP_SOURCE) {
     // A broken helper (quarantined, wrong arch) degrades to the slower top path rather than RSS.

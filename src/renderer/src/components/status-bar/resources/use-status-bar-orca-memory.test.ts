@@ -22,7 +22,7 @@ type Props = { enabled: boolean; sample: OrcaMemorySample | null }
 type Result = ReturnType<typeof useStatusBarOrcaMemory>
 
 function sampleOf(snapshot: MemorySnapshot): OrcaMemorySample {
-  return { bytes: snapshot.app.memory, collectedAt: snapshot.collectedAt }
+  return { bytes: snapshot.app.memory, sampledAt: snapshot.collectedAt, complete: true }
 }
 
 /** The hook as the controller mounts it, with the store reduced to the props it passes. */
@@ -55,16 +55,27 @@ afterEach(() => {
 describe('validity', () => {
   it('shows the snapshot’s Orca figure only when above 0 and at most 10 minutes old', () => {
     const now = Date.now()
-    const { hook } = mount({ enabled: true, sample: { bytes: 1.1 * GB, collectedAt: now } })
+    const { hook } = mount({
+      enabled: true,
+      sample: { bytes: 1.1 * GB, sampledAt: now, complete: true }
+    })
     expect(hook.result.current.label).toBe('1.1 GB')
-    hook.rerender({ enabled: true, sample: { bytes: 0, collectedAt: now } })
+    hook.rerender({ enabled: true, sample: { bytes: 0, sampledAt: now, complete: true } })
+    expect(hook.result.current.label).toBeNull()
+    // A sweep with a missing row or an RSS stand-in is not shown, though the panel shows its estimate.
+    hook.rerender({ enabled: true, sample: { bytes: GB, sampledAt: now, complete: false } })
     expect(hook.result.current.label).toBeNull()
     hook.rerender({ enabled: true, sample: null })
     expect(hook.result.current.label).toBeNull()
   })
 
   it('a sample already older than 10 minutes shows nothing once its age-out fires', async () => {
-    const old = { bytes: GB, collectedAt: Date.now() - STATUS_BAR_MEMORY_MAX_AGE_MS - 1 }
+    // A fresh sweep that reused an old footprint sample is as old as that sample.
+    const old = {
+      bytes: GB,
+      sampledAt: Date.now() - STATUS_BAR_MEMORY_MAX_AGE_MS - 1,
+      complete: true
+    }
     const { hook } = mount({ enabled: true, sample: old })
     await advanceFakeTime()
     expect(hook.result.current.label).toBeNull()
@@ -142,5 +153,18 @@ describe('cadence', () => {
     expect(hook.result.current.label).toBe('1.0 GB')
     await advanceFakeTime(STATUS_BAR_MEMORY_MAX_AGE_MS)
     expect(hook.result.current.label).toBeNull()
+  })
+
+  it('drops an answer that arrives after the figure was turned off', async () => {
+    let resolve: (snapshot: MemorySnapshot) => void = () => {}
+    answer = () =>
+      new Promise((done) => {
+        resolve = done
+      })
+    const { hook, onSnapshot } = mount({ enabled: true, sample: null })
+    await focus()
+    hook.rerender({ enabled: false, sample: null })
+    await act(async () => resolve(snapshotOf(GB)))
+    expect(onSnapshot).not.toHaveBeenCalled()
   })
 })
