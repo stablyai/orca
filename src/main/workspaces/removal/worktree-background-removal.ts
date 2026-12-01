@@ -22,7 +22,7 @@ import { acquireWatcherRemovalGate, type WatcherRemovalGate } from './watcher-re
 import { runWorktreeChangeInvalidators } from '../../ipc/worktrees/listing/worktree-change-invalidators'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { readWorktreeRemovalRecords, type WorktreeRemovalRecord } from './worktree-removal-records'
-import { failureLeftByGit } from './worktree-removal-failure'
+import { failureLeftByGit, PreRenameTrashClaimInterruptedError } from './worktree-removal-failure'
 import { differentCheckoutAtPathError, isCheckoutRegistered } from './worktree-removal-leftover'
 import {
   closeWorktreeRemovalRecords,
@@ -256,6 +256,7 @@ async function settleBackgroundWorktreeRemoval(
   publishSafely(job.publish)
   let settle: (settlement: RemovalSettlement) => void
   let failure: WorktreeRemovalRecord['failure']
+  let dropStaleTrashClaim = false
   try {
     if (stopSignal.aborted) {
       return
@@ -270,6 +271,7 @@ async function settleBackgroundWorktreeRemoval(
     }
     console.warn(`[worktrees] background removal of ${record.worktreePath} failed`, error)
     settle = (settlement) => settlement.reject(error)
+    dropStaleTrashClaim = error instanceof PreRenameTrashClaimInterruptedError
     // Git may drop registration before file deletion fails; keep the leftover listed for an explicit retry.
     failure = await failureLeftByGit(record, error)
   } finally {
@@ -282,7 +284,13 @@ async function settleBackgroundWorktreeRemoval(
     pendingWorktreeRemovals.delete(record.worktreeId)
     settlementsByWorktreeId.delete(record.worktreeId)
     if (failure) {
-      failedWorktreeRemovals.set(record.worktreeId, { ...record, failure })
+      const settledRecord: WorktreeRemovalRecord = dropStaleTrashClaim
+        ? (({ trashPath: _trashPath, trashIdentity: _trashIdentity, ...rest }) => ({
+            ...rest,
+            failure
+          }))(record)
+        : { ...record, failure }
+      failedWorktreeRemovals.set(record.worktreeId, settledRecord)
       // Git's catalog changed under a failed delete; cached scans still list the checkout.
       runWorktreeChangeInvalidators(record.repoId)
     }

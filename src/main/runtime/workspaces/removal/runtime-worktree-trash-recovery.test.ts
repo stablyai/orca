@@ -23,6 +23,7 @@ import {
   isOwnedWorktreeTrashPath,
   isProtectedWorktreeTrashPath,
   pendingWorktreeRemovals,
+  persistWorktreeRemovalRecords,
   recordedWorktreeRemovals,
   setWorktreeRemovalRecordsDirectory,
   tryClaimWorktreeTrashPath
@@ -35,6 +36,7 @@ import {
 import {
   claimWorktreeTrashPath,
   createWorktreeTrashClaim,
+  protectWorktreeTrashPath,
   WorktreeTrashClaimError
 } from '../../../workspaces/removal/worktree-trash-claim'
 import {
@@ -679,4 +681,97 @@ it('allows cleanup to finish when a protected trash folder has been manually rem
 
   await job.run(new AbortController().signal)
   expect(purged).toBe(true)
+})
+
+it('preserves protection and failure across a concurrent flush before settlement and propagates ENOSPC', async () => {
+  const workspaceRoot = join(scratchDir, 'workspaces')
+  const recordsDir = join(scratchDir, 'records')
+  const repoPath = join(scratchDir, 'repo')
+  const worktreePath = join(workspaceRoot, 'checkout')
+  await mkdir(recordsDir, { recursive: true })
+  const trashPath = join(workspaceRoot, '.orca-trash-55555555-5555-4555-8555-555555555555')
+
+  const record: WorktreeRemovalRecord = {
+    worktreeId: 'repo::protect-flush',
+    repoId: 'repo',
+    repoPath,
+    worktreePath,
+    trashPath,
+    trashIdentity: { expectedMarker: 'orig#1' },
+    branch: 'feature',
+    head: '',
+    deleteBranch: false,
+    force: true,
+    requestedAt: FIXED_TIMESTAMP
+  }
+  await writeWorktreeRemovalRecords(recordsDir, () => [record])
+  await loadWorktreeRemovalRecords(recordsDir)
+
+  const loaded = pendingWorktreeRemovals.get(record.worktreeId)!
+  await protectWorktreeTrashPath(loaded.worktreeId, trashPath, loaded)
+  // A concurrent flush before settlement must still serialize both trashProtected and failure from the live record.
+  await persistWorktreeRemovalRecords()
+  const persisted = await readWorktreeRemovalRecords(recordsDir)
+  expect(persisted[0]?.trashProtected).toBe(true)
+  expect(persisted[0]?.failure).toBeDefined()
+
+  // Protection write must propagate ENOSPC rather than swallowing it.
+  const trashPath2 = join(workspaceRoot, '.orca-trash-66666666-6666-4666-8666-666666666666')
+  onWriteSidecar = async () => {
+    throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' })
+  }
+  await expect(protectWorktreeTrashPath(loaded.worktreeId, trashPath2, loaded)).rejects.toThrow(
+    'ENOSPC'
+  )
+})
+
+it('keeps trashPath on the live pending record across a concurrent flush before pre-rename abort settles', async () => {
+  const workspaceRoot = join(scratchDir, 'workspaces')
+  const recordsDir = join(scratchDir, 'records')
+  const repoPath = join(scratchDir, 'repo')
+  const worktreePath = join(workspaceRoot, 'checkout')
+  await initRepo(repoPath)
+  await mkdir(recordsDir, { recursive: true })
+  await git(['worktree', 'add', '-q', worktreePath, '-b', 'feature'], repoPath)
+  const gitdir = await readCheckoutMarkerIdentity(worktreePath)
+  const rootState = await readCheckoutRootState(worktreePath)
+  const expectedRoot = rootState.kind === 'directory' ? rootState.identity : undefined
+  const claimedTrashPath = join(workspaceRoot, '.orca-trash-77777777-7777-4777-8777-777777777777')
+
+  const record: WorktreeRemovalRecord = {
+    worktreeId: 'repo::pre-rename-flush',
+    repoId: 'repo',
+    repoPath,
+    worktreePath,
+    trashPath: claimedTrashPath,
+    trashIdentity: { expectedRoot, expectedMarker: gitdir },
+    branch: 'feature',
+    head: '',
+    gitdir,
+    deleteBranch: false,
+    force: true,
+    requestedAt: FIXED_TIMESTAMP
+  }
+  await writeWorktreeRemovalRecords(recordsDir, () => [record])
+  await loadWorktreeRemovalRecords(recordsDir)
+
+  const loaded = pendingWorktreeRemovals.get(record.worktreeId)!
+  const job = interruptedLocalWorktreeRemovalJob(loaded, {
+    store: testRuntimeStore(repoPath),
+    acquireWatcherRemoval: async () => ({ finish: async () => {} }),
+    closeWatchers: async () => {},
+    preservedBranchCleanup: { preserveHead: (v) => v ?? {}, remember: () => {} },
+    purge: () => {},
+    onRemoved: () => {},
+    publish: () => {}
+  })
+
+  await expect(job.run(new AbortController().signal)).rejects.toThrow(
+    'interrupted before moving the workspace to trash'
+  )
+  // Before settlement runs, the live pending record must still carry trashPath so a concurrent flush preserves it.
+  await persistWorktreeRemovalRecords()
+  const persisted = await readWorktreeRemovalRecords(recordsDir)
+  expect(persisted[0]?.trashPath).toBe(claimedTrashPath)
+  expect(loaded.trashPath).toBe(claimedTrashPath)
 })

@@ -4,28 +4,18 @@ import { differentCheckoutAtPathError } from '../../../workspaces/removal/worktr
 import type { WorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-records'
 import {
   isProtectedWorktreeTrashPath,
-  pendingWorktreeRemovals,
   worktreeCheckoutExists
 } from '../../../workspaces/removal/worktree-removal-table'
+import { PreRenameTrashClaimInterruptedError } from '../../../workspaces/removal/worktree-removal-failure'
 import { protectWorktreeTrashPath } from '../../../workspaces/removal/worktree-trash-claim'
-import { adjustOwnedTrashPath } from '../../../workspaces/removal/worktree-trash-ownership-index'
 import {
   removeWorktreeTrashPath,
   verifyCheckoutIdentity
 } from '../../../workspaces/removal/worktree-trash'
 
-function abortPreRenameCrash(record: WorktreeRemovalRecord, trashPath: string): never {
-  // Keep the journal intact until settlement records failure/drops pending so a mid-flight crash still aborts.
-  if (record.trashPath === trashPath) {
-    if (pendingWorktreeRemovals.get(record.worktreeId) === record) {
-      adjustOwnedTrashPath(trashPath, -1)
-    }
-    delete record.trashPath
-    delete record.trashIdentity
-  }
-  throw new Error(
-    `Removal of ${record.worktreePath} was interrupted before moving the workspace to trash. The workspace is still on disk; retry deletion if you still want to remove it.`
-  )
+function abortPreRenameCrash(record: WorktreeRemovalRecord): never {
+  // Never mutate the live pending record before settlement; settlement drops the stale claim atomically.
+  throw new PreRenameTrashClaimInterruptedError(record.worktreePath)
 }
 
 /** Verify and delete a durably claimed trash path during interrupted removal recovery. */
@@ -41,7 +31,7 @@ export async function finishRecordedTrashRemoval(args: {
   throwIfSignalAborted(stopSignal)
   if (!trashExists) {
     if (!record.trashProtected && (await worktreeCheckoutExists(record.worktreePath))) {
-      abortPreRenameCrash(record, trashPath)
+      abortPreRenameCrash(record)
     }
     return
   }
@@ -74,7 +64,7 @@ export async function finishRecordedTrashRemoval(args: {
     }
     if (!verifiedPresent) {
       if (await worktreeCheckoutExists(record.worktreePath)) {
-        abortPreRenameCrash(record, trashPath)
+        abortPreRenameCrash(record)
       }
       return
     }
