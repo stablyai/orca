@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import { parseBotAvatar, randomMascotAvatar } from '../../../../shared/bot-avatar'
 import { botCreateOfferBody } from '../../../../shared/bots/bot-proposal'
-import { BOT_SQUAD_MAX_MEMBERS } from '../../../../shared/bots/bot-squads'
+import { BOT_SQUAD_MAX_MEMBERS, normalizeBotSquads } from '../../../../shared/bots/bot-squads'
 import {
   formatBotSquadSelectorError,
   resolveBotSquadSelector
@@ -15,7 +15,6 @@ import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import { refuseBotGroupRoomCard } from '../../../bots/bot-group-session-access'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { defineMethod, InvalidArgumentError } from '../core'
-import { readRuntimeBotSquads } from './bots-squads'
 
 export const BOT_CREATE_OFFER_METHOD = defineMethod({
   name: 'bots.createOffer',
@@ -47,7 +46,12 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
     }
     let targetSquad: { id: string; name: string } | null = null
     if (proposal.squadId) {
-      const resolved = resolveBotSquadSelector(readRuntimeBotSquads(runtime), proposal.squadId)
+      // Let UI-store unavailability propagate instead of masking it as a missing squad.
+      if (typeof runtime.getUIState !== 'function') {
+        throw new Error('runtime_unavailable')
+      }
+      const squads = normalizeBotSquads(runtime.getUIState().botSquads)
+      const resolved = resolveBotSquadSelector(squads, proposal.squadId)
       if (!resolved.ok) {
         throw new InvalidArgumentError(formatBotSquadSelectorError(proposal.squadId, resolved))
       }
@@ -82,10 +86,11 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
       offeredAt
     )
     const on = proposal.agent ? ` on ${tuiAgentDisplayName(proposal.agent) ?? proposal.agent}` : ''
-    const inSquad = targetSquad ? ` in squad "${targetSquad.name}"` : ''
+    const takesOver = proposal.worktrees?.length ? ' and takes over those workspaces' : ''
+    const assignedToSquad = targetSquad ? `, and will be added to squad "${targetSquad.name}"` : ''
     return {
       offered: true,
-      message: `Your owner now sees a card proposing ${proposal.name}${on}${inSquad}. Nothing is created until they press Create bot; if they create it, it starts with this purpose in its SOUL.md${proposal.worktrees?.length ? ' and takes over those workspaces' : ''}.`
+      message: `Your owner now sees a card proposing ${proposal.name}${on}. Nothing is created until they press Create bot; if they create it, it starts with this purpose in its SOUL.md${takesOver}${assignedToSquad}.`
     }
   }
 })
