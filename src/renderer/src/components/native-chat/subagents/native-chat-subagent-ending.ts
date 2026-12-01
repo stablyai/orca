@@ -4,13 +4,15 @@ import type {
   NativeChatMessage,
   NativeChatSubagentEntry
 } from '../../../../../shared/native-chat/native-chat-types'
-import { normalizeSubagentState } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+import {
+  NATIVE_CHAT_SUBAGENT_FAILURE_PRESENTATION,
+  NATIVE_CHAT_SUBAGENT_RESULT_PRESENTATION,
+  normalizeSubagentState
+} from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import type { NativeChatSubagentHandoff } from './native-chat-subagent-handoff'
 import type { NativeChatSubagentHistory } from './native-chat-subagent-history'
 
-/** Marks the ending row that draws a reply under "Result" and an error under "Failed". */
-export const NATIVE_CHAT_SUBAGENT_RESULT_PRESENTATION = 'subagent-result'
-export const NATIVE_CHAT_SUBAGENT_FAILURE_PRESENTATION = 'subagent-failure'
+export { NATIVE_CHAT_SUBAGENT_FAILURE_PRESENTATION, NATIVE_CHAT_SUBAGENT_RESULT_PRESENTATION }
 
 export function isNativeChatSubagentEndingPresentation(presentation: string | undefined): boolean {
   return (
@@ -42,6 +44,19 @@ function rowsEndWith(rows: readonly NativeChatMessage[], reply: string): boolean
   return said.length > 0 && said.startsWith(replied)
 }
 
+/** A child's verified report is among its own rows, marked with the reply presentation; its
+ *  host writes one only for the run whose success it read. */
+function rowsHoldReport(rows: readonly NativeChatMessage[]): boolean {
+  return rows.some(
+    (row) =>
+      row.role === 'assistant' &&
+      row.blocks.some(
+        (block) =>
+          block.type === 'text' && block.presentation === NATIVE_CHAT_SUBAGENT_RESULT_PRESENTATION
+      )
+  )
+}
+
 export function nativeChatSubagentEnding({
   entry,
   handoff,
@@ -61,7 +76,7 @@ export function nativeChatSubagentEnding({
   switch (state) {
     case 'completed': {
       const reply = handoff?.reply ?? entry?.lastMessage?.trim()
-      if (reply && rowsEndWith(rows, reply)) {
+      if (reply ? rowsEndWith(rows, reply) : rowsHoldReport(rows)) {
         return null
       }
       return reply ? { kind: 'reply', text: reply } : { kind: 'aside', aside: 'no-reply' }

@@ -11,6 +11,7 @@ import type {
   openClaudeStreamJsonConnection
 } from '../claude-stream-json-connection'
 import type { ClaudeStructuredLaunch } from './launch/claude-structured-launch-resolution'
+import type { ClaudeAttemptLaunch } from './launch/claude-attempt-launch'
 import type { ClaudeLiveFullAccess } from './permissions/claude-structured-inbound-control'
 import type { StructuredLaunchRequest } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type { ClaudeJournalTranslator } from './journal/claude-journal-translator-contract'
@@ -230,10 +231,7 @@ export type ClaudeAcquisitionAttempt = {
   finished: Promise<void>
   finish: () => void
   /** The resolved launch: its account words a sign-in failure, its Command a start that exited. */
-  launch?: Pick<
-    ClaudeStructuredLaunch,
-    'account' | 'pathToClaudeCodeExecutable' | 'configuredProgram' | 'prefixArgs'
-  >
+  launch?: ClaudeAttemptLaunch
 }
 
 export function createClaudeAcquisitionAttempt(

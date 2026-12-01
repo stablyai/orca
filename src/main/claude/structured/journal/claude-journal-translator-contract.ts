@@ -19,6 +19,10 @@ import type { ClaudeCommandStart } from '../turns/claude-command-turn'
 import type { ClaudeOpenTurn } from '../turns/claude-open-turn'
 import type { ClaudeCurrentTurn } from '../turns/claude-turn-lifecycle-item'
 import type { ClaudeToolUse } from './claude-structured-item-translation'
+import type {
+  ClaudeForkedCommandReports,
+  ClaudeForkedCommandSource
+} from '../../subagents/claude-forked-command-reports'
 
 import type { AgentSessionDeltaCoalescerDeps } from '../../../native-chat/agent-session-wire/publication/subscribers/agent-session-delta-coalescer'
 import type { ClaudeGoalBackgroundWork } from '../../background-tasks/claude-background-task-tracker'
@@ -43,6 +47,8 @@ export type ClaudeJournalTranslatorDeps = {
   steerAwaitingEcho?: () => boolean
   /** The Full access refusal warning this chat is due and has not had yet, else null. */
   fullAccessRefusalNotice?: () => ClaudeFullAccessRefusalNotice | null
+  /** A fresh launch this acquisition still owns, whose forked commands' transcripts it may read. */
+  forkedCommands?: ClaudeForkedCommandSource
 }
 
 export type ClaudeJournalTranslator = {
@@ -70,6 +76,12 @@ export type ClaudeJournalTranslator = {
   childActivity?: ClaudeChildToolQueries['childActivity']
   retryPendingTaskRows?: () => StructuredAgentSessionSinkAdmission
   retryPendingCancellations?: () => StructuredAgentSessionSinkAdmission
+  /** Forked command transcripts this acquisition follows: Stop holds and revokes them, and journal
+   *  pressure easing retries their held rows. */
+  forkedCommands?: Pick<
+    ClaudeForkedCommandReports,
+    'hold' | 'revoke' | 'retryHeld' | 'dispose'
+  > | null
   /** Streamed blocks awaiting final frames; settlement clears them. */
   readonly pendingStreamedBlocks: number
   /** Advances on conversation activity; history catch-up refuses to finish past it. */

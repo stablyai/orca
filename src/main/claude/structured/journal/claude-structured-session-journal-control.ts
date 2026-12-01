@@ -12,6 +12,8 @@ import { createClaudeJournalTranslator } from './claude-structured-journal-trans
 import type { ClaudeInitProof } from '../startup/claude-structured-init-proof'
 import { claimClaudeFullAccessRefusalNotice } from '../permissions/claude-full-access-refusal-notice'
 import type { ClaudeJournalBoundDelivery } from './claude-journal-bound-delivery'
+import { join } from 'node:path'
+import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'
 import type {
   ClaudeAcquisitionAttempt,
   ClaudeSession,
@@ -28,7 +30,7 @@ export function createClaudeSessionJournalTranslator(
   const { attempt } = failure
   attempt.delivery.onFailure = createClaudeJournalFailureHandler(failure)
   attempt.delivery.bind(sink)
-  return sink
+  const translator = sink
     ? createClaudeJournalTranslator({
         sink,
         delivery: attempt.delivery,
@@ -55,9 +57,34 @@ export function createClaudeSessionJournalTranslator(
           return session ? claimClaudeFullAccessRefusalNotice(session) : null
         },
         steerAwaitingEcho: () =>
-          currentSession()?.dispatchWaiters.some((waiter) => waiter.steers) ?? false
+          currentSession()?.dispatchWaiters.some((waiter) => waiter.steers) ?? false,
+        forkedCommands: {
+          sink,
+          writable: () => attempt.delivery.accepting,
+          // Only a process this acquisition launched: a kept agent's older work keeps its own path.
+          route: () => {
+            const { launch, connection } = attempt
+            const session = currentSession()
+            return launch &&
+              connection &&
+              session?.connection === connection &&
+              !connection.closed &&
+              !attempt.cancelled &&
+              !attempt.delivery.closed &&
+              keptClaudeAgentRelay(connection) === null
+              ? {
+                  projectsDir: join(launch.claudeConfigDir, 'projects'),
+                  cwd: launch.cwd,
+                  providerSessionId: launch.providerSessionId
+                }
+              : null
+          }
+        }
       })
     : null
+  attempt.delivery.onDisposed = () => translator?.forkedCommands?.dispose()
+  attempt.delivery.onDrained = () => translator?.forkedCommands?.retryHeld()
+  return translator
 }
 
 export function createClaudeJournalFailureHandler(input: {
@@ -85,6 +112,7 @@ export function createClaudeJournalFailureHandler(input: {
 function retryOwedWritesOnDrain(
   translator: ClaudeJournalTranslator | null
 ): StructuredAgentSessionSinkAdmission {
+  translator?.forkedCommands?.retryHeld()
   const tasks = translator?.retryPendingTaskRows?.() ?? { accepted: true }
   if (!tasks.accepted && tasks.reason === 'backpressure') {
     return tasks

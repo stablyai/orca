@@ -75,7 +75,8 @@ export function createClaudeJournalTranslator(
     taskInvocations,
     isForwardedParentTool: (toolUseId) => toolOrigins.has(toolUseId),
     childOwnerRefOf: (toolUseId) => toolOrigins.childOwnerRef(toolUseId),
-    journaled
+    journaled,
+    forkedCommands: deps.forkedCommands ? { ...deps.forkedCommands, turnScope } : null
   })
   const childQueries = claudeChildToolQueries({ tools, toolOrigins, linkage: subagents.linkage })
   const corrections = new correctionRows.ClaudeProvisionalRowCorrections({
@@ -270,6 +271,7 @@ export function createClaudeJournalTranslator(
     flush,
     taskInvocations,
     childTaskParent: subagents.parentOf,
+    forkedCommands: subagents.forkedCommands,
     childToolOwner: childQueries.childToolOwner,
     childActivity: childQueries.childActivity,
     retryPendingTaskRows: () => backgroundTasks.retryPendingWrites(),

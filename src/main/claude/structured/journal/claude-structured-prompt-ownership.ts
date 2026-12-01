@@ -70,6 +70,22 @@ export async function cancelClaudeStructuredTurn(input: {
   if (request.prompt) {
     return { cancelled: false }
   }
+  // No forked command transcript row lands while this Stop is decided; a sent interrupt ends them.
+  const release = session.translator?.forkedCommands?.hold()
+  try {
+    return await cancelOwnedClaudeTurn(input, session, timeoutMs, acquisitionGeneration)
+  } finally {
+    release?.()
+  }
+}
+
+async function cancelOwnedClaudeTurn(
+  input: Parameters<typeof cancelClaudeStructuredTurn>[0],
+  session: ClaudeSession,
+  timeoutMs: number,
+  acquisitionGeneration: string
+): Promise<{ cancelled: boolean }> {
+  const { request, sessions } = input
   const requestedTurnId = request.turnId
   const liveTurnId = await claudeLiveTurnId(session, request)
   // A conversation Stop also sweeps queued follow-ups and written messages awaiting an echo.

@@ -9,11 +9,15 @@ export class ClaudeJournalBoundDelivery {
   private entries = 0
   private bytes = 0
   private draining = false
-  private closed = false
+  private disposed = false
   private unsubscribe?: () => void
   private control?: StructuredAgentSessionReadingControl
   private paused = false
   onFailure?: (error: Error) => void
+  /** Ownership ended: optional work bound to it stops at once. */
+  onDisposed?: () => void
+  /** Queued provider deliveries were drained: optional writes held behind them may retry. */
+  onDrained?: () => void
 
   constructor(
     private sink?: StructuredAgentSessionEventSink,
@@ -30,10 +34,20 @@ export class ClaudeJournalBoundDelivery {
 
   get ready(): boolean {
     return (
-      !this.closed &&
+      !this.disposed &&
       this.published() &&
       (!this.sink?.onJournalBound || this.sink.journalSnapshot?.() != null)
     )
+  }
+
+  /** Disposed: nothing more is delivered through it. */
+  get closed(): boolean {
+    return this.disposed
+  }
+
+  /** Ready with nothing of the provider's own still queued ahead. */
+  get accepting(): boolean {
+    return this.ready && !this.draining && this.entries === 0
   }
 
   bindReadingControl(control: StructuredAgentSessionReadingControl): () => void {
@@ -49,7 +63,7 @@ export class ClaudeJournalBoundDelivery {
   }
 
   deliver(run: () => void, payload?: unknown): void {
-    if (this.closed) {
+    if (this.disposed) {
       return
     }
     if (this.ready && !this.draining) {
@@ -87,11 +101,11 @@ export class ClaudeJournalBoundDelivery {
     }
     this.draining = true
     try {
-      while (this.pending.length && !this.closed) {
+      while (this.pending.length && !this.disposed) {
         const prefix = this.pending
         this.pending = []
         for (let index = 0; index < prefix.length; index++) {
-          if (this.closed) {
+          if (this.disposed) {
             break
           }
           const entry = prefix[index]!
@@ -112,21 +126,25 @@ export class ClaudeJournalBoundDelivery {
       this.draining = false
       this.updateReading()
     }
+    if (!this.disposed) {
+      this.onDrained?.()
+    }
   }
 
   /** Retirement ends uncommitted delivery; it must never replay into a disposed translator. */
   dispose(): void {
-    this.closed = true
+    this.disposed = true
     this.pending = []
     this.entries = 0
     this.bytes = 0
     this.unsubscribe?.()
     this.unsubscribe = undefined
     this.updateReading()
+    this.onDisposed?.()
   }
 
   private updateReading(): void {
-    const paused = !this.closed && this.published() && !this.ready
+    const paused = !this.disposed && this.published() && !this.ready
     if (paused !== this.paused) {
       this.paused = paused
       this.control?.[paused ? 'pauseReading' : 'resumeReading']()

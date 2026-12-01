@@ -57,6 +57,8 @@ type TimelineItemResolution =
       body: AgentJournalItemBody
       change: 'open' | 'update' | 'close'
       keepsSavedCall?: true
+      /** Written only while the journal is still in this epoch. */
+      epoch?: string
     }
   | { kind: 'literal'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
   /** Written only where row `absentItemId` doesn't show: a repeat of what that row reports. */

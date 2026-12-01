@@ -17,6 +17,7 @@ import {
   claudeToolResults,
   claudeToolUses,
   readClaudeMessageEnvelope,
+  type ClaudeMessageEnvelope,
   type ClaudeToolUse
 } from './claude-structured-item-translation'
 import { claudeEnvelopeStopHookFeedbackRow } from './claude-stop-hook-feedback'
@@ -31,7 +32,12 @@ import {
 } from './claude-streamed-block-identity'
 import type { createClaudeStreamedTextCheckpoints } from './claude-streamed-text-checkpoints'
 import type { ClaudeStreamedThinking } from './claude-streamed-thinking'
-import type { ClaudeProvisionalRowCorrections } from '../../subagents/claude-provisional-row-corrections'
+import type {
+  ClaudeProvisionalRowCorrections,
+  ClaudeRowStamp
+} from '../../subagents/claude-provisional-row-corrections'
+import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { ClaudeSubagentIdentities } from '../../subagents/claude-subagent-identities'
 import {
   claudeStreamTurnSource,
@@ -44,6 +50,7 @@ import type { ClaudeAssistantFailures } from './claude-assistant-failures'
 import type { ClaudeUsageLimits } from './claude-usage-limits'
 import type { ClaudeThreadGoal } from './claude-thread-goal'
 import { journalClaudeCompaction } from './claude-journal-compactions'
+import { estimateStructuredAgentSessionItemBytes } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
 
 export type ClaudeMessageJournalContext = {
   sink: StructuredAgentSessionEventSink
@@ -206,10 +213,7 @@ export function journalClaudeMessage(
     }
     const toolIdentity = claudeToolIdentity(envelope.sessionId, tool.id)
     const toolBody = claudeToolBody({ tool })
-    ctx.sink.appendItem(toolIdentity, toolBody, {
-      ...stamp(toolIdentity, toolBody),
-      lifecycle: true
-    })
+    writeClaudeToolRow(ctx, message, envelope, toolIdentity, toolBody, 'open', stamp)
     changed = true
   }
   for (const result of results) {
@@ -220,10 +224,7 @@ export function journalClaudeMessage(
     }
     const resultIdentity = claudeToolIdentity(envelope.sessionId, result.toolUseId)
     const resultBody = claudeToolBody({ tool, result })
-    ctx.sink.appendItem(resultIdentity, resultBody, {
-      ...stamp(resultIdentity, resultBody),
-      lifecycle: true
-    })
+    writeClaudeToolRow(ctx, message, envelope, resultIdentity, resultBody, 'close', stamp)
     if (
       results.length === 1 &&
       envelope.parentToolUseId === null &&
@@ -272,4 +273,30 @@ export function journalClaudeMessage(
     ctx.sink.publish()
   }
   return true
+}
+
+/** A followed forked command's delayed call or result keeps the row its own transcript already
+ *  settled, written once; every other tool row is written as it comes. */
+function writeClaudeToolRow(
+  ctx: ClaudeMessageJournalContext,
+  message: Record<string, unknown>,
+  envelope: ClaudeMessageEnvelope,
+  identity: AgentJournalItemIdentity,
+  body: AgentJournalItemBody,
+  change: 'open' | 'close',
+  stamp: ClaudeRowStamp
+): void {
+  const options = { ...stamp(identity, body), lifecycle: true }
+  const agentId = typeof message.agent_id === 'string' ? message.agent_id : null
+  const followed =
+    agentId !== null &&
+    envelope.parentToolUseId?.startsWith('forked-command-') === true &&
+    ctx.subagents.forkedCommands?.guardsCall(agentId) === true
+  const revise = ctx.sink.tryReviseResolvedItem
+  if (followed && revise) {
+    const reserved = estimateStructuredAgentSessionItemBytes(identity, body)
+    revise(reserved, { kind: 'guarded-item', identity, body, change }, options)
+  } else {
+    ctx.sink.appendItem(identity, body, options)
+  }
 }
