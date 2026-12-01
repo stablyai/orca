@@ -58,7 +58,11 @@ export function PerforcePanel({
   const replaceMessageIfUnchanged = (sent: string, next: string): void =>
     setMessage((current) => (current === sent ? next : current))
 
-  const { groups, orderedKeys } = usePerforceGroups(status)
+  const { groups, orderedKeys } = usePerforceGroups(
+    status,
+    settings.groupOrder,
+    collapsedChangelists
+  )
 
   const { openEntryDiff, openShelvedFile } = usePerforceDiffTabs(worktreeId, worktreePath)
   const paths = (entries: PerforceEntry[]): string[] => entries.map((entry) => entry.path)

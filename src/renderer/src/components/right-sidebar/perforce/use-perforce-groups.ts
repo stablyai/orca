@@ -3,13 +3,24 @@ import type {
   PerforceEntry,
   PerforceStatusResult
 } from '../../../../../shared/perforce/perforce-types'
+import {
+  perforceSectionOrder,
+  type PerforceGroupOrder
+} from '../../../../../shared/perforce/perforce-settings'
 
 export function rowKey(entry: PerforceEntry): string {
   return `${entry.group}:${entry.path}`
 }
 
-/** Splits status entries into the panel's sections, plus the row order used for shift-click ranges. */
-export function usePerforceGroups(status: PerforceStatusResult | null) {
+/**
+ * Splits status entries into the panel's sections, plus the row order used for shift-click ranges:
+ * the rendered order, without the rows of collapsed changelists.
+ */
+export function usePerforceGroups(
+  status: PerforceStatusResult | null,
+  groupOrder: PerforceGroupOrder,
+  collapsedChangelists: ReadonlySet<number>
+) {
   const groups = useMemo(() => {
     const entries = status?.entries ?? []
     const opened = entries.filter((entry) => entry.group === 'opened')
@@ -27,15 +38,16 @@ export function usePerforceGroups(status: PerforceStatusResult | null) {
     }
   }, [status])
 
-  const orderedKeys = useMemo(
-    () =>
-      [
-        ...groups.defaultList,
-        ...groups.numbered.flatMap(({ files }) => files),
-        ...groups.modified,
-        ...groups.fresh
-      ].map((entry) => rowKey(entry)),
-    [groups]
-  )
+  const orderedKeys = useMemo(() => {
+    const rows = {
+      default: groups.defaultList,
+      numbered: groups.numbered.flatMap(({ changelist, files }) =>
+        collapsedChangelists.has(changelist.id) ? [] : files
+      ),
+      modified: groups.modified,
+      new: groups.fresh
+    }
+    return perforceSectionOrder(groupOrder).flatMap((section) => rows[section].map(rowKey))
+  }, [groups, groupOrder, collapsedChangelists])
   return { groups, orderedKeys }
 }
