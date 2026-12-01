@@ -3,6 +3,7 @@ import { OrchestrationDb } from '../../db/orchestration-db'
 import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
+import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { structuredMailBatchSource, structuredMailSource } from './structured-mail-source'
 import { isConversationReport } from '../../../../external-conversations/external-conversation-turn-opener'
 import type { DispatchStatus } from '../../db/orchestration-records'
@@ -119,7 +120,7 @@ it.each([
   (_label, answerFirst) => {
     const db = new OrchestrationDb(':memory:')
     try {
-      const coordSession = '11111111-1111-4111-8111-111111111111'
+      const coordSession = testOrcaSessionId('11111111-1111-4111-8111-111111111111')
       const run = db.createRun({
         objective: 'historical answer',
         coordinatorHandle: `orca_session_id:${coordSession}`,

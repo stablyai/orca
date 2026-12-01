@@ -14,6 +14,7 @@ import {
   type AgentMessageSource
 } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { ChatMailPlace } from '../../../../../shared/connectors/external-conversation-link'
+import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { isConversationReport } from '../../../../external-conversations/external-conversation-turn-opener'
 import type {
   StructuredMailboxPointerHost,
@@ -30,7 +31,7 @@ import {
   settleStructuredMailAttempt
 } from '../structured-mail/structured-mail-custody'
 
-const SESSION = '00000000-0000-4000-8000-000000000001'
+const SESSION = testOrcaSessionId('00000000-0000-4000-8000-000000000001')
 const MAILBOX = `orca_session_id:${SESSION}`
 
 type Card = {

@@ -6,6 +6,7 @@ import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
+import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import type { ChatMailPlace } from '../../../../../shared/connectors/external-conversation-link'
 import { isConversationReport } from '../../../../external-conversations/external-conversation-turn-opener'
 import {
@@ -19,7 +20,7 @@ import {
 import { StructuredMailAuthority } from './structured-mail-custody'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 
-const SESSION = '00000000-0000-4000-8000-000000000001'
+const SESSION = testOrcaSessionId('00000000-0000-4000-8000-000000000001')
 const COORDINATOR = `orca_session_id:${SESSION}`
 
 describe('folded mail conversation-routing performance contract', () => {
@@ -176,7 +177,7 @@ describe('folded mail conversation-routing performance contract', () => {
         coordinatorHandle: coordinatorKind === 'terminal' ? 'term_peer_coordinator' : null,
         coordinatorPaneKey: null,
         ...(coordinatorKind === 'chat'
-          ? { coordinatorOrcaSessionId: '00000000-0000-4000-8000-000000000002' }
+          ? { coordinatorOrcaSessionId: testOrcaSessionId('00000000-0000-4000-8000-000000000002') }
           : {})
       })
       const mailboxHandle = COORDINATOR
@@ -385,7 +386,7 @@ describe('folded mail conversation-routing performance contract', () => {
     (count) => {
       const db = new OrchestrationDb(':memory:')
       dbs.push(db)
-      const coordSession = '11111111-1111-4111-8111-111111111111'
+      const coordSession = testOrcaSessionId('11111111-1111-4111-8111-111111111111')
       const run = db.createRun({
         objective: 'historical answers perf',
         coordinatorHandle: `orca_session_id:${coordSession}`,
