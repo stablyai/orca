@@ -30,10 +30,21 @@ import {
   normalizeAutomationRunWorkspaceDisplayName
 } from './automation-context-migration'
 
+import {
+  computeCreatedAutomationRunDelta,
+  computeUpdatedRunsDelta,
+  replaceAutomationRunById,
+  type AutomationRunsDelta
+} from '../loading-store/automation-state/automation-runs-change-tracker'
+
 export type AutomationRunOperations = {
   state: PersistedState
   flush: () => void
-  recordAutomationRunsMutation?: (runs: readonly AutomationRun[]) => void
+  recordAutomationRunsDelta?: (
+    delta: AutomationRunsDelta | null,
+    prev: readonly AutomationRun[] | undefined,
+    next: readonly AutomationRun[]
+  ) => void
   recordManualRun: () => void
   getWorkspaceDisplayName: (workspaceId: string | null | undefined) => string | null
 }
@@ -47,15 +58,11 @@ function normalizedNewestFirst(runs: readonly AutomationRun[]): AutomationRun[] 
     .sort(compareAutomationRunsNewestFirst)
 }
 
-function sortedAutomationRuns(state: PersistedState, automationId?: string): AutomationRun[] {
+export function listAutomationRuns(state: PersistedState, automationId?: string): AutomationRun[] {
   const runs = state.automationRuns ?? []
   return normalizedNewestFirst(
     automationId ? runs.filter((run) => run.automationId === automationId) : runs
   )
-}
-
-export function listAutomationRuns(state: PersistedState, automationId?: string): AutomationRun[] {
-  return sortedAutomationRuns(state, automationId)
 }
 
 /** Each named automation's runs, newest first, from one pass over the run history. */
@@ -80,7 +87,7 @@ export function listAutomationRunsPage(
   limit = 100,
   cursor?: string
 ): AutomationRunsPage {
-  return paginateAutomationRuns(sortedAutomationRuns(state, automationId), limit, cursor)
+  return paginateAutomationRuns(listAutomationRuns(state, automationId), limit, cursor)
 }
 
 export function createAutomationRun(
@@ -146,11 +153,11 @@ export function createAutomationRun(
         }
       : {})
   }
-  operations.state.automationRuns = pruneAutomationRuns([
-    ...(operations.state.automationRuns ?? []),
-    run
-  ])
-  operations.recordAutomationRunsMutation?.(operations.state.automationRuns ?? [])
+  const prev = operations.state.automationRuns
+  const next = pruneAutomationRuns([...(prev ?? []), run])
+  operations.state.automationRuns = next
+  const delta = computeCreatedAutomationRunDelta(prev, next, run)
+  operations.recordAutomationRunsDelta?.(delta, prev, next)
   if (trigger === 'manual') {
     operations.recordManualRun()
   }
@@ -265,11 +272,10 @@ export function updateAutomationRun(
         }
       : {})
   }
-  // Replace the array to invalidate identity-keyed list projections.
-  operations.state.automationRuns = operations.state.automationRuns.map((run) =>
-    run.id === result.runId ? updated : run
-  )
-  operations.recordAutomationRunsMutation?.(operations.state.automationRuns)
+  const prev = operations.state.automationRuns
+  const { nextRuns, delta } = replaceAutomationRunById(prev, result.runId, updated)
+  operations.state.automationRuns = nextRuns
+  operations.recordAutomationRunsDelta?.(delta, prev, nextRuns)
   if (!isFinalAutomationRunStatus(current.status) && isFinalAutomationRunStatus(updated.status)) {
     // Final runs stop pinning workspace metadata (#17775).
     invalidateLocalWorktreeMetadataPruneInputs()
@@ -290,8 +296,9 @@ export function snapshotAutomationRunWorkspaceDisplayName(
   }
   // Folder UUIDs are globally unique even when the run's project host differs.
   const hostScoped = parseWorkspaceKey(target.id)?.type !== 'folder'
-  let updatedCount = 0
-  operations.state.automationRuns = (operations.state.automationRuns ?? []).map((run) => {
+  const prev = operations.state.automationRuns
+  const updatedRuns: AutomationRun[] = []
+  const next = (prev ?? []).map((run) => {
     if (
       run.workspaceId !== target.id ||
       // Match same-ID runs by host when their context provides proof.
@@ -300,12 +307,14 @@ export function snapshotAutomationRunWorkspaceDisplayName(
     ) {
       return run
     }
-    updatedCount += 1
-    return { ...run, workspaceDisplayName: normalizedDisplayName }
+    const nextRun = { ...run, workspaceDisplayName: normalizedDisplayName }
+    updatedRuns.push(nextRun)
+    return nextRun
   })
-  if (updatedCount > 0) {
-    operations.recordAutomationRunsMutation?.(operations.state.automationRuns ?? [])
+  operations.state.automationRuns = next
+  operations.recordAutomationRunsDelta?.(computeUpdatedRunsDelta(updatedRuns), prev, next)
+  if (updatedRuns.length > 0) {
     operations.flush()
   }
-  return updatedCount
+  return updatedRuns.length
 }

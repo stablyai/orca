@@ -4,6 +4,7 @@ import {
   canReuseDurableProfileState,
   markPrimaryStateWriteDurable
 } from './primary-state-write-runtime'
+import { isAutomationRunsPatchFallbackError } from '../../profile-state/automation-runs/profile-state-automation-runs-patch'
 
 export function writeToDiskSync(
   context: PrimaryStateWriteOperationsContext,
@@ -27,19 +28,43 @@ export function writeToDiskSync(
     opts.expectedGeneration === undefined
       ? undefined
       : () => runtime.writeGeneration === opts.expectedGeneration
-  const selective = writeSelectiveProfileState(
-    authority,
-    serialization,
-    runtime.dirtyProfileStateDomains,
-    runtime.pendingAutomationRunsAfter,
-    isCurrent
-  )
+  const currentRuns = runtime.state.automationRuns
+  const capturedRuns = runtime.automationRunsChanges.capture(currentRuns)
+  let selective: ReturnType<typeof writeSelectiveProfileState>
+  try {
+    selective = writeSelectiveProfileState(
+      authority,
+      serialization,
+      runtime.dirtyProfileStateDomains,
+      capturedRuns,
+      isCurrent
+    )
+  } catch (error) {
+    if (isAutomationRunsPatchFallbackError(error)) {
+      runtime.automationRunsChanges.markReplace()
+      runtime.dirtyProfileStateDomains?.add('automationRuns')
+      selective = writeSelectiveProfileState(
+        authority,
+        serialization,
+        runtime.dirtyProfileStateDomains,
+        { kind: 'replace', runs: currentRuns },
+        isCurrent
+      )
+    } else {
+      runtime.automationRunsChanges.restore(capturedRuns, runtime.state.automationRuns, false)
+      throw error
+    }
+  }
   if (selective.handled) {
     if (selective.aborted) {
+      runtime.automationRunsChanges.restore(capturedRuns, runtime.state.automationRuns, false)
       return false
     }
-    if (selective.consumedAutomationRuns) {
-      runtime.pendingAutomationRunsAfter = undefined
+    if (selective.replacedAutomationRuns !== undefined) {
+      runtime.automationRunsChanges.acknowledgeReplace(
+        selective.replacedAutomationRuns,
+        runtime.state.automationRuns
+      )
     }
     runtime.lastWrittenStateHash = null
     runtime.protectedSecrets.commitRetentionUpdates(selective.protectedSecretUpdates)
@@ -52,22 +77,28 @@ export function writeToDiskSync(
   )
   const { stateHash, protectedSecretUpdates } = built
   if (isCurrent && !isCurrent()) {
+    runtime.automationRunsChanges.restore(capturedRuns, runtime.state.automationRuns, false)
     return false
   }
   // The authority fences the revision even when the complete state is unchanged.
   if (canReuseDurableProfileState(runtime, stateHash)) {
     runtime.dirtyProfileStateDomains = new Set()
-    runtime.pendingAutomationRunsAfter = undefined
+    runtime.automationRunsChanges.acknowledgeReplace(currentRuns, runtime.state.automationRuns)
     markPrimaryStateWriteDurable(runtime, opts.expectedGeneration ?? runtime.writeGeneration)
     return true
   }
-  if (built.domains && authority.writeCompleteSerializedDomains) {
-    authority.writeCompleteSerializedDomains(built.domains)
-  } else {
-    authority.writeSerializedState(built.payload)
+  try {
+    if (built.domains && authority.writeCompleteSerializedDomains) {
+      authority.writeCompleteSerializedDomains(built.domains)
+    } else {
+      authority.writeSerializedState(built.payload)
+    }
+  } catch (error) {
+    runtime.automationRunsChanges.restore(capturedRuns, runtime.state.automationRuns, false)
+    throw error
   }
   runtime.dirtyProfileStateDomains = new Set()
-  runtime.pendingAutomationRunsAfter = undefined
+  runtime.automationRunsChanges.acknowledgeReplace(currentRuns, runtime.state.automationRuns)
   if (!isCurrent || isCurrent()) {
     runtime.lastWrittenStateHash = stateHash
     runtime.protectedSecrets.commitRetentionUpdates(protectedSecretUpdates)

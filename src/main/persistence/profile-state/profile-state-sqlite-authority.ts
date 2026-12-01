@@ -6,7 +6,6 @@ import type {
   ProfileStateMaintenance
 } from '../loading-store/profile-writing/profile-state-authority'
 import {
-  importProfileStateJson,
   readAcceptedProfileStateParsedSnapshot,
   readProfileStateParsedSnapshot,
   readProfileStateSnapshot
@@ -20,10 +19,6 @@ import {
   writeProfileStateDomains,
   type ProfileStateDomainTransaction
 } from './documents/profile-state-domain-writes'
-import {
-  prepareProfileStateDomainMutation,
-  validateProfileStateDomainTransaction
-} from './documents/profile-state-domain-write-validation'
 import { ProfileStateRevisionConflictError } from './documents/profile-state-document-validation'
 import { assertProfileStateRevisionOnDisk } from './database/profile-state-revision-readmission'
 import {
@@ -32,15 +27,15 @@ import {
 } from './recovery/profile-state-database-quarantine'
 import { writeProfileStateAuthorityJsonExport } from './legacy-json/profile-state-authority-exports'
 import {
-  buildCompleteDocumentReplacements,
-  changedSessionPatches,
-  spliceProfileStateFragments,
+  executeCompleteDomainWrite,
   splitProfileStatePayload
 } from './documents/profile-state-complete-replacements'
 import { ProfileStateBackupRotation } from './backup/profile-state-backup-rotation'
 import { ensureProfileStateAuthorityMarker } from './database/profile-state-authority-marker'
 import type { ProfileStateWriterInitialization } from './writer/profile-state-writer-protocol'
 import { ProfileStateLegacyDocumentRefresh } from './document-parts/profile-state-legacy-document-refresh'
+import type { AutomationRunsPatchInput } from './automation-runs/profile-state-automation-runs-model'
+import { serializeAutomationRunsPatch } from './automation-runs/profile-state-automation-runs-patch'
 
 /** Reuse one writable handle; fenced domain commits preserve unchanged normalized rows. */
 export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
@@ -176,6 +171,15 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
     this.writeSerializedDomains(replacements, { automationRunsAfter: runs })
   }
 
+  writeAutomationRunsPatch(
+    replacements: readonly ProfileStateDomainReplacement[],
+    patch: AutomationRunsPatchInput
+  ): void {
+    this.writeSerializedDomains(replacements, {
+      automationRunsPatch: serializeAutomationRunsPatch(patch)
+    })
+  }
+
   writeSerializedState(payload: Buffer): void {
     this.assertActive()
     this.writeCompleteSerializedDomains(splitProfileStatePayload(payload))
@@ -183,46 +187,28 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
 
   writeCompleteSerializedDomains(
     replacements: readonly ProfileStateDomainReplacement[],
-    { patches = [], patching }: Pick<ProfileStateDomainTransaction, 'patches' | 'patching'> = {}
+    options: Pick<
+      ProfileStateDomainTransaction,
+      'patches' | 'patching' | 'automationRunsPatch'
+    > = {}
   ): void {
     this.assertActive()
     if (this.observedRevision === undefined) {
       this.readSerializedState()
     }
-    if (!Array.isArray(replacements) || replacements.length > 0) {
-      validateProfileStateDomainTransaction({
-        expectedRevision: this.observedRevision ?? 0,
-        replacements
-      })
-    }
-    const changed = changedSessionPatches(patches)
     const opened = this.openWritableDatabase()
     this.legacyDocuments.catchUp(this.writableDatabase?.db)
-    const currentRevision = readProfileStateRevision(opened.db)
-    const complete = buildCompleteDocumentReplacements(opened.db, replacements, patches)
-    if (patches.length > 0 && complete.length === 0 && changed.length === 0) {
-      // Only unchanged session domains: nothing to write, but still fence the revision.
-      return this.assertCurrentRevision()
+    const nextRevision = executeCompleteDomainWrite(
+      opened.db,
+      this.observedRevision,
+      replacements,
+      options,
+      () => this.assertCurrentRevision()
+    )
+    if (nextRevision !== undefined) {
+      this.observedRevision = nextRevision
+      this.legacyDocuments.afterWrite(() => this.writableDatabase?.db)
     }
-    // Patches need the stored copy, so they never take the empty-database import.
-    if (patches.length === 0 && (currentRevision === 0 || complete.length === 0)) {
-      // Validate fragments independently so splicing cannot conceal malformed JSON.
-      for (const replacement of replacements) {
-        prepareProfileStateDomainMutation(replacement)
-      }
-      const rawJson = spliceProfileStateFragments(replacements)
-      this.observedRevision = importProfileStateJson(opened.db, rawJson, {
-        expectedRevision: this.observedRevision
-      })
-      return
-    }
-    this.observedRevision = writeProfileStateDomains(opened.db, {
-      expectedRevision: this.observedRevision ?? currentRevision,
-      replacements: complete,
-      patches: changed,
-      patching
-    }).revision
-    this.legacyDocuments.afterWrite(() => this.writableDatabase?.db)
   }
 
   scheduleBackup(): void {

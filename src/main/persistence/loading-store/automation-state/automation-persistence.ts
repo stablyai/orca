@@ -72,8 +72,8 @@ import type { ProfilePreferences } from '../profile-preferences/profile-preferen
 type AutomationPersistenceRuntime = Pick<
   StoreRuntimeState,
   | 'automationListProjectionCache'
+  | 'automationRunsChanges'
   | 'dirtyProfileStateDomains'
-  | 'pendingAutomationRunsAfter'
   | 'state'
   | 'storageAuthority'
 >
@@ -274,36 +274,36 @@ export class AutomationPersistence {
 export function getAutomationDefinitionOperations(
   owner: AutomationPersistence
 ): AutomationDefinitionOperations {
+  const { runtime, flushBarriers, preferences } = owner[automationPersistenceContext]
   return {
-    state: owner[automationPersistenceContext].runtime.state,
-    storageAuthority: owner[automationPersistenceContext].runtime.storageAuthority,
+    state: runtime.state,
+    storageAuthority: runtime.storageAuthority,
     flush: () => {
       markAutomationDefinitionDomain(owner)
-      owner[automationPersistenceContext].flushBarriers.flush()
+      flushBarriers.flush()
     },
-    recordCreated: () =>
-      owner[automationPersistenceContext].preferences.recordFeatureInteraction(
-        'automation-created'
-      ),
-    recordAutomationRunsMutation: (runs) => {
-      owner[automationPersistenceContext].runtime.pendingAutomationRunsAfter = runs
-      owner[automationPersistenceContext].runtime.dirtyProfileStateDomains?.add('automationRuns')
-    }
+    recordCreated: () => preferences.recordFeatureInteraction('automation-created'),
+    recordAutomationRunsDelta: (delta, prev, next) =>
+      runtime.automationRunsChanges.recordDeltaOrReplace(
+        delta,
+        prev,
+        next,
+        runtime.dirtyProfileStateDomains
+      )
   }
 }
 
 export function getAutomationRunOperations(owner: AutomationPersistence): AutomationRunOperations {
+  const { runtime, flushBarriers, preferences } = owner[automationPersistenceContext]
   return {
-    state: owner[automationPersistenceContext].runtime.state,
+    state: runtime.state,
     flush: () => {
       markAutomationDomains(owner)
-      owner[automationPersistenceContext].flushBarriers.flush()
+      flushBarriers.flush()
     },
-    recordAutomationRunsMutation: (runs) => {
-      owner[automationPersistenceContext].runtime.pendingAutomationRunsAfter = runs
-    },
-    recordManualRun: () =>
-      owner[automationPersistenceContext].preferences.recordFeatureInteraction('automation-run'),
+    recordAutomationRunsDelta: (delta, prev, next) =>
+      runtime.automationRunsChanges.recordDeltaOrReplace(delta, prev, next),
+    recordManualRun: () => preferences.recordFeatureInteraction('automation-run'),
     getWorkspaceDisplayName: (workspaceId) =>
       getAutomationRunWorkspaceDisplayName(owner, workspaceId)
   }
