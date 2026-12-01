@@ -53,6 +53,11 @@ it('drops a reply-time exit of another incarnation and keeps waiting for its own
   panes.commit(pane.ptyId, { tabId: pane.tabId, incarnationId: 'inc-1' })
   expect(panes.hasExited(pane.ptyId)).toBe(false)
   expect(await panes.settledCompletedOutput(pane.ptyId)).toBeNull()
+  exit(2, 'inc-1')
+  expect(await panes.settledCompletedOutput(pane.ptyId)).toMatchObject({
+    data: 'model screen',
+    exitCode: 2
+  })
 })
 
 it('reads the held model when the owner sent no screen after attach', async () => {

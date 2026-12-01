@@ -75,8 +75,11 @@ export class CompletedProgramPanes {
         return
       }
       record.exit = { code, incarnationId }
-      record.stopObserving?.()
-      record.stopObserving = null
+      // Before the reply names its incarnation, keep listening in case this exit wasn't its own.
+      if (record.committed) {
+        record.stopObserving?.()
+        record.stopObserving = null
+      }
       record.capture = this.captureCompleted(record, output).catch((error: unknown) => {
         console.warn('[program-pane] could not keep the finished screen:', error)
       })
@@ -95,10 +98,16 @@ export class CompletedProgramPanes {
       this.indexPane(record)
     }
     record.incarnationId = started.incarnationId
+    record.committed = true
     if (record.exit && !this.ownIncarnation(record, record.exit.incarnationId)) {
       record.exit = null
+      record.capture = null
+      record.completed = null
+      record.releaseModel ??= this.host.holdModelThroughExit(record.ptyId)
+    } else if (record.exit) {
+      record.stopObserving?.()
+      record.stopObserving = null
     }
-    record.committed = true
   }
 
   abandon(ptyId: string): void {
@@ -192,7 +201,7 @@ export class CompletedProgramPanes {
     try {
       const output =
         ownerOutput ?? (await fitCompletedOutput((rows) => this.host.readModel(record.ptyId, rows)))
-      if (this.byPtyId.get(record.ptyId) !== record) {
+      if (this.byPtyId.get(record.ptyId) !== record || record.exit !== exit) {
         return
       }
       record.completed = {
@@ -200,8 +209,11 @@ export class CompletedProgramPanes {
         exitCode: exit.code
       }
     } finally {
-      record.releaseModel?.()
-      record.releaseModel = null
+      // A superseded capture leaves the hold to the incarnation that replaced its exit.
+      if (record.exit === exit) {
+        record.releaseModel?.()
+        record.releaseModel = null
+      }
     }
   }
 
