@@ -3,7 +3,10 @@ import type {
   RemoveWorktreeResult
 } from '../../../shared/worktree/create-types'
 import type { GitPushTarget } from '../../../shared/worktree/types'
-import { preservedBranchCleanupScopeKey } from '../../../shared/git/branches/preserved-branch-cleanup'
+import {
+  preservedBranchCleanupScopeKey,
+  setBoundedPreservedBranchCleanupTarget
+} from '../../../shared/git/branches/preserved-branch-cleanup'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { PreservedBranchCleanupTarget } from './runtime-preserved-branch-force-delete'
@@ -27,13 +30,17 @@ export class RuntimePreservedBranchCleanup {
           `Cannot safely offer force-delete for preserved branch "${result.preservedBranch.branchName}" without its saved commit.`
         )
       }
-      this.targets.set(preservedBranchCleanupScopeKey({ worktreeId, hostId }), {
-        worktreeId,
-        ...(hostId ? { hostId } : {}),
-        branchName: result.preservedBranch.branchName,
-        head,
-        ...(pushTarget ? { pushTarget } : {})
-      })
+      setBoundedPreservedBranchCleanupTarget(
+        this.targets,
+        preservedBranchCleanupScopeKey({ worktreeId, hostId }),
+        {
+          worktreeId,
+          ...(hostId ? { hostId } : {}),
+          branchName: result.preservedBranch.branchName,
+          head,
+          ...(pushTarget ? { pushTarget } : {})
+        }
+      )
       return
     }
     this.delete(worktreeId, hostId)
