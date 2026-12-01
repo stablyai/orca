@@ -29,17 +29,15 @@ export function NativeChatEventIcon({
   children,
   badge,
   statusBadge,
-  badgeClassName,
-  wide = false
+  badgeClassName
 }: {
   children: React.ReactNode
   badge?: NativeChatEventBadge | null
   statusBadge?: Status
   badgeClassName?: string
-  wide?: boolean
 }): React.JSX.Element {
   return (
-    <span className={cn('relative flex items-center justify-center', !wide && 'size-3.5')}>
+    <span className="relative flex size-3.5 items-center justify-center">
       {children}
       {badge || statusBadge ? (
         <span

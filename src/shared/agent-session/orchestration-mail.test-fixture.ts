@@ -1,4 +1,3 @@
-import { createOrcaSessionId, formatOrcaSessionAddress } from './identity/orca-session-address'
 import type { NativeChatMessage } from '../native-chat/native-chat-types'
 import type { AgentMessageSource } from './journal/agent-session-message-source'
 
@@ -33,32 +32,6 @@ ${body}
         mailbox: 'run:run_review',
         dispatchId: null,
         messages: [{ messageId: 'msg_review', runId: 'run_review', from: 'term_worker', content }]
-      }
-    }
-  }
-}
-
-export function foldedWorkerMailFixture(): NativeChatMessage & { from: AgentMessageSource } {
-  const message = orchestrationMailFixture()
-  const orcaSessionId = createOrcaSessionId(() => '67ce3f7e-0667-41d0-a430-d76829413016')
-  const address = formatOrcaSessionAddress(orcaSessionId)
-  const sender = {
-    ...message.from.senders[0]!,
-    party: { address, orcaSessionId, terminalHandle: null }
-  }
-  return {
-    ...message,
-    from: {
-      kind: 'agent',
-      senders: [sender],
-      orchestration: {
-        message: 'mail-notice',
-        mailbox: 'run:run_review',
-        dispatchId: null,
-        messages: [
-          { messageId: 'review-update-1', runId: 'run_review', from: address },
-          { messageId: 'review-update-2', runId: 'run_review', from: address }
-        ]
       }
     }
   }
