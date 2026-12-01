@@ -13,6 +13,7 @@ import {
 import { withSidecarSnapshotQueue } from '../../filesystem/sidecar-snapshot-file'
 
 const ownedTrashPathRefCounts = new Map<string, number>()
+const protectedTrashPathRefCounts = new Map<string, number>()
 
 function adjustOwnedTrashPath(trashPath: string | undefined, delta: 1 | -1): void {
   if (!trashPath) {
@@ -24,6 +25,19 @@ function adjustOwnedTrashPath(trashPath: string | undefined, delta: 1 | -1): voi
     ownedTrashPathRefCounts.set(canonical, next)
   } else {
     ownedTrashPathRefCounts.delete(canonical)
+  }
+}
+
+function adjustProtectedTrashPath(trashPath: string | undefined, delta: 1 | -1): void {
+  if (!trashPath) {
+    return
+  }
+  const canonical = canonicalWorktreePath(trashPath)
+  const next = (protectedTrashPathRefCounts.get(canonical) ?? 0) + delta
+  if (next > 0) {
+    protectedTrashPathRefCounts.set(canonical, next)
+  } else {
+    protectedTrashPathRefCounts.delete(canonical)
   }
 }
 
@@ -43,6 +57,8 @@ class IndexedFailedWorktreeRemovals extends Map<string, WorktreeRemovalRecord> {
     const previous = this.get(id)
     super.set(id, record)
     trackRecordTrashOwnership(previous, record)
+    adjustProtectedTrashPath(previous?.trashPath, -1)
+    adjustProtectedTrashPath(record.trashPath, 1)
     return this
   }
 
@@ -54,6 +70,7 @@ class IndexedFailedWorktreeRemovals extends Map<string, WorktreeRemovalRecord> {
     const deleted = super.delete(id)
     if (deleted) {
       trackRecordTrashOwnership(previous, undefined)
+      adjustProtectedTrashPath(previous.trashPath, -1)
     }
     return deleted
   }
@@ -63,6 +80,7 @@ class IndexedFailedWorktreeRemovals extends Map<string, WorktreeRemovalRecord> {
     super.clear()
     for (const record of existing) {
       trackRecordTrashOwnership(record, undefined)
+      adjustProtectedTrashPath(record.trashPath, -1)
     }
   }
 }
@@ -196,10 +214,15 @@ export function isOwnedWorktreeTrashPath(targetPath: string): boolean {
   return ownedTrashPathRefCounts.has(canonicalWorktreePath(targetPath))
 }
 
-/** Claim an unowned trash path for startup sweep; returns null if a removal or sweep already owns it. */
+/** Failed rollback or cleanup records are durable protection against automatic deletion. */
+export function isProtectedWorktreeTrashPath(targetPath: string): boolean {
+  return protectedTrashPathRefCounts.has(canonicalWorktreePath(targetPath))
+}
+
+/** Claim an eligible trash path for startup sweep; concurrent sweeps cannot remove it twice. */
 export function tryClaimWorktreeTrashPath(targetPath: string): (() => void) | null {
   const canonical = canonicalWorktreePath(targetPath)
-  if (claimedTrashPaths.has(canonical) || ownedTrashPathRefCounts.has(canonical)) {
+  if (claimedTrashPaths.has(canonical)) {
     return null
   }
   claimedTrashPaths.add(canonical)
@@ -208,11 +231,7 @@ export function tryClaimWorktreeTrashPath(targetPath: string): (() => void) | nu
   }
 }
 
-/** Record the moved-aside trash path on the active removal before recursive deletion begins. */
-export async function recordWorktreeTrashPath(
-  worktreeId: string,
-  trashPath: string
-): Promise<void> {
+async function setWorktreeTrashPath(worktreeId: string, trashPath: string): Promise<void> {
   const pending = pendingWorktreeRemovals.get(worktreeId)
   if (!pending) {
     return
@@ -222,6 +241,27 @@ export async function recordWorktreeTrashPath(
     pending.trashPath = trashPath
     adjustOwnedTrashPath(trashPath, 1)
   }
+  await persistWorktreeRemovalRecords()
+}
+
+/** Persist a trash path before its sibling name can be created. */
+export function claimWorktreeTrashPath(worktreeId: string, trashPath: string): Promise<void> {
+  return setWorktreeTrashPath(worktreeId, trashPath)
+}
+
+/** Record the moved-aside trash path on the active removal before recursive deletion begins. */
+export function recordWorktreeTrashPath(worktreeId: string, trashPath: string): Promise<void> {
+  return setWorktreeTrashPath(worktreeId, trashPath)
+}
+
+/** Drop a pre-rename trash claim when no sibling was created. */
+export async function clearWorktreeTrashPath(worktreeId: string, trashPath: string): Promise<void> {
+  const pending = pendingWorktreeRemovals.get(worktreeId)
+  if (!pending || pending.trashPath !== trashPath) {
+    return
+  }
+  adjustOwnedTrashPath(trashPath, -1)
+  delete pending.trashPath
   await persistWorktreeRemovalRecords()
 }
 

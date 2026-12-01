@@ -18,6 +18,10 @@ export const protectedRollbackPaths = new Set<string>()
 export type WorktreeTrashRenameVerification = {
   expectedRoot?: string
   expectedMarker?: string
+  /** Persist ownership before the `.orca-trash-*` name can exist. */
+  onBeforeRename?: (trashPath: string) => Promise<void>
+  /** Remove the durable pre-claim when rename did not create the sibling. */
+  onRenameFailed?: (trashPath: string) => Promise<void>
 }
 
 export function isWorktreeTrashPath(targetPath: string): boolean {
@@ -107,9 +111,11 @@ export async function renameDirectoryToWorktreeTrash(
   }
   const trashPath = createWorktreeTrashSiblingPath(worktreePath)
   const hostTrash = toHostRemovalPath(trashPath)
+  await verify?.onBeforeRename?.(trashPath)
   try {
     await rename(hostSource, hostTrash)
   } catch (error) {
+    await verify?.onRenameFailed?.(trashPath)
     if (getErrorCode(error) === 'ENOENT') {
       return null
     }

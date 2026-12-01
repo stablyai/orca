@@ -25,7 +25,11 @@ import {
 import type * as WorktreeRemovalTable from '../../../workspaces/removal/worktree-removal-table'
 import {
   closeWorktreeRemovalRecords,
-  failedWorktreeRemovals
+  failedWorktreeRemovals,
+  isOwnedWorktreeTrashPath,
+  isProtectedWorktreeTrashPath,
+  pendingWorktreeRemovals,
+  tryClaimWorktreeTrashPath
 } from '../../../workspaces/removal/worktree-removal-table'
 import {
   readWorktreeRemovalRecords,
@@ -378,7 +382,7 @@ it('preserves a folder restored at the original path when retrying a trashed wor
   expect(existsSync(join(worktreePath, 'restored.txt'))).toBe(true)
 })
 
-it('sweeps leftover sibling .orca-trash-* folders from a crash while keeping live worktrees', async () => {
+it('leaves an unrecorded sibling .orca-trash-* folder while keeping live worktrees', async () => {
   const workspaceRoot = join(scratchDir, 'workspaces')
   const liveWorktree = join(workspaceRoot, 'live-wt')
   const crashedTrash = join(workspaceRoot, '.orca-trash-11111111-2222-3333-4444-555555555555')
@@ -387,11 +391,109 @@ it('sweeps leftover sibling .orca-trash-* folders from a crash while keeping liv
   await mkdir(join(crashedTrash, 'nested'), { recursive: true })
   await writeFile(join(crashedTrash, 'nested', 'stale.txt'), 'stale\n')
 
-  const result = await sweepStaleWorktreeTrash([workspaceRoot])
+  const result = await sweepStaleWorktreeTrash([workspaceRoot], {
+    isOwned: isOwnedWorktreeTrashPath,
+    isProtected: isProtectedWorktreeTrashPath,
+    tryClaim: tryClaimWorktreeTrashPath
+  })
 
-  expect(result.removed).toBe(1)
-  expect(existsSync(crashedTrash)).toBe(false)
+  expect(result.removed).toBe(0)
+  expect(existsSync(crashedTrash)).toBe(true)
   expect(existsSync(join(liveWorktree, 'keep.txt'))).toBe(true)
+})
+
+it('sweeps a durably recorded unfinished trash folder', async () => {
+  const workspaceRoot = join(scratchDir, 'workspaces')
+  const recordsDir = join(scratchDir, 'records')
+  const trashPath = join(workspaceRoot, '.orca-trash-11111111-2222-4333-8444-555555555555')
+  await mkdir(trashPath, { recursive: true })
+  await writeFile(join(trashPath, 'stale.txt'), 'stale\n')
+  await mkdir(recordsDir, { recursive: true })
+  const record = {
+    worktreeId: 'repo::stale',
+    repoId: 'repo',
+    repoPath: join(scratchDir, 'repo'),
+    worktreePath: join(workspaceRoot, 'checkout'),
+    trashPath,
+    branch: '',
+    head: '',
+    deleteBranch: false,
+    force: true,
+    requestedAt: FIXED_TIMESTAMP
+  }
+  await writeWorktreeRemovalRecords(recordsDir, () => [record])
+  await loadWorktreeRemovalRecords(recordsDir)
+  try {
+    const result = await sweepStaleWorktreeTrash([workspaceRoot], {
+      isOwned: isOwnedWorktreeTrashPath,
+      isProtected: isProtectedWorktreeTrashPath,
+      tryClaim: tryClaimWorktreeTrashPath
+    })
+    expect(result.removed).toBe(1)
+    expect(existsSync(trashPath)).toBe(false)
+  } finally {
+    pendingWorktreeRemovals.delete(record.worktreeId)
+    await closeWorktreeRemovalRecords()
+  }
+})
+
+it('does not sweep while a rename has recorded its trash path but not created it', async () => {
+  const workspaceRoot = join(scratchDir, 'workspaces')
+  const worktreePath = join(workspaceRoot, 'checkout')
+  await mkdir(worktreePath, { recursive: true })
+  await writeFile(join(worktreePath, 'keep.txt'), 'keep\n')
+  let claimedPath = ''
+
+  const trashPath = await renameDirectoryToWorktreeTrash(worktreePath, {
+    onBeforeRename: async (path) => {
+      claimedPath = path
+      const result = await sweepStaleWorktreeTrash([workspaceRoot], {
+        isOwned: (candidate) => candidate === path,
+        tryClaim: () => () => {}
+      })
+      expect(result.removed).toBe(0)
+      expect(existsSync(worktreePath)).toBe(true)
+    }
+  })
+
+  expect(trashPath).toBe(claimedPath)
+  expect(existsSync(trashPath!)).toBe(true)
+})
+
+it('keeps a failed-rollback trash folder after restart', async () => {
+  const workspaceRoot = join(scratchDir, 'workspaces')
+  const recordsDir = join(scratchDir, 'records')
+  const trashPath = join(workspaceRoot, '.orca-trash-aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee')
+  await mkdir(trashPath, { recursive: true })
+  await writeFile(join(trashPath, 'keep.txt'), 'keep\n')
+  await mkdir(recordsDir, { recursive: true })
+  const record = {
+    worktreeId: 'repo::failed',
+    repoId: 'repo',
+    repoPath: join(scratchDir, 'repo'),
+    worktreePath: join(workspaceRoot, 'checkout'),
+    trashPath,
+    branch: '',
+    head: '',
+    deleteBranch: false,
+    force: true,
+    requestedAt: FIXED_TIMESTAMP,
+    failure: { message: 'rollback failed', failedAt: FIXED_TIMESTAMP }
+  }
+  await writeWorktreeRemovalRecords(recordsDir, () => [record])
+  await loadWorktreeRemovalRecords(recordsDir)
+  try {
+    const result = await sweepStaleWorktreeTrash([workspaceRoot], {
+      isOwned: isOwnedWorktreeTrashPath,
+      isProtected: isProtectedWorktreeTrashPath,
+      tryClaim: tryClaimWorktreeTrashPath
+    })
+    expect(result.removed).toBe(0)
+    expect(existsSync(trashPath)).toBe(true)
+  } finally {
+    failedWorktreeRemovals.delete(record.worktreeId)
+    await closeWorktreeRemovalRecords()
+  }
 })
 
 it('rescues a replacement folder out of .orca-trash-* if post-rename verification fails and rollback cannot restore the original path', async () => {

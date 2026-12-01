@@ -55,7 +55,9 @@ describe('worktree trash ownership and sweep perf contract', () => {
       const spy = vi.spyOn(pathComparison, 'canonicalWorktreePath')
       for (const trash of trashPaths) {
         expect(isOwnedWorktreeTrashPath(trash)).toBe(true)
-        expect(tryClaimWorktreeTrashPath(trash)).toBeNull()
+        const releaseOwned = tryClaimWorktreeTrashPath(trash)
+        expect(releaseOwned).not.toBeNull()
+        releaseOwned?.()
       }
       const unowned = '/ws/.orca-trash-ffffffff-ffff-4fff-8fff-ffffffffffff'
       const release = tryClaimWorktreeTrashPath(unowned)
@@ -132,6 +134,7 @@ describe('worktree trash ownership and sweep perf contract', () => {
       { workspaceDir: workspaceRoot, nestWorkspaces: true }
     )
     const result = await sweepStaleWorktreeTrash(sweepRoots, {
+      isOwned: (path) => path === nestedTrash,
       tryClaim: tryClaimWorktreeTrashPath
     })
 

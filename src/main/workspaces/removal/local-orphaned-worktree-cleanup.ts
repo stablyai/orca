@@ -31,7 +31,9 @@ export async function cleanupLocalOrphanedWorktreeDirectory(
   closeWatchers: (path: string) => Promise<void>,
   signal?: AbortSignal,
   markerOptions: { expectedMarker?: string; forbidAnyMarker?: boolean } = {},
-  onTrashed?: (trashPath: string) => Promise<void>
+  onTrashed?: (trashPath: string) => Promise<void>,
+  onBeforeRename?: (trashPath: string) => Promise<void>,
+  onRenameFailed?: (trashPath: string) => Promise<void>
 ): Promise<void> {
   throwIfSignalAborted(signal)
   const access = getLocalWorktreePathAccess(options, path)
@@ -76,7 +78,9 @@ export async function cleanupLocalOrphanedWorktreeDirectory(
         }
         const trashPath = await renameDirectoryToWorktreeTrash(path, {
           expectedRoot: guard.expectedRoot,
-          expectedMarker: guard.expectedMarker
+          expectedMarker: guard.expectedMarker,
+          onBeforeRename,
+          onRenameFailed
         }).catch((error: unknown) => {
           throwIfSignalAborted(signal)
           if (error instanceof CheckoutIdentityRefusal) {

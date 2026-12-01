@@ -44,6 +44,10 @@ type LocalPartialRemovalRecoveryArgs = {
   beforeLeftoverDelete?: () => Promise<void>
   /** Persists the sibling trash path before recursive deletion starts. */
   onTrashed?: (trashPath: string) => Promise<void>
+  /** Persists ownership before the `.orca-trash-*` name can exist. */
+  onBeforeRename?: (trashPath: string) => Promise<void>
+  /** Clears the pre-rename claim if no sibling was created. */
+  onRenameFailed?: (trashPath: string) => Promise<void>
   expectedMarker?: string
   forbidAnyMarker?: boolean
 }
@@ -56,6 +60,8 @@ type StaleLocalWorktreeRegistrationArgs = Omit<
   | 'signal'
   | 'beforeLeftoverDelete'
   | 'onTrashed'
+  | 'onBeforeRename'
+  | 'onRenameFailed'
   | 'expectedMarker'
   | 'forbidAnyMarker'
 >
@@ -183,7 +189,9 @@ export async function recoverPartialLocalWorktreeRemoval(
       if (canRenameToTrash) {
         const trashPath = await renameDirectoryToWorktreeTrash(args.canonicalWorktreePath, {
           expectedRoot: verifiedMarkerOptions.expectedRoot,
-          expectedMarker: args.expectedMarker ?? verifiedMarkerOptions.expectedMarker
+          expectedMarker: args.expectedMarker ?? verifiedMarkerOptions.expectedMarker,
+          onBeforeRename: args.onBeforeRename,
+          onRenameFailed: args.onRenameFailed
         })
         if (trashPath) {
           await args.onTrashed?.(trashPath)

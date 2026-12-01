@@ -11,7 +11,7 @@ import {
 } from '../../../workspaces/removal/worktree-background-removal'
 import {
   resolveWorktreeRemovalMetadata,
-  resolveWorktreeRemovalRepoOwner
+  resolveLocalWorktreeRemovalRepo
 } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import type { RuntimePreservedBranchCleanup } from '../../repositories/runtime-preserved-branch-cleanup'
 import { listWorktreesSharedStrict as listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-scan-cache'
@@ -43,7 +43,7 @@ import {
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
 import type { WorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-records'
-import { recordWorktreeTrashPath } from '../../../workspaces/removal/worktree-removal-table'
+import { createWorktreeTrashClaim } from '../../../workspaces/removal/worktree-trash-claim'
 import {
   removeWorktreeTrashPath,
   renameDirectoryToWorktreeTrash
@@ -59,15 +59,12 @@ type InterruptedWorktreeRemovalHost = {
   acquireWatcherRemoval: (path: string) => Promise<{ finish: (removed: boolean) => Promise<void> }>
   closeWatchers: (path: string) => Promise<void>
   preservedBranchCleanup: Pick<RuntimePreservedBranchCleanup, 'preserveHead' | 'remember'>
-  /** A retry's teardown: terminals opened in the folder before the user removed it. */
   stopPtys?: () => Promise<void>
-  /** Drops the worktree's host state (metadata, history, caches), as every removal path does. */
   purge: (record: WorktreeRemovalRecord) => void | Promise<void>
   onRemoved: (record: WorktreeRemovalRecord) => void
   publish: (repoId: string) => void
 }
 
-/** The background job that finishes one interrupted removal on this host. */
 export function interruptedLocalWorktreeRemovalJob(
   record: WorktreeRemovalRecord,
   host: InterruptedWorktreeRemovalHost
@@ -88,7 +85,6 @@ export function interruptedLocalWorktreeRemovalJob(
         stopSignal,
         removedPushTarget,
         acquireWatcherRemoval: (path) => {
-          // Take the gate in the same tick as the loading fence so no spawn can enter between them.
           releaseStartupRemovalFence(record.worktreeId)
           return host.acquireWatcherRemoval(path)
         },
@@ -96,7 +92,6 @@ export function interruptedLocalWorktreeRemovalJob(
         stopPtys: host.stopPtys,
         preserveBranchHead: (result, fallbackHead) =>
           host.preservedBranchCleanup.preserveHead(result, fallbackHead),
-        // remember() clears the cleanup target when no branch was preserved.
         finishRemoval: async (result, _rememberBranch, fallbackHead) => {
           host.preservedBranchCleanup.remember(
             record.worktreeId,
@@ -128,12 +123,11 @@ type InterruptedLocalWorktreeRemovalArgs = Pick<
   stopSignal: AbortSignal
 }
 
-/** Finish from current Git/disk evidence; delete only moved-aside trash for unregistered folders. */
 async function finishInterruptedLocalWorktreeRemoval(
   args: InterruptedLocalWorktreeRemovalArgs
 ): Promise<{ result: RemoveWorktreeResult; notifyRemoved: boolean }> {
   const { record, store } = args
-  const repo = localRemovalRepo(store, record.repoId)
+  const repo = resolveLocalWorktreeRemovalRepo(store, record.repoId, LOCAL_EXECUTION_HOST_ID)
   if (!repo) {
     console.warn(`[worktrees] dropping removal of ${record.worktreePath}: its repo is gone`)
     return { result: {}, notifyRemoved: true }
@@ -167,7 +161,6 @@ async function finishInterruptedLocalWorktreeRemoval(
     return { result, notifyRemoved: !skipPurge }
   }
 
-  // Once moved aside to trash, retry/resume deletes ONLY trashPath and never touches worktreePath.
   if (record.trashPath) {
     throwIfSignalAborted(args.stopSignal)
     const gate = await args.acquireWatcherRemoval(record.trashPath)
@@ -212,7 +205,6 @@ async function finishInterruptedLocalWorktreeRemoval(
   const native = usesNativeWindowsRemoval(record.worktreePath, localOptions)
   const checkNotReplaced = () => assertCheckoutNotReplaced(record, localOptions)
   const markerOpts = { expectedMarker: record.gitdir }
-  // Branch and head match a checkout moved and recreated at this path; only its marker tells them apart.
   if (deletable) {
     await checkNotReplaced()
   }
@@ -225,7 +217,6 @@ async function finishInterruptedLocalWorktreeRemoval(
     ))
   ) {
     throwIfSignalAborted(args.stopSignal)
-    // If Git deleted .git first, it cannot validate/remove the checkout; refuse with repair/prune guidance without touching files or admin records.
     await removeStaleLocalWorktreeRegistration({
       canonicalWorktreePath: deletable.path,
       repoPath: repo.path,
@@ -235,7 +226,6 @@ async function finishInterruptedLocalWorktreeRemoval(
     })
     deletable = undefined
   }
-  // Check before teardown so refused folders retain terminals/watchers.
   const leftover =
     !deletable &&
     (await assertUnregisteredLeftoverRemovable(repo.path, record.worktreePath, worktrees))
@@ -251,7 +241,6 @@ async function finishInterruptedLocalWorktreeRemoval(
     throwIfSignalAborted(args.stopSignal)
     await args.stopPtys?.()
     throwIfSignalAborted(args.stopSignal)
-    // Teardown awaited: the folder may have been swapped for another checkout since the first check.
     if (deletable) {
       await checkNotReplaced()
     }
@@ -272,7 +261,6 @@ async function finishInterruptedLocalWorktreeRemoval(
   let result: RemoveWorktreeResult
   let removed = false
   try {
-    // Teardown awaited: re-read Git so a checkout registered at or inside the folder since survives.
     if (
       leftover &&
       (await isLeftoverStillRemovable(repo.path, record, localOptions, args.stopSignal))
@@ -280,12 +268,14 @@ async function finishInterruptedLocalWorktreeRemoval(
       const rootState = await readCheckoutRootState(record.worktreePath, localOptions)
       throwIfSignalAborted(args.stopSignal)
       if (rootState.kind === 'directory') {
+        const trashClaim = createWorktreeTrashClaim(record.worktreeId)
         const trashPath = await renameDirectoryToWorktreeTrash(record.worktreePath, {
           expectedRoot: rootState.identity,
-          expectedMarker: record.gitdir
+          expectedMarker: record.gitdir,
+          ...trashClaim
         })
         if (trashPath) {
-          await recordWorktreeTrashPath(record.worktreeId, trashPath)
+          await trashClaim.onTrashed(trashPath)
           record.trashPath = trashPath
           await removeWorktreeTrashPath(trashPath, args.stopSignal)
         }
@@ -302,7 +292,6 @@ async function finishInterruptedLocalWorktreeRemoval(
           repo.path,
           record.worktreePath,
           branch,
-          // Recheck after teardown awaits in case a folder appeared meanwhile.
           () => assertUnregisteredCheckoutGone(record.worktreePath),
           localOptions
         )
@@ -311,9 +300,4 @@ async function finishInterruptedLocalWorktreeRemoval(
     await gate.finish(removed)
   }
   return completeIfNotReplaced(result, Boolean(record.trashPath))
-}
-
-function localRemovalRepo(store: RuntimeStore, repoId: string) {
-  const owner = resolveWorktreeRemovalRepoOwner(store, repoId, LOCAL_EXECUTION_HOST_ID)
-  return owner.kind === 'resolved' ? owner.repo : undefined
 }

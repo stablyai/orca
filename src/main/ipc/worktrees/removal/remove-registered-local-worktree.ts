@@ -37,7 +37,11 @@ import {
 } from './worktree-removal-ownership'
 import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
 import * as backgroundRemoval from '../../../workspaces/removal/worktree-background-removal'
-import { recordWorktreeTrashPath } from '../../../workspaces/removal/worktree-removal-table'
+import {
+  claimWorktreeTrashPath,
+  clearWorktreeTrashPath,
+  recordWorktreeTrashPath
+} from '../../../workspaces/removal/worktree-removal-table'
 import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
 
 export async function removeRegisteredLocalWorktree(
@@ -168,6 +172,10 @@ export async function removeRegisteredLocalWorktree(
             trashed = true
             return recordWorktreeTrashPath(args.worktreeId, trashPath)
           }
+          const onBeforeRename = (trashPath: string) =>
+            claimWorktreeTrashPath(args.worktreeId, trashPath)
+          const onRenameFailed = (trashPath: string) =>
+            clearWorktreeTrashPath(args.worktreeId, trashPath)
           const checkReplacedAfterTrash = () =>
             trashed
               ? isCheckoutRegisteredOrUnknown(
@@ -188,6 +196,8 @@ export async function removeRegisteredLocalWorktree(
               context.runtime.closeFileWatchersForRemoval(worktreePath),
             signal: checkoutDeleteSignal,
             onTrashed,
+            onBeforeRename,
+            onRenameFailed,
             ...guard.markerOptions
           })
           if (recoveredRemovalResult) {
@@ -206,7 +216,9 @@ export async function removeRegisteredLocalWorktree(
               (path) => context.runtime.closeFileWatchersForRemoval(path),
               checkoutDeleteSignal,
               guard.markerOptions,
-              onTrashed
+              onTrashed,
+              onBeforeRename,
+              onRenameFailed
             )
             await removeMissingWorktreeRegistration(
               repo.path,

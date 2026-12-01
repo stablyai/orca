@@ -13,7 +13,7 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { getRepoRoutingConnectionId } from '../../../shared/execution-host/execution-host'
 import { getPathOps } from './worktree-removal-home-guard'
-import { protectedRollbackPaths, WORKTREE_TRASH_SIBLING_PATTERN } from './worktree-trash-rename'
+import { WORKTREE_TRASH_SIBLING_PATTERN } from './worktree-trash-rename'
 
 export {
   createWorktreeTrashSiblingPath,
@@ -31,6 +31,8 @@ const TRASH_ENTRY_PATTERN = /^wt-\d+-[0-9a-f]{8}$/
 const LEGACY_TRASH_SWEEP_MAX_CONTAINERS = 200
 
 export type SweepWorktreeTrashOptions = {
+  isOwned?: (trashPath: string) => boolean
+  isProtected?: (trashPath: string) => boolean
   tryClaim?: (trashPath: string) => (() => void) | null
   signal?: AbortSignal
 }
@@ -41,7 +43,7 @@ export async function sweepStaleWorktreeTrash(
   options: SweepWorktreeTrashOptions = {}
 ): Promise<{ removed: number }> {
   let removed = 0
-  const { tryClaim, signal } = options
+  const { isOwned, isProtected, tryClaim, signal } = options
   const { parentDirs, legacyTrashRoots } = await collectTrashSweepTargets(workspaceRoots)
   for (const parentDir of parentDirs) {
     if (signal?.aborted) {
@@ -66,7 +68,11 @@ export async function sweepStaleWorktreeTrash(
       }
       const entryPath = join(parentDir, entry.name)
       const hostEntryPath = toHostRemovalPath(entryPath)
-      if (protectedRollbackPaths.has(hostEntryPath)) {
+      if (!isOwned?.(entryPath)) {
+        console.warn(`[worktrees] Leaving unrecorded worktree trash directory at ${entryPath}`)
+        continue
+      }
+      if (isProtected?.(entryPath)) {
         continue
       }
       const releaseClaim = tryClaim ? tryClaim(entryPath) : () => {}

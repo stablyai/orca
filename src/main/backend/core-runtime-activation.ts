@@ -278,11 +278,16 @@ export async function activateBackendRuntime(
     .then(
       ([
         { collectWorktreeTrashSweepRoots, sweepStaleWorktreeTrash },
-        { tryClaimWorktreeTrashPath }
+        { isOwnedWorktreeTrashPath, isProtectedWorktreeTrashPath, tryClaimWorktreeTrashPath }
       ]) =>
         sweepStaleWorktreeTrash(
           collectWorktreeTrashSweepRoots(profileStore.getRepos(), profileStore.getSettings()),
-          { tryClaim: tryClaimWorktreeTrashPath, signal: worktreeRemovalLifetime.signal }
+          {
+            isOwned: isOwnedWorktreeTrashPath,
+            isProtected: isProtectedWorktreeTrashPath,
+            tryClaim: tryClaimWorktreeTrashPath,
+            signal: worktreeRemovalLifetime.signal
+          }
         )
     )
     .catch((error) => {

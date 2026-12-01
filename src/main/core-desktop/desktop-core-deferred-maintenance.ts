@@ -92,11 +92,16 @@ export function scheduleDeferredMaintenance(
       .then(
         ([
           { collectWorktreeTrashSweepRoots, sweepStaleWorktreeTrash },
-          { tryClaimWorktreeTrashPath }
+          { isOwnedWorktreeTrashPath, isProtectedWorktreeTrashPath, tryClaimWorktreeTrashPath }
         ]) =>
           sweepStaleWorktreeTrash(
             collectWorktreeTrashSweepRoots(store.getRepos(), store.getSettings()),
-            { tryClaim: tryClaimWorktreeTrashPath, signal: worktreeRemovalLifetime.signal }
+            {
+              isOwned: isOwnedWorktreeTrashPath,
+              isProtected: isProtectedWorktreeTrashPath,
+              tryClaim: tryClaimWorktreeTrashPath,
+              signal: worktreeRemovalLifetime.signal
+            }
           )
       )
       .catch((error) => {

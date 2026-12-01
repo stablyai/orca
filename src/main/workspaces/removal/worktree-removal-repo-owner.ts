@@ -36,6 +36,15 @@ export function resolveWorktreeRemovalRepoOwner(
     : { kind: 'missing' }
 }
 
+export function resolveLocalWorktreeRemovalRepo(
+  store: WorktreeRemovalRepoSource,
+  repoId: string,
+  hostId: ExecutionHostId
+): Repo | undefined {
+  const owner = resolveWorktreeRemovalRepoOwner(store, repoId, hostId)
+  return owner.kind === 'resolved' ? owner.repo : undefined
+}
+
 /** Conservatively preserve process state for any other host's repo copy, even if no same-ID worktree is known. */
 export function hasWorktreeRemovalRepoOwnerOnOtherHost(
   store: Pick<WorktreeRemovalRepoSource, 'getRepos'>,
