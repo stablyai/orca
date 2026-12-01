@@ -23363,6 +23363,7 @@
         "elsewhereSpoken_other": "{{count}} workers running in other chats",
         "moreChats_one": "+{{count}} more chat",
         "moreChats_other": "+{{count}} more chats",
+        "otherChats": "Other chats",
         "untitledChat": "Untitled chat"
       },
       "webhookSetup": {

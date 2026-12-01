@@ -22938,6 +22938,7 @@
         "moreChats_one": "+{{count}} autre discussion",
         "moreChats_other": "+{{count}} autres discussions",
         "moreChats_many": "+{{count}} autres discussions",
+        "otherChats": "Autres discussions",
         "untitledChat": "Discussion sans titre"
       },
       "webhookSetup": {

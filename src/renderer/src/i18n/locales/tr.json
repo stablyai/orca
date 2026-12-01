@@ -23084,6 +23084,7 @@
         "elsewhereSpoken_other": "Başka sohbetlerde {{count}} çalışan çalışıyor",
         "moreChats_one": "+{{count}} sohbet daha",
         "moreChats_other": "+{{count}} sohbet daha",
+        "otherChats": "Diğer sohbetler",
         "untitledChat": "Adsız sohbet"
       },
       "webhookSetup": {

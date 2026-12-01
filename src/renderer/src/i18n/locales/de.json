@@ -23061,6 +23061,7 @@
         "elsewhereSpoken_other": "{{count}} Worker laufen in anderen Chats",
         "moreChats_one": "+{{count}} weiterer Chat",
         "moreChats_other": "+{{count}} weitere Chats",
+        "otherChats": "Andere Chats",
         "untitledChat": "Unbenannter Chat"
       },
       "webhookSetup": {

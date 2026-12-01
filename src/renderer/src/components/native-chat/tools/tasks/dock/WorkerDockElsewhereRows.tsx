@@ -114,6 +114,8 @@ export function WorkerDockElsewhereRows({
   return (
     <div
       data-worker-dock-elsewhere=""
+      role="group"
+      aria-label={t('components.native-chat.workerDock.otherChats', 'Other chats')}
       className={separate ? 'mt-0.5 border-t border-border pt-1' : undefined}
     >
       {shown.map((entry) => {

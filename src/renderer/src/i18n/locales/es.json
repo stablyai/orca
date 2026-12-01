@@ -22570,6 +22570,7 @@
         "moreChats_one": "+{{count}} chat más",
         "moreChats_other": "+{{count}} chats más",
         "moreChats_many": "+{{count}} chats más",
+        "otherChats": "Otros chats",
         "untitledChat": "Chat sin título"
       },
       "webhookSetup": {

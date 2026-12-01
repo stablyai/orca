@@ -23791,6 +23791,7 @@
         "moreChats_few": "Ещё {{count}} чата",
         "moreChats_many": "Ещё {{count}} чатов",
         "moreChats_other": "Ещё {{count}} чата",
+        "otherChats": "Другие чаты",
         "untitledChat": "Чат без названия"
       },
       "webhookSetup": {

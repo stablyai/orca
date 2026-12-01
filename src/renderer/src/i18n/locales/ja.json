@@ -21791,6 +21791,7 @@
         "elsewhereRowStatic_other": "{{chat}}、ワーカー {{count}} 件が実行中",
         "elsewhereSpoken_other": "他のチャットで {{count}} 件のワーカーが実行中",
         "moreChats_other": "他 {{count}} 件のチャット",
+        "otherChats": "他のチャット",
         "untitledChat": "無題のチャット"
       },
       "webhookSetup": {
