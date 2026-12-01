@@ -80,8 +80,8 @@ export abstract class RateLimitServiceState {
   protected detachWindowListeners: (() => void) | null = null
   protected isFetching = false
   protected fullFetchQueued: { force: boolean } | null = null
-  protected codexOnlyFetchQueued = false
-  protected claudeOnlyFetchQueued = false
+  protected codexOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
+  protected claudeOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
   protected grokOnlyFetchQueued = false
   protected cursorOnlyFetchQueued = false
   protected openCodeGoOnlyFetchQueued = false
@@ -91,7 +91,7 @@ export abstract class RateLimitServiceState {
   protected antigravityFetchStartedAt = 0
   protected antigravityFetchIdleResolvers: (() => void)[] = []
   protected activeFetchAbortControllers = new Set<AbortController>()
-  protected fetchIdleResolvers: (() => void)[] = []
+  protected fetchIdleWaiters: { resolve: () => void; reject: (reason: unknown) => void }[] = []
   protected codexFetchGeneration = 0
   protected lastCodexFullGate: {
     at: number
@@ -153,6 +153,7 @@ export abstract class RateLimitServiceState {
   protected inactiveClaudeCache = new Map<string, ProviderRateLimits>()
   protected inactiveCodexCache = new Map<string, ProviderRateLimits>()
   protected inactiveClaudeFetching = new Set<string>()
+  protected inactiveClaudeFetchInFlight = false
   protected inactiveClaudeRejectedTokens = new Map<string, ClaudeRejectedToken>()
   protected inactiveCodexFetching = new Set<string>()
   protected inactiveCodexFetchInFlight = false

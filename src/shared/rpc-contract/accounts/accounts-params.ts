@@ -139,7 +139,11 @@ export const ListAccountsParams = lazyZodSchema(() =>
     // Older hosts strip this and skip the refresh, which matches their prior behavior.
     refreshStaleUsage: z.boolean().optional(),
     // Older hosts strip this and fall back to refreshUsage, preserving backwards compatibility.
-    refreshProvider: ExplicitUsageRefreshProvider.optional()
+    refreshProvider: ExplicitUsageRefreshProvider.optional(),
+    displayedAccounts: z
+      .array(z.enum(['claude', 'codex']))
+      .max(2)
+      .optional()
   })
 )
 
