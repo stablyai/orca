@@ -236,8 +236,8 @@ export function RepoScanUnavailableBadge({
               aria-busy={pending}
               onClick={retry}
             >
-              {/* The label keeps its space while the spinner covers it, so the button never changes width. */}
-              <span className={cn(pending && 'invisible')}>
+              {/* The label keeps its space and accessible name under the spinner, so the button never changes width. */}
+              <span className={cn(pending && 'opacity-0')}>
                 {t('auto.components.sidebar.RepoScanUnavailableIndicator.retryButton', 'Retry')}
               </span>
               {pending ? (
