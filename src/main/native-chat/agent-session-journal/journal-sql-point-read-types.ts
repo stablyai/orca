@@ -37,7 +37,12 @@ import type {
 import type { JournalLatestStop } from './context-epochs/journal-stop-turn-end'
 import type { JournalSqlQueueRead, JournalSqlQueueReadResult } from './journal-sql-queued-messages'
 import type { JournalSqlItemRead, JournalSqlItemReadResult } from './journal-sql-item-reads'
-import type { JournalFindPage, JournalFindPageRequest } from './journal-find-contract'
+import type {
+  JournalFindCursorRequest,
+  JournalFindCursorResult,
+  JournalFindPage,
+  JournalFindPageRequest
+} from './journal-find-contract'
 import type {
   JournalAcpHistory,
   JournalAcpHistoryItems,
@@ -50,6 +55,7 @@ import type {
 export type JournalSqlPointRead = {
   sessionId: string
   operation:
+    | JournalFindCursorRequest
     | JournalFindPageRequest
     | { kind: 'mail-observation'; attempt: JournalMailAttempt }
     | {
@@ -99,6 +105,7 @@ export type JournalSqlPointRead = {
 }
 
 export type JournalSqlPointReadResult =
+  | JournalFindCursorResult
   | JournalFindPage
   | { kind: 'mail-observation'; observation: JournalMailObservation }
   | { kind: 'rewind-cut'; cut: JournalRewindCut | null }

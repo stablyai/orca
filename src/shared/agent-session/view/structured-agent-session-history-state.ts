@@ -292,25 +292,14 @@ export function applyStructuredReturnToLive(
   if (state.cursor !== null && pageCursor.sequence < state.cursor.sequence) {
     return state
   }
-  const items = [...page.items].sort(compareAgentJournalItems)
   return {
-    ...state,
+    ...applyStructuredHistoryWindow(state, page, receivedAt),
     cursor: pageCursor,
-    items,
-    retainedOwnItemLimit: MAX_RETAINED_OWN_ITEMS,
-    retainedItemCap: MAX_RETAINED_ITEMS,
-    subagentRoster: foldStructuredAgentSubagentRosterPage(state.subagentRoster, page),
-    submissions: mergeSubmissions([], page.submissions, items),
-    hasOlder: agentSessionHasOlderTranscript(items, page.hasOlder),
     hasNewer: false,
-    status: 'ready',
-    error: undefined,
-    readRefusal: undefined,
     ...(page.latestTurn !== undefined ? { latestTurn: page.latestTurn } : {}),
     ...(page.actionablePromptIds !== undefined
       ? { actionablePromptIds: page.actionablePromptIds }
       : {}),
-    ...(page.working !== undefined ? { working: page.working } : {}),
-    ...hostClockField(page.hostNow, receivedAt, state.hostClock)
+    ...(page.working !== undefined ? { working: page.working } : {})
   }
 }

@@ -10,6 +10,7 @@ import type { NativeChatMessage } from '../native-chat-types'
 import { nativeChatMessageCopyText } from '../transcript/messages/native-chat-message-copy-text'
 import { isNoiseMessage } from '../transcript/messages/native-chat-noise'
 import { nativeChatBotMessageCardOf } from '../bot-cards/native-chat-bot-card-kind'
+import { commentMarkdownParsePlugins } from '../../comment-markdown-parse-plugins'
 import {
   commentMarkdownAllowedTagNames,
   commentMarkdownSanitizeSchema
@@ -23,55 +24,97 @@ import {
   splitStableInlineChunks
 } from './native-chat-find-inline-chunks'
 import {
-  appendParsedChunkParts,
   isPurePlainParagraph,
   parseFencedCodeBlock,
-  splitPlainTail,
   splitStableMarkdownBlocks,
   type ParsedMarkdownChunk
 } from './native-chat-find-markdown-chunks'
 import {
-  countCachedFindBlock,
-  countJoinedFindParts,
   countNativeChatFindMatches,
-  countNativeChatFindSegments,
+  nativeChatFindSourceMayMatch,
+  scoreFindChunkStep,
+  trimAsciiSpaces
+} from './native-chat-find-match-counter'
+
+export {
+  countNativeChatFindMatches,
   foldNativeChatFindQuery,
   nativeChatFindSourceMayMatch,
   setNativeChatFindFoldObserver
 } from './native-chat-find-match-counter'
 
-export {
-  countNativeChatFindMatches,
-  countNativeChatFindSegments,
-  foldNativeChatFindQuery,
-  nativeChatFindSourceMayMatch,
-  setNativeChatFindFoldObserver
-}
-
 const MATH_CLASS_NAMES = new Set(['language-math', 'math-inline', 'math-display'])
+const BLOCK_CONTAINERS = new Set(['root', 'paragraph', 'heading', 'blockquote', 'list', 'listItem'])
+const HAST_BLOCK_CONTAINERS = new Set(['p', 'blockquote', 'ul', 'ol', 'li'])
+const MENTION_SKIPPED = new Set(['code', 'inlineCode', 'html', 'math', 'inlineMath'])
 
-function createMarkdownParser() {
-  return unified().use(remarkParse).use(remarkGfm, { singleTilde: false }).use(remarkChatMath)
+type MentionNode = {
+  type: string
+  url?: string
+  value?: string
+  position?: { start?: { offset?: number }; end?: { offset?: number } }
+  data?: { hName?: string; orcaBotMention?: true }
+  children?: MentionNode[]
 }
-function createHtmlParser(base: ReturnType<typeof createMarkdownParser>) {
-  return base()
+
+function transformBotMentionLinks(node: MentionNode, source: string): void {
+  if (MENTION_SKIPPED.has(node.type) || !node.children) {
+    return
+  }
+  for (let i = 0; i < node.children.length; i++) {
+    const child = node.children[i]!
+    const { start, end } = child.position ?? {}
+    if (
+      child.type === 'link' &&
+      start?.offset !== undefined &&
+      end?.offset !== undefined &&
+      typeof child.url === 'string' &&
+      (child.url.startsWith('bot:') || child.url.startsWith('bot-chat:'))
+    ) {
+      const [token] = botMentionTokens(source.slice(start.offset, end.offset))
+      if (token) {
+        node.children[i] = {
+          type: 'text',
+          value: botMentionLabel(token),
+          data: { hName: 'span', orcaBotMention: true }
+        }
+        continue
+      }
+    }
+    transformBotMentionLinks(child, source)
+  }
+}
+
+const createMarkdownParser = () =>
+  unified()
+    .use(remarkParse)
+    .use(commentMarkdownParsePlugins)
+    .use(remarkGfm, { singleTilde: false })
+    .use(remarkChatMath)
+    .use(() => (tree: MentionNode, file: { value: unknown }) => {
+      const source = String(file.value)
+      if (source.includes('](bot:') || source.includes('](bot-chat:')) {
+        transformBotMentionLinks(tree, source)
+      }
+    })
+
+const createHtmlParser = (base: ReturnType<typeof createMarkdownParser>) =>
+  base()
     .use(remarkUnknownHtmlAsText(commentMarkdownAllowedTagNames))
     .use(remarkRehype, { allowDangerousHtml: true })
     .use(rehypeRaw)
     .use(rehypeSanitize, commentMarkdownSanitizeSchema)
-}
 
 let markdownParser: ReturnType<typeof createMarkdownParser> | null = null
 let htmlParser: ReturnType<typeof createHtmlParser> | null = null
 const getMarkdownParser = () => (markdownParser ??= createMarkdownParser())
 const getHtmlParser = () => (htmlParser ??= createHtmlParser(getMarkdownParser()))
 
-/** Reuses parsed segments for unchanged markdown blocks and inline chunks across streaming revisions. */
 const parsedBlockCache = new BoundedMap<string, ParsedMarkdownChunk>({
   maxEntries: 2048,
   maxBytes: 4 * 1024 * 1024,
   sizeOf: (chunk, key) =>
-    160 + 2 * (key.length + chunk.segments.reduce((sum, segment) => sum + segment.length, 0))
+    160 + 2 * (key.length + chunk.segments.reduce((sum, s) => sum + s.length, 0))
 })
 
 let parseBytesObserver: ((bytes: number) => void) | null = null
@@ -95,51 +138,27 @@ export function nativeChatFindSourceText(message: NativeChatMessage): string | n
 }
 
 function isRenderedMathNode(node: Nodes | HtmlNodes, inLink: boolean): boolean {
-  if (node.type === 'inlineMath') {
-    return !inLink && node.data?.mathComplete === true
-  }
-  if (node.type === 'code' && node.lang === 'math') {
-    return true
-  }
   return (
-    node.type === 'element' &&
-    Array.isArray(node.properties?.className) &&
-    node.properties.className.some((name) => MATH_CLASS_NAMES.has(String(name)))
+    (node.type === 'inlineMath' && !inLink && node.data?.mathComplete === true) ||
+    (node.type === 'code' && node.lang === 'math') ||
+    (node.type === 'element' &&
+      Array.isArray(node.properties?.className) &&
+      node.properties.className.some((name) => MATH_CLASS_NAMES.has(String(name))))
   )
 }
 
-function botMentionTextFor(node: Nodes | HtmlNodes, source: string): string | null {
-  const { start, end } = node.position ?? {}
-  if (start?.offset === undefined || end?.offset === undefined) {
-    return null
-  }
-  const isBotLink =
-    (node.type === 'link' && node.url.startsWith('bot:')) ||
-    (node.type === 'element' &&
-      node.tagName === 'a' &&
-      typeof node.properties?.href === 'string' &&
-      node.properties.href.startsWith('bot:'))
-  if (!isBotLink) {
-    return null
-  }
-  const [token] = botMentionTokens(source.slice(start.offset, end.offset))
-  return token ? botMentionLabel(token) : null
-}
-
 function isInlineWrapperNode(node: Nodes | HtmlNodes): boolean {
-  if (node.type === 'element') {
-    return node.tagName !== 'p' && node.tagName !== 'blockquote' && !/^h[1-6]$/.test(node.tagName)
-  }
-  return !['root', 'paragraph', 'heading', 'blockquote'].includes(node.type)
+  return node.type === 'element'
+    ? !HAST_BLOCK_CONTAINERS.has(node.tagName) && !/^h[1-6]$/.test(node.tagName)
+    : !BLOCK_CONTAINERS.has(node.type)
 }
 
 function collectSegments(
   node: Nodes | HtmlNodes,
-  source: string,
   segments: string[],
   plainFlags: boolean[],
   inLink = false,
-  inInlineWrapper = false
+  inInline = false
 ): void {
   if (
     node.type === 'html' ||
@@ -149,39 +168,37 @@ function collectSegments(
   ) {
     return
   }
-  const mention = botMentionTextFor(node, source)
-  if (mention !== null) {
-    segments.push(mention)
-    plainFlags.push(false)
-    return
-  }
   if (node.type === 'inlineMath' && inLink) {
     segments.push(String(node.data?.mathSource ?? node.value))
     plainFlags.push(false)
     return
   }
   if ('value' in node && typeof node.value === 'string') {
+    const data = 'data' in node ? node.data : undefined
     segments.push(node.value)
-    plainFlags.push(node.type === 'text' && !inInlineWrapper)
+    plainFlags.push(
+      node.type === 'text' &&
+        !inInline &&
+        !(typeof data === 'object' && data !== null && 'orcaBotMention' in data)
+    )
     return
   }
   if ('children' in node) {
     for (const child of node.children) {
       collectSegments(
         child,
-        source,
         segments,
         plainFlags,
         inLink || node.type === 'link',
-        inInlineWrapper || isInlineWrapperNode(node)
+        inInline || isInlineWrapperNode(node)
       )
     }
   }
 }
 
-function parseSingleMarkdownChunk(chunk: string): ParsedMarkdownChunk {
+export function parseSingleMarkdownChunk(chunk: string): ParsedMarkdownChunk {
   if (isPurePlainParagraph(chunk)) {
-    const trimmed = chunk.replace(/^ +| +$/g, '')
+    const trimmed = trimAsciiSpaces(chunk)
     return {
       segments: trimmed ? [trimmed] : [],
       startsWithPlainText: true,
@@ -197,8 +214,9 @@ function parseSingleMarkdownChunk(chunk: string): ParsedMarkdownChunk {
   const plainFlags: boolean[] = []
   const tree = getMarkdownParser().parse(chunk)
   collectSegments(
-    chunk.includes('<') ? getHtmlParser().runSync(tree, chunk) : tree,
-    chunk,
+    chunk.includes('<')
+      ? getHtmlParser().runSync(tree, chunk)
+      : getMarkdownParser().runSync(tree, chunk),
     segments,
     plainFlags
   )
@@ -211,93 +229,62 @@ function parseSingleMarkdownChunk(chunk: string): ParsedMarkdownChunk {
   return parsed
 }
 
-function parseBlockSegmentGroups(block: string): {
-  groups: string[][]
-  endsWithPlainText: boolean
-} {
+const sumMatches = (segments: readonly string[], foldedQuery: string): number =>
+  segments.reduce((sum, seg) => sum + countNativeChatFindMatches(seg, foldedQuery), 0)
+
+export const nativeChatFindSegments = (source: string): string[] =>
+  splitStableMarkdownBlocks(source).flatMap(
+    (block) => (parseFencedCodeBlock(block) ?? parseSingleMarkdownChunk(block)).segments
+  )
+
+export function countMarkdownBlockMatches(block: string, foldedQuery: string): number {
   if (isPurePlainParagraph(block)) {
-    const trimmed = block.replace(/^ +| +$/g, '')
-    return { groups: trimmed ? [[trimmed]] : [], endsWithPlainText: true }
+    const trimmed = trimAsciiSpaces(block)
+    return trimmed ? countNativeChatFindMatches(trimmed, foldedQuery) : 0
   }
   const fenced = parseFencedCodeBlock(block)
   if (fenced) {
-    return { groups: fenced.segments.map((s) => [s]), endsWithPlainText: false }
+    return sumMatches(fenced.segments, foldedQuery)
   }
-  const tailSplit = splitPlainTail(block)
-  if (tailSplit) {
-    const prefix = parseBlockSegmentGroups(tailSplit.prefix)
-    const lastGroup = prefix.groups.at(-1)
-    if (prefix.endsWithPlainText && lastGroup) {
-      lastGroup.push(tailSplit.tail)
-    } else {
-      prefix.groups.push([tailSplit.tail])
-    }
-    return { groups: prefix.groups, endsWithPlainText: true }
+  if (
+    block.length <= INLINE_CHUNK_TARGET_CHARS &&
+    !nativeChatFindSourceMayMatch(block, foldedQuery)
+  ) {
+    return 0
   }
   const inlineChunks = splitStableInlineChunks(block)
-  if (inlineChunks) {
-    const groups: string[][] = []
-    let prevEndsPlain = false
-    for (let i = 0; i < inlineChunks.length; i++) {
-      prevEndsPlain = appendParsedChunkParts(
-        groups,
-        parseSingleMarkdownChunk(inlineChunks[i]!),
-        i === 0 ? null : ' ',
-        prevEndsPlain
-      )
-    }
-    return { groups, endsWithPlainText: prevEndsPlain }
+  if (!inlineChunks) {
+    return sumMatches(parseSingleMarkdownChunk(block).segments, foldedQuery)
   }
-  const parsed = parseSingleMarkdownChunk(block)
-  return { groups: parsed.segments.map((s) => [s]), endsWithPlainText: parsed.endsWithPlainText }
-}
-
-/** The text runs a message draws, as find can match them: one per rendered text node. */
-export function nativeChatFindSegments(source: string): string[] {
-  const segments: string[] = []
-  for (const block of splitStableMarkdownBlocks(source)) {
-    for (const group of parseBlockSegmentGroups(block).groups) {
-      segments.push(group.length === 1 ? group[0]! : group.join(''))
-    }
-  }
-  return segments
-}
-
-function countBlockMatches(block: string, foldedQuery: string): number {
-  return countCachedFindBlock(block, foldedQuery, () => {
-    if (isPurePlainParagraph(block)) {
-      const trimmed = block.replace(/^ +| +$/g, '')
-      return trimmed ? countJoinedFindParts([trimmed], foldedQuery) : 0
-    }
-    const fenced = parseFencedCodeBlock(block)
-    if (fenced) {
-      return fenced.segments.reduce((sum, seg) => sum + countJoinedFindParts([seg], foldedQuery), 0)
-    }
-    if (
-      block.length <= INLINE_CHUNK_TARGET_CHARS &&
-      !nativeChatFindSourceMayMatch(block, foldedQuery)
-    ) {
-      return 0
-    }
-    return parseBlockSegmentGroups(block).groups.reduce(
-      (sum, group) => sum + countJoinedFindParts(group, foldedQuery),
-      0
+  let total = 0
+  let carry = ''
+  let prevEndsPlain = false
+  for (let i = 0; i < inlineChunks.length; i++) {
+    const p = parseSingleMarkdownChunk(inlineChunks[i]!)
+    const s = scoreFindChunkStep(
+      carry,
+      prevEndsPlain,
+      i === 0 ? '' : ' ',
+      p.segments,
+      p.startsWithPlainText,
+      p.endsWithPlainText,
+      foldedQuery
     )
-  })
+    total += s.count
+    carry = s.carry
+    prevEndsPlain = s.endsPlain
+  }
+  return total
 }
 
 export function countNativeChatFindText(message: NativeChatMessage, folded: string): number | null {
   const text = nativeChatFindSourceText(message)
-  if (text === null) {
-    return null
-  }
-  if (!folded) {
-    return 0
-  }
-  const source = message.drawnMarkdown ?? text
-  let total = 0
-  for (const block of splitStableMarkdownBlocks(source)) {
-    total += countBlockMatches(block, folded)
-  }
-  return total
+  return text === null
+    ? null
+    : folded
+      ? splitStableMarkdownBlocks(message.drawnMarkdown ?? text).reduce(
+          (sum, block) => sum + countMarkdownBlockMatches(block, folded),
+          0
+        )
+      : 0
 }

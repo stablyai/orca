@@ -10,6 +10,13 @@ import type {
 } from '../../../viewport/history/native-chat-pagination'
 import { readStructuredAgentSessionOlderPage } from './structured-agent-session-older-page-read'
 
+type InFlightPage = {
+  isFind: boolean
+  shouldStop: () => boolean
+  supersede: () => void
+  promise: Promise<NativeChatOlderPageResult>
+}
+
 export function createStructuredAgentSessionOlderPageLoader({
   target,
   sessionId,
@@ -25,19 +32,28 @@ export function createStructuredAgentSessionOlderPageLoader({
   apply: (action: StructuredAgentSessionAction) => void
   captureHistoryReadGuard: () => () => boolean
 }): LoadNativeChatOlderHistory {
-  let olderPage: { shouldStop: () => boolean; promise: Promise<NativeChatOlderPageResult> } | null =
-    null
+  let olderPage: InFlightPage | null = null
   return function load(find) {
     if (!target) {
       return Promise.resolve('superseded')
     }
-    // Share concurrent page requests so another caller’s refusal cannot look like exhaustion.
-    if (olderPage && !olderPage.shouldStop()) {
-      return find
-        ? olderPage.promise.then(() => (find.signal.aborted ? 'superseded' : load(find)))
-        : olderPage.promise
+    if (find?.signal.aborted) {
+      return Promise.resolve('superseded')
     }
-    const shouldStop = captureHistoryReadGuard()
+    if (olderPage && !olderPage.shouldStop()) {
+      // Generic scroll-up paging shares one in-flight page; a Find jump supersedes any prior Find immediately.
+      if (!find) {
+        return olderPage.promise
+      }
+      if (olderPage.isFind) {
+        olderPage.supersede()
+      } else {
+        return olderPage.promise.then(() => (find.signal.aborted ? 'superseded' : load(find)))
+      }
+    }
+    const guardStopped = captureHistoryReadGuard()
+    let superseded = false
+    const shouldStop = (): boolean => guardStopped() || superseded || Boolean(find?.signal.aborted)
     if (shouldStop()) {
       return Promise.resolve('superseded')
     }
@@ -58,17 +74,22 @@ export function createStructuredAgentSessionOlderPageLoader({
       shouldStop,
       find
     })
-    const page = { shouldStop, promise }
+    const page: InFlightPage = {
+      isFind: Boolean(find),
+      shouldStop,
+      supersede: () => {
+        superseded = true
+      },
+      promise
+    }
     olderPage = page
     void page.promise.finally(() => {
       if (olderPage !== page) {
         return
       }
       olderPage = null
-      if (!shouldStop()) {
-        if (getSnapshot().loadingOlder) {
-          setSnapshot({ ...getSnapshot(), loadingOlder: false })
-        }
+      if (!guardStopped() && getSnapshot().loadingOlder) {
+        setSnapshot({ ...getSnapshot(), loadingOlder: false })
       }
     })
     return page.promise

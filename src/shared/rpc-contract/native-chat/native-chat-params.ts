@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { isClipboardTextByteLengthOverLimit } from '../../clipboard/clipboard-text'
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
 
 // Expose the same transcript readers over RPC for paired mobile/web native chat.
@@ -59,7 +60,8 @@ export const MOBILE_NATIVE_CHAT_MAX_WINDOW = 2000
 const NativeChatFindPositionParams = lazyZodSchema(() =>
   z.object({
     entryId: z.string().min(1),
-    occurrence: z.number().int().nonnegative()
+    occurrence: z.number().int().nonnegative(),
+    sequence: z.number().int().nonnegative().optional()
   })
 )
 
@@ -70,7 +72,9 @@ export const NativeChatFindInputParams = lazyZodSchema(() =>
       .string()
       .min(1)
       .max(2048)
-      .refine((value) => value.trim().length > 0),
+      .refine(
+        (value) => value.trim().length > 0 && !isClipboardTextByteLengthOverLimit(value, 2048)
+      ),
     start: NativeChatFindPositionParams.optional(),
     offset: z.number().int().optional(),
     index: z.number().int().nonnegative().optional()

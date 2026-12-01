@@ -21,17 +21,13 @@ type FindSnapshot = {
   floor: number
   index: NativeChatFindIndex
 }
+type FindQuery = Pick<Parameters<Reads['findPage']>[0], 'revision' | 'query'>
 
 const completed = new Map<string, FindSnapshot>()
 let expiration: ReturnType<typeof setTimeout> | undefined
 const MAX_CACHED_SCANS = 16
 const MAX_DOCUMENT_BYTES = 32 * 1024 * 1024
-/** Finite pass budget so sustained concurrent writes cannot monopolize the Find permit. */
 const MAX_DELTA_CATCHUP_PASSES = 3
-
-function documentBytes({ entryId }: JournalFindPage['documents'][number]): number {
-  return 128 + 2 * entryId.length
-}
 
 function retainScan(snapshot: FindSnapshot): void {
   completed.delete(snapshot.key)
@@ -46,9 +42,7 @@ function retainScan(snapshot: FindSnapshot): void {
     completed.delete(oldest)
   }
   clearTimeout(expiration)
-  expiration = setTimeout(() => {
-    completed.clear()
-  }, 60_000)
+  expiration = setTimeout(() => completed.clear(), 60_000)
   unrefTimer(expiration)
 }
 
@@ -61,28 +55,33 @@ export function findInStructuredAgentSession(
   return withNativeChatFindAdmission(signal, async () => {
     for (let attempt = 0; attempt < 2; attempt++) {
       signal?.throwIfAborted()
-      const revision = await (reads.findCursor ? reads.findCursor(signal) : reads.cursor())
+      const startEntryId =
+        input.start && input.start.sequence === undefined ? input.start.entryId : undefined
+      const cursorRead = reads.findCursor
+        ? await reads.findCursor(signal, startEntryId)
+        : { cursor: await reads.cursor() }
+      const revision = cursorRead.cursor
+      const resolvedInput =
+        input.start && input.start.sequence === undefined && cursorRead.entrySequence !== undefined
+          ? { ...input, start: { ...input.start, sequence: cursorRead.entrySequence } }
+          : input
       const key = JSON.stringify([sessionId, revision.epoch, input.query])
       const kept = completed.get(key)
       const query = { query: input.query, revision }
-      let scan =
-        kept?.revision.sequence === revision.sequence
+      const scan =
+        (kept?.revision.sequence === revision.sequence
           ? kept
-          : kept && (await updateSnapshot(reads, kept, query, signal))
-      if (!scan) {
-        scan = await readSnapshot(reads, key, query, signal)
-      }
+          : kept && (await updateSnapshot(reads, kept, query, signal))) ??
+        (await readSnapshot(reads, key, query, signal))
       if (scan) {
         signal?.throwIfAborted()
         retainScan(scan)
-        return scan.index.select(input)
+        return scan.index.select(resolvedInput)
       }
     }
     return { error: 'superseded' }
   })
 }
-
-type FindQuery = Pick<Parameters<Reads['findPage']>[0], 'revision' | 'query'>
 
 async function readSnapshot(
   reads: Reads,
@@ -102,16 +101,12 @@ async function readSnapshot(
       signal
     )
     signal?.throwIfAborted()
-    if (page.changed) {
+    if (page.changed || (firstFloor !== undefined && page.floor !== firstFloor)) {
       return undefined
     }
-    if (firstFloor === undefined) {
-      firstFloor = page.floor
-    } else if (page.floor !== firstFloor) {
-      return undefined
-    }
+    firstFloor ??= page.floor
     for (const row of page.documents) {
-      bytes += documentBytes(row)
+      bytes += 128 + 2 * row.entryId.length
       if (bytes > MAX_DOCUMENT_BYTES) {
         throw new Error('Chat find exceeds its read budget')
       }
@@ -137,30 +132,23 @@ async function updateSnapshot(
   query: FindQuery,
   signal: AbortSignal | undefined
 ): Promise<FindSnapshot | undefined> {
-  let currentSnapshot = snapshot
+  let current = snapshot
   let targetSequence = query.revision.sequence
-  if (currentSnapshot.revision.sequence >= targetSequence) {
+  if (current.revision.sequence >= targetSequence) {
     return undefined
   }
   // Each pass freezes its event ceiling so concurrent writes never extend an in-flight pass.
   for (let pass = 0; pass < MAX_DELTA_CATCHUP_PASSES; pass++) {
     const passCeiling = targetSequence
-    const passRevision: AgentJournalCursor = {
-      epoch: query.revision.epoch,
-      sequence: passCeiling
-    }
+    const passRevision: AgentJournalCursor = { epoch: query.revision.epoch, sequence: passCeiling }
     const passQuery: FindQuery = { query: query.query, revision: passRevision }
     let observedSequence = passCeiling
-    let after = currentSnapshot.revision.sequence
+    let after = current.revision.sequence
     const changed = new Set<string>()
     while (after < passCeiling) {
       signal?.throwIfAborted()
       const page = await reads.findPage(
-        {
-          ...passQuery,
-          afterOrdinal: -1,
-          changes: { after, floor: currentSnapshot.floor }
-        },
+        { ...passQuery, afterOrdinal: -1, changes: { after, floor: current.floor } },
         signal
       )
       signal?.throwIfAborted()
@@ -180,50 +168,41 @@ async function updateSnapshot(
       after = nextAfter
     }
     const updated = new Map<string, JournalFindPage['documents'][number]>()
-    if (changed.size > 0) {
-      const distinctIds = [...changed]
-      for (let offset = 0; offset < distinctIds.length; offset += JOURNAL_FIND_PAGE_SIZE) {
-        const chunk = distinctIds.slice(offset, offset + JOURNAL_FIND_PAGE_SIZE)
-        let afterOrdinal = -1
-        for (;;) {
-          signal?.throwIfAborted()
-          const page = await reads.findPage(
-            {
-              ...passQuery,
-              afterOrdinal,
-              changedIds: chunk
-            },
-            signal
-          )
-          signal?.throwIfAborted()
-          if (page.changed || page.rescan || page.floor !== currentSnapshot.floor) {
-            return undefined
-          }
-          if (page.sequence !== undefined && page.sequence > observedSequence) {
-            observedSequence = page.sequence
-          }
-          for (const row of page.documents) {
-            updated.set(row.entryId, row)
-          }
-          if (page.nextOrdinal === null) {
-            break
-          }
-          afterOrdinal = page.nextOrdinal
+    const distinctIds = [...changed]
+    for (let offset = 0; offset < distinctIds.length; offset += JOURNAL_FIND_PAGE_SIZE) {
+      const chunk = distinctIds.slice(offset, offset + JOURNAL_FIND_PAGE_SIZE)
+      let afterOrdinal = -1
+      for (;;) {
+        signal?.throwIfAborted()
+        const page = await reads.findPage({ ...passQuery, afterOrdinal, changedIds: chunk }, signal)
+        signal?.throwIfAborted()
+        if (page.changed || page.rescan || page.floor !== current.floor) {
+          return undefined
         }
+        if (page.sequence !== undefined && page.sequence > observedSequence) {
+          observedSequence = page.sequence
+        }
+        for (const row of page.documents) {
+          updated.set(row.entryId, row)
+        }
+        if (page.nextOrdinal === null) {
+          break
+        }
+        afterOrdinal = page.nextOrdinal
       }
     }
     signal?.throwIfAborted()
     try {
-      currentSnapshot.index.apply(changed, updated)
+      current.index.apply(changed, updated)
     } catch (error) {
-      completed.delete(currentSnapshot.key)
+      completed.delete(current.key)
       throw error
     }
-    currentSnapshot = { ...currentSnapshot, revision: passRevision }
+    current = { ...current, revision: passRevision }
     if (observedSequence <= passCeiling) {
-      return currentSnapshot
+      return current
     }
     targetSequence = observedSequence
   }
-  return currentSnapshot
+  return current
 }

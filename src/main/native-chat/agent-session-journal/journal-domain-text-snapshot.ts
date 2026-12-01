@@ -3,6 +3,7 @@ import type Database from '../../sqlite/sync-database'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { appendJournalTextTail, writeJournalTextPayload } from './journal-text-tail'
+import { recordJournalFindTextDelta } from './database/journal-find-delta-schema'
 import { journalItemStatusMetadata } from './journal-item-status-metadata'
 import { isAdmissibleAgentJournalMessageMetadata } from '../../../shared/agent-session/journal/agent-session-journal-schemas'
 import { AgentSessionJournalError } from './writing/journal-write-guards'
@@ -50,5 +51,6 @@ export function writeJournalDomainTextSnapshot(
     return true
   }
   writeJournalTextPayload(db, target, item)
+  recordJournalFindTextDelta(db, target, item)
   return true
 }

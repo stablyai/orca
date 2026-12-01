@@ -275,6 +275,7 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
         .STRUCTURED_AGENT_SESSION_METHODS,
     {
       streamingNames: [
+        'agentSession.find',
         'agentSession.subscribe',
         'agentSession.subscribeStatus',
         'agentSession.subscribeTurnCompletions'

@@ -158,7 +158,11 @@ export function journalSqlReads(
   const provenance = async (itemId: string) =>
     (await read({ kind: 'item-provenance', itemId })).provenance
   return {
-    findCursor: async (signal) => (await metadata(signal)).cursor,
+    findCursor: (signal, entryId) =>
+      read(
+        { kind: 'find-cursor', ...(entryId ? { entryId } : {}) },
+        signal ? { signal } : undefined
+      ),
     findPage: (find, signal) =>
       read({ kind: 'find-page', ...find }, signal ? { signal } : undefined),
     mailObservation: async (attempt) =>

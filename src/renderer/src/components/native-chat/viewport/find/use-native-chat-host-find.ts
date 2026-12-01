@@ -16,15 +16,14 @@ import {
 } from '../../../../../../shared/native-chat/find/native-chat-session-find'
 import { useNativeChatViewRef } from '../../pane/ownership/native-chat-view-memory'
 import { nativeChatFindStartOnScreen } from './native-chat-find-target'
+import { isTextSearchQueryTooLarge } from '@/lib/text-search/text-match-ranges'
 
 /** Searches the chat's whole history on the host that owns it. */
 export type NativeChatFindSearch = {
   run: (input: NativeChatFindInput, signal?: AbortSignal) => Promise<NativeChatFindOutcome>
-  /** Changes when the chat's content does, so open results refresh. */
   revision: unknown
 }
 
-/** A host match to show: `navigationId` changes on each search or step the reader makes. */
 export type NativeChatFindTarget = NativeChatFindPosition & {
   navigationId: number
   restoreOnly?: boolean
@@ -34,7 +33,6 @@ export type NativeChatHostFind =
   | { mode: 'dom' }
   | {
       mode: 'host'
-      /** No result for the typed query yet. */
       pending: boolean
       totalMatches: number
       activeIndex: number
@@ -50,11 +48,11 @@ type Run = NativeChatFindSearch['run']
 type Request = {
   run: Run
   query: string
-  restoreOnly?: boolean
   start?: NativeChatFindPosition
   offset: number
   index?: number
   navigationId: number
+  restoreOnly?: boolean
 }
 type Shown = {
   run: Run
@@ -62,11 +60,11 @@ type Shown = {
   result: NativeChatFindResult
   activeIndex: number
   match: NativeChatFindPosition | null
-  restoreOnly?: boolean
   navigationId: number
+  restoreOnly?: boolean
 }
 
-/** Runs only while the bar has a query; each newer request replaces the one before it. */
+/** Runs whole-chat host Find; falls back to DOM Find when unsupported or on error. */
 export function useNativeChatHostFind({
   search,
   query,
@@ -78,11 +76,9 @@ export function useNativeChatHostFind({
   query: string
   isVisible: boolean
   restoredQuery: string | null
-  /** Transcript root used to read the message on screen where a new query starts. */
   rootRef: RefObject<HTMLDivElement | null>
 }): NativeChatHostFind {
-  const hasQuery = query.trim().length > 0
-  const searchQuery = hasQuery ? query : ''
+  const searchQuery = query.trim().length > 0 && !isTextSearchQueryTooLarge(query) ? query : ''
   const run = search?.run
   const [unsupportedRun, setUnsupportedRun] = useState<Run | null>(null)
   const [failed, setFailed] = useState<{ run: Run; query: string } | null>(null)
@@ -102,8 +98,7 @@ export function useNativeChatHostFind({
       keptMatchRef.current = { query: shown.query, match: shown.match }
     }
   }, [keptMatchRef, run, shown])
-  const unsupported = run !== undefined && unsupportedRun === run
-  const active = Boolean(run) && !unsupported && isVisible
+  const active = Boolean(run) && run !== unsupportedRun && isVisible
 
   useEffect(() => {
     if (!active || !run || !searchQuery) {
@@ -111,15 +106,23 @@ export function useNativeChatHostFind({
     }
     const timer = setTimeout(() => {
       const kept = keptMatchRef.current
-      const restoreOnly = searchQuery === restoredQuery && kept?.query === searchQuery
-      navigationRef.current += 1
+      const existing =
+        shownRef.current?.run === run && shownRef.current.query === searchQuery
+          ? shownRef.current
+          : null
+      const preserve =
+        existing?.match ??
+        (searchQuery === restoredQuery && kept?.query === searchQuery ? kept.match : null)
+      if (!existing) {
+        navigationRef.current += 1
+      }
       setRequest({
         run,
         query: searchQuery,
-        start: restoreOnly ? kept.match : nativeChatFindStartOnScreen(rootRef.current),
-        restoreOnly,
+        start: preserve ?? nativeChatFindStartOnScreen(rootRef.current),
+        restoreOnly: preserve !== null,
         offset: 0,
-        navigationId: navigationRef.current
+        navigationId: existing?.navigationId ?? navigationRef.current
       })
     }, QUERY_DEBOUNCE_MS)
     return () => clearTimeout(timer)
@@ -133,10 +136,7 @@ export function useNativeChatHostFind({
     const { query: submitted, start, offset, index } = request
     const localNavAtStart = localNavigationRef.current
     void run(
-      {
-        query: submitted,
-        ...(index !== undefined ? { index } : { start, offset })
-      },
+      { query: submitted, ...(index !== undefined ? { index } : { start, offset }) },
       controller.signal
     ).then(
       (outcome) => {
@@ -149,20 +149,14 @@ export function useNativeChatHostFind({
           return
         }
         if ('error' in outcome) {
-          // A superseded first search with no shown result falls back to DOM Find so pending never wedges.
-          const currentShown = shownRef.current
-          if (
-            outcome.error !== 'superseded' ||
-            currentShown?.run !== run ||
-            currentShown.query !== submitted
-          ) {
+          const cur = shownRef.current
+          if (outcome.error !== 'superseded' || cur?.run !== run || cur.query !== submitted) {
             setFailed({ run, query: submitted })
           }
           return
         }
         setFailed(null)
-        // A local step superseded this background refresh; keep the newer selection and re-anchor on next refresh.
-        if (request.restoreOnly && localNavigationRef.current !== localNavAtStart) {
+        if (localNavigationRef.current !== localNavAtStart) {
           seenRevisionRef.current = null
           return
         }
@@ -186,7 +180,6 @@ export function useNativeChatHostFind({
     return () => controller.abort()
   }, [active, run, request, searchQuery])
 
-  // Streamed rows change the counts: search again from the shown match, without moving to it.
   const revision = search?.revision
   const seenRevisionRef = useRef(revision)
   useEffect(() => {
@@ -202,19 +195,18 @@ export function useNativeChatHostFind({
     }
     const timer = setTimeout(() => {
       seenRevisionRef.current = revision
-      const currentShown = shownRef.current?.run === run ? shownRef.current : null
-      const match = currentShown?.match
-      setRequest((previous) =>
-        previous?.run === run && previous.query === searchQuery
+      const cur = shownRef.current?.run === run ? shownRef.current : null
+      setRequest((prev) =>
+        prev?.run === run && prev.query === searchQuery
           ? {
               run,
               query: searchQuery,
-              start: match ?? previous.start,
+              start: cur?.match ?? prev.start,
               offset: 0,
-              navigationId: currentShown?.navigationId ?? previous.navigationId,
-              restoreOnly: true
+              navigationId: cur?.navigationId ?? prev.navigationId,
+              restoreOnly: cur?.restoreOnly ?? prev.restoreOnly
             }
-          : previous
+          : prev
       )
     }, CONTENT_REFRESH_MS)
     return () => clearTimeout(timer)
@@ -222,92 +214,57 @@ export function useNativeChatHostFind({
 
   const step = useCallback(
     (delta: 1 | -1) => {
-      const current = shownRef.current
-      if (!run || !current || current.run !== run || current.result.totalMatches === 0) {
+      const cur = shownRef.current
+      if (!run || !cur || cur.run !== run || !cur.result.totalMatches) {
         return
       }
-      navigationRef.current += 1
-      const navigationId = navigationRef.current
-      const local = stepNativeChatFindLocally(current.result, current.activeIndex, delta)
+      const navigationId = ++navigationRef.current
+      const local = stepNativeChatFindLocally(cur.result, cur.activeIndex, delta)
       if (local) {
         localNavigationRef.current += 1
-        setShown({ ...current, ...local, navigationId, restoreOnly: false })
-        return
+        setShown({ ...cur, ...local, navigationId, restoreOnly: false })
+      } else {
+        setRequest({
+          run,
+          query: cur.query,
+          start: cur.match ?? undefined,
+          offset: delta,
+          navigationId
+        })
       }
-      setRequest({
-        run,
-        query: current.query,
-        start: current.match ?? undefined,
-        offset: delta,
-        navigationId
-      })
     },
     [run]
   )
 
   const selectIndex = useCallback(
     (index: number) => {
-      const current = shownRef.current
-      if (!run || !current || current.run !== run || current.result.totalMatches === 0) {
+      const cur = shownRef.current
+      if (!run || !cur || cur.run !== run || !cur.result.totalMatches) {
         return
       }
-      const total = current.result.totalMatches
+      const total = cur.result.totalMatches
       const normalized = ((index % total) + total) % total
-      navigationRef.current += 1
-      const navigationId = navigationRef.current
-      const entry = current.result.navigation.find(
-        (candidate) =>
-          normalized >= candidate.startIndex && normalized < candidate.startIndex + candidate.count
-      )
-      if (entry) {
+      const navigationId = ++navigationRef.current
+      const local = stepNativeChatFindLocally(cur.result, normalized, 0)
+      if (local) {
         localNavigationRef.current += 1
-        setShown({
-          ...current,
-          activeIndex: normalized,
-          match: {
-            entryId: entry.entryId,
-            occurrence: normalized - entry.startIndex,
-            ...(entry.sequence !== undefined ? { sequence: entry.sequence } : {})
-          },
-          navigationId,
-          restoreOnly: false
-        })
-        return
+        setShown({ ...cur, ...local, navigationId, restoreOnly: false })
+      } else {
+        setRequest({ run, query: cur.query, offset: 0, index: normalized, navigationId })
       }
-      setRequest({
-        run,
-        query: current.query,
-        offset: 0,
-        index: normalized,
-        navigationId
-      })
     },
     [run]
   )
 
   const showing = shown && shown.run === run && shown.query === searchQuery ? shown : null
-  const entryId = showing?.match?.entryId
-  const occurrence = showing?.match?.occurrence
-  const sequence = showing?.match?.sequence
-  const navigationId = showing?.navigationId
-  const restoreOnly = showing?.restoreOnly
-  // Stable while the match is: the highlighter searches the page again when it changes.
   const target = useMemo(
     () =>
-      entryId !== undefined && occurrence !== undefined && navigationId !== undefined
-        ? {
-            entryId,
-            occurrence,
-            ...(sequence !== undefined ? { sequence } : {}),
-            navigationId,
-            restoreOnly
-          }
+      showing?.match
+        ? { ...showing.match, navigationId: showing.navigationId, restoreOnly: showing.restoreOnly }
         : null,
-    [entryId, occurrence, sequence, navigationId, restoreOnly]
+    [showing]
   )
-  const failedForQuery =
-    Boolean(searchQuery) && failed?.run === run && failed?.query === searchQuery
-  if (!active || failedForQuery) {
+  if (!active || (Boolean(searchQuery) && failed?.run === run && failed?.query === searchQuery)) {
     return { mode: 'dom' }
   }
   return {

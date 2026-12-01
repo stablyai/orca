@@ -24,7 +24,15 @@ CREATE INDEX IF NOT EXISTS journal_items_send_place
 const AGENT_SESSION_TAB_LOOKUP_INDEX = `
 CREATE INDEX IF NOT EXISTS agent_session_tabs_session ON agent_session_tabs(session_id);`
 
+// Whole-chat Find scans only searchable root user/assistant messages in transcript order.
+const JOURNAL_FIND_SEARCHABLE_INDEX = `
+CREATE INDEX IF NOT EXISTS journal_items_searchable_position
+  ON journal_items(session_id, epoch, sequence, sequence_index, ordinal)
+  WHERE hidden=0 AND kind='message' AND root=1 AND subagent_row=0 AND message_role IN ('user', 'assistant');`
+
 /** Lookup indexes added without a user_version change. */
 export function ensureJournalLookupIndexes(db: Database.Database): void {
-  db.exec(`${JOURNAL_SUBMISSION_WINDOW_INDEXES}${AGENT_SESSION_TAB_LOOKUP_INDEX}`)
+  db.exec(
+    `${JOURNAL_SUBMISSION_WINDOW_INDEXES}${AGENT_SESSION_TAB_LOOKUP_INDEX}${JOURNAL_FIND_SEARCHABLE_INDEX}`
+  )
 }

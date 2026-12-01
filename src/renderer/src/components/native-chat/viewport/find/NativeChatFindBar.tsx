@@ -53,13 +53,11 @@ export function NativeChatFindBar({
     if (activeExtra) {
       return { index: activeExtra.index, navigationId: activeExtra.navigationId }
     }
-    if (hostZeroSettled) {
-      return { index: 0, navigationId: 0, restoreOnly: query === restoredQuery }
-    }
-    return null
+    return hostZeroSettled
+      ? { index: 0, navigationId: 0, restoreOnly: query === restoredQuery }
+      : null
   }, [activeExtra, host.mode, hostZeroSettled, query, restoredQuery])
-  const hasQuery = query.trim().length > 0
-  const searchQuery = hasQuery ? query : ''
+  const searchQuery = query.trim().length > 0 ? query : ''
   const page = useNativeChatFindMatches({
     rootRef,
     barRef,
@@ -87,50 +85,39 @@ export function NativeChatFindBar({
           ? 0
           : null
   const selectExtra = useCallback(
-    (index: number) => {
-      setExtraSelection((previous) => ({
-        query,
-        index,
-        navigationId: (previous?.navigationId ?? 0) + 1
-      }))
-    },
+    (index: number) =>
+      setExtraSelection((prev) => ({ query, index, navigationId: (prev?.navigationId ?? 0) + 1 })),
     [query]
   )
   const stepMerged = useCallback(
     (delta: 1 | -1) => {
       if (host.mode !== 'host') {
-        page.step(delta)
-        return
+        return page.step(delta)
       }
       if (hostCount + extraCount === 0) {
         return
       }
       if (hostCount === 0) {
-        const base = effectiveExtraIndex ?? 0
-        selectExtra((((base + delta) % extraCount) + extraCount) % extraCount)
-        return
+        return selectExtra(
+          ((((effectiveExtraIndex ?? 0) + delta) % extraCount) + extraCount) % extraCount
+        )
       }
       if (extraCount === 0) {
         setExtraSelection(null)
-        host.step(delta)
-        return
+        return host.step(delta)
       }
       if (effectiveExtraIndex === null) {
         if (delta === 1 && host.activeIndex === hostCount - 1) {
-          selectExtra(0)
-          return
+          return selectExtra(0)
         }
         if (delta === -1 && host.activeIndex === 0) {
-          selectExtra(extraCount - 1)
-          return
+          return selectExtra(extraCount - 1)
         }
-        host.step(delta)
-        return
+        return host.step(delta)
       }
       const nextExtra = effectiveExtraIndex + delta
       if (nextExtra >= 0 && nextExtra < extraCount) {
-        selectExtra(nextExtra)
-        return
+        return selectExtra(nextExtra)
       }
       setExtraSelection(null)
       host.selectIndex(nextExtra >= extraCount ? 0 : hostCount - 1)
@@ -161,7 +148,7 @@ export function NativeChatFindBar({
   }, [inputRef, takeOpenFocus])
 
   const status =
-    pending || !hasQuery
+    pending || !searchQuery
       ? ''
       : matchCount === 0
         ? t('components.native-chat.find.noResults', 'No results')

@@ -30,6 +30,7 @@ import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
 import { readAgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-body-admission'
 import { AgentSessionJournalError } from './writing/journal-write-guards'
 import { foldJournalTurnTextTails } from './journal-text-tail'
+import { recordJournalFindTextDelta } from './database/journal-find-delta-schema'
 import { writeJournalDomainItemRow } from './journal-domain-item-row-write'
 import {
   hydrateJournalStoredItem,
@@ -170,6 +171,7 @@ export function writeJournalDomainCurrentItem(
   }
   refreshJournalDomainAcceptedHandover(db, target, next.itemId)
   foldJournalTurnTextTails(db, target, next, input.previous?.item)
+  recordJournalFindTextDelta(db, target, next, input.previous?.item, input.hidden)
   const oldReport =
     previousReport?.queue_failure_report_turn_item_id == null
       ? null

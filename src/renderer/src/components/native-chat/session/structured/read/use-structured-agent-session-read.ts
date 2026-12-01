@@ -8,6 +8,7 @@ import type { RuntimeClientTarget } from '../../../../../../../shared/remote-run
 import { getStructuredAgentSessionReadOwner } from './structured-agent-session-read-owner'
 import { nativeChatShowsPromptSuggestions } from '../../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { StructuredAgentSessionReadSnapshot } from './structured-agent-session-read-owner-contract'
+import { useStructuredAgentSessionHistoryWindow } from './use-structured-agent-session-history-window'
 
 function useReadOwnerSnapshot(
   sessionId: string,
@@ -35,6 +36,15 @@ export function useStructuredAgentSessionRead(args: {
 }) {
   const { sessionId, target, isVisible = true, showsReplyText = false } = args
   const { owner, snapshot } = useReadOwnerSnapshot(sessionId, target)
+  const historyWindow = useStructuredAgentSessionHistoryWindow({
+    sessionId,
+    target,
+    owner,
+    ownerState: snapshot.state,
+    ownerLoadingOlder: snapshot.loadingOlder,
+    ownerGeneration: snapshot.olderHistoryGeneration
+  })
+  const effectiveShowsReplyText = showsReplyText && !historyWindow.inHistoryWindow
   const isViewed = args.isViewed ?? isVisible
   const environmentId = target.kind === 'environment' ? target.environmentId : null
   const observationKey = structuredAttentionReadObservation(snapshot.state)
@@ -48,13 +58,13 @@ export function useStructuredAgentSessionRead(args: {
     if (isVisible) {
       return owner.activate({
         getState: useAppStore.getState,
-        showsReplyText,
+        showsReplyText: effectiveShowsReplyText,
         subscribeRetryNow: (retry) =>
           environmentId ? subscribeRuntimeHostContactRegained(environmentId, retry) : () => {}
       })
     }
     return undefined
-  }, [isVisible, owner, environmentId, showsPromptSuggestions, showsReplyText])
+  }, [isVisible, owner, environmentId, showsPromptSuggestions, effectiveShowsReplyText])
   useEffect(() => {
     const observedCursor = snapshot.state.cursor
     if (!isViewed) {
@@ -77,12 +87,12 @@ export function useStructuredAgentSessionRead(args: {
   }, [isViewed, observationKey, owner, sessionId, snapshot.state.cursor, target])
 
   return {
-    state: snapshot.state,
+    state: historyWindow.state,
     readCurrent: snapshot.current,
-    loadingOlder: snapshot.loadingOlder,
-    olderHistoryGeneration: snapshot.olderHistoryGeneration,
+    loadingOlder: historyWindow.loadingOlder,
+    olderHistoryGeneration: historyWindow.olderHistoryGeneration,
     initialHistoryAutoLoad: snapshot.initialHistoryAutoLoad,
-    loadOlder: owner.loadOlder,
+    loadOlder: historyWindow.loadOlder,
     retainHistory: owner.retainHistory,
     trimHistory: owner.trimHistory,
     providerSession: snapshot.providerSession

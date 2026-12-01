@@ -13,7 +13,10 @@ import type { RuntimeClientTarget } from '../../../../../../../shared/remote-run
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { NATIVE_CHAT_INITIAL_LIMIT } from '../../../viewport/history/native-chat-pagination'
 import { OLDER_PAGE_ANCHOR_ATTEMPTS } from './structured-agent-session-older-page-read'
-import { catchUpReturnToLivePage } from './structured-agent-session-return-to-live'
+import {
+  catchUpReturnToLivePage,
+  resetHistoryAction
+} from './structured-agent-session-return-to-live'
 
 const RETURN_TO_LIVE_RETRY_DELAYS_MS = [1_000, 2_000, 4_000] as const
 
@@ -61,19 +64,9 @@ export function createStructuredAgentSessionReadHydrate({
     }
     setProviderSession(result.providerSession)
     if (!result.ok) {
-      if (shouldStop()) {
-        return
+      if (!shouldStop()) {
+        applyResetResult(result)
       }
-      apply({
-        type: 'event',
-        event: {
-          type: 'reset',
-          sessionId,
-          reset: result.reset,
-          page: result.page,
-          fence: result.fence ?? 0
-        }
-      })
       return
     }
     if (shouldStop()) {
@@ -125,6 +118,14 @@ export function createStructuredAgentSessionReadHydrate({
       restored = getState().items.filter(countsTowardInitialHistory).length
     }
   }
+  const resetRetryState = (): void => {
+    autoRetryAfter = 0
+    retryAttempt = 0
+    clearRetryTimer()
+  }
+  const applyResetResult = (result: Extract<AgentSessionHistoryResult, { ok: false }>): void => {
+    apply(resetHistoryAction(sessionId, result))
+  }
   const scheduleRetry = (shouldStop: () => boolean): void => {
     clearRetryTimer()
     if (
@@ -140,7 +141,6 @@ export function createStructuredAgentSessionReadHydrate({
     retryTimer = setTimeout(() => {
       retryTimer = null
       if (!shouldStop() && getState().hasNewer) {
-        // Preserve retryAttempt across timer callbacks so persistent failures stay bounded.
         returnToLive(shouldStop, 'retry-timer')
       }
     }, delay)
@@ -156,26 +156,19 @@ export function createStructuredAgentSessionReadHydrate({
       const result = await callStructuredAgentSession<AgentSessionHistoryResult>(
         target,
         'agentSession.history',
-        { sessionId, direction: 'tail', limit: AGENT_SESSION_HISTORY_MAX_LIMIT }
+        {
+          sessionId,
+          direction: 'tail',
+          limit: AGENT_SESSION_HISTORY_MAX_LIMIT
+        }
       )
       if (shouldStop()) {
         return
       }
       setProviderSession(result.providerSession)
       if (!result.ok) {
-        autoRetryAfter = 0
-        retryAttempt = 0
-        clearRetryTimer()
-        apply({
-          type: 'event',
-          event: {
-            type: 'reset',
-            sessionId,
-            reset: result.reset,
-            page: result.page,
-            fence: result.fence ?? 0
-          }
-        })
+        resetRetryState()
+        applyResetResult(result)
         return
       }
       const caughtUp = await catchUpReturnToLivePage({
@@ -186,29 +179,12 @@ export function createStructuredAgentSessionReadHydrate({
         shouldStop
       })
       if (caughtUp.status === 'reset') {
-        autoRetryAfter = 0
-        retryAttempt = 0
-        clearRetryTimer()
-        apply({
-          type: 'event',
-          event: {
-            type: 'reset',
-            sessionId,
-            reset: caughtUp.result.reset,
-            page: caughtUp.result.page,
-            fence: caughtUp.result.fence ?? 0
-          }
-        })
-        return
-      }
-      if (caughtUp.status === 'ready') {
-        autoRetryAfter = 0
-        retryAttempt = 0
-        clearRetryTimer()
+        resetRetryState()
+        applyResetResult(caughtUp.result)
+      } else if (caughtUp.status === 'ready') {
+        resetRetryState()
         apply({ type: 'return-to-live', page: caughtUp.page })
-        return
-      }
-      if (caughtUp.status === 'stale' && !shouldStop()) {
+      } else if (caughtUp.status === 'stale' && !shouldStop()) {
         scheduleRetry(outerStop)
       }
     } catch {
@@ -218,10 +194,7 @@ export function createStructuredAgentSessionReadHydrate({
     }
   }
   const returnToLive = (shouldStop: () => boolean, mode: ReturnToLiveMode = 'manual'): void => {
-    if (shouldStop()) {
-      return
-    }
-    if (activeReturnStop !== null && !activeReturnStop()) {
+    if (shouldStop() || (activeReturnStop !== null && !activeReturnStop())) {
       return
     }
     if (mode === 'automatic') {
@@ -233,9 +206,7 @@ export function createStructuredAgentSessionReadHydrate({
         return
       }
     } else if (mode === 'manual') {
-      clearRetryTimer()
-      retryAttempt = 0
-      autoRetryAfter = 0
+      resetRetryState()
     }
     const id = ++returnGeneration
     const stopped = () => shouldStop() || id !== returnGeneration
@@ -256,9 +227,7 @@ export function createStructuredAgentSessionReadHydrate({
     cancelReturnToLive(): void {
       returnGeneration += 1
       activeReturnStop = null
-      autoRetryAfter = 0
-      retryAttempt = 0
-      clearRetryTimer()
+      resetRetryState()
     }
   })
 }

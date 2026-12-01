@@ -7,22 +7,21 @@ export type JournalFindDocument = NativeChatFindDocument & {
   sequence: number
   sequenceIndex: number
 }
-
-export type JournalFindPosition = {
-  sequence: number
-  sequenceIndex: number
-  ordinal: number
+export type JournalFindPosition = { sequence: number; sequenceIndex: number; ordinal: number }
+export type JournalFindCursorRequest = { kind: 'find-cursor'; entryId?: string }
+export type JournalFindCursorResult = {
+  kind: 'find-cursor'
+  cursor: AgentJournalCursor
+  entrySequence?: number
 }
 
 export type JournalFindPageRequest = {
   kind: 'find-page'
   query: string
   afterOrdinal: number
-  /** Keyset cursor for cold scans over `journal_items_visible_position` starting at context floor. */
   afterPosition?: JournalFindPosition
   revision: AgentJournalCursor
   changes?: { after: number; floor: number }
-  /** Paginate body search over a deduplicated set of changed item IDs without rescanning history. */
   changedIds?: readonly string[]
 }
 
@@ -33,7 +32,6 @@ export type JournalFindPage = {
   documents: JournalFindDocument[]
   changed?: true
   floor: number
-  /** Latest observed journal sequence in this epoch; monotonic tail appends do not abort scans. */
   sequence?: number
   changedIds?: string[]
   nextChange?: number
@@ -41,7 +39,10 @@ export type JournalFindPage = {
 }
 
 export type JournalSqlFindReads = {
-  findCursor(signal?: AbortSignal): Promise<AgentJournalCursor>
+  findCursor(
+    signal?: AbortSignal,
+    entryId?: string
+  ): Promise<{ cursor: AgentJournalCursor; entrySequence?: number }>
   findPage(
     input: Omit<JournalFindPageRequest, 'kind'>,
     signal?: AbortSignal

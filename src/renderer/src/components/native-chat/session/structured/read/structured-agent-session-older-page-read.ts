@@ -13,7 +13,10 @@ import type {
   NativeChatFindHistoryRequest,
   NativeChatOlderPageResult
 } from '../../../viewport/history/native-chat-pagination'
-import { catchUpReturnToLivePage } from './structured-agent-session-return-to-live'
+import {
+  catchUpReturnToLivePage,
+  resetHistoryAction
+} from './structured-agent-session-return-to-live'
 
 /** Bounded so a busy stream cannot turn one scroll-to-top into an endless read chain. */
 export const OLDER_PAGE_ANCHOR_ATTEMPTS = 3
@@ -84,21 +87,20 @@ async function readStructuredFindHistory({
   shouldStop: () => boolean
   find: NativeChatFindHistoryRequest
 }): Promise<NativeChatOlderPageResult> {
-  const initialState = getState()
-  if (initialState.items.some((item) => item.itemId === find.entryId)) {
+  const initial = getState()
+  if (initial.items.some((item) => item.itemId === find.entryId)) {
     return 'applied'
   }
-  const epoch = initialState.epoch
+  const epoch = initial.epoch
   if (!epoch || (!find.returnToLive && find.sequence === undefined)) {
     return 'exhausted'
   }
-  const liveSequence = initialState.cursor?.sequence
-  const nearLiveTail =
+  const nearTail =
     find.returnToLive === true ||
-    (liveSequence !== undefined &&
+    (initial.cursor?.sequence !== undefined &&
       find.sequence !== undefined &&
-      find.sequence + FIND_WINDOW_TRAILING_SEQUENCES >= liveSequence)
-  const readWindow = async (
+      find.sequence + FIND_WINDOW_TRAILING_SEQUENCES >= initial.cursor.sequence)
+  const readWindow = (
     params:
       | { direction: 'tail' }
       | { direction: 'before'; cursor: { epoch: string; sequence: number } }
@@ -111,7 +113,7 @@ async function readStructuredFindHistory({
   const superseded = () => find.signal.aborted || shouldStop() || getState().epoch !== epoch
   try {
     let response = await readWindow(
-      nearLiveTail
+      nearTail
         ? { direction: 'tail' }
         : {
             direction: 'before',
@@ -124,7 +126,7 @@ async function readStructuredFindHistory({
     if (!response.ok) {
       return 'failed'
     }
-    const applyCaughtUpReturnToLive = async (
+    const applyReturnToLive = async (
       initialPage: typeof response.page
     ): Promise<NativeChatOlderPageResult> => {
       const caughtUp = await catchUpReturnToLivePage({
@@ -138,16 +140,7 @@ async function readStructuredFindHistory({
         return 'superseded'
       }
       if (caughtUp.status === 'reset') {
-        apply({
-          type: 'event',
-          event: {
-            type: 'reset',
-            sessionId,
-            reset: caughtUp.result.reset,
-            page: caughtUp.result.page,
-            fence: caughtUp.result.fence ?? 0
-          }
-        })
+        apply(resetHistoryAction(sessionId, caughtUp.result))
         return 'applied'
       }
       if (caughtUp.status === 'stale') {
@@ -157,10 +150,9 @@ async function readStructuredFindHistory({
       return 'applied'
     }
     if (find.returnToLive) {
-      return await applyCaughtUpReturnToLive(response.page)
+      return await applyReturnToLive(response.page)
     }
     if (!response.page.items.some((item) => item.itemId === find.entryId)) {
-      // A dense batch or byte budget cut above the target; retry anchored right after its sequence.
       response = await readWindow({
         direction: 'before',
         cursor: { epoch, sequence: find.sequence! + 1 }
@@ -179,7 +171,7 @@ async function readStructuredFindHistory({
       apply({ type: 'history-window', page: response.page })
       return 'applied'
     }
-    return await applyCaughtUpReturnToLive(response.page)
+    return await applyReturnToLive(response.page)
   } catch {
     return superseded() ? 'superseded' : 'failed'
   }
