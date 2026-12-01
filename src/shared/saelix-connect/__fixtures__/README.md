@@ -1,14 +1,18 @@
 # Saelix Connect discovery manifest fixtures
 
-Vendored from the merged specification in `Studio-Saelix/miotsu`:
+Vendored from the specification in `Studio-Saelix/miotsu`:
 
 - Merge commit `e7d2a7e5a3b05652bb16f0d020aeb6ec660f8f9e` (PR #23, `docs/saelix-connect-spec`).
 - Spec content commit `6a9de4c4cbf037793243f0a9a6a4cb7b1b3d5d58`.
+- Authentication-conditional fix `79c5869db206e30a942597a88b1604f13042e78e`
+  (PR #25, pending merge), which adds the Level 1 and auth-without-revocation
+  fixtures.
 - Source directory `docs/dev/saelix-connect/fixtures/`.
 
-`valid/discovery-manifest.json` and the eight `invalid/discovery-manifest-*.json`
-files are byte copies of the specification fixtures. Do not edit them here: a
-change belongs upstream in miotsu first, then re-vendor.
+`valid/discovery-manifest.json`, `valid/discovery-manifest-level1.json` and the
+nine `invalid/discovery-manifest-*.json` files are byte copies of the
+specification fixtures. Do not edit them here: a change belongs upstream in
+miotsu first, then re-vendor.
 
 The fixtures describe an instance served from `https://miotsu.example.test`, so
 tests pass that origin as the manifest origin.

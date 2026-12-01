@@ -15,8 +15,8 @@ const PROFILE_VERSION_PATTERN = /^[1-9][0-9]*$/
 const CAPABILITY_NAME_PATTERN = /^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)+$/
 const PROFILE_MEMBERS = ['id', 'version'] as const
 const CAPABILITY_MEMBERS = ['name', 'version', 'tier', 'description'] as const
-const CORE_CAPABILITY = 'tokens.revoke'
-// `03-capabilities.md` section 4: a Level 2 Planning Profile instance advertises these.
+const TOKENS_REVOKE_CAPABILITY = 'tokens.revoke'
+// `03-capabilities.md` sections 3-4: revocation is conditional; planning adds its Level 2 set.
 const PLANNING_LEVEL_2_CAPABILITIES = [
   'projects.read',
   'issues.read',
@@ -72,7 +72,8 @@ function readProfile(
 export function readCapabilities(
   root: JsonObject,
   context: DiscoveryValidationContext,
-  planningProfilePresent: boolean
+  planningProfilePresent: boolean,
+  authenticationPresent: boolean
 ): SaelixConnectCapability[] | undefined {
   const seenNames = new Set<string>()
   const capabilities = readArray(
@@ -88,12 +89,12 @@ export function readCapabilities(
     return undefined
   }
   const names = new Set(capabilities.map((capability) => capability.name))
-  if (!names.has(CORE_CAPABILITY)) {
+  if (authenticationPresent && !names.has(TOKENS_REVOKE_CAPABILITY)) {
     addFailure(
       context,
       'capability_core_missing',
       '/capabilities',
-      `must advertise the core capability "${CORE_CAPABILITY}"`
+      `a non-empty api.authentication requires "${TOKENS_REVOKE_CAPABILITY}"`
     )
   }
   if (planningProfilePresent) {

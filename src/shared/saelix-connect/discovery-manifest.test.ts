@@ -23,6 +23,7 @@ type FixtureExpectation =
 
 const FIXTURES: readonly FixtureExpectation[] = [
   { file: 'valid/discovery-manifest.json', expect: 'valid' },
+  { file: 'valid/discovery-manifest-level1.json', expect: 'valid' },
   { file: 'valid/discovery-manifest-mcp.json', expect: 'valid' },
   { file: 'valid/discovery-manifest-without-mcp.json', expect: 'valid' },
   {
@@ -57,6 +58,12 @@ const FIXTURES: readonly FixtureExpectation[] = [
   },
   {
     file: 'invalid/discovery-manifest-missing-core-capability.json',
+    expect: 'invalid',
+    code: 'capability_core_missing',
+    path: '/capabilities'
+  },
+  {
+    file: 'invalid/discovery-manifest-auth-without-revocation.json',
     expect: 'invalid',
     code: 'capability_core_missing',
     path: '/capabilities'
@@ -147,10 +154,40 @@ describe('discovery manifest fixtures', () => {
     }
     expect(result.manifest.protocol).toBe('saelix-connect')
     expect(result.manifest.installation.id).toBe('3f2504e0-4f89-41d3-9a0c-0305e82c3301')
-    expect(result.manifest.api.authentication[0]?.header).toBe('x-api-key')
+    expect(result.manifest.api.authentication?.[0]?.header).toBe('x-api-key')
     expect(result.manifest.capabilities.map((capability) => capability.name)).toContain(
       'tokens.revoke'
     )
+  })
+})
+
+describe('discovery manifest authentication', () => {
+  it('accepts an omitted authentication list as discovery-only', () => {
+    const result = parseFixture('valid/discovery-manifest-level1.json')
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.manifest.api.authentication).toBeUndefined()
+    }
+  })
+
+  it('accepts an empty authentication list without tokens.revoke', () => {
+    const manifest = validManifest()
+    manifest.api.authentication = []
+    manifest.capabilities = manifest.capabilities.filter(
+      (capability) => capability.name !== 'tokens.revoke'
+    )
+    expect(validate(manifest).ok).toBe(true)
+  })
+
+  it('requires tokens.revoke when authentication is non-empty', () => {
+    const manifest = validManifest()
+    manifest.capabilities = manifest.capabilities.filter(
+      (capability) => capability.name !== 'tokens.revoke'
+    )
+    expect(firstFailure(validate(manifest))).toMatchObject({
+      code: 'capability_core_missing',
+      path: '/capabilities'
+    })
   })
 })
 
@@ -301,13 +338,13 @@ describe('discovery manifest closed objects and credentials', () => {
     const result = validate(manifest)
     expect(result.ok).toBe(true)
     if (result.ok) {
-      expect(result.manifest.api.authentication[0]?.scheme).toBeUndefined()
+      expect(result.manifest.api.authentication?.[0]?.scheme).toBeUndefined()
     }
   })
 
   it('rejects a scheme other than Bearer', () => {
     const manifest = validManifest()
-    const method = manifest.api.authentication[0]
+    const method = manifest.api.authentication?.[0]
     if (method === undefined) {
       throw new Error('fixture has no authentication method')
     }
@@ -342,7 +379,7 @@ describe('discovery manifest closed objects and credentials', () => {
 
   it('rejects an unknown authentication member', () => {
     const manifest = validManifest()
-    const method = manifest.api.authentication[0]
+    const method = manifest.api.authentication?.[0]
     if (method === undefined) {
       throw new Error('fixture has no authentication method')
     }
@@ -355,7 +392,7 @@ describe('discovery manifest closed objects and credentials', () => {
 
   it('does not infer a credential from description prose', () => {
     const manifest = validManifest()
-    const method = manifest.api.authentication[0]
+    const method = manifest.api.authentication?.[0]
     if (method === undefined) {
       throw new Error('fixture has no authentication method')
     }

@@ -78,7 +78,13 @@ export function validateDiscoveryManifest(
   const interfaces = readInterfaces(value, api?.origin ?? '', context, INTERFACES_REQUIRED)
   const profiles = readProfiles(value, context)
   const planningProfilePresent = profiles?.some((profile) => profile.id === 'planning') ?? false
-  const capabilities = readCapabilities(value, context, planningProfilePresent)
+  const authenticationPresent = (api?.api.authentication?.length ?? 0) > 0
+  const capabilities = readCapabilities(
+    value,
+    context,
+    planningProfilePresent,
+    authenticationPresent
+  )
   const limits = readLimits(value, context)
   const compatibility = readCompatibility(value, context)
   const identifiers = readIdentifiers(value, context, planningProfilePresent)

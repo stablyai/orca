@@ -24,7 +24,8 @@ export type SaelixConnectInstallation = {
 export type SaelixConnectApi = {
   baseUrl: string
   contractVersion: '1'
-  authentication: SaelixConnectAuthenticationMethod[]
+  /** Absent or empty means the instance accepts no integration credential. */
+  authentication?: SaelixConnectAuthenticationMethod[]
 }
 
 export type SaelixConnectWeb = {

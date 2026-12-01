@@ -5,7 +5,6 @@ import {
   type DiscoveryValidationContext
 } from './discovery-manifest-failures'
 import {
-  readArray,
   readObject,
   readOptionalArray,
   readOptionalString,
@@ -67,24 +66,22 @@ export function readApi(
   if (contractVersion !== undefined && contractVersion !== '1') {
     addFailure(context, 'api_contract_version_invalid', '/api/contractVersion', 'must be "1"')
   }
-  const authentication = readArray(
+  const authentication = readOptionalArray(
     api,
     'authentication',
     '/api',
     { invalid: AUTH_UNSUPPORTED },
     context,
-    (value, path) => readAuthenticationMethod(value, path, context),
-    { minItems: 1 }
+    (value, path) => readAuthenticationMethod(value, path, context)
   )
-  if (
-    baseUrl === undefined ||
-    origin === undefined ||
-    contractVersion !== '1' ||
-    authentication === undefined
-  ) {
+  if (baseUrl === undefined || origin === undefined || contractVersion !== '1') {
     return undefined
   }
-  return { api: { baseUrl, contractVersion: '1', authentication }, origin }
+  const parsedApi: SaelixConnectApi = { baseUrl, contractVersion: '1' }
+  if (authentication !== undefined) {
+    parsedApi.authentication = authentication
+  }
+  return { api: parsedApi, origin }
 }
 
 function isAllowedAuthHeader(value: string): value is SaelixConnectAuthenticationHeader {
