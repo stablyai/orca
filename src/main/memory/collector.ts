@@ -2,7 +2,6 @@ import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import type {
   MemorySnapshot,
   SessionMemory,
-  UsageValues,
   WorktreeMemory
 } from '../../shared/diagnostics/process-stats-types'
 import { ORPHAN_WORKTREE_ID } from '../../shared/terminal/pty/orphan-worktree-id'
@@ -19,7 +18,7 @@ import {
   listAgentProcessRoots,
   readAgentProcessChat
 } from './agent-process-registry'
-import type { ProcRow } from './process-index'
+import { addUsage, sumRows, usageOf, type RowTotals } from './memory-row-totals'
 import { recordPairedReplyParts } from './memory-snapshot-paired-reply'
 import {
   hasChatSeries,
@@ -46,7 +45,7 @@ import {
 export type { MemorySnapshotStore } from './memory-snapshot-buckets'
 export { collectSubtree, parsePsOutput } from './process-index'
 
-type HistoryIntent = { record: boolean }
+type HistoryIntent = { record: boolean; decided: boolean }
 let inflight: { promise: Promise<MemorySnapshot>; history: HistoryIntent } | null = null
 let lastAccepted: MemorySnapshot | null = null
 
@@ -69,10 +68,18 @@ export function collectSharedSnapshot(
 ): Promise<MemorySnapshot> {
   // Runtime callers share one process-wide store, so coalesced sweeps use the same data source.
   if (inflight) {
-    inflight.history.record ||= recordHistory
+    const { history } = inflight
+    if (recordHistory && history.decided && !history.record) {
+      // Too late to record in that sweep: let it settle, then take its own sample, so one real point is added.
+      return inflight.promise.then(
+        () => collectSharedSnapshot(store, true),
+        () => collectSharedSnapshot(store, true)
+      )
+    }
+    history.record ||= recordHistory
     return inflight.promise
   }
-  const history: HistoryIntent = { record: recordHistory }
+  const history: HistoryIntent = { record: recordHistory, decided: false }
   const promise = runSnapshot(store, history)
     .then((snapshot) => {
       lastAccepted = snapshot
@@ -97,32 +104,6 @@ export async function collectMemorySnapshot(store: MemorySnapshotStore): Promise
 /** The local Resources panel: a failed sweep rejects, so the panel and status bar keep their last sample instead of 0 MB. */
 export function collectAcceptedMemorySnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> {
   return collectSharedSnapshot(store)
-}
-
-type RowTotals = { cpu: number; memory: number; privateMemory: number }
-
-function sumRows(rows: readonly ProcRow[]): RowTotals {
-  const totals = { cpu: 0, memory: 0, privateMemory: 0 }
-  for (const row of rows) {
-    totals.cpu += row.cpu
-    totals.memory += row.memory
-    totals.privateMemory += clampMemoryMetric(row.privateMemory)
-  }
-  return totals
-}
-
-function usageOf(totals: RowTotals, hasPrivateMemory: boolean): UsageValues {
-  return {
-    cpu: clampMemoryMetric(totals.cpu),
-    memory: clampMemoryMetric(totals.memory),
-    ...optionalCommitField(hasPrivateMemory, totals.privateMemory)
-  }
-}
-
-function addUsage(target: RowTotals, usage: UsageValues): void {
-  target.cpu += usage.cpu
-  target.memory += usage.memory
-  target.privateMemory += clampMemoryMetric(usage.privateMemory)
 }
 
 async function runSnapshot(
@@ -257,6 +238,7 @@ async function runSnapshot(
   const now = Date.now()
   // Read after every await, so a recording caller that joined the sweep counts.
   const recordHistory = history.record
+  history.decided = true
   if (recordHistory) {
     pushAppMemoryHistory(appBuckets.memory, now)
   }

@@ -6,42 +6,57 @@ type LeaseHolder = {
   once(event: 'destroyed', listener: () => void): unknown
 }
 
-// Renderers whose Resources view is showing; each sets and clears its own lease.
-const leased = new Set<number>()
+// Per renderer: the newest lease call applied and whether it opened the view.
+const leases = new Map<number, { sequence: number; active: boolean }>()
 const watched = new Set<number>()
 
 /**
- * The Resources panel owns sampling while any renderer's view is showing: the status bar starts no
- * sweep then. A lease ends when the view closes, and also on reload, renderer crash or destroy, so
- * a lost renderer can't hold one.
+ * The Resources panel owns sampling from the moment main accepts its open: the status bar admits no
+ * sweep after that. Each call carries the renderer's increasing sequence number, so a close that
+ * arrives late can't end a newer open (hide, minimize and unmount all close this way). Reload,
+ * renderer crash and destroy end the lease and forget the sequence, since a new document counts again.
+ * Returns whether the call was applied.
  */
-export function setResourceViewLease(holder: LeaseHolder, active: boolean): void {
+export function setResourceViewLease(
+  holder: LeaseHolder,
+  active: boolean,
+  sequence: number
+): boolean {
   const id = holder.id
-  if (!active || holder.isDestroyed()) {
-    leased.delete(id)
-    return
+  if (holder.isDestroyed()) {
+    leases.delete(id)
+    return false
   }
-  leased.add(id)
-  if (watched.has(id)) {
-    return
+  const current = leases.get(id)
+  if (current && sequence <= current.sequence) {
+    return false
   }
-  watched.add(id)
-  const release = (): void => {
-    leased.delete(id)
+  leases.set(id, { sequence, active })
+  if (!watched.has(id)) {
+    watched.add(id)
+    const forget = (): void => {
+      leases.delete(id)
+    }
+    holder.on('render-process-gone', forget)
+    holder.on('did-navigate', forget)
+    holder.once('destroyed', () => {
+      leases.delete(id)
+      watched.delete(id)
+    })
   }
-  holder.on('render-process-gone', release)
-  holder.on('did-navigate', release)
-  holder.once('destroyed', () => {
-    leased.delete(id)
-    watched.delete(id)
-  })
+  return true
 }
 
 export function hasResourceViewLease(): boolean {
-  return leased.size > 0
+  for (const lease of leases.values()) {
+    if (lease.active) {
+      return true
+    }
+  }
+  return false
 }
 
 export function resetResourceViewLeasesForTest(): void {
-  leased.clear()
+  leases.clear()
   watched.clear()
 }

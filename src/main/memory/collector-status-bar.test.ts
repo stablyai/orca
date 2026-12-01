@@ -1,10 +1,34 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setAppEnvironment, type AppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import type { ProcIndex } from './process-index'
+import type * as WorkspaceMemorySeries from './workspace-memory-series'
+import type { MemorySnapshot } from '../../shared/diagnostics/process-stats-types'
 
 const host = vi.hoisted(() => {
-  const state: { index: ProcIndex | null; gate: Promise<void> | null } = { index: null, gate: null }
+  const state: {
+    index: ProcIndex | null
+    gate: Promise<void> | null
+    // Runs inside a no-record sweep right after its history decision.
+    afterNoRecordDecision: (() => void) | null
+  } = { index: null, gate: null, afterNoRecordDecision: null }
   return state
+})
+
+vi.mock('./workspace-memory-series', async (importOriginal) => {
+  const actual = await importOriginal<typeof WorkspaceMemorySeries>()
+  return {
+    ...actual,
+    recordWorkspaceMemorySeries: (
+      ...args: Parameters<typeof actual.recordWorkspaceMemorySeries>
+    ) => {
+      if (args[4] === false) {
+        const hook = host.afterNoRecordDecision
+        host.afterNoRecordDecision = null
+        hook?.()
+      }
+      return actual.recordWorkspaceMemorySeries(...args)
+    }
+  }
 })
 
 vi.mock('./host-process-index', () => ({
@@ -121,5 +145,25 @@ describe('history (P2-4)', () => {
     const [fromBadge, fromPanel] = await Promise.all([badge, panel])
     expect(fromPanel).toBe(fromBadge)
     expect(fromPanel.app.history.length).toBe(before + 1)
+  })
+
+  it('a recording caller arriving after the no-record decision gets its own sweep: one real point', async () => {
+    host.index = indexOf([
+      { pid: 10, memory: 300 * MB },
+      { pid: 20, memory: 400 * MB }
+    ])
+    const before = (await collectSharedSnapshot(store)).app.history.length
+    const joined: { late: Promise<MemorySnapshot> | null } = { late: null }
+    host.afterNoRecordDecision = () => {
+      joined.late = collectSharedSnapshot(store, true)
+    }
+    const badge = await collectSharedSnapshot(store, false)
+    expect(badge.app.history.length).toBe(before)
+    if (!joined.late) {
+      throw new Error('the recording caller never joined')
+    }
+    const panel = await joined.late
+    expect(panel).not.toBe(badge)
+    expect(panel.app.history.length).toBe(before + 1)
   })
 })

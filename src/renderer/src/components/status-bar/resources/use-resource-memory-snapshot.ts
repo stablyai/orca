@@ -3,6 +3,9 @@ import { useAppStore } from '../../../store/index'
 import { acceptMemorySnapshot } from './accept-memory-snapshot'
 import { isResourceViewInactive } from '../../../../../shared/diagnostics/resource-view-admission'
 
+// One renderer, one counter: each lease call is newer than every earlier one from this document.
+let leaseSequence = 0
+
 export function useResourceMemorySnapshot(active: boolean): () => Promise<void> {
   const lifetime = useRef<{
     active: boolean
@@ -56,9 +59,16 @@ export function useResourceMemorySnapshot(active: boolean): () => Promise<void> 
     if (!active) {
       return
     }
-    // Main lets the panel own sampling while this lease holds; the status bar starts no sweep then.
-    void window.api.memory.setResourceViewActive(true).catch(() => {})
-    void refresh()
+    // The panel owns sampling once main accepts this lease, so its first sweep waits for that.
+    const epoch = current.epoch
+    void window.api.memory
+      .setResourceViewActive(true, ++leaseSequence)
+      .catch(() => {})
+      .then(() => {
+        if (current.active && current.epoch === epoch) {
+          void refresh()
+        }
+      })
     const timer = window.setInterval(() => {
       void refresh()
     }, 2_000)
@@ -66,7 +76,7 @@ export function useResourceMemorySnapshot(active: boolean): () => Promise<void> 
       current.active = false
       current.epoch++
       window.clearInterval(timer)
-      void window.api.memory.setResourceViewActive(false).catch(() => {})
+      void window.api.memory.setResourceViewActive(false, ++leaseSequence).catch(() => {})
     }
   }, [active, refresh])
   return refresh
