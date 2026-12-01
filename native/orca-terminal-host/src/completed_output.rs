@@ -151,7 +151,12 @@ fn signal_number(name: &str) -> Option<i32> {
     (1..65).find(|&n| {
         // SAFETY: strsignal returns null or a NUL-terminated string valid until the next call.
         let text = unsafe { libc::strsignal(n) };
-        !text.is_null() && unsafe { std::ffi::CStr::from_ptr(text) }.to_bytes() == name.as_bytes()
+        if text.is_null() {
+            return false;
+        }
+        // SAFETY: non-null and NUL-terminated, read before any other strsignal call.
+        let text = unsafe { std::ffi::CStr::from_ptr(text) };
+        text.to_bytes() == name.as_bytes()
     })
 }
 
