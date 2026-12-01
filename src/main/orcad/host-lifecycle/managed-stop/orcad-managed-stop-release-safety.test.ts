@@ -1,6 +1,8 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   TerminalUpdateAdmission,
@@ -27,6 +29,19 @@ import {
 import { installOrcadShutdownSignals } from '../orcad-lifecycle'
 import { retireOrcadDaemonIfIdle } from '../../daemon/orcad-daemon-retirement'
 import { rollbackBarrierRefusal } from '../../../managed-server/lifecycle/orcad-rollback-terminal-barrier'
+import { decommissionRemoteOrcad } from '../../../managed-server/install/orcad-remote-decommission'
+import {
+  FakeOrcadHost,
+  readyLine
+} from '../../../managed-server/activation/orcad-activation-host-test-harness'
+import { orcadActivationFenceLockDir } from '../../../managed-server/activation/orcad-activation-transaction'
+import { orcadActivationPath } from '../../../managed-server/activation/orcad-activation-record-store'
+import { orcadSlotDir } from '../../../managed-server/activation/orcad-recovery-slot'
+import { ORCAD_READINESS_FILENAME } from '../../../managed-server/install/orcad-remote-host-support'
+import { ORCAD_LOCK_FILE_NAME } from '../../instance-lock/orcad-instance-lock'
+import type { OrcadHostTransport } from '../../../managed-server/install/orcad-host-transport'
+import type { RemoteCommandChannel } from '../../../managed-server/install/remote-install-transport'
+import { UNVERIFIABLE_ORCAD_TERMINAL_CENSUS } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { stopWslHostServer } from '../../../wsl/host-lifecycle/wsl-host-server-stop'
 import { claudeChatConnectionOpener } from '../../../claude/relay/claude-kept-agent-connection'
 import type { OrcadManagedStopRequest } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
@@ -419,5 +434,129 @@ describe('managed-stop release safety (STA-20128 & STA-20129)', () => {
 
     expect(result).toEqual({ stopped: true })
     expect(order).toEqual(['endChats', 'endTerminals', 'census', 'closeBridge', 'decommission'])
+  })
+
+  it('keeps SSH decommission admission fencing inside the activation lock so a refused peer never clears another fence, and reopens on lost census reply', async () => {
+    const remoteHome = makeTempDir('orca-decomm-lock-')
+    const userDataDir = join(remoteHome, '.orca')
+    const record = FakeOrcadHost.newRecord()
+    const slotHost = {
+      os: 'linux' as const,
+      arch: 'x64' as const,
+      shell: 'sh' as const,
+      commandDialect: 'posix' as const,
+      relayPlatform: 'linux-x64' as const,
+      pathFlavor: 'posix' as const,
+      pathSeparator: '/' as const,
+      pathDelimiter: ':' as const
+    }
+    const baseDir = join(remoteHome, '.orca-remote')
+    mkdirSync(baseDir, { recursive: true })
+    writeFileSync(orcadActivationPath(slotHost, remoteHome), JSON.stringify(record))
+
+    const conn: OrcadHostTransport = {
+      getTarget: () => ({ id: 'test', label: 'test', host: '127.0.0.1' }) as never,
+      usesSystemSshTransport: () => false,
+      getConnectGeneration: () => 1,
+      exec: async (command: string) => {
+        const child = spawn('sh', ['-c', command], { stdio: ['pipe', 'pipe', 'pipe'] })
+        const channel = Object.assign(new PassThrough(), {
+          stdin: child.stdin,
+          stderr: child.stderr,
+          close: () => child.kill()
+        }) as unknown as RemoteCommandChannel
+        child.stdout.on('data', (chunk) => channel.emit('data', chunk))
+        child.on('exit', (code, signal) => channel.emit('exit', code ?? 0, signal ?? undefined))
+        child.on('close', (code, signal) => channel.emit('close', code ?? 0, signal ?? undefined))
+        return channel
+      },
+      writeFile: async (remotePath: string, contents: string) => {
+        mkdirSync(dirname(remotePath), { recursive: true })
+        writeFileSync(remotePath, contents)
+      },
+      uploadDirectory: async () => {}
+    }
+
+    const slot = {
+      conn,
+      host: slotHost,
+      remoteHome,
+      nodePath: process.execPath,
+      userDataDir,
+      bindHost: '127.0.0.1',
+      port: 7777
+    }
+    const admission = new TerminalUpdateAdmission(async () => [])
+    const lockDir = orcadActivationFenceLockDir(slot.host, remoteHome)
+
+    // Desktop A holds the activation lock on disk and has fenced admission during its census-to-stop window.
+    mkdirSync(lockDir, { recursive: true })
+    writeFileSync(join(lockDir, '.orca-fence-owner'), 'desktop-a\n')
+    admission.close(60_000)
+
+    const peerRecount = vi.fn(async () => ({
+      liveSessions: 0,
+      startedSinceActivation: 0,
+      daemonProtocolVersion: 3
+    }))
+    const peerRelease = vi.fn(async () => {
+      admission.close(0)
+    })
+
+    const peerResult = await decommissionRemoteOrcad({
+      ...slot,
+      record,
+      census: { liveSessions: 0, startedSinceActivation: 0, daemonProtocolVersion: 3 },
+      fencedCensus: {
+        recountCensus: peerRecount,
+        releaseIncumbentAdmission: peerRelease
+      }
+    })
+
+    expect(peerResult.outcome).toBe('refused')
+    expect(peerRecount).not.toHaveBeenCalled()
+    expect(peerRelease).not.toHaveBeenCalled()
+    expect(admission.isClosed()).toBe(true)
+
+    // Once Desktop A releases the lock, a lost census reply under our own lock still reopens admission.
+    rmSync(lockDir, { recursive: true, force: true })
+    admission.close(0)
+    // Provide the active instance lock + readiness metadata so readRemoteOrcadManagedStopTarget succeeds before recount.
+    const slotDir = orcadSlotDir(slot, record.active!)
+    mkdirSync(slotDir, { recursive: true })
+    mkdirSync(userDataDir, { recursive: true })
+    writeFileSync(
+      join(userDataDir, ORCAD_LOCK_FILE_NAME),
+      JSON.stringify({
+        pid: 1,
+        startedAtMs: null,
+        identity: 'uid-1000',
+        version: record.active!,
+        acquiredAt: '2026-11-30T00:00:00.000Z',
+        nonce: 'nonce-live'
+      })
+    )
+    writeFileSync(join(slotDir, ORCAD_READINESS_FILENAME), readyLine(record.active!))
+
+    const lostReplyResult = await decommissionRemoteOrcad({
+      ...slot,
+      record,
+      census: { liveSessions: 0, startedSinceActivation: 0, daemonProtocolVersion: 3 },
+      fencedCensus: {
+        recountCensus: async () => {
+          admission.close(60_000)
+          return UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
+        },
+        releaseIncumbentAdmission: async () => {
+          admission.close(0)
+        }
+      }
+    })
+
+    expect(lostReplyResult).toMatchObject({
+      outcome: 'refused',
+      code: 'orcad_decommission_census_unavailable'
+    })
+    expect(admission.isClosed()).toBe(false)
   })
 })

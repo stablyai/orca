@@ -178,28 +178,28 @@ async function stopRemote(
   if (!record.active) {
     return { version: null, retirement: null }
   }
-  // Fence terminal and relayed-chat spawns across census -> decommission stop so no new work starts after the count.
-  const census = await collectManagedTerminalCensus(userDataPath, environment, record, undefined, {
-    closeAdmissionForMs: ORCAD_UPDATE_ADMISSION_FENCE_MS
-  })
-  let releaseAdmission = census.answered === true
-  try {
-    const result = await decommissionRemoteOrcad({ ...slot, record, census })
-    if (result.outcome === 'refused') {
-      if (result.code === 'orcad_decommission_stop_unsettled') {
-        releaseAdmission = false
+  const census = await collectManagedTerminalCensus(userDataPath, environment, record)
+  const result = await decommissionRemoteOrcad({
+    ...slot,
+    record,
+    census,
+    // Fence terminal and relayed-chat spawns inside the remote activation lock so a refused peer never clears another operation's fence.
+    fencedCensus: {
+      recountCensus: () =>
+        collectManagedTerminalCensus(userDataPath, environment, record, undefined, {
+          closeAdmissionForMs: ORCAD_UPDATE_ADMISSION_FENCE_MS
+        }),
+      releaseIncumbentAdmission: async () => {
+        await collectManagedTerminalCensus(userDataPath, environment, record, undefined, {
+          closeAdmissionForMs: 0
+        })
       }
-      return refuse(result.verdict, result.code, result.reason)
     }
-    releaseAdmission = false
-    return { version: result.version, retirement: result.retirement }
-  } finally {
-    if (releaseAdmission) {
-      await collectManagedTerminalCensus(userDataPath, environment, record, undefined, {
-        closeAdmissionForMs: 0
-      }).catch(() => {})
-    }
+  })
+  if (result.outcome === 'refused') {
+    return refuse(result.verdict, result.code, result.reason)
   }
+  return { version: result.version, retirement: result.retirement }
 }
 
 async function unlinkEnvironmentLocally(
