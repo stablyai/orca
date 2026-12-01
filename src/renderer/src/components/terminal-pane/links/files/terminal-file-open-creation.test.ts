@@ -11,7 +11,7 @@ import type { RuntimeRpcSuccess } from '../../../../../../shared/remote-runtime/
 import type { RuntimeTerminalPathResolution } from '../../../../../../shared/terminal/runtime-terminal-file-path'
 import { worktreeWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { makeRepo } from '../../../worktree-jump/worktree-jump-palette-test-fixtures'
-import { openDetectedFilePath } from './terminal-file-open-routing'
+import { openTerminalFilePath } from './terminal-file-open-request'
 
 const SOURCE = 'repo-1::/remote/source'
 const TARGET = 'repo-1::/remote/target'
@@ -79,7 +79,7 @@ function openRemoteFolder(path: string, relativePath: string) {
       }
     }
   })
-  openDetectedFilePath(path, null, null, {
+  openTerminalFilePath(path, null, null, {
     worktreeId: SOURCE,
     worktreePath: '/remote/source',
     runtimeEnvironmentId: ENVIRONMENT,

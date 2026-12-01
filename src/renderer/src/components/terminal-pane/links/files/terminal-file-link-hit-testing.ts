@@ -45,16 +45,12 @@ type ClickedFileLink = FileLinkTarget & {
   guess: boolean
 }
 
-// Why: a slow probe from an earlier click must not open its file after a later click.
-let latestClickGesture = 0
-
 export function openFilePathLinkAtBufferPosition(
   buffer: { getLine(y: number): IBufferLine | undefined },
   position: { x: number; y: number },
   terminalColumns: number,
   deps: FileLinkHitTestDeps
 ): boolean {
-  const gesture = ++latestClickGesture
   const creationAtClick = worktreeCreationOwnershipGeneration()
   const host: FileLinkHost = {
     ...deps,
@@ -156,7 +152,7 @@ export function openFilePathLinkAtBufferPosition(
   const clickedHost = fileHostFingerprint(toProbe[0].fileContext)
   const isCurrentRequest = beginTerminalFileOpenRequest(creationAtClick)
   void probeClickedFileLinks(toProbe, deps).then((existing) => {
-    if (gesture !== latestClickGesture || !isCurrentRequest()) {
+    if (!isCurrentRequest()) {
       return
     }
     // A changed host/pairing cannot authorize opening a same-named file on the new host.

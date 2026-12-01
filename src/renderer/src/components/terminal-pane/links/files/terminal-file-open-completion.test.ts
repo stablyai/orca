@@ -1,9 +1,12 @@
 // @vitest-environment happy-dom
 import { setImmediate } from 'node:timers/promises'
 import { Terminal } from '@xterm/headless'
+import { renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
+import { nativeChatLinkActions } from '@/components/native-chat/links/actions/native-chat-link-target-actions'
+import { useNativeChatExplicitFileOpener } from '@/components/native-chat/links/actions/use-native-chat-file-link-click'
 import { showFileLinkOpenFailureToast } from '@/lib/files/open/file-link-open-failure-toast'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { makePendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation.test-fixture'
@@ -20,7 +23,9 @@ import {
   makeTerminalTab,
   makeUnifiedTab
 } from '../../../worktree-jump/worktree-jump-palette-test-fixtures'
-import { openDetectedFilePath } from './terminal-file-open-routing'
+import { openTerminalFilePath } from './terminal-file-open-request'
+import { handleTerminalFileLink } from './terminal-file-link-actions'
+import type { TerminalLinkActionRequest } from '../terminal-link-action-request'
 import { openFilePathLinkAtBufferPosition } from './terminal-file-link-hit-testing'
 import { openHttpLinkAtBufferPosition } from '../http/terminal-url-link-hit-testing'
 import {
@@ -29,7 +34,8 @@ import {
   type TerminalPathExistsCache
 } from './terminal-path-exists-cache'
 
-const PRIOR = 'repo-1::/repos/repo-1/prior'
+const PRIOR_ROOT = '/repos/repo-1/prior'
+const PRIOR = `repo-1::${PRIOR_ROOT}`
 const SOURCE = 'repo-1::/repos/repo-1/source'
 const SOURCE_ROOT = '/repos/repo-1/source'
 const FILE = `${SOURCE_ROOT}/source.md`
@@ -93,9 +99,9 @@ function prepareLocalOpen() {
 
 function openLink(
   path: string,
-  options?: Partial<Parameters<typeof openDetectedFilePath>[3]>
+  options?: Partial<Parameters<typeof openTerminalFilePath>[3]>
 ): void {
-  openDetectedFilePath(path, null, null, {
+  openTerminalFilePath(path, null, null, {
     worktreeId: SOURCE,
     worktreePath: SOURCE_ROOT,
     runtimeEnvironmentId: null,
@@ -325,6 +331,90 @@ describe('terminal web links across visible worktree creation', () => {
 })
 
 describe('terminal file completions across visible worktree creation', () => {
+  it.each(['modifier', 'popover'])(
+    'keeps a real terminal %s open stale after creation has come and gone',
+    async (entrance) => {
+      const io = prepareLocalOpen()
+      const deps = { worktreeId: SOURCE, worktreePath: SOURCE_ROOT, runtimeEnvironmentId: null }
+      if (entrance === 'modifier') {
+        const event = new MouseEvent('mouseup', { ctrlKey: true, metaKey: true })
+        expect(handleTerminalFileLink(FILE, null, null, event, deps)).toBe(true)
+      } else {
+        const menu = Promise.withResolvers<TerminalLinkActionRequest>()
+        expect(
+          handleTerminalFileLink(FILE, null, null, new MouseEvent('mouseup'), deps, {
+            paneId: 1,
+            pointerGesture: { canRequestAction: () => true, dispose: () => {} },
+            claimPtyMouse: () => true,
+            request: menu.resolve,
+            focusTerminal: () => {},
+            plainClickBehavior: 'actions'
+          })
+        ).toBe(true)
+        await (await menu.promise).primary.run()
+      }
+      await io.statStarted
+      startCreation()
+      useAppStore.getState().removePendingWorktreeCreation('c1')
+      const before = linkUiState()
+      io.stat.resolve({ size: 1, isDirectory: false, mtime: 0 })
+      await setImmediate()
+
+      expect(linkUiState()).toEqual(before)
+      expect(toast.error).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([
+    ['explicit', 'pending'],
+    ['explicit', 'cancelled'],
+    ['popover', 'pending'],
+    ['popover', 'cancelled'],
+    ['popover', 'newer terminal link']
+  ])(
+    'preserves a native-chat %s file open during %s unless another link wins',
+    async (entrance, transition) => {
+      const io = prepareLocalOpen()
+      const context = { worktreeId: SOURCE, worktreePath: SOURCE_ROOT, runtimeEnvironmentId: null }
+      if (entrance === 'explicit') {
+        const opener = renderHook(() => useNativeChatExplicitFileOpener(context))
+        opener.result.current?.open(FILE, { destination: 'editor' })
+        opener.unmount()
+      } else {
+        const actions = nativeChatLinkActions(FILE, context)
+        expect(actions).not.toBeNull()
+        await actions?.primary.run()
+      }
+      await io.statStarted
+      if (transition === 'newer terminal link') {
+        openLink(PRIOR_ROOT)
+        await setImmediate()
+      } else {
+        startCreation()
+        if (transition === 'cancelled') {
+          useAppStore.getState().removePendingWorktreeCreation('c1')
+        }
+      }
+      const before = linkUiState()
+      io.stat.resolve({ size: 1, isDirectory: false, mtime: 0 })
+      await setImmediate()
+
+      if (transition === 'newer terminal link') {
+        expect(linkUiState()).toEqual(before)
+      } else {
+        expect(linkUiState()).toMatchObject({
+          worktree: SOURCE,
+          creation: null,
+          entries: before.entries
+        })
+        expect(useAppStore.getState().openFiles).toContainEqual(
+          expect.objectContaining({ filePath: FILE, worktreeId: SOURCE })
+        )
+      }
+      expect(toast.error).not.toHaveBeenCalled()
+    }
+  )
+
   it.each([
     'creation entered',
     'creation cancelled',
@@ -554,7 +644,7 @@ describe('terminal file completions across visible worktree creation', () => {
     }
   })
 
-  it.each(['pending', 'cancelled', 'current', 'superseded'])(
+  it.each(['pending', 'cancelled', 'current', 'miss', 'hit'])(
     'keeps wrapped-probe fallback to a local root scoped to the physical click: %s',
     async (transition) => {
       const requested = Promise.withResolvers<string[]>()
@@ -584,8 +674,32 @@ describe('terminal file completions across visible worktree creation', () => {
         ).toBe(true)
         const paths = await requested.promise
         expect(paths).toContain(`${SOURCE_ROOT} extra.txt`)
-        if (transition === 'superseded') {
-          beginLinkOpenRequest()
+        if (transition === 'miss' || transition === 'hit') {
+          const next = new Terminal({ cols: 80, rows: 4 })
+          const cache: TerminalPathExistsCache = new Map()
+          writeTerminalPathExistence(
+            cache,
+            getTerminalPathExistsCacheKey({ absolutePath: `${SOURCE_ROOT}/console.log` }),
+            false
+          )
+          try {
+            await new Promise<void>((resolve) =>
+              next.write(transition === 'hit' ? PRIOR_ROOT : 'console.log', resolve)
+            )
+            expect(
+              openFilePathLinkAtBufferPosition(next.buffer.active, { x: 2, y: 1 }, next.cols, {
+                startupCwd: SOURCE_ROOT,
+                worktreeId: SOURCE,
+                worktreePath: SOURCE_ROOT,
+                runtimeEnvironmentId: null,
+                pathExistsCache: cache
+              })
+            ).toBe(transition === 'hit')
+            await setImmediate()
+            expect(useAppStore.getState().activeWorktreeId).toBe(PRIOR)
+          } finally {
+            next.dispose()
+          }
         } else if (transition !== 'current') {
           startCreation()
           if (transition === 'cancelled') {
@@ -596,7 +710,7 @@ describe('terminal file completions across visible worktree creation', () => {
         reply.resolve(paths.map(() => false))
         await setImmediate()
 
-        if (transition === 'current') {
+        if (transition === 'current' || transition === 'miss') {
           expect(linkUiState()).toMatchObject({ worktree: SOURCE, creation: null })
           expect(selectRightSidebarOwnerId(useAppStore.getState())).toBe(SOURCE)
           expect(useAppStore.getState().pendingWorktreeCreations).toBe(before.entries)

@@ -27,7 +27,7 @@ import {
 } from '../../host-files/terminal-host-workspace-file'
 import type { HostWorkspaceFile } from '../../host-files/terminal-host-workspace-file'
 import { captureEditorOpenLinkIntent } from '@/store/slices/editor/tabs/editor-open-target-group'
-import { beginTerminalFileOpenRequest } from './terminal-file-open-request'
+import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { terminalFileOpenFailure } from './terminal-file-open-failure'
 import { openTerminalHtmlFileInBrowser } from './terminal-file-link-browser-open'
 import { refuseOpenInGroupRequest } from './terminal-file-open-in-group-toast'
@@ -54,7 +54,8 @@ export function openDetectedFilePath(
     worktreePath,
     terminalLinkWslDistro(deps.wslDistro, runtimeEnvironmentId)
   )
-  const isCurrentRequest = deps.isCurrentRequest ?? beginTerminalFileOpenRequest()
+  // Native chat shares this dispatcher and only terminal entrances supply the creation guard.
+  const isCurrentRequest = deps.isCurrentRequest ?? beginLinkOpenRequest()
   if (!isCurrentRequest()) {
     return
   }
