@@ -30,6 +30,7 @@ import {
   type ProfileStateRuntimeAdmission
 } from '../../persistence/profile-state/access/profile-state-access'
 import { assertRunChatRetirementCompatibility } from '../../startup/profile-startup/run-chat-retirement-compatibility'
+import { probeJournalRunChatWriterFloor } from '../../native-chat/agent-session-journal/database/journal-writer-floor-probe'
 
 const bundledLauncherChannel = process.env[ORCAD_BUNDLED_LAUNCHER_ENV] === '1'
 delete process.env[ORCAD_BUNDLED_LAUNCHER_ENV]
@@ -238,7 +239,7 @@ export async function startOrcadWithHost<T extends object>(
   return startOrcadWithLifecycle(
     async (registerCleanup) => {
       admission = acquireProfileStateRuntimeAdmission(userDataPath)
-      await assertRunChatRetirementCompatibility(userDataPath)
+      await assertRunChatRetirementCompatibility(probeJournalRunChatWriterFloor(userDataPath))
       // Browser authorization UI must not block RPC readiness.
       browserProvider = startOrcadBrowserProvider({ userDataPath })
       // Only managed hosts have opted-in desktop bridges; user-started hosts route to paired page hosts.

@@ -3,7 +3,7 @@ import { measureJournalConversionStorage } from './journal-conversion-storage'
 import { JournalForkPreparation } from './journal-fork-preparation'
 import { parentPort, workerData } from 'node:worker_threads'
 import { existsSync } from 'node:fs'
-import type Database from '../../sqlite/sync-database'
+import Database from '../../sqlite/sync-database'
 import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { journalSqlFailure, journalSqlSourceFailure } from './journal-sql-failure'
 import type { JournalSqlReaderRequest, JournalSqlReaderReply } from './journal-sql-reader-protocol'
@@ -18,12 +18,15 @@ import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger
 import { settleJournalLazyOutputs } from './journal-stored-output'
 import { measureJournalReaderReply } from './journal-sql-reader-reply-limit'
 import * as ReplyCredit from './journal-sql-reader-reply-credit'
-import { openJournalSqlReaderAtStartup } from './journal-sql-reader-startup'
 
 installWorkerSendLedger('orca-journal-sql-reader')
 
-if (!parentPort) {
-  throw new Error('journal SQL reader requires a parent port')
+if (
+  !parentPort ||
+  typeof workerData?.filename !== 'string' ||
+  typeof workerData.originalFilename !== 'string'
+) {
+  throw new Error('journal SQL reader requires a database path and parent port')
 }
 const port = parentPort
 const idleShrink = new SqliteIdleShrinkTimer()
@@ -100,10 +103,12 @@ function creditGrant(value: unknown): ReplyCredit.JournalReaderReplyCreditGrant 
     : undefined
 }
 try {
-  db = openJournalSqlReaderAtStartup(port, workerData)
-  if (db) {
-    reply({ type: 'ready' })
+  db = new Database(workerData.filename, { readonly: true, fileMustExist: true, timeout: 5000 })
+  db.pragma('cache_size = -2048')
+  if (String(db.pragma('journal_mode', { simple: true })).toLowerCase() !== 'wal') {
+    throw new Error('journal SQL reader requires WAL mode')
   }
+  reply({ type: 'ready' })
 } catch (error) {
   reply({ type: 'failed', error: journalSqlFailure(error) })
   db?.close()

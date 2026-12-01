@@ -1,14 +1,28 @@
-import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { app } from 'electron'
+import { probeJournalRunChatWriterFloor } from '../../native-chat/agent-session-journal/database/journal-writer-floor-probe'
 import { recoverPendingProfileProjectMoves } from '../../orca-profiles/project-transfer/profile-project-move-intent'
 import { getActiveProfileStateLocation } from '../../persistence/profile-state/offline-access/profile-state-active-location'
 import { handleMainProcessPreflightFailure } from '../main-process-preflight-failure'
 import { isHostShuttingDown } from '../quit/host-shutdown-state'
 import { assertRunChatRetirementCompatibility } from './run-chat-retirement-compatibility'
 
-export async function completeMainProcessProfilePreflight(): Promise<boolean> {
+export function beginMainProcessProfilePreflight(
+  userDataPath: string
+): ReturnType<typeof probeJournalRunChatWriterFloor> {
+  const cancellation = new AbortController()
+  const cancel = (): void => cancellation.abort()
+  app.once('will-quit', cancel)
+  return probeJournalRunChatWriterFloor(userDataPath, cancellation.signal).finally(() => {
+    app.off('will-quit', cancel)
+  })
+}
+
+export async function completeMainProcessProfilePreflight(
+  userDataPath: string,
+  floorRead: ReturnType<typeof probeJournalRunChatWriterFloor>
+): Promise<boolean> {
   try {
-    const userDataPath = getProfileUserDataPath()
-    await assertRunChatRetirementCompatibility(userDataPath)
+    await assertRunChatRetirementCompatibility(floorRead)
     if (isHostShuttingDown()) {
       return false
     }

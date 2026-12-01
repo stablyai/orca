@@ -3,32 +3,43 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { EventEmitter } from 'node:events'
-import { MessageChannel } from 'node:worker_threads'
+import type { WorkerOptions } from 'node:worker_threads'
 import { afterEach, expect, it, vi } from 'vitest'
 import { journalDomainDatabasePath } from '../../native-chat/agent-session-journal/database/journal-database-paths'
 import { openJournalDomainDatabase } from '../../native-chat/agent-session-journal/database/journal-domain-database'
 import { readJournalRunChatWriterFloor } from '../../native-chat/agent-session-journal/database/journal-run-chat-writer-floor'
-import { openJournalSqlReaderAtStartup } from '../../native-chat/agent-session-journal/journal-sql-reader-startup'
-import type { JournalSqlReaderWorkerData } from '../../native-chat/agent-session-journal/journal-sql-reader-spawn'
+import { probeJournalRunChatWriterFloor } from '../../native-chat/agent-session-journal/database/journal-writer-floor-probe'
 import { startOrcadWithHost } from '../../orcad/host-lifecycle/orcad-lifecycle'
 import { acquireProfileStateMaintenance } from '../../persistence/profile-state/access/profile-state-access'
 import Database from '../../sqlite/sync-database'
+import type * as WorkerSpawn from '../../worker-threads/worker-thread-spawn'
 import { assertRunChatRetirementCompatibility } from './run-chat-retirement-compatibility'
 
 const newerSchema = expect.objectContaining({ code: 'newer-schema' })
 const roots: string[] = []
 
-vi.mock('../../native-chat/agent-session-journal/journal-sql-reader-spawn', () => ({
-  // Keep the real reader and reply contract without requiring generated worker bundles on the Mac.
-  spawnJournalSqlReader: (_entry: string, data: JournalSqlReaderWorkerData) => {
-    const worker = new EventEmitter()
-    const { port1, port2 } = new MessageChannel()
-    port1.once('message', (value: unknown) => worker.emit('message', value))
-    port1.once('close', () => worker.emit('exit', 0))
-    setImmediate(() => openJournalSqlReaderAtStartup(port2, data))
-    return worker
+vi.mock('../../worker-threads/worker-thread-spawn', async (importOriginal) => {
+  const original = await importOriginal<typeof WorkerSpawn>()
+  return {
+    ...original,
+    // Exercise real SQLite and admission without requiring a generated bundle.
+    spawnWorkerThread: (entry: string | URL, options: WorkerOptions) => {
+      if (typeof entry !== 'string' || !entry.endsWith('journal-writer-floor-entry.js')) {
+        return original.spawnWorkerThread(entry, options)
+      }
+      const worker = new EventEmitter()
+      setImmediate(() => {
+        worker.emit('message', readJournalRunChatWriterFloor(String(options.workerData)))
+        worker.emit('exit', 0)
+      })
+      return worker
+    }
   }
-}))
+})
+
+function verifyCompatibility(root: string): Promise<void> {
+  return assertRunChatRetirementCompatibility(probeJournalRunChatWriterFloor(root))
+}
 
 function dataRoot(): string {
   const root = mkdtempSync(join(tmpdir(), 'orca-run-chat-floor-'))
@@ -67,9 +78,9 @@ it('requires a committed floor on the journal-owning root across aliases', async
     const main = readFileSync(path)
     const wal = readFileSync(`${path}-wal`)
     expect(wal.length).toBeGreaterThan(0)
-    await expect(assertRunChatRetirementCompatibility(root)).rejects.toThrow(newerSchema)
-    await expect(assertRunChatRetirementCompatibility(alias)).rejects.toThrow(newerSchema)
-    await expect(assertRunChatRetirementCompatibility(separateRoot)).resolves.toBeUndefined()
+    await expect(verifyCompatibility(root)).rejects.toThrow(newerSchema)
+    await expect(verifyCompatibility(alias)).rejects.toThrow(newerSchema)
+    await expect(verifyCompatibility(separateRoot)).resolves.toBeUndefined()
     expect(existsSync(journalDomainDatabasePath(separateRoot))).toBe(false)
     expect(readFileSync(path)).toEqual(main)
     expect(readFileSync(`${path}-wal`)).toEqual(wal)
@@ -84,7 +95,7 @@ it('distinguishes absent floors from unreadable or invalid values without refusi
   expect(readJournalRunChatWriterFloor(root)).toBeUndefined()
   writeFileSync(path, 'unreadable database')
   expect(readJournalRunChatWriterFloor(root)).toBeNull()
-  await expect(assertRunChatRetirementCompatibility(root)).resolves.toBeUndefined()
+  await expect(verifyCompatibility(root)).resolves.toBeUndefined()
   rmSync(path)
   const db = new Database(path)
   try {
@@ -103,12 +114,12 @@ it('distinguishes absent floors from unreadable or invalid values without refusi
     ]) {
       writeFloor(db, invalid)
       expect(readJournalRunChatWriterFloor(root)).toBeNull()
-      await expect(assertRunChatRetirementCompatibility(root)).resolves.toBeUndefined()
+      await expect(verifyCompatibility(root)).resolves.toBeUndefined()
     }
     writeFloor(db, '0')
-    await expect(assertRunChatRetirementCompatibility(root)).resolves.toBeUndefined()
+    await expect(verifyCompatibility(root)).resolves.toBeUndefined()
     writeFloor(db, '9007199254740991')
-    await expect(assertRunChatRetirementCompatibility(root)).rejects.toThrow(newerSchema)
+    await expect(verifyCompatibility(root)).rejects.toThrow(newerSchema)
   } finally {
     db.close()
   }
