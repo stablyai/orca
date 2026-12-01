@@ -25,7 +25,7 @@ type RuntimeBrowserScreencastControllerDeps = {
 export class RuntimeBrowserScreencastController {
   private readonly activeByConnection = new Map<
     string,
-    Omit<BrowserScreencastSubscriber, 'drivesAsMobile'>
+    Omit<BrowserScreencastSubscriber, 'drivesAsMobile'> & { targetPage?: string }
   >()
   private readonly activeByPage = new Map<string, Set<BrowserScreencastSubscriber>>()
   private readonly remoteViewerPages = new Set<string>()
@@ -86,7 +86,16 @@ export class RuntimeBrowserScreencastController {
     const drivesAsMobile = screencastSubscriberDrivesAsMobile(options.clientKind)
     let existingStream = this.activeByConnection.get(connectionKey)
     while (existingStream) {
+      const switchingPages =
+        typeof params.page === 'string' &&
+        typeof existingStream.targetPage === 'string' &&
+        params.page !== existingStream.targetPage
       existingStream.cancel()
+      if (switchingPages) {
+        // Switching to a different browser tab: don't block the new tab's first frame on the old tab's CDP teardown.
+        this.activeByConnection.delete(connectionKey)
+        break
+      }
       await existingStream.done
       existingStream = this.activeByConnection.get(connectionKey)
     }
@@ -131,7 +140,12 @@ export class RuntimeBrowserScreencastController {
     }
 
     // Why: rotation can happen before ready, so replacements are connection-scoped immediately.
-    this.activeByConnection.set(connectionKey, { cancel, done: activeDone, connectionKey })
+    this.activeByConnection.set(connectionKey, {
+      cancel,
+      done: activeDone,
+      connectionKey,
+      targetPage: params.page
+    })
     options.signal?.addEventListener('abort', abortScreencast, { once: true })
     try {
       screencast = await this.deps.getCommands().browserScreencast(params, {

@@ -35,9 +35,14 @@ export function useMobileBrowserWheelQueue(args: BrowserWheelQueueArgs) {
   const wheelCommandInFlightRef = useRef(false)
   const commandGenerationRef = useRef(0)
   const commandsMountedRef = useRef(false)
+  // Remember if this host strips x/y on mouseWheel (older hosts) so we fall back to moving once per gesture.
+  const hostSupportsPositionedWheelRef = useRef<boolean | null>(null)
+  const lastMovedGestureIdRef = useRef<number | null>(null)
 
   useLayoutEffect(() => {
     commandsMountedRef.current = true
+    hostSupportsPositionedWheelRef.current = null
+    lastMovedGestureIdRef.current = null
     return () => {
       commandsMountedRef.current = false
       commandGenerationRef.current += 1
@@ -59,21 +64,36 @@ export function useMobileBrowserWheelQueue(args: BrowserWheelQueueArgs) {
     const generation = commandGenerationRef.current
     void (async () => {
       try {
-        const moveReply = await browserPointerMove.request(client, {
-          ...pending.base,
-          x: pending.point.x,
-          y: pending.point.y
-        })
-        browserPointerMove.interpret(moveReply)
-        if (generation !== commandGenerationRef.current) {
-          return
+        if (
+          hostSupportsPositionedWheelRef.current === false &&
+          lastMovedGestureIdRef.current !== pending.gestureId
+        ) {
+          const moveReply = await browserPointerMove.request(client, {
+            ...pending.base,
+            x: pending.point.x,
+            y: pending.point.y
+          })
+          browserPointerMove.interpret(moveReply)
+          lastMovedGestureIdRef.current = pending.gestureId
+          if (generation !== commandGenerationRef.current) {
+            return
+          }
         }
         const wheelReply = await browserPointerWheel.request(client, {
           ...pending.base,
+          x: pending.point.x,
+          y: pending.point.y,
           dx: pending.dx,
           dy: pending.dy
         })
-        browserPointerWheel.interpret(wheelReply)
+        const wheelResult: unknown = browserPointerWheel.interpret(wheelReply)
+        if (hostSupportsPositionedWheelRef.current === null) {
+          hostSupportsPositionedWheelRef.current =
+            typeof wheelResult === 'object' &&
+            wheelResult !== null &&
+            'positioned' in wheelResult &&
+            wheelResult.positioned === true
+        }
         if (generation === commandGenerationRef.current) {
           setError(null)
         }

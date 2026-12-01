@@ -65,6 +65,26 @@ export abstract class AgentBrowserBridgeKeyCommands extends AgentBrowserBridgeCa
     )
   }
 
+  async keyboardInsertText(
+    text: string,
+    worktreeId?: string,
+    browserPageId?: string
+  ): Promise<unknown> {
+    await assertClipboardTextWriteWithinLimitWithYield(text)
+    return this.enqueuePageAction(
+      worktreeId,
+      browserPageId,
+      async (sessionName, target) => {
+        // Insert text directly over CDP in-process instead of spawning an external agent-browser CLI per keystroke.
+        if (text.length > 0) {
+          await this.pressKeysInPage(sessionName, target, [text])
+        }
+        return { inserted: true }
+      },
+      { ensureSession: false, requireScopedTarget: true }
+    )
+  }
+
   /** Sends each key as keydown and keyup to the page's focused element, as a person typing would. */
   protected async pressKeysInPage(
     sessionName: string,

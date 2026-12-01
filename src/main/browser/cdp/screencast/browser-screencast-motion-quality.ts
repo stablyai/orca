@@ -65,7 +65,9 @@ export function createBrowserScreencastMotionQuality(deps: {
   return {
     noteLiveFrame: (imageSize) => {
       const now = Date.now()
-      const inMotion = now - lastLiveFrameAt < MOTION_FRAME_GAP_MS
+      // Pace-relative gap ensures adaptive motion quality still engages when minFrameIntervalMs paces ACKs.
+      const motionGapMs = Math.max(MOTION_FRAME_GAP_MS, options.minFrameIntervalMs + 50)
+      const inMotion = now - lastLiveFrameAt < motionGapMs
       lastLiveFrameAt = now
       if (lowered) {
         armQuietTimer()
