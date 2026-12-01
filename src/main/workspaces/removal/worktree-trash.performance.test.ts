@@ -47,7 +47,7 @@ describe('worktree-trash legacy sweep linear scaling contract', () => {
 
   async function measureLstatsForRepoCount(
     repoCount: number,
-    withLegacyTrash: boolean
+    options: { withLegacyTrash: boolean; aliasedCase?: boolean }
   ): Promise<number> {
     const scratchDir = await mkdtemp(join(tmpdir(), 'orca-worktree-trash-perf-'))
     createdDirs.push(scratchDir)
@@ -56,17 +56,18 @@ describe('worktree-trash legacy sweep linear scaling contract', () => {
     const repos: Repo[] = []
     await Promise.all(
       Array.from({ length: repoCount }, async (_, i) => {
-        const name = `repo-${String(i).padStart(3, '0')}`
-        const repoPath = join(scratchDir, 'repos', name)
+        const lowerName = `repo-${String(i).padStart(3, '0')}`
+        const repoName = options.aliasedCase ? lowerName.toUpperCase() : lowerName
+        const repoPath = join(scratchDir, 'repos', repoName)
         repos.push(makeLocalRepo(i, repoPath))
-        const target = withLegacyTrash
+        const target = options.withLegacyTrash
           ? join(
               workspaceRoot,
-              name,
+              lowerName,
               WORKTREE_TRASH_DIR_NAME,
               `wt-1700000000000-${String(i).padStart(8, '0')}`
             )
-          : join(workspaceRoot, name)
+          : join(workspaceRoot, lowerName)
         await mkdir(target, { recursive: true })
       })
     )
@@ -81,8 +82,8 @@ describe('worktree-trash legacy sweep linear scaling contract', () => {
   }
 
   it('scales lstatBigInt probes linearly from 12 to 120 nested repos when no legacy trash exists', async () => {
-    const probes12 = await measureLstatsForRepoCount(12, false)
-    const probes120 = await measureLstatsForRepoCount(120, false)
+    const probes12 = await measureLstatsForRepoCount(12, { withLegacyTrash: false })
+    const probes120 = await measureLstatsForRepoCount(120, { withLegacyTrash: false })
 
     expect(probes12).toBeGreaterThan(0)
     // Linear O(R) bound: 10x repos must stay within ~12x probes (quadratic would exceed 50x).
@@ -90,8 +91,22 @@ describe('worktree-trash legacy sweep linear scaling contract', () => {
   })
 
   it('scales lstatBigInt probes linearly from 12 to 120 nested repos when legacy trash exists in every repo', async () => {
-    const probes12 = await measureLstatsForRepoCount(12, true)
-    const probes120 = await measureLstatsForRepoCount(120, true)
+    const probes12 = await measureLstatsForRepoCount(12, { withLegacyTrash: true })
+    const probes120 = await measureLstatsForRepoCount(120, { withLegacyTrash: true })
+
+    expect(probes12).toBeGreaterThan(0)
+    expect(probes120).toBeLessThanOrEqual(probes12 * 12)
+  })
+
+  it('scales lstatBigInt probes linearly from 12 to 120 nested repos with aliased case spellings and legacy trash', async () => {
+    const probes12 = await measureLstatsForRepoCount(12, {
+      withLegacyTrash: true,
+      aliasedCase: true
+    })
+    const probes120 = await measureLstatsForRepoCount(120, {
+      withLegacyTrash: true,
+      aliasedCase: true
+    })
 
     expect(probes12).toBeGreaterThan(0)
     expect(probes120).toBeLessThanOrEqual(probes12 * 12)

@@ -3,7 +3,17 @@ import { lstatBigInt } from '../../filesystem/asar-transparent-fs'
 import { toHostRemovalPath } from '../../filesystem/host-tree-removal'
 import { getPathOps } from './worktree-removal-home-guard'
 
-const RESERVED_TRASH_LEAF_PATTERN = /^(?:\.orca-worktree-trash|wt-\d+-[0-9a-f]{8})$/i
+// `/iu` applies full Unicode case folding so names like `.orca-worktree-traſh` or `.orca-worKtree-trash` match too.
+const RESERVED_TRASH_LEAF_PATTERN = /^(?:\.orca-worktree-trash|wt-\d+-[0-9a-f]{8})$/iu
+
+function hasNonAscii(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    if (value.charCodeAt(i) > 0x7f) {
+      return true
+    }
+  }
+  return false
+}
 
 export type VerifiedDirectoryStep = {
   path: string
@@ -23,14 +33,24 @@ export type WorktreeTrashSweepRootInput = string | WorktreeTrashSweepRoot
 
 export type PinnedDirectoryIdentities = {
   exact: Map<string, string | null>
+  /** Case- and NFC-folded index for O(1) live alias checks on ASCII/common Unicode case spellings. */
+  byFolded: Map<string, Map<string, string | null>>
+  /** Subset of pinned paths containing non-ASCII characters (e.g. `ſ`, `K`) for Unicode-folded filesystem aliases. */
+  nonAsciiPins: Map<string, string | null>
   /** Current inodes observed at pinned paths whose identity changed or conflicted; O(1) alias rejection. */
   revokedIdentities: Set<string>
-  /** True only if an admitted root itself has a basename matching `.orca-worktree-trash` or `wt-*` (case-insensitively). */
+  /** True only if an admitted root itself has a basename matching `.orca-worktree-trash` or `wt-*` (Unicode case-insensitively). */
   hasReservedLeafPin: boolean
 }
 
 export function createPinnedDirectoryIdentities(): PinnedDirectoryIdentities {
-  return { exact: new Map(), revokedIdentities: new Set(), hasReservedLeafPin: false }
+  return {
+    exact: new Map(),
+    byFolded: new Map(),
+    nonAsciiPins: new Map(),
+    revokedIdentities: new Set(),
+    hasReservedLeafPin: false
+  }
 }
 
 export function normalizeSweepPath(targetPath: string): string {
@@ -39,6 +59,10 @@ export function normalizeSweepPath(targetPath: string): string {
     return win32.resolve(targetPath)
   }
   return getPathOps(targetPath).resolve(targetPath)
+}
+
+function foldSweepPath(normalizedPath: string): string {
+  return normalizedPath.normalize('NFC').toLowerCase()
 }
 
 export function makeVerifiedStep(path: string, identity: string): VerifiedDirectoryStep {
@@ -74,6 +98,18 @@ export function recordPinnedIdentity(
   const existing = pins.exact.get(key)
   const next = existing === undefined || existing === identity ? identity : null
   pins.exact.set(key, next)
+
+  const foldedKey = foldSweepPath(key)
+  let foldedBucket = pins.byFolded.get(foldedKey)
+  if (!foldedBucket) {
+    foldedBucket = new Map()
+    pins.byFolded.set(foldedKey, foldedBucket)
+  }
+  foldedBucket.set(key, next)
+
+  if (hasNonAscii(key)) {
+    pins.nonAsciiPins.set(key, next)
+  }
   if (RESERVED_TRASH_LEAF_PATTERN.test(getPathOps(key).basename(key))) {
     pins.hasReservedLeafPin = true
   }
@@ -118,6 +154,37 @@ export function applyPinnedIdentities(
   return pinned
 }
 
+async function hasConflictingLiveAlias(
+  normalized: string,
+  identity: string,
+  pins: PinnedDirectoryIdentities
+): Promise<boolean> {
+  const checked = new Set<string>([normalized])
+  const probePin = async (pinnedPath: string, pinnedIdentity: string | null): Promise<boolean> => {
+    if (checked.has(pinnedPath)) {
+      return false
+    }
+    checked.add(pinnedPath)
+    const aliasCurrent = await readRealDirectoryIdentity(pinnedPath)
+    return aliasCurrent === identity && (pinnedIdentity === null || identity !== pinnedIdentity)
+  }
+
+  const foldedBucket = pins.byFolded.get(foldSweepPath(normalized))
+  if (foldedBucket) {
+    for (const [pinnedPath, pinnedIdentity] of foldedBucket) {
+      if (await probePin(pinnedPath, pinnedIdentity)) {
+        return true
+      }
+    }
+  }
+  for (const [pinnedPath, pinnedIdentity] of pins.nonAsciiPins) {
+    if (await probePin(pinnedPath, pinnedIdentity)) {
+      return true
+    }
+  }
+  return false
+}
+
 /** Re-verify every directory component from the admitted root down to the target right before touching it. */
 export async function verifyDirectoryChain(
   steps: readonly VerifiedDirectoryStep[],
@@ -160,19 +227,9 @@ export async function verifyDirectoryChain(
     })
   }
   if (options?.checkAllAliases && pins && unpinnedAliasCandidates.length > 0) {
-    // Re-check live alias pins when an unpinned ancestor (e.g. a case alias) or reserved-leaf root pin is present, keeping normal pinned repos O(R).
-    for (const [pinnedPath, pinnedIdentity] of pins.exact) {
-      let aliasCurrent: string | null | undefined
-      for (const { normalized, identity } of unpinnedAliasCandidates) {
-        if (pinnedPath === normalized) {
-          continue
-        }
-        if (aliasCurrent === undefined) {
-          aliasCurrent = await readRealDirectoryIdentity(pinnedPath)
-        }
-        if (aliasCurrent === identity && (pinnedIdentity === null || identity !== pinnedIdentity)) {
-          return null
-        }
+    for (const { normalized, identity } of unpinnedAliasCandidates) {
+      if (await hasConflictingLiveAlias(normalized, identity, pins)) {
+        return null
       }
     }
   }
