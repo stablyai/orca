@@ -42,6 +42,7 @@ type RetirementPorts = {
   /** Before asking: ended agents' records would otherwise keep the daemon busy for a day. */
   closeFinished: () => Promise<void>
   timeoutMs: number
+  signal?: AbortSignal
 }
 
 const DEFAULT_PORTS: RetirementPorts = {
@@ -52,44 +53,107 @@ const DEFAULT_PORTS: RetirementPorts = {
   timeoutMs: ORCAD_DAEMON_RETIREMENT_TIMEOUT_MS
 }
 
+function raceWithAbort<T, F>(
+  promise: Promise<T>,
+  signal: AbortSignal | undefined,
+  fallback: F
+): Promise<T | F> {
+  if (!signal) {
+    return promise
+  }
+  if (signal.aborted) {
+    return Promise.resolve(fallback)
+  }
+  return new Promise<T | F>((resolve) => {
+    const onAbort = (): void => resolve(fallback)
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      () => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(fallback)
+      }
+    )
+  })
+}
+
 export async function retireOrcadDaemonIfIdle(
   ports: Partial<RetirementPorts> = {}
 ): Promise<OrcadDaemonRetirement> {
-  const { request, releaseFence, countLiveSessions, closeFinished, timeoutMs } = {
+  const { request, releaseFence, countLiveSessions, closeFinished, timeoutMs, signal } = {
     ...DEFAULT_PORTS,
     ...ports
   }
-  const attempt = withTimeout(
-    closeFinished().catch(() => {}),
-    timeoutMs,
+  if (signal?.aborted) {
+    return {
+      retirement: 'unverifiable',
+      liveSessions: null,
+      reason: 'The host could not prove the daemon idle before shutdown continued.'
+    }
+  }
+  const attempt = raceWithAbort(
+    withTimeout(
+      closeFinished().catch(() => {}),
+      timeoutMs,
+      undefined
+    ),
+    signal,
     undefined
   )
-    .then(() => request())
+    .then(() => {
+      if (signal?.aborted) {
+        return { state: 'unverifiable' as const }
+      }
+      return request()
+    })
     .catch(() => ({ state: 'unverifiable' as const }))
-  const result = await withTimeout<DaemonIdleRetirementResult | { state: 'timed-out' }>(
-    attempt,
-    timeoutMs,
-    { state: 'timed-out' }
+  const result = await raceWithAbort(
+    withTimeout<DaemonIdleRetirementResult | { state: 'timed-out' }>(attempt, timeoutMs, {
+      state: 'timed-out'
+    }),
+    signal,
+    { state: 'timed-out' as const }
   )
   // Keep admission fenced while retirement is pending; reopen only after a definitive late refusal.
   const lateRetirement =
     result.state === 'timed-out'
       ? attempt.then((late) => {
-          if (late.state !== 'retiring') {
+          if (late.state !== 'retiring' && !signal?.aborted) {
             releaseFence()
           }
           return late.state === 'retiring'
         })
       : undefined
+  if (signal?.aborted) {
+    return {
+      retirement: 'unverifiable',
+      liveSessions: null,
+      ...(lateRetirement ? { lateRetirement } : {}),
+      reason: 'The host could not prove the daemon idle before shutdown continued.'
+    }
+  }
   if (result.state === 'retiring') {
     return { retirement: 'retired', liveSessions: 0, reason: null }
   }
-  // Surviving daemons must resume terminal admission.
-  releaseFence()
+  // Surviving daemons must resume terminal admission once retirement is definitively refused.
+  if (result.state !== 'timed-out') {
+    releaseFence()
+  }
   const liveSessions =
     result.state === 'busy' && result.liveSessions !== null
       ? result.liveSessions
-      : await withTimeout(countLiveSessions(), timeoutMs, null)
+      : await raceWithAbort(withTimeout(countLiveSessions(), timeoutMs, null), signal, null)
+  if (signal?.aborted) {
+    return {
+      retirement: 'unverifiable',
+      liveSessions: null,
+      ...(lateRetirement ? { lateRetirement } : {}),
+      reason: 'The host could not prove the daemon idle before shutdown continued.'
+    }
+  }
   if (liveSessions !== null && liveSessions > 0) {
     return {
       retirement: 'live',

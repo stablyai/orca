@@ -22,6 +22,7 @@ export function installHostDaemonProviderRelayRoute(host: {
   appVersion: string
   settings: () => { readonly nativeChatIdleStopMinutes?: unknown } | null | undefined
   bots: () => readonly Pick<Bot, 'id' | 'folder' | 'hostMcpServers'>[] | null
+  admitSpawn?: () => Promise<() => void>
 }): void {
   if (process.platform === 'win32') {
     return
@@ -50,7 +51,8 @@ export function installHostDaemonProviderRelayRoute(host: {
     appVersion: host.appVersion,
     idleStopMs: () => nativeChatIdleStopMs(host.settings()),
     // Asked only about a daemon start `all` listed, so the modules are loaded by then.
-    heldByNewerOrca: (instance) => loaded?.newerUnreachable(instance) ?? false
+    heldByNewerOrca: (instance) => loaded?.newerUnreachable(instance) ?? false,
+    ...(host.admitSpawn ? { admitSpawn: host.admitSpawn } : {})
   })
   configureKeptToolGrants({ bots: host.bots })
 }

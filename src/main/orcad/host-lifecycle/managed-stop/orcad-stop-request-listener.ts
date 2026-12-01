@@ -14,6 +14,8 @@ import { claimOrcadManagedStopDecision } from './orcad-managed-stop-decision'
 import { withdrawOrcadManagedStopRequest } from './orcad-managed-stop-cancellation'
 import { hasErrorCode } from '../../../daemon/endpoint/identity/daemon-process-inspection'
 import { watchedDirectoryDeletionCheck } from '../../../../shared/file-watch/windows-deleted-directory-watch'
+import { ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS } from './orcad-stop-deadlines'
+import { runBoundedOrcadStopPrepare } from './orcad-bounded-stop-prepare'
 
 export type OrcadStopRequestListener = { close(): void }
 
@@ -86,16 +88,21 @@ function listenForRequest<T>(
 }
 
 export function installOrcadStopRequestListeners(
-  onRequest: () => void,
+  onRequest: (managedStop?: OrcadManagedStopRequest) => void,
   options: {
     installRoot: string
     managedStop?: OrcadManagedStopContext
-    /** Best-effort preparation runs before shutdown and cannot prevent it. */
-    beforeManagedStop?: (request: OrcadManagedStopRequest) => Promise<void>
+    /** Optional bounded preparation before onRequest; callers may instead prepare inside shutdown. */
+    beforeManagedStop?: (request: OrcadManagedStopRequest, signal: AbortSignal) => Promise<void>
+    prepareDeadlineMs?: number
     pollIntervalMs?: number
   }
 ): OrcadStopRequestListener {
   const pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS
+  const prepareDeadlineMs = Math.max(
+    0,
+    options.prepareDeadlineMs ?? ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS
+  )
   // Initial checks can close listeners synchronously before setup returns.
   const listeners: OrcadStopRequestListener[] = []
   const close = (): void => {
@@ -116,7 +123,7 @@ export function installOrcadStopRequestListeners(
   )
   const managedStop = options.managedStop
   if (managedStop) {
-    const prepare = options.beforeManagedStop ?? (async () => {})
+    const prepare = options.beforeManagedStop
     listeners.push(
       listenForRequest(
         orcadManagedStopRequestPath(managedStop.instance),
@@ -131,11 +138,15 @@ export function installOrcadStopRequestListeners(
         },
         (request) => {
           close()
-          void prepare(request)
-            .catch((error: unknown) =>
-              console.error('[orcad] managed stop preparation failed:', error)
-            )
-            .finally(onRequest)
+          if (!prepare) {
+            onRequest(request)
+            return
+          }
+          void runBoundedOrcadStopPrepare(
+            (signal) => prepare(request, signal),
+            prepareDeadlineMs,
+            `[orcad] managed stop preparation exceeded ${prepareDeadlineMs}ms — continuing shutdown`
+          ).finally(() => onRequest(request))
         },
         pollIntervalMs
       )

@@ -301,47 +301,52 @@ async function launchRelayed(
   if (kept || relay.only === 'reattach') {
     return kept
   }
-  const client = await connectedRelayClient(await installed.current().catch(() => null))
-  // An agent given one daemon start's tool front never runs under another start.
-  await refuseMovedProviderRelayFront(
-    relay.chatKey,
-    front,
-    client?.getDaemonIdentity()?.launchNonce
-  )
-  // An earlier spawn of this chat's that went unanswered is settled before anything starts for it.
-  await settleUnansweredSpawn(client && providerRelayChannel(client), relay.chatKey)
-  const spec = client ? providerRelaySpawnSpec(launch, client, installed.appVersion, relay) : null
-  if (
-    !client ||
-    !spec ||
-    !(await daemonReadsFolder(client, spec.cwd, relay.servesManyFolders === true))
-  ) {
-    return null
-  }
-  const channel = providerRelayChannel(client)
-  await relay.beforeSpawn?.()
-  const { chatKey, markers, keep } = relay
-  const spawned = await spawnSettlingUnanswered(channel, chatKey, () =>
-    channel.spawn(spec, chatKey, policyFor(markers), markers.agent, keep, front?.kept)
-  )
-  if (!('relayId' in spawned)) {
-    return null
-  }
-  await refuseMovedProviderRelayFront(relay.chatKey, front, spawned.daemonInstance, () =>
-    channel.close(spawned.relayId)
-  )
-  // A daemon kept from an older build doesn't record, so this one does.
-  if (!spawned.releaseUsersRecorded) {
-    void noteRuntimeReleaseUser([spec.command, ...spec.args], spawned.pid)
-  }
-  const child = relayedChild(channel, spawned.relayId, spawned.pid, relay)
+  const releaseAdmission = await installed.admitSpawn?.()
   try {
-    await child.start(0)
-  } catch {
-    void channel.close(spawned.relayId).catch(() => {})
-    return null
+    const client = await connectedRelayClient(await installed.current().catch(() => null))
+    // An agent given one daemon start's tool front never runs under another start.
+    await refuseMovedProviderRelayFront(
+      relay.chatKey,
+      front,
+      client?.getDaemonIdentity()?.launchNonce
+    )
+    // An earlier spawn of this chat's that went unanswered is settled before anything starts for it.
+    await settleUnansweredSpawn(client && providerRelayChannel(client), relay.chatKey)
+    const spec = client ? providerRelaySpawnSpec(launch, client, installed.appVersion, relay) : null
+    if (
+      !client ||
+      !spec ||
+      !(await daemonReadsFolder(client, spec.cwd, relay.servesManyFolders === true))
+    ) {
+      return null
+    }
+    const channel = providerRelayChannel(client)
+    await relay.beforeSpawn?.()
+    const { chatKey, markers, keep } = relay
+    const spawned = await spawnSettlingUnanswered(channel, chatKey, () =>
+      channel.spawn(spec, chatKey, policyFor(markers), markers.agent, keep, front?.kept)
+    )
+    if (!('relayId' in spawned)) {
+      return null
+    }
+    await refuseMovedProviderRelayFront(relay.chatKey, front, spawned.daemonInstance, () =>
+      channel.close(spawned.relayId)
+    )
+    // A daemon kept from an older build doesn't record, so this one does.
+    if (!spawned.releaseUsersRecorded) {
+      void noteRuntimeReleaseUser([spec.command, ...spec.args], spawned.pid)
+    }
+    const child = relayedChild(channel, spawned.relayId, spawned.pid, relay)
+    try {
+      await child.start(0)
+    } catch {
+      void channel.close(spawned.relayId).catch(() => {})
+      return null
+    }
+    track(relay.chatKey, child, relay.markers)
+    noteProviderRelayRunPlacement(relay.chatKey, client, spawned.relayId, spawned.daemonInstance)
+    return { managed: relayedManagedProcess(child), child, reattached: false }
+  } finally {
+    releaseAdmission?.()
   }
-  track(relay.chatKey, child, relay.markers)
-  noteProviderRelayRunPlacement(relay.chatKey, client, spawned.relayId, spawned.daemonInstance)
-  return { managed: relayedManagedProcess(child), child, reattached: false }
 }

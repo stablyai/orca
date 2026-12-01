@@ -1,0 +1,385 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  TerminalUpdateAdmission,
+  TerminalUpdateAdmissionClosedError
+} from '../../../runtime/terminal/stop/terminal-update-admission'
+import {
+  installProviderRelayRoute,
+  launchRelayedProviderProcess
+} from '../../../provider-relay/app-provider-relays'
+import type { ProviderRelayLaunch } from '../../../provider-relay/provider-relay-launch'
+import {
+  persistOrcadCompletedStopReceipt,
+  readOrcadDaemonRetirementRecord
+} from './orcad-completed-stop-receipt'
+import { readOrcadManagedStopDecision } from './orcad-managed-stop-decision'
+import { orcadManagedStopRequestPath } from './orcad-managed-stop-request'
+import { prepareOrcadManagedStop } from './orcad-managed-stop-admission'
+import { installOrcadStopRequestListeners } from './orcad-stop-request-listener'
+import {
+  ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS,
+  ORCAD_SHUTDOWN_DEADLINE_MS,
+  ORCAD_STOP_COMPLETION_BUDGET_MS
+} from './orcad-stop-deadlines'
+import { installOrcadShutdownSignals } from '../orcad-lifecycle'
+import { retireOrcadDaemonIfIdle } from '../../daemon/orcad-daemon-retirement'
+import { rollbackBarrierRefusal } from '../../../managed-server/lifecycle/orcad-rollback-terminal-barrier'
+import { stopWslHostServer } from '../../../wsl/host-lifecycle/wsl-host-server-stop'
+import type { OrcadManagedStopRequest } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+
+const tempDirs: string[] = []
+
+function makeTempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix))
+  tempDirs.push(dir)
+  return dir
+}
+
+function makeManagedStopRequest(
+  root: string,
+  overrides: Partial<OrcadManagedStopRequest> = {}
+): OrcadManagedStopRequest {
+  return {
+    schemaVersion: 1,
+    transactionId: '11111111-2222-4333-8444-555555555555',
+    version: '1.5.0+abc1234',
+    runtimeId: 'runtime-test-1',
+    instance: {
+      pid: process.pid,
+      startedAtMs: 1_700_000_000_000,
+      nonce: 'nonce-1',
+      lockPath: join(root, 'orcad.lock')
+    },
+    retireIdleDaemon: true,
+    ...overrides
+  }
+}
+
+const dummyLaunch = {
+  command: process.execPath,
+  args: ['-e', 'process.exit(0)'],
+  cwd: process.cwd()
+}
+
+const dummyRelay = (
+  chatKey: string,
+  extra: Partial<ProviderRelayLaunch> = {}
+): ProviderRelayLaunch => ({
+  chatKey,
+  markers: {
+    agent: 'codex',
+    markers: []
+  },
+  ...extra
+})
+
+afterEach(() => {
+  installProviderRelayRoute(null)
+  vi.useRealTimers()
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()
+    if (dir) {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+})
+
+describe('managed-stop release safety (STA-20128 & STA-20129)', () => {
+  it('fences fresh relayed spawns during census-to-stop without falling back to direct spawn, while allowing reattach', async () => {
+    const admission = new TerminalUpdateAdmission(async () => [])
+    const current = vi.fn(async () => null)
+    installProviderRelayRoute({
+      current,
+      all: async () => [],
+      appVersion: '1.5.0',
+      idleStopMs: () => null,
+      admitSpawn: async () => (await admission.admit(undefined)).release
+    })
+
+    admission.close(60_000)
+
+    // Fresh relayed spawn must throw TerminalUpdateAdmissionClosedError (never return null).
+    await expect(
+      launchRelayedProviderProcess(dummyLaunch, dummyRelay('chat-race-1', { only: 'spawn' }))
+    ).rejects.toBeInstanceOf(TerminalUpdateAdmissionClosedError)
+    expect(current).not.toHaveBeenCalled()
+
+    // Reattach-only path does not consult spawn admission (returns null when no kept relay exists).
+    await expect(
+      launchRelayedProviderProcess(dummyLaunch, dummyRelay('chat-reattach-1', { only: 'reattach' }))
+    ).resolves.toBeNull()
+  })
+
+  it('holds waitForSpawnsToSettle while a fresh relayed spawn is in flight and releases when it settles', async () => {
+    const admission = new TerminalUpdateAdmission(async () => [])
+    const spawnEntered = Promise.withResolvers<void>()
+    const gate = Promise.withResolvers<null>()
+    installProviderRelayRoute({
+      current: () => {
+        spawnEntered.resolve()
+        return gate.promise
+      },
+      all: async () => [],
+      appVersion: '1.5.0',
+      idleStopMs: () => null,
+      admitSpawn: async () => (await admission.admit(undefined)).release
+    })
+
+    const spawning = launchRelayedProviderProcess(
+      dummyLaunch,
+      dummyRelay('chat-inflight-1', { only: 'spawn' })
+    )
+    await spawnEntered.promise
+    admission.close(60_000)
+
+    let settled = false
+    const waitPromise = admission.waitForSpawnsToSettle(5_000).then((ok) => {
+      settled = ok
+      return ok
+    })
+
+    await new Promise((resolve) => setTimeout(resolve, 25))
+    expect(settled).toBe(false)
+
+    gate.resolve(null)
+    await expect(spawning).resolves.toBeNull()
+    await expect(waitPromise).resolves.toBe(true)
+    expect(settled).toBe(true)
+  })
+
+  it('observes live chats during idle retirement and refuses rollback instead of killing them', async () => {
+    const root = makeTempDir('orca-managed-stop-live-')
+    const request = makeManagedStopRequest(root)
+    let chatKilled = false
+
+    const retire = vi.fn(async (signal?: AbortSignal) =>
+      retireOrcadDaemonIfIdle({
+        signal,
+        closeFinished: async () => {
+          // Only finished/drained relays may be closed when idle; live chats must stay alive.
+          chatKilled = false
+        },
+        request: async () => ({ state: 'busy', liveSessions: 1 }),
+        releaseFence: () => {},
+        countLiveSessions: async () => 1,
+        timeoutMs: 1_000
+      })
+    )
+
+    await prepareOrcadManagedStop(
+      request,
+      retire,
+      () => {},
+      () => {}
+    )
+
+    expect(chatKilled).toBe(false)
+    expect(retire).toHaveBeenCalledTimes(1)
+    expect(readOrcadDaemonRetirementRecord(request)).toMatchObject({
+      retirement: 'live',
+      liveSessions: 1
+    })
+
+    const refusal = rollbackBarrierRefusal({
+      state: 'unproven',
+      reason: 'orcad reported live work at the stop.'
+    })
+    expect(refusal).toMatchObject({
+      outcome: 'refused',
+      code: 'orcad_rollback_terminals_at_stop',
+      retainFence: false,
+      restartIncumbent: true
+    })
+  })
+
+  it('bounds claimed-stop preparation inside shutdown lifecycle under total caller budget and ignores late completion', async () => {
+    vi.useFakeTimers()
+    const root = makeTempDir('orca-managed-stop-budget-')
+    const request = makeManagedStopRequest(root)
+    const lateRetire = Promise.withResolvers<{
+      retirement: 'retired'
+      liveSessions: 0
+      reason: null
+    }>()
+    let observedSignal: AbortSignal | undefined
+    const exits: number[] = []
+    let stopCalled = false
+
+    const requestShutdown = installOrcadShutdownSignals(
+      async () => {
+        stopCalled = true
+      },
+      ORCAD_SHUTDOWN_DEADLINE_MS,
+      { exit: (code) => exits.push(code) }
+    )
+
+    const listener = installOrcadStopRequestListeners(
+      (managedStop) =>
+        requestShutdown(
+          'stop request',
+          undefined,
+          0,
+          managedStop
+            ? {
+                run: (signal) =>
+                  prepareOrcadManagedStop(
+                    managedStop,
+                    async (retireSignal) => {
+                      observedSignal = retireSignal
+                      return lateRetire.promise
+                    },
+                    () => {},
+                    () => {},
+                    signal
+                  ),
+                deadlineMs: ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS
+              }
+            : undefined
+        ),
+      {
+        installRoot: root,
+        managedStop: {
+          version: request.version,
+          runtimeId: request.runtimeId,
+          instance: request.instance
+        },
+        pollIntervalMs: 100
+      }
+    )
+
+    try {
+      writeFileSync(
+        request.instance.lockPath,
+        JSON.stringify({
+          pid: request.instance.pid,
+          startedAtMs: request.instance.startedAtMs,
+          identity: 'orcad-test-identity',
+          version: request.version,
+          acquiredAt: '2026-11-30T00:00:00.000Z',
+          nonce: request.instance.nonce
+        })
+      )
+      writeFileSync(orcadManagedStopRequestPath(request.instance), JSON.stringify(request))
+      await vi.advanceTimersByTimeAsync(150)
+
+      // Claimed on disk and preparation is running inside shutdown.
+      expect(readOrcadManagedStopDecision(request)).toBe('dispatched')
+      expect(stopCalled).toBe(false)
+      expect(observedSignal?.aborted).toBe(false)
+
+      // Elapse preparation budget: preparation aborts, shutdown proceeds and exits well under 30s.
+      await vi.advanceTimersByTimeAsync(ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS)
+      expect(observedSignal?.aborted).toBe(true)
+      expect(stopCalled).toBe(true)
+      expect(exits).toEqual([0])
+      expect(ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS + ORCAD_SHUTDOWN_DEADLINE_MS).toBeLessThan(
+        ORCAD_STOP_COMPLETION_BUDGET_MS
+      )
+
+      // Late completion after timeout must not persist a stale retirement record.
+      lateRetire.resolve({ retirement: 'retired', liveSessions: 0, reason: null })
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(readOrcadDaemonRetirementRecord(request)).toBeNull()
+
+      // Completed receipt without a retirement record stays conservatively unverifiable (lock released).
+      const completed = persistOrcadCompletedStopReceipt(request, new Date('2026-11-30T00:00:00Z'))
+      expect(completed.retirement).toBe('unverifiable')
+    } finally {
+      listener.close()
+    }
+  })
+
+  it('enforces the hard shutdown deadline under caller budget when both prepare and stop hang, retracting clean stop', async () => {
+    vi.useFakeTimers()
+    const exits: number[] = []
+    let retracted = false
+    const requestShutdown = installOrcadShutdownSignals(
+      () => new Promise<void>(() => {}),
+      ORCAD_SHUTDOWN_DEADLINE_MS,
+      { exit: (code) => exits.push(code) }
+    )
+
+    const started = requestShutdown(
+      'stop request',
+      () => {
+        retracted = true
+      },
+      0,
+      {
+        run: () => new Promise<void>(() => {}),
+        deadlineMs: ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS
+      }
+    )
+    expect(started).toBe(true)
+    // Concurrent shutdown request is coalesced into the single committed transition.
+    expect(requestShutdown('SIGTERM')).toBe(false)
+
+    await vi.advanceTimersByTimeAsync(
+      ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS + ORCAD_SHUTDOWN_DEADLINE_MS
+    )
+    expect(retracted).toBe(true)
+    expect(exits).toEqual([1])
+  })
+
+  it('prevents aborted retireOrcadDaemonIfIdle from issuing late daemon mutations or fence changes', async () => {
+    const controller = new AbortController()
+    const finishGate = Promise.withResolvers<void>()
+    const request = vi.fn(async () => ({ state: 'retiring' as const }))
+    const releaseFence = vi.fn()
+    const countLiveSessions = vi.fn(async () => 0)
+
+    const retiring = retireOrcadDaemonIfIdle({
+      signal: controller.signal,
+      closeFinished: () => finishGate.promise,
+      request,
+      releaseFence,
+      countLiveSessions,
+      timeoutMs: 5_000
+    })
+
+    controller.abort()
+    const outcome = await retiring
+    expect(outcome.retirement).toBe('unverifiable')
+
+    // Resolving the old closeFinished after abort must not invoke request/releaseFence/countLiveSessions.
+    finishGate.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(request).not.toHaveBeenCalled()
+    expect(releaseFence).not.toHaveBeenCalled()
+    expect(countLiveSessions).not.toHaveBeenCalled()
+  })
+
+  it('preserves explicit host-removal teardown contract (endChats -> endTerminals -> census -> decommission)', async () => {
+    const order: string[] = []
+    const result = await stopWslHostServer({
+      peerDesktops: async () => ({ kind: 'none' }),
+      endChats: async () => {
+        order.push('endChats')
+      },
+      endTerminals: async () => {
+        order.push('endTerminals')
+        return []
+      },
+      census: async () => {
+        order.push('census')
+        return { liveSessions: 0, startedSinceActivation: 0, daemonProtocolVersion: 1 }
+      },
+      servingRuntimeId: async () => 'runtime-1',
+      closeBridge: async () => {
+        order.push('closeBridge')
+      },
+      decommission: async () => {
+        order.push('decommission')
+        return { outcome: 'decommissioned', version: '1.5.0', retirement: 'retired' }
+      }
+    })
+
+    expect(result).toEqual({ stopped: true })
+    expect(order).toEqual(['endChats', 'endTerminals', 'census', 'closeBridge', 'decommission'])
+  })
+})

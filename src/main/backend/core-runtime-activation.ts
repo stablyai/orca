@@ -15,7 +15,10 @@ import {
   stopOrcadStructuredAgentSessions
 } from '../orcad/host-lifecycle/orcad-lifecycle'
 import type { BackendServiceCleanup } from './service-composition'
-import { bindOrcadStopTerminalAdmission } from '../orcad/host-lifecycle/managed-stop/orcad-stop-terminal-admission'
+import {
+  admitOrcadProviderRelaySpawn,
+  bindOrcadStopTerminalAdmission
+} from '../orcad/host-lifecycle/managed-stop/orcad-stop-terminal-admission'
 import { beginOrcadIdleExit } from '../orcad/host-lifecycle/idle-exit/orcad-managed-idle-exit-host'
 import {
   orcadSchedulersKeepHostBusy,
@@ -121,7 +124,8 @@ export async function activateBackendRuntime(
     daemonReady: () => daemonStartup,
     appVersion: getAppEnvironment().getVersion(),
     settings: () => profileStore.getSettings(),
-    bots: () => profileStore.getBots()
+    bots: () => profileStore.getBots(),
+    admitSpawn: admitOrcadProviderRelaySpawn
   })
   const { installOrcadUsageService } = await import('../orcad/host-runtime/orcad-usage-service')
   const usageClients = installOrcadUsageService(profileStore, runtimeUserDataPath, registerCleanup)

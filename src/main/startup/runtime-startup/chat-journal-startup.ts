@@ -13,7 +13,10 @@ let windowFence: Promise<unknown> = Promise.resolve()
 
 /** Serve boots the saved-chat writer now; desktop waits for the first-window fence, so window creation keeps the disk. */
 export function beginChatJournalStartup(
-  runtime: Pick<OrcaRuntimeService, 'beginStructuredAgentSessionStartupOpen'>,
+  runtime: Pick<
+    OrcaRuntimeService,
+    'beginStructuredAgentSessionStartupOpen' | 'terminalUpdateAdmission'
+  >,
   serveMode: boolean
 ): void {
   // Detection counts Orca's copies from launch, before the release reclaim in chatJournalHostServing.
@@ -24,7 +27,8 @@ export function beginChatJournalStartup(
       daemonReady: () => state.localPtyProviderStartupReady,
       appVersion: app.getVersion(),
       settings: () => state.store?.getSettings(),
-      bots: () => state.store?.getBots() ?? null
+      bots: () => state.store?.getBots() ?? null,
+      admitSpawn: async () => (await runtime.terminalUpdateAdmission.admit(undefined)).release
     })
     runtime.beginStructuredAgentSessionStartupOpen(serving.promise)
     return

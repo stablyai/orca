@@ -11,6 +11,8 @@ export type ProviderRelayRoute = {
   idleStopMs: () => number | null
   /** The daemon start is a newer Orca's that this app couldn't connect to (it only relays chats). */
   heldByNewerOrca?: (daemonInstance: string) => boolean
+  /** Acquires a spawn admission slot before launching a fresh relayed agent; returns release. */
+  admitSpawn?: () => Promise<() => void>
 }
 
 let route: ProviderRelayRoute | null = null
