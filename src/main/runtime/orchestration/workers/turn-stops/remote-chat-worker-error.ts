@@ -46,7 +46,6 @@ export function reportRemoteChatWorkerError(
   facts: {
     requestError: WorkerRequestError
     turnFailure: { turnKey: string; requestError: WorkerRequestError } | null
-    idle: () => boolean
     seen: number | undefined
     deps: WorkerTurnStopReportDeps
   }
@@ -56,15 +55,14 @@ export function reportRemoteChatWorkerError(
   if (!turnFailure) {
     return
   }
-  // Read again after the journal read: the worker may have reported, been stopped, or moved on, and a
-  // busy agent's failure is stale.
+  // Read again after the journal read: the worker may have reported, been stopped, or begun a newer turn,
+  // which its presence records as a local chat's does.
   const dispatchId = workerTurnStopDispatchId(remote.target)
   const worker = chatWorkerRemoteAttachment(request.sessionId, db)
   if (
     !worker ||
     workerTurnStopDispatchId(worker.target) !== dispatchId ||
-    movedOnSince(db, dispatchId, facts.seen) ||
-    !facts.idle()
+    movedOnSince(db, dispatchId, facts.seen)
   ) {
     return
   }

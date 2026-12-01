@@ -199,8 +199,6 @@ export async function escalateChatWorkerError(
       reportRemoteChatWorkerError(db, request, remote, {
         requestError,
         turnFailure,
-        // No presence row tracks a paired chat's turns: only an idle agent proves no retry began.
-        idle: () => restart?.idleNow(request.sessionId) === true,
         seen: seen.get(workerTurnStopDispatchId(remote.target)),
         deps
       })
