@@ -27,6 +27,7 @@ import { usePerforceSettings } from './use-perforce-settings'
 import { usePerforceStatus } from './use-perforce-status'
 import { usePerforceDiffTabs } from './use-perforce-diff-tabs'
 import { translate } from '@/i18n/i18n'
+import { perforceActionMessages as actionMessages } from './perforce-action-messages'
 import {
   perforceOperationsFor,
   type PerforceWorkspaceTarget
@@ -71,7 +72,7 @@ export function PerforcePanel({
           changelist: 'default',
           message
         }),
-      'Submitted change'
+      actionMessages.submittedChange()
     )
     if (ok) {
       replaceMessageIfUnchanged(message, template)
@@ -79,9 +80,8 @@ export function PerforcePanel({
   }
 
   const confirmDiscard = (entries: PerforceEntry[]): void => {
-    const noun = entries.length === 1 ? entries[0]?.path : `${entries.length} files`
     if (
-      ask(`Revert changes to ${noun}? This cannot be undone.`, settings.confirmDestructiveActions)
+      ask(actionMessages.revertEntriesConfirm(paths(entries)), settings.confirmDestructiveActions)
     ) {
       void run(() =>
         p4('discard', {
@@ -211,7 +211,7 @@ export function PerforcePanel({
                       description: message,
                       filePaths: createFilePaths(groups.defaultList)
                     }),
-                  'Created changelist'
+                  actionMessages.createdChangelist()
                 ).then((ok) => ok && replaceMessageIfUnchanged(message, template))
               }
             >
@@ -314,7 +314,7 @@ export function PerforcePanel({
         info={info}
         busy={busy}
         onRefresh={() => void refresh()}
-        onSync={() => void run(() => p4('sync', {}), 'Workspace synced')}
+        onSync={() => void run(() => p4('sync', {}), actionMessages.workspaceSynced())}
         onUnshelve={() => setUnshelveOpen(true)}
       />
       {error ? <div className="px-2 py-1 text-xs text-destructive">{error}</div> : null}
@@ -332,7 +332,7 @@ export function PerforcePanel({
             className="flex-1"
             disabled={busy || !canSubmit}
             onClick={() => {
-              if (ask('Submit the default changelist?', settings.confirmSubmit)) {
+              if (ask(actionMessages.submitDefaultConfirm(), settings.confirmSubmit)) {
                 void submitDefault()
               }
             }}
@@ -387,7 +387,7 @@ export function PerforcePanel({
                   description,
                   filePaths: settings.newChangelistMode === 'empty' ? [] : newChangelistPaths
                 }),
-              'Created changelist'
+              actionMessages.createdChangelist()
             )
           }
         />

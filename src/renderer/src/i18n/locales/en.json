@@ -26380,7 +26380,26 @@
       "openFilesInThisChangelistFirst": "Open files in this changelist first.",
       "shelfBackupDescription": "Shelf backup of changelist {{id}}",
       "moveFilesToNewChangelist": "Move {{noun}} to new changelist…",
-      "openFile": "Open file"
+      "openFile": "Open file",
+      "submittedChange": "Submitted change",
+      "submitDefaultChangelistConfirm": "Submit the default changelist?",
+      "revertFilesConfirm": "Revert changes to {{total}} files? This cannot be undone.",
+      "createdChangelist": "Created changelist",
+      "workspaceSynced": "Workspace synced",
+      "shelvedChanges": "Shelved changes",
+      "descriptionUpdated": "Description updated",
+      "shelvedToast": "Shelved",
+      "unshelvedToast": "Unshelved",
+      "unshelvedFile": "Unshelved file",
+      "unshelvedChangelist": "Unshelved changelist {{id}}",
+      "deleteChangelistWithFilesConfirm": "Delete changelist {{id}}? Its shelved and opened files are reverted. This cannot be undone.",
+      "deletedChangelist": "Deleted changelist {{id}}",
+      "deleteShelfConfirm": "Revert the shelved files of changelist {{id}}? The shelf is deleted.",
+      "shelfDeleted": "Shelf deleted",
+      "submitShelvedKeepCopyConfirm": "Submit the shelved files of changelist {{id}}? They are unshelved first and the shelf is copied to a new changelist, then removed.",
+      "submitShelvedConfirm": "Submit the shelved files of changelist {{id}}? They are unshelved first and the shelf is deleted.",
+      "submitChangelistConfirm": "Submit changelist {{id}}?",
+      "submittedChangelist": "Submitted changelist {{id}}"
     },
     "settings": {
       "test-connection": {

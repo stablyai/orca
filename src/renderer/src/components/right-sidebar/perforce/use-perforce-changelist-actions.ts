@@ -13,6 +13,7 @@ import {
   type PerforceWorkspaceTarget
 } from '../../../runtime/runtime-perforce-client'
 import { translate } from '@/i18n/i18n'
+import { perforceActionMessages as actionMessages } from './perforce-action-messages'
 
 type Run = (
   operation: () => Promise<PerforceOperationResult>,
@@ -144,7 +145,7 @@ export function usePerforceChangelistActions({
         }
       }
       return last
-    }, 'Shelved changes')
+    }, actionMessages.shelvedChanges())
   }
 
   const buildActions = (
@@ -161,7 +162,7 @@ export function usePerforceChangelistActions({
             changelist: changelist.id,
             description
           }),
-        'Description updated'
+        actionMessages.descriptionUpdated()
       ),
     onGenerateDescription: () => generateDescription(changelist.id, paths(files)),
     onShelve: () =>
@@ -170,7 +171,7 @@ export function usePerforceChangelistActions({
           p4('shelve', {
             changelist: changelist.id
           }),
-        'Shelved'
+        actionMessages.shelved()
       ),
     onUnshelve: () =>
       void run(
@@ -178,7 +179,7 @@ export function usePerforceChangelistActions({
           p4('unshelve', {
             changelist: changelist.id
           }),
-        'Unshelved'
+        actionMessages.unshelved()
       ),
     onDiffShelved: (file) => openShelvedFile(file, changelist.id, false),
     onOpenShelved: (file) => openShelvedFile(file, changelist.id, true),
@@ -189,12 +190,12 @@ export function usePerforceChangelistActions({
             changelist: changelist.id,
             depotPaths: [file.depotPath]
           }),
-        'Unshelved file'
+        actionMessages.unshelvedFile()
       ),
     onDeleteWithFiles: () => {
       if (
         ask(
-          `Delete changelist ${changelist.id}? Its shelved and opened files are reverted. This cannot be undone.`,
+          actionMessages.deleteWithFilesConfirm(changelist.id),
           settings.confirmDestructiveActions
         )
       ) {
@@ -203,24 +204,21 @@ export function usePerforceChangelistActions({
             p4('deleteChangelistWithFiles', {
               changelist: changelist.id
             }),
-          `Deleted changelist ${changelist.id}`
+          actionMessages.deletedChangelist(changelist.id)
         )
       }
     },
     onCopyNumber: () => void window.navigator.clipboard.writeText(String(changelist.id)),
     onDeleteShelf: () => {
       if (
-        ask(
-          `Revert the shelved files of changelist ${changelist.id}? The shelf is deleted.`,
-          settings.confirmDestructiveActions
-        )
+        ask(actionMessages.deleteShelfConfirm(changelist.id), settings.confirmDestructiveActions)
       ) {
         void run(
           () =>
             p4('deleteShelf', {
               changelist: changelist.id
             }),
-          'Shelf deleted'
+          actionMessages.shelfDeleted()
         )
       }
     },
@@ -228,14 +226,13 @@ export function usePerforceChangelistActions({
       const shelvedOnly = files.length + outsideCount === 0
       const confirmed = shelvedOnly
         ? ask(
-            `Submit the shelved files of changelist ${changelist.id}? They are unshelved first and the shelf is ${
+            actionMessages.submitShelvedConfirm(
+              changelist.id,
               settings.shelfAfterSubmit === 'keep-copy'
-                ? 'copied to a new changelist, then removed'
-                : 'deleted'
-            }.`,
+            ),
             settings.confirmShelvedOnlySubmit
           )
-        : ask(`Submit changelist ${changelist.id}?`, settings.confirmSubmit)
+        : ask(actionMessages.submitChangelistConfirm(changelist.id), settings.confirmSubmit)
       if (!confirmed) {
         return
       }
@@ -246,7 +243,7 @@ export function usePerforceChangelistActions({
             : p4('submit', {
                 changelist: changelist.id
               }),
-        `Submitted changelist ${changelist.id}`
+        actionMessages.submittedChangelist(changelist.id)
       )
     },
     onDelete: () =>
@@ -264,7 +261,7 @@ export function usePerforceChangelistActions({
           sourceChangelist: source,
           changelist
         }),
-      `Unshelved changelist ${source}`
+      actionMessages.unshelvedChangelist(source)
     )
 
   const unshelveIntoNew = async (source: number, description: string): Promise<boolean> => {
@@ -287,7 +284,7 @@ export function usePerforceChangelistActions({
           sourceChangelist: source,
           changelist: newCl!
         }),
-      `Unshelved changelist ${source}`
+      actionMessages.unshelvedChangelist(source)
     )
   }
 
