@@ -282,13 +282,15 @@ export class RuntimeOrchestrationHotPathProjection {
     this.terminalByOwner.delete(terminal.owner_dispatch_id)
     if (
       terminal.terminal_handle &&
-      this.terminalByHandle.get(terminal.terminal_handle)?.id === terminal.id
+      this.terminalByHandle.get(terminal.terminal_handle)?.owner_dispatch_id ===
+        terminal.owner_dispatch_id
     ) {
       this.terminalByHandle.delete(terminal.terminal_handle)
     }
     if (
       terminal.process_incarnation &&
-      this.terminalByIncarnation.get(terminal.process_incarnation)?.id === terminal.id
+      this.terminalByIncarnation.get(terminal.process_incarnation)?.owner_dispatch_id ===
+        terminal.owner_dispatch_id
     ) {
       this.terminalByIncarnation.delete(terminal.process_incarnation)
     }

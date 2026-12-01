@@ -1,10 +1,21 @@
 import { randomUUID } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
+import {
+  createOrcaSessionId,
+  formatOrcaSessionAddress
+} from '../../../../shared/agent-session/identity/orca-session-address'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { OrchestrationDb } from './orchestration-db'
 import { BotGroupStore } from '../../../bots/bot-group-store'
 import { botGroupRoomMailAddress } from '../../../../shared/bots/bot-group-room-mail'
 import { RuntimeOrchestrationHotPathProjection } from '../projection/runtime-orchestration-hot-path-projection'
+import {
+  mintStructuredWorkerHandle,
+  mintStructuredWorkerPaneKey,
+  structuredWorkerIdentities,
+  structuredWorkerProcessIncarnation
+} from '../terminal-authority/structured-sessions/structured-worker-identity'
 import { RuntimeAgentSenderAssociations } from '../../agent-senders/runtime-agent-sender-associations'
 import type { OrchestrationDbChangeEvent } from './orchestration-db-change-events'
 
@@ -258,6 +269,101 @@ describe('OrchestrationDb PR 1 boundary seams', () => {
     expect(snapshotSpy).not.toHaveBeenCalled()
     snapshotSpy.mockRestore()
     projection.detach()
+  })
+
+  it('keeps successor handle and incarnation entries across a successor-first ownership transfer batch', async () => {
+    const db = openDb()
+    const projection = new RuntimeOrchestrationHotPathProjection()
+    projection.attach(db)
+
+    const sessionId = createOrcaSessionId(randomUUID)
+    const handle = mintStructuredWorkerHandle()
+    const paneKey = mintStructuredWorkerPaneKey(sessionId)
+    const incarnation = structuredWorkerProcessIncarnation(sessionId)
+    const hostScope = JSON.stringify({ kind: 'local', hostId: LOCAL_EXECUTION_HOST_ID })
+    const conversation = {
+      sessionId,
+      location: { executionHostId: LOCAL_EXECUTION_HOST_ID, wslDistro: null },
+      ownerObservation: { claimStatus: 'live' },
+      conversationCommand: null,
+      providerHandleChain: []
+    }
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: structured worker custody reads only these store methods on the test session record.
+    setStructuredAgentSessionHost({
+      deps: {
+        store: {
+          getConversation: (id: string) => (id === sessionId ? conversation : null),
+          listConversations: () => [conversation],
+          getVisibleSessionTabIndex: () => ({ present: true, sessionIds: [sessionId] })
+        }
+      }
+    } as never)
+
+    try {
+      const run = db.createRun({
+        objective: 'ownership transfer',
+        coordinatorHandle: 'term_coord',
+        coordinatorPaneKey: 'tab:coord'
+      })
+      const task1 = db.createTask({ runId: run.id, spec: 'first worker' })
+      const dispatch1 = db.createDispatchContext({
+        taskId: task1.id,
+        assigneeHandle: handle,
+        assigneePaneKey: paneKey,
+        creator: { kind: 'system' },
+        maxDepth: 2
+      })
+      const resource = db.createWorkerTerminalResourceStatement({
+        dispatchId: dispatch1.id,
+        terminalHandle: handle,
+        paneKey,
+        processIncarnation: incarnation,
+        worktreeId: 'wt-1',
+        hostScope,
+        ownership: 'owned'
+      })
+      await Promise.resolve()
+
+      db.completeDispatch(dispatch1.id)
+      await Promise.resolve()
+      const task2 = db.createTask({ runId: run.id, spec: 'successor worker' })
+
+      // Production transfer transaction inserts the successor dispatch before transferring the
+      // resource, so the post-commit batch visits the successor before the prior owner.
+      db.db.exec('BEGIN IMMEDIATE')
+      const dispatch2 = db.createDispatchContext({
+        taskId: task2.id,
+        assigneeHandle: handle,
+        assigneePaneKey: paneKey,
+        creator: { kind: 'system' },
+        maxDepth: 2
+      })
+      db.transferWorkerTerminalResourceStatement({
+        resourceId: resource.id,
+        toDispatchId: dispatch2.id,
+        terminalHandle: handle,
+        paneKey,
+        processIncarnation: incarnation,
+        hostScope
+      })
+      db.db.exec('COMMIT')
+      await Promise.resolve()
+
+      expect(projection.getPaneWorkerAuthority(paneKey)?.dispatchId).toBe(dispatch2.id)
+
+      // Cold registry forces durable rehydration through terminalByHandle.
+      structuredWorkerIdentities.forget(handle)
+      expect(projection.isLiveStructuredAgent(handle)).toBe(true)
+
+      // Cold registry again forces durable rehydration through terminalByIncarnation.
+      structuredWorkerIdentities.forget(handle)
+      expect(projection.isChatMailbox(formatOrcaSessionAddress(sessionId))).toBe(true)
+    } finally {
+      structuredWorkerIdentities.forget(handle)
+      setStructuredAgentSessionHost(null)
+      projection.detach()
+    }
   })
 
   it('caches the prepared statement for listBotGroupRemoteAnswerMessages across repeated asks', () => {
