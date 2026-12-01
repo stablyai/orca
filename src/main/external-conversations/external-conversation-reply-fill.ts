@@ -28,7 +28,8 @@ export type EndedTurnReplies = {
   openerItemId?: string
   outcome: AgentJournalTurnOutcome
   prose: string
-  /** A bot's newest words before its last tool call: its answer when no retry asks again. */
+  /** A bot's newest root prose in the turn: before its last tool call, its answer when no retry asks
+   *  again; after it, its last message, all an older build's row read for the quiet marker. */
   earlierProse?: string
   /** A tool call inside the turn may have changed something (toolCallHasSideEffects). */
   toolsRan?: boolean
@@ -160,11 +161,16 @@ export function conversationReplyFill(
         ? turn
         : { ...turn, prose: turn.earlierProse }
     // One answer per conversation, under the rule its turn began with: its head's (its earliest row
-    // still kept, filled or not). A row an older build admitted silences the whole reply, except to
-    // its owner in their own DM.
+    // still kept, filled or not). A row an older build admitted read the bot's last message alone
+    // (its newest prose, once it answered): a marker ending it silences the whole reply, though the
+    // answer leaves out a message of only the marker, except to its owner in their own DM.
     const quietIn = (row: JournalConnectorReplyRow) => {
       const answered = answeredIn(row)
-      return answered.bot && answered.outcome === 'success' && isQuietBotResult(answered.prose)
+      const heard =
+        row.quietRule === undefined && turn.prose
+          ? (turn.earlierProse ?? turn.prose)
+          : answered.prose
+      return answered.bot && answered.outcome === 'success' && isQuietBotResult(heard)
     }
     const filling = new Set(own.map((row) => JSON.stringify([row.account, row.conversation])))
     const silencedWhole = new Map<string, boolean>()
