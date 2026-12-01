@@ -200,7 +200,7 @@ it('asks once for 100 resetless relaunched chats on the same account', async () 
   for (let index = 0; index < 100; index += 1) {
     const id = `chat-${index}`
     await holds.attribute(id, host, CUT, SWITCHED)
-    holds.askForRelaunchRoom(id, holds.withSwitchReset(id, CUT))
+    holds.askForQuota(id, holds.withSwitchReset(id, CUT), SWITCHED, true)
   }
   expect(asked).toBe(1)
 })
@@ -228,9 +228,9 @@ it('retries a refused resetless relaunch read until it is accepted', async () =>
   } as unknown as Parameters<UsageLimitAccountHolds['attribute']>[1]
   await holds.attribute('chat', host, CUT, SWITCHED)
   const cut = holds.withSwitchReset('chat', CUT)
-  holds.askForRelaunchRoom('chat', cut)
-  holds.askForRelaunchRoom('chat', cut)
-  holds.askForRelaunchRoom('chat', cut)
+  holds.askForQuota('chat', cut, SWITCHED, true)
+  holds.askForQuota('chat', cut, SWITCHED, true)
+  holds.askForQuota('chat', cut, SWITCHED, true)
   expect(asked).toBe(2)
 })
 
@@ -260,7 +260,7 @@ it('uses an existing account selection reading without starting another read', a
     }
   } as unknown as Parameters<UsageLimitAccountHolds['attribute']>[1]
   await holds.attribute('chat', host, CUT, SWITCHED)
-  holds.askForRelaunchRoom('chat', holds.withSwitchReset('chat', CUT), SWITCHED + 5_000)
+  holds.askForQuota('chat', holds.withSwitchReset('chat', CUT), SWITCHED + 5_000, true)
   expect(asked).toBe(0)
 })
 

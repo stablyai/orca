@@ -1,10 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { usageLimitAccountSources } from '../../runtime/agent-session/installation/usage-limit-account-usage'
-import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
+import { fetchCodexBackendOnlyUsage } from '../providers/codex/codex-backend-only-usage'
 import { RateLimitService } from './rate-limit-service'
 
-vi.mock('../providers/codex/codex-fetcher', () => ({ fetchCodexRateLimits: vi.fn() }))
+vi.mock('../providers/codex/codex-backend-only-usage', () => ({
+  fetchCodexBackendOnlyUsage: vi.fn()
+}))
 
 const NOW = 1_800_000_000_000
 
@@ -28,7 +30,7 @@ let service: RateLimitService | undefined
 afterEach(() => {
   service?.stop()
   vi.restoreAllMocks()
-  vi.mocked(fetchCodexRateLimits).mockReset()
+  vi.mocked(fetchCodexBackendOnlyUsage).mockReset()
 })
 
 it('gives a later healthy destination a first read ahead of earlier failed retries', async () => {
@@ -36,7 +38,7 @@ it('gives a later healthy destination a first read ahead of earlier failed retri
   vi.spyOn(Date, 'now').mockImplementation(() => now)
   const quota = (service = new RateLimitService())
   const order: string[] = []
-  vi.mocked(fetchCodexRateLimits).mockImplementation(async (options) => {
+  vi.mocked(fetchCodexBackendOnlyUsage).mockImplementation(async (options) => {
     const id = options?.readingAccount?.accountId ?? ''
     order.push(id)
     return reading(id, id === 'healthy' ? 'ok' : 'error')
@@ -93,7 +95,7 @@ it('retries an attributable native host reading when the active usage target is 
       }
     ]
   }
-  vi.mocked(fetchCodexRateLimits)
+  vi.mocked(fetchCodexBackendOnlyUsage)
     .mockImplementationOnce(async () => reading('host', 'error'))
     .mockImplementationOnce(async () => reading('host', 'ok'))
   const { accountUsage } = usageLimitAccountSources({
@@ -111,10 +113,9 @@ it('retries an attributable native host reading when the active usage target is 
   now += 60_000
   expect(scope?.account?.refresh(undefined, NOW)).toBe(true)
   await vi.waitFor(() => expect(scope?.account?.read()?.status).toBe('ok'))
-  expect(vi.mocked(fetchCodexRateLimits).mock.lastCall?.[0]).toMatchObject({
+  expect(vi.mocked(fetchCodexBackendOnlyUsage).mock.lastCall?.[0]).toMatchObject({
     codexHomePath: home.path,
-    readingAccount: { accountId: 'host', runtime: 'host', wslDistro: null },
-    backendUsageOnly: true
+    readingAccount: { accountId: 'host', runtime: 'host', wslDistro: null }
   })
   expect((await quota.getState()).codexTarget).toEqual({ runtime: 'wsl', wslDistro: 'Fixture' })
 })

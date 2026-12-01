@@ -10,6 +10,57 @@ import {
 } from './codex-backend-auth'
 import { requestCodexBackendUsage } from './codex-backend-usage-client'
 import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
+import { getMainHttpClient } from '../../../network/http-client'
+import { probeCodexAuthPresence } from './codex-auth-presence'
+import { abortedCodexRateLimitResult, codexUnavailable } from './codex-rate-limit-fetch-result'
+import { supplementCodexRateLimitResetCredits } from './codex-reset-credit-client'
+import { withUsageReadingAccount } from '../usage-reading-account'
+
+export function requestCodexBackend(url: string, init: RequestInit): Promise<Response> {
+  return getMainHttpClient().fetch(url, { ...init, credentials: 'omit' })
+}
+
+export async function fetchCodexBackendOnlyUsage(
+  options: CodexRateLimitFetchOptions
+): Promise<ProviderRateLimits> {
+  const read = async (): Promise<ProviderRateLimits> => {
+    if (options.signal?.aborted) {
+      return abortedCodexRateLimitResult()
+    }
+    const presence = await probeCodexAuthPresence(options.codexHomePath, { signal: options.signal })
+    if (options.signal?.aborted) {
+      return abortedCodexRateLimitResult()
+    }
+    if (presence === 'absent') {
+      return codexUnavailable('Codex not signed in', 'unavailable')
+    }
+    if (presence !== 'present') {
+      return codexUnavailable(
+        presence === 'timeout'
+          ? 'Timed out while checking Codex sign-in status'
+          : 'Codex sign-in status is unavailable',
+        'error'
+      )
+    }
+    try {
+      const result = await readCodexBackendOnlyUsage(requestCodexBackend, options)
+      if (options.signal?.aborted) {
+        return abortedCodexRateLimitResult()
+      }
+      if (result) {
+        return result.status === 'ok'
+          ? await supplementCodexRateLimitResetCredits(result, requestCodexBackend, options)
+          : result
+      }
+    } catch {
+      if (options.signal?.aborted) {
+        return abortedCodexRateLimitResult()
+      }
+    }
+    return codexUnavailable('Codex usage is unavailable', 'error')
+  }
+  return withUsageReadingAccount(await read(), options.readingAccount)
+}
 
 /** Codex renews a lapsed access token on its next run, so the login is not signed out. */
 function waitingForCodex(): ProviderRateLimits {

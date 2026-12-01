@@ -78,14 +78,14 @@ export abstract class RateLimitServiceChatQuota extends RateLimitServiceInactive
         const attempt = { key: target.key, at: Date.now(), count: target.count, reading: null }
         this.chatCodexReads.set(target.id, attempt)
         await this.runWithFetchAbortSignal(async (signal) => {
-          const { fetchCodexRateLimits } = await import('../providers/codex/codex-fetcher')
+          const { fetchCodexBackendOnlyUsage } =
+            await import('../providers/codex/codex-backend-only-usage')
           if (signal.aborted) {
             return
           }
-          const reading = await fetchCodexRateLimits({
+          const reading = await fetchCodexBackendOnlyUsage({
             codexHomePath: target.home,
             readingAccount: { accountId: target.accountId, runtime: 'host', wslDistro: null },
-            backendUsageOnly: true,
             networkProxySettings: this.networkProxySettingsResolver?.(),
             signal
           })

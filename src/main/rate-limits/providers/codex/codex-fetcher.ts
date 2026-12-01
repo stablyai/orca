@@ -24,7 +24,6 @@ import {
 } from '../../../codex/history/index/codex-state-db-backfill-recovery'
 import { spawnProcessOnWorkerThread } from '../../../worker-thread-child-process/worker-thread-child-process'
 import { buildConfiguredProxyEnv } from '../../../../shared/network/network-proxy'
-import { getMainHttpClient } from '../../../network/http-client'
 import { probeCodexAuthPresence } from './codex-auth-presence'
 import { classifyCodexApiKeyUsageRejection } from './codex-api-key-usage-rejection'
 import {
@@ -32,8 +31,8 @@ import {
   supplementCodexUsageWindows
 } from './codex-backend-usage-client'
 import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
-import { readCodexBackendOnlyUsage } from './codex-backend-only-usage'
-import { abortedCodexRateLimitResult } from './codex-rate-limit-fetch-result'
+import { fetchCodexBackendOnlyUsage, requestCodexBackend } from './codex-backend-only-usage'
+import { abortedCodexRateLimitResult, codexUnavailable } from './codex-rate-limit-fetch-result'
 import { terminateCodexProbeChild } from '../../../codex-cli/codex-probe-termination'
 import {
   consumeCodexRateLimitResetCreditFromBackend,
@@ -108,11 +107,6 @@ function processEnvWithoutCodexHome(): NodeJS.ProcessEnv {
   return env
 }
 
-function requestCodexBackend(url: string, init: RequestInit): Promise<Response> {
-  // Keep account authentication explicit; the desktop session may hold unrelated cookies.
-  return getMainHttpClient().fetch(url, { ...init, credentials: 'omit' })
-}
-
 async function fetchViaRpc(options?: CodexRateLimitFetchOptions): Promise<ProviderRateLimits> {
   if (options?.signal?.aborted) {
     return abortedCodexRateLimitResult()
@@ -180,23 +174,11 @@ async function supplementBackendMetadata(
   return supplementCodexRateLimitResetCredits(withWindows, requestCodexBackend, options)
 }
 
-function codexUnavailable(error: string, status: 'error' | 'unavailable'): ProviderRateLimits {
-  return {
-    provider: 'codex',
-    session: null,
-    weekly: null,
-    updatedAt: Date.now(),
-    error,
-    status
-  }
-}
-
 async function fetchBackendUsage(
-  options: CodexRateLimitFetchOptions | undefined,
-  readUsage = fetchCodexRateLimitsViaBackend
+  options: CodexRateLimitFetchOptions | undefined
 ): Promise<ProviderRateLimits | null> {
   try {
-    const result = await readUsage(requestCodexBackend, options)
+    const result = await fetchCodexRateLimitsViaBackend(requestCodexBackend, options)
     if (options?.signal?.aborted) {
       return abortedCodexRateLimitResult()
     }
@@ -211,6 +193,9 @@ async function fetchBackendUsage(
 export async function fetchCodexRateLimits(
   options?: CodexRateLimitFetchOptions
 ): Promise<ProviderRateLimits> {
+  if (options?.backendUsageOnly) {
+    return fetchCodexBackendOnlyUsage(options)
+  }
   return withUsageReadingAccount(await readCodexRateLimits(options), options?.readingAccount)
 }
 
@@ -238,12 +223,6 @@ async function readCodexRateLimits(
     )
   }
 
-  if (options?.backendUsageOnly) {
-    return (
-      (await fetchBackendUsage(options, readCodexBackendOnlyUsage)) ??
-      codexUnavailable('Codex usage is unavailable', 'error')
-    )
-  }
   const isWslHome = Boolean(options?.codexHomePath && parseWslUncPath(options.codexHomePath))
   const wslBackendResult = isWslHome ? await fetchBackendUsage(options) : null
   if (options?.signal?.aborted) {
