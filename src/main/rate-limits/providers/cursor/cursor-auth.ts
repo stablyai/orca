@@ -1,3 +1,4 @@
+import { parseCursorCliIdentity } from './cursor-login-email'
 import { existsSync, readFileSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -46,16 +47,6 @@ function emptyIdentity(): CursorIdentity {
   return { email: null, displayName: null, membershipType: null, subscriptionStatus: null }
 }
 
-function nonEmpty(value: unknown): string | null {
-  return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null
-}
-
-const cliConfigSchema = lazyZodSchema(() =>
-  z.object({
-    authInfo: z.object({ email: z.unknown(), displayName: z.unknown() }).partial().optional()
-  })
-)
-
 // Linux/Windows cursor-agent keep this shape in the OS secret store; auth.json keeps only `storedIn`.
 const cliAuthFileSchema = lazyZodSchema(() =>
   z.object({ accessToken: z.unknown(), storedIn: z.unknown() }).partial()
@@ -70,20 +61,13 @@ const dpapiFileSchema = lazyZodSchema(() =>
 )
 const DPAPI_ERROR = 'Unable to decrypt the Cursor CLI login'
 
-/** `cli-config.json` carries the signed-in identity for keychain-backed CLI sessions. */
-export function readCursorCliIdentity(configPath = getCursorCliConfigPath()): CursorIdentity {
-  if (!existsSync(configPath)) {
-    return emptyIdentity()
-  }
+/** CLI config email counts only when its auth id is this token's subject. */
+export function readCursorCliIdentity(configPath: string, rawToken: string): CursorIdentity {
   try {
-    const parsed = cliConfigSchema.safeParse(JSON.parse(readFileSync(configPath, 'utf8')))
-    if (!parsed.success) {
-      return emptyIdentity()
-    }
+    const subject = parseCursorSessionToken(rawToken)?.subject
     return {
       ...emptyIdentity(),
-      email: nonEmpty(parsed.data.authInfo?.email),
-      displayName: nonEmpty(parsed.data.authInfo?.displayName)
+      ...parseCursorCliIdentity(readFileSync(configPath, 'utf8'), subject)
     }
   } catch {
     return emptyIdentity()
@@ -267,6 +251,7 @@ export async function readCursorAuthSession(
 ): Promise<CursorAuthReadResult> {
   const cliAuthPath = options.cliAuthPath ?? getCursorCliAuthPath()
   const cliConfigPath = options.cliConfigPath ?? getCursorCliConfigPath()
+  const cliIdentity = (raw: string): CursorIdentity => readCursorCliIdentity(cliConfigPath, raw)
   const desktopDbPath = options.desktopStateDbPath ?? getCursorDesktopStateDbPath()
   const errors: string[] = []
   // A live lower-priority session outranks an expired CLI token.
@@ -297,7 +282,7 @@ export async function readCursorAuthSession(
   }
   if (keychainRead.status === 'ok') {
     const session = takeLive(
-      sessionFrom(keychainRead.token, 'keychain', readCursorCliIdentity(cliConfigPath))
+      sessionFrom(keychainRead.token, 'keychain', cliIdentity(keychainRead.token))
     )
     if (session) {
       return { status: 'ok', session }
@@ -312,9 +297,7 @@ export async function readCursorAuthSession(
     errors.push(cliRead.error)
   }
   if (cliRead.status === 'ok') {
-    const session = takeLive(
-      sessionFrom(cliRead.token, 'cli', readCursorCliIdentity(cliConfigPath))
-    )
+    const session = takeLive(sessionFrom(cliRead.token, 'cli', cliIdentity(cliRead.token)))
     if (session) {
       return { status: 'ok', session }
     }

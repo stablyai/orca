@@ -1,3 +1,4 @@
+import { translate } from '@/i18n/i18n'
 import type {
   ProviderRateLimits,
   RateLimitWindow
@@ -7,7 +8,7 @@ import {
   getDisplayedUsagePercentage,
   type UsagePercentageDisplay
 } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { getUsageDisplayName } from '../../../../../shared/agent-usage/status-copy/usage-provider-name'
 import { formatPlanLabel } from './usage-roster-formatting'
 
 export type UsageFormatValues = Record<string, string>
@@ -77,7 +78,7 @@ export function buildUsageFormatValues(
   options: UsageFormatValueOptions
 ): UsageFormatValues {
   const values: UsageFormatValues = {
-    provider: getProviderDisplayName(p.provider),
+    provider: getUsageDisplayName(p, translate),
     plan: formatPlanLabel(p.planType, p.provider) ?? ''
   }
   for (const [key, minutes, pick] of WINDOW_KEYS) {

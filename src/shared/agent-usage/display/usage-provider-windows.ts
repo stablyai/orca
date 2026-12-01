@@ -3,8 +3,16 @@ import type { ProviderRateLimits, RateLimitWindow } from '../rate-limits/rate-li
 export const WEEKLY_WINDOW_MINUTES = 10_080
 
 // Structural so mobile's decoded snapshot, whose provider id is any string, fits too.
-type ProviderUsageWindows = {
+export type ProviderUsageIdentity = {
   provider: string
+  usageMetadata?: { sharedGrokPlan?: boolean }
+}
+
+export function isGrokBuildUsage(p: ProviderUsageIdentity): boolean {
+  return p.provider === 'grok' && p.usageMetadata?.sharedGrokPlan === true
+}
+
+type ProviderUsageWindows = ProviderUsageIdentity & {
   session: RateLimitWindow | null
   weekly: RateLimitWindow | null
   fableWeekly?: RateLimitWindow | null
@@ -52,6 +60,17 @@ export function hasUsageData(provider: ProviderUsageWindows): boolean {
 
 /** The usage windows a provider shows, in order; session and weekly stay as null placeholders. */
 export function getUsageWindowSections(p: ProviderUsageWindows): UsageWindowSection[] {
+  if (isGrokBuildUsage(p)) {
+    return [
+      { kind: 'weekly', window: p.weekly },
+      ...(p.monthly ? [{ kind: 'plan' as const, window: p.monthly }] : []),
+      ...(p.buckets ?? []).map((bucket) => ({
+        kind: 'bucket' as const,
+        name: bucket.name,
+        window: bucket
+      }))
+    ]
+  }
   if (p.buckets?.length) {
     // Drop the rollup only when it repeats a listed weekly pool.
     const { weekly } = p

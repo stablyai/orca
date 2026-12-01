@@ -1,3 +1,4 @@
+import { cursorWithSharedGrokPlan } from '../providers/grok-cursor-shared-plan'
 import type { BrowserWindow } from 'electron'
 import { hasMiniMaxSessionCookie } from '../../minimax/minimax-cookie-store'
 import { hasMiniMaxApiKey } from '../../minimax/minimax-api-key-store'
@@ -284,6 +285,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.pruneInactiveCodexState()
     return {
       ...this.state,
+      cursor: cursorWithSharedGrokPlan(this.state.grok, this.state.cursor),
       // Filesystem-stored cookie presence keeps MiniMax visible across renderer reloads.
       minimaxCookieConfigured,
       minimaxApiKeyConfigured,

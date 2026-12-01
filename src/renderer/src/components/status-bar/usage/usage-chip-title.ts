@@ -1,6 +1,6 @@
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { getUsageDisplayName } from '../../../../../shared/agent-usage/status-copy/usage-provider-name'
 import type { Translate } from '@/i18n/use-translate'
 import type { StatusBarUsageSection } from '../composition/status-bar-usage-sections'
 import { formatUsagePercentageLabel } from './usage-percentage-label'
@@ -15,7 +15,7 @@ export function formatUsageChipTitle(
   display: UsagePercentageDisplay,
   t: Translate
 ): string {
-  const providerName = getProviderDisplayName(p.provider)
+  const providerName = getUsageDisplayName(p, t)
   if (!headline) {
     return providerName
   }

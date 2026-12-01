@@ -1,6 +1,7 @@
 // Keep shapes aligned with shared types/rate-limit-types without pulling Electron-coupled desktop graph into mobile.
 import { formatResetCountdown } from '../../../../src/shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { hasUsageData } from '../../../../src/shared/agent-usage/display/usage-provider-windows'
+import { mergeGrokBuildUsage } from '../../../../src/shared/agent-usage/display/grok-cursor-usage-dedupe'
 import { hostSystemDefaultUsageId } from '../../../../src/shared/agent-accounts/host-system-default-usage'
 import {
   getObservedAccountUsage,
@@ -166,19 +167,21 @@ export function getWindowResetLabel(window: RateLimitWindow | null, now: number)
 }
 
 /** Every other provider the host reports usage for, in the host's order; Claude and Codex have their own sections. */
-export function getOtherUsageProviders(snapshot: AccountsSnapshot): ProviderRateLimits[] {
+export function getOtherUsageProviders(
+  snapshot: AccountsSnapshot,
+  now: number
+): ProviderRateLimits[] {
   const providers: ProviderRateLimits[] = []
   for (const [slot, value] of Object.entries(snapshot.rateLimits)) {
     if (slot === 'claude' || slot === 'codex') {
       continue
     }
     const parsed = ProviderRateLimitsSchema.safeParse(value)
-    // Hidden or signed-out providers come back idle or unavailable with no windows.
-    if (parsed.success && (hasUsageData(parsed.data) || parsed.data.status === 'error')) {
+    if (parsed.success) {
       providers.push(parsed.data)
     }
   }
-  return providers
+  return mergeGrokBuildUsage(providers, now).filter((p) => hasUsageData(p) || p.status === 'error')
 }
 
 // Show provider with managed accounts or active system-default quota; management is not required for usage UI.

@@ -10,6 +10,7 @@ import {
   type CursorAuthReadResult,
   type CursorAuthSession
 } from './cursor-auth'
+import { cursorSessionLoginEmail } from './cursor-login-email'
 import { cursorSessionCookie, isCursorSessionTokenExpired } from './cursor-session-token'
 import {
   mapCursorCurrentPeriodUsage,
@@ -19,6 +20,8 @@ import {
   parseCursorUsageSummary
 } from './cursor-usage-mapping'
 import { CURSOR_ON_DEMAND_BUCKET_NAME } from '../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
+import { bindUsageEmail } from '../grok-cursor-shared-plan'
+import { cursorPlanSharesGrokQuota } from '../../../../shared/agent-usage/display/grok-cursor-usage-dedupe'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
 
 const DASHBOARD_ORIGIN = 'https://cursor.com'
@@ -235,6 +238,9 @@ export async function fetchCursorRateLimits(
     }
     const mapped = mapCursorUsageSummary(parseCursorUsageSummary(outcome.data))
 
+    if (cursorPlanSharesGrokQuota(mapped.planType)) {
+      bindUsageEmail(metadata, await cursorSessionLoginEmail(session))
+    }
     const unified = mapped.planType?.startsWith('unified_') === true
     const planPools = mapped.buckets.filter(
       (bucket) => bucket.name !== CURSOR_ON_DEMAND_BUCKET_NAME

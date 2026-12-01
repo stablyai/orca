@@ -1,6 +1,7 @@
 import { View } from 'react-native'
 import { formatWindowLabel } from '../../../src/shared/agent-usage/rate-limits/rate-limit-window-label'
 import {
+  isGrokBuildUsage,
   getUsageWindowSections,
   WEEKLY_WINDOW_MINUTES,
   type UsageWindowSection
@@ -39,8 +40,12 @@ function formatWindowLength(minutes: number, t: Translate): string {
 function getWindowLabel(
   section: UsageWindowSection,
   poolLabels: PoolGroupLabelIndex,
-  t: Translate
+  t: Translate,
+  merged: boolean
 ): string {
+  if (merged && section.kind === 'plan') {
+    return t('accounts.screen.planWindow', 'Plan')
+  }
   if (section.kind === 'bucket') {
     return isGroupedUsagePool(section.window)
       ? formatPoolLabel(section.window, poolLabels, (minutes) => formatWindowLength(minutes, t))
@@ -92,7 +97,12 @@ export function ProviderUsageWindows({
         return (
           <UsageBar
             key={`${name}:${occurrence}`}
-            label={getWindowLabel(section, poolLabels, t)}
+            label={getWindowLabel(
+              section,
+              poolLabels,
+              t,
+              limits !== null && isGrokBuildUsage(limits)
+            )}
             usedPercent={bar.usedPercent}
             unavailable={bar.unavailable}
             loading={bar.loading}

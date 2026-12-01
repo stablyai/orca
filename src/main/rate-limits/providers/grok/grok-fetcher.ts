@@ -5,6 +5,7 @@ import type {
   UsageRateLimitMetadata
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
+import { bindUsageEmail, hasUnifiedGrokBilling } from '../grok-cursor-shared-plan'
 import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
 import {
   isGrokAccessTokenFresh,
@@ -202,7 +203,7 @@ const FLAT_BILLING_FIELDS: readonly (keyof GrokBillingConfig)[] = [
 
 function resolveBillingConfig(data: GrokBillingResponse): GrokBillingConfig | null {
   if (data.config) {
-    return data.config
+    return { ...data.config, isUnifiedBillingUser: hasUnifiedGrokBilling(data, data.config) }
   }
   return FLAT_BILLING_FIELDS.some((field) => data[field] !== undefined) ? data : null
 }
@@ -214,20 +215,15 @@ function billingUsageResult(
 ): ProviderRateLimits {
   const tier = config.subscriptionTier?.trim()
   const authLabel = session.email?.trim() || session.userId || 'Grok account'
-  const provenance = tier ? `${authLabel} (${tier})` : authLabel
-  return {
-    provider: 'grok',
-    session: null,
-    weekly: windows.weekly ?? null,
-    ...(windows.monthly ? { monthly: windows.monthly } : {}),
-    updatedAt: Date.now(),
-    error: null,
-    status: 'ok',
-    usageMetadata: {
+  const metadata = bindUsageEmail(
+    {
       source: 'oauth',
-      authProvenance: provenance
-    }
-  }
+      authProvenance: tier ? `${authLabel} (${tier})` : authLabel,
+      isUnifiedBillingUser: config.isUnifiedBillingUser === true
+    },
+    session.email
+  )
+  return { ...result('ok', null, metadata), ...windows }
 }
 
 type GrokBillingFetchOutcome =
@@ -275,7 +271,7 @@ async function fetchMonthlyUsageFallback(
   if (outcome.kind === 'result') {
     return outcome
   }
-  const config = outcome.data.config ?? outcome.data
+  const config = resolveBillingConfig(outcome.data) ?? outcome.data
   return { kind: 'window', window: mapMonthlyUsage(config), config }
 }
 
@@ -330,7 +326,11 @@ export async function fetchGrokRateLimits(
     const skipZeroWeekly = fallback.window !== null || reportsPositiveSpend(fallback.config)
     const zeroWeekly = skipZeroWeekly ? null : mapWeeklyCredits({ onDemandCap, used, ...config })
     if (fallback.window || zeroWeekly) {
-      return billingUsageResult({ monthly: fallback.window, weekly: zeroWeekly }, config, session)
+      return billingUsageResult(
+        fallback.window ? { monthly: fallback.window } : { weekly: zeroWeekly },
+        { ...config, isUnifiedBillingUser: hasUnifiedGrokBilling(config, fallback.config) },
+        session
+      )
     }
     // Reported spend without a computable percent is unknown usage, not zero or quota-less.
     return reportsAnyUsageScalar(config) || reportsAnyUsageScalar(fallback.config)

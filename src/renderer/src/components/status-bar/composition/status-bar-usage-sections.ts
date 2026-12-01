@@ -3,6 +3,7 @@ import type {
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
+import { isGrokBuildUsage } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { isCursorUsageBucket } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -45,6 +46,9 @@ export function getStatusBarUsageSections(
         labelFirst: isNamedBucket
       }
     ]
+  }
+  if (isGrokBuildUsage(p) && p.weekly) {
+    return [{ key: 'weekly', window: p.weekly, label: formatRateLimitWindowChipLabel(p.weekly) }]
   }
   if (p.buckets?.length) {
     // Antigravity pool names vary by account tier.
