@@ -164,7 +164,8 @@ export async function showCleanTerminal(page, worktreeId) {
     if (ready) {
       await page.mouse.click(ready.x, ready.y).catch(() => {})
       await page.evaluate(() => {
-        const textarea = [...document.querySelectorAll('.xterm-helper-textarea')].find((element) => {
+        const textarea = [...document.querySelectorAll('.xterm-helper-textarea')].find(
+          (element) => {
           const xterm = element.closest('.xterm')
           if (!xterm) {
             return false
