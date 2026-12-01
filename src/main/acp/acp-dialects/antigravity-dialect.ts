@@ -156,6 +156,17 @@ const isPoisonedModelError = (error: Error): boolean =>
   (error instanceof AcpAgentError &&
     isAntigravityUnknownPlaceholderModelError(acpErrorDataWords(error.data)))
 
+const isCorruptedThoughtSignature = (text: string): boolean =>
+  text.includes('Corrupted thought signature') &&
+  /\b(?:INVALID_ARGUMENT|code 400|Error 400)\b/.test(text)
+
+const isCorruptedThoughtSignatureError = (error: Error): boolean =>
+  isCorruptedThoughtSignature(
+    error instanceof AcpAgentError
+      ? `${error.message}\n${acpErrorDataWords(error.data) ?? ''}\ncode ${error.code}`
+      : error.message
+  )
+
 function promptErrorDetail(error: AcpAgentError): string | undefined {
   if (isPoisonedModelError(error)) {
     return ANTIGRAVITY_POISONED_MODEL_MESSAGE
@@ -187,7 +198,14 @@ const REBUILD_FAILED = 'Failed to rebuild agent: '
 
 const FAILURE_NOTICE = {
   // Trimmed, so no trailing `\s*` follows `[^\n]*`: that pair backtracks quadratically on spaces.
-  test: (text: string) => TURN_FAILURE_NOTICE.test(text.trim()) || isAntigravityQuotaNotice(text)
+  test: (text: string) => {
+    const notice = text.trim()
+    return (
+      TURN_FAILURE_NOTICE.test(notice) ||
+      isAntigravityQuotaNotice(notice) ||
+      (notice.startsWith('\u26a0 ') && isCorruptedThoughtSignature(notice))
+    )
+  }
 }
 
 // Google's sentence for an API error; a quota notice is a usage limit, reset read as observed.
@@ -272,13 +290,18 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
     return (
       detail === `Session not found: ${sessionId}` ||
       detail?.startsWith(REBUILD_FAILED) === true ||
-      isPoisonedModelError(error)
+      isPoisonedModelError(error) ||
+      isCorruptedThoughtSignatureError(error)
     )
   },
   // A rebuild or poisoned-model error arrives as a reply notice, and the prompt then ends normally.
   sessionLostNotice: (notice) =>
-    notice.includes(REBUILD_FAILED) || isAntigravityUnknownPlaceholderModelError(notice),
-  replacesPoisonedSession: isPoisonedModelError,
+    notice.includes(REBUILD_FAILED) ||
+    isAntigravityUnknownPlaceholderModelError(notice) ||
+    isCorruptedThoughtSignature(notice),
+  replacesPoisonedSession: (error) =>
+    isPoisonedModelError(error) || isCorruptedThoughtSignatureError(error),
+  sessionLossNeedsResume: isCorruptedThoughtSignatureError,
   invalidOptionValue: (key, value) =>
     key === 'model' && isAntigravityPlaceholderModel(value)
       ? `Antigravity reported an internal model enum (${value}) instead of a model ID.`

@@ -91,6 +91,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  automations remove        Remove an Orca automation and its run history',
   '  automations run           Run an Orca automation now',
   '  automations runs          List automation run history',
+  '  automations cancel-run    Cancel an automation run Orca still shows as running',
   '',
   'Bots:',
   '  bot reply                 Answer, as the bot, where this run was woken',

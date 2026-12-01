@@ -3,6 +3,7 @@ import type { TaskSourceContext, WorkspaceRunContext } from '../../work-items/ta
 import type { AutomationRunEvent } from '../../automation-event-triggers'
 import type { AutomationTriggeredBy } from '../../bots/bot-acts-for'
 import type { AutomationRunCloseout } from './automation-run-closeout'
+import { AUTOMATION_RUN_FAILURE_COPY } from './automation-run-failure-copy'
 
 export type AutomationRunStatus =
   | 'pending'
@@ -16,6 +17,9 @@ export type AutomationRunStatus =
   | 'dispatch_failed'
 
 export type AutomationRunTrigger = 'scheduled' | 'manual' | 'event'
+
+/** The error a cancelled run records; a later completion of its agent does not replace it. */
+export const AUTOMATION_RUN_CANCELLED_ERROR = AUTOMATION_RUN_FAILURE_COPY.runCancelled
 
 /** Statuses a run can never leave; only these are safe to evict from history. */
 /**
@@ -191,6 +195,10 @@ export type AutomationDispatchResult = Pick<AutomationRun, 'handledInTurn'> & {
   runId: string
   /** In-process evidence only; never part of automation RPC params. */
   closeout?: AutomationRunCloseout
+  /** When set, the update requires the target run to belong to this automation. */
+  expectedAutomationId?: string
+  /** Cancel semantics: already-final runs are ignored; non-dispatched active runs throw. */
+  cancel?: true
   sessionKind?: 'terminal' | 'chat'
   chatSessionId?: string | null
   status: AutomationRunStatus
