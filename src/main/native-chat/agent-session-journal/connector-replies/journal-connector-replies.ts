@@ -2,7 +2,6 @@ import type { ConnectorFailure } from '../../../../shared/connectors/connector-c
 import type Database from '../../../sqlite/sync-database'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalConnectorDelivery } from '../../../../shared/agent-session/journal/agent-journal-bot-message-fields'
 import {
   answersThroughOutbox,
   type JournalConnectorReplyCut,
@@ -259,40 +258,23 @@ export function clearRewoundJournalConnectorReplies(
   }
 }
 
-/** A queue-withdraw transaction: requests whose cards it withdrew were never run. `answers`: the
- *  head deliveries of the turn a person's Stop stopped; a row of the same conversation is told
- *  under that turn's answer key, so the turn's one stopped notice covers it. */
+/** A queue-withdraw transaction: requests whose cards it withdrew were never run. A person's Stop
+ *  may tell them as covered by the turn it stopped (stop_covered), each under its own key. */
 export function withdrawJournalConnectorReplies(
   db: Database.Database,
   target: Target,
   messageIds: readonly string[],
   now: number,
-  answers: readonly AgentJournalConnectorDelivery[] = []
+  outcome: 'withdrawn' | 'stop_covered' = 'withdrawn'
 ): void {
-  const underTurn = db.prepare(`UPDATE journal_connector_replies
-    SET outcome='withdrawn',answer_delivery_id=?,failure_json=NULL,filled_at=?
-    WHERE session_id=? AND epoch=? AND message_id=? AND outcome IS NULL
-      AND account=? AND source=? AND external_id=?`)
   const withdraw = db.prepare(`UPDATE journal_connector_replies
-    SET outcome='withdrawn',answer_delivery_id=delivery_id,failure_json=NULL,filled_at=?
+    SET outcome=?,answer_delivery_id=delivery_id,failure_json=NULL,filled_at=?
     WHERE session_id=? AND epoch=? AND message_id=? AND outcome IS NULL`)
   // A withdrawn queued continuation never runs: the rows it claimed are their cut's again.
   const release = db.prepare(`UPDATE journal_connector_replies SET claim_message_id=NULL
     WHERE session_id=? AND epoch=? AND claim_message_id=? AND outcome IS NULL`)
   for (const messageId of messageIds) {
-    for (const head of answers) {
-      underTurn.run(
-        head.deliveryId,
-        now,
-        target.sessionId,
-        target.epoch,
-        messageId,
-        head.account,
-        head.conversation.source,
-        head.conversation.externalId
-      )
-    }
-    withdraw.run(now, target.sessionId, target.epoch, messageId)
+    withdraw.run(outcome, now, target.sessionId, target.epoch, messageId)
     release.run(target.sessionId, target.epoch, messageId)
   }
 }

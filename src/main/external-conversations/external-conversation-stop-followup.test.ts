@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it } from 'vitest'
 import { agentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
 import {
   agentSessionFailureWords,
@@ -40,14 +40,12 @@ import { applyJournalDomainSubmission } from '../native-chat/agent-session-journ
 import { JournalSqlScope } from '../native-chat/agent-session-journal/journal-sql-scope'
 import Database from '../sqlite/sync-database'
 import {
-  drainReplyId,
   replyEventsOf,
   type ConnectorReplyCutJournal
 } from '../connector-cloud/connector-reply-outbox'
 import type { ConnectorReplyBody } from '../connector-cloud/connector-replies'
 import { ConnectorTurnEvents } from '../connector-cloud/connector-turn-events'
 import { CONNECTOR_REPLIES_OUTBOX_FEATURE } from '../../shared/connectors/connector-cloud-contract'
-import { CONNECTOR_LIMITS } from '../../../cloud/packages/connector-contract/src/connector-limits'
 import { conversationReplyFill } from './external-conversation-reply-fill'
 import { ConnectorReplyRecovery } from './external-conversation-reply-recovery'
 
@@ -205,13 +203,23 @@ function followUpWaits(body: AgentJournalMessageItem, handedOver: boolean): void
   }
 }
 
-/** A person's Stop of the running turn (null: none was running), as the host accepts it. */
-function stop(liveTurnId: string | null = 'turn-1') {
+/** A person's Stop of the running turn (null: none was running), as the host accepts it; `cloud`:
+ *  whether the connector's cloud lists replies.stopCovered. */
+function stop(
+  liveTurnId: string | null = 'turn-1',
+  cloud: 'takes stop_covered' | 'older' = 'takes stop_covered'
+) {
   db.exec('BEGIN IMMEDIATE')
   const accepted = applyJournalDomainControlCommand(
     db,
     target,
-    { kind: 'stop-accept', event: { reason: 'user-stop' }, fence: 1, liveTurnId },
+    {
+      kind: 'stop-accept',
+      event: { reason: 'user-stop' },
+      fence: 1,
+      liveTurnId,
+      ...(cloud === 'takes stop_covered' ? { coversConnectorFollowUps: true as const } : {})
+    },
     {},
     now++
   )
@@ -321,11 +329,9 @@ async function recoverySettles(): Promise<void> {
   await recovery.boot()
 }
 
-/** The reply events the outbox sends next (held rows stay), and the cloud's accepting them. */
+/** The reply events the outbox sends next, and the cloud's accepting them. */
 function told() {
-  const rows = readOwedJournalConnectorReplies(db, 'account-a', null, 50).filter(
-    (row) => !row.heldForAnswer
-  )
+  const rows = readOwedJournalConnectorReplies(db, 'account-a', null, 50)
   sentJournalConnectorReplies(db, rows, now++)
   return replyEventsOf(rows.flatMap((row) => (row.fill ? [{ ...row, fill: row.fill }] : []))).map(
     ({ outcome, answerDeliveryId, deliveryIds, failure }) => ({
@@ -337,9 +343,11 @@ function told() {
   )
 }
 const cardState = () => journalDomainQueueRow(db, target, 'card-2')?.card.state
+const COVERED = { outcome: 'stop_covered', answerDeliveryId: 'msg2', deliveryIds: ['msg2'] }
+const STOPPED_TURN = { outcome: 'cancelled', answerDeliveryId: 'msg1', deliveryIds: ['msg1'] }
 
 it.each(Object.entries(PROVIDERS))(
-  '%s: a Stop takes the waiting thread follow-up out of the queue under the one stopped notice',
+  '%s: a Stop takes the waiting thread follow-up out of the queue, told by itself as covered',
   async (_provider, rejected) => {
     followUpWaits(fromSlack('msg2'), rejected !== null)
     const accepted = stop()
@@ -347,17 +355,30 @@ it.each(Object.entries(PROVIDERS))(
     expect(cardState()).toBe('withdrawn')
     const published = accepted.cards.map((card) => card.messageId)
     expect(new Set(published).size).toBe(published.length)
-    // Settled at once, but told only after the stopped turn's own end, which recovery never
-    // refills while that turn still runs.
+    // Told at once and alone, never naming msg1; recovery never fills it again.
     await recoverySettles()
-    expect(told()).toEqual([])
+    expect(told()).toEqual([COVERED])
     turn('turn-1', 'm1', STOPPED)
     await recoverySettles()
-    expect(told()).toEqual([
-      { outcome: 'cancelled', answerDeliveryId: 'msg1', deliveryIds: ['msg1'] }
-    ])
-    expect(told()).toEqual([
-      { outcome: 'withdrawn', answerDeliveryId: 'msg1', deliveryIds: ['msg1', 'msg2'] }
+    expect(told()).toEqual([STOPPED_TURN])
+  }
+)
+
+it.each([
+  ['ACP', () => reject('m2', neverSent)],
+  ['Codex', () => reject('m2', codexRefusal())]
+])(
+  'with an older cloud a Stop keeps the follow-up paused and owed, never failed (%s)',
+  async (_agent, rejected) => {
+    followUpWaits(fromSlack('msg2'), true)
+    stop('turn-1', 'older')
+    rejected()
+    expect(cardState()).toBe('waiting')
+    turn('turn-1', 'm1', STOPPED)
+    await recoverySettles()
+    expect(told()).toEqual([STOPPED_TURN])
+    expect(readJournalConnectorReplies(db).map((row) => [row.deliveryId, row.fill])).toEqual([
+      ['msg2', undefined]
     ])
   }
 )
@@ -367,9 +388,7 @@ it('a Stop with nothing waiting tells only the stopped turn', async () => {
   stop()
   turn('turn-1', 'm1', STOPPED)
   await recoverySettles()
-  expect(told()).toEqual([
-    { outcome: 'cancelled', answerDeliveryId: 'msg1', deliveryIds: ['msg1'] }
-  ])
+  expect(told()).toEqual([STOPPED_TURN])
 })
 
 it.each([
@@ -382,25 +401,17 @@ it.each([
   expect(cardState()).toBe('waiting')
 })
 
-/** A Stop lands as Turn 1 fails on its own; the follow-up's delivery id sorts ahead of msg1's. */
-async function stopRacesAFailedTurn(): Promise<void> {
-  followUpWaits(fromSlack('a-follow-up'), true)
+it('a turn that ends on its own while the Stop lands keeps its failure', async () => {
+  followUpWaits(fromSlack('msg2'), true)
   stop()
   PROVIDERS.acp()
   turn('turn-1', 'm1', { state: 'completed', outcome: 'failure' })
   await recoverySettles()
-}
-const TURN_FAILED = {
-  outcome: 'failed',
-  answerDeliveryId: 'msg1',
-  deliveryIds: ['msg1'],
-  failure: 'agent_error'
-}
-const FOLLOW_UP = {
-  outcome: 'withdrawn',
-  answerDeliveryId: 'msg1',
-  deliveryIds: ['msg1', 'a-follow-up']
-}
+  expect(told()).toEqual([
+    { outcome: 'failed', answerDeliveryId: 'msg1', deliveryIds: ['msg1'], failure: 'agent_error' },
+    COVERED
+  ])
+})
 
 /** The real events transport over the journal: the outbox route, or the /replies kill switch. */
 function transport(route: 'outbox' | 'replies', posts: ConnectorReplyBody[] = []) {
@@ -417,82 +428,29 @@ function transport(route: 'outbox' | 'replies', posts: ConnectorReplyBody[] = []
   events.useReplyFlush(() => {})
   return events
 }
-const repliesIn = (head: ReturnType<ConnectorTurnEvents['next']>) =>
-  (head?.batch ?? []).flatMap((event) =>
-    event.kind === 'reply'
-      ? [
-          {
-            outcome: event.outcome,
-            answerDeliveryId: event.answerDeliveryId,
-            deliveryIds: event.deliveryIds,
-            ...(event.failure ? { failure: event.failure.category } : {})
-          }
-        ]
-      : []
-  )
 
-it('a turn that ends on its own while the Stop lands keeps its failure, told before the follow-up', async () => {
-  await stopRacesAFailedTurn()
-  expect(told()).toEqual([TURN_FAILED])
-  expect(told()).toEqual([FOLLOW_UP])
-})
-
-it.each([
-  [503, 'reply_not_accepted'],
-  [413, 'payload_too_large'],
-  [400, 'invalid_request']
-])(
-  'the follow-up never overtakes the turn’s own reply the cloud refused (%i)',
-  async (status, error) => {
-    await stopRacesAFailedTurn()
-    const events = transport('outbox')
-    await events.drainReplies()
-    const first = events.next(1)
-    expect(repliesIn(first)).toEqual([TURN_FAILED])
-    events.refused(first!.stamp, { ok: false, status, error, retryAfterMs: null })
-    await events.drainReplies()
-    const retried = events.next(1)
-    // Refused for good under this hello (400) holds it; anything else sends it again. Either way,
-    // nothing names msg1 but its own reply.
-    expect(repliesIn(retried)).toEqual(status === 400 ? [] : [TURN_FAILED])
-    if (retried) {
-      // The cloud takes it: that acceptance alone wakes the follow-up.
-      events.accepted(retried.stamp)
-      await vi.waitFor(() => expect(repliesIn(events.next(1))).toEqual([FOLLOW_UP]))
-    }
-    events.clear()
-  }
-)
-
-it('a page that ends between the follow-up and the turn’s own row holds the follow-up', async () => {
-  await stopRacesAFailedTurn()
-  const [first] = readOwedJournalConnectorReplies(db, 'account-a', null, 1)
-  expect(first).toMatchObject({ deliveryId: 'a-follow-up', heldForAnswer: true })
-})
-
-it('the /replies kill switch posts the turn’s own reply before the follow-up', async () => {
-  await stopRacesAFailedTurn()
+it('the outbox sends the covered follow-up alone, and /replies posts nothing for it', async () => {
+  followUpWaits(fromSlack('msg2'), true)
+  stop()
+  PROVIDERS.acp()
+  const outbox = transport('outbox')
+  await outbox.drainReplies()
+  const head = outbox.next(1)
+  expect(head?.batch).toEqual([expect.objectContaining(COVERED)])
+  outbox.clear()
   const posts: ConnectorReplyBody[] = []
-  const events = transport('replies', posts)
-  await events.drainReplies()
-  expect(posts.map((post) => [post.replyId, post.answerDeliveryId])).toEqual([
-    [drainReplyId('msg1'), 'msg1'],
-    [drainReplyId('a-follow-up'), 'msg1']
+  const replies = transport('replies', posts)
+  turn('turn-1', 'm1', STOPPED)
+  await recoverySettles()
+  await replies.drainReplies()
+  expect(posts.map((post) => [post.answerDeliveryId, post.text])).toEqual([
+    ['msg1', 'Stopped on laptop.']
   ])
-  events.clear()
+  expect(readJournalConnectorReplies(db)).toEqual([])
+  replies.clear()
 })
 
-it('a follow-up whose turn’s reply the cloud never takes goes alone once the request expired', async () => {
-  await stopRacesAFailedTurn()
-  const late = now + CONNECTOR_LIMITS.requestWaitMs + 1
-  const followUp = readOwedJournalConnectorReplies(db, 'account-a', null, 50, late).find(
-    (row) => row.deliveryId === 'a-follow-up'
-  )
-  expect(followUp?.heldForAnswer).toBeUndefined()
-  expect(followUp?.fill?.answerDeliveryId).toBe('a-follow-up')
-})
-
-it('a message a Stop takes back before any turn is told under its own key, not an earlier stopped turn', async () => {
+it('a message a Stop takes back before any turn is told under its own key', async () => {
   runs('m0', 'msg0', 'turn-0')
   stop('turn-0')
   turn('turn-0', 'm0', STOPPED)
@@ -505,19 +463,6 @@ it('a message a Stop takes back before any turn is told under its own key, not a
   expect(told()).toEqual([
     { outcome: 'withdrawn', answerDeliveryId: 'msg1', deliveryIds: ['msg1'] }
   ])
-})
-
-it('a turn that ended only to take a steered message covers no follow-up', async () => {
-  followUpWaits(fromSlack('msg2'), true)
-  turn('turn-1', 'm1', { ...STOPPED, steered: true })
-  stop('turn-1')
-  PROVIDERS.acp()
-  await recoverySettles()
-  expect(told()).toContainEqual({
-    outcome: 'withdrawn',
-    answerDeliveryId: 'msg2',
-    deliveryIds: ['msg2']
-  })
 })
 
 it('a send cancelled without a person’s Stop keeps its failure', async () => {

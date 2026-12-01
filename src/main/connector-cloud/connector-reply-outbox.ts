@@ -145,8 +145,6 @@ export class ConnectorReplyOutbox {
   private waiting = 0
   private running: Promise<void> | null = null
   private again = false
-  // The last drain left a row held for its answer's own row (heldForAnswer).
-  private holding = false
   private retired = false
   private retry: ReturnType<typeof setTimeout> | null = null
 
@@ -185,10 +183,6 @@ export class ConnectorReplyOutbox {
       .sent(ids.map((deliveryId) => ({ account: this.account, deliveryId })))
       .catch((error: unknown) => console.warn('[connector] could not mark replies sent', error))
     this.forget(ids)
-    // A row held for its answer's own row may go once that row was accepted.
-    if (this.holding) {
-      void this.drain()
-    }
   }
 
   /** Signed out or another account: nothing of this one's goes anywhere again. */
@@ -225,7 +219,6 @@ export class ConnectorReplyOutbox {
     // flight, or refused) stays behind the cursor for a later drain; kept counts the refused.
     let after: string | null = null
     let kept = 0
-    this.holding = false
     for (;;) {
       let page: JournalConnectorReplyRow[]
       try {
@@ -241,13 +234,11 @@ export class ConnectorReplyOutbox {
         return
       }
       after = page.at(-1)?.deliveryId ?? after
-      this.holding ||= page.some((row) => row.heldForAnswer)
       const owed = page
         .filter(
           (row): row is Filled =>
             row.account === this.account &&
             row.fill !== undefined &&
-            !row.heldForAnswer &&
             !this.inFlight.has(row.deliveryId)
         )
         .map(fitted)
@@ -290,8 +281,14 @@ export class ConnectorReplyOutbox {
     for (const row of owed) {
       const { outcome, prose, answerDeliveryId, filledAt, turnStartedAt, toolsRan } = row.fill
       const conversation = cloudConversation(row.conversation)
-      // A deliberate silence, or answered together with another turn: the cloud posts neither.
-      if (outcome !== 'quiet' && outcome !== 'unattributed' && conversation) {
+      // A deliberate silence, answered together with another turn, or told by the turn its Stop
+      // stopped: the cloud posts none of them.
+      if (
+        outcome !== 'quiet' &&
+        outcome !== 'unattributed' &&
+        outcome !== 'stop_covered' &&
+        conversation
+      ) {
         // Checked just before the wire: still this account, still the kill switch's hello.
         const { client, outbox } = this.hooks.route()
         if (this.retired || !client || outbox !== false) {
@@ -320,8 +317,6 @@ export class ConnectorReplyOutbox {
       if (this.retired) {
         return null
       }
-      // A row held for this one is read again on the next pass.
-      this.again ||= this.holding
       this.setWaiting(kept + (left -= 1))
     }
     return left

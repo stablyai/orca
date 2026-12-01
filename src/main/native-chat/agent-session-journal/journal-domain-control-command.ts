@@ -181,7 +181,9 @@ function acceptStop(
   const withdrawn = Array.isArray(settled.value) ? settled.value : []
   const mark = writeMark(db, target, operation.fence, savedAt, result, (sequence) => {
     writeStop(db, target, sequence, operation.fence, event)
-    const cards = withdrawStopTakenBackReplies(db, target, withdrawn, savedAt)
+    const cards = withdrawStopTakenBackReplies(db, target, withdrawn, savedAt, {
+      covers: operation.coversConnectorFollowUps === true
+    })
     const ids = cards.map((card) => card.messageId)
     // A card the Stop's own withdrawal returned is published once, as the Stop left it.
     result.cards = [...result.cards.filter((card) => !ids.includes(card.messageId)), ...cards]
