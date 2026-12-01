@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, type ComponentProps } from 'react'
 import { ListTodo, SquareTerminal } from 'lucide-react'
 import { sessionWorkerLook } from '@/lib/orchestration-session-worker-status'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
@@ -10,6 +10,7 @@ import type { NativeChatMessage } from '../../../../../../shared/native-chat/nat
 import { botItemMailOwner, isBotItemMailSource } from '../../../../../../shared/bots/bot-item-owner'
 import {
   agentMessageSendersShown,
+  type AgentMessageSender,
   type AgentMessageSource
 } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
 import {
@@ -49,6 +50,7 @@ import {
   NATIVE_CHAT_READABLE_MIN,
   NATIVE_CHAT_READABLE_SHARE
 } from '../events/native-chat-inline-chip'
+import type { NativeChatEventBadge } from '../events/NativeChatEventRow'
 import { NativeChatAgentMessageRow } from './NativeChatAgentMessageRow'
 import { NativeChatFoldedMailCard } from './NativeChatFoldedMailCard'
 import { ItemChip } from '../../bot-items/NativeChatBotItemNoteRow'
@@ -100,8 +102,9 @@ export function NativeChatAgentMessageCard(props: AgentMessageCardProps): React.
     [message.blocks, from, message.shortened]
   )
   if (folded) {
+    const FoldedCard = folded.singleSender ? SingleSenderFoldedMailCard : NativeChatFoldedMailCard
     return (
-      <NativeChatFoldedMailCard
+      <FoldedCard
         message={message}
         from={from}
         folded={folded}
@@ -113,6 +116,62 @@ export function NativeChatAgentMessageCard(props: AgentMessageCardProps): React.
     )
   }
   return <SingleAgentMessageCard {...props} worktreeId={worktreeId} target={target} />
+}
+
+function useAgentMessageCardStatus(
+  message: NativeChatMessage,
+  from: AgentMessageSource,
+  sender: AgentMessageSender | undefined,
+  worktreeId: string | null,
+  target?: RuntimeClientTarget
+) {
+  const t = useTranslate()
+  const worker = agentMessageSessionWorker(message, useNativeChatWorkers())
+  const dispatchId = message.agentStartDispatchId ?? worker?.dispatchId
+  const view = useAgentMessageSenderView(sender, worktreeId, target, dispatchId)
+  const isItemMail = isBotItemMailSource(from)
+  const workerEvidence = worker ?? agentMessageWorkerEvidence(sender, dispatchId, view)
+  const workerStatus =
+    !isItemMail && workerEvidence ? sessionWorkerLook(workerEvidence).status : undefined
+  const badge: NativeChatEventBadge | null =
+    workerStatus === 'failed'
+      ? 'failed'
+      : !isItemMail &&
+          !workerStatus &&
+          !dispatchId &&
+          !view.workerDispatchId &&
+          view.dot === 'working'
+        ? 'running'
+        : null
+  return {
+    dispatchId,
+    agentType: worker?.agent ?? view.agentType,
+    badge,
+    statusBadge: workerStatus === 'failed' ? undefined : workerStatus,
+    statusBadgeLabel:
+      workerEvidence?.state === 'working' && workerStatus === 'done'
+        ? t('bots.activity.idle', 'Idle')
+        : undefined
+  }
+}
+
+function SingleSenderFoldedMailCard(props: ComponentProps<typeof NativeChatFoldedMailCard>) {
+  const { message, from, folded, worktreeId, target } = props
+  const { badge, statusBadge, statusBadgeLabel } = useAgentMessageCardStatus(
+    message,
+    from,
+    folded.shownSenders[0],
+    worktreeId,
+    target
+  )
+  return (
+    <NativeChatFoldedMailCard
+      {...props}
+      badge={badge === 'failed' ? badge : null}
+      statusBadge={statusBadge}
+      statusBadgeLabel={statusBadgeLabel}
+    />
+  )
 }
 
 function SingleAgentMessageCard({
@@ -133,9 +192,14 @@ function SingleAgentMessageCard({
     () => agentMessageTranscriptText(message.blocks, from, message.shortened),
     [message.blocks, from, message.shortened]
   )
-  const worker = agentMessageSessionWorker(message, useNativeChatWorkers())
   const sender = agentMessagePrimarySender(from)
-  const dispatchId = message.agentStartDispatchId ?? worker?.dispatchId
+  const { dispatchId, agentType, badge, statusBadge, statusBadgeLabel } = useAgentMessageCardStatus(
+    message,
+    from,
+    sender,
+    worktreeId,
+    target
+  )
   const { shown, more } = agentMessageSendersShown(from)
   // Mail from several senders resolves each by its own address, as the sender names do.
   const senderDispatchId = shown.length > 1 ? undefined : dispatchId
@@ -156,10 +220,6 @@ function SingleAgentMessageCard({
   const isItemMail = isBotItemMailSource(from)
   const itemOwnerName = useBotItemOwnerName(botItemMailOwner(from), target)
   const itemUpdateLabel = t('bots.items.chat.itemUpdate', 'Item update')
-  const view = useAgentMessageSenderView(sender, worktreeId, target, dispatchId)
-  const workerEvidence = worker ?? agentMessageWorkerEvidence(sender, dispatchId, view)
-  const workerStatus =
-    !isItemMail && workerEvidence ? sessionWorkerLook(workerEvidence).status : undefined
   // Not taken by the agent yet: dimmed, with no time, until its delivered row replaces it in place.
   const waiting = message.queued === true
   const waitingId = agentMessageWaitingQueuedId(message)
@@ -173,29 +233,15 @@ function SingleAgentMessageCard({
           <AgentMessageAvatar
             sender={sender}
             dispatchId={dispatchId}
-            agentType={worker?.agent ?? view.agentType}
+            agentType={agentType}
             worktreeId={worktreeId}
             target={target}
           />
         )
       }
-      statusBadge={workerStatus === 'failed' ? undefined : workerStatus}
-      statusBadgeLabel={
-        workerEvidence?.state === 'working' && workerStatus === 'done'
-          ? t('bots.activity.idle', 'Idle')
-          : undefined
-      }
-      badge={
-        workerStatus === 'failed'
-          ? 'failed'
-          : !isItemMail &&
-              !workerStatus &&
-              !dispatchId &&
-              !view.workerDispatchId &&
-              view.dot === 'working'
-            ? 'running'
-            : null
-      }
+      badge={badge}
+      statusBadge={statusBadge}
+      statusBadgeLabel={statusBadgeLabel}
       kind={isItemMail ? null : kindWord(heading, t)}
       lead={
         isItemMail

@@ -4,7 +4,7 @@ import {
   sessionWorkerIsWorking
 } from '../../../../../../src/shared/orchestration-session-workers'
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
-import { Fragment, memo, useContext, useMemo } from 'react'
+import { Fragment, memo, useContext, useMemo, type ComponentProps } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ArrowUpRight, ListTodo } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
@@ -147,8 +147,9 @@ export const MobileNativeChatAgentMessageCard = memo(function MobileNativeChatAg
   )
   if (folded) {
     const heading = agentMessageHeading(props.from, props.message)
+    const FoldedCard = folded.singleSender ? MobileSingleSenderFoldedMailCard : MobileFoldedMailCard
     return (
-      <MobileFoldedMailCard
+      <FoldedCard
         message={props.message}
         from={props.from}
         folded={folded}
@@ -162,6 +163,32 @@ export const MobileNativeChatAgentMessageCard = memo(function MobileNativeChatAg
   }
   return <MobileSingleAgentMessageCard {...props} />
 })
+
+function useMobileAgentMessageActivity(
+  sender: ReturnType<typeof agentMessagePrimarySender>,
+  message: NativeChatMessage
+) {
+  const view = useMobileAgentMessageView(sender)
+  const worker = agentMessageWorkerEvidence(sender, message.agentStartDispatchId, view)
+  const workerBadge = worker
+    ? sessionWorkerIsWorking(worker)
+      ? 'working'
+      : sessionWorkerAgentState(worker) === 'done' && worker.state === 'working'
+        ? 'idle'
+        : null
+    : null
+  return { view, worker, workerBadge }
+}
+
+function MobileSingleSenderFoldedMailCard(props: ComponentProps<typeof MobileFoldedMailCard>) {
+  const { workerBadge } = useMobileAgentMessageActivity(props.folded.shownSenders[0], props.message)
+  return (
+    <MobileFoldedMailCard
+      {...props}
+      workerBadge={props.message.queued || isBotItemMailSource(props.from) ? null : workerBadge}
+    />
+  )
+}
 
 const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard({
   message,
@@ -184,15 +211,7 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
   const heading = agentMessageHeading(from, message)
   const unnamed = mobileAgentMessageUnnamed(heading, t)
   const senderName = foldedMailSenderLabel(sender, useMobileAgentMessageName(sender), unnamed)
-  const view = useMobileAgentMessageView(sender)
-  const worker = agentMessageWorkerEvidence(sender, message.agentStartDispatchId, view)
-  const workerBadge = worker
-    ? sessionWorkerIsWorking(worker)
-      ? 'working'
-      : sessionWorkerAgentState(worker) === 'done' && worker.state === 'working'
-        ? 'idle'
-        : null
-    : null
+  const { view, worker, workerBadge } = useMobileAgentMessageActivity(sender, message)
   const { shown, more } = agentMessageSendersShown(from)
   const words = mobileAgentMessageLead(heading, t)
   const kind = kindWord(heading, t)

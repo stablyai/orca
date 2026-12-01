@@ -1,4 +1,4 @@
-import { Fragment, memo, useContext, useMemo, useState } from 'react'
+import { Fragment, memo, useContext, useMemo, useState, type ComponentProps } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { Bot, ChevronRight, Terminal } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
@@ -48,6 +48,7 @@ type MobileFoldedMailCardProps = {
   fontScale: number
   onLongPress?: () => void
   status?: React.ReactNode
+  workerBadge?: ComponentProps<typeof MobileNativeChatEventRow>['workerBadge']
 }
 
 /** Folded orchestration mail burst on mobile: stacked distinct sender icons (max 5 + "+N"),
@@ -61,7 +62,8 @@ export const MobileFoldedMailCard = memo(function MobileFoldedMailCard({
   unnamed,
   fontScale,
   onLongPress,
-  status
+  status,
+  workerBadge
 }: MobileFoldedMailCardProps) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -89,6 +91,7 @@ export const MobileFoldedMailCard = memo(function MobileFoldedMailCard({
       testID={waiting ? 'agent-message-card-waiting' : 'agent-message-card'}
       wordsLines={2}
       wideIcon
+      workerBadge={workerBadge}
       icon={
         <MobileFoldedMailIconStack
           senders={folded.shownSenders}

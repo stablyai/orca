@@ -1,4 +1,4 @@
-import { Fragment, useContext, useState } from 'react'
+import { Fragment, useContext, useState, type ComponentProps } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -40,7 +40,10 @@ type FoldedMailCardProps = {
   target?: RuntimeClientTarget
   runtimeContext?: RuntimeFileOperationArgs | null
   onRefolded: () => void
-}
+} & Pick<
+  ComponentProps<typeof NativeChatAgentMessageRow>,
+  'badge' | 'statusBadge' | 'statusBadgeLabel'
+>
 
 /** A folded burst of orchestration mail: stacked distinct sender icons (capped at 5 + "+N"),
  *  sender names (or first subject + "and N more" for a single sender), and "N messages".
@@ -51,6 +54,9 @@ export function NativeChatFoldedMailCard({
   folded,
   worktreeId,
   target,
+  badge,
+  statusBadge,
+  statusBadgeLabel,
   onRefolded
 }: FoldedMailCardProps): React.JSX.Element {
   const t = useTranslate()
@@ -82,6 +88,9 @@ export function NativeChatFoldedMailCard({
     <NativeChatAgentMessageRow
       className={waiting ? 'w-full opacity-70' : 'w-full'}
       iconStack
+      badge={badge}
+      statusBadge={statusBadge}
+      statusBadgeLabel={statusBadgeLabel}
       icon={
         <FoldedMailIconStack
           senders={folded.shownSenders}

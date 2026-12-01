@@ -229,10 +229,10 @@ export function NativeChatAgentMessageRow({
           className={cn(content, 'flex min-h-lh shrink-0 items-center')}
           aria-hidden={toggles || undefined}
         >
-          {iconStack ? (
+          {iconStack && !badge && !statusBadge ? (
             icon
           ) : (
-            <NativeChatEventIcon badge={badge} statusBadge={statusBadge}>
+            <NativeChatEventIcon badge={badge} statusBadge={statusBadge} wide={iconStack}>
               {icon}
             </NativeChatEventIcon>
           )}
