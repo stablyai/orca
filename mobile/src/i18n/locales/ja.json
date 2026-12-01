@@ -1409,6 +1409,11 @@
     "authFailedBannerActions": {
       "repair": "再ペアリング"
     },
+    "desktopLinkPairing": {
+      "message": "このスマートフォンは別の Orca アプリ用のリンクでペアリングされているため、チャットが非表示になっています。コンピュータの「設定」→「モバイル」にあるコードで再ペアリングするか、サーバーで orca pair --mobile を実行してください。",
+      "repair": "再ペアリング",
+      "title": "このスマートフォンではチャットが非表示です"
+    },
     "codexResetCredit": {
       "alreadyAppliedTitle": "リセット適用済み",
       "available_one": "リセットが {{count}} 回利用可能",

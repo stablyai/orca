@@ -1409,6 +1409,11 @@
     "authFailedBannerActions": {
       "repair": "重新配對"
     },
+    "desktopLinkPairing": {
+      "message": "這支手機是使用給另一個 Orca App 的連結配對的，因此其聊天已隱藏。請使用電腦上「設定」→「行動版」中的 QR Code 重新配對，或在伺服器上執行 orca pair --mobile。",
+      "repair": "重新配對",
+      "title": "這支手機上的聊天已隱藏"
+    },
     "codexResetCredit": {
       "alreadyAppliedTitle": "已套用重設",
       "available_one": "可重設 {{count}} 次",

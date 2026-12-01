@@ -1410,6 +1410,11 @@
     "authFailedBannerActions": {
       "repair": "다시 페어링"
     },
+    "desktopLinkPairing": {
+      "message": "이 휴대전화는 다른 Orca 앱용 링크로 페어링되어 채팅이 숨겨져 있습니다. 컴퓨터의 설정 → 모바일에 있는 코드로 다시 페어링하거나, 서버에서 orca pair --mobile을 실행하세요.",
+      "repair": "다시 페어링",
+      "title": "이 휴대전화에서는 채팅이 숨겨져 있습니다"
+    },
     "codexResetCredit": {
       "alreadyAppliedTitle": "이미 재설정됨",
       "available_one": "재설정 {{count}}회 사용 가능",
