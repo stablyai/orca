@@ -166,6 +166,9 @@ export type NativeChatSubagentEntry = {
   startedAt?: number
   /** Epoch ms the entry latched terminal. */
   settledAt?: number
+  /** Time its earlier runs worked (a follow-up wakes a finished child): its duration then covers
+   *  every run, as its tokens do. */
+  earlierRunsMs?: number
   /** The child's role (Claude's `subagent_type`), when it has one. */
   agentType?: string
   model?: string
