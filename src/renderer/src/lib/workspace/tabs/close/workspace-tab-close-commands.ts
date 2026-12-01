@@ -120,7 +120,8 @@ export function createWorkspaceTabCloseCommands({
         if (!live || !isEditorTabContentType(live.contentType)) {
           return
         }
-        if (blocked.has(live.entityId)) {
+        // The flush was requested for the pre-rename entity, so either id may be the blocked one.
+        if (blocked.has(item.entityId) || blocked.has(live.entityId)) {
           // The frame kept edits the dirty check cannot see; prompt instead of dropping them.
           requestEditorFileClose(live.entityId, {
             tabId: item.id,

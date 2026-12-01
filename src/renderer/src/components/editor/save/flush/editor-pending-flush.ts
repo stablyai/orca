@@ -171,8 +171,15 @@ function frameFlushesOf(state: EditorBufferViewIndex, fileId: string): FrameFlus
 }
 
 /** Whether closing `fileId` must first wait on its own mounted frame view's flush. */
-export function hasEditorFrameFlush(fileId: string): boolean {
-  return ownFrameFlushes(fileId).length > 0
+export function hasEditorFrameFlush(fileId: string): boolean
+/** The older state-plus-file call shape; both resolve to the file's own frame. */
+export function hasEditorFrameFlush(state: EditorBufferViewIndex, fileId: string): boolean
+export function hasEditorFrameFlush(
+  fileIdOrState: string | EditorBufferViewIndex,
+  fileId?: string
+): boolean {
+  const id = typeof fileIdOrState === 'string' ? fileIdOrState : fileId
+  return id !== undefined && ownFrameFlushes(id).length > 0
 }
 
 /** Runs `run` (a close or view switch that unmounts frames) once every frame view of these files
