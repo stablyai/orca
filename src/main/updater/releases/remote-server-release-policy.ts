@@ -1,4 +1,6 @@
 import {
+  getVersionChannel,
+  hasDedicatedReleaseRepo,
   isReleaseChannel,
   normalizeTagToVersion,
   type ReleaseChannel
@@ -12,7 +14,7 @@ import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph
 import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import type { UpdateCheckVariant } from '../lifecycle/updater-types'
 import { getEmergencyUpdateFloor } from './updater-emergency-policy'
-import { compareVersions, isPrereleaseVersion, isValidVersion } from './updater-fallback'
+import { compareVersions, isValidVersion } from './updater-fallback'
 import { fetchLatestStableReleaseTag } from './updater-latest-stable-release'
 import { fetchNewerReleaseTagsWithReadiness, isPerfPrereleaseTag } from './updater-prerelease-feed'
 import { toDelayedUpdate } from './updater-release-delay'
@@ -89,12 +91,8 @@ export function readDesktopRemoteServerPolicyContext(
     ? settingsReader.getReleaseChannelOverride()
     : settingsReader?.getUI?.().releaseChannelOverride
   return {
-    teamPolicy: getActiveTeamCapabilities()?.teamPolicy,
-    emergencyFloor: getEmergencyUpdateFloor(),
-    memberChannel: isReleaseChannel(override) ? override : null,
-    getUpdateDelayDays: settingsReader
-      ? () => normalizeUpdateDelayDays(settingsReader.getSettings().updateDelayDays)
-      : null
+    ...readTeamRemoteServerPolicyContext(settingsReader),
+    memberChannel: isReleaseChannel(override) ? override : null
   }
 }
 
@@ -208,10 +206,13 @@ export function validatePinnedInstallPolicy(
   if (isValidVersion(currentVersion) && compareVersions(expected, currentVersion) <= 0) {
     return 'policy-blocked'
   }
-  if (isPerfPrereleaseTag(expected)) {
-    return 'policy-blocked'
-  }
-  if (effectiveTeam?.updateChannel === 'stable' && isPrereleaseVersion(expected)) {
+  const channel = getVersionChannel(expected)
+  if (
+    !channel ||
+    hasDedicatedReleaseRepo(channel) ||
+    isPerfPrereleaseTag(expected) ||
+    (effectiveTeam?.updateChannel === 'stable' && channel !== 'stable')
+  ) {
     return 'policy-blocked'
   }
   const minimum = requiredMinimumVersion(effectiveTeam, currentVersion)
@@ -295,7 +296,7 @@ export async function resolveRemoteServerReleaseTarget(
       ? { kind: 'not-available', delayedUpdate }
       : { kind: 'unavailable' }
   }
-  if (result.releaseDelay?.heldRelease) {
+  if (result.state === 'no-newer' || result.releaseDelay?.heldRelease) {
     return { kind: 'not-available', delayedUpdate }
   }
   // Atom feed timeout/outage with zero delay still falls back to /releases/latest for stable releases.
@@ -311,7 +312,5 @@ export async function resolveRemoteServerReleaseTarget(
     }
     return { kind: 'target', targetTag: stableTag, delayedUpdate }
   }
-  return result.state === 'no-newer'
-    ? { kind: 'not-available', delayedUpdate }
-    : { kind: 'unavailable' }
+  return { kind: 'unavailable' }
 }

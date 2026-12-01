@@ -6,7 +6,7 @@ import type { UpdateCheckVariant } from '../lifecycle/updater-types'
 import { isHeldForDaemonProtocol } from './updater-daemon-protocol-hold'
 import { compareVersions, isPrereleaseVersion, isValidVersion } from './updater-fallback'
 import { fetchNewerReleaseTagsWithReadiness, isPerfPrereleaseTag } from './updater-prerelease-feed'
-import { toDelayedUpdate } from './updater-release-delay'
+import { fetchOlderReleaseTags, isReleaseOldEnough, toDelayedUpdate } from './updater-release-delay'
 import {
   managesUpdates,
   releaseSelectionPolicy,
@@ -57,27 +57,43 @@ export async function isPinnedInstallAllowedByDelay(options: {
     return true
   }
   const tag = `v${normalizeTagToVersion(options.expectedVersion)}`
+  const now = (options.now ?? Date.now)()
+  const minReleaseAgeMs = updateDelayDaysToMs(selection.delayDays)
+  const requiredAsset = isLinuxHeadlessServerTarget(options)
+    ? ORCA_SERVER_SHA256SUMS_ASSET
+    : undefined
   const fetchTags = options.fetchReleaseTags ?? fetchNewerReleaseTagsWithReadiness
   const result = await fetchTags(options.currentVersion, 1, {
     includePrerelease: selection.includePrerelease,
     ...(selection.minimumVersion ? { minimumVersion: selection.minimumVersion } : {}),
-    minReleaseAgeMs: updateDelayDaysToMs(selection.delayDays),
-    now: (options.now ?? Date.now)(),
+    minReleaseAgeMs,
+    now,
     probeManifestStatus: async () => ({ readiness: 'ready', daemonProtocolVersion: null }),
     ...(options.hostPlatform ? { platform: options.hostPlatform } : {}),
-    ...(isLinuxHeadlessServerTarget(options)
-      ? { requiredAsset: ORCA_SERVER_SHA256SUMS_ASSET }
-      : {}),
+    ...(requiredAsset ? { requiredAsset } : {}),
     skipDaemonProtocolHold: true,
     signal: options.signal
   })
   if (!result.releaseDelay) {
     return false
   }
-  return (
+  if (
     result.releaseDelay.isTagOldEnough(tag) ||
     (selection.minimumVersion !== undefined && result.tags.includes(tag))
+  ) {
+    return true
+  }
+  if (result.releaseDelay.heldRelease?.tag === tag) {
+    return false
+  }
+  // A staged update evicted from Atom by newer aged-out releases still clears the delay once found in REST history.
+  const older = await fetchOlderReleaseTags(
+    (list) => list.some((entry) => entry.tag === tag),
+    now,
+    { platform: options.hostPlatform, requiredAsset, signal: options.signal }
   )
+  const staged = older?.find((entry) => entry.tag === tag)
+  return staged !== undefined && isReleaseOldEnough(staged, now - minReleaseAgeMs)
 }
 
 export async function resolveHostPinnedRemoteTarget(options: {

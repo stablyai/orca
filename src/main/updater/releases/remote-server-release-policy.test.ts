@@ -252,6 +252,27 @@ describe('validatePinnedInstallPolicy', () => {
       validatePinnedInstallPolicy('2.0.0', '2.0.5', ctx({ orgIds: ['o'], minimumVersion: '2.1.0' }))
     ).toBe('policy-blocked')
     expect(
+      validatePinnedInstallPolicy(
+        '2.0.0',
+        '2.1.0-hourly.202612011200',
+        ctx({ orgIds: ['o'], updateChannel: 'rc' })
+      )
+    ).toBe('policy-blocked')
+    expect(
+      validatePinnedInstallPolicy(
+        '2.0.0',
+        '2.1.0-adhoc.20261201120000',
+        ctx({ orgIds: ['o'], updateChannel: 'rc' })
+      )
+    ).toBe('policy-blocked')
+    expect(
+      validatePinnedInstallPolicy(
+        '2.0.0',
+        '2.1.0-rc.1',
+        ctx({ orgIds: ['o'], updateChannel: 'rc' })
+      )
+    ).toBe('allow')
+    expect(
       validatePinnedInstallPolicy('2.0.0', '2.1.0', ctx({ orgIds: ['o'], minimumVersion: '2.1.0' }))
     ).toBe('allow')
   })
