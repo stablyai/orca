@@ -149,7 +149,8 @@ export function attachRuntimeWorktreeAgentRows(args: {
     if (source.children !== undefined || source.subagents !== undefined) {
       row.subagentObservation = isAgentStatusFresh(row, now) ? 'live' : 'unverifiable'
     }
-    const sessionId = chatSessionId(source)
+    // Only this host's chats: another host's published work is not readable here.
+    const sessionId = source.connectionId === null ? chatSessionId(source) : null
     const pendingApproval = sessionId ? args.pendingApproval?.(sessionId) : null
     if (pendingApproval) {
       row.pendingApproval = pendingApproval

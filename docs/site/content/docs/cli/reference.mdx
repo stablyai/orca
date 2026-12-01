@@ -121,7 +121,7 @@ orca worktree set --worktree active --workspace-status in-review --unread --json
 orca worktree rm --worktree id:<worktreeId> --force --json
 ```
 
-In `worktree ps --json` (and `bot chats --json`), a chat agent waiting on a person's approval carries `pendingApproval`: the tool, a one-line summary (a shell call's command alone, cut to 240 characters) and `requestedAt` in milliseconds. It is absent when nothing waits, for terminal agents, in shared-bot chat listings, and from older hosts.
+In `worktree ps --json` (and `bot chats --json`), a chat agent waiting on a person's approval carries `pendingApproval`: the tool, a one-line summary (a shell call's command alone, cut to 240 characters) and `requestedAt` in milliseconds. It is absent when nothing waits, for terminal agents, for chats another host runs (that host's own `worktree ps` carries it), for closed chats (`bot chats --all` lists them), in shared-bot chat listings, and from older hosts.
 
 When `worktree create` runs from inside an Orca-managed worktree, Orca records the new worktree as a child when it can infer the relationship. Pass `--parent-worktree active` to be explicit, or `--no-parent` when the new work is independent.
 
