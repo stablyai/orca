@@ -34,7 +34,9 @@ export function findListedBrowserTab(
   tabs: readonly BrowserTabInfo[],
   page: string
 ): BrowserTabInfo {
-  const tab = tabs.find((candidate) => candidate.browserPageId === page)
+  const tab =
+    tabs.find((candidate) => candidate.browserPageId === page) ??
+    tabs.find((candidate) => candidate.unifiedTabId === page)
   if (!tab) {
     throw new BrowserError('browser_tab_not_found', `Browser page ${page} was not found`)
   }
