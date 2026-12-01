@@ -142,9 +142,12 @@ export type AcpTurnEnding = {
   /** Structured error data shows the model provider failed; runtime only. */
   providerFailure?: boolean
   hookBlock?: AcpHookBlock
-  /** Orca asked the agent to stop this prompt, whatever reason it then gave. */
-  cancelRequested?: boolean
+  /** Orca asked the agent to stop this prompt, whatever reason it then gave, and why. */
+  cancel?: AcpPromptCancel
 }
+
+/** Why Orca cancelled a prompt: a Stop, or to take a newer message (an agent without steering). */
+export type AcpPromptCancel = 'stop' | 'steer'
 
 /** Undefined means a normally ended /compact succeeded. */
 export type AcpCompactionReply = { outcome: 'skipped' | 'failed'; detail: string }
