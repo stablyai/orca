@@ -143,8 +143,8 @@ export function invalidateWorkspaceScan(cwd: string): void {
 }
 
 /**
- * Stops the scans under `root` and refuses new ones until released: a copy being deleted must not
- * be kept open by a scan. Resolves once the stopped scans have exited.
+ * Stops and forgets the scans under `root` and refuses new ones until released: a copy being
+ * deleted must not be kept open by a scan. Resolves once the stopped scans have exited.
  */
 export async function holdWorkspaceScansUnder(root: string): Promise<() => void> {
   const key = normalizeRuntimePathForComparison(root)
@@ -157,6 +157,12 @@ export async function holdWorkspaceScansUnder(root: string): Promise<() => void>
     }
   }
   await Promise.all(stopping)
+  // Why: the folder is going away, so its cached scan output would only accumulate per removed copy.
+  for (const [stateKey, state] of scans) {
+    if (isPathInsideOrEqual(root, state.path)) {
+      scans.delete(stateKey)
+    }
+  }
   let released = false
   return () => {
     if (released) {
