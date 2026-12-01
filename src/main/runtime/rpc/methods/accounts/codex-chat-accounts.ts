@@ -16,7 +16,10 @@ import { normalizeRuntimePathForComparison } from '../../../../../shared/file-ac
 import { assertCodexThreadAccountDestination } from '../../../../codex/history/resume/codex-thread-account-move'
 import { rateLimitSpentUntil } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
-import { resolveLineageRunningSession } from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
+import {
+  clearedInto,
+  resolveLineageRunningSession
+} from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
 
 function accountId(
   accounts: CodexRateLimitAccountsState,
@@ -143,8 +146,7 @@ export const CODEX_CHAT_ACCOUNT_METHODS = [
             const current = store.getRecord(sessionId)
             if (
               !current ||
-              (current.conversationCommand?.command === 'clear' &&
-                current.conversationCommand.phase === 'committed') ||
+              clearedInto(current) !== null ||
               current.accountOverride !== record.accountOverride ||
               current.launchedAccount !== record.launchedAccount ||
               current.providerHandleChain.at(-1)?.handle.nativeId !== head ||

@@ -81,7 +81,9 @@ export function conversationRecordReader(store: {
 }
 
 /** The session a committed `/clear` continued this one in, if any. */
-export function clearedInto(record: AgentSessionConversationView): string | null {
+export function clearedInto(
+  record: Pick<AgentSessionConversationView, 'conversationCommand'>
+): string | null {
   const command = record.conversationCommand
   return command?.command === 'clear' && command.phase === 'committed'
     ? (command.replacementSessionId ?? null)
