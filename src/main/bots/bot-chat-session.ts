@@ -32,7 +32,12 @@ import type { BotController } from './bot-controller'
 import { closeReplacedBotChat, dropReplacedChatMail } from './bot-chat-replacement'
 import { carryQueuedMessages, type QueuedCarryHost } from './bot-chat-queued-carry'
 import type { TookOverNotice } from '../../shared/native-chat/took-over-notice'
-import { assertBotRunWanted, botMessageBody, type BotRunFields } from './bot-run-message-body'
+import {
+  assertBotRunWanted,
+  botMessageBody,
+  botRunAdmission,
+  type BotRunFields
+} from './bot-run-message-body'
 import { botStartOptions } from './bot-start-options'
 import { BotSessionRefusedError } from './bot-session-refused-error'
 import { showBotSessionTab } from './bot-session-tab-show'
@@ -156,6 +161,7 @@ export function botChatSessions(deps: BotChatDependencies) {
             ? { from }
             : {}
     const body = { ...botMessageBody(text, run), ...sender }
+    const operationId = run?.messageId ?? mintAgentSessionOperationId(Date.now())
     assertBotRunWanted(run)
     const outcome = await sendAgentTurn({
       kind: 'structured-session',
@@ -165,11 +171,12 @@ export function botChatSessions(deps: BotChatDependencies) {
       turn: {
         body,
         ...(from ? {} : { personsMessage: true }),
-        operationId: run?.messageId ?? mintAgentSessionOperationId(Date.now()),
+        operationId,
         expectedRuntimeFence: host.deps.store.requireWritableRecord(sessionId).lease.runtimeFence,
         delivery: 'queue',
         // Asked again once a mutation queued ahead of it lets the send run.
-        ...(run?.beforeDelivery ? { beforeRun: () => assertBotRunWanted(run) } : {})
+        ...(run?.beforeDelivery ? { beforeRun: () => assertBotRunWanted(run) } : {}),
+        ...botRunAdmission(run, () => assertBotRunWanted(run), sessionId, operationId, body)
       }
     })
     return { sessionId, outcome, fingerprint: agentSessionSendBodyFingerprint(sessionId, body) }
