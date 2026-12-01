@@ -111,13 +111,9 @@ export class ProviderRelay {
       // Held requests no longer hold output back; the tail and stdout end must still drain.
       this.updateReading()
       // A processless or lost-outcome exit may never end stdout; it has nothing more to say.
-      if (exit.processless) {
-        this.stdoutEnded = true
-      }
+      this.stdoutEnded ||= exit.processless === true
       this.announceExitIfDone()
-      if (!this.attachment) {
-        this.spool.closeHandle()
-      }
+      void (!this.attachment && this.spool.closeHandle())
       options.onSettled()
     })
   }
@@ -243,7 +239,10 @@ export class ProviderRelay {
     return { ackedThrough, truncatedThrough: this.spool.truncatedThrough }
   }
 
-  close(grace?: 'brief'): Promise<unknown> {
+  close(grace?: 'brief', unclaimed = false): Promise<unknown> {
+    if (unclaimed && !this.unclaimed) {
+      return Promise.resolve()
+    }
     this.input.flush()
     return this.options.managed.close(this.options.tree, grace === 'brief' ? { grace } : undefined)
   }

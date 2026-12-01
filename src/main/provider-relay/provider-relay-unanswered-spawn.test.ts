@@ -267,6 +267,7 @@ it('refuses launch instead of returning null when initial attach fails after rel
   const markers = { agent: 'test-agent', markers: [] }
   const closed: unknown[] = []
   let failClose = true
+  let relayLive = true
   const fakeClient = {
     ensureConnectedWithin: async () => {},
     getDaemonIdentity: () => ({ providerRelay: true, pid: 1, launchNonce: 'daemon-attach-1' }),
@@ -292,20 +293,22 @@ it('refuses launch instead of returning null when initial attach fails after rel
       if (type === 'relayList') {
         return {
           daemonInstance: 'daemon-attach-1',
-          relays: [
-            {
-              relayId: 'spawned-unattached-1',
-              chatKey,
-              agent: markers.agent,
-              pid: 77,
-              spawnedAtMs: NOW,
-              attached: false,
-              exit: null,
-              nextSeq: 0,
-              ackedSeq: 0,
-              pendingCount: 0
-            }
-          ]
+          relays: relayLive
+            ? [
+                {
+                  relayId: 'spawned-unattached-1',
+                  chatKey,
+                  agent: markers.agent,
+                  pid: 77,
+                  spawnedAtMs: NOW,
+                  attached: false,
+                  exit: null,
+                  nextSeq: 0,
+                  ackedSeq: 0,
+                  pendingCount: 0
+                }
+              ]
+            : []
         }
       }
       return {}
@@ -325,11 +328,18 @@ it('refuses launch instead of returning null when initial attach fails after rel
     KeptProviderRelayUnreachableError
   )
 
-  // Because close failed, the next retry is refused and closes the exact spawned relay once reachable.
+  // Even past the 2-minute unanswered-spawn window, a known relay stays held while still live.
+  vi.setSystemTime(NOW + 5 * 60_000)
   failClose = false
   await expect(
     launchRelayedProviderProcess(launch, { chatKey, markers, only: 'reattach' })
   ).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
   await new Promise((resolve) => setImmediate(resolve))
   expect(closed).toEqual([{ relayId: 'spawned-unattached-1' }])
+
+  // Once the daemon proves the known relay is gone, the hold clears cleanly.
+  relayLive = false
+  await expect(
+    launchRelayedProviderProcess(launch, { chatKey, markers, only: 'reattach' })
+  ).resolves.toBeNull()
 })

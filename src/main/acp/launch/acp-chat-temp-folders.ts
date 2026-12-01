@@ -183,9 +183,9 @@ export async function emptyChatFolder(path: string, sessionId: string): Promise<
     return false
   }
   // A leftover owner for this chat means its prior run never proved an exit (e.g. crash before
-  // placement): confirm no daemon still runs a live relay for it before emptying its folder.
+  // placement): confirm no reachable daemon still runs its relay before emptying its folder.
   if (owner !== null) {
-    const running = await providerRelayRunningRelays([{ chatKey: sessionId }])
+    const running = await providerRelayRunningRelays([owner], { requireAllDaemons: false })
     if (running === null || running.has(sessionId)) {
       throw new KeptProviderRelayUnreachableError(sessionId)
     }

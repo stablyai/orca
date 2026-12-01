@@ -41,13 +41,19 @@ function sameDaemonInstance(expected: string | null, observed: string | null | u
  * launch no longer has).
  * Why its own request: a shared listing can be one taken before the spawn.
  */
-async function settle(channel: ProviderRelayChannel | null, chatKey: string): Promise<never> {
+async function settle(channel: ProviderRelayChannel | null, chatKey: string): Promise<void> {
   const entry = unresolved.get(chatKey)
   const clientInstance = channel?.client.getDaemonIdentity()?.launchNonce ?? null
   if (channel && entry && !sameDaemonInstance(entry.daemonInstance, clientInstance)) {
     throw new KeptProviderRelayUnreachableError(chatKey)
   }
-  const listed = channel ? await channel.listChats([chatKey]).catch(() => null) : null
+  const listed = channel
+    ? await (
+        entry?.relayId !== undefined
+          ? channel.list(undefined, [entry.relayId])
+          : channel.listChats([chatKey])
+      ).catch(() => null)
+    : null
   if (listed && entry && !sameDaemonInstance(entry.daemonInstance, listed.daemonInstance)) {
     throw new KeptProviderRelayUnreachableError(chatKey)
   }
@@ -62,7 +68,13 @@ async function settle(channel: ProviderRelayChannel | null, chatKey: string): Pr
       info.spawnedAtMs >= (entry?.startedAtMs ?? 0) - SPAWN_CLOCK_SKEW_MS
     )
   })
-  if (entry && listed) {
+  // A known relay from a failed initial attach may have been claimed on the daemon before the
+  // reply dropped (clearing its 60s unclaimed timer): clear the hold once its daemon proves it gone.
+  if (entry?.relayId !== undefined && listed && !orphan) {
+    unresolved.delete(chatKey)
+    return
+  }
+  if (entry && listed && entry.relayId === undefined) {
     entry.listed = true
   }
   // One close per orphan at a time: a retry while it's slow sends no second one.
@@ -78,9 +90,12 @@ async function settle(channel: ProviderRelayChannel | null, chatKey: string): Pr
 }
 
 function pruneExpired(now: number): void {
-  // Entries are in deadline order, so only the expired ones at the front are reclaimed.
-  for (const [chat, { until }] of unresolved) {
-    if (now < until) {
+  // Entries without a known relayId are in deadline order; known relays stay until proven gone.
+  for (const [chat, entry] of unresolved) {
+    if (entry.relayId !== undefined) {
+      continue
+    }
+    if (now < entry.until) {
       break
     }
     unresolved.delete(chat)
@@ -96,13 +111,16 @@ export async function settleUnansweredSpawn(
   if (!entry) {
     return
   }
-  if (Date.now() >= entry.until) {
+  if (entry.relayId === undefined && Date.now() >= entry.until) {
     unresolved.delete(chatKey)
     return
   }
-  // Once a listing answered, the window alone decides; until then a retry looks for a leftover.
-  if (!entry.listed) {
+  // Known relays recheck on every retry until proven gone; unanswered spawns list once then wait out the window.
+  if (entry.relayId !== undefined || !entry.listed) {
     await settle(await channel(), chatKey)
+    if (!unresolved.has(chatKey)) {
+      return
+    }
   }
   throw new KeptProviderRelayUnreachableError(chatKey)
 }
@@ -134,7 +152,7 @@ export async function settleFailedInitialAttach(
     pruneExpired(now)
     unresolved.delete(chatKey)
     unresolved.set(chatKey, {
-      until: now + UNANSWERED_SPAWN_ENDED_MS,
+      until: Number.POSITIVE_INFINITY,
       listed: false,
       daemonInstance: daemonInstance ?? channel.client.getDaemonIdentity()?.launchNonce ?? null,
       startedAtMs: now,
@@ -171,6 +189,7 @@ export async function spawnSettlingUnanswered(
       startedAtMs
     })
     // Never a direct start in its place: the daemon may still start this one.
-    return await settle(channel, chatKey)
+    await settle(channel, chatKey)
+    throw new KeptProviderRelayUnreachableError(chatKey)
   }
 }

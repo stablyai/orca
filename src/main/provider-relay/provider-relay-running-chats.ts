@@ -75,8 +75,10 @@ async function listChatRelays(
  * earlier one it never reached may still run agents).
  */
 export async function providerRelayRunningRelays(
-  asks: readonly RunningChatAsk[]
+  asks: readonly RunningChatAsk[],
+  options: { requireAllDaemons?: boolean } = {}
 ): Promise<ReadonlyMap<string, readonly string[]> | null> {
+  const requireAllDaemons = options.requireAllDaemons !== false
   const route = providerRelayRoute()
   if (!route) {
     // Why: `orca serve` installs no route but shares the desktop app's data, whose daemon may
@@ -93,12 +95,19 @@ export async function providerRelayRunningRelays(
   if (!current || !clients) {
     return null
   }
+  const targets = clients.includes(current) ? clients : [current, ...clients]
   // One daemon at a time, so a round never has more than one list in flight.
   const running = new Map<string, string[]>()
-  for (const client of clients) {
+  for (const client of targets) {
+    if (!requireAllDaemons && client !== current && !client.isConnected()) {
+      continue
+    }
     const listed = await listChatRelays(client, asks)
     if (!listed) {
-      return null
+      if (requireAllDaemons || client === current) {
+        return null
+      }
+      continue
     }
     for (const info of listed) {
       if (info.exit === null) {

@@ -27,7 +27,7 @@ function fakeManaged() {
   }
 }
 
-describe('provider relay unclaimed invariant', () => {
+describe('provider relay unclaimed close guard', () => {
   let dir: string
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'relay-unclaimed-'))
@@ -36,25 +36,39 @@ describe('provider relay unclaimed invariant', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
-  it('marks a relay claimed on first attach and keeps it claimed after detach', async () => {
-    const { managed } = fakeManaged()
-    const relay = new ProviderRelay({
+  it('closes an unclaimed relay but refuses unclaimed-only close once ever attached', async () => {
+    const first = fakeManaged()
+    const unclaimedRelay = new ProviderRelay({
       relayId: 'r-unclaimed',
       chatKey: 'chat-1',
-      managed,
+      managed: first.managed,
       spoolPath: join(dir, 'r-unclaimed.ndjson'),
       onSettled: () => {},
       onDetached: () => {}
     })
+    await unclaimedRelay.close(undefined, true)
+    expect(first.close).toHaveBeenCalledTimes(1)
+    await unclaimedRelay.dispose()
 
-    expect(relay.unclaimed).toBe(true)
+    const second = fakeManaged()
+    const claimedRelay = new ProviderRelay({
+      relayId: 'r-claimed',
+      chatKey: 'chat-2',
+      managed: second.managed,
+      spoolPath: join(dir, 'r-claimed.ndjson'),
+      onSettled: () => {},
+      onDetached: () => {}
+    })
+    await claimedRelay.attach('app-1', { socket: new PassThrough() }, 0)
+    await claimedRelay.close(undefined, true)
+    expect(second.close).toHaveBeenCalledTimes(0)
 
-    await relay.attach('app-1', { socket: new PassThrough() }, 0)
-    expect(relay.unclaimed).toBe(false)
+    await claimedRelay.detach('app-1')
+    await claimedRelay.close(undefined, true)
+    expect(second.close).toHaveBeenCalledTimes(0)
 
-    await relay.detach('app-1')
-    expect(relay.unclaimed).toBe(false)
-
-    await relay.dispose()
+    await claimedRelay.close()
+    expect(second.close).toHaveBeenCalledTimes(1)
+    await claimedRelay.dispose()
   })
 })

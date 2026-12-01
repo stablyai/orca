@@ -336,7 +336,12 @@ async function launchRelayed(
   try {
     await child.start(0)
   } catch {
-    return await settleFailedInitialAttach(channel, chatKey, spawned.relayId, spawned.daemonInstance)
+    return await settleFailedInitialAttach(
+      channel,
+      chatKey,
+      spawned.relayId,
+      spawned.daemonInstance
+    )
   }
   track(relay.chatKey, child, relay.markers)
   noteProviderRelayRunPlacement(relay.chatKey, client, spawned.relayId, spawned.daemonInstance)
