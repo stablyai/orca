@@ -7,6 +7,10 @@ export const SEND_QUEUED_CARD_SQL = `(CASE WHEN json_valid(payload_json) THEN js
 export const SEND_PLACE_ROW_SQL = `hidden=0 AND (kind IS NULL OR kind NOT IN ('tool-call','diff'))`
 /** The turn row a send was answered in, as the operation window reads it. */
 export const SEND_ANSWERED_TURN_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.answeredInTurn.turnItemId') END)`
+/** A visible root turn row, ordered by journal position, without tool calls or subagent turns. */
+export const JOURNAL_ROOT_TURN_ROW_SQL = `hidden=0 AND root=1 AND turn_id IS NOT NULL`
+/** Matches a status row's usage-limit failure kind without indexing non-usage-limit statuses. */
+export const JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.body.failure.kind') END)='usageLimitReached'`
 
 // No user_version change: older builds never name these indexes, and SQLite keeps them current on
 // every write. They let a window through one turn find its sends without visiting every send.
@@ -18,7 +22,12 @@ CREATE INDEX IF NOT EXISTS journal_submission_answered_turn
 CREATE INDEX IF NOT EXISTS journal_submission_provider_item
   ON journal_submission_attempts(session_id, epoch, provider_item_id) WHERE current=1;
 CREATE INDEX IF NOT EXISTS journal_items_send_place
-  ON journal_items(session_id, epoch, sequence, item_id) WHERE ${SEND_PLACE_ROW_SQL};`
+  ON journal_items(session_id, epoch, sequence, item_id) WHERE ${SEND_PLACE_ROW_SQL};
+CREATE INDEX IF NOT EXISTS journal_items_root_turn_position
+  ON journal_items(session_id, epoch, sequence, sequence_index, ordinal, item_id) WHERE ${JOURNAL_ROOT_TURN_ROW_SQL};
+CREATE INDEX IF NOT EXISTS journal_items_usage_limit_status
+  ON journal_items(session_id, epoch, turn_item_id, sequence, sequence_index, ordinal, item_id)
+  WHERE hidden=0 AND root=1 AND kind='status' AND turn_item_id IS NOT NULL AND ${JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL};`
 
 // Same terms: deleting a chat finds its one tab without scanning every tab.
 const AGENT_SESSION_TAB_LOOKUP_INDEX = `

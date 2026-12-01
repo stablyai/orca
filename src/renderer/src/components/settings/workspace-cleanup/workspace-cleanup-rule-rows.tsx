@@ -65,6 +65,8 @@ type RuleRowsProps = {
   /** Natively disables every control while a change is in flight. */
   disabled?: boolean
   forceVisible?: boolean
+  /** False when paired with an older 5-rule host that does not accept `botWorkspaces`. */
+  showBotWorkspaces?: boolean
 }
 
 const ADVANCED_RULES: ReadonlySet<WorkspaceCleanupRuleKey> = new Set([
@@ -85,7 +87,8 @@ export function WorkspaceCleanupRuleRows({
   operation,
   inactiveDraftKey,
   disabled = false,
-  forceVisible = false
+  forceVisible = false,
+  showBotWorkspaces = true
 }: RuleRowsProps): React.JSX.Element {
   const t = useTranslate()
   const idPrefix = useId()
@@ -189,6 +192,7 @@ export function WorkspaceCleanupRuleRows({
 
   return (
     <>
+      {showBotWorkspaces ? ruleRow('botWorkspaces', search.botWorkspaces.description) : null}
       {ruleRow(
         'merged',
         search.merged.description,

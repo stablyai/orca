@@ -10,6 +10,11 @@ export function formatWorkspaceCleanupRuleSummary(
   t: Translate
 ): string {
   const parts: string[] = []
+  if (rules.botWorkspaces.enabled) {
+    parts.push(
+      t('components.settings.workspaceCleanup.summary.botWorkspaces', 'Finished bot workspaces')
+    )
+  }
   if (rules.merged.enabled) {
     parts.push(t('components.settings.workspaceCleanup.summary.merged', 'Delete merged'))
   }

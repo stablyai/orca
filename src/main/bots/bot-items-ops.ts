@@ -11,6 +11,7 @@ export const BOT_ITEMS_OPS = [
   'eventsBefore',
   'linksTo',
   'itemsLinking',
+  'activeCleanupHolds',
   'reportFact',
   'madeActsFor',
   'linkedDispatchRefs',

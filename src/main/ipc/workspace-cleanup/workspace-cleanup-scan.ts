@@ -88,7 +88,8 @@ export async function scanWorkspaceCleanup(
   }
   // One snapshot per scan: merged-review evidence reads it without the network.
   const prCache = store.getGitHubCache().pr
-  const findAutomationRun = createWorkspaceCleanupAutomationRunLookup(store)
+  const findAutomationRun =
+    options.findAutomationRun ?? createWorkspaceCleanupAutomationRunLookup(store)
   const findReleasedWorker = createWorkspaceCleanupReleasedWorkerLookup(
     store,
     options.getOrchestrationDb

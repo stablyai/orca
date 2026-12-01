@@ -83,7 +83,11 @@ export type AgentSessionJournalReads = {
   statusIndicators(input: JournalStatusIndicatorRead): Promise<JournalStatusIndicators>
   statusState(currentFence?: number | null): Promise<JournalStatusState>
   input: JournalInputReader
-  usageLimitCut(): Promise<HostUsageLimitCut | null>
+  usageLimitCut(options?: { signal?: AbortSignal }): Promise<HostUsageLimitCut | null>
+  usageLimitCutBounded(
+    maxRows: number,
+    options?: { signal?: AbortSignal }
+  ): Promise<{ bounded: boolean; cut: HostUsageLimitCut | null }>
   orcaStopCut(): Promise<NativeChatOrcaStopCut | null>
   contextFloor(): Promise<AgentJournalCursor | null>
   cursor(): Promise<AgentJournalCursor>

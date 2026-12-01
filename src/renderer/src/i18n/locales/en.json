@@ -23703,7 +23703,11 @@
           },
           "ignoredFilesBlocker": "Ignored local files",
           "ignoredFilesNamed": "Ignored files: {{value0}}",
-          "ignoredFilesUnchecked": "Ignored files not fully checked"
+          "ignoredFilesUnchecked": "Ignored files not fully checked",
+          "botWorkActiveBlocker": "Bot work active",
+          "botWorkspaceSharedBlocker": "Needed by a bot",
+          "botStorageUnverifiedBlocker": "Bot state unverified",
+          "openPrBlocker": "Open pull request"
         },
         "confirm": {
           "title_one": "Delete {{count}} workspace?",
@@ -24245,7 +24249,9 @@
           "matchesCount_one": "Matches 1 workspace now",
           "matchesCount_other": "Matches {{count}} workspaces now",
           "checking": "Checking which workspaces match…",
-          "checkFailed": "Couldn't check which workspaces match."
+          "checkFailed": "Couldn't check which workspaces match.",
+          "botWorkspaces": "Delete finished bot workspaces",
+          "botWorkspacesDescription": "Temporary workspaces a bot created, once its work is finished and nothing local would be lost."
         },
         "protection": {
           "title": "Protection",
@@ -24296,7 +24302,8 @@
           "inactive": "Inactive",
           "automationRun": "Automation run",
           "orchestrationWorker": "Orchestration worker",
-          "mergedNumber": "{{label}} · #{{number}}"
+          "mergedNumber": "{{label}} · #{{number}}",
+          "botWorkspace": "Bot workspace"
         },
         "keep": {
           "pinned": "Pinned",
@@ -24319,7 +24326,11 @@
           "notRemovable": "Main workspace or folder project",
           "projectOff": "Cleanup off for this project",
           "rulesOff": "No rule on",
-          "withDetail": "{{cause}} · {{detail}}"
+          "withDetail": "{{cause}} · {{detail}}",
+          "botWorkActive": "Bot work still active",
+          "botWorkspaceShared": "Still needed by a bot",
+          "botStorageUnverified": "Couldn't verify bot state",
+          "openPr": "Pull request still open"
         },
         "trigger": {
           "startup": "On startup",
@@ -24348,7 +24359,8 @@
           "automaticDescription": "Whether automatic cleanup is on, when it runs next, and running the rules now.",
           "runRulesNow": "run rules now",
           "cleanUpNow": "clean up now",
-          "schedule": "schedule"
+          "schedule": "schedule",
+          "bots": "bots"
         },
         "status": {
           "lastRunFailed": "Last run {{when}} couldn't finish: {{error}}",
@@ -24379,7 +24391,8 @@
           "inactive": "Delete inactive",
           "automationRuns": "Automation workspaces",
           "orchestrationWorkers": "Orchestration workers",
-          "off": "Off"
+          "off": "Off",
+          "botWorkspaces": "Finished bot workspaces"
         },
         "disableIgnoredFiles": {
           "title": "Turn off ignored-file protection?",

@@ -21,7 +21,11 @@ import { readJournalSqlProjection } from './journal-sql-read-transaction'
 import type { JournalSqlScope } from './journal-sql-scope'
 import { readJournalSqlInput } from './journal-sql-input-reads'
 import { JournalSqlStatusContext } from './journal-sql-status-context'
-import { readJournalSqlUsageLimitCut, readJournalSqlOrcaStopCut } from './journal-sql-status-cuts'
+import {
+  readJournalSqlUsageLimitCut,
+  readJournalSqlUsageLimitCutBounded,
+  readJournalSqlOrcaStopCut
+} from './journal-sql-status-cuts'
 import { readJournalSqlStatusState } from './journal-sql-status-state'
 import { readJournalSqlStatusIndicators } from './journal-sql-status-indicators'
 import { readJournalSqlQueue } from './journal-sql-queue-read'
@@ -154,8 +158,15 @@ function read(
       }
     }
     case 'usage-limit-cut':
+    case 'usage-limit-cut-bounded':
     case 'orca-stop-cut': {
       const state = new JournalSqlStatusContext(scope)
+      if (operation.kind === 'usage-limit-cut-bounded') {
+        return {
+          kind: 'usage-limit-cut-bounded',
+          ...readJournalSqlUsageLimitCutBounded(state, operation.maxRows)
+        }
+      }
       return operation.kind === 'usage-limit-cut'
         ? { kind: 'usage-limit-cut', cut: readJournalSqlUsageLimitCut(state) }
         : { kind: 'orca-stop-cut', cut: readJournalSqlOrcaStopCut(state) }

@@ -1,4 +1,5 @@
 import type {
+  WorkspaceCleanupAutomationRunLookup,
   WorkspaceCleanupCandidate,
   WorkspaceCleanupScanError,
   WorkspaceCleanupScanProgress
@@ -13,6 +14,8 @@ export type WorkspaceCleanupScanOptions = {
   signal?: AbortSignal
   /** The scanning host's orchestration database, so released workers' workspaces can be classified. */
   getOrchestrationDb?: () => OrchestrationDb | null
+  /** Pass-scoped automation run lookup so repeated scans reuse one index unless invalidated. */
+  findAutomationRun?: WorkspaceCleanupAutomationRunLookup
 }
 
 export type WorkspaceCleanupProgressEmitter = {

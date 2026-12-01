@@ -14,6 +14,7 @@ import {
   hasEnabledWorkspaceCleanupRule,
   type WorkspaceCleanupRules
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import { serializeWorkspaceCleanupRulesForHost } from './use-workspace-cleanup-host-rules'
 import type {
   WorkspaceCleanupPreview,
   WorkspaceCleanupReport
@@ -33,7 +34,8 @@ export type WorkspaceCleanupHostReport =
 /** What the selected host's runner did and would do now; refreshed when it finishes a run. */
 export function useWorkspaceCleanupHostActivity(
   owner: RuntimeClientTarget,
-  rules: WorkspaceCleanupRules | null
+  rules: WorkspaceCleanupRules | null,
+  supportsBotWorkspaces = true
 ): {
   hostReport: WorkspaceCleanupHostReport
   /** What the host's current rules match now; null until read or while no rule is on. */
@@ -161,10 +163,10 @@ export function useWorkspaceCleanupHostActivity(
       callRuntimeRpc<WorkspaceCleanupPreview>(
         owner,
         'workspaceCleanup.preview',
-        { rules: nextRules },
+        { rules: serializeWorkspaceCleanupRulesForHost(nextRules, supportsBotWorkspaces) },
         { timeoutMs: EVALUATE_TIMEOUT_MS }
       ),
-    [owner]
+    [owner, supportsBotWorkspaces]
   )
 
   return {
