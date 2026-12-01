@@ -18,10 +18,15 @@ import {
   presenceReportId,
   workerTurnStopDispatchId,
   type WorkerRequestError,
-  type WorkerTurnStopDispatch,
   type WorkerTurnStopReportDeps
 } from './worker-turn-stop-report'
 import { endsWorkerAttempt, settleFailedWorkerTurn } from './worker-turn-failure-settlement'
+import {
+  REQUEST_FENCE,
+  chatWorkerRemoteAttachment,
+  movedOnSince,
+  reportRemoteChatWorkerError
+} from './remote-chat-worker-error'
 import { readChatWorkerUsageLimit } from './chat-worker-usage-limit-read'
 import { parsePayload } from './chat-worker-usage-limit-stall-report'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
@@ -49,33 +54,12 @@ export function chatWorkerDispatches(sessionId: string, db: OrchestrationDb): Ch
   return found
 }
 
-/** A paired server's structured worker: its Dispatch lives at the Run home, held here as an attachment. */
-function chatWorkerRemoteAttachment(
-  sessionId: string,
-  db: OrchestrationDb
-): { target: WorkerTurnStopDispatch; worker: string } | null {
-  const worker = resolveStructuredWorkerIdentityForSession(sessionId, db)
-  const attachment = worker?.paneKey && db.findActiveRemoteAttachmentForPane(worker.paneKey)
-  return worker && attachment
-    ? { target: { kind: 'remote', attachment }, worker: worker.handle }
-    : null
-}
-
 /** The id builds before the presence table gave a failed request's report. */
 function escalationId(dispatchId: string, request: StructuredAgentSessionRequestFailure): string {
   return `msg_chaterr_${createHash('sha256')
     .update(JSON.stringify([dispatchId, request.sessionId, request.kind, request.id]))
     .digest('hex')
     .slice(0, 24)}`
-}
-
-const REQUEST_FENCE = 'request:'
-
-/** Its worker began another turn, or rested after one, since the failure: other failed requests'
- *  reports aside, that is the newer news. */
-function movedOnSince(db: OrchestrationDb, dispatchId: string, seen: number | undefined): boolean {
-  const now = readWorkerPresence(db, dispatchId)
-  return now !== null && now.generation !== seen && !now.fence?.startsWith(REQUEST_FENCE)
 }
 
 /** This Dispatch's latest mail to its coordinator is its usage-limit escalation, and the worker
@@ -212,17 +196,14 @@ export async function escalateChatWorkerError(
         ? { turnKey: `${request.sessionId}:${request.id}`, requestError }
         : null
     if (remote) {
-      // Read again after the journal read: the worker may have reported, or been stopped, meanwhile.
-      const current = chatWorkerRemoteAttachment(request.sessionId, db)
-      const dispatchId = workerTurnStopDispatchId(remote.target)
-      if (
-        turnFailure &&
-        current &&
-        workerTurnStopDispatchId(current.target) === dispatchId &&
-        !movedOnSince(db, dispatchId, seen.get(dispatchId))
-      ) {
-        settleFailedWorkerTurn(db, current.target, { ...turnFailure, from: current.worker }, deps)
-      }
+      reportRemoteChatWorkerError(db, request, remote, {
+        requestError,
+        turnFailure,
+        // No presence row tracks a paired chat's turns: only an idle agent proves no retry began.
+        idle: restart?.idleNow(request.sessionId) === true,
+        seen: seen.get(workerTurnStopDispatchId(remote.target)),
+        deps
+      })
       return
     }
     // A worker an earlier Orca started that can't come back after the restart: nothing runs it, and each

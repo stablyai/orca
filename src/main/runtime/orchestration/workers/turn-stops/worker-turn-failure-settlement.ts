@@ -5,6 +5,7 @@ import { escalateWorkerFailure } from '../reports/worker-failure-escalation'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { isWorkerStateIn, SETTLEABLE_WORKER_STATES } from '../reports/worker-report-admission'
 import { describeStop } from './worker-turn-stop-wording'
+import { hasRelayedWorkerReport } from '../../db/worker-presence/worker-presence-store'
 import {
   stopReportId,
   workerTurnStopDispatchId,
@@ -46,16 +47,9 @@ export function settleFailedWorkerTurn(
   db: OrchestrationDb,
   target: WorkerTurnStopDispatch,
   failure: WorkerTurnFailure,
-  deps: Pick<
-    WorkerTurnStopReportDeps,
-    'notify' | 'isChatMailbox' | 'coordinatorApprovals' | 'isWaitingForMail'
-  >
+  deps: Pick<WorkerTurnStopReportDeps, 'notify' | 'isChatMailbox' | 'coordinatorApprovals'>
 ): boolean {
   const dispatchId = workerTurnStopDispatchId(target)
-  // A terminal worker waiting for mail is resting on purpose, as its other rests are.
-  if (failure.requestError.heldByWaits && deps.isWaitingForMail(`dispatch:${dispatchId}`)) {
-    return false
-  }
   const id = turnFailureReportId(dispatchId, failure.turnKey)
   const stop: WorkerTurnStop = {
     from: failure.from,
@@ -175,18 +169,15 @@ function relayRemoteAttempt(
   stop: WorkerTurnStop,
   id: string
 ): boolean {
-  const queued = db.db
-    .prepare(
-      "SELECT 1 FROM federation_relay_items WHERE dispatch_id = ? AND direction = 'to_home' AND message_id = ?"
-    )
-    .get(dispatchId, id)
-  if (queued) {
+  if (hasRelayedWorkerReport(db, dispatchId, id)) {
     return true
   }
   const attachment = db.getRemoteDispatchAttachment(dispatchId)
   if (
     !attachment ||
     !isWorkerStateIn(SETTLEABLE_WORKER_STATES, attachment.state) ||
+    // An unconfirmed stop the coordinator asked for keeps its own outcome.
+    db.isWorkerStopRequested(dispatchId) ||
     // The worker's own worker_done goes first; the Run home settles by it.
     db.hasPendingFederatedWorkerReport(dispatchId)
   ) {

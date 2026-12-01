@@ -181,7 +181,7 @@ describe('settleFailedWorkerTurn', () => {
       state: 'ready'
     })
     const attachment = database.getRemoteDispatchAttachment('dsp_remote')!
-    const deps = { notify: () => {}, isWaitingForMail: () => false }
+    const deps = { notify: () => {} }
     for (let i = 0; i < 10; i++) {
       expect(
         settleFailedWorkerTurn(database, { kind: 'remote', attachment }, failure(), deps)
@@ -201,5 +201,40 @@ describe('settleFailedWorkerTurn', () => {
     expect(
       parseFederatedLifecycle(relayed, items[0]!.message_id, 'dsp_remote', 'task_remote')
     ).toMatchObject({ kind: 'worker_report', outcome: 'failed' })
+  })
+  it("leaves a paired server worker's unconfirmed stop to its own outcome", () => {
+    const database = new OrchestrationDb(':memory:')
+    db = database
+    database.createRemoteDispatchAttachment({
+      dispatchId: 'dsp_remote',
+      taskId: 'task_remote',
+      homePeerFingerprint: 'peer-home',
+      protocolVersion: 99,
+      runtimeEpoch: 'epoch-1',
+      mutationReceipt: {
+        callerFingerprint: 'peer-home',
+        requestId: 'req-1',
+        method: 'attach',
+        payloadHash: 'hash'
+      }
+    })
+    database.recordRemoteAttachmentStage({
+      dispatchId: 'dsp_remote',
+      stage: 'stopping',
+      state: 'stop_unknown'
+    })
+    const attachment = database.getRemoteDispatchAttachment('dsp_remote')!
+    expect(
+      settleFailedWorkerTurn(database, { kind: 'remote', attachment }, failure(), {
+        notify: () => {}
+      })
+    ).toBe(false)
+    expect(
+      database.listFederationRelay({
+        dispatchId: 'dsp_remote',
+        direction: 'to_home',
+        afterSequence: 0
+      })
+    ).toEqual([])
   })
 })
