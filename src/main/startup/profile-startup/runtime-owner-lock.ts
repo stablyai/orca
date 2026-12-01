@@ -121,6 +121,10 @@ export async function acquireRuntimeOwnerLock(
   const waitBudgetMs = options.waitBudgetMs ?? instanceLockWaitBudgetMs(platform)
   const pollIntervalMs = options.pollIntervalMs ?? DEFAULT_WAIT_POLL_MS
   const deadline = now() + waitBudgetMs
+  const block = (code: 'held' | 'failed', message: string): RuntimeOwnerLockResult => {
+    writeStartupDiagnosticLine(`[runtime-owner] ${message}`, options.write)
+    return { state: 'blocked', code, message }
+  }
 
   let opened: OpenedOwnerLock | null = null
   let lastBusy = false
@@ -146,9 +150,10 @@ export async function acquireRuntimeOwnerLock(
       break
     } catch (cause) {
       if (!isSqliteBusyError(cause)) {
-        const message = `Could not acquire the runtime owner lock at ${lockPath}: ${errorDetail(cause)}`
-        writeStartupDiagnosticLine(`[runtime-owner] ${message}`, options.write)
-        return { state: 'blocked', code: 'failed', message }
+        return block(
+          'failed',
+          `Could not acquire the runtime owner lock at ${lockPath}: ${errorDetail(cause)}`
+        )
       }
       lastBusy = true
       if (now() >= deadline) {
@@ -159,9 +164,7 @@ export async function acquireRuntimeOwnerLock(
   }
 
   if (!opened && options.signal?.aborted) {
-    const message = 'Runtime owner lock acquisition was aborted.'
-    writeStartupDiagnosticLine(`[runtime-owner] ${message}`, options.write)
-    return { state: 'blocked', code: 'failed', message }
+    return block('failed', 'Runtime owner lock acquisition was aborted.')
   }
 
   if (!opened && lastBusy) {
@@ -201,9 +204,10 @@ export async function acquireRuntimeOwnerLock(
           }
         } catch (cause) {
           if (!isSqliteBusyError(cause)) {
-            const message = `Could not acquire the runtime owner lock at ${lockPath} after reaping pid ${holder.pid}: ${errorDetail(cause)}`
-            writeStartupDiagnosticLine(`[runtime-owner] ${message}`, options.write)
-            return { state: 'blocked', code: 'failed', message }
+            return block(
+              'failed',
+              `Could not acquire the runtime owner lock at ${lockPath} after reaping pid ${holder.pid}: ${errorDetail(cause)}`
+            )
           }
         }
       }
@@ -212,16 +216,15 @@ export async function acquireRuntimeOwnerLock(
 
   if (!opened) {
     if (lastReplaced && !lastBusy) {
-      const message = `Runtime owner lock at ${lockPath} was repeatedly replaced during acquisition.`
-      writeStartupDiagnosticLine(`[runtime-owner] ${message}`, options.write)
-      return { state: 'blocked', code: 'failed', message }
+      return block(
+        'failed',
+        `Runtime owner lock at ${lockPath} was repeatedly replaced during acquisition.`
+      )
     }
-    const message = formatRuntimeOwnerHeldMessage(
-      userDataPath,
-      await readRuntimeOwnerRecord(recordPath)
+    return block(
+      'held',
+      formatRuntimeOwnerHeldMessage(userDataPath, await readRuntimeOwnerRecord(recordPath))
     )
-    writeStartupDiagnosticLine(`[runtime-owner] ${message}`, options.write)
-    return { state: 'blocked', code: 'held', message }
   }
 
   const incarnation = readIncarnation(process.pid)
@@ -244,9 +247,10 @@ export async function acquireRuntimeOwnerLock(
     } catch {
       // Preserve write failure.
     }
-    const message = `Could not write the runtime owner record at ${recordPath}: ${errorDetail(cause)}`
-    writeStartupDiagnosticLine(`[runtime-owner] ${message}`, options.write)
-    return { state: 'blocked', code: 'failed', message }
+    return block(
+      'failed',
+      `Could not write the runtime owner record at ${recordPath}: ${errorDetail(cause)}`
+    )
   }
 
   let released = false

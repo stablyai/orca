@@ -1,14 +1,12 @@
 /** Holder metadata and identity-checked reap for a wedged backend runtime-owner lock. */
-import { execFile } from 'node:child_process'
 import { readFileSync, unlinkSync } from 'node:fs'
 import { readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import process from 'node:process'
-import { promisify } from 'node:util'
+import { runProcess } from '@orca/process-host'
 import { z } from 'zod'
 import type { OrcadProcessIdentityVerdict } from '../../orcad/instance-lock/orcad-process-start-time'
 
-const execFileAsync = promisify(execFile)
 let cachedBootId: Promise<string | null> | undefined
 
 /** Async boot session UUID on macOS/Linux so pre-boot records never match after reboot. */
@@ -19,10 +17,13 @@ export function readRuntimeOwnerBootId(): Promise<string | null> {
         return (await readFile('/proc/sys/kernel/random/boot_id', 'utf8')).trim() || null
       }
       if (process.platform === 'darwin') {
-        const { stdout } = await execFileAsync('/usr/sbin/sysctl', ['-n', 'kern.bootsessionuuid'], {
-          timeout: 1_000
+        const result = await runProcess({
+          program: '/usr/sbin/sysctl',
+          args: ['-n', 'kern.bootsessionuuid'],
+          timeoutMs: 1_000,
+          maxOutputBytes: 1024
         })
-        return stdout.trim() || null
+        return result.code === 0 ? result.stdout.trim() || null : null
       }
     } catch {
       // Fall back to bootStartedAtMs check when boot UUID is unavailable.

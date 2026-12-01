@@ -15,6 +15,7 @@ const adapter = {
 vi.mock('./daemon-provider-state', () => ({
   getDaemonSpawner: () => ({ resetRespawnWindow: () => {} }),
   getDaemonProvider: () => adapter,
+  isDaemonOwnershipLost: () => false,
   replaceDaemonProvider: () => {}
 }))
 vi.mock('../../launch/daemon-launch-paths', () => ({
