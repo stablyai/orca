@@ -100,8 +100,8 @@ for (const [crateName, binName, required] of [
   const source = resolveRustBinary(crateName, binName)
   if (!source) {
     if (required) {
-      console.warn(
-        `[build-orcad-bun] Warning: Rust binary ${binName}${exeSuffix} not found; build native/${crateName} first.`
+      throw new Error(
+        `[build-orcad-bun] Required Rust binary ${binName}${exeSuffix} not found; build native/${crateName} or set ORCAD_RUST_BIN_DIR.`
       )
     }
     continue
