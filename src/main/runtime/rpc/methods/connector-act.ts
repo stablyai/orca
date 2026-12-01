@@ -122,7 +122,8 @@ export function actFailure(
 export async function actAsBot(
   { sessionId, verb, ref, args }: z.infer<typeof ConnectorAct>,
   context: RpcContext,
-  turn?: BotActingTurn
+  turn?: BotActingTurn,
+  options?: { replyIntoThread?: string }
 ) {
   const { runtime } = context
   const bot = runtime.bots.enabled() ? botOfSession(runtime.bots, sessionId) : null
@@ -252,9 +253,15 @@ export async function actAsBot(
   const intoThread =
     !staging &&
     !scheduled &&
-    (verb === 'reply' || ((verb === 'post' || verb === 'attach') && !ref && conversation !== null))
+    (options?.replyIntoThread !== undefined ||
+      verb === 'reply' ||
+      ((verb === 'post' || verb === 'attach') && !ref && conversation !== null))
   const refused = intoThread
-    ? connectorPostAttempts.attempted(chatPaneKey(sessionId), args.postId, target?.key.externalId)
+    ? connectorPostAttempts.attempted(
+        chatPaneKey(sessionId),
+        args.postId,
+        options?.replyIntoThread ?? target?.key.externalId
+      )
     : () => {}
   const answer = await postConnectorAction(
     cloud,

@@ -2,7 +2,6 @@ import type { AgentJournalRenderItem } from '../journal/agent-session-journal-ty
 import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
 import { rootAssistantProse } from './structured-agent-session-latest-request'
 import { journalItemHasSideEffects } from './tool-call-side-effects'
-import { isBotReplyCommand } from './bot-reply-shell-command'
 import {
   lookupMatchesTeardown,
   taskTeardownRole,
@@ -50,17 +49,7 @@ export function structuredAgentSessionTurnReply(
     toolsRan ||= journalItemHasSideEffects(item.body)
     // A file edit recorded as a diff ends the commentary before it, like any tool call.
     if (item.body.kind === 'tool-call' || item.body.kind === 'diff') {
-      // Any explicit bot reply in the turn (root or child) suppresses commentary recovered across teardown.
-      if (
-        crossedTeardown &&
-        quiet &&
-        item.body.kind === 'tool-call' &&
-        isBotReplyCommand(item.body)
-      ) {
-        answer.length = 0
-        answered = true
-        teardownFamily = null
-      } else if (isRootAgentJournalItem(item)) {
+      if (isRootAgentJournalItem(item)) {
         const teardown =
           !answered && answer.length === 0 && item.body.kind === 'tool-call'
             ? taskTeardownRole(item.body)
@@ -90,10 +79,7 @@ export function structuredAgentSessionTurnReply(
       }
     }
     // Every answer is known: nothing earlier changes it, and an answered turn's toolsRan is unread.
-    // When prose was recovered across trailing teardown + NO_REPLY, scan the rest of this turn's
-    // rows for an earlier explicit `orca bot reply` call before stopping.
-    const needsReplyAudit = crossedTeardown && answer.length > 0 && Boolean(quiet)
-    if (answered && prose && !needsReplyAudit && (toolsRan || answer.length > 0 || quiet)) {
+    if (answered && prose && (toolsRan || answer.length > 0 || quiet)) {
       break
     }
   }

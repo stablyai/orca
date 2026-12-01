@@ -87,7 +87,7 @@ describe('structuredAgentSessionTurnReply scan', () => {
     })
   })
 
-  it('stops at the turn before for a trailing task teardown followed by NO_REPLY', () => {
+  it('stops at the preceding tool call for a trailing task teardown followed by NO_REPLY', () => {
     const { items, rowsRead } = window(10_000, [
       ['c', call('Read')],
       ['a', say('The report.')],
@@ -108,6 +108,6 @@ describe('structuredAgentSessionTurnReply scan', () => {
       toolsRan: true,
       fromBeforeTeardown: true
     })
-    expect(rowsRead()).toBe(5)
+    expect(rowsRead()).toBe(4)
   })
 })
