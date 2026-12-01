@@ -263,9 +263,7 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
         if (
           effect.kind === 'tool-started' ||
           effect.kind === 'tool-completed' ||
-          state.unconfirmed ||
-          state.held ||
-          state.timer === null
+          (!state.unconfirmed && (state.held || state.timer === null))
         ) {
           syncTurnTimer(state, session)
         }

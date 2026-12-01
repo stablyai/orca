@@ -71,7 +71,7 @@ export async function readKeptThread(input: {
   source?: ChildSource | null
   savedTurn?: SavedTurnTiming
   timeoutMs: number
-  onError: (threadId: string, error: unknown) => void
+  onError: (threadId: string, error: unknown, options?: { retried?: boolean }) => void
 }): Promise<ThreadRead> {
   const { connection, threadId, timeoutMs } = input
   const soft = <T>(read: Promise<T>, fallback: T): Promise<T> =>
@@ -93,7 +93,7 @@ export async function readKeptThread(input: {
   const [turn, source] = await Promise.all([
     input.primary
       ? latest(timeoutMs).catch(async (error: unknown) => {
-          input.onError(threadId, error)
+          input.onError(threadId, error, { retried: true })
           await new Promise((resolve) => setTimeout(resolve, PRIMARY_RETRY_MS))
           // Bounded, so a wedged agent holds a launch slot only a little past one request.
           return latest(Math.min(timeoutMs, SOFT_READ_TIMEOUT_MS))
@@ -157,7 +157,7 @@ export async function readKeptCodexSnapshot(input: {
   historyRows?: ReadonlyMap<string, AgentJournalItemIdentity>
   savedTurn?: SavedTurnTiming
   timeoutMs: number
-  onError: (threadId: string, error: unknown) => void
+  onError: (threadId: string, error: unknown, options?: { retried?: boolean }) => void
 }): Promise<KeptCodexSnapshot> {
   const seen = new Set<string>()
   const turns: KeptCodexTurn[] = []
@@ -306,7 +306,7 @@ export async function openKeptCodexState(input: {
   timeoutMs: number
   /** Helpers are rebuilt from history next: their commands' output is seeded from those rows. */
   helpersLater?: boolean
-  onError: (threadId: string, error: unknown) => void
+  onError: (threadId: string, error: unknown, options?: { retried?: boolean }) => void
 }): Promise<KeptCodexSnapshot> {
   const { connection, translator, journal } = input
   const seedsNow = (threadId?: string) => !input.helpersLater || threadId === input.threadId

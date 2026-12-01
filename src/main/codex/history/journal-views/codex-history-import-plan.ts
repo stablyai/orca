@@ -294,7 +294,7 @@ export function createCodexHistoryImportPlan(input: {
     discardHelpers: () => helperIds.clear(),
     restoreHelpers: () => {
       for (const [id, label] of helperIds) {
-        input.subagentExecutions?.register(id, label)
+        input.subagentExecutions?.register(id, label, undefined, undefined, { historical: true })
       }
       helperIds.clear()
     },

@@ -3,6 +3,7 @@ import { spawnProcess } from '@orca/process-host'
 import { spawnManagedProviderProcess } from '../../provider-process/managed-provider-process'
 import { awaitProviderChildSpawn } from '../../provider-process/provider-child'
 import { createClaudeChildTreeReaper } from '../../claude/child-process/claude-agent-sdk-exit-proof'
+import { claudeChildCloseProven } from '../../claude/child-process/claude-child-exit-proof-ladder'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { buildCodexAppServerExitError } from './codex-app-server-exit-error'
 import { withProviderSpawnAbsence } from '../../provider-process/provider-executable-missing'
@@ -49,7 +50,8 @@ async function connectCodexAppServer(
     relayed?.managed ??
     spawnManagedProviderProcess(launch, {
       spawnImpl,
-      site: 'codex-app-server-teardown'
+      site: 'codex-app-server-teardown',
+      acceptClose: claudeChildCloseProven
     })
   const { child } = managed
   // The daemon reaps a relayed agent's group itself.

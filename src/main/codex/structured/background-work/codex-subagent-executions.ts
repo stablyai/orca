@@ -18,6 +18,7 @@ export type CodexExecutionChild = {
   agentThreadId: string
   observationOrder: number
   registered: boolean
+  historical: boolean
   label: string | null
   /** Spawn announcements arrive on the parent's thread. */
   spawnerThreadId: string | null
@@ -42,7 +43,8 @@ export class CodexSubagentExecutions {
     agentThreadId: string,
     label: string | null,
     spawnerThreadId?: string,
-    launch?: CodexChildLaunch
+    launch?: CodexChildLaunch,
+    options?: { historical?: boolean }
   ): CodexExecutionChild {
     const child = this.child(agentThreadId)
     const previous = [child.label, child.model, child.effort]
@@ -50,6 +52,11 @@ export class CodexSubagentExecutions {
     child.spawnerThreadId ??= spawnerThreadId ?? null
     child.model ??= launch?.model ?? null
     child.effort ??= launch?.effort ?? null
+    if (!options?.historical) {
+      child.historical = false
+    } else if (!child.registered) {
+      child.historical = true
+    }
     child.registered = true
     // Retain one overflow unit so the journal can append its per-row truncation marker.
     child.label ??=
@@ -228,6 +235,7 @@ export class CodexSubagentExecutions {
       agentThreadId,
       observationOrder: this.children.size,
       registered: false,
+      historical: false,
       label: null,
       model: null,
       effort: null,
@@ -241,7 +249,7 @@ export class CodexSubagentExecutions {
   }
 
   private updateWorking(child: CodexExecutionChild): void {
-    if (child.registered && child.execution === null) {
+    if (child.registered && !child.historical && child.execution === null) {
       this.unknownExecution.add(child.agentThreadId)
     } else {
       this.unknownExecution.delete(child.agentThreadId)

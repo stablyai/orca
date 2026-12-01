@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CodexAppServerConnection } from '../codex-app-server-connection-types'
 import { CodexAppServerTimeoutError } from '../codex-app-server-session'
+import { claudeChildCloseProven } from '../../../claude/child-process/claude-child-exit-proof-ladder'
+import { RetryableProcessExitProof } from '@orca/process-host/retryable-process-exit-proof'
 import { CODEX_SHARED_SERVER_HUNG_MS } from './codex-shared-server-hang-watch'
 import {
   CodexSharedServerPool,
@@ -608,5 +610,32 @@ describe('CodexSharedServer safe-close predicate, hang watch, and generation cap
       expect(a.exits).toHaveLength(1)
       expect(b.exits).toHaveLength(1)
     })
+  })
+
+  it('does not cache unverifiable descendant trees as settled under claudeChildCloseProven and retries reap to free credit', async () => {
+    let reaps = 0
+    let treeExited = false
+    const proof = new RetryableProcessExitProof(claudeChildCloseProven)
+    const runClose = () =>
+      proof.run(async () => {
+        reaps += 1
+        return {
+          root: 'exited' as const,
+          tree: treeExited ? ('exited' as const) : ('unverifiable' as const)
+        }
+      })
+
+    // First close observes root exit with unverifiable tree: must NOT be cached as settled.
+    expect(await runClose()).toEqual({ root: 'exited', tree: 'unverifiable' })
+    expect(reaps).toBe(1)
+
+    // Once descendant proof becomes available, a retry re-runs reap and caches the proven exit.
+    treeExited = true
+    expect(await runClose()).toEqual({ root: 'exited', tree: 'exited' })
+    expect(reaps).toBe(2)
+
+    // Subsequent close reuses the cached proven result without extra reaps.
+    expect(await runClose()).toEqual({ root: 'exited', tree: 'exited' })
+    expect(reaps).toBe(2)
   })
 })

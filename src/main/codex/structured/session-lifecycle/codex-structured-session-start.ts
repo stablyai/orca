@@ -180,8 +180,8 @@ export async function openCodexStructuredSession(
   // The agent's own state first; the replay released after it only fills in content.
   const events = input.events
   let keptStateUnproven = false
-  const onKeptError = (threadId: string, error: unknown): void => {
-    keptStateUnproven = true
+  const onKeptError = (threadId: string, error: unknown, options?: { retried?: boolean }): void => {
+    keptStateUnproven ||= !options?.retried
     deps.logger?.warn('reading a kept thread at reattach failed', {
       scope: 'codex-kept-snapshot',
       sessionId,

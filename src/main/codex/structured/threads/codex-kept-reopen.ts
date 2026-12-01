@@ -49,7 +49,7 @@ export async function reopenKeptCodexState(input: {
     executions?: CodexSubagentExecutions
     catchUp: CodexHelperCatchUp
   }
-  onError: (threadId: string, error: unknown) => void
+  onError: (threadId: string, error: unknown, options?: { retried?: boolean }) => void
 }): Promise<KeptCodexSnapshot> {
   const { helpers } = input
   const kept = await openKeptCodexState({
