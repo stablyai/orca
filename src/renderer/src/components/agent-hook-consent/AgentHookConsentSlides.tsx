@@ -105,18 +105,28 @@ function SampleApproval({
   agent,
   preview,
   asking,
-  worker
+  worker,
+  routedLabel
 }: {
   agent: AgentHookTarget
   worker: string
   preview: string
   asking: boolean
+  routedLabel?: string
 }): React.JSX.Element {
   return (
     <div className="flex items-start gap-2 rounded-md border border-worktree-sidebar-border bg-worktree-sidebar px-2 py-1.5 text-xs">
-      <AgentTypeIcon agentType={agent} size={14} />
-      <div className="min-w-0">
-        <div className="font-medium text-foreground">{worker}</div>
+      <span className="mt-0.5 flex shrink-0 items-center gap-1">
+        <AgentStateDot state="waiting" size="sm" title={null} />
+        <AgentTypeIcon agentType={agent} size={14} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-1.5">
+          <span className="truncate font-medium text-foreground">{worker}</span>
+          {routedLabel ? (
+            <span className="shrink-0 text-[10px] text-muted-foreground">{routedLabel}</span>
+          ) : null}
+        </div>
         <div
           className={cn('truncate', asking ? 'text-agent-question-text' : 'text-muted-foreground')}
         >
@@ -167,7 +177,7 @@ function slideContent(
     case 'sidebar':
       return {
         caption: t('agentHookConsent.slide.sidebar', 'Richer sidebar'),
-        effect: t('agentHookConsent.slide.sidebarEffect', 'your prompt and its current step'),
+        effect: null,
         now: (
           <SampleSidebar workspace={workspace}>
             <SampleAgentRow
@@ -201,7 +211,7 @@ function slideContent(
         }
       )
       return {
-        caption: t('agentHookConsent.slide.notification', 'Notifications in its own words'),
+        caption: t('agentHookConsent.slide.notification', 'Richer notifications'),
         effect: null,
         now: (
           <SampleNotification
@@ -293,7 +303,7 @@ function slideContent(
     case 'rename':
       return {
         caption: t('agentHookConsent.slide.rename', 'Auto-named workspaces'),
-        effect: t('agentHookConsent.slide.renameEffect', 'from your first prompt'),
+        effect: null,
         now: (
           <SampleSidebar workspace="lungfish-3">
             <SampleAgentRow
@@ -319,13 +329,21 @@ function slideContent(
       }
     case 'approvals':
       return {
-        caption: t('agentHookConsent.slide.approvals', 'Approvals reach your coordinator'),
+        caption: t('agentHookConsent.slide.approvals', 'Better orchestration'),
         effect: null,
-        now: <SampleApproval worker={worker} agent={agent} preview={prompt} asking={false} />,
+        now: (
+          <SampleApproval
+            worker={worker}
+            agent={agent}
+            preview={t('agentHookConsent.sample.waiting', 'Waiting')}
+            asking={false}
+          />
+        ),
         withHooks: (
           <SampleApproval
             worker={worker}
             agent={agent}
+            routedLabel={t('agentHookConsent.sample.sentToParent', 'Sent to parent agent')}
             preview={t(
               'agentHookConsent.sample.approval',
               'Waiting for your approval: Bash: pnpm install'

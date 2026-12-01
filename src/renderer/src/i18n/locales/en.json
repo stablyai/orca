@@ -31911,19 +31911,18 @@
       "subagentCount": "2 agents",
       "subagentOne": "Explore auth tests",
       "subagentTwo": "Review session refresh",
+      "sentToParent": "Sent to parent agent",
       "approval": "Waiting for your approval: Bash: pnpm install"
     },
     "slide": {
       "status": "Status you can trust",
       "statusEffect": "working, needs you, done",
       "sidebar": "Richer sidebar",
-      "sidebarEffect": "your prompt and its current step",
-      "notification": "Notifications in its own words",
+      "notification": "Richer notifications",
       "waiting": "Know what it’s waiting on",
       "subagents": "Subagents show up under their parent",
       "rename": "Auto-named workspaces",
-      "renameEffect": "from your first prompt",
-      "approvals": "Approvals reach your coordinator"
+      "approvals": "Better orchestration"
     },
     "now": "Now",
     "withHooks": "With hooks",
