@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import type * as RecipientRouting from '../messaging/recipient-routing'
-import { setPairedServerAccess } from '../../../../orchestration/db/federation/paired-server-asks-store'
+import {
+  recordAnnouncedPairing,
+  setPairedServerAccess
+} from '../../../../orchestration/db/federation/paired-server-asks-store'
 import {
   settlePairedServerAsksOnRemoval,
   settleRemovedPairedServerAsks
@@ -90,6 +93,31 @@ describe('removing a paired server', () => {
     await vi.waitFor(() => expect(access()).toBeNull())
     expect(await cards()).toEqual([])
     await vi.waitFor(() => expect(askerMail()).toEqual(["Declined on Alice's Mac."]))
+  })
+
+  it('keeps a switch cleared when its pairing was removed while this computer could not settle it', async () => {
+    // Removed by the CLI, while offline or on an older build: its rows stay under the old pairing.
+    const db = rig.computer.db
+    setPairedServerAccess(db, {
+      serverKey: 'fingerprint_s',
+      environmentId: 'env_gone',
+      state: 'allowed'
+    })
+    recordAnnouncedPairing(db, 'fingerprint_s', {
+      environmentId: 'env_gone',
+      pairingFingerprint: 'fingerprint_old',
+      serverSeenFingerprint: 'seen_old'
+    })
+
+    // The same server, paired again under a new pairing.
+    await listening()
+
+    await vi.waitFor(async () =>
+      expect(await call('pairedServerAsks.servers', {})).toMatchObject({
+        servers: [{ environmentId: 'env_s', access: null }]
+      })
+    )
+    expect(access()).toBeNull()
   })
 
   it("sends what is owed and leaves before a person's removal deletes the pairing", async () => {

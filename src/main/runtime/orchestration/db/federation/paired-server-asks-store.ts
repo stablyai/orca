@@ -181,6 +181,17 @@ export function admitPairedServerCardsOf(db: OrchestrationDb, serverKey: string)
     .run(serverKey)
 }
 
+/** One waiting ask goes in, its server's switch untouched; false when it no longer waits. */
+export function admitPairedServerCard(db: OrchestrationDb, messageId: string): boolean {
+  return (
+    db.db
+      .prepare(
+        `UPDATE paired_server_asks SET state = 'admit' WHERE message_id = ? AND state = 'card'`
+      )
+      .run(messageId).changes > 0
+  )
+}
+
 export function dropPairedServerAsk(
   db: OrchestrationDb,
   messageId: string,
@@ -193,13 +204,17 @@ export function dropPairedServerAsk(
   )
 }
 
-/** The pairing the server is reached by changed: every row of that server follows it. */
-export function rerouteServer(db: OrchestrationDb, serverKey: string, environmentId: string): void {
+/** Every pairing this server's switch or waiting asks are kept under. */
+export function serverRouteEnvironments(db: OrchestrationDb, serverKey: string): string[] {
+  const ids = new Set<string>()
   for (const table of ROUTED_TABLES) {
-    db.db
-      .prepare(`UPDATE ${table} SET environment_id = ? WHERE server_key = ?`)
-      .run(environmentId, serverKey)
+    for (const row of db.db
+      .prepare(`SELECT DISTINCT environment_id FROM ${table} WHERE server_key = ?`)
+      .all(serverKey)) {
+      ids.add(String(row.environment_id))
+    }
   }
+  return [...ids]
 }
 
 /** The pairing was removed: what it carried goes with it. The announced row stays, so a later
