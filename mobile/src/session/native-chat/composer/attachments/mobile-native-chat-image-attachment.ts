@@ -44,10 +44,14 @@ export type UploadNativeChatImagesDeps<S = MobileImageSource> = {
   readonly fitImage?: (image: PickedMobileImage) => Promise<PickedMobileImage>
   /** Splits a tall screenshot into the tiles an agent can still read; falls back to `fitImage`. */
   readonly fitImages?: (image: PickedMobileImage, maxImages: number) => Promise<PickedMobileImage[]>
-  /** Read the current draft again after uploading in case another picker finished first. */
-  readonly remainingImageSlots?: () => number
-  /** Retains each completed upload, tile by tile, if a later image in the same selection fails. */
-  readonly onImageUploaded?: (image: Omit<PendingNativeChatImage, 'id'>) => void
+  /**
+   * Read the current draft again after uploading in case another picker finished first.
+   * `buffered` counts this selection's tiles that a caller publishes only after the run.
+   */
+  readonly remainingImageSlots?: (buffered: number) => number
+  /** Retains each completed upload, tile by tile, if a later image in the same selection fails.
+   *  Return false when the caller has not published the tile to the draft yet. */
+  readonly onImageUploaded?: (image: Omit<PendingNativeChatImage, 'id'>) => boolean | void
 }
 
 // Upload without pasting: chat holds composer chips until submit so visible attachments cannot diverge from agent input.
@@ -67,10 +71,12 @@ export async function uploadMobileNativeChatImages<S>(
 ): Promise<Omit<PendingNativeChatImage, 'id'>[]> {
   const picked = await pickImages(source)
   const uploaded: Omit<PendingNativeChatImage, 'id'>[] = []
+  // Tiles a caller holds back from the draft until the whole selection lands are still ours to spend.
+  let buffered = 0
   const slots = (): number =>
     Math.min(
       AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT - uploaded.length,
-      remainingImageSlots?.() ?? Infinity
+      remainingImageSlots?.(buffered) ?? Infinity
     )
   let connectionId: string | null = null
   if (canContinue?.() === false) {
@@ -116,8 +122,10 @@ export async function uploadMobileNativeChatImages<S>(
       }
       uploaded.push(result)
       // Per tile, not per pick: a tall screenshot's tiles must reach the draft one by one so a
-      // later failure still keeps the tiles already uploaded.
-      onImageUploaded?.(result)
+      // later failure still keeps the tiles already uploaded. A caller that publishes later counts it.
+      if (onImageUploaded?.(result) === false) {
+        buffered += 1
+      }
     }
     if (canContinue?.() === false) {
       break

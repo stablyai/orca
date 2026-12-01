@@ -100,11 +100,15 @@ export function useMobileNativeChatImageUpload(args: {
             typeof from === 'string'
               ? picker.pickImages(from)
               : readMobilePastedImages(from, clipboard),
-          remainingImageSlots: () =>
+          remainingImageSlots: (buffered) =>
             AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT -
-            readMobileNativeChatDraftInputs(destination.scope).images.length,
+            readMobileNativeChatDraftInputs(destination.scope).images.length -
+            buffered,
           onImageUploaded: (image) => {
+            // These tiles only reach the draft after the whole selection lands, so the next photo's
+            // check must still count them or a multi-photo pick can pass it and overshoot the limit.
             uploadedImages.push(image)
+            return false
           },
           onUploadStart: () => {
             started = true

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { saveMobileClipboardImageAsTempFile } from '../../../../files/attachments/mobile-clipboard-image'
 import type { PickedMobileImage } from '../../../../platform/media-picking/media-picker-contract'
 import { MobileImageCountError } from '../../../../files/attachments/mobile-agent-image-fit'
+import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../../../../../src/shared/agent-session/agent-session-attachments'
 import { uploadMobileNativeChatImages } from './mobile-native-chat-image-attachment'
 
 vi.mock('../../../../files/attachments/mobile-clipboard-image', () => ({
@@ -78,5 +79,28 @@ describe('attaching complete photos to the draft', () => {
       })
     ).rejects.toBeInstanceOf(MobileImageCountError)
     expect(options.onImageUploaded).not.toHaveBeenCalled()
+  })
+
+  it('spends buffered tiles against the limit when the caller publishes later', async () => {
+    const options = selection()
+    const draftImages = 19
+    const picked: PickedMobileImage[] = [image('first-photo'), image('second-photo')]
+    const published: string[] = []
+    await expect(
+      uploadMobileNativeChatImages('library', {
+        ...options,
+        pickImages: () => picked,
+        fitImages: async (pickedImage) => [pickedImage],
+        // The hook holds completed tiles until the whole selection lands, so only the draft is
+        // visible here; a check that ignores `buffered` lets the second photo through to 21.
+        remainingImageSlots: (buffered) =>
+          AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT - draftImages - buffered,
+        onImageUploaded: (uploadedImage) => {
+          published.push(uploadedImage.path)
+          return false
+        }
+      })
+    ).rejects.toBeInstanceOf(MobileImageCountError)
+    expect(published).toEqual(['first-photo'])
   })
 })
