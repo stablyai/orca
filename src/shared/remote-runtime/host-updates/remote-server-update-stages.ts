@@ -101,13 +101,14 @@ export async function downloadRemoteServerUpdate(
               () => undefined
             )
       if (from.status.state === 'not-available') {
-        if (from.status.delayedUpdate) {
-          throw new Error('remote_update_policy_blocked')
-        }
         const status = await transport.getRuntimeStatus(entry.environmentId, 10_000)
         const currentVersion = status.appVersion?.trim() ?? ''
         if (!hasReachedAppVersion(currentVersion, entry.targetVersion)) {
-          throw new Error('remote_update_requested_version_unavailable')
+          throw new Error(
+            from.status.delayedUpdate
+              ? 'remote_update_policy_blocked'
+              : 'remote_update_requested_version_unavailable'
+          )
         }
         next = {
           ...next,

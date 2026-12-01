@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createRemoteServerUpdateApprovalStore,
   resolveRemoteServerReleaseTarget
@@ -21,7 +21,13 @@ function datedTag(version: string, ageDays: number): DatedReleaseTag {
 
 describe('remote-server release policy performance contracts', () => {
   beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(NOW)
     resetReleaseDiscoveryCachesForTests()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   it('coalesces concurrent release discovery across N=10 and 10N=100 paired hosts to constant network work', async () => {

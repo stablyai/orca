@@ -483,5 +483,58 @@ describe('resolveElectronPinnedRemoteTarget', () => {
       url: 'https://github.com/stablyai/orca/releases/download/v2.1.0',
       allowPrerelease: false
     })
+
+    // Team-managed Electron host passes requiredDelayVersion when checking team delay history.
+    let seenRequiredDelayVersion: string | undefined
+    await expect(
+      resolveElectronPinnedRemoteTarget({
+        currentVersion: '2.0.0',
+        targetTag: 'v2.1.0',
+        team: { orgIds: ['org_a'], updateDelayDays: 7 },
+        includePrerelease: false,
+        delayDays: 7,
+        now: NOW,
+        probeManifest: READY,
+        fetchTeamCandidates: async (_v, _max, opts) => {
+          seenRequiredDelayVersion = opts?.requiredDelayVersion
+          return {
+            tags: ['v2.2.0'],
+            state: 'ready',
+            releaseDelay: {
+              heldRelease: null,
+              isTagOldEnough: (candidate) => candidate === 'v2.1.0'
+            }
+          }
+        }
+      })
+    ).resolves.toEqual({
+      state: 'ready',
+      tag: 'v2.1.0',
+      url: 'https://github.com/stablyai/orca/releases/download/v2.1.0',
+      allowPrerelease: false
+    })
+    expect(seenRequiredDelayVersion).toBe('2.1.0')
+
+    // approvedTags never includes tags older than currentVersion (no downgrade leak).
+    const rcResolution = await resolveRemoteServerReleaseTarget(
+      { currentVersion: '2.0.0', hostPlatform: 'linux', installMode: 'supervised-headless-serve' },
+      { includePrerelease: true },
+      {
+        teamPolicy: { orgIds: ['org_a'], updateChannel: 'rc' },
+        emergencyFloor: null,
+        memberChannel: null,
+        getUpdateDelayDays: () => 0
+      },
+      {
+        now: NOW,
+        fetchFeedTags: async () => [tag('2.1.0-rc.1', 10), tag('1.9.0', 20)],
+        probeTagReadiness: READY
+      }
+    )
+    expect(rcResolution).toMatchObject({
+      kind: 'target',
+      targetTag: 'v2.1.0-rc.1',
+      approvedTags: ['v2.1.0-rc.1']
+    })
   })
 })

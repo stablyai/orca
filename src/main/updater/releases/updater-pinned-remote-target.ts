@@ -76,6 +76,7 @@ export async function resolveElectronPinnedRemoteTarget({
         includePrerelease,
         ...(minimumVersion ? { minimumVersion } : {}),
         minReleaseAgeMs: updateDelayDaysToMs(delayDays),
+        requiredDelayVersion: targetVersion,
         now,
         runningDaemonProtocolVersion
       })

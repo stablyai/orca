@@ -101,6 +101,7 @@ export type RemoteServerUpdateApprovalStore = {
   finish: (environmentId: string, token: symbol) => void
   get: (environmentId: string) => RemoteServerUpdateApproval | null
   set: (environmentId: string, approval: RemoteServerUpdateApproval) => void
+  clearApproval: (environmentId: string) => void
   delete: (environmentId: string) => void
   prune: (knownIds: ReadonlySet<string>) => void
   size: () => number
@@ -146,6 +147,9 @@ export function createRemoteServerUpdateApprovalStore(): RemoteServerUpdateAppro
     get: (environmentId) => approvals.get(environmentId) ?? null,
     set: (environmentId, approval) => {
       approvals.set(environmentId, approval)
+    },
+    clearApproval: (environmentId) => {
+      approvals.delete(environmentId)
     },
     delete: (environmentId) => {
       approvals.delete(environmentId)

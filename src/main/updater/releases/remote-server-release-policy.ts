@@ -156,9 +156,12 @@ export async function resolveRemoteServerReleaseTarget(
     }
   }
 
-  const primaryTag = releaseTagsResult.tags[0] ?? null
+  const newerApprovedTags = releaseTagsResult.tags.filter(
+    (tag) => compareVersions(normalizeTagToVersion(tag), target.currentVersion) > 0
+  )
+  const primaryTag = newerApprovedTags[0] ?? null
   if (primaryTag) {
-    return targetResolution(primaryTag, releaseTagsResult.tags, policy, delayedUpdate)
+    return targetResolution(primaryTag, newerApprovedTags, policy, delayedUpdate)
   }
 
   if (releaseTagsResult.state === 'not-ready') {

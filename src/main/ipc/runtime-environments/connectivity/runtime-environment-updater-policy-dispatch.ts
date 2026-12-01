@@ -22,7 +22,14 @@ import {
 export async function readDesktopRemoteServerUpdatePolicyContext(
   store: Store
 ): Promise<RemoteServerUpdatePolicyContext> {
-  await ensureAutoUpdaterConfigured()
+  try {
+    await ensureAutoUpdaterConfigured()
+  } catch (error) {
+    console.warn(
+      '[remote-server-update-policy] auto-updater setup failed; continuing with current policy state:',
+      error
+    )
+  }
   const override = store.getUI().releaseChannelOverride
   return {
     teamPolicy: getActiveTeamCapabilities()?.teamPolicy,
@@ -107,8 +114,17 @@ export async function applyRemoteServerUpdaterPolicyGate({
     method: args.method,
     params,
     getPolicyContext,
-    getCachedStatus: (environmentId) =>
-      getRuntimeEnvironmentStatusSnapshot(environmentId)?.status ?? null,
+    getCachedStatus: (environmentId) => {
+      const cached = getRuntimeEnvironmentStatusSnapshot(environmentId)?.status ?? null
+      if (
+        cached &&
+        args.expectedEnvironmentRuntimeId &&
+        cached.runtimeId !== args.expectedEnvironmentRuntimeId
+      ) {
+        return null
+      }
+      return cached
+    },
     readRuntimeStatus: () => callHost<RuntimeStatus>('status.get'),
     readUpdaterSnapshot: () => callHost<RemoteServerUpdaterSnapshot>('updater.getStatus'),
     isRetired: checkRetired

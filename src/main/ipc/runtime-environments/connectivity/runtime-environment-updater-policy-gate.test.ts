@@ -444,6 +444,7 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
       },
       {
         ...transport,
+        getRuntimeStatus: async () => runtimeStatus('2.0.0', 'rt_mac_1'),
         getUpdaterStatus: pollSpy,
         check: async () => ({
           appVersion: '2.0.0',

@@ -144,9 +144,14 @@ export async function enforceRemoteServerUpdaterPolicy({
       policyContext,
       approval
     )
-    // A phone resuming a background download or a restarted desktop has no in-memory check approval;
-    // revalidate the downloaded version itself against desktop's current policy before refusing.
-    if (!check.allowed && (!approval || approval.serverCurrentVersion !== snapshot.appVersion)) {
+    // Revalidate the downloaded version itself against current policy when no check approval is in
+    // memory, the server version changed, or a policy change invalidated the stored approval.
+    if (
+      !check.allowed &&
+      (!approval ||
+        approval.serverCurrentVersion !== snapshot.appVersion ||
+        check.reason === 'policy-changed')
+    ) {
       const cachedStatus = await resolveCachedOrLiveStatus(
         environment.id,
         getCachedStatus,
@@ -179,7 +184,15 @@ export async function enforceRemoteServerUpdaterPolicy({
 
   const checkOptions = extractRequestedCheckOptions(params)
   if (!checkOptions) {
-    return { kind: 'forward', params }
+    return {
+      kind: 'respond',
+      response: {
+        id: method,
+        ok: false,
+        error: { code: 'invalid_params', message: 'Invalid updater.check parameters.' },
+        ...(environment.runtimeId ? { _meta: { runtimeId: environment.runtimeId } } : {})
+      }
+    }
   }
 
   const approvalToken = approvals.begin(environment.id)
@@ -234,12 +247,12 @@ export async function enforceRemoteServerUpdaterPolicy({
     }
 
     if (resolution.kind === 'refused') {
-      approvals.delete(environment.id)
+      approvals.clearApproval(environment.id)
       return { kind: 'respond', response: policyBlockedResponse(method, serverRuntimeId) }
     }
 
     if (resolution.kind === 'not-available') {
-      approvals.delete(environment.id)
+      approvals.clearApproval(environment.id)
       const snapshot: RemoteServerUpdaterSnapshot = {
         appVersion: serverCurrentVersion,
         runtimeId: serverRuntimeId,
@@ -257,17 +270,20 @@ export async function enforceRemoteServerUpdaterPolicy({
     }
 
     if (resolution.kind === 'unavailable') {
-      approvals.delete(environment.id)
+      approvals.clearApproval(environment.id)
       return resolution.policyEnforced
         ? { kind: 'respond', response: policyBlockedResponse(method, serverRuntimeId) }
         : { kind: 'forward', params: checkOptions }
     }
 
-    approvals.commit(environment.id, approvalToken, {
+    const committed = approvals.commit(environment.id, approvalToken, {
       serverCurrentVersion,
       policy: resolution.policy,
       tags: resolution.approvedTags
     })
+    if (!committed) {
+      return retiredResponse(method, serverRuntimeId)
+    }
 
     return {
       kind: 'forward',

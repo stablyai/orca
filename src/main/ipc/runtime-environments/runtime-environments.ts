@@ -146,10 +146,10 @@ async function retireStateOfRemovedEnvironments(store: Store): Promise<void> {
   } catch (error) {
     console.warn('[runtime-environments] orphaned session reconcile failed:', error)
   }
-  await forgetPortForwardsOfRemovedEnvironments(known)
   if (known) {
     pruneRemoteServerUpdateApprovals(known)
   }
+  await forgetPortForwardsOfRemovedEnvironments(known)
 }
 
 const pendingSubscriptions = new Map<string, PendingRuntimeSubscription>()
