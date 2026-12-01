@@ -51,8 +51,6 @@ export const CLAUDE_SIDELOAD_REFUSED_CONFIG_DIRS_ENV = 'ORCA_CLAUDE_SIDELOAD_REF
 /** Eligible agent-view plugin path preserved for allowed accounts when suppressed at pane spawn. */
 export const CLAUDE_DEFERRED_AGENT_VIEW_PLUGIN_DIR_ENV =
   'ORCA_CLAUDE_DEFERRED_AGENT_VIEW_PLUGIN_DIR'
-/** Fallback config dir preserved alongside the deferred agent-view plugin for allowed accounts. */
-export const CLAUDE_DEFERRED_CONFIG_DIR_ENV = 'ORCA_CLAUDE_DEFERRED_CONFIG_DIR'
 /** Eligible status-hook plugin path preserved for allowed accounts when suppressed at pane spawn. */
 export const CLAUDE_DEFERRED_HOOK_PLUGIN_DIR_ENV = 'ORCA_CLAUDE_DEFERRED_HOOK_PLUGIN_DIR'
 

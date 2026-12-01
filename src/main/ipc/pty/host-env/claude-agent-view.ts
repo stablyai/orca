@@ -2,7 +2,6 @@ import { delimiter } from 'node:path'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import {
   CLAUDE_DEFERRED_AGENT_VIEW_PLUGIN_DIR_ENV,
-  CLAUDE_DEFERRED_CONFIG_DIR_ENV,
   CLAUDE_DEFERRED_HOOK_PLUGIN_DIR_ENV,
   CLAUDE_SIDELOAD_REFUSED_CONFIG_DIRS_ENV
 } from '../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
@@ -37,7 +36,6 @@ export function applyClaudeAgentViewEnv(
   delete env.ORCA_CLAUDE_CONFIG_DIR
   delete env[CLAUDE_SIDELOAD_REFUSED_CONFIG_DIRS_ENV]
   delete env[CLAUDE_DEFERRED_AGENT_VIEW_PLUGIN_DIR_ENV]
-  delete env[CLAUDE_DEFERRED_CONFIG_DIR_ENV]
   delete env[CLAUDE_DEFERRED_HOOK_PLUGIN_DIR_ENV]
   markClaudePluginRefusedPane(env.ORCA_PANE_KEY, false)
   if (

@@ -348,3 +348,54 @@ it.each([10, 100, 1000])(
     expect(staleLaunched).toBe(0)
   }
 )
+
+it.each([100, 1000])(
+  'bounds in-flight WSL 9P folder checks to active slots across %i stalled bursts without leaking pending fs ops',
+  async (count) => {
+    const flags = support()
+    const stalledFs = Promise.withResolvers<boolean>()
+    let inFlightChecks = 0
+    let peakInFlightChecks = 0
+    let totalChecks = 0
+    const wslDeps = {
+      support: flags,
+      resolveCommandOnLocalPath: async () => '/bin/claude',
+      runProcess: vi.fn(),
+      runWslProbe: vi.fn(),
+      folderExists: async () => true,
+      wslFolderExists: async () => {
+        totalChecks++
+        inFlightChecks++
+        peakInFlightChecks = Math.max(peakInFlightChecks, inFlightChecks)
+        const present = await stalledFs.promise
+        inFlightChecks--
+        return present
+      },
+      blockedWslDistro: async () => null
+    }
+    const launches = Array.from({ length: count }, (_, index) =>
+      prewarmClaudeTerminalSideload(
+        {
+          command: 'claude',
+          cwd: '/project',
+          shell: 'posix',
+          wsl: { distro: 'work' },
+          env: {
+            CLAUDE_CONFIG_DIR: `/home/qa/stalled/${index}`,
+            ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR: '/orca/plugin',
+            ORCA_CLAUDE_CONFIG_DIR: `/home/qa/stalled/${index}`
+          }
+        },
+        wslDeps
+      )
+    )
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(peakInFlightChecks).toBeLessThanOrEqual(2)
+    expect(inFlightChecks).toBe(2)
+    stalledFs.resolve(false)
+    await Promise.all(launches)
+    expect(peakInFlightChecks).toBe(2)
+    expect(totalChecks).toBeLessThanOrEqual(32)
+    expect(wslDeps.runWslProbe).not.toHaveBeenCalled()
+  }
+)

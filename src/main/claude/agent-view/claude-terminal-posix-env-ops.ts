@@ -9,6 +9,11 @@ export type MutablePosixEnvState = {
   explicitConfigDir: boolean
 }
 
+export type PosixBuiltinResult =
+  | { kind: 'handled'; touchedIdentity: boolean }
+  | { kind: 'not-builtin' }
+  | { kind: 'unknown' }
+
 export const expandsInPosixShell = (value: string): boolean => /[$`]|(?:^|:)~/.test(value)
 export const isPosixIdentityKey = (key: string, isWsl: boolean): boolean =>
   key === 'CLAUDE_CONFIG_DIR' || key === 'HOME' || (isWsl && key === 'WSLENV')
@@ -72,11 +77,12 @@ export function applyPosixShellBuiltin(
   spans: readonly CommandTokenSpan[],
   state: MutablePosixEnvState,
   isWsl: boolean
-): 'handled' | 'not-builtin' | 'unknown' {
+): PosixBuiltinResult {
   if (headExec === 'unset' || (headExec === 'builtin' && rest[1] === 'unset')) {
     const args = headExec === 'builtin' ? rest.slice(1) : rest
     let functionsOnly = false
     let endFlags = false
+    let touchedIdentity = false
     for (let i = 1; i < args.length; i++) {
       const arg = args[i]
       if (!endFlags && arg === '--') {
@@ -89,14 +95,16 @@ export function applyPosixShellBuiltin(
           functionsOnly = false
         }
       } else if (!functionsOnly && ENV_VAR_NAME.test(arg)) {
+        touchedIdentity ||= isPosixIdentityKey(arg, isWsl)
         applyPosixUnsetKey(state, arg, isWsl)
       }
     }
-    return 'handled'
+    return { kind: 'handled', touchedIdentity }
   }
   if (headExec === 'export') {
     let unexport = false
     let endFlags = false
+    let touchedIdentity = false
     for (let i = 1; i < rest.length; i++) {
       const arg = rest[i]
       if (!endFlags && arg === '--') {
@@ -105,21 +113,32 @@ export function applyPosixShellBuiltin(
         unexport ||= arg.includes('n')
       } else {
         const eq = arg.indexOf('=')
-        if (eq > 0) {
-          const key = arg.slice(0, eq)
-          if (
-            isPosixIdentityKey(key, isWsl) &&
-            (spans[i].divergesFromShell ||
-              applyPosixSetKey(state, key, arg.slice(eq + 1), isWsl) === 'unknown')
-          ) {
-            return 'unknown'
+        const key = eq > 0 ? arg.slice(0, eq) : arg
+        if (unexport) {
+          // `export -n NAME` and `export -n NAME=value` both remove the export attribute from child processes.
+          if (ENV_VAR_NAME.test(key)) {
+            touchedIdentity ||= isPosixIdentityKey(key, isWsl)
+            applyPosixUnsetKey(state, key, isWsl)
           }
-        } else if (unexport && ENV_VAR_NAME.test(arg)) {
-          applyPosixUnsetKey(state, arg, isWsl)
+        } else if (eq > 0) {
+          if (isPosixIdentityKey(key, isWsl)) {
+            touchedIdentity = true
+            if (
+              spans[i].divergesFromShell ||
+              applyPosixSetKey(state, key, arg.slice(eq + 1), isWsl) === 'unknown'
+            ) {
+              return { kind: 'unknown' }
+            }
+          }
+        } else if (ENV_VAR_NAME.test(key) && isPosixIdentityKey(key, isWsl)) {
+          touchedIdentity = true
+          if (!Object.hasOwn(state.env, key)) {
+            return { kind: 'unknown' }
+          }
         }
       }
     }
-    return 'handled'
+    return { kind: 'handled', touchedIdentity }
   }
   if (headExec === 'set') {
     let erase = false
@@ -136,11 +155,15 @@ export function applyPosixShellBuiltin(
       }
     }
     if (erase) {
-      names.forEach((name) => applyPosixUnsetKey(state, name, isWsl))
-      return 'handled'
+      let touchedIdentity = false
+      for (const name of names) {
+        touchedIdentity ||= isPosixIdentityKey(name, isWsl)
+        applyPosixUnsetKey(state, name, isWsl)
+      }
+      return { kind: 'handled', touchedIdentity }
     }
   }
-  return 'not-builtin'
+  return { kind: 'not-builtin' }
 }
 
 export function unwrapPosixEnvPrefix(

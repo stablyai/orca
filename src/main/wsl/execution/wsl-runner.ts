@@ -4,6 +4,7 @@ import {
   MAX_COMMAND_LINE_CHARS
 } from '../../../shared/shell/launch/windows-command-line-budget'
 import { runProcess } from '@orca/process-host'
+import type { ProcessTerminationBarrier } from '@orca/process-host/process-spec'
 import { resolveWslInteropSpawnCwdAsync } from './wsl-interop-spawn-directory'
 import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
 import { getWslGuestEnvironment, type WslGuestEnvironment } from './wsl-guest-environment'
@@ -49,7 +50,7 @@ export type WslSpec = WslCommand & {
   maxOutputBytes?: number
   signal?: AbortSignal
   /** Wait for host-side child termination evidence before settling on timeout or abort. */
-  terminationBarrier?: boolean
+  terminationBarrier?: boolean | ProcessTerminationBarrier
   /** Guest stdin, so secrets stay off the command line; the command must fit argv delivery. */
   input?: string
 }
@@ -188,7 +189,7 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
     timeoutMs: remainingMs,
     maxOutputBytes: spec.maxOutputBytes,
     signal: spec.signal,
-    ...(spec.terminationBarrier ? { terminationBarrier: true } : {})
+    ...(spec.terminationBarrier ? { terminationBarrier: spec.terminationBarrier } : {})
   })
 
   return {

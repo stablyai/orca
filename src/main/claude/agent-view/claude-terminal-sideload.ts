@@ -13,7 +13,6 @@ import { resolveWindowsShellStartupFamily } from '../../../shared/shell/launch/w
 import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '../../../shared/agent-hook-listener/providers/claude/claude-hook-plugin'
 import {
   CLAUDE_DEFERRED_AGENT_VIEW_PLUGIN_DIR_ENV,
-  CLAUDE_DEFERRED_CONFIG_DIR_ENV,
   CLAUDE_DEFERRED_HOOK_PLUGIN_DIR_ENV,
   CLAUDE_SIDELOAD_REFUSED_CONFIG_DIRS_ENV
 } from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
@@ -27,7 +26,7 @@ import {
 } from '../../../shared/text-generation/launch/claude-background-run-isolation'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { blockedWslDistroForExec } from '../../wsl/discovery/wsl-background-exec-gate'
-import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
+import { getHostShutdownSignal, isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
 import { claudeCliFlagSupport } from '../cli-capabilities/claude-cli-flag-support'
 import { normalizedClaudeAccountFolder } from '../cli-capabilities/claude-account-refusals'
 import { markClaudePluginRefusedPane } from './claude-plugin-refused-panes'
@@ -166,6 +165,7 @@ export async function prewarmClaudeTerminalSideload(
             return skipped
           }
           const args = ['--plugin-dir', root, '--print', ...claudeBackgroundArgs(strictMcp)]
+          const signal = getHostShutdownSignal()
           return input.wsl
             ? deps.runWslProbe({
                 distro,
@@ -175,7 +175,8 @@ export async function prewarmClaudeTerminalSideload(
                 env: launch.env,
                 timeoutMs: TIMEOUT_MS,
                 maxOutputBytes: 8192,
-                configDirToCheck: resolvedGuestConfigDir
+                configDirToCheck: resolvedGuestConfigDir,
+                signal
               })
             : deps.runProcess({
                 program: command,
@@ -185,6 +186,7 @@ export async function prewarmClaudeTerminalSideload(
                 input: '',
                 timeoutMs: TIMEOUT_MS,
                 maxOutputBytes: 8192,
+                signal,
                 terminationBarrier: true
               })
         },
@@ -202,7 +204,6 @@ export async function prewarmClaudeTerminalSideload(
 function clearDeferredSideloadEnv(env: Record<string, string>): void {
   delete env[CLAUDE_SIDELOAD_REFUSED_CONFIG_DIRS_ENV]
   delete env[CLAUDE_DEFERRED_AGENT_VIEW_PLUGIN_DIR_ENV]
-  delete env[CLAUDE_DEFERRED_CONFIG_DIR_ENV]
   delete env[CLAUDE_DEFERRED_HOOK_PLUGIN_DIR_ENV]
 }
 
@@ -212,7 +213,6 @@ export function prepareClaudeTerminalSideload(
   precomputedLaunch?: TerminalAccountContext | null
 ): void {
   const root = input.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR
-  const configDir = input.env.ORCA_CLAUDE_CONFIG_DIR
   const hookPlugin = input.env[CLAUDE_HOOK_PLUGIN_DIR_ENV]
   clearDeferredSideloadEnv(input.env)
   if (!root && !hookPlugin) {
@@ -250,7 +250,6 @@ export function prepareClaudeTerminalSideload(
   // Preserve eligible Orca plugin paths for the shell function so switching to an allowed account restores them.
   Object.assign(input.env, {
     ...(root ? { [CLAUDE_DEFERRED_AGENT_VIEW_PLUGIN_DIR_ENV]: root } : {}),
-    ...(configDir ? { [CLAUDE_DEFERRED_CONFIG_DIR_ENV]: configDir } : {}),
     ...(hookPlugin ? { [CLAUDE_DEFERRED_HOOK_PLUGIN_DIR_ENV]: hookPlugin } : {})
   })
   delete input.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR

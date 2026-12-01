@@ -1,11 +1,38 @@
-export type PosixCommandSplitResult = { ok: true; segments: string[] } | { ok: false }
+export type PosixCommandOperator = '|' | '&' | '&&' | '||' | ';' | '\n' | null
 
-/** Split a POSIX command list at unquoted `;`, `&`, `|`, and newline boundaries while respecting quotes, escapes, line continuations, comments, and redirections (`>&`, `<&`, `&>`). */
+export type PosixCommandSegment = {
+  text: string
+  prevOp: PosixCommandOperator
+  nextOp: PosixCommandOperator
+}
+
+export type PosixCommandSplitResult = { ok: true; segments: PosixCommandSegment[] } | { ok: false }
+
+const CONTINUATION_OPERATORS = new Set<PosixCommandOperator>(['&&', '||', '|'])
+
+/** Split a POSIX command list at unquoted `;`, `&`, `&&`, `|`, `||`, and newline boundaries while respecting quotes, escapes, line continuations, comments, and redirections (`>&`, `<&`, `&>`, `>|`). */
 export function splitPosixCommandSegments(command: string): PosixCommandSplitResult {
-  const segments: string[] = []
+  const segments: PosixCommandSegment[] = []
   let start = 0
   let quote: "'" | '"' | null = null
   let atWordStart = true
+  let prevOp: PosixCommandOperator = null
+
+  const flushSegment = (end: number, op: PosixCommandOperator): boolean => {
+    const text = command.slice(start, end)
+    if (text.trim()) {
+      segments.push({ text, prevOp, nextOp: op })
+      prevOp = op
+      return true
+    }
+    if (op === '\n') {
+      if (!CONTINUATION_OPERATORS.has(prevOp)) {
+        prevOp = '\n'
+      }
+      return true
+    }
+    return false
+  }
 
   for (let i = 0; i < command.length; i++) {
     const ch = command[i]
@@ -42,10 +69,7 @@ export function splitPosixCommandSegments(command: string): PosixCommandSplitRes
 
     if (ch === '#' && atWordStart) {
       // Unquoted comment runs until the next newline; keep the newline as a command boundary.
-      const segment = command.slice(start, i)
-      if (segment.trim()) {
-        segments.push(segment)
-      }
+      flushSegment(i, '\n')
       while (i < command.length && command[i] !== '\n' && command[i] !== '\r') {
         i++
       }
@@ -57,28 +81,50 @@ export function splitPosixCommandSegments(command: string): PosixCommandSplitRes
       continue
     }
 
-    if (ch === '(' || ch === ')') {
+    if (ch === '(' || ch === ')' || ch === '`') {
       return { ok: false }
     }
 
     if (ch === '\n' || ch === '\r' || ch === ';' || ch === '|' || ch === '&') {
-      // Redirections `>&`, `<&`, and `&>` are not command separators.
       const prev = i > 0 ? command[i - 1] : ''
       const next = command[i + 1] ?? ''
-      if (ch === '&' && (prev === '>' || prev === '<' || next === '>')) {
+      // Redirections `>&`, `<&`, `&>`, and `>|` are not command separators.
+      if (
+        (ch === '&' && (prev === '>' || prev === '<' || next === '>')) ||
+        (ch === '|' && prev === '>')
+      ) {
         atWordStart = false
         continue
       }
-      const segment = command.slice(start, i)
-      if (segment.trim()) {
-        segments.push(segment)
+      if (ch === ';' && next === ';') {
+        return { ok: false }
+      }
+      let op: PosixCommandOperator
+      if (ch === '\n' || ch === '\r') {
+        op = '\n'
+        if (ch === '\r' && next === '\n') {
+          i++
+        }
+      } else if (ch === ';') {
+        op = ';'
+      } else if (ch === '&') {
+        op = next === '&' ? '&&' : '&'
+        if (next === '&') {
+          i++
+        }
+      } else {
+        op = next === '|' ? '||' : '|'
+        if (next === '|') {
+          i++
+        }
       }
       if (
-        (ch === '\r' && next === '\n') ||
-        (ch === '&' && next === '&') ||
-        (ch === '|' && next === '|')
+        !flushSegment(
+          i - (op === '&&' || op === '||' || (ch === '\r' && next === '\n') ? 1 : 0),
+          op
+        )
       ) {
-        i++
+        return { ok: false }
       }
       start = i + 1
       atWordStart = true
@@ -93,7 +139,9 @@ export function splitPosixCommandSegments(command: string): PosixCommandSplitRes
   }
   const tail = command.slice(start)
   if (tail.trim()) {
-    segments.push(tail)
+    segments.push({ text: tail, prevOp, nextOp: null })
+  } else if (CONTINUATION_OPERATORS.has(prevOp)) {
+    return { ok: false }
   }
   return { ok: true, segments }
 }

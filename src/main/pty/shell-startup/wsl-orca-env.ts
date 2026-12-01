@@ -28,7 +28,6 @@ import {
 import { PI_CLIPBOARD_OSC52_ENV } from '../../ipc/pty/host-env/remote-viewer-clipboard-env'
 import {
   CLAUDE_DEFERRED_AGENT_VIEW_PLUGIN_DIR_ENV,
-  CLAUDE_DEFERRED_CONFIG_DIR_ENV,
   CLAUDE_SIDELOAD_REFUSED_CONFIG_DIRS_ENV
 } from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 
@@ -133,7 +132,7 @@ export function addOrcaWslInteropEnv(env: Record<string, string>): void {
       ? ['ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR/u', 'ORCA_CLAUDE_CONFIG_DIR/u']
       : []),
     ...(env[CLAUDE_DEFERRED_AGENT_VIEW_PLUGIN_DIR_ENV]?.startsWith('/')
-      ? [`${CLAUDE_DEFERRED_AGENT_VIEW_PLUGIN_DIR_ENV}/u`, `${CLAUDE_DEFERRED_CONFIG_DIR_ENV}/u`]
+      ? [`${CLAUDE_DEFERRED_AGENT_VIEW_PLUGIN_DIR_ENV}/u`]
       : []),
     ...(env[CLAUDE_SIDELOAD_REFUSED_CONFIG_DIRS_ENV]?.startsWith('/')
       ? [`${CLAUDE_SIDELOAD_REFUSED_CONFIG_DIRS_ENV}/u`]

@@ -1,5 +1,6 @@
 import { delimiter, join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { claudeTerminalAccountContext } from './claude-terminal-account-context'
 import {
   prewarmClaudeTerminalSideload,
   prepareClaudeTerminalSideload
@@ -277,10 +278,14 @@ describe('terminal Claude under managed sideload policy', () => {
       expect(launch.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBe('/orca/plugin')
     }
 
-    // Re-assigning after env -u, or unsetting a function only (`unset -f`), still resolves to the locked account.
+    // Re-assigning after env -u, unsetting a function only (`unset -f`), or unsetting inside a
+    // pipeline/background subshell still resolves to the locked account; `>|` is a redirect, not a pipe.
     for (const command of [
       'env -u CLAUDE_CONFIG_DIR CLAUDE_CONFIG_DIR=/account/locked claude',
-      'unset -f CLAUDE_CONFIG_DIR; claude'
+      'unset -f CLAUDE_CONFIG_DIR; claude',
+      'unset CLAUDE_CONFIG_DIR | cat; claude',
+      'unset CLAUDE_CONFIG_DIR & claude',
+      'echo hi >| /tmp/out; claude'
     ]) {
       const env: Record<string, string> = {
         ...input('/account/locked').env,
@@ -290,6 +295,45 @@ describe('terminal Claude under managed sideload policy', () => {
       prepareClaudeTerminalSideload(launch, support)
       expect(launch.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBeUndefined()
     }
+
+    // `export -n NAME=value` unexports NAME from children instead of exporting `value`.
+    for (const command of [
+      'export -n CLAUDE_CONFIG_DIR=/account/open; claude',
+      'export -n CLAUDE_CONFIG_DIR=/account/locked; claude'
+    ]) {
+      const env: Record<string, string> = {
+        ...input('/account/locked').env,
+        HOME: '/home/test-user'
+      }
+      const launch = { ...input('/account/locked'), command, env }
+      prepareClaudeTerminalSideload(launch, support)
+      expect(launch.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBe('/orca/plugin')
+    }
+
+    // Conditional identity mutations make the resulting account unknown at launch time.
+    for (const command of [
+      'false && unset CLAUDE_CONFIG_DIR; claude',
+      'false && export CLAUDE_CONFIG_DIR=/account/locked; claude',
+      'true || unset CLAUDE_CONFIG_DIR; claude'
+    ]) {
+      expect(
+        claudeTerminalAccountContext({
+          ...input('/account/open'),
+          command,
+          env: { ...input('/account/open').env, HOME: '/home/test-user' }
+        })
+      ).toBeNull()
+    }
+
+    // Orca's dual fish/sh clearEnvCommand unconditionally clears CLAUDE_CONFIG_DIR.
+    const clearCmdLaunch = {
+      ...input('/account/locked'),
+      command:
+        'command test -n "$fish_pid" && set --erase -g CLAUDE_CONFIG_DIR; command test -z "$fish_pid" && unset CLAUDE_CONFIG_DIR; true; claude',
+      env: { ...input('/account/locked').env, HOME: '/home/test-user' }
+    }
+    prepareClaudeTerminalSideload(clearCmdLaunch, support)
+    expect(clearCmdLaunch.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBe('/orca/plugin')
 
     // When the default home itself is refused, env -u CLAUDE_CONFIG_DIR claude strips the plugin.
     support.observeExit(
@@ -661,5 +705,26 @@ describe('terminal Claude under managed sideload policy', () => {
       prepareClaudeTerminalSideload(launch, support)
       expect(launch.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBe('/orca/plugin')
     }
+  })
+
+  it('forwards the host shutdown AbortSignal to both local and WSL sideload probes', async () => {
+    const { deps, run } = fixture()
+    const runWslProbe = vi.fn(async () => ({
+      code: 1,
+      stdout: '',
+      stderr: noInput,
+      timedOut: false
+    }))
+    await prewarmClaudeTerminalSideload(input('/account/local-signal'), deps)
+    expect((run.mock.calls[0]?.[0] as { signal?: AbortSignal } | undefined)?.signal).toBeInstanceOf(
+      AbortSignal
+    )
+    await prewarmClaudeTerminalSideload(
+      { ...input('/home/qa/wsl-signal'), wsl: { distro: 'work' } },
+      { ...deps, runWslProbe }
+    )
+    expect(
+      (runWslProbe.mock.calls[0]?.[0] as { signal?: AbortSignal } | undefined)?.signal
+    ).toBeInstanceOf(AbortSignal)
   })
 })

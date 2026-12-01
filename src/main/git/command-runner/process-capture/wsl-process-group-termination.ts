@@ -19,7 +19,10 @@ export type WslProcessGroupTermination = ProcessTerminationBarrier & {
   stripControlOutput: (stderr: string) => string
 }
 
-export function createWslProcessGroupTermination(distro: string): WslProcessGroupTermination {
+export function createWslProcessGroupTermination(
+  distro: string,
+  runTerminationCommand: typeof runWslProcess = runWslProcess
+): WslProcessGroupTermination {
   const marker = `__ORCA_WSL_PROCESS_GROUP_${randomUUID()}__=`
   let processGroupId: number | null = null
   // When the guest proved it ran; a 'stopped' read probed before then cannot prove the group ended.
@@ -63,7 +66,7 @@ export function createWslProcessGroupTermination(distro: string): WslProcessGrou
       'done'
     ].join('\n')
     // Builtins/coreutils use the default PATH; a login probe only delays termination.
-    const result = await runWslProcess({
+    const result = await runTerminationCommand({
       script,
       args: [String(processGroupId)],
       distro,

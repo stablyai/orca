@@ -8,7 +8,6 @@ import {
 } from '../../../agent-hook-listener/providers/claude/claude-hook-plugin'
 import {
   CLAUDE_DEFERRED_AGENT_VIEW_PLUGIN_DIR_ENV,
-  CLAUDE_DEFERRED_CONFIG_DIR_ENV,
   CLAUDE_DEFERRED_HOOK_PLUGIN_DIR_ENV,
   CLAUDE_SIDELOAD_REFUSED_CONFIG_DIRS_ENV
 } from '../../../agent-hook-listener/providers/claude/view/claude-agent-view'
@@ -51,7 +50,11 @@ function Global:claude {
         $sep = [IO.Path]::PathSeparator
         $orcaConfig = $env:CLAUDE_CONFIG_DIR
         $defaultConfig = if ($env:USERPROFILE) { Join-Path $env:USERPROFILE '.claude' } else { '' }
-        $targetConfig = ((if ($orcaConfig) { $orcaConfig } else { $defaultConfig }) -replace '/', '\\').TrimEnd('\\')
+        $rawTarget = if ($orcaConfig) { $orcaConfig } else { $defaultConfig }
+        $targetConfig = ($rawTarget -replace '/', '\\').TrimEnd('\\')
+        if ($targetConfig) {
+            try { $targetConfig = [IO.Path]::GetFullPath([IO.Path]::Combine($PWD.ProviderPath, $targetConfig)).TrimEnd('\\') } catch {}
+        }
         $refusedList = @("$env:${CLAUDE_SIDELOAD_REFUSED_CONFIG_DIRS_ENV}".Split($sep) | Where-Object { $_ } | ForEach-Object { ($_ -replace '/', '\\').TrimEnd('\\') })
         $plugins = @("$env:CLAUDE_CODE_PLUGIN_DIRS".Split($sep) | Where-Object { $_ })
         if ($targetConfig -and $refusedList -contains $targetConfig) {
@@ -67,7 +70,7 @@ function Global:claude {
                     $plugins = @($plugins) + $viewPlugin
                     $env:CLAUDE_CODE_PLUGIN_DIRS = $plugins -join $sep
                 }
-                $env:ORCA_CLAUDE_CONFIG_DIR = if ($orcaConfig) { $orcaConfig } elseif ($env:${CLAUDE_DEFERRED_CONFIG_DIR_ENV}) { $env:${CLAUDE_DEFERRED_CONFIG_DIR_ENV} } else { $targetConfig }
+                $env:ORCA_CLAUDE_CONFIG_DIR = if ($orcaConfig) { $orcaConfig } else { $targetConfig }
             }
             $orcaPlugin = if ($env:${CLAUDE_HOOK_PLUGIN_DIR_ENV}) { $env:${CLAUDE_HOOK_PLUGIN_DIR_ENV} } else { $env:${CLAUDE_DEFERRED_HOOK_PLUGIN_DIR_ENV} }
             if ($orcaPlugin -and $orcaConfig -and $orcaConfig -ne $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR -and $plugins -notcontains $orcaPlugin -and
