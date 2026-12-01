@@ -93,7 +93,9 @@ export function codexTurnStarts(turns: readonly Record<string, unknown>[]): Map<
 /** Known identities exclude themselves, never the older gaps behind them. */
 export async function discoverCodexHistory(
   input: CodexHistoryRead,
-  anchor: CodexHistoryJournalView
+  anchor: CodexHistoryJournalView,
+  /** Helper catch-up stops once it reaches inherited parent turns (`anchor.covered`). */
+  helper = false
 ) {
   if (anchor.unresolvedOrigin) {
     throw new Error('no-legacy-origin')
@@ -113,6 +115,7 @@ export async function discoverCodexHistory(
     cursors.add(cursor)
     const page = await readPage(input, cursor, 'summary')
     const selected = new Set<string>()
+    let hitCovered = false
     for (const turn of page.turns) {
       const id = turnId(turn)
       if (seen.has(id)) {
@@ -121,6 +124,10 @@ export async function discoverCodexHistory(
       seen.add(id)
       if (typeof turn.startedAt === 'number') {
         starts.set(id, turn.startedAt)
+      }
+      if (helper && anchor.covered?.has(id)) {
+        hitCovered = true
+        continue
       }
       const missingAnswer =
         !anchor.assistants?.has(id) &&
@@ -143,6 +150,9 @@ export async function discoverCodexHistory(
     }
     if (selected.size) {
       pages.push({ cursor, ids: page.ids, selected, next: page.next })
+    }
+    if (hitCovered) {
+      break
     }
     cursor = page.next
     await setImmediate()
