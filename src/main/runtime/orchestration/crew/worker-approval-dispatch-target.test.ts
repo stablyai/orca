@@ -4,8 +4,6 @@ import type {
   OrchestrationWorkerApprovalsFrame
 } from '../../../../shared/orchestration/orchestration-crew'
 import type { WorkerApprovalPayload } from '../../../../shared/orchestration/approvals/worker-approval-payload'
-import type { OrchestrationCompatibilitySshTerminal } from '../terminal-authority/orchestration-compatibility-authority'
-import { TerminalIdentityReadContext } from '../../terminal/query/terminal-identity-read-context'
 import { OrchestrationDb } from '../db/orchestration-db'
 import { RuntimeOrchestrationSenderNames } from '../mailbox/senders/runtime-orchestration-sender-names'
 import { approvalReportId } from '../workers/approvals/worker-approval-report'
@@ -107,8 +105,7 @@ describe('subscribeOrchestrationWorkerApprovals dispatch targets', () => {
         getOrchestrationDb: () => db,
         runtimeId: 'rt_test_1',
         orchestrationDbChanges,
-        orchestrationSenderNames,
-        openTerminalIdentityRead: () => getTerminalPaneKey
+        orchestrationSenderNames
       })
     }
 
@@ -136,141 +133,5 @@ describe('subscribeOrchestrationWorkerApprovals dispatch targets', () => {
     expect(remoteEntry?.approval.worker.dispatchId).toBe(remoteDispatchId)
 
     expect(getTerminalPaneKey).not.toHaveBeenCalled()
-  })
-
-  it('shares one TerminalIdentityReadContext across approval workers so SSH attachment lookups stay O(attachments)', () => {
-    const approvalCount = 20
-    const sshAttachmentCount = 50
-    const handleRecords = new Map<
-      string,
-      { worktreeId: string; tabId: string; ptyId: string | null }
-    >()
-    for (let i = 0; i < approvalCount; i += 1) {
-      const handle = `term_worker_${i}`
-      handleRecords.set(handle, { worktreeId: 'wt_1', tabId: `tab_${i}`, ptyId: null })
-      seedWorkerApproval({
-        spec: `Run check ${i}`,
-        approvalId: `apr_batch_${i}`,
-        savedHandle: handle,
-        savedPaneKey: null
-      })
-    }
-
-    let sshAttachmentVisits = 0
-    const sshTerminals = new Map<string, OrchestrationCompatibilitySshTerminal>()
-    for (let i = 0; i < sshAttachmentCount; i += 1) {
-      sshTerminals.set(`ssh_${i}`, {
-        handle: `term_worker_${i}`,
-        paneKey: `tab_${i}:leaf_${i}`
-      })
-    }
-    const countedSshTerminals: ReadonlyMap<string, OrchestrationCompatibilitySshTerminal> = {
-      get size() {
-        return sshTerminals.size
-      },
-      get: (key) => sshTerminals.get(key),
-      has: (key) => sshTerminals.has(key),
-      forEach: (callback) => {
-        for (const [key, value] of sshTerminals) {
-          sshAttachmentVisits += 1
-          callback(value, key, countedSshTerminals)
-        }
-      },
-      *entries(): MapIterator<[string, OrchestrationCompatibilitySshTerminal]> {
-        for (const entry of sshTerminals.entries()) {
-          sshAttachmentVisits += 1
-          yield entry
-        }
-        return undefined
-      },
-      *keys(): MapIterator<string> {
-        for (const key of sshTerminals.keys()) {
-          sshAttachmentVisits += 1
-          yield key
-        }
-        return undefined
-      },
-      *values(): MapIterator<OrchestrationCompatibilitySshTerminal> {
-        for (const value of sshTerminals.values()) {
-          sshAttachmentVisits += 1
-          yield value
-        }
-        return undefined
-      },
-      [Symbol.iterator]() {
-        return this.entries()
-      }
-    }
-
-    const lookupPaneKey = (
-      handle: string,
-      context?: TerminalIdentityReadContext
-    ): string | null => {
-      if (context) {
-        for (const id of context.sshAttachmentIds(handle)) {
-          const terminal = sshTerminals.get(id)
-          if (terminal?.handle === handle) {
-            return terminal.paneKey
-          }
-        }
-        return null
-      }
-      for (const [, terminal] of countedSshTerminals) {
-        if (terminal.handle === handle) {
-          return terminal.paneKey
-        }
-      }
-      return null
-    }
-
-    const uncontextedGetTerminalPaneKey = vi.fn<(handle: string) => string | null>((handle) =>
-      lookupPaneKey(handle)
-    )
-    const openTerminalIdentityRead = vi.fn(() => {
-      const context = new TerminalIdentityReadContext({
-        handles: new Map(),
-        reverse: new Map(),
-        leaves: new Map(),
-        ptys: new Map(),
-        sshTerminals: countedSshTerminals,
-        capturePaneOf: () => () => ({ tabId: null, paneKey: null, recordedAtGraphSequence: 0 })
-      })
-      return (handle: string) => lookupPaneKey(handle, context)
-    })
-
-    const orchestrationSenderNames = new RuntimeOrchestrationSenderNames({
-      getDb: () => db,
-      getHandleRecord: (handle) => handleRecords.get(handle),
-      getPtyAgents: () => undefined,
-      getTerminalPaneKey: uncontextedGetTerminalPaneKey,
-      getWorkspaceSession: () => null,
-      getStore: () => null,
-      getAgentStatusSnapshotForPane: () => undefined,
-      getTrackedTitle: () => null
-    })
-    const orchestrationDbChanges = new CrewChanges()
-    const runtime = {
-      getCrewReadModelHost: () => ({
-        getOrchestrationDb: () => db,
-        runtimeId: 'rt_test_1',
-        orchestrationDbChanges,
-        orchestrationSenderNames,
-        openTerminalIdentityRead
-      })
-    }
-
-    const frames: OrchestrationWorkerApprovalsFrame[] = []
-    const stop = subscribeOrchestrationWorkerApprovals(runtime, coordinatorParty, (frame) =>
-      frames.push(frame)
-    )
-    stop()
-
-    const entries: OrchestrationWorkerApprovalEntry[] = frames.flatMap((frame) =>
-      frame.type === 'approval' ? [frame.entry] : []
-    )
-    expect(entries).toHaveLength(approvalCount)
-    expect(openTerminalIdentityRead).toHaveBeenCalledTimes(1)
-    expect(uncontextedGetTerminalPaneKey).not.toHaveBeenCalled()
-    expect(sshAttachmentVisits).toBe(sshAttachmentCount)
   })
 })
