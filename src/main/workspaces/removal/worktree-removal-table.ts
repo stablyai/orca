@@ -1,7 +1,10 @@
 import { WorktreeRemovalReservations } from './worktree-removal-reservations'
 import { lstat } from 'node:fs/promises'
 import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
-import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
+import {
+  areWorktreePathsEqual,
+  canonicalWorktreePath
+} from '../../git/worktrees/catalog/worktree-path-comparison'
 import {
   writeWorktreeRemovalRecords,
   worktreeRemovalRecordsFile,
@@ -81,6 +84,30 @@ export async function worktreeCheckoutExists(worktreePath: string): Promise<bool
 
 export function hasPendingWorktreeRemovals(): boolean {
   return pendingWorktreeRemovals.size > 0
+}
+
+/** Canonical trash paths currently owned by an active removal so startup sweep does not race them. */
+export function activeWorktreeTrashPaths(): Set<string> {
+  const paths = new Set<string>()
+  for (const record of pendingWorktreeRemovals.values()) {
+    if (record.trashPath) {
+      paths.add(canonicalWorktreePath(record.trashPath))
+    }
+  }
+  return paths
+}
+
+/** Record the moved-aside trash path on the active removal before recursive deletion begins. */
+export async function recordWorktreeTrashPath(
+  worktreeId: string,
+  trashPath: string
+): Promise<void> {
+  const pending = pendingWorktreeRemovals.get(worktreeId)
+  if (!pending) {
+    return
+  }
+  pending.trashPath = trashPath
+  await persistWorktreeRemovalRecords()
 }
 
 export function findPendingWorktreeRemovalConflict(

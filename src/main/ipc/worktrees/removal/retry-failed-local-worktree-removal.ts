@@ -23,7 +23,8 @@ import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-id
 export function retryFailedLocalWorktreeRemoval(
   context: WorktreeIpcContext,
   args: RemoveWorktreeArgs,
-  removalHostId: ExecutionHostId
+  removalHostId: ExecutionHostId,
+  trashPath?: string
 ): Promise<RemoveWorktreeResult> | undefined {
   const { store, runtime, options } = context
   const purgedIdentities = new Map<string, ReturnType<typeof worktreeHostIdentity>>()
@@ -75,5 +76,12 @@ export function retryFailedLocalWorktreeRemoval(
       },
       publish: (repoId) => runtime.publishWorktreeRemovalChange(repoId)
     })
-  return retryFailedWorktreeRemoval(args.worktreeId, removalHostId, jobFor, args.force ?? false)
+  return retryFailedWorktreeRemoval(
+    args.worktreeId,
+    removalHostId,
+    jobFor,
+    args.force ?? false,
+    undefined,
+    trashPath
+  )
 }

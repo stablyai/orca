@@ -33,6 +33,7 @@ import {
 } from './worktree-removal-ownership'
 import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
 import * as backgroundRemoval from '../../../workspaces/removal/worktree-background-removal'
+import { recordWorktreeTrashPath } from '../../../workspaces/removal/worktree-removal-table'
 import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
 
 export async function removeRegisteredLocalWorktree(
@@ -237,6 +238,7 @@ async function finishLocalWorktreeRemoval({
       ) {
         throw error
       }
+      const onTrashed = (trashPath: string) => recordWorktreeTrashPath(args.worktreeId, trashPath)
       // Git deregisters even when its recursive filesystem deletion fails partway.
       const recoveredRemovalResult = await recoverPartialLocalWorktreeRemoval({
         error,
@@ -248,6 +250,7 @@ async function finishLocalWorktreeRemoval({
         deleteBranch,
         closeWatcher: (worktreePath) => context.runtime.closeFileWatchersForRemoval(worktreePath),
         signal: checkoutDeleteSignal,
+        onTrashed,
         ...guard.markerOptions
       })
       if (recoveredRemovalResult) {
@@ -264,7 +267,8 @@ async function finishLocalWorktreeRemoval({
           localWorktreeGitOptions,
           (path) => context.runtime.closeFileWatchersForRemoval(path),
           checkoutDeleteSignal,
-          guard.markerOptions
+          guard.markerOptions,
+          onTrashed
         )
         await pruneGitWorktrees({ cwd: repo.path, ...localWorktreeGitOptions }).catch(() => {})
         await purgeRemoved(false)

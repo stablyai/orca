@@ -30,6 +30,9 @@ import {
   assertWorktreeDoesNotContainRegisteredWorktree,
   isDangerousWorktreeRemovalPath
 } from './worktree-removal-safety'
+import { removeHostTree } from '../../filesystem/host-tree-removal'
+import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
+import { renameDirectoryToWorktreeTrash } from './worktree-trash'
 import { provesLocalOrphanedWorktree } from './local-orphaned-worktree-proof'
 import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
 
@@ -45,6 +48,8 @@ type LocalPartialRemovalRecoveryArgs = {
   signal?: AbortSignal
   /** Rechecks the folder is still the accepted checkout immediately before its files are deleted. */
   beforeLeftoverDelete?: () => Promise<void>
+  /** Persists the sibling trash path before recursive deletion starts. */
+  onTrashed?: (trashPath: string) => Promise<void>
   expectedMarker?: string
   forbidAnyMarker?: boolean
 }
@@ -56,6 +61,7 @@ type StaleLocalWorktreeRegistrationArgs = Omit<
   | 'closeWatcher'
   | 'signal'
   | 'beforeLeftoverDelete'
+  | 'onTrashed'
   | 'expectedMarker'
   | 'forbidAnyMarker'
 >
@@ -160,18 +166,30 @@ export async function recoverPartialLocalWorktreeRemoval(
   const verifiedMarkerOptions = await assertRemainingMarkerBelongsToRepoWorktree(args, leftover)
   if (verifiedMarkerOptions) {
     try {
-      await removeLocalWorktreePath(
-        args.canonicalWorktreePath,
-        args.localWorktreeGitOptions,
-        args.signal,
-        {
-          markerLast: true,
-          expectedMarker: args.expectedMarker ?? verifiedMarkerOptions.expectedMarker,
-          forbidAnyMarker: args.forbidAnyMarker || verifiedMarkerOptions.forbidAnyMarker,
-          expectedRoot: verifiedMarkerOptions.expectedRoot,
-          requireMarker: verifiedMarkerOptions.requireMarker
+      const canRenameToTrash =
+        !args.localWorktreeGitOptions.wslDistro &&
+        !parseWslPath(args.canonicalWorktreePath) &&
+        verifiedMarkerOptions.expectedMarker !== undefined
+      if (canRenameToTrash) {
+        const trashPath = await renameDirectoryToWorktreeTrash(args.canonicalWorktreePath)
+        if (trashPath) {
+          await args.onTrashed?.(trashPath)
+          await removeHostTree(trashPath, { signal: args.signal })
         }
-      )
+      } else {
+        await removeLocalWorktreePath(
+          args.canonicalWorktreePath,
+          args.localWorktreeGitOptions,
+          args.signal,
+          {
+            markerLast: true,
+            expectedMarker: args.expectedMarker ?? verifiedMarkerOptions.expectedMarker,
+            forbidAnyMarker: args.forbidAnyMarker || verifiedMarkerOptions.forbidAnyMarker,
+            expectedRoot: verifiedMarkerOptions.expectedRoot,
+            requireMarker: verifiedMarkerOptions.requireMarker
+          }
+        )
+      }
     } catch (error) {
       throwIfSignalAborted(args.signal)
       if (error instanceof CheckoutIdentityRefusal) {

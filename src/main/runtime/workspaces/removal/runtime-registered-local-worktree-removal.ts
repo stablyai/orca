@@ -34,6 +34,7 @@ import {
   waitForPendingWorktreeRemoval,
   waitForWorktreeRemovalAcceptance
 } from '../../../workspaces/removal/worktree-background-removal'
+import { recordWorktreeTrashPath } from '../../../workspaces/removal/worktree-removal-table'
 import { runSerializedWorktreeRemovalAcceptance } from '../../../workspaces/removal/worktree-removal-acceptance-queue'
 
 /** Runs after the previous same-repo removal was accepted; see runSerializedWorktreeRemovalAcceptance. */
@@ -233,6 +234,7 @@ export async function finishRuntimeLocalWorktreeRemoval(
       if (error instanceof CheckoutIdentityRefusal || native) {
         throw error
       }
+      const onTrashed = (trashPath: string) => recordWorktreeTrashPath(args.target.id, trashPath)
       const recovered = await recoverPartialLocalWorktreeRemoval({
         error,
         force: args.force,
@@ -243,6 +245,7 @@ export async function finishRuntimeLocalWorktreeRemoval(
         deleteBranch: args.deleteBranch,
         closeWatcher: args.closeWatchers,
         signal: checkoutDeleteSignal,
+        onTrashed,
         ...markerOptions,
         ...(!hasInlineGuard && beforeCheckoutDelete
           ? { beforeLeftoverDelete: beforeCheckoutDelete }
@@ -259,7 +262,8 @@ export async function finishRuntimeLocalWorktreeRemoval(
           localOptions,
           args.closeWatchers,
           checkoutDeleteSignal,
-          markerOptions
+          markerOptions,
+          onTrashed
         )
         await pruneGitWorktrees({ cwd: repo.path, ...localOptions }).catch(() => {})
         await cleanupRemovedWorktreePushTarget(args)

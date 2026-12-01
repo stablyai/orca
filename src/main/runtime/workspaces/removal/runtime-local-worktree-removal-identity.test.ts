@@ -11,9 +11,29 @@ import { removeTree } from '../../../../shared/file-write/windows-transient-lock
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { readCheckoutMarkerIdentity } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
-import { assertCheckoutNotReplaced } from '../../../workspaces/removal/worktree-removal-leftover'
+import {
+  assertCheckoutNotReplaced,
+  retryFailedRemovalUnlessRegistered
+} from '../../../workspaces/removal/worktree-removal-leftover'
 import { cleanupLocalOrphanedWorktreeDirectory } from '../../../workspaces/removal/local-orphaned-worktree-cleanup'
 import { recoverPartialLocalWorktreeRemoval } from '../../../workspaces/removal/local-worktree-removal-recovery'
+import {
+  loadWorktreeRemovalRecords,
+  retryFailedWorktreeRemoval
+} from '../../../workspaces/removal/worktree-background-removal'
+import {
+  closeWorktreeRemovalRecords,
+  failedWorktreeRemovals
+} from '../../../workspaces/removal/worktree-removal-table'
+import {
+  readWorktreeRemovalRecords,
+  writeWorktreeRemovalRecords
+} from '../../../workspaces/removal/worktree-removal-records'
+import {
+  renameDirectoryToWorktreeTrash,
+  sweepStaleWorktreeTrash
+} from '../../../workspaces/removal/worktree-trash'
+import { interruptedLocalWorktreeRemovalJob } from './runtime-interrupted-local-worktree-removal'
 import { finishRuntimeLocalWorktreeRemoval } from './runtime-registered-local-worktree-removal'
 
 const execFileAsync = promisify(execFile)
@@ -244,4 +264,126 @@ it('refuses a markerless directory swapped in during recovery watcher teardown',
   ).rejects.toThrow('A different checkout is now at')
 
   expect(existsSync(join(worktreePath, 'work.txt'))).toBe(true)
+})
+
+it('preserves a folder restored at the original path when retrying a trashed workspace delete', async () => {
+  const repoPath = join(scratchDir, 'repo')
+  const worktreePath = join(scratchDir, 'checkout')
+  const recordsDir = join(scratchDir, 'records')
+  await mkdir(recordsDir, { recursive: true })
+  await initRepo(repoPath)
+  await git(['worktree', 'add', '-q', worktreePath, '-b', 'feature'], repoPath)
+  const gitdir = await readCheckoutMarkerIdentity(worktreePath)
+  const savedGitFile = await import('node:fs/promises').then((fs) =>
+    fs.readFile(join(worktreePath, '.git'), 'utf8')
+  )
+  await git(['worktree', 'remove', '--force', worktreePath], repoPath)
+  await mkdir(worktreePath, { recursive: true })
+  await writeFile(join(worktreePath, '.git'), savedGitFile)
+  await writeFile(join(worktreePath, 'old.txt'), 'old\n')
+
+  const trashPath = await renameDirectoryToWorktreeTrash(worktreePath)
+  expect(trashPath).toMatch(/[/\\]\.orca-trash-[0-9a-f-]{36}$/i)
+  expect(existsSync(worktreePath)).toBe(false)
+
+  // Restore a completely different folder at the original path before the retry runs.
+  await mkdir(worktreePath, { recursive: true })
+  await writeFile(join(worktreePath, 'restored.txt'), 'keep me\n')
+
+  const worktreeId = 'repo::feature'
+  const record = {
+    worktreeId,
+    repoId: 'repo',
+    repoPath,
+    worktreePath,
+    trashPath: trashPath!,
+    branch: 'feature',
+    head: '',
+    gitdir,
+    deleteBranch: false,
+    force: true,
+    requestedAt: Date.now(),
+    failure: { message: 'previous delete failed', failedAt: Date.now() }
+  }
+  await writeWorktreeRemovalRecords(recordsDir, () => [record])
+  expect((await readWorktreeRemovalRecords(recordsDir))[0]?.trashPath).toBe(trashPath)
+
+  try {
+    await loadWorktreeRemovalRecords(recordsDir)
+    let retryPromise: Promise<unknown> | undefined
+    const accepted = await retryFailedRemovalUnlessRegistered(
+      worktreeId,
+      worktreePath,
+      [],
+      {},
+      (resolvedTrashPath) => {
+        retryPromise = retryFailedWorktreeRemoval(
+          worktreeId,
+          undefined,
+          (rec) =>
+            interruptedLocalWorktreeRemovalJob(rec, {
+              store: {
+                getRepos: () => [
+                  {
+                    id: 'repo',
+                    path: repoPath,
+                    displayName: 'repo',
+                    badgeColor: '',
+                    addedAt: 0
+                  }
+                ],
+                getRepo: () => ({
+                  id: 'repo',
+                  path: repoPath,
+                  displayName: 'repo',
+                  badgeColor: '',
+                  addedAt: 0
+                }),
+                getWorktreeMeta: () => undefined,
+                getSettings: () => ({})
+                // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test store only serves repo/meta/settings lookups used by interrupted removal.
+              } as unknown as RuntimeStore,
+              acquireWatcherRemoval: async () => ({ finish: async () => {} }),
+              closeWatchers: async () => {},
+              preservedBranchCleanup: {
+                preserveHead: (value) => value ?? {},
+                remember: () => {}
+              },
+              purge: () => {},
+              onRemoved: () => {},
+              publish: () => {}
+            }),
+          true,
+          false,
+          resolvedTrashPath
+        )
+        return retryPromise as Promise<Record<string, never>> | undefined
+      },
+      true
+    )
+    expect(accepted).toBe(true)
+    await retryPromise
+  } finally {
+    failedWorktreeRemovals.delete(worktreeId)
+    await closeWorktreeRemovalRecords()
+  }
+
+  expect(existsSync(trashPath!)).toBe(false)
+  expect(existsSync(join(worktreePath, 'restored.txt'))).toBe(true)
+})
+
+it('sweeps leftover sibling .orca-trash-* folders from a crash while keeping live worktrees', async () => {
+  const workspaceRoot = join(scratchDir, 'workspaces')
+  const liveWorktree = join(workspaceRoot, 'live-wt')
+  const crashedTrash = join(workspaceRoot, '.orca-trash-11111111-2222-3333-4444-555555555555')
+  await mkdir(liveWorktree, { recursive: true })
+  await writeFile(join(liveWorktree, 'keep.txt'), 'live\n')
+  await mkdir(join(crashedTrash, 'nested'), { recursive: true })
+  await writeFile(join(crashedTrash, 'nested', 'stale.txt'), 'stale\n')
+
+  const result = await sweepStaleWorktreeTrash([workspaceRoot])
+
+  expect(result.removed).toBe(1)
+  expect(existsSync(crashedTrash)).toBe(false)
+  expect(existsSync(join(liveWorktree, 'keep.txt'))).toBe(true)
 })
