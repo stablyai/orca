@@ -333,8 +333,9 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   // prettier-ignore
   jcode: { detectCmd: 'jcode', launchCmd: 'jcode', expectedProcess: 'jcode', promptInjectionMode: 'stdin-after-start', suppressOscColorQueryReplies: true },
   // glab execs its off-PATH `duo` binary; `--goal` submits into the TUI, while `run --goal` is headless.
+  // Attached, because glab claims a bare `--install`/`--update`/`--yes`/`-y` argument anywhere, even a goal value.
   // prettier-ignore
-  'gitlab-duo': { detectCmd: 'glab', launchCmd: 'glab duo cli', expectedProcess: 'duo', sharedLauncherCmd: true, promptInjectionMode: 'flag-interactive', interactivePromptFlag: '--goal' }
+  'gitlab-duo': { detectCmd: 'glab', launchCmd: 'glab duo cli', expectedProcess: 'duo', sharedLauncherCmd: true, promptInjectionMode: 'flag-interactive', interactivePromptFlag: '--goal=' }
 }
 
 export const TUI_AGENT_CONFIG: Record<TuiAgent, TuiAgentConfig> = Object.fromEntries(

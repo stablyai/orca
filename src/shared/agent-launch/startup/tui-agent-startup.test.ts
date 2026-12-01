@@ -76,7 +76,7 @@ describe('GitLab Duo startup', () => {
       platform: 'darwin'
     })
 
-    expect(plan?.launchCommand).toBe("glab duo cli --goal 'fix the failing tests'")
+    expect(plan?.launchCommand).toBe("glab duo cli '--goal=fix the failing tests'")
     expect(plan?.expectedProcess).toBe('duo')
     expect(plan?.followupPrompt).toBeNull()
   })

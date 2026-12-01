@@ -36,7 +36,7 @@ export type TuiAgentConfig = {
   launchCmdByPlatform?: Partial<Record<NodeJS.Platform, string>>
   expectedProcess: string
   promptInjectionMode: AgentPromptInjectionMode
-  /** Prompt flag for `flag-interactive` mode; defaults to `-i`. */
+  /** Prompt flag for `flag-interactive` mode; defaults to `-i`. A trailing `=` attaches the prompt as one argument. */
   interactivePromptFlag?: string
   /** detectCmd is a general-purpose CLI (e.g. `glab`); only expectedProcess or the full launchCmd identify the agent. */
   sharedLauncherCmd?: true
