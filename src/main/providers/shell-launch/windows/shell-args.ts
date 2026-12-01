@@ -23,9 +23,9 @@ import { WSL_GUEST_ROOT_MARKER_COMMAND } from '../../../../shared/shell/wsl/wsl-
 /** cmd.exe's own documented ceiling; callers that go through sshd budget below it. */
 export const CMD_EXE_COMMAND_LINE_MAX_CHARS = 8191
 const STARTUP_COMMAND_TEXT_MAX_CHARS = 6000
-// Includes ~400 encoded chars for the startup command mark so real commands keep the prior budget.
-const POWERSHELL_ENCODED_COMMAND_ARG_MAX_CHARS = 28_400
-const POWERSHELL_STAGED_COMMAND_ARG_MAX_CHARS = 30_000
+// The OSC 133 bootstrap is now ~28.7k encoded, so keep only the margin under CreateProcess's 32,767 ceiling.
+const POWERSHELL_ENCODED_COMMAND_ARG_MAX_CHARS = 31_000
+const POWERSHELL_STAGED_COMMAND_ARG_MAX_CHARS = 31_500
 const CMD_UTF8_SETUP_COMMAND = 'chcp 65001 > nul'
 export const ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE_ENV = 'ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE'
 const CMD_CODEX_LAUNCH_PREFLIGHT = `if defined ORCA_CODEX_LAUNCH_PREFLIGHT call %${ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE_ENV}%%ORCA_CODEX_LAUNCH_PREFLIGHT%%${ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE_ENV}% agent hooks prepare-codex > nul 2>&1`

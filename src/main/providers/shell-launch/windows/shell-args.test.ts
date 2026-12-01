@@ -2,8 +2,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { resolveWindowsShellLaunchArgs } from './shell-args'
 
-const POWERSHELL_ENCODED_COMMAND_ARG_MAX_CHARS = 28_400
-const POWERSHELL_STAGED_COMMAND_ARG_MAX_CHARS = 30_000
+const POWERSHELL_ENCODED_COMMAND_ARG_MAX_CHARS = 31_000
+const POWERSHELL_STAGED_COMMAND_ARG_MAX_CHARS = 31_500
 
 function decodePowerShellCommand(encodedCommand: string): string {
   return Buffer.from(encodedCommand, 'base64').toString('utf16le')
