@@ -312,7 +312,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     const interrupt = useNativeChatComposerInterrupt({
       inert: inputOwnedByCard,
       cancelPendingSends,
-      isWorking,
+      mayStop: isWorking || escapeStops,
       onStop,
       resolveTarget
     })
