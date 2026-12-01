@@ -81,10 +81,6 @@ export function parseOrcadServerTarballVersionFile(
   return { appVersion, orcadVersion, nodeVersion, target }
 }
 
-function recordField(value: object, key: string): unknown {
-  return Object.hasOwn(value, key) ? Reflect.get(value, key) : undefined
-}
-
 export function parseOrcadPendingActivationIntent(
   raw: string
 ): OrcadPendingActivationIntent | null {
@@ -94,16 +90,17 @@ export function parseOrcadPendingActivationIntent(
   } catch {
     return null
   }
-  if (!parsed || typeof parsed !== 'object') {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return null
   }
-  const schemaVersion = recordField(parsed, 'schemaVersion')
-  const candidateVersion = recordField(parsed, 'candidateVersion')
-  const candidateAppVersion = recordField(parsed, 'candidateAppVersion')
-  const buildHash = recordField(parsed, 'buildHash')
-  const fromVersion = recordField(parsed, 'fromVersion')
-  const requestedAt = recordField(parsed, 'requestedAt')
-  const incumbentPid = recordField(parsed, 'incumbentPid')
+  const fields = new Map<string, unknown>(Object.entries(parsed))
+  const schemaVersion = fields.get('schemaVersion')
+  const candidateVersion = fields.get('candidateVersion')
+  const candidateAppVersion = fields.get('candidateAppVersion')
+  const buildHash = fields.get('buildHash')
+  const fromVersion = fields.get('fromVersion')
+  const requestedAt = fields.get('requestedAt')
+  const incumbentPid = fields.get('incumbentPid')
   if (
     schemaVersion !== 1 ||
     typeof candidateVersion !== 'string' ||
@@ -140,14 +137,15 @@ export function parseOrcadUpdateFailureNotice(raw: string): OrcadUpdateFailureNo
   } catch {
     return null
   }
-  if (!parsed || typeof parsed !== 'object') {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return null
   }
-  const schemaVersion = recordField(parsed, 'schemaVersion')
-  const failurePhase = recordField(parsed, 'failurePhase')
-  const targetVersion = recordField(parsed, 'targetVersion')
-  const message = recordField(parsed, 'message')
-  const failedAt = recordField(parsed, 'failedAt')
+  const fields = new Map<string, unknown>(Object.entries(parsed))
+  const schemaVersion = fields.get('schemaVersion')
+  const failurePhase = fields.get('failurePhase')
+  const targetVersion = fields.get('targetVersion')
+  const message = fields.get('message')
+  const failedAt = fields.get('failedAt')
   if (
     schemaVersion !== 1 ||
     failurePhase !== 'install' ||
