@@ -249,7 +249,7 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
   }
 
   const superseded = (dispatchId: string) =>
-    `An earlier release of this terminal was superseded; newer release intent is pending. Check with: orca orchestration worker-show --dispatch ${dispatchId} --json`
+    `A newer release replaced this one and is pending. Inspect with: orca orchestration worker-show --dispatch ${dispatchId} --json`
 
   it.each(['busy', 'unknown'] as const)(
     'never defers, or restarts, a newer automatic request from a stale lane admission (%s)',
@@ -337,7 +337,7 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
     expect(receipt).toMatchObject({
       state: 'release_pending',
       processAction: 'none',
-      recovery: `A release request for this terminal is still pending; recovery will retry it after the next terminal inventory. Check with: orca orchestration worker-show --dispatch ${dispatchId} --json`
+      recovery: `This release request is still pending; recovery retries it after the next terminal inventory. Inspect with: orca orchestration worker-show --dispatch ${dispatchId} --json`
     })
     expect(row.release_state).toBe('requested')
   })

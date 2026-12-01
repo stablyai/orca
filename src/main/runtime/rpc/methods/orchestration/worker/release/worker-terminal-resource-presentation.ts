@@ -168,5 +168,5 @@ export function supersededReleaseRecovery(dispatchId: string): string {
 
 /** This release's own request is still requested at its revision, but only a committed close may act here. */
 export function pendingReleaseRecovery(dispatchId: string): string {
-  return `A release request for this terminal is still pending; recovery will retry it after the next terminal inventory. Check with: orca orchestration worker-show --dispatch ${dispatchId} --json`
+  return `This release request is still pending; recovery retries it after the next terminal inventory. Inspect with: orca orchestration worker-show --dispatch ${dispatchId} --json`
 }
