@@ -256,3 +256,14 @@ export async function retryFailedRemovalUnlessRegistered(
   await waitForWorktreeRemovalAcceptance(worktreeId)
   return true
 }
+
+/** Package a local removal outcome, suppressing preservedBranch and `removed` when a replacement checkout occupies the path. */
+export function worktreeRemovalOutcome(
+  result: RemoveWorktreeResult | undefined,
+  skipPurge: boolean
+): { result: RemoveWorktreeResult; notifyRemoved: boolean } {
+  return {
+    result: skipPurge ? { replacementCheckoutAtPath: true } : (result ?? {}),
+    notifyRemoved: !skipPurge
+  }
+}

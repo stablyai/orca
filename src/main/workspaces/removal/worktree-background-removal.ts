@@ -250,7 +250,9 @@ async function settleBackgroundWorktreeRemoval(
       return
     }
     const result = await job.run(stopSignal)
-    finishedWorktreeRemovals.add(record)
+    if (!result.replacementCheckoutAtPath) {
+      finishedWorktreeRemovals.add(record)
+    }
     settle = (settlement) => settlement.resolve(result)
   } catch (error) {
     if (stopSignal.aborted) {

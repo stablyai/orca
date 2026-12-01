@@ -1,7 +1,8 @@
 import { worktreeRemovalLifetime } from '../../../workspaces/removal/worktree-removal-lifetime'
 import {
   CheckoutIdentityRefusal,
-  isCheckoutRegisteredOrUnknown
+  isCheckoutRegisteredOrUnknown,
+  worktreeRemovalOutcome
 } from '../../../workspaces/removal/worktree-removal-leftover'
 import { prepareRegisteredLocalWorktreeRemoval } from './registered-local-worktree-preflight'
 import { getWorktreeSharedLinkPaths } from '../../../git/worktrees/content-paths/worktree-shared-directories'
@@ -218,7 +219,7 @@ export async function removeRegisteredLocalWorktree(
               await purgeRemoved(false)
             }
             removalCompleted = true
-            return { result: {}, notifyRemoved: !skipPurge }
+            return worktreeRemovalOutcome(undefined, skipPurge)
           } else {
             throw new Error(
               formatWorktreeRemovalError(error, canonicalWorktreePath, args.force ?? false)
@@ -242,7 +243,7 @@ export async function removeRegisteredLocalWorktree(
         await purgeRemoved(true)
       }
       // Omit preservedBranch when skipPurge skipped saving its cleanup target so force-delete is not offered.
-      return { result: skipPurge ? {} : (removalResult ?? {}), notifyRemoved: !skipPurge }
+      return worktreeRemovalOutcome(removalResult, skipPurge)
     }
     if (!background) {
       const { result } = await finish()

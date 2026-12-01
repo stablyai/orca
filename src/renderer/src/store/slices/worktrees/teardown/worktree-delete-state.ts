@@ -2,6 +2,7 @@ import type { WorktreeDeleteState, WorktreeDeleteStateTarget } from './worktree-
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { findKnownWorktreeById } from '../listing/detected-worktree-meta'
 
@@ -146,4 +147,27 @@ export function createClearWorktreeDeleteState(
       return { deleteStateByWorktreeId: next }
     })
   }
+}
+
+/** Clear deleting state and force-refresh the repo catalog when a replacement checkout occupies the path. */
+export function keepReplacementCheckout(
+  set: WorktreeSliceSet,
+  get: WorktreeSliceGet,
+  worktreeId: string,
+  deleteStateKey: string,
+  refreshHostId: ExecutionHostId | undefined
+): { ok: true; replacementCheckoutAtPath: true } {
+  set((s) => {
+    if (!s.deleteStateByWorktreeId[deleteStateKey]) {
+      return s
+    }
+    const next = { ...s.deleteStateByWorktreeId }
+    delete next[deleteStateKey]
+    return { deleteStateByWorktreeId: next }
+  })
+  void get().fetchWorktrees(getRepoIdFromWorktreeId(worktreeId), {
+    ...(refreshHostId ? { executionHostId: refreshHostId } : {}),
+    forceFresh: true
+  })
+  return { ok: true, replacementCheckoutAtPath: true }
 }

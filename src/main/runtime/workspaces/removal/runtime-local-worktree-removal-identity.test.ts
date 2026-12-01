@@ -729,8 +729,9 @@ it('does not purge metadata or emit removed when a live checkout occupies the or
     }
   )
 
-  await job.run(new AbortController().signal)
+  const result = await job.run(new AbortController().signal)
 
+  expect(result).toEqual({ replacementCheckoutAtPath: true })
   expect(existsSync(trashPath)).toBe(false)
   expect(existsSync(worktreePath)).toBe(true)
   expect(purged).toBe(false)
@@ -794,6 +795,7 @@ it('does not purge metadata or emit removed when a replacement checkout is regis
     expect(existsSync(join(worktreePath, 'replacement.txt'))).toBe(true)
     expect(purged).toBe(false)
     expect(outcome.notifyRemoved).toBe(false)
+    expect(outcome.result).toEqual({ replacementCheckoutAtPath: true })
   } finally {
     onTrashRecorded = undefined
   }
@@ -857,6 +859,7 @@ it('omits preservedBranch while keeping the branch in Git when a replacement che
 
     expect(purged).toBe(false)
     expect(outcome.notifyRemoved).toBe(false)
+    expect(outcome.result).toEqual({ replacementCheckoutAtPath: true })
     expect(outcome.result.preservedBranch).toBeUndefined()
     const retainedHead = (
       await execFileAsync('git', ['rev-parse', '--verify', 'refs/heads/feature'], { cwd: repoPath })

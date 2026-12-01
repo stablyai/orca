@@ -235,6 +235,8 @@ export type RemoveWorktreeResult = {
   archiveHookOverride?: ArchiveHookOverride
   /** Legacy clients receive acceptance before deletion finishes; capable clients wait for completion. */
   removing?: true
+  /** Present when a replacement checkout was detected (or could not be ruled out) at the vacated path, so host purge was skipped. */
+  replacementCheckoutAtPath?: true
 }
 
 export type ForceDeleteWorktreeBranchResult = {

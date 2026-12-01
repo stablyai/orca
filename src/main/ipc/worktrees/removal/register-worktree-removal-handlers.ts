@@ -115,7 +115,7 @@ export function registerWorktreeRemovalHandlers(
       } catch (error) {
         throw withNestedPreservedBranches(error, nestedPreservedBranches)
       }
-      if (!accepted.removing) {
+      if (!accepted.removing && !result.replacementCheckoutAtPath) {
         options?.onWorktreeLifecycle?.({
           kind: 'removed',
           worktreeId: args.worktreeId,

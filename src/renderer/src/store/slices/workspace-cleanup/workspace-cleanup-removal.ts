@@ -144,6 +144,9 @@ export async function removeWorkspaceCleanupCandidates(
       }
     )
     if (result.ok) {
+      if (result.replacementCheckoutAtPath) {
+        continue
+      }
       removedIds.push(candidate.worktreeId)
       removedIdentities.add(getWorkspaceCleanupCandidateIdentity(candidate))
       if (result.preservedBranch) {
