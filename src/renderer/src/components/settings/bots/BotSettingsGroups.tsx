@@ -24,6 +24,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useHostBots } from '@/lib/bot-catalog'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
+import { botHostNeedsBotMessage, useBotHostPagesOpen } from '@/lib/bot-host-page'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -284,8 +285,14 @@ function ServerGroup({ computer }: { computer: BotSettingsComputer }): React.JSX
 function LiveServerGroup({ computer }: { computer: BotSettingsComputer }): React.JSX.Element {
   const t = useTranslate()
   const host = computer.name
+  const pagesOpen = useBotHostPagesOpen(computer.hostId)
   return (
     <SettingsGroup icon={Server} title={host} detail={useServerAccountLine(computer)}>
+      {pagesOpen ? null : (
+        <p role="status" className="text-settings-detail text-muted-foreground">
+          {botHostNeedsBotMessage(host)}
+        </p>
+      )}
       <ServerEnableRow hostId={computer.hostId} host={host} />
       <ComputerBots computer={computer} />
       <ComputerConnectors computer={computer} />

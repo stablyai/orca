@@ -30236,6 +30236,7 @@
       },
       "thisComputer": "cet ordinateur",
       "pageUnrouted": "Impossible de joindre {{host}} pour ouvrir cette page dans son navigateur. Reconnectez {{host}}, puis réessayez.",
+      "createBotToConnect": "Créez un bot sur {{host}} pour connecter ceci.",
       "botWorkspaceUnavailable": "L’espace de travail de cet agent n’est pas disponible ici pour le moment, la page ne peut donc pas s’y ouvrir.",
       "signIn": {
         "waitingFirst": "Connectez-vous avec le compte Orca que {{host}} doit utiliser, dans le navigateur d’Orca pour {{host}}. Vérifiez que la page affiche {{code}}.",

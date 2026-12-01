@@ -21,6 +21,8 @@ import type {
   HttpLinkSourceOwner
 } from './browser/navigation/http-link-routing'
 import { readBots } from './bot-catalog-snapshot'
+import { useHostBots } from './bot-catalog'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { isSameBot, type BotRef } from './bot-hosts'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -75,14 +77,31 @@ export function openBotHostPageOrSay(
   return opened
 }
 
-/** Why a server's page opened nowhere: Orca's browser for it isn't reachable now. */
+/** Why a server's page opened nowhere: it has no bot to open it in, or its browser isn't reachable now. */
 export function botHostUnroutedMessage(hostId: ExecutionHostId): string {
   const host = selectExecutionHostDisplayLabel(useAppStore.getState(), hostId)
-  return translate(
-    'bots.host.pageUnrouted',
-    'Can’t reach {{host}} to open this page in its browser. Reconnect {{host}}, then try again.',
-    { host }
-  )
+  return hostBot(hostId)
+    ? translate(
+        'bots.host.pageUnrouted',
+        'Can’t reach {{host}} to open this page in its browser. Reconnect {{host}}, then try again.',
+        { host }
+      )
+    : botHostNeedsBotMessage(host)
+}
+
+export function botHostNeedsBotMessage(host: string): string {
+  return translate('bots.host.createBotToConnect', 'Create a bot on {{host}} to connect this.', {
+    host
+  })
+}
+
+/**
+ * Whether the host's sign-in pages can open from here: this computer's always, a server's only in
+ * one of its bots' workspaces. The web keeps its buttons: it signs in to Google by paste.
+ */
+export function useBotHostPagesOpen(hostId: ExecutionHostId): boolean {
+  const hasBot = useHostBots(hostId).length > 0
+  return hostId === LOCAL_EXECUTION_HOST_ID || isPairedWebClientWindow() || hasBot
 }
 
 /** The named bot, or with none named any bot of the host; never another bot in place of the named. */

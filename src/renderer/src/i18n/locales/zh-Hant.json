@@ -29828,6 +29828,7 @@
       },
       "thisComputer": "這台電腦",
       "pageUnrouted": "無法連線至 {{host}}，因此無法在其瀏覽器中開啟此頁面。請重新連線 {{host}}，然後再試一次。",
+      "createBotToConnect": "請在 {{host}} 上建立機器人以連接此項目。",
       "botWorkspaceUnavailable": "此代理程式的工作區目前無法在這裡使用，因此無法在該工作區開啟此頁面。",
       "signIn": {
         "waitingFirst": "請在 Orca 為 {{host}} 開啟的瀏覽器中，登入要供 {{host}} 使用的 Orca 帳戶。確認頁面顯示 {{code}}。",

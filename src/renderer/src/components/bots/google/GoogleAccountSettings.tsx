@@ -3,6 +3,7 @@ import { SettingsSubsectionHeader } from '@/components/settings/form-controls/Se
 import { GoogleIcon } from '@/components/icons/GoogleIcon'
 import { Button } from '@/components/ui/button'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useBotHostPagesOpen } from '@/lib/bot-host-page'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { GoogleStatusView } from '../../../../../shared/google/google-connect-types'
@@ -105,6 +106,7 @@ function ConnectPanel({ target }: { target: RuntimeClientTarget }): React.JSX.El
   const [choices, setChoices] = useState<GoogleServiceChoice[]>(['gmail'])
   const signIn = useGoogleSignIn(target)
   const setup = useNewAppSetup(target, signIn)
+  const pagesOpen = useBotHostPagesOpen(getRuntimeTargetHostId(target))
   return (
     <div className="space-y-3">
       <p className="text-sm font-medium">
@@ -122,13 +124,15 @@ function ConnectPanel({ target }: { target: RuntimeClientTarget }): React.JSX.El
           {signIn.state.kind === 'failed' ? (
             <GoogleSignInFailed error={signIn.state.error} onNewApp={setup.newApp} />
           ) : null}
-          <Button
-            size="sm"
-            disabled={choices.length === 0}
-            onClick={() => void signIn.connect(choices)}
-          >
-            {t('bots.google.connect', 'Connect Google')}
-          </Button>
+          {pagesOpen ? (
+            <Button
+              size="sm"
+              disabled={choices.length === 0}
+              onClick={() => void signIn.connect(choices)}
+            >
+              {t('bots.google.connect', 'Connect Google')}
+            </Button>
+          ) : null}
         </div>
       )}
       {setup.notices}

@@ -30675,6 +30675,7 @@
       },
       "thisComputer": "이 컴퓨터",
       "pageUnrouted": "{{host}}에 연결할 수 없어 해당 브라우저에서 이 페이지를 열 수 없습니다. {{host}}을(를) 다시 연결한 다음 다시 시도하세요.",
+      "createBotToConnect": "연결하려면 {{host}}에서 봇을 만드세요.",
       "botWorkspaceUnavailable": "현재 여기서 이 에이전트의 워크스페이스를 사용할 수 없어 해당 워크스페이스에서 페이지를 열 수 없습니다.",
       "signIn": {
         "waitingFirst": "{{host}}용 Orca 브라우저에서 {{host}}이(가) 사용할 Orca 계정으로 로그인하세요. 페이지에 {{code}}이(가) 표시되는지 확인하세요.",
