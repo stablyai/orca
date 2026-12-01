@@ -1336,7 +1336,8 @@
       "codexAccountDescription": "このボットが新しく始める Codex の会話とワーカーで使います。各会話は開始時のアカウントを使い続けます。",
       "codexAccountFollowSelection": "選択中のアカウントと同じ",
       "codexAccountMissing": "削除されたアカウント",
-      "codexAccountUnavailable": "Codex アカウントを読み込めませんでした"
+      "codexAccountUnavailable": "Codex アカウントを読み込めませんでした。割り当てたアカウントはそのままです。",
+      "codexAccountUnavailableValue": "利用できません"
     },
     "sharedLinks": {
       "bots": "Bots",

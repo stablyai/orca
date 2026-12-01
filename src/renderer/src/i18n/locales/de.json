@@ -2068,7 +2068,8 @@
       "codexAccountDescription": "Wird von neuen Codex-Unterhaltungen und Workern verwendet, die dieser Bot startet. Jede Unterhaltung behält das Konto, mit dem sie begonnen hat.",
       "codexAccountFollowSelection": "Wie das ausgewählte Konto",
       "codexAccountMissing": "Entferntes Konto",
-      "codexAccountUnavailable": "Codex-Konten konnten nicht gelesen werden"
+      "codexAccountUnavailable": "Codex-Konten konnten nicht gelesen werden. Das zugewiesene Konto bleibt erhalten.",
+      "codexAccountUnavailableValue": "Nicht verfügbar"
     },
     "windowMaterial": {
       "description": "Was hinter durchscheinenden Terminals angezeigt wird. Erfordert einen Neustart.",

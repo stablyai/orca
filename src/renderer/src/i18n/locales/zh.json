@@ -1347,7 +1347,8 @@
       "codexAccountDescription": "此机器人新启动的 Codex 对话和 worker 使用该账户。每个对话保留其开始时的账户。",
       "codexAccountFollowSelection": "与所选账户相同",
       "codexAccountMissing": "已删除的账户",
-      "codexAccountUnavailable": "无法读取 Codex 账户"
+      "codexAccountUnavailable": "无法读取 Codex 账户。已分配的账户保持不变。",
+      "codexAccountUnavailableValue": "不可用"
     },
     "automaticUpdates": {
       "title": "自动更新",

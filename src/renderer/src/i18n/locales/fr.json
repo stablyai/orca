@@ -1590,7 +1590,8 @@
       "codexAccountDescription": "Utilisé par les nouvelles conversations et les workers Codex que ce bot démarre. Chaque conversation garde le compte avec lequel elle a commencé.",
       "codexAccountFollowSelection": "Comme le compte sélectionné",
       "codexAccountMissing": "Compte supprimé",
-      "codexAccountUnavailable": "Impossible de lire les comptes Codex"
+      "codexAccountUnavailable": "Impossible de lire les comptes Codex. Le compte attribué est conservé.",
+      "codexAccountUnavailableValue": "Indisponible"
     },
     "windowMaterial": {
       "description": "Ce qui apparaît derrière les terminaux translucides. Nécessite un redémarrage.",

@@ -2999,7 +2999,8 @@
       "codexAccountDescription": "Usada pelas novas conversas e workers do Codex que este bot inicia. Cada conversa mantém a conta com que começou.",
       "codexAccountFollowSelection": "Igual à conta selecionada",
       "codexAccountMissing": "Conta removida",
-      "codexAccountUnavailable": "Não foi possível ler as contas do Codex"
+      "codexAccountUnavailable": "Não foi possível ler as contas do Codex. A conta atribuída é mantida.",
+      "codexAccountUnavailableValue": "Indisponível"
     },
     "automaticUpdates": {
       "title": "Atualizações automáticas",

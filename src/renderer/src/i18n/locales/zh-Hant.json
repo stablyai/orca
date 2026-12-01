@@ -1785,7 +1785,8 @@
       "codexAccountDescription": "此機器人新啟動的 Codex 對話與 worker 使用該帳戶。每個對話保留其開始時的帳戶。",
       "codexAccountFollowSelection": "與所選帳戶相同",
       "codexAccountMissing": "已移除的帳戶",
-      "codexAccountUnavailable": "無法讀取 Codex 帳戶"
+      "codexAccountUnavailable": "無法讀取 Codex 帳戶。已指派的帳戶保持不變。",
+      "codexAccountUnavailableValue": "無法使用"
     },
     "windowMaterial": {
       "description": "半透明終端機後方顯示的內容。需要重新啟動。",

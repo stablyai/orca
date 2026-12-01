@@ -1212,7 +1212,8 @@
       "codexAccountDescription": "La usan las conversaciones y los workers de Codex que este bot empieza a partir de ahora. Cada conversación conserva la cuenta con la que empezó.",
       "codexAccountFollowSelection": "La cuenta seleccionada",
       "codexAccountMissing": "Cuenta eliminada",
-      "codexAccountUnavailable": "No se pudieron leer las cuentas de Codex"
+      "codexAccountUnavailable": "No se pudieron leer las cuentas de Codex. Se conserva la cuenta asignada.",
+      "codexAccountUnavailableValue": "No disponible"
     },
     "windowMaterial": {
       "description": "Lo que se ve detrás de los terminales translúcidos. Requiere reiniciar.",

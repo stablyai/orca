@@ -2064,7 +2064,8 @@
       "codexAccountDescription": "Bu botun başlattığı yeni Codex sohbetleri ve worker'ları tarafından kullanılır. Her sohbet başladığı hesabı korur.",
       "codexAccountFollowSelection": "Seçili hesapla aynı",
       "codexAccountMissing": "Kaldırılan hesap",
-      "codexAccountUnavailable": "Codex hesapları okunamadı"
+      "codexAccountUnavailable": "Codex hesapları okunamadı. Atanan hesap korunur.",
+      "codexAccountUnavailableValue": "Kullanılamıyor"
     },
     "automaticUpdates": {
       "title": "Otomatik güncellemeler",

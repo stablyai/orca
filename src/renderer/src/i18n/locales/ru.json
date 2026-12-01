@@ -1884,7 +1884,8 @@
       "codexAccountDescription": "Используется новыми разговорами и воркерами Codex, которые запускает этот бот. Каждый разговор сохраняет аккаунт, с которым начался.",
       "codexAccountFollowSelection": "Как выбранный аккаунт",
       "codexAccountMissing": "Удалённый аккаунт",
-      "codexAccountUnavailable": "Не удалось прочитать аккаунты Codex"
+      "codexAccountUnavailable": "Не удалось прочитать аккаунты Codex. Назначенный аккаунт сохраняется.",
+      "codexAccountUnavailableValue": "Недоступно"
     },
     "automaticUpdates": {
       "title": "Автоматические обновления",

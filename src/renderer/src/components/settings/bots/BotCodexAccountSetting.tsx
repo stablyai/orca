@@ -73,10 +73,7 @@ export function BotCodexAccountSetting({
           aria-label={t('settings.bots.codexAccount', 'Codex account')}
         >
           <SelectValue
-            placeholder={t(
-              'settings.bots.codexAccountUnavailable',
-              'Codex accounts could not be read'
-            )}
+            placeholder={t('settings.bots.codexAccountUnavailableValue', 'Unavailable')}
           />
         </SelectTrigger>
         <SelectContent>
@@ -95,6 +92,14 @@ export function BotCodexAccountSetting({
           ) : null}
         </SelectContent>
       </Select>
+      {choice.kind === 'unavailable' ? (
+        <p className="text-xs leading-4 text-muted-foreground">
+          {t(
+            'settings.bots.codexAccountUnavailable',
+            'Codex accounts could not be read. The assigned account is kept.'
+          )}
+        </p>
+      ) : null}
     </div>
   )
 }
