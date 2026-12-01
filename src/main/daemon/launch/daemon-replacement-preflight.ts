@@ -121,8 +121,9 @@ export async function prepareDaemonReplacement(
           getAppEnvironment().getVersion()
         ))
       if (identity === 'mismatch' || stalePackagedBundle) {
-        // Code freshness must not cost live PTYs; use atomic owner-side shutdownIfIdle so a
-        // session admitted between census and retirement can never be killed.
+        // Code freshness must not cost live PTYs; release our own adoption probe connection first
+        // so the incumbent sees only cleanupDaemonForProtocol's client during shutdownIfIdle.
+        releaseAdoptionClient()
         const replacementLabel = stalePackagedBundle
           ? 'launched before the current app bundle was installed'
           : 'launched from a different app path'
