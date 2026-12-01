@@ -3,19 +3,29 @@ import type {
   AgentJournalSubmission
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { structuredAgentTurnAnchors } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { MAX_EARLIER_OPERATIONS_QUERY } from '../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-send-recorded-params'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
-import type { indexBotGroupJournal } from '../../../../shared/bots/bot-group'
+import type { NativeChatOlderPageResult } from '../native-chat/viewport/history/native-chat-pagination'
 
-function isBotGroupTurnLoaded(
-  items: readonly AgentJournalRenderItem[],
-  hasTurnRows: boolean
-): boolean {
-  if (items.length === 0) {
-    return false
-  }
-  return !hasTurnRows || items.some((item) => item.body.kind === 'turn')
+export type BotGroupHistoryPagingOptions = {
+  target: RuntimeClientTarget
+  sessionId: string
+  operationIds: readonly string[]
+  visible: boolean
+  epoch: string | null
+  readCurrent: boolean
+  hasOlder: boolean
+  loadingOlder: boolean
+  olderHistoryGeneration: number
+  journalItems: readonly AgentJournalRenderItem[]
+  submissions: readonly AgentJournalSubmission[]
+  holdsQueuedMessage: (operationId: string) => boolean
+  loadOlder: () => Promise<NativeChatOlderPageResult>
+  retainHistory: () => () => void
+  trimHistory: () => void
 }
 
 export type BotGroupMissingOperations = {
@@ -23,6 +33,13 @@ export type BotGroupMissingOperations = {
   admittedOnPage: boolean
   missingPrecedesLoaded: boolean
   hasTurnRows: boolean
+}
+
+export const EMPTY_BOT_GROUP_MISSING_OPERATIONS: BotGroupMissingOperations = {
+  missingKey: '',
+  admittedOnPage: false,
+  missingPrecedesLoaded: false,
+  hasTurnRows: false
 }
 
 export type BotGroupPagingTracker = {
@@ -67,17 +84,15 @@ export function classifyMissingBotGroupOperations(
   operationIds: readonly string[],
   journalItems: readonly AgentJournalRenderItem[],
   submissions: readonly AgentJournalSubmission[],
-  groupTurnItems: ReturnType<typeof indexBotGroupJournal>,
   holdsQueuedMessage: (operationId: string) => boolean,
   oldestSequence: number | null
 ): BotGroupMissingOperations {
   if (operationIds.length === 0) {
-    return {
-      missingKey: '',
-      admittedOnPage: false,
-      missingPrecedesLoaded: false,
-      hasTurnRows: false
-    }
+    return EMPTY_BOT_GROUP_MISSING_OPERATIONS
+  }
+  const openedTurnByAnchor = new Map<string, string>()
+  for (const [turnId, anchor] of structuredAgentTurnAnchors(journalItems, submissions)) {
+    openedTurnByAnchor.set(anchor, turnId)
   }
   const submissionById = new Map<string, AgentJournalSubmission>()
   for (const submission of submissions) {
@@ -86,37 +101,47 @@ export function classifyMissingBotGroupOperations(
       submissionById.set(submission.queuedMessageId, submission)
     }
   }
-  const itemSequenceById = new Map<string, number>()
-  let hasTurnRows = false
+  const itemById = new Map<string, AgentJournalRenderItem>()
+  const loadedTurnIds = new Set<string>()
   for (const item of journalItems) {
-    itemSequenceById.set(item.itemId, item.sequence)
-    if (item.body.kind === 'turn') {
-      hasTurnRows = true
+    itemById.set(item.itemId, item)
+    if (readAgentJournalTurn(item.body) !== null) {
+      loadedTurnIds.add(item.itemId)
+      if (item.turnScope?.kind === 'turn') {
+        loadedTurnIds.add(item.turnScope.turnItemId)
+      }
     }
   }
+  const hasTurnRows = loadedTurnIds.size > 0
   let lastLoadedIndex = -1
   const candidates: { id: string; index: number }[] = []
   const seen = new Set<string>()
   let admittedOnPage = false
   for (let index = 0; index < operationIds.length; index += 1) {
     const id = operationIds[index]
-    if (isBotGroupTurnLoaded(groupTurnItems(id), hasTurnRows)) {
+    const submission = submissionById.get(id)
+    const providerId = submission?.providerItemId
+    const promptKey = agentJournalSubmissionKey(submission?.clientMessageId ?? id)
+    const prompt = itemById.get(promptKey) ?? (providerId ? itemById.get(providerId) : undefined)
+    const turnId =
+      (prompt?.turnScope?.kind === 'turn' ? prompt.turnScope.turnItemId : undefined) ??
+      openedTurnByAnchor.get(promptKey) ??
+      (providerId ? openedTurnByAnchor.get(providerId) : undefined) ??
+      submission?.answeredInTurn?.turnItemId
+    if (turnId !== undefined && loadedTurnIds.has(turnId)) {
       lastLoadedIndex = index
       continue
     }
     if (seen.has(id) || holdsQueuedMessage(id)) {
       continue
     }
-    const submission = submissionById.get(id)
     if (submission && submission.dispatchState !== 'accepted') {
       continue
     }
     seen.add(id)
     candidates.push({ id, index })
     if (submission?.dispatchState === 'accepted') {
-      const openerSeq =
-        itemSequenceById.get(agentJournalSubmissionKey(submission.clientMessageId)) ??
-        (submission.providerItemId ? itemSequenceById.get(submission.providerItemId) : undefined)
+      const openerSeq = prompt?.sequence
       if (openerSeq === undefined || (oldestSequence !== null && openerSeq <= oldestSequence)) {
         admittedOnPage = true
       }

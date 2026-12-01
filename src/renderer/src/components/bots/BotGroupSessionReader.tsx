@@ -52,7 +52,6 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     olderHistoryGeneration: controller.olderHistoryGeneration,
     journalItems: controller.journalItems,
     submissions: controller.submissions,
-    groupTurnItems,
     holdsQueuedMessage: controller.queuedMessages.holds,
     loadOlder: controller.loadOlder,
     retainHistory: controller.retainHistory,

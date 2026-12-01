@@ -390,12 +390,23 @@ function installSyntheticServer(
 }
 
 function NormalChatReader({ sessionId, visible }: { sessionId: string; visible: boolean }): null {
-  useStructuredAgentSessionRead({
-    sessionId,
-    target: TARGET,
-    isVisible: visible
-  })
+  useStructuredAgentSessionRead({ sessionId, target: TARGET, isVisible: visible })
   return null
+}
+
+function mountReader(sessionId: string, operationIds: readonly string[], visible = true) {
+  const box: { current: BotGroupSession | null } = { current: null }
+  const view = render(
+    <BotGroupSessionReader
+      target={TARGET}
+      turn={{ sessionId, agent: 'codex', operationIds }}
+      visible={visible}
+      report={(_id, session) => {
+        box.current = session
+      }}
+    />
+  )
+  return { box, view }
 }
 
 describe('BotGroupSessionReader on unified bounded history path', () => {
@@ -567,22 +578,10 @@ describe('BotGroupSessionReader on unified bounded history path', () => {
     const sessionId = 'bot-group-member-split-120'
     const journal = buildSplit120RowTurn()
     installSyntheticServer(sessionId, journal)
-    let latest: BotGroupSession | null = null
-
-    render(
-      <BotGroupSessionReader
-        target={TARGET}
-        turn={{ sessionId, agent: 'codex', operationIds: journal.operationIds }}
-        visible
-        report={(_id, session) => {
-          latest = session
-        }}
-      />
-    )
-
+    const { box } = mountReader(sessionId, journal.operationIds)
     await waitFor(() => {
-      expect(latest?.journalItems.length).toBe(120)
-      expect(latest?.groupTurnItems('op-split').length).toBe(120)
+      expect(box.current?.journalItems.length).toBe(120)
+      expect(box.current?.groupTurnItems('op-split').length).toBe(120)
     })
   })
 
@@ -590,25 +589,13 @@ describe('BotGroupSessionReader on unified bounded history path', () => {
     const sessionId = 'bot-group-member-new-op'
     const journal = build100RowJournal()
     const server = installSyntheticServer(sessionId, journal)
-    let latest: BotGroupSession | null = null
-
     // Room only shows turns 2..4 (already in initial 75 rows) plus a brand-new op-5 not yet admitted.
-    render(
-      <BotGroupSessionReader
-        target={TARGET}
-        turn={{ sessionId, agent: 'codex', operationIds: ['op-2', 'op-3', 'op-4', 'op-5'] }}
-        visible
-        report={(_id, session) => {
-          latest = session
-        }}
-      />
-    )
+    const { box } = mountReader(sessionId, ['op-2', 'op-3', 'op-4', 'op-5'])
 
     await waitFor(() => {
-      expect(latest?.readCurrent).toBe(true)
+      expect(box.current?.readCurrent).toBe(true)
       expect(server.earlierOperationsCalls).toHaveLength(1)
     })
-
     // Only initial tail; zero `before` calls because op-5 is not in older history.
     expect(server.historyRequests.map((r) => r.direction)).toEqual(['tail'])
   })
@@ -618,47 +605,26 @@ describe('BotGroupSessionReader on unified bounded history path', () => {
     const sessionId = 'bot-group-member-retry-cap'
     const journal = build100RowJournal()
     const server = installSyntheticServer(sessionId, journal, { failBeforeCount: 100 })
-
-    render(
-      <BotGroupSessionReader
-        target={TARGET}
-        turn={{ sessionId, agent: 'codex', operationIds: journal.operationIds }}
-        visible
-        report={() => {}}
-      />
-    )
+    mountReader(sessionId, journal.operationIds)
 
     // Advance through initial hydration, lookup, and all 3 exponential backoff windows (500 + 1000 + 2000 ms) plus 60 s idle.
     for (let step = 0; step < 20; step += 1) {
       await vi.advanceTimersByTimeAsync(1_000)
     }
     await vi.advanceTimersByTimeAsync(60_000)
-
-    const beforeCalls = server.historyRequests.filter((r) => r.direction === 'before')
     // 1 initial attempt + 3 bounded retries = 4 total, never an uncapped tight retry loop.
-    expect(beforeCalls).toHaveLength(4)
+    expect(server.historyRequests.filter((r) => r.direction === 'before')).toHaveLength(4)
   })
 
   it('falls back cleanly on older remote hosts returning method_not_found for earlierOperations', async () => {
     const sessionId = 'bot-group-member-legacy-host'
     const journal = build100RowJournal()
     installSyntheticServer(sessionId, journal, { legacyHost: true })
-    let latest: BotGroupSession | null = null
-
-    render(
-      <BotGroupSessionReader
-        target={TARGET}
-        turn={{ sessionId, agent: 'codex', operationIds: journal.operationIds }}
-        visible
-        report={(_id, session) => {
-          latest = session
-        }}
-      />
-    )
+    const { box } = mountReader(sessionId, journal.operationIds)
 
     await waitFor(() => {
-      expect(latest?.journalItems.length).toBe(100)
-      expect(latest?.groupTurnItems('op-1').length).toBe(25)
+      expect(box.current?.journalItems.length).toBe(100)
+      expect(box.current?.groupTurnItems('op-1').length).toBe(25)
     })
   })
 
@@ -667,26 +633,11 @@ describe('BotGroupSessionReader on unified bounded history path', () => {
     const journal = build100RowJournal()
     const server = installSyntheticServer(sessionId, journal)
     const preClearOps = Array.from({ length: 135 }, (_, index) => `pre-clear-op-${index + 1}`)
-    let latest: BotGroupSession | null = null
-
-    render(
-      <BotGroupSessionReader
-        target={TARGET}
-        turn={{
-          sessionId,
-          agent: 'codex',
-          operationIds: [...preClearOps, ...journal.operationIds]
-        }}
-        visible
-        report={(_id, session) => {
-          latest = session
-        }}
-      />
-    )
+    const { box } = mountReader(sessionId, [...preClearOps, ...journal.operationIds])
 
     await waitFor(() => {
-      expect(latest?.journalItems.length).toBe(100)
-      expect(latest?.groupTurnItems('op-1').length).toBe(25)
+      expect(box.current?.journalItems.length).toBe(100)
+      expect(box.current?.groupTurnItems('op-1').length).toBe(25)
     })
 
     expect(server.earlierOperationsCalls).toHaveLength(2)

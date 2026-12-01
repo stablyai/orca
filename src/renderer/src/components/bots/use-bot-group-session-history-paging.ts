@@ -1,17 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type {
-  AgentJournalRenderItem,
-  AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { indexBotGroupJournal } from '../../../../shared/bots/bot-group'
-import type { NativeChatOlderPageResult } from '../native-chat/viewport/history/native-chat-pagination'
 import {
   classifyMissingBotGroupOperations,
   createBotGroupPagingTracker,
+  EMPTY_BOT_GROUP_MISSING_OPERATIONS,
   queryEarliestEarlierOperation,
   resetBotGroupPagingTracker,
+  type BotGroupHistoryPagingOptions,
   type BotGroupPagingTracker
 } from './bot-group-missing-operations'
 
@@ -19,25 +14,6 @@ const BOT_GROUP_OLDER_PAGE_RETRIES = 3
 const BOT_GROUP_OLDER_PAGE_RETRY_BASE_MS = 500
 /** Cap legacy fallback paging when an older host lacks `agentSession.earlierOperations`. */
 const BOT_GROUP_LEGACY_FALLBACK_PAGES = 4
-
-type BotGroupHistoryPagingOptions = {
-  target: RuntimeClientTarget
-  sessionId: string
-  operationIds: readonly string[]
-  visible: boolean
-  epoch: string | null
-  readCurrent: boolean
-  hasOlder: boolean
-  loadingOlder: boolean
-  olderHistoryGeneration: number
-  journalItems: readonly AgentJournalRenderItem[]
-  submissions: readonly AgentJournalSubmission[]
-  groupTurnItems: ReturnType<typeof indexBotGroupJournal>
-  holdsQueuedMessage: (operationId: string) => boolean
-  loadOlder: () => Promise<NativeChatOlderPageResult>
-  retainHistory: () => () => void
-  trimHistory: () => void
-}
 
 export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptions): void {
   const {
@@ -52,7 +28,6 @@ export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptio
     olderHistoryGeneration,
     journalItems,
     submissions,
-    groupTurnItems,
     holdsQueuedMessage,
     loadOlder,
     retainHistory,
@@ -71,18 +46,33 @@ export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptio
     }
   }, [visible, retainHistory, trimHistory])
 
-  const missingState = useMemo(
-    () =>
-      classifyMissingBotGroupOperations(
-        operationIds,
-        journalItems,
-        submissions,
-        groupTurnItems,
-        holdsQueuedMessage,
-        oldestSequence
-      ),
-    [operationIds, journalItems, submissions, groupTurnItems, holdsQueuedMessage, oldestSequence]
-  )
+  const missingState = useMemo(() => {
+    if (
+      !visible ||
+      !readCurrent ||
+      !hasOlder ||
+      oldestSequence === null ||
+      operationIds.length === 0
+    ) {
+      return EMPTY_BOT_GROUP_MISSING_OPERATIONS
+    }
+    return classifyMissingBotGroupOperations(
+      operationIds,
+      journalItems,
+      submissions,
+      holdsQueuedMessage,
+      oldestSequence
+    )
+  }, [
+    visible,
+    readCurrent,
+    hasOlder,
+    oldestSequence,
+    operationIds,
+    journalItems,
+    submissions,
+    holdsQueuedMessage
+  ])
   const missingIds = useMemo(
     () => (missingState.missingKey ? missingState.missingKey.split('\n') : []),
     [missingState.missingKey]
