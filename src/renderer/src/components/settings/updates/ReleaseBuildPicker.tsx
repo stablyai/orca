@@ -43,7 +43,8 @@ export function ReleaseBuildPicker({
   onRefresh,
   refreshing = false,
   disabled,
-  placeholder
+  placeholder,
+  triggerRef
 }: {
   builds: readonly ReleaseBuild[]
   selectedTag: string | null
@@ -54,6 +55,7 @@ export function ReleaseBuildPicker({
   refreshing?: boolean
   disabled: boolean
   placeholder: string
+  triggerRef?: React.Ref<HTMLButtonElement>
 }): React.JSX.Element {
   const t = useTranslate()
   const buildLabel = t('auto.components.settings.ReleaseBuildPicker.build', 'Build')
@@ -62,6 +64,10 @@ export function ReleaseBuildPicker({
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const languageRevision = useUiLanguageRevision()
+  // Clear open when disabled so a later repopulation cannot reopen from stale state.
+  if (disabled && open) {
+    setOpen(false)
+  }
   const entries = useMemo(
     () =>
       builds.map((build) => {
@@ -90,6 +96,7 @@ export function ReleaseBuildPicker({
     >
       <PopoverTrigger asChild>
         <Button
+          ref={triggerRef}
           type="button"
           variant="outline"
           size="sm"
@@ -129,8 +136,23 @@ export function ReleaseBuildPicker({
                     'auto.components.settings.ReleaseChannelSection.refresh',
                     'Refresh build list'
                   )}
-                  disabled={refreshing}
-                  onClick={onRefresh}
+                  // Keep focus stable while spinning; click/key handlers enforce the guard.
+                  aria-disabled={refreshing}
+                  onClick={() => {
+                    if (!refreshing) {
+                      onRefresh()
+                    }
+                  }}
+                  // cmdk picks its highlighted row on Enter; isolate this button's activation keys.
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      if (!refreshing) {
+                        onRefresh()
+                      }
+                    }
+                  }}
                 >
                   {refreshing ? <Loader2 className="animate-spin" /> : <RefreshCw />}
                 </Button>

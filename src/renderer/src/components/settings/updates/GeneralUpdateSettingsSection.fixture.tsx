@@ -122,6 +122,22 @@ export const channelFortyBuilds = about(
     }
   }
 )
+export const channelFortyBuildsNarrow = defineFixture({
+  ...channelFortyBuilds,
+  width: CARD_340_FRAME
+})
+
+export const channelError = about(
+  { state: 'not-available' },
+  {
+    width: CARD_520_FRAME,
+    setup: () =>
+      stubApi(DEV_VERSION, [], {
+        listError: 'Could not reach the release feed.'
+      }),
+    interact: revealChannel
+  }
+)
 
 export const serversOne = defineFixture({
   ...about({ state: 'not-available' }, { width: CARD_520_FRAME }),

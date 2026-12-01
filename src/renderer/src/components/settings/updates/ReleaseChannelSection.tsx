@@ -35,7 +35,11 @@ export function ReleaseChannelSection(): React.JSX.Element {
   const [loadError, setLoadError] = useState<UpdaterCodedMessage | null>(null)
   const [loading, setLoading] = useState(false)
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
+  const [settledOnce, setSettledOnce] = useState(false)
   const channelLabelId = useId()
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const rowRefreshRef = useRef<HTMLButtonElement>(null)
+  const restoreFocusTarget = useRef<'trigger' | 'rowRefresh' | null>(null)
 
   const platform = getShortcutPlatform()
   const arch = window.api?.platform?.get?.()?.arch
@@ -83,22 +87,33 @@ export function ReleaseChannelSection(): React.JSX.Element {
   const latestRequestRef = useRef(0)
 
   const loadBuilds = useCallback(
-    async (channel: ReleaseChannel, options?: { force?: boolean }): Promise<void> => {
+    async (
+      channel: ReleaseChannel,
+      options?: { force?: boolean; preserveSelection?: boolean }
+    ): Promise<void> => {
       const requestId = latestRequestRef.current + 1
       latestRequestRef.current = requestId
       const isStale = (): boolean => latestRequestRef.current !== requestId
       setLoading(true)
       setLoadError(null)
       try {
-        const result = await window.api.updater.listBuilds(channel, options)
+        const result = await window.api.updater.listBuilds(channel, { force: options?.force })
         if (isStale()) {
           return
         }
         if (result.ok) {
           setBuilds(result.builds)
-          setSelectedTag(result.builds[0]?.tag ?? null)
+          setSelectedTag((current) => {
+            if (!options?.preserveSelection) {
+              return result.builds[0]?.tag ?? null
+            }
+            return current !== null && result.builds.some((build) => build.tag === current)
+              ? current
+              : null
+          })
         } else {
           setBuilds(null)
+          setSelectedTag(null)
           setLoadError(result)
         }
       } catch (error) {
@@ -106,11 +121,13 @@ export function ReleaseChannelSection(): React.JSX.Element {
           return
         }
         setBuilds(null)
+        setSelectedTag(null)
         setLoadError({ message: errorMessage(error) })
       } finally {
         // Only the newest request may clear loading; old completions must not flash No builds.
         if (!isStale()) {
           setLoading(false)
+          setSettledOnce(true)
         }
       }
     },
@@ -123,6 +140,8 @@ export function ReleaseChannelSection(): React.JSX.Element {
     if (appVersion === null || runningChannel === null) {
       return
     }
+    restoreFocusTarget.current = null
+    setSettledOnce(false)
     setBuilds(null)
     setSelectedTag(null)
     void loadBuilds(activeChannel)
@@ -178,15 +197,42 @@ export function ReleaseChannelSection(): React.JSX.Element {
     DEV_CHANNEL_PLATFORM_LABEL
   )
 
-  const showRowRefresh = !loading && !versionLoading && (!builds || builds.length === 0)
-  const handleRefresh = (): void => {
+  const hasBuilds = Boolean(builds && builds.length > 0)
+  // Keep row Refresh mounted through empty/error retries so keyboard focus does not drop mid-request.
+  const showRowRefresh = !hasBuilds && (settledOnce || shownError !== null)
+  const refreshing = loading || versionLoading
+
+  useEffect(() => {
+    if (refreshing) {
+      return
+    }
+    if (hasBuilds && restoreFocusTarget.current === 'trigger') {
+      restoreFocusTarget.current = null
+      triggerRef.current?.focus()
+    } else if (!hasBuilds && showRowRefresh && restoreFocusTarget.current === 'rowRefresh') {
+      restoreFocusTarget.current = null
+      rowRefreshRef.current?.focus()
+    } else {
+      restoreFocusTarget.current = null
+    }
+  }, [hasBuilds, refreshing, showRowRefresh])
+
+  const handleRefresh = (source: 'row' | 'picker'): void => {
+    if (refreshing) {
+      return
+    }
+    restoreFocusTarget.current = source === 'row' ? 'trigger' : 'rowRefresh'
     if (runningChannel === null) {
       loadVersion()
     } else {
-      void loadBuilds(activeChannel, { force: true })
+      void loadBuilds(activeChannel, { force: true, preserveSelection: hasBuilds })
     }
   }
   const errorText = shownError ? updaterMessageText(shownError) : null
+  const unvettedWarning = t(
+    'settings.about.channel.unvetted',
+    'Unvetted builds can break. Downgrades allowed.'
+  )
 
   return (
     <>
@@ -223,26 +269,33 @@ export function ReleaseChannelSection(): React.JSX.Element {
           <div className="flex min-w-0 flex-1">
             <ReleaseBuildPicker
               key={activeChannel}
+              triggerRef={triggerRef}
               builds={builds ?? []}
               selectedTag={selectedTag}
               runningVersion={appVersion}
               onSelect={setSelectedTag}
-              onRefresh={handleRefresh}
-              refreshing={loading || versionLoading}
-              disabled={runningChannel === null || loading || !builds || builds.length === 0}
+              onRefresh={() => handleRefresh('picker')}
+              refreshing={refreshing}
+              disabled={runningChannel === null || !hasBuilds}
               placeholder={
-                loading || (builds === null && shownError === null)
-                  ? t(
-                      'auto.components.settings.ReleaseChannelSection.loadingBuilds',
-                      'Loading builds…'
-                    )
-                  : t('auto.components.settings.ReleaseChannelSection.noBuilds', 'No builds found')
+                hasBuilds
+                  ? t('auto.components.settings.ReleaseBuildPicker.build', 'Build')
+                  : loading || (builds === null && shownError === null)
+                    ? t(
+                        'auto.components.settings.ReleaseChannelSection.loadingBuilds',
+                        'Loading builds…'
+                      )
+                    : t(
+                        'auto.components.settings.ReleaseChannelSection.noBuilds',
+                        'No builds found'
+                      )
               }
             />
           </div>
           <div className="flex shrink-0 items-center justify-end gap-2">
             {showRowRefresh ? (
               <Button
+                ref={rowRefreshRef}
                 variant="ghost"
                 size="icon-sm"
                 type="button"
@@ -250,17 +303,20 @@ export function ReleaseChannelSection(): React.JSX.Element {
                   'auto.components.settings.ReleaseChannelSection.refresh',
                   'Refresh build list'
                 )}
-                disabled={loading || versionLoading}
-                onClick={handleRefresh}
+                // Keep focus on the button while retrying; click guard enforces aria-disabled.
+                aria-disabled={refreshing}
+                onClick={() => handleRefresh('row')}
               >
-                {loading || versionLoading ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+                {refreshing ? <Loader2 className="animate-spin" /> : <RefreshCw />}
               </Button>
             ) : null}
             <Button
               variant="outline"
               size="sm"
               type="button"
-              disabled={runningChannel === null || !selectedBuild || busy || isRunningBuild}
+              disabled={
+                runningChannel === null || !selectedBuild || busy || isRunningBuild || refreshing
+              }
               onClick={() => {
                 if (!selectedBuild) {
                   return
@@ -304,8 +360,11 @@ export function ReleaseChannelSection(): React.JSX.Element {
             )}
           </p>
         ) : selectedBuild && !isRunningBuild && !busy ? (
-          <p className="mt-2 truncate text-settings-detail text-muted-foreground">
-            {t('settings.about.channel.unvetted', 'Unvetted builds can break. Downgrades allowed.')}
+          <p
+            title={unvettedWarning}
+            className="mt-2 truncate text-settings-detail text-muted-foreground"
+          >
+            {unvettedWarning}
           </p>
         ) : null}
       </div>

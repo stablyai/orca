@@ -86,11 +86,18 @@ const SERVERS = new Map(
   ].map((entry) => [entry.environmentId, entry])
 )
 
-export function stubApi(version = VERSION, builds: ReleaseBuild[] = BUILDS): void {
+export function stubApi(
+  version = VERSION,
+  builds: ReleaseBuild[] = BUILDS,
+  options?: { listError?: string }
+): void {
   Reflect.set(window.api, 'updater', {
     ...window.api.updater,
     getVersion: async () => version,
-    listBuilds: async (channel: ReleaseBuild['channel']) => ({ ok: true, channel, builds }),
+    listBuilds: async (channel: ReleaseBuild['channel']) =>
+      options?.listError
+        ? { ok: false as const, channel, message: options.listError }
+        : { ok: true as const, channel, builds },
     check: async () => {},
     download: async () => {},
     quitAndInstall: async () => {}
