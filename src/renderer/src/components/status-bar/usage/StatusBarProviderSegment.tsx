@@ -344,8 +344,8 @@ export function ProviderSegment({
     )
   }
 
-  // Why text: only a calm CLI wait reaches here, and it is not a problem to flag.
-  if (p.status === 'error' && !hasChipWindow) {
+  // Why text: nothing left to show. Kept Chat or Completions still need the warning.
+  if (p.status === 'error' && !hasChipWindow && !tightest) {
     return (
       <span className="inline-flex items-center gap-1 text-muted-foreground">
         <ProviderIcon provider={provider} size={12} />

@@ -114,6 +114,22 @@ it('does not look like an empty success when Copilot has no AIC bucket', () => {
   expect(text).not.toContain('Chat')
 })
 
+it('shows a warning on a narrow chip when a failed Copilot refresh still has Chat', () => {
+  const failed: ProviderRateLimits = {
+    ...COPILOT,
+    status: 'error',
+    error: 'Copilot usage request failed',
+    buckets: (COPILOT.buckets ?? []).filter((bucket) => bucket.name !== 'AIC'),
+    usageMetadata: { source: 'cli', attemptedSources: ['cli'], failureKind: 'server' }
+  }
+  const { container } = render(<ProviderSegment p={failed} compact mode="compact" display="used" />)
+  const text = container.textContent ?? ''
+  expect(container.querySelector('.lucide-triangle-alert')).not.toBeNull()
+  expect(text).not.toContain('--')
+  expect(text).not.toContain('AIC')
+  expect(text).not.toContain('%')
+})
+
 it('names a hidden Copilot chip as remaining while other hidden chips follow the global display', () => {
   const { container } = render(
     <UsageOverflowChip hidden={[FABLE, COPILOT]} providerCount={3} display="used" />

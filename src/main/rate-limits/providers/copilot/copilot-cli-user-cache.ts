@@ -163,14 +163,14 @@ async function readTextFile(path: string): Promise<TextRead> {
   }
 }
 
-/** Missing is not a parse failure. A file with no JSON object, or broken JSON, is. */
+/**
+ * Missing is not a parse failure. The whole file must be one JSON object.
+ * Copilot CLI config.json in this repo is strict JSON, so a prefix is not a comment.
+ */
 function parseJsonObject(text: string): { ok: true; value: unknown } | { ok: false } {
-  const start = text.indexOf('{')
-  if (start === -1) {
-    return { ok: false }
-  }
   try {
-    return { ok: true, value: JSON.parse(text.slice(start)) }
+    const value: unknown = JSON.parse(text)
+    return isRecord(value) ? { ok: true, value } : { ok: false }
   } catch {
     return { ok: false }
   }

@@ -164,11 +164,10 @@ export async function fetchCopilotRateLimits(
         : null
     // No stored time is not this poll. Expiry still uses the poll clock, so a window that
     // reset after the cache was written does not stay current.
-    const cachedCurrent =
-      cached?.payload != null && observedAt !== null
-        ? currentMapping(mapCopilotUsagePayload(cached.payload), now())
-        : null
     const login = readPayloadLogin(cached?.payload)
+    const cachedMapped =
+      cached?.payload != null && observedAt !== null ? mapCopilotUsagePayload(cached.payload) : null
+    const cachedCurrent = currentMapping(cachedMapped, now())
     // Chat or completions alone are not the chip's AIC reading, so they do not skip gh.
     if (cachedCurrent && observedAt !== null && hasAic(cachedCurrent)) {
       const hit = limitsFromMapping(cachedCurrent, observedAt, login)
@@ -176,10 +175,13 @@ export async function fetchCopilotRateLimits(
         return hit
       }
     }
-    const cachedLimits =
-      cachedCurrent && observedAt !== null
-        ? limitsFromMapping(cachedCurrent, observedAt, login)
-        : null
+    // Resolve and gh can outlast a reset. Rebuild the fallback when it is returned.
+    const cachedLimitsNow = (): ProviderRateLimits | null => {
+      if (observedAt === null) {
+        return null
+      }
+      return limitsFromMapping(currentMapping(cachedMapped, now()), observedAt, login)
+    }
     const env = await resolveEnvironment()
     const program = await resolve('gh', {
       platform: options.platform ?? process.platform,
@@ -190,7 +192,7 @@ export async function fetchCopilotRateLimits(
     }
     if (!program) {
       return (
-        cachedLimits ??
+        cachedLimitsNow() ??
         fail(
           'unavailable',
           'cli-unavailable',
@@ -212,11 +214,12 @@ export async function fetchCopilotRateLimits(
       return fail('error', 'usage-unavailable', 'Copilot usage refresh was cancelled.')
     }
     if (result.timedOut || result.signal !== null) {
-      return cachedLimits ?? fail('error', 'network', 'Copilot usage request timed out')
+      return cachedLimitsNow() ?? fail('error', 'network', 'Copilot usage request timed out')
     }
     if (result.code !== 0) {
-      return cachedLimits
-        ? cachedLimits
+      const kept = cachedLimitsNow()
+      return kept
+        ? kept
         : looksUnauthenticated(result.stderr, result.stdout)
           ? fail(
               'unavailable',
@@ -230,7 +233,7 @@ export async function fetchCopilotRateLimits(
       payload = JSON.parse(result.stdout)
     } catch (error) {
       return (
-        cachedLimits ??
+        cachedLimitsNow() ??
         fail(
           'error',
           classifyThrownUsageRequestError(error),
@@ -246,9 +249,9 @@ export async function fetchCopilotRateLimits(
     )
     // gh can be a different GitHub account. Do not show that allowance on the configured CLI login.
     if (ghLoginConflicts(attemptedLogin, ghLogin)) {
-      return cachedLimits ?? noAllowance()
+      return cachedLimitsNow() ?? noAllowance()
     }
-    return ghLimits ?? cachedLimits ?? noAllowance()
+    return ghLimits ?? cachedLimitsNow() ?? noAllowance()
   } catch (error) {
     return fail('error', classifyThrownUsageRequestError(error), 'Copilot usage request failed')
   }

@@ -164,6 +164,31 @@ it('keeps a config.json parse failure distinct from being signed out', async () 
   })
 })
 
+it('parses the whole Copilot CLI config document and rejects a prefix before the object', async () => {
+  await withCopilotHomes(async ({ home }) => {
+    const configPath = join(home, 'config.json')
+    // Fixtures and the reader use strict JSON. Whitespace is allowed; a leading comment is not.
+    await writeFile(
+      configPath,
+      `\n  ${JSON.stringify({ lastLoggedInUser: { login: 'cli-user' } })}\n`,
+      'utf8'
+    )
+    expect(await readCopilotCliAccount()).toMatchObject({
+      signedIn: true,
+      login: 'cli-user',
+      configRead: 'ok',
+      error: null
+    })
+    for (const text of ['null\n{}', 'null', '[]', '// note\n{}']) {
+      await writeFile(configPath, text, 'utf8')
+      const account = await readCopilotCliAccount()
+      expect(account.configRead).toBe('parse-error')
+      expect(account).not.toEqual(SIGNED_OUT)
+      expect((await readCopilotCliUser())?.configRead).toBe('parse-error')
+    }
+  })
+})
+
 it('does not treat a cache read failure as a config sign-in failure', async () => {
   await withCopilotHomes(async ({ home, cache }) => {
     await writeFile(

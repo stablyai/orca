@@ -414,3 +414,64 @@ it('does not publish a cache entry that has no retrieval time', async () => {
   expect(result.updatedAt).toBe(POLLED_AT)
   expect(result.usageMetadata?.copilotLogin).toBe('cli-user')
 })
+
+function chatCache(resetAt: number): CopilotCliUserRead {
+  return cliCache('cli-user', {
+    login: 'cli-user',
+    quota_reset_date: new Date(resetAt).toISOString(),
+    quota_snapshots: {
+      chat: { entitlement: 100, remaining: 40, percent_remaining: 40, unlimited: false }
+    }
+  })
+}
+
+it('does not publish a cache bucket that expires while gh is still unresolved', async () => {
+  let clock = POLLED_AT
+  const resetAt = POLLED_AT + 5_000
+  const { calls, options } = harness({
+    code: 1,
+    signal: null,
+    stdout: '',
+    stderr: '',
+    timedOut: false
+  })
+  const result = await fetchCopilotRateLimits({
+    ...options,
+    now: () => clock,
+    resolveCommand: async () => {
+      clock = resetAt + 1
+      return null
+    },
+    readUser: async () => chatCache(resetAt)
+  })
+  expect(calls).toEqual([])
+  expect(result.status).not.toBe('ok')
+  expect(result.buckets).toBeUndefined()
+  expect(result.session).toBeNull()
+})
+
+it('keeps an unexpired cache bucket when gh fails after the wait', async () => {
+  let clock = POLLED_AT
+  const resetAt = POLLED_AT + 60_000
+  const { calls, options } = harness({
+    code: 1,
+    signal: null,
+    stdout: '',
+    stderr: 'copilot request failed',
+    timedOut: false
+  })
+  const result = await fetchCopilotRateLimits({
+    ...options,
+    now: () => clock,
+    resolveCommand: async () => {
+      clock = POLLED_AT + 1_000
+      return 'gh'
+    },
+    readUser: async () => chatCache(resetAt)
+  })
+  expect(calls).toHaveLength(1)
+  expect(result.status).toBe('ok')
+  expect(result.updatedAt).toBe(OBSERVED_AT)
+  expect(result.usageMetadata?.copilotLogin).toBe('cli-user')
+  expect(result.buckets?.map((bucket) => bucket.name)).toEqual(['Chat'])
+})
