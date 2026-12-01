@@ -3183,6 +3183,8 @@
       "interrupt": "ターミナルを中断",
       "alt": "Alt",
       "shift": "Shift",
+      "latchOnce": "次のキー入力のみ",
+      "latchLocked": "ロック中",
       "keysModeLabel": "キーモード：入力はターミナルに直接送られます。メッセージモードに切り替える",
       "messageModeLabel": "メッセージモード：入力してから送信します。キーモードに切り替える",
       "moreKeys": "その他のキーと操作",

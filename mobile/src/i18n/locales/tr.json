@@ -3197,7 +3197,9 @@
       "pasteFromClipboard": "Panodan yapıştır",
       "control": "Control",
       "alt": "Alt",
-      "shift": "Shift"
+      "shift": "Shift",
+      "latchOnce": "Yalnızca sonraki tuş için",
+      "latchLocked": "Kilitli"
     },
     "activeContent": {
       "creatingTab": "Oluşturuluyor…",

@@ -3290,7 +3290,9 @@
       "pasteFromClipboard": "Colar da área de transferência",
       "control": "Ctrl",
       "alt": "Alt",
-      "shift": "Shift"
+      "shift": "Shift",
+      "latchOnce": "Só para a próxima tecla",
+      "latchLocked": "Permanece ativo"
     },
     "activeContent": {
       "creatingTab": "Criando…",
