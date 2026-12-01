@@ -72,6 +72,7 @@ export function isSqliteAvailable(): boolean {
 
 class SyncDatabase {
   private readonly db: DatabaseSync
+  private readonly readOnly: boolean
   private readonly statementCache = new Map<string, SqliteStatement>()
   private lastPreparedSql: string | undefined
   private lastPreparedStmt: SqliteStatement | undefined
@@ -80,14 +81,25 @@ class SyncDatabase {
 
   constructor(path: SqlitePath, options: SyncDatabaseOptions = {}) {
     this.label = basename(String(path))
+    this.readOnly = options.readonly === true
     if (options.fileMustExist && path !== ':memory:' && !existsSync(path)) {
       throw new Error(`SQLite database does not exist: ${String(path)}`)
     }
     const DatabaseSync = loadDatabaseSync()
-    this.db = new DatabaseSync(path, {
-      readOnly: options.readonly,
-      timeout: options.timeout
-    })
+    const openDb = (readOnly: boolean | undefined): DatabaseSync =>
+      new DatabaseSync(path, { readOnly, timeout: options.timeout })
+    if ('bun' in process.versions && options.readonly === true) {
+      // Bun's node:sqlite rejects SQLITE_OPEN_READONLY on WAL databases whose -shm file is absent
+      // (SQLITE_CANTOPEN). Open read-write when permitted and enforce PRAGMA query_only = ON.
+      try {
+        this.db = openDb(false)
+        this.applyPragma('query_only = ON')
+      } catch {
+        this.db = openDb(true)
+      }
+    } else {
+      this.db = openDb(options.readonly)
+    }
   }
 
   exec(sql: string): void {
@@ -137,6 +149,10 @@ class SyncDatabase {
   }
 
   pragma(sql: string, options?: PragmaOptions): unknown {
+    return this.applyPragma(sql, options)
+  }
+
+  private applyPragma(sql: string, options?: PragmaOptions): unknown {
     const statement = this.prepare(`PRAGMA ${sql}`)
     if (options?.simple) {
       const row = statement.get()
@@ -171,6 +187,13 @@ class SyncDatabase {
     this.statementCache.clear()
     this.lastPreparedSql = undefined
     this.lastPreparedStmt = undefined
+    if ('bun' in process.versions && !this.readOnly) {
+      try {
+        this.applyPragma('wal_checkpoint(TRUNCATE)')
+      } catch {
+        // Ignore when database is not in WAL mode or cannot checkpoint.
+      }
+    }
     this.db.close()
   }
 }

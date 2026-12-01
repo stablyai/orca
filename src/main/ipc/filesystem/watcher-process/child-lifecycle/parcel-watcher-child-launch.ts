@@ -12,6 +12,7 @@ import {
   registerWatcherChildPhysicalExit,
   wasWatcherChildSignalled
 } from './parcel-watcher-child-termination'
+import { isBunCompiledExecutable } from '../../../../orcad/host-runtime/orcad-app-paths'
 import type { WatcherToHostMessage } from '../parcel-watcher-process-protocol'
 import { trackRustNativeDaemonLaunch } from '../../../../telemetry/rust-native-daemon-telemetry'
 
@@ -94,6 +95,7 @@ function forkNodeWatcherChild(entryPath: string, canaryDir: string | null): Chil
     env: {
       ...process.env,
       ELECTRON_RUN_AS_NODE: '1',
+      ...(isBunCompiledExecutable() ? { BUN_BE_BUN: '1' } : {}),
       ...(canaryDir ? { ORCA_WATCHER_CANARY_DIR: canaryDir } : {})
     },
     ...(process.platform === 'win32' ? { windowsHide: true } : {})
