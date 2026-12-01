@@ -16,8 +16,9 @@ import type { UsageLimitStopBadgeTip } from './BotUsageLimitMark'
 const ICON_STATUSES = new Set<WorktreeStatus | null>(['monitoring', 'permission', 'unconfirmed'])
 // The quiet statuses a sleeping home shows as a moon.
 const QUIET_STATUSES = new Set<WorktreeStatus | null>(['active', 'done', 'inactive'])
-// A real stop (. ! ? 。 …), possibly inside closing quotes or brackets; a bare ")" is not one.
-const ENDS_SENTENCE = /[\p{Sentence_Terminal}\u2026][\p{Pe}\p{Pf}"']*$/u
+// A real stop (. ! ? 。 …) or a colon, possibly inside closing quotes or brackets, spaced as French
+// « … » is; a bare ")" is not one.
+const ALREADY_STOPPED = /[\p{Sentence_Terminal}\u2026:\uFF1A][\s\p{Pe}\p{Pf}"']*$/u
 const TRAILING_MARKS = /[\p{P}\p{S}]+$/u
 
 export type BotAvatarBadgeState = {
@@ -29,9 +30,12 @@ export type BotAvatarBadgeState = {
 
 // Why: screen readers get the tip's two lines as two sentences, stopped in the title's language
 // (。 after CJK text, "." otherwise), so a pack title like "Usage limit (5h)" still ends before the time.
-function usageLimitStopLabel({ title, detail }: UsageLimitStopBadgeTip): string {
+function usageLimitStopLabel({ title: rawTitle, detail }: UsageLimitStopBadgeTip): string {
+  const title = rawTitle.trim()
   const stop =
-    title === '' || ENDS_SENTENCE.test(title) ? '' : sentenceStop(title.replace(TRAILING_MARKS, ''))
+    title === '' || ALREADY_STOPPED.test(title)
+      ? ''
+      : sentenceStop(title.replace(TRAILING_MARKS, ''))
   return joinSentences([`${title}${stop}`, detail])
 }
 
