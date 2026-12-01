@@ -42,9 +42,8 @@ import {
   readBotItemsSeenVersion,
   subscribeBotItemsSeen
 } from '@/lib/bot-items-seen'
-import { activityInboxKind, isActivityInboxToDo } from './activity-inbox'
-import { botOfWorkspace, isBotWorkspaceId } from './activity-inbox-bot-workspace'
-import { activityThreadStatusId } from '../threads/activity-thread-presentation'
+import { agentEntriesOf } from './activity-inbox-agent-projection'
+import { botOfWorkspace } from './activity-inbox-bot-workspace'
 import { withOpenedEntry } from './activity-inbox-opened'
 import { runActivityInboxOpen } from './activity-inbox-outside-input'
 import {
@@ -57,51 +56,12 @@ import { ActivityInboxEntryRow, type ActivityInboxEntry } from './activity-inbox
 import { ActivityInboxEmpty } from './ActivityInboxEmpty'
 import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 
-type AgentEntry = Extract<ActivityInboxEntry, { kind: 'agent' }>
 type ItemEntry = Extract<ActivityInboxEntry, { kind: 'item' }>
 const NO_BOTS: readonly Bot[] = []
 
 const itemEntryKey = (bot: Bot, item: BotItem): string => `item:${botRefKey(bot)}:${item.uid}`
 
 const othersLastOf = (item: BotItem): number => parseBotItemEventId(item.othersLastEventId) ?? 0
-
-function agentEntriesOf(
-  threads: readonly AgentPaneThread[],
-  bots: readonly Bot[]
-): { entries: AgentEntry[]; hiddenUnread: AgentPaneThread[] } {
-  const state = useAppStore.getState()
-  const entries: AgentEntry[] = []
-  // A bot's unread finished turns: not listed, but Mark all read still clears them, as it did when they were.
-  const hiddenUnread: AgentPaneThread[] = []
-  for (const thread of threads) {
-    const kind = activityInboxKind(thread)
-    // Read rows leave; an agent blocked on you is a to-do and stays until it is answered.
-    const todo = kind !== null && isActivityInboxToDo(thread)
-    if (kind === null || (!thread.unread && !todo)) {
-      continue
-    }
-    // A bot's finished turns are its own work, not news to you; what it needs from you, and a failure only you
-    // can fix, are. The same id-based check as the rail dot's, so the two never disagree.
-    const hidden =
-      kind === 'outcome' &&
-      activityThreadStatusId(thread) !== 'failed' &&
-      isBotWorkspaceId(state, bots, thread.worktree.id)
-    if (hidden) {
-      hiddenUnread.push(thread)
-      continue
-    }
-    entries.push({
-      kind: 'agent',
-      key: `agent:${thread.paneKey}`,
-      at: thread.latestTimestamp,
-      thread,
-      ask: kind === 'ask',
-      ...(todo ? { todo: true as const } : {}),
-      bot: botOfWorkspace(state, bots, thread.worktree)
-    })
-  }
-  return { entries, hiddenUnread }
-}
 
 /** Highest event id among `items` (0 if none), to advance the bot's host cursor without covering unseen later events. */
 function maxOthersLastOf(items: readonly BotItem[]): number {
@@ -191,7 +151,7 @@ export default function ActivityInbox({
   const { entries: agentEntries, hiddenUnread } = useMemo(
     () =>
       recomputeOn([lineage, folders, worktreeRows, detectedRows], () =>
-        agentEntriesOf(allThreads, bots)
+        agentEntriesOf(useAppStore.getState(), allThreads, bots)
       ),
     [allThreads, bots, lineage, folders, worktreeRows, detectedRows]
   )

@@ -2,6 +2,7 @@
 
 import { cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
+import type { BotRef } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { openBotItem, useBotItemOpenRequest } from './bot-item-open'
@@ -12,7 +13,7 @@ afterEach(() => {
 })
 
 it('opens only the current item when its consumer mounts after an Activity abort', () => {
-  const bot = { id: 'fixture', hostId: LOCAL_EXECUTION_HOST_ID }
+  const bot: BotRef = { id: 'fixture', hostId: LOCAL_EXECUTION_HOST_ID }
   const activity = new AbortController()
   openBotItem(bot, 'aborted-item', activity.signal)
   activity.abort()
