@@ -123,7 +123,11 @@ export function findReusableCheckpointIndex(
 }
 
 export function checkpointStride(estimatedCount: number): number {
-  return Math.max(MIN_CHECKPOINT_STRIDE, Math.ceil(estimatedCount / MAX_CHECKPOINTS))
+  let stride = MIN_CHECKPOINT_STRIDE
+  while (estimatedCount > stride * MAX_CHECKPOINTS) {
+    stride *= 2
+  }
+  return stride
 }
 
 export function readAutomationRunsRowCount(db: Database.Database): number {
@@ -164,7 +168,6 @@ export function buildAppendsOnlyPreparation(
   const nextHash = createHash('sha256').update('[')
   const checkpoints: AutomationRunsHashCheckpoint[] = []
   const inserts: UpdatedRunRow[] = []
-  let sinceCheckpoint = 0
   for (let index = 0; index < appends.length; index++) {
     const entry = appends[index]!
     if (index > 0) {
@@ -177,10 +180,8 @@ export function buildAppendsOnlyPreparation(
       payload: entry.payload,
       contentHash: entry.contentHash
     })
-    sinceCheckpoint++
-    if (sinceCheckpoint >= stride) {
+    if ((index + 1) % stride === 0) {
       checkpoints.push({ ordinal: index, hash: nextHash.copy() })
-      sinceCheckpoint = 0
     }
   }
   if (appends.length > 0 && checkpoints.at(-1)?.ordinal !== appends.length - 1) {

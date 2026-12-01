@@ -17,10 +17,7 @@ import {
 } from '../database/profile-state-revision'
 import { clearProfileStateAutomationRuns } from '../automation-runs/profile-state-automation-runs'
 import type { ProfileStateAutomationRunsPatch } from '../automation-runs/profile-state-automation-runs-model'
-import {
-  rememberCommittedAutomationRunsCheckpoints,
-  type CommittedAutomationRunsCheckpoints
-} from '../automation-runs/profile-state-automation-runs-patch'
+import type { CommittedAutomationRunsCheckpoints } from '../automation-runs/profile-state-automation-runs-patch-apply'
 import {
   admitProfileStateAutomationRunsTransaction,
   applyProfileStateAutomationRuns,
@@ -121,7 +118,7 @@ export function writeProfileStateDomains(
   }
   const { patching } = transaction
   const preparePatch = patching?.prepare ?? rejectPatch
-  if (patches.length > 0 && !patching) {
+  if ((patches.length > 0 || transaction.automationRunsPatch !== undefined) && !patching) {
     rejectPatch()
   }
 
@@ -239,11 +236,13 @@ export function writeProfileStateDomains(
         committedRunsCheckpoints = applyProfileStateAutomationRuns(
           db,
           mutation.automationRuns,
-          nextRevision
+          nextRevision,
+          patching
         )
         continue
       }
       if (mutation.domain === 'automationRuns') {
+        patching?.forgetAutomationRunsCheckpoints(db)
         clearProfileStateAutomationRuns(db)
       }
       if (mutation.payload === null) {
@@ -320,7 +319,7 @@ export function writeProfileStateDomains(
   // Whole writes are cached too, so the next patch doesn't re-read what was just written.
   patching?.remember(db, committed, new Set(result.changedDomains))
   if (committedRunsCheckpoints) {
-    rememberCommittedAutomationRunsCheckpoints(db, committedRunsCheckpoints)
+    patching?.rememberAutomationRunsCheckpoints(db, committedRunsCheckpoints)
   }
   return result
 }

@@ -6,6 +6,7 @@ import type {
   ProfileStateMaintenance
 } from '../loading-store/profile-writing/profile-state-authority'
 import {
+  importProfileStateJson,
   readAcceptedProfileStateParsedSnapshot,
   readProfileStateParsedSnapshot,
   readProfileStateSnapshot
@@ -27,15 +28,14 @@ import {
 } from './recovery/profile-state-database-quarantine'
 import { writeProfileStateAuthorityJsonExport } from './legacy-json/profile-state-authority-exports'
 import {
-  executeCompleteDomainWrite,
+  planCompleteDomainWrite,
+  spliceProfileStateFragments,
   splitProfileStatePayload
 } from './documents/profile-state-complete-replacements'
 import { ProfileStateBackupRotation } from './backup/profile-state-backup-rotation'
 import { ensureProfileStateAuthorityMarker } from './database/profile-state-authority-marker'
 import type { ProfileStateWriterInitialization } from './writer/profile-state-writer-protocol'
 import { ProfileStateLegacyDocumentRefresh } from './document-parts/profile-state-legacy-document-refresh'
-import type { AutomationRunsPatchInput } from './automation-runs/profile-state-automation-runs-model'
-import { serializeAutomationRunsPatch } from './automation-runs/profile-state-automation-runs-patch'
 
 /** Reuse one writable handle; fenced domain commits preserve unchanged normalized rows. */
 export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
@@ -171,15 +171,6 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
     this.writeSerializedDomains(replacements, { automationRunsAfter: runs })
   }
 
-  writeAutomationRunsPatch(
-    replacements: readonly ProfileStateDomainReplacement[],
-    patch: AutomationRunsPatchInput
-  ): void {
-    this.writeSerializedDomains(replacements, {
-      automationRunsPatch: serializeAutomationRunsPatch(patch)
-    })
-  }
-
   writeSerializedState(payload: Buffer): void {
     this.assertActive()
     this.writeCompleteSerializedDomains(splitProfileStatePayload(payload))
@@ -187,10 +178,11 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
 
   writeCompleteSerializedDomains(
     replacements: readonly ProfileStateDomainReplacement[],
-    options: Pick<
-      ProfileStateDomainTransaction,
-      'patches' | 'patching' | 'automationRunsPatch'
-    > = {}
+    {
+      patches = [],
+      patching,
+      automationRunsPatch
+    }: Pick<ProfileStateDomainTransaction, 'patches' | 'patching' | 'automationRunsPatch'> = {}
   ): void {
     this.assertActive()
     if (this.observedRevision === undefined) {
@@ -198,17 +190,32 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
     }
     const opened = this.openWritableDatabase()
     this.legacyDocuments.catchUp(this.writableDatabase?.db)
-    const nextRevision = executeCompleteDomainWrite(
+    const currentRevision = readProfileStateRevision(opened.db)
+    const plan = planCompleteDomainWrite(
       opened.db,
       this.observedRevision,
+      currentRevision,
       replacements,
-      options,
-      () => this.assertCurrentRevision()
+      patches,
+      automationRunsPatch
     )
-    if (nextRevision !== undefined) {
-      this.observedRevision = nextRevision
-      this.legacyDocuments.afterWrite(() => this.writableDatabase?.db)
+    if (plan.noop) {
+      this.assertCurrentRevision()
+      return
     }
+    // Patches need the stored copy, so they never take the empty-database import.
+    this.observedRevision = plan.useEmptyImport
+      ? importProfileStateJson(opened.db, spliceProfileStateFragments(replacements), {
+          expectedRevision: this.observedRevision
+        })
+      : writeProfileStateDomains(opened.db, {
+          expectedRevision: this.observedRevision ?? currentRevision,
+          replacements: plan.complete,
+          patches: plan.changedPatches,
+          patching,
+          ...(plan.appliedRunsPatch ? { automationRunsPatch: plan.appliedRunsPatch } : {})
+        }).revision
+    this.legacyDocuments.afterWrite(() => this.writableDatabase?.db)
   }
 
   scheduleBackup(): void {

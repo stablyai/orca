@@ -8,7 +8,7 @@ import type {
   AutomationRunsPatchInput,
   ProfileStateAutomationRunsPatch
 } from '../../profile-state/automation-runs/profile-state-automation-runs-model'
-import { serializeAutomationRunsPatch } from '../../profile-state/automation-runs/profile-state-automation-runs-patch'
+import { serializeAutomationRunsPatch } from '../../profile-state/automation-runs/profile-state-automation-runs-patch-codec'
 import { buildProfileStateCutoverFixture } from '../../profile-state-cutover-fixture'
 import { ProfileStateSqliteAuthority } from '../../profile-state/profile-state-sqlite-authority'
 import { writeVersionedProfileStateExport } from '../../profile-state/legacy-json/profile-state-versioned-export'

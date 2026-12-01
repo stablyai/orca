@@ -2,8 +2,11 @@ import type { AsyncProfileStateAuthority } from './profile-state-authority'
 import type { PrimaryStateWriteOperationsContext } from './primary-state-write-context'
 import { markPrimaryStateWriteDurable } from './primary-state-write-runtime'
 import { prepareSelectiveProfileStateWrite } from './profile-state-selective-write'
-import type { CapturedAutomationRunsWrite } from '../automation-state/automation-runs-change-tracker'
-import { isAutomationRunsPatchFallbackError } from '../../profile-state/automation-runs/profile-state-automation-runs-patch'
+import type {
+  AutomationRunsRestoreToken,
+  CapturedAutomationRunsWrite
+} from '../automation-state/automation-runs-change-tracker'
+import { isAutomationRunsPatchFallbackError } from '../../profile-state/automation-runs/profile-state-automation-runs-patch-codec'
 import { profileStateWriterFailureOutcome } from '../../profile-state/writer/profile-state-writer-errors'
 
 // Capture intent now; edits made while this operation waits belong to the next write.
@@ -11,20 +14,13 @@ export async function writeProfileStateInWorker(
   context: PrimaryStateWriteOperationsContext,
   authority: AsyncProfileStateAuthority,
   wholeSessions = false,
-  allowAutomationRunsPatch = true
+  allowAutomationRunsPatch = !wholeSessions
 ): Promise<boolean> {
   const { runtime, serialization } = context
   authority.assertWritable()
   const generation = runtime.writeGeneration
   const dirtyDomains = runtime.dirtyProfileStateDomains
-  const currentRuns = runtime.state.automationRuns
-  const capturedRuns: CapturedAutomationRunsWrite = allowAutomationRunsPatch
-    ? runtime.automationRunsChanges.capture(currentRuns)
-    : (() => {
-        runtime.automationRunsChanges.markReplace()
-        return { kind: 'replace', runs: currentRuns }
-      })()
-  runtime.dirtyProfileStateDomains = new Set()
+  let restoreToken: AutomationRunsRestoreToken = { kind: 'replace' }
 
   const restoreIntent = (indeterminate: boolean): void => {
     if (dirtyDomains === null) {
@@ -34,33 +30,35 @@ export async function writeProfileStateInWorker(
         runtime.dirtyProfileStateDomains.add(domain)
       }
     }
-    runtime.automationRunsChanges.restore(capturedRuns, runtime.state.automationRuns, indeterminate)
+    runtime.automationRunsChanges.restore(restoreToken, runtime.state.automationRuns, indeterminate)
     if (
-      capturedRuns.kind === 'replace' ||
-      (capturedRuns.kind === 'patch' && capturedRuns.hasChanges)
+      restoreToken.kind === 'replace' ||
+      (restoreToken.kind === 'patch' && restoreToken.hasChanges)
     ) {
       runtime.dirtyProfileStateDomains?.add('automationRuns')
     }
   }
 
   try {
-    const prepared = beginWrite(
+    const prepared = startWorkerWrite(
+      context,
       authority,
-      serialization,
+      generation,
       dirtyDomains,
-      capturedRuns,
-      runtime.lastWrittenStateHash,
-      () => runtime.writeGeneration === generation,
-      wholeSessions
+      wholeSessions,
+      allowAutomationRunsPatch,
+      (token) => {
+        restoreToken = token
+      }
     )
     if (!prepared) {
       restoreIntent(false)
       return false
     }
     await prepared.completion
-    if (prepared.replacedAutomationRuns !== undefined) {
+    if (prepared.replacedAutomationRunsRef !== undefined) {
       runtime.automationRunsChanges.acknowledgeReplace(
-        prepared.replacedAutomationRuns,
+        prepared.replacedAutomationRunsRef,
         runtime.state.automationRuns
       )
     }
@@ -98,6 +96,38 @@ export async function writeProfileStateInWorker(
   return true
 }
 
+/** Synchronous capture scope so `runtime.state.automationRuns` is never retained across awaits. */
+function startWorkerWrite(
+  context: PrimaryStateWriteOperationsContext,
+  authority: AsyncProfileStateAuthority,
+  generation: number,
+  dirtyDomains: ReadonlySet<string> | null,
+  wholeSessions: boolean,
+  allowAutomationRunsPatch: boolean,
+  onRestoreToken: (token: AutomationRunsRestoreToken) => void
+) {
+  const { runtime, serialization } = context
+  const currentRuns = runtime.state.automationRuns
+  let capturedRuns: CapturedAutomationRunsWrite
+  if (allowAutomationRunsPatch) {
+    capturedRuns = runtime.automationRunsChanges.capture(currentRuns)
+  } else {
+    runtime.automationRunsChanges.markReplace()
+    capturedRuns = { kind: 'replace', runs: currentRuns }
+  }
+  runtime.dirtyProfileStateDomains = new Set()
+  onRestoreToken(capturedRuns.kind === 'patch' ? capturedRuns : { kind: 'replace' })
+  return beginWrite(
+    authority,
+    serialization,
+    dirtyDomains,
+    capturedRuns,
+    runtime.lastWrittenStateHash,
+    () => runtime.writeGeneration === generation,
+    wholeSessions
+  )
+}
+
 /** Drop copied payloads before acknowledgement; retain commit bookkeeping only. */
 function beginWrite(
   authority: AsyncProfileStateAuthority,
@@ -133,7 +163,8 @@ function beginWrite(
     return {
       completion: written.then(() => baseline.acknowledge(sessionCandidates)),
       stateHash: null,
-      replacedAutomationRuns: selective.automationRuns,
+      replacedAutomationRunsRef:
+        selective.automationRuns !== undefined ? new WeakRef(selective.automationRuns) : undefined,
       protectedSecretUpdates: selective.protectedSecretUpdates
     }
   }
@@ -156,6 +187,7 @@ function beginWrite(
     complete.domains && automationRuns.kind === 'patch' ? automationRuns.patch : undefined
   const hasAutomationRunsChanges = automationRuns.kind === 'patch' && automationRuns.hasChanges
   const unchanged =
+    !omitAutomationRuns &&
     complete.stateHash === lastWrittenStateHash &&
     patches.every(({ operations }) => operations.length === 0) &&
     !hasAutomationRunsChanges
@@ -166,8 +198,9 @@ function beginWrite(
       : authority.writeSerializedState(complete.payload)
   return {
     completion: written.then(() => baseline.acknowledge(sessionCandidates)),
-    stateHash: complete.stateHash,
-    replacedAutomationRuns: automationRuns.kind === 'replace' ? automationRuns.runs : undefined,
+    stateHash: omitAutomationRuns ? null : complete.stateHash,
+    replacedAutomationRunsRef:
+      automationRuns.kind === 'replace' ? new WeakRef(automationRuns.runs) : undefined,
     protectedSecretUpdates: unchanged ? [] : complete.protectedSecretUpdates
   }
 }

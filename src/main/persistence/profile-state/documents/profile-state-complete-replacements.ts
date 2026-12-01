@@ -1,18 +1,12 @@
 import type { ProfileStateDomainReplacement } from '../../loading-store/profile-writing/profile-state-authority'
 import type { ProfileStateAutomationRunsPatch } from '../automation-runs/profile-state-automation-runs-model'
-import { isEmptyProfileStateAutomationRunsPatch } from '../automation-runs/profile-state-automation-runs-patch'
+import { isEmptyProfileStateAutomationRunsPatch } from '../automation-runs/profile-state-automation-runs-patch-codec'
 import type { openProfileStateDatabase } from '../database/profile-state-database'
-import { readProfileStateRevision } from '../database/profile-state-revision'
-import { importProfileStateJson } from './profile-state-documents'
 import { isRecord, parseProfileStateRoot } from './profile-state-document-validation'
 import {
   prepareProfileStateDomainMutation,
   validateProfileStateDomainTransaction
 } from './profile-state-domain-write-validation'
-import {
-  writeProfileStateDomains,
-  type ProfileStateDomainTransaction
-} from './profile-state-domain-writes'
 import {
   prepareProfileStateDomainPatches,
   type ProfileStateDomainPatch
@@ -86,6 +80,8 @@ export function buildCompleteDocumentReplacements(
 
 export function planCompleteDomainWrite(
   db: ReturnType<typeof openProfileStateDatabase>['db'],
+  observedRevision: number | undefined,
+  currentRevision: number,
   replacements: readonly ProfileStateDomainReplacement[],
   patches: readonly ProfileStateDomainPatch[],
   automationRunsPatch?: ProfileStateAutomationRunsPatch
@@ -96,6 +92,9 @@ export function planCompleteDomainWrite(
   noop: boolean
   useEmptyImport: boolean
 } {
+  if (!Array.isArray(replacements) || replacements.length > 0) {
+    validateProfileStateDomainTransaction({ expectedRevision: observedRevision ?? 0, replacements })
+  }
   const keepAutomationRuns = automationRunsPatch !== undefined
   if (keepAutomationRuns && replacements.some(({ domain }) => domain === 'automationRuns')) {
     throw new Error('Profile state automationRuns delta repeats domain: automationRuns')
@@ -111,54 +110,17 @@ export function planCompleteDomainWrite(
     complete.length === 0 &&
     changedPatches.length === 0 &&
     appliedRunsPatch === undefined
-  return {
-    complete,
-    changedPatches,
-    appliedRunsPatch,
-    noop,
-    useEmptyImport: patches.length === 0 && !keepAutomationRuns
-  }
-}
-
-export function executeCompleteDomainWrite(
-  db: ReturnType<typeof openProfileStateDatabase>['db'],
-  observedRevision: number | undefined,
-  replacements: readonly ProfileStateDomainReplacement[],
-  {
-    patches = [],
-    patching,
-    automationRunsPatch
-  }: Pick<ProfileStateDomainTransaction, 'patches' | 'patching' | 'automationRunsPatch'> = {},
-  assertCurrentRevision: () => void
-): number | undefined {
-  if (!Array.isArray(replacements) || replacements.length > 0) {
-    validateProfileStateDomainTransaction({
-      expectedRevision: observedRevision ?? 0,
-      replacements
-    })
-  }
-  const currentRevision = readProfileStateRevision(db)
-  const plan = planCompleteDomainWrite(db, replacements, patches, automationRunsPatch)
-  if (plan.noop) {
-    assertCurrentRevision()
-    return undefined
-  }
-  // Patches need the stored copy, so they never take the empty-database import.
-  if (plan.useEmptyImport && (currentRevision === 0 || plan.complete.length === 0)) {
+  const useEmptyImport =
+    !noop &&
+    patches.length === 0 &&
+    !keepAutomationRuns &&
+    (currentRevision === 0 || complete.length === 0)
+  if (useEmptyImport) {
     for (const replacement of replacements) {
       prepareProfileStateDomainMutation(replacement)
     }
-    return importProfileStateJson(db, spliceProfileStateFragments(replacements), {
-      expectedRevision: observedRevision
-    })
   }
-  return writeProfileStateDomains(db, {
-    expectedRevision: observedRevision ?? currentRevision,
-    replacements: plan.complete,
-    patches: plan.changedPatches,
-    patching,
-    ...(plan.appliedRunsPatch ? { automationRunsPatch: plan.appliedRunsPatch } : {})
-  }).revision
+  return { complete, changedPatches, appliedRunsPatch, noop, useEmptyImport }
 }
 
 function isDomainRow(value: unknown): value is { domain: string } {

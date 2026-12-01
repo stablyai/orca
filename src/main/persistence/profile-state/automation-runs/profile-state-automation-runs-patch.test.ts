@@ -7,16 +7,13 @@ import { installFakeAppEnvironment } from '../../../../../config/scripts/test-ru
 import type { AutomationRun } from '../../../../shared/automations/history/automation-run'
 import { createAutomationRunWriter } from '../../../automations/run-history/run-writer'
 import { buildProfileStateCutoverFixture } from '../../profile-state-cutover-fixture'
-import {
-  DelayedAuthority,
-  fixture as delayedFixture
-} from '../../loading-store/profile-writing/profile-state-delayed-authority-fixture'
+import { fixture as delayedFixture } from '../../loading-store/profile-writing/profile-state-delayed-authority-fixture'
 import { Store } from '../../loading-store/store'
 import { openProfileStateDatabase } from '../database/profile-state-database'
 import { readProfileStateRevision } from '../database/profile-state-revision'
-import { PROFILE_STATE_DOCUMENT_VERSION } from '../database/profile-state-database-schema'
 import {
   hashProfileStatePayload,
+  isRecord,
   ProfileStateDocumentCorruptionError
 } from '../documents/profile-state-document-validation'
 import {
@@ -24,17 +21,18 @@ import {
   importProfileStateJson
 } from '../documents/profile-state-documents'
 import { writeProfileStateDomains } from '../documents/profile-state-domain-writes'
-import { forgetCommittedProfileStateDomains } from '../documents/profile-state-patched-domains'
+import {
+  forgetCommittedProfileStateDomains,
+  profileStateWriterPatching
+} from '../documents/profile-state-patched-domains'
 import { ProfileStateSqliteAuthority } from '../profile-state-sqlite-authority'
 import { ProfileStateWorkerAuthority } from '../profile-state-worker-authority'
 import {
   PROFILE_STATE_AUTOMATION_RUNS_META_TABLE,
   PROFILE_STATE_AUTOMATION_RUNS_TABLE
 } from './profile-state-automation-runs-model'
-import {
-  forgetCommittedAutomationRunsCheckpoints,
-  serializeAutomationRunsPatch
-} from './profile-state-automation-runs-patch'
+import { forgetCommittedAutomationRunsCheckpoints } from './profile-state-automation-runs-patch'
+import { serializeAutomationRunsPatch } from './profile-state-automation-runs-patch-codec'
 import { readProfileStateAutomationRunsDocument } from './profile-state-automation-runs-reader'
 
 let bundleRoot = ''
@@ -119,6 +117,22 @@ function makeRun(
   }
 }
 
+function isRunRecord(value: unknown): value is Record<string, unknown> & { id: string } {
+  return isRecord(value) && typeof value.id === 'string' && 'automationId' in value
+}
+
+function readRunRecords(value: unknown): (Record<string, unknown> & { id: string })[] {
+  if (!Array.isArray(value)) {
+    throw new Error('Expected parsed automationRuns array')
+  }
+  return value.map((entry) => {
+    if (!isRunRecord(entry)) {
+      throw new Error('Expected parsed automation run record')
+    }
+    return entry
+  })
+}
+
 function dumpAutomationRunTables(db: ReturnType<typeof openProfileStateDatabase>['db']) {
   return {
     meta: db.prepare(`SELECT * FROM ${PROFILE_STATE_AUTOMATION_RUNS_META_TABLE}`).all(),
@@ -170,7 +184,8 @@ describe('automation runs keyed row patches', () => {
         const patchResult = writeProfileStateDomains(dbPatch, {
           expectedRevision: revision,
           replacements: [],
-          automationRunsPatch: serializeAutomationRunsPatch(patchInput)
+          automationRunsPatch: serializeAutomationRunsPatch(patchInput),
+          patching: profileStateWriterPatching
         })
         const fullResult = writeProfileStateDomains(dbFull, {
           expectedRevision: revision,
@@ -213,6 +228,16 @@ describe('automation runs keyed row patches', () => {
       // 5. No-op update (identical payload must not bump revision or touch rows).
       step({ deletes: [], updates: [r2Updated], appends: [] }, fullState)
 
+      // 5b. Identical delete + reappend of the tail row alone must be a no-op (preserve revision/updated_at).
+      step({ deletes: [r0Recreated.id], updates: [], appends: [r0Recreated] }, fullState)
+
+      // 5c. Identical delete + reappend alongside another changed row must preserve the tail row's metadata.
+      const r2UpdatedAgain = makeRun('r2', 3, { status: 'completed', error: null })
+      step(
+        { deletes: [r0Recreated.id], updates: [r2UpdatedAgain], appends: [r0Recreated] },
+        fullState.map((r) => (r.id === 'r2' ? r2UpdatedAgain : r))
+      )
+
       // 6. Delete every remaining row -> empty array.
       step({ deletes: fullState.map((r) => r.id), updates: [], appends: [] }, [])
     } finally {
@@ -246,7 +271,8 @@ describe('automation runs keyed row patches', () => {
             deletes: [],
             updates: [makeRun('r-139', 140, { error: 'legit-edit' })],
             appends: []
-          })
+          }),
+          patching: profileStateWriterPatching
         })
       ).toThrowError(ProfileStateDocumentCorruptionError)
       expect(db.prepare(`SELECT * FROM ${PROFILE_STATE_AUTOMATION_RUNS_META_TABLE}`).get()).toEqual(
@@ -265,7 +291,8 @@ describe('automation runs keyed row patches', () => {
           deletes: [],
           updates: [makeRun('r-139', 140, { error: 'warm-ok' })],
           appends: []
-        })
+        }),
+        patching: profileStateWriterPatching
       })
       expect(warmCommit.revision).toBe(2)
 
@@ -286,7 +313,8 @@ describe('automation runs keyed row patches', () => {
             deletes: [],
             updates: [makeRun('r-135', 136, { error: 'legit-edit-2' })],
             appends: []
-          })
+          }),
+          patching: profileStateWriterPatching
         })
       ).toThrowError(ProfileStateDocumentCorruptionError)
       expect(db.prepare(`SELECT * FROM ${PROFILE_STATE_AUTOMATION_RUNS_META_TABLE}`).get()).toEqual(
@@ -339,14 +367,16 @@ describe('automation runs keyed row patches', () => {
       status: 'dispatch_failed',
       error: 'cancelled-by-user'
     })
-    const stringifiedValues = stringifySpy.mock.calls.map(([value]) => value)
-    expect(stringifiedValues.some((v) => v === store.listAutomationRuns())).toBe(false)
-    expect(
-      stringifiedValues.some(
-        (v) => typeof v === 'object' && v !== null && 'id' in v && v.id === 'run-a'
-      )
-    ).toBe(false)
+    const stringifiedValues: unknown[] = stringifySpy.mock.calls.map(([value]) => value)
+    expect(stringifiedValues.some((v) => Array.isArray(v) && v.some(isRunRecord))).toBe(false)
+    expect(stringifiedValues.some((v) => isRunRecord(v) && v.id === 'run-a')).toBe(false)
     stringifySpy.mockRestore()
+
+    // Full checkpoint must still persist in-place edits below array identity.
+    const liveRunA = store.listAutomationRuns().find((r) => r.id === 'run-a')
+    expect(liveRunA?.outputSnapshot).not.toBeNull()
+    liveRunA!.outputSnapshot!.content = 'in-place-edited-before-checkpoint'
+    await store.flushPendingOrThrowAsync({ fullCheckpoint: true })
 
     await store.freezeWritesAsync()
     await workerAuthority.close()
@@ -361,9 +391,16 @@ describe('automation runs keyed row patches', () => {
       )
       expect(doc).not.toBeNull()
       expect(doc).not.toBeUndefined()
-      expect((doc!.value as AutomationRun[]).map((r) => [r.id, r.status, r.error])).toEqual([
-        ['run-a', 'completed', null],
-        ['run-b', 'dispatch_failed', 'cancelled-by-user']
+      expect(
+        readRunRecords(doc?.value).map((r) => [
+          r.id,
+          r.status,
+          r.error,
+          isRecord(r.outputSnapshot) ? r.outputSnapshot.content : null
+        ])
+      ).toEqual([
+        ['run-a', 'completed', null, 'in-place-edited-before-checkpoint'],
+        ['run-b', 'dispatch_failed', 'cancelled-by-user', 'output-run-b']
       ])
     } finally {
       reopened.db.close()
@@ -406,7 +443,7 @@ describe('automation runs keyed row patches', () => {
       .sort()
     expect(patchedIds).toEqual([r1.id, r2.id].sort())
 
-    const saved = readState().automationRuns as AutomationRun[]
+    const saved = readRunRecords(readState().automationRuns)
     expect(saved.find((r) => r.id === r1.id)?.error).toBe('first-failure')
     expect(saved.find((r) => r.id === r2.id)?.status).toBe('completed')
   })
@@ -517,15 +554,11 @@ describe('automation runs keyed row patches', () => {
         readProfileStateRevision(verifyAfter.db),
         'parsed'
       )
-      expect((doc!.value as AutomationRun[]).map((r) => [r.id, r.error, r.usage])).toEqual([
+      expect(readRunRecords(doc?.value).map((r) => [r.id, r.error, r.usage])).toEqual([
         ['unique-id', 'cancelled', usage]
       ])
     } finally {
       verifyAfter.db.close()
     }
-
-    // Confirm DelayedAuthority handles a duplicate-ID replacement without breaking.
-    expect(PROFILE_STATE_DOCUMENT_VERSION).toBe(1)
-    expect(DelayedAuthority).toBeDefined()
   })
 })

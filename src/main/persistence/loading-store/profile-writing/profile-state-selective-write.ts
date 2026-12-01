@@ -54,9 +54,7 @@ export function writeSelectiveProfileState(
       protectedSecretUpdates: []
     }
   }
-  if (prepared.automationRunsPatch !== undefined) {
-    authority?.writeAutomationRunsPatch?.(prepared.replacements, prepared.automationRunsPatch)
-  } else if (prepared.automationRuns !== undefined) {
+  if (prepared.automationRuns !== undefined) {
     authority?.writeSerializedAutomationRuns?.(prepared.replacements, prepared.automationRuns)
   } else if (prepared.replacements.length === 0) {
     authority?.assertCurrentRevision?.()
@@ -90,7 +88,7 @@ export function prepareSelectiveProfileStateWrite(
   const automationRunsDirty = dirtyDomains.has('automationRuns')
   const useAutomationPatch =
     automationRunsWrite?.kind === 'patch' &&
-    authority.writeAutomationRunsPatch !== undefined &&
+    authority.asynchronous === true &&
     (automationRunsDirty || automationRunsWrite.hasChanges)
   const useAutomationReplace =
     !useAutomationPatch &&

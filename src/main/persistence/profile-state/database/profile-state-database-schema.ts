@@ -43,11 +43,6 @@ export function createProfileStateTablesSql(): string {
 export const PROFILE_STATE_AUTOMATION_RUNS_ORDINAL_INDEX =
   'idx_profile_state_automation_runs_ordinal'
 
-export function createProfileStateAutomationRunsIndexSql(): string {
-  return `CREATE INDEX IF NOT EXISTS ${PROFILE_STATE_AUTOMATION_RUNS_ORDINAL_INDEX}
-    ON ${PROFILE_STATE_AUTOMATION_RUNS_TABLE} (ordinal);`
-}
-
 /** Additive split-domain storage (see profile-state-document-parts); older v3 builds ignore it. */
 export const PROFILE_STATE_DOCUMENT_PARTS_TABLE = 'profile_state_document_parts'
 export const PROFILE_STATE_DOCUMENT_PARTS_META_TABLE = 'profile_state_document_parts_meta'
@@ -68,5 +63,7 @@ export function createProfileStateDocumentPartsTablesSql(): string {
     payload TEXT NOT NULL,
     content_hash TEXT NOT NULL,
     PRIMARY KEY (domain, part_key)
-  );`
+  );
+  CREATE INDEX IF NOT EXISTS ${PROFILE_STATE_AUTOMATION_RUNS_ORDINAL_INDEX}
+    ON ${PROFILE_STATE_AUTOMATION_RUNS_TABLE} (ordinal);`
 }

@@ -7,6 +7,16 @@ export type AutomationRunsDelta = {
   readonly appends?: readonly AutomationRun[]
 }
 
+export type AutomationRunsRestoreToken =
+  | {
+      readonly kind: 'patch'
+      readonly patch: AutomationRunsPatchInput
+      readonly hasChanges: boolean
+    }
+  | {
+      readonly kind: 'replace'
+    }
+
 export type CapturedAutomationRunsWrite =
   | {
       readonly kind: 'patch'
@@ -193,10 +203,11 @@ export class AutomationRunsChangeTracker {
 
   /** Called after a full replacement commits so unique-ID histories return to keyed row patches. */
   acknowledgeReplace(
-    savedRuns: readonly AutomationRun[],
+    savedRuns: readonly AutomationRun[] | WeakRef<readonly AutomationRun[]>,
     currentRuns: readonly AutomationRun[]
   ): void {
-    if (savedRuns === currentRuns && !hasDuplicateAutomationRunIds(savedRuns)) {
+    const saved = savedRuns instanceof WeakRef ? savedRuns.deref() : savedRuns
+    if (saved === currentRuns && !hasDuplicateAutomationRunIds(saved)) {
       this.markClean(currentRuns)
     } else {
       this.markReplace()
@@ -205,7 +216,7 @@ export class AutomationRunsChangeTracker {
 
   /** Restore a failed write's delta ahead of any tracked edits that arrived while it was in flight. */
   restore(
-    captured: CapturedAutomationRunsWrite,
+    captured: AutomationRunsRestoreToken,
     currentRuns: readonly AutomationRun[],
     indeterminate: boolean
   ): void {

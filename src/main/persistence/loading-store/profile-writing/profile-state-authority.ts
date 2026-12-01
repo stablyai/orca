@@ -25,12 +25,6 @@ export type ProfileStateAuthority = {
     runs: readonly AutomationRun[]
   ) => void
 
-  /** Commit only changed/appended/deleted automation runs keyed by run id. */
-  writeAutomationRunsPatch?: (
-    replacements: readonly ProfileStateDomainReplacement[],
-    patch: AutomationRunsPatchInput
-  ) => void
-
   /** Commit the full storage document; stale revisions may be rejected. */
   writeSerializedState(payload: Buffer): void
 
@@ -57,7 +51,6 @@ export type AsyncProfileStateAuthority = Omit<
   | 'assertCurrentRevision'
   | 'writeSerializedDomains'
   | 'writeSerializedAutomationRuns'
-  | 'writeAutomationRunsPatch'
   | 'writeSerializedState'
   | 'writeCompleteSerializedDomains'
   | 'writeJsonExport'

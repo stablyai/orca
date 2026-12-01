@@ -9,7 +9,8 @@ import {
   PROFILE_STATE_AUTOMATION_RUNS_META_TABLE,
   PROFILE_STATE_AUTOMATION_RUNS_TABLE,
   type AutomationRunIdentity,
-  type ParsedAutomationRunsReplacement
+  type ParsedAutomationRunsReplacement,
+  type ProfileStateAutomationRunsPatch
 } from './profile-state-automation-runs-model'
 import {
   parseAutomationRunValues,
@@ -21,14 +22,11 @@ import {
   readCurrentAutomationRunsState,
   compactAutomationRunsDocument
 } from './profile-state-automation-runs-storage'
-import {
-  applyProfileStateAutomationRunsPatch,
-  forgetCommittedAutomationRunsCheckpoints,
-  prepareProfileStateAutomationRunsPatch,
-  type CommittedAutomationRunsCheckpoints,
-  type PreparedAutomationRunsPatch
-} from './profile-state-automation-runs-patch'
-import type { ProfileStateAutomationRunsPatch } from './profile-state-automation-runs-model'
+import type {
+  CommittedAutomationRunsCheckpoints,
+  PreparedAutomationRunsPatch
+} from './profile-state-automation-runs-patch-apply'
+import type { ProfileStateDomainPatching } from '../documents/profile-state-split-domain-writes'
 
 export type AutomationRunsReplacementPreparation = {
   kind?: 'replacement'
@@ -53,7 +51,6 @@ export function rebuildProfileStateAutomationRunsProjection(
   if (incoming === undefined) {
     return false
   }
-  forgetCommittedAutomationRunsCheckpoints(db)
   const now = resolveAutomationRunsTimestamp(() => updatedAt)
   applyIncomingAutomationRuns(db, incoming, domainVersion, now, revision)
   return true
@@ -77,70 +74,12 @@ export function prepareProfileStateAutomationRunsReplacement(
   }
 }
 
-export function prepareProfileStateAutomationRunsDelta(
-  db: Database.Database,
-  after: readonly unknown[],
-  domainVersion: number,
-  now: () => number,
-  actualRevision: number
-): AutomationRunsWritePreparation | undefined {
-  const incoming = parseAutomationRunValues(after)
-  if (incoming === undefined) {
-    return undefined
-  }
-  const current = readCurrentAutomationRunsState(db, actualRevision)
-  return {
-    changed: current.presence !== incoming.presence || current.contentHash !== incoming.contentHash,
-    incoming,
-    domainVersion,
-    now
-  }
-}
-
-export function prepareProfileStateAutomationRunsTransaction(
-  db: Database.Database,
-  transaction: {
-    automationRunsPatch?: ProfileStateAutomationRunsPatch
-    automationRunsAfter?: readonly unknown[]
-  },
-  domainVersion: number,
-  now: () => number,
-  actualRevision: number
-):
-  | { kind: 'none' }
-  | { kind: 'fallback'; payload: string }
-  | { kind: 'prepared'; preparation: AutomationRunsWritePreparation } {
-  if (transaction.automationRunsPatch !== undefined) {
-    const patch = prepareProfileStateAutomationRunsPatch(
-      db,
-      transaction.automationRunsPatch,
-      domainVersion,
-      now,
-      actualRevision
-    )
-    return patch.changed ? { kind: 'prepared', preparation: patch } : { kind: 'none' }
-  }
-  if (transaction.automationRunsAfter !== undefined) {
-    const delta = prepareProfileStateAutomationRunsDelta(
-      db,
-      transaction.automationRunsAfter,
-      domainVersion,
-      now,
-      actualRevision
-    )
-    if (delta === undefined) {
-      return { kind: 'fallback', payload: JSON.stringify(transaction.automationRunsAfter) }
-    }
-    return delta.changed ? { kind: 'prepared', preparation: delta } : { kind: 'none' }
-  }
-  return { kind: 'none' }
-}
-
 export function admitProfileStateAutomationRunsTransaction(
   db: Database.Database,
   transaction: {
     automationRunsPatch?: ProfileStateAutomationRunsPatch
     automationRunsAfter?: readonly unknown[]
+    patching?: ProfileStateDomainPatching
   },
   domainVersion: number,
   now: () => number,
@@ -148,29 +87,46 @@ export function admitProfileStateAutomationRunsTransaction(
   admit: (mutation: PreparedProfileStateMutation) => void,
   updates: PreparedProfileStateMutation[]
 ): void {
-  const runsChange = prepareProfileStateAutomationRunsTransaction(
-    db,
-    transaction,
-    domainVersion,
-    now,
-    actualRevision
-  )
-  if (runsChange.kind === 'fallback') {
-    // Histories per-run rows can't hold (e.g. duplicate run ids) save as one replacement row.
-    admit(
-      prepareProfileStateDomainMutation({
-        domain: AUTOMATION_RUNS_DOMAIN,
-        payload: runsChange.payload,
-        domainVersion
-      })
+  let preparation: AutomationRunsWritePreparation | undefined
+  if (transaction.automationRunsPatch !== undefined) {
+    if (!transaction.patching) {
+      throw new Error('Profile state patches can only be applied by the writer')
+    }
+    const patch = transaction.patching.prepareAutomationRunsPatch(
+      db,
+      transaction.automationRunsPatch,
+      domainVersion,
+      now,
+      actualRevision
     )
-  } else if (runsChange.kind === 'prepared') {
+    if (patch.changed) {
+      preparation = patch
+    }
+  } else if (transaction.automationRunsAfter !== undefined) {
+    const incoming = parseAutomationRunValues(transaction.automationRunsAfter)
+    if (incoming === undefined) {
+      // Histories per-run rows can't hold (e.g. duplicate run ids) save as one replacement row.
+      admit(
+        prepareProfileStateDomainMutation({
+          domain: AUTOMATION_RUNS_DOMAIN,
+          payload: JSON.stringify(transaction.automationRunsAfter),
+          domainVersion
+        })
+      )
+      return
+    }
+    const current = readCurrentAutomationRunsState(db, actualRevision)
+    if (current.presence !== incoming.presence || current.contentHash !== incoming.contentHash) {
+      preparation = { changed: true, incoming, domainVersion, now }
+    }
+  }
+  if (preparation) {
     updates.push({
       domain: AUTOMATION_RUNS_DOMAIN,
       payload: null,
       domainVersion,
       payloadHash: null,
-      automationRuns: runsChange.preparation
+      automationRuns: preparation
     })
   }
 }
@@ -178,13 +134,17 @@ export function admitProfileStateAutomationRunsTransaction(
 export function applyProfileStateAutomationRuns(
   db: Database.Database,
   preparation: AutomationRunsWritePreparation,
-  nextRevision: number
+  nextRevision: number,
+  patching?: ProfileStateDomainPatching
 ): CommittedAutomationRunsCheckpoints | undefined {
   const now = resolveAutomationRunsTimestamp(preparation.now ?? Date.now)
   if (preparation.kind === 'patch') {
-    return applyProfileStateAutomationRunsPatch(db, preparation, nextRevision, now)
+    if (!patching) {
+      throw new Error('Profile state patches can only be applied by the writer')
+    }
+    return patching.applyAutomationRunsPatch(db, preparation, nextRevision, now)
   }
-  forgetCommittedAutomationRunsCheckpoints(db)
+  patching?.forgetAutomationRunsCheckpoints(db)
   applyIncomingAutomationRuns(
     db,
     preparation.incoming,

@@ -4,7 +4,6 @@ import {
   canReuseDurableProfileState,
   markPrimaryStateWriteDurable
 } from './primary-state-write-runtime'
-import { isAutomationRunsPatchFallbackError } from '../../profile-state/automation-runs/profile-state-automation-runs-patch'
 
 export function writeToDiskSync(
   context: PrimaryStateWriteOperationsContext,
@@ -29,35 +28,21 @@ export function writeToDiskSync(
       ? undefined
       : () => runtime.writeGeneration === opts.expectedGeneration
   const currentRuns = runtime.state.automationRuns
-  const capturedRuns = runtime.automationRunsChanges.capture(currentRuns)
   let selective: ReturnType<typeof writeSelectiveProfileState>
   try {
     selective = writeSelectiveProfileState(
       authority,
       serialization,
       runtime.dirtyProfileStateDomains,
-      capturedRuns,
+      { kind: 'replace', runs: currentRuns },
       isCurrent
     )
   } catch (error) {
-    if (isAutomationRunsPatchFallbackError(error)) {
-      runtime.automationRunsChanges.markReplace()
-      runtime.dirtyProfileStateDomains?.add('automationRuns')
-      selective = writeSelectiveProfileState(
-        authority,
-        serialization,
-        runtime.dirtyProfileStateDomains,
-        { kind: 'replace', runs: currentRuns },
-        isCurrent
-      )
-    } else {
-      runtime.automationRunsChanges.restore(capturedRuns, runtime.state.automationRuns, false)
-      throw error
-    }
+    runtime.automationRunsChanges.markReplace()
+    throw error
   }
   if (selective.handled) {
     if (selective.aborted) {
-      runtime.automationRunsChanges.restore(capturedRuns, runtime.state.automationRuns, false)
       return false
     }
     if (selective.replacedAutomationRuns !== undefined) {
@@ -77,7 +62,6 @@ export function writeToDiskSync(
   )
   const { stateHash, protectedSecretUpdates } = built
   if (isCurrent && !isCurrent()) {
-    runtime.automationRunsChanges.restore(capturedRuns, runtime.state.automationRuns, false)
     return false
   }
   // The authority fences the revision even when the complete state is unchanged.
@@ -94,7 +78,7 @@ export function writeToDiskSync(
       authority.writeSerializedState(built.payload)
     }
   } catch (error) {
-    runtime.automationRunsChanges.restore(capturedRuns, runtime.state.automationRuns, false)
+    runtime.automationRunsChanges.markReplace()
     throw error
   }
   runtime.dirtyProfileStateDomains = new Set()

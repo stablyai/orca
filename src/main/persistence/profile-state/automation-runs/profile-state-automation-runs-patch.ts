@@ -161,14 +161,16 @@ export function prepareProfileStateAutomationRunsPatch(
 
   const baseHash = resumeFrom ? resumeFrom.hash.copy() : createHash('sha256').update('[')
   const nextHash = resumeFrom ? resumeFrom.hash.copy() : createHash('sha256').update('[')
+  // Keep only checkpoints aligned to the current power-of-2 stride so trailing checkpoints drop and growth thins.
   const checkpoints: AutomationRunsHashCheckpoint[] = resumeFrom
-    ? cached!.checkpoints.slice(0, resumeIndex + 1)
+    ? cached!.checkpoints
+        .slice(0, resumeIndex + 1)
+        .filter((checkpoint) => (checkpoint.ordinal + 1) % stride === 0)
     : []
 
   const startOrdinal = resumeFrom ? resumeFrom.ordinal + 1 : 0
   let expectedInputOrdinal = startOrdinal
   let outputIndex = startOrdinal
-  let sinceCheckpoint = 0
   const updates: UpdatedRunRow[] = []
   const shiftedOrdinals: ShiftedRunOrdinal[] = []
   const seenIds = resumeFrom ? undefined : new Set<string>()
@@ -229,10 +231,8 @@ export function prepareProfileStateAutomationRunsPatch(
       shiftedOrdinals.push({ id: parsed.id, ordinal: outputIndex })
     }
 
-    sinceCheckpoint++
-    if (sinceCheckpoint >= stride) {
+    if ((outputIndex + 1) % stride === 0) {
       checkpoints.push({ ordinal: outputIndex, hash: nextHash.copy() })
-      sinceCheckpoint = 0
     }
     outputIndex++
   }
@@ -250,22 +250,39 @@ export function prepareProfileStateAutomationRunsPatch(
     )
   }
 
+  const deletesToApply = new Set(deleteSet)
   const inserts: UpdatedRunRow[] = []
   for (const entry of appends) {
     if (outputIndex > 0) {
       nextHash.update(',')
     }
     nextHash.update(entry.payload, 'utf8')
-    inserts.push({
-      id: entry.id,
-      ordinal: outputIndex,
-      payload: entry.payload,
-      contentHash: entry.contentHash
-    })
-    sinceCheckpoint++
-    if (sinceCheckpoint >= stride) {
+    const existingDeleted = deleteSet.has(entry.id) ? matched.get(entry.id) : undefined
+    if (
+      existingDeleted !== undefined &&
+      existingDeleted.ordinal === outputIndex &&
+      existingDeleted.contentHash === entry.contentHash
+    ) {
+      // Identical delete+reappend at the same ordinal leaves the row and its metadata untouched.
+      deletesToApply.delete(entry.id)
+    } else if (existingDeleted !== undefined) {
+      deletesToApply.delete(entry.id)
+      updates.push({
+        id: entry.id,
+        ordinal: outputIndex,
+        payload: entry.payload,
+        contentHash: entry.contentHash
+      })
+    } else {
+      inserts.push({
+        id: entry.id,
+        ordinal: outputIndex,
+        payload: entry.payload,
+        contentHash: entry.contentHash
+      })
+    }
+    if ((outputIndex + 1) % stride === 0) {
       checkpoints.push({ ordinal: outputIndex, hash: nextHash.copy() })
-      sinceCheckpoint = 0
     }
     outputIndex++
   }
@@ -276,7 +293,7 @@ export function prepareProfileStateAutomationRunsPatch(
 
   const finalContentHash = nextHash.update(']').digest('hex')
   const changed =
-    deleteSet.size > 0 ||
+    deletesToApply.size > 0 ||
     updates.length > 0 ||
     shiftedOrdinals.length > 0 ||
     inserts.length > 0 ||
@@ -294,7 +311,7 @@ export function prepareProfileStateAutomationRunsPatch(
   return {
     kind: 'patch',
     changed,
-    deletes: [...deleteSet],
+    deletes: [...deletesToApply],
     updates,
     shiftedOrdinals,
     inserts,
