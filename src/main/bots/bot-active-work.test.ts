@@ -231,4 +231,38 @@ describe('joined turn sections', () => {
       )
     ).toBeNull()
   })
+
+  it('says the nothing-live notice again when that delivery did not land', () => {
+    const memo: TurnSectionsMemo = new Map()
+    const recent = section('recent-a', 'RECENT_A')
+    const first = joinedTurnSections(memo, 'home', [recent, section('work-a', 'WORK_A')], null)
+    const cleared = [recent, { key: '[]', text: 'NONE' }] as const
+    expect(joinedTurnSections(memo, 'home', cleared, first?.key ?? null)?.text).toBe('NONE')
+    expect(joinedTurnSections(memo, 'home', cleared, first?.key ?? null)?.text).toBe('NONE')
+  })
+
+  it('does not resend a list whose read was empty while another list changed', () => {
+    const memo: TurnSectionsMemo = new Map()
+    const first = joinedTurnSections(
+      memo,
+      'home',
+      [section('recent-a', 'RECENT_A'), section('work-a', 'WORK_A')],
+      null
+    )
+    const workChanged = joinedTurnSections(
+      memo,
+      'home',
+      [null, section('work-b', 'WORK_B')],
+      first?.key ?? null
+    )
+    expect(workChanged?.text).toBe('WORK_B')
+    expect(
+      joinedTurnSections(
+        memo,
+        'home',
+        [section('recent-a', 'RECENT_A'), section('work-b', 'WORK_B')],
+        workChanged?.key ?? null
+      )
+    ).toBeNull()
+  })
 })
