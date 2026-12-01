@@ -42,8 +42,6 @@ function botGroupWindowSplitsTurn(snapshot: GroupJournal): boolean {
   return false
 }
 
-export const BOT_GROUP_MAX_FALLBACK_OLDER_PAGES = 2
-
 /** Why missing group turns need an older history page: admitted on the page, or bounded fallback. */
 export function botGroupMissingHistoryReason(
   snapshot: GroupJournal,

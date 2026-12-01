@@ -6,10 +6,8 @@ import {
   type indexBotGroupJournal,
   type BotGroupTurn
 } from '../../../../shared/bots/bot-group'
-import {
-  BOT_GROUP_MAX_FALLBACK_OLDER_PAGES,
-  botGroupMissingHistoryReason
-} from '../../../../shared/bots/bot-group-history-paging'
+import { botGroupMissingHistoryReason } from '../../../../shared/bots/bot-group-history-paging'
+import { NATIVE_CHAT_INITIAL_LIMIT } from '../native-chat/viewport/history/native-chat-pagination'
 export type BotGroupSession = ReturnType<typeof useStructuredAgentSession> & {
   groupTurnItems: ReturnType<typeof indexBotGroupJournal>
 }
@@ -55,20 +53,18 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
   }, [])
   const autoPagingRef = useRef<{
     sessionId: string
-    fallbackPages: number
     lastAttemptedSequence: number | null
-  }>({ sessionId: turn.sessionId, fallbackPages: 0, lastAttemptedSequence: null })
+  }>({ sessionId: turn.sessionId, lastAttemptedSequence: null })
   useEffect(() => {
     if (autoPagingRef.current.sessionId !== turn.sessionId) {
-      autoPagingRef.current = {
-        sessionId: turn.sessionId,
-        fallbackPages: 0,
-        lastAttemptedSequence: null
-      }
+      autoPagingRef.current = { sessionId: turn.sessionId, lastAttemptedSequence: null }
+    }
+    if (!readCurrent) {
+      autoPagingRef.current.lastAttemptedSequence = null
+      return
     }
     const oldestSequence = controller.journalItems[0]?.sequence ?? null
     if (
-      !readCurrent ||
       !hasOlder ||
       loadingOlder ||
       (oldestSequence !== null && autoPagingRef.current.lastAttemptedSequence === oldestSequence)
@@ -83,13 +79,9 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     )
     if (
       reason === null ||
-      (reason === 'fallback' &&
-        autoPagingRef.current.fallbackPages >= BOT_GROUP_MAX_FALLBACK_OLDER_PAGES)
+      (reason === 'fallback' && controller.journalItems.length >= NATIVE_CHAT_INITIAL_LIMIT)
     ) {
       return
-    }
-    if (reason === 'fallback') {
-      autoPagingRef.current.fallbackPages += 1
     }
     autoPagingRef.current.lastAttemptedSequence = oldestSequence
     const requestSessionId = turn.sessionId
