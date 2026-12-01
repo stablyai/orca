@@ -4931,7 +4931,9 @@
           "TabGroupPanel": {
             "814fb04c43": "エディターを読み込み中…",
             "9acaf92093": "ペインの操作",
-            "closePaneColumn": "分割ペインを閉じる"
+            "closePaneColumn": "分割ペインを閉じる",
+            "addCommand": "コマンドを追加…",
+            "addCommandOnHost": "{{value0}}にコマンドを追加…"
           },
           "AiVaultSessionDropLayer": {
             "dropOntoTerminalPane": "このセッションを再開するにはターミナルペインにドロップしてください。",
@@ -5056,17 +5058,9 @@
           "TabBarQuickCommandsButton": {
             "a2c7a33831": "コマンド",
             "20bbd75896": "コマンドはありません",
-            "b82e237a4b": "よりクイックなコマンド",
-            "85482c57bc": "クイックコマンドを実行する",
-            "b775303755": "クイックコマンドを実行します: {{value0}}",
             "196593b6a9": "{{value0}} を削除",
             "15529ede69": "{{value0}}を編集",
-            "1d411fb6a5": "このリポジトリのクイックコマンドを保存します",
-            "8f1e971966": "クイックコマンドを追加",
             "3220e2da27": "このクイックコマンドは保存されたリストから削除されます。",
-            "37e1bb90ce": "実行: {{value0}}",
-            "77ac113df0": "{{value0}} を開始: {{value1}}",
-            "7b1c9d6ae1": "実行",
             "be8f0ff166": "削除",
             "f3a8c2d1e7": "クイックコマンドを検索…",
             "b4e7f9a2c1": "一致するコマンドはありません",
@@ -5134,10 +5128,6 @@
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "未読の Agent 完了"
-          },
-          "TabBarQuickCommandAddActions": {
-            "45a2f36d51": "コマンド",
-            "b856c833ae": "{{value0}} のコマンド"
           },
           "TabBarQuickCommandHostLoadStatus": {
             "82e294f3ca": "ホストが利用不可",
@@ -28952,7 +28942,7 @@
       "newBot": "新規ボット",
       "startFromScratch": "最初から作成",
       "emptyCardTitle": "あなたの AI チームメイト",
-      "emptyTemplates": "テンプレート",
+      "emptySkip": "スキップ",
       "expand": "ボットを展開",
       "collapse": "ボットを折りたたむ",
       "summary": "{{action}}、ボット {{total}} 件、対応が必要 {{attention}} 件、未読 {{unread}} 件、作業中 {{working}} 件",

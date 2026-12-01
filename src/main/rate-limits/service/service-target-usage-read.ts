@@ -76,20 +76,34 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
     signal: AbortSignal
   ): Promise<ProviderRead> {
     // Why null: live statusline data belongs to the desktop's own fetch target, not this read's.
-    if (!this.isClaudeOAuthUsageEnabled()) {
+    if (!this.isProviderUsageEnabled('claude') || !this.isClaudeOAuthUsageEnabled()) {
       return { reading: null }
     }
-    const [preparation, { fetchActiveClaudeRateLimits }] = await Promise.all([
-      raceDeadline(this.claudeAuthPreparationResolver?.(target), signal),
+    const providerSignal = this.providerUsageAbortSignal('claude')
+    const combinedSignal = AbortSignal.any([signal, providerSignal])
+    const loaded = await Promise.all([
+      raceDeadline(this.claudeAuthPreparationResolver?.(target), combinedSignal),
       import('../providers/claude/claude-active-usage-fetch')
-    ])
+    ]).catch((error: unknown) => {
+      if (providerSignal.aborted) {
+        return null
+      }
+      throw error
+    })
+    if (!loaded || providerSignal.aborted || !this.isProviderUsageEnabled('claude')) {
+      return { reading: null }
+    }
+    const [preparation, { fetchActiveClaudeRateLimits }] = loaded
     const reading = await fetchActiveClaudeRateLimits({
       authPreparation: preparation,
       allowPtyFallback: this.shouldAllowClaudePtyFallback(preparation),
       allowUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
       networkProxySettings: this.networkProxySettingsResolver?.(),
-      signal
+      signal: combinedSignal
     })
+    if (providerSignal.aborted || !this.isProviderUsageEnabled('claude')) {
+      return { reading: null }
+    }
     return { reading, readingAccountId: preparation?.readingAccount?.accountId }
   }
 
@@ -97,8 +111,24 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
     target: NormalizedCodexAccountSelectionTarget,
     signal: AbortSignal
   ): Promise<ProviderRead> {
+    if (!this.isProviderUsageEnabled('codex')) {
+      return { reading: null }
+    }
+    const providerSignal = this.providerUsageAbortSignal('codex')
+    const combinedSignal = AbortSignal.any([signal, providerSignal])
     // The deadline must cover the WSL probes, not just the fetch: raceDeadline rejects a hung one.
-    const home = await raceDeadline(this.resolveCodexHome(target), signal)
+    let home: Awaited<ReturnType<typeof this.resolveCodexHome>> | undefined
+    try {
+      home = await raceDeadline(this.resolveCodexHome(target), combinedSignal)
+    } catch (error) {
+      if (providerSignal.aborted) {
+        return { reading: null }
+      }
+      throw error
+    }
+    if (providerSignal.aborted || !this.isProviderUsageEnabled('codex')) {
+      return { reading: null }
+    }
     if (!home) {
       throw new Error('Codex home probe timed out')
     }
@@ -112,12 +142,18 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
       return { reading: missingWslHome, readingAccountId }
     }
     const { fetchCodexRateLimits } = await import('../providers/codex/codex-fetcher')
+    if (providerSignal.aborted || !this.isProviderUsageEnabled('codex')) {
+      return { reading: null }
+    }
     const reading = await fetchCodexRateLimits({
       codexHomePath: home.homePath,
       readingAccount: home.readingAccount,
       networkProxySettings: this.networkProxySettingsResolver?.(),
-      signal
+      signal: combinedSignal
     })
+    if (providerSignal.aborted || !this.isProviderUsageEnabled('codex')) {
+      return { reading: null }
+    }
     return { reading, readingAccountId }
   }
 }
