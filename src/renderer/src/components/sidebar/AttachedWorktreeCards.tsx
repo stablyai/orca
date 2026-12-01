@@ -60,11 +60,13 @@ export function AttachedWorktreeCards({
   const collapsedGroups = useAppStore((s) => s.collapsedGroups)
   const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
   const stableRoots = useSameItems(roots)
-  const lanes = useMemo(() => {
-    if (!compactLine) {
-      return []
-    }
+  const { lanes, childLaneIds } = useMemo(() => {
     const found: Worktree[] = []
+    // Lines listed as some line's child: only their waiting state reorders siblings.
+    const childIds: string[] = []
+    if (!compactLine) {
+      return { lanes: found, childLaneIds: childIds }
+    }
     const seen = new Set<string>()
     const visit = (line: Worktree) => {
       const identity = getWorktreeHostIdentity(line)
@@ -74,13 +76,14 @@ export function AttachedWorktreeCards({
       seen.add(identity)
       found.push(line)
       for (const child of lineageChildrenByParentIdentity.get(identity) ?? []) {
+        childIds.push(child.id)
         visit(child)
       }
     }
     for (const root of stableRoots) {
       visit(root)
     }
-    return found
+    return { lanes: found, childLaneIds: childIds }
   }, [compactLine, stableRoots, lineageChildrenByParentIdentity])
   const laneIdsKey = useMemo(() => lanes.map((line) => line.id).join('\n'), [lanes])
   const laneIds = useMemo(() => (laneIdsKey ? laneIdsKey.split('\n') : []), [laneIdsKey])
@@ -90,18 +93,16 @@ export function AttachedWorktreeCards({
     () =>
       JSON.stringify({
         collapsed: lanes.map(getWorktreeLineageGroupKey).filter((key) => collapsedGroups.has(key)),
-        waiting: laneIds.filter((id) => laneStatuses.get(id) === 'permission')
+        waiting: childLaneIds.filter((id) => laneStatuses.get(id) === 'permission')
       }),
-    [lanes, laneIds, collapsedGroups, laneStatuses]
+    [lanes, childLaneIds, collapsedGroups, laneStatuses]
   )
   const families = useMemo(() => {
     if (!compactLine) {
       return []
     }
-    const { collapsed, waiting } = JSON.parse(layoutStates) as {
-      collapsed: string[]
-      waiting: string[]
-    }
+    const { collapsed, waiting }: { collapsed: string[]; waiting: string[] } =
+      JSON.parse(layoutStates)
     return buildBotLineFamilies(stableRoots, lineageChildrenByParentIdentity, {
       collapsedGroups: new Set(collapsed),
       waitingIds: new Set(waiting),
