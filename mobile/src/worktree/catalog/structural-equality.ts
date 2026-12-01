@@ -1,3 +1,6 @@
+// Pre-route web bundle targets iOS 15.1, which predates Object.hasOwn (iOS 15.4).
+const hasOwnKey = Object.prototype.hasOwnProperty
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -31,7 +34,7 @@ export function areStructurallyEqual(a: unknown, b: unknown): boolean {
   }
   for (let index = 0; index < leftKeys.length; index += 1) {
     const key = leftKeys[index]!
-    if (!Object.hasOwn(b, key) || !areStructurallyEqual(a[key], b[key])) {
+    if (!hasOwnKey.call(b, key) || !areStructurallyEqual(a[key], b[key])) {
       return false
     }
   }

@@ -94,7 +94,7 @@ export function highlightMobileCode(
       return { segments: [{ text: code, kind: 'plain' }], highlighted: false }
     }
     if (highlightLength < code.length) {
-      appendSegment(segments, { text: code.slice(highlightLength), kind: 'plain' })
+      appendSegmentText(segments, code.slice(highlightLength), 'plain')
     }
     return { segments, highlighted: true }
   } catch {
@@ -115,10 +115,11 @@ export function highlightMobileDiffLines<TLine extends { text: string; kind?: st
     return lines.map((line) => plainHighlightedLine(line))
   }
 
-  // Highlight diff lines per side (context+add and context+delete) so an edited multi-line delimiter cannot invert the opposite side.
+  // Highlight diff lines per side (context+add and context+delete) and split around excluded long lines so delimiters never leak across gaps.
+  const maxLineChars = Math.min(MAX_FILE_HIGHLIGHT_CHARS, 8_000)
   const eligible: number[] = []
+  const excludedLines = new Set<number>()
   let hasDelete = false
-  let hasAdd = false
   let attemptedChars = 0
   let attemptedLines = 0
   for (let index = 0; index < lines.length; index += 1) {
@@ -131,15 +132,14 @@ export function highlightMobileDiffLines<TLine extends { text: string; kind?: st
     }
     attemptedLines += 1
     attemptedChars += line.text.length
-    if (
-      line.text.trim().length > 0 &&
-      line.text.length <= Math.min(MAX_FILE_HIGHLIGHT_CHARS, 8_000)
-    ) {
+    if (line.text.length > maxLineChars) {
+      excludedLines.add(index)
+      continue
+    }
+    if (line.text.trim().length > 0) {
       eligible.push(index)
       if (isDeleteKind(line.kind)) {
         hasDelete = true
-      } else if (isAddKind(line.kind)) {
-        hasAdd = true
       }
     }
   }
@@ -150,10 +150,7 @@ export function highlightMobileDiffLines<TLine extends { text: string; kind?: st
   }
 
   const budget = { segments: 0 }
-  const highlightSide = (indices: number[], onlyDeletes = false): void => {
-    if (indices.length === 0) {
-      return
-    }
+  const highlightRun = (indices: number[], onlyDeletes: boolean): void => {
     const tree = engine.highlight(normalizedLanguage, indices.map((i) => lines[i]!.text).join('\n'))
     const perLine: MobileSyntaxSegment[][] = indices.map(() => [])
     splitLowlightNodesByLine(tree.children, 'plain', perLine, { lineIndex: 0 })
@@ -175,9 +172,32 @@ export function highlightMobileDiffLines<TLine extends { text: string; kind?: st
       output[targetIndex] = { ...line, segments: segs, highlighted: true }
     }
   }
+  const highlightSide = (indices: number[], onlyDeletes = false): void => {
+    if (excludedLines.size === 0) {
+      if (indices.length > 0) {
+        highlightRun(indices, onlyDeletes)
+      }
+      return
+    }
+    let start = 0
+    for (let i = 0; i < indices.length; i += 1) {
+      if (i > start) {
+        for (let k = indices[i - 1]! + 1; k < indices[i]!; k += 1) {
+          if (excludedLines.has(k)) {
+            highlightRun(indices.slice(start, i), onlyDeletes)
+            start = i
+            break
+          }
+        }
+      }
+    }
+    if (start < indices.length) {
+      highlightRun(indices.slice(start), onlyDeletes)
+    }
+  }
 
   try {
-    if (hasDelete && hasAdd) {
+    if (hasDelete) {
       highlightSide(eligible.filter((i) => !isDeleteKind(lines[i]!.kind)))
       highlightSide(
         eligible.filter((i) => !isAddKind(lines[i]!.kind)),
@@ -274,16 +294,12 @@ function appendSegmentText(
   if (!text) {
     return
   }
-  const previous = segments.length > 0 ? segments[segments.length - 1] : undefined
+  const previous = segments.at(-1)
   if (previous && previous.kind === kind) {
     previous.text += text
     return
   }
   segments.push({ text, kind })
-}
-
-function appendSegment(segments: MobileSyntaxSegment[], segment: MobileSyntaxSegment): void {
-  appendSegmentText(segments, segment.text, segment.kind)
 }
 
 function plainHighlightedLine<TLine extends { text: string }>(

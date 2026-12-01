@@ -10,7 +10,10 @@ import {
 import { StyleSheet, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useReservedRegions } from './reserved-regions'
-import { useKeyboardOcclusion } from '../platform/keyboard/keyboard-occlusion'
+import {
+  currentSoftKeyboardHeight,
+  subscribeSoftKeyboard
+} from '../platform/keyboard/keyboard-occlusion'
 import {
   getSideRailStrip,
   hasTerminalDirectionPadSpace,
@@ -101,11 +104,17 @@ export function SideRailProvider({ children }: { children: ReactNode }) {
 
 // Subscribe to keyboard occlusion only when a side strip exists so portrait phones never re-render on keyboard events.
 function SideRailKeyboardObserver({ onChange }: { onChange: (height: number) => void }) {
-  const keyboard = Math.max(0, useKeyboardOcclusion())
   useEffect(() => {
-    onChange(keyboard)
-  }, [keyboard, onChange])
-  useEffect(() => () => onChange(0), [onChange])
+    onChange(Math.max(0, currentSoftKeyboardHeight()))
+    const unsubscribe = subscribeSoftKeyboard(
+      (height) => onChange(Math.max(0, height)),
+      () => onChange(0)
+    )
+    return () => {
+      unsubscribe()
+      onChange(0)
+    }
+  }, [onChange])
   return null
 }
 

@@ -283,19 +283,14 @@ export function useHostWorktreeCatalog(args: {
   }, [client, connState, fetchWorktrees, syncViewSettingsFromDesktop, sidebarFeed, onBotsChanged])
 
   useFocusEffect(
-    useCallback(() => {
-      if (!embedded) {
-        return startWorktreeRefresh()
-      }
-    }, [embedded, startWorktreeRefresh])
+    useCallback(
+      () => (embedded ? undefined : startWorktreeRefresh()),
+      [embedded, startWorktreeRefresh]
+    )
   )
 
   // Embedded sidebars never receive route focus; start their refresh lifecycle on mount.
-  useEffect(() => {
-    if (embedded) {
-      return startWorktreeRefresh()
-    }
-  }, [embedded, startWorktreeRefresh])
+  useEffect(() => (embedded ? startWorktreeRefresh() : undefined), [embedded, startWorktreeRefresh])
 
   // A read stuck on a replaced client must not hold the list back: TanStack joins a read in flight.
   const readClientRef = useRef(client)

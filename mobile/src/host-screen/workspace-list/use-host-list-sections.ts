@@ -240,12 +240,9 @@ function useFeedHostListSections({
   const iconDataUrls = useHostRepoIconDataUrls(client, iconIds, refreshGeneration)
   const repoById = useMemo(() => {
     // The desktop's repo.list still carries uploads, which the served catalog withholds.
-    const hostIcons = new Map(
-      state.desktopRepos.map((repo) => [repoIconFeedKey(repo), repo.repoIcon])
-    )
-    const repos = served?.repos ?? state.desktopRepos
+    const hostIcons = new Map(state.desktopRepos.map((r) => [repoIconFeedKey(r), r.repoIcon]))
     return new Map(
-      repos.map((repo) => {
+      (served?.repos ?? state.desktopRepos).map((repo) => {
         const key = repoIconFeedKey(repo)
         const iconId = domains?.repoIcons.get(key)
         const dataUrl = iconId ? iconDataUrls.get(iconId) : undefined
@@ -323,11 +320,11 @@ export function useHostListSections(inputs: HostListSectionsInputs): HostListSec
       return { ...base, ...paused }
     }
     // Only what the list draws is capped; the full section keeps its counts and statuses.
-    const drawnBots = drawnHostBotSections(botSections, inputs.capBots, shownAll)
+    const drawn = drawnHostBotSections(botSections, inputs.capBots, shownAll)
     return {
       ...base,
       ...paused,
-      sections: [...drawnBots, ...base.sections],
+      sections: [...drawn, ...base.sections],
       rawSections: [...botSections.sections, ...base.rawSections]
     }
   }, [base, botSections, showPausedBots, inputs.capBots, shownAll])
