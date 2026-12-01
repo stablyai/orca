@@ -39,6 +39,15 @@ function showOptions(cardProps: readonly WorktreeCardProperty[]): WorkspaceCardS
 export function buildWorkspaceCardFacts(card: WorktreeCardController): WorkspaceCardFacts {
   const { worktree, repo, hoverReview } = card
   const attachments = getReadonlyWorkspaceAttachments(worktree)
+  let nonReviewCount = 0
+  let reviewAttachmentCount = 0
+  for (let index = 0; index < attachments.length; index += 1) {
+    if (attachments[index].type === 'issue') {
+      nonReviewCount += 1
+    } else {
+      reviewAttachmentCount += 1
+    }
+  }
   const runtimeHost =
     !repo?.connectionId && (card.parsedRepoHost?.kind === 'runtime' || Boolean(card.runtimeHostId))
   return {
@@ -97,7 +106,8 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
     },
     links: {
       count: attachments.length,
-      nonReviewCount: attachments.filter((item) => item.type === 'issue').length,
+      nonReviewCount,
+      hasReview: reviewAttachmentCount > 0 || card.statusLaneReview != null,
       issue: Boolean(card.hoverIssue),
       linearIssue: Boolean(card.hoverLinearIssue),
       jiraIssue: Boolean(card.hoverJiraIssue)

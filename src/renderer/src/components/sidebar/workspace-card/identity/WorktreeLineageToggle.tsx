@@ -1,4 +1,4 @@
-import { useId, type MouseEventHandler } from 'react'
+import { useCallback, useId, type MouseEventHandler } from 'react'
 import { ChevronDown, Workflow } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -8,6 +8,10 @@ import type { WorktreeStatus } from '../../../../../../shared/worktree/row-displ
 import { cn } from '@/lib/class-names'
 import StatusIndicator from '../surface/StatusIndicator'
 import { useWorktreeActivityStatuses } from '../activity/use-worktree-activity-statuses'
+import {
+  identityIndicatorHoverHandlers,
+  type IdentityBadgeProps
+} from './worktree-card-header-items'
 
 const EMPTY_CHILD_IDS: readonly string[] = []
 const STATUS_ORDER: readonly WorktreeStatus[] = [
@@ -26,6 +30,8 @@ export function WorktreeLineageToggle({
   label,
   count,
   inline = false,
+  card,
+  hasHoverDetails = false,
   onToggle
 }: {
   childWorktreeIds?: readonly string[]
@@ -34,6 +40,8 @@ export function WorktreeLineageToggle({
   label: string
   count: number
   inline?: boolean
+  card?: IdentityBadgeProps['card']
+  hasHoverDetails?: boolean
   onToggle?: MouseEventHandler<HTMLButtonElement>
 }) {
   const t = useTranslate()
@@ -47,6 +55,14 @@ export function WorktreeLineageToggle({
   const description = summary
     .map((status) => `${counts.get(status)} ${getWorktreeStatusLabel(status)}`)
     .join(', ')
+  const hover = inline && card ? identityIndicatorHoverHandlers({ card, hasHoverDetails }) : null
+  const handlePointerDown = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
+    event.stopPropagation()
+  }, [])
+  const handleDoubleClick = useCallback((event: React.MouseEvent<HTMLButtonElement>) => {
+    event.preventDefault()
+    event.stopPropagation()
+  }, [])
 
   return (
     <div
@@ -62,10 +78,17 @@ export function WorktreeLineageToggle({
             type="button"
             variant={inline ? 'secondary' : 'outline'}
             size={inline ? 'chip-padded' : 'chip'}
+            draggable={false}
+            data-worktree-card-identity-indicator={inline ? '' : undefined}
             className="relative z-10 h-auto min-h-4 max-w-full"
             aria-label={ariaLabel}
             aria-describedby={description ? descriptionId : undefined}
             aria-expanded={!collapsed}
+            onPointerDown={handlePointerDown}
+            onDoubleClick={handleDoubleClick}
+            onPointerEnter={hover?.onPointerEnter}
+            onPointerLeave={hover?.onPointerLeave}
+            onFocus={hover?.onFocus}
             onClick={onToggle}
           >
             <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-1 gap-y-0.5 py-px">
@@ -91,11 +114,19 @@ export function WorktreeLineageToggle({
               </span>
               <span className="inline-flex min-w-0 max-w-full items-center gap-0.5">
                 {summary.length > 0 && (!inline || collapsed) ? (
-                  <span className="inline-flex min-w-0 flex-wrap items-center gap-0.5 border-l border-border pl-1 text-muted-foreground @max-[13rem]:pl-0.5">
+                  <span
+                    className={cn(
+                      'inline-flex min-w-0 flex-wrap items-center gap-0.5 border-l border-border pl-1 text-muted-foreground',
+                      !inline && '@max-[13rem]:pl-0.5'
+                    )}
+                  >
                     {summary.map((status) => (
                       <span
                         key={status}
-                        className="inline-flex shrink-0 items-center gap-0.5 tabular-nums @max-[13rem]:gap-0"
+                        className={cn(
+                          'inline-flex shrink-0 items-center gap-0.5 tabular-nums',
+                          !inline && '@max-[13rem]:gap-0'
+                        )}
                         data-child-worktree-status={status}
                         aria-hidden="true"
                       >
@@ -116,7 +147,13 @@ export function WorktreeLineageToggle({
           </Button>
         </TooltipTrigger>
         {/* One line: the children's states when any runs or waits, else what a click does. */}
-        <TooltipContent side="right" sideOffset={8}>
+        <TooltipContent
+          side="right"
+          sideOffset={8}
+          className={cn(
+            inline && hasHoverDetails && card?.detailsHoverControl.hoverOpen && 'hidden'
+          )}
+        >
           {description ||
             (collapsed
               ? t('auto.components.sidebar.WorktreeCard.8cb634cda6', 'Show child workspaces')

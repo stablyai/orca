@@ -122,4 +122,45 @@ describe('default workspace card', () => {
       }
     }
   })
+
+  it('keeps RuntimeHostMark on new cards without a host context label and hides empty Line-2 trailing rows', () => {
+    const baseFacts = {
+      ws: { title: 'feature', name: 'feature', branch: 'feat', identity: 'feat' },
+      options: {
+        style: 'new',
+        show: { ...allShown, branch: false, host: true, inlineAgents: true },
+        detailsRow: true,
+        agentRows: 'compact'
+      },
+      links: { count: 0, nonReviewCount: 0, hasReview: false },
+      ports: { count: 0 },
+      agents: { count: 1 },
+      place: {},
+      host: { kind: 'runtime', contextLabel: null }
+    }
+    const withoutHostLabel = flatten(compiled.render(baseFacts, null).content)
+    expect(withoutHostLabel.some(({ node }) => node.el === 'RuntimeHostMark')).toBe(true)
+    const metaRow = withoutHostLabel.find(
+      ({ node }) => node.el === 'Row' && node.props.marker === 'meta-row'
+    )?.node
+    expect(metaRow?.children).toHaveLength(1)
+
+    const withHostLabel = flatten(
+      compiled.render({ ...baseFacts, host: { kind: 'runtime', contextLabel: 'Build' } }, null)
+        .content
+    )
+    expect(withHostLabel.some(({ node }) => node.el === 'RuntimeHostMark')).toBe(false)
+    expect(withHostLabel.some(({ node }) => node.el === 'HostBadge')).toBe(true)
+
+    const withBranch = flatten(
+      compiled.render(
+        {
+          ...baseFacts,
+          options: { ...baseFacts.options, show: { ...baseFacts.options.show, branch: true } }
+        },
+        null
+      ).content
+    )
+    expect(withBranch.some(({ node }) => node.el === 'IdentityLabel')).toBe(true)
+  })
 })

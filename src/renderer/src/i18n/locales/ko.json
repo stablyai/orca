@@ -24421,7 +24421,6 @@
     "worktreeCardsUpdateNotice": {
       "newLabel": "새 기능",
       "title": "워크트리 카드",
-      "exampleChildren": "하위 1개",
       "statusCaption": "제목에 사용자의 확인이 필요한 에이전트가 표시됩니다",
       "childrenCaption": "상위 워크트리에 하위 워크트리 현황이 요약됩니다",
       "unreadCaption": "<label>파란 점:</label> 읽지 않음",

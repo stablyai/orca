@@ -2380,60 +2380,6 @@ html.native-shell .app-layout {
   box-shadow: none;
 }
 
-/* 2x4 Braille dot-matrix orbit spinner (7-of-8 dots lit, synchronized clockwise cycle). */
-@keyframes workspace-braille-orbit {
-  0%,
-  12.49% {
-    opacity: 0;
-  }
-  12.5%,
-  100% {
-    opacity: 1;
-  }
-}
-
-.workspace-braille-dot {
-  animation: workspace-braille-orbit 0.88s linear infinite;
-}
-.workspace-braille-dot-0 {
-  animation-delay: 0s;
-}
-.workspace-braille-dot-1 {
-  animation-delay: -0.77s;
-}
-.workspace-braille-dot-2 {
-  animation-delay: -0.66s;
-}
-.workspace-braille-dot-3 {
-  animation-delay: -0.55s;
-}
-.workspace-braille-dot-4 {
-  animation-delay: -0.44s;
-}
-.workspace-braille-dot-5 {
-  animation-delay: -0.33s;
-}
-.workspace-braille-dot-6 {
-  animation-delay: -0.22s;
-}
-.workspace-braille-dot-7 {
-  animation-delay: -0.11s;
-}
-
-.workspace-braille-spinner[data-animation-offscreen] .workspace-braille-dot {
-  animation: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .workspace-braille-dot {
-    animation: none;
-    opacity: 1;
-  }
-  .workspace-braille-dot-4 {
-    opacity: 0.25;
-  }
-}
-
 /* #15971: the wash matches the pill's fill, so its border carries the shape. A neutral sidebar tint
    keeps the outline visible but quieter than the pill's label (#38641); app themes and the tinted
    sidebar raise the mix when their text is too dim to clear the selected wash (hostPillOutlineMixOver). */

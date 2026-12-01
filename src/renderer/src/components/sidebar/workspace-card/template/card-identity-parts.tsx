@@ -39,12 +39,21 @@ import { WorktreeHostContextBadge } from '../host/WorktreeHostContextBadge'
 import { WorktreeTitleInlineRename } from '../identity/WorktreeTitleInlineRename'
 import {
   useWorktreeCardRolledUpUnread,
-  WorktreeCardMetaTime,
   WorktreeCardTitleStatus
 } from '../surface/worktree-card-title-status'
-import { ReviewIcon } from '../review/worktree-review-presentation'
+import {
+  getReviewStatusLabel,
+  ReviewIcon,
+  STALE_REVIEW_SHIMMER
+} from '../review/worktree-review-presentation'
+import { useWslHostOffForRepo } from '../review/use-wsl-host-off-review'
 import { WorktreeReferenceStack } from '../review/WorktreeReferenceStack'
 import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
+import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
+import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
+import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
+import { handleShimmerAnimationStart } from '@/components/ui/shared-animation-clock'
 import { cardElement } from './card-template-compiler'
 
 type Card = WorktreeCardController
@@ -118,6 +127,62 @@ function sidebarLabel(text: string, tooltip: unknown): React.ReactNode {
   )
 }
 
+function CardTitlePrSlot({ card }: { card: Card }): React.JSX.Element | null {
+  const t = useTranslate()
+  const reviewStale = useWslHostOffForRepo(card.repo)
+  const attachments = getReadonlyWorkspaceAttachments(card.worktree)
+  let reviewItems: WorkspaceAttachment[] | null = null
+  for (let index = 0; index < attachments.length; index += 1) {
+    if (attachments[index].type !== 'issue') {
+      if (reviewItems === null) {
+        reviewItems = []
+      }
+      reviewItems.push(attachments[index])
+    }
+  }
+  const detectedReview = reviewItems ? null : card.statusLaneReview
+  if (!reviewItems && !detectedReview) {
+    return null
+  }
+  const staleProps = reviewStale
+    ? { ref: observeOffscreenAnimation, onAnimationStart: handleShimmerAnimationStart }
+    : undefined
+  if (reviewItems) {
+    return (
+      <span
+        {...staleProps}
+        data-worktree-title-pr-slot=""
+        className={cn(
+          'inline-flex min-w-4 shrink-0 items-center justify-end',
+          reviewStale && STALE_REVIEW_SHIMMER
+        )}
+      >
+        <WorktreeReferenceStack items={reviewItems} details={card.referenceDetails} />
+      </span>
+    )
+  }
+  const baseLabel = getReviewStatusLabel(detectedReview!, t)
+  const label = reviewStale
+    ? `${baseLabel} · ${t('workspace.links.lastKnownStatus', 'Last known status')}`
+    : baseLabel
+  return (
+    <span
+      {...staleProps}
+      data-worktree-title-pr-slot=""
+      title={label}
+      className="inline-flex min-w-4 shrink-0 items-center justify-end"
+    >
+      <span aria-hidden="true" className="inline-flex items-center">
+        <ReviewIcon
+          review={detectedReview!}
+          className={cn('size-3.5 shrink-0', reviewStale && STALE_REVIEW_SHIMMER)}
+        />
+      </span>
+      <span className="sr-only">{label}</span>
+    </span>
+  )
+}
+
 export const CARD_IDENTITY_PARTS = {
   Title: part(['dimWhenRead', 'tooltip'], (props, _children, card) => (
     <CardTitle props={props} card={card} />
@@ -125,33 +190,13 @@ export const CARD_IDENTITY_PARTS = {
   TitleStatus: part(['showTime'], (props) => (
     <WorktreeCardTitleStatus showTime={props.showTime !== false} />
   )),
-  TitlePrSlot: part([], (_props, _children, card) => {
-    const attachments = getReadonlyWorkspaceAttachments(card.worktree)
-    const reviewItems = attachments.filter((item) => item.type !== 'issue')
-    if (!reviewItems.length && !card.statusLaneReview) {
-      return null
-    }
-    return (
-      <span
-        data-worktree-title-pr-slot=""
-        className="inline-flex min-w-4 shrink-0 items-center justify-end"
-      >
-        {reviewItems.length > 0 ? (
-          <WorktreeReferenceStack items={reviewItems} details={card.referenceDetails} />
-        ) : card.statusLaneReview ? (
-          <ReviewIcon review={card.statusLaneReview} className="size-3.5 shrink-0" />
-        ) : null}
-      </span>
-    )
-  }),
-  MetaTime: part([], () => <WorktreeCardMetaTime />),
-  RepoChip: part(['hasHoverDetails', 'variant'], (props, _children, card) =>
+  TitlePrSlot: part([], (_props, _children, card) => <CardTitlePrSlot card={card} />),
+  RepoChip: part(['hasHoverDetails'], (props, _children, card) =>
     card.repo ? (
       <WorktreeCardRepoChip
         repo={card.repo}
         card={card}
         hasHoverDetails={props.hasHoverDetails === true}
-        variant={props.variant === 'name' ? 'name' : 'mark'}
       />
     ) : null
   ),

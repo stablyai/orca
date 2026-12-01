@@ -112,7 +112,8 @@ export function buildLineageRowProjection(
         left = ancestor.left + WORKTREE_CARD_SURFACE_LEFT_INSET + padding + childInlineOffset
         right = ancestor.right
         // Why: lane-less new cards start the tree line below the parent card, so keep a 4px gap.
-        before = compactLine ? 0 : parent === index - 1 ? (newCardStyle ? (statusLane ? 0 : 4) : 6) : 4
+        const firstChildGap = !newCardStyle ? 6 : statusLane ? 0 : 4
+        before = compactLine ? 0 : parent === index - 1 ? firstChildGap : 4
       } else if (row.type === 'folder-workspace') {
         const geometry = getFolderWorkspaceRowGeometry({
           experimentalNewWorktreeCardStyle: newCardStyle,
@@ -246,17 +247,10 @@ export function useDraggedSubtreeRanges(
   identity: string | null
 ): readonly { start: number; end: number }[] {
   return useMemo(() => {
-    if (!identity) {
-      return EMPTY_SUBTREE_RANGES
-    }
-    const occurrences = projection.occurrencesByIdentity.get(identity)
-    if (!occurrences || occurrences.length === 0) {
-      return EMPTY_SUBTREE_RANGES
-    }
-    return occurrences.map((start) => ({
-      start,
-      end: projection.frames[start].end
-    }))
+    const occurrences = identity ? projection.occurrencesByIdentity.get(identity) : undefined
+    return occurrences?.length
+      ? occurrences.map((start) => ({ start, end: projection.frames[start].end }))
+      : EMPTY_SUBTREE_RANGES
   }, [projection, identity])
 }
 

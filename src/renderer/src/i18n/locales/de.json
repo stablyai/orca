@@ -86,7 +86,6 @@
     "worktreeCardsUpdateNotice": {
       "newLabel": "Neu",
       "title": "Worktree-Karten",
-      "exampleChildren": "1 untergeordneter Arbeitsbereich",
       "statusCaption": "Der Titel markiert Agenten, die dich brauchen",
       "childrenCaption": "Übergeordnete fassen untergeordnete Worktrees zusammen",
       "unreadCaption": "<label>Blauer Punkt:</label> ungelesen",

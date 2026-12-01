@@ -15,15 +15,17 @@
     "metaRow": "!vars.compact && vars.detailsRow",
     "detachedInMeta": "vars.metaRow && !vars.newStyle && !vars.folder && ws.detachedHead",
     "branch": "!vars.folder && len(ws.branch) > 0 && !vars.newStyle && (!vars.compact || ws.branch != ws.name)",
+    "identityInMeta": "vars.newStyle && vars.metaRow && options.show.branch && ws.identity != null",
     "folderInMeta": "!vars.newStyle && vars.folder",
     "conflict": "git.conflictOperation == 'cherry-pick'",
     "hasComment": "len(trim(ws.comment)) > 0",
+    "titlePr": "options.show.pr && (review != null || links.hasReview == true || (links.nonReviewCount != null && links.count > links.nonReviewCount))",
     "details": "(vars.newStyle ? (links.nonReviewCount != null && links.nonReviewCount > 0) : links.count > 0) || (options.show.issue && links.issue) || (options.show.linearIssue && links.linearIssue) || (options.show.jiraIssue && links.jiraIssue) || (!vars.newStyle && options.show.pr && review != null) || (options.show.comment && vars.hasComment) || (options.show.automation && provenance.automation) || (options.show.cli && provenance.cli) || provenance.bot",
     "ports": "options.show.ports && ports.count > 0",
     "indicators": "vars.details || vars.ports",
     "line2Agents": "vars.newStyle && options.detailsRow && options.show.inlineAgents && options.agentRows == 'compact' && agents != null && agents.count > 0",
     "line2Children": "vars.newStyle && options.detailsRow && lineage.toggleable",
-    "line2Lead": "vars.line2Children || vars.line2Agents || vars.conflict || git.cacheTimerActive",
+    "line2Lead": "vars.line2Children || vars.line2Agents || vars.identityInMeta || vars.conflict || git.cacheTimerActive",
     "metaLead": "vars.hostBadge || vars.folderInMeta || vars.branch || vars.detachedInMeta || vars.conflict || git.cacheTimerActive",
     "metaIndicators": "vars.metaRow && vars.indicators && (vars.newStyle ? vars.line2Lead : vars.classic || vars.metaLead)",
     "titleIndicators": "vars.indicators && !vars.metaIndicators",
@@ -66,7 +68,7 @@
                 },
                 {
                   "el": "RuntimeHostMark",
-                  "when": "!vars.newStyle && host.kind == 'runtime' && place.lineHostLabel == null"
+                  "when": "host.kind == 'runtime' && place.lineHostLabel == null && (!vars.newStyle || host.contextLabel == null)"
                 },
                 { "el": "LineAgents", "when": "place.compactLine" },
                 { "el": "LineAgentMore", "when": "place.compactLine" },
@@ -138,7 +140,7 @@
                       "children": [
                         {
                           "el": "TitlePrSlot",
-                          "when": "!vars.hasMetaRow && options.show.pr"
+                          "when": "!vars.hasMetaRow && vars.titlePr"
                         },
                         {
                           "el": "TitleStatus"
@@ -179,11 +181,20 @@
                 {
                   "el": "ChildToggle",
                   "when": "vars.line2Children",
-                  "props": { "inline": true }
+                  "props": {
+                    "inline": true,
+                    "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming"
+                  }
                 },
                 {
                   "el": "AgentMarkStack",
-                  "when": "vars.line2Agents"
+                  "when": "vars.line2Agents",
+                  "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
+                },
+                {
+                  "el": "IdentityLabel",
+                  "when": "vars.identityInMeta",
+                  "props": { "tooltip": "=!vars.hoverDetails" }
                 },
                 {
                   "el": "HostBadge",
@@ -209,7 +220,7 @@
             },
             {
               "el": "Row",
-              "when": "vars.metaIndicators || (vars.newStyle && vars.hasMetaRow && (vars.hostBadge || options.show.pr))",
+              "when": "vars.metaIndicators || (vars.newStyle && ((vars.metaRow && vars.hostBadge) || vars.titlePr))",
               "props": {
                 "push": true,
                 "keep": true,
@@ -230,7 +241,7 @@
                 },
                 {
                   "el": "TitlePrSlot",
-                  "when": "vars.newStyle && options.show.pr"
+                  "when": "vars.newStyle && vars.titlePr"
                 }
               ]
             }

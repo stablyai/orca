@@ -18,10 +18,8 @@ import { DetachedHeadIcon } from './worktree-card-glyphs'
 export function WorktreeCardRepoChip({
   repo,
   card,
-  hasHoverDetails = false,
-  variant = 'mark'
+  hasHoverDetails = false
 }: {
-  variant?: 'mark' | 'name'
   repo: Repo
   card?: IdentityBadgeProps['card']
   hasHoverDetails?: boolean
@@ -59,18 +57,9 @@ export function WorktreeCardRepoChip({
           }
         }}
         onFocus={hover?.onFocus}
-        className={cn(
-          'inline-flex shrink-0 items-center justify-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring',
-          variant === 'name'
-            ? 'h-4 max-w-24 text-2xs font-medium leading-none text-muted-foreground'
-            : 'size-4'
-        )}
+        className="inline-flex size-4 shrink-0 items-center justify-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        {variant === 'name' ? (
-          <span className="truncate">{repo.displayName}</span>
-        ) : (
-          <RepoMark repo={repo} />
-        )}
+        <RepoMark repo={repo} />
       </button>
     </ProjectPeekPopover>
   )
@@ -138,12 +127,12 @@ export type IdentityBadgeProps = {
 // Why: an indicator's own popup replaces the card details while hovered, then hands hover back.
 export function identityIndicatorHoverHandlers({ card, hasHoverDetails }: IdentityBadgeProps): {
   onPointerEnter: () => void
-  onPointerLeave: (event: React.PointerEvent<HTMLSpanElement>) => void
+  onPointerLeave: (event: React.PointerEvent<HTMLElement>) => void
   onFocus: () => void
 } {
   const { detailsHoverControl } = card
   const closeDetails = (): void => detailsHoverControl.handleHoverOpenChange(false)
-  const resumeDetails = (event: React.PointerEvent<HTMLSpanElement>): void => {
+  const resumeDetails = (event: React.PointerEvent<HTMLElement>): void => {
     const root = event.currentTarget.closest('[data-worktree-card-hover-trigger]')
     const next = event.relatedTarget
     if (

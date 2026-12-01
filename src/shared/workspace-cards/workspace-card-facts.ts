@@ -76,6 +76,8 @@ export type WorkspaceCardFacts = {
     count: number
     /** Linked non-review items (issues) that stay in Line 2 when PRs live on Line 1. */
     nonReviewCount?: number
+    /** True when a linked review attachment or detected PR/MR is present for TitlePrSlot. */
+    hasReview?: boolean
     /** A GitHub or GitLab issue is linked. */
     issue: boolean
     linearIssue: boolean

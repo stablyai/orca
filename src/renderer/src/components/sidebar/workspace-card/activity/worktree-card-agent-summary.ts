@@ -31,7 +31,7 @@ const SUMMARY_STATE_RANK = new Map<AgentDotState, number>(
 )
 
 export function getAgentUrgencyRank(agent: DashboardAgentRowData): number {
-  return SUMMARY_STATE_RANK.get(getAgentDotState(agent)) ?? -1
+  return SUMMARY_STATE_RANK.get(getAgentDotState(agent)) ?? SUMMARY_STATE_ORDER.length
 }
 
 export function compareAgentUrgency(a: DashboardAgentRowData, b: DashboardAgentRowData): number {
@@ -230,7 +230,7 @@ export function buildSummaryAgentGroups(agents: DashboardAgentRowData[]): Summar
 }
 
 export function summarizeAgents(
-  agents: DashboardAgentRowData[],
+  agents: readonly DashboardAgentRowData[],
   subjectLabel: string,
   t: Translate = translate
 ): string {

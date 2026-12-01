@@ -23,7 +23,10 @@ import {
 import { selectAgentRowsUnread } from '../activity/worktree-card-agent-ack-inputs'
 import { selectSendTargetControlInputs } from '../activity/worktree-card-send-target-inputs'
 import { useWorktreeAgentExpansionState } from '../activity/worktree-card-agents-expansion-state'
-import { useWorktreeActivityStatus } from '../activity/use-worktree-activity-status'
+import {
+  selectWorktreeActivityStatus,
+  selectWorktreeTitleActivityStatus
+} from '../activity/use-worktree-activity-status'
 import { useWorktreeActivityStatuses } from '../activity/use-worktree-activity-statuses'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import {
@@ -68,6 +71,7 @@ import { WorktreeCardVmStateBadge } from './WorktreeCardVmStateBadge'
 const NO_DESCENDANTS: readonly HostScopedWorktreeKey[] = []
 const NO_EXCEPTIONS: readonly SlotException[] = []
 const EMPTY_WORKTREE_IDS: readonly string[] = []
+const OFFLINE_SLOT_SIGNAL = { kind: 'offline' } as const
 
 type TitleStatus = {
   showStatus: boolean
@@ -95,8 +99,11 @@ const TitleStatusContext = createContext<TitleStatus | null>(null)
 function useSlotAgentSignals(agents: DashboardAgentRow[]): SlotAgentSignals {
   // Same acknowledgement records the agent rows read, so unread means the same in both places.
   const unread = useAppStore(useShallow((s) => selectAgentRowsUnread(s, agents)))
-  const rootRows = useMemo(() => buildAgentRowLineageTree(agents).rootRows, [agents])
-  return useMemo(() => buildSlotAgentSignals(agents, unread, rootRows), [agents, unread, rootRows])
+  const lineageTree = useMemo(() => buildAgentRowLineageTree(agents), [agents])
+  return useMemo(
+    () => buildSlotAgentSignals(agents, unread, lineageTree),
+    [agents, unread, lineageTree]
+  )
 }
 
 /**
@@ -215,17 +222,20 @@ export function WorktreeCardTitleStatusProvider({
   // the same dot even when the line is visible, or expanding hides where the unread came from.
   const unread =
     sleepingMail || titleRowUnread({ lines: signals.allSignals, collapsedLineage, workspaceUnread })
-  // When agent statuses are shown, working/monitoring is attributed directly to each agent mark
-  // (or expanded row) and collapsed children roll up on their toggle chip; only roll up to the
-  // title row when no agent/child status surface is visible.
+  // When agent statuses are shown, explicit agent work is attributed to each agent mark (or expanded
+  // row), while non-agent terminal activity still rolls up via titleStatus. Collapsed children already
+  // roll up on ChildToggle whenever toggleable; only roll them up to the title row if no chip renders.
   const rollUpOwnLiveWork = showStatus && (!showInlineAgentList || signals.rootCount === 0)
-  const rollUpChildLiveWork =
-    showStatus && (!showInlineAgentList || card.settings?.worktreeCardDetailsRow === false)
-  const ownWorktreeStatus = useWorktreeActivityStatus(worktree.id, rollUpOwnLiveWork)
+  const rollUpChildLiveWork = showStatus && lineageCollapsed && !card.showLineageChildChip
+  const ownWorktreeStatus = useAppStore((state) =>
+    !showStatus
+      ? 'inactive'
+      : rollUpOwnLiveWork
+        ? selectWorktreeActivityStatus(state, worktree.id)
+        : selectWorktreeTitleActivityStatus(state, worktree.id)
+  )
   const collapsedChildStatuses = useWorktreeActivityStatuses(
-    rollUpChildLiveWork && lineageCollapsed
-      ? (card.lineageChildWorktreeIds ?? EMPTY_WORKTREE_IDS)
-      : EMPTY_WORKTREE_IDS
+    rollUpChildLiveWork ? (card.lineageChildWorktreeIds ?? EMPTY_WORKTREE_IDS) : EMPTY_WORKTREE_IDS
   )
   const lineageStatus = lineageLaneStatus(collapsedLineage)
   let childWorking = false
@@ -239,16 +249,20 @@ export function WorktreeCardTitleStatusProvider({
       childMonitoring = true
     }
   }
+  const ownWorking =
+    showStatus &&
+    (ownWorktreeStatus === 'working' ||
+      (rollUpOwnLiveWork && signals.allSignals.some((s) => s.kind === 'working' && !s.monitoring)))
+  const ownMonitoring =
+    showStatus &&
+    (ownWorktreeStatus === 'monitoring' ||
+      (rollUpOwnLiveWork && signals.allSignals.some((s) => s.kind === 'working')))
   const liveWork: TitleStatus['liveWork'] =
-    (rollUpOwnLiveWork &&
-      (ownWorktreeStatus === 'working' ||
-        signals.allSignals.some((s) => s.kind === 'working' && !s.monitoring))) ||
+    ownWorking ||
     (rollUpChildLiveWork &&
       (childWorking || collapsedLineage.some((s) => s.kind === 'working' && !s.monitoring)))
       ? 'working'
-      : (rollUpOwnLiveWork &&
-            (ownWorktreeStatus === 'monitoring' ||
-              signals.allSignals.some((s) => s.kind === 'working'))) ||
+      : ownMonitoring ||
           (rollUpChildLiveWork &&
             (childMonitoring || collapsedLineage.some((s) => s.kind === 'working')))
         ? 'monitoring'
@@ -300,11 +314,6 @@ export function useWorktreeCardLineageLaneStatus(): WorktreeStatus | null {
   return useContext(TitleStatusContext)?.lineageStatus ?? null
 }
 
-/** Reuses the card surface's sleep-state subscription inside new-style cards. */
-export function useWorktreeCardSleeping(): boolean | undefined {
-  return useContext(TitleStatusContext)?.sleeping
-}
-
 /** Reuses the card surface's agent signals (including lineage root rows) when the caller reads the same agent list. */
 export function useWorktreeCardAgentSignals(
   agents: readonly DashboardAgentRow[]
@@ -325,7 +334,7 @@ function LiveTitleTime({
   return <WorktreeCardTitleTime exceptions={exceptions} at={at} now={now} />
 }
 
-/** The title row's right edge: status (Needs you / Failed / VM state / Braille spinner / offline) + optional 1-line time. */
+/** The title row's right edge: status (Needs you / Failed / VM state / working / unread / offline) + time. */
 export function WorktreeCardTitleStatus({
   showTime = true
 }: {
@@ -338,6 +347,10 @@ export function WorktreeCardTitleStatus({
   }
   const hasLoudPill = status.exceptions.some((e) => e.kind === 'needs' || e.kind === 'failed')
   const pendingPromptLabel = t('browserTab.pendingPrompt', 'Page is waiting for a response')
+  const workingLabel = t('sidebar.cardSlot.working', 'Working')
+  const monitoringLabel = t('sidebar.cardSlot.monitoring', 'Monitoring')
+  const sleepingLabel = t('auto.components.sidebar.WorktreeCardStatusSlot.sleeping', 'Sleeping')
+  const unreadLabel = t('sidebar.cardSlot.unread', 'Unread result')
   return (
     <>
       {status.showStatus ? (
@@ -350,7 +363,7 @@ export function WorktreeCardTitleStatus({
           {status.vmState ? (
             <WorktreeCardVmStateBadge state={status.vmState} failure={status.vmFailure} />
           ) : status.offline ? (
-            <WorktreeCardSlot signal={{ kind: 'offline' }} now={0} />
+            <WorktreeCardSlot signal={OFFLINE_SLOT_SIGNAL} now={0} />
           ) : (
             <>
               <WorktreeCardTitlePills
@@ -359,24 +372,27 @@ export function WorktreeCardTitleStatus({
               />
               {!hasLoudPill && status.liveWork === 'working' ? (
                 <span
-                  title={t('sidebar.cardSlot.working', 'Working')}
-                  aria-hidden="true"
+                  role="img"
+                  aria-label={workingLabel}
+                  title={workingLabel}
                   className="inline-flex size-3.5 shrink-0 items-center justify-center"
                 >
                   <AgentWorkingSpinner className="size-2.5 border-[1.5px]" />
                 </span>
               ) : !hasLoudPill && status.liveWork === 'monitoring' ? (
                 <span
-                  title={t('sidebar.cardSlot.monitoring', 'Monitoring')}
-                  aria-hidden="true"
+                  role="img"
+                  aria-label={monitoringLabel}
+                  title={monitoringLabel}
                   className="inline-flex size-3.5 shrink-0 items-center justify-center"
                 >
                   <Activity className="size-3 text-agent-working" aria-hidden="true" />
                 </span>
               ) : !hasLoudPill && status.sleeping ? (
                 <span
-                  title={t('auto.components.sidebar.WorktreeCardStatusSlot.sleeping', 'Sleeping')}
-                  aria-hidden="true"
+                  role="img"
+                  aria-label={sleepingLabel}
+                  title={sleepingLabel}
                   className="inline-flex size-3.5 shrink-0 items-center justify-center"
                 >
                   <Moon className="size-3 text-muted-foreground" aria-hidden="true" />
@@ -384,6 +400,14 @@ export function WorktreeCardTitleStatus({
               ) : null}
             </>
           )}
+          {status.unread ? (
+            <span
+              data-worktree-unread-alert=""
+              title={unreadLabel}
+              aria-hidden="true"
+              className="size-1.5 shrink-0 rounded-full bg-unread"
+            />
+          ) : null}
         </>
       ) : null}
       {showTime && (!status.showStatus || !status.offline || status.vmState) ? (
@@ -391,13 +415,4 @@ export function WorktreeCardTitleStatus({
       ) : null}
     </>
   )
-}
-
-/** Line-2 far-right timestamp locked across all 2-line rows so timestamps never jump between lines. */
-export function WorktreeCardMetaTime(): React.JSX.Element | null {
-  const status = useContext(TitleStatusContext)
-  if (!status || (status.offline && !status.vmState)) {
-    return null
-  }
-  return <LiveTitleTime exceptions={status.exceptions} at={status.at} />
 }

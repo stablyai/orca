@@ -23,18 +23,19 @@ function NewPicture(): React.JSX.Element {
   return (
     <>
       <span className="flex items-center gap-1">
-        <span className={cn(BAR, 'w-2')} />
-        <span className={cn(BAR, 'w-[38%]')} />
-        <span className="block h-1.5 w-3 shrink-0 rounded-[2px] bg-status-warning/70" />
-        <span className={cn(BAR, 'ml-auto w-2.5')} />
-      </span>
-      <span className="flex items-center gap-1 pl-3">
-        <span className={cn(BAR, 'w-[45%] opacity-70')} />
+        <span className={cn(BAR, 'w-[42%]')} />
+        <span className="ml-auto block h-1.5 w-3 shrink-0 rounded-[2px] bg-status-warning/70" />
+        <span className={cn(BAR, 'w-2.5')} />
       </span>
       <span className="flex items-center gap-1">
-        <span className="block size-[5px] shrink-0 rounded-full bg-unread" />
-        <span className={cn(BAR, 'w-[44%]')} />
-        <span className={cn(BAR, 'ml-auto w-2.5')} />
+        <span className="block size-[5px] shrink-0 rounded-full bg-foreground/25" />
+        <span className="block size-[5px] shrink-0 rounded-full bg-foreground/25" />
+        <span className={cn(BAR, 'ml-auto w-2 opacity-60')} />
+      </span>
+      <span className="flex items-center gap-1">
+        <span className={cn(BAR, 'w-[50%] bg-foreground/40')} />
+        <span className="ml-auto block size-[5px] shrink-0 rounded-full bg-unread" />
+        <span className={cn(BAR, 'w-2.5')} />
       </span>
     </>
   )

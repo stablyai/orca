@@ -69,11 +69,13 @@ export const CARD_ACTIVITY_PARTS = {
       className={props.tight === true ? '-mt-1' : 'mt-0'}
     />
   )),
-  AgentMarkStack: part([], (_props, _children, card) => (
+  AgentMarkStack: part(['hasHoverDetails'], (props, _children, card) => (
     <WorktreeCardAgentMarkStack
       worktreeId={card.worktree.id}
       executionHostId={card.worktree.hostId}
       agents={card.inlineAgentRows}
+      card={card}
+      hasHoverDetails={props.hasHoverDetails === true}
     />
   )),
   LineAgents: part([], (_props, _children, card) => (
@@ -103,7 +105,7 @@ export const CARD_ACTIVITY_PARTS = {
       />
     </Suspense>
   )),
-  ChildToggle: part(['inline'], (props, _children, card) => (
+  ChildToggle: part(['inline', 'hasHoverDetails'], (props, _children, card) => (
     <WorktreeLineageToggle
       childWorktreeIds={card.lineageChildWorktreeIds}
       collapsed={card.lineageCollapsed}
@@ -111,6 +113,8 @@ export const CARD_ACTIVITY_PARTS = {
       label={card.childWorkspaceShortLabel}
       count={card.lineageChildCount}
       inline={props.inline === true}
+      card={card}
+      hasHoverDetails={props.hasHoverDetails === true}
       onToggle={card.onLineageToggle}
     />
   )),

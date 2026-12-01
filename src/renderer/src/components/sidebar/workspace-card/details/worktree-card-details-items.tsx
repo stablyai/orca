@@ -1,11 +1,14 @@
 import React from 'react'
 import { useComposedRefs } from 'radix-ui/internal'
 import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
+import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
 import { WorktreeCardDetailsHover } from './WorktreeCardMeta'
 import { WorktreeCardMetaBadges } from '../metadata/WorktreeCardMetaBadges'
 import { WorktreeCardPortsDetails, WorktreeCardPortsTrigger } from './WorktreeCardPorts'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import { WorktreeCardLineActivity } from './worktree-card-line-activity'
+
+const EMPTY_ATTACHMENTS: readonly WorkspaceAttachment[] = []
 
 /** Ports and linked-item badges; the new card style keeps reviews beside the title.
  *  Why an element, not a component: hover triggers merge their props onto this exact div. */
@@ -19,25 +22,36 @@ export function renderWorktreeCardIndicators(
     return null
   }
   const attachments = getReadonlyWorkspaceAttachments(worktree)
-  const detailItems = newCardStyle
-    ? attachments.filter((item) => item.type === 'issue')
-    : attachments
-  const referenceItems = detailItems.filter((item) =>
-    item.type !== 'issue'
-      ? showPR && !compactLine
-      : item.provider === 'linear'
-        ? card.showLinearIssue
-        : item.provider === 'jira'
-          ? card.showJiraIssue
-          : showIssue
-  )
+  let detailItemCount = 0
+  let referenceItems: WorkspaceAttachment[] | null = null
+  for (let index = 0; index < attachments.length; index += 1) {
+    const item = attachments[index]
+    if (newCardStyle && item.type !== 'issue') {
+      continue
+    }
+    detailItemCount += 1
+    const showItem =
+      item.type !== 'issue'
+        ? showPR && !compactLine
+        : item.provider === 'linear'
+          ? card.showLinearIssue
+          : item.provider === 'jira'
+            ? card.showJiraIssue
+            : showIssue
+    if (showItem) {
+      if (referenceItems === null) {
+        referenceItems = []
+      }
+      referenceItems.push(item)
+    }
+  }
   return (
     <div className="flex shrink-0 items-center gap-1">
       {hasPorts && <WorktreeCardPortsTrigger ports={card.workspacePorts} />}
       {hasDetails && (
         <WorktreeCardMetaBadges
-          linkedItemCount={detailItems.length}
-          referenceItems={referenceItems}
+          linkedItemCount={detailItemCount}
+          referenceItems={referenceItems ?? EMPTY_ATTACHMENTS}
           referenceDetails={card.referenceDetails}
           issue={card.metaIssue}
           linearIssue={card.metaLinearIssue}

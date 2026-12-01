@@ -24162,7 +24162,6 @@
     "worktreeCardsUpdateNotice": {
       "newLabel": "新功能",
       "title": "工作树卡片",
-      "exampleChildren": "1 个子项",
       "statusCaption": "标题会标出需要你的智能体",
       "childrenCaption": "父工作树会汇总子工作树",
       "unreadCaption": "<label>蓝点：</label>未读",

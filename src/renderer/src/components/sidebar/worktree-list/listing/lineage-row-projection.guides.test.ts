@@ -66,6 +66,18 @@ describe('lineage row guides', () => {
     expect(legacy[1].guides?.branch?.x).toBe(legacy[1].left - 10)
   })
 
+  it('omits parent stems and keeps a 4px child gap on lane-less new cards', () => {
+    const laneless = buildLineageRowProjection(rows, 'none', true, false).frames
+    expect(laneless[0].guides).toEqual({ rails: null, branch: null, stem: null })
+    expect(laneless[1].before).toBe(4)
+    expect(laneless[1].guides).toEqual({
+      rails: null,
+      branch: { x: laneless[1].left - 8, to: laneless[1].left + 5, last: false },
+      stem: null
+    })
+    expect(railXs(laneless[3].guides?.rails)).toEqual([laneless[2].left - 8, laneless[1].left - 8])
+  })
+
   it('keeps a deep single-child chain free of rails', () => {
     const chain = Array.from({ length: 1_000 }, (_, depth) => item(`c${depth}`, depth))
     const chainFrames = buildLineageRowProjection(chain, 'none', true).frames

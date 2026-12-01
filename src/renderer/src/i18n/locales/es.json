@@ -25422,7 +25422,6 @@
     "worktreeCardsUpdateNotice": {
       "newLabel": "Nuevo",
       "title": "Tarjetas de worktrees",
-      "exampleChildren": "1 hijo",
       "statusCaption": "El título señala los agentes que te necesitan",
       "childrenCaption": "Los padres resumen sus worktrees hijos",
       "unreadCaption": "<label>Punto azul:</label> no leído",

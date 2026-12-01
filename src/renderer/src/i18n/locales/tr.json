@@ -316,7 +316,6 @@
     "worktreeCardsUpdateNotice": {
       "newLabel": "Yeni",
       "title": "Worktree kartları",
-      "exampleChildren": "1 alt worktree",
       "statusCaption": "Başlık, ilginizi bekleyen ajanları belirtir",
       "childrenCaption": "Üst worktree'ler, alt worktree'lerin durumunu özetler",
       "unreadCaption": "<label>Mavi nokta:</label> okunmadı",

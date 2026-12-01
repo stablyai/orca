@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
-import { ChevronRight, Folder, GitBranch, Workflow, X } from 'lucide-react'
+import { ChevronRight, Folder, Workflow, X } from 'lucide-react'
 import { Trans } from 'react-i18next'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
-import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { i18n } from '@/i18n/i18n'
@@ -11,10 +10,6 @@ import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import StatusIndicator from '../surface/StatusIndicator'
-import {
-  branchStatusIconClassName,
-  overlayNewCardUnreadStatus
-} from '../surface/WorktreeCardStatusSlot'
 import { WorktreeCardStatusPill } from '../slots/WorktreeCardSlot'
 
 /** True once, for people who already had the experimental cards on when this build arrived. */
@@ -74,30 +69,31 @@ function FolderChip(): React.JSX.Element {
 
 /** The real card's layout with placeholder text; only the new pieces are drawn for real. */
 function UpdateDemo(): React.JSX.Element {
-  const t = useTranslate()
   return (
     <div
       aria-hidden="true"
       className="space-y-1.5 rounded-md border border-border bg-worktree-sidebar px-2 py-2 text-worktree-sidebar-foreground"
     >
       <div className="flex min-w-0 items-center gap-1.5">
-        <AgentQuestionIcon className="size-3 shrink-0" />
         <FolderChip />
-        <span className={`${SKELETON} w-7`} />
-        <Callout>
-          <WorktreeCardStatusPill signal={{ kind: 'needs', count: 1 }} />
-        </Callout>
-        <span className={`${SKELETON} ml-auto w-3`} />
+        <span className={`${SKELETON} w-8`} />
+        <span className="ml-auto inline-flex items-center gap-1">
+          <Callout>
+            <WorktreeCardStatusPill signal={{ kind: 'needs', count: 1 }} />
+          </Callout>
+          <span className={`${SKELETON} w-3`} />
+        </span>
       </div>
-      <div className="flex min-w-0 items-center gap-1 pl-[18px]">
-        <AgentStateDot state="done" title={null} />
-        <span className={`${SKELETON} w-20 opacity-70`} />
-      </div>
-      <div className="pl-[18px]">
+      <div className="flex min-w-0 items-center gap-1.5">
         <Callout>
-          <span className={cn(buttonVariants({ variant: 'outline', size: 'chip' }), 'gap-1 px-1')}>
+          <span
+            className={cn(
+              buttonVariants({ variant: 'secondary', size: 'chip-padded' }),
+              'gap-1 px-1.5'
+            )}
+          >
             <Workflow className="size-2.5" />
-            {t('sidebar.worktreeCardsUpdateNotice.exampleChildren', '1 child')}
+            <span className="tabular-nums">1</span>
             <span className="inline-flex items-center gap-0.5 border-l border-border pl-1 tabular-nums text-muted-foreground">
               <StatusIndicator status="working" showTooltip={false} />1
               <StatusIndicator status="done" showTooltip={false} />1
@@ -106,22 +102,18 @@ function UpdateDemo(): React.JSX.Element {
           </span>
         </Callout>
       </div>
-      {/* Why a line of its own: on a card that needs you, the question icon owns the lane and hides the dot. */}
+      {/* Second row illustrates the unread dot beside the timestamp on the right. */}
       <div className="flex min-w-0 items-center gap-1.5 border-t border-border pt-1.5 pb-0.5">
-        {/* Why negative margins: the real 20px lane, pulled toward the lines above without clipping its outline. */}
-        <span className="-my-1 -mr-2.5 -ml-0.5 inline-flex">
-          <Callout tone="unread">
-            {overlayNewCardUnreadStatus(
-              <span className="inline-flex size-5 items-center justify-center p-0.5">
-                <GitBranch className={branchStatusIconClassName} />
-              </span>,
-              true
-            )}
-          </Callout>
-        </span>
         <FolderChip />
-        <span className={`${SKELETON} w-12 bg-foreground/[0.38]`} />
-        <span className={`${SKELETON} ml-auto w-3 bg-foreground/[0.38]`} />
+        <span className={`${SKELETON} w-14 bg-foreground/[0.38]`} />
+        <span className="ml-auto inline-flex items-center gap-1.5">
+          <Callout tone="unread">
+            <span className="inline-flex size-3 items-center justify-center">
+              <span className="size-1.5 rounded-full bg-unread" />
+            </span>
+          </Callout>
+          <span className={`${SKELETON} w-3 bg-foreground/[0.38]`} />
+        </span>
       </div>
     </div>
   )

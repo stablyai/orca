@@ -93,7 +93,7 @@ const buttonVariants = cva(
           'border border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive',
         // A sidebar card details-row chip (e.g. agent mark stack): transparent at rest, subtle fill on hover or while expanded.
         'sidebar-chip':
-          'text-muted-foreground hover:bg-worktree-sidebar-accent hover:text-worktree-sidebar-foreground aria-expanded:bg-worktree-sidebar-accent/70 aria-expanded:text-worktree-sidebar-foreground focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring'
+          'text-muted-foreground hover:bg-worktree-sidebar-accent hover:text-worktree-sidebar-foreground aria-expanded:bg-worktree-sidebar-accent/70 aria-expanded:text-worktree-sidebar-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring'
       },
       size: {
         default: 'h-9 px-4 py-2 has-[>svg]:px-3',

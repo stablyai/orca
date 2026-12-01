@@ -86,7 +86,6 @@
     "worktreeCardsUpdateNotice": {
       "newLabel": "Новое",
       "title": "Карточки рабочих деревьев",
-      "exampleChildren": "1 дочернее",
       "statusCaption": "В заголовке отмечены агенты, которым нужно ваше внимание",
       "childrenCaption": "Родительские показывают сводку по дочерним рабочим деревьям",
       "unreadCaption": "<label>Синяя точка:</label> не прочитано",

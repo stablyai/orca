@@ -8,8 +8,7 @@ import { WorktreeCardStatusSlot } from './WorktreeCardStatusSlot'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import {
   useWorktreeCardLineageLaneStatus,
-  useWorktreeCardRolledUpUnread,
-  useWorktreeCardSleeping
+  useWorktreeCardRolledUpUnread
 } from './worktree-card-title-status'
 
 /** The card's leading status lane: activity, review and the unread toggle or dot. */
@@ -26,7 +25,6 @@ export function WorktreeCardStatusLane({
   // The dot also speaks for its agents and collapsed child workspaces.
   const rolledUpUnread = useWorktreeCardRolledUpUnread()
   const lineageStatus = useWorktreeCardLineageLaneStatus()
-  const sleeping = useWorktreeCardSleeping()
   return (
     <div
       className={cn(
@@ -41,7 +39,6 @@ export function WorktreeCardStatusLane({
         showStatus={card.showStatus}
         showUnreadAction={showUnreadAction}
         isUnread={card.worktree.isUnread || rolledUpUnread || sleepingMail}
-        isSleeping={sleeping}
         hasHeldBrowserPrompt={hasHeldBrowserPrompt}
         lineageStatus={lineageStatus}
         unreadTooltip={card.unreadTooltip}

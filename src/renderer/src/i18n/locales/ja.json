@@ -24125,7 +24125,6 @@
     "worktreeCardsUpdateNotice": {
       "newLabel": "新規",
       "title": "ワークツリーカード",
-      "exampleChildren": "子 1 件",
       "statusCaption": "タイトルのアイコンで Agent の対応待ちを表示",
       "childrenCaption": "親が子ワークツリーの状態をまとめて表示",
       "unreadCaption": "<label>青い点:</label> 未読",

@@ -86,7 +86,6 @@
     "worktreeCardsUpdateNotice": {
       "newLabel": "新功能",
       "title": "工作樹卡片",
-      "exampleChildren": "1 個子項目",
       "statusCaption": "標題會標示需要你處理的代理程式",
       "childrenCaption": "父項會彙總子工作樹的狀態",
       "unreadCaption": "<label>藍點：</label>未讀",

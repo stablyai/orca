@@ -86,7 +86,6 @@
     "worktreeCardsUpdateNotice": {
       "newLabel": "New",
       "title": "Worktree cards",
-      "exampleChildren": "1 child",
       "statusCaption": "Title flags agents that need you",
       "childrenCaption": "Parents sum up child worktrees",
       "unreadCaption": "<label>Blue dot:</label> unread",
@@ -323,7 +322,7 @@
       "unreadTab": "Unread tab"
     },
     "agentMarkStack": {
-      "toggle": "{{agents}} ({{count}})"
+      "summary": "{{agents}} · {{status}}"
     }
   },
   "app": {
