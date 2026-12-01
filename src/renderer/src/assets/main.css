@@ -1744,6 +1744,7 @@ html.native-shell .app-layout {
 
 /* The right sidebar's borderLeft paints the resting 1px line; reveal the handle line only when active. */
 .panel-drag-handle.is-edge-left > .panel-drag-handle-band::before {
+  background-color: var(--split-divider-hover);
   opacity: 0;
 }
 
@@ -1753,9 +1754,7 @@ html.native-shell .app-layout {
   border-radius: 3px;
   background-color: var(--split-divider-hover);
   opacity: 0;
-  transition:
-    opacity 120ms ease,
-    background-color 120ms ease;
+  transition: opacity 120ms ease;
 }
 
 .panel-drag-handle.is-vertical > .panel-drag-handle-band::after {
@@ -1821,8 +1820,12 @@ html.native-shell .app-layout {
 @media (prefers-reduced-motion: reduce) {
   .panel-drag-handle-band,
   .panel-drag-handle-band::before,
-  .panel-drag-handle-band::after {
+  .panel-drag-handle-band::after,
+  .tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band,
+  .tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band::before,
+  .tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band::after {
     transition: none;
+    transition-delay: 0s;
   }
 }
 
