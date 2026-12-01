@@ -39,6 +39,7 @@ function argValue(flag) {
 }
 
 const bunTarget = argValue('--target') ?? process.env.ORCAD_BUN_TARGET ?? null
+const enableAot = argv.includes('--aot') || process.env.ORCAD_BUN_AOT === '1'
 const outDir = resolve(
   argValue('--out') ?? process.env.ORCAD_BUN_OUT_DIR ?? join(ROOT, 'out', 'orcad-bun')
 )
@@ -77,6 +78,7 @@ const bunArgs = [
   join(ROOT, ORCAD_ENTRY_POINT),
   '--compile',
   '--minify',
+  ...(enableAot ? ['--aot'] : []),
   '--outfile',
   orcadBinPath,
   ...(bunTarget ? [`--target=${bunTarget}`] : []),
@@ -223,6 +225,11 @@ if (shouldSmoke) {
           if (ready?.health?.terminalDaemon?.state !== 'live') {
             child.kill('SIGKILL')
             rejectSmoke(new Error(`Expected live terminalDaemon in readiness JSON: ${readyLine}`))
+            return
+          }
+          if (stderr.includes('entry not found')) {
+            child.kill('SIGKILL')
+            rejectSmoke(new Error(`Missing worker entry during Bun orcad boot:\n${stderr}`))
             return
           }
           child.kill('SIGTERM')
