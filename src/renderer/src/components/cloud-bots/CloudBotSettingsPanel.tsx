@@ -85,6 +85,7 @@ export function CloudBotSettingsPanel({
             baseBranch={policy.repo.baseBranch}
             mergeBlock={mergeBlockOf(checks)}
             disabled={!configure || saving}
+            savedApproval={saved.approval}
           />
           {configure && dirty && onSavePublish ? (
             <div className="flex justify-end gap-2">
