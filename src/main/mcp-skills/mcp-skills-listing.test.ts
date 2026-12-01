@@ -97,12 +97,12 @@ describe('McpSkillsListings', () => {
     expect(asked).toEqual(['server/discover', 'server/discover'])
   })
 
-  it('keeps the last listing when a refresh fails, and keeps it as long as discover’s TTL', async () => {
+  it('keeps the last listing when discover fails with an internal error, and as long as its TTL', async () => {
     let up = true
     const { asked, open } = server({
       'server/discover': () => {
         if (!up) {
-          throw new Error('The server’s process has ended.')
+          throw new McpSkillsRequestError(-32603, 'Internal error')
         }
         return {
           supportedVersions: ['2026-07-28'],

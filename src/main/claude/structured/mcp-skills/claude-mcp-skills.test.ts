@@ -95,6 +95,21 @@ describe('ClaudeMcpSkills', () => {
     expect((await refreshed([stdio('team-skills')], null)).withRows([])).toEqual([])
   })
 
+  it('turns skills off when the settings say so, even if the servers can’t be read', async () => {
+    const skills = await refreshed([stdio('team-skills')])
+    await skills.refresh({
+      status: async () => {
+        throw new Error('mcp_status timed out')
+      },
+      settings: async () => ({ effective: { disableDirectMcpSkills: true } }),
+      list: async () => ({ status: 'none' }),
+      cwd: '/work'
+    })
+
+    expect(skills.withRows([])).toEqual([])
+    expect(skills.offerFor('team-skills:code-review', [])).toBeUndefined()
+  })
+
   it('leaves a skill to Claude when Claude lists the same name itself', async () => {
     const skills = await refreshed([stdio('team-skills')])
     const claudes = [{ name: 'team-skills:code-review', kind: 'skill' as const }]
