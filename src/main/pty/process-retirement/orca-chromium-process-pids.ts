@@ -1,18 +1,18 @@
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { recordCoalescedDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 
-function isElectronRuntime(): boolean {
-  return typeof process.versions?.electron === 'string' && process.versions.electron.length > 0
+function isElectronBrowserMain(): boolean {
+  return process.type === 'browser'
 }
 
 /**
  * Guard Windows PID-based kills; callers still fall back to handle-based root termination on refusal.
- * Returns null when Chromium metrics cannot be read so PID-based tree kills fail closed.
- * Daemon/Node hosts have no Chromium metrics and return an empty set, relying on their own ancestry guards.
+ * Returns null when Chromium metrics cannot be read in Electron browser main so PID-based tree kills fail closed.
+ * Daemon, CLI, and utility hosts (including ELECTRON_RUN_AS_NODE) have no Chromium metrics and return an empty set, relying on their own ancestry guards.
  */
 export function readOrcaChromiumProcessPids(): ReadonlySet<number> | null {
   if (!hasAppEnvironment()) {
-    return isElectronRuntime() ? null : new Set()
+    return isElectronBrowserMain() ? null : new Set()
   }
   try {
     const metrics = getAppEnvironment().getAppMetrics()
@@ -23,8 +23,8 @@ export function readOrcaChromiumProcessPids(): ReadonlySet<number> | null {
     const pids = metrics
       .map((metric) => metric.pid)
       .filter((pid) => Number.isInteger(pid) && pid > 0)
-    // Electron main always includes its own browser process; an empty list means metrics are unavailable.
-    if (isElectronRuntime() && pids.length === 0) {
+    // Electron browser main always includes itself; an empty list there means metrics are unavailable.
+    if (isElectronBrowserMain() && pids.length === 0) {
       recordUnreadableOwnChromiumMetrics(
         new Error('getAppMetrics returned no Electron process PIDs')
       )

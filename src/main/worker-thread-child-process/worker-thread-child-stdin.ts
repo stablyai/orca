@@ -56,7 +56,7 @@ export class WorkerThreadChildProcess extends EventEmitter {
   ownedGroupStopUnverified = false
   closed = false
   pid: number | undefined = undefined
-  /** Windows creation time bound at spawn while the worker still owns the process handle; null means capture failed despite native support. */
+  /** Windows creation time read on main when 'spawn' arrives; null means the read failed despite native support. */
   creationTimeMs: number | null | undefined = undefined
   exitCode: number | null = null
   signalCode: NodeJS.Signals | null = null

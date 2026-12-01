@@ -15,6 +15,7 @@ import {
   liveWorkerRootPid,
   matchesBoundWindowsIdentity,
   processIsGone,
+  processIsLive,
   readBoundCreationTime,
   type StoppedCommandChild,
   type TrackedWindowsPidTarget
@@ -58,7 +59,8 @@ export function killAbandonedWorkerChildTree(
     return started.settled
   }
   const target: TrackedWindowsPidTarget = { pid, creationTimeMs: readBoundCreationTime(child) }
-  if (!canSignalNumericPid(target, 'git-command-tree-kill')) {
+  // Pre-filter gone or mismatched PIDs synchronously; batchTaskkill performs the single own-Chromium admission right before dispatch.
+  if (!processIsLive(pid) || !matchesBoundWindowsIdentity(pid, target.creationTimeMs)) {
     return Promise.resolve(false)
   }
   const kill = batchTaskkill([target], canSpawnOnWorkerThread()).then(

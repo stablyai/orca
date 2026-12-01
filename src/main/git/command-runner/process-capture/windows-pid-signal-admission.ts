@@ -12,7 +12,7 @@ export type StoppedCommandChild = Pick<ChildProcess, 'pid' | 'exitCode' | 'signa
 
 export type TrackedWindowsPidTarget = {
   pid: number
-  /** Bound Windows creation time captured while the worker still owned the handle; null means capture failed despite native support. */
+  /** Windows creation time read on main at 'spawn' (or lazily in startTreeKill); null means capture failed despite native support. */
   creationTimeMs?: number | null
 }
 

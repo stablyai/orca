@@ -115,6 +115,6 @@ export async function verifyWindowsTreeKillTarget(
     rootPid,
     rows,
     deps.ownerPid ?? process.pid,
-    deps.ownChromiumPids ?? readOrcaChromiumProcessPids()
+    deps.ownChromiumPids !== undefined ? deps.ownChromiumPids : readOrcaChromiumProcessPids()
   )
 }
