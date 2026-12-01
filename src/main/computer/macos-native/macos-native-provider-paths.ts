@@ -1,6 +1,9 @@
 import { existsSync } from 'node:fs'
-import { join, resolve } from 'node:path'
-import { currentWorkerEntryLayout } from '../../worker-threads/worker-thread-entry-path'
+import { join } from 'node:path'
+import {
+  currentWorkerEntryLayout,
+  resolveDevCheckoutRoot
+} from '../../worker-threads/worker-thread-entry-path'
 
 export function resolveMacOSComputerUseAppPath(): string | null {
   const override = process.env.ORCA_COMPUTER_MACOS_HELPER_APP_PATH
@@ -11,14 +14,10 @@ export function resolveMacOSComputerUseAppPath(): string | null {
   const layout = currentWorkerEntryLayout(__dirname)
   const packaged = layout.resourcesPath ? [join(layout.resourcesPath, 'Orca Computer Use.app')] : []
   // Resolve dev builds from the bundle dir (never process.cwd()), and omit them in packaged builds.
-  const dev = layout.isPackaged
-    ? []
-    : [
-        resolve(
-          layout.moduleDir,
-          '../../native/computer-use-macos/.build/release/Orca Computer Use.app'
-        )
-      ]
+  const checkoutRoot = resolveDevCheckoutRoot(layout)
+  const dev = checkoutRoot
+    ? [join(checkoutRoot, 'native/computer-use-macos/.build/release/Orca Computer Use.app')]
+    : []
   const candidates = [...packaged, ...dev]
 
   return candidates.find((candidate) => candidate && existsSync(candidate)) ?? null

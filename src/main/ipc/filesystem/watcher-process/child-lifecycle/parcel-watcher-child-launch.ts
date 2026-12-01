@@ -1,7 +1,7 @@
 import { fork, spawn, type ChildProcess } from 'node:child_process'
 import { constants as fsConstants, writeFileSync } from 'node:fs'
 import { access } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import {
   createWatcherCanaryDirectory,
@@ -16,6 +16,8 @@ import type { WatcherToHostMessage } from '../parcel-watcher-process-protocol'
 import { trackRustNativeDaemonLaunch } from '../../../../telemetry/rust-native-daemon-telemetry'
 import {
   currentWorkerEntryLayout,
+  resolveDevCheckoutRoot,
+  resolveEntryScriptDir,
   type WorkerEntryLayout
 } from '../../../../worker-threads/worker-thread-entry-path'
 
@@ -41,18 +43,16 @@ export function rustSidecarCandidates(
 ): string[] {
   const binName = process.platform === 'win32' ? 'orca-sidecar.exe' : 'orca-sidecar'
   const execDir = dirname(process.execPath)
-  const scriptArg = process.argv[1]
-  const scriptDir =
-    scriptArg && !scriptArg.startsWith('/$bunfs/') && !/^[A-Za-z]:\\~BUN\\/.test(scriptArg)
-      ? dirname(resolve(scriptArg))
-      : null
+  // Electron's argv[1] is a user argument, not a script: only plain-Node hosts (orcad) get a script dir.
+  const scriptDir = resolveEntryScriptDir()
   // Never resolve relative to process.cwd(): a cloned repo could plant native/orca-sidecar/... and run at startup.
-  const devCandidates = layout.isPackaged
-    ? []
-    : [
-        resolve(layout.moduleDir, '../../native/orca-sidecar/.build', process.arch, binName),
-        resolve(layout.moduleDir, '../../native/orca-sidecar/target/release', binName)
+  const checkoutRoot = resolveDevCheckoutRoot(layout)
+  const devCandidates = checkoutRoot
+    ? [
+        join(checkoutRoot, 'native/orca-sidecar/.build', process.arch, binName),
+        join(checkoutRoot, 'native/orca-sidecar/target/release', binName)
       ]
+    : []
   return [
     ...(layout.resourcesPath ? [join(layout.resourcesPath, 'bin', binName)] : []),
     ...(scriptDir ? [join(scriptDir, 'bin', binName), join(scriptDir, binName)] : []),

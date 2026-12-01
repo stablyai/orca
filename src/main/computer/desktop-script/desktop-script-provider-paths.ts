@@ -1,6 +1,9 @@
 import { existsSync } from 'node:fs'
-import { join, resolve } from 'node:path'
-import { currentWorkerEntryLayout } from '../../worker-threads/worker-thread-entry-path'
+import { join } from 'node:path'
+import {
+  currentWorkerEntryLayout,
+  resolveDevCheckoutRoot
+} from '../../worker-threads/worker-thread-entry-path'
 
 export type DesktopScriptPlatform = 'linux' | 'windows'
 
@@ -34,9 +37,8 @@ export function resolveDesktopScriptProviderPath(
   // orcad has no resourcesPath; its bundled sidecar (this module's main bundle dir) holds the runtimes.
   const bundled = join(layout.moduleDir, directory, filename)
   // Resolve dev scripts from the bundle dir (never process.cwd()), and omit them in packaged builds.
-  const dev = layout.isPackaged
-    ? []
-    : [resolve(layout.moduleDir, '../../', sourceDirectory, filename)]
+  const checkoutRoot = resolveDevCheckoutRoot(layout)
+  const dev = checkoutRoot ? [join(checkoutRoot, sourceDirectory, filename)] : []
   const candidates = [...packaged, bundled, ...dev]
 
   return candidates.find((candidate) => candidate && existsSync(candidate)) ?? null

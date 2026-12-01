@@ -1,4 +1,4 @@
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, isAbsolute, join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 
 /** Keep this reachable from plain-Node entries; the build guard rejects Electron imports here. */
@@ -37,4 +37,42 @@ export function currentWorkerEntryLayout(moduleDir: string): WorkerEntryLayout {
         : undefined,
     moduleDir: resolveMainBundleDir(moduleDir)
   }
+}
+
+/**
+ * Checkout root for dev-only helper lookups, or null. Never process.cwd(): a cloned repo could plant
+ * native/... there. Only an unpackaged `<checkout>/out/main` bundle qualifies, so orcad installs and
+ * app-less children of a packaged app (isPackaged is false without an AppEnvironment) get none.
+ */
+export function resolveDevCheckoutRoot(layout: WorkerEntryLayout): string | null {
+  const outDir = dirname(layout.moduleDir)
+  if (
+    layout.isPackaged ||
+    basename(layout.moduleDir) !== 'main' ||
+    basename(outDir) !== 'out' ||
+    /[\\/]app\.asar(\.unpacked)?([\\/]|$)/.test(layout.moduleDir)
+  ) {
+    return null
+  }
+  return dirname(outDir)
+}
+
+/**
+ * Directory of the plain-Node/Bun entry script, or null. Electron's argv[1] is a user argument
+ * (a flag, URL or opened path), and a relative value would resolve against process.cwd().
+ */
+export function resolveEntryScriptDir(
+  scriptArg: string | undefined = process.argv[1],
+  isElectron: boolean = typeof process.versions.electron === 'string'
+): string | null {
+  if (
+    isElectron ||
+    !scriptArg ||
+    !isAbsolute(scriptArg) ||
+    scriptArg.startsWith('/$bunfs/') ||
+    /^[A-Za-z]:\\~BUN\\/.test(scriptArg)
+  ) {
+    return null
+  }
+  return dirname(scriptArg)
 }
