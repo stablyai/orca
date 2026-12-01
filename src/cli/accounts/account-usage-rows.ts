@@ -89,6 +89,9 @@ const NOT_READ_YET = 'No usage read yet; run with --fresh.'
 // so --fresh can still leave a row unread.
 const NOT_READ_AFTER_FRESH =
   'No usage read yet: the host reads unselected accounts at most once a minute, or this read failed. Try again in a minute.'
+// The selected account is always re-read by --fresh, so the one-minute limit does not apply to it.
+const SELECTED_NOT_READ_AFTER_FRESH =
+  'No usage read yet: the host has not read this account, or the read failed. Try again shortly.'
 const BEING_READ = 'Usage is still being read; try again shortly.'
 // Same wording as `orca account list` for an account whose saved login is gone.
 const NEEDS_SIGN_IN = 'Sign in again in Orca Settings > AI Provider Accounts.'
@@ -184,11 +187,14 @@ type ProviderAccounts = {
   target: RateLimitRuntimeTarget
   active: ProviderRateLimits | null
   inactive: readonly InactiveAccountUsage[]
+  /** The host's System default login; only reported when the rate-limit target is the host. */
   systemDefaultEmail: string | null
 }
 
+type UnreadReasons = { selected: string; unselected: string }
+
 /** One row per managed account, so accounts whose usage was never read still show up. */
-function managedAccountRows(provider: ProviderAccounts, notReadYet: string): AccountUsageRow[] {
+function managedAccountRows(provider: ProviderAccounts, unread: UnreadReasons): AccountUsageRow[] {
   const { agent, state, targetAccountId, target, active } = provider
   const selectedIds = new Set([
     state.activeAccountId,
@@ -201,10 +207,11 @@ function managedAccountRows(provider: ProviderAccounts, notReadYet: string): Acc
     const identity = {
       accountId: null,
       label: SYSTEM_DEFAULT_LABEL,
-      email: provider.systemDefaultEmail,
+      // Why: the snapshot names only the host's System default login, not a WSL distro's.
+      email: target.runtime === 'host' ? provider.systemDefaultEmail : null,
       active: true
     }
-    rows.push(row(agent, active, identity, NOT_READ_YET))
+    rows.push(row(agent, active, identity, unread.selected))
   }
   for (const account of state.accounts) {
     const identity = {
@@ -218,7 +225,7 @@ function managedAccountRows(provider: ProviderAccounts, notReadYet: string): Acc
       rows.push(
         needsSignIn
           ? row(agent, null, { ...identity, active: true }, NEEDS_SIGN_IN)
-          : row(agent, active, { ...identity, active: true }, NOT_READ_YET)
+          : row(agent, active, { ...identity, active: true }, unread.selected)
       )
       continue
     }
@@ -230,7 +237,7 @@ function managedAccountRows(provider: ProviderAccounts, notReadYet: string): Acc
         ? `Selected on another runtime; Orca reads usage for the ${targetLabel(target)} selection only.`
         : entry?.isFetching
           ? BEING_READ
-          : notReadYet
+          : unread.unselected
     rows.push(
       row(
         agent,
@@ -249,7 +256,9 @@ export function buildAccountUsageRows(
   { fresh = false }: { fresh?: boolean } = {}
 ): AccountUsageRow[] {
   const { claude, codex, rateLimits } = snapshot
-  const notReadYet = fresh ? NOT_READ_AFTER_FRESH : NOT_READ_YET
+  const unread: UnreadReasons = fresh
+    ? { selected: SELECTED_NOT_READ_AFTER_FRESH, unselected: NOT_READ_AFTER_FRESH }
+    : { selected: NOT_READ_YET, unselected: NOT_READ_YET }
   // The active usage snapshot belongs to the account selected for the rate-limit target, which may be a WSL distro.
   const claudeTargetAccountId = getSelectedClaudeAccountIdForTarget(
     {
@@ -276,7 +285,7 @@ export function buildAccountUsageRows(
         inactive: rateLimits.inactiveClaudeAccounts,
         systemDefaultEmail: claude.systemDefaultEmail ?? null
       },
-      notReadYet
+      unread
     ),
     ...managedAccountRows(
       {
@@ -288,7 +297,7 @@ export function buildAccountUsageRows(
         inactive: rateLimits.inactiveCodexAccounts,
         systemDefaultEmail: codex.systemDefault?.email ?? null
       },
-      notReadYet
+      unread
     )
   ]
   for (const key of Object.values(SINGLE_ACCOUNT_STATE_KEYS)) {

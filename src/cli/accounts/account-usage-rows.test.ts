@@ -365,4 +365,25 @@ describe('account usage rows', () => {
       'session'
     ])
   })
+
+  it('does not tell a selected account to rerun --fresh after a fresh read', () => {
+    const rows = buildAccountUsageRows(snapshot({}), { fresh: true })
+
+    expect(rows.find((row) => row.accountId === 'a1')?.error).toBe(
+      'No usage read yet: the host has not read this account, or the read failed. Try again shortly.'
+    )
+  })
+
+  it('does not put the host System default email on a WSL target reading', () => {
+    const base = snapshot({
+      claude: limits('claude', { session: SESSION }),
+      claudeTarget: { runtime: 'wsl', wslDistro: 'Ubuntu' }
+    })
+    const claude = { ...base.claude, activeAccountId: null, systemDefaultEmail: 'me@example.com' }
+    const rows = buildAccountUsageRows({ ...base, claude })
+
+    expect(rows.find((row) => row.agent === 'claude' && row.accountId === null)).toEqual(
+      expect.objectContaining({ label: 'System default', email: null, status: 'ok' })
+    )
+  })
 })
