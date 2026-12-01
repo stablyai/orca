@@ -220,17 +220,17 @@ export function useNativeChatNavigation({
   })
   // An explicit navigation or the reader's own scroll ends any restore; going to the newest rows retires its bookmark.
   const takeNavigation = useCallback(
-    (retire: boolean) => {
+    (retire: boolean, at?: { messageId: string; offset: number }) => {
       beginNavigation()
       restoreHoldRef.current = false
-      takeOver(retire)
+      takeOver(retire, at)
     },
     [beginNavigation, takeOver]
   )
   // Abort paging navigation before any new jump so late history cannot pull the reader back.
   const selectRailItem = useCallback(
     (item: NativeChatRailItem) => {
-      takeNavigation(false)
+      takeNavigation(false, item.slotIndex === null ? undefined : { messageId: item.id, offset: 0 })
       readerLeavesEnd()
       if (item.slotIndex === null) {
         startHistoryJump({ kind: 'rail', id: item.id })
@@ -242,7 +242,7 @@ export function useNativeChatNavigation({
   )
   const revealDiff = useCallback(
     (target: NativeChatDiffTarget) => {
-      takeNavigation(false)
+      takeNavigation(false, { messageId: target.messageId, offset: 0 })
       readerLeavesEnd()
       issue({ kind: 'diff', target: { ...target, requestId: nextRequestId() } })
     },

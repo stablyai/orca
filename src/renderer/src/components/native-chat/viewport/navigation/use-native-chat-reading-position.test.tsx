@@ -542,3 +542,31 @@ it('a landing followed at once by a slot swap leaves the landed place for the ou
   view.rerender({ tab: B, isVisible: true, host: host(9), rows, atEnd: false, at: 'incoming' })
   expect(entry(A)).toMatchObject({ messageId: 'deep', offset: 12, deferred: false })
 })
+
+it('retiring to the newest rows and hiding at once never brings back an older captured place', async () => {
+  const rows = rowsAway()
+  const chat = host(5)
+  bookmark(A, 3)
+  const view = render({ tab: A, isVisible: true, host: chat, rows, atEnd: false, at: 'older' })
+  await settle()
+  rows.dispatchEvent(new Event('scroll'))
+  // Jump to latest or a send, then a hide before any frame captures the newest rows.
+  act(() => view.result.current.takeOver(true))
+  view.rerender({ tab: A, isVisible: false, host: chat, rows, atEnd: false, at: 'older' })
+  expect(entry(A)).toBeUndefined()
+})
+
+it('a hide and reveal with no scroll, then a slot swap, leaves this chat its own place, not the incoming rows', async () => {
+  const rows = rowsAway()
+  const chat = host(9)
+  const view = render({ tab: A, isVisible: true, host: chat, rows, atEnd: false, at: 'mine' })
+  await settle()
+  view.rerender({ tab: A, isVisible: false, host: chat, rows, atEnd: false, at: 'mine' })
+  expect(entry(A)).toMatchObject({ messageId: 'mine' })
+  view.rerender({ tab: A, isVisible: true, host: chat, rows, atEnd: false, at: 'mine' })
+  await settle()
+  // The incoming chat's rows replace these before the outgoing one's leave runs.
+  rows.innerHTML = ''
+  view.rerender({ tab: B, isVisible: true, host: host(9), rows, atEnd: false, at: 'incoming' })
+  expect(entry(A)).toMatchObject({ messageId: 'mine', deferred: false })
+})

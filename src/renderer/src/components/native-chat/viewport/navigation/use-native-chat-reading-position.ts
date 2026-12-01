@@ -17,6 +17,7 @@ import {
   nextEpoch,
   readEntry,
   restoreBudget,
+  takeOverEntry,
   updateEntry,
   type NativeChatReadingPosition,
   type ReadingPositionEntry
@@ -62,7 +63,10 @@ export function useNativeChatReadingPosition({
   landLoaded: (position: NativeChatReadingPosition) => NativeChatItemLanding
   /** History never became readable this reveal (every try superseded): the view opens as it would unbookmarked. */
   onGiveUp: () => void
-}): { restoring: () => boolean; takeOver: (retire: boolean) => void } {
+}): {
+  restoring: () => boolean
+  takeOver: (retire: boolean, at?: NativeChatReadingPosition) => void
+} {
   const tab = useContext(NativeChatViewTabContext)
   const key = `reading-position:${positionKey}`
   // This lifetime of the tab: a view that outlives its tab's close writes nothing into a reopened one.
@@ -176,7 +180,8 @@ export function useNativeChatReadingPosition({
       }
       freshMountRef.current = false
       gaveUpRef.current = false
-      cachedDetachedRef.current = null
+      // The place left stays this chat's until a frame captures another, so a reveal then swap can't read new rows.
+      cachedDetachedRef.current = { tabId: tab.tabId, key, position: next }
       const epoch = next === null ? null : nextEpoch(kept)
       ownEpochRef.current = epoch === null ? null : { tabId: tab.tabId, key, epoch }
       writeNativeChatViewMemory(
@@ -308,9 +313,9 @@ export function useNativeChatReadingPosition({
   }, [isVisible, ready, tab, key, life, positionKey])
   const restoring = useCallback(() => restoringRef.current !== null, [])
   // The reader's own scroll or an explicit navigation: a restore and its queued retry stop and the bookmark waits,
-  // or with `retire` (the reader went to the newest rows) the bookmark is done.
+  // or with `retire` (the reader went to the newest rows) the bookmark is done; `at` is a navigation's known target.
   const takeOver = useCallback(
-    (retire: boolean) => {
+    (retire: boolean, at?: NativeChatReadingPosition) => {
       cancelRestoreRef.current()
       const restoring = restoringRef.current
       restoringRef.current = null
@@ -318,21 +323,21 @@ export function useNativeChatReadingPosition({
       const first = !gestureRef.current
       gestureRef.current = true
       const cached = cachedDetachedRef.current
-      if (cached) {
+      if (tab && (retire || at)) {
+        // Where the navigation goes is known: the newest rows, or its target, until a frame captures more.
+        cachedDetachedRef.current = {
+          tabId: tab.tabId,
+          key,
+          position: retire ? null : (at ?? null)
+        }
+      } else if (cached) {
         // The first scroll starts a new movement: whether it leaves the newest rows is seen from here on.
         cachedDetachedRef.current = first
           ? { tabId: cached.tabId, key: cached.key, position: cached.position, stale: true }
           : { ...cached, stale: true }
       }
-      const kept = tab ? readEntry(tab, key) : undefined
-      if (!tab || !kept) {
-        return
-      }
-      const owner = { tab, life, key, epoch: kept.epoch }
-      if (retire) {
-        updateEntry(owner, () => undefined)
-      } else if (restoring?.epoch === kept.epoch) {
-        updateEntry(owner, (entry) => (entry.deferred ? entry : { ...entry, deferred: true }))
+      if (tab) {
+        takeOverEntry({ tab, life, key }, retire, restoring?.epoch)
       }
     },
     [tab, key, life]

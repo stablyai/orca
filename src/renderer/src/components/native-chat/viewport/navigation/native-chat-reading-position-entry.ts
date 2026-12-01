@@ -82,3 +82,21 @@ export function nativeChatRestoreIdentity(
 ): string {
   return `${tabId ?? ''}:${transcriptKey}`
 }
+
+/** A takeover's effect on the kept bookmark: retired, or marked unreached if it was the one being restored. */
+export function takeOverEntry(
+  at: Omit<ReadingPositionOwner, 'epoch'>,
+  retire: boolean,
+  restoringEpoch: number | undefined
+): void {
+  const kept = readEntry(at.tab, at.key)
+  if (!kept) {
+    return
+  }
+  const owner = { ...at, epoch: kept.epoch }
+  if (retire) {
+    updateEntry(owner, () => undefined)
+  } else if (restoringEpoch === kept.epoch) {
+    updateEntry(owner, (entry) => (entry.deferred ? entry : { ...entry, deferred: true }))
+  }
+}

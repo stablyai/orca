@@ -361,3 +361,27 @@ it('a bot link supersedes a restore and its queued retry, and lands as it always
   expect(useBotLinkItemTarget.getState().target).toBeNull()
   expect(entry()).toMatchObject({ messageId: 'deep', deferred: true })
 })
+
+it('a rail pick or diff reveal that needs no scroll still leaves its target as the place', async () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a rail pick reads only the item's id and slot.
+  const pick = { id: 'end', slotIndex: 0 } as unknown as Parameters<
+    ReturnType<typeof useNativeChatNavigation>['selectRailItem']
+  >[0]
+  const steps = [
+    (n: ReturnType<typeof useNativeChatNavigation>) => n.selectRailItem(pick),
+    (n: ReturnType<typeof useNativeChatNavigation>) =>
+      n.revealDiff({ messageId: 'end', editKey: 'edit', fileIndex: 0 })
+  ]
+  for (const step of steps) {
+    bookmark(3)
+    const view: View = { chat: chat(9) }
+    const navigation = renderNavigation(view)
+    await settle()
+    expect(entry()).toMatchObject({ messageId: 'deep', deferred: true })
+    act(() => step(navigation.result.current))
+    view.isVisible = false
+    navigation.rerender()
+    expect(entry()).toMatchObject({ messageId: 'end', offset: 0, deferred: false })
+    navigation.unmount()
+  }
+})
