@@ -1,4 +1,4 @@
-import { chmod, readdir, readFile, writeFile } from 'node:fs/promises'
+import { chmod, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import type { WorkspaceCopyNames } from './workspace-copy-names'
 import { pathExists, type CopySource } from './workspace-copy-source'
@@ -15,10 +15,15 @@ async function updateTextFile(path: string, transform: (text: string) => string)
   if (next === text) {
     return false
   }
-  // Perforce leaves unopened files read-only.
-  await chmod(path, 0o666)
-  const body = Buffer.from(next, 'utf8')
-  await writeFile(path, hasBom ? Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), body]) : body)
+  // Perforce leaves unopened files read-only; add owner write only, and put the mode back after.
+  const { mode } = await stat(path)
+  await chmod(path, mode | 0o200)
+  try {
+    const body = Buffer.from(next, 'utf8')
+    await writeFile(path, hasBom ? Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), body]) : body)
+  } finally {
+    await chmod(path, mode)
+  }
   return true
 }
 
