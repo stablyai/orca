@@ -116,6 +116,11 @@ export function windowsProcessTreeAddonHasBreakawayLauncher(addonPath) {
 /** Only an addon built with the walk-completion patch carries this error text. */
 const WALK_COMPLETION_ERROR = 'windows process walk stopped before the end of the list'
 
+// Without it a walk that stops early returns a partial list, which fence checks read as processes gone.
+export function windowsProcessTreeAddonHasWalkCompletion(addonPath) {
+  return readFileSync(addonPath).includes(WALK_COMPLETION_ERROR)
+}
+
 /** Only an addon built with the job patch registers this export (shared Codex servers need it). */
 export const KILL_ON_CLOSE_JOB_EXPORT = 'createKillOnCloseJob'
 
@@ -147,7 +152,7 @@ export function windowsProcessTreeAddonDefect(addonPath, arch) {
   if (!readFileSync(addonPath).includes(KILL_ON_CLOSE_JOB_EXPORT)) {
     return `it does not export ${KILL_ON_CLOSE_JOB_EXPORT}, so it predates the job patch`
   }
-  if (!readFileSync(addonPath).includes(WALK_COMPLETION_ERROR)) {
+  if (!windowsProcessTreeAddonHasWalkCompletion(addonPath)) {
     return 'it can return a partial process list, so it predates the walk-completion patch'
   }
   return null
