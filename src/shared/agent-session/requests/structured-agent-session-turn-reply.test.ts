@@ -17,6 +17,17 @@ const call: AgentJournalItemBody = {
   input: { command: 'orca bot reply --react :+1:' },
   state: 'completed'
 }
+const tool = (name: string, input: unknown = {}): AgentJournalItemBody => ({
+  kind: 'tool-call',
+  name,
+  input,
+  state: 'completed'
+})
+const thought: AgentJournalItemBody = {
+  kind: 'message',
+  role: 'reasoning',
+  blocks: [{ type: 'text', text: 'Watchdog woke this turn; killing the orphaned task.' }]
+}
 const diff: AgentJournalItemBody = {
   kind: 'diff',
   path: 'a.ts',
@@ -67,8 +78,192 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
     ['the marker alone', [say('NO_REPLY')]],
     ['the marker twice', [say('NO_REPLY'), say('NO_REPLY')]],
     ['the marker after a tool call', [say('Reacting.'), call, say('NO_REPLY')]],
-    ['the marker after a diff', [say('Editing.'), diff, say('NO_REPLY')]]
+    ['the marker after a diff', [say('Editing.'), diff, say('NO_REPLY')]],
+    [
+      'the marker after a bot reply --file call',
+      [
+        say('Posting the screenshot.'),
+        tool('Bash', { command: 'orca bot reply --text "Done" --file shot.png' }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
+      'the marker after a bot reply --leave-thread call',
+      [
+        say('Leaving this thread.'),
+        tool('Bash', { command: 'orca bot reply --leave-thread' }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
+      'the marker after a bot reply followed by task teardown',
+      [
+        say('Posting the screenshot.'),
+        tool('Bash', { command: 'orca bot reply --text "Done" --file shot.png' }),
+        tool('manage_task', { Action: 'kill', TaskId: 'conv/task-36' }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
+      'the marker after a read-only check',
+      [say('Let me check.'), tool('Read', { file_path: 'a.ts' }), say('NO_REPLY')]
+    ],
+    [
+      'the marker after standalone manage_task status',
+      [
+        say('Checking task status.'),
+        tool('manage_task', { Action: 'status', TaskId: 'conv/task-36' }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
+      'the marker after standalone manage_task list',
+      [say('Listing tasks.'), tool('manage_task', { Action: 'list' }), say('NO_REPLY')]
+    ],
+    [
+      'the marker after manage_task send_input',
+      [
+        say('Sending input.'),
+        tool('manage_task', { Action: 'send_input', TaskId: 'conv/task-36', Input: 'y\n' }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
+      'the marker after standalone manage_subagents list',
+      [say('Listing subagents.'), tool('manage_subagents', { Action: 'list' }), say('NO_REPLY')]
+    ],
+    [
+      'the marker after teardown with no earlier answer',
+      [
+        tool('Bash', { command: 'rg foo src/' }),
+        tool('manage_task', { Action: 'kill', TaskId: 'conv/task-36' }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
+      'the marker after a command tool carrying manage_task-shaped fields',
+      [
+        say('Running shell.'),
+        tool('execute', { Action: 'kill', TaskId: 'conv/task-36' }),
+        say('NO_REPLY')
+      ]
+    ]
   ])('stays quiet for %s', (_, bodies) => {
     expect(botReply(bodies)).toEqual(quiet)
+  })
+
+  it.each([
+    [
+      'manage_task kill',
+      [
+        tool('execute', { command: 'rg foo src/' }),
+        say('The report.'),
+        thought,
+        tool('manage_task', { Action: 'kill', TaskId: 'conv/task-36' }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
+      'namespaced default_api:manage_task kill',
+      [
+        say('The report.'),
+        tool('default_api:manage_task', { Action: 'kill', TaskId: 'conv/task-36' }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
+      'ACP title Manage task kill',
+      [
+        say('The report.'),
+        tool('Manage task', { Action: 'kill', TaskId: 'conv/task-36' }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
+      'ACP fallback kind other with manage_task kill input',
+      [
+        say('The report.'),
+        tool('other', { action: 'kill', task_id: 'conv/task-36' }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
+      'manage_task list and status immediately before kill',
+      [
+        tool('execute', { command: 'rg foo src/' }),
+        say('The report.'),
+        tool('manage_task', { Action: 'list' }),
+        tool('manage_task', { Action: 'status', TaskId: 'conv/task-36' }),
+        tool('manage_task', { Action: 'kill', TaskId: 'conv/task-36' }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
+      'ACP titles List tasks and Task status before Kill task',
+      [
+        say('The report.'),
+        tool('List tasks', { Action: 'list' }),
+        tool('Task status', { Action: 'status', TaskId: 'conv/task-36' }),
+        tool('Kill task conv/task-36', { Action: 'kill', TaskId: 'conv/task-36' }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
+      'manage_subagents list and kill',
+      [
+        say('The report.'),
+        tool('manage_subagents', { Action: 'list' }),
+        tool('manage_subagents', { Action: 'kill', ConversationIds: ['sub-1'] }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
+      'manage_subagents kill_all',
+      [say('The report.'), tool('manage_subagents', { Action: 'kill_all' }), say('NO_REPLY')]
+    ],
+    [
+      'ACP title Kill all subagents',
+      [say('The report.'), tool('Kill all subagents', { Action: 'kill_all' }), say('NO_REPLY')]
+    ],
+    [
+      'Claude TaskStop',
+      [say('The report.'), tool('TaskStop', { task_id: 'bldvwpquq' }), say('NO_REPLY')]
+    ],
+    [
+      'Claude KillShell',
+      [say('The report.'), tool('KillShell', { shell_id: 'sh-1' }), say('NO_REPLY')]
+    ],
+    [
+      'trailing manage_task kill with no trailing NO_REPLY',
+      [
+        tool('execute', { command: 'rg foo src/' }),
+        say('The report.'),
+        tool('manage_task', { Action: 'kill', TaskId: 'conv/task-36' })
+      ]
+    ]
+  ])('keeps an answer followed by %s', (_, bodies) => {
+    expect(botReply(bodies)).toEqual(answered('The report.'))
+  })
+
+  it('does not pull earlier commentary across a teardown when prose follows the teardown', () => {
+    expect(
+      botReply([
+        say('Cleaning up the orphaned task.'),
+        tool('manage_task', { Action: 'kill', TaskId: 'conv/task-36' }),
+        say('Final report.')
+      ])
+    ).toEqual(answered('Final report.'))
+  })
+
+  it('stops at an earlier teardown or lookup once the substantive answer before trailing teardown is found', () => {
+    expect(
+      botReply([
+        say('Early check.'),
+        tool('manage_task', { Action: 'status', TaskId: 'conv/task-36' }),
+        say('Final report.'),
+        tool('manage_task', { Action: 'kill', TaskId: 'conv/task-36' }),
+        say('NO_REPLY')
+      ])
+    ).toEqual(answered('Final report.'))
   })
 })

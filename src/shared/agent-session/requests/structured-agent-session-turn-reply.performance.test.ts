@@ -86,4 +86,27 @@ describe('structuredAgentSessionTurnReply scan', () => {
       toolsRan: true
     })
   })
+
+  it('stops at the preceding tool call for a trailing task teardown followed by NO_REPLY', () => {
+    const { items, rowsRead } = window(10_000, [
+      ['c', call('Read')],
+      ['a', say('The report.')],
+      [
+        'k',
+        {
+          kind: 'tool-call',
+          name: 'manage_task',
+          input: { Action: 'kill', TaskId: 'conv/task-36' },
+          state: 'completed'
+        }
+      ],
+      ['q', say('NO_REPLY')]
+    ])
+    expect(structuredAgentSessionTurnReply(items, 't')).toEqual({
+      prose: 'NO_REPLY',
+      botProse: 'The report.',
+      toolsRan: true
+    })
+    expect(rowsRead()).toBe(4)
+  })
 })

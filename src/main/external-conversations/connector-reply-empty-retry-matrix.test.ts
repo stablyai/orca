@@ -7,6 +7,9 @@ import type {
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
 import { journalItemHasSideEffects } from '../../shared/agent-session/requests/tool-call-side-effects'
+import { ANTIGRAVITY_ACP_DIALECT } from '../acp/acp-dialects/antigravity-dialect'
+import { AcpItemOwnership } from '../acp/timeline/acp-item-ownership'
+import { AcpToolTimeline } from '../acp/timeline/acp-tool-timeline'
 import { codexImageItemBody } from '../codex/structured/items/codex-image-item-translation'
 
 import type { EmptyRetrySend } from './external-conversation-reply-empty-retry'
@@ -238,5 +241,92 @@ describe('an empty turn is asked once more, from its live end only', () => {
       1,
       { d1: { outcome: 'quiet', head: 'd1' }, d2: { outcome: 'quiet', head: 'd2' } }
     ])
+  })
+
+  it('preserves an earlier substantive reply across Antigravity ACP task teardown and trailing NO_REPLY', async () => {
+    const owners = new AcpItemOwnership()
+    owners.open('item:t1')
+    const timeline = new AcpToolTimeline(owners)
+    const [killEvent] = timeline.translate(
+      {
+        toolCallId: 'call-kill-36',
+        title: 'Manage task',
+        kind: 'other',
+        status: 'completed',
+        rawInput: { Action: 'kill', TaskId: 'conv/task-36' }
+      },
+      ANTIGRAVITY_ACP_DIALECT,
+      { thread: 'chat-1', turn: 'item:t1' }
+    )
+    expect(killEvent && 'body' in killEvent && killEvent.body.kind).toBe('tool-call')
+    const killItem: AgentJournalRenderItem = {
+      itemId: 'tool-kill-36',
+      revision: 1,
+      sequence: 60,
+      observedAt: 60,
+      body: (killEvent as { body: AgentJournalRenderItem['body'] }).body,
+      turnScope: { kind: 'turn', turnItemId: 'item:t1' }
+    }
+
+    const p = asking('accepted')
+    admit(p.db, 'm1', asked('d1'))
+    const said = p.turn('item:t1', 'm1', 'completed', ['Root cause found.', 'NO_REPLY'])
+    const [answerRow, quietRow, turnRow] = said
+    p.show([
+      p.message('m1'),
+      tool('item:t1', 40),
+      { ...answerRow!, sequence: 50, observedAt: 50 },
+      killItem,
+      { ...quietRow!, sequence: 70, observedAt: 70 },
+      { ...turnRow!, sequence: 80, observedAt: 80 }
+    ])
+    const { prose, botProse, toolsRan } = structuredAgentSessionTurnReply(p.items(), 'item:t1')
+    await p.fillTurn({
+      ...solo,
+      ...end('m1', 'item:t1', toolsRan),
+      prose: botProse,
+      earlierProse: prose
+    })
+    expect([asks.length, p.outcomes()]).toEqual([
+      0,
+      { d1: { outcome: 'answered', prose: 'Root cause found.', head: 'd1' } }
+    ])
+  })
+
+  it('keeps an already-replied turn quiet across restart even with trailing task teardown and NO_REPLY', async () => {
+    const p = start({ bot: true, continuationsSettled: Promise.resolve() })
+    admit(p.db, 'm1', asked('d1'))
+    const said = p.turn('item:t1', 'm1', 'completed', ['Posting the file.', 'NO_REPLY'])
+    const [preReplyRow, quietRow, turnRow] = said
+    const botReplyTool: AgentJournalRenderItem = {
+      ...tool('item:t1', 55),
+      itemId: 'tool-reply',
+      body: {
+        kind: 'tool-call',
+        name: 'Bash',
+        input: { command: 'orca bot reply --text "Done" --file shot.png' },
+        state: 'completed'
+      }
+    }
+    const killTool: AgentJournalRenderItem = {
+      ...tool('item:t1', 60),
+      itemId: 'tool-kill',
+      body: {
+        kind: 'tool-call',
+        name: 'manage_task',
+        input: { Action: 'kill', TaskId: 'conv/task-36' },
+        state: 'completed'
+      }
+    }
+    p.show([
+      p.message('m1'),
+      { ...preReplyRow!, sequence: 50, observedAt: 50 },
+      botReplyTool,
+      killTool,
+      { ...quietRow!, sequence: 70, observedAt: 70 },
+      { ...turnRow!, sequence: 80, observedAt: 80 }
+    ])
+    await p.recovery.boot()
+    expect(p.outcomes()).toEqual({ d1: { outcome: 'quiet', head: 'd1' } })
   })
 })
