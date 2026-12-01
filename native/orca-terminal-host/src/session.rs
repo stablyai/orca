@@ -187,10 +187,13 @@ impl WakeupPipe {
             }
         }
         // SAFETY: fds[0] and fds[1] are valid owned descriptors from pipe(2).
-        Some(Self {
-            read_fd: unsafe { std::os::fd::OwnedFd::from_raw_fd(fds[0]) },
-            write_fd: unsafe { std::os::fd::OwnedFd::from_raw_fd(fds[1]) },
-        })
+        let (read_fd, write_fd) = unsafe {
+            (
+                std::os::fd::OwnedFd::from_raw_fd(fds[0]),
+                std::os::fd::OwnedFd::from_raw_fd(fds[1]),
+            )
+        };
+        Some(Self { read_fd, write_fd })
     }
 
     fn wake(&self) {

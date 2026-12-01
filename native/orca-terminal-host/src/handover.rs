@@ -83,9 +83,11 @@ mod unix_handover {
             iov_len: 1,
         };
         let mut cmsg_buf = CmsgBuf([0u8; 64]);
+        // SAFETY: CMSG_SPACE is a pure size calculation for a single RawFd.
         let space = unsafe { libc::CMSG_SPACE(std::mem::size_of::<RawFd>() as u32) as usize };
         assert!(space <= cmsg_buf.0.len());
 
+        // SAFETY: libc::msghdr is a plain C struct valid when zero-initialized.
         let mut msg: libc::msghdr = unsafe { std::mem::zeroed() };
         msg.msg_iov = &mut iov;
         msg.msg_iovlen = 1;
@@ -143,6 +145,7 @@ mod unix_handover {
             iov_len: 1,
         };
         let mut cmsg_buf = CmsgBuf([0u8; 64]);
+        // SAFETY: libc::msghdr is a plain C struct valid when zero-initialized.
         let mut msg: libc::msghdr = unsafe { std::mem::zeroed() };
         msg.msg_iov = &mut iov;
         msg.msg_iovlen = 1;
