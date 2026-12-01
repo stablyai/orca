@@ -52,6 +52,7 @@ export function TabGroupStripActions({
           isFocused={isFocused}
           overflowMenuOpen={paneActionsOpen}
           onOverflowMenuOpenChange={setPaneActionsOpen}
+          singleSlotOverflow={!hasSplitGroups}
         />
       </div>
       {hasSplitGroups || hasQuickCommandsTarget ? (

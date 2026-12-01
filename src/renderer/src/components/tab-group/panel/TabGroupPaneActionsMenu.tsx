@@ -1,4 +1,4 @@
-import { useRef, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Ellipsis, X } from 'lucide-react'
 import {
   DropdownMenu,
@@ -72,6 +72,26 @@ export function TabGroupPaneActionsMenu({
     setOpen(false)
   }
 
+  // Close the portaled menu if CSS hides its trigger while open (e.g. widening a narrow single pane).
+  useEffect(() => {
+    if (!open || typeof ResizeObserver === 'undefined') {
+      return
+    }
+    const trigger = triggerRef.current
+    if (!trigger) {
+      return
+    }
+    const closeIfHidden = (): void => {
+      if (trigger.checkVisibility?.() === false) {
+        setOpen(false)
+      }
+    }
+    closeIfHidden()
+    const observer = new ResizeObserver(closeIfHidden)
+    observer.observe(trigger)
+    return () => observer.disconnect()
+  }, [open, setOpen])
+
   return (
     <>
       <Tooltip>
@@ -97,7 +117,7 @@ export function TabGroupPaneActionsMenu({
             side="bottom"
             sideOffset={4}
             onCloseAutoFocus={(event) => {
-              if (!isFocused) {
+              if (!isFocused || triggerRef.current?.checkVisibility?.() === false) {
                 event.preventDefault()
               }
             }}
