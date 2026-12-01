@@ -33,9 +33,8 @@ function NewPicture(): React.JSX.Element {
         <span className={cn(BAR, 'ml-auto w-2 opacity-60')} />
       </span>
       <span className="flex items-center gap-1">
-        <span className={cn(BAR, 'w-[50%] bg-foreground/40')} />
-        <span className="ml-auto block size-[5px] shrink-0 rounded-full bg-unread" />
-        <span className={cn(BAR, 'w-2.5')} />
+        <span className={cn(BAR, 'w-[50%] bg-foreground/55')} />
+        <span className={cn(BAR, 'ml-auto w-2.5 bg-foreground/45')} />
       </span>
     </>
   )

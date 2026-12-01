@@ -163,4 +163,38 @@ describe('default workspace card', () => {
     )
     expect(withBranch.some(({ node }) => node.el === 'IdentityLabel')).toBe(true)
   })
+
+  it('always places HostBadge on Line 2 on new cards even without agents, children, or branch', () => {
+    const facts = {
+      ws: {
+        title: 'windows-workspace',
+        name: 'windows-workspace',
+        branch: 'main',
+        identity: 'main'
+      },
+      options: {
+        style: 'new',
+        show: { ...allShown, branch: false, host: true, pr: true, inlineAgents: true },
+        detailsRow: false,
+        agentRows: 'compact'
+      },
+      review: { provider: 'github', number: 42, state: 'open' },
+      links: { count: 1, nonReviewCount: 0, hasReview: true },
+      ports: { count: 0 },
+      agents: { count: 0 },
+      place: {},
+      host: { kind: 'runtime', contextLabel: 'windows-high-spec' }
+    }
+    const drawn = flatten(compiled.render(facts, null).content)
+    const hostBadges = drawn.filter(({ node }) => node.el === 'HostBadge')
+    expect(hostBadges).toHaveLength(1)
+    expect(
+      hostBadges[0].ancestors.some((node) => node.el === 'Row' && node.props.marker === 'meta-row')
+    ).toBe(true)
+    const prSlots = drawn.filter(({ node }) => node.el === 'TitlePrSlot')
+    expect(prSlots).toHaveLength(1)
+    expect(
+      prSlots[0].ancestors.some((node) => node.el === 'Row' && node.props.marker === 'meta-row')
+    ).toBe(true)
+  })
 })

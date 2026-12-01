@@ -110,7 +110,7 @@ export function WorktreeCardsIntroNotice(): React.JSX.Element | null {
       <p className="mt-1 mb-3 leading-snug text-muted-foreground">
         {t(
           'sidebar.worktreeCardsIntroNotice.body',
-          'Agent status, unread dots and child summaries on every card.'
+          'Agent status, bold unread titles and child summaries on every card.'
         )}
       </p>
       <WorktreeCardStyleTiles

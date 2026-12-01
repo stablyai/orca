@@ -70,6 +70,8 @@ describe('lineage row guides', () => {
     const laneless = buildLineageRowProjection(rows, 'none', true, false).frames
     expect(laneless[0].guides).toEqual({ rails: null, branch: null, stem: null })
     expect(laneless[1].before).toBe(4)
+    expect(laneless[1].right).toBe(laneless[0].right)
+    expect(laneless[2].right).toBe(laneless[0].right)
     expect(laneless[1].guides).toEqual({
       rails: null,
       branch: { x: laneless[1].left - 8, to: laneless[1].left + 5, last: false },

@@ -8,16 +8,14 @@ import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-anima
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
 import { agentRowDisplayDotState } from '../../../../../../shared/agent-row-dot-state'
+import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 import { buildAgentRowLineageTree } from '@/components/dashboard/rows/agent-row-lineage-model'
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
 import { useWorktreeAgentExpansionState } from './worktree-card-agents-expansion-state'
 import { useWorktreeCardAgentSignals } from '../surface/worktree-card-title-status'
 import type { SlotAgentLine } from '../slots/worktree-card-slot-agent-signals'
 import type { SlotLineSignal } from '../slots/worktree-card-slot-signal'
-import {
-  identityIndicatorHoverHandlers,
-  type IdentityBadgeProps
-} from '../identity/worktree-card-header-items'
+import { createIndicatorHoverHandlers } from '../identity/worktree-card-header-items'
 import { summarizeAgents } from './worktree-card-agent-summary'
 
 type MarkBadgeKind = 'needs' | 'failed' | 'working' | 'monitoring' | null
@@ -75,8 +73,14 @@ function signalToMarkBadge(signal: SlotLineSignal | undefined): MarkBadgeKind {
 }
 
 function rowFallbackBadge(row: DashboardAgentRow): MarkBadgeKind {
-  const dotState = agentRowDisplayDotState(row)
-  if (dotState === 'waiting' || dotState === 'blocked' || dotState === 'permission') {
+  const { presentation, dotStateOverride } = resolveRowProgramStatus(row)
+  const dotState = dotStateOverride ?? agentRowDisplayDotState(row)
+  if (
+    presentation.attention ||
+    dotState === 'waiting' ||
+    dotState === 'blocked' ||
+    dotState === 'permission'
+  ) {
     return 'needs'
   }
   if (dotState === 'failed') {
@@ -143,15 +147,15 @@ function resolveSubtreeBadge(
   return badge
 }
 
-/** Single-pass top-4 agent summary key in stable row order; rolls up subagent and overflow badges. */
-export function buildAgentMarkStackKey(
+/** Single-pass top-4 agent summary in stable row order; rolls up subagent and overflow badges. */
+export function buildAgentMarkStackSummary(
   rootRows: readonly DashboardAgentRow[],
   signalLines: readonly SlotAgentLine[] | undefined,
   childrenByParentPaneKey?: ReadonlyMap<string, readonly DashboardAgentRow[]>
-): string {
+): AgentMarkStackSummary {
   const totalCount = rootRows.length
   if (totalCount === 0) {
-    return ''
+    return EMPTY_MARK_STACK_SUMMARY
   }
 
   let signalByPaneKey: Map<string, SlotLineSignal> | null = null
@@ -168,7 +172,7 @@ export function buildAgentMarkStackKey(
   }
 
   const displayCount = Math.min(totalCount, MAX_DISPLAYED_AGENTS)
-  const parts: string[] = []
+  const marks: AgentMarkEntry[] = []
   for (let index = 0; index < displayCount; index++) {
     const row = rootRows[index]
     const badge = resolveSubtreeBadge(
@@ -178,7 +182,7 @@ export function buildAgentMarkStackKey(
       getSignalByPaneKey,
       childrenByParentPaneKey
     )
-    parts.push(`${row.paneKey}\x01${row.agentType}\x01${badge ?? ''}`)
+    marks.push({ paneKey: row.paneKey, kind: row.agentType, badge })
   }
 
   let overflowBadge: MarkBadgeKind = null
@@ -198,42 +202,20 @@ export function buildAgentMarkStackKey(
     }
   }
 
-  return `${totalCount}\0${overflowBadge ?? ''}\0${parts.join('\0')}`
+  return { marks, totalCount, overflowBadge }
 }
 
-function parseMarkBadge(raw: string | undefined): MarkBadgeKind {
-  if (raw === 'needs' || raw === 'failed' || raw === 'working' || raw === 'monitoring') {
-    return raw
+function hasMultipleAgentDotStates(agents: readonly DashboardAgentRow[]): boolean {
+  if (agents.length <= 1) {
+    return false
   }
-  return null
-}
-
-function parseAgentMarkStackSummary(
-  summaryKey: string,
-  rootRows: readonly DashboardAgentRow[]
-): AgentMarkStackSummary {
-  if (!summaryKey) {
-    return EMPTY_MARK_STACK_SUMMARY
-  }
-  const [countPart, overflowPart, ...markParts] = summaryKey.split('\0')
-  const marks: AgentMarkEntry[] = []
-  for (let index = 0; index < markParts.length; index += 1) {
-    const [paneKey, , badge] = markParts[index].split('\x01')
-    const row = rootRows[index]
-    if (!row) {
-      continue
+  const first = agentRowDisplayDotState(agents[0])
+  for (let index = 1; index < agents.length; index += 1) {
+    if (agentRowDisplayDotState(agents[index]) !== first) {
+      return true
     }
-    marks.push({
-      paneKey,
-      kind: row.agentType,
-      badge: parseMarkBadge(badge)
-    })
   }
-  return {
-    marks,
-    totalCount: Number(countPart),
-    overflowBadge: parseMarkBadge(overflowPart)
-  }
+  return false
 }
 
 function MarkBadgeGlyph({ badge }: { badge: Exclude<MarkBadgeKind, null> }): React.JSX.Element {
@@ -242,7 +224,8 @@ function MarkBadgeGlyph({ badge }: { badge: Exclude<MarkBadgeKind, null> }): Rea
       <Activity
         aria-hidden="true"
         data-agent-mark-badge="monitoring"
-        className="size-2.5 shrink-0 text-agent-working"
+        strokeWidth={2.4}
+        className="size-3 shrink-0 text-agent-working-text"
       />
     )
   }
@@ -265,13 +248,13 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
   worktreeId,
   executionHostId,
   agents,
-  card,
+  onHoverOpenChange,
   hasHoverDetails = false
 }: {
   worktreeId: string
   executionHostId?: ExecutionHostId
   agents: readonly DashboardAgentRow[]
-  card?: IdentityBadgeProps['card']
+  onHoverOpenChange?: (open: boolean) => void
   hasHoverDetails?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -288,13 +271,9 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
   const childrenByParentPaneKey =
     sharedSignals?.childrenByParentPaneKey ?? fallbackTree!.childrenByParentPaneKey
 
-  const summaryKey = useMemo(
-    () => buildAgentMarkStackKey(rootRows, sharedSignals?.lines, childrenByParentPaneKey),
-    [rootRows, sharedSignals, childrenByParentPaneKey]
-  )
   const { marks, totalCount, overflowBadge } = useMemo(
-    () => parseAgentMarkStackSummary(summaryKey, rootRows),
-    [summaryKey, rootRows]
+    () => buildAgentMarkStackSummary(rootRows, sharedSignals?.lines, childrenByParentPaneKey),
+    [rootRows, sharedSignals, childrenByParentPaneKey]
   )
   const accessibleSummary = useMemo(() => {
     if (rootRows.length === 0) {
@@ -304,7 +283,7 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
       ...new Set(rootRows.map((row) => formatAgentTypeLabel(row.agentType)))
     ].join(', ')
     const statusSummary = summarizeAgents(agents, agentTypes, t)
-    return statusSummary.startsWith(`${agentTypes}:`)
+    return hasMultipleAgentDotStates(agents)
       ? statusSummary
       : t('sidebar.agentMarkStack.summary', '{{agents}} · {{status}}', {
           agents: agentTypes,
@@ -312,7 +291,11 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
         })
   }, [agents, rootRows, t])
 
-  const hover = card ? identityIndicatorHoverHandlers({ card, hasHoverDetails }) : null
+  const hover = useMemo(
+    () =>
+      onHoverOpenChange ? createIndicatorHoverHandlers(onHoverOpenChange, hasHoverDetails) : null,
+    [onHoverOpenChange, hasHoverDetails]
+  )
 
   const handleClick = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -375,9 +358,9 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
               agentType={kind}
               size={12}
               className={cn(
-                'size-3 shrink-0 grayscale contrast-125 transition-[opacity,filter] group-hover/agent-stack:opacity-100 group-hover/agent-stack:grayscale-0 group-focus-visible/agent-stack:opacity-100 group-focus-visible/agent-stack:grayscale-0 motion-reduce:transition-none',
-                badge === null && 'opacity-85',
-                compactRootListExpanded && 'opacity-100 grayscale-0'
+                'size-3 shrink-0 grayscale contrast-125 transition-[opacity,filter] group-hover/agent-stack:opacity-100 group-hover/agent-stack:contrast-150 dark:group-hover/agent-stack:brightness-115 group-focus-visible/agent-stack:opacity-100 group-focus-visible/agent-stack:contrast-150 dark:group-focus-visible/agent-stack:brightness-115 motion-reduce:transition-none',
+                badge === null ? 'opacity-75' : 'opacity-90',
+                compactRootListExpanded && 'opacity-100 contrast-150 dark:brightness-115'
               )}
             />
             {badge ? <MarkBadgeGlyph badge={badge} /> : null}

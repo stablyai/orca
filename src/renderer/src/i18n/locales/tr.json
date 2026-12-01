@@ -79,7 +79,7 @@
     "worktreeCardsIntroNotice": {
       "title": "Yeni kartları deneyin",
       "dismiss": "Şimdi değil",
-      "body": "Her kartta ajan durumu, okunmamış noktaları ve alt öğe özetleri.",
+      "body": "Her kartta ajan durumu, okunmamış kalın başlıklar ve alt öğe özetleri.",
       "switchBack": "İstediğiniz zaman geri dönün: <path>Çalışma alanı seçenekleri › Kart stili</path>",
       "switchLabel": "Kart stili",
       "classic": "Klasik",
@@ -302,7 +302,6 @@
       "offlineLabel": "Cihaz çevrimdışı",
       "offline": "çevrimdışı",
       "failed": "Başarısız",
-      "detailsRow": "Ayrıntı satırı",
       "workspaceUnread": "Bu çalışma alanında okunmamış öğe var",
       "unreadTab": "Okunmamış sekme"
     },
@@ -318,7 +317,7 @@
       "title": "Worktree kartları",
       "statusCaption": "Başlık, ilginizi bekleyen ajanları belirtir",
       "childrenCaption": "Üst worktree'ler, alt worktree'lerin durumunu özetler",
-      "unreadCaption": "<label>Mavi nokta:</label> okunmadı",
+      "unreadCaption": "<label>Kalın başlık:</label> okunmadı",
       "dismiss": "Kapat"
     }
   },

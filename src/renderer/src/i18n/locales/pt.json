@@ -507,13 +507,13 @@
       "title": "Cartões de worktree",
       "statusCaption": "O título sinaliza os agentes que precisam de você",
       "childrenCaption": "As worktrees pai resumem as worktrees filhas",
-      "unreadCaption": "<label>Ponto azul:</label> não lido",
+      "unreadCaption": "<label>Título em negrito:</label> não lido",
       "dismiss": "Descartar"
     },
     "worktreeCardsIntroNotice": {
       "title": "Experimente os novos cartões",
       "dismiss": "Agora não",
-      "body": "Status do agente, pontos de não lido e resumos dos filhos em cada cartão.",
+      "body": "Status do agente, títulos em negrito para não lidos e resumos dos filhos em cada cartão.",
       "switchBack": "Volte quando quiser em <path>Opções do espaço de trabalho › Estilo dos cartões</path>",
       "switchLabel": "Estilo dos cartões",
       "classic": "Clássico",
@@ -761,7 +761,6 @@
       "needYouCount": "{{count}} precisam de você",
       "needsYou": "Precisa de você",
       "failed": "Falhou",
-      "detailsRow": "Linha de detalhes",
       "workspaceUnread": "Não lido neste espaço de trabalho",
       "unreadTab": "Aba não lida",
       "working": "Trabalhando"

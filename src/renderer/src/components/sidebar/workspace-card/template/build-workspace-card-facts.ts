@@ -144,7 +144,7 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
     options: {
       style: card.newCardStyle ? 'new' : card.compactCards ? 'compact' : 'classic',
       show: showOptions(card.cardProps),
-      detailsRow: card.settings?.worktreeCardDetailsRow !== false,
+      detailsRow: true,
       agentRows: card.agentActivityDisplayMode === 'compact' ? 'compact' : 'full'
     },
     env: { projectGroups: card.hasProjectGroups }

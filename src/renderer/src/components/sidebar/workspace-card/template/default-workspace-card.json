@@ -11,8 +11,7 @@
     "lineRepo": "place.compactLine && repo != null && !vars.folder",
     "hostLabel": "options.show.host && (!vars.newStyle || host.kind != 'local') ? host.contextLabel : null",
     "hostBadge": "vars.hostLabel != null && (!vars.compact || place.showProjectName)",
-    "detailsRow": "!vars.newStyle || options.detailsRow",
-    "metaRow": "!vars.compact && vars.detailsRow",
+    "metaRow": "!vars.compact",
     "detachedInMeta": "vars.metaRow && !vars.newStyle && !vars.folder && ws.detachedHead",
     "branch": "!vars.folder && len(ws.branch) > 0 && !vars.newStyle && (!vars.compact || ws.branch != ws.name)",
     "identityInMeta": "vars.newStyle && vars.metaRow && options.show.branch && ws.identity != null",
@@ -23,13 +22,15 @@
     "details": "(vars.newStyle ? (links.nonReviewCount != null && links.nonReviewCount > 0) : links.count > 0) || (options.show.issue && links.issue) || (options.show.linearIssue && links.linearIssue) || (options.show.jiraIssue && links.jiraIssue) || (!vars.newStyle && options.show.pr && review != null) || (options.show.comment && vars.hasComment) || (options.show.automation && provenance.automation) || (options.show.cli && provenance.cli) || provenance.bot",
     "ports": "options.show.ports && ports.count > 0",
     "indicators": "vars.details || vars.ports",
-    "line2Agents": "vars.newStyle && options.detailsRow && options.show.inlineAgents && options.agentRows == 'compact' && agents != null && agents.count > 0",
-    "line2Children": "vars.newStyle && options.detailsRow && lineage.toggleable",
+    "line2Agents": "vars.newStyle && options.show.inlineAgents && options.agentRows == 'compact' && agents != null && agents.count > 0",
+    "line2Children": "vars.newStyle && lineage.toggleable",
     "line2Lead": "vars.line2Children || vars.line2Agents || vars.identityInMeta || vars.conflict || git.cacheTimerActive",
+    "line2Present": "vars.line2Lead || vars.hostBadge",
     "metaLead": "vars.hostBadge || vars.folderInMeta || vars.branch || vars.detachedInMeta || vars.conflict || git.cacheTimerActive",
-    "metaIndicators": "vars.metaRow && vars.indicators && (vars.newStyle ? vars.line2Lead : vars.classic || vars.metaLead)",
+    "metaIndicators": "vars.metaRow && vars.indicators && (vars.newStyle ? vars.line2Present : vars.classic || vars.metaLead)",
     "titleIndicators": "vars.indicators && !vars.metaIndicators",
-    "hasMetaRow": "vars.metaRow ? (vars.newStyle ? vars.line2Lead : vars.metaLead || vars.metaIndicators) : vars.conflict || git.cacheTimerActive",
+    "hasMetaRow": "vars.metaRow ? (vars.newStyle ? vars.line2Present : vars.metaLead || vars.metaIndicators) : vars.conflict || git.cacheTimerActive",
+    "metaRowTrailing": "vars.newStyle && vars.hasMetaRow",
     "star": "vars.compact && ws.isMain && !vars.folder",
     "headerActions": "vars.star || place.deleteQuickAction",
     "inlineAgents": "options.show.inlineAgents && !vars.compact",
@@ -102,11 +103,6 @@
                 },
                 { "el": "NotificationsMuted" },
                 {
-                  "el": "HostBadge",
-                  "when": "vars.newStyle && !vars.hasMetaRow && vars.hostBadge",
-                  "props": { "label": "=vars.hostLabel" }
-                },
-                {
                   "el": "Row",
                   "when": "vars.titleIndicators || vars.lineRepo || vars.newStyle",
                   "props": { "push": true, "keep": true, "align": "center", "gap": "sm" },
@@ -140,7 +136,7 @@
                       "children": [
                         {
                           "el": "TitlePrSlot",
-                          "when": "!vars.hasMetaRow && vars.titlePr"
+                          "when": "!vars.metaRowTrailing && vars.titlePr"
                         },
                         {
                           "el": "TitleStatus"
@@ -220,7 +216,7 @@
             },
             {
               "el": "Row",
-              "when": "vars.metaIndicators || (vars.newStyle && ((vars.metaRow && vars.hostBadge) || vars.titlePr))",
+              "when": "vars.metaIndicators || (vars.metaRowTrailing && (vars.hostBadge || vars.titlePr))",
               "props": {
                 "push": true,
                 "keep": true,
@@ -231,7 +227,7 @@
               "children": [
                 {
                   "el": "HostBadge",
-                  "when": "vars.newStyle && vars.metaRow && vars.hostBadge",
+                  "when": "vars.metaRowTrailing && vars.hostBadge",
                   "props": { "label": "=vars.hostLabel" }
                 },
                 {
@@ -241,7 +237,7 @@
                 },
                 {
                   "el": "TitlePrSlot",
-                  "when": "vars.newStyle && vars.titlePr"
+                  "when": "vars.metaRowTrailing && vars.titlePr"
                 }
               ]
             }
@@ -294,7 +290,7 @@
           },
           {
             "el": "ChildToggle",
-            "when": "(!vars.newStyle || !options.detailsRow) && lineage.toggleable"
+            "when": "!vars.newStyle && lineage.toggleable"
           }
         ]
       }

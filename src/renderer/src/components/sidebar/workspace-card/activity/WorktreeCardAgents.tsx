@@ -45,7 +45,7 @@ export default React.memo(function WorktreeCardAgents({
   )
   const roots = useHostRootKeys(worktreeId, executionHostId, allRoots)
   return roots.length ? (
-    <WorktreeCardAgentsBody
+    <WorktreeCardAgentsGate
       worktreeId={worktreeId}
       executionHostId={executionHostId}
       newCardStyle={newCardStyle}
@@ -58,7 +58,7 @@ export default React.memo(function WorktreeCardAgents({
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 
-function WorktreeCardAgentsBody({
+function WorktreeCardAgentsGate({
   worktreeId,
   executionHostId,
   newCardStyle = false,
@@ -66,9 +66,62 @@ function WorktreeCardAgentsBody({
   hostFiltered,
   className
 }: Props & { roots: readonly string[]; hostFiltered: boolean }) {
-  const t = useTranslate()
   const display = useWorktreeAgentDisplay()
   const expansion = useWorktreeAgentExpansionState(worktreeId, executionHostId)
+  const pickingSendTarget = useAppStore(
+    (s) => s.agentSendPopoverTargetMode?.worktreeId === worktreeId
+  )
+  const compact = display.agentActivityDisplayMode === 'compact'
+  const foldedInNewStyle =
+    newCardStyle && compact && !pickingSendTarget && !expansion.compactRootListExpanded
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const previousExpanded = useRef(expansion.compactRootListExpanded)
+  useLayoutEffect(() => {
+    const wasExpanded = previousExpanded.current
+    previousExpanded.current = expansion.compactRootListExpanded
+    if (!wasExpanded && expansion.compactRootListExpanded && compact) {
+      // Defer reveal one frame to avoid synchronous sidebar layout during the opening animation.
+      const handle = requestAnimationFrame(() => revealCompactAgentCard(rootRef.current))
+      return () => cancelAnimationFrame(handle)
+    }
+    return undefined
+  }, [compact, expansion.compactRootListExpanded])
+  if (foldedInNewStyle) {
+    return null
+  }
+  return (
+    <WorktreeCardAgentsBody
+      worktreeId={worktreeId}
+      executionHostId={executionHostId}
+      newCardStyle={newCardStyle}
+      display={display}
+      expansion={expansion}
+      rootRef={rootRef}
+      roots={roots}
+      hostFiltered={hostFiltered}
+      className={className}
+    />
+  )
+}
+
+function WorktreeCardAgentsBody({
+  worktreeId,
+  executionHostId,
+  newCardStyle = false,
+  display,
+  expansion,
+  rootRef,
+  roots,
+  hostFiltered,
+  className
+}: Props & {
+  display: ReturnType<typeof useWorktreeAgentDisplay>
+  expansion: ReturnType<typeof useWorktreeAgentExpansionState>
+  rootRef: React.RefObject<HTMLDivElement | null>
+  roots: readonly string[]
+  hostFiltered: boolean
+}) {
+  const t = useTranslate()
   const focusedPaneKey = useFocusedAgentPaneKey(worktreeId)
   const onActivate = useWorktreeAgentActivation(worktreeId, executionHostId)
   const { dropAgentStatus: onDismiss, sendPromptToSidebarAgentTarget: send } = getAppStoreState()
@@ -81,8 +134,7 @@ function WorktreeCardAgentsBody({
   )
   const { toggleLineageParent: toggleLineage, toggleIdleChildGroup: toggleIdle } = expansion
   const compact = display.agentActivityDisplayMode === 'compact'
-  const foldedInNewStyle = newCardStyle && compact && !targets && !expansion.compactRootListExpanded
-  const now = useNow(30_000, !foldedInNewStyle)
+  const now = useNow(30_000)
   const context = useMemo(
     () => ({
       worktreeId,
@@ -114,21 +166,6 @@ function WorktreeCardAgentsBody({
     ]
   )
   const summary = !newCardStyle && compact && roots.length > 1 && !targets
-  const rootRef = useRef<HTMLDivElement | null>(null),
-    previousExpanded = useRef(expansion.compactRootListExpanded)
-  useLayoutEffect(() => {
-    const wasExpanded = previousExpanded.current
-    previousExpanded.current = expansion.compactRootListExpanded
-    if (!wasExpanded && expansion.compactRootListExpanded && compact) {
-      // Defer reveal one frame to avoid synchronous sidebar layout during the opening animation.
-      const handle = requestAnimationFrame(() => revealCompactAgentCard(rootRef.current))
-      return () => cancelAnimationFrame(handle)
-    }
-    return undefined
-  }, [compact, expansion.compactRootListExpanded])
-  if (foldedInNewStyle) {
-    return null
-  }
   return (
     <div
       ref={rootRef}

@@ -4,6 +4,7 @@ import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-at
 import { buildWorkspaceAttachmentEdits } from '../metadata/worktree-attachment-editing'
 import type { WorktreeCardPrDisplay } from '../review/worktree-card-pr-display'
 import {
+  getReadonlyWorkspaceAttachments,
   getWorkspaceAttachments,
   hasWorkspaceAttachments
 } from '../../../../../../shared/workspace-attachments/workspace-attachments'
@@ -14,6 +15,7 @@ import { openLinkedUrlInWorkspaceBrowser } from './worktree-card-linked-url-open
 import './WorktreeCardMeta'
 import { hasWorktreeCardDetails } from '../metadata/WorktreeCardMetaBadges'
 import { usePromptCacheCountdownStartedAt } from '../activity/CacheTimer'
+import { useWorktreeAgentExpansionState } from '../activity/worktree-card-agents-expansion-state'
 import { useWorktreeAgentRows } from '../activity/useWorktreeAgentRows'
 import type { WorktreeCardSecondaryDetailsInputs } from './worktree-card-secondary-details-inputs'
 import { useWorktreeBot } from '@/components/bots/use-worktree-bot'
@@ -78,8 +80,14 @@ export function useWorktreeCardSecondaryDetails({
     newCardStyle || showInlineAgentList,
     worktree.hostId
   )
+  const { compactRootListExpanded } = useWorktreeAgentExpansionState(worktree.id, worktree.hostId)
+  const foldedInNewStyle =
+    newCardStyle && agentActivityDisplayMode === 'compact' && !compactRootListExpanded
   const inlineAgentRowsVisible =
-    showInlineAgentList && agentActivityDisplayMode === 'compact' && inlineAgentRows.length > 0
+    showInlineAgentList &&
+    agentActivityDisplayMode === 'compact' &&
+    inlineAgentRows.length > 0 &&
+    !foldedInNewStyle
   const showAggregateCacheTimer = !compactCards && !inlineAgentRowsVisible
   const handleOpenGitHubIssueInOrca = useCallback(
     (e: React.MouseEvent) => {
@@ -213,8 +221,11 @@ export function useWorktreeCardSecondaryDetails({
     },
     [linearIssue, openTaskPage]
   )
+  const hasDetailAttachments = newCardStyle
+    ? getReadonlyWorkspaceAttachments(worktree).some((item) => item.type === 'issue')
+    : hasWorkspaceAttachments(worktree)
   const hasDetails =
-    hasWorkspaceAttachments(worktree) ||
+    hasDetailAttachments ||
     hasWorktreeCardDetails({
       issue: metaIssue,
       linearIssue: metaLinearIssue,

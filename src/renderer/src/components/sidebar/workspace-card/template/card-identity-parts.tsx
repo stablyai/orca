@@ -152,12 +152,16 @@ function CardTitlePrSlot({ card }: { card: Card }): React.JSX.Element | null {
       <span
         {...staleProps}
         data-worktree-title-pr-slot=""
-        className={cn(
-          'inline-flex min-w-4 shrink-0 items-center justify-end',
-          reviewStale && STALE_REVIEW_SHIMMER
-        )}
+        className="inline-flex min-w-4 shrink-0 items-center justify-end"
       >
-        <WorktreeReferenceStack items={reviewItems} details={card.referenceDetails} />
+        <span className={cn('inline-flex items-center', reviewStale && STALE_REVIEW_SHIMMER)}>
+          <WorktreeReferenceStack items={reviewItems} details={card.referenceDetails} />
+        </span>
+        {reviewStale ? (
+          <span className="sr-only">
+            {t('workspace.links.lastKnownStatus', 'Last known status')}
+          </span>
+        ) : null}
       </span>
     )
   }
@@ -169,7 +173,6 @@ function CardTitlePrSlot({ card }: { card: Card }): React.JSX.Element | null {
     <span
       {...staleProps}
       data-worktree-title-pr-slot=""
-      title={label}
       className="inline-flex min-w-4 shrink-0 items-center justify-end"
     >
       <span aria-hidden="true" className="inline-flex items-center">
@@ -187,9 +190,7 @@ export const CARD_IDENTITY_PARTS = {
   Title: part(['dimWhenRead', 'tooltip'], (props, _children, card) => (
     <CardTitle props={props} card={card} />
   )),
-  TitleStatus: part(['showTime'], (props) => (
-    <WorktreeCardTitleStatus showTime={props.showTime !== false} />
-  )),
+  TitleStatus: part([], () => <WorktreeCardTitleStatus />),
   TitlePrSlot: part([], (_props, _children, card) => <CardTitlePrSlot card={card} />),
   RepoChip: part(['hasHoverDetails'], (props, _children, card) =>
     card.repo ? (

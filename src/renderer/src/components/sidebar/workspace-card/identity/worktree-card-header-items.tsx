@@ -125,13 +125,15 @@ export type IdentityBadgeProps = {
 }
 
 // Why: an indicator's own popup replaces the card details while hovered, then hands hover back.
-export function identityIndicatorHoverHandlers({ card, hasHoverDetails }: IdentityBadgeProps): {
+export function createIndicatorHoverHandlers(
+  onHoverOpenChange: (open: boolean) => void,
+  hasHoverDetails: boolean
+): {
   onPointerEnter: () => void
   onPointerLeave: (event: React.PointerEvent<HTMLElement>) => void
   onFocus: () => void
 } {
-  const { detailsHoverControl } = card
-  const closeDetails = (): void => detailsHoverControl.handleHoverOpenChange(false)
+  const closeDetails = (): void => onHoverOpenChange(false)
   const resumeDetails = (event: React.PointerEvent<HTMLElement>): void => {
     const root = event.currentTarget.closest('[data-worktree-card-hover-trigger]')
     const next = event.relatedTarget
@@ -143,10 +145,21 @@ export function identityIndicatorHoverHandlers({ card, hasHoverDetails }: Identi
       !next.closest('[data-worktree-card-identity-indicator]') &&
       !root.querySelector('[data-worktree-card-identity-indicator]:focus-visible')
     ) {
-      detailsHoverControl.handleHoverOpenChange(true)
+      onHoverOpenChange(true)
     }
   }
   return { onPointerEnter: closeDetails, onPointerLeave: resumeDetails, onFocus: closeDetails }
+}
+
+export function identityIndicatorHoverHandlers({ card, hasHoverDetails }: IdentityBadgeProps): {
+  onPointerEnter: () => void
+  onPointerLeave: (event: React.PointerEvent<HTMLElement>) => void
+  onFocus: () => void
+} {
+  return createIndicatorHoverHandlers(
+    card.detailsHoverControl.handleHoverOpenChange,
+    hasHoverDetails
+  )
 }
 
 function renderIdentityIcon(

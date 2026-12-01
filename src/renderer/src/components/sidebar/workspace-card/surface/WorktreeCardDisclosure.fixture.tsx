@@ -65,16 +65,6 @@ export const expanded = defineFixture({
   }
 })
 
-export const detailsRowOff = defineFixture({
-  ...collapsed,
-  setup: () => {
-    seedWorkspaces(seeds, now)
-    useAppStore.setState((state) => ({
-      settings: state.settings ? { ...state.settings, worktreeCardDetailsRow: false } : null
-    }))
-  }
-})
-
 export const narrow = defineFixture({ ...collapsed, width: 220 })
 
 export const pendingPrompts = defineFixture({

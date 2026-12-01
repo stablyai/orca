@@ -88,13 +88,13 @@
       "title": "Worktree cards",
       "statusCaption": "Title flags agents that need you",
       "childrenCaption": "Parents sum up child worktrees",
-      "unreadCaption": "<label>Blue dot:</label> unread",
+      "unreadCaption": "<label>Bold title:</label> unread",
       "dismiss": "Dismiss"
     },
     "worktreeCardsIntroNotice": {
       "title": "Try the new cards",
       "dismiss": "Not now",
-      "body": "Agent status, unread dots and child summaries on every card.",
+      "body": "Agent status, bold unread titles and child summaries on every card.",
       "switchBack": "Switch back anytime in <path>Workspace options › Card style</path>",
       "switchLabel": "Card style",
       "classic": "Classic",
@@ -317,7 +317,6 @@
       "needYouCount": "{{count}} need you",
       "needsYou": "Needs you",
       "failed": "Failed",
-      "detailsRow": "Details row",
       "workspaceUnread": "Unread in this workspace",
       "unreadTab": "Unread tab"
     },

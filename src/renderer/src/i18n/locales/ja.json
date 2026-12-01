@@ -24127,13 +24127,13 @@
       "title": "ワークツリーカード",
       "statusCaption": "タイトルのアイコンで Agent の対応待ちを表示",
       "childrenCaption": "親が子ワークツリーの状態をまとめて表示",
-      "unreadCaption": "<label>青い点:</label> 未読",
+      "unreadCaption": "<label>太字タイトル:</label> 未読",
       "dismiss": "閉じる"
     },
     "worktreeCardsIntroNotice": {
       "title": "新しいカードを試す",
       "dismiss": "後で",
-      "body": "すべてのカードに Agent の状態、未読ドット、子の概要を表示します。",
+      "body": "すべてのカードに Agent の状態、未読の太字タイトル、子の概要を表示します。",
       "switchBack": "<path>ワークスペースのオプション › カードのスタイル</path> からいつでも元に戻せます",
       "switchLabel": "カードのスタイル",
       "classic": "クラシック",
@@ -24330,7 +24330,6 @@
       "needYouCount": "要対応 {{count}} 件",
       "needsYou": "要対応",
       "failed": "失敗",
-      "detailsRow": "詳細行",
       "workspaceUnread": "このワークスペースに未読あり",
       "unreadTab": "未読のタブ"
     }

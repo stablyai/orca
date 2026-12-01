@@ -63,6 +63,11 @@ export function WorktreeLineageToggle({
     event.preventDefault()
     event.stopPropagation()
   }, [])
+  const handleKeyDown = useCallback((event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.stopPropagation()
+    }
+  }, [])
 
   return (
     <div
@@ -86,6 +91,7 @@ export function WorktreeLineageToggle({
             aria-expanded={!collapsed}
             onPointerDown={handlePointerDown}
             onDoubleClick={handleDoubleClick}
+            onKeyDown={handleKeyDown}
             onPointerEnter={hover?.onPointerEnter}
             onPointerLeave={hover?.onPointerLeave}
             onFocus={hover?.onFocus}

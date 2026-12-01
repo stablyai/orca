@@ -26,18 +26,6 @@ export const SUMMARY_STATE_ORDER: readonly AgentDotState[] = [
   'idle'
 ]
 
-const SUMMARY_STATE_RANK = new Map<AgentDotState, number>(
-  SUMMARY_STATE_ORDER.map((state, index) => [state, index])
-)
-
-export function getAgentUrgencyRank(agent: DashboardAgentRowData): number {
-  return SUMMARY_STATE_RANK.get(getAgentDotState(agent)) ?? SUMMARY_STATE_ORDER.length
-}
-
-export function compareAgentUrgency(a: DashboardAgentRowData, b: DashboardAgentRowData): number {
-  return getAgentUrgencyRank(a) - getAgentUrgencyRank(b)
-}
-
 export function formatSummaryStateLabel(state: AgentDotState, t: Translate = translate): string {
   switch (state) {
     case 'waiting':

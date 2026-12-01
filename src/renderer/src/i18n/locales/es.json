@@ -25424,13 +25424,13 @@
       "title": "Tarjetas de worktrees",
       "statusCaption": "El título señala los agentes que te necesitan",
       "childrenCaption": "Los padres resumen sus worktrees hijos",
-      "unreadCaption": "<label>Punto azul:</label> no leído",
+      "unreadCaption": "<label>Título en negrita:</label> no leído",
       "dismiss": "Descartar"
     },
     "worktreeCardsIntroNotice": {
       "title": "Prueba las nuevas tarjetas",
       "dismiss": "Ahora no",
-      "body": "Estado del agente, puntos de no leído y resúmenes de elementos secundarios en cada tarjeta.",
+      "body": "Estado del agente, títulos en negrita para no leídos y resúmenes de elementos secundarios en cada tarjeta.",
       "switchBack": "Puedes volver cuando quieras en <path>Opciones de espacio de trabajo › Estilo de tarjeta</path>",
       "switchLabel": "Estilo de tarjeta",
       "classic": "Clásico",
@@ -25679,7 +25679,6 @@
       "needYouCount": "{{count}} te necesitan",
       "needsYou": "Te necesita",
       "failed": "Fallido",
-      "detailsRow": "Fila de detalles",
       "workspaceUnread": "No leídos en este espacio de trabajo",
       "unreadTab": "Pestaña no leída"
     }

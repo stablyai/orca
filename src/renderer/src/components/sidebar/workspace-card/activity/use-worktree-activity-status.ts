@@ -153,8 +153,6 @@ function resolveMemoizedStatus(
   return { inputs, status, titleStatus: heuristic }
 }
 
-export function useWorktreeActivityStatus(worktreeId: string, enabled = true): WorktreeStatus {
-  return useAppStore((state) =>
-    enabled ? selectWorktreeActivityStatus(state, worktreeId) : 'inactive'
-  )
+export function useWorktreeActivityStatus(worktreeId: string): WorktreeStatus {
+  return useAppStore((state) => selectWorktreeActivityStatus(state, worktreeId))
 }

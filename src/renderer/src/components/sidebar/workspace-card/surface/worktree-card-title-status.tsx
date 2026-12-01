@@ -23,10 +23,7 @@ import {
 import { selectAgentRowsUnread } from '../activity/worktree-card-agent-ack-inputs'
 import { selectSendTargetControlInputs } from '../activity/worktree-card-send-target-inputs'
 import { useWorktreeAgentExpansionState } from '../activity/worktree-card-agents-expansion-state'
-import {
-  selectWorktreeActivityStatus,
-  selectWorktreeTitleActivityStatus
-} from '../activity/use-worktree-activity-status'
+import { selectWorktreeActivityStatus } from '../activity/use-worktree-activity-status'
 import { useWorktreeActivityStatuses } from '../activity/use-worktree-activity-statuses'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import {
@@ -147,11 +144,10 @@ export function WorktreeCardTitleStatusProvider({
     (s) => selectSendTargetControlInputs(s, worktree.id).targetMode !== null
   )
   const { compactRootListExpanded } = useWorktreeAgentExpansionState(worktree.id, worktree.hostId)
-  // Classic only folds multiple roots; the new details row folds even a single root.
+  // Classic only folds multiple roots; the new card folds even a single root behind the mark stack.
   const foldedBehindSummary =
     card.agentActivityDisplayMode === 'compact' &&
-    (signals.rootCount > 1 ||
-      (card.newCardStyle && card.settings?.worktreeCardDetailsRow !== false)) &&
+    (signals.rootCount > 1 || card.newCardStyle) &&
     !compactRootListExpanded &&
     !pickingSendTarget
   const linesShown = showInlineAgentList && signals.rootCount > 0 && !foldedBehindSummary
@@ -222,17 +218,11 @@ export function WorktreeCardTitleStatusProvider({
   // the same dot even when the line is visible, or expanding hides where the unread came from.
   const unread =
     sleepingMail || titleRowUnread({ lines: signals.allSignals, collapsedLineage, workspaceUnread })
-  // When agent statuses are shown, explicit agent work is attributed to each agent mark (or expanded
-  // row), while non-agent terminal activity still rolls up via titleStatus. Collapsed children already
-  // roll up on ChildToggle whenever toggleable; only roll them up to the title row if no chip renders.
-  const rollUpOwnLiveWork = showStatus && (!showInlineAgentList || signals.rootCount === 0)
+  // Roll up workspace-wide working/monitoring to the title row's time slot; collapsed children
+  // already roll up on ChildToggle whenever toggleable, so only roll them up here if no chip renders.
   const rollUpChildLiveWork = showStatus && lineageCollapsed && !card.showLineageChildChip
   const ownWorktreeStatus = useAppStore((state) =>
-    !showStatus
-      ? 'inactive'
-      : rollUpOwnLiveWork
-        ? selectWorktreeActivityStatus(state, worktree.id)
-        : selectWorktreeTitleActivityStatus(state, worktree.id)
+    !showStatus ? 'inactive' : selectWorktreeActivityStatus(state, worktree.id)
   )
   const collapsedChildStatuses = useWorktreeActivityStatuses(
     rollUpChildLiveWork ? (card.lineageChildWorktreeIds ?? EMPTY_WORKTREE_IDS) : EMPTY_WORKTREE_IDS
@@ -252,11 +242,10 @@ export function WorktreeCardTitleStatusProvider({
   const ownWorking =
     showStatus &&
     (ownWorktreeStatus === 'working' ||
-      (rollUpOwnLiveWork && signals.allSignals.some((s) => s.kind === 'working' && !s.monitoring)))
+      signals.allSignals.some((s) => s.kind === 'working' && !s.monitoring))
   const ownMonitoring =
     showStatus &&
-    (ownWorktreeStatus === 'monitoring' ||
-      (rollUpOwnLiveWork && signals.allSignals.some((s) => s.kind === 'working')))
+    (ownWorktreeStatus === 'monitoring' || signals.allSignals.some((s) => s.kind === 'working'))
   const liveWork: TitleStatus['liveWork'] =
     ownWorking ||
     (rollUpChildLiveWork &&
@@ -322,7 +311,7 @@ export function useWorktreeCardAgentSignals(
   return status && status.agentRows === agents ? status.slotAgentSignals : undefined
 }
 
-/** Subscribes to the 30s clock only when a card actually mounts its time slot. */
+/** Subscribes to the 30s clock only when a card has a timestamp to format. */
 function LiveTitleTime({
   exceptions,
   at
@@ -330,22 +319,24 @@ function LiveTitleTime({
   exceptions: readonly SlotException[]
   at: number | null
 }): React.JSX.Element {
-  const now = useNow(30_000)
+  const now = useNow(30_000, at !== null)
   return <WorktreeCardTitleTime exceptions={exceptions} at={at} now={now} />
 }
 
 /** The title row's right edge: status (Needs you / Failed / VM state / working / offline) + time. */
-export function WorktreeCardTitleStatus({
-  showTime = true
-}: {
-  showTime?: boolean
-}): React.JSX.Element | null {
+export function WorktreeCardTitleStatus(): React.JSX.Element | null {
   const status = useContext(TitleStatusContext)
   const t = useTranslate()
   if (!status) {
     return null
   }
   const hasLoudPill = status.exceptions.some((e) => e.kind === 'needs' || e.kind === 'failed')
+  const showLiveWorkInTimeSlot =
+    status.showStatus &&
+    !status.vmState &&
+    !status.offline &&
+    !hasLoudPill &&
+    status.liveWork !== null
   const pendingPromptLabel = t('browserTab.pendingPrompt', 'Page is waiting for a response')
   const workingLabel = t('sidebar.cardSlot.working', 'Working')
   const monitoringLabel = t('sidebar.cardSlot.monitoring', 'Monitoring')
@@ -355,12 +346,21 @@ export function WorktreeCardTitleStatus({
       {status.showStatus ? (
         <>
           {status.pendingBrowserPrompt ? (
-            <span role="img" aria-label={pendingPromptLabel} title={pendingPromptLabel}>
+            <span
+              role="img"
+              aria-label={pendingPromptLabel}
+              title={pendingPromptLabel}
+              className="inline-flex size-3.5 shrink-0 items-center justify-center"
+            >
               <AgentQuestionIcon className="size-3.5 shrink-0" />
             </span>
           ) : null}
           {status.vmState ? (
-            <WorktreeCardVmStateBadge state={status.vmState} failure={status.vmFailure} />
+            <WorktreeCardVmStateBadge
+              state={status.vmState}
+              failure={status.vmFailure}
+              className="size-3.5 p-0"
+            />
           ) : status.offline ? (
             <WorktreeCardSlot signal={OFFLINE_SLOT_SIGNAL} now={0} />
           ) : (
@@ -369,25 +369,7 @@ export function WorktreeCardTitleStatus({
                 exceptions={status.exceptions}
                 resolveTargets={status.resolveTargets}
               />
-              {!hasLoudPill && status.liveWork === 'working' ? (
-                <span
-                  role="img"
-                  aria-label={workingLabel}
-                  title={workingLabel}
-                  className="inline-flex size-3.5 shrink-0 items-center justify-center"
-                >
-                  <AgentWorkingSpinner className="size-2.5 border-[1.5px]" />
-                </span>
-              ) : !hasLoudPill && status.liveWork === 'monitoring' ? (
-                <span
-                  role="img"
-                  aria-label={monitoringLabel}
-                  title={monitoringLabel}
-                  className="inline-flex size-3.5 shrink-0 items-center justify-center"
-                >
-                  <Activity className="size-3 text-agent-working" aria-hidden="true" />
-                </span>
-              ) : !hasLoudPill && status.sleeping ? (
+              {!hasLoudPill && status.liveWork === null && status.sleeping ? (
                 <span
                   role="img"
                   aria-label={sleepingLabel}
@@ -401,7 +383,33 @@ export function WorktreeCardTitleStatus({
           )}
         </>
       ) : null}
-      {showTime && (!status.showStatus || !status.offline || status.vmState) ? (
+      {showLiveWorkInTimeSlot ? (
+        status.liveWork === 'working' ? (
+          <span
+            role="img"
+            aria-label={workingLabel}
+            title={workingLabel}
+            data-worktree-card-slot="working"
+            className="inline-flex min-w-[2.5em] shrink-0 items-center justify-end text-3xs leading-none"
+          >
+            <AgentWorkingSpinner className="size-3 border-[1.75px] border-agent-working-text/25 border-t-agent-working-text motion-reduce:border-agent-working-text" />
+          </span>
+        ) : (
+          <span
+            role="img"
+            aria-label={monitoringLabel}
+            title={monitoringLabel}
+            data-worktree-card-slot="monitoring"
+            className="inline-flex min-w-[2.5em] shrink-0 items-center justify-end text-3xs leading-none"
+          >
+            <Activity
+              className="size-3 text-agent-working-text"
+              strokeWidth={2.4}
+              aria-hidden="true"
+            />
+          </span>
+        )
+      ) : !status.showStatus || !status.offline || status.vmState ? (
         <LiveTitleTime exceptions={status.exceptions} at={status.at} />
       ) : null}
     </>

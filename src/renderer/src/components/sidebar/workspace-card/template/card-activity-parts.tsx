@@ -64,7 +64,7 @@ export const CARD_ACTIVITY_PARTS = {
     <WorktreeCardAgents
       worktreeId={card.worktree.id}
       executionHostId={card.worktree.hostId}
-      newCardStyle={card.newCardStyle && card.settings?.worktreeCardDetailsRow !== false}
+      newCardStyle={card.newCardStyle}
       // Why: counterbalance the card stack gap so agents right after the title read as one group.
       className={props.tight === true ? '-mt-1' : 'mt-0'}
     />
@@ -74,7 +74,7 @@ export const CARD_ACTIVITY_PARTS = {
       worktreeId={card.worktree.id}
       executionHostId={card.worktree.hostId}
       agents={card.inlineAgentRows}
-      card={card}
+      onHoverOpenChange={card.detailsHoverControl.handleHoverOpenChange}
       hasHoverDetails={props.hasHoverDetails === true}
     />
   )),

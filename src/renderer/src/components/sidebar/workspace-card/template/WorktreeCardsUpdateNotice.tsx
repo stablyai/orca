@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ChevronRight, Folder, Workflow, X } from 'lucide-react'
+import { Bold, ChevronRight, Folder, Workflow, X } from 'lucide-react'
 import { Trans } from 'react-i18next'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { Badge } from '@/components/ui/badge'
@@ -38,21 +38,10 @@ function useWorktreeCardsUpdateNotice(): [visible: boolean, dismiss: () => void]
 
 const SKELETON = 'block h-2 shrink-0 rounded-full bg-foreground/[0.14]'
 
-/** Outlines one new piece of the demo card; `unread` matches the outline to the dot it frames. */
-function Callout({
-  children,
-  tone
-}: {
-  children: React.ReactNode
-  tone?: 'unread'
-}): React.JSX.Element {
+/** Outlines one new piece of the demo card. */
+function Callout({ children }: { children: React.ReactNode }): React.JSX.Element {
   return (
-    <span
-      className={cn(
-        'mr-2.5 inline-flex shrink-0 rounded-[6px] outline-1 outline-offset-2 outline-dashed',
-        tone === 'unread' ? 'outline-unread' : 'outline-foreground/60'
-      )}
-    >
+    <span className="mr-2.5 inline-flex shrink-0 rounded-[6px] outline-1 outline-offset-2 outline-dashed outline-foreground/60">
       {children}
     </span>
   )
@@ -102,18 +91,13 @@ function UpdateDemo(): React.JSX.Element {
           </span>
         </Callout>
       </div>
-      {/* Second row illustrates the unread dot beside the timestamp on the right. */}
+      {/* Second row illustrates a bold title for unread workspaces. */}
       <div className="flex min-w-0 items-center gap-1.5 border-t border-border pt-1.5 pb-0.5">
         <FolderChip />
-        <span className={`${SKELETON} w-14 bg-foreground/[0.38]`} />
-        <span className="ml-auto inline-flex items-center gap-1.5">
-          <Callout tone="unread">
-            <span className="inline-flex size-3 items-center justify-center">
-              <span className="size-1.5 rounded-full bg-unread" />
-            </span>
-          </Callout>
-          <span className={`${SKELETON} w-3 bg-foreground/[0.38]`} />
-        </span>
+        <Callout>
+          <span className={`${SKELETON} w-14 bg-foreground/60`} />
+        </Callout>
+        <span className={`${SKELETON} ml-auto w-3 bg-foreground/45`} />
       </div>
     </div>
   )
@@ -175,16 +159,12 @@ export function WorktreeCardsUpdateNotice(): React.JSX.Element | null {
       </div>
       <UpdateDemo />
       <ul className="space-y-1 text-xs leading-snug">
-        <KeyItem
-          glyph={
-            <span className="size-[7px] rounded-full bg-unread-inverse ring-2 ring-unread-inverse/30" />
-          }
-        >
+        <KeyItem glyph={<Bold className="size-3" />}>
           <Trans
             i18n={i18n}
             defaults={t(
               'sidebar.worktreeCardsUpdateNotice.unreadCaption',
-              '<label>Blue dot:</label> unread'
+              '<label>Bold title:</label> unread'
             )}
             components={{ label: <span className="font-semibold" /> }}
           />

@@ -88,13 +88,13 @@
       "title": "工作樹卡片",
       "statusCaption": "標題會標示需要你處理的代理程式",
       "childrenCaption": "父項會彙總子工作樹的狀態",
-      "unreadCaption": "<label>藍點：</label>未讀",
+      "unreadCaption": "<label>粗體標題：</label>未讀",
       "dismiss": "關閉"
     },
     "worktreeCardsIntroNotice": {
       "title": "試試新卡片",
       "dismiss": "暫不",
-      "body": "每張卡片都會顯示代理程式狀態、未讀圓點和子項摘要。",
+      "body": "每張卡片都會顯示代理程式狀態、未讀粗體標題和子項摘要。",
       "switchBack": "可隨時在<path>工作區選項 › 卡片樣式</path>中切換回來",
       "switchLabel": "卡片樣式",
       "classic": "經典",
@@ -291,7 +291,6 @@
       "needYouCount": "{{count}} 個需要你",
       "needsYou": "需要你",
       "failed": "失敗",
-      "detailsRow": "詳細資訊列",
       "workspaceUnread": "此工作區有未讀內容",
       "unreadTab": "未讀分頁"
     }

@@ -88,13 +88,13 @@
       "title": "Worktree-Karten",
       "statusCaption": "Der Titel markiert Agenten, die dich brauchen",
       "childrenCaption": "Übergeordnete fassen untergeordnete Worktrees zusammen",
-      "unreadCaption": "<label>Blauer Punkt:</label> ungelesen",
+      "unreadCaption": "<label>Fetter Titel:</label> ungelesen",
       "dismiss": "Ausblenden"
     },
     "worktreeCardsIntroNotice": {
       "title": "Probiere die neuen Karten aus",
       "dismiss": "Nicht jetzt",
-      "body": "Agentenstatus, Ungelesen-Punkte und Zusammenfassungen untergeordneter Elemente auf jeder Karte.",
+      "body": "Agentenstatus, fette Ungelesen-Titel und Zusammenfassungen untergeordneter Elemente auf jeder Karte.",
       "switchBack": "Jederzeit zurückwechseln unter <path>Arbeitsbereichsoptionen › Kartenstil</path>",
       "switchLabel": "Kartenstil",
       "classic": "Klassisch",
@@ -317,7 +317,6 @@
       "needYouCount": "{{count}} brauchen dich",
       "needsYou": "Braucht dich",
       "failed": "Fehlgeschlagen",
-      "detailsRow": "Detailzeile",
       "workspaceUnread": "Ungelesenes in diesem Arbeitsbereich",
       "unreadTab": "Ungelesener Tab"
     }
