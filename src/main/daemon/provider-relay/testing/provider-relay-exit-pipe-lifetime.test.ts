@@ -1,0 +1,579 @@
+import { EventEmitter } from 'node:events'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { createServer, connect, type Socket } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PassThrough } from 'node:stream'
+import type { ChildProcess } from 'node:child_process'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  spawnManagedProviderProcess,
+  type ManagedProviderProcess
+} from '../../../provider-process/managed-provider-process'
+import { ProviderRelay } from '../provider-relay'
+import { ProviderRelayHost } from '../provider-relay-host'
+import { RelayedProviderChild } from '../../../provider-relay/relayed-provider-child'
+import { relayedManagedProcess } from '../../../provider-relay/relayed-managed-process'
+import type { ProviderRelayChannel } from '../../../provider-relay/provider-relay-channel'
+import { spawnSuspendedChildInJob } from '../../../windows/windows-job-suspended-child'
+import type { WindowsJobObjectApi } from '../../../windows/windows-job-object'
+
+type SocketPair = { writer: Socket; reader: Socket; close: () => Promise<void> }
+
+async function createSocketPair(): Promise<SocketPair> {
+  const server = createServer()
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const address = server.address()
+  if (!address || typeof address === 'string') {
+    throw new Error('expected tcp address')
+  }
+  const accepted = new Promise<Socket>((resolve) => server.once('connection', resolve))
+  const writer = connect(address.port, '127.0.0.1')
+  const reader = await accepted
+  await new Promise<void>((resolve) =>
+    writer.readyState === 'open' ? resolve() : writer.once('connect', resolve)
+  )
+  return {
+    writer,
+    reader,
+    close: async () => {
+      writer.destroy()
+      reader.destroy()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  }
+}
+
+type FakeChild = EventEmitter & {
+  pid: number
+  stdin: PassThrough
+  stdout: PassThrough | Socket
+  stderr: PassThrough | Socket
+  connected: boolean
+  killed: boolean
+  exitCode: number | null
+  signalCode: NodeJS.Signals | null
+  kill: () => boolean
+}
+
+function makeFakeChild(stdout: PassThrough | Socket, stderr: PassThrough | Socket): FakeChild {
+  return Object.assign(new EventEmitter(), {
+    pid: 4242,
+    stdin: new PassThrough(),
+    stdout,
+    stderr,
+    connected: false,
+    killed: false,
+    exitCode: null,
+    signalCode: null,
+    kill: () => true
+  })
+}
+
+function spawnFakeManaged(
+  stdout: PassThrough | Socket,
+  stderr: PassThrough | Socket,
+  options: { onStderrLine?: (line: string, cut: boolean) => boolean; onOutput?: () => void } = {}
+): { managed: ManagedProviderProcess; child: FakeChild } {
+  const child = makeFakeChild(stdout, stderr)
+  const managed = spawnManagedProviderProcess(
+    { command: 'fake-agent', args: [], cwd: process.cwd(), env: {} },
+    {
+      site: 'test-relay',
+      allowHost: false,
+      platform: 'win32',
+      inheritedEnv: {},
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test child supplies ChildProcess stdio and EventEmitter surface.
+      spawnImpl: () => child as unknown as ChildProcess,
+      ...options
+    }
+  )
+  return { managed, child }
+}
+
+function parseFrames(buffer: string): { event?: string; payload?: Record<string, unknown> }[] {
+  return buffer
+    .split('\n')
+    .filter((line) => line.trim().length > 0)
+    .map((line) => JSON.parse(line) as { event?: string; payload?: Record<string, unknown> })
+}
+
+describe('provider relay exit and inherited pipe lifetime', () => {
+  let dir: string
+  const cleanups: (() => Promise<void> | void)[] = []
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'relay-pipe-lifetime-'))
+  })
+
+  afterEach(async () => {
+    while (cleanups.length > 0) {
+      await cleanups.pop()?.()
+    }
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  // Requirement 2a: announce exit without destroying inherited stdout, so a survivor never hits EPIPE.
+  it('announces relayExit without destroying inherited stdout, and a survivor writing later hits no EPIPE', async () => {
+    const pair = await createSocketPair()
+    cleanups.push(() => pair.close())
+    const stderr = new PassThrough()
+    const { managed, child } = spawnFakeManaged(pair.reader, stderr)
+    const relay = new ProviderRelay({
+      relayId: 'r-no-epipe',
+      chatKey: 'chat-1',
+      managed,
+      spoolPath: join(dir, 'r-no-epipe.ndjson'),
+      postExitFlushMs: 40,
+      onSettled: () => {},
+      onDetached: () => {}
+    })
+    cleanups.push(() => relay.dispose())
+
+    const clientSocket = new PassThrough()
+    let rawFrames = ''
+    clientSocket.on('data', (chunk: Buffer) => {
+      rawFrames += chunk.toString('utf8')
+    })
+    await relay.attach('app-1', { socket: clientSocket }, 0)
+
+    pair.writer.write('{"line":"before-exit"}\n')
+    await vi.waitFor(() => expect(rawFrames).toContain('before-exit'))
+
+    // Root exits while the surviving descendant still holds the stdout socket open.
+    child.exitCode = 0
+    child.emit('exit', 0, null)
+
+    await vi.waitFor(() => expect(rawFrames).toContain('"relayExit"'), { timeout: 2_000 })
+    expect(pair.reader.destroyed).toBe(false)
+    expect(pair.reader.listenerCount('data')).toBe(0)
+
+    const framesBeforeSurvivorWrites = parseFrames(rawFrames)
+    expect(framesBeforeSurvivorWrites.some((frame) => frame.event === 'relayExit')).toBe(true)
+
+    // Surviving descendant writes >128 KiB to inherited stdout after relayExit: no EPIPE, no deadlock.
+    let writeError: Error | null = null
+    pair.writer.on('error', (error) => {
+      writeError = error
+    })
+    const chunk = Buffer.alloc(32 * 1024, 0x61)
+    for (let i = 0; i < 6; i++) {
+      if (!pair.writer.write(chunk)) {
+        await new Promise<void>((resolve) => pair.writer.once('drain', resolve))
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 40))
+
+    expect(writeError).toBeNull()
+    expect(pair.writer.destroyed).toBe(false)
+    expect(pair.reader.destroyed).toBe(false)
+    // Survivor bytes must not be published into the retired relay.
+    expect(parseFrames(rawFrames).length).toBe(framesBeforeSurvivorWrites.length)
+  })
+
+  // Requirement 2b: post-exit flush resets on arriving data and survives an event-loop stall > timeout.
+  it('does not drop OS-buffered tail bytes when the event loop stalls past the flush timeout', async () => {
+    const pair = await createSocketPair()
+    cleanups.push(() => pair.close())
+    const stderr = new PassThrough()
+    const { managed, child } = spawnFakeManaged(pair.reader, stderr)
+    const relay = new ProviderRelay({
+      relayId: 'r-stall',
+      chatKey: 'chat-stall',
+      managed,
+      spoolPath: join(dir, 'r-stall.ndjson'),
+      postExitFlushMs: 50,
+      onSettled: () => {},
+      onDetached: () => {}
+    })
+    cleanups.push(() => relay.dispose())
+
+    const clientSocket = new PassThrough()
+    let rawFrames = ''
+    clientSocket.on('data', (chunk: Buffer) => {
+      rawFrames += chunk.toString('utf8')
+    })
+    await relay.attach('app-1', { socket: clientSocket }, 0)
+
+    pair.writer.write('head\n')
+    await vi.waitFor(() => expect(rawFrames).toContain('"head"'))
+
+    // Root exits, tail bytes land in the OS socket buffer, and the event loop stalls 3x the flush window.
+    child.exitCode = 0
+    child.emit('exit', 0, null)
+    pair.writer.write('tail\n')
+    const stallUntil = Date.now() + 180
+    while (Date.now() < stallUntil) {
+      // Intentional synchronous stall so the timer expires before libuv polls the socket.
+    }
+
+    await vi.waitFor(() => expect(rawFrames).toContain('"relayExit"'), { timeout: 2_000 })
+    const frames = parseFrames(rawFrames)
+    const lines = frames
+      .filter((frame) => frame.event === 'relayData')
+      .map((frame) => frame.payload?.line)
+    expect(lines).toEqual(['head', 'tail'])
+  })
+
+  // Requirement 2c: paused stdout under backpressure waits until resumed before flushing exit.
+  it('never detaches paused stdout after root exit until backpressure clears', async () => {
+    const stdout = new PassThrough()
+    const stderr = new PassThrough()
+    const { managed, child } = spawnFakeManaged(stdout, stderr)
+    const relay = new ProviderRelay({
+      relayId: 'r-paused-exit',
+      chatKey: 'chat-paused',
+      managed,
+      spoolPath: join(dir, 'r-paused-exit.ndjson'),
+      postExitFlushMs: 30,
+      onSettled: () => {},
+      onDetached: () => {}
+    })
+    cleanups.push(() => relay.dispose())
+
+    const clientSocket = new PassThrough()
+    let rawFrames = ''
+    clientSocket.on('data', (chunk: Buffer) => {
+      rawFrames += chunk.toString('utf8')
+    })
+    await relay.attach('app-1', { socket: clientSocket }, 0)
+
+    // Exceed the 1 MiB spool memory cap to pause stdout.
+    const bigLine = `${'x'.repeat(64 * 1024)}\n`
+    for (let i = 0; i < 20; i++) {
+      stdout.write(bigLine)
+    }
+    await vi.waitFor(() => expect(stdout.isPaused()).toBe(true))
+
+    stdout.write('unread-tail-after-pause\n')
+    child.exitCode = 0
+    child.emit('exit', 0, null)
+
+    // Wait well past postExitFlushMs while still paused: exit must NOT fire yet.
+    await new Promise((resolve) => setTimeout(resolve, 120))
+    expect(rawFrames).not.toContain('"relayExit"')
+
+    // Acking resumes stdout, delivers the unread tail, and then announces relayExit.
+    relay.ack(relay.info().nextSeq - 1)
+    await vi.waitFor(() => expect(rawFrames).toContain('"relayExit"'), { timeout: 2_000 })
+    expect(rawFrames).toContain('unread-tail-after-pause')
+  })
+
+  // Requirement 3: after retirement, detach inherited stderr — 0 callbacks, 0 decoding at N and 10N.
+  it.each([100, 1_000])(
+    'detaches inherited stderr after retirement with zero callbacks or decoding across %i departed owners',
+    async (count) => {
+      let postRetirementCallbacks = 0
+      const openStderrStreams: PassThrough[] = []
+      const retiredManaged: ManagedProviderProcess[] = []
+
+      for (let i = 0; i < count; i++) {
+        const stdout = new PassThrough()
+        const stderr = new PassThrough()
+        let retired = false
+        const { managed, child } = spawnFakeManaged(stdout, stderr, {
+          onStderrLine: () => {
+            if (retired) {
+              postRetirementCallbacks += 1
+            }
+            return false
+          },
+          onOutput: () => {
+            if (retired) {
+              postRetirementCallbacks += 1
+            }
+          }
+        })
+        const relay = new ProviderRelay({
+          relayId: `r-dep-${i}`,
+          chatKey: `chat-${i}`,
+          managed,
+          spoolPath: join(dir, `r-dep-${i}.ndjson`),
+          postExitFlushMs: 10,
+          onSettled: () => {},
+          onDetached: () => {}
+        })
+        stderr.write(`before-exit-${i}\n`)
+        child.exitCode = 0
+        child.emit('exit', 0, null)
+        await relay.dispose()
+        retired = true
+        openStderrStreams.push(stderr)
+        retiredManaged.push(managed)
+      }
+
+      // Every departed stderr stream has 0 data/end listeners and no UTF-8 decoder.
+      let remainingDataListeners = 0
+      for (const stderr of openStderrStreams) {
+        remainingDataListeners += stderr.listenerCount('data') + stderr.listenerCount('end')
+      }
+      expect(remainingDataListeners).toBe(0)
+
+      // Surviving descendants write 100 chunks each to inherited stderr after retirement.
+      const chunk = Buffer.from('survivor-stderr-line\n')
+      for (const stderr of openStderrStreams) {
+        for (let c = 0; c < 100; c++) {
+          stderr.write(chunk)
+        }
+      }
+      await new Promise((resolve) => setImmediate(resolve))
+
+      expect(postRetirementCallbacks).toBe(0)
+      expect(retiredManaged[0]?.stderrTail()).toBe('before-exit-0\n')
+      expect(retiredManaged[count - 1]?.stderrTail()).toBe(`before-exit-${count - 1}\n`)
+      expect(retiredManaged[0]?.stderrTail()).not.toContain('survivor-stderr-line')
+    }
+  )
+
+  // Requirement 3 (SuspendedJobChild): detachInheritedStream removes close listeners so open
+  // inherited stdout/stderr sockets retain no child/managed/relay graph and never EPIPE survivors.
+  it('detaches SuspendedJobChild socket close listeners without destroying open inherited sockets', async () => {
+    const pipePrefix = join(dir, 'suspended')
+    const servers = await Promise.all(
+      [0, 1, 2].map(async (slot) => {
+        const pipePath = `${pipePrefix}-${slot}`
+        const server = createServer()
+        await new Promise<void>((resolve) => server.listen(pipePath, resolve))
+        const accepted = new Promise<Socket>((resolve) => server.once('connection', resolve))
+        cleanups.push(async () => {
+          await new Promise<void>((resolve) => server.close(() => resolve()))
+        })
+        return { server, accepted }
+      })
+    )
+    const exitHook: { fn: ((code: number) => void) | null } = { fn: null }
+    const api: WindowsJobObjectApi = {
+      createKillOnCloseJob: () => ({}),
+      assignProcessToJob: () => true,
+      isProcessInJob: () => true,
+      terminateJob: () => true,
+      releaseJob: () => true,
+      spawnSuspendedInJob: (_job, _file, _cmd, _cwd, _env, _path, _prefix, onExit) => {
+        exitHook.fn = onExit
+        return { ok: true, pid: 7777, process: {}, brokeAway: true, assigned: true }
+      },
+      resumeSpawned: () => true,
+      terminateSpawned: () => true
+    }
+    const spawned = spawnSuspendedChildInJob(
+      api,
+      {},
+      { program: 'node', args: [], cwd: dir, env: {} },
+      pipePrefix
+    )
+    expect(spawned).not.toBeNull()
+    const [stdinPeer, stdoutPeer, stderrPeer] = await Promise.all(servers.map((s) => s.accepted))
+    cleanups.push(() => {
+      stdinPeer.destroy()
+      stdoutPeer.destroy()
+      stderrPeer.destroy()
+    })
+
+    const managed = spawnManagedProviderProcess(
+      { command: 'node', args: [], cwd: dir, env: {} },
+      {
+        site: 'test-suspended',
+        allowHost: false,
+        platform: 'win32',
+        inheritedEnv: {},
+        spawnImpl: () => spawned!.child
+      }
+    )
+    const relay = new ProviderRelay({
+      relayId: 'r-suspended',
+      chatKey: 'chat-suspended',
+      managed,
+      spoolPath: join(dir, 'r-suspended.ndjson'),
+      postExitFlushMs: 30,
+      onSettled: () => {},
+      onDetached: () => {}
+    })
+    cleanups.push(() => relay.dispose())
+
+    stdoutPeer.write('from-root\n')
+    stderrPeer.write('root-err\n')
+    await vi.waitFor(() => expect(managed.stderrTail()).toBe('root-err\n'))
+
+    // Root exits while surviving descendants still hold stdoutPeer and stderrPeer open.
+    exitHook.fn?.(0)
+    await vi.waitFor(() => expect(relay.stdoutEnded).toBe(true), { timeout: 2_000 })
+    await relay.dispose()
+
+    const stdout = managed.child.stdout
+    const stderr = managed.child.stderr
+    expect(stdout.destroyed).toBe(false)
+    expect(stderr.destroyed).toBe(false)
+    expect(stdout.listenerCount('close')).toBe(0)
+    expect(stderr.listenerCount('close')).toBe(0)
+    expect(stdout.listenerCount('data')).toBe(0)
+    expect(stderr.listenerCount('data')).toBe(0)
+
+    // Surviving descendant writes to BOTH inherited pipes after retirement: no EPIPE, frozen stderrTail.
+    let peerError: Error | null = null
+    stdoutPeer.on('error', (error) => {
+      peerError = error
+    })
+    stderrPeer.on('error', (error) => {
+      peerError = error
+    })
+    stdoutPeer.write('later-stdout\n')
+    stderrPeer.write('later-stderr\n')
+    await new Promise((resolve) => setTimeout(resolve, 40))
+
+    expect(peerError).toBeNull()
+    expect(managed.stderrTail()).toBe('root-err\n')
+
+    // When the surviving descendant eventually exits and closes its pipes, the reader sockets close too.
+    stdoutPeer.end()
+    stderrPeer.end()
+    await vi.waitFor(() => {
+      expect(stdout.destroyed).toBe(true)
+      expect(stderr.destroyed).toBe(true)
+    })
+  })
+
+  // Requirement 4: ProviderRelayHost.close() with paused stdout drains unread output & sends relayExit
+  // before removing the relay, so relayedManagedProcess.close() resolves immediately as 'exited'.
+  it('drains paused stdout and delivers relayExit before host.close removes the relay', async () => {
+    const stdout = new PassThrough()
+    const stderr = new PassThrough()
+    const { managed, child } = spawnFakeManaged(stdout, stderr)
+    // Simulate Windows unsupervised close: root exits before stdout reaches EOF.
+    const host = new ProviderRelayHost({
+      runtimeDir: dir,
+      appVersion: '1.0.0',
+      entryPath: null,
+      platform: 'darwin',
+      acceptsWork: () => true,
+      onLiveCountChanged: () => {},
+      log: () => {}
+    })
+    cleanups.push(() => host.dispose())
+
+    // Inject our fake managed process via host's prepare seam.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test injects deterministic spawn/reaper for ProviderRelayHost.close ordering.
+    ;(host as unknown as { ready: Promise<unknown> }).ready = Promise.resolve({
+      directory: join(dir, 'chat-relay'),
+      spawn: () => managed,
+      reaper: () => ({
+        capture: async () => {},
+        reap: async () => 'exited',
+        treeVerdict: 'exited'
+      })
+    })
+    const spawned = await host.spawn(
+      {
+        command: process.execPath,
+        args: [],
+        cwd: dir,
+        env: {},
+        ownerExecutable: join(dir, 'orca-provider-exec')
+      },
+      'chat-close-paused'
+    )
+    if (!('relayId' in spawned)) {
+      throw new Error('expected spawned relay')
+    }
+    const { relayId } = spawned
+
+    // Wire a real RelayedProviderChild + relayedManagedProcess to the host.
+    const streamSocket = new PassThrough()
+    const receivedLines: string[] = []
+    let sink: {
+      line: (
+        event: 'relayData' | 'relayPending' | 'relayInitialize' | 'relayKept',
+        seq: number,
+        line: string
+      ) => void
+      exit: (exit: { code: number | null; signal: string | null; stderrTail?: string }) => void
+      ackWanted: (seq: number) => void
+      disconnected: () => void
+    } | null = null
+    let streamBuf = ''
+    streamSocket.on('data', (chunk: Buffer) => {
+      streamBuf += chunk.toString('utf8')
+      const parts = streamBuf.split('\n')
+      streamBuf = parts.pop() ?? ''
+      for (const part of parts) {
+        if (!part.trim()) {
+          continue
+        }
+        const event = JSON.parse(part) as {
+          event?: string
+          payload?: {
+            seq?: number
+            line?: string
+            code?: number | null
+            signal?: string | null
+            stderrTail?: string
+          }
+        }
+        if (event.event === 'relayData' && typeof event.payload?.line === 'string') {
+          sink?.line('relayData', event.payload.seq ?? 0, event.payload.line)
+        } else if (event.event === 'relayExit') {
+          sink?.exit({
+            code: event.payload?.code ?? null,
+            signal: event.payload?.signal ?? null,
+            stderrTail: event.payload?.stderrTail
+          })
+        }
+      }
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal channel adapter bridging RelayedProviderChild to ProviderRelayHost.
+    const channel = {
+      bind: (_id: string, nextSink: typeof sink) => {
+        sink = nextSink
+        return () => {
+          sink = null
+        }
+      },
+      attach: (id: string, fromSeq: number) =>
+        host.attach('app-1', { socket: streamSocket }, id, fromSeq),
+      ack: () => Promise.resolve({}),
+      scheduleAck: () => () => {},
+      close: (id: string, grace?: 'brief') => host.close(id, grace),
+      detach: (id: string) => host.detach('app-1', id),
+      write: (id: string, data: string) => {
+        host.write('app-1', id, data)
+        return Promise.resolve({})
+      }
+    } as unknown as ProviderRelayChannel
+
+    const relayedChild = new RelayedProviderChild({
+      channel,
+      relayId,
+      pid: 4242,
+      policy: () => ({ idleStopMs: null, markers: [] })
+    })
+    relayedChild.stdout.on('data', (chunk: Buffer) => {
+      receivedLines.push(chunk.toString('utf8'))
+    })
+    await relayedChild.start(0)
+    const relayedManaged = relayedManagedProcess(relayedChild)
+
+    // Saturate the 1 MiB spool memory cap without acking so daemon stdout pauses under backpressure.
+    const bigLine = `${'p'.repeat(64 * 1024)}\n`
+    for (let i = 0; i < 20; i++) {
+      stdout.write(bigLine)
+    }
+    await vi.waitFor(() => expect(stdout.isPaused()).toBe(true))
+
+    // Write unread output that sits behind the paused stdout, then close the agent.
+    stdout.write('final-unread-before-close\n')
+    // When stdin ends on close, root exits immediately and closes stdout shortly after.
+    child.stdin.once('finish', () => {
+      child.exitCode = 0
+      child.emit('exit', 0, null)
+      stdout.end()
+    })
+
+    const startedAt = Date.now()
+    const result = await relayedManaged.close()
+    const elapsedMs = Date.now() - startedAt
+
+    expect(result).toEqual({ root: 'exited', tree: 'exited' })
+    expect(elapsedMs).toBeLessThan(3_000)
+    expect(receivedLines.join('')).toContain('final-unread-before-close')
+    expect(host.liveCount).toBe(0)
+  })
+})

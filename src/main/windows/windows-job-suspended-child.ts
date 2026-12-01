@@ -5,7 +5,13 @@ import { connect, type Socket } from 'node:net'
 import { resolveSpawn } from '@orca/process-host/spawn-resolution'
 import { quoteWindowsArgumentLikeLibuv } from '@orca/process-host/windows-command-line'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
+import { detachInheritedReadable } from '../provider-process/provider-child'
 import type { WindowsJobObjectApi } from './windows-job-object'
+
+/** Top-level so an inherited output socket retains no reference to its departed child. */
+function destroyEndedSocket(this: Socket): void {
+  this.destroy()
+}
 
 type SuspendedSpawnApi = Required<
   Pick<WindowsJobObjectApi, 'spawnSuspendedInJob' | 'resumeSpawned' | 'terminateSpawned'>
@@ -81,6 +87,7 @@ class SuspendedJobChild extends EventEmitter {
   private killSignal: NodeJS.Signals | null = null
   // The exit, stdout's close and stderr's close.
   private closesNeeded = 3
+  private readonly onSocketClose = (): void => this.closed()
 
   constructor(
     private readonly api: SuspendedSpawnApi,
@@ -119,9 +126,19 @@ class SuspendedJobChild extends EventEmitter {
       })
     }
     for (const socket of [stdout, stderr]) {
-      socket.once('end', () => socket.destroy())
-      socket.once('close', () => this.closed())
+      socket.once('end', destroyEndedSocket)
+      socket.once('close', this.onSocketClose)
     }
+  }
+
+  /** Detaches this child from an inherited pipe once its owner retires, leaving the pipe open and draining. */
+  detachInheritedStream(stream: 'stdout' | 'stderr'): void {
+    const socket = stream === 'stdout' ? this.stdout : this.stderr
+    if (!socket) {
+      return
+    }
+    socket.off('close', this.onSocketClose)
+    detachInheritedReadable(socket)
   }
 
   private resume(): void {
@@ -193,7 +210,8 @@ class SuspendedJobChild extends EventEmitter {
 export function spawnSuspendedChildInJob(
   api: WindowsJobObjectApi,
   job: unknown,
-  spec: ProcessSpec
+  spec: ProcessSpec,
+  pipePrefix = `\\\\.\\pipe\\orca-agent-${process.pid}-${randomUUID()}`
 ): SuspendedJobSpawn | null {
   const { spawnSuspendedInJob, resumeSpawned, terminateSpawned } = api
   const stdio = spec.stdio ?? ['pipe', 'pipe', 'pipe']
@@ -219,7 +237,6 @@ export function spawnSuspendedChildInJob(
       resolved.options.windowsVerbatimArguments ? arg : quoteWindowsArgumentLikeLibuv(arg)
     )
     .join(' ')
-  const pipePrefix = `\\\\.\\pipe\\orca-agent-${process.pid}-${randomUUID()}`
   const child = new SuspendedJobChild(
     { spawnSuspendedInJob, resumeSpawned, terminateSpawned },
     resolved.file,

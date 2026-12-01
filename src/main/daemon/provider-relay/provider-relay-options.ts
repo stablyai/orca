@@ -12,6 +12,8 @@ export type ProviderRelayOptions = {
   spoolPath: string
   /** Test seam; defaults to the reader's own spill size. */
   lineSpillBytes?: number
+  /** Test seam; defaults to RELAY_POST_EXIT_FLUSH_MS. */
+  postExitFlushMs?: number
   log?: (event: string, details?: Record<string, unknown>) => void
   /** The agent exited or its stdout ended: the record may now be finished or expire. */
   onSettled: () => void

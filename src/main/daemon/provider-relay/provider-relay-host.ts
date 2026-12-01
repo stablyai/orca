@@ -136,7 +136,8 @@ export class ProviderRelayHost {
       this.windowsJobs.adopt(relayId, job, managed, this.options.log)
     }
     const failure: { error: (Error & { code?: unknown }) | null } = { error: null }
-    managed.child.on('error', (error: Error & { code?: unknown }) => void (failure.error ??= error))
+    const onSpawnError = (error: Error & { code?: unknown }): void => void (failure.error ??= error)
+    managed.child.on('error', onSpawnError)
     const relay = new ProviderRelay({
       relayId,
       chatKey,
@@ -170,7 +171,9 @@ export class ProviderRelayHost {
     relay.idleStopPolicy.configure(readProviderRelayDetachPolicy(policy))
     relay.pending.kept.configure(keep)
     this.relays.set(relayId, this.byChat.add(relay))
+    this.windowsJobs.bindRelay(relayId, relay)
     await managed.child.ready?.catch(() => {})
+    managed.child.off('error', onSpawnError)
     // Shutdown during the launch closes this agent; the caller must not be told it runs.
     if (this.disposed || !this.options.acceptsWork()) {
       this.remove(relay)
@@ -251,6 +254,7 @@ export class ProviderRelayHost {
     const relay = this.requireRelay(relayId)
     await relay.close(grace === 'brief' ? 'brief' : undefined)
     if (!relay.live) {
+      await relay.drainExitForClose()
       this.remove(relay)
     }
   }
@@ -274,8 +278,7 @@ export class ProviderRelayHost {
 
   /** Every caller waits for the same cleanup, so a second shutdown path can't overtake the first. */
   dispose(): Promise<void> {
-    this.disposing ??= this.disposeOnce()
-    return this.disposing
+    return (this.disposing ??= this.disposeOnce())
   }
 
   private async disposeOnce(): Promise<void> {
@@ -335,12 +338,11 @@ export class ProviderRelayHost {
   }
 
   private prepare(): Promise<Prepared> {
-    this.ready ??= prepareProviderRelayDirectory(this.options.runtimeDir).catch(
+    return (this.ready ??= prepareProviderRelayDirectory(this.options.runtimeDir).catch(
       (error: unknown) => {
         this.ready = null
         throw error
       }
-    )
-    return this.ready
+    ))
   }
 }

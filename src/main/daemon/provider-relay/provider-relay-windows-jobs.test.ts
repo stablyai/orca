@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 
-const calls = vi.hoisted(() => ({ terminated: 0, released: 0 }))
+const state = vi.hoisted(() => ({
+  terminated: 0,
+  released: 0,
+  releaseReturns: true
+}))
 
 vi.mock('../../windows/windows-job-object', () => ({
   windowsJobObjectApi: () => ({
@@ -8,12 +12,12 @@ vi.mock('../../windows/windows-job-object', () => ({
     assignProcessToJob: () => true,
     isProcessInJob: () => true,
     terminateJob: () => {
-      calls.terminated += 1
+      state.terminated += 1
       return true
     },
     releaseJob: () => {
-      calls.released += 1
-      return true
+      state.released += 1
+      return state.releaseReturns
     }
   })
 }))
@@ -25,41 +29,150 @@ vi.mock('../../windows/windows-process-table', () => ({
 import type { ManagedProviderProcess } from '../../provider-process/managed-provider-process'
 import { ProviderRelayWindowsJobs } from './provider-relay-windows-jobs'
 
-async function retired(closeRequested: boolean): Promise<void> {
-  calls.terminated = 0
-  calls.released = 0
-  const relay = {
-    stdoutEnded: true,
-    live: false,
+type FakeRelay = {
+  live: boolean
+  attachedClientId: string | null
+  closeRequested: boolean
+  close: () => Promise<void>
+}
+
+function makeHarness(overrides: Partial<FakeRelay> = {}) {
+  state.terminated = 0
+  state.released = 0
+  state.releaseReturns = true
+  const relay: FakeRelay = {
+    live: true,
     attachedClientId: null,
-    closeRequested,
-    close: async () => {}
+    closeRequested: false,
+    close: async () => {},
+    ...overrides
   }
-  const jobs = new ProviderRelayWindowsJobs('win32', new Map([['r1', relay]]))
+  const relays = new Map<string, FakeRelay>()
+  const jobs = new ProviderRelayWindowsJobs('win32', relays)
   const job = jobs.create()
   if (!job || job === 'unavailable') {
     throw new Error('expected a job')
   }
+  const exited = Promise.withResolvers<void>()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: adopt reads only exitPromise and child.pid.
   const managed = {
-    exitPromise: Promise.resolve(),
+    exitPromise: exited.promise,
     child: { pid: 7 }
   } as unknown as ManagedProviderProcess
-  jobs.adopt('r1', job, managed, () => {})
-  jobs.retire('r1')
-  await managed.exitPromise
+  return { relay, relays, jobs, job, managed, exited }
+}
+
+const flushMicrotasks = async (): Promise<void> => {
+  await Promise.resolve()
   await Promise.resolve()
 }
 
-describe('a retired Windows relay job', () => {
-  // On macOS and Linux an agent's own exit reaps nothing; ending the job would kill a browser it opened.
-  it('is released, not ended, when the agent exited on its own', async () => {
-    await retired(false)
-    expect([calls.released, calls.terminated]).toEqual([1, 0])
+describe('Windows relay job lifetime', () => {
+  // STA-20816: natural exit must release immediately, before any app collects it or the daemon stops.
+  it('releases the job at the root exit without waiting for retirement or daemon stop', async () => {
+    const { relay, relays, jobs, job, managed, exited } = makeHarness()
+    jobs.adopt('r1', job, managed, () => {})
+    relays.set('r1', relay)
+    jobs.bindRelay('r1', relay)
+
+    relay.live = false
+    exited.resolve()
+    await flushMicrotasks()
+
+    expect([state.released, state.terminated]).toEqual([1, 0])
+
+    // A later daemon stop or retirement must not terminate the already-released job.
+    relays.clear()
+    await jobs.dispose(Promise.resolve(), 100)
+    jobs.retire('r1')
+    expect([state.released, state.terminated]).toEqual([1, 0])
   })
 
-  it('ends what the agent left when Orca stopped it', async () => {
-    await retired(true)
-    expect([calls.released, calls.terminated]).toEqual([0, 1])
+  it('terminates the job at root exit when Orca explicitly closed the agent', async () => {
+    const { relay, relays, jobs, job, managed, exited } = makeHarness({ closeRequested: true })
+    relays.set('r1', relay)
+    jobs.adopt('r1', job, managed, () => {})
+
+    relay.live = false
+    exited.resolve()
+    await flushMicrotasks()
+
+    expect([state.released, state.terminated]).toEqual([0, 1])
+  })
+
+  it('preserves a naturally exited job even if dispose clears relays before exit microtasks flush', async () => {
+    const { relay, relays, jobs, job, managed, exited } = makeHarness()
+    jobs.adopt('r1', job, managed, () => {})
+    relays.set('r1', relay)
+    jobs.bindRelay('r1', relay)
+
+    relay.live = false
+    exited.resolve()
+    // Simulate ProviderRelayHost.disposeOnce() clearing relays before exitPromise.then runs.
+    relays.clear()
+    await jobs.dispose(Promise.resolve(), 100)
+
+    expect([state.released, state.terminated]).toEqual([1, 0])
+  })
+
+  it('terminates a still-live agent during daemon dispose', async () => {
+    const { relay, relays, jobs, job, managed } = makeHarness({ live: true })
+    relays.set('r1', relay)
+    jobs.adopt('r1', job, managed, () => {})
+
+    relays.clear()
+    await jobs.dispose(Promise.resolve(), 20)
+
+    expect([state.released, state.terminated]).toEqual([0, 1])
+  })
+
+  it('retries release instead of terminating when an earlier natural-exit release failed', async () => {
+    const { relay, relays, jobs, job, managed, exited } = makeHarness()
+    state.releaseReturns = false
+    relays.set('r1', relay)
+    jobs.adopt('r1', job, managed, () => {})
+
+    relay.live = false
+    exited.resolve()
+    await flushMicrotasks()
+    expect([state.released, state.terminated]).toEqual([1, 0])
+
+    state.releaseReturns = true
+    await jobs.dispose(Promise.resolve(), 20)
+    expect([state.released, state.terminated]).toEqual([2, 0])
+  })
+
+  it('releases on retire after natural exit and terminates on retire after explicit close', async () => {
+    for (const [closeRequested, expected] of [
+      [false, [1, 0]],
+      [true, [0, 1]]
+    ] as const) {
+      const { relay, relays, jobs, job, managed, exited } = makeHarness({
+        live: false,
+        closeRequested
+      })
+      relays.set('r1', relay)
+      jobs.adopt('r1', job, managed, () => {})
+      jobs.retire('r1')
+      exited.resolve()
+      await flushMicrotasks()
+      expect([state.released, state.terminated]).toEqual(expected)
+    }
+  })
+
+  it('terminates live detached agents in endDetached and clears held ownership first', async () => {
+    const { relay, relays, jobs, job, managed, exited } = makeHarness({
+      live: true,
+      attachedClientId: null
+    })
+    relays.set('r1', relay)
+    jobs.adopt('r1', job, managed, () => {})
+
+    const ended = jobs.endDetached(200)
+    relay.live = false
+    exited.resolve()
+    expect(await ended).toBe(true)
+    await flushMicrotasks()
+    expect([state.released, state.terminated]).toEqual([0, 1])
   })
 })
