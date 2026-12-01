@@ -49,6 +49,6 @@ export function connectorFileDownloadHints(
     return []
   }
   return connectorFileLines(text).map((file) =>
-    connectorFileDownloadHint(file.id, file.id, '', messageRef)
+    connectorFileDownloadHint(file.id, file.name, '', messageRef)
   )
 }

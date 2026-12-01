@@ -17,6 +17,8 @@ const DM_REF = 'slack:T0TEAM:D0DANA::1234567890.123456'
 describe('connectorAskerPrompt file download hints', () => {
   it('gives a DM image a download command on the message ref', () => {
     const prompt = connectorAskerPrompt('slack', asker({ messageRef: DM_REF }))
+    expect(prompt).toContain('file F123: shot')
+    expect(prompt).not.toContain('file F123: F123')
     expect(prompt).toContain(`\`orca slack read ${DM_REF} --download F123\` saves it`)
     expect(connectorMessageShownText(prompt)).toBe('look at this\n[image: shot, file F123]')
   })
