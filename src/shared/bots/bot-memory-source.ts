@@ -3,6 +3,7 @@
 import type { AgentJournalItemBody } from '../agent-session/journal/agent-session-journal-types'
 import type { ConnectorMessageAsker } from '../connector-message-asker'
 import { CONNECTOR_SOURCE_NAMES } from '../connectors/external-conversation-link'
+import { isBotItemMailSource } from './bot-item-owner'
 
 const MAX_LABEL_LENGTH = 200
 const MAX_URL_LENGTH = 300
@@ -78,7 +79,21 @@ function rawOutsideSource(body: AgentJournalItemBody): OutsideSource | null {
   if (body.origin === 'connector') {
     return body.asker ? askerSource(body.asker) : { place: 'a connector message' }
   }
+  // Item mail always carries `from`. The owner's banner is still the owner.
+  if (ownerItemMail(body)) {
+    return null
+  }
   return body.from ? { place: 'another agent' } : null
+}
+
+function ownerItemMail(body: AgentJournalItemBody): boolean {
+  return (
+    body.kind === 'message' &&
+    isBotItemMailSource(body.from) &&
+    body.blocks.some(
+      (block) => block.type === 'text' && /(?:^|\n)Subject: Your owner(?:\s|$)/.test(block.text)
+    )
+  )
 }
 
 /** Gathers sources from rows or other gatherings, in order, keeping only what a label can show. */
