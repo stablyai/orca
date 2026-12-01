@@ -34,6 +34,7 @@ function boundTerminalFitRestore(pending: Promise<boolean>): Promise<boolean> {
 }
 
 export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
+  void ensureBundledMobileWebBundleCheckedAsync().catch(() => {})
   const pendingTerminalFitRestores = new Map<string, Promise<boolean>>()
   const desktopSenders = new DesktopRuntimeSenderLifecycle(runtime)
   ipcMain.removeHandler('runtime:syncWindowGraph')

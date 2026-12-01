@@ -73,10 +73,7 @@ import {
   TERMINAL_PERSISTENCE_UNAVAILABLE_MESSAGE
 } from '../../../shared/remote-runtime/protocol/runtime-capability-degradation'
 import { MOBILE_WEB_BUNDLE_CAPABILITY } from '../../../shared/mobile-web-bundle/mobile-web-bundle-capability'
-import {
-  hasValidBundledMobileWebBundle,
-  loadBundledMobileWebBundle
-} from '../rpc/methods/mobile-delivery/bundled-mobile-web-bundle'
+import { hasValidBundledMobileWebBundle } from '../rpc/methods/mobile-delivery/bundled-mobile-web-bundle'
 import { runtimeTerminalDegradation } from '../terminal/launch/native-terminal-availability'
 import { isWindowsProcessStartTimeAvailable } from '../../windows/windows-process-table'
 import { WORKTREE_CREATE_MIN_RETENTION_MS } from '../workspaces/creation/worktree-create-idempotency'
@@ -99,11 +96,6 @@ import { readCachedGitBashAvailability } from '../../pty/shell-startup/git-bash'
 export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEvents {
   private cachedCapabilitiesMask = -1
   private cachedCapabilities: NonNullable<RuntimeStatus['capabilities']> | null = null
-
-  constructor(...args: ConstructorParameters<typeof RuntimeWorkspaceChangeEvents>) {
-    super(...args)
-    void loadBundledMobileWebBundle().catch(() => {})
-  }
 
   /** Graph readiness alone, for the small liveness probe a restarting CLI polls. */
   getGraphStatus(): RuntimeStatus['graphStatus'] {
