@@ -1,11 +1,8 @@
 import { hashKey, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
-import { decodeAccountsSnapshot } from '../../accounts/accounts-snapshot'
 import {
   accountsSnapshotKey,
-  accountsSnapshotOptions,
-  holdsAccountsStream,
-  subscribeAccountsSnapshots
+  accountsSnapshotOptions
 } from '../../accounts/accounts-snapshot-stream'
 import type { ProviderKey } from '../../accounts/usage/usage-selectors'
 import { useHostProfile } from '../../host-catalog/use-host-profile'
@@ -19,10 +16,12 @@ import { useHostClient } from '../../transport/connection/host-client-hooks'
 import { selectHomeUsageSections } from '../tabs/home-usage-cards'
 import { USAGE_PROVIDER_TITLES } from '../tabs/home-usage-rows'
 import { UsageAccountsPage } from './UsageAccountsPage'
+import { readAccountsOnce, readIsNewest } from './usage-accounts-read'
 
 /**
- * One desktop's logins for one provider, read from the accounts snapshot Home's stream keeps (the page streams
- * for itself only when no stream is open). Like the tab, usage shows only from a read on the current connection.
+ * One desktop's logins for one provider, from the accounts snapshot Home's stream keeps. With nothing live on
+ * this connection (opened from a link, or Home's stream failed) it reads accounts.list once instead of opening a
+ * second stream. Like the tab, usage shows only from a read on the current connection.
  */
 export function MobileUsageAccountsScreen(props: {
   hostId: string
@@ -40,60 +39,44 @@ export function MobileUsageAccountsScreen(props: {
   const connected = state === 'connected'
   const now = useNow(60_000, connected)
 
-  // When the read on this connection failed; a reconnect gets a fresh try.
-  const [failedAt, setFailedAt] = useState<number | null>(null)
-
-  // Why: Home keeps one accounts stream per connection, and each subscribe makes the desktop check usage again.
-  // Only when none is open (the page was opened from a link, or Home's stream failed) does this page open its own,
-  // falling back to one accounts.list read if the desktop can't stream.
   const { hostId } = props
-  useEffect(() => {
-    if (!client || !connected || holdsAccountsStream(client)) {
-      return
-    }
-    let stale = false
-    const fail = () => {
-      if (!stale) {
-        setFailedAt(Date.now())
-      }
-    }
-    const readOnce = async () => {
-      try {
-        const res = await client.sendRequest('accounts.list')
-        if (stale) {
-          return
-        }
-        if (!res.ok) {
-          fail()
-          return
-        }
-        queryClient.setQueryData(accountsSnapshotKey(hostId), decodeAccountsSnapshot(res.result))
-      } catch {
-        fail()
-      }
-    }
-    const unsubscribe = subscribeAccountsSnapshots(client, {
-      onSnapshot: (snapshot) => queryClient.setQueryData(accountsSnapshotKey(hostId), snapshot),
-      onInvalidSnapshot: () => queryClient.setQueryData(accountsSnapshotKey(hostId), null),
-      onStreamError: () => void readOnce()
-    })
-    return () => {
-      stale = true
-      unsubscribe()
-    }
-  }, [client, connected, hostId, queryClient])
-
   // A snapshot restored from storage has its usage stripped; it must not read as this connection's.
-  const thisConnection =
+  const live =
     connected &&
+    data != null &&
     !holdsRestoredHostQueryData(queryClient, hashKey(accountsSnapshotKey(hostId))) &&
     lastConnectedAt != null &&
     dataUpdatedAt >= lastConnectedAt
-  const live = thisConnection && data != null
-  // Null is a snapshot this phone couldn't read; a failed fallback read counts only for this connection.
-  const unreadable =
-    (thisConnection && data === null) ||
-    (failedAt != null && lastConnectedAt != null && failedAt >= lastConnectedAt)
+  // When this connection's read failed, dated by its send; a reconnect makes it stale.
+  const [failedAt, setFailedAt] = useState<number | null>(null)
+  const readFailed = failedAt != null && lastConnectedAt != null && failedAt >= lastConnectedAt
+
+  // Why: a second accounts.subscribe would make the desktop check usage again, so one read fills the gap and
+  // Home's stream (when there is one) keeps it current. Reruns per connection, and whenever live data is lost.
+  const needsRead = connected && !live
+  useEffect(() => {
+    if (!needsRead || !client) {
+      return
+    }
+    let stale = false
+    void readAccountsOnce(client).then((outcome) => {
+      if (stale || outcome.kind === 'superseded') {
+        return
+      }
+      if (outcome.kind === 'failed') {
+        setFailedAt(outcome.sentAt)
+        return
+      }
+      const key = accountsSnapshotKey(hostId)
+      if (readIsNewest(outcome.sentAt, queryClient.getQueryState(key)?.dataUpdatedAt ?? 0)) {
+        queryClient.setQueryData(key, outcome.snapshot)
+      }
+    })
+    return () => {
+      stale = true
+    }
+  }, [client, hostId, lastConnectedAt, needsRead, queryClient])
+
   const section = useMemo(
     () =>
       live && data
@@ -114,7 +97,7 @@ export function MobileUsageAccountsScreen(props: {
           ? t('home.usage.connectDesktop', 'Connect {{desktop}} to see agent account usage.', {
               desktop
             })
-          : unreadable
+          : !live && readFailed
             ? t('home.usage.readFailed', 'Couldn’t load accounts.')
             : live && !section
               ? t(

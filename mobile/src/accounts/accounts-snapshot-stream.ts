@@ -47,39 +47,20 @@ export const accountsSnapshotOptions = (hostId: string) =>
     meta: { streamBacked: true, persist: accountsSnapshotFamily.persist }
   })
 
-// Open, unbroken accounts streams per client. A screen that must not open a second one (each subscribe makes the
-// desktop check usage again) asks here instead of guessing from the navigation stack.
-const openStreams = new WeakMap<Pick<RpcClient, 'subscribe'>, number>()
-
-/** True while some screen holds a working `accounts.subscribe` stream on this client. */
-export function holdsAccountsStream(client: Pick<RpcClient, 'subscribe'>): boolean {
-  return (openStreams.get(client) ?? 0) > 0
-}
-
 /** The desktop's `accounts.subscribe` stream, decoded: rate-limit polls and account switches as they happen. */
 export function subscribeAccountsSnapshots(
-  client: Pick<RpcClient, 'subscribe'>,
+  client: RpcClient,
   handlers: {
     onSnapshot: (snapshot: AccountsSnapshot) => void
     onInvalidSnapshot: () => void
     onStreamError: () => void
   }
 ): () => void {
-  let counted = true
-  openStreams.set(client, (openStreams.get(client) ?? 0) + 1)
-  // A stream that errored or was closed no longer feeds anyone, so it stops counting.
-  const release = () => {
-    if (counted) {
-      counted = false
-      openStreams.set(client, Math.max(0, (openStreams.get(client) ?? 1) - 1))
-    }
-  }
-  const unsubscribe = client.subscribe('accounts.subscribe', null, (payload) => {
+  return client.subscribe('accounts.subscribe', null, (payload) => {
     if (!payload || typeof payload !== 'object' || !('type' in payload)) {
       return
     }
     if (payload.type === 'error') {
-      release()
       handlers.onStreamError()
       return
     }
@@ -95,8 +76,4 @@ export function subscribeAccountsSnapshots(
     }
     handlers.onSnapshot(snapshot)
   })
-  return () => {
-    release()
-    unsubscribe()
-  }
 }
