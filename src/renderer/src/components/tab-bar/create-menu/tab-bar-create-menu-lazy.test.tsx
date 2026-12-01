@@ -18,6 +18,7 @@ import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import TabGroupSplitLayout from '../../tab-group/TabGroupSplitLayout'
+import { createTabGroupBodyStateSelector } from '../../tab-group/TabGroupPanel'
 import TabBar from '../TabBar'
 
 const declineConfirmation = async (): Promise<boolean> => false
@@ -424,5 +425,62 @@ describe('TabBar lazy create-menu and hidden tab-bar isolation', () => {
     expect(grabSegments[0].style.top).toBe('37px')
     expect(grabSegments[0].style.height).toBe('563px')
     rectSpy.mockRestore()
+  })
+
+  it('skips group and tab array traversal in createTabGroupBodyStateSelector for unchanged workspaces', () => {
+    const { worktree, groupId, terminalId, tabId } = seedWorkspace('Unchanged')
+    const selector = createTabGroupBodyStateSelector()
+    const initialState = useAppStore.getState()
+    const groups = initialState.groupsByWorktree[worktree.id]
+    const unifiedTabs = initialState.unifiedTabsByWorktree[worktree.id]
+    const groupsFindSpy = vi.spyOn(groups, 'find')
+    const tabsFindSpy = vi.spyOn(unifiedTabs, 'find')
+
+    const first = selector(initialState, worktree.id, groupId)
+    expect(first).toEqual({
+      activeTabId: tabId,
+      activeTabEntityId: terminalId,
+      activeTabContentType: 'terminal',
+      showsSplitLanding: false
+    })
+    groupsFindSpy.mockClear()
+    tabsFindSpy.mockClear()
+
+    // Unrelated workspace notifications must short-circuit before scanning arrays.
+    for (let i = 0; i < 50; i += 1) {
+      const nextState = {
+        ...initialState,
+        sortEpoch: initialState.sortEpoch + i + 1,
+        groupsByWorktree: {
+          ...initialState.groupsByWorktree,
+          'other::/wt': []
+        },
+        unifiedTabsByWorktree: {
+          ...initialState.unifiedTabsByWorktree,
+          'other::/wt': []
+        }
+      }
+      expect(selector(nextState, worktree.id, groupId)).toBe(first)
+    }
+    expect(groupsFindSpy).toHaveBeenCalledTimes(0)
+    expect(tabsFindSpy).toHaveBeenCalledTimes(0)
+
+    // Structural changes in the watched workspace still recompute immediately.
+    const nextGroups = [{ ...groups[0], activeTabId: null, tabOrder: [] }]
+    const emptied = selector(
+      {
+        ...initialState,
+        groupsByWorktree: { ...initialState.groupsByWorktree, [worktree.id]: nextGroups },
+        splitLandingGroupIds: { [groupId]: worktree.id }
+      },
+      worktree.id,
+      groupId
+    )
+    expect(emptied).toEqual({
+      activeTabId: null,
+      activeTabEntityId: null,
+      activeTabContentType: null,
+      showsSplitLanding: true
+    })
   })
 })

@@ -39,20 +39,41 @@ type TabGroupBodyState = {
   showsSplitLanding: boolean
 }
 
-/** Caches structural body identity so terminal title batches never allocate or re-render hidden panels. */
-function createTabGroupBodyStateSelector(): (
+/** Caches per-workspace bucket identities before searching so unchanged workspaces skip traversal. */
+export function createTabGroupBodyStateSelector(): (
   state: AppState,
   worktreeId: string,
   groupId: string
 ) => TabGroupBodyState {
+  let lastWorktreeId: string | null = null
+  let lastGroupId: string | null = null
+  let lastGroups: readonly TabGroup[] | undefined
+  let lastUnifiedTabs: readonly Tab[] | undefined
+  let lastLandingWorktreeId: string | undefined
   let last: TabGroupBodyState | null = null
   return (state, worktreeId, groupId) => {
-    const group = (state.groupsByWorktree[worktreeId] ?? EMPTY_GROUPS).find(
-      (candidate) => candidate.id === groupId
-    )
+    const groups = state.groupsByWorktree[worktreeId]
+    const unifiedTabs = state.unifiedTabsByWorktree[worktreeId]
+    const landingWorktreeId = state.splitLandingGroupIds?.[groupId]
+    if (
+      last !== null &&
+      lastWorktreeId === worktreeId &&
+      lastGroupId === groupId &&
+      lastGroups === groups &&
+      lastUnifiedTabs === unifiedTabs &&
+      lastLandingWorktreeId === landingWorktreeId
+    ) {
+      return last
+    }
+    lastWorktreeId = worktreeId
+    lastGroupId = groupId
+    lastGroups = groups
+    lastUnifiedTabs = unifiedTabs
+    lastLandingWorktreeId = landingWorktreeId
+    const group = (groups ?? EMPTY_GROUPS).find((candidate) => candidate.id === groupId)
     const activeItemId = group?.activeTabId ?? null
     const activeTab = activeItemId
-      ? (state.unifiedTabsByWorktree[worktreeId] ?? EMPTY_UNIFIED_TABS).find(
+      ? (unifiedTabs ?? EMPTY_UNIFIED_TABS).find(
           (candidate) => candidate.groupId === groupId && candidate.id === activeItemId
         )
       : undefined
