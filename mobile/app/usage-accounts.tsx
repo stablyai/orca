@@ -28,10 +28,7 @@ export default function NativeUsageAccountsRoute() {
         updatedAt={null}
         now={0}
         reducedMotion
-        emptyMessage={t(
-          'home.usage.listUnavailable',
-          'This list isn’t available. Go back to Usage.'
-        )}
+        emptyMessage={t('home.usage.listUnavailable', 'List unavailable.')}
         onBack={back}
         onOpenAccounts={back}
       />

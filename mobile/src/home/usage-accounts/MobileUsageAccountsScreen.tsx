@@ -115,10 +115,7 @@ export function MobileUsageAccountsScreen(props: {
               desktop
             })
           : unreadable
-            ? t(
-                'home.usage.readFailed',
-                'Couldn’t read this computer’s accounts. Go back and try again.'
-              )
+            ? t('home.usage.readFailed', 'Couldn’t load accounts.')
             : live && !section
               ? t(
                   'home.usage.addAccountsOnComputer',

@@ -901,8 +901,8 @@
       "noUsage": "No usage",
       "sortBy": "Sort by {{column}}",
       "searchAccounts": "Search accounts",
-      "listUnavailable": "This list isn’t available. Go back to Usage.",
-      "readFailed": "Couldn’t read this computer’s accounts. Go back and try again."
+      "listUnavailable": "List unavailable.",
+      "readFailed": "Couldn’t load accounts."
     },
     "activeAgents": {
       "heading": "Active",
