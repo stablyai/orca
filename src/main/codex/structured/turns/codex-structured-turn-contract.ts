@@ -6,6 +6,7 @@ import type { CodexAppServerConnection } from '../../app-server/codex-app-server
 import type { CodexSkillReport } from '../catalog/codex-structured-skill-report'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 import type { CodexDispatchEchoes } from './codex-structured-dispatch-echo'
+import type { CodexSilentTurnWatch } from './codex-silent-turn-watch'
 import type { CodexTurnOpenWaits } from './codex-structured-turn-open-wait'
 
 export type CodexTurnHost = {
@@ -24,6 +25,10 @@ export type CodexTurnHost = {
   activeTurnIds?: ReadonlySet<string>
   /** Running turns whose interrupt Codex already answered: aborted, so never steered. */
   abortedTurnIds?: ReadonlySet<string>
+  silentTurnWatch?: Pick<
+    CodexSilentTurnWatch,
+    'blocksSteer' | 'holdsSteers' | 'waitUntilSteerGateClears' | 'wasStalledTurn'
+  >
   turnOpenWaits: Pick<CodexTurnOpenWaits, 'wait'>
 }
 

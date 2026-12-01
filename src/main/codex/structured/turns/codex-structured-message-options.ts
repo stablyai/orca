@@ -69,11 +69,15 @@ export function readCodexMessageSteeringInputs(
   if (
     !session ||
     session.ended ||
-    session.connection.closed ||
     session.fence !== input.fence ||
-    session.acquisitionGeneration !== input.acquisitionGeneration ||
-    !session.appliedTurnInputOptions
+    session.acquisitionGeneration !== input.acquisitionGeneration
   ) {
+    return { kind: 'codex-unavailable' }
+  }
+  if (session.silentTurnWatch?.holdsSteers()) {
+    return { kind: 'codex-no-steer' }
+  }
+  if (session.connection.closed || !session.appliedTurnInputOptions) {
     return { kind: 'codex-unavailable' }
   }
   return { kind: 'codex', compiler: captureCodexMessageCompilerInputs(session) }

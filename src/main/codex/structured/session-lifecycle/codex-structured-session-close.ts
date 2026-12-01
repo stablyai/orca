@@ -33,7 +33,8 @@ export function handleCodexSessionExit(input: {
     return false
   }
   session.exitObservedAt ??= Date.now()
-  // Release waits even if terminal journal rows are refused.
+  // Release waits and cancel silence timers even if terminal journal rows are refused.
+  session.silentTurnWatch?.dispose()
   session.turnOpenWaits.releaseAll()
   const event: StructuredAgentSessionEndedEvent = {
     type: 'ended',

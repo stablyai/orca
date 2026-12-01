@@ -39,7 +39,15 @@ export function restoreCodexHistoryItem(
   const item = readCodexNotificationThreadItem(event.params, readCodexThreadItem)
   const announcements = item ? readCodexSubagentAnnouncements(item, input.primaryThreadId) : []
   for (const announcement of announcements) {
-    input.executions.register(announcement.agentThreadId, announcement.label)
+    input.executions.register(
+      announcement.agentThreadId,
+      announcement.label,
+      undefined,
+      undefined,
+      {
+        historical: true
+      }
+    )
   }
   const compaction = input.compactions.handle(event)
   if (compaction) {

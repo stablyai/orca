@@ -42,6 +42,7 @@ import { codexAcquireFailure } from '../../app-server/codex-startup-outcome'
 import { openCodexStart, recoverCodexRewindAtStart } from './codex-structured-start-verdict'
 import { CodexComposerPredictions } from '../turns/codex-composer-predictions'
 import { codexHoldsLiveProviderProcess } from './codex-live-provider-process'
+import { observeCodexBackgroundWorkAndSync } from '../turns/codex-silent-turn-steer-gate'
 
 export class CodexStructuredSessionAdapter implements SessionAdapter {
   private readonly sessions = new Map<string, CodexSession>()
@@ -151,6 +152,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     session: CodexSession,
     event: CodexStructuredSessionEvent
   ): CodexJournalTranslationAdmission {
+    const hadProtectedWork = session.backgroundTasks.hasProtectedWork()
     if (event.type === 'notification') {
       turnEnd.noteCodexTurnOpened(session, event.method, event.params)
       if (event.method === 'skills/changed') {
@@ -162,13 +164,13 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
       return admission
     }
     if (event.type === 'notification') {
+      session.silentTurnWatch?.observeNotification(event.threadId, event.method, event.params)
       turnEnd.publishCodexTurnOpened(session, event, this.sessions)
       // Only an admitted turn end settles; a refused one settles on the retry that lands.
-      turnEnd.settleCodexSendsInEndedTurn(session, event)
-      // Child records observe refused frames only after a retry reaches the journal.
-      session.backgroundTasks.observe(event, session.prompts.takeAbandonedCommands())
-      // After the journal and the parent's republished row, never ahead of either.
-      session.backgroundTasks.publishChildWork()
+      turnEnd.settleCodexSendsInEndedTurn(session, event, this.deps.onDispatchSettledLate)
+      // Child records observe refused frames only after a retry reaches the journal; child work
+      // publishes after the journal and the parent's republished row, never ahead of either.
+      observeCodexBackgroundWorkAndSync(session, event, hadProtectedWork)
       startCodexTerminalStopProbe(this.sessions, event.sessionId, session, this.deps)
       this.predictions.observe(session, event)
     }

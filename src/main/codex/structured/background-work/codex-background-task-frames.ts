@@ -3,6 +3,10 @@ import { readCodexSubagentAnnouncements, type CodexChildLaunch } from './codex-s
 import { codexChildTurnState, type CodexSubagentExecutions } from './codex-subagent-executions'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import '../items/codex-structured-item-translation'
+import {
+  CODEX_COLLAB_AGENT_TOOL_CALL_ITEM_TYPE,
+  readCodexCollabStates
+} from '../items/codex-collab-agent-tool-call'
 import { readCodexThreadItem } from '../items/codex-thread-item-identity'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 
@@ -18,6 +22,7 @@ export type CodexBackgroundTaskFrame =
   | {
       kind: 'subagents'
       children: CodexAnnouncedChild[]
+      notFoundThreadIds?: string[]
     }
   | {
       kind: 'turn'
@@ -83,7 +88,19 @@ export function readCodexBackgroundTaskFrame(
       launch: announcement.launch
     })
   )
-  return children.length > 0 ? { kind: 'subagents', children } : null
+  const notFoundThreadIds =
+    item?.type === CODEX_COLLAB_AGENT_TOOL_CALL_ITEM_TYPE
+      ? readCodexCollabStates(item)
+          .filter((state) => state.status === 'notFound' && state.threadId !== primaryThreadId)
+          .map((state) => state.threadId)
+      : []
+  return children.length > 0 || notFoundThreadIds.length > 0
+    ? {
+        kind: 'subagents',
+        children,
+        ...(notFoundThreadIds.length > 0 ? { notFoundThreadIds } : {})
+      }
+    : null
 }
 
 /** Idempotent: the journal observes before writing rows, then background tasks observe again. */
@@ -95,6 +112,9 @@ export function observeCodexExecutionFrame(
   if (frame?.kind === 'subagents') {
     for (const child of frame.children) {
       executions.register(child.agentThreadId, child.label, child.spawnerThreadId, child.launch)
+    }
+    for (const threadId of frame.notFoundThreadIds ?? []) {
+      executions.closeThread(threadId)
     }
   } else if (frame?.kind === 'thread-closed') {
     executions.closeThread(frame.threadId)

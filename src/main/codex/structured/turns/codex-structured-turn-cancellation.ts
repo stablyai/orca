@@ -11,6 +11,28 @@ function isCodexTurnNotRunningRefusal(error: unknown): boolean {
   return isCodexAppServerRequestError(error) && error.code === -32600
 }
 
+function waitOutcomeWithTimeout(
+  pending: Promise<AgentSessionCancelOutcome | undefined>,
+  timeoutMs: number
+): Promise<AgentSessionCancelOutcome> {
+  if (!Number.isFinite(timeoutMs)) {
+    return pending.then(
+      (outcome) => outcome ?? { cancelled: false, refusal: { turnMayOpen: true } }
+    )
+  }
+  return new Promise<AgentSessionCancelOutcome>((resolve) => {
+    const timer = setTimeout(
+      () => resolve({ cancelled: false, refusal: { turnMayOpen: true } }),
+      timeoutMs
+    )
+    timer.unref?.()
+    void pending.then((outcome) => {
+      clearTimeout(timer)
+      resolve(outcome ?? { cancelled: false, refusal: { turnMayOpen: true } })
+    })
+  })
+}
+
 /** Interrupt acknowledgement confirms the turn stopped; background terminals end with the session. */
 export async function interruptCodexTurn(input: {
   session: CodexSession
@@ -18,6 +40,7 @@ export async function interruptCodexTurn(input: {
   turnId: string
   requestTimeoutMs?: number
   stoppedAt?: number
+  fromSilentTurnWatch?: true
   onConfirmed?: () => CodexJournalTranslationAdmission
 }): Promise<AgentSessionCancelOutcome> {
   const { session, threadId, turnId } = input
@@ -27,6 +50,26 @@ export async function interruptCodexTurn(input: {
     return { cancelled: false, refusal: { turnMayOpen: true } }
   }
   const timeoutMs = Math.min(input.requestTimeoutMs ?? Infinity, remaining)
+  const explicitPrimaryStop = threadId === session.threadId && !input.fromSilentTurnWatch
+  const inFlight = explicitPrimaryStop
+    ? (session.silentTurnWatch?.noteExplicitStop(turnId) ?? null)
+    : null
+  if (inFlight) {
+    const shared = await waitOutcomeWithTimeout(inFlight, timeoutMs)
+    if (!shared.cancelled) {
+      if (!shared.refusal?.turnNotRunning) {
+        session.silentTurnWatch?.resumeAfterFailedStop(turnId)
+      }
+      return shared
+    }
+    const promptAdmission = input.onConfirmed?.()
+    if (promptAdmission && !promptAdmission.accepted) {
+      throw new Error(
+        `Codex prompt cancellation lifecycle was not admitted (${promptAdmission.reason})`
+      )
+    }
+    return { cancelled: true }
+  }
   try {
     await session.connection.request(
       'turn/interrupt',
@@ -35,14 +78,21 @@ export async function interruptCodexTurn(input: {
     )
   } catch (error) {
     if (!isCodexAppServerRequestError(error) && !isCodexAppServerUnsupportedError(error)) {
+      if (explicitPrimaryStop) {
+        session.silentTurnWatch?.resumeAfterFailedStop(turnId)
+      }
       throw error
     }
     const detail = providerDiagnosticOf(error)
+    const turnNotRunning = isCodexTurnNotRunningRefusal(error)
+    if (explicitPrimaryStop && !turnNotRunning) {
+      session.silentTurnWatch?.resumeAfterFailedStop(turnId)
+    }
     return {
       cancelled: false,
       refusal: {
         ...(detail ? { detail } : {}),
-        ...(isCodexTurnNotRunningRefusal(error) ? { turnNotRunning: true } : {})
+        ...(turnNotRunning ? { turnNotRunning: true } : {})
       }
     }
   }

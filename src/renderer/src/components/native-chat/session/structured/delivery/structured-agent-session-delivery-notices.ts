@@ -1,8 +1,10 @@
 import { agentSessionFailureDetailText } from '../../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
 import {
+  agentSessionFailureFact,
   readWholeAgentSessionFailureFact,
   type AgentSessionFailureFact
 } from '../../../../../../../shared/agent-session/failures/agent-session-failure'
+import { AGENT_SESSION_STALLED_TURN_SEND_REASON } from '../../../../../../../shared/agent-session/delivery/agent-session-stalled-turn-send'
 import { agentSessionFailureStatedByRow } from '../../../../../../../shared/agent-session/failures/agent-session-visible-failures'
 import { classifyDispatchRejection } from '../../../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { agentJournalSubmissionKey } from '../../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -17,6 +19,12 @@ import type { StructuredAgentSessionPendingSend } from './structured-agent-sessi
 /** One shared value, so a rebuilt map re-renders no row still sending. */
 const STRUCTURED_AGENT_SESSION_DELIVERY_SENDING: NativeChatDeliveryNotice = { sending: true }
 const NO_COMMANDS: ReadonlySet<string> = new Set()
+const STALLED_TURN_SEND_FACT = agentSessionFailureFact('unconfirmed')
+
+export type NativeChatDeliveryNoticeMap = ReadonlyMap<string, NativeChatDeliveryNotice> & {
+  /** O(1) hint so transcriptTailRow skips scanning shownRows when no sending notice exists. */
+  readonly hasSending?: boolean
+}
 
 /** Show sending until host rows arrive and host-worded rejections afterward; settled uncertain input remains ordinary transcript content. */
 export function structuredAgentSessionDeliveryNotices(args: {
@@ -25,13 +33,15 @@ export function structuredAgentSessionDeliveryNotices(args: {
   agentName: string
   startFailures: readonly AgentSessionFailureFact[]
   commandItemIds?: ReadonlySet<string>
-}): ReadonlyMap<string, NativeChatDeliveryNotice> {
+}): NativeChatDeliveryNoticeMap {
   const { agentName, submissions } = args
   const notices = new Map<string, NativeChatDeliveryNotice>()
+  let hasSending = false
   // A row under the id is the host's to describe, before the sender settles from it.
   const recorded = new Set(submissions.map((submission) => submission.clientMessageId))
   for (const entry of args.pending) {
     if (entry.phase !== 'unconfirmed' && !recorded.has(entry.clientMessageId)) {
+      hasSending = true
       notices.set(
         agentJournalSubmissionKey(entry.clientMessageId),
         STRUCTURED_AGENT_SESSION_DELIVERY_SENDING
@@ -45,7 +55,17 @@ export function structuredAgentSessionDeliveryNotices(args: {
   for (const submission of submissions) {
     const id = agentJournalSubmissionKey(submission.clientMessageId)
     if (submission.dispatchState === 'pending') {
+      hasSending = true
       notices.set(id, STRUCTURED_AGENT_SESSION_DELIVERY_SENDING)
+    } else if (
+      submission.dispatchState === 'unknown' &&
+      submission.reason === AGENT_SESSION_STALLED_TURN_SEND_REASON
+    ) {
+      notices.set(id, {
+        text: agentSessionWriteNoticeText(
+          structuredAgentSessionRejectionParts(null, 'send', STALLED_TURN_SEND_FACT, { agentName })
+        )
+      })
     } else if (submission.dispatchState === 'rejected' && shown.has(id)) {
       // A failed start's words, unless its row carries them; other sentences quote their own.
       const fact = readWholeAgentSessionFailureFact(submission.rejection)
@@ -70,5 +90,5 @@ export function structuredAgentSessionDeliveryNotices(args: {
       })
     }
   }
-  return notices
+  return Object.assign(notices, { hasSending })
 }

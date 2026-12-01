@@ -18,6 +18,7 @@ export type CodexExecutionChild = {
   agentThreadId: string
   observationOrder: number
   registered: boolean
+  historical: boolean
   label: string | null
   /** Spawn announcements arrive on the parent's thread. */
   spawnerThreadId: string | null
@@ -33,6 +34,7 @@ export class CodexSubagentExecutions {
   private readonly children = new Map<string, CodexExecutionChild>()
   private readonly settledTurns = new Map<string, NativeChatSubagentState>()
   private readonly working = new Map<string, CodexExecutionChild>()
+  private readonly unknownExecution = new Set<string>()
   private readonly workingOrder: CodexExecutionChild[] = []
   private readonly workingBySpawner = new Map<string, Set<CodexExecutionChild>>()
   private readonly changed = new Set<string>()
@@ -41,7 +43,8 @@ export class CodexSubagentExecutions {
     agentThreadId: string,
     label: string | null,
     spawnerThreadId?: string,
-    launch?: CodexChildLaunch
+    launch?: CodexChildLaunch,
+    options?: { historical?: boolean }
   ): CodexExecutionChild {
     const child = this.child(agentThreadId)
     const previous = [child.label, child.model, child.effort]
@@ -49,6 +52,9 @@ export class CodexSubagentExecutions {
     child.spawnerThreadId ??= spawnerThreadId ?? null
     child.model ??= launch?.model ?? null
     child.effort ??= launch?.effort ?? null
+    if (!child.registered) {
+      child.historical = options?.historical === true
+    }
     child.registered = true
     // Retain one overflow unit so the journal can append its per-row truncation marker.
     child.label ??=
@@ -106,11 +112,16 @@ export class CodexSubagentExecutions {
     return { child, execution }
   }
 
-  /** Closing a working child without turn/completed leaves its outcome unknown. */
+  /** Closing a working or unstarted child settles its protection so silence watches can re-arm. */
   closeThread(agentThreadId: string): void {
-    const current = this.children.get(agentThreadId)?.execution
-    if (current?.state === 'working') {
-      this.observeTurn(agentThreadId, current.turnId, 'unverifiable')
+    const child = this.children.get(agentThreadId)
+    if (!child) {
+      return
+    }
+    if (child.execution?.state === 'working') {
+      this.observeTurn(agentThreadId, child.execution.turnId, 'unverifiable')
+    } else if (this.unknownExecution.delete(agentThreadId)) {
+      child.registered = false
     }
   }
 
@@ -179,6 +190,10 @@ export class CodexSubagentExecutions {
     return lineage
   }
 
+  get hasWorkingOrUnknown(): boolean {
+    return this.working.size > 0 || this.unknownExecution.size > 0
+  }
+
   workingChildren(): CodexExecutionChild[] {
     return [...this.workingOrder]
   }
@@ -199,6 +214,7 @@ export class CodexSubagentExecutions {
     this.children.clear()
     this.settledTurns.clear()
     this.working.clear()
+    this.unknownExecution.clear()
     this.workingOrder.length = 0
     this.workingBySpawner.clear()
     this.changed.clear()
@@ -217,6 +233,7 @@ export class CodexSubagentExecutions {
       agentThreadId,
       observationOrder: this.children.size,
       registered: false,
+      historical: false,
       label: null,
       model: null,
       effort: null,
@@ -230,6 +247,11 @@ export class CodexSubagentExecutions {
   }
 
   private updateWorking(child: CodexExecutionChild): void {
+    if (child.registered && !child.historical && child.execution === null) {
+      this.unknownExecution.add(child.agentThreadId)
+    } else {
+      this.unknownExecution.delete(child.agentThreadId)
+    }
     const working = child.registered && child.execution?.state === 'working'
     if (working !== this.working.has(child.agentThreadId)) {
       this.changed.add(child.agentThreadId)
