@@ -157,4 +157,45 @@ describe('agent completion coordinator stamped turn boundary', () => {
     vi.advanceTimersByTime(HOOK_DONE_QUIET_MS)
     expect(dispatchCompletion).toHaveBeenCalledTimes(2)
   })
+
+  it('announces when a late human prompt reclassifies a cancelled quiet wakeup end', () => {
+    const dispatchCompletion = vi.fn()
+    const coordinator = createAgentCompletionCoordinator({
+      paneKey: 'tab-1:leaf-1',
+      getPtyId: () => 'pty-1',
+      inspectProcess: vi.fn(),
+      dispatchCompletion,
+      isLive: () => true
+    })
+    const row = { agentType: 'claude', stateStartedAt: 2_000 } as const
+    coordinator.observeHookStatus({
+      ...row,
+      state: 'working',
+      mainAgent: { state: 'working', stateStartedAt: 1_000 }
+    })
+    // Unclassified Stop queues completion inside the quiet window.
+    coordinator.observeHookStatus({
+      ...row,
+      state: 'done',
+      mainAgent: { state: 'done', stateStartedAt: 2_000 }
+    })
+    // Late task-notification cancels the queued wakeup completion.
+    coordinator.observeHookStatus({
+      ...row,
+      state: 'done',
+      mainAgent: { state: 'done', taskWakeup: true, stateStartedAt: 2_000 }
+    })
+    vi.advanceTimersByTime(HOOK_DONE_QUIET_MS)
+    expect(dispatchCompletion).toHaveBeenCalledTimes(0)
+
+    // Late human prompt on the same turn reclassifies it as person-owned with the same end timestamp.
+    coordinator.observeHookStatus({
+      ...row,
+      prompt: 'also this',
+      state: 'done',
+      mainAgent: { state: 'done', stateStartedAt: 2_000 }
+    })
+    vi.advanceTimersByTime(HOOK_DONE_QUIET_MS)
+    expect(dispatchCompletion).toHaveBeenCalledTimes(1)
+  })
 })

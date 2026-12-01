@@ -180,6 +180,9 @@ export function createAgentCompletionHookObserver({
         payload.mainAgent?.stateStartedAt
       ) {
         clearPendingHookDone()
+        if (identity && state.lastCompletionIdentity?.identity === identity) {
+          state.lastCompletionIdentity = null
+        }
       }
       options.dispatchHookLifecycle?.(payload)
       return
