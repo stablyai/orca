@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo } from 'react'
+import { ChevronDown } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -115,7 +116,7 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
       onPointerDown={handlePointerDown}
       onKeyDown={handleKeyDown}
       className={cn(
-        '-ml-1 inline-flex h-4 shrink-0 items-center gap-1 rounded-full px-1 text-muted-foreground transition-colors',
+        'group/agent-stack -ml-1 inline-flex h-4 shrink-0 items-center gap-1 rounded-full px-1 text-muted-foreground transition-colors',
         'hover:bg-worktree-sidebar-accent hover:text-worktree-sidebar-foreground',
         'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring',
         compactRootListExpanded && 'bg-worktree-sidebar-accent/70 text-worktree-sidebar-foreground'
@@ -131,6 +132,15 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
           {totalCount}
         </span>
       ) : null}
+      <ChevronDown
+        aria-hidden="true"
+        className={cn(
+          'size-2.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none',
+          compactRootListExpanded
+            ? 'block'
+            : 'hidden -rotate-90 group-hover/agent-stack:block group-focus-visible/agent-stack:block'
+        )}
+      />
     </button>
   )
 })
