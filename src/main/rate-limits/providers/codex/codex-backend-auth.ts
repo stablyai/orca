@@ -5,6 +5,7 @@ import {
   createAuthFilesystemOperation,
   type SharedAuthFilesystemOperation
 } from '../auth-filesystem-operation'
+import { getMainHttpClient } from '../../../network/http-client'
 import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
 
 export const CODEX_BACKEND_TIMEOUT_MS = 10_000
@@ -14,6 +15,17 @@ export type CodexBackendRequest = (
   init: RequestInit,
   beforeDispatch?: () => void
 ) => Promise<Response>
+
+export function requestCodexBackend(
+  url: string,
+  init: RequestInit,
+  beforeDispatch?: () => void
+): Promise<Response> {
+  // Keep account authentication explicit; the desktop session may hold unrelated cookies.
+  const client = getMainHttpClient()
+  const request: RequestInit = { ...init, credentials: 'omit' }
+  return beforeDispatch ? client.fetch(url, request, beforeDispatch) : client.fetch(url, request)
+}
 
 type CodexAuthFile = {
   tokens?: {
