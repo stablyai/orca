@@ -125,7 +125,8 @@ export function installShellCommandInference(session: ConnectPanePtySession): vo
     }
     // After inferred interrupt, clear only stale working-title fallback; process tracking still decides whether the TUI lives.
     session.deps.setRuntimePaneTitle(session.deps.tabId, session.pane.id, neutralTitle, {
-      alsoTabTitle: session.manager.getActivePane()?.id === session.pane.id
+      alsoTabTitle: session.manager.getActivePane()?.id === session.pane.id,
+      syncRuntimeGraph: true
     })
   }
   session.titleOnlyInterruptTimer = null

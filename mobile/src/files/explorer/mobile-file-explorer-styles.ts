@@ -42,16 +42,6 @@ export const fileExplorerStylesSheet = themedStyleSheet((colors) => ({
     marginRight: spacing.xs,
     alignItems: 'center'
   },
-  name: {
-    flexDirection: 'row',
-    minWidth: 0
-  },
-  nameStart: {
-    flexShrink: 1
-  },
-  nameEnd: {
-    flexShrink: 0
-  },
   rowTextBlock: {
     flex: 1,
     minWidth: 0

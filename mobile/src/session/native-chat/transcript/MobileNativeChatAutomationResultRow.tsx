@@ -8,7 +8,7 @@ import { sayAutomationRunEnglish as say } from '../../../../../src/shared/automa
 import { MobileNativeChatMarkdown } from './message-content/MobileNativeChatMarkdown'
 import { spacing, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
-import { CHAT_PROSE_SCALE, scaledType } from './messages/mobile-native-chat-message-styles'
+import { scaledType } from './messages/mobile-native-chat-message-styles'
 import { MobileAutomationRowFrame } from './MobileAutomationRowFrame'
 
 /** An automation run's result in its bot's Chat, as its row; opens into the result. */
@@ -42,7 +42,8 @@ export function MobileNativeChatAutomationResultRow({
       <MobileNativeChatMarkdown
         content={note.result}
         rangeSelectable
-        textScale={CHAT_PROSE_SCALE * fontScale}
+        ramp="chat"
+        textScale={fontScale}
       />
       <Text style={[styles.caption, scaledType(typography.metaSize, fontScale, 4)]}>
         {(note.readWith !== undefined ? COPY.read : cleared ? COPY.cleared : COPY.notRead).replace(

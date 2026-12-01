@@ -1,5 +1,6 @@
 import type { AiVaultAgent, AiVaultSession } from '../contracts/ai-vault-types'
 import { getRuntimePathBasename } from '../../file-access/cross-platform-path'
+import { isOrcaJournalSessionPath } from './orca-journal-session-path'
 
 export function clineMessagesPathForMetadata(filePath: string): string {
   return filePath.endsWith('.json') ? `${filePath.slice(0, -'.json'.length)}.messages.json` : ''
@@ -73,5 +74,8 @@ export function aiVaultSessionLogFilePath(
   session: Pick<AiVaultSession, 'agent' | 'filePath'>
 ): string | null {
   const filePath = session.filePath.trim()
-  return filePath ? logFileResolvers[session.agent](filePath) : null
+  if (!filePath || isOrcaJournalSessionPath(filePath)) {
+    return null
+  }
+  return logFileResolvers[session.agent](filePath)
 }
