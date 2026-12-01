@@ -296,13 +296,11 @@ export function BotGroupChat({
               isVisible={isVisible}
             >
               <NativeChatTranscriptColumn ref={follow.contentRef} className="space-y-6 py-6">
-                {data?.hasEarlier
-                  ? place && (
-                      <Button variant="ghost" size="sm" onClick={loadEarlier}>
-                        {t('bots.groups.loadEarlierMessages', 'Load earlier messages')}
-                      </Button>
-                    )
-                  : null}
+                {data?.hasEarlier ? (
+                  <Button variant="ghost" size="sm" onClick={loadEarlier} disabled={!place}>
+                    {t('bots.groups.loadEarlierMessages', 'Load earlier messages')}
+                  </Button>
+                ) : null}
                 {transcriptLoading ? (
                   <BotGroupTranscriptLoading />
                 ) : !data ? null : messages.length === 0 ? (
