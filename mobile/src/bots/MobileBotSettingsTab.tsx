@@ -273,7 +273,7 @@ export function MobileBotSettingsTab(props: {
           // The Home Chat starts fresh now, not on its next message, as the desktop's switch does.
           if ((await save({ agent, launch: null })) && props.client) {
             await ensureBotHomeChat(props.client, bot.id, undefined, hostUpdateLine).then(
-              (refusal) => refusal && props.showToast(refusal, 3000)
+              ({ refusal }) => refusal && props.showToast(refusal, 3000)
             )
           }
         }}
