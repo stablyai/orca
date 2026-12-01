@@ -22,7 +22,7 @@ export type BotItemNoteChange =
   | { event: 'linked'; refs: string[]; names?: Record<string, string> }
 
 /** One item event, with the item as of that event (its status the one the chip shows). */
-export type BotItemNoteEntry = BotItemNoteItem & BotItemNoteChange
+export type BotItemNoteEntry = BotItemNoteItem & BotItemNoteChange & { eventId?: string }
 
 /** The bot's chat that made a change another chat's note shows; `title` as it was then. */
 export type BotItemNoteChat = { kind: 'chat'; chatId: string; title: string | null; home?: true }

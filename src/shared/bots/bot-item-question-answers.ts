@@ -63,6 +63,10 @@ function endsAsks(event: BotItemEvent): boolean {
 
 /** The lines a recorded answer covers: each decision it holds a pick or words for. */
 function recordedLines(data: Record<string, unknown>, count: number): number[] | null {
+  const line = data.answerLine
+  if (typeof line === 'number' && Number.isInteger(line) && line >= 0 && line < count) {
+    return [line]
+  }
   if (!Array.isArray(data.decisions)) {
     return null
   }

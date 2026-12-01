@@ -4,6 +4,7 @@ import type {
 } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { nativeChatMessagesWaitingBehindLiveTurn } from '../../../../../../shared/native-chat/transcript/turns/native-chat-messages-waiting-behind-live-turn'
 import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
+import { botUpdateMemberIds } from './native-chat-bot-chat-folds'
 import { positionsRevisedFrom } from '../../../../../../shared/agent-session/view/revised-in-place-lists'
 import {
   noteStreamedTextStage,
@@ -14,7 +15,7 @@ import {
 export function nativeChatSlotKey(slot: NativeChatTranscriptSlot): string {
   switch (slot.kind) {
     case 'message':
-      return slot.message.id
+      return slot.botUpdateKey ?? slot.message.id
     case 'subagent':
       return `subagent-head:${slot.agentId}`
   }
@@ -44,9 +45,14 @@ export function nativeChatSlotIndexOf(
       (slot) =>
         nativeChatSlotKey(slot) === messageId ||
         (slot.kind === 'message' &&
-          (slot.workRun ?? slot.itemNotes ?? slot.updates)?.some(
-            (member) => member.id === messageId
-          ) === true)
+          (slot.message.id === messageId ||
+            (slot.workRun ?? slot.itemNotes ?? slot.updates)?.some(
+              (member) => member.id === messageId
+            ) === true ||
+            (slot.botUpdateKey !== undefined &&
+              (slot.updates ?? [slot.message]).some((member) =>
+                botUpdateMemberIds(member).includes(messageId)
+              ))))
     )
     indexes.set(messageId, index)
   }

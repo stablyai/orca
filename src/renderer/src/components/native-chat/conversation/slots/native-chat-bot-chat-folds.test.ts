@@ -6,6 +6,8 @@ import { buildNativeChatTranscriptSlots } from './native-chat-transcript-slots'
 import { nativeChatSlotIndexOf, nativeChatSlotKey } from './native-chat-transcript-slot-selection'
 import { nativeChatBotFoldCount, nativeChatBotFoldKey } from './native-chat-bot-chat-folds'
 import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
+import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
+import { createNativeChatStreamedTranscript } from './native-chat-transcript-streamed-slots'
 
 let clock = 0
 const row = (
@@ -72,14 +74,19 @@ const askNote = (id: string): NativeChatMessage =>
 
 const NO_WORKERS: OrchestrationSessionWorker[] = []
 
-function slotsOf(
+function slotInput(
   messages: NativeChatMessage[],
   {
     botChat = true,
-    workers = NO_WORKERS
-  }: { botChat?: boolean; workers?: OrchestrationSessionWorker[] } = {}
-): NativeChatTranscriptSlot[] {
-  return buildNativeChatTranscriptSlots({
+    workers = NO_WORKERS,
+    timedRows,
+    foldedRequestMail
+  }: Pick<
+    NativeChatTranscriptSlotsInput,
+    'botChat' | 'workers' | 'timedRows' | 'foldedRequestMail'
+  > = {}
+): NativeChatTranscriptSlotsInput {
+  return {
     messages,
     turnKeys: messages.map((message) => message.id),
     liveTurnKey: undefined,
@@ -91,8 +98,17 @@ function slotsOf(
     lifecycleWorking: false,
     workers,
     botAnswers: botChat,
-    botChat
-  })
+    botChat,
+    timedRows,
+    foldedRequestMail
+  }
+}
+
+function slotsOf(
+  messages: NativeChatMessage[],
+  options?: Parameters<typeof slotInput>[1]
+): NativeChatTranscriptSlot[] {
+  return buildNativeChatTranscriptSlots(slotInput(messages, options))
 }
 
 /** Each drawn row: a fold as `fold:<member ids>`, a card as `needs-you:<uids>`, else its id. */
@@ -195,4 +211,68 @@ it('folds a long run into one slot whatever its length', () => {
   const slots = slotsOf(messages)
   expect(slots).toHaveLength(1)
   expect(slots[0]?.kind === 'message' && slots[0].updates?.length).toBe(500)
+})
+
+it('leaves failed requests and timed approvals in order and treats hidden request mail as a boundary', () => {
+  const hidden = mail('pointer')
+  const from = hidden.from!
+  hidden.from = {
+    ...from,
+    orchestration: {
+      message: 'mail-notice',
+      mailbox: 'term_b',
+      dispatchId: null,
+      messages: [{ messageId: 'mail-answer', from: 'term_fake', runId: 'run' }]
+    }
+  }
+  const timed = mail('approval-anchor')
+  const failed = row('request-failed', 'system', 'Not sent')
+  failed.blocks = [
+    {
+      type: 'text',
+      text: 'Not sent',
+      botRequest: {
+        toBotId: 'bot',
+        toBotName: 'Pip',
+        purpose: 'question',
+        subject: 'Check it',
+        refusal: 'bot_paused'
+      }
+    }
+  ]
+  expect(
+    shape(
+      slotsOf(
+        [
+          { ...mail('one'), timestamp: hidden.timestamp! - 1 },
+          hidden,
+          { ...mail('two'), timestamp: hidden.timestamp! + 0.5 },
+          timed,
+          failed,
+          mail('three'),
+          mail('four')
+        ],
+        {
+          timedRows: [{ key: 'approval', at: timed.timestamp! }],
+          foldedRequestMail: new Set(['mail-answer'])
+        }
+      )
+    )
+  ).toEqual(['one', 'two', 'approval-anchor', 'request-failed', 'fold:three,four'])
+})
+
+it('keeps a loaded fold key when an earlier page joins it and a worker row is merged', () => {
+  const stream = createNativeChatStreamedTranscript()
+  const older = mail('previous-page')
+  const one = mail('one')
+  const two = mail('two')
+  const loaded = [one, two]
+  const before = stream(slotInput(loaded), loaded, loaded).slots
+  const merged = { ...two, mergedEvents: [one] }
+  const paged = [older, merged]
+  const after = stream(slotInput(paged), paged, paged).slots
+  expect(nativeChatSlotKey(before[0]!)).toBe('one')
+  expect(nativeChatSlotKey(after[0]!)).toBe('one')
+  expect(nativeChatSlotIndexOf(after, 'two')).toBe(0)
+  expect(shape(after)).toEqual(['fold:previous-page,two'])
 })

@@ -9,13 +9,20 @@ import {
   botItemWaitingAsk
 } from '../../shared/bots/bot-item-question-answers'
 import { botItemQuestionLine, botItemQuestionShape } from '../../shared/bots/bot-item-ask'
-import { botItemEventId, parseBotItemEventId, type BotItemActor } from '../../shared/bots/bot-items'
+import {
+  botItemEventId,
+  parseBotItemEventId,
+  type BotItemActor,
+  isOpenBotItemStatus
+} from '../../shared/bots/bot-items'
+import { BotItemError } from './bot-item-error'
+import type { BotItemRecord } from './bot-items-schema'
 import { eventRecordOf, eventViewOf, optionalInteger } from './bot-items-rows'
 
 /** The pairing rules a kept ask was worked out by; bump it with any change to what
  *  `botItemQuestionPairing` pairs. Kept asks are also keyed by the build (its commit, or on the server,
  *  whose bundle names none, its version), so any other build's are worked out again. */
-export const WAITING_ASK_RULES = 8
+export const WAITING_ASK_RULES = 9
 
 let keptBy: string | null = null
 
@@ -87,6 +94,48 @@ function itemEventRecords(db: SyncDatabase, uid: string) {
     .prepare('SELECT * FROM item_events WHERE item_uid = ? ORDER BY id')
     .all(uid)
     .map(eventRecordOf)
+}
+
+export function exactItemQuestion(
+  db: SyncDatabase,
+  item: BotItemRecord,
+  questionEventId: number | undefined,
+  answerLine: number,
+  plain: boolean
+): number {
+  if (questionEventId !== undefined && !plain && isOpenBotItemStatus(item.status)) {
+    const events = itemEventRecords(db, item.uid).map(eventViewOf)
+    const ask = botItemWaitingAsk({ status: item.status }, events)
+    if (ask?.askId === botItemEventId(questionEventId) && ask.answers[answerLine] === null) {
+      return questionEventId
+    }
+  }
+  throw new BotItemError(
+    'item_changed',
+    `Item ${item.number} no longer waits on that question. Read it, then reply.`
+  )
+}
+
+export function assertItemAnswerReplay(
+  db: SyncDatabase,
+  made: number,
+  questionEventId: number | undefined,
+  answerLine: number | undefined,
+  text: string
+): void {
+  if (answerLine === undefined) {
+    return
+  }
+  const row = db.prepare('SELECT * FROM item_events WHERE id = ?').get(made)
+  const original = row ? eventRecordOf(row).data : null
+  if (
+    original?.answerLine !== answerLine ||
+    questionEventId === undefined ||
+    original?.answers !== botItemEventId(questionEventId) ||
+    original?.text !== text
+  ) {
+    throw new BotItemError('item_changed', 'That reply request already answered another selection.')
+  }
 }
 
 /** The ask's questions, by their first line, at the skipped indices still open once the owner's

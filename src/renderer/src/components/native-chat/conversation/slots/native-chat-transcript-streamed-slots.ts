@@ -24,6 +24,7 @@ import {
   nativeChatRowHeightWithControlsInFlow
 } from '../../viewport/virtualization/native-chat-row-height-estimate'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
+import { retainBotUpdateKeys } from './native-chat-bot-chat-folds'
 
 /** Where each row is drawn: a slot's own row or a work run's member (`member` its run position)
  *  by the slot's index; a note cluster's rows as -1. */
@@ -238,13 +239,24 @@ export function createNativeChatStreamedTranscript(): (
   } | null = null
   // The last window's rows and slots: a window revising those rows in place patches only there.
   let last: { rows: readonly NativeChatMessage[]; slots: NativeChatTranscriptSlot[] } | null = null
+  function build(
+    input: Omit<NativeChatTranscriptSlotsInput, 'messages'>,
+    messages: readonly NativeChatMessage[],
+    t?: Translate
+  ): Built {
+    const built = buildNativeChatTranscript({ ...input, messages }, t)
+    if (input.botChat && base) {
+      retainBotUpdateKeys(built.slots, base.built.slots)
+    }
+    return built
+  }
   return (input, saved, rows, t) => {
     if (!base || base.input !== input || base.saved !== saved) {
       base = {
         input,
         saved,
         rows: saved,
-        built: buildNativeChatTranscript({ ...input, messages: saved }, t)
+        built: build(input, saved, t)
       }
       last = null
     }
@@ -261,7 +273,7 @@ export function createNativeChatStreamedTranscript(): (
       last = { rows, slots }
       return { ...base.built, slots }
     }
-    base = { input, saved, rows, built: buildNativeChatTranscript({ ...input, messages: rows }, t) }
+    base = { input, saved, rows, built: build(input, rows, t) }
     last = { rows, slots: base.built.slots }
     return base.built
   }

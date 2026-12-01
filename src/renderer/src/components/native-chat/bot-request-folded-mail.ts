@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react'
 import type { AgentMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import { mailNoticeMessageIds } from '../../../../shared/bots/bot-request-card-view'
 
-const folded = new Set<string>()
+let folded: ReadonlySet<string> = new Set()
 const listeners = new Set<() => void>()
 
 export function foldBotRequestMail(ids: readonly string[]): void {
@@ -12,12 +12,16 @@ export function foldBotRequestMail(ids: readonly string[]): void {
   if (fresh.length === 0) {
     return
   }
-  for (const id of fresh) {
-    folded.add(id)
-  }
+  folded = new Set([...folded, ...fresh])
   for (const listener of listeners) {
     listener()
   }
+}
+
+const EMPTY: ReadonlySet<string> = new Set()
+
+export function useBotRequestFoldedMail(enabled: boolean): ReadonlySet<string> {
+  return useSyncExternalStore(subscribe, () => (enabled ? folded : EMPTY))
 }
 
 function subscribe(listener: () => void): () => void {

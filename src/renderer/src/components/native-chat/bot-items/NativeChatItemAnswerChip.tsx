@@ -16,16 +16,16 @@ import {
 /** A structured composer's chip and placeholder while a Needs you Reply binds its draft; none in a
  *  queued message's edit box. */
 export function useNativeChatItemAnswerChip(
-  scope: string,
-  transport: { sessionId: string; worktreeId?: string } | undefined,
-  editSession: unknown
-): { chip: React.ReactNode; placeholder: string | undefined } {
+  scope: string | undefined,
+  transport: { sessionId: string; worktreeId?: string } | undefined
+): { chip?: React.ReactNode; placeholder?: string; draftScopeKey?: string } {
   const t = useTranslate()
-  const target = useNativeChatItemAnswerTarget(transport && !editSession ? scope : null)
-  if (!target) {
-    return { chip: undefined, placeholder: undefined }
+  const target = useNativeChatItemAnswerTarget(transport ? (scope ?? null) : null)
+  if (!target || !scope) {
+    return {}
   }
   return {
+    draftScopeKey: target.draftScopeKey,
     chip: (
       <NativeChatItemAnswerChip
         scope={scope}
@@ -69,7 +69,7 @@ export function NativeChatItemAnswerChip({
         )}
         onClick={() => {
           if (sessionId) {
-            targetBotChatRow(sessionId, target.rowId)
+            targetBotChatRow(sessionId, target.rowId, scope)
           }
           ringNativeChatItemAnswerCard(scope, target.rowId)
         }}

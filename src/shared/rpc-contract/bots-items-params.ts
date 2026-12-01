@@ -202,9 +202,8 @@ export const BotItemsOwnerComment = lazyZodSchema(() =>
       /** With `questionId`, the ask's lines (by index) this answer skips: they close unanswered. Only to a
        *  host advertising BOTS_ITEM_COMMENT_SKIPPED_RUNTIME_CAPABILITY. */
       skipped: z.array(z.number().int().min(0).max(99)).min(1).max(100).optional(),
-      /** With `questionId`: refused with `item_changed` unless that ask still waits, so it never lands
-       *  as a plain comment. Only to a host advertising BOTS_ITEM_ANSWER_OPEN_QUESTION_RUNTIME_CAPABILITY. */
-      answersOpenQuestion: z.literal(true).optional()
+      /** With `questionId`, the exact open line to answer. */
+      answerLine: z.number().int().min(0).max(99).optional()
     })
     .refine((value) => value.text.trim() || value.images?.length, 'Missing text')
 )

@@ -1,5 +1,6 @@
 import type { BotChatIdentity } from '../../../bots/use-bot-chat-identity'
-import { memo, useContext } from 'react'
+import { memo, useCallback, useContext } from 'react'
+import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { cn } from '@/lib/class-names'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { MessageRow, type NativeChatDeliveryNotice } from './NativeChatMessageRow'
@@ -118,12 +119,14 @@ function NativeChatRowNewRowsMarker({
 export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   slot,
   context,
+  revealedMember,
   newRowsMarker,
   newRowsMarkerBelow = false,
   joinsActivityAbove = false
 }: {
   slot: NativeChatTranscriptSlot
   context: NativeChatTranscriptRowContext
+  revealedMember?: string
   /** The "New" marker, when it draws in this row. */
   newRowsMarker?: NativeChatNewRowsMarkerState
   /** The "New" marker opens the next row: left-side, so this row's actions keep their own height. */
@@ -134,6 +137,18 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   // Offered only on the conversation's own turn-opening prompts (`nativeChatRowOffersRewind`).
   const rewind = useContext(NativeChatRewindContext)
   const fork = useContext(NativeChatForkContext)
+  const { expandSignal, onScrollMessageToTop, runtimeContext } = context
+  const renderUpdate = useCallback(
+    (update: NativeChatMessage) => (
+      <MessageRow
+        message={update}
+        expandSignal={expandSignal}
+        onScrollMessageToTop={onScrollMessageToTop}
+        runtimeContext={runtimeContext}
+      />
+    ),
+    [expandSignal, onScrollMessageToTop, runtimeContext]
+  )
   if (slot.kind === 'subagent') {
     return (
       <NativeChatSubagentHead
@@ -220,14 +235,9 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
       {!slot.drawsMessage ? null : updates ? (
         <NativeChatBotUpdateFold
           updates={updates}
-          renderUpdate={(update) => (
-            <MessageRow
-              message={update}
-              expandSignal={context.expandSignal}
-              onScrollMessageToTop={context.onScrollMessageToTop}
-              runtimeContext={context.runtimeContext}
-            />
-          )}
+          foldKey={slot.botUpdateKey}
+          revealedMember={revealedMember}
+          renderUpdate={renderUpdate}
         />
       ) : needsYou ? (
         <NativeChatBotNeedsYouCards items={needsYou} rowId={message.id} />

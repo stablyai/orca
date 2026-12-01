@@ -15,6 +15,7 @@ import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-in
 import { createNativeChatStreamedTranscript } from './native-chat-transcript-streamed-slots'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'
+import { useBotRequestFoldedMail } from '../../bot-request-folded-mail'
 import {
   useNativeChatBotAnswers,
   useNativeChatInBotChat
@@ -131,6 +132,7 @@ export function useNativeChatTranscriptSlots({
   const workers = useNativeChatWorkers()
   const botAnswers = useNativeChatBotAnswers()
   const botChat = useNativeChatInBotChat()
+  const foldedRequestMail = useBotRequestFoldedMail(botChat)
   const imageSources = visualOwner
     ? nativeChatVisualMarkdownImageSources
     : nativeChatMarkdownImageSources
@@ -148,7 +150,8 @@ export function useNativeChatTranscriptSlots({
     isWorking,
     lifecycleWorking,
     subagentHeads,
-    forkOffer
+    forkOffer,
+    timedRows
   } = input
   const { tailRow, thinking, stopping = false, activityText, waitingFor } = line
   const draws = tailRow === 'activity'
@@ -223,11 +226,15 @@ export function useNativeChatTranscriptSlots({
       leavingTurnKeys,
       botAnswers,
       botChat,
-      usageLimitNoticeDraws
+      usageLimitNoticeDraws,
+      foldedRequestMail,
+      timedRows: botChat ? timedRows : undefined
     }),
     [
       botAnswers,
       botChat,
+      foldedRequestMail,
+      timedRows,
       leavingTurnKeys,
       usageLimitNoticeDraws,
       workers,

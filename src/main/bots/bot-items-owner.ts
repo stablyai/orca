@@ -19,7 +19,7 @@ import {
   type BotItemWriteOutcome
 } from './bot-items-input'
 import { eventRecordOf } from './bot-items-rows'
-import { skippedQuestionsOf } from './bot-item-waiting-ask-keep'
+import * as waiting from './bot-item-waiting-ask-keep'
 import type { BotItemEventRecord, BotItemMail, BotItemRecord } from './bot-items-schema'
 
 const OWED_MAIL_PAGE = 50
@@ -60,9 +60,7 @@ export class BotItemsOwner extends BotItemsWrites {
     skills: readonly BotItemCommentSkill[] = [],
     /** The answered ask's lines, by index, this answer skips: they close unanswered. */
     skipped: readonly number[] = [],
-    /** With `questionEventId`: an answer only, refused unless that ask still waits, so a reply to a
-     *  closed, answered or replaced question never lands as a plain comment. */
-    answersOpenQuestion = false
+    answerLine?: number
   ): BotItemWriteOutcome {
     assertBotItemText('text', commentText)
     if (!commentText.trim() && images.length === 0) {
@@ -72,6 +70,7 @@ export class BotItemsOwner extends BotItemsWrites {
       const item = this.requireItem(uid)
       const made = requestId === undefined ? null : this.ownerCommentByRequest(uid, requestId)
       if (made !== null) {
+        waiting.assertItemAnswerReplay(this.db, made, questionEventId, answerLine, commentText)
         return { uid, eventId: made }
       }
       const question =
@@ -80,19 +79,13 @@ export class BotItemsOwner extends BotItemsWrites {
           : null
       // The latest ask waits even when a later Needs you comment asks nothing, or an answer moved the
       // item on with a line still open: replies go to it.
-      const waitingAsk = isOpenBotItemStatus(item.status) ? this.waitingAsk(item) : null
+      const waitingAsk =
+        answerLine === undefined
+          ? isOpenBotItemStatus(item.status)
+            ? this.waitingAsk(item)
+            : null
+          : waiting.exactItemQuestion(this.db, item, questionEventId, answerLine, plain)
       const asking = question !== null || waitingAsk !== null
-      if (
-        answersOpenQuestion &&
-        (questionEventId === undefined ||
-          plain ||
-          (question?.id !== questionEventId && waitingAsk !== questionEventId))
-      ) {
-        throw new BotItemError(
-          'item_changed',
-          `Item ${item.number} no longer waits on that question. Read it, then reply.`
-        )
-      }
       if (questionEventId !== undefined) {
         if (!isOpenBotItemStatus(item.status)) {
           throw new BotItemError('item_closed', `Item ${item.number} is closed.`)
@@ -137,11 +130,12 @@ export class BotItemsOwner extends BotItemsWrites {
         typeof askedIn === 'string' ? askedIn : undefined,
         // Only an answer naming its ask skips: a delayed one never closes a newer ask.
         answering && answers && questionEventId !== undefined && skipped.length > 0
-          ? skippedQuestionsOf(this.db, uid, answering.id, skipped, {
+          ? waiting.skippedQuestionsOf(this.db, uid, answering.id, skipped, {
               text: commentText,
               answers
             })
-          : []
+          : [],
+        answerLine
       )
       this.endSnooze(uid, actor, now)
       // A reply hands the item back to the bot.
@@ -184,13 +178,15 @@ export class BotItemsOwner extends BotItemsWrites {
     plain = false,
     skills: readonly BotItemCommentSkill[] = [],
     askedInConversation?: string,
-    skipped: readonly string[] = []
+    skipped: readonly string[] = [],
+    answerLine?: number
   ): number {
     const data = {
       text: commentText,
       ...(images.length > 0 ? { images } : {}),
       ...(requestId === undefined ? {} : { requestId }),
       ...(answers === undefined ? {} : { answers }),
+      ...(answerLine === undefined ? {} : { answerLine }),
       ...(plain ? { plain: true } : {}),
       ...(skills.length > 0 ? { skills } : {}),
       ...(askedInConversation === undefined ? {} : { askedInConversation }),

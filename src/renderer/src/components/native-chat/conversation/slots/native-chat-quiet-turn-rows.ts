@@ -8,7 +8,12 @@ import {
 import { nativeChatEventPlan } from '../../../../../../shared/native-chat/transcript/events/native-chat-event-plan'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
-import { nativeChatBotChatShownRows } from './native-chat-bot-chat-folds'
+import {
+  isHiddenBotRequestMail,
+  nativeChatBotChatShownRows,
+  nativeChatBotTimedAnchors
+} from './native-chat-bot-chat-folds'
+import { nativeChatBotChatRowKind } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 
 type QuietTurns = ReturnType<typeof quietTurns>
 
@@ -59,10 +64,17 @@ export function nativeChatShownRows(
     imageSources
   )
   const { quiet, leaving } = nativeChatQuietTurns(input, rows)
+  const timedAnchors = input.botChat ? nativeChatBotTimedAnchors(rows, input.timedRows) : undefined
   const messages = nativeChatEventPlan(rows, {
     turnKeys,
     workers,
     quiet,
+    separatesEvents: timedAnchors
+      ? (message) =>
+          timedAnchors.has(message.id) ||
+          isHiddenBotRequestMail(message, input.foldedRequestMail) ||
+          (message.from !== undefined && nativeChatBotChatRowKind(message) === 'kept')
+      : undefined,
     turnEndsDrawing: (key) => turnDiffs.has(key) || openedPullRequests?.has(key) === true
   })
   return { quiet, leaving, messages }

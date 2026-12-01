@@ -30,8 +30,6 @@ function cardLine(kind: string, t: Translate): string {
       return t('components.native-chat.botFold.memoryUpdated', 'Memory updated')
     case 'toolAdded':
       return t('components.native-chat.botFold.toolAdded', 'Tool added')
-    case 'botRequest':
-      return t('components.native-chat.botFold.request', 'Sent a request')
     default:
       return ''
   }

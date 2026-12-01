@@ -3,7 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
-import { BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
+import {
+  BOTS_ITEM_ANSWER_LINE_RUNTIME_CAPABILITY,
+  BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY
+} from '../../../../../shared/bot-runtime-capabilities'
+import { translate } from '@/i18n/i18n'
 import { botItemStatusFields } from '../../../../../shared/bots/bot-item-status-fields'
 import { botHostTakes } from '../bot-host-capability'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -263,10 +267,10 @@ export function commentOnBotItem(
   plain = false,
   skills: readonly BotItemCommentSkill[] = [],
   skipped: readonly number[] = [],
-  /** Only to a host advertising BOTS_ITEM_ANSWER_OPEN_QUESTION_RUNTIME_CAPABILITY. */
-  answersOpenQuestion = false
+  /** Only to a host advertising BOTS_ITEM_ANSWER_LINE_RUNTIME_CAPABILITY. */
+  answerLine?: number
 ): Promise<unknown> {
-  return callBotRpc(bot, 'bots.items.owner.comment', {
+  const params = {
     item: uid,
     text,
     // An older host refuses these fields, so a comment without them leaves them off.
@@ -276,8 +280,31 @@ export function commentOnBotItem(
     ...(plain ? { plain } : {}),
     ...(skills.length > 0 ? { skills } : {}),
     ...(skipped.length > 0 ? { skipped } : {}),
-    ...(answersOpenQuestion ? { answersOpenQuestion } : {})
-  })
+    ...(answerLine === undefined ? {} : { answerLine })
+  }
+  return callBotRpc(
+    bot,
+    'bots.items.owner.comment',
+    params,
+    answerLine === undefined
+      ? undefined
+      : {
+          paramsForStatus: (status) => {
+            if (
+              bot.hostId !== 'local' &&
+              !status?.capabilities?.includes(BOTS_ITEM_ANSWER_LINE_RUNTIME_CAPABILITY)
+            ) {
+              throw new Error(
+                translate(
+                  'components.native-chat.itemAnswer.hostUnavailable',
+                  'The item host cannot accept this reply right now.'
+                )
+              )
+            }
+            return params
+          }
+        }
+  )
 }
 
 /** Items by the bot that holds them, for one write per bot: a host takes only its bot's items. `bot`

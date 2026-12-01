@@ -7,6 +7,7 @@ import { rememberAdmittedCommentClaim } from '../../../bots/bot-item-comment-adm
 import type { BotItemOwnerActor } from '../../../bots/bot-items-input'
 import type { BotItemsRemote } from '../../../bots/bot-items-ops'
 import type { BotItemRecord } from '../../../bots/bot-items-schema'
+import { BotItemError } from '../../../bots/bot-item-error'
 import { botMailSession } from '../../../bots/bot-mail-chat'
 import {
   getAgentSessionAttachmentClaimer,
@@ -44,6 +45,12 @@ async function postOwnerComment(
 ): Promise<number | null> {
   const hasAttachments =
     params.images?.length || params.text.includes(AGENT_SESSION_ATTACHMENTS_DIR_NAME)
+  if (
+    params.answerLine !== undefined &&
+    (hasAttachments || params.skills?.length || params.skipped?.length)
+  ) {
+    throw new BotItemError('invalid_argument', 'An exact item reply takes text only.')
+  }
   const requestId = params.requestId
   const posted = () => (requestId ? store.ownerCommentByRequest(item.uid, requestId) : null)
   // A reply may have committed before the response was lost. Its uploads need not still exist.
@@ -90,7 +97,7 @@ async function postOwnerComment(
     params.plain === true,
     params.skills,
     params.skipped,
-    params.answersOpenQuestion === true
+    params.answerLine
   )
   if (attached.claimed && outcome.eventId !== null) {
     rememberAdmittedCommentClaim(store, outcome.eventId, attached.claimed)

@@ -3150,6 +3150,19 @@ html.native-shell .app-layout {
 
 /* A bot chat's Needs you card arriving: one amber flash of its outline. A fade only, kept under reduced
    motion on purpose: it is how the owner sees that something needs them. */
+.native-chat-bot-fold-outgoing {
+  animation: native-chat-bot-fold-outgoing 240ms both;
+}
+
+@keyframes native-chat-bot-fold-outgoing {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
 .native-chat-needs-you-flash {
   animation: native-chat-needs-you-flash 900ms ease-out;
 }

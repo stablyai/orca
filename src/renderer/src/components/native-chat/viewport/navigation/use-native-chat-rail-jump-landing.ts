@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { nativeChatSlotIndexOf } from '../../conversation/slots/native-chat-transcript-slot-selection'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
+import { botUpdateMemberIds } from '../../conversation/slots/native-chat-bot-chat-folds'
 
 /** The transcript window's own slot row; an expanded tool run nests rows with the same `data-index`. */
 export function nativeChatTranscriptSlotRow(
@@ -50,7 +51,18 @@ export function useNativeChatRailJumpLanding({
     const row = nativeChatTranscriptSlotRow(scrollRef.current, index)
     if (row) {
       onScroll?.()
-      scrollMessageToTop(row, 'start', railJump.offset)
+      const slot = slots[index]
+      const memberId =
+        railJump.offset === undefined && slot?.kind === 'message'
+          ? slot.updates?.find((update) => botUpdateMemberIds(update).includes(railJump.messageId))
+              ?.id
+          : undefined
+      const member = memberId
+        ? row.querySelector<HTMLElement>(
+            `[data-native-chat-bot-fold-member="${CSS.escape(memberId)}"]`
+          )
+        : null
+      scrollMessageToTop(member ?? row, 'start', railJump.offset)
     }
     onActivate(railJump.messageId)
     release(null)

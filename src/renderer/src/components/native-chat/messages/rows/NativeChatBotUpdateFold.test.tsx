@@ -3,11 +3,8 @@ import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
-import {
-  NATIVE_CHAT_BOT_FOLD_PAGE,
-  NativeChatBotUpdateFold,
-  useNativeChatCalmFoldHead
-} from './NativeChatBotUpdateFold'
+import { NativeChatBotUpdateFold } from './NativeChatBotUpdateFold'
+import { useNativeChatCalmFoldHead } from './use-native-chat-calm-fold-head'
 
 vi.mock('./NativeChatAgentMessageCard', () => ({
   NativeChatAgentMessageMark: () => <span data-mark="" />
@@ -82,15 +79,6 @@ it('opens in place on a rail, stops following the end, and stays open as updates
   expect(children()).toEqual([])
 })
 
-it('draws a long run a page at a time, newest first in view', () => {
-  const { container, getByRole, getByText } = renderFold(runOf(NATIVE_CHAT_BOT_FOLD_PAGE + 20))
-  fireEvent.click(getByRole('button', { expanded: false }))
-  expect(container.querySelectorAll('[data-child]')).toHaveLength(NATIVE_CHAT_BOT_FOLD_PAGE)
-  expect(container.querySelector('[data-child]')?.getAttribute('data-child')).toBe('m20')
-  fireEvent.click(getByText('Show 20 earlier'))
-  expect(container.querySelectorAll('[data-child]')).toHaveLength(NATIVE_CHAT_BOT_FOLD_PAGE + 20)
-})
-
 it('changes at most once every 1.5s during a burst, landing on the newest', () => {
   vi.useFakeTimers()
   vi.setSystemTime(10_000)
@@ -101,15 +89,15 @@ it('changes at most once every 1.5s during a burst, landing on the newest', () =
     ({ count }) => useNativeChatCalmFoldHead(count, at(count)),
     { initialProps: { count: 2 } }
   )
-  // The first change lands at once.
+  // The first visible head owns a full calm window.
   rerender({ count: 3 })
   act(() => vi.advanceTimersByTime(0))
-  expect(result.current.count).toBe(3)
+  expect(result.current.count).toBe(2)
   // Three more within the calm window wait, and only the newest lands.
   for (const count of [4, 5, 6]) {
     act(() => vi.advanceTimersByTime(200))
     rerender({ count })
-    expect(result.current.count).toBe(3)
+    expect(result.current.count).toBe(2)
   }
   act(() => vi.advanceTimersByTime(900))
   expect(result.current.count).toBe(6)

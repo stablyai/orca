@@ -7,17 +7,24 @@ import {
 } from '../../../../../shared/bots/bot-item-ask'
 import {
   botItemQuestionPairing,
-  botItemWaitingAsk
+  botItemHostWaitingAsk
 } from '../../../../../shared/bots/bot-item-question-answers'
-import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
+import {
+  parseBotItemEventId,
+  type BotItem,
+  type BotItemEvent
+} from '../../../../../shared/bots/bot-items'
+import type { NativeChatBotAskedItem } from '../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 
 export type NativeChatBotAskState =
   | { kind: 'loading' }
+  | { kind: 'unavailable' }
   | {
       kind: 'open'
       askId: string
       shape: BotItemQuestionShape
       decision: BotItemDecision
+      answerLine: number
     }
   | { kind: 'settled'; question: string | null; answer: string | null }
 
@@ -26,24 +33,43 @@ export type NativeChatBotAskState =
 export function nativeChatBotAskState(
   item: Pick<BotItem, 'status' | 'question' | 'waitingAsk'> | null,
   events: readonly BotItemEvent[],
-  eventsRead: boolean
+  eventsRead: boolean,
+  note?: Pick<NativeChatBotAskedItem, 'questionEventId' | 'question' | 'legacyWriteEnd'>,
+  hasEarlier = false
 ): NativeChatBotAskState {
   if (!item || !eventsRead) {
     return { kind: 'loading' }
   }
-  const waiting = botItemWaitingAsk(item, events)
-  const open = waiting?.answers.indexOf(null) ?? -1
-  const decision = waiting?.shape.decisions[open]
-  if (waiting && decision) {
-    return { kind: 'open', askId: waiting.askId, shape: waiting.shape, decision }
+  const { questions } = botItemQuestionPairing(item, events)
+  const matching =
+    note?.question && !hasEarlier
+      ? events.filter(
+          (event) =>
+            questions.has(event.id) &&
+            event.data.text === note.question &&
+            (note.legacyWriteEnd === undefined ||
+              (parseBotItemEventId(event.id) ?? Infinity) <= note.legacyWriteEnd)
+        )
+      : []
+  const askId = note
+    ? (note.questionEventId ?? (matching.length === 1 ? matching[0]?.id : undefined))
+    : [...questions.keys()].at(-1)
+  const entry = askId ? questions.get(askId) : undefined
+  const answerLine = entry?.answers.indexOf(null) ?? -1
+  const decision = entry?.shape.decisions[answerLine]
+  if (askId && entry && decision && entry.waiting && botItemHostWaitingAsk(item) === askId) {
+    return { kind: 'open', askId, shape: entry.shape, decision, answerLine }
   }
-  const newest = [...botItemQuestionPairing(item, events).questions.values()].at(-1)
-  const first = newest?.shape.decisions[0]
-  const answer = newest?.answers.find((event) => event !== null)
-  const words = typeof answer?.data.text === 'string' ? answer.data.text : null
+  if (askId && botItemHostWaitingAsk(item) === askId && !entry) {
+    return { kind: 'unavailable' }
+  }
+  const first = entry?.shape.decisions[0]
+  const answer = entry?.answers[0]
   return {
     kind: 'settled',
-    question: first ? botItemQuestionLine(first.question) : (item.question?.text ?? null),
-    answer: words
+    question: first
+      ? botItemQuestionLine(first.question)
+      : (note?.question ?? item.question?.text ?? null),
+    answer: typeof answer?.data.text === 'string' ? answer.data.text : null
   }
 }

@@ -24,13 +24,18 @@ function item() {
     AGENT,
     NOW
   )
-  const ask = (prompt: string): number => {
-    const asked = { questions: [{ prompt, options: [{ label: 'CSV' }, { label: 'JSON' }] }] }
+  const ask = (prompt: string, second?: string): number => {
+    const asked = {
+      questions: [prompt, ...(second ? [second] : [])].map((line) => ({
+        prompt: line,
+        options: [{ label: 'CSV' }, { label: 'JSON' }]
+      }))
+    }
     store.set(uid, { status: 'needs_you', ask: asked }, AGENT, NOW)
     return store.get(uid)!.questionEvent!
   }
   // A chat's answer: bound to its ask, refused unless that ask still waits.
-  const answer = (text: string, questionEventId: number, requestId?: string) =>
+  const answer = (text: string, questionEventId: number, requestId?: string, answerLine = 0) =>
     store.ownerComment(
       uid,
       text,
@@ -42,10 +47,12 @@ function item() {
       false,
       [],
       [],
-      true
+      answerLine
     )
   const ownerComments = () =>
-    store.events(uid, 0, 200).filter((event) => event.actor.kind === 'owner' && event.kind === 'commented')
+    store
+      .events(uid, 0, 200)
+      .filter((event) => event.actor.kind === 'owner' && event.kind === 'commented')
   return { store, uid, ask, answer, ownerComments }
 }
 
@@ -94,4 +101,18 @@ it('returns the answer already made for a retried request, even after it settled
   const first = answer('CSV', asked, 'req-1')
   expect(answer('CSV', asked, 'req-1')).toEqual(first)
   expect(ownerComments()).toHaveLength(1)
+})
+
+it('refuses a stale line in a still-open ask without spending its next line or creating mail', () => {
+  const { store, uid, ask, answer, ownerComments } = item()
+  const asked = ask('Export format?', 'Archive format?')
+  const first = answer('CSV', asked, 'first')
+  const before = store.get(uid)?.lastEventId
+  expect(() => answer('JSON', asked, 'second')).toThrow(/no longer waits/)
+  expect(() => answer('CSV', asked, 'first', 1)).toThrow(/already answered/)
+  expect(answer('CSV', asked, 'first')).toEqual(first)
+  expect(store.get(uid)?.lastEventId).toBe(before)
+  expect(ownerComments().map((event) => event.data.answerLine)).toEqual([0])
+  answer('JSON', asked, 'second', 1)
+  expect(ownerComments().map((event) => event.data.answerLine)).toEqual([0, 1])
 })

@@ -23864,21 +23864,23 @@
       "needsYou": {
         "youAnswered": "You: {{answer}}",
         "tag": "Needs you",
-        "reply": "Reply"
+        "reply": "Reply",
+        "deleted": "Item deleted",
+        "readError": "Could not read the item",
+        "questionUnavailable": "Question details unavailable"
       },
       "itemAnswer": {
         "placeholder": "Reply…",
         "chipLabel": "Replying to {{name}}: {{question}}",
         "cancel": "Stop replying",
         "changed": "That question was answered or changed. Your reply is still here.",
-        "attachments": "Remove attachments to reply to a question."
+        "attachments": "Remove attachments to reply to a question.",
+        "hostUnavailable": "The item host cannot accept this reply right now."
       },
       "botFold": {
         "count": "{{count}} updates",
-        "earlier": "Show {{count}} earlier",
         "memoryUpdated": "Memory updated",
         "toolAdded": "Tool added",
-        "request": "Sent a request",
         "ran": "Ran",
         "automationCreated": "Automation created",
         "automationUpdated": "Automation updated",

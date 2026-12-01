@@ -56,7 +56,12 @@ export function rereadBotItemView({ hostId, id }: BotRef, uid: string): void {
 }
 
 /** `listed`: the item's list row, shown until the first read of its Activity lands. */
-export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotItemViewRead {
+export function useBotItemView(
+  bot: BotRef,
+  uid: string,
+  listed?: BotItem,
+  questionOnly = false
+): BotItemViewRead {
   const { hostId, id } = bot
   const key = `${hostId}\0${id}\0${uid}`
   const [loaded, setLoaded] = useState<Loaded | null>(
@@ -117,6 +122,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
         }
         if (live) {
           setFailed(false)
+          setDeleted(false)
         }
       } catch (error) {
         if (live && isItemGone(error)) {
@@ -137,10 +143,16 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     }
     void read()
     // Automations too: a linked wait that ends or is cancelled leaves the header.
-    const stop = onBotsChanged(() => void read(), hostId, {
-      botId: id,
-      kinds: ['items', 'workers', 'automations']
-    })
+    const stop = onBotsChanged(
+      (_host, scope) => {
+        const changedItems = scope?.itemUids?.[id]
+        if (!questionOnly || !changedItems || changedItems.includes(uid)) {
+          void read()
+        }
+      },
+      hostId,
+      { botId: id, kinds: questionOnly ? ['items'] : ['items', 'workers', 'automations'] }
+    )
     const reread = (): void => void read()
     const viewKey = `${hostId}\0${id}\0${uid}`
     const views = rereads.get(viewKey) ?? new Set()
@@ -154,7 +166,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
         rereads.delete(viewKey)
       }
     }
-  }, [hostId, id, uid, attempt])
+  }, [hostId, id, uid, attempt, questionOnly])
 
   const loadEarlier = useCallback(() => {
     const before = current.current?.earlierCursor

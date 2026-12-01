@@ -1,7 +1,7 @@
 // A bot's Home Chat with background updates folding, item bookkeeping left out and two Needs you cards,
 // on a stubbed item host so Reply, the chip and a quick reply round-trip. "Burst" adds twelve updates
 // 250 ms apart; "Ask" adds a question. Names and items are made up.
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import * as z from 'zod'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
@@ -18,10 +18,13 @@ import {
   nativeChatAppearanceStyle
 } from '../appearance/native-chat-appearance-style'
 import { structuredAgentSessionDraftScopeKey } from '../drafts/native-chat-draft-scope'
-import { NativeChatItemAnswerScopeProvider } from './native-chat-item-answer-scope'
-import { useNativeChatItemAnswerChip } from './NativeChatItemAnswerChip'
-import { useNativeChatItemAnswerTarget } from './native-chat-item-answer-target'
-import { sendNativeChatItemAnswer } from './native-chat-item-answer-send'
+import { NativeChatComposer } from '../composer/NativeChatComposer'
+import type { NativeChatComposerHandle } from '../composer/native-chat-composer-types'
+import type { NativeChatStructuredComposerTransport } from '../composer/submit/native-chat-structured-composer-transport'
+import {
+  NativeChatItemAnswerScopeProvider,
+  useNativeChatItemAnswerPane
+} from './native-chat-item-answer-scope'
 
 const bot: Bot = {
   id: 'pip',
@@ -80,7 +83,7 @@ const MERGE = { uid: 'item-8', number: 8, title: 'Merge timing' }
 
 function askNote(id: string, item: typeof EXPORT, question: string): NativeChatMessage {
   return note(id, 'bot', [
-    { ...item, status: 'working', event: 'commented', text: question },
+    { ...item, status: 'working', event: 'commented', text: question, eventId: 'e2' },
     { ...item, status: 'needs_you', event: 'status', from: 'working', to: 'needs_you' }
   ])
 }
@@ -183,7 +186,9 @@ function answer(uid: string, text: string): string {
 const ItemParams = z.object({
   item: z.string().optional(),
   text: z.string().optional(),
-  after: z.string().optional()
+  after: z.string().optional(),
+  answerLine: z.number().optional(),
+  questionId: z.string().optional()
 })
 
 function setup(): void {
@@ -212,64 +217,50 @@ function setup(): void {
         nextCursor: null
       })
     }
-    if (request.method === 'bots.items.owner.comment' && params.item && params.text) {
+    if (
+      request.method === 'bots.items.owner.comment' &&
+      params.item &&
+      params.text &&
+      params.questionId === 'e2' &&
+      params.answerLine === 0
+    ) {
       return reply({ eventId: answer(params.item, params.text) })
     }
     return call(request)
   }
 }
 
-/** Stands in for the composer: the Reply chip and a box whose Send answers the bound question. */
-function FixtureComposer({ onSend }: { onSend: (text: string) => void }): React.JSX.Element {
-  const scope = structuredAgentSessionDraftScopeKey(SESSION)
-  const transport = { sessionId: SESSION, worktreeId: WORKSPACE_ID }
-  const chip = useNativeChatItemAnswerChip(scope, transport, undefined)
-  const target = useNativeChatItemAnswerTarget(scope)
-  const [text, setText] = useState('')
-  return (
-    <div
-      data-native-chat-composer-scope={scope}
-      className="mx-3 mb-3 rounded-xl border border-chat-composer-border bg-chat-composer-surface p-1.5"
-    >
-      {chip.chip}
-      <div className="flex items-center gap-2">
-        <input
-          aria-label="Message"
-          contentEditable={false}
-          value={text}
-          placeholder={chip.placeholder ?? 'Ask anything…'}
-          onChange={(event) => setText(event.target.value)}
-          className="min-w-0 flex-1 bg-transparent px-2 py-1 text-sm outline-none"
-        />
-        <button
-          type="button"
-          className="rounded-md border border-border px-2 py-0.5 text-xs"
-          onClick={() => {
-            const words = text.trim()
-            if (!words) {
-              return
-            }
-            if (target) {
-              void sendNativeChatItemAnswer(scope, target, words, () => {}).then((landed) => {
-                if (landed) {
-                  setText('')
-                }
-              })
-              return
-            }
-            onSend(words)
-            setText('')
-          }}
-        >
-          Send
-        </button>
-      </div>
-    </div>
-  )
-}
-
 function BotHomeQuiet({ height }: { height: number }): React.JSX.Element {
   const [messages, setMessages] = useState(initialMessages)
+  const composer = useRef<NativeChatComposerHandle>(null)
+  const focusComposer = useCallback(() => {
+    composer.current?.focus()
+  }, [])
+  const answerScope = useNativeChatItemAnswerPane(
+    SESSION,
+    { conversationKey: 'fixture' },
+    focusComposer
+  )
+  const transport: NativeChatStructuredComposerTransport = {
+    capturePresentation: () => () => true,
+    send: (text) => {
+      setMessages((rows) => [...rows, say(`you-${rows.length}`, 'user', text)])
+      return true
+    },
+    dispatchCommand: async () => ({ handled: false, accepted: false, error: null }),
+    optionsSurface: {
+      getSnapshot: () => [],
+      setOption: async () => ({ snapshot: [] }),
+      invokeAction: async () => ({ snapshot: [] }),
+      subscribe: () => () => {}
+    },
+    optionSnapshot: [],
+    onError: () => {},
+    runtime: 'local',
+    sessionId: SESSION,
+    worktreeId: WORKSPACE_ID,
+    runtimeEnvironmentId: null
+  }
   const burst = useRef<ReturnType<typeof setInterval> | null>(null)
   const stopBurst = (): void => {
     if (burst.current !== null) {
@@ -292,17 +283,22 @@ function BotHomeQuiet({ height }: { height: number }): React.JSX.Element {
   const theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'
   return (
     <NativeChatVisualOwnerContext.Provider value={owner}>
-      <NativeChatItemAnswerScopeProvider sessionId={SESSION}>
+      <NativeChatItemAnswerScopeProvider scope={answerScope}>
         <div
           className={`${NATIVE_CHAT_APPEARANCE_ROOT_CLASS} flex flex-col`}
           style={nativeChatAppearanceStyle({ theme })}
         >
           <div className="flex flex-col" style={{ height }}>
             <NativeChatMessageList session={session} isWorking={false} expandSignal={false} />
-            <FixtureComposer
-              onSend={(text) =>
-                setMessages((rows) => [...rows, say(`you-${rows.length}`, 'user', text)])
-              }
+            <NativeChatComposer
+              ref={composer}
+              terminalTabId={SESSION}
+              paneKey={SESSION}
+              itemAnswerScopeKey={answerScope.draftScopeKey}
+              draftScopeKey={structuredAgentSessionDraftScopeKey(SESSION)}
+              targetPtyId={null}
+              agent="claude"
+              structuredTransport={transport}
             />
           </div>
           <div className="flex gap-2 border-t border-border p-2 text-xs" data-fixture-controls="">

@@ -20,11 +20,7 @@ import { nativeChatNoticeBlock } from '../notices/native-chat-notice'
 export type NativeChatBotChatRowKind = 'hidden' | 'ask' | 'update' | 'kept'
 
 /** Terse cards that report rather than ask: they fold as updates. */
-const UPDATE_CARDS: ReadonlySet<NativeChatBotCardKind> = new Set([
-  'memoryUpdated',
-  'botRequest',
-  'toolAdded'
-])
+const UPDATE_CARDS: ReadonlySet<NativeChatBotCardKind> = new Set(['memoryUpdated', 'toolAdded'])
 
 function byItem(entries: readonly BotItemNoteEntry[]): BotItemNoteEntry[][] {
   const items = new Map<string, BotItemNoteEntry[]>()
@@ -34,11 +30,19 @@ function byItem(entries: readonly BotItemNoteEntry[]): BotItemNoteEntry[][] {
   return [...items.values()]
 }
 
-const askedByNote = new WeakMap<BotItemNoteView, readonly BotItemNoteItem[]>()
+export type NativeChatBotAskedItem = BotItemNoteItem & {
+  questionEventId?: string
+  question?: string
+  legacyWriteEnd?: number
+}
+
+const askedByNote = new WeakMap<BotItemNoteView, readonly NativeChatBotAskedItem[]>()
 
 /** The items a note says the bot (or another of its chats or agents) asked the owner about, each as
  *  of its last event; the owner's own notes ask nothing. */
-export function nativeChatBotNoteAskedItems(note: BotItemNoteView): readonly BotItemNoteItem[] {
+export function nativeChatBotNoteAskedItems(
+  note: BotItemNoteView
+): readonly NativeChatBotAskedItem[] {
   let asked = askedByNote.get(note)
   if (!asked) {
     asked =
@@ -49,7 +53,23 @@ export function nativeChatBotNoteAskedItems(note: BotItemNoteView): readonly Bot
               return []
             }
             const last = entries.at(-1)!
-            return [{ uid: last.uid, number: last.number, title: last.title, status: last.status }]
+            const comment = entries.findLast((entry) => entry.event === 'commented')
+            const legacyId = /^w(\d+)$/.exec(note.noteId)
+            return [
+              {
+                uid: last.uid,
+                number: last.number,
+                title: last.title,
+                status: last.status,
+                ...(comment?.event === 'commented'
+                  ? {
+                      question: comment.text,
+                      questionEventId: comment.eventId,
+                      legacyWriteEnd: legacyId ? Number(legacyId[1]) : undefined
+                    }
+                  : {})
+              }
+            ]
           })
     askedByNote.set(note, asked)
   }
@@ -67,6 +87,9 @@ export function nativeChatBotChatRowKind(message: NativeChatMessage): NativeChat
     return 'kept'
   }
   if (message.role === 'user') {
+    if (message.from?.senders.some((sender) => sender.toConversation)) {
+      return 'kept'
+    }
     // Another agent's mail or Task, or an automation's run; never a person's words.
     return message.from !== undefined || message.automationRun !== undefined ? 'update' : 'kept'
   }

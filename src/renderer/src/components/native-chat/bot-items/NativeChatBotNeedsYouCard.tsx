@@ -2,32 +2,30 @@
 // a "Needs you" tag, the question (two lines at most), Reply, and the ask's quick replies when it has
 // them; once answered, closed or replaced, one quiet line with what was answered. It reads the item
 // live, so the card turns quiet wherever the answer came from.
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Check } from 'lucide-react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { BotAvatar } from '@/components/bots/BotAvatar'
+import type { NativeChatBotAskedItem } from '../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
+import { itemAnswerHostAvailable, sendNativeChatItemAnswer } from './native-chat-item-answer-send'
 import { useBotForWorkspace } from '@/components/bots/bot-workspace'
-import { botHostTakes } from '@/components/bots/bot-host-capability'
-import { botErrorMessage } from '@/components/bots/bot-presentation'
-import { useBotItemView, rereadBotItemView } from '@/components/bots/items/use-bot-item-view'
-import { commentOnBotItem } from '@/components/bots/items/use-bot-items'
+import { useBotItemView } from '@/components/bots/items/use-bot-item-view'
 import type { BotRef } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItemNoteItem } from '../../../../../shared/bots/bot-item-note'
-import { BOTS_ITEM_ANSWER_OPEN_QUESTION_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import {
   botItemQuestionLine,
   botItemQuickReplyText,
   type BotItemQuickReply
 } from '../../../../../shared/bots/bot-item-ask'
 import { nativeChatBotAskState } from './native-chat-bot-ask-state'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
 import {
-  setNativeChatItemAnswerTarget,
+  bindNativeChatItemAnswer,
+  readNativeChatItemAnswerTarget,
+  useNativeChatItemAnswerTarget,
   useNativeChatItemAnswerRing,
   useNativeChatItemAnswerScope
 } from './native-chat-item-answer-target'
@@ -37,13 +35,6 @@ const RING_MS = 1600
 
 /** Cards that already flashed on arrival: a card the window remounts doesn't flash again. */
 const flashed = new Set<string>()
-
-function focusComposer(scope: string): void {
-  const field = document.querySelector<HTMLElement>(
-    `[data-native-chat-composer-scope="${CSS.escape(scope)}"] [contenteditable="true"]`
-  )
-  field?.focus()
-}
 
 function useRingOn(scope: string | null, rowId: string): boolean {
   const at = useNativeChatItemAnswerRing(scope, rowId)
@@ -63,7 +54,7 @@ export function NativeChatBotNeedsYouCards({
   items,
   rowId
 }: {
-  items: readonly BotItemNoteItem[]
+  items: readonly NativeChatBotAskedItem[]
   /** The transcript row that draws the cards. */
   rowId: string
 }): React.JSX.Element | null {
@@ -86,33 +77,54 @@ function NeedsYouCard({
   rowId
 }: {
   bot: Bot
-  item: BotItemNoteItem
+  item: NativeChatBotAskedItem
   rowId: string
 }): React.JSX.Element {
   const t = useTranslate()
   const ref: BotRef = { hostId: bot.hostId, id: bot.id }
-  const read = useBotItemView(ref, item.uid)
-  const state = nativeChatBotAskState(read.item, read.events, read.eventsRead)
+  const read = useBotItemView(ref, item.uid, undefined, true)
+  const state = useMemo(
+    () => nativeChatBotAskState(read.item, read.events, read.eventsRead, item, read.hasEarlier),
+    [read.item, read.events, read.eventsRead, item, read.hasEarlier]
+  )
   const scope = useNativeChatItemAnswerScope()
+  const selected = useNativeChatItemAnswerTarget(scope?.draftScopeKey ?? null)
   const ringOn = useRingOn(scope?.draftScopeKey ?? null, rowId)
   const flashKey = `${rowId}\0${item.uid}`
-  const [flash] = useState(() => state.kind !== 'settled' && !flashed.has(flashKey))
+  const needsAnswer = state.kind === 'open' && !read.failed && !read.deleted
+  const [flashedHere, setFlashedHere] = useState(false)
   useEffect(() => {
-    flashed.add(flashKey)
-  }, [flashKey])
-  const answerable =
-    scope !== null && botHostTakes(ref, BOTS_ITEM_ANSWER_OPEN_QUESTION_RUNTIME_CAPABILITY)
-  if (state.kind === 'settled') {
+    if (needsAnswer && !flashed.has(flashKey)) {
+      flashed.add(flashKey)
+      setFlashedHere(true)
+    }
+  }, [flashKey, needsAnswer])
+  const answerable = scope !== null && itemAnswerHostAvailable(ref)
+  if (!needsAnswer) {
+    const explanation = read.deleted
+      ? t('components.native-chat.needsYou.deleted', 'Item deleted')
+      : read.failed
+        ? t('components.native-chat.needsYou.readError', 'Could not read the item')
+        : state.kind === 'unavailable'
+          ? t('components.native-chat.needsYou.questionUnavailable', 'Question details unavailable')
+          : null
     return (
       <div
-        data-bot-needs-you-settled=""
-        className="flex h-6 min-w-0 items-center gap-1.5 text-sm text-chat-foreground-faint"
+        data-ringed={ringOn || undefined}
+        data-bot-needs-you-settled={state.kind === 'settled' && !explanation ? '' : undefined}
+        className={cn(
+          'flex h-6 min-w-0 items-center gap-1.5 text-sm text-chat-foreground-faint',
+          ringOn && 'rounded-sm ring-2 ring-agent-question/60'
+        )}
       >
-        <Check aria-hidden className="size-3.5 shrink-0" />
+        {state.kind === 'settled' && state.answer && !explanation ? (
+          <Check aria-hidden className="size-3.5 shrink-0" />
+        ) : null}
         <span className="shrink-0 font-medium text-chat-foreground">{bot.name}</span>
         <span className="min-w-0 truncate">
-          {state.question ?? item.title}
-          {state.answer
+          {(state.kind === 'settled' ? state.question : item.question) ?? item.title}
+          {explanation ? ` · ${explanation}` : null}
+          {state.kind === 'settled' && state.answer
             ? ` · ${t('components.native-chat.needsYou.youAnswered', 'You: {{answer}}', {
                 answer: botItemQuestionLine(state.answer)
               })}`
@@ -121,49 +133,51 @@ function NeedsYouCard({
       </div>
     )
   }
-  const question = state.kind === 'open' ? state.decision.question : item.title
+  const target = {
+    bot: ref,
+    uid: item.uid,
+    itemNumber: item.number,
+    questionEventId: state.askId,
+    answerLine: state.answerLine,
+    sender: bot.name,
+    excerpt: botItemQuestionLine(state.decision.question),
+    rowId
+  }
+  const anotherSelected =
+    selected !== null &&
+    (selected.uid !== target.uid ||
+      selected.questionEventId !== target.questionEventId ||
+      selected.answerLine !== target.answerLine)
   const reply = (): void => {
-    if (state.kind !== 'open' || !scope) {
+    if (!scope) {
       return
     }
-    setNativeChatItemAnswerTarget(scope.draftScopeKey, {
-      bot: ref,
-      uid: item.uid,
-      itemNumber: item.number,
-      questionEventId: state.askId,
-      sender: bot.name,
-      excerpt: botItemQuestionLine(state.decision.question),
-      rowId
-    })
-    focusComposer(scope.draftScopeKey)
+    bindNativeChatItemAnswer(scope.draftScopeKey, target)
+    scope.focusComposer()
   }
   const pick = (quick: BotItemQuickReply): void => {
-    if (state.kind !== 'open') {
+    if (!scope || readNativeChatItemAnswerTarget(scope.draftScopeKey)) {
       return
     }
-    commentOnBotItem(
-      ref,
-      item.uid,
+    void sendNativeChatItemAnswer(
+      target,
       botItemQuickReplyText(state.shape, state.decision, quick),
-      [],
-      createNonSecureContextUuid(),
-      state.askId,
-      false,
-      [],
-      [],
-      true
+      (error) => {
+        if (error) {
+          toast.error(error)
+        }
+      }
     )
-      .catch((error: unknown) => toast.error(botErrorMessage(error)))
-      .finally(() => rereadBotItemView(ref, item.uid))
   }
   return (
     <div
       data-bot-needs-you=""
       data-ringed={ringOn || undefined}
+      onAnimationEnd={() => setFlashedHere(false)}
       className={cn(
         'rounded-lg border border-agent-question/45 bg-agent-question/[0.04] px-2.5 py-2 transition-shadow duration-200 motion-reduce:transition-none',
         // One amber flash on arrival, kept under reduced motion: it says something needs you.
-        flash && 'native-chat-needs-you-flash',
+        flashedHere && 'native-chat-needs-you-flash',
         ringOn && 'ring-2 ring-agent-question/60'
       )}
     >
@@ -178,11 +192,17 @@ function NeedsYouCard({
         </span>
       </div>
       <p className="mt-1 line-clamp-2 pl-5.5 text-sm text-chat-foreground-strong">
-        {botItemQuestionLine(question)}
+        {state.decision.question}
       </p>
       {state.kind === 'open' && answerable ? (
         <div className="mt-1.5 flex flex-wrap gap-1.5 pl-5.5">
-          <Button type="button" size="xs" variant="outline" onClick={reply}>
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            disabled={anotherSelected}
+            onClick={reply}
+          >
             {t('components.native-chat.needsYou.reply', 'Reply')}
           </Button>
           {state.decision.replies.map((quick) => (
@@ -191,6 +211,7 @@ function NeedsYouCard({
               type="button"
               size="xs"
               variant="outline"
+              disabled={selected !== null}
               onClick={() => pick(quick)}
             >
               {quick.label}
