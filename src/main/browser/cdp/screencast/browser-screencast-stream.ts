@@ -8,10 +8,7 @@ import {
   browserScreencastDialogEvent,
   createBrowserScreencastPageEventHandler
 } from './browser-screencast-cdp-events'
-import {
-  runDebuggerCommandWithTimeout,
-  sendDebuggerCommand
-} from './browser-screencast-debugger-command'
+import { runDebuggerCommandWithTimeout } from './browser-screencast-debugger-command'
 import { createBrowserScreencastDeviceMetrics } from './browser-screencast-device-metrics'
 import {
   createBrowserScreencastLane,
@@ -177,6 +174,8 @@ export async function startBrowserScreencast(
       if (closed || stopping) {
         return
       }
+      // Viewer-initiated viewport updates always re-assert metrics in case another writer changed them.
+      deviceMetrics.invalidate()
       // Skip stopping lanes so a departing viewport owner cannot swallow the metrics update.
       const [first, ...rest] = Array.from(lanes).filter((lane) => !lane.isStopped())
       if (!first) {
@@ -262,7 +261,7 @@ export async function startBrowserScreencast(
   dbg.on('detach', handleDetach as never)
 
   try {
-    await Promise.all([sendDebuggerCommand(dbg, 'Page.enable'), deviceMetrics.apply()])
+    await deviceMetrics.enablePageAndApply()
     await firstLane.start()
     // Hidden embedders may stop compositing without producing a frame.
     const noFrameTimer = setTimeout(() => {
