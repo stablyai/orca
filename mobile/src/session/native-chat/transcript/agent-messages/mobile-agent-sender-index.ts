@@ -28,6 +28,7 @@ export type MobileSenderIndex = {
   results: Map<string, Located | undefined>
 }
 
+const noop = () => {}
 export const mobileSenderPairKey = (a: string, b: string) => JSON.stringify([a, b])
 
 export function sameMobileAgentSenderLocation(
@@ -80,17 +81,17 @@ export function createMobileAgentSenderIndexCache() {
   const hostParts = new WeakMap<object, BuiltPart>()
   const latestParts = new Map<string, BuiltPart>()
   const indexes = new WeakMap<object, MobileSenderIndex>()
-  let joins = 0
 
   function locate(publication: AgentSenderPublication, host: string): MobileLocatedRows {
     const cached = locatedRows.get(publication)
     if (cached?.host === host) {
       return cached
     }
-    const place = (row: AgentSenderAssociation): MobileLocatedAgentSender => {
-      joins++
-      return { ...row, host, hostPaneKey: row.paneKey }
-    }
+    const place = (row: AgentSenderAssociation): MobileLocatedAgentSender => ({
+      ...row,
+      host,
+      hostPaneKey: row.paneKey
+    })
     const peer = publication.peerFingerprint
     const rows: MobileLocatedRows = {
       host,
@@ -110,7 +111,7 @@ export function createMobileAgentSenderIndexCache() {
     host: string,
     scopes: Record<string, AgentSenderPublication>
   ): HostPart<MobileLocatedAgentSender> {
-    const draft = new HostPartDraft<MobileLocatedAgentSender>(undefined, () => joins++)
+    const draft = new HostPartDraft<MobileLocatedAgentSender>(undefined, noop)
     const whole = scopes['*']
     if (whole) {
       draft.rows(locate(whole, host), 1, (row) => !Object.hasOwn(scopes, row.worktreeId))
@@ -130,7 +131,7 @@ export function createMobileAgentSenderIndexCache() {
     previous: BuiltPart,
     scopes: Record<string, AgentSenderPublication>
   ): HostPart<MobileLocatedAgentSender> {
-    const draft = new HostPartDraft<MobileLocatedAgentSender>(previous.part, () => joins++)
+    const draft = new HostPartDraft<MobileLocatedAgentSender>(previous.part, noop)
     const whole = scopes['*']
     const wholeRows = whole && locate(whole, host)
     const ids = new Set([...Object.keys(previous.scopes), ...Object.keys(scopes)])
@@ -207,13 +208,6 @@ export function createMobileAgentSenderIndexCache() {
         index.results.set(id, value)
       }
       return index.results.get(id)
-    },
-    workForTest(): { joins: number } {
-      return { joins }
-    },
-    resetForTest(): void {
-      latestParts.clear()
-      joins = 0
     }
   }
 }

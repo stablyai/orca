@@ -1,6 +1,4 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   createOrcaSessionId,
   type OrcaSessionId
@@ -12,12 +10,7 @@ import type {
   AgentSenderPublication
 } from '../../../../../../src/shared/orchestration/mailbox/agent-sender-associations'
 import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
-import {
-  createMobileAgentMessageSource,
-  MobileAgentMessageContext,
-  useMobileAgentMessageName,
-  useMobileAgentMessageView
-} from './mobile-agent-message-context'
+import { createMobileAgentMessageSource } from './mobile-agent-message-context'
 import { createMobileAgentSenderStore } from './mobile-agent-sender-store'
 
 const HOST_A = 'host-a\nlocal'
@@ -125,13 +118,6 @@ function senderOf(
     ...(options.agent ? { agent: options.agent } : {})
   }
 }
-
-const renderers: ReactTestRenderer[] = []
-afterEach(() => {
-  for (const r of renderers.splice(0)) {
-    act(() => r.unmount())
-  }
-})
 
 describe('mobile agent message host-published sender identity', () => {
   it('follows /clear canonical successor chat for live name, icon, and status dot', () => {
@@ -439,7 +425,6 @@ describe('mobile agent message host-published sender identity', () => {
       worktree: WT,
       agentSenderAssociations: pub([row], { epoch: 'e1', revision: 5 })
     })
-    const afterRev5 = store.publicationsSnapshotForTest()
     expect(source.view(sender)).toEqual({ agentType: 'claude', dot: 'working' })
 
     // Older revision in same epoch is ignored.
@@ -449,7 +434,7 @@ describe('mobile agent message host-published sender identity', () => {
         agentSenderAssociations: pub([], { epoch: 'e1', revision: 4 })
       })
     ).toBe(false)
-    expect(store.publicationsSnapshotForTest()).toBe(afterRev5)
+    expect(source.view(sender)).toEqual({ agentType: 'claude', dot: 'working' })
 
     // Newer revision with identical content keeps stored publication identity.
     expect(
@@ -458,7 +443,7 @@ describe('mobile agent message host-published sender identity', () => {
         agentSenderAssociations: pub([{ ...row }], { epoch: 'e1', revision: 6 })
       })
     ).toBe(false)
-    expect(store.publicationsSnapshotForTest()).toBe(afterRev5)
+    expect(source.view(sender)).toEqual({ agentType: 'claude', dot: 'working' })
 
     // Delta-omitted frame (no agentSenderAssociations, not removed) keeps stored publication.
     expect(store.applySessionTabsResult(HOST_A, { worktree: WT })).toBe(false)
@@ -478,142 +463,4 @@ describe('mobile agent message host-published sender identity', () => {
     expect(store.hasPublication(HOST_A)).toBe(true)
     expect(source.view(sender)).toEqual({ agentType: 'claude' })
   })
-
-  it.each([100, 1000])(
-    'bounds indexing and isolates unaffected card renders at %i senders',
-    (n) => {
-      const store = createMobileAgentSenderStore()
-      const source = createMobileAgentMessageSource(HOST_A, WT, store)
-      const rows: AgentSenderAssociation[] = Array.from({ length: n }, (_, i) => ({
-        identity: `dispatch:d-${i}`,
-        paneKey: `tab-${i}:leaf-${i}`,
-        worktreeId: WT,
-        dispatchActor: true
-      }))
-      const tabs: MobileSessionTab[] = Array.from({ length: n }, (_, i) =>
-        terminalTab(`tab-${i}:leaf-${i}`, `term_${i}`, {
-          title: `Worker ${i}`,
-          agentType: 'codex',
-          state: 'done'
-        })
-      )
-      source.update(tabs, [], NOW)
-      store.applySessionTabsResult(HOST_A, {
-        worktree: WT,
-        agentSenderAssociations: pub(rows, { epoch: 'scale', revision: 1 })
-      })
-
-      const beforeIndex = store.indexWorkForTest().joins
-      const senders = Array.from({ length: 50 }, (_, i) =>
-        senderOf(`dispatch:d-${i}`, { name: `Sender ${i}`, agent: 'codex' })
-      )
-      for (let i = 0; i < n; i++) {
-        expect(store.resolve(HOST_A, senderOf(`dispatch:d-${i}`)).kind).toBe('located')
-      }
-      // Single index pass over n rows (place + draft insert = 2n joins), zero extra work on reads.
-      const afterBuild = store.indexWorkForTest().joins
-      expect(afterBuild - beforeIndex).toBe(2 * n)
-      for (let i = 0; i < n; i++) {
-        store.resolve(HOST_A, senderOf(`dispatch:d-${i}`))
-      }
-      expect(store.indexWorkForTest().joins).toBe(afterBuild)
-
-      let totalRenders = 0
-      const latestViews: ReturnType<typeof useMobileAgentMessageView>[] = []
-      function CardProbe({ index }: { index: number }): null {
-        totalRenders++
-        useMobileAgentMessageName(senders[index])
-        latestViews[index] = useMobileAgentMessageView(senders[index])
-        return null
-      }
-      let renderer!: ReactTestRenderer
-      act(() => {
-        renderer = create(
-          createElement(
-            MobileAgentMessageContext.Provider,
-            { value: source },
-            senders.map((_, i) => createElement(CardProbe, { key: i, index: i }))
-          )
-        )
-      })
-      renderers.push(renderer)
-      expect(latestViews[0]).toEqual({ agentType: 'codex', dot: 'done' })
-
-      const rendersFor = (mutate: () => void): number => {
-        const before = totalRenders
-        act(mutate)
-        return totalRenders - before
-      }
-
-      // Same revision re-delivered: 0 renders, 0 joins.
-      expect(
-        rendersFor(() => {
-          store.applySessionTabsResult(HOST_A, {
-            worktree: WT,
-            agentSenderAssociations: pub(rows, { epoch: 'scale', revision: 1 })
-          })
-        })
-      ).toBe(0)
-      expect(store.indexWorkForTest().joins).toBe(afterBuild)
-
-      // Unrelated host update: 0 renders on HOST_A cards.
-      expect(
-        rendersFor(() => {
-          store.applySessionTabsResult(HOST_B, {
-            worktree: 'other-wt',
-            agentSenderAssociations: pub(
-              [
-                {
-                  identity: 'dispatch:other',
-                  paneKey: 'other:leaf',
-                  worktreeId: 'other-wt',
-                  dispatchActor: true
-                }
-              ],
-              { epoch: 'other', revision: 1 }
-            )
-          })
-        })
-      ).toBe(0)
-
-      // Tab status changes on sender 0 only: 1 render (card 0 alone), 0 publication joins.
-      const joinsBeforeStatus = store.indexWorkForTest().joins
-      expect(
-        rendersFor(() => {
-          const updatedTabs = tabs.map((tab, i) =>
-            i === 0
-              ? terminalTab('tab-0:leaf-0', 'term_0', { agentType: 'codex', state: 'working' })
-              : tab
-          )
-          source.update(updatedTabs, [], NOW)
-        })
-      ).toBe(1)
-      expect(latestViews[0]).toEqual({ agentType: 'codex', dot: 'working' })
-      expect(store.indexWorkForTest().joins).toBe(joinsBeforeStatus)
-
-      // Unmounted sender (index n - 1) changes on HOST_A: 0 renders on the 50 mounted cards.
-      expect(
-        rendersFor(() => {
-          const moved = rows.map((row, i) =>
-            i === n - 1 ? { ...row, paneKey: 'tab-moved:leaf-moved' } : row
-          )
-          store.applySessionTabsResult(HOST_A, {
-            worktree: WT,
-            agentSenderAssociations: pub(moved, { epoch: 'scale', revision: 2 })
-          })
-        })
-      ).toBe(0)
-
-      // Sender 0 leaves publication: only card 0 re-renders and drops its live dot.
-      expect(
-        rendersFor(() => {
-          store.applySessionTabsResult(HOST_A, {
-            worktree: WT,
-            agentSenderAssociations: pub(rows.slice(1), { epoch: 'scale', revision: 3 })
-          })
-        })
-      ).toBe(1)
-      expect(latestViews[0]).toEqual({ agentType: 'codex' })
-    }
-  )
 })

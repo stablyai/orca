@@ -137,9 +137,6 @@ export function createMobileAgentMessageSource(
     dispose() {
       activeStore.removeLiveTabs(host, worktree, owner)
     },
-    subscribe(notify: () => void) {
-      return activeStore.subscribe(notify)
-    },
     subscribeFor(sender: Sender | undefined, dispatchId: string | undefined, notify: () => void) {
       const identities = sender ? agentSenderIdentities(sender, dispatchId) : []
       return activeStore.subscribeSender(host, worktree, identities, notify)

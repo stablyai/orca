@@ -103,7 +103,6 @@ export function createMobileAgentSenderStore() {
   const channelListeners = new Map<string, Set<() => void>>()
   const hostListeners = new Map<string, Set<() => void>>()
   const tabScopeListeners = new Map<string, Set<() => void>>()
-  const anyListeners = new Set<() => void>()
 
   function applyPublication(
     host: string,
@@ -124,7 +123,7 @@ export function createMobileAgentSenderStore() {
       return false
     }
     publications = next
-    const pending = new Set<() => void>(anyListeners)
+    const pending = new Set<() => void>()
     if (Object.hasOwn(previous, host) !== Object.hasOwn(next, host)) {
       for (const listener of hostListeners.get(host) ?? []) {
         pending.add(listener)
@@ -215,7 +214,7 @@ export function createMobileAgentSenderStore() {
             }
           : indexLiveTabs(tabs, terminals)
       liveScopes.set(scopeId, { owner, tabs, terminals, now, ...indexed })
-      const pending = new Set<() => void>(anyListeners)
+      const pending = new Set<() => void>()
       for (const listener of tabScopeListeners.get(scopeId) ?? []) {
         pending.add(listener)
       }
@@ -243,17 +242,11 @@ export function createMobileAgentSenderStore() {
         return
       }
       liveScopes.delete(scopeId)
-      const pending = new Set<() => void>(anyListeners)
+      const pending = new Set<() => void>()
       for (const listener of tabScopeListeners.get(scopeId) ?? []) {
         pending.add(listener)
       }
       notifyAll(pending)
-    },
-    subscribe(notify: () => void): () => void {
-      anyListeners.add(notify)
-      return () => {
-        anyListeners.delete(notify)
-      }
     },
     subscribeSender(
       host: string,
@@ -275,17 +268,6 @@ export function createMobileAgentSenderStore() {
           removeSetEntry(channelListeners, channel, notify)
         }
       }
-    },
-    publicationsSnapshotForTest(): AgentSenderPublications {
-      return publications
-    },
-    indexWorkForTest(): { joins: number } {
-      return indexCache.workForTest()
-    },
-    resetForTest(): void {
-      publications = Object.freeze({})
-      liveScopes.clear()
-      indexCache.resetForTest()
     }
   }
 }
