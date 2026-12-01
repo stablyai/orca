@@ -63,7 +63,8 @@ export function createClaudeJournalTranslator(
     // Keep existing stamps when superseding a turn ends pending attribution corrections.
     turnSuperseded: () => corrections.abandon(),
     endOpenWork: (...e) => endClaudeStreams(streamedThinking, streamedText, streamedBlocks, ...e),
-    onOpen: () => context.markActivity()
+    onOpen: () => context.markActivity(),
+    takePendingContextUsage: (identity) => context.takePendingForTurn(identity)
   })
   const context = new ClaudeContextFacts(turn, deps.sink)
   const fallbackId = deps.fallbackIdPrefix ?? 'acquisition'

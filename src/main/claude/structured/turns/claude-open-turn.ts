@@ -54,6 +54,10 @@ export type ClaudeOpenTurnDeps = {
   /** Ends what the ending turn left open, at the instant it ended; no later frame will. */
   endOpenWork: (sessionId: string | null, completedAt: number, settles?: boolean) => void
   onOpen?: () => void
+  /** Fold any throttled mid-turn context reading into this turn's terminal revision. */
+  takePendingContextUsage?: (
+    identity: AgentJournalItemIdentity
+  ) => AgentSessionContextUsage | undefined
 }
 
 export class ClaudeOpenTurn {
@@ -297,10 +301,12 @@ export class ClaudeOpenTurn {
     stopped?: ClaudeStoppedTurnEnd & { quotaEnd: boolean }
   ): void {
     const item = claudeTurnLifecycleItem(turn, end)
-    const write = { lifecycle: item.body, ...(contextUsage ? { contextUsage } : {}) }
+    const pending = end ? this.deps.takePendingContextUsage?.(item.identity) : undefined
+    const usage = pending || contextUsage ? { ...pending, ...contextUsage } : undefined
+    const write = { lifecycle: item.body, ...(usage ? { contextUsage: usage } : {}) }
     if (end && stopped) {
-      const ran = claudeTurnEndResolution(turn, end, contextUsage, quotaEnd)
-      const other = claudeTurnEndResolution(turn, stopped.end, contextUsage, stopped.quotaEnd)
+      const ran = claudeTurnEndResolution(turn, end, usage, quotaEnd)
+      const other = claudeTurnEndResolution(turn, stopped.end, usage, stopped.quotaEnd)
       const readings = {
         ran: ran.resolution,
         stopped: other.resolution,

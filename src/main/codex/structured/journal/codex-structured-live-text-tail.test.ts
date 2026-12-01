@@ -95,3 +95,87 @@ it('shows a paused Codex reply tail without saving it', () => {
     vi.useRealTimers()
   }
 })
+
+it('throttles 4 KB and 16 KB Codex streamed replies to ~5 and ~6 checkpoints without losing live frames or final text', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+  try {
+    const runReply = (chunks: number, chunkSize: number, stepMs: number, tail: string) => {
+      const tap = recorder()
+      let read: (epoch: string) => readonly AgentJournalRenderItem[] = () => []
+      const shown: string[] = []
+      const replySaves: string[] = []
+      tap.sink.tryAppendItem = (identity, body, _options, onCommitted) => {
+        tap.rows.push({ key: agentJournalItemKey(identity), body })
+        if (body.kind === 'message' && body.blocks[0]?.type === 'text') {
+          replySaves.push(body.blocks[0].text)
+        }
+        onCommitted?.(
+          {
+            itemId: agentJournalItemKey(identity),
+            revision: tap.rows.length,
+            sequence: 3,
+            observedAt: 1,
+            body
+          },
+          'epoch'
+        )
+        return { accepted: true }
+      }
+      tap.sink.bindLiveText = (source) => {
+        if (!source.has) {
+          read = source.read
+        }
+        return () => {}
+      }
+      tap.sink.publishLiveText = () => {
+        for (const item of read('epoch')) {
+          if (item.body.kind === 'message' && item.body.blocks[0]?.type === 'text') {
+            shown.push(item.body.blocks[0].text)
+          }
+        }
+        return { accepted: true }
+      }
+      const translator = createCodexJournalTranslator({
+        sink: tap.sink,
+        sessionId: SESSION_ID,
+        primaryThreadId: () => THREAD_ID
+      })
+      let expected = ''
+      for (let i = 0; i < chunks; i += 1) {
+        const chunk = String.fromCharCode(65 + (i % 26)).repeat(chunkSize)
+        expected += chunk
+        translator.handle(
+          notification('item/agentMessage/delta', { itemId: 'reply', delta: chunk })
+        )
+        // Interleaved tokenUsage must not force-flush buffered stream checkpoints.
+        if (i % 5 === 0) {
+          translator.handle(
+            notification('thread/tokenUsage/updated', {
+              tokenUsage: { last: { totalTokens: 10_000 + i * 50 }, modelContextWindow: 200_000 }
+            })
+          )
+        }
+        vi.advanceTimersByTime(stepMs)
+      }
+      if (tail) {
+        expected += tail
+        translator.handle(notification('item/agentMessage/delta', { itemId: 'reply', delta: tail }))
+      }
+      translator.flush()
+      translator.dispose()
+      return { replySaves, shown, expected }
+    }
+
+    const fourKb = runReply(64, 64, 200, '')
+    expect(fourKb.replySaves).toHaveLength(5)
+    expect(fourKb.replySaves.at(-1)).toBe(fourKb.expected)
+    expect(fourKb.shown.length).toBeGreaterThanOrEqual(50)
+
+    const sixteenKb = runReply(102, 160, 100, 'z'.repeat(64))
+    expect(sixteenKb.replySaves).toHaveLength(6)
+    expect(sixteenKb.replySaves.at(-1)).toBe(sixteenKb.expected)
+    expect(sixteenKb.shown.length).toBeGreaterThanOrEqual(90)
+  } finally {
+    vi.useRealTimers()
+  }
+})

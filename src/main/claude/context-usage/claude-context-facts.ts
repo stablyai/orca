@@ -6,6 +6,7 @@ import {
   type AgentSessionContextWindow
 } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import {
   claudeContextResetKind,
@@ -22,6 +23,7 @@ import {
   writeAgentJournalTurnRow,
   type AgentJournalTurnRowTarget
 } from '../../native-chat/agent-session-timeline/agent-journal-turn-row-revision'
+import { TurnContextUsageThrottle } from '../../native-chat/agent-session-timeline/turn-context-usage-throttle'
 
 const CONVERSATION_FRAME_TYPES = new Set(['assistant', 'user', 'stream_event'])
 
@@ -47,9 +49,16 @@ export class ClaudeContextFacts {
   private windowReported = false
   /** Reported or configured window fallback until a model change invalidates it. */
   private windowHint: number | null = null
+  /** Last known context window for sizing mid-turn throttle thresholds. */
+  private knownWindowTokens: number | null = null
   /** Check the journal before seeding a configured window hint. */
   private journalMayLackWindow = true
   private lastResponse: string | null = null
+  private livePublished = false
+  private readonly throttle = new TurnContextUsageThrottle<{
+    identity: AgentJournalItemIdentity
+    contextUsage: AgentSessionContextUsage
+  }>()
   private readonly requestListeners = new Set<ClaudeContextReportListener>()
   private readonly activityListeners = new Set<() => void>()
 
@@ -86,6 +95,7 @@ export class ClaudeContextFacts {
     if (initModel) {
       this.mainModel = { initModel, responseModel: null }
       this.windowReported = false
+      this.knownWindowTokens = this.windowHint
     }
     const reset = claudeContextResetKind(message)
     if (reset) {
@@ -97,11 +107,13 @@ export class ClaudeContextFacts {
     this.servedModel = STALE
     this.windowReported = false
     this.windowHint = null
+    this.knownWindowTokens = null
     this.forget(observedAt, true)
   }
 
   modelWritten(model: string): void {
     this.windowHint = claudeContextWindowHint(model)
+    this.knownWindowTokens = this.windowHint
   }
 
   /** Observe after journaling so usage, including tool-only responses, lands on the opened turn. */
@@ -146,10 +158,53 @@ export class ClaudeContextFacts {
     if (window || windowIfNoneHeld) {
       this.journalMayLackWindow = false
     }
-    this.write(
-      { used: { kind: 'estimate', usage, capturedAt: observedAt }, ...(window ? { window } : {}) },
-      windowIfNoneHeld ?? undefined
+    const contextUsage: AgentSessionContextUsage = {
+      used: { kind: 'estimate', usage, capturedAt: observedAt },
+      ...(window ? { window } : {})
+    }
+    const turnIdentity = this.turn.identity
+    if (!turnIdentity) {
+      this.clearLiveContextUsage()
+      this.write(contextUsage, windowIfNoneHeld ?? undefined)
+      return
+    }
+    const usedTokens = contextTokensFromUsage(usage)
+    const windowTokens = window?.tokens ?? windowIfNoneHeld?.tokens ?? this.knownWindowTokens
+    const decision = this.throttle.observe(
+      {
+        turnKey: agentJournalItemKey(turnIdentity),
+        usedTokens,
+        windowTokens,
+        at: observedAt,
+        payload: { identity: turnIdentity, contextUsage }
+      },
+      window !== undefined || windowIfNoneHeld !== null
     )
+    if (decision === 'unchanged') {
+      return
+    }
+    if (decision === 'persist') {
+      this.clearLiveContextUsage()
+      this.write(contextUsage, windowIfNoneHeld ?? undefined, turnIdentity)
+      return
+    }
+    this.usedCounts += 1
+    this.publishLiveContextUsage(contextUsage)
+  }
+
+  takePendingForTurn(identity: AgentJournalItemIdentity): AgentSessionContextUsage | undefined {
+    const pending = this.throttle.takePending(agentJournalItemKey(identity))
+    if (!this.throttle.hasPending) {
+      this.clearLiveContextUsage()
+    }
+    return pending?.contextUsage
+  }
+
+  flushPending(): void {
+    for (const pending of this.throttle.takeAllPending()) {
+      this.write(pending.contextUsage, undefined, pending.identity)
+    }
+    this.clearLiveContextUsage()
   }
 
   settle(
@@ -164,16 +219,21 @@ export class ClaudeContextFacts {
     if (facts) {
       this.servedModel = null
       this.journalMayLackWindow = false
+      this.knownWindowTokens = facts.window.tokens
     }
     const settled = this.turn.identity
     if (settled === null) {
       this.turn.settle(end, undefined, stopped)
+      this.flushPending()
       if (facts) {
         this.write(facts)
       }
     } else {
-      this.turn.settle(end, facts, stopped)
+      const pending = this.takePendingForTurn(settled)
+      const merged = pending || facts ? { ...pending, ...facts } : undefined
+      this.turn.settle(end, merged, stopped)
     }
+    this.clearLiveContextUsage()
     this.requestReport(settled)
   }
 
@@ -188,8 +248,23 @@ export class ClaudeContextFacts {
     this.windowReported = true
     // Before the first turn exists, retain the report's window for the first response.
     this.windowHint = report.windowTokens
+    this.knownWindowTokens = report.windowTokens
+    const replacesUsed = askedAt === this.usedCounts
+    if (replacesUsed) {
+      if (target) {
+        this.throttle.recordPersisted({
+          turnKey: agentJournalItemKey(target),
+          usedTokens: report.usedTokens,
+          windowTokens: report.windowTokens,
+          at: report.capturedAt
+        })
+      } else {
+        this.throttle.clear()
+      }
+      this.clearLiveContextUsage()
+    }
     this.write(
-      askedAt === this.usedCounts ? { used: { kind: 'report', ...report }, window } : { window },
+      replacesUsed ? { used: { kind: 'report', ...report }, window } : { window },
       undefined,
       target
     )
@@ -201,8 +276,22 @@ export class ClaudeContextFacts {
   }
 
   dispose(): void {
+    this.flushPending()
     this.activityListeners.clear()
     this.requestListeners.clear()
+  }
+
+  private publishLiveContextUsage(contextUsage: AgentSessionContextUsage): void {
+    this.livePublished = true
+    this.sink.setContextUsage?.(contextUsage)
+  }
+
+  private clearLiveContextUsage(): void {
+    if (!this.livePublished) {
+      return
+    }
+    this.livePublished = false
+    this.sink.setContextUsage?.(null)
   }
 
   private write(
@@ -226,6 +315,8 @@ export class ClaudeContextFacts {
   private forget(observedAt: number, requestReport: boolean): void {
     this.markActivity()
     this.lastResponse = null
+    this.throttle.clear()
+    this.clearLiveContextUsage()
     this.write({ used: { kind: 'unknown', capturedAt: observedAt } })
     if (requestReport) {
       this.requestReport(this.turn.identity)

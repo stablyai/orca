@@ -21,6 +21,7 @@ import type { SubscriberDeliveryRetention } from './agent-session-subscriber-del
 import { SubscriberLanes } from './agent-session-subscriber-lane-runners'
 import { trackSubscriberRetention } from './agent-session-subscriber-retention'
 import { AgentSessionPromptSuggestionDelivery } from './agent-session-prompt-suggestion-delivery'
+import { AgentSessionContextUsageDelivery } from './agent-session-context-usage-delivery'
 
 // Advance subscriber cursors independently, sending resets or reducer-projected batches as needed.
 
@@ -56,6 +57,12 @@ export class AgentSessionSubscribers {
       this.enqueue(subscriber, () => this.frames.emit(subscriber, event())),
     now: () => this.now(),
     onInterestChanged: (id, wanted) => this.hooks.onPromptSuggestionInterest?.(id, wanted)
+  })
+  readonly contextUsage = new AgentSessionContextUsageDelivery({
+    subscribers: (sessionId) => this.subscribers(sessionId),
+    send: (subscriber, event) =>
+      this.enqueue(subscriber, () => this.frames.emit(subscriber, event())),
+    now: () => this.now()
   })
 
   private readonly frames = createSubscriberFramePublication({
@@ -124,6 +131,7 @@ export class AgentSessionSubscribers {
       await this.sendLiveTail(subscriber, journal, input.fence)
     })
     this.promptSuggestions.opened(subscriber)
+    this.contextUsage.opened(subscriber)
     const { sessionId, id } = subscriber
     return () => this.close(sessionId, id)
   }
@@ -190,6 +198,7 @@ export class AgentSessionSubscribers {
   }
 
   snapshot(sessionId: string, journal: AgentSessionJournal, fence: number): void {
+    this.contextUsage.publish(sessionId, null)
     this.frames.snapshot(sessionId, journal, fence)
   }
 
