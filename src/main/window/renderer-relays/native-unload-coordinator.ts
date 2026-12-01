@@ -162,14 +162,27 @@ export function installNativeUnloadCoordinator(
 }
 
 /** Hold the current document after its durable checkpoint until the caller releases it. */
+export function prepareRendererForUpdate(
+  contents: WebContents,
+  purpose?: 'update',
+  signal?: AbortSignal
+): Promise<((committed?: boolean) => void) | null>
+export function prepareRendererForUpdate(
+  contents: WebContents,
+  purpose: 'profile-switch',
+  signal?: AbortSignal
+): Promise<((committed?: boolean) => void) | null | undefined>
 export async function prepareRendererForUpdate(
   contents: WebContents,
   purpose: 'update' | 'profile-switch' = 'update',
   signal?: AbortSignal
-): Promise<((committed?: boolean) => void) | null> {
+): Promise<((committed?: boolean) => void) | null | undefined> {
   const coordinator = coordinators.get(contents)
+  if (!coordinator) {
+    // Companion windows have no durable session checkpoint to hold.
+    return purpose === 'profile-switch' ? undefined : null
+  }
   if (
-    !coordinator ||
     signal?.aborted ||
     reloads.has(contents) ||
     closesInFlight.has(contents) ||

@@ -12,8 +12,10 @@ import {
 /** Publish state only after a worker owns its exact bootstrap revision. */
 export async function createLiveProfileStateStore(
   options: ProfileStateStoreFactoryOptions,
-  workerOptions: ProfileStateWorkerAuthorityOptions = {}
+  workerOptions: ProfileStateWorkerAuthorityOptions = {},
+  signal?: AbortSignal
 ): Promise<ProfileStateStoreFactoryResult> {
+  signal?.throwIfAborted()
   const { initialState: initial, ...prepared } = prepareProfileStateStore(options)
 
   // Consume before retirement to preserve the bootstrap revision fence.
@@ -23,8 +25,20 @@ export async function createLiveProfileStateStore(
     initial.authority.retireForWorker(),
     workerOptions
   )
+  const canceled = Promise.withResolvers<never>()
+  const abort = (): void => {
+    // Terminate the speculative thread; racing readiness alone would leak a live writer.
+    void authority
+      .abort()
+      .catch((error: unknown) =>
+        console.error('[persistence] Failed to abort the speculative writer:', error)
+      )
+    canceled.reject(signal?.reason)
+  }
+  signal?.addEventListener('abort', abort, { once: true })
   try {
-    await authority.ready
+    await Promise.race([authority.ready, canceled.promise])
+    signal?.throwIfAborted()
     const initialAuthorityState = initial.takeParsedState
       ? { authority, takeParsedState: () => parsed }
       : { authority, serializedState }
@@ -45,10 +59,12 @@ export async function createLiveProfileStateStore(
     }
   } catch (error) {
     try {
-      await authority.close()
+      await authority.abort()
     } catch (closeError) {
       console.error('[persistence] Failed to close a refused profile writer:', closeError)
     }
     throw error
+  } finally {
+    signal?.removeEventListener('abort', abort)
   }
 }

@@ -58,6 +58,13 @@ export function bumpLocalWorktreeScanGeneration(repoId: string): void {
   markWorktreeRouteInputsChanged()
 }
 
+/** Profile cutover retires every old flight and both live-route and resolved-inventory snapshots. */
+export function invalidateProfileWorktreeCatalogs(): void {
+  generationByRepoId.clear()
+  mutationRevision += 1
+  markWorktreeRouteInputsChanged()
+}
+
 export function forgetLocalWorktreeScanGeneration(repoId: string): void {
   generationByRepoId.delete(repoId)
 }

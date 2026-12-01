@@ -5,11 +5,17 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 // target's active state, then a switch can commit the index mid-transfer, and
 // the two write to different profiles' databases.
 let exclusiveChain: Promise<void> = Promise.resolve()
-let profileRelaunchPending = false
+let profileRelaunchSeal: symbol | undefined
 const profileStoreOperation = new AsyncLocalStorage<boolean>()
 
-export function sealProfileStoreOperationsForRelaunch(): void {
-  profileRelaunchPending = true
+export function sealProfileStoreOperationsForRelaunch(): () => void {
+  const seal = Symbol('profile-relaunch')
+  profileRelaunchSeal = seal
+  return () => {
+    if (profileRelaunchSeal === seal) {
+      profileRelaunchSeal = undefined
+    }
+  }
 }
 
 export function runExclusiveProfileStoreOperation<T>(operation: () => Promise<T>): Promise<T> {
@@ -17,7 +23,7 @@ export function runExclusiveProfileStoreOperation<T>(operation: () => Promise<T>
     return Promise.reject(new Error('orca_profile_store_operation_reentered'))
   }
   const run = exclusiveChain.then(() => {
-    if (profileRelaunchPending) {
+    if (profileRelaunchSeal) {
       throw new Error('orca_profile_relaunch_pending')
     }
     return profileStoreOperation.run(true, operation)

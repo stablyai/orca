@@ -136,11 +136,18 @@ export function installConnectorHost({
   }
   // Once the account's orgs are known, people saved before orgs had rows go in each of them.
   gitHubInstallations.onChange(() => {
+    if (isFenced() || profileWork.paused) {
+      return
+    }
     const ids = gitHubInstallations.ids()
     for (const bot of store.getBots()) {
       if (withGitHubMembersTagged(bot, ids) !== bot) {
-        runtime.bots
-          .update(bot.id, (saved) => ({ members: withGitHubMembersTagged(saved, ids).members }))
+        void profileWork
+          .run(() =>
+            runtime.bots.update(bot.id, (saved) => ({
+              members: withGitHubMembersTagged(saved, ids).members
+            }))
+          )
           .catch((error: unknown) => console.warn('[bots] could not tag GitHub people', error))
       }
     }

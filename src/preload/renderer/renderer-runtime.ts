@@ -71,26 +71,26 @@ export async function invokeRendererRequestedReload(): Promise<void> {
 
 const nativeUnloadRequests = new Set<string>()
 let preparedNativeUnload: string | undefined
-let updateInputHold: { requestId: string; release: () => void } | undefined
+const inputHolds = new Set<string>()
+let releaseHeldInput: (() => void) | undefined
 
 function holdUpdateInput(requestId: string): void {
+  inputHolds.add(requestId)
   const body = document.body
-  if (body) {
+  if (body && !releaseHeldInput) {
     const previous = body.inert
     body.inert = true
-    updateInputHold = {
-      requestId,
-      release: () => {
-        body.inert = previous
-      }
+    releaseHeldInput = () => {
+      body.inert = previous
     }
   }
 }
 
 function releaseUpdateInput(requestId: string): void {
-  if (updateInputHold?.requestId === requestId) {
-    updateInputHold.release()
-    updateInputHold = undefined
+  inputHolds.delete(requestId)
+  if (inputHolds.size === 0) {
+    releaseHeldInput?.()
+    releaseHeldInput = undefined
   }
 }
 
@@ -115,10 +115,15 @@ ipcRenderer.on('app:prepare-native-unload', (_event, requestId: unknown, purpose
     holdUpdateInput(requestId)
   }
   nativeUnloadRequests.add(requestId)
-  const drained = purpose === 'profile-switch' ? holdProfileSessionWrites() : Promise.resolve()
+  const drained =
+    purpose === 'profile-switch' ? holdProfileSessionWrites(requestId) : Promise.resolve()
   void drained
-    .then(() =>
-      prepareAndInvokeAppRestart(
+    .then(() => {
+      // Cancellation may arrive while an old session IPC is still finishing.
+      if (!nativeUnloadRequests.has(requestId)) {
+        return
+      }
+      return prepareAndInvokeAppRestart(
         window,
         async () => {
           if (nativeUnloadRequests.delete(requestId)) {
@@ -130,11 +135,11 @@ ipcRenderer.on('app:prepare-native-unload', (_event, requestId: unknown, purpose
         undefined,
         () => !nativeUnloadRequests.has(requestId)
       )
-    )
+    })
     .catch((error: unknown) => {
       releaseUpdateInput(requestId)
       if (purpose === 'profile-switch') {
-        resumeProfileSessionWrites()
+        resumeProfileSessionWrites(requestId)
       }
       if (!nativeUnloadRequests.delete(requestId)) {
         return
@@ -153,7 +158,7 @@ ipcRenderer.on('app:native-unload-canceled', (_event, requestId: unknown) => {
     return
   }
   releaseUpdateInput(requestId)
-  resumeProfileSessionWrites()
+  resumeProfileSessionWrites(requestId)
   const pending = nativeUnloadRequests.delete(requestId)
   if (pending || preparedNativeUnload === requestId) {
     preparedNativeUnload = undefined

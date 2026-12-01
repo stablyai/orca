@@ -19,6 +19,7 @@ export type ProfileStateStartupAuthorityOptions = Omit<
   onPersistenceSaveDelayChanged?: (delayed: boolean) => void
   /** See ProfileStateWorkerAuthorityOptions.writerIdleStopMs. */
   writerIdleStopMs?: number
+  signal?: AbortSignal
 }
 
 export class ProfileStateStartupAuthorityError extends Error {
@@ -39,12 +40,16 @@ export async function createProfileStateStoreForStartup(
   if (options.runtime === 'orcad' && !isProfileStateSqliteAvailable()) {
     throw new ProfileStateStartupAuthorityError()
   }
-  return createLiveProfileStateStore(options, {
-    onSaveDelayChanged: options.onPersistenceSaveDelayChanged,
-    writerIdleStopMs: options.writerIdleStopMs,
-    onFailure:
-      options.onPersistenceFailure ??
-      ((error) =>
-        console.error('[persistence] Saving has stopped. Restart Orca before continuing.', error))
-  })
+  return createLiveProfileStateStore(
+    options,
+    {
+      onSaveDelayChanged: options.onPersistenceSaveDelayChanged,
+      writerIdleStopMs: options.writerIdleStopMs,
+      onFailure:
+        options.onPersistenceFailure ??
+        ((error) =>
+          console.error('[persistence] Saving has stopped. Restart Orca before continuing.', error))
+    },
+    options.signal
+  )
 }

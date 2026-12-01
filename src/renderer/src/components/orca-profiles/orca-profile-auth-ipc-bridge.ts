@@ -59,8 +59,6 @@ export function registerOrcaProfileSwitchIpcBridge(unsubs: (() => void)[]): void
           }
         } catch (error) {
           console.warn('[profile-swap] Could not retain the profile completion notice:', error)
-        } finally {
-          window.location.reload()
         }
       })
     )

@@ -20,6 +20,12 @@ export abstract class AgentHookServerAuthorityAliases extends AgentHookServerAut
     this.paneKeyAliasPersistenceListener = listener
   }
 
+  clearProfilePaneKeyAliases(): void {
+    this.legacyPaneKeyAliases.clear()
+    this.retiredPaneFencesByKey.clear()
+    this.notifyPaneKeyAliasPersistenceListener()
+  }
+
   resolvePaneAuthorityOwner(paneKey: string): string {
     return this.resolvePaneKeyAlias(paneKey)
   }

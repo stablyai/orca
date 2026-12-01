@@ -1,8 +1,12 @@
 import { BrowserWindow } from 'electron'
 import { prepareRendererForUpdate } from '../../window/renderer-relays/native-unload-coordinator'
+import { mainProcessState as state } from '../main-process-state'
 
 /** A full held checkpoint covers debounced changes as well as the window's in-flight session IPCs. */
 export async function drainProfileWindows(): Promise<(committed?: boolean) => void> {
+  if (state.isQuitting) {
+    throw new Error('orca_profile_switch_quitting')
+  }
   const releases: ((committed?: boolean) => void)[] = []
   const prepared = new Set<number>()
   const deadline = AbortSignal.timeout(30_000)
@@ -23,10 +27,12 @@ export async function drainProfileWindows(): Promise<(committed?: boolean) => vo
           'profile-switch',
           deadline
         )
-        if (!release) {
+        if (release === null) {
           throw new Error('orca_profile_window_checkpoint_failed')
         }
-        releases.push(release)
+        if (release) {
+          releases.push(release)
+        }
         prepared.add(window.webContents.id)
         deadline.throwIfAborted()
       }

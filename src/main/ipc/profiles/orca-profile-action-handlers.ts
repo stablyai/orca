@@ -121,15 +121,24 @@ async function runBeforeProfileRelaunch(
 type ProfileRelaunchReason = Extract<AppRelaunchReason, `profile-${string}`>
 
 function scheduleProfileRelaunch(reason: ProfileRelaunchReason, sender: WebContents): void {
-  sealProfileStoreOperationsForRelaunch()
-  if (!sender.isDestroyed()) {
-    sender.send('app:restart-committed')
-  }
+  const unseal = sealProfileStoreOperationsForRelaunch()
   setTimeout(() => {
-    relaunchApp(reason)
-    // Normal quit preserves renderer scrollback, PTY teardown, stats flush and final daemon checkpoints.
-    quitProcess()
+    try {
+      relaunchApp(reason)
+      // Normal quit preserves renderer scrollback, PTY teardown, stats flush and final daemon checkpoints.
+      quitProcess()
+    } catch (error) {
+      unseal()
+      console.error('[orca-profiles] Relaunch failed:', error)
+    }
   }, 150)
+  try {
+    if (!sender.isDestroyed()) {
+      sender.send('app:restart-committed')
+    }
+  } catch (error) {
+    console.warn('[orca-profiles] Could not notify the relaunching renderer:', error)
+  }
 }
 
 export function registerOrcaProfileActionHandlers(

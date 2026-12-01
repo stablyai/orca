@@ -14,23 +14,40 @@ import {
 } from '../../orca-profiles/profile-storage-paths'
 import {
   setMigrationUnsupportedPty,
-  clearMigrationUnsupportedPty
+  clearMigrationUnsupportedPty,
+  getMigrationUnsupportedPtySnapshot
 } from '../../agent-hooks/observations/migration-unsupported-pty-state'
 import { mainProcessState } from '../main-process-state'
 import { swapActiveProfile } from './swap-active-profile'
 const connector = vi.hoisted(() => ({ resume: vi.fn() }))
-const profileWindow = vi.hoisted(() => ({ visible: false, send: vi.fn() }))
+const profileWindow = vi.hoisted(() => ({ visible: false, send: vi.fn(), reload: vi.fn() }))
 
 vi.mock('electron', () => ({
   BrowserWindow: {
     getAllWindows: () =>
       profileWindow.visible
-        ? [{ webContents: { id: 7, isDestroyed: () => false, send: profileWindow.send } }]
+        ? [
+            {
+              webContents: {
+                id: 7,
+                isDestroyed: () => false,
+                send: profileWindow.send,
+                reload: profileWindow.reload,
+                once: vi.fn()
+              }
+            }
+          ]
         : []
   }
 }))
 vi.mock('../main-process-state', () => ({
-  mainProcessState: { store: null, activeOrcaProfile: null, isServeMode: false, core: {} }
+  mainProcessState: {
+    store: null,
+    activeOrcaProfile: null,
+    isServeMode: false,
+    isQuitting: false,
+    core: {}
+  }
 }))
 vi.mock('../../persistence/profile-state/startup/profile-state-startup-authority', () => ({
   createProfileStateStoreForStartup: (options: ProfileStateStoreFactoryOptions) => ({
@@ -40,7 +57,8 @@ vi.mock('../../persistence/profile-state/startup/profile-state-startup-authority
 vi.mock('../cloud-startup/main-process-connector-startup', () => ({
   pauseMainProcessConnectorForProfileSwitch: async () => connector.resume
 }))
-vi.mock('./profile-native-state', () => ({ applyProfileNativeState: async () => {} }))
+vi.mock('./profile-native-state', () => ({ prepareProfileNativeState: async () => () => {} }))
+vi.mock('../../network/proxy-settings', () => ({ applyElectronProxySettings: async () => {} }))
 
 let directory = ''
 let outgoing: Store
@@ -50,6 +68,8 @@ function initializeFixture(): void {
   connector.resume.mockReset()
   profileWindow.visible = false
   profileWindow.send.mockReset()
+  profileWindow.reload.mockReset()
+  mainProcessState.isQuitting = false
   directory = mkdtempSync(join(tmpdir(), 'orca-profile-swap-'))
   installFakeAppEnvironment({ getPath: () => directory })
   initOrcaProfilePaths()
@@ -134,6 +154,65 @@ describe('profile swap persistence cutover', () => {
     expect(mainProcessState.store?.getProfileStorageDirectory()).toBe(
       join(directory, 'profiles', 'local-default')
     )
+  })
+
+  it('refuses cutover when a mutation arrives after the maintenance snapshot', async () => {
+    const begin = outgoing.beginProfileMaintenance.bind(outgoing)
+    vi.spyOn(outgoing, 'beginProfileMaintenance').mockImplementation(async (...args) => {
+      const maintenance = await begin(...args)
+      setMigrationUnsupportedPty({
+        ptyId: 'failed-destination',
+        reason: 'legacy-numeric-pane-key',
+        source: 'local',
+        updatedAt: 9
+      })
+      return maintenance
+    })
+    await expect(swapActiveProfile(destination)).rejects.toThrow(
+      'orca_profile_changed_during_cutover'
+    )
+    expect(index.getOrcaProfileListState(directory).activeProfileId).toBe('local-default')
+    await outgoing.flushPendingOrThrowAsync()
+    const saved = JSON.parse(outgoing.prepareProfileStateExport().json)
+    expect(saved.migrationUnsupportedPtyEntries).toContainEqual(
+      expect.objectContaining({ ptyId: 'failed-destination', updatedAt: 9 })
+    )
+  })
+
+  it('does not change the disk owner if quit starts during maintenance', async () => {
+    const begin = outgoing.beginProfileMaintenance.bind(outgoing)
+    vi.spyOn(outgoing, 'beginProfileMaintenance').mockImplementation(async (...args) => {
+      const maintenance = await begin(...args)
+      mainProcessState.isQuitting = true
+      return maintenance
+    })
+    await expect(swapActiveProfile(destination)).rejects.toThrow('orca_profile_switch_quitting')
+    expect(index.getOrcaProfileListState(directory).activeProfileId).toBe('local-default')
+  })
+
+  it('replaces pane identity registries instead of persisting the outgoing profile into the destination', async () => {
+    setMigrationUnsupportedPty({
+      ptyId: 'failed-destination',
+      reason: 'legacy-numeric-pane-key',
+      source: 'local',
+      updatedAt: 3
+    })
+    await expect(swapActiveProfile(destination)).resolves.toBeUndefined()
+    expect(getMigrationUnsupportedPtySnapshot()).toEqual([])
+    setMigrationUnsupportedPty({
+      ptyId: 'only-b',
+      reason: 'legacy-numeric-pane-key',
+      source: 'local',
+      updatedAt: 4
+    })
+    try {
+      const saved = JSON.parse(mainProcessState.store!.prepareProfileStateExport().json)
+      expect(
+        saved.migrationUnsupportedPtyEntries.map((entry: { ptyId: string }) => entry.ptyId)
+      ).toEqual(['only-b'])
+    } finally {
+      clearMigrationUnsupportedPty('only-b')
+    }
   })
 })
 

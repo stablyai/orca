@@ -39,10 +39,19 @@ import {
   type WorkspaceSessionEntriesPatchResult
 } from '../../shared/workspace-session/workspace-session-entries-patch'
 import { assertWindowSessionOwner } from '../persistence/profile-session-owner'
+import { reloadCommittedProfileWindow } from '../startup/profile-startup/profile-window-navigation'
 
 export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeService): void {
   ipcMain.on('session:owner', (event) => {
-    event.returnValue = store.getProfileSessionOwner()
+    const owner = store.getProfileSessionOwner()
+    event.returnValue = owner
+    // A preload may run during the drain, then finish startup after the proxy commits.
+    event.sender.once('dom-ready', () => {
+      const live = store.getProfileSessionOwner()
+      if (owner.profileId !== live.profileId || owner.generation !== live.generation) {
+        reloadCommittedProfileWindow(event.sender)
+      }
+    })
   })
   // Why: renderer saves would change a fenced host's frozen source partition, or write back what a
   // WSL move rewrote under this window before main reloads it.

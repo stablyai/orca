@@ -50,6 +50,29 @@ export class WriteFlushBarrierOperations {
     this[writeFlushBarrierOperationsContext] = { runtime, writes }
   }
 
+  hasUnpersistedChanges(): boolean {
+    const { runtime } = this[writeFlushBarrierOperationsContext]
+    return runtime.writeGeneration !== runtime.lastDurableWriteGeneration
+  }
+
+  /** Retire a speculative or already-durable writer without waiting for stuck sidecar work. */
+  async abortProfileWritesAsync(): Promise<void> {
+    const { runtime } = this[writeFlushBarrierOperationsContext]
+    runtime.writesFrozen = true
+    runtime.quitFlushStarted = true
+    if (runtime.writeTimer) {
+      clearTimeout(runtime.writeTimer)
+      runtime.writeTimer = null
+    }
+    suspendGithubCachePersistence(runtime)
+    const authority = runtime.profileStateAuthority
+    if (authority?.asynchronous) {
+      await authority.abort()
+    } else {
+      authority?.close?.()
+    }
+  }
+
   flush(): void {
     const { runtime, writes } = this[writeFlushBarrierOperationsContext]
     runtime.automationListProjectionCache = null

@@ -223,11 +223,12 @@ function scheduleDomainSave(
       trackedDomains.add(domain)
     }
   }
+  // Mutations admitted during maintenance must invalidate the final durable generation too.
+  runtime.writeGeneration += 1
   // A timer admitted after the final snapshot could outlive the awaited shutdown work.
   if (runtime.quitFlushStarted || runtime.profileMaintenancePending) {
     return
   }
-  runtime.writeGeneration += 1
   if (runtime.writesFrozen) {
     return
   }

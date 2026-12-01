@@ -25,11 +25,11 @@ export function flushActiveProfileBeforeRelaunch(
   return withinProfilePersistenceDeadline((signal) => store.flushPendingOrThrowAsync({ signal }))
 }
 
-async function withinProfilePersistenceDeadline<T>(
+export async function withinProfilePersistenceDeadline<T>(
   operation: (signal: AbortSignal) => Promise<T>
 ): Promise<T> {
   const controller = new AbortController()
-  let timeout: ReturnType<typeof setTimeout> | null = null
+  let timeout: NodeJS.Timeout | undefined
   const deadline = new Promise<never>((_resolve, reject) => {
     timeout = setTimeout(() => {
       controller.abort()

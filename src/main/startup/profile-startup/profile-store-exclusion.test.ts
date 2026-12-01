@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import { runExclusiveProfileStoreOperation } from './profile-store-exclusion'
+import {
+  runExclusiveProfileStoreOperation,
+  sealProfileStoreOperationsForRelaunch
+} from './profile-store-exclusion'
 
 // Re-entry must fail rather than retain a persistence lock that no caller can release.
 describe('profile store exclusion', () => {
@@ -23,5 +26,18 @@ describe('profile store exclusion', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('can release an abandoned relaunch seal without releasing a newer seal', async () => {
+    const unsealOld = sealProfileStoreOperationsForRelaunch()
+    const unsealNew = sealProfileStoreOperationsForRelaunch()
+    unsealOld()
+    await expect(runExclusiveProfileStoreOperation(async () => 'unsafe')).rejects.toThrow(
+      'orca_profile_relaunch_pending'
+    )
+    unsealNew()
+    await expect(runExclusiveProfileStoreOperation(async () => 'writable')).resolves.toBe(
+      'writable'
+    )
   })
 })

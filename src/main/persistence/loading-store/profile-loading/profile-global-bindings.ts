@@ -1,4 +1,8 @@
-import { setMigrationUnsupportedPtyPersistenceListener } from '../../../agent-hooks/observations/migration-unsupported-pty-state'
+import {
+  clearMigrationUnsupportedPty,
+  getMigrationUnsupportedPtySnapshot,
+  setMigrationUnsupportedPtyPersistenceListener
+} from '../../../agent-hooks/observations/migration-unsupported-pty-state'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import type { StoreDomains } from '../store-domain-composition'
 import type { StoreRuntimeState } from '../store-runtime-state'
@@ -39,6 +43,10 @@ export class ProfileStoreBindings {
     setMigrationUnsupportedPtyPersistenceListener(null)
     agentHookServer.setPaneKeyAliasPersistenceListener(null)
     try {
+      for (const entry of getMigrationUnsupportedPtySnapshot()) {
+        clearMigrationUnsupportedPty(entry.ptyId)
+      }
+      agentHookServer.clearProfilePaneKeyAliases()
       registerLoadedPaneIdentity(this.paneIdentity, this.unboundAliases)
     } finally {
       this.install()
