@@ -6060,10 +6060,6 @@
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "Unread agent completion"
           },
-          "TabBarQuickCommandAddActions": {
-            "45a2f36d51": "Command",
-            "b856c833ae": "Command on {{value0}}"
-          },
           "TabBarQuickCommandHostLoadStatus": {
             "82e294f3ca": "Host unavailable",
             "7c129b08ff": "Loading host…"

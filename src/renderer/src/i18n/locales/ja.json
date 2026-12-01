@@ -5132,10 +5132,6 @@
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "未読の Agent 完了"
           },
-          "TabBarQuickCommandAddActions": {
-            "45a2f36d51": "コマンド",
-            "b856c833ae": "{{value0}} のコマンド"
-          },
           "TabBarQuickCommandHostLoadStatus": {
             "82e294f3ca": "ホストが利用不可",
             "7c129b08ff": "ホストを読み込み中…"

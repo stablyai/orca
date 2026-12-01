@@ -5928,10 +5928,6 @@
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "Ungelesene Abschlussmeldung eines Agenten"
           },
-          "TabBarQuickCommandAddActions": {
-            "45a2f36d51": "Befehl",
-            "b856c833ae": "Befehl auf {{value0}}"
-          },
           "TabBarQuickCommandHostLoadStatus": {
             "82e294f3ca": "Host nicht verfügbar",
             "7c129b08ff": "Host wird geladen…"

@@ -5134,10 +5134,6 @@
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "未读的代理完成"
           },
-          "TabBarQuickCommandAddActions": {
-            "45a2f36d51": "命令",
-            "b856c833ae": "{{value0}} 上的命令"
-          },
           "TabBarQuickCommandHostLoadStatus": {
             "82e294f3ca": "主机不可用",
             "7c129b08ff": "正在加载主机…"

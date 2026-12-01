@@ -5222,10 +5222,6 @@
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "Finalización de agente sin leer"
           },
-          "TabBarQuickCommandAddActions": {
-            "45a2f36d51": "Dominio",
-            "b856c833ae": "Comando en {{value0}}"
-          },
           "TabBarQuickCommandHostLoadStatus": {
             "82e294f3ca": "Anfitrión no disponible",
             "7c129b08ff": "Cargando host…"

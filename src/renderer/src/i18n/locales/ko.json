@@ -5163,10 +5163,6 @@
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "읽지 않은 에이전트 완료"
           },
-          "TabBarQuickCommandAddActions": {
-            "45a2f36d51": "명령",
-            "b856c833ae": "{{value0}}에 대한 명령"
-          },
           "TabBarQuickCommandHostLoadStatus": {
             "82e294f3ca": "호스트를 사용할 수 없음",
             "7c129b08ff": "호스트 로드 중…"

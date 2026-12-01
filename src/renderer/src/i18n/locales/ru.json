@@ -6072,10 +6072,6 @@
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "Непрочитанное сообщение о завершении агента"
           },
-          "TabBarQuickCommandAddActions": {
-            "45a2f36d51": "Команда",
-            "b856c833ae": "Команда на {{value0}}"
-          },
           "TabBarQuickCommandHostLoadStatus": {
             "82e294f3ca": "Сервер недоступен",
             "7c129b08ff": "Загрузка сервера…"

@@ -1,10 +1,8 @@
-import { useRef, useState } from 'react'
 import { PanelRight, X } from 'lucide-react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
-import { TabBarQuickCommandsButton } from './TabBarQuickCommandsButton'
-import { TabGroupPaneActionsMenu } from '../../tab-group/panel/TabGroupPaneActionsMenu'
+import { TabGroupStripActions } from '../../tab-group/panel/TabGroupStripActions'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 
 const REPO_ID = 'repo-fixture'
@@ -92,8 +90,6 @@ function TabStripToolbarHarness({
 }: {
   hasSplitGroups?: boolean
 }): React.JSX.Element {
-  const quickCommandsSlotRef = useRef<HTMLDivElement>(null)
-  const [paneActionsOpen, setPaneActionsOpen] = useState(false)
   return (
     <ConfirmationDialogProvider>
       <div className="bg-background">
@@ -107,31 +103,14 @@ function TabStripToolbarHarness({
               <div className="flex min-w-10 flex-1 items-center gap-1.5 px-2.5 text-[12px] text-foreground">
                 <span className="truncate font-medium">Terminal 1</span>
               </div>
-              <div className="flex min-w-0 items-center gap-0.5 overflow-hidden pl-1.5 pr-0.5">
-                <div
-                  ref={quickCommandsSlotRef}
-                  className="contents @max-[163px]/tab-strip:invisible @max-[163px]/tab-strip:absolute @max-[163px]/tab-strip:end-0 @max-[163px]/tab-strip:top-0 @max-[163px]/tab-strip:block"
-                >
-                  <TabBarQuickCommandsButton
-                    worktreeId={WORKTREE_ID}
-                    groupId={GROUP_ID}
-                    isFocused={true}
-                    overflowMenuOpen={paneActionsOpen}
-                    onOverflowMenuOpenChange={setPaneActionsOpen}
-                  />
-                </div>
-                <div className="contents @max-[114px]/tab-strip:hidden">
-                  <TabGroupPaneActionsMenu
-                    isFocused={true}
-                    onCloseGroup={hasSplitGroups ? () => {} : undefined}
-                    hasQuickCommandsTarget={true}
-                    open={paneActionsOpen}
-                    onOpenChange={setPaneActionsOpen}
-                    worktreeId={WORKTREE_ID}
-                    groupId={GROUP_ID}
-                    quickCommandsSlotRef={quickCommandsSlotRef}
-                  />
-                </div>
+              <TabGroupStripActions
+                worktreeId={WORKTREE_ID}
+                groupId={GROUP_ID}
+                isFocused={true}
+                hasSplitGroups={hasSplitGroups}
+                onCloseGroup={hasSplitGroups ? () => {} : undefined}
+              />
+              <div className="flex items-center gap-0.5 pr-0.5">
                 <button
                   type="button"
                   aria-label="Toggle right sidebar"

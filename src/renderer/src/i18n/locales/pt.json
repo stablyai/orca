@@ -19314,10 +19314,6 @@
           "EditorFileTabCloseButton": {
             "4655cf570e": "Fechar aba"
           },
-          "TabBarQuickCommandAddActions": {
-            "45a2f36d51": "Comando",
-            "b856c833ae": "Comando em {{value0}}"
-          },
           "TabBarQuickCommandHostLoadStatus": {
             "82e294f3ca": "Host indisponível",
             "7c129b08ff": "Carregando host…"

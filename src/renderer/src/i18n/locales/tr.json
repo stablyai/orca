@@ -5928,10 +5928,6 @@
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "Okunmamış ajan tamamlanması"
           },
-          "TabBarQuickCommandAddActions": {
-            "45a2f36d51": "Komut",
-            "b856c833ae": "{{value0}} üzerinde komut"
-          },
           "TabBarQuickCommandHostLoadStatus": {
             "82e294f3ca": "Ana bilgisayar kullanılamıyor",
             "7c129b08ff": "Ana bilgisayar yükleniyor…"
