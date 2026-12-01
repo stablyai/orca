@@ -155,6 +155,6 @@ function resolveMemoizedStatus(
 
 export function useWorktreeActivityStatus(worktreeId: string, enabled = true): WorktreeStatus {
   return useAppStore((state) =>
-    enabled ? selectWorktreeActivityStatus(state, worktreeId) : 'idle'
+    enabled ? selectWorktreeActivityStatus(state, worktreeId) : 'inactive'
   )
 }

@@ -13,9 +13,6 @@ import { cn } from '@/lib/class-names'
 import { useFocusedAgentPaneKey } from './focused-agent-row-highlight'
 import { CompactAgentExpansion } from './worktree-card-compact-agents'
 import { CompactAgentRow } from './worktree-card-compact-agent-row'
-import { compareAgentUrgency } from './worktree-card-agent-summary'
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
-import { recomputeOn } from '@/lib/recompute-on'
 import { revealCompactAgentCard } from '../../worktree-list/navigation/worktree-sidebar-reveal'
 import { useWorktreeAgentExpansionState } from './worktree-card-agents-expansion-state'
 import { useTranslate } from '@/i18n/use-translate'
@@ -116,29 +113,6 @@ function WorktreeCardAgentsBody({
       now
     ]
   )
-  const shouldOrderRoots = newCardStyle && roots.length > 1 && !foldedInNewStyle
-  const groupSignal = useAgentPresentation(
-    `groups\0${worktreeId}`,
-    useCallback(
-      (p) => (shouldOrderRoots ? p.display.summary(worktreeId) : null),
-      [shouldOrderRoots, worktreeId]
-    ),
-    shouldOrderRoots
-  )
-  const projection = useAppStateValue((s) => s.agentStatusByPaneKey.projection)
-  const orderedRoots = useMemo(
-    () =>
-      recomputeOn([groupSignal], () =>
-        shouldOrderRoots
-          ? [...roots].sort((a, b) => {
-              const rowA = projection.row(a)
-              const rowB = projection.row(b)
-              return rowA && rowB ? compareAgentUrgency(rowA, rowB) : 0
-            })
-          : roots
-      ),
-    [shouldOrderRoots, roots, groupSignal, projection]
-  )
   const summary = !newCardStyle && compact && roots.length > 1 && !targets
   const rootRef = useRef<HTMLDivElement | null>(null),
     previousExpanded = useRef(expansion.compactRootListExpanded)
@@ -191,7 +165,7 @@ function WorktreeCardAgentsBody({
           </CompactAgentExpansion>
         </div>
       ) : (
-        <AgentBranches keysToRender={orderedRoots} context={context} timerActive root />
+        <AgentBranches keysToRender={roots} context={context} timerActive root />
       )}
     </div>
   )

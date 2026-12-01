@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo } from 'react'
-import { Activity, ChevronDown } from 'lucide-react'
+import { Activity, ChevronDown, MoreHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { useTranslate } from '@/i18n/use-translate'
@@ -7,7 +7,6 @@ import { cn } from '@/lib/class-names'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
 import { buildAgentRowLineageTree } from '@/components/dashboard/rows/agent-row-lineage-model'
-import { getAgentUrgencyRank } from './worktree-card-agent-summary'
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
 import { useWorktreeAgentExpansionState } from './worktree-card-agents-expansion-state'
 import { useWorktreeCardAgentSignals } from '../surface/worktree-card-title-status'
@@ -17,6 +16,7 @@ import type { SlotLineSignal } from '../slots/worktree-card-slot-signal'
 type MarkBadgeKind = 'needs' | 'failed' | 'working' | 'monitoring' | null
 
 type AgentMarkEntry = {
+  paneKey: string
   kind: DashboardAgentRow['agentType']
   badge: MarkBadgeKind
 }
@@ -27,18 +27,11 @@ export type AgentMarkStackSummary = {
   tooltip: string
 }
 
-const MAX_DISPLAYED_KINDS = 3
+const MAX_DISPLAYED_AGENTS = 4
 const EMPTY_MARK_STACK_SUMMARY: AgentMarkStackSummary = {
   marks: [],
   totalCount: 0,
   tooltip: ''
-}
-
-const MARK_BADGE_PRIORITY: Record<Exclude<MarkBadgeKind, null>, number> = {
-  needs: 0,
-  failed: 1,
-  working: 2,
-  monitoring: 3
 }
 
 function signalToMarkBadge(signal: SlotLineSignal | undefined): MarkBadgeKind {
@@ -57,17 +50,7 @@ function signalToMarkBadge(signal: SlotLineSignal | undefined): MarkBadgeKind {
   return null
 }
 
-function moreUrgentBadge(a: MarkBadgeKind, b: MarkBadgeKind): MarkBadgeKind {
-  if (!a) {
-    return b
-  }
-  if (!b) {
-    return a
-  }
-  return MARK_BADGE_PRIORITY[a] <= MARK_BADGE_PRIORITY[b] ? a : b
-}
-
-/** Single-pass top-3 summary key by urgency rank; identical displayed facts produce the same key. */
+/** Single-pass top-4 agent summary key in stable row order; identical displayed facts produce the same key. */
 export function buildAgentMarkStackKey(
   rootRows: readonly DashboardAgentRow[],
   signalLines: readonly SlotAgentLine[] | undefined
@@ -78,19 +61,11 @@ export function buildAgentMarkStackKey(
   }
 
   let signalByPaneKey: Map<string, SlotLineSignal> | null = null
-  const byKind = new Map<
-    DashboardAgentRow['agentType'],
-    {
-      kind: DashboardAgentRow['agentType']
-      bestRank: number
-      firstAtBestRank: number
-      badge: MarkBadgeKind
-    }
-  >()
+  const displayCount = Math.min(totalCount, MAX_DISPLAYED_AGENTS)
+  const parts: string[] = []
 
-  for (let index = 0; index < totalCount; index++) {
+  for (let index = 0; index < displayCount; index++) {
     const row = rootRows[index]
-    const rank = getAgentUrgencyRank(row)
     let signal: SlotLineSignal | undefined
     if (signalLines?.length) {
       const aligned = signalLines[index]
@@ -107,51 +82,10 @@ export function buildAgentMarkStackKey(
       }
     }
     const badge = signalToMarkBadge(signal)
-    const existing = byKind.get(row.agentType)
-    if (!existing) {
-      byKind.set(row.agentType, {
-        kind: row.agentType,
-        bestRank: rank,
-        firstAtBestRank: index,
-        badge
-      })
-    } else {
-      if (rank < existing.bestRank) {
-        existing.bestRank = rank
-        existing.firstAtBestRank = index
-      }
-      existing.badge = moreUrgentBadge(existing.badge, badge)
-    }
+    parts.push(`${row.paneKey}\x01${row.agentType}\x01${badge ?? ''}`)
   }
 
-  const top: {
-    kind: DashboardAgentRow['agentType']
-    bestRank: number
-    firstAtBestRank: number
-    badge: MarkBadgeKind
-  }[] = []
-  for (const entry of byKind.values()) {
-    let insertAt = top.length
-    while (insertAt > 0) {
-      const prev = top[insertAt - 1]
-      if (
-        entry.bestRank < prev.bestRank ||
-        (entry.bestRank === prev.bestRank && entry.firstAtBestRank < prev.firstAtBestRank)
-      ) {
-        insertAt--
-      } else {
-        break
-      }
-    }
-    if (insertAt < MAX_DISPLAYED_KINDS) {
-      top.splice(insertAt, 0, entry)
-      if (top.length > MAX_DISPLAYED_KINDS) {
-        top.pop()
-      }
-    }
-  }
-
-  return `${totalCount}\0${top.map(({ kind, badge }) => `${kind}\x01${badge ?? ''}`).join('\0')}`
+  return `${totalCount}\0${parts.join('\0')}`
 }
 
 function parseAgentMarkStackSummary(summaryKey: string): AgentMarkStackSummary {
@@ -160,8 +94,9 @@ function parseAgentMarkStackSummary(summaryKey: string): AgentMarkStackSummary {
   }
   const [countPart, ...markParts] = summaryKey.split('\0')
   const marks: AgentMarkEntry[] = markParts.map((part) => {
-    const [kind, badge] = part.split('\x01')
+    const [paneKey, kind, badge] = part.split('\x01')
     return {
+      paneKey,
       kind: kind as DashboardAgentRow['agentType'],
       badge: (badge || null) as MarkBadgeKind
     }
@@ -169,7 +104,7 @@ function parseAgentMarkStackSummary(summaryKey: string): AgentMarkStackSummary {
   return {
     marks,
     totalCount: Number(countPart),
-    tooltip: marks.map(({ kind }) => formatAgentTypeLabel(kind)).join(', ')
+    tooltip: [...new Set(marks.map(({ kind }) => formatAgentTypeLabel(kind)))].join(', ')
   }
 }
 
@@ -244,9 +179,9 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
       className="group/agent-stack first:-ml-1.5"
     >
       <span className="inline-flex items-center gap-0.5">
-        {marks.map(({ kind, badge }) => (
+        {marks.map(({ paneKey, kind, badge }) => (
           <span
-            key={kind}
+            key={paneKey}
             className={cn(
               'relative inline-flex shrink-0 items-center justify-center',
               badge === 'monitoring' ? 'gap-0.5' : 'size-3.5'
@@ -255,7 +190,10 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
             <AgentTypeIcon
               agentType={kind}
               size={12}
-              className={cn('size-3 shrink-0', badge === null && 'opacity-85')}
+              className={cn(
+                'size-3 shrink-0 grayscale contrast-125',
+                badge === null && 'opacity-85'
+              )}
             />
             {badge === 'monitoring' ? (
               <Activity
@@ -270,7 +208,7 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
                 className={cn(
                   'pointer-events-none absolute -right-0.5 -bottom-0.5 block size-1.5 rounded-full',
                   badge === 'working' && 'bg-agent-working animate-pulse',
-                  badge === 'needs' && 'bg-agent-working',
+                  badge === 'needs' && 'bg-agent-question',
                   badge === 'failed' && 'bg-destructive'
                 )}
               />
@@ -278,10 +216,8 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
           </span>
         ))}
       </span>
-      {totalCount > 1 ? (
-        <span className="text-3xs font-medium leading-none tabular-nums text-muted-foreground">
-          {totalCount}
-        </span>
+      {totalCount > marks.length ? (
+        <MoreHorizontal aria-hidden="true" className="size-2.5 shrink-0 text-muted-foreground" />
       ) : null}
       <ChevronDown
         aria-hidden="true"
