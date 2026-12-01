@@ -20,7 +20,10 @@ import {
 import { classifyWorkerTerminalCloseError } from './worker-release-close-error'
 import { workerTerminalLeaseIsCurrent } from './worker-terminal-release-lease'
 import { resolveStructuredWorkerForDispatch } from '../../structured-workers/orchestration-structured-worker-lifecycle'
-import { stopStructuredWorkerForRelease } from './structured-worker-release-stop'
+import {
+  answerStructuredReleaseRejection,
+  stopStructuredWorkerForRelease
+} from './structured-worker-release-stop'
 import { structuredWorkerSessionForgotten } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-session-forgotten'
 import { isStructuredWorkerHandle } from '../../../../../../../shared/orchestration/workers/structured-worker-handle'
 import { captureWorkerReleaseArchive } from './worker-release-archive-capture'
@@ -241,18 +244,15 @@ async function completeWorkerTerminalReleaseOnce(
   if (!isStillReleasing(releasing, dispatchId)) {
     return receiptForReleaseRow(db, dispatchId, resource.id, admittedAttempt)
   }
+  if (structured) {
+    // Outside the PTY catch below: a rejected structured stop is never exit evidence.
+    const lane = { admitted: false }
+    const stop = { structured, dispatchId, resource, runtime, db, admittedAttempt, lane }
+    return stopStructuredWorkerForRelease({ ...stop, archiveSource, archiveStatus }).catch(
+      (error: unknown) => answerStructuredReleaseRejection({ ...stop, error })
+    )
+  }
   try {
-    if (structured) {
-      return await stopStructuredWorkerForRelease({
-        structured,
-        dispatchId,
-        resource,
-        runtime,
-        db,
-        archiveSource,
-        archiveStatus
-      })
-    }
     // Nothing awaited since the commit: from here a newer request shares this close.
     flight.markAccepted()
     const close = await runtime.closeTerminal(terminalHandle)

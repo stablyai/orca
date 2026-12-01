@@ -165,3 +165,8 @@ export function unknownWriteApplied(row: WorkerTerminalResourceRow, dispatchId: 
 export function supersededReleaseRecovery(dispatchId: string): string {
   return `A newer release replaced this one and is pending. Inspect with: orca orchestration worker-show --dispatch ${dispatchId} --json`
 }
+
+/** This release's own request is still requested at its revision, but only a committed close may act here. */
+export function pendingReleaseRecovery(dispatchId: string): string {
+  return `This release request is still pending; recovery retries it after the next terminal inventory. Inspect with: orca orchestration worker-show --dispatch ${dispatchId} --json`
+}

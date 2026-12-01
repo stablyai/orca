@@ -4,6 +4,7 @@ import { readWorkerTerminalReleaseAttempt } from '../../../../../orchestration/d
 import type { WorkerReleaseReceipt } from './worker-release-completion'
 import {
   archiveSummary,
+  pendingReleaseRecovery,
   receiptForUnchangedRelease,
   supersededReleaseRecovery
 } from './worker-terminal-resource-presentation'
@@ -15,26 +16,40 @@ export type WorkerReleaseAdmission =
 /**
  * Whether the release admitted at `admittedAttempt` (the keep-open revision) may still act, decided from
  * the row as it is now. Evidence gathered before a keep-open never decides, or writes onto, a newer request.
- * Callers act on `current` with no await in between.
+ * Callers act on `current` with no await in between. `requireReleasing`: only a committed close is current.
  */
 export function classifyReleaseRow(
   db: OrchestrationDb,
   dispatchId: string,
   resourceId: string,
-  admittedAttempt: number
+  admittedAttempt: number,
+  options: {
+    requireReleasing?: boolean
+    processAction?: WorkerReleaseReceipt['processAction']
+  } = {}
 ): WorkerReleaseAdmission {
+  const { requireReleasing = false, processAction = 'none' } = options
   const row = db.getWorkerTerminalResource(resourceId)
   if (!row || !holdsReleaseIntent(row, dispatchId)) {
     // Settled, unknown, kept, withdrawn, or another custody (redacted): the row as it is answers.
-    return { kind: 'answered', receipt: receiptForUnchangedRelease(dispatchId, row) }
+    return { kind: 'answered', receipt: receiptForUnchangedRelease(dispatchId, row, processAction) }
   }
-  if (readWorkerTerminalReleaseAttempt(db, row.id) !== admittedAttempt) {
-    const archive = archiveSummary(row)
-    const recovery = supersededReleaseRecovery(dispatchId)
-    return {
-      kind: 'answered',
-      receipt: { dispatchId, state: 'release_pending', processAction: 'none', archive, recovery }
+  const pending = (recovery: string): WorkerReleaseAdmission => ({
+    kind: 'answered',
+    receipt: {
+      dispatchId,
+      state: 'release_pending',
+      processAction,
+      archive: archiveSummary(row),
+      recovery
     }
+  })
+  if (readWorkerTerminalReleaseAttempt(db, row.id) !== admittedAttempt) {
+    return pending(supersededReleaseRecovery(dispatchId))
+  }
+  if (requireReleasing && row.release_state !== 'releasing') {
+    // This release's own request, not yet committed: pending, with no claim that anything replaced it.
+    return pending(pendingReleaseRecovery(dispatchId))
   }
   return { kind: 'current', row }
 }
