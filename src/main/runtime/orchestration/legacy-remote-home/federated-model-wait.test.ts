@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { projectOrchestrationFleet } from '../../../../shared/orchestration/fleet/orchestration-fleet-projection'
+import {
+  projectOrchestrationFleet,
+  type FleetDurableWorker
+} from '../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import { applyFederatedFleetObservations } from './federated-fleet-snapshot'
 import {
   clearWorkerModelWaitStall,
@@ -22,17 +25,19 @@ describe('paired-host federated modelWait projection', () => {
       () => true
     )
 
-    const durable = {
+    const durable: FleetDurableWorker = {
       dispatchId: DISPATCH_ID,
       runId: 'run_fed_1',
       taskId: 'task_fed_1',
-      title: 'Paired worker task',
+      parentTaskId: null,
       workerState: 'ready',
       workerStage: 'input_accepted',
       dispatchStatus: 'dispatched',
-      outcome: 'in_progress' as const,
+      outcome: 'in_progress',
       worktreeId: 'wt_fed_1',
       agentTerminalHandle: 'term_fed_1',
+      paneKey: null,
+      terminalState: null,
       resource: null,
       handedOn: null
     }

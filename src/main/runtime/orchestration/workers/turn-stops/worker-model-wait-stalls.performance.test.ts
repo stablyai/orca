@@ -20,7 +20,7 @@ describe('worker-model-wait-stalls performance contract', () => {
     for (const count of [100, 1000]) {
       const baseline = workerModelWaitStallCount()
       let stillWaitingCalls = 0
-      const disposers: Array<() => void> = []
+      const disposers: (() => void)[] = []
 
       for (let i = 0; i < count; i++) {
         const id = `ctx_perf_${count}_${i}`

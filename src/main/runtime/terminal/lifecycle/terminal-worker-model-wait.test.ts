@@ -273,6 +273,7 @@ it('skips terminal screen reads when PTY output is unchanged and clears on owner
     outputSequence: 42,
     emulator: { getAppliedSize: () => ({ cols: 120, rows: 40 }) }
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub only sets fields read by observeWorkerModelWait.
   const watcher = Object.assign(observer(db, screen), {
     headlessTerminals: new Map([['pty-1', headlessState]]),
     readLiveTerminalScreenLines: () => {
@@ -340,6 +341,7 @@ it('preserves a Claude stall across pane resize reflow and clears it when reply 
     outputSequence: 10,
     emulator: { getAppliedSize: () => ({ cols, rows }) }
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub only sets fields read by observeWorkerModelWait.
   const watcher = Object.assign(observer(db, screen), {
     headlessTerminals: new Map([['pty-1', headlessState]])
   }) as RuntimeTerminalWorkerModelWait

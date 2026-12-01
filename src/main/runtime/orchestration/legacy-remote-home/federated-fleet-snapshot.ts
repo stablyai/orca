@@ -100,6 +100,7 @@ export async function readFederatedFleetSnapshots(args: {
       if (snapshotRemainingMs <= 0) {
         return { observations: [], error: error('home_budget_exhausted') }
       }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: callOrchestrationWorkerServer returns the federationFleetSnapshot response shape.
       const snapshot = (await args.runtime.callOrchestrationWorkerServer(
         server.environmentId,
         'orchestration.federationFleetSnapshot',

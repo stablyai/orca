@@ -149,7 +149,9 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
       this.batchingPanes.add(toPaneKey)
     }
     const wait = this.modelWaits.get(from)
-    if (!wait) return
+    if (!wait) {
+      return
+    }
     this.modelWaits.delete(from)
     clearWaitStall(this.modelWaits.get(toPaneKey))
     wait.paneKey = toPaneKey
@@ -211,7 +213,9 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
 
   private async modelWaitElapsed(paneKey: string): Promise<void> {
     const wait = this.modelWaits.get(paneKey)
-    if (!wait) return
+    if (!wait) {
+      return
+    }
     const rearm = (delayMs: number) =>
       this.modelWaitTimers.deferUnlessPending(paneKey, delayMs, (key) => {
         void this.modelWaitElapsed(key)
@@ -263,8 +267,11 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
       return
     }
     // No worker on the pane: nothing to tell anyone until its next hook.
-    if (keep) rearm(TERMINAL_MODEL_WAIT_MS)
-    else this.endModelWait(paneKey)
+    if (keep) {
+      rearm(TERMINAL_MODEL_WAIT_MS)
+    } else {
+      this.endModelWait(paneKey)
+    }
   }
 
   private fromNestedSession(paneKey: string, event: AgentHookEventPayload): boolean {
