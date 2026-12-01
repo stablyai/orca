@@ -10,17 +10,10 @@ import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data
 // Teardown (4 s) + store saves (2 s) stay 2 s under this bound on every platform so ShipIt,
 // NSIS (22 s grace in config/nsis/orca-process-check.nsh), and AppImage are never stranded.
 export const UPDATE_INSTALL_EXIT_TIMEOUT_MS = 8_000
-export const WINDOWS_UPDATE_INSTALL_EXIT_TIMEOUT_MS = UPDATE_INSTALL_EXIT_TIMEOUT_MS
-// Older releases allowed up to 20 s to exit during an update; NSIS keeps its grace above that.
-export const LEGACY_UPDATE_INSTALL_EXIT_TIMEOUT_MS = 20_000
-
-export function updateInstallExitTimeoutMs(): number {
-  return UPDATE_INSTALL_EXIT_TIMEOUT_MS
-}
 
 let exitTimer: ReturnType<typeof setTimeout> | null = null
 
-export function armUpdateInstallExitWatchdog(timeoutMs = updateInstallExitTimeoutMs()): void {
+export function armUpdateInstallExitWatchdog(timeoutMs = UPDATE_INSTALL_EXIT_TIMEOUT_MS): void {
   if (exitTimer) {
     return
   }

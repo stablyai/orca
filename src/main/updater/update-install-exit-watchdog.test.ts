@@ -4,11 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ app: { exit: vi.fn() } }))
 
-import {
-  LEGACY_UPDATE_INSTALL_EXIT_TIMEOUT_MS,
-  UPDATE_INSTALL_EXIT_TIMEOUT_MS,
-  updateInstallExitTimeoutMs
-} from './update-install-exit-watchdog'
+import { UPDATE_INSTALL_EXIT_TIMEOUT_MS } from './update-install-exit-watchdog'
 import {
   finishQuitTeardown,
   quitDataStoreDeadlineMs,
@@ -32,11 +28,9 @@ describe('Update exit budget', () => {
     const check = readFileSync(join(process.cwd(), 'config/nsis/orca-process-check.nsh'), 'utf8')
     const grace = Number(/!define ORCA_UPDATE_EXIT_GRACE_MS (\d+)/.exec(check)?.[1])
     expect(grace).toBeGreaterThan(0)
-    expect(updateInstallExitTimeoutMs()).toBe(8_000)
     expect(UPDATE_INSTALL_EXIT_TIMEOUT_MS).toBe(8_000)
-    expect(grace - updateInstallExitTimeoutMs()).toBeGreaterThanOrEqual(2_000)
-    // The outgoing app may be an older release whose Windows update exit took up to 20 s.
-    expect(grace - LEGACY_UPDATE_INSTALL_EXIT_TIMEOUT_MS).toBeGreaterThanOrEqual(2_000)
+    // The outgoing app may be an older release whose update exit took up to 20 s.
+    expect(grace - 20_000).toBeGreaterThanOrEqual(2_000)
   })
 
   // The watchdog arms when the install commits, slightly before quit starts, so the data saves
@@ -65,7 +59,7 @@ describe('Update exit budget', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const start = Date.now()
 
-    await vi.advanceTimersByTimeAsync(updateInstallExitTimeoutMs() - 1)
+    await vi.advanceTimersByTimeAsync(UPDATE_INSTALL_EXIT_TIMEOUT_MS - 1)
 
     const at = (name: string): number =>
       Number(events.find((event) => event.startsWith(`${name}@`))?.split('@')[1]) - start
@@ -75,7 +69,7 @@ describe('Update exit budget', () => {
       'quit'
     ])
     expect(at('data-stores')).toBe(4_000)
-    expect(at('diagnostics')).toBeLessThanOrEqual(updateInstallExitTimeoutMs() - 2_000)
+    expect(at('diagnostics')).toBeLessThanOrEqual(UPDATE_INSTALL_EXIT_TIMEOUT_MS - 2_000)
     expect(at('quit')).toBe(7_000)
     expect(quitTeardownDeadlineMs(true)).toBe(4_000)
     expect(quitWorkerStoreDeadlineMs(true)).toBe(2_000)

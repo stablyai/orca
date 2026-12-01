@@ -11,7 +11,6 @@ import { mainProcessState } from '../main-process-state'
 import { quitTeardownStartGate } from '../quit/quit-teardown-start-gate'
 import { registerUpdaterService } from '../../updater/updater-service-slot'
 import {
-  focusExistingWindow,
   openSettingsFromSystemMenu,
   sendOpenWorktreePalette,
   setMainWindowOpener,
@@ -48,6 +47,7 @@ function createFakeWindow(): {
 
 describe('main-window-actions update quit guards', () => {
   let quittingForUpdate = false
+  let nativeInstallUnderWay = false
   let openWindow: ReturnType<typeof vi.fn<() => BrowserWindow>>
 
   beforeEach(() => {
@@ -55,6 +55,7 @@ describe('main-window-actions update quit guards', () => {
     vi.stubEnv('ORCA_ORCAD_SIDECAR', '')
     vi.stubEnv('ORCA_E2E_HEADLESS', '')
     quittingForUpdate = false
+    nativeInstallUnderWay = false
     quitTeardownStartGate.resetForTests()
     mainProcessState.mainWindow = null
     mainProcessState.isQuitting = false
@@ -63,7 +64,7 @@ describe('main-window-actions update quit guards', () => {
     registerUpdaterService({
       getUpdateStatus: () => ({ state: 'idle' }),
       isQuittingForUpdate: () => quittingForUpdate,
-      isNativeUpdateInstallUnderWay: () => quittingForUpdate,
+      isNativeUpdateInstallUnderWay: () => nativeInstallUnderWay,
       applyTeamPolicyBeforeQuit: () => {},
       applyAutomaticUpdatesSetting: () => {}
     })
@@ -75,20 +76,36 @@ describe('main-window-actions update quit guards', () => {
     mainProcessState.mainWindow = null
   })
 
-  it('does not reveal an existing main window or open one from tray while quitting for update', () => {
+  it('does not reveal an existing main window or open one once the native install is closing windows', () => {
     const fake = createFakeWindow()
     mainProcessState.mainWindow = fake.window
     quittingForUpdate = true
+    nativeInstallUnderWay = true
 
     showMainWindowFromTray()
     openSettingsFromSystemMenu()
     sendOpenWorktreePalette()
-    focusExistingWindow()
 
     expect(fake.show).not.toHaveBeenCalled()
     expect(fake.showInactive).not.toHaveBeenCalled()
     expect(fake.focus).not.toHaveBeenCalled()
     expect(fake.send).not.toHaveBeenCalled()
+
+    mainProcessState.mainWindow = null
+    showMainWindowFromTray()
+    expect(openWindow).not.toHaveBeenCalled()
+  })
+
+  // Preflight can abort and deferred macOS staging can stall; the live window must stay reachable.
+  it('keeps the existing window reachable before the native install starts, without opening a new one', () => {
+    const fake = createFakeWindow()
+    mainProcessState.mainWindow = fake.window
+    quittingForUpdate = true
+
+    showMainWindowFromTray()
+    sendOpenWorktreePalette()
+    expect(fake.show.mock.calls.length + fake.showInactive.mock.calls.length).toBeGreaterThan(0)
+    expect(fake.send).toHaveBeenCalledWith('ui:toggleWorktreePalette', { openOnly: true })
 
     mainProcessState.mainWindow = null
     showMainWindowFromTray()

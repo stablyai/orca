@@ -11,7 +11,11 @@ import type { UpdateCheckOptions } from '../../../shared/updater/update-status-t
 import type { AppMenuQuitHandlers } from '../../menu/app-menu-quit-item'
 import type { createWebContentsTimedFlag } from './web-contents-timed-flag'
 import { recordCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
-import { isQuittingForUpdate, loadUpdaterService } from '../../updater/updater-service-slot'
+import {
+  isNativeUpdateInstallUnderWay,
+  isQuittingForUpdate,
+  loadUpdaterService
+} from '../../updater/updater-service-slot'
 import {
   createSystemTray,
   setMacMenuBarIconVisible,
@@ -46,13 +50,11 @@ export function setMainWindowOpener(
   openWindow = opener
 }
 
+// Not isQuittingForUpdate: preflight and deferred staging can abort or stall with the app still in use.
 const isWindowRevealBlocked = (): boolean =>
-  isQuittingForUpdate() || quitTeardownStartGate.hasStarted()
+  isNativeUpdateInstallUnderWay() || quitTeardownStartGate.hasStarted()
 
 export function focusExistingWindow(request: DesktopActivationRequest = {}): void {
-  if (isQuittingForUpdate()) {
-    return
-  }
   focusExistingMainWindow({
     app,
     background: request.background === true,
@@ -74,9 +76,11 @@ export function showMainWindowFromTray(): void {
     safelyRevealWindow(state.mainWindow)
     return
   }
-  void Promise.resolve(openWindow()).catch((error: unknown) =>
-    console.warn('[window] Failed to open main window', error)
-  )
+  if (!isQuittingForUpdate()) {
+    void Promise.resolve(openWindow()).catch((error: unknown) =>
+      console.warn('[window] Failed to open main window', error)
+    )
+  }
 }
 
 /** Shows the main window and sends it a one-shot intent, also queued for a renderer that mounts later. */
@@ -151,7 +155,7 @@ export function showMessageBoxOnMainWindow(
  */
 export function quitAndStopAllSessionsFromUserCommand(): void {
   // Why: under orca serve a user Quit only closes the windows (#15537), so this would never quit.
-  if (state.isServeMode || quitAndStopAllSessionsConfirming || isQuittingForUpdate()) {
+  if (state.isServeMode || quitAndStopAllSessionsConfirming || isWindowRevealBlocked()) {
     return
   }
   quitAndStopAllSessionsConfirming = true
@@ -235,7 +239,7 @@ export function getSystemTrayOptions(): SystemTrayOptions | null {
     onOpen: showMainWindowFromTray,
     onOpenSettings: openSettingsFromSystemMenu,
     onCheckForUpdates: () => {
-      if (isQuittingForUpdate()) {
+      if (isWindowRevealBlocked()) {
         return
       }
       showMainWindowFromTray()
@@ -258,7 +262,7 @@ export function getAppMenuQuitHandlers(): AppMenuQuitHandlers {
 export function syncMacMenuBarIcon(showMenuBarIcon: boolean, onCreated?: () => void): void {
   void loadCachedRolloutConfig().then(() => {
     const options = process.platform === 'darwin' && !state.isServeMode && getSystemTrayOptions()
-    if (options && !state.isQuitting && !isQuittingForUpdate()) {
+    if (options && !state.isQuitting) {
       setMacMenuBarIconVisible(showMenuBarIcon, { ...options, onCreated })
     }
   })
@@ -270,13 +274,7 @@ export function createSystemTrayDeferred(
 ): () => void {
   let trayCreated = false
   return () => {
-    if (
-      trayCreated ||
-      window.isDestroyed() ||
-      state.isQuitting ||
-      isQuittingForUpdate() ||
-      !state.store
-    ) {
+    if (trayCreated || window.isDestroyed() || state.isQuitting || !state.store) {
       return
     }
     trayCreated = true
