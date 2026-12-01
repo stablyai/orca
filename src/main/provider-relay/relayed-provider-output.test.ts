@@ -1,7 +1,13 @@
 import { Readable } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
 import { RelayedProviderOutput } from './relayed-provider-output'
-import { cutHeldOutput } from './relayed-provider-held-output'
+import { cutHeldOutput, RelayedProviderHeldOutput } from './relayed-provider-held-output'
+import { attachContinuation, RelayedProviderContinuation } from './relayed-provider-continuation'
+import {
+  CODEX_RELAY_ITEM_CONTINUATION,
+  codexRelayContinuedItemId
+} from '../codex/app-server/codex-relay-item-continuation'
+import { EMPTY_RELAY_ATTACH } from './fake-provider-relay-channel.test-fixture'
 import { jsonProperty } from '../../shared/json-stream/json-value-property'
 import { createProviderRecordReader } from '../provider-process/provider-record-reader'
 
@@ -483,5 +489,166 @@ describe('relayed provider output', () => {
       chars: 4,
       through: 3
     })
+  })
+
+  it('does not redeliver a pending request on reconnect after release() already handed it on', async () => {
+    const stdout = new Readable({ read() {} })
+    const delivered: string[] = []
+    const req7 = JSON.stringify({ id: 7, method: 'ask' })
+    stdout.on('data', (chunk: Buffer) => {
+      for (const line of chunk.toString().split('\n').filter(Boolean)) {
+        delivered.push(line)
+        if (line === req7) {
+          stdout.pause()
+        }
+      }
+    })
+
+    const output = new RelayedProviderOutput({
+      stdout,
+      passWhileHeld: () => false,
+      ack: async () => {}
+    })
+    output.restartAt(0)
+    output.line('relayPending', 7, req7)
+    output.line('relayData', 8, JSON.stringify({ n: 8 }))
+
+    await settle()
+    void output.release()
+    await settle()
+
+    expect(delivered.filter((line) => line === req7)).toHaveLength(1)
+    expect(output.holding).toBe(true)
+
+    output.restartAt()
+    expect(output.deliveredPending.has(7)).toBe(true)
+
+    output.line('relayPending', 7, req7)
+    stdout.resume()
+    await output.release()
+    await settle()
+
+    expect(delivered.filter((line) => line === req7)).toHaveLength(1)
+  })
+
+  it('clears consumed slots immediately in RelayedProviderHeldOutput during a 1024-turn slow drain and compacts past it', () => {
+    const windowSize = 128
+    const lineChars = 16 * 1024
+    const maxChars = windowSize * lineChars
+    const held = new RelayedProviderHeldOutput(maxChars)
+
+    const makeLine = (seq: number): string => {
+      const prefix = `${seq}:`
+      return prefix + 'x'.repeat(lineChars - prefix.length)
+    }
+
+    for (let seq = 1; seq <= windowSize; seq += 1) {
+      expect(held.hold(seq, makeLine(seq), true)).toBeNull()
+    }
+
+    for (let turn = 1; turn <= 1_024; turn += 1) {
+      expect(held.next()).toBeDefined()
+      const nextSeq = windowSize + turn
+      expect(held.hold(nextSeq, makeLine(nextSeq), true)).toBeNull()
+    }
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test inspects private held slots to verify cleared references
+    const internal = held as unknown as {
+      lines: ({ seq: number | null; line: string } | undefined)[]
+      releasedTo: number
+    }
+    let retainedConsumedSlots = 0
+    let retainedConsumedChars = 0
+    for (let i = 0; i < internal.releasedTo; i += 1) {
+      const slot = internal.lines[i]
+      if (slot && slot.line.length > 0) {
+        retainedConsumedSlots += 1
+        retainedConsumedChars += slot.line.length
+      }
+    }
+
+    expect(internal.releasedTo).toBe(1_024)
+    expect(held.retainedEntries).toBe(windowSize)
+    expect(retainedConsumedSlots).toBe(0)
+    expect(retainedConsumedChars).toBe(0)
+
+    // One more turn compacts the backing array so array length stays O(windowSize).
+    expect(held.next()).toBeDefined()
+    expect(internal.releasedTo).toBe(0)
+    expect(internal.lines.length).toBe(windowSize - 1)
+  })
+
+  it('drops saved lines for named items when merging attach metadata with a pre-release local held cut', () => {
+    const namedKey = JSON.stringify(['t1', 'm'])
+    const delta = (seq: number, itemId = 'm') =>
+      JSON.stringify({
+        method: 'item/agentMessage/delta',
+        params: { threadId: 't1', itemId, delta: `${seq}:body` }
+      })
+    const localCut = new RelayedProviderContinuation(
+      CODEX_RELAY_ITEM_CONTINUATION,
+      'r-merge',
+      15,
+      15
+    )
+    const fromAttach = attachContinuation(CODEX_RELAY_ITEM_CONTINUATION, 'r-merge', 10, {
+      ...EMPTY_RELAY_ATTACH,
+      replayThroughSeq: 25,
+      truncatedThrough: 10,
+      cutKeys: [namedKey],
+      savedThrough: 20
+    })
+    expect(fromAttach).not.toBeNull()
+    localCut.mergeAttach(fromAttach!)
+
+    // Saved lines 16..20 for the named item are dropped, never replayed onto a continuation row.
+    for (let seq = 16; seq <= 20; seq += 1) {
+      expect(localCut.lines(seq, delta(seq, 'm'), undefined)).toEqual([])
+    }
+    // Past savedThrough, the named item continues on a continuation row.
+    const pastSaved = localCut.lines(21, delta(21, 'm'), undefined)
+    expect(pastSaved).toHaveLength(1)
+    const continuedId = jsonProperty(jsonProperty(JSON.parse(pastSaved[0]!), 'params'), 'itemId')
+    expect(typeof continuedId === 'string' && codexRelayContinuedItemId(continuedId)).not.toBeNull()
+
+    // An unnamed item cut by the local held cut still moves to a continuation row at seq 16.
+    const unnamedOut = localCut.lines(16, delta(16, 'other'), undefined)
+    expect(unnamedOut).toHaveLength(1)
+    const unnamedId = jsonProperty(jsonProperty(JSON.parse(unnamedOut[0]!), 'params'), 'itemId')
+    expect(typeof unnamedId === 'string' && codexRelayContinuedItemId(unnamedId)).not.toBeNull()
+  })
+
+  it('keeps RelayedProviderContinuation.started bounded as complete items pass through', () => {
+    const continuation = new RelayedProviderContinuation(
+      {
+        item: (line) => {
+          const parsed: unknown = JSON.parse(line)
+          const key = jsonProperty(parsed, 'k')
+          return typeof key === 'string'
+            ? {
+                key,
+                start: jsonProperty(parsed, 's') === true,
+                end: jsonProperty(parsed, 'e') === true
+              }
+            : null
+        },
+        rekey: (line) => line,
+        start: (line) => line
+      },
+      'r-bound',
+      1,
+      10_000
+    )
+
+    for (let i = 1; i <= 500; i += 1) {
+      continuation.lines(i * 2, JSON.stringify({ k: `one-shot-${i}`, s: true, e: true }), undefined)
+      continuation.lines(i * 2 + 1, JSON.stringify({ k: `pair-${i}`, s: true }), undefined)
+      continuation.lines(i * 2 + 2, JSON.stringify({ k: `pair-${i}`, e: true }), undefined)
+    }
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test inspects private continuation sets to verify bounded retention
+    const internal = continuation as unknown as { started: Set<string>; moved: Map<string, string> }
+    expect(internal.started.size).toBe(0)
+    expect(internal.moved.size).toBe(0)
   })
 })

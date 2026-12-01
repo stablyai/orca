@@ -1,3 +1,12 @@
+/** Acks batch this long after output; the daemon asks sooner (relayAckWanted) when it holds a lot. */
+const ACK_DELAY_MS = 1_000
+
+export function ownRelayAckTimer(run: () => void): () => void {
+  const timer = setTimeout(run, ACK_DELAY_MS)
+  timer.unref?.()
+  return () => clearTimeout(timer)
+}
+
 /**
  * One ack runs with at most one waiting behind it: later asks join the waiting one (a forced ask
  * makes it forced), which reads the output's state only when it runs.

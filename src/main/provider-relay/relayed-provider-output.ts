@@ -1,72 +1,25 @@
-import type { Readable } from 'node:stream'
 import { jsonProperty } from '../../shared/json-stream/json-value-property'
 import type * as RelayProtocol from '../daemon/protocol/daemon-provider-relay-protocol'
-import { RelayedProviderHeldOutput } from './relayed-provider-held-output'
+import { RelayedProviderReplayPump } from './relayed-provider-replay-pump'
 import { RelayedProviderConsumption } from './relayed-provider-consumption'
-import { RelayedProviderAckQueue } from './relayed-provider-ack-queue'
+import { ownRelayAckTimer, RelayedProviderAckQueue } from './relayed-provider-ack-queue'
 import { RelayedProviderDeliveredRequests } from './relayed-provider-delivered-requests'
-import { relayAckFlags, type ProviderRelayAckFlags } from './relayed-provider-cut-keys'
-import { RelayedProviderKeptLines, relayHandOffWaitMs } from './relayed-provider-kept-lines'
+import {
+  relayAckFlags,
+  type ProviderRelayAckFloor,
+  type RelayedProviderOutputOptions
+} from './relayed-provider-cut-keys'
+import {
+  awaitRelayPreamble,
+  RelayedProviderKeptLines,
+  relayHandOffWaitMs
+} from './relayed-provider-kept-lines'
 import type { RelayedProviderContinuation } from './relayed-provider-continuation'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 
-/** Acks batch this long after output; the daemon asks sooner (relayAckWanted) when it holds a lot. */
-const ACK_DELAY_MS = 1_000
+export type { ProviderRelayAckFloor }
+
 const seqOf = (value: unknown): number => (typeof value === 'number' ? value : 0)
-/**
- * A held replay is handed on in slices of about this much text, yielding between them: the
- * stream hands a slice to its reader in one run, so the slice bounds main's longest run.
- */
-const RELEASE_SLICE_CHARS = 64 * 1024
-
-/**
- * The provider's view of its open streamed items: it sees every agent line with its seq before the
- * line is handed on, and names the seq of the earliest item still open. Acks stay below it, so a
- * reattach replays that item whole onto its own row (rows are keyed by the provider's own ids).
- */
-export type ProviderRelayAckFloor = {
-  observe: (seq: number, line: string) => void
-  /** The first line still needed after a crash, for an ack covering lines through `through`;
-   *  items starting at or before `released` (let go already) are held no more. */
-  floor: (through?: number, released?: number) => number | null
-  /** True once after the floor rose past an open item's start on purpose (its replay will be cut). */
-  tookCut?: () => boolean
-  /** A forced ack (the daemon's file cap) released everything through `seq`: items it held that
-   *  started there can't be kept whole any more, so they hold nothing from now on. */
-  released?: (seq: number) => void
-  /** The items a cut now splits, as the continuation keys them; a reattach moves exactly those.
-   *  `through`: a release lets go of lines through it, splitting items open there too. */
-  cutKeys?: (through?: number) => string[]
-  /** Given once a way to ask for an ack, for a floor that drops without a new line. */
-  wake?: (ack: () => void) => void
-  /** Every ack names what a replay would split (`cutKeys`), not only a cut's. */
-  namesEveryAck?: boolean
-  /** The chat opens without its agent, so a held replay is never acked: at the daemon's cap the
-   *  agent waits instead of unsaved lines being let go. */
-  keepsHeldReplay?: boolean
-}
-
-type OutputOptions = {
-  ackFloor?: ProviderRelayAckFloor
-  stdout: Readable
-  /** Holds output until `release()`, except the lines this lets through (answers to new requests). */
-  passWhileHeld?: (line: string) => boolean
-  /**
-   * True once everything handed on is saved; false (streamed text still live) or a rejection
-   * leaves it unacked. `force` saves live text first, for when the daemon needs the ack.
-   */
-  durable?: (force: boolean) => Promise<boolean>
-  /** `keepFrom`: the daemon keeps lines from it on for a later attach, though `seq` is received. */
-  /**
-   * `cut`: this ack gives up an open kept span. `held`: the kept lines are a held replay the
-   * journal can't save yet. The reply's `ackedThrough` says how far the daemon really released.
-   */
-  ack: (seq: number, keepFrom?: number, flags?: ProviderRelayAckFlags) => Promise<unknown>
-  /** A shared tick for the next ack (one timer per daemon connection); its own timer otherwise. */
-  scheduleAck?: (run: () => void) => () => void
-  /** Held output past its cap was let go through `through`: what follows may continue cut items. */
-  onHeldCut?: (through: number) => void
-}
 
 /**
  * A relay's output cursor: lines in seq order onto stdout, each request once, and acks that only
@@ -97,9 +50,9 @@ export class RelayedProviderOutput {
   /** Requests already handed on; an attach forgets those the daemon no longer holds. */
   readonly deliveredPending = new RelayedProviderDeliveredRequests()
   private preambleArrived: (() => void) | null = null
-  /** Until the slices of a held replay reach the end, it stays held. */
-  private held: RelayedProviderHeldOutput | null
-  private releasing: Promise<void> | null = null
+  private readonly pump: RelayedProviderReplayPump
+  /** Permanent hand-off freeze: no more lines are accepted or released once `detach()` starts. */
+  private freezing = false
   /** Set when a replay may start inside an open item: items cut by that move to continuation rows. */
   private continuation: RelayedProviderContinuation | null = null
   private readonly consumption = new RelayedProviderConsumption(() => {
@@ -113,8 +66,21 @@ export class RelayedProviderOutput {
   private readonly acks = new RelayedProviderAckQueue((force) => this.ackNow(force))
   private stopped = false
 
-  constructor(private readonly options: OutputOptions) {
-    this.held = options.passWhileHeld ? new RelayedProviderHeldOutput() : null
+  constructor(private readonly options: RelayedProviderOutputOptions) {
+    this.pump = new RelayedProviderReplayPump({
+      stdout: options.stdout,
+      passWhileHeld: options.passWhileHeld,
+      heldMaxChars: options.heldMaxChars,
+      heldMaxEntries: options.heldMaxEntries,
+      isStoppedOrFrozen: () => this.stopped || this.freezing,
+      push: (seq, line) => this.push(seq, line),
+      advanceDelivered: (seq) => {
+        this.deliveredSeq = Math.max(this.deliveredSeq, seq)
+      },
+      onHeldCut: options.onHeldCut,
+      onTailOverflow: options.onTailOverflow,
+      onProgress: options.onHoldProgress
+    })
     options.ackFloor?.wake?.(() => this.scheduleAck())
   }
 
@@ -128,7 +94,7 @@ export class RelayedProviderOutput {
       this.releasedThrough = fromSeq
       this.consumption.reset(fromSeq)
     }
-    for (const seq of this.held?.reset() ?? []) {
+    for (const seq of this.pump.reset()) {
       this.deliveredPending.delete(seq)
     }
     this.kept.lines.clear()
@@ -136,8 +102,15 @@ export class RelayedProviderOutput {
     return this.pushedSeq
   }
 
+  /** Prepares a fresh held buffer for a tail-overflow reattach from `pushedSeq`. */
+  beginTailReattach(): number {
+    this.pump.beginTailReattach(this.pushedSeq)
+    this.deliveredSeq = this.pushedSeq
+    return this.pushedSeq
+  }
+
   line(event: RelayProtocol.ProviderRelayDataEvent['event'], seq: number, line: string): void {
-    if (this.stopped) {
+    if (this.stopped || this.freezing) {
       return
     }
     if (event === 'relayInitialize') {
@@ -147,13 +120,16 @@ export class RelayedProviderOutput {
     }
     // A fresh spawn's re-sent kept lines after a dropped stream are never read, so never held.
     if (event === 'relayKept') {
-      return void (this.kept.take(this.held !== null, seq, line) && this.preambleArrived?.())
+      return void (this.kept.take(this.pump.holding, seq, line) && this.preambleArrived?.())
     }
     if (event === 'relayPending') {
+      if (this.pump.tailOverflow) {
+        return
+      }
       if (!this.deliveredPending.has(seq)) {
         this.deliveredPending.add(seq)
-        if (this.held) {
-          this.held.holdRequest(seq, line)
+        if (this.pump.held) {
+          this.pump.held.holdRequest(seq, line)
         } else {
           this.push(null, line)
         }
@@ -161,10 +137,25 @@ export class RelayedProviderOutput {
       this.preambleArrived?.()
       return
     }
+    if (
+      this.pump.awaitingTailReattach &&
+      seq > this.pump.tailReattachFromSeq &&
+      seq <= this.deliveredSeq
+    ) {
+      // Stale pre-takeover frame arrived on the stream before the new attach's replay started.
+      for (const pendingSeq of this.pump.held?.reset() ?? []) {
+        this.deliveredPending.delete(pendingSeq)
+      }
+      this.pump.tailOverflow = false
+      this.deliveredSeq = this.pump.tailReattachFromSeq
+    }
+    if (this.pump.tailOverflow) {
+      return
+    }
     if (seq <= this.deliveredSeq) {
       return
     }
-    this.deliver(seq, this.deliveredPending.has(seq) ? null : line)
+    this.pump.deliver(seq, this.deliveredPending.has(seq) ? null : line)
   }
 
   /**
@@ -174,25 +165,15 @@ export class RelayedProviderOutput {
    * the attach asked for kept lines, so it waits for those it names too.
    */
   awaitPreamble(attach: RelayProtocol.ProviderRelayAttachResult, timeoutMs: number, kept = false) {
-    const { initializeResultSent: initialize, pending: pendingSeqs } = attach
-    const keptSeqs = kept ? (attach.kept ?? []).map((line) => line.seq) : []
-    const here = (): boolean =>
-      (!initialize || this.initializeLine !== null) &&
-      pendingSeqs.every((seq) => this.deliveredPending.has(seq)) &&
-      keptSeqs.every((seq) => this.kept.lines.has(seq))
-    if (here()) {
-      return Promise.resolve()
-    }
-    return new Promise<void>((resolve) => {
-      const done = (): void => {
-        clearTimeout(timer)
-        this.preambleArrived = null
-        resolve()
-      }
-      const timer = setTimeout(done, timeoutMs)
-      timer.unref?.()
-      this.preambleArrived = () => void (here() && done())
-    })
+    return awaitRelayPreamble(
+      attach,
+      timeoutMs,
+      kept,
+      () => this.initializeLine !== null,
+      (seq) => this.deliveredPending.has(seq),
+      (seq) => this.kept.lines.has(seq),
+      (fn) => void (this.preambleArrived = fn)
+    )
   }
 
   /** The replay may start inside an open item; set before release. */
@@ -200,39 +181,37 @@ export class RelayedProviderOutput {
     this.continuation = continuation
   }
 
+  /** Merges an attach-derived or pre-release local cut continuation without wiping an existing one. */
+  mergeContinuation(continuation: RelayedProviderContinuation | null): void {
+    if (!continuation) {
+      return
+    }
+    if (this.continuation) {
+      this.continuation.mergeAttach(continuation)
+      return
+    }
+    this.continuation = continuation
+  }
+
   /** Everything through `seq` (all handed on) was released, acked and given up by the daemon. */
   ackedThrough = (seq = this.pushedSeq): boolean =>
-    this.held === null && this.keptFrom === null && this.ackedSeq >= seq
+    !this.pump.holding && this.keptFrom === null && this.ackedSeq >= seq
 
   /** Output waits for the chat to be ready (`release()`). */
   get holding(): boolean {
-    return this.held !== null
+    return this.pump.holding
   }
 
-  /** Hands held output on in order, in slices; settles once nothing is held. */
-  release(): Promise<void> {
-    if (!this.held) {
-      return Promise.resolve()
-    }
-    this.releasing ??= new Promise<void>((resolve) => {
-      const slice = () => {
-        let chars = 0
-        for (let entry = this.held?.next(); entry; entry = this.held?.next()) {
-          this.push(entry.seq, entry.line)
-          chars += entry.line.length + 1
-          if (chars >= RELEASE_SLICE_CHARS && this.held?.more) {
-            setImmediate(slice)
-            return
-          }
-        }
-        this.held = null
-        this.releasing = null
-        resolve()
-      }
-      slice()
-    })
-    return this.releasing
+  /** Retained held-output stats for diagnostics and contract verification. */
+  get heldStats(): { retainedChars: number; retainedEntries: number } | null {
+    const held = this.pump.held
+    return held && { retainedChars: held.retainedChars, retainedEntries: held.retainedEntries }
   }
+
+  wakeRelease = (): void => this.pump.wake()
+  release = (): Promise<void> => this.pump.release()
+  abortStalledRelease = (): void => this.pump.abortStalled()
+  finishTailReattach = (): void => this.pump.finishTailReattach()
 
   /** Acks everything handed on now, after its durability barrier; `force` saves live text first. */
   settle(force = false, askedThrough = 0): Promise<void> {
@@ -259,35 +238,23 @@ export class RelayedProviderOutput {
     return withTimeout(this.consumption.allTaken(), waitMs, undefined)
   }
 
+  /** Permanently freezes output for hand-off while still allowing `flush()` to send the final ack. */
+  freeze(): void {
+    this.freezing = true
+    this.pump.cancel()
+  }
+
   /** No more acks: the relay was handed off. */
   stop(): void {
     this.stopped = true
+    this.freezing = true
+    this.pump.cancel()
     this.clearAckTimer()
   }
 
-  /** `seq` null is a held request (not a spool position); `line` null only advances the cursor. */
-  private deliver(seq: number | null, line: string | null): void {
-    if (seq !== null) {
-      this.deliveredSeq = Math.max(this.deliveredSeq, seq)
-    }
-    if (!this.held) {
-      this.push(seq, line)
-      return
-    }
-    if (line !== null && this.options.passWhileHeld?.(line)) {
-      // Handed on now, but the cursor waits behind the held lines before it.
-      this.push(null, line)
-      this.held.hold(seq, '', false)
-    } else {
-      const cutThrough = this.held.hold(seq, line ?? '', !this.releasing)
-      if (cutThrough !== null) {
-        this.options.onHeldCut?.(cutThrough)
-      }
-    }
-  }
-
-  private push(seq: number | null, given: string | null): void {
+  private push(seq: number | null, given: string | null): boolean {
     let line = given
+    let pushOk = true
     // The floor reads each line as it is handed on: acks only ever cover what was.
     if (line && seq !== null) {
       const lines = this.continuation?.lines(seq, line, this.options.ackFloor) ?? [line]
@@ -299,7 +266,9 @@ export class RelayedProviderOutput {
         this.options.ackFloor?.observe(seq, added)
         // Counted before it is handed on: a flowing reader takes it inside push.
         this.consumption.pushed(true, this.pushedSeq)
-        this.options.stdout.push(`${added}\n`)
+        if (!this.pump.stdoutClosed()) {
+          pushOk = this.options.stdout.push(`${added}\n`) && pushOk
+        }
       }
       if (line !== null) {
         this.options.ackFloor?.observe(seq, line)
@@ -311,9 +280,10 @@ export class RelayedProviderOutput {
     }
     // The reader makes no record of a blank line, so it counts as the cursor alone.
     this.consumption.pushed(line !== null && /\S/.test(line), this.pushedSeq)
-    if (line) {
-      this.options.stdout.push(`${line}\n`)
+    if (line && !this.pump.stdoutClosed()) {
+      pushOk = this.options.stdout.push(`${line}\n`) && pushOk
     }
+    return pushOk
   }
 
   private scheduleAck(): void {
@@ -324,7 +294,7 @@ export class RelayedProviderOutput {
       this.cancelAck = null
       void this.ack()
     }
-    this.cancelAck = this.options.scheduleAck?.(run) ?? ownAckTimer(run)
+    this.cancelAck = this.options.scheduleAck?.(run) ?? ownRelayAckTimer(run)
   }
 
   private clearAckTimer(): void {
@@ -341,7 +311,7 @@ export class RelayedProviderOutput {
     // Held for an opening chat, lines are received but not taken; the open waits on the agent,
     // which the daemon pauses at its cap until an ack, so its ask is answered by keeping them.
     const held = force && !this.options.ackFloor?.keepsHeldReplay
-    const heldFrom = held ? (this.held?.firstAfter(this.releasedThrough) ?? null) : null
+    const heldFrom = held ? (this.pump.held?.firstAfter(this.releasedThrough) ?? null) : null
     const target = Math.max(
       this.consumption.upTo(this.pushedSeq),
       heldFrom === null ? 0 : this.deliveredSeq
@@ -410,10 +380,4 @@ export class RelayedProviderOutput {
       // Unacked output is replayed on the next attach; a later ack covers it.
     }
   }
-}
-
-function ownAckTimer(run: () => void): () => void {
-  const timer = setTimeout(run, ACK_DELAY_MS)
-  timer.unref?.()
-  return () => clearTimeout(timer)
 }

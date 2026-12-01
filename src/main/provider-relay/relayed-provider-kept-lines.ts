@@ -1,3 +1,5 @@
+import type * as RelayProtocol from '../daemon/protocol/daemon-provider-relay-protocol'
+
 /** Lines the daemon kept for an attach (session state long since acked), by the seq they were
  *  spooled at. Only an attach whose output is held for its consumer reads them; once read, a later
  *  attach's (after a dropped stream) are not held again. */
@@ -32,3 +34,31 @@ let handOffDeadline: number | null = null
 
 export const relayHandOffWaitMs = (): number =>
   Math.max(0, (handOffDeadline ??= Date.now() + HAND_OFF_READER_WAIT_MS) - Date.now())
+
+export function awaitRelayPreamble(
+  attach: RelayProtocol.ProviderRelayAttachResult,
+  timeoutMs: number,
+  kept: boolean,
+  hasInitialize: () => boolean,
+  hasPending: (seq: number) => boolean,
+  hasKept: (seq: number) => boolean,
+  onArrive: (listener: (() => void) | null) => void
+): Promise<void> {
+  const { initializeResultSent: initialize, pending: pendingSeqs } = attach
+  const keptSeqs = kept ? (attach.kept ?? []).map((line) => line.seq) : []
+  const here = (): boolean =>
+    (!initialize || hasInitialize()) && pendingSeqs.every(hasPending) && keptSeqs.every(hasKept)
+  if (here()) {
+    return Promise.resolve()
+  }
+  return new Promise<void>((resolve) => {
+    const done = (): void => {
+      clearTimeout(timer)
+      onArrive(null)
+      resolve()
+    }
+    const timer = setTimeout(done, timeoutMs)
+    timer.unref?.()
+    onArrive(() => void (here() && done()))
+  })
+}

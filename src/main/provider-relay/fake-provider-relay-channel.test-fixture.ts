@@ -13,8 +13,10 @@ export const EMPTY_RELAY_ATTACH: ProviderRelayAttachResult = {
 
 /** One relay's daemon channel; `sink()` is what the child bound, for the test to send events on. */
 export function fakeProviderRelayChannel(members: {
-  attach: () => Promise<ProviderRelayAttachResult>
+  attach: (relayId: string, fromSeq: number) => Promise<ProviderRelayAttachResult>
   ack?: (relayId: string, seq: number, keepFrom?: number) => Promise<unknown>
+  detach?: (relayId: string, policy: unknown) => Promise<unknown>
+  close?: (relayId: string, grace?: 'brief') => Promise<unknown>
 }): { channel: ProviderRelayChannel; sink: () => ProviderRelaySink } {
   let bound: ProviderRelaySink | null = null
   const fake = {
@@ -24,11 +26,12 @@ export function fakeProviderRelayChannel(members: {
     },
     attach: members.attach,
     ack: members.ack ?? (async () => ({})),
+    detach: members.detach ?? (async () => ({})),
     scheduleAck: (run: () => void) => {
       const timer = setTimeout(run, 1_000)
       return () => clearTimeout(timer)
     },
-    close: async () => ({})
+    close: members.close ?? (async () => ({}))
   }
   return {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a relayed child calls only these members
