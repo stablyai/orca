@@ -54,8 +54,6 @@ export async function admitInNewChat(
       title: string
     }) => { sent: boolean; receipt: unknown } | Promise<{ sent: boolean; receipt: unknown }>
     release: () => void
-    /** A lost item-store response can leave an owed handoff even though admission threw. */
-    keepOnFailure?: (error: unknown) => boolean
   }
 ): Promise<unknown> {
   let chat: { id: string; title: string }
@@ -73,10 +71,8 @@ export async function admitInNewChat(
   try {
     admitted = await reservation.admit(chat)
   } catch (error) {
-    if (!reservation.keepOnFailure?.(error)) {
-      reservation.release()
-      await close()
-    }
+    reservation.release()
+    await close()
     throw error
   }
   if (!admitted.sent) {
@@ -90,7 +86,7 @@ export async function admitInNewChat(
 
 /** The request is already delivered, so a tab that can't be shown only leaves the chat in the bot's
  *  Chats, where it was before; reopening it from there publishes the same tab. */
-export async function showConversationTab(
+async function showConversationTab(
   runtime: OrcaRuntimeService,
   bot: Bot,
   sessionId: string

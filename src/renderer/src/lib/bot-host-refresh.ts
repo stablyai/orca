@@ -170,16 +170,11 @@ const BOT_LIST_KINDS: readonly BotChangeKind[] = ['bot', 'automations', 'setting
 export function followBotHostNotices(): () => void {
   return onBotsChanged(
     (hostId, scope) => {
-      if (!botChangeConcerns(scope, { kinds: BOT_LIST_KINDS })) {
-        if (scope?.needsYou) {
-          applyBotNeedsYou(hostId, scope.needsYou)
-          return
-        }
-        if (scope?.needsYouUnchanged) {
-          return
-        }
+      if (scope?.needsYou && !botChangeConcerns(scope, { kinds: BOT_LIST_KINDS })) {
+        applyBotNeedsYou(hostId, scope.needsYou)
+      } else {
+        void refreshBotHost(hostId)
       }
-      void refreshBotHost(hostId)
     },
     undefined,
     { kinds: [...BOT_LIST_KINDS, 'items'] }

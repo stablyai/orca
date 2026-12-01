@@ -10,12 +10,7 @@ import { BotItemError } from './bot-item-error'
 import { assertBotItemLinkRoom, linkWords, type BotItemLinkInput } from './bot-items-input'
 import { hasKeptWaitingAsks, waitingAskOf } from './bot-item-waiting-ask-keep'
 import { eventRecordOf, itemRecordOf, linkRecordOf, statusOf } from './bot-items-rows'
-import {
-  BOT_ITEM_HANDOFF_EVENT,
-  type BotItemEventRecord,
-  type BotItemLinkRecord,
-  type BotItemRecord
-} from './bot-items-schema'
+import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 
 export class BotItemsTables {
   /** The current write's first event, while one runs. */
@@ -81,10 +76,8 @@ export class BotItemsTables {
 
   events(uid: string, afterId: number, limit: number): BotItemEventRecord[] {
     return this.db
-      .prepare(
-        'SELECT * FROM item_events WHERE item_uid = ? AND id > ? AND kind != ? ORDER BY id LIMIT ?'
-      )
-      .all(uid, afterId, BOT_ITEM_HANDOFF_EVENT, limit)
+      .prepare('SELECT * FROM item_events WHERE item_uid = ? AND id > ? ORDER BY id LIMIT ?')
+      .all(uid, afterId, limit)
       .map(eventRecordOf)
   }
 
@@ -92,9 +85,9 @@ export class BotItemsTables {
   eventsBefore(uid: string, beforeId: number, limit: number): BotItemEventRecord[] {
     return this.db
       .prepare(
-        'SELECT * FROM item_events WHERE item_uid = ? AND (? = 0 OR id < ?) AND kind != ? ORDER BY id DESC LIMIT ?'
+        'SELECT * FROM item_events WHERE item_uid = ? AND (? = 0 OR id < ?) ORDER BY id DESC LIMIT ?'
       )
-      .all(uid, beforeId, beforeId, BOT_ITEM_HANDOFF_EVENT, limit)
+      .all(uid, beforeId, beforeId, limit)
       .map(eventRecordOf)
       .toReversed()
   }
@@ -106,8 +99,7 @@ export class BotItemsTables {
     data: Record<string, unknown>,
     /** Owes the item's chat a mail until the host has stored it. */
     mail: boolean,
-    now: number,
-    updateActivity = true
+    now: number
   ): number {
     const result = this.db
       .prepare(
@@ -127,9 +119,6 @@ export class BotItemsTables {
     if (this.action === null) {
       this.action = id
       this.db.prepare('UPDATE item_events SET action = ? WHERE id = ?').run(id, id)
-    }
-    if (!updateActivity) {
-      return id
     }
     this.db
       .prepare(

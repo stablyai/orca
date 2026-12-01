@@ -43,7 +43,6 @@ import { answersRequest, askedInConversation, botRequestSender } from './bot-req
 import type { PairedSender } from '../../../../../../shared/orchestration/mailbox/paired-sender-name'
 import { resolveBareOrchestrationRecipient } from './recipient-routing'
 import { handoffMailbox } from '../../../../orchestration/dock/worker-dock-delegations'
-import { handoffInProgress, stageItemHandoff } from './bot-item-handoff-admission'
 
 type SendParamsInput = Pick<
   z.infer<typeof SendParams>,
@@ -124,7 +123,7 @@ async function admitBotRequestMail(
     )
   }
   // Kept by uid: an item's number reads as a different item on a paired computer.
-  const items = params.item ? runtime.botItems.store(!args.itemOwner) : null
+  const items = params.item ? runtime.botItems.store() : null
   const item = items && params.item ? await resolveItem(items, params.item) : null
   const itemOwner = args.itemOwner
   const handoff = itemOwner && item && items ? { itemOwner, item, items } : null
@@ -177,7 +176,11 @@ async function admitBotRequestMail(
   ): { sent: false; receipt: unknown } => {
     const earlier = db.getMessageById(blocked.messageId)
     if (handoff && !earlier) {
-      throw handoffInProgress()
+      throw new OrchestrationError(
+        'delivery_in_progress',
+        'This item handoff is still being delivered. Read the item before trying again.',
+        { effectsApplied: false, retryable: true }
+      )
     }
     return {
       sent: false,
@@ -244,9 +247,8 @@ async function admitBotRequestMail(
     reserved = false,
     held?: HeldChat | null
   ) => {
-    const existing = reserved && transfer ? db.getMessageById(mail.id) : undefined
     const admission: BotRequestAdmission = reserved
-      ? { kind: 'sent', message: existing ?? db.admitReservedBotRequest(mail, args.onAdmitted) }
+      ? { kind: 'sent', message: db.admitReservedBotRequest(mail, args.onAdmitted) }
       : db.admitBotRequest({ ...request, message: mail, onAdmitted: args.onAdmitted })
     if (admission.kind !== 'sent') {
       return blockedReceipt(admission)
@@ -259,9 +261,6 @@ async function admitBotRequestMail(
       { message: exposeMessage(message), next: heldChatSentNext(record, held) },
       () => runtime.notifyMessageArrived(message.to_handle, message.type)
     )
-    if (existing) {
-      return { sent: true, receipt: sent.receipt }
-    }
     if (args.held) {
       args.held.push(sent.nudge)
     } else {
@@ -269,7 +268,6 @@ async function admitBotRequestMail(
     }
     return { sent: true, receipt: sent.receipt }
   }
-  const transfer = handoff ? stageItemHandoff(runtime, handoff) : undefined
   /** `--chat new`: the request opens a chat the bot starts for it, shown in its tab bar. */
   const inNewChat = () => {
     // Held before the chat is made, so a competing send makes none.
@@ -279,18 +277,19 @@ async function admitBotRequestMail(
     }
     return admitInNewChat(runtime, target, record, args.from, params.subject, {
       admit: async (chat) => {
-        const address = sessionAddress(chat.id)
-        const mail = prepareAdmission(address)
-        if (!transfer) {
-          return admit(mail, true)
+        const mail = prepareAdmission(sessionAddress(chat.id))
+        if (handoff) {
+          const { item, itemOwner, items } = handoff
+          // Finish the guarded write before publishing the mail or waking the new chat.
+          await items.moveChat(item.uid, item.version, itemOwner, chat)
         }
-        const eventId = await transfer.move(chat, { ...mail, toBotId: target.id })
-        const admitted = admit(prepareAdmission(address), true)
-        transfer.markSent(eventId)
+        const admitted = admit(mail, true)
+        if (handoff) {
+          runtime.botItems.changed([handoff.item])
+        }
         return admitted
       },
-      release: () => db.releaseBotRequest(messageId),
-      keepOnFailure: transfer?.keepOnFailure
+      release: () => db.releaseBotRequest(messageId)
     })
   }
   if (groupScope) {

@@ -27,12 +27,8 @@ import {
   botItemMailImages,
   botItemMailWithoutExpiredImages
 } from '../../../bots/bot-items-mail-text'
-import { BOT_ITEM_HANDOFF_EVENT, type BotItemMail } from '../../../bots/bot-items-schema'
+import type { BotItemMail } from '../../../bots/bot-items-schema'
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import {
-  itemHandoffMailFromEvent,
-  recoverItemHandoff
-} from './orchestration/messaging/bot-item-handoff-admission'
 
 /** A message id from the first item event it carries. */
 export function botItemMailId(eventId: number): string {
@@ -131,19 +127,6 @@ export async function sendBotItemMail(
   owed: BotItemMail
 ): Promise<boolean> {
   const db = runtime.getOrchestrationDb()
-  const handoff = owed.changes[0]?.event
-  if (handoff?.kind === BOT_ITEM_HANDOFF_EVENT) {
-    const mail = itemHandoffMailFromEvent(handoff.data)
-    const bot = runtime.bots.list().find((entry) => entry.id === owed.ownerBotId)
-    if (!mail || !bot || mail.toBotId !== bot.id) {
-      return true
-    }
-    if (!runtime.bots.enabled() || bot.paused) {
-      return false
-    }
-    const chatId = handoff.data.chatId
-    return recoverItemHandoff(runtime, bot, typeof chatId === 'string' ? chatId : owed.chatId, mail)
-  }
   const id = botItemMailId(owed.id)
   if (db.getMessageById(id) || notedSelfEchoes.get(db)?.has(owed.id)) {
     return true

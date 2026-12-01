@@ -66,10 +66,7 @@ export class BotChangeNotices {
     const count = this.deps.needsYouCounts
     // An unscoped notice re-reads the whole list anyway. A failed count sends the notice bare, and
     // its readers read the list instead.
-    const counted =
-      count && scope.kinds?.includes('items') && !scope.needsYouUnchanged
-        ? count().catch(() => null)
-        : undefined
+    const counted = count && scope.kinds?.includes('items') ? count().catch(() => null) : undefined
     if (!counted && !this.sending) {
       this.deps.emit(scope)
       return

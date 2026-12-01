@@ -20,12 +20,7 @@ import {
 } from './bot-items-input'
 import { eventRecordOf } from './bot-items-rows'
 import { skippedQuestionsOf } from './bot-item-waiting-ask-keep'
-import {
-  BOT_ITEM_HANDOFF_EVENT,
-  type BotItemEventRecord,
-  type BotItemMail,
-  type BotItemRecord
-} from './bot-items-schema'
+import type { BotItemEventRecord, BotItemMail, BotItemRecord } from './bot-items-schema'
 
 const OWED_MAIL_PAGE = 50
 
@@ -324,20 +319,13 @@ export class BotItemsOwner extends BotItemsWrites {
     return { mails: [...mails.values()], through }
   }
 
-  markMailSent(eventIds: readonly number[], handoffIds: readonly number[] = []): void {
+  markMailSent(eventIds: readonly number[]): void {
     this.transaction(() => {
-      if (eventIds.length) {
-        this.db
-          .prepare(
-            "UPDATE item_events SET mail = 'sent' WHERE mail = 'owed' AND id IN (SELECT value FROM json_each(?))"
-          )
-          .run(JSON.stringify(eventIds))
-      }
-      if (handoffIds.length) {
-        const deleteHandoffs =
-          'DELETE FROM item_events WHERE kind = ? AND id IN (SELECT value FROM json_each(?))'
-        this.db.prepare(deleteHandoffs).run(BOT_ITEM_HANDOFF_EVENT, JSON.stringify(handoffIds))
-      }
+      this.db
+        .prepare(
+          "UPDATE item_events SET mail = 'sent' WHERE mail = 'owed' AND id IN (SELECT value FROM json_each(?))"
+        )
+        .run(JSON.stringify(eventIds))
     })
   }
 }

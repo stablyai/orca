@@ -1,5 +1,5 @@
 // Which Dispatches any item links, held on the main side so a Dispatch row change no item links costs
-// no bots DB worker call. Every write through the store drops it; the next read reloads it from the file.
+// no bots DB worker call. Writes that may change links drop it so the next read reloads it.
 import type { BotItemsCallWrap, BotItemsOp, BotItemsRemote } from './bot-items-ops'
 
 const KEEPS_LINKS: ReadonlySet<BotItemsOp> = new Set<BotItemsOp>([
@@ -25,8 +25,7 @@ const KEEPS_LINKS: ReadonlySet<BotItemsOp> = new Set<BotItemsOp>([
   'ownerCommentByRequest',
   'owedMail',
   'owedCommentAttachmentUploads',
-  'moveChat',
-  'markMailSent'
+  'moveChat'
 ])
 
 export type TrackedBotItems = {
