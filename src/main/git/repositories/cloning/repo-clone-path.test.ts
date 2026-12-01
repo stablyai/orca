@@ -47,5 +47,11 @@ describe('deriveCloneOwnerFromUrl', () => {
     ]
 
     expect(remotes.map(deriveCloneOwnerFromUrl)).toEqual(remotes.map(() => 'WebShop'))
+    // A real folder named _git in a local or scp path is still the owner.
+    expect(
+      ['/home/me/_git/repo', 'C:\\work\\_git\\repo', 'git@host:team/_git/repo'].map(
+        deriveCloneOwnerFromUrl
+      )
+    ).toEqual(['_git', '_git', '_git'])
   })
 })
