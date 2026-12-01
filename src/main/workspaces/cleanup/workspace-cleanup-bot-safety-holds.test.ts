@@ -656,7 +656,13 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
         }
       ],
       NOW,
-      { usageLimitChecker: { checkWorkspace: async () => 'unverified', coldReadsUsed: () => 0 } }
+      {
+        usageLimitChecker: {
+          checkWorkspace: async () => 'unverified',
+          coldReadsUsed: () => 0,
+          dispose: () => {}
+        }
+      }
     )
     expect(evaluations).toEqual([
       { action: 'keep', cause: 'bot-storage-unverified', reason: 'bot-workspace' }

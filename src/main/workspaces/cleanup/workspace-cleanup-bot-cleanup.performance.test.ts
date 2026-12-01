@@ -355,7 +355,8 @@ describe('bot worktree cleanup N/10N performance contracts', () => {
       store,
       usageLimitChecker: {
         checkWorkspace: coldCallSpy,
-        coldReadsUsed: () => 0
+        coldReadsUsed: () => 0,
+        dispose: () => {}
       }
     })
     expect(heldResults.every((r) => r.action === 'keep' && r.cause === 'active-workspace')).toBe(
