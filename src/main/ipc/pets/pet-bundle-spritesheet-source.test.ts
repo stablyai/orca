@@ -23,7 +23,11 @@ describe('resolveBundleSpritesheetSource ancestor symlink containment', () => {
     const outsideDir = makeTempDir()
     const bundleDir = makeTempDir()
     writeFileSync(join(outsideDir, 'leak.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]))
-    symlinkSync(outsideDir, join(bundleDir, 'assets'))
+    symlinkSync(
+      outsideDir,
+      join(bundleDir, 'assets'),
+      process.platform === 'win32' ? 'junction' : 'dir'
+    )
 
     await expect(
       resolveBundleSpritesheetSource(
@@ -33,7 +37,7 @@ describe('resolveBundleSpritesheetSource ancestor symlink containment', () => {
         },
         bundleDir
       )
-    ).rejects.toThrow()
+    ).rejects.toMatchObject({ failure: { errorCode: 'sheetPathEscapes' } })
   })
 
   it('accepts a normal nested spritesheet inside bundleDir', async () => {
