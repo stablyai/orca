@@ -17,7 +17,6 @@ import { botHomeFolder } from '../../../bots/bot-home'
 import { forgetBotToolCredentialsAsync } from '../../../bots/bot-tool-credentials-async'
 import { revokeBotToolSignIns } from '../../../bots/tool-oauth/bot-tool-oauth-revoke'
 import { botOwnTool, readBotToolServers } from '../../../bots/bot-tools-file'
-import { isMcpServersFeatureEnabled } from '../../../mcp-servers/mcp-servers-feature'
 import {
   addSortedBotTool,
   BOT_TOOL_SIGN_IN_NEEDS_UPDATE,
@@ -166,9 +165,7 @@ export const BOT_TOOLS_METHODS = [
       const bot = targetBot(params, context)
       const listed = await listBotTools(await botToolsHome(context.runtime, bot))
       const tools = botShareScopedView(context)?.['bots.tools.list'](listed) ?? listed
-      return isMcpServersFeatureEnabled()
-        ? { ...tools, hostMcpServers: bot.hostMcpServers === true }
-        : tools
+      return { ...tools, hostMcpServers: bot.hostMcpServers === true }
     }
   }),
   defineMethod({

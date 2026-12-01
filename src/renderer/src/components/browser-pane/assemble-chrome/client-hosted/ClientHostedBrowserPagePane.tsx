@@ -73,7 +73,7 @@ export function ClientHostedBrowserPagePane(props: Props) {
   const loadFailureRef = useRef<BrowserGuestMetadata['loadError']>(browserTab.loadError ?? null)
   const onUpdatePageStateRef = useRef(onUpdatePageState)
   const isActiveRef = useRef(isActive)
-  const attach = useClientHostedPageAttachment(browserTab.id, onUpdatePageState)
+  const attach = useClientHostedPageAttachment(browserTab.id, onUpdatePageState, loadFailureRef)
   const { attachmentError, setAttachmentError, wakeWhenShown, recoverLostGuest } = attach
   const [findOpen, setFindOpen] = useState(false)
   const [paneRoot, setPaneRoot] = useState<HTMLDivElement | null>(null)
@@ -109,8 +109,8 @@ export function ClientHostedBrowserPagePane(props: Props) {
     browserTab: initialization.reloadPage,
     onInitializationAction: initialization.initializationAction,
     webviewRef,
-    retryGuestRecoveryRef: attach.retryGuestRecoveryRef,
-    onUpdatePageStateRef
+    onUpdatePageStateRef,
+    ...attach.reloadRecovery
   })
 
   useBrowserClientHostedPopupNotices(browserTab.id)

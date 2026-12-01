@@ -262,6 +262,7 @@ export function RemoteBrowserPagePane({
     handleRemotePointerDown,
     handleRemotePointerUp,
     handleRemotePointerMove,
+    attachKeyboardProxy,
     keyboardProxyHandlers,
     runRemoteEditCommand,
     selectPopupElement
@@ -387,6 +388,7 @@ export function RemoteBrowserPagePane({
         attachFileDrop={attachFileDrop}
         imageRef={imageRef}
         keyboardProxyRef={keyboardProxyRef}
+        attachKeyboardProxy={attachKeyboardProxy}
         feedbackBadgeRef={zoom.feedbackBadgeRef}
         find={find}
         frameUrl={frameUrl}

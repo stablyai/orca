@@ -1838,6 +1838,8 @@
       "runArchiveTitle": "Запустить скрипт архивации из {{repoName}}?",
       "archiveScriptChangedTitle": "Скрипт архивации в {{repoName}} изменился",
       "archiveDescription": "orca.yaml этого репозитория запускается перед удалением рабочего пространства. Запускайте его, только если доверяете этому репозиторию.",
+      "archiveSharedFolderDescription": "Все рабочие пространства этого проекта используют общую папку {{folder}}. Скрипт архивации из orca.yaml этого проекта запускается в ней перед удалением рабочего пространства. Запускайте его, только если доверяете этому проекту.",
+      "archiveSharedFolderUnnamedDescription": "Все рабочие пространства этого проекта используют одну общую папку. Скрипт архивации из orca.yaml этого проекта запускается в ней перед удалением рабочего пространства. Запускайте его, только если доверяете этому проекту.",
       "archiveScriptLabel": "Скрипт архивации",
       "newArchiveScriptLabel": "Новый скрипт архивации",
       "runOnce": "Запустить один раз",
@@ -5857,7 +5859,14 @@
       "isolationUnavailableAndroid": "Для Orca нужен Android System WebView или Chrome версии 99 или новее. Обновите его в Play Маркете или выберите более новый в «Параметры разработчика > Реализация WebView».",
       "webViewInUse": "На этом устройстве установлен {{name}} {{version}}.",
       "downloadingLatestApp": "Скачивание последней версии",
-      "downloadProgressFromHost": "с {{host}} · {{progress}}"
+      "downloadProgressFromHost": "с {{host}} · {{progress}}",
+      "sameBuildFailed": "Ваш компьютер по-прежнему отдаёт ту же сборку приложения. Обновите Orca на компьютере или откройте диагностику.",
+      "generationUnreadableDetail": "Не удалось прочитать кэшированные файлы приложения.",
+      "pageFaultDetail": "При открытии приложения произошла ошибка.",
+      "documentLoadTimeoutDetail": "Загрузка приложения заняла слишком много времени.",
+      "pageReadyTimeoutDetail": "Приложение загрузилось, но не завершило запуск.",
+      "documentLoadFailedDetail": "Не удалось загрузить страницу.",
+      "diagnostics": "Диагностика"
     },
     "pageRouteUnavailable": {
       "updateTitle": "Обновите Orca",
@@ -5868,6 +5877,11 @@
     },
     "downloadProgress": {
       "megabytes": "{{received}} из {{total}} МБ"
+    },
+    "iosTooOld": {
+      "update": "Для Orca нужна iOS {{version}} или новее. Обновите её в «Настройки > Основные > Обновление ПО».",
+      "cannotUpdate": "Для Orca нужна iOS {{version}} или новее, но на это устройство её установить нельзя.",
+      "noUpdateOffered": "Если обновление не предлагается, Orca не сможет работать на этом устройстве."
     }
   },
   "workspace": {

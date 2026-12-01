@@ -43,6 +43,8 @@ type WorktreeCardStatusSlotProps = {
   showStatus: boolean
   showUnreadAction: boolean
   isUnread: boolean
+  /** A browser tab in this workspace is holding a modal prompt until shown. */
+  hasHeldBrowserPrompt?: boolean
   /** A collapsed descendant's needs-you, failed or working state; replaces a quieter own status. */
   lineageStatus?: WorktreeStatus | null
   unreadTooltip: string
@@ -136,6 +138,7 @@ export function WorktreeCardStatusSlot({
   showStatus,
   showUnreadAction,
   isUnread,
+  hasHeldBrowserPrompt = false,
   lineageStatus = null,
   unreadTooltip,
   onToggleUnread,
@@ -194,13 +197,16 @@ export function WorktreeCardStatusSlot({
     isReviewStale && canShowReviewStatus && (collectionChecks || prDisplay)
       ? `${passiveStatusLabel} · ${t('workspace.links.lastKnownStatus', 'Last known status')}`
       : passiveStatusLabel
+  const hasAlertDot = isUnread || hasHeldBrowserPrompt
   const passiveStatusAnnouncement =
     newCardStyle && isUnread
       ? t('workspace.activity.unreadLabel', '{{status}} · Unread', { status: reviewLabel })
-      : reviewLabel
+      : newCardStyle && hasHeldBrowserPrompt
+        ? `${reviewLabel} · ${t('browserTab.pendingPrompt', 'Page is waiting for a response')}`
+        : reviewLabel
   // The lane holds the card's only unread dot (agent rows and the folded pill draw none), so it
   // stays on over working/permission glyphs; the corner ring keeps it legible against them.
-  const showNewCardUnreadAlert = newCardStyle && isUnread && showStatus
+  const showNewCardUnreadAlert = newCardStyle && hasAlertDot && showStatus
   const reviewStaleProps = isReviewStale
     ? { ref: observeOffscreenAnimation, onAnimationStart: handleShimmerAnimationStart }
     : undefined
@@ -271,7 +277,7 @@ export function WorktreeCardStatusSlot({
         // The classic card's status lane is 16px; match it so titles stay aligned.
         className={cn(!newCardStyle && 'size-4 p-0', className)}
       />,
-      newCardStyle && isUnread
+      newCardStyle && hasAlertDot
     )
   }
 
@@ -289,6 +295,17 @@ export function WorktreeCardStatusSlot({
     isUnread && !(showStatus && !vmState && (status === 'working' || status === 'permission'))
   const tooltip =
     showStatus && !showsUnreadBell ? `${statusTooltipLabel} · ${unreadTooltip}` : unreadTooltip
+
+  const classicAlertDot = (
+    <span
+      data-worktree-unread-alert=""
+      className={cn(
+        unreadAlertDotClassName,
+        'transition-opacity group-hover/unread:opacity-0 group-focus-within/unread:opacity-0'
+      )}
+      aria-hidden="true"
+    />
+  )
 
   return (
     <>
@@ -348,21 +365,20 @@ export function WorktreeCardStatusSlot({
                 {isUnread ? (
                   <>
                     <FilledBellIcon className="absolute size-[13px] text-unread-bell opacity-0 drop-shadow-sm transition-opacity group-hover/unread:opacity-100 group-focus-within/unread:opacity-100" />
-                    <span
-                      data-worktree-unread-alert=""
-                      className={cn(
-                        unreadAlertDotClassName,
-                        'transition-opacity group-hover/unread:opacity-0 group-focus-within/unread:opacity-0'
-                      )}
-                      aria-hidden="true"
-                    />
+                    {classicAlertDot}
                   </>
                 ) : (
-                  <Bell className="absolute size-3 text-muted-foreground/40 opacity-0 transition-opacity group-hover/unread:opacity-100 group-focus-within/unread:opacity-100" />
+                  <>
+                    <Bell className="absolute size-3 text-muted-foreground/40 opacity-0 transition-opacity group-hover/unread:opacity-100 group-focus-within/unread:opacity-100" />
+                    {hasHeldBrowserPrompt ? classicAlertDot : null}
+                  </>
                 )}
               </>
             ) : (
-              <Bell className="size-3 text-muted-foreground/40 can-hover:opacity-0 transition-opacity group-hover:opacity-100 group-hover/unread:opacity-100 group-focus-within/unread:opacity-100" />
+              <>
+                <Bell className="size-3 text-muted-foreground/40 can-hover:opacity-0 transition-opacity group-hover:opacity-100 group-hover/unread:opacity-100 group-focus-within/unread:opacity-100" />
+                {hasHeldBrowserPrompt ? classicAlertDot : null}
+              </>
             )}
           </button>
         </TooltipTrigger>

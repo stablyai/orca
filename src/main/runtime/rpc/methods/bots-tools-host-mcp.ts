@@ -6,7 +6,6 @@ import { BotToolsSetHostMcpServers } from '../../../../shared/rpc-contract/bots-
 import { botHomeFolder } from '../../../bots/bot-home'
 import { advanceBotToolsEpoch } from '../../../bots/bot-tools-revision'
 import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
-import { assertMcpServersFeatureEnabled } from '../../../mcp-servers/mcp-servers-feature'
 import { defineMethod, InvalidArgumentError } from '../core'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { targetBot } from './bots-tools-target'
@@ -18,7 +17,6 @@ export const BOT_TOOLS_HOST_MCP_METHODS = [
     share: 'not-shared',
     params: BotToolsSetHostMcpServers,
     handler: async (params, context) => {
-      assertMcpServersFeatureEnabled()
       if (!context.caller || isAgentRpcCaller(context.caller)) {
         throw new InvalidArgumentError('Change which servers a bot gets in Orca.')
       }

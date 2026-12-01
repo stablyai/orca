@@ -6,6 +6,7 @@ import {
   FolderWorkspaceCreate,
   FolderWorkspaceDelete,
   FolderWorkspacePathStatus,
+  FolderWorkspaceSelector,
   FolderWorkspaceUpdate
 } from '../../../../../shared/rpc-contract/workspaces/folder-workspace-params'
 
@@ -17,6 +18,15 @@ export const FOLDER_WORKSPACE_METHODS = [
     params: null,
     handler: (_params, { runtime }) => ({
       folderWorkspaces: runtime.listVisibleFolderWorkspaces()
+    })
+  }),
+  defineMethod({
+    name: 'folderWorkspace.show',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: FolderWorkspaceSelector,
+    handler: (params, { runtime }) => ({
+      folderWorkspace: runtime.getVisibleFolderWorkspace(params.folderWorkspaceId)
     })
   }),
   defineMethod({

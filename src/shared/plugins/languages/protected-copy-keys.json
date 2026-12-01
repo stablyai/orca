@@ -531,6 +531,8 @@
     "auto.components.sidebar.OrcaYamlTrustDialog.archiveRunBody",
     "auto.components.sidebar.OrcaYamlTrustDialog.archiveRunTitle",
     "auto.components.sidebar.OrcaYamlTrustDialog.archiveScript",
+    "auto.components.sidebar.OrcaYamlTrustDialog.archiveSharedFolderChangedBody",
+    "auto.components.sidebar.OrcaYamlTrustDialog.archiveSharedFolderRunBody",
     "auto.components.sidebar.OrcaYamlTrustDialog.f3e2b868fb",
     "auto.components.sidebar.OrcaYamlTrustDialog.issueCommand",
     "auto.components.sidebar.OrcaYamlTrustDialog.issueCommandChangedBody",

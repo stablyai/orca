@@ -1,6 +1,11 @@
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
+import {
+  NO_ACTIVITY_STAMPS,
+  selectActivityStampsFor,
+  selectWorkspaceLastActivityAt
+} from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { useWorktreeActivityStatuses } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-statuses'
 import { useBotWorkerWorkspaceStatuses } from './use-bot-worker-statuses'
@@ -63,6 +68,15 @@ export function useBotSidebarArrangement(
   homeWorkers: readonly BotHomeWorkersEntry[]
 ): Entry[] {
   const view = useAppStore((s) => s.botSidebarView)
+  // Why gated: Manual and Name order read no activity, so stamps must not rerank them.
+  const readsActivity = view.sortBy !== 'manual' && view.sortBy !== 'name'
+  const worktreeActivityStamps = useAppStore((s) =>
+    readsActivity ? s.worktreeActivityStamps : NO_ACTIVITY_STAMPS
+  )
+  const folderActivityStamps = useAppStore((s) =>
+    readsActivity ? s.folderActivityStamps : NO_ACTIVITY_STAMPS
+  )
+  const activityStamps = { worktreeActivityStamps, folderActivityStamps }
   const ranked = arrangeBotSidebarEntries(
     entries.map((entry, index) => ({ ...entry, index })),
     view,
@@ -71,9 +85,18 @@ export function useBotSidebarArrangement(
       return {
         needsYou: [own, ...workerStatuses].some(botStatusNeedsAttention),
         activityAt: Math.max(
-          entry.home.lastActivityAt,
+          selectWorkspaceLastActivityAt(
+            folderActivityStamps,
+            entry.home,
+            getFolderWorkspaceHostIdentity(entry.home)
+          ),
           entry.kind === 'group' ? (entry.group.latest?.at ?? 0) : 0,
-          ...workers.map((worker) => worker.lastActivityAt)
+          ...workers.map((worker) =>
+            selectWorkspaceLastActivityAt(
+              selectActivityStampsFor(activityStamps, worker.id),
+              worker
+            )
+          )
         )
       }
     }

@@ -29,8 +29,6 @@ import { findTerminalTabIdForLeaf } from '../../../persistence/terminal-topology
 import { isServeMintedPtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 
-const EMPTY_EXPIRED_LEASE_TAB_IDS: ReadonlySet<string | undefined> = new Set()
-
 export abstract class OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs extends OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSession {
   protected abstract getAcceptedRendererIdentityKeysForMobileSessionSnapshot(
     ...args: Parameters<BrowserOwnership['getAcceptedRendererIdentityKeysForMobileSessionSnapshot']>
@@ -250,13 +248,9 @@ export abstract class OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs e
   protected collectRecentExpiredSshLeaseTabIds(
     worktreeId: string
   ): ReadonlySet<string | undefined> {
-    const leases = this.store?.getSshRemotePtyLeases?.()
-    if (!leases || leases.length === 0) {
-      return EMPTY_EXPIRED_LEASE_TAB_IDS
-    }
     const now = Date.now()
     const tabIds = new Set<string | undefined>()
-    for (const lease of leases) {
+    for (const lease of this.store?.getSshRemotePtyLeases?.() ?? []) {
       if (this.isRecentExpiredSshLeaseForWorktree(lease, worktreeId, now)) {
         tabIds.add(this.resolveExpiredSshLeaseTabId(lease))
       }

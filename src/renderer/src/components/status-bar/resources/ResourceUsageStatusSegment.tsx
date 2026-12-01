@@ -231,6 +231,7 @@ export function ResourceUsageStatusSegment(): React.JSX.Element {
                 repos={controller.repos}
                 projectGroups={controller.projectGroups}
                 runtimePaneTitlesByTabId={controller.runtimePaneTitlesByTabId}
+                activityStamps={controller.ptyActivityStamps}
                 onNavigate={navigateToTab}
               />
             </TabsContent>

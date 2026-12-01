@@ -248,15 +248,8 @@ export class RuntimeWorkspaceSessionController {
       }
       sessionsByHostId.set(hostId, session)
     }
-    const executionSessionHostIds = [...sessionsByHostId.keys()].filter(isExecutionHostPartition)
     for (const [hostId, session] of sessionsByHostId) {
       for (const [worktreeId, tabs] of Object.entries(session.tabsByWorktree ?? {})) {
-        if (
-          !includeAllPersistedWorktrees &&
-          !this.deps.hasRuntimeOwnedPtyCandidate(session, worktreeId, tabs)
-        ) {
-          continue
-        }
         const scope = parseWorkspaceKey(worktreeId)
         const rawWorktreeId = scope?.type === 'worktree' ? scope.worktreeId : worktreeId
         const repoId = getRepoIdFromWorktreeId(rawWorktreeId)
@@ -271,11 +264,15 @@ export class RuntimeWorkspaceSessionController {
           this.resolveHostId(
             worktreeId,
             catalogOwnerHostId ?? LOCAL_EXECUTION_HOST_ID,
-            executionSessionHostIds,
+            [...sessionsByHostId.keys()].filter(isExecutionHostPartition),
             (candidateHostId) =>
               sessionsByHostId.get(candidateHostId) ?? store.getWorkspaceSession!(candidateHostId)
           )
-        if (ownerHostId === hostId) {
+        if (
+          ownerHostId === hostId &&
+          (includeAllPersistedWorktrees ||
+            this.deps.hasRuntimeOwnedPtyCandidate(session, worktreeId, tabs))
+        ) {
           targets.set(worktreeId, session)
         }
       }
