@@ -6,6 +6,7 @@ use crate::protocol::{
 };
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use serde_json::Value;
+use std::collections::HashSet;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -118,6 +119,7 @@ pub struct PtySession {
     pub pane_key: Option<String>,
     pub history_seeded: bool,
     launch_note: Mutex<Option<Value>>,
+    attached_clients: Mutex<HashSet<String>>,
     is_alive: AtomicBool,
     startup_query_authority: AtomicBool,
     pause_gate: (Mutex<bool>, Condvar),
@@ -223,6 +225,7 @@ impl PtySession {
             pane_key,
             history_seeded,
             launch_note: Mutex::new(None),
+            attached_clients: Mutex::new(HashSet::new()),
             is_alive: AtomicBool::new(true),
             startup_query_authority: AtomicBool::new(cfg!(windows)),
             pause_gate: (Mutex::new(false), Condvar::new()),
@@ -271,6 +274,7 @@ impl PtySession {
             .spawn(move || {
                 let mut buf = [0u8; 16 * 1024];
                 let mut utf8_carry: Vec<u8> = Vec::new();
+                let mut query_carry: Vec<u8> = Vec::new();
                 loop {
                     {
                         let (lock, cv) = &session_ref.pause_gate;
@@ -302,14 +306,28 @@ impl PtySession {
                             if session_ref.startup_query_authority.load(Ordering::Acquire) {
                                 // Answer ConPTY startup CPR/DA1 queries before a renderer attaches so
                                 // Windows ConPTY does not stall waiting for cursor position reports.
-                                if chunk.windows(4).any(|w| w == b"\x1b[6n") {
+                                // Carry a 3-byte overlap tail so 3-4 byte queries straddling reads still match.
+                                let scan_buf: Vec<u8>;
+                                let scan: &[u8] = if query_carry.is_empty() {
+                                    chunk
+                                } else {
+                                    scan_buf = [&query_carry[..], chunk].concat();
+                                    &scan_buf
+                                };
+                                if scan.windows(4).any(|w| w == b"\x1b[6n") {
                                     let _ = session_ref.write_raw(b"\x1b[1;1R");
                                 }
-                                if chunk.windows(3).any(|w| w == b"\x1b[c")
-                                    || chunk.windows(4).any(|w| w == b"\x1b[0c")
+                                if scan.windows(3).any(|w| w == b"\x1b[c")
+                                    || scan.windows(4).any(|w| w == b"\x1b[0c")
                                 {
                                     let _ = session_ref.write_raw(b"\x1b[?1;2c");
                                 }
+                                query_carry.clear();
+                                let keep = chunk.len().min(3);
+                                query_carry.extend_from_slice(&chunk[chunk.len() - keep..]);
+                            } else if !query_carry.is_empty() {
+                                query_carry.clear();
+                                query_carry.shrink_to_fit();
                             }
                             let text = decode_utf8_stream(&mut utf8_carry, chunk);
                             let utf16_len = text.encode_utf16().count();
@@ -379,6 +397,25 @@ impl PtySession {
 
     pub fn is_alive(&self) -> bool {
         self.is_alive.load(Ordering::Acquire)
+    }
+
+    pub fn attach_client(&self, client_id: &str) {
+        if let Ok(mut clients) = self.attached_clients.lock() {
+            clients.insert(client_id.to_string());
+        }
+    }
+
+    pub fn detach_client(&self, client_id: &str) {
+        if let Ok(mut clients) = self.attached_clients.lock() {
+            clients.remove(client_id);
+        }
+    }
+
+    pub fn has_attached_clients(&self) -> bool {
+        self.attached_clients
+            .lock()
+            .ok()
+            .is_some_and(|clients| !clients.is_empty())
     }
 
     pub fn write_raw(&self, bytes: &[u8]) -> Result<(), String> {
