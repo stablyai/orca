@@ -2133,8 +2133,6 @@
       "teamDisabled": "Disabled by your team",
       "teamRequired": "Required by your team",
       "teamRequiredDescription": "Your team requires eligible Orca updates to be installed.",
-      "idleOff": "Automatic update checks are off.",
-      "idleAuto": "Updates are checked and installed automatically.",
       "idleTeamDisabled": "Updates are disabled by your team."
     },
     "cloudConsole": {

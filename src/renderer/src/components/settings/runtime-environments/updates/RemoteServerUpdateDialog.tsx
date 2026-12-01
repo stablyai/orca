@@ -187,13 +187,21 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
   const runRefresh = useCallback((): void => {
     const startedIn = useAppStore.getState().remoteServerUpdateDialogOpeningId
     setFailedIn(null)
+    // A check that settles after a close or reopen belongs to an earlier opening and must not
+    // replace or fail the current one's.
+    const stillCurrent = (): boolean =>
+      useAppStore.getState().remoteServerUpdateDialogOpeningId === startedIn
     void refresh().then(
       (check) => {
-        if (check) {
+        if (check && stillCurrent()) {
           setOwned({ check, openingId: startedIn })
         }
       },
-      () => setFailedIn(startedIn)
+      () => {
+        if (stillCurrent()) {
+          setFailedIn(startedIn)
+        }
+      }
     )
   }, [refresh])
   // Each opening gets its own check, so the opening id is a dependency too.

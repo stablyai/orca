@@ -1924,6 +1924,9 @@
       }
     },
     "about": {
+      "star": {
+        "starred": "Étoile ajoutée"
+      },
       "servers": {
         "readyCount": "{{value0}} prêts",
         "updateAll": "Tout mettre à jour",
@@ -1982,7 +1985,11 @@
         "checkForUpdates": "Rechercher des mises à jour"
       },
       "channel": {
-        "unknownVersion": "Orca {{version}} n'est pas une version publiée, son canal ne peut donc pas être changé ici."
+        "unknownVersion": "Orca {{version}} n'est pas une version publiée, son canal ne peut donc pas être changé ici.",
+        "running": "En cours",
+        "title": "Canal",
+        "switch": "Basculer",
+        "unvetted": "Les versions non vérifiées peuvent ne pas fonctionner ; le retour à une version antérieure est possible."
       }
     }
   },

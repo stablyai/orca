@@ -2273,6 +2273,9 @@
       }
     },
     "about": {
+      "star": {
+        "starred": "Yıldızlandı"
+      },
       "servers": {
         "readyCount": "{{value0}} hazır",
         "updateAll": "Tümünü güncelle",
@@ -2331,7 +2334,11 @@
         "checkForUpdates": "Güncellemeleri denetle"
       },
       "channel": {
-        "unknownVersion": "Orca {{version}} bir sürüm derlemesi değil, bu yüzden kanalı burada değiştirilemez."
+        "unknownVersion": "Orca {{version}} bir sürüm derlemesi değil, bu yüzden kanalı burada değiştirilemez.",
+        "running": "Çalışıyor",
+        "title": "Kanal",
+        "switch": "Geç",
+        "unvetted": "Doğrulanmamış sürümler çalışmayabilir; eski sürümlere dönmek mümkündür."
       }
     }
   },

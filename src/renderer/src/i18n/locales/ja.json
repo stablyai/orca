@@ -1518,6 +1518,9 @@
       }
     },
     "about": {
+      "star": {
+        "starred": "スター済み"
+      },
       "servers": {
         "readyCount": "{{value0}} 件準備完了",
         "updateAll": "すべて更新",
@@ -1576,7 +1579,11 @@
         "checkForUpdates": "アップデートを確認"
       },
       "channel": {
-        "unknownVersion": "Orca {{version}} はリリースビルドではないため、ここではチャネルを変更できません。"
+        "unknownVersion": "Orca {{version}} はリリースビルドではないため、ここではチャネルを変更できません。",
+        "running": "実行中",
+        "title": "チャンネル",
+        "switch": "切り替え",
+        "unvetted": "未検証のバージョンは正常に動作しない場合があります。ダウングレードも可能です。"
       }
     }
   },

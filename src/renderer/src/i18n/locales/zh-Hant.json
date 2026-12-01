@@ -2234,6 +2234,9 @@
       "keywordSecurity": "安全性"
     },
     "about": {
+      "star": {
+        "starred": "已加星號"
+      },
       "servers": {
         "readyCount": "{{value0}} 個就緒",
         "updateAll": "全部更新",
@@ -2292,7 +2295,11 @@
         "checkForUpdates": "檢查更新"
       },
       "channel": {
-        "unknownVersion": "Orca {{version}} 不是正式發行版本，因此無法在此變更其通道。"
+        "unknownVersion": "Orca {{version}} 不是正式發行版本，因此無法在此變更其通道。",
+        "running": "執行中",
+        "title": "管道",
+        "switch": "切換",
+        "unvetted": "未經驗證的版本可能無法正常運作；可降級至舊版。"
       }
     }
   },

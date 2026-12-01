@@ -30,12 +30,14 @@ function statusDotClass(entry: RemoteServerUpdateEntry): string {
       return 'bg-status-warning'
     case 'offline':
       return 'border border-muted-foreground'
-    // These phases draw a spinner, check or alert icon instead of this dot.
+    // These phases draw a spinner, check or alert icon instead of this dot; a staged download
+    // waits for its own restart and reads as still downloading.
     case 'updated':
     case 'failed':
     case 'checking':
     case 'checking-update':
     case 'downloading':
+    case 'downloaded':
     case 'queued':
     case 'restarting':
       return 'bg-muted-foreground'

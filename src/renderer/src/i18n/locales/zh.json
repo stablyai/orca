@@ -1520,6 +1520,9 @@
       }
     },
     "about": {
+      "star": {
+        "starred": "已加星标"
+      },
       "servers": {
         "readyCount": "{{value0}} 个就绪",
         "updateAll": "全部更新",
@@ -1578,7 +1581,11 @@
         "checkForUpdates": "检查更新"
       },
       "channel": {
-        "unknownVersion": "Orca {{version}} 不是正式发布版本，因此无法在此更改其渠道。"
+        "unknownVersion": "Orca {{version}} 不是正式发布版本，因此无法在此更改其渠道。",
+        "running": "运行中",
+        "title": "渠道",
+        "switch": "切换",
+        "unvetted": "未经验证的版本可能无法运行；允许降级到旧版。"
       }
     }
   },

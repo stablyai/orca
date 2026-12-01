@@ -85,11 +85,18 @@ export function prepareAndInvokeUpdaterInstall(
       throw error
     }
   }
-  void run()
-    .then(settle.resolve, settle.reject)
-    .finally(() => {
+  // Unpublish before settling: a caller that retries in its continuation must start a new install,
+  // not join this settled one.
+  void run().then(
+    () => {
       updaterInstallsInFlight.delete(eventTarget)
-    })
+      settle.resolve()
+    },
+    (error: unknown) => {
+      updaterInstallsInFlight.delete(eventTarget)
+      settle.reject(error)
+    }
+  )
   return request
 }
 

@@ -16,6 +16,23 @@ function row(status: UpdateStatus, over: Partial<UpdateStatusRowContext> = {}) {
 }
 
 describe('getUpdateStatusRowModel', () => {
+  // A team that turned updates off leaves nothing to check, so every Check stays visible but off.
+  it('disables every check when the team turned updates off', () => {
+    const off = { updatesDisabledByTeam: true }
+    expect(row({ state: 'idle' }, off)).toEqual(['none', 'check', true, null])
+    expect(row({ state: 'not-available' }, off)).toEqual(['up-to-date', 'check', true, null])
+    expect(row({ state: 'error', message: 'offline' }, off).slice(1, 3)).toEqual([
+      'retry-check',
+      true
+    ])
+    const ready = getUpdateStatusRowModel(
+      { state: 'downloaded', version: '9.9.9' },
+      { ...ctx, ...off }
+    )
+    expect(ready.action).toEqual({ kind: 'restart', busy: false, disabled: false })
+    expect(ready.secondaryCheck).toEqual({ disabled: true })
+  })
+
   // The About row has one button; each updater state must map to exactly one action.
   it('maps every updater state to one status line and one action', () => {
     expect(row({ state: 'idle' })).toEqual(['none', 'check', false, null])

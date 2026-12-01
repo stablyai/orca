@@ -24,4 +24,22 @@ describe('prepareAndInvokeUpdaterInstall', () => {
     expect(invoke).toHaveBeenCalledTimes(1)
     expect(relay.markPrepared).toHaveBeenCalledTimes(1)
   })
+
+  // A failed install must be gone before its callers hear about it, or a retry in .catch would
+  // join the settled failure instead of trying again.
+  it('starts a new install when a rejected install is retried inside .catch', async () => {
+    const window = new EventTarget()
+    const relay = { markPrepared: vi.fn(), abort: vi.fn() }
+    const invoke = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new Error('install failed'))
+      .mockResolvedValueOnce(undefined)
+    const install = (): Promise<void> =>
+      prepareAndInvokeUpdaterInstall(window, relay, invoke, async () => {})
+
+    await expect(install().catch(() => install())).resolves.toBeUndefined()
+
+    expect(invoke).toHaveBeenCalledTimes(2)
+    expect(relay.abort).toHaveBeenCalledTimes(1)
+  })
 })

@@ -1527,6 +1527,9 @@
       }
     },
     "about": {
+      "star": {
+        "starred": "스타 완료"
+      },
       "servers": {
         "readyCount": "{{value0}}개 준비됨",
         "updateAll": "모두 업데이트",
@@ -1585,7 +1588,11 @@
         "checkForUpdates": "업데이트 확인"
       },
       "channel": {
-        "unknownVersion": "Orca {{version}}은(는) 릴리스 빌드가 아니어서 여기서 채널을 변경할 수 없습니다."
+        "unknownVersion": "Orca {{version}}은(는) 릴리스 빌드가 아니어서 여기서 채널을 변경할 수 없습니다.",
+        "running": "실행 중",
+        "title": "채널",
+        "switch": "전환",
+        "unvetted": "검증되지 않은 버전은 정상적으로 작동하지 않을 수 있으며, 다운그레이드도 가능합니다."
       }
     }
   },
