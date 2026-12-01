@@ -8,7 +8,11 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { useCachedHostWorktrees } from './use-cached-host-worktrees'
 import { useNavigation } from 'expo-router'
-import { HOST_SESSION_ROUTE } from '../../navigation/host-stack-navigation'
+import {
+  HOST_SESSION_ROUTE,
+  type HostStackPopAction,
+  type HostStackSetParamsAction
+} from '../../navigation/host-stack-navigation'
 import { useRouteHandoff } from '../../navigation/route-handoff'
 import {
   hostStackOf,
@@ -45,7 +49,9 @@ export function MobileSessionOtherWorkspaces({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const router = useRouteHandoff()
-  const navigation = useNavigation<StackNavigation & { dispatch: (action: object) => void }>()
+  const navigation = useNavigation<
+    StackNavigation & { dispatch: (action: HostStackPopAction | HostStackSetParamsAction) => void }
+  >()
   const worktrees = useCachedHostWorktrees(hostId)
   // Ranked when the catalog changes, not every minute: the clock only moves the times on the rows.
   const rows = useMemo(

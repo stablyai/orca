@@ -109,7 +109,11 @@ export function hostStackOf(navigation: StackNavigation | undefined): {
   for (let level = navigation; level; level = level.getParent()) {
     const state = level.getState()
     if (state.routeNames?.includes(HOST_SESSION_ROUTE)) {
-      return { key: state.key, stack: state.routes, current: state.index ?? state.routes.length - 1 }
+      return {
+        key: state.key,
+        stack: state.routes,
+        current: state.index ?? state.routes.length - 1
+      }
     }
   }
   return { stack: [], current: -1 }
