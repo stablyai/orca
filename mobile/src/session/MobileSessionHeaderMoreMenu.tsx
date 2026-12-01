@@ -1,7 +1,8 @@
 import type { RefObject } from 'react'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import type { HostInstance } from 'react-native'
-import { ALargeSmall, Columns2, SquareChevronRight } from 'lucide-react-native'
+import { ALargeSmall, Columns2, MessageSquarePlus, SquareChevronRight } from 'lucide-react-native'
+import type { useMobileChatHandoff } from './native-chat/history/use-mobile-chat-handoff'
 import { MobileAgentSessionHistoryIcon } from '../agent-history/MobileAgentSessionHistoryIcon'
 import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
@@ -19,9 +20,10 @@ import { useWorkspaceOnPairedHost } from '../navigation/workspace-execution-host
 type Props = {
   controller: MobileSessionController
   anchorRef: RefObject<HostInstance | null>
+  handoff: ReturnType<typeof useMobileChatHandoff>
 }
 
-export function MobileSessionHeaderMoreMenu({ controller, anchorRef }: Props) {
+export function MobileSessionHeaderMoreMenu({ controller, anchorRef, handoff }: Props) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const hostUpdateLine = useHostUpdateToast().message
@@ -106,6 +108,18 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef }: Props) {
       : [])
   ]
   const tabs: ActionSheetAction[] = [
+    ...(handoff.available
+      ? [
+          {
+            id: 'handoffChat',
+            label: t('agentHistory.handoff.title', 'Hand off to agent'),
+            icon: MessageSquarePlus,
+            disabled: tabActionsDisabled || handoff.busy,
+            closeBeforePress: true,
+            onPress: () => void handoff.open()
+          }
+        ]
+      : []),
     ...getMobileNativeChatCliForkActions({
       controller,
       tab: activeSessionTab?.type === 'agent-session' ? activeSessionTab : null,

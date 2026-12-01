@@ -1,3 +1,4 @@
+import type { useMobileChatHandoff } from './native-chat/history/use-mobile-chat-handoff'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { getRepoIdFromWorktreeId } from '../../../src/shared/worktree/id'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
@@ -27,7 +28,13 @@ import {
 import { MobileSessionTextSizeSheet } from './MobileSessionTextSizeSheet'
 import { useMobileWindowsShellChoices } from '../terminal/session/creation/mobile-windows-shell-choices'
 
-export function MobileSessionSheets({ controller }: { controller: MobileSessionController }) {
+export function MobileSessionSheets({
+  controller,
+  handoff
+}: {
+  controller: MobileSessionController
+  handoff: ReturnType<typeof useMobileChatHandoff>
+}) {
   const t = useMobileTranslation()
   const {
     worktreeId,
@@ -274,6 +281,7 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
       />
       <MobileAgentSessionTabActionSheet
         controller={controller}
+        handoff={handoff}
         workspaceOnPairedHost={onPairedHost}
       />
       <MobileSessionLeaveDraftsSheet controller={controller} />

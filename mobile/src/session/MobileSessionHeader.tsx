@@ -7,6 +7,7 @@ import { MobileBotAvatar } from '../bots/MobileBotAvatar'
 import { NavBar, NavBarRefreshLine } from '../components/nav-bar/NavBar'
 import { useRefreshHint } from '../query/refresh-hint'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
+import type { useMobileChatHandoff } from './native-chat/history/use-mobile-chat-handoff'
 import { MobileSessionHeaderMoreMenu } from './MobileSessionHeaderMoreMenu'
 import { MobileSessionTitleBlock } from './MobileSessionTitleBlock'
 import { MobileSessionTabMark } from './tabs/MobileSessionTabMark'
@@ -34,7 +35,8 @@ export function MobileSessionHeader({
   homeChatId,
   summaries,
   sidebar,
-  connectionIssue
+  connectionIssue,
+  handoff
 }: {
   controller: MobileSessionController
   homeChatId: string | null
@@ -42,6 +44,7 @@ export function MobileSessionHeader({
   sidebar: MobileSessionSidebar
   /** Something is wrong with the connection, so the subtitle says what instead of the workspace. */
   connectionIssue: boolean
+  handoff: ReturnType<typeof useMobileChatHandoff>
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -179,7 +182,7 @@ export function MobileSessionHeader({
           </SafeAreaView>
         </View>
       </GestureDetector>
-      <MobileSessionHeaderMoreMenu controller={controller} anchorRef={moreRef} />
+      <MobileSessionHeaderMoreMenu controller={controller} anchorRef={moreRef} handoff={handoff} />
     </View>
   )
 }
