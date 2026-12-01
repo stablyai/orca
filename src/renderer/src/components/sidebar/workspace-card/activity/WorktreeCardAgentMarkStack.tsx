@@ -117,7 +117,7 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
       onPointerDown={handlePointerDown}
       onKeyDown={handleKeyDown}
       className={cn(
-        '-ml-1 inline-flex h-4 shrink-0 items-center gap-1 rounded px-1 text-muted-foreground transition-colors',
+        '-ml-1 inline-flex h-4 shrink-0 items-center gap-1 rounded-full px-1 text-muted-foreground transition-colors',
         'hover:bg-worktree-sidebar-accent hover:text-worktree-sidebar-foreground',
         'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring',
         compactRootListExpanded && 'bg-worktree-sidebar-accent/70 text-worktree-sidebar-foreground'
