@@ -159,6 +159,8 @@ export class MobileEndpointSupervisor {
   }
 
   async start(): Promise<void> {
+    // Load persisted path memory concurrently with the keychain bundle read.
+    void this.directGrace.loadLastGoodPath()
     this.bundle = await this.dependencies.readBundle(this.hostId).catch(() => null)
     if (this.stopped) {
       return
@@ -190,7 +192,6 @@ export class MobileEndpointSupervisor {
         }
       }
     })
-    void this.directGrace.loadLastGoodPath()
     if (this.relayReconnect.needsRecovery(this.logical.getState())) {
       // Why: the first direct dial can fail while encrypted relay credentials
       // are still loading, before the supervisor subscribes to state changes.

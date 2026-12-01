@@ -14,7 +14,20 @@ import { metric } from './metrics'
 import { parseConnId } from './splice-slot'
 import { KEY_PREFIX, NO_DEADLINE, type GuardAttachment, type SocketKind, type State } from './splice-state'
 
+const ATTACHMENT_FLUSH_INTERVAL_MS = 10_000
+const ATTACHMENT_FLUSH_BYTES = 64 * 1024
+
+type CachedGuard = {
+  attachment: GuardAttachment
+  dirtyBytes: number
+  lastFlushAt: number
+}
+
 export class SpliceRelay extends DurableObject<Env> {
+  // In-memory hot-path caches avoid per-frame DO storage reads and attachment serialization between hibernation wakes.
+  private readonly stateCache = new Map<string, State | null>()
+  private readonly guardCache = new WeakMap<WebSocket, CachedGuard>()
+
   async fetch(request: Request): Promise<Response> {
     const kind = request.headers.get('x-edge-kind')
     if (kind === 'abort' && this.env.SPIKE_ADMIN === '1') { this.ctx.abort('spike reset') }
@@ -185,26 +198,44 @@ export class SpliceRelay extends DurableObject<Env> {
     }
     const peer = this.socket(connId, kind === 'phone' ? 'data' : 'phone')
     if (!peer) { return }
+    const now = Date.now()
     // The sender spoke, so its own inbound direction is evidently being read.
-    const fromGuard = from.deserializeAttachment() as GuardAttachment
+    const fromEntry = this.guard(from, now)
+    const fromGuard = fromEntry.attachment
     const size = typeof message === 'string' ? message.length : message.byteLength
-    from.serializeAttachment({
-      ...fromGuard,
-      ...(fromGuard.silentBytes !== 0 ? { silentBytes: 0, windowStart: Date.now() } : {}),
-      sentBytes: (fromGuard.sentBytes ?? 0) + size,
-      sentFrames: (fromGuard.sentFrames ?? 0) + 1
-    })
+    if (fromGuard.silentBytes !== 0) {
+      fromGuard.silentBytes = 0
+      fromGuard.windowStart = now
+    }
+    fromGuard.sentBytes = (fromGuard.sentBytes ?? 0) + size
+    fromGuard.sentFrames = (fromGuard.sentFrames ?? 0) + 1
+    fromEntry.dirtyBytes += size
+    if (
+      fromEntry.dirtyBytes >= ATTACHMENT_FLUSH_BYTES ||
+      now - fromEntry.lastFlushAt >= ATTACHMENT_FLUSH_INTERVAL_MS
+    ) {
+      this.flushGuard(from, fromEntry, now)
+    }
     const budget = Number(this.env.SPLICE_SILENT_BYTES_MAX ?? '0')
     if (budget > 0) {
-      const g = peer.deserializeAttachment() as GuardAttachment
+      const peerEntry = this.guard(peer, now)
+      const g = peerEntry.attachment
       const windowMs = Number(this.env.SPLICE_SILENT_WINDOW_MS ?? '10000')
-      const now = Date.now()
-      const next =
-        now - g.windowStart > windowMs
-          ? { ...g, silentBytes: size, windowStart: now }
-          : { ...g, silentBytes: g.silentBytes + size }
-      peer.serializeAttachment(next)
-      if (next.silentBytes > budget) {
+      if (now - g.windowStart > windowMs) {
+        g.silentBytes = size
+        g.windowStart = now
+      } else {
+        g.silentBytes += size
+      }
+      peerEntry.dirtyBytes += size
+      if (
+        g.silentBytes > budget ||
+        peerEntry.dirtyBytes >= ATTACHMENT_FLUSH_BYTES ||
+        now - peerEntry.lastFlushAt >= ATTACHMENT_FLUSH_INTERVAL_MS
+      ) {
+        this.flushGuard(peer, peerEntry, now)
+      }
+      if (g.silentBytes > budget) {
         for (const ws of this.ctx.getWebSockets(connId)) { this.close(ws, RELAY_CLOSE_CODE.LIMIT_EXCEEDED, 'splice flood') }
         return
       }
@@ -223,10 +254,12 @@ export class SpliceRelay extends DurableObject<Env> {
     if (!id) { return }
     const state = await this.state(id.connId)
     if (!state) { return }
-    // [bytes to host, frames to host, bytes to phone, frames to phone], from each side's attachment.
+    // [bytes to host, frames to host, bytes to phone, frames to phone], from cached or hydrated attachments.
     const sent = (k: SocketKind) => {
       const peer = k === id.kind ? ws : this.socket(id.connId, k)
-      const g = peer?.deserializeAttachment() as GuardAttachment | undefined
+      const g = peer
+        ? (this.guardCache.get(peer)?.attachment ?? (peer.deserializeAttachment() as GuardAttachment | undefined))
+        : undefined
       return [g?.sentBytes ?? 0, g?.sentFrames ?? 0]
     }
     const counters = [...sent('phone'), ...sent('data')]
@@ -272,8 +305,36 @@ export class SpliceRelay extends DurableObject<Env> {
 
   // ---------------- helpers ----------------
 
+  private guard(ws: WebSocket, now: number): CachedGuard {
+    let entry = this.guardCache.get(ws)
+    if (!entry) {
+      entry = {
+        attachment: (ws.deserializeAttachment() as GuardAttachment | undefined) ?? {
+          silentBytes: 0,
+          windowStart: now
+        },
+        dirtyBytes: 0,
+        lastFlushAt: now
+      }
+      this.guardCache.set(ws, entry)
+    }
+    return entry
+  }
+
+  private flushGuard(ws: WebSocket, entry: CachedGuard, now: number): void {
+    ws.serializeAttachment(entry.attachment)
+    entry.dirtyBytes = 0
+    entry.lastFlushAt = now
+  }
+
   private async state(connId: string): Promise<State | undefined> {
-    return this.ctx.storage.get<State>(KEY_PREFIX + connId)
+    const cached = this.stateCache.get(connId)
+    if (cached !== undefined) {
+      return cached ?? undefined
+    }
+    const loaded = await this.ctx.storage.get<State>(KEY_PREFIX + connId)
+    this.stateCache.set(connId, loaded ?? null)
+    return loaded
   }
 
   private async states(): Promise<State[]> {
@@ -281,6 +342,7 @@ export class SpliceRelay extends DurableObject<Env> {
   }
 
   private async save(state: State): Promise<void> {
+    this.stateCache.set(state.connId, state)
     await this.ctx.storage.put<State>(KEY_PREFIX + state.connId, state)
   }
 
@@ -294,6 +356,7 @@ export class SpliceRelay extends DurableObject<Env> {
 
   // Closed splices are deleted, not kept: the object is reused and connIds are never reused.
   private async forget(connId: string): Promise<void> {
+    this.stateCache.delete(connId)
     await this.ctx.storage.delete(KEY_PREFIX + connId)
   }
 
@@ -326,6 +389,10 @@ export class SpliceRelay extends DurableObject<Env> {
   }
 
   private place(ws: WebSocket): string | undefined {
+    const cached = this.guardCache.get(ws)
+    if (cached) {
+      return cached.attachment.place
+    }
     try {
       return (ws.deserializeAttachment() as GuardAttachment | null)?.place
     } catch {
