@@ -81,7 +81,13 @@ describe('structured mail conversation routing', () => {
     })
     const startAndSettle = (
       creator: ReturnType<typeof testOrcaSessionId>,
-      opts: { turnSource?: 'connector'; followUpOf?: string; retryOf?: string; taskId?: string } = {}
+      opts: {
+        turnSource?: 'connector'
+        followUpOf?: string
+        retryOf?: string
+        taskId?: string
+        status?: DispatchStatus
+      } = {}
     ) => {
       const started = db.createStartingWorkerDispatch({
         ...(opts.taskId ? { taskId: opts.taskId } : { taskSpec: 'work', taskRunId: run.id }),
@@ -97,7 +103,7 @@ describe('structured mail conversation routing', () => {
       })
       db.db
         .prepare('UPDATE dispatch_contexts SET status = ?, assignee_handle = ? WHERE id = ?')
-        .run('completed', `term_${started.dispatch.id}`, started.dispatch.id)
+        .run(opts.status ?? 'completed', `term_${started.dispatch.id}`, started.dispatch.id)
       return started
     }
     const reportsThere = (dispatchId: string) => {
@@ -122,33 +128,31 @@ describe('structured mail conversation routing', () => {
 
     const first = startAndSettle(coordinator, { turnSource: 'connector' })
     const followUp = startAndSettle(coordinator, { followUpOf: first.dispatch.id })
-    expect(followUp.dispatch.creator_turn_source).toBe('connector')
+    expect(followUp.dispatch.creator_turn_source).toBeNull()
     expect(reportsThere(followUp.dispatch.id)).toBe(true)
 
-    // Multi-hop follow-up by the same creator keeps inheriting connector origin.
+    // Multi-hop follow-up by the same creator keeps connector routing.
     const secondFollowUp = startAndSettle(coordinator, { followUpOf: followUp.dispatch.id })
-    expect(secondFollowUp.dispatch.creator_turn_source).toBe('connector')
     expect(reportsThere(secondFollowUp.dispatch.id)).toBe(true)
 
-    // Retry of a failed connector dispatch by the same creator keeps connector origin.
-    const failed = startAndSettle(coordinator, { turnSource: 'connector' })
+    // Retry of a failed connector dispatch by the same creator keeps connector routing.
+    const failed = startAndSettle(coordinator, { turnSource: 'connector', status: 'failed' })
     db.db.prepare("UPDATE tasks SET status = 'failed' WHERE id = ?").run(failed.task.id)
     const retry = startAndSettle(coordinator, {
       taskId: failed.task.id,
       retryOf: failed.dispatch.id
     })
-    expect(retry.dispatch.creator_turn_source).toBe('connector')
     expect(reportsThere(retry.dispatch.id)).toBe(true)
 
     // A different creator resuming the worker does not inherit the original creator's turn source.
-    const otherFollowUp = startAndSettle(otherCoordinator, { followUpOf: secondFollowUp.dispatch.id })
-    expect(otherFollowUp.dispatch.creator_turn_source).toBeNull()
+    const otherFollowUp = startAndSettle(otherCoordinator, {
+      followUpOf: secondFollowUp.dispatch.id
+    })
     expect(reportsThere(otherFollowUp.dispatch.id)).toBe(false)
 
     // A follow-up of an Orca-started worker stays in Orca.
     const localFirst = startAndSettle(coordinator)
     const localFollowUp = startAndSettle(coordinator, { followUpOf: localFirst.dispatch.id })
-    expect(localFollowUp.dispatch.creator_turn_source).toBeNull()
     expect(reportsThere(localFollowUp.dispatch.id)).toBe(false)
   })
 })

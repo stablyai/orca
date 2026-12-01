@@ -6,7 +6,6 @@ import { generateId } from '../generated-id'
 import type { OrchestrationDb } from '../orchestration-db'
 import { insertStartingDispatchContextRow } from '../dispatch-row-writer'
 import { recordedCreatorIdentity, type DispatchCreator } from '../dispatch-depth'
-import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonical-orca-session-id'
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
 import { taskNotFoundError } from '../../coordinator/dispatch/task-dispatch-refusal'
 import { claimTaskForStart } from '../tasks/task-start-claim'
@@ -175,17 +174,6 @@ export function createStartingWorkerDispatch(
           accepting.requestId
         )
     }
-    const creatorIdentity = recordedCreatorIdentity(params.creator)
-    // A retry or follow-up by the same creator keeps its connector turn origin so reports still route there.
-    const creatorTurnSource =
-      creatorIdentity.creatorTurnSource ??
-      [params.retryOf, params.followUpOf]
-        .map((earlier) => (earlier ? this.getDispatchContextById(earlier) : undefined))
-        .find(
-          (earlier) =>
-            earlier && earlier.creator_turn_source && sameDispatchCreator(earlier, creatorIdentity)
-        )?.creator_turn_source ??
-      null
     insertStartingDispatchContextRow(this.db, {
       id,
       runId: task.run_id,
@@ -214,8 +202,7 @@ export function createStartingWorkerDispatch(
         [params.retryOf, params.followUpOf].some(
           (earlier) => earlier && this.getDispatchContextById(earlier)?.chat_lineage === 1
         ),
-      ...creatorIdentity,
-      creatorTurnSource
+      ...recordedCreatorIdentity(params.creator)
     })
     if (params.takesMailOf) {
       takeFollowUpMail(this, params.takesMailOf, id)
@@ -289,19 +276,6 @@ export function attachWorkerDispatchStart(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
     createStartingWorkerDispatch
   })
-}
-
-function sameDispatchCreator(
-  earlier: Pick<DispatchContextRow, 'creator_handle' | 'creator_orca_session_id'>,
-  creator: { creatorHandle: string | null; creatorOrcaSessionId: string | null }
-): boolean {
-  if (creator.creatorOrcaSessionId && earlier.creator_orca_session_id) {
-    return (
-      canonicalOrcaSessionId(creator.creatorOrcaSessionId) ===
-      canonicalOrcaSessionId(earlier.creator_orca_session_id)
-    )
-  }
-  return Boolean(creator.creatorHandle && creator.creatorHandle === earlier.creator_handle)
 }
 
 /** A Task its paired coordinator reopened gets a new attempt here once its latest attempt settled. */

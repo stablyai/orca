@@ -83,7 +83,7 @@ function dispatchWorkerLineage(
       { terminalHandle: creator.creator_handle, orcaSessionId: creator.creator_orca_session_id },
       recipient
     )
-    ? { relation: 'worker', workerDispatch: creator }
+    ? { relation: 'worker', workerDispatch: { creator_turn_source: connectorTurnOrigin(db, creator) } }
     : UNKNOWN
 }
 
@@ -128,6 +128,47 @@ type RelationArgs = {
 /** Delivery-time evidence only; missing, ambiguous or foreign lineage is unknown. */
 export function agentMessageRelation(args: RelationArgs): AgentMessageSender['relation'] {
   return agentMessageLineage(args).relation
+}
+
+/** A follow-up or retry by the same creator keeps its earlier connector turn origin. */
+function connectorTurnOrigin(
+  db: OrchestrationDb,
+  dispatch: DispatchContextRow
+): DispatchContextRow['creator_turn_source'] {
+  if (dispatch.creator_turn_source === 'connector') {
+    return 'connector'
+  }
+  const creator: Party = {
+    terminalHandle: dispatch.creator_handle,
+    orcaSessionId: dispatch.creator_orca_session_id
+  }
+  const seen = new Set([dispatch.id])
+  let current: DispatchContextRow | undefined = dispatch
+  while (current && seen.size < 200) {
+    const earlierId = current.follow_up_of_dispatch_id ?? current.retry_of_dispatch_id
+    if (!earlierId || seen.has(earlierId)) {
+      break
+    }
+    seen.add(earlierId)
+    const earlier = db.getDispatchContextById(earlierId)
+    if (
+      !earlier ||
+      !sameParty(
+        {
+          terminalHandle: earlier.creator_handle,
+          orcaSessionId: earlier.creator_orca_session_id
+        },
+        creator
+      )
+    ) {
+      break
+    }
+    if (earlier.creator_turn_source === 'connector') {
+      return 'connector'
+    }
+    current = earlier
+  }
+  return null
 }
 
 /** A worker's mail reports to where the turn that started it came from: a turn its coordinator's
@@ -208,7 +249,12 @@ export function agentMessageLineage(args: RelationArgs): Lineage {
     const recipientParent = parentOf(recipientDispatch)
     if (!sameParty(sender, recipient)) {
       if (senderParent && sameParty(senderParent, recipient)) {
-        return { relation: 'worker', ...(senderDispatch ? { workerDispatch: senderDispatch } : {}) }
+        return {
+          relation: 'worker',
+          ...(senderDispatch
+            ? { workerDispatch: { creator_turn_source: connectorTurnOrigin(db, senderDispatch) } }
+            : {})
+        }
       }
       if (recipientParent && sameParty(recipientParent, sender)) {
         return { relation: 'coordinator' }

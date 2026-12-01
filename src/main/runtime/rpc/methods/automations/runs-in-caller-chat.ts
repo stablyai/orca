@@ -5,7 +5,7 @@ import { runtimeBotGroups } from '../../../../bots/bot-group-runtime'
 import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import { runtimeChatHost } from '../../../../external-conversations/external-conversation-chat'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { readBotChats } from '../bots-chats'
+import { readCallerBotChat } from '../bots-chats'
 
 /**
  * With no --runs-in, a wait or recurring automation made from one of its bot's chats other than its
@@ -34,7 +34,7 @@ export async function targetInCallerChat(
   if (bot?.id !== target.botId) {
     return target
   }
-  const self = (await readBotChats(runtime, bot, caller)).find((chat) => chat.self)
+  const self = await readCallerBotChat(runtime, bot, caller)
   if (!self || self.home) {
     return target
   }

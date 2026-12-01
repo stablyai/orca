@@ -90,6 +90,30 @@ export async function readBotChats(
   return all ? rows : rows.filter((row) => !row.closed)
 }
 
+/** The calling chat itself, when it is one of `bot`'s reachable chats; avoids listing all chats. */
+export async function readCallerBotChat(
+  runtime: Pick<
+    OrcaRuntimeService,
+    'ensureStructuredAgentSessionHost' | 'getOrchestrationDb' | 'lookAround'
+  >,
+  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId'>,
+  callerSessionId: string
+): Promise<{ id: string; home: boolean } | null> {
+  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  const store = readAgentSessionRecordStore()
+  if (!store || !isOrcaSessionId(callerSessionId)) {
+    return null
+  }
+  const root = createCanonicalOrcaSessionResolver(store)
+  const id = root(callerSessionId)
+  if (!botChatTakingMailNow(runtime, bot, id)) {
+    return null
+  }
+  const homeRoot =
+    bot.chatSessionId && isOrcaSessionId(bot.chatSessionId) ? root(bot.chatSessionId) : null
+  return { id, home: id === homeRoot }
+}
+
 /** One of a bot's chats that takes mail, by the id `orca bot chats` prints, with the session running
  *  it now (a /clear moves it on); null when the bot has no such chat or it was closed. */
 export async function botChatTakingMail(
