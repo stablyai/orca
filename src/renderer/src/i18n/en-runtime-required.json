@@ -4269,6 +4269,14 @@
       "showLinked_other": "Show {{count}} linked reviews and tasks"
     }
   },
+  "workspaceDeletion": {
+    "branchRefusal": {
+      "batchNoneDeleted_one": "Couldn't delete {{count}} branch",
+      "batchNoneDeleted_other": "Couldn't delete {{count}} branches",
+      "moreCount_one": "+{{count}} more",
+      "moreCount_other": "+{{count}} more"
+    }
+  },
   "workspaceSpace": {
     "compact": {
       "linkedAndScannedCount_one": "{{size}} in linked worktrees · {{count}} workspace",

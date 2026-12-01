@@ -26256,7 +26256,24 @@
     "moreActions": "More force delete options",
     "moreBranchActions": "More branch delete options",
     "alwaysForceDeleteBranches": "Always delete preserved branches",
-    "alwaysForceDeleteBranchesDescription": "Applies to branches kept after future workspace deletions."
+    "alwaysForceDeleteBranchesDescription": "Applies to branches kept after future workspace deletions.",
+    "branchRefusal": {
+      "batchNoneDeleted_one": "Couldn't delete {{count}} branch",
+      "batchNoneDeleted_other": "Couldn't delete {{count}} branches",
+      "batchRow": "<branch/>: <reason/>",
+      "moreCount_one": "+{{count}} more",
+      "moreCount_other": "+{{count}} more",
+      "notPending": "No longer pending deletion.",
+      "checkedOut": "Checked out in another worktree.",
+      "moved": "Changed since the workspace was deleted.",
+      "hostAmbiguous": "Matches more than one host.",
+      "projectUnavailable": "Project not found.",
+      "runtimeUnavailable": "Host unavailable.",
+      "folderWorkspace": "Folder workspaces have no Git branches.",
+      "missingCommit": "No saved commit to compare.",
+      "invalidName": "Invalid branch name.",
+      "singleTitle": "Couldn't delete \"{{branch}}\""
+    }
   },
   "worktree": {
     "setupTrust": {

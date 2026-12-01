@@ -7,6 +7,9 @@ import { mapWithConcurrency } from '../../../../../../shared/concurrency/map-wit
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import { Button } from '../../../ui/button'
 import type { PreservedBranchCleanup } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
+import type { PreservedBranchForceDeleteFailure } from '../../../../../../shared/git/branches/preserved-branch-force-delete-refusal'
+import type { ForceDeleteWorktreeBranchResult } from '../../../../../../shared/worktree/create-types'
+import { PreservedBranchFailureRows } from './preserved-branch-failure-rows'
 
 const BRANCH_REPO_DELETE_CONCURRENCY = 4
 
@@ -14,8 +17,10 @@ export type ActionablePreservedBranch = PreservedBranchCleanup & { expectedHead:
 
 type PreservedBranchDeleteResult = {
   branch: ActionablePreservedBranch
-  result: { ok: true; deleted: true } | { ok: false; error: string }
+  result: ({ ok: true } & ForceDeleteWorktreeBranchResult) | PreservedBranchForceDeleteFailure
 }
+
+let batchRunSequence = 0
 
 function PreservedBranchBatchToastBody({
   branches,
@@ -98,7 +103,8 @@ export async function forceDeletePreservedBranchBatch(
   if (branches.length === 0) {
     return
   }
-  const progressToastId = `force-delete-branch-batch:${branches[0].worktreeId}:${branches.length}`
+  // Fresh per run: Sonner merges same-id updates, so a reused id kept stale rows and a live Retry.
+  const progressToastId = `force-delete-branch-batch:${++batchRunSequence}`
   toast.loading(
     translate(
       'auto.components.sidebar.preserved.branch.batch.toast.e61d78054f',
@@ -140,7 +146,9 @@ export async function forceDeletePreservedBranchBatch(
     }
   )
   const results = groupResults.flat()
-  const failures = results.filter((result) => !result.result.ok)
+  const failures = results.flatMap(({ branch, result }) =>
+    result.ok ? [] : [{ branch, failure: result }]
+  )
   if (failures.length === 0) {
     toast.success(
       translate(
@@ -153,30 +161,43 @@ export async function forceDeletePreservedBranchBatch(
     return
   }
   const deletedCount = branches.length - failures.length
-  const description = failures
-    .map(({ branch, result }) => (result.ok ? '' : `${branch.branchName}: ${result.error}`))
-    .filter(Boolean)
-    .join('; ')
+  // Every failure, including rows hidden past the display cap.
   const failedBranches = failures.map(({ branch }) => branch)
+  let retryStarted = false
   toast.error(
-    translate(
-      'auto.components.sidebar.preserved.branch.batch.toast.43d9395605',
-      '{{value0}} deleted, {{value1}} not deleted',
-      { value0: deletedCount, value1: failures.length }
-    ),
+    deletedCount === 0
+      ? translate(
+          'workspaceDeletion.branchRefusal.batchNoneDeleted',
+          "Couldn't delete {{count}} branches",
+          { count: failures.length, defaultValue_one: "Couldn't delete {{count}} branch" }
+        )
+      : translate(
+          'auto.components.sidebar.preserved.branch.batch.toast.43d9395605',
+          '{{value0}} deleted, {{value1}} not deleted',
+          { value0: deletedCount, value1: failures.length }
+        ),
     {
       id: progressToastId,
       description: (
         <div className="flex w-full flex-col gap-3">
-          <p className="min-w-0 break-words text-sm leading-5 text-popover-foreground/80">
-            {description}
-          </p>
+          <PreservedBranchFailureRows
+            failures={failures.map(({ branch, failure }) => ({
+              branchName: branch.branchName,
+              failure
+            }))}
+          />
           <Button
             type="button"
             variant="destructive"
             size="sm"
             className="w-full"
             onClick={() => {
+              // Sonner keeps the button clickable during its exit animation.
+              if (retryStarted) {
+                return
+              }
+              retryStarted = true
+              toast.dismiss(progressToastId)
               void forceDeletePreservedBranchBatch(failedBranches)
             }}
           >

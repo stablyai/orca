@@ -66,7 +66,8 @@ function errorOf(value: unknown): unknown {
   return typeof value === 'object' && value !== null && 'error' in value ? value.error : undefined
 }
 
-function structuredErrorCodes(error: unknown): string[] {
+/** Structured codes outermost-first: code, error.code, response.error.code per level, then cause; never messages. */
+export function readStructuredRuntimeRpcErrorCodes(error: unknown): string[] {
   const codes: string[] = []
   const seen = new Set<unknown>()
   let current = error
@@ -89,7 +90,7 @@ function structuredErrorCodes(error: unknown): string[] {
  * runtime_error wrapper, including one older hosts flatten into its message.
  */
 export function readRuntimeRpcErrorCode(error: unknown, known: readonly string[]): string | null {
-  const structured = structuredErrorCodes(error)
+  const structured = readStructuredRuntimeRpcErrorCodes(error)
   const specific =
     structured.find((code) => code !== GENERIC_RUNTIME_ERROR_CODE && known.includes(code)) ??
     known.find((code) => code !== GENERIC_RUNTIME_ERROR_CODE && hasRuntimeRpcErrorCode(error, code))

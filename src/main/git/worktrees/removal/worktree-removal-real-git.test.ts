@@ -25,6 +25,7 @@ import {
   WORKTREE_DELETE_CONCURRENCY
 } from './worktree-delete-limit'
 import { assertWorktreeCleanForRemoval } from './worktree-removal-preflight'
+import { forceDeleteLocalBranch } from './worktree-branch-removal'
 import { areWorktreePathsEqual } from '../catalog/worktree-path-comparison'
 import { isPrunableGitFileWorktree } from '../../../workspaces/removal/worktree-prunable-git-file'
 import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
@@ -125,6 +126,33 @@ describe('worktree removal against the real Git binary', () => {
 
     await expect(removal).rejects.toThrow('different checkout')
     expect(existsSync(worktreePath)).toBe(true)
+  })
+
+  // Older clients classify these exact refusal bytes; the branch must survive each refusal.
+  it('refuses to force-delete a branch checked out in another worktree', async () => {
+    const head = (await git(['rev-parse', 'refs/heads/feature'], repoPath)).trim()
+
+    await expect(forceDeleteLocalBranch(repoPath, 'feature', head)).rejects.toThrow(
+      new Error('Local branch "feature" is checked out in another worktree.')
+    )
+    expect((await git(['rev-parse', '--verify', 'refs/heads/feature'], repoPath)).trim()).toBe(head)
+  })
+
+  it('refuses to force-delete a branch that moved past its preserved commit', async () => {
+    const preservedHead = (await git(['rev-parse', 'HEAD'], repoPath)).trim()
+    await git(['branch', 'moved'], repoPath)
+    await git(['commit', '--allow-empty', '-qm', 'later'], repoPath)
+    await git(['branch', '-f', 'moved', 'HEAD'], repoPath)
+    const movedHead = (await git(['rev-parse', 'HEAD'], repoPath)).trim()
+
+    await expect(forceDeleteLocalBranch(repoPath, 'moved', preservedHead)).rejects.toThrow(
+      new Error(
+        'Local branch "moved" changed after the workspace was deleted. Review it before deleting it.'
+      )
+    )
+    expect((await git(['rev-parse', '--verify', 'refs/heads/moved'], repoPath)).trim()).toBe(
+      movedHead
+    )
   })
 
   it('preserves a branch whose only unmerged commit is empty', async () => {

@@ -2,7 +2,6 @@ import type { WorktreeSlice } from '../worktree-slice-contract'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { toRuntimeWorktreeSelector } from '../../../../runtime/rpc/targets/runtime-worktree-selector'
@@ -14,6 +13,15 @@ import type { ForceDeleteWorktreeBranchResult } from '../../../../../../shared/w
 
 import { preservedBranchRuntimeTargetByCleanupKey } from './preserved-branch-cleanup-target'
 import { ambiguousWorkspaceOwnerMessage } from '@/lib/workspace/ownership/duplicate-paired-servers'
+import { notPendingMessage } from '../../../../../../shared/git/branches/preserved-branch-force-delete-refusal'
+import { preservedBranchFailureDescription } from '@/components/sidebar/workspace-actions/deletion/preserved-branch-failure-rows'
+import {
+  hostMultiplePendingMessage,
+  PreservedBranchRendererRefusal,
+  preservedBranchFailureCopy,
+  preservedBranchFailureTitle,
+  toPreservedBranchForceDeleteFailure
+} from './preserved-branch-force-delete-failure'
 
 export function createForceDeletePreservedBranch(
   _set: WorktreeSliceSet,
@@ -46,16 +54,16 @@ export function createForceDeletePreservedBranch(
           ? undefined
           : matchingRetainedTargets[0])
       if ((options?.hostId || options?.runtimeEnvironmentId) && !retainedTarget) {
-        throw new Error(`No preserved branch cleanup is pending for "${branchName}".`)
+        throw new PreservedBranchRendererRefusal(
+          'cleanup_not_pending',
+          notPendingMessage(branchName)
+        )
       }
       // Ambiguous routes could delete another host’s branch. Localize this toast; keep the earlier main-mirroring throw verbatim (orca-runtime.ts, ipc/worktrees.ts).
       if (!retainedTarget && matchingRetainedTargets.length > 1) {
-        throw new Error(
-          translate(
-            'auto.store.slices.worktrees.preservedBranchCleanupHostAmbiguous',
-            'Multiple preserved branch cleanups are pending for "{{value0}}"; specify the host.',
-            { value0: branchName }
-          )
+        throw new PreservedBranchRendererRefusal(
+          'host_multiple_pending',
+          hostMultiplePendingMessage(branchName)
         )
       }
       const cleanupHostId = options?.hostId ?? retainedTarget?.cleanup.hostId
@@ -95,16 +103,14 @@ export function createForceDeletePreservedBranch(
       )
       return { ok: true as const, ...result }
     } catch (err) {
-      const error = err instanceof Error ? err.message : String(err)
+      const failure = toPreservedBranchForceDeleteFailure(err, branchName)
       if (options?.suppressToast !== true) {
-        toast.error(
-          translate('auto.store.slices.worktrees.0216895fb5', 'Failed to delete branch'),
-          {
-            description: error
-          }
-        )
+        const copy = preservedBranchFailureCopy(failure, branchName)
+        toast.error(preservedBranchFailureTitle(copy, branchName), {
+          description: preservedBranchFailureDescription(copy)
+        })
       }
-      return { ok: false as const, error }
+      return failure
     }
   }
 }
