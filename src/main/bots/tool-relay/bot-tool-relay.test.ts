@@ -43,7 +43,6 @@ beforeEach(() => {
   relay = new BotToolRelay((url, init) => fetch(url, init))
 })
 afterEach(() => {
-  delete process.env.ORCA_MCP_SERVERS
   _resetSecretStoreForTests()
   relay.close()
   closeUpstreams()
@@ -264,8 +263,7 @@ describe("Orca's tool relay", () => {
     expect(answer.status).toBe(401)
   })
 
-  it('lets a token reach only the folders its grant names, enforces the feature switch, and revokes bot host access immediately', async () => {
-    process.env.ORCA_MCP_SERVERS = '1'
+  it('lets a token reach only the folders its grant names and revokes bot host access immediately', async () => {
     let upstreamClosed = false
     const stream = await upstream((_seen, res) => {
       res.writeHead(200, { 'content-type': 'text/event-stream' })
@@ -301,13 +299,6 @@ describe("Orca's tool relay", () => {
     expect(await reach(both.token, '/mcp-servers/cred-host-1/mcp')).toBe(200)
     expect(await reach(both.token, '/bot-tools/cred-bot-1/mcp')).toBe(200)
     expect(relay.botOf(both.token)).toBe('scout')
-
-    // Turning the feature switch off immediately refuses host MCP requests while bot tools stay up.
-    delete process.env.ORCA_MCP_SERVERS
-    expect(await reach(host.token, '/mcp-servers/cred-host-1/mcp')).toBe(404)
-    expect(await reach(both.token, '/mcp-servers/cred-host-1/mcp')).toBe(404)
-    expect(await reach(both.token, '/bot-tools/cred-bot-1/mcp')).toBe(200)
-    process.env.ORCA_MCP_SERVERS = '1'
 
     // Revoking host MCP access cuts in-flight host streams and drops host reach, keeping bot tools.
     const openReq = request(`${host.origin}/mcp-servers/cred-stream-1/mcp`, {

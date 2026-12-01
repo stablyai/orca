@@ -7,7 +7,6 @@ import { BoundedMap } from '../../../shared/collections/bounded-map'
 import { COMPOSIO_HEADER_SOURCE } from '../../../shared/composio/composio-apps'
 import { readComposioKey } from '../../composio/composio-key-store'
 import * as sharedProcesses from '../../mcp-servers/shared-process/shared-mcp-processes'
-import { isMcpServersFeatureEnabled } from '../../mcp-servers/mcp-servers-feature'
 import { getMainHttpClient } from '../../network/http-client'
 import { onBotToolCredentialEnded, type BotToolCredentialEnded } from '../bot-tool-credential-ended'
 import * as credentials from '../tool-oauth/bot-tool-credential-source'
@@ -179,8 +178,10 @@ export class BotToolRelay {
       if (!grant) {
         throw new RelayRefusal(401, 'This tool needs the bot’s Orca token.')
       }
-      const hostAllowed = isMcpServersFeatureEnabled() && !this.kept.isHostRevoked(grant.owner)
-      const folder = match.scope === 'host' && !hostAllowed ? undefined : grant.folders[match.scope]
+      const folder =
+        match.scope === 'host' && this.kept.isHostRevoked(grant.owner)
+          ? undefined
+          : grant.folders[match.scope]
       if (!folder) {
         throw new RelayRefusal(404, 'This token has no such tool.')
       }

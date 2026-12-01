@@ -226,6 +226,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
               kimi: z.string().optional(),
               minimax: z.string().optional(),
               grok: z.string().optional(),
+              antigravity: z.string().optional(),
               cursor: z.string().optional(),
               zcode: z.string().optional(),
               muse: z.string().optional()
@@ -293,6 +294,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
       codexSharedSettingsNoticeSeen: z.boolean().optional(),
       worktreeCardsUpdateNoticeSeen: z.boolean().optional(),
       worktreeCardsIntroNoticeSeen: z.boolean().optional(),
+      defaultBranchHiddenNoticeSeen: z.boolean().optional(),
       speechModelUpdateNoticeSeen: z.boolean().optional(),
       claudeDiffPanelNoticeSeen: z.boolean().optional(),
       claudeAccountSignInNoticeSeen: z.boolean().optional(),

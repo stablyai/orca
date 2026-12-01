@@ -373,7 +373,8 @@ describe('a turn the owner typed in Orca', () => {
         request: null,
         conversation: null
       },
-      'm1'
+      'm1',
+      'orca_session_id:scout'
     )
     expect(view.for).toBe('someone Orca cannot name')
     // The status alone still reads as the owner's, and acts for them.

@@ -120,10 +120,21 @@ export default function ActivityInbox({
   const seenVersion = useSyncExternalStore(subscribeBotItemsSeen, readBotItemsSeenVersion)
   // The row you last opened from this list; kept listed and highlighted until you open another or leave.
   const [opened, setOpened] = useState<ActivityInboxEntry | null>(null)
+  const [popoverItem, setPopoverItem] = useState<{
+    key: string
+    worktreeId: string | null
+  } | null>(null)
   const [openedOutcomes, setOpenedOutcomes] = useState<ReadonlyMap<string, AgentEntry>>(
     () => new Map()
   )
   const openedKey = opened?.key ?? null
+  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  // Clear popover state when navigating to a different workspace so switching back never reopens a stale popover.
+  if (popoverItem && popoverItem.worktreeId !== activeWorktreeId) {
+    setPopoverItem(null)
+  }
+  const popoverItemKey =
+    popoverItem && popoverItem.worktreeId === activeWorktreeId ? popoverItem.key : null
   const focusedPaneKey = useAppStore((s) =>
     s.activeView === 'terminal' && s.activeWorktreeId
       ? getFocusedAgentPaneKeyForWorktree(s, s.activeWorktreeId)
@@ -259,6 +270,9 @@ export default function ActivityInbox({
   const openEntry = useCallback(
     (entry: ActivityInboxEntry) => {
       setOpened(entry)
+      if (entry.kind !== 'item') {
+        setPopoverItem(null)
+      }
       if (entry.kind === 'agent') {
         if (activityInboxKind(entry.thread) === 'outcome') {
           setOpenedOutcomes((previous) => new Map(previous).set(entry.key, entry))
@@ -361,6 +375,19 @@ export default function ActivityInbox({
       )
     : null
 
+  const handlePopoverOpenChange = useCallback((key: string, open: boolean) => {
+    setPopoverItem((current) =>
+      open
+        ? { key, worktreeId: useAppStore.getState().activeWorktreeId }
+        : current?.key === key
+          ? null
+          : current
+    )
+  }, [])
+  const closePopover = useCallback(() => {
+    setPopoverItem(null)
+  }, [])
+
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-1.5 pb-2 scrollbar-sleek">
       {actions}
@@ -374,6 +401,9 @@ export default function ActivityInbox({
               key={entry.key}
               entry={entry}
               selected={entry.key === selectedKey}
+              popoverOpen={entry.key === popoverItemKey}
+              onPopoverOpenChange={handlePopoverOpenChange}
+              onClosePopover={closePopover}
               onOpened={openEntry}
               onOpenThread={selectThread}
             />

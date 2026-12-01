@@ -1,6 +1,7 @@
 import { legacyDestinationFileIdentity } from './journal-legacy-retirement-files'
 import { JournalForkStages } from './journal-fork-stages'
 import { JOURNAL_ASYNC_QUESTION_INDEXES } from './database/journal-async-question-index'
+import { JOURNAL_PRODUCER_ORDINAL_INDEX } from './database/journal-producer-ordinal-index'
 import { JOURNAL_ENDED_TURN_COUNTS_SCHEMA } from './database/journal-ended-turn-counts'
 import { runJournalTransaction } from './database/journal-database'
 import { mkdirSync, lstatSync } from 'node:fs'
@@ -84,7 +85,7 @@ async function open(): Promise<void> {
     if (!readOnly) {
       // Keep hot B-tree index pages warm on the single writer; idleShrinkTimer trims via shrink_memory.
       db.pragma('cache_size = -16384')
-      db.exec(JOURNAL_ASYNC_QUESTION_INDEXES)
+      db.exec(`${JOURNAL_ASYNC_QUESTION_INDEXES};${JOURNAL_PRODUCER_ORDINAL_INDEX}`)
       runJournalTransaction(db, (writer) => writer.exec(JOURNAL_ENDED_TURN_COUNTS_SCHEMA))
     }
     forks = new JournalForkStages(db, stateDirectory)

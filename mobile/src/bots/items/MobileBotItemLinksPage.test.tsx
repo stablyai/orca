@@ -98,6 +98,11 @@ vi.mock('../../navigation/use-back-claim', () => ({
   useBackClaim: () => {}
 }))
 
+vi.mock('../../components/motion/css-transition', () => ({
+  MotionView: 'View',
+  cssTransition: () => ({})
+}))
+
 vi.mock('../../session/native-chat/input/prompts/MobileNativeChatWorkerApproval', () => ({
   dispatchOpener: () => null
 }))

@@ -21,8 +21,9 @@ import {
 } from './comment-markdown-mermaid-policy'
 
 export type CommentMarkdownCarouselImageRenderer = (image: MarkdownCarouselImage) => React.ReactNode
-export const CommentMarkdownCarouselImageContext =
-  createContext<CommentMarkdownCarouselImageRenderer | null>(null)
+export const CommentMarkdownCarouselImageContext = createContext<
+  CommentMarkdownCarouselImageRenderer | false | null
+>(null)
 
 const IMG_TRANSFORM_NODE: Element = {
   type: 'element',
@@ -52,7 +53,10 @@ export function CommentMarkdownDocumentCode({
     return renderMermaidFence(children, diagramClassName)
   }
   return (
-    <code className="rounded bg-accent px-1.5 py-0.5 font-mono text-[0.92em] [overflow-wrap:anywhere]">
+    <code
+      dir="ltr"
+      className="rounded bg-accent px-1.5 py-0.5 font-mono text-[0.92em] [overflow-wrap:anywhere]"
+    >
       {children}
     </code>
   )
@@ -92,15 +96,17 @@ export function CommentMarkdownDocumentPre({
           : ''
     const images = parseMarkdownImageCarousel(rawSource)
     const renderCarouselImage =
-      customCarouselImage ??
-      (renderDefaultCarouselImage &&
-      images?.every(
-        (image) =>
-          (/^https?:\/\//i.test(image.src) || isTrustedCompactImageSrc(image.src)) &&
-          Boolean(commentMarkdownUrlTransform(image.src, 'src', IMG_TRANSFORM_NODE))
-      )
-        ? renderDefaultCarouselImage
-        : null)
+      customCarouselImage === false
+        ? null
+        : (customCarouselImage ??
+          (renderDefaultCarouselImage &&
+          images?.every(
+            (image) =>
+              (/^https?:\/\//i.test(image.src) || isTrustedCompactImageSrc(image.src)) &&
+              Boolean(commentMarkdownUrlTransform(image.src, 'src', IMG_TRANSFORM_NODE))
+          )
+            ? renderDefaultCarouselImage
+            : null))
     if (images && renderCarouselImage) {
       return <MarkdownImageCarousel images={images} renderImage={renderCarouselImage} />
     }
@@ -121,7 +127,10 @@ export function CommentMarkdownDocumentPre({
       {children}
     </CodeBlock>
   ) : (
-    <pre className="my-3 max-h-80 max-w-full overflow-x-auto rounded-md bg-accent p-3 font-mono text-[12px]">
+    <pre
+      dir="ltr"
+      className="my-3 max-h-80 max-w-full overflow-x-auto rounded-md bg-accent p-3 font-mono text-[12px]"
+    >
       {children}
     </pre>
   )

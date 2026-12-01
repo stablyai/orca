@@ -19,6 +19,10 @@ import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
 import { useTranslate } from '@/i18n/use-translate'
 import { isStatusBarItemAvailable } from './status-bar-agent-gating'
+import {
+  getAntigravityStatusBarToggleAction,
+  isAntigravityStatusBarToggleChecked
+} from './status-bar-provider-visibility'
 import type { StatusBarController } from './use-status-bar-controller'
 
 export function StatusBarVisibilityMenu({
@@ -28,14 +32,23 @@ export function StatusBarVisibilityMenu({
 }): React.JSX.Element {
   const t = useTranslate()
   const {
+    antigravityUsageEnabled,
     detectedAgentIds,
+    handleDisableAntigravityUsage,
+    handleRequestEnableAntigravityUsage,
     menuOpen,
     menuPoint,
     recordFeatureInteraction,
+    remoteOwner,
     setMenuOpen,
     statusBarItems,
     toggleStatusBarItem
   } = controller
+  const antigravityToggleState = {
+    remoteOwned: remoteOwner !== null,
+    antigravityUsageEnabled,
+    itemVisible: statusBarItems.includes('antigravity')
+  }
   // Plugins moved here from its status bar icon; with the app rail on it lives on the rail instead.
   const showPlugins =
     useAppStore((s) => shouldShowPluginsStatusSegment(s.settings)) && !isPairedWebClientWindow()
@@ -74,6 +87,28 @@ export function StatusBarVisibilityMenu({
           >
             <OpenAIIcon size={14} />
             {t('auto.components.status.bar.StatusBar.c0909c686e', 'Codex Usage')}
+          </DropdownMenuCheckboxItem>
+        )}
+        {isStatusBarItemAvailable('antigravity', detectedAgentIds) && (
+          <DropdownMenuCheckboxItem
+            checked={isAntigravityStatusBarToggleChecked(antigravityToggleState)}
+            onCheckedChange={() => {
+              const action = getAntigravityStatusBarToggleAction(antigravityToggleState)
+              if (action === 'request-enable') {
+                handleRequestEnableAntigravityUsage()
+                return
+              }
+              if (action === 'disable-and-hide') {
+                handleDisableAntigravityUsage()
+                toggleStatusBarItem('antigravity')
+                return
+              }
+              recordFeatureInteraction('usage-tracking')
+              toggleStatusBarItem('antigravity')
+            }}
+          >
+            <AgentIcon agent="antigravity" size={14} />
+            {t('auto.components.status.bar.StatusBar.antigravityUsageMenu', 'Antigravity Usage')}
           </DropdownMenuCheckboxItem>
         )}
         <DropdownMenuCheckboxItem

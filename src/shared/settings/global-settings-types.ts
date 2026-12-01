@@ -75,9 +75,6 @@ export type GlobalSettings = GlobalSettingsBase & {
   appIcon: AppIconId
   appFontFamily: string
   editorAutoSave: boolean
-  /** Days a release must be public before Orca offers it; absent/0 offers releases immediately. */
-  updateDelayDays?: number
-  automaticUpdates?: boolean
   editorAutoSaveDelayMs: number
   editorMinimapEnabled: boolean
   /** Inline git blame after the cursor line; the status-bar item is separate. */
@@ -371,6 +368,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   zcodePlanSite?: ZcodePlanSite
   /** Poll Claude usage with existing CLI credentials. Off uses live terminal readings only. */
   claudeOAuthUsageEnabled: boolean
+  /** Opt-in background Antigravity usage checks via `agy -p /usage`; off by default per Antigravity team's guidance. */
+  antigravityUsageEnabled: boolean
   /** Per-agent CLI command overrides. A missing key means use the catalog default binary name. */
   agentCmdOverrides: Partial<Record<TuiAgent, string>>
   /** Off keeps each Codex home's history to itself: Orca links no sessions between accounts or

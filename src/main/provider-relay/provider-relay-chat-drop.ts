@@ -1,6 +1,5 @@
 import {
   forgetKeptProviderRelay,
-  forgetProviderRelayChatHistory,
   forgetProviderRelayRunVerdict,
   keptProviderRelay,
   keptProviderRelayUnread
@@ -16,7 +15,6 @@ import {
 export function dropListedProviderRelay(chatKey: string, keepUnread = false): void {
   if (!keepUnread) {
     forgetProviderRelayRunVerdict(chatKey)
-    forgetProviderRelayChatHistory(chatKey)
   }
   const relay = keptProviderRelay(chatKey)
   if (!relay && !keepUnread) {

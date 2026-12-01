@@ -1,3 +1,4 @@
+import { endProviderRelayPooledRunPart } from '../../../provider-relay/provider-relay-placed-records'
 import {
   detachProviderRelayForQuit,
   detachProviderRelayToDaemon,
@@ -16,6 +17,7 @@ import {
   readCodexSharedOpenWork
 } from './codex-shared-server-open-work'
 import { CodexSharedServerRequests } from './codex-shared-server-requests'
+import { CodexThreadSpawnSourceCache } from './codex-thread-spawn-source-cache'
 import { REBUILT_BY_RESUME } from './codex-shared-server-start'
 import {
   CODEX_PAYLOAD_CLASSIFIED_METHODS,
@@ -74,6 +76,16 @@ export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexShared
   /** Chats whose close here proved their part ended (until one opens here again): their run is
    *  over though the server runs on for others. */
   readonly endedChats = new Set<string>()
+
+  /** The chat's close proved its part (lease `workload`) ended: saved too, so a restart with
+   *  sharing off opens it on its own server. */
+  partEnded(sessionId: string, workload: string): void {
+    this.endedChats.add(sessionId)
+    void endProviderRelayPooledRunPart(sessionId, workload)
+  }
+
+  /** Loaded threads' spawn sources, read once for every chat's reopen on this server. */
+  readonly spawnSources = new CodexThreadSpawnSourceCache()
 
   /** Every metadata read on this server (hand-offs, close's turn reads) shares these permits. */
   private readonly readPermits = new PrioritySemaphore(CODEX_SHARED_METADATA_READS)

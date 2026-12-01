@@ -29,7 +29,11 @@ export type StructuredSendAdmissionParams = {
   userSend?: true
   personsMessage?: true
   usageLimitContinuationOfTurnItemId?: string
+  usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
   expectedContinuationLaunch?: JournalContinuationLaunch
+  expectedEpoch?: string
+  /** Asked inside the admission write, right before it commits; a throw refuses the send as itself. */
+  admitting?: () => void
 }
 
 type SendContext = Pick<
@@ -73,6 +77,7 @@ export async function admitStructuredAgentSessionSend(
     : params.body.from
       ? AGENT_MESSAGE_SOURCE
       : undefined
+  let refused: { error: unknown } | undefined
   try {
     const commit = await ctx.journal.write(
       {
@@ -84,6 +89,9 @@ export async function admitStructuredAgentSessionSend(
           fence: ctx.fence,
           handoverRecorded: true,
           origin: params.userSend ? 'client' : 'host',
+          ...(params.usageLimitContinuation
+            ? { usageLimitContinuation: params.usageLimitContinuation }
+            : {}),
           ...(source ? { source } : {}),
           options: captured.options
         },
@@ -96,21 +104,31 @@ export async function admitStructuredAgentSessionSend(
           : {}),
         ...(params.expectedContinuationLaunch
           ? { expectedContinuationLaunch: params.expectedContinuationLaunch }
-          : {})
+          : {}),
+        ...(params.expectedEpoch !== undefined ? { expectedEpoch: params.expectedEpoch } : {})
       },
-      () => ({
-        facts: {
-          send: copyJournalCurrentWorkAuthority(
-            captureHostStructuredAgentSessionWork(
-              { store: context.deps.store, sessions: context.sessions },
-              ctx.sessionId,
-              ctx.journal
+      () => {
+        try {
+          params.admitting?.()
+        } catch (error) {
+          refused = { error }
+          throw error
+        }
+        return {
+          facts: {
+            send: copyJournalCurrentWorkAuthority(
+              captureHostStructuredAgentSessionWork(
+                { store: context.deps.store, sessions: context.sessions },
+                ctx.sessionId,
+                ctx.journal
+              )
             )
-          )
-        },
-        custody: (sender) => context.deps.queuedAgentMessageOwed?.(ctx.sessionId, sender) ?? 'owed',
-        ...(ctx.operationReceipt ? { receipt: ctx.operationReceipt } : {})
-      })
+          },
+          custody: (sender) =>
+            context.deps.queuedAgentMessageOwed?.(ctx.sessionId, sender) ?? 'owed',
+          ...(ctx.operationReceipt ? { receipt: ctx.operationReceipt } : {})
+        }
+      }
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this named command returns its admission result.
     const result = commit.value as JournalSendAdmissionResult
@@ -128,6 +146,9 @@ export async function admitStructuredAgentSessionSend(
     }
     return { ok: true as const, value: result.value }
   } catch (error) {
+    if (refused) {
+      throw refused.error
+    }
     return agentSessionAdmissionWriteRefusal(ctx, error)
   }
 }

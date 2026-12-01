@@ -1,8 +1,8 @@
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { RemoteBrowserPageSession } from './remote-browser-page-session'
 import { RemoteBrowserPagePrompts } from './remote-browser-page-prompts'
 import { RemoteBrowserHostContextMenus } from './remote-browser-host-context-menus'
 import { openRemoteBrowserScreencastStream } from './remote-browser-screencast-subscription'
+import { assertRemoteBrowserScreencastSupported } from './remote-browser-screencast-control'
 import { RemoteBrowserStreamRestartScheduler } from './remote-browser-stream-restart-scheduler'
 import { RemoteBrowserStreamLiveness } from './remote-browser-stream-liveness'
 import { createRemoteBrowserStreamRestartAttempt } from './remote-browser-stream-restart-attempt'
@@ -18,7 +18,6 @@ import {
 } from './remote-browser-stream-status'
 import {
   isRemoteBrowserPageMissingError,
-  remoteBrowserStreamUnsupportedError,
   resolveRemoteBrowserStreamFailure
 } from './remote-browser-stream-errors'
 import {
@@ -67,7 +66,7 @@ export class RemoteBrowserStreamLifecycle {
 
   open(): () => void {
     let cancelled = false
-    const { tokens, deps } = this
+    const { tokens } = this
     // Reopening starts a fresh budget and replaces any exhausted status.
     this.setStatus(REMOTE_BROWSER_STREAM_OPENING)
     this.retireInFlightWork()?.unsubscribe()
@@ -77,40 +76,31 @@ export class RemoteBrowserStreamLifecycle {
       return () => {}
     }
     const handleOpenFailure = (error: unknown): void => {
-      if (cancelled) {
-        return
+      if (!cancelled) {
+        this.reportStreamFailure(error, tokens.remotePage, 'opening')
       }
-      if (isRemoteBrowserPageMissingError(error)) {
-        deps.closeMissingRemotePage(tokens.remotePage)
-        return
-      }
-      const failure = resolveRemoteBrowserStreamFailure(error, 'opening')
-      if (failure.logRawError) {
-        console.warn('[browser-pane] remote browser failed to open:', error)
-      }
-      // The host can close before subscribe rejects; preserve the newer armed restart’s ownership of status.
-      if (this.restartScheduler.isScheduled) {
-        return
-      }
-      // An initial open has no retry budget; preserve manual recovery.
-      this.setStatus(remoteBrowserStreamStopped(failure.message))
     }
     void this.session
-      .ensureRemotePage(operationToken)
-      .then(async (pageId) => {
-        if (!pageId || cancelled || !tokens.isCurrent(operationToken)) {
+      .ensureRemotePageWithTab(operationToken)
+      .then(async (ensured) => {
+        if (!ensured || cancelled || !tokens.isCurrent(operationToken)) {
           return
         }
+        const { pageId, tab: initialTab } = ensured
         const pageToken = { ...operationToken, remotePageId: pageId }
-        let readFailed = false
-        await this.session.refreshTabInfo(pageToken, {
-          onError: (error) => {
-            readFailed = true
-            handleOpenFailure(error)
+        if (initialTab) {
+          this.session.captureTabInfoAdmission(pageToken).apply(initialTab)
+        } else {
+          let readFailed = false
+          await this.session.refreshTabInfo(pageToken, {
+            onError: (error) => {
+              readFailed = true
+              handleOpenFailure(error)
+            }
+          })
+          if (readFailed || cancelled || !tokens.isCurrent(pageToken)) {
+            return
           }
-        })
-        if (readFailed || cancelled || !tokens.isCurrent(pageToken)) {
-          return
         }
         const subscription = await this.startStream(pageId)
         if (cancelled || !subscription) {
@@ -126,7 +116,26 @@ export class RemoteBrowserStreamLifecycle {
     }
   }
 
-  // Frames are validated against the subscription’s starting viewport, so resizing needs a fresh stream.
+  private reportStreamFailure(error: unknown, pageId: string | null, context?: 'opening'): void {
+    if (isRemoteBrowserPageMissingError(error)) {
+      this.deps.closeMissingRemotePage(pageId)
+      return
+    }
+    const failure = resolveRemoteBrowserStreamFailure(error, context)
+    if (failure.logRawError) {
+      console.warn(
+        context === 'opening'
+          ? '[browser-pane] remote browser failed to open:'
+          : '[browser-pane] remote stream resize failed:',
+        error
+      )
+    }
+    if (!this.restartScheduler.isScheduled) {
+      this.setStatus(remoteBrowserStreamStopped(failure.message))
+    }
+  }
+
+  // Prefer in-place binary viewport updates when the host supports them; fall back to restarting older streams.
   restartForViewport(pageId: string): boolean {
     const current = this.subscription
     const nextViewportSize = this.deps.readViewportSize()
@@ -139,35 +148,23 @@ export class RemoteBrowserStreamLifecycle {
     ) {
       return false
     }
-    // Cancelling timers cannot recall dispatched retries; supersede their operation tokens before starting the replacement.
+    if (current.updateViewport?.(nextViewportSize, this.deps.getDeviceScaleFactor())) {
+      this.streamViewportSize = nextViewportSize
+      // In-place updates emit no `ready`, so re-sync CSS viewport even when preset size stays identical.
+      void this.deps.syncViewport(pageId).catch(() => {})
+      return true
+    }
     this.retireInFlightWork()
     this.streamViewportSize = null
-    // Guard resize completion against a newer operation owning the pane.
     const restartToken = this.tokens.createOperationToken(pageId)
     this.setStatus(REMOTE_BROWSER_STREAM_OPENING)
     current.unsubscribe()
     void this.startStream(pageId)
-      // A null stream means supersession; only its replacement may write status.
       .then((subscription) => subscription && this.adoptSubscription(subscription))
       .catch((error: unknown) => {
-        if (!restartToken || !this.tokens.isCurrent(restartToken)) {
-          return
+        if (restartToken && this.tokens.isCurrent(restartToken)) {
+          this.reportStreamFailure(error, pageId)
         }
-        if (isRemoteBrowserPageMissingError(error)) {
-          this.deps.closeMissingRemotePage(pageId)
-          return
-        }
-        // Same race as open()'s catch: a close can arm a restart while this rejection is in flight.
-        if (this.restartScheduler.isScheduled) {
-          return
-        }
-        // Why classified: raw transport text (e.g. "pairing changed") is for logs, not the pane.
-        const failure = resolveRemoteBrowserStreamFailure(error)
-        if (failure.logRawError) {
-          console.warn('[browser-pane] remote stream resize failed:', error)
-        }
-        // A resize during a blip tears down a live subscription and never reaches the budget.
-        this.setStatus(remoteBrowserStreamStopped(failure.message))
       })
     return true
   }
@@ -218,12 +215,11 @@ export class RemoteBrowserStreamLifecycle {
       return null
     }
     const target = { kind: 'environment' as const, environmentId: operationToken.environmentId }
-    const status = await deps.callRpc<RuntimeStatus>(target, 'status.get', undefined, {
-      timeoutMs: 15_000
+    await assertRemoteBrowserScreencastSupported({
+      environmentId: target.environmentId,
+      supportsScreencast: deps.supportsScreencast,
+      callRpc: deps.callRpc
     })
-    if (!status.capabilities?.includes('browser.screencast.v1')) {
-      throw remoteBrowserStreamUnsupportedError()
-    }
     if (!tokens.isCurrent(operationToken)) {
       return null
     }
@@ -254,19 +250,16 @@ export class RemoteBrowserStreamLifecycle {
         {
           isCurrent: () => tokens.isCurrentStreamToken(token),
           onReady: (event) => {
-            // Record uptime; only sustained streams earn a refill at close. Live status also clears healed notices.
             this.liveness.markReady()
             this.setStatus(REMOTE_BROWSER_STREAM_LIVE)
             admitsTabInfo.apply(event.tab)
             void deps.syncViewport(event.browserPageId).catch(() => {})
           },
           onEnded: () => this.handleStreamClosed(token, true),
-          // A non-restarting host failure needs its specific message and manual recovery.
           onFailed: (message) => {
             this.setStatus(remoteBrowserStreamStopped(message))
             this.handleStreamClosed(token, false)
           },
-          // onError may have no close: stop and cancel the ready deadline, but retain uptime so a later close can refill the budget.
           onTransportError: () => {
             this.liveness.stopWaitingForReady()
             this.setStatus(remoteBrowserStreamStopped(remoteBrowserStreamLostNotice()))
@@ -279,7 +272,7 @@ export class RemoteBrowserStreamLifecycle {
           pagePrompts: new RemoteBrowserPagePrompts(deps)
         }
       )
-      return { token, unsubscribe: subscription.unsubscribe }
+      return { token, ...subscription }
     } catch (error) {
       if (tokens.isCurrentStreamToken(token)) {
         this.liveness.clear()
@@ -293,27 +286,22 @@ export class RemoteBrowserStreamLifecycle {
     if (!this.tokens.isCurrentStreamToken(token)) {
       return
     }
-    // Only a stream that proved itself refills the budget; see REMOTE_BROWSER_STREAM_HEALTHY_MS.
     const wasHealthy = this.liveness.settle()
     if (restart && wasHealthy) {
       this.restartScheduler.reset()
-    }
-    // Keep blips silent until an attempt fails; non-restarting close preserves the caller’s notice.
-    if (restart) {
-      this.setStatus(remoteBrowserStreamRetrying(null))
     }
     const current = this.subscription
     this.subscription = null
     this.tokens.releaseStreamToken()
     this.streamViewportSize = null
-    // Keep the last frame during navigation restarts to avoid flashing the loading placeholder.
-    if (!restart) {
-      this.deps.clearFrame()
-    }
-    current?.unsubscribe()
     if (restart) {
+      this.setStatus(remoteBrowserStreamRetrying(null))
+      current?.unsubscribe()
       this.scheduleStreamRestart(token)
+      return
     }
+    this.deps.clearFrame()
+    current?.unsubscribe()
   }
 
   private scheduleStreamRestart(token: RemoteBrowserStreamToken): void {
@@ -325,9 +313,9 @@ export class RemoteBrowserStreamLifecycle {
         tokens: this.tokens,
         session: this.session,
         setStatus: (status) => this.setStatus(status),
-        closeMissingRemotePage: (remotePageId) => this.deps.closeMissingRemotePage(remotePageId),
+        closeMissingRemotePage: (id) => this.deps.closeMissingRemotePage(id),
         startStream: (pageId) => this.startStream(pageId),
-        adoptSubscription: (subscription) => this.adoptSubscription(subscription)
+        adoptSubscription: (sub) => this.adoptSubscription(sub)
       })
     )
   }

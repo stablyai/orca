@@ -503,6 +503,18 @@ describe('provider relay kept lines', () => {
       [2, { modelId: 'picked' }]
     ])
   })
+
+  it('preserves a note-only keep spec as launchNote on attach and ignores an empty note', () => {
+    const pending = new ProviderRelayPendingRequests()
+    pending.kept.configure({ answers: [], lines: [], outstanding: [], note: 'tools=none' })
+    expect(pending.kept.attachDetails(0)).toEqual({ launchNote: 'tools=none' })
+    pending.kept.sendOnAttach = true
+    expect(pending.kept.attachDetails(0)).toEqual({ launchNote: 'tools=none' })
+
+    const empty = new ProviderRelayPendingRequests()
+    empty.kept.configure({ answers: [], lines: [], outstanding: [], note: '' })
+    expect(empty.kept.attachDetails(0)).toEqual({})
+  })
 })
 
 describe('a request asking to start an item', () => {

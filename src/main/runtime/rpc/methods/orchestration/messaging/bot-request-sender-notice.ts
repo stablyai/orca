@@ -5,7 +5,7 @@ import type { MessageRow } from '../../../../orchestration/db/orchestration-reco
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { BotRequestOutcome } from '../../../../orchestration/db/bot-requests/bot-request-outcomes'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import { botRequestUnansweredText } from '../../../../../bots/bot-request-view'
+import { answeredOnCard, botRequestUnansweredText } from '../../../../../bots/bot-request-view'
 import {
   botRequestNotStartedText,
   type BotRequestNotStarted
@@ -70,7 +70,13 @@ export function tellSender(
       settled,
       // The outcome and its notice commit together, so a crash can't record one without the other.
       claim: () => db.recordBotRequestOutcome(request.id, outcome),
-      ends: true
+      ends: true,
+      // A local handoff the recipient read and ended its turn on is still its job; record the outcome
+      // passively on the sender's card/room instead of waking the sender with mail.
+      passiveLocally:
+        why === 'ended' &&
+        record.purpose === 'handoff' &&
+        (Boolean(record.group) || answeredOnCard(record))
     }) !== 'unverified'
   )
 }
@@ -110,6 +116,8 @@ type Notice = {
   claim: () => boolean
   /** The request's end, which names it and its thread; otherwise a word that names neither. */
   ends: boolean
+  /** Claims without mailing a local sender; a paired sender is still told. */
+  passiveLocally?: boolean
 }
 
 /** Sends a notice by the route the request came on: over its paired conversation, from the bot's
@@ -156,7 +164,7 @@ function deliverNotice(
     }
     return queued ? 'told' : 'skipped'
   }
-  const sender = reachableSender(runtime, db, request)
+  const sender = notice.passiveLocally ? 'gone' : reachableSender(runtime, db, request)
   if (sender === 'unverified') {
     return 'unverified'
   }

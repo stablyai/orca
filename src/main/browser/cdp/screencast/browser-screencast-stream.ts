@@ -8,10 +8,7 @@ import {
   browserScreencastDialogEvent,
   createBrowserScreencastPageEventHandler
 } from './browser-screencast-cdp-events'
-import {
-  runDebuggerCommandWithTimeout,
-  sendDebuggerCommand
-} from './browser-screencast-debugger-command'
+import { runDebuggerCommandWithTimeout } from './browser-screencast-debugger-command'
 import { createBrowserScreencastDeviceMetrics } from './browser-screencast-device-metrics'
 import {
   createBrowserScreencastLane,
@@ -113,6 +110,7 @@ export async function startBrowserScreencast(
       enqueue,
       readZoomFactor,
       applyDeviceMetricsOverride: viewport.applyDeviceMetricsOverride,
+      invalidateDeviceMetrics: deviceMetrics.invalidate,
       runExclusiveCapture,
       observeGuestViewSize: viewport.observeGuestViewSize,
       sendPageCommand,
@@ -176,9 +174,16 @@ export async function startBrowserScreencast(
       if (closed || stopping) {
         return
       }
-      // The first capture writes the new metrics; the other lanes' frames follow without holding the update.
-      const [first, ...rest] = Array.from(lanes)
-      const firstFrame = first?.reemulate()
+      // Viewer-initiated viewport updates always re-assert metrics in case another writer changed them.
+      deviceMetrics.invalidate()
+      // Skip stopping lanes so a departing viewport owner cannot swallow the metrics update.
+      const [first, ...rest] = Array.from(lanes).filter((lane) => !lane.isStopped())
+      if (!first) {
+        // Behind any departing lane's capture: one finishing late would re-apply the old metrics.
+        await runExclusiveCapture(viewport.applyDeviceMetricsOverride)
+        return
+      }
+      const firstFrame = first.reemulate()
       for (const lane of rest) {
         void lane.reemulate().catch(() => {})
       }
@@ -194,6 +199,7 @@ export async function startBrowserScreencast(
     isClosed,
     isStopping,
     scheduleNavigationFrameCapture: () => {
+      deviceMetrics.invalidate()
       for (const lane of lanes) {
         lane.scheduleNavigationFrameCapture()
       }
@@ -232,6 +238,7 @@ export async function startBrowserScreencast(
     }
     dbg.removeListener('message', handleMessage as never)
     dbg.removeListener('detach', handleDetach as never)
+    deviceMetrics.dispose()
     stopWatchingDialogs()
     debuggerLease?.release()
     debuggerLease = null
@@ -254,8 +261,7 @@ export async function startBrowserScreencast(
   dbg.on('detach', handleDetach as never)
 
   try {
-    await sendDebuggerCommand(dbg, 'Page.enable')
-    await deviceMetrics.apply()
+    await deviceMetrics.enablePageAndApply()
     await firstLane.start()
     // Hidden embedders may stop compositing without producing a frame.
     const noFrameTimer = setTimeout(() => {
@@ -281,6 +287,13 @@ export async function startBrowserScreencast(
         viewport.request(requested)
       }
       return reemulate()
+    },
+    emitCleanFrame: (cleanMark) => {
+      if (!closed && !stopping) {
+        for (const lane of lanes) {
+          void lane.emitCleanFrame(cleanMark).catch(() => {})
+        }
+      }
     },
     firstLane: firstLane.handle,
     openLane,

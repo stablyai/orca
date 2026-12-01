@@ -1,6 +1,10 @@
 import type { Cookie, Session } from 'electron'
 import type { CdpCookie } from '../browser-cdp-cookie'
-import type { ScopeChange } from './browser-session-cookie-scopes'
+import {
+  liveCookieScopeKey,
+  noteScopeChange,
+  type ScopeChange
+} from './browser-session-cookie-scopes'
 
 export type SessionCookieTracker = {
   target: Session
@@ -16,11 +20,13 @@ export type SessionCookieTracker = {
   savedFile: 'same' | 'stale' | 'unread'
   /** Set once the one timer retry of a failed clear's rewrite has run: later saves write only real changes. */
   rewriteRetried: boolean
+  /** Consecutive autonomous capture failures without a new cookie event. */
+  captureFailures: number
   /** Set until the file has been read: a save before then would compare against nothing. */
   reading: boolean
   /**
    * Saved cookies launch could not put back in the jar, by scope. A scope can hold several
-   * partitioned twins, so each is kept as saved until a CDP read shows that one live.
+   * partitioned twins, so each is kept as saved until an authorized CDP read shows that one live.
    */
   unrestored: Map<string, CdpCookie[]>
   /** Set when changes went unrecorded (a clear of a file launch couldn't read): the next save reads the whole jar. */
@@ -41,16 +47,78 @@ export type SessionCookieTracker = {
 
 // Why keyed by file path: the same browser profile id ('default') exists in every Orca profile.
 export const sessionCookieTrackers = new Map<string, SessionCookieTracker>()
-
-// The tracker last retired for each file, until a new tracker takes the file: a clear admitted to
-// it answers with the latest retirement's receipt. One per file a tracker held this launch.
-const retiredTrackers = new Map<string, SessionCookieTracker>()
-// A file's removal still running, so a later tracker for the same file starts after it.
+const activeTrackersBySession = new WeakMap<Session, SessionCookieTracker>()
+const snapshotPathBySession = new WeakMap<Session, string>()
+// Only in-flight removals are retained; entries clear as soon as they settle.
 const pendingRemovals = new Map<string, Promise<void>>()
 
-/** The tracker for a jar whose session cookies this launch tracks, if any. */
-export function sessionCookieTrackerFor(target: Session): SessionCookieTracker | undefined {
-  return [...sessionCookieTrackers.values()].find((tracker) => tracker.target === target)
+export function createSessionCookieTracker(
+  filePath: string,
+  target: Session,
+  isQuitting: () => boolean,
+  onChangeRecorded: (tracker: SessionCookieTracker) => void
+): SessionCookieTracker {
+  const existing = sessionCookieTrackers.get(filePath)
+  if (existing) {
+    return existing
+  }
+  const tracker: SessionCookieTracker = {
+    target,
+    filePath,
+    saved: new Map(),
+    savedFile: 'same',
+    rewriteRetried: false,
+    captureFailures: 0,
+    reading: false,
+    unrestored: new Map(),
+    fullRead: false,
+    changedScopes: new Map(),
+    changedDuringSave: null,
+    timer: null,
+    // Writes start after a retirement still removing the file.
+    saving: pendingSnapshotRemoval(filePath) ?? null,
+    retired: null,
+    restored: null,
+    onChanged: (_event, cookie, cause, removed) => {
+      // The insert that follows an overwrite says whether the value really changed.
+      // An unread file takes no saves, so its changes would only pile up.
+      if (
+        isQuitting() ||
+        tracker.savedFile === 'unread' ||
+        (!cookie.session && tracker.saved.size === 0) ||
+        cause === 'inserted-no-change-overwrite' ||
+        (removed && cause === 'overwrite')
+      ) {
+        return
+      }
+      const key = liveCookieScopeKey(cookie)
+      // A saved cookie replaced by an expiring one must leave the file too.
+      if (!key || (!cookie.session && !tracker.saved.has(key))) {
+        return
+      }
+      // Even an insert matching the file counts: it may be a partitioned twin, which this event can't
+      // show. A removal or an expiring cookie can hide a partition change, so only CDP can tell.
+      // In a scope launch couldn't restore, the jar may hold another cookie: only CDP can tell.
+      const unrestored = tracker.unrestored.has(key)
+      const change: ScopeChange = unrestored || removed || !cookie.session ? 'other' : 'value'
+      noteScopeChange(tracker.changedScopes, key, change)
+      if (tracker.changedDuringSave) {
+        noteScopeChange(tracker.changedDuringSave, key, change)
+      }
+      tracker.captureFailures = 0
+      onChangeRecorded(tracker)
+    }
+  }
+  sessionCookieTrackers.set(filePath, tracker)
+  activeTrackersBySession.set(target, tracker)
+  snapshotPathBySession.set(target, filePath)
+  target.cookies.on('changed', tracker.onChanged)
+  return tracker
+}
+
+/** Snapshot file path last associated with `target` (weakly held so retired sessions can GC). */
+export function sessionCookieSnapshotPathFor(target: Session): string | undefined {
+  return snapshotPathBySession.get(target)
 }
 
 export function stopTrackingSessionCookies(filePath: string): void {
@@ -59,6 +127,9 @@ export function stopTrackingSessionCookies(filePath: string): void {
     cancelPendingSave(tracker)
     tracker.target.cookies.off('changed', tracker.onChanged)
     sessionCookieTrackers.delete(filePath)
+    if (activeTrackersBySession.get(tracker.target) === tracker) {
+      activeTrackersBySession.delete(tracker.target)
+    }
   }
 }
 
@@ -71,7 +142,7 @@ export function retireSessionCookieSnapshot(
   filePath: string,
   remove: (filePath: string) => Promise<void>
 ): Promise<void> {
-  const tracker = sessionCookieTrackers.get(filePath) ?? retiredTrackers.get(filePath)
+  const tracker = sessionCookieTrackers.get(filePath)
   stopTrackingSessionCookies(filePath)
   const before = Promise.all([tracker?.saving, pendingRemovals.get(filePath)])
   const removal = before.then(() => remove(filePath))
@@ -86,40 +157,19 @@ export function retireSessionCookieSnapshot(
     }
   })
   if (tracker) {
-    // A retirement with no tracker left still answers clears admitted to the one retired before.
     tracker.saved = new Map()
     tracker.unrestored = new Map()
     tracker.retired = removal.then(
       () => true,
       () => false
     )
-    retiredTrackers.set(filePath, tracker)
   }
   return removal
 }
 
-/** The tracker a clear on this jar answers to: the current one, else the one retired last. */
+/** The active tracker a clear on this jar admits to, if any. */
 export function admittedSessionCookieTracker(target: Session): SessionCookieTracker | undefined {
-  return (
-    sessionCookieTrackerFor(target) ??
-    [...retiredTrackers.values()].find((tracker) => tracker.target === target)
-  )
-}
-
-/** Whether the latest retirement of a retired tracker's file removed it. */
-export async function retirementRemovedFile(tracker: SessionCookieTracker): Promise<boolean> {
-  for (;;) {
-    const receipt = tracker.retired
-    const removed = (await receipt) ?? false
-    if (tracker.retired === receipt) {
-      return removed
-    }
-  }
-}
-
-/** For a new tracker taking a file: the retired one no longer answers for it. */
-export function releaseRetiredTracker(filePath: string): void {
-  retiredTrackers.delete(filePath)
+  return activeTrackersBySession.get(target)
 }
 
 /** Settles once a retirement's removal of this file has finished, if one is running. */

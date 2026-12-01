@@ -1,6 +1,7 @@
 import { StyleSheet } from 'react-native'
 import { feedback, radii, spacing, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
+import { composerInputStylesSheet } from '../../../components/composer-input/composer-input-styles'
 
 const KEY_HEIGHT = 32
 const KEY_ROW_HEIGHT = 46
@@ -8,7 +9,8 @@ const KEY_GAP = spacing.sm
 // The phone's fixed bar: each key's touch box is the key itself, with no hit slop to overlap.
 export const PHONE_BAR_KEY_SIZE = 48
 export const PHONE_BAR_KEY_PADDING = spacing.sm
-export const PHONE_BAR_PADDING = spacing.sm
+// The bar's keys line up with the composer pill below them (x = 12).
+export const PHONE_BAR_PADDING = spacing.md
 export const PHONE_BAR_GAP = KEY_GAP
 export const PHONE_DOCK_PADDING = spacing.sm
 export const PHONE_DOCK_SHORTCUT_COLUMNS = 3
@@ -47,31 +49,25 @@ const key = {
   gap: 5
 } as const
 
-export const terminalDockStylesSheet = themedStyleSheet((colors) => ({
+// The chat composer's bottom on the session ground: the keys sit above the same pill, with no bar.
+export const terminalDockStylesSheet = themedStyleSheet((colors, scheme) => ({
   dock: {
     zIndex: 20,
-    backgroundColor: colors.bgPanel
+    paddingTop: spacing.xsm,
+    backgroundColor: colors.chatCanvas
   },
   inputBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm
-  },
-  liveField: {
-    flex: 1,
-    minWidth: 0
+    ...composerInputStylesSheet.resolve(scheme).pillBox,
+    marginHorizontal: spacing.md,
+    marginBottom: spacing.sm
   },
   keyRow: {
     height: KEY_ROW_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
     gap: KEY_GAP,
-    paddingHorizontal: spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderSubtle,
-    backgroundColor: colors.bgPanel
+    paddingHorizontal: spacing.md,
+    marginBottom: spacing.xs
   },
   keyScroll: {
     flex: 1,
@@ -115,10 +111,10 @@ export const terminalDockStylesSheet = themedStyleSheet((colors) => ({
     fontSize: 14,
     fontWeight: '600'
   },
-  // The scrolling row inside ⋯ on the phone sits on the sheet, not the dock.
+  // The scrolling row inside ⋯ on the phone keeps the sheet's inset, without the dock's gap above the pill.
   sheetKeyRow: {
-    borderTopWidth: 0,
-    backgroundColor: 'transparent'
+    paddingHorizontal: spacing.sm,
+    marginBottom: 0
   },
   keyScrollContent: {
     alignItems: 'center',

@@ -14,6 +14,7 @@ import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
 import { StatusBarUsageChangeNotices } from './usage/StatusBarUsageChangeNotices'
 import { ClaudeSwitcherMenu } from './accounts/ClaudeSwitcherMenu'
 import { CodexSwitcherMenu } from './accounts/CodexSwitcherMenu'
+import { AntigravityUsageMenu } from './usage/AntigravityUsageMenu'
 import { ProviderDetailsMenu } from './usage/ProviderDetailsMenu'
 import {
   ClippedRowProviderSegment,
@@ -47,9 +48,11 @@ export function StatusBarUsageArea({
     anyFetching,
     anyVisible,
     canSignInFromUsageRow,
+    handleDisableAntigravityUsage,
     handleManageAccounts,
     handleOpenProviderAccounts,
     handleRefresh,
+    handleRequestEnableAntigravityUsage,
     handleUsageDetails,
     handleUsageMenuOpenChange,
     hasVisibleUsageMeters,
@@ -179,6 +182,7 @@ export function StatusBarUsageArea({
                   }
                   providers={rosterProviders}
                   showAntigravityNotice={showAntigravityUsageNotice}
+                  onEnableAntigravityUsage={handleRequestEnableAntigravityUsage}
                   display={usagePercentageDisplay}
                   statusBarUsageMode={statusBarUsageMode}
                   onStatusBarUsageModeChange={setStatusBarUsageMode}
@@ -212,6 +216,16 @@ export function StatusBarUsageArea({
                           ownerUsage={ownerUsage}
                           asSubmenu
                           triggerContent={rowNode}
+                        />
+                      )
+                    }
+                    if (p.provider === 'antigravity') {
+                      return (
+                        <AntigravityUsageMenu
+                          antigravity={p}
+                          triggerContent={rowNode}
+                          onManageAccounts={() => handleOpenProviderAccounts('antigravity')}
+                          onDisable={!remoteOwner ? handleDisableAntigravityUsage : undefined}
                         />
                       )
                     }
