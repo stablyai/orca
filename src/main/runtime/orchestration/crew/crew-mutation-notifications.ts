@@ -246,17 +246,6 @@ export function attachCrewMutationNotifications(ctor: { prototype: CrewMutationP
           this.workerDockSources?.forgetWorkers()
         } else if (name === 'resetMessages') {
           this.workerDockSources?.changedHistory()
-        } else if (
-          (name === 'createQuestion' || name === 'answerQuestion') &&
-          result &&
-          typeof result === 'object' &&
-          'question' in result &&
-          result.question &&
-          typeof result.question === 'object' &&
-          'dispatch_id' in result.question &&
-          typeof result.question.dispatch_id === 'string'
-        ) {
-          this.workerDockSources?.changedDispatch(result.question.dispatch_id)
         }
         const mailboxes = mailboxScopes[name]?.(args, result)
         const notify = (change: CrewInvalidation) =>

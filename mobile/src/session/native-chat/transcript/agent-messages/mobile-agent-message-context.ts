@@ -1,9 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from 'react'
-import {
-  formatOrcaSessionAddress,
-  isOrcaSessionId,
-  parseOrcaSessionAddress
-} from '../../../../../../src/shared/agent-session/identity/orca-session-address'
+import { parseOrcaSessionAddress } from '../../../../../../src/shared/agent-session/identity/orca-session-address'
 import type { AgentMessageSource } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
 import {
   agentMessageSavedKind,
@@ -39,24 +35,13 @@ type Sender = AgentMessageSource['senders'][number]
 const EMPTY_VIEW: AgentMessageSenderView = Object.freeze({})
 const EMPTY_DOCK: readonly WorkerDockEntry[] = []
 
-function dockSenderKeys(sender: Sender | undefined, dispatchId: string | undefined): string[] {
+function dockSenderKey(sender: Sender | undefined, dispatchId: string | undefined) {
   const address = sender?.party.address
-  if (dispatchId) {
-    return [`dispatch:${dispatchId}`]
-  }
-  if (!address || address.startsWith('dispatch:')) {
-    return address ? [address] : []
-  }
-  const session = sender?.party.orcaSessionId
-  return [
-    ...new Set(
-      [
-        address,
-        sender?.party.terminalHandle,
-        session && isOrcaSessionId(session) ? formatOrcaSessionAddress(session) : undefined
-      ].filter((key): key is string => Boolean(key))
-    )
-  ]
+  return dispatchId
+    ? `dispatch:${dispatchId}`
+    : address?.startsWith('dispatch:')
+      ? address
+      : undefined
 }
 
 type ResolvedTabMatch = {
@@ -107,7 +92,7 @@ export function createMobileAgentMessageSource(
   const worktree = worktreeId ?? ''
   const owner = Symbol('mobile-agent-message-source')
   const views = new WeakMap<Sender, Map<string, AgentMessageSenderView>>()
-  let dock = new Map<string, WorkerDockEntry | null>()
+  let dock = new Map<string, WorkerDockEntry>()
   const dockListeners = new Map<string, Set<() => void>>()
 
   function resolveLiveMatch(sender: Sender, dispatchId: string | undefined): ResolvedTabMatch {
@@ -170,22 +155,9 @@ export function createMobileAgentMessageSource(
           continue
         }
         dock.set(`dispatch:${row.dispatchId}`, row)
-        for (const address of row.senderAddresses ?? []) {
-          const other = dock.get(address)
-          dock.set(address, other === undefined || other === row ? row : null)
-        }
       }
       for (const key of new Set([...previous.keys(), ...dock.keys()])) {
-        const before = previous.get(key)
-        const after = dock.get(key)
-        if (
-          before === after ||
-          (before &&
-            after &&
-            before.state === after.state &&
-            before.startedAt === after.startedAt &&
-            before.dispatchId === after.dispatchId)
-        ) {
+        if (previous.get(key)?.state === dock.get(key)?.state) {
           continue
         }
         for (const notify of dockListeners.get(key) ?? []) {
@@ -193,35 +165,20 @@ export function createMobileAgentMessageSource(
         }
       }
     },
-    subscribeDock(keys: readonly string[], notify: () => void) {
-      for (const key of keys) {
-        const listeners = dockListeners.get(key) ?? new Set()
-        listeners.add(notify)
-        dockListeners.set(key, listeners)
-      }
+    subscribeDock(key: string, notify: () => void) {
+      const listeners = dockListeners.get(key) ?? new Set()
+      listeners.add(notify)
+      dockListeners.set(key, listeners)
       return () => {
-        for (const key of keys) {
-          const listeners = dockListeners.get(key)
-          listeners?.delete(notify)
-          if (listeners?.size === 0) {
-            dockListeners.delete(key)
-          }
+        listeners.delete(notify)
+        if (listeners.size === 0) {
+          dockListeners.delete(key)
         }
       }
     },
-    dockBadge(keys: readonly string[], sentAt: number | null | undefined) {
-      for (const key of keys) {
-        const row = dock.get(key)
-        if (row === undefined) {
-          continue
-        }
-        return row &&
-          (key.startsWith('dispatch:') ||
-            (sentAt != null && row.startedAt != null && row.startedAt <= sentAt))
-          ? workerDockActivityBadge(row)
-          : null
-      }
-      return undefined
+    dockBadge(key: string | undefined) {
+      const row = key ? dock.get(key) : undefined
+      return row ? workerDockActivityBadge(row) : undefined
     },
     update(
       nextTabs: readonly MobileSessionTab[],
@@ -288,24 +245,21 @@ const noopSubscribe = () => () => {}
 export function useMobileAgentMessageBadge(
   sender: Sender | undefined,
   dot: AgentMessageSenderView['dot'],
-  { agentStartDispatchId, timestamp }: Pick<NativeChatMessage, 'agentStartDispatchId' | 'timestamp'>
+  { agentStartDispatchId }: Pick<NativeChatMessage, 'agentStartDispatchId'>
 ) {
   const source = useContext(MobileAgentMessageContext)
   const dispatchId = sender ? agentStartDispatchId : undefined
-  const keys = useMemo(() => dockSenderKeys(sender, dispatchId), [sender, dispatchId])
+  const key = dockSenderKey(sender, dispatchId)
   const subscribe = useCallback(
-    (notify: () => void) =>
-      source && keys.length > 0 ? source.subscribeDock(keys, notify) : noopSubscribe(),
-    [source, keys]
+    (notify: () => void) => (source && key ? source.subscribeDock(key, notify) : noopSubscribe()),
+    [source, key]
   )
-  const read = useCallback(() => source?.dockBadge(keys, timestamp), [source, keys, timestamp])
+  const read = useCallback(() => source?.dockBadge(key), [source, key])
   const badge = useSyncExternalStore(subscribe, read, read)
   if (badge !== undefined) {
     return badge
   }
-  return sender?.relation === 'worker' || keys[0]?.startsWith('dispatch:')
-    ? senderActivityBadge(dot)
-    : undefined
+  return sender?.relation === 'worker' || key ? senderActivityBadge(dot) : undefined
 }
 
 export function useMobileAgentMessageName(

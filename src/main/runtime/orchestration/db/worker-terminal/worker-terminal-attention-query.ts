@@ -49,11 +49,6 @@ export type WorkerAttentionInput = {
   observations: ReturnType<typeof exposeAttemptObservationFact>[]
 }
 
-/** `d` is the requested dispatch, already bounded by the caller's scope. */
-export const DISPATCH_PENDING_QUESTION_SQL = `EXISTS (
-  SELECT 1 FROM question_threads q WHERE q.dispatch_id = d.id AND q.status = 'pending'
-)`
-
 export function readWorkerAttentionInputs(
   db: OrchestrationDbConnection,
   dispatchIds: readonly string[]
@@ -70,7 +65,10 @@ export function readWorkerAttentionInputs(
               d.termination_reason, w.state AS worker_state, w.stage AS worker_stage,
               t.parent_id AS parent_task_id,
               r.id AS resource_id, r.host_scope, r.release_state,
-              ${DISPATCH_PENDING_QUESTION_SQL} AS pending_input,
+              EXISTS (
+                SELECT 1 FROM question_threads q
+                 WHERE q.dispatch_id = d.id AND q.status = 'pending'
+              ) AS pending_input,
               EXISTS (
                 SELECT 1 FROM decision_gates g
                  WHERE g.task_id = d.task_id AND g.status = 'pending'

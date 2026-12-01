@@ -22,11 +22,15 @@ import {
 import { agentMessageTranscriptText } from '../../../../../../shared/agent-session/view/messages/agent-message-display-text'
 import { agentMessageSessionWorker } from '../../../../../../shared/agent-session/view/messages/agent-message-dispatch'
 import {
+  senderActivityBadge,
   sessionWorkerActivityBadge,
   type WorkerActivityBadge
 } from '../../../../../../shared/orchestration/workers/worker-activity-badge'
 import { useAgentMessageSenderName } from '../agent-senders/native-chat-agent-message-sender-label'
-import { useAgentMessageSenderOpens } from '../agent-senders/native-chat-agent-message-sender-view'
+import {
+  useAgentMessageSenderOpens,
+  useAgentMessageSenderView
+} from '../agent-senders/native-chat-agent-message-sender-view'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'
 import { NativeChatToolRunWindowContext } from '../../tools/runs/native-chat-tool-run-window-context'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
@@ -61,9 +65,18 @@ export function NativeChatFoldedMailCard(props: FoldedMailCardProps): React.JSX.
 
 function FoldedWorkerMailCard(props: FoldedMailCardProps) {
   const worker = agentMessageSessionWorker(props.message, useNativeChatWorkers())
-  return (
-    <FoldedMailCardContent {...props} badge={worker ? sessionWorkerActivityBadge(worker) : null} />
+  const sender = props.folded.shownSenders[0]
+  const view = useAgentMessageSenderView(
+    worker ? undefined : sender,
+    props.worktreeId,
+    props.target
   )
+  const badge = worker
+    ? sessionWorkerActivityBadge(worker)
+    : sender?.relation === 'worker' || sender?.party.address.startsWith('dispatch:')
+      ? senderActivityBadge(view.dot)
+      : null
+  return <FoldedMailCardContent {...props} badge={badge} />
 }
 
 const FoldedMailCardContent = memo(function FoldedMailCardContent({

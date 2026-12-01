@@ -24,19 +24,18 @@ vi.mock('../../../../platform/accessibility/use-reduced-motion', () => ({
   useReducedMotionEnabled: () => true
 }))
 
-it.each([
-  [1, 'orca_session_id:67ce3f7e-0667-41d0-a430-d76829413016'],
-  [2, 'term_review']
-] as const)(
+it.each([1, 2] as const)(
   'shares the live badge and spoken state for %i messages from an off-tab worker',
-  (count, address) => {
-    const message = workerMailFixture(count, address)
+  (count) => {
+    const message = {
+      ...workerMailFixture(count, 'orca_session_id:67ce3f7e-0667-41d0-a430-d76829413016'),
+      agentStartDispatchId: 'review-dispatch'
+    }
     const source = createMobileAgentMessageSource()
     const dockRow: WorkerDockEntry = {
       id: 'review-dispatch',
       dispatchId: 'review-dispatch',
       source: 'reviewer',
-      senderAddresses: [address],
       kind: 'worker',
       name: 'Review worker',
       title: 'Review worker',
@@ -110,11 +109,13 @@ it.each([
       expect(tree.root.findAllByProps({ testID: 'event-badge-working' })).toHaveLength(0)
       expect(tree.root.findAllByProps({ testID: 'event-badge-coordinator' })).toHaveLength(0)
       let unrelatedUpdates = 0
-      const unsubscribe = source.subscribeDock(['dispatch:other'], () => unrelatedUpdates++)
+      const unsubscribe = source.subscribeDock('dispatch:other', () => unrelatedUpdates++)
       try {
-        act(() => source.updateDock([{ ...dockRow, state: 'running', startedAt: 2 }]))
+        act(() => source.updateDock([{ ...dockRow, state: 'running' }]))
         expect(unrelatedUpdates).toBe(0)
-        expect(tree.root.findAllByProps({ testID: 'event-badge-working' })).toHaveLength(0)
+        expect(tree.root.findAllByProps({ testID: 'event-badge-working' }).length).toBeGreaterThan(
+          0
+        )
       } finally {
         unsubscribe()
       }

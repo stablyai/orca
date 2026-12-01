@@ -16,7 +16,6 @@ import type { WorkerDockEntry } from '../../../../shared/orchestration/dock/work
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { agentBackgroundWait } from '../../../../shared/agent-status/lifecycle/agent-background-wait'
 import { sessionWorkerActivityBadge } from '../../../../shared/orchestration/workers/worker-activity-badge'
-import { DISPATCH_PENDING_QUESTION_SQL } from '../db/worker-terminal/worker-terminal-attention-query'
 
 export type WorkerDockActivity = {
   episode: string
@@ -217,8 +216,7 @@ export function deriveActivity(
       ? sessionWorkerActivityBadge({
           state: 'working',
           activity: status.state,
-          backgroundWait: agentBackgroundWait(status) ?? undefined,
-          pendingQuestion: row.pending_question === 1
+          backgroundWait: agentBackgroundWait(status) ?? undefined
         })
       : null
     const state = !fresh
@@ -264,8 +262,7 @@ export function refreshWorkerDockActivity(
   const source = workerDockSession(party)
   const candidates = db.db
     .prepare(
-      `SELECT d.id, d.assignee_pane_key, d.assignee_handle, d.process_incarnation,
-      ${DISPATCH_PENDING_QUESTION_SQL} AS pending_question
+      `SELECT d.id, d.assignee_pane_key, d.assignee_handle, d.process_incarnation
     FROM worker_dock_facts f INDEXED BY worker_dock_source_state
     JOIN dispatch_contexts d ON d.id = f.dispatch_id WHERE f.source = ? AND f.state = 'ready'`
     )

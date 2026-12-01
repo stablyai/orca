@@ -137,15 +137,7 @@ describe('worker dock lifecycle projection', () => {
       }
     ]
     refreshWorkerDockActivity(db, party, runtime)
-    expect(read().rows[0]).toMatchObject({ state: 'idle', senderAddresses: ['term_episode'] })
-    db.createQuestion({
-      runId: 'run_legacy_local',
-      dispatchId: id,
-      askerHandle: 'term_episode',
-      question: 'Continue?'
-    })
-    refreshWorkerDockActivity(db, party, runtime)
-    expect(read().rows[0].state).toBe('coordinator')
+    expect(read().rows[0].state).toBe('idle')
     statuses = []
     refreshWorkerDockActivity(db, party, runtime)
     expect(read().rows[0]).toMatchObject({ dispatchId: id, state: 'unavailable' })
