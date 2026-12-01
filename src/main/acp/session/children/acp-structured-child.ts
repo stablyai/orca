@@ -14,6 +14,9 @@ export type AcpStructuredChild = Pick<
   | 'spec'
   | 'cwd'
   | 'permissionModes'
+  | 'permission'
+  | 'launchArgsGrantFullAccess'
+  | 'endedBeforeAcquire'
   | 'connection'
   | 'closeRequested'
   | 'failureClose'
@@ -29,6 +32,7 @@ export type AcpStructuredChild = Pick<
   childStops?: AcpStructuredSession['childStops']
   unbindReadingControl?: () => void
   open: (signal: AbortSignal) => Promise<StructuredAgentSessionProviderOpenResult>
+  resumed?: boolean
   closing?: Promise<boolean>
   dispose: () => void
 }

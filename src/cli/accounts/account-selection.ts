@@ -2,18 +2,20 @@ import type { HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/account-runtime-capabilities'
-import type {
-  AntigravityAccountState,
-  AntigravityAccountTarget
-} from '../../shared/antigravity-account-types'
+import {
+  ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS,
+  type AntigravityAccountState,
+  type AntigravityAccountTarget
+} from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState,
   ManagedDataAccountProvider,
   ManagedDataAccountsState
-} from '../../shared/managed-account-types'
+} from '../../shared/agent-accounts/managed-account-types'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getWslAccountTarget } from './account-wsl-location'
+import { getManagedAccountLookupNames } from '../../shared/agent-accounts/managed-account-display-names'
 import {
   formatAccountsBlock,
   formatAntigravityAccounts,
@@ -50,10 +52,6 @@ type ClaudeCodexSnapshot = {
   codex: CodexRateLimitAccountsState
 }
 
-function emailChoices(state: { accounts: readonly { id: string; email: string }[] }) {
-  return state.accounts.map((account) => ({ id: account.id, names: [account.email] }))
-}
-
 function claudeAccounts({ client, json }: HandlerContext): ProviderAccounts {
   const read = () => client.call<ClaudeCodexSnapshot>('accounts.list', { refreshUsage: false })
   const print = async (method: string, accountId: string | null) =>
@@ -65,7 +63,7 @@ function claudeAccounts({ client, json }: HandlerContext): ProviderAccounts {
   return {
     label: 'Claude',
     hasSystemDefault: true,
-    choices: async () => emailChoices((await read()).result.claude),
+    choices: async () => getManagedAccountLookupNames((await read()).result.claude.accounts),
     list: async () => {
       const response = await read()
       printResult({ ...response, result: response.result.claude }, json, (state) =>
@@ -84,7 +82,7 @@ function codexAccounts({ client, cwd, json }: HandlerContext): ProviderAccounts 
   return {
     label: 'Codex',
     hasSystemDefault: true,
-    choices: async () => emailChoices((await read()).result.codex),
+    choices: async () => getManagedAccountLookupNames((await read()).result.codex.accounts),
     list: async () => {
       const response = await read()
       printResult({ ...response, result: response.result.codex }, json, format)
@@ -166,9 +164,11 @@ function antigravityAccounts(ctx: HandlerContext): ProviderAccounts {
     }
     return client.call<AntigravityAccountState>('accounts.antigravityList', target)
   }
+  // Selecting or removing reads agy's login, which may wait on a macOS keychain dialog.
+  const timeoutMs = ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS
   const print = async (method: string, accountId: string) =>
     printResult(
-      await client.call<AntigravityAccountState>(method, { target, accountId }),
+      await client.call<AntigravityAccountState>(method, { target, accountId }, { timeoutMs }),
       json,
       formatAntigravityAccounts
     )

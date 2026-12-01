@@ -9,18 +9,18 @@ import {
   AGENT_SESSION_HISTORY_MAX_LIMIT
 } from '../../../../../src/shared/agent-session/agent-session-wire'
 import { structuredAgentSessionHolderId } from '../../../../../src/shared/agent-session/view/structured-agent-session-holder'
-import { startStructuredAgentSessionLiveRead } from '../../../../../src/shared/agent-session/structured-agent-session-live-read'
+import { startStructuredAgentSessionLiveRead } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-live-read'
 import {
   type AgentSessionTextAppendCapabilities,
   agentSessionTextAppendRequest
-} from '../../../../../src/shared/agent-session/agent-session-text-append'
+} from '../../../../../src/shared/agent-session/view/live-read/agent-session-text-append'
 import { isFinalAgentSessionReadRefusal } from '../../../../../src/shared/agent-session/failures/structured-agent-session-read-refusal'
 import {
   EMPTY_STRUCTURED_AGENT_SESSION,
   oldestStructuredAgentSessionCursor,
   type StructuredAgentSessionAction,
   type StructuredAgentSessionState
-} from '../../../../../src/shared/agent-session/structured-agent-session-reducer'
+} from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { subscribeConnectionRevival } from '../../../diagnostics/connection/connection-revival-signal'
 import {
   readRuntimeStatusProbe,
@@ -31,7 +31,7 @@ import { hostStatusSchema } from '../../../transport/hosts/host-status-reply-sch
 import {
   AGENT_SESSION_TEXT_APPEND_RUNTIME_CAPABILITY,
   AGENT_SESSION_TOOL_OUTPUT_APPEND_RUNTIME_CAPABILITY
-} from '../../../../../src/shared/agent-session/agent-session-runtime-capabilities'
+} from '../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {
   agentSessionReadFailureRefusal,
@@ -55,8 +55,8 @@ import { useStoredChatTranscript } from '../transcript/persistence/use-stored-ch
 
 const MAX_RETAINED_SESSION_STATES = 32
 
-/** The host already batches streamed text, so phones merge only within about a frame; desktop keeps the shared window. */
-const STREAMED_TEXT_COALESCE_MS = 16
+/** Match desktop's 48ms coalesce window; mobile text reveal already interpolates smoothly at 30fps over 180ms. */
+const STREAMED_TEXT_COALESCE_MS = 48
 
 // Read alongside the hold, so the stream's first open knows whether to ask for appends: this
 // connection's probe, else the status the shell proved (direct hosts only), else the connection's status read.
@@ -206,7 +206,7 @@ export function useMobileStructuredAgentState(args: {
         callAgentSession(client, 'agentSession.currentRequests', request),
       sessionId,
       subscribe: subscribeTranscriptAfterHold(client, held, () => ended),
-      coalesceMs: STREAMED_TEXT_COALESCE_MS,
+      coalesce: { ms: STREAMED_TEXT_COALESCE_MS },
       textAppend: hostTextAppends(client),
       subscribeRetryNow: subscribeConnectionRevival
     })

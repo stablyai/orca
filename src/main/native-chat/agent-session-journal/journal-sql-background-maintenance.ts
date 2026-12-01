@@ -1,23 +1,30 @@
 import { setImmediate, setTimeout as delay } from 'node:timers/promises'
 import type { JournalSqlOwner } from './journal-sql-owner'
 import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
-import type { JournalSqlConversions } from './journal-sql-conversions'
+import type { JournalBackgroundConversions } from './journal-sql-conversions'
 import type { JournalSqlActivity } from './journal-sql-activity'
-import type { JournalSqlMaintenance } from './journal-sql-maintenance'
+import type { JournalPagedMaintenanceKind, JournalSqlMaintenance } from './journal-sql-maintenance'
+import { JournalSavedChatConversion } from './journal-saved-chat-conversion'
+import { DeletedChatsDiscardPass } from '../../telemetry/deleted-chats-telemetry'
+import { JournalStoredOutputPass } from './journal-stored-output-pass'
 
 const MINUTE = 60_000
 const COMPACTION_INTERVAL = 6 * 60 * MINUTE
 
 /** Idle conversion and periodic pruning share one owner; activity never blocks retired cleanup. */
 export class JournalSqlBackgroundMaintenance {
-  private readonly stopped = new AbortController()
+  readonly stopped = new AbortController()
   private running: Promise<void> | undefined
   private discover = false
   private sweep = false
   private periodic = false
   private reclaim = 0
+  /** Resumed when compressed writes turn back on. */
+  readonly storedOutput = new JournalStoredOutputPass()
   private retiredAfter: string | null = null
   private retiredThrough: string | null = null
+  private resume = false
+  private readonly savedChats: JournalSavedChatConversion
   private work = 0
   private wake = new AbortController()
   private timer: NodeJS.Timeout | undefined
@@ -25,11 +32,21 @@ export class JournalSqlBackgroundMaintenance {
   constructor(
     private readonly writer: Pick<JournalSqlOwner, 'maintain'>,
     private readonly readers: Pick<JournalSqlReaderPool, 'database'>,
-    private readonly conversions: Pick<JournalSqlConversions, 'ensure'>,
+    private readonly conversions: JournalBackgroundConversions,
     private readonly activity: JournalSqlActivity,
     private readonly onError: (error: unknown, sessionId?: string) => void,
     private readonly onTick?: () => void
-  ) {}
+  ) {
+    this.savedChats = new JournalSavedChatConversion(
+      readers,
+      conversions,
+      () => this.boundary(),
+      (sessionId) => this.serviceWhile(conversions.ensure(sessionId, false)),
+      (error, sessionId) => this.report(error, sessionId)
+    )
+  }
+
+  legacy?: { run(): Promise<void> }
 
   start(): Promise<void> {
     if (this.stopped.signal.aborted) {
@@ -60,6 +77,8 @@ export class JournalSqlBackgroundMaintenance {
         this.report(error)
       }
       this.periodic = true
+      // Conversion a storage backoff stopped resumes once it ends, without comparing chats again.
+      this.resume ||= this.conversions.resumed()
       this.reclaim = 1024
       this.wake.abort()
       this.wake = new AbortController()
@@ -90,7 +109,7 @@ export class JournalSqlBackgroundMaintenance {
     await this.running
   }
 
-  private async boundary(): Promise<boolean> {
+  async boundary(): Promise<boolean> {
     while (!this.stopped.signal.aborted) {
       await this.runOrdinaryWork()
       if (this.periodic) {
@@ -107,11 +126,15 @@ export class JournalSqlBackgroundMaintenance {
 
   private async run(): Promise<void> {
     while (!this.stopped.signal.aborted && (this.discover || this.sweep || this.periodic)) {
-      await this.runOrdinaryWork()
-      if (this.discover) {
-        this.discover = false
+      await this.runOrdinaryWork().then(() => this.legacy?.run())
+      if (this.discover || this.resume) {
+        const compare = this.discover
+        this.discover = this.resume = false
         try {
-          await this.convertSavedChats()
+          if (compare) {
+            await this.conversions.compareLegacyChats(() => this.boundary())
+          }
+          await this.savedChats.run()
         } catch (error) {
           this.report(error)
         }
@@ -141,6 +164,7 @@ export class JournalSqlBackgroundMaintenance {
           }
         }
         await this.pages({ kind: 'page-reclaim' }, this.reclaim)
+        await this.storedOutput.tick((page, limit) => this.pages(page, limit))
       } catch (error) {
         this.report(error)
       }
@@ -152,6 +176,41 @@ export class JournalSqlBackgroundMaintenance {
       } catch (error) {
         this.report(error)
       }
+      try {
+        await this.forgottenChats()
+      } catch (error) {
+        this.report(error)
+      }
+    }
+  }
+
+  /** Rows of chats the record store deleted, page by page like retired epochs. */
+  private async forgottenChats(): Promise<void> {
+    const pass = new DeletedChatsDiscardPass()
+    try {
+      for (let after: string | null = null; !this.stopped.signal.aborted;) {
+        await setImmediate()
+        const page = await this.readers.database({ kind: 'forgotten-chats', after })
+        if (page.kind !== 'forgotten-chats') {
+          throw new Error('journal reader returned no forgotten chats')
+        }
+        for (const sessionId of page.sessionIds) {
+          // Each page counts as it lands, so a later page's failure still reports what was freed.
+          await this.pages({ kind: 'chat-discard', sessionId }, Infinity, (done) => pass.note(done))
+          if (this.stopped.signal.aborted) {
+            return
+          }
+        }
+        after = page.sessionIds.at(-1) ?? null
+        if (after === null) {
+          return
+        }
+      }
+    } catch (error) {
+      pass.failed = true
+      throw error
+    } finally {
+      pass.report()
     }
   }
 
@@ -188,36 +247,37 @@ export class JournalSqlBackgroundMaintenance {
   }
 
   private async pages(
-    operation: Extract<
-      JournalSqlMaintenance,
-      { kind: 'event-tail-prune' | 'domain-retired-prune' | 'page-reclaim' }
-    >,
-    limit = Infinity
-  ): Promise<void> {
+    operation: Extract<JournalSqlMaintenance, { kind: JournalPagedMaintenanceKind }>,
+    limit = Infinity,
+    onPage?: (page: { more: unknown }) => void
+  ): Promise<boolean> {
+    // True while pages remain past `limit` or a stop cut the run short.
     for (let unit = 0; unit < limit && !this.stopped.signal.aborted; unit++) {
       if (operation.kind !== 'page-reclaim' && this.reclaim > 0) {
         await this.pages({ kind: 'page-reclaim' }, 1)
       }
       await setImmediate()
       if (this.stopped.signal.aborted) {
-        return
+        return true
       }
       const started = performance.now()
       const result = await this.writer.maintain(operation)
       if (!result || typeof result !== 'object' || !('more' in result)) {
         throw new Error('journal writer returned no maintenance page')
       }
+      onPage?.(result)
       if (operation.kind === 'page-reclaim') {
         this.reclaim = result.more ? Math.max(0, this.reclaim - 1) : 0
       }
       await this.rest(started)
       if (!result.more) {
-        return
+        return false
       }
     }
+    return true
   }
 
-  private async rest(started: number): Promise<void> {
+  async rest(started: number): Promise<void> {
     this.work += performance.now() - started
     if (this.work >= 25) {
       try {
@@ -231,40 +291,11 @@ export class JournalSqlBackgroundMaintenance {
     }
   }
 
-  private async convertSavedChats(): Promise<void> {
-    let after: string | null = null
-    while (await this.boundary()) {
-      const page = await this.readers.database({ kind: 'sessions', after })
-      if (page.kind !== 'sessions') {
-        throw new Error('journal reader returned no saved sessions')
-      }
-      if (page.sessionIds.length === 0) {
-        return
-      }
-      for (const sessionId of page.sessionIds) {
-        if (!(await this.boundary())) {
-          return
-        }
-        try {
-          await this.convertSavedChat(sessionId)
-        } catch (error) {
-          this.report(error, sessionId)
-        }
-      }
-      after = page.sessionIds.at(-1)!
-    }
-  }
-
-  private async convertSavedChat(sessionId: string): Promise<void> {
+  async serviceWhile<T>(work: Promise<T>): Promise<T> {
     let complete = false
-    const conversion = this.conversions.ensure(sessionId, false).then(
-      () => {
-        complete = true
-      },
-      (error) => {
-        complete = true
-        this.report(error, sessionId)
-      }
+    const settled = work.then(
+      () => (complete = true),
+      () => (complete = true)
     )
     while (!complete && !this.stopped.signal.aborted) {
       await this.runOrdinaryWork()
@@ -278,11 +309,12 @@ export class JournalSqlBackgroundMaintenance {
         signal.addEventListener('abort', ready, { once: true })
       })
       try {
-        await Promise.race([conversion, wake])
+        await Promise.race([settled, wake])
       } finally {
         signal.removeEventListener('abort', ready)
       }
     }
+    return complete ? work : Promise.reject(new Error('journal maintenance stopped'))
   }
 
   private report(error: unknown, sessionId?: string): void {

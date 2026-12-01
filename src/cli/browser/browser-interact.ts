@@ -17,6 +17,7 @@ import { getFlagOrStdinPayload } from '../arguments/flag-or-stdin-payload'
 import { resolveRepoPathArgument } from '../projects/repo-path-arguments'
 import { printResult } from '../output/command-result-output'
 import {
+  getOptionalMouseButtonFlag,
   getOptionalNumberFlag,
   getOptionalStringFlag,
   getRequiredFiniteNumber,
@@ -127,7 +128,12 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
   upload: async ({ flags, client, cwd, json }) => {
     const element = getRequiredStringFlag(flags, 'element')
     const filesStr = getRequiredStringFlag(flags, 'files')
-    const files = filesStr.split(',').map((f) => f.trim())
+    const files = filesStr
+      .split(',')
+      .map((f) => f.trim())
+      .filter(Boolean)
+      // A paired runtime's pages read workspace-relative or server paths, so those pass as typed.
+      .map((f) => (client.isRemote ? f : resolveRepoPathArgument(f, cwd, false)))
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<BrowserUploadResult>('browser.upload', {
       element,
@@ -183,13 +189,13 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, () => `Mouse moved to ${x},${y}`)
   },
   'mouse down': async ({ flags, client, cwd, json }) => {
-    const button = getOptionalStringFlag(flags, 'button')
+    const button = getOptionalMouseButtonFlag(flags, 'button')
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<unknown>('browser.mouseDown', { button, ...target })
     printResult(result, json, () => `Mouse button ${button ?? 'left'} pressed`)
   },
   'mouse up': async ({ flags, client, cwd, json }) => {
-    const button = getOptionalStringFlag(flags, 'button')
+    const button = getOptionalMouseButtonFlag(flags, 'button')
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<unknown>('browser.mouseUp', { button, ...target })
     printResult(result, json, () => `Mouse button ${button ?? 'left'} released`)

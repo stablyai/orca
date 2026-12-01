@@ -1,3 +1,4 @@
+import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import { invalidateLocalWorktreeMetadataPruneInputs } from '../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import {
   assertAutomationOwnerFence,
@@ -23,10 +24,36 @@ export function deleteAutomation(
   operations.state.automations = (operations.state.automations ?? []).filter(
     (entry) => entry.id !== id
   )
-  operations.state.automationRuns = (operations.state.automationRuns ?? []).filter(
-    (entry) => entry.automationId !== id
+  const previousRuns = operations.state.automationRuns
+  const keptRuns: AutomationRun[] = []
+  const removedIds: string[] = []
+  const removedIdSet = new Set<string>()
+  let duplicateRemovedId = false
+  for (const entry of previousRuns ?? []) {
+    if (entry.automationId === id) {
+      if (removedIdSet.has(entry.id)) {
+        duplicateRemovedId = true
+      }
+      removedIdSet.add(entry.id)
+      removedIds.push(entry.id)
+    } else {
+      keptRuns.push(entry)
+    }
+  }
+  operations.state.automationRuns = keptRuns
+  const sharedWithKept =
+    removedIds.length > 0 &&
+    !duplicateRemovedId &&
+    keptRuns.some((entry) => removedIdSet.has(entry.id))
+  operations.recordAutomationRunsDelta?.(
+    removedIds.length === 0
+      ? {}
+      : !duplicateRemovedId && !sharedWithKept
+        ? { deletes: removedIds }
+        : null,
+    previousRuns,
+    keptRuns
   )
-  operations.recordAutomationRunsMutation?.(operations.state.automationRuns)
   // Removing definitions and unfinished runs releases their workspace claims (#17775).
   invalidateLocalWorktreeMetadataPruneInputs()
   operations.flush()

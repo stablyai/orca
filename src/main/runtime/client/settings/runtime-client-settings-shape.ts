@@ -1,10 +1,13 @@
 // What a paired client reads and may write of this host's settings.
 
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { HostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
 import type { VoiceSettings } from '../../../../shared/speech/speech-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceCleanupRules } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type { SourceControlAiActionDefaults } from '../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+import type { HostNotificationSettings } from '../../../../shared/notifications/notification-settings-types'
+import type { NativeChatDefaultSettings } from '../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 
 export type RuntimeClientSettings = Pick<
   GlobalSettings,
@@ -15,9 +18,10 @@ export type RuntimeClientSettings = Pick<
   | 'agentDefaultArgs'
   | 'agentDefaultEnv'
   | 'agentStatusHooksEnabled'
-  | 'codexShareHistoryAcrossAccounts'
   | 'claudeSubagentNavigationEnabled'
   | 'terminalCopyTrimsGutter'
+  | 'terminalScrollbackRows'
+  | 'terminalWordSeparator'
   | 'defaultTaskSource'
   | 'defaultTaskViewPreset'
   | 'visibleTaskProviders'
@@ -37,24 +41,70 @@ export type RuntimeClientSettings = Pick<
   | 'agentSkillSharingEnabled'
   | 'machineName'
   | 'nativeChatPermissionMode'
-  | 'nativeChatAutoContinueAfterUsageLimit'
   | 'nativeChatQueueFollowUps'
   | 'nativeChatCiResultLines'
   | 'sourceControlGroupOrder'
   | 'sourceControlCompareAgainstUpstream'
   | 'prAutoRefresh'
   | 'diffShowWhitespace'
+  | 'newTabMenuLayout'
+  | 'floatingTerminalNewTabMenuLayout'
 > & {
   /** Always set; older hosts omit it, so clients must not write it to them (settings.update is strict). */
   workspaceCleanupPolicy: WorkspaceCleanupRules
   hostSettingOverrides: RuntimeHostDisplayLabelOverrides
   sourceControlAi: RuntimeClientSourceControlAi
+  /** This host's Chat or CLI choice for new agents; null on a headless host nobody set one on. Absent on older hosts. */
+  nativeChatDefaults: NativeChatDefaultSettings | null
   /** Models directory and microphone stay host-private. */
   voice: Pick<VoiceSettings, 'enabled' | 'sttModel'>
+  /** Not `notifications`: older paired browsers merge that key over their own switches. */
+  hostNotifications: HostNotificationSettings
+  /** Where a phone's Linear account setup goes (the "New projects open on" host); the phone reads it once
+   *  when setup starts so a later change cannot move the key. Absent on older hosts. */
+  trackerAccountHost: ExecutionHostId
+} & HostOwnedSettings
+
+export type HostTerminalThemeSettingKey =
+  | 'terminalThemeDark'
+  | 'terminalThemeLight'
+  | 'terminalUseSeparateLightTheme'
+
+const HOST_TERMINAL_THEME_SETTING_KEYS: readonly HostTerminalThemeSettingKey[] = [
+  'terminalThemeDark',
+  'terminalThemeLight',
+  'terminalUseSeparateLightTheme'
+]
+
+/** Generic settings.update replies omit host terminal themes unless updated, so v1.4.284 paired web tabs keep browser-local themes. */
+export type RuntimeClientSettingsUpdateReply = Omit<
+  RuntimeClientSettings,
+  HostTerminalThemeSettingKey
+> &
+  Partial<Pick<RuntimeClientSettings, HostTerminalThemeSettingKey>>
+
+export function projectRuntimeClientSettingsUpdateReply(
+  reply: RuntimeClientSettings,
+  updates: RuntimeClientSettingsUpdate
+): RuntimeClientSettingsUpdateReply {
+  if (HOST_TERMINAL_THEME_SETTING_KEYS.some((key) => updates[key] !== undefined)) {
+    return reply
+  }
+  const {
+    terminalThemeDark: _terminalThemeDark,
+    terminalThemeLight: _terminalThemeLight,
+    terminalUseSeparateLightTheme: _terminalUseSeparateLightTheme,
+    ...replyWithoutTerminalThemes
+  } = reply
+  return replyWithoutTerminalThemes
 }
 
-/** The saved per-action launch recipes (agent, prompt template, agent args), already migrated. */
-export type RuntimeClientSourceControlAi = { actions: SourceControlAiActionDefaults }
+/** The Source Control AI switch and saved per-action launch recipes (agent, prompt template, agent args), already migrated. */
+export type RuntimeClientSourceControlAi = {
+  /** Absent on older hosts, which read as on. */
+  enabled: boolean
+  actions: SourceControlAiActionDefaults
+}
 
 /** Safe paired projection: host labels only; filesystem defaults stay host-private. */
 export type RuntimeHostDisplayLabelOverrides = Partial<
@@ -65,7 +115,7 @@ export type RuntimeClientSettingsUpdate = Pick<
   Partial<GlobalSettings>,
   | 'agentStatusHooksEnabled'
   | 'claudeSubagentNavigationEnabled'
-  | 'experimentalConnectors'
+  | 'botsEnabled'
   | 'defaultTuiAgent'
   | 'disabledTuiAgents'
   | 'agentDefaultArgs'
@@ -87,7 +137,13 @@ export type RuntimeClientSettingsUpdate = Pick<
   | 'worktreeVisibilityDefaults'
   | 'machineName'
   | 'nativeChatPermissionMode'
-  | 'nativeChatAutoContinueAfterUsageLimit'
+  | 'nativeChatResumeWorkOnRestart'
+  | 'nativeChatQueueFollowUps'
+  | 'nativeChatCiResultLines'
+  | 'nativeChatAutoName'
+  | 'antigravityChatNaming'
   | 'workspaceCleanupPolicy'
   | 'prAutoRefresh'
->
+  | 'newTabMenuLayout'
+  | 'floatingTerminalNewTabMenuLayout'
+> & { hostNotifications?: Partial<HostNotificationSettings> } & Partial<HostOwnedSettings>

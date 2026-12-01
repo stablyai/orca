@@ -114,7 +114,7 @@ export function useNativeChatVisualDocument(
   })
   const saves = useEditorSavesOf(
     identity.target,
-    state.status === 'ready' ? state.document.path : null
+    enabled && state.status === 'ready' ? state.document.path : null
   )
 
   useEffect(() => {

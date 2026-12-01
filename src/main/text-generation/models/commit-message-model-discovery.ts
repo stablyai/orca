@@ -1,5 +1,6 @@
+import { StringDecoder } from 'node:string_decoder'
 import { isMissingProviderExecutable } from '../../provider-process/provider-executable-missing'
-import { mergeCommandEnvironment } from '../../../shared/command-environment'
+import { mergeCommandEnvironment } from '../../../shared/shell/launch/command-environment'
 import type { CommandTemplateBackslash } from '../../../shared/source-control/ai/generation/commit-message-prompt'
 import {
   getAgentModelProbeSpec,
@@ -12,7 +13,6 @@ import {
 } from '../../../shared/text-generation/launch/claude-background-run-isolation'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { resolveCodexHomeProcessLockKeyForSpawnEnv } from '../../codex-cli/codex-home-process-lock'
-import { supervisedProviderSpawnFailure } from '../../provider-process/provider-spawn-failure-report'
 import {
   finalizeModelDiscoveryOutput,
   planModelDiscovery,
@@ -23,7 +23,10 @@ import {
   SOURCE_CONTROL_GENERATION_TIMEOUT_MS
 } from '../execution/source-control-generation-limits'
 import { runCodexProcessWithHomeLock } from '../execution/source-control-local-generation'
-import { formatAgentCliFailureMessage } from '../failures/source-control-agent-failure'
+import {
+  agentHostFailure,
+  formatAgentCliFailureMessage
+} from '../failures/source-control-agent-failure'
 import {
   settleCodexModelListing,
   startCodexModelListDiscovery,
@@ -181,7 +184,9 @@ async function discoverModelsOnce(
         })
       }, SOURCE_CONTROL_GENERATION_TIMEOUT_MS)
 
-      const onData = (chunk: Buffer, append: (text: string) => void): void => {
+      const stdoutDecoder = new StringDecoder('utf8')
+      const stderrDecoder = new StringDecoder('utf8')
+      const onData = (chunk: Buffer, append: (bytes: Buffer) => void): void => {
         outputBytes += chunk.byteLength
         if (outputBytes > MAX_SOURCE_CONTROL_AGENT_OUTPUT_BYTES) {
           outputLimitExceeded = true
@@ -189,13 +194,14 @@ async function discoverModelsOnce(
           finish({ success: false, error: `${spec.label} returned too much model data.` })
           return
         }
-        append(chunk.toString('utf-8'))
+        append(chunk)
       }
       const onStdoutData = (chunk: Buffer): void =>
         listing
           ? onData(chunk, () => listing?.receive(chunk))
-          : onData(chunk, (text) => (stdout += text))
-      const onStderrData = (chunk: Buffer): void => onData(chunk, (text) => (stderr += text))
+          : onData(chunk, (bytes) => (stdout += stdoutDecoder.write(bytes)))
+      const onStderrData = (chunk: Buffer): void =>
+        onData(chunk, (bytes) => (stderr += stderrDecoder.write(bytes)))
       const onError = (error: Error): void => {
         if (!child.pid) {
           markProcessClosed()
@@ -214,18 +220,12 @@ async function discoverModelsOnce(
       const onClose = (code: number | null): void => {
         markClosedAfterTermination()
         listing?.fail(new Error(`${spec.label} app-server exited`))
-        const spawnFailure = outputLimitExceeded
-          ? null
-          : supervisedProviderSpawnFailure(code, stderr)
-        if (spawnFailure?.thrown) {
-          console.error('[commit-message] Failed to spawn model discovery:', spawnFailure.error)
-          finish(startFailure(spawnFailure.error))
+        if (child.outcomeLost) {
+          finish({ success: false, ...agentHostFailure(spec.label) })
           return
         }
-        if (spawnFailure) {
-          onError(spawnFailure.error)
-          return
-        }
+        stdout += stdoutDecoder.end()
+        stderr += stderrDecoder.end()
         if (!settled && !outputLimitExceeded) {
           failedExit = { exitCode: code, stdout, stderr }
         }

@@ -19,6 +19,7 @@ import {
   stageWebRuntimeBrowserCreation
 } from './web-runtime-browser-creation-context'
 import type { CreateWebRuntimeSessionBrowserTabArgs } from './web-runtime-browser-creation-context'
+import { browserCreateErrorForLog } from './web-runtime-browser-create-failure-code'
 import {
   finishWebRuntimeBrowserCreationFailure,
   prepareWebRuntimeBrowserCreationFailure
@@ -37,6 +38,7 @@ import {
 import type { BrowserPageCreationPlacement } from '../../../../../shared/browser/client-hosting/browser-client-host-placement'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { BrowserTabCreateResult } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
+import * as pendingInitialOpen from '@/components/browser-pane/stream-remote/remote-browser-initial-open'
 
 export async function createWebRuntimeSessionBrowserTab(
   args: CreateWebRuntimeSessionBrowserTabArgs
@@ -58,10 +60,12 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
   }
   const context = createWebRuntimeBrowserCreationContext(args, environmentId)
   let stagedWorkspaceId: string | undefined
+  let stagedPageId: string | undefined
   let materializedPageId: string | undefined
   try {
     stageWebRuntimeBrowserCreation(context)
     stagedWorkspaceId = context.staged?.workspaceId
+    stagedPageId = context.staged?.pageId
     const placementPreference = args.placementPreference ?? 'auto'
     let placement: BrowserPageCreationPlacement = { kind: 'server' }
     // Always probe live placement: cached pre-upgrade capabilities can pin capable pairs to server placement for a catalog TTL. Incapable/unreachable hosts pay an extra round-trip (up to 15s), then create and any non-definitive-failure cleanup.
@@ -74,7 +78,10 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
           preference: placementPreference
         })
       } catch (error) {
-        console.warn('[web-runtime-session] failed to prepare client browser host:', error)
+        console.warn(
+          '[web-runtime-session] failed to prepare client browser host:',
+          browserCreateErrorForLog(args.failureLogMode, error)
+        )
         throw new Error(
           translate(
             'browser.clientHosted.preparationFailed',
@@ -83,6 +90,10 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
           { cause: error }
         )
       }
+    }
+    // An explicit move here must not quietly become another streamed page.
+    if (placementPreference === 'client' && placement.kind !== 'client') {
+      throw new Error('browser_client_host_unavailable')
     }
     restageWebRuntimeBrowserCreation(context, placement.kind === 'client')
     context.createAttempted = true
@@ -112,7 +123,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     )
     context.createdPageId = created.browserPageId
     if (navigateAfterCreate) {
-      void context
+      const goto = context
         .callEnvironment({
           method: 'browser.goto',
           params: {
@@ -123,10 +134,12 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
           timeoutMs: 15_000
         })
         .then((response) => unwrapRuntimeRpcResult(response))
+      void pendingInitialOpen
+        .followRemoteBrowserInitialOpenGoto(stagedPageId, goto)
         .catch((error) => {
           console.warn(
             '[web-runtime-session] created browser tab navigation failed:',
-            error instanceof Error ? error.message : String(error)
+            browserCreateErrorForLog(args.failureLogMode, error)
           )
         })
     }
@@ -215,9 +228,16 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       throw new StagedWebRuntimeBrowserTabCancelledError()
     }
     // Materialized rows belong to the snapshot; later failures must not unwind them as staging.
+    if (placement.kind === 'client') {
+      markDesktopPlacedClientPage(environmentId, created.browserPageId)
+    }
     completeWebRuntimeBrowserCreation(context)
+    pendingInitialOpen.settleRemoteBrowserPendingInitialOpen(
+      navigateAfterCreate ? undefined : stagedPageId
+    )
     materializedPageId = created.browserPageId
   } catch (error) {
+    pendingInitialOpen.clearRemoteBrowserPendingInitialOpen(stagedPageId)
     const failure = prepareWebRuntimeBrowserCreationFailure(context, error)
     if (failure.cleanupPageId) {
       try {
@@ -260,7 +280,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
           failure.recoveryError = cleanupError
           console.warn(
             '[web-runtime-session] failed to clean up unreconciled browser tab:',
-            cleanupError instanceof Error ? cleanupError.message : String(cleanupError)
+            browserCreateErrorForLog(args.failureLogMode, cleanupError)
           )
         }
       }
@@ -278,3 +298,17 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
 }
 
 registerPairedBrowserTabCreator(createWebRuntimeSessionBrowserTab)
+
+/** Local proof that this desktop asked for the page here; snapshot rebuilds keep it, a server never sets it. */
+function markDesktopPlacedClientPage(environmentId: string, remotePageId: string): void {
+  const state = useAppStore.getState()
+  for (const [pageId, handle] of Object.entries(state.remoteBrowserPageHandlesByPageId)) {
+    if (handle.environmentId === environmentId && handle.remotePageId === remotePageId) {
+      // Only on the server's own word that it landed here.
+      if (!handle.placedHere && handle.placement?.kind === 'client') {
+        state.setRemoteBrowserPageHandle(pageId, { ...handle, placedHere: true })
+      }
+      return
+    }
+  }
+}

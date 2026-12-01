@@ -1,11 +1,11 @@
 import type { Project, ProjectHostSetup } from '../project-types'
 import type { Repo } from '../../repository/repo-types'
-import { reconcileCatalogRows } from '../../catalog-row-reconcile'
+import { reconcileCatalogRows } from '../../collections/catalog-row-reconcile'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
-} from '../../execution-host'
+} from '../../execution-host/execution-host'
 import {
   type ProjectCatalogRows,
   getProjectHostSetupOwnerKey,
@@ -16,7 +16,8 @@ import {
   mergeProjectHostSetupCompatibility,
   mergeProjectHostSetupsByOwner,
   projectCompatibilityFromRepos,
-  projectWithCurrentSourceRepoIds
+  projectWithCurrentSourceRepoIds,
+  projectWithLocalHostRepoDisplayName
 } from './project-compatibility-merge'
 import type { ProjectHostSetupProjection } from '../host-setup/project-host-setup-projection'
 
@@ -195,7 +196,10 @@ export function mergeFetchedProjectCompatibilityForHost({
             restrictReposToProjectPair(previousProject, project, reposById),
             hostId
           )
-        : projectWithCurrentSourceRepoIds(project, currentRepoIds)
+        : projectWithLocalHostRepoDisplayName(
+            projectWithCurrentSourceRepoIds(project, currentRepoIds),
+            reposById
+          )
     })
   const fetchedProjectIds = new Set(fetchedProjects.map((project) => project.id))
   const preservedProjects = previous.projects.filter(

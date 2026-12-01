@@ -1,4 +1,4 @@
-import type { StatusBarItem } from '../../../../../shared/ui-chrome-types'
+import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 
@@ -14,7 +14,7 @@ export function getAntigravityStatusBarToggleSearchEntry(): {
     title: translate('auto.components.settings.appearance.search.ba1f9d39a6', 'Antigravity usage'),
     description: translate(
       'auto.components.settings.appearance.search.antigravityUsageDescription',
-      'Show Antigravity subscription usage in the status bar.'
+      'Show Antigravity usage in the status bar (off by default, optional).'
     ),
     keywords: [
       ...translateSearchKeyword(
@@ -34,7 +34,7 @@ export function getAntigravityStatusBarToggleSearchEntry(): {
     ],
     toggleDescription: translate(
       'settings.appearance.statusBar.antigravityToggleDescription',
-      'Show Antigravity subscription usage for the active workspace.'
+      'Off by default. Not officially supported by Antigravity; turn on at your own discretion.'
     )
   }
 }

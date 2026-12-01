@@ -1,24 +1,22 @@
 import { StyleSheet } from 'react-native'
-import { colors, radii, spacing } from '../../theme/mobile-theme'
+import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
 const TILE_SIZE = 28
 const METER_LABEL_WIDTH = 26
 const METER_GAP = 10
 
-export const mobileHomeUsageStyles = themedStyleSheet(() => ({
+export const mobileHomeUsageStylesSheet = themedStyleSheet((colors) => ({
   screen: { flex: 1 },
   content: { paddingHorizontal: spacing.lg },
-  loading: { alignItems: 'center', paddingVertical: 60 },
-  card: { paddingVertical: 14, paddingHorizontal: spacing.lg, backgroundColor: colors.bgPanel },
-  cardSeparated: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderSubtle },
-  cardPressed: { backgroundColor: colors.bgRaised },
+  card: { paddingVertical: 14, paddingHorizontal: spacing.lg, backgroundColor: colors.sheetGroup },
+  cardSeparated: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.separator },
   head: { flexDirection: 'row', alignItems: 'center', gap: METER_GAP, marginBottom: 4 },
   tile: {
     width: TILE_SIZE,
     height: TILE_SIZE,
     borderRadius: radii.tile,
-    backgroundColor: colors.bgRaised,
+    backgroundColor: colors.translucentFill,
     alignItems: 'center',
     justifyContent: 'center'
   },
@@ -43,7 +41,7 @@ export const mobileHomeUsageStyles = themedStyleSheet(() => ({
   },
   fill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: radii.pill },
   meterValue: {
-    width: 40,
+    minWidth: 40,
     fontSize: 13,
     color: colors.textPrimary,
     textAlign: 'right',
@@ -54,19 +52,5 @@ export const mobileHomeUsageStyles = themedStyleSheet(() => ({
     color: colors.textMuted,
     marginTop: 2,
     marginLeft: METER_LABEL_WIDTH + METER_GAP
-  },
-  empty: {
-    alignItems: 'center',
-    paddingHorizontal: spacing.xl,
-    paddingVertical: 28,
-    marginTop: 32
-  },
-  emptyTitle: {
-    fontSize: 17,
-    fontWeight: '600',
-    color: colors.textPrimary,
-    marginTop: spacing.sm,
-    marginBottom: spacing.xs
-  },
-  emptyBody: { fontSize: 15, lineHeight: 20, color: colors.textSecondary, textAlign: 'center' }
+  }
 }))

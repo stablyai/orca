@@ -15,7 +15,7 @@ import {
   getWorkspaceSpaceBranchLabel,
   getWorkspaceSpaceScanDateTimeLabel
 } from '../workspace-space-format'
-import { formatBytes } from '../../../../../../shared/format-bytes'
+import { formatBytes } from '../../../../../../shared/text/format-bytes'
 import { isWorkspaceSpaceRowReadyToDelete } from '../manager/workspace-space-presentation'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { WorkspaceDecisionDetails } from '../decisions/workspace-space-decision-details'
@@ -27,7 +27,7 @@ import { CheckButton } from './workspace-space-selection-controls'
 import { WorkspaceDecisionHoverCard } from '../decisions/workspace-space-decision-hover-card'
 import { WorkspaceSpaceStatusBadge } from '../decisions/workspace-space-status-badge'
 import { describeWorktreeDeleteError } from '../../../sidebar/workspace-actions/deletion/worktree-delete-error-display'
-import { formatShortTimeAgo } from '@/lib/time-format/short-time-ago'
+import { formatShortTimeAgo } from '../../../../../../shared/time-format/short-time-ago'
 import { WorkspaceSpaceChanges } from './workspace-space-changes'
 import { WORKSPACE_SPACE_TABLE_GRID_CLASS } from './workspace-space-table-layout'
 import {

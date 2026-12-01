@@ -5,6 +5,10 @@ import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote
 /** A browser tab as the tab bar shows it, whether or not its page has loaded. */
 export type BrowserTabBarEntry = {
   browserPageId: string
+  /** The workspace tab showing the page; inventory-only pages have none. */
+  unifiedTabId?: string
+  /** The browser workspace holding the page; fallback alias for copied workspace ids. */
+  browserWorkspaceId?: string
   worktreeId: string
   active?: boolean
   title: string
@@ -13,6 +17,13 @@ export type BrowserTabBarEntry = {
   certificateFailure: BrowserTabInfo['certificateFailure']
   profileId?: string | null
   profileLabel?: string | null
+}
+
+/** This window renders pages there, even in a workspace another runtime owns (This device in an SSH host's workspace). */
+export function rendersBrowserPagesIn(
+  snapshot: RuntimeMobileSessionTabsSnapshot | undefined
+): boolean {
+  return (snapshot?.browserPageInventory?.length ?? 0) > 0
 }
 
 /**
@@ -31,7 +42,7 @@ export function readBrowserTabBar(
   const remaining: BrowserTabBarEntry[] = []
   for (const snapshot of selected) {
     // Mirrored workspaces belong to their server, which alone can recover their pages.
-    if (!ownsWorkspace(snapshot.worktree)) {
+    if (!ownsWorkspace(snapshot.worktree) && !rendersBrowserPagesIn(snapshot)) {
       continue
     }
     const inventory = snapshot.browserPageInventory
@@ -48,6 +59,8 @@ export function readBrowserTabBar(
       listed.add(tab.browserPageId)
       result.push({
         browserPageId: tab.browserPageId,
+        unifiedTabId: tab.id,
+        browserWorkspaceId: tab.browserWorkspaceId,
         active: tab.id === snapshot.activeTabId,
         worktreeId: snapshot.worktree,
         title: saved?.title ?? tab.title,
@@ -94,11 +107,13 @@ export function mergeBrowserTabListing(input: {
     }
     listed.add(entry.browserPageId)
     const live = liveById.get(entry.browserPageId)
+    const unifiedTabId = entry.unifiedTabId ? { unifiedTabId: entry.unifiedTabId } : {}
     fromBar.push(
       live
-        ? { ...live, loaded: true }
+        ? { ...live, ...unifiedTabId, loaded: true }
         : {
             browserPageId: entry.browserPageId,
+            ...unifiedTabId,
             index: 0,
             url: entry.url,
             title: entry.title,
@@ -118,7 +133,12 @@ export function mergeBrowserTabListing(input: {
   const unlisted = serverTabs
     .filter((tab) => !listed.has(tab.browserPageId))
     .map((tab) => ({ ...tab, loaded: true }))
-  const clients = input.clientTabs.map((tab) => ({ ...tab, loaded: true }))
+  // A client row wins over the tab-bar entry for the same page while preserving its workspace tab id.
+  const barTabIds = new Map(input.tabBar.map((entry) => [entry.browserPageId, entry.unifiedTabId]))
+  const clients = input.clientTabs.map((tab) => {
+    const unifiedTabId = barTabIds.get(tab.browserPageId)
+    return { ...tab, ...(unifiedTabId ? { unifiedTabId } : {}), loaded: true }
+  })
   const tabs = [...fromBar, ...unlisted, ...clients]
   const fallbackId = (
     serverTabs[0] ??
@@ -133,4 +153,21 @@ export function mergeBrowserTabListing(input: {
     generation: browserMemoryGeneration(tab.browserPageId),
     active: tab.active || (noneActive && tab.browserPageId === fallbackId)
   }))
+}
+
+/** Map a copied workspace tab id (or browser workspace id) to its `browserPageId`; direct page ids win. */
+export function resolveBrowserPageIdFromTabBar(
+  entries: readonly Pick<
+    BrowserTabBarEntry,
+    'browserPageId' | 'unifiedTabId' | 'browserWorkspaceId'
+  >[],
+  page: string
+): string {
+  if (entries.some((entry) => entry.browserPageId === page)) {
+    return page
+  }
+  const match =
+    entries.find((entry) => entry.unifiedTabId === page) ??
+    entries.find((entry) => entry.browserWorkspaceId === page)
+  return match?.browserPageId ?? page
 }

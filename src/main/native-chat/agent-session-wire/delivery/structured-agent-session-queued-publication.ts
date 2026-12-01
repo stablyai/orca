@@ -90,18 +90,33 @@ function computePublishedQueuedMessages(
       continue
     }
     const held = row.state === 'waiting' && row.holdReason !== null
+    const steers =
+      row.state === 'waiting' &&
+      !held &&
+      row.deliveryMode === 'steer' &&
+      row.unattended === false &&
+      row.body.command === undefined
+    let body = row.body
+    let itemOwner = row.body.itemOwner
+    if (itemOwner !== undefined) {
+      const { itemOwner: extracted, ...wireBody } = row.body
+      itemOwner = extracted
+      body = wireBody
+    }
     published.push({
       messageId: row.messageId,
       position: row.position,
-      body: row.body,
+      body,
       state: row.state,
+      ...(itemOwner ? { itemOwner } : {}),
       ...(held ? { paused: true as const } : {}),
       // Unknown stored reasons remain plain holds.
       ...(held && isPublishedPausedReason(row.holdReason) ? { pausedReason: row.holdReason } : {}),
       ...(row.state === 'returned' ? { returnedReason: row.returnedReason } : {}),
       ...(row.state === 'returned' && row.returnedRejection
         ? { returnedRejection: row.returnedRejection }
-        : {})
+        : {}),
+      ...(steers ? { steers: true as const } : {})
     })
   }
   return published

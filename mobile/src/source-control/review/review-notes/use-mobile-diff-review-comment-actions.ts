@@ -3,14 +3,15 @@ import { translate } from '../../../i18n/mobile-i18n'
 import type {
   DiffComment,
   MobileDiffReviewState
-} from '../../../../../src/shared/diff-comment-types'
-import { triggerError, triggerSuccess } from '../../../platform/haptics/haptics'
+} from '../../../../../src/shared/file-review/diff-comment-types'
+import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { interpretOrThrowRefusalMessage } from '../../../transport/rpc/rpc-refusal-message'
 import { sessionWorktreeNotesWrite } from './mobile-review-notes-operations'
 import {
   addMobileDiffComment,
+  droppedAddedMobileDiffComment,
   normalizeMobileDiffComments,
   removeMobileDiffComments
 } from './mobile-diff-comments'
@@ -87,12 +88,7 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
       reviewState: MobileDiffReviewState
     ) => {
       if (!client || connState !== 'connected') {
-        throw new Error(
-          translate(
-            'session.useDiffReviewCommentActions.waitingForDesktop',
-            'Waiting for desktop...'
-          )
-        )
+        throw new Error(translate('common.waitingForHost', 'Waiting for host…'))
       }
       const response = await sessionWorktreeNotesWrite.request(client, {
         worktree: `id:${worktreeId}`,
@@ -100,13 +96,15 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
         diffCommentsBase: [...base],
         mobileDiffReview: reviewState
       })
-      return interpretOrThrowRefusalMessage(
+      const record = interpretOrThrowRefusalMessage(
         () => sessionWorktreeNotesWrite.interpret(response),
         translate(
           'session.useDiffReviewCommentActions.saveStateFailed',
           'Failed to save review state'
         )
-      )?.diffComments
+      )
+      // A readable record without a note list means the host holds no notes.
+      return record === undefined ? undefined : (record.diffComments ?? [])
     },
     [client, connState, worktreeId]
   )
@@ -126,20 +124,24 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
       const seq = ++saveSeqRef.current
       updateReadyState((state) => ({ ...state, comments, reviewState }))
       try {
-        const saved = await persistMetadata(
-          comments,
-          previous.kind === 'ready' ? previous.comments : comments,
-          reviewState
-        )
+        const base = previous.kind === 'ready' ? previous.comments : comments
+        const saved = await persistMetadata(comments, base, reviewState)
         if (saved !== undefined) {
+          const savedComments = normalizeMobileDiffComments(saved, worktreeId)
+          // Why: an older host drops a note list it can't parse and still answers with its old list.
+          if (droppedAddedMobileDiffComment(base, comments, savedComments)) {
+            throw new Error(
+              translate(
+                'session.useDiffReviewCommentActions.saveStateFailed',
+                'Failed to save review state'
+              )
+            )
+          }
           // Why: the host kept notes other devices changed; show its list unless a later save moved on.
           updateReadyState((state) =>
-            state.comments === comments
-              ? { ...state, comments: normalizeMobileDiffComments(saved, worktreeId) }
-              : state
+            state.comments === comments ? { ...state, comments: savedComments } : state
           )
         }
-        triggerSuccess()
       } catch (err) {
         // A newer save already carries this one's change; rolling back would erase that newer state.
         if (previous.kind === 'ready' && seq === saveSeqRef.current) {
@@ -196,6 +198,7 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
     if (!result.comment) {
       return
     }
+    triggerSelection()
     await saveCommentsAndReviewState(result.comments, screenState.reviewState)
     closeComposer()
     if (composer.mode === 'create') {
@@ -220,6 +223,7 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
       screenState.comments,
       new Set([composer.comment.id])
     )
+    triggerSelection()
     await saveCommentsAndReviewState(nextComments, screenState.reviewState)
     closeComposer()
   }, [closeComposer, composer, saveCommentsAndReviewState, screenState])
@@ -229,12 +233,14 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
     async (item: MobileDiffReviewQueueItem, viewed: boolean): Promise<boolean> => {
       const remote = remoteViewed(item, viewed)
       if (remote) {
+        triggerSelection()
         return remote
       }
       const descriptor = reviewDescriptorFromItem(item)
       if (!descriptor || screenState.kind !== 'ready') {
         return false
       }
+      triggerSelection()
       const now = Date.now()
       let nextReviewState = viewed
         ? markMobileDiffReviewFileReviewed(screenState.reviewState, descriptor, now)

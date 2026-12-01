@@ -1,10 +1,9 @@
 import { lstat } from 'node:fs/promises'
 import { gitEnvWithoutYesNoPrompt } from '../../command-runner/git-environment/git-no-prompt-env'
-import { pruneGitWorktrees } from './worktree-prune-guard'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import { assertWorktreeUnlockedForRemoval } from '../../../../shared/worktree/removal/removal'
 import { windowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
-import { removeHostTree } from '../../../filesystem/host-tree-removal'
+import { removeUnregisteredHostCheckout } from '../../../filesystem/host-tree-removal'
 import { withSpan } from '../../../observability/tracer'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
@@ -27,6 +26,9 @@ import { removeWindowsCheckout, usesNativeWindowsRemoval } from './windows-workt
 import { listWorktreesStrict } from '../catalog/worktree-listing'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
 import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
+import { removeMissingWorktreeRegistration } from './missing-worktree-registration-removal'
+
+export { removeMissingWorktreeRegistration }
 
 const branchCleanupQueueByRepo = new Map<string, Promise<void>>()
 
@@ -98,6 +100,8 @@ async function performRemoveWorktree(
   }
   args.push(worktreePath)
   await runUnderWorktreeDeleteLimit(async () => {
+    // Inside the slot: a checkout swapped in while this request queued must still be refused.
+    await options.beforeCheckoutDelete?.()
     if (usesNativeWindowsRemoval(worktreePath, options)) {
       await removeWindowsCheckout(repoPath, worktreePath, force, {
         ...options,
@@ -149,7 +153,7 @@ function deleteBranchOfRemovedWorktree(
   )
 }
 
-/** Prune stale registration and clean up the branch only after the caller verifies the checkout is gone. */
+/** Unregister a stale worktree entry and clean up the branch only after the caller verifies the checkout is gone. */
 export async function finishUnregisteredWorktreeRemoval(
   repoPath: string,
   worktreePath: string,
@@ -170,8 +174,9 @@ export async function finishUnregisteredWorktreeRemoval(
   })
   try {
     await assertCheckoutGone()
-    await pruneGitWorktrees(gitExecOptions(repoPath, options)).catch((error: unknown) =>
-      console.warn(`[git] worktree prune failed in ${repoPath}`, error)
+    await removeMissingWorktreeRegistration(repoPath, worktreePath, options).catch(
+      (error: unknown) =>
+        console.warn(`[git] targeted worktree remove failed for ${worktreePath}`, error)
     )
     return await deleteBranchOfUnregisteredWorktree(repoPath, worktreePath, branch, options)
   } finally {
@@ -232,7 +237,7 @@ export async function localBranchExists(
   }
 }
 
-// Git for Windows can exit 0 leaving junctions and parent directories; finish that accepted delete.
+// Git can exit 0 leaving the emptied checkout directory; finish that accepted delete.
 async function removeCheckoutLeftByGit(
   worktreePath: string,
   options: RemoveWorktreeOptions
@@ -249,6 +254,9 @@ async function removeCheckoutLeftByGit(
     }
     throw error
   }
-  console.warn(`[git] worktree remove left files at "${worktreePath}"; deleting them`)
-  await removeHostTree(worktreePath, { signal: options.checkoutDeleteSignal })
+  // Git removed the accepted checkout; files here now cannot be told from a folder recreated in place.
+  await removeUnregisteredHostCheckout(worktreePath, options.checkoutDeleteSignal, {
+    forbidAnyMarker: true,
+    requireMarker: true
+  })
 }

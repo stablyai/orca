@@ -42,6 +42,7 @@ import {
 import { PluginDetailPage } from '../page/PluginDetailPage'
 import { useOrcaVersion, type PluginPageNavigation } from '../state/use-plugin-page-navigation'
 import type { PluginLogsState } from '../state/use-plugin-logs'
+import { visibleWithOverflow } from '../../../../../shared/list-overflow'
 
 function resultCountLabel(count: number, t: Translate = translate): string {
   return count === 1
@@ -56,7 +57,8 @@ export const PLUGIN_GROUP_ROW_CAP = 12
 
 /** A capped group's rows: the first ones, plus every installed one so its switch stays in view. */
 export function cappedPluginRows(rows: readonly PluginListEntry[]): PluginListEntry[] {
-  return rows.filter((entry, index) => index < PLUGIN_GROUP_ROW_CAP || entry.installed)
+  return visibleWithOverflow(rows, PLUGIN_GROUP_ROW_CAP, (entry) => entry.installed !== null)
+    .visible
 }
 
 type PluginManagerProps = {
@@ -161,13 +163,7 @@ export function PluginManager({
   // Why: dev folders, local installs and bundled plugins have no catalog card to carry their switch.
   const uncataloged = catalog.loading ? [] : installed.filter((entry) => !listedInCatalog(entry))
   const catalogInstalled = filter === 'available' ? [] : entries.installed
-  const updateDialog = usePluginUpdateDialog({
-    ready: !pluginsLoading && !catalog.loading,
-    updates,
-    page,
-    showUpdates: () => setTab('updates'),
-    reloadCatalogs: catalog.loadMarketplaceData
-  })
+  const updateDialog = usePluginUpdateDialog()
   const rowHandlers: InstalledRowHandlers = {
     ...handlers,
     onOpen: openEntry,

@@ -1,6 +1,6 @@
 import type React from 'react'
 
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { UIZoomControl } from './UIZoomControl'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { ReduceVisualEffectsSetting } from './ReduceVisualEffectsSetting'
@@ -8,11 +8,11 @@ import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effect
 import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosure'
 import { SettingsSearchableSelect } from '../form-controls/SettingsSearchableSelect'
 import { useAppStore } from '../../../store/index'
-import { useShortcutKeyComboDetails } from '@/hooks/useShortcutLabel'
+import { useShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
 import { ShortcutHintList } from './AppearanceShortcutHintList'
 import { FontAutocomplete } from './fonts/FontAutocomplete'
 import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
-import { DEFAULT_APP_FONT_FAMILY } from '../../../../../shared/constants'
+import { DEFAULT_APP_FONT_FAMILY } from '../../../../../shared/app-lifecycle/appearance/app-font-family'
 import {
   APPEARANCE_EDITOR_THEME_SETTING_ID,
   getCodeEditorThemeEntries,
@@ -243,33 +243,35 @@ export function AppearanceInterfaceSection({
       {SHOW_UI_LANGUAGE_SETTING ? (
         <AppearanceLanguageSetting
           uiLanguage={settings.uiLanguage}
-          updateSettings={updateSettings}
           forceVisible={forceVisiblePrimary}
         />
       ) : null}
 
-      <SearchableSetting
-        title={t('auto.components.settings.AppearancePane.173edfb768', 'UI zoom')}
-        description={zoomEntry?.description}
-        keywords={zoomEntry?.keywords ?? ['zoom', 'scale', 'shortcut']}
-        forceVisible={forceVisiblePrimary}
-      >
-        <SettingsRow
-          label={t('auto.components.settings.AppearancePane.173edfb768', 'UI zoom')}
-          // Explain the shortcut and terminal exception; the zoom buttons already explain scaling.
-          description={
-            <>
-              <ShortcutHintList combos={zoomInKeyCombos} /> /{' '}
-              <ShortcutHintList combos={zoomOutKeyCombos} />{' '}
-              {t(
-                'auto.components.settings.AppearancePane.ef89200c1f',
-                'when not in a terminal pane.'
-              )}
-            </>
-          }
-          control={<UIZoomControl />}
-        />
-      </SearchableSetting>
+      {/* getZoomEntries is empty in paired browsers, where UI zoom is desktop-only. */}
+      {zoomEntry ? (
+        <SearchableSetting
+          title={t('auto.components.settings.AppearancePane.173edfb768', 'UI zoom')}
+          description={zoomEntry.description}
+          keywords={zoomEntry.keywords}
+          forceVisible={forceVisiblePrimary}
+        >
+          <SettingsRow
+            label={t('auto.components.settings.AppearancePane.173edfb768', 'UI zoom')}
+            // Explain the shortcut and terminal exception; the zoom buttons already explain scaling.
+            description={
+              <>
+                <ShortcutHintList combos={zoomInKeyCombos} /> /{' '}
+                <ShortcutHintList combos={zoomOutKeyCombos} />{' '}
+                {t(
+                  'auto.components.settings.AppearancePane.ef89200c1f',
+                  'when not in a terminal pane.'
+                )}
+              </>
+            }
+            control={<UIZoomControl />}
+          />
+        </SearchableSetting>
+      ) : null}
 
       <SearchableSetting
         title={t('auto.components.settings.AppearancePane.657a7230a2', 'IDE font')}

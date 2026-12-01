@@ -1,3 +1,4 @@
+import { activeRpcBrowserPagePicker } from '../../../browser/agent-browser/session-routing/person-pick-hold'
 import type {
   BrowserTabAnnotationsResult,
   BrowserTabCurrentResult,
@@ -20,6 +21,7 @@ import type {
 import type { RuntimeBrowserCommandTargets } from '../commands/browser-command-targets'
 import type { RuntimeBrowserTabCatalog } from './browser-tab-catalog'
 import { findListedBrowserTab, readBrowserTabAnnotations } from './browser-tab-annotations'
+import { resolveBrowserPageReference } from './browser-page-alias'
 
 export class RuntimeBrowserTabQueries {
   constructor(
@@ -31,7 +33,8 @@ export class RuntimeBrowserTabQueries {
       | 'markHeadlessBrowserSessionTabActive'
       | 'notifyHeadlessBrowserSessionTabsChanged'
       | 'readBrowserPageAnnotations'
-    >,
+    > &
+      Partial<Pick<RuntimeBrowserCommandHost, 'readBrowserTabBar' | 'resolveWorkspaceSelector'>>,
     private readonly targets: Pick<
       RuntimeBrowserCommandTargets,
       | 'requireAgentBrowserBridge'
@@ -42,7 +45,10 @@ export class RuntimeBrowserTabQueries {
     >,
     private readonly catalog: Pick<
       RuntimeBrowserTabCatalog,
-      'listLogicalBrowserTabs' | 'assertClientPageWorkspace' | 'describeBrowserTab'
+      | 'listLogicalBrowserTabs'
+      | 'assertClientPageWorkspace'
+      | 'describeBrowserTab'
+      | 'describeClientHostedBrowserTab'
     >
   ) {}
 
@@ -67,22 +73,15 @@ export class RuntimeBrowserTabQueries {
   }
 
   async browserTabShow(params: { page: string; worktree?: string }): Promise<BrowserTabShowResult> {
-    const clientPage = this.host.getRuntimeBrowserPageRegistry().getPage(params.page)
+    const page =
+      (await resolveBrowserPageReference(this.host, params.page, params.worktree)) ?? params.page
+    const clientPage = this.host.getRuntimeBrowserPageRegistry().getPage(page)
     if (clientPage) {
       await this.catalog.assertClientPageWorkspace(clientPage, params.worktree)
-      const tab = this.catalog
-        .listLogicalBrowserTabs(
-          clientPage.workspaceId,
-          this.host.getRuntimeBrowserPageRegistry().listPages(clientPage.workspaceId)
-        )
-        .find((candidate) => candidate.browserPageId === clientPage.browserPageId)
-      if (!tab) {
-        throw new BrowserError('browser_tab_not_found', `Browser page ${params.page} was not found`)
-      }
-      return { tab }
+      return { tab: this.catalog.describeClientHostedBrowserTab(clientPage) }
     }
-    const target = await this.targets.resolveBrowserCommandTarget(params)
-    return { tab: this.catalog.describeBrowserTab(params.page, target.worktreeId) }
+    const target = await this.targets.resolveBrowserCommandTarget({ ...params, page })
+    return { tab: this.catalog.describeBrowserTab(target.browserPageId ?? page, target.worktreeId) }
   }
 
   async browserTabAnnotations(params: {
@@ -98,7 +97,9 @@ export class RuntimeBrowserTabQueries {
       : undefined
     const clientPages = this.host.getRuntimeBrowserPageRegistry().listPages(workspaceId)
     const tabs = this.catalog.listLogicalBrowserTabs(workspaceId, clientPages)
-    return readBrowserTabAnnotations(this.host, findListedBrowserTab(tabs, params.page))
+    const page =
+      (await resolveBrowserPageReference(this.host, params.page, params.worktree)) ?? params.page
+    return readBrowserTabAnnotations(this.host, findListedBrowserTab(tabs, page))
   }
 
   async browserTabCurrent(params: { worktree?: string }): Promise<BrowserTabCurrentResult> {
@@ -116,8 +117,17 @@ export class RuntimeBrowserTabQueries {
     } & BrowserCommandTargetParams
   ): Promise<BrowserTabSwitchResult> {
     const listed = await this.browserTabList({ worktree: params.worktree })
-    const switchedIndex = params.page
-      ? listed.tabs.findIndex((tab) => tab.browserPageId === params.page)
+    const resolvedPage = params.page
+      ? ((await resolveBrowserPageReference(this.host, params.page, params.worktree)) ??
+        params.page)
+      : undefined
+    const byPageId = resolvedPage
+      ? listed.tabs.findIndex((tab) => tab.browserPageId === resolvedPage)
+      : -1
+    const switchedIndex = resolvedPage
+      ? byPageId >= 0
+        ? byPageId
+        : listed.tabs.findIndex((tab) => tab.unifiedTabId === resolvedPage)
       : (params.index ?? -1)
     const selected = listed.tabs[switchedIndex]
     if (!selected) {
@@ -142,7 +152,7 @@ export class RuntimeBrowserTabQueries {
     if (clientPage) {
       this.host
         .getRuntimeBrowserPageRegistry()
-        .activatePage(clientPage.browserPageId, clientPage.placement)
+        .activatePage(clientPage.browserPageId, clientPage.placement, activeRpcBrowserPagePicker())
       await publishSwitchedBrowserSessionTab(this.host, {
         placementKind: 'client',
         browserPageId: clientPage.browserPageId,

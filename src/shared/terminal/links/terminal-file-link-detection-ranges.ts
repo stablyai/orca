@@ -2,7 +2,7 @@ import { parseExplicitFileLinkTarget } from '../../file-links/explicit-file-link
 import type { ParsedTerminalFileLink } from './terminal-links'
 
 const LEADING_TRIM_CHARS = new Set(['(', '[', '{', '"', "'"])
-const TRAILING_TRIM_CHARS = new Set([')', ']', '}', '"', "'", ',', ';', '.'])
+const TRAILING_TRIM_CHARS = new Set([')', ']', '}', '"', "'", ',', ';', '.', ':'])
 
 export const ROOTED_PATH_START_PATTERN = /^(?:~[\\/]|[\\/]|\.{1,2}[\\/]|[A-Za-z]:[\\/])/
 
@@ -14,6 +14,26 @@ export type DetectedTerminalFileLinkRange = {
 
 export function hasPathSeparator(text: string): boolean {
   return text.includes('/') || text.includes('\\')
+}
+
+// Why: an unmatched `)` closes a wrapper around the path, so anything after it is prose.
+export function readParenthesizedTerminalPathRange(
+  value: string,
+  startIndex: number
+): DetectedTerminalFileLinkRange | null {
+  let depth = 0
+  for (let index = 0; index < value.length; index++) {
+    if (value[index] === '(') {
+      depth++
+    } else if (value[index] === ')') {
+      if (depth === 0) {
+        const range = trimTerminalPathBoundaryPunctuation(value.slice(0, index), startIndex)
+        return range && hasPathSeparator(range.text) ? range : null
+      }
+      depth--
+    }
+  }
+  return null
 }
 
 export function trimTerminalPathBoundaryPunctuation(
@@ -35,6 +55,24 @@ export function trimTerminalPathBoundaryPunctuation(
     text: value.slice(start, end),
     startIndex: startIndex + start,
     endIndex: startIndex + end
+  }
+}
+
+// Why: Korean, Japanese and Chinese glue a particle onto the path (`src/a.ts를`); cut where the ASCII name ends.
+export function trimGluedNonAsciiProse(
+  range: DetectedTerminalFileLinkRange
+): DetectedTerminalFileLinkRange | null {
+  let end = range.text.length
+  while (end > 0 && range.text.charCodeAt(end - 1) > 0x7f) {
+    end -= 1
+  }
+  if (end === range.text.length || !/[A-Za-z0-9]/.test(range.text[end - 1] ?? '')) {
+    return null
+  }
+  return {
+    text: range.text.slice(0, end),
+    startIndex: range.startIndex,
+    endIndex: range.startIndex + end
   }
 }
 

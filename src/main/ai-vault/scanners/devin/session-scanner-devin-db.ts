@@ -129,10 +129,6 @@ export function devinSessionsIndexForSidecar(sidecar: SessionSidecarObservation 
   }
 }
 
-export function resetDevinSessionsIndexCacheForTests(): void {
-  indexCache.clear()
-}
-
 /** Read older schemas with available columns; absent sessions/id yields an empty index, while SQLite failures propagate. */
 function readDevinSessionsIndex(dbPath: string): DevinSessionsIndex {
   return readOpenCodeDatabase({
@@ -168,7 +164,7 @@ function readDevinSessionsIndex(dbPath: string): DevinSessionsIndex {
   })
 }
 
-function unixSecondsToIso(value: unknown): string | null {
+export function unixSecondsToIso(value: unknown): string | null {
   const seconds = numberValue(value)
   if (seconds <= 0) {
     return null

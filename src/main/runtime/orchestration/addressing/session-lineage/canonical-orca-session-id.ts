@@ -13,10 +13,32 @@ export function canonicalOrcaSessionId(
   orcaSessionId: OrcaSessionId,
   store: Pick<
     AgentSessionRecordReader,
-    'listRecords' | 'lineageRevision'
+    'listRecords' | 'lineageRevision' | 'listClearedFrom'
   > | null = readAgentSessionRecordStore()
 ): OrcaSessionId {
+  if (store?.listClearedFrom) {
+    let root: string = orcaSessionId
+    const earlier = new Set([root])
+    let prior = store.listClearedFrom(root).at(-1)
+    while (prior && !earlier.has(prior)) {
+      earlier.add(prior)
+      root = prior
+      prior = store.listClearedFrom(root).at(-1)
+    }
+    return isOrcaSessionId(root) ? root : orcaSessionId
+  }
   return createCanonicalOrcaSessionResolver(store)(orcaSessionId)
+}
+
+/** A chat row's Orca session ID: its conversation's /clear root, from one lineage index. */
+export function createChatOrcaSessionIdResolver(
+  store: Pick<
+    AgentSessionRecordReader,
+    'listRecords' | 'lineageRevision'
+  > | null = readAgentSessionRecordStore()
+): (sessionId: string) => string {
+  const root = createCanonicalOrcaSessionResolver(store)
+  return (sessionId) => (isOrcaSessionId(sessionId) ? root(sessionId) : sessionId)
 }
 
 /** Clear edges per lineage revision: mail checks ask per message, and must not rescan every record each time. */

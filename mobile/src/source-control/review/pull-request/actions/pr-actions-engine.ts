@@ -9,6 +9,7 @@ import type { GitHubPrMutationOutcome } from '../../github-operations/github-pr-
 import type { GitHubPrRepoSlug } from '../../github-operations/github-pr-repo-slug'
 import type { PrActionMutations } from './pr-action-mutation-contract'
 import { translate } from '../../../../i18n/mobile-i18n'
+import * as haptics from '../../../../platform/haptics/haptics'
 
 const mergeFailureMessage = (): string =>
   translate('session.prActionsEngine.mergeFailed', 'Failed to merge pull request.')
@@ -125,6 +126,13 @@ export class PrActionsEngine {
     }
   }
 
+  // A write starts: it owns the busy state, clears the last error and ticks (a reviewer pick ticks in its row, so it skips this); failures buzz in settle.
+  private begin(key: PrActionBusyKey): void {
+    this.setBusy(key)
+    this.setError(null)
+    haptics.triggerSelection()
+  }
+
   private setError(message: string | null): void {
     if (this.error === message) {
       return
@@ -160,6 +168,7 @@ export class PrActionsEngine {
     outcome: GitHubPrMutationOutcome,
     handlers: { onSuccess: () => void; onRevert: () => void }
   ): void {
+    // A PR switched away from says nothing, the buzz included.
     if (this.identity !== identity) {
       return
     }
@@ -167,6 +176,7 @@ export class PrActionsEngine {
       handlers.onSuccess()
       return
     }
+    haptics.triggerError()
     // Both failures revert optimism; permanent failures stay blocked without encouraging retry.
     handlers.onRevert()
     if (classifyPrSidebarFailure(outcome.error) === 'blocked') {
@@ -176,17 +186,19 @@ export class PrActionsEngine {
     this.setError(outcome.error)
   }
 
-  async merge(method?: GitHubPRMergeMethod): Promise<boolean> {
+  /** `expectedHeadSha`: the PR head the user saw when choosing to merge; GitHub refuses if it moved. */
+  async merge(method?: GitHubPRMergeMethod, expectedHeadSha?: string | null): Promise<boolean> {
     const { cfg, identity } = this
     const { prNumber, prRepo } = cfg
-    this.setBusy({ kind: 'merge' })
-    this.setError(null)
+    this.begin({ kind: 'merge' })
     try {
-      const outcome = await cfg.mutations.mergePR({ prNumber, method, prRepo })
-      this.settle(identity, outcome, { onSuccess: () => {}, onRevert: () => {} })
+      const outcome = await cfg.mutations.mergePR({ prNumber, method, prRepo, expectedHeadSha })
+      // Landing a PR is one of the few outcomes that buzzes success.
+      this.settle(identity, outcome, { onSuccess: haptics.triggerSuccess, onRevert: () => {} })
       return outcome.ok
     } catch (err) {
       if (this.identity === identity) {
+        haptics.triggerError()
         this.setError(err instanceof Error ? err.message : mergeFailureMessage())
       }
       return false
@@ -199,8 +211,7 @@ export class PrActionsEngine {
     const cfg = this.cfg
     const identity = this.identity
     const seq = this.autoMergeField.begin(enabled)
-    this.setBusy({ kind: 'autoMerge' })
-    this.setError(null)
+    this.begin({ kind: 'autoMerge' })
     try {
       const outcome = await cfg.mutations.setPRAutoMerge({
         prNumber: cfg.prNumber,
@@ -221,8 +232,7 @@ export class PrActionsEngine {
     const cfg = this.cfg
     const identity = this.identity
     const seq = this.stateField.begin(state === 'closed' ? 'closed' : 'open')
-    this.setBusy({ kind: 'state' })
-    this.setError(null)
+    this.begin({ kind: 'state' })
     try {
       const outcome = await cfg.mutations.updatePRState({
         prNumber: cfg.prNumber,
@@ -242,8 +252,7 @@ export class PrActionsEngine {
   async setDraft(draft: boolean): Promise<void> {
     const { cfg, identity } = this
     const seq = this.stateField.begin(draft ? 'draft' : 'open')
-    this.setBusy({ kind: 'state' })
-    this.setError(null)
+    this.begin({ kind: 'state' })
     try {
       const args = { prNumber: cfg.prNumber, prRepo: cfg.prRepo }
       const outcome = await (draft
@@ -259,8 +268,7 @@ export class PrActionsEngine {
   }
 
   async requestReviewer(login: string): Promise<void> {
-    const cfg = this.cfg
-    const identity = this.identity
+    const { cfg, identity } = this
     const field = this.reviewerField(login)
     const seq = field.begin(true)
     this.setBusy({ kind: 'reviewer', login })
@@ -285,8 +293,7 @@ export class PrActionsEngine {
     const identity = this.identity
     const field = this.reviewerField(login)
     const seq = field.begin(false)
-    this.setBusy({ kind: 'reviewer', login })
-    this.setError(null)
+    this.begin({ kind: 'reviewer', login })
     try {
       const outcome = await cfg.mutations.removeReviewers({
         prNumber: cfg.prNumber,
@@ -305,8 +312,7 @@ export class PrActionsEngine {
   async rerunFailingChecks(): Promise<void> {
     const cfg = this.cfg
     const identity = this.identity
-    this.setBusy({ kind: 'rerun' })
-    this.setError(null)
+    this.begin({ kind: 'rerun' })
     try {
       const outcome = await cfg.mutations.rerunChecks({
         prNumber: cfg.prNumber,

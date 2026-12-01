@@ -1,4 +1,8 @@
-import type { PersistedState } from '../../../../shared/persisted-state-types'
+import {
+  decodeSavedLocalTerminalIds,
+  decodeSavedLocalAutomationRun
+} from '../../restoring-sessions/saved-local-terminal-ids'
+import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import {
   normalizeProjectHostSetupRows,
   normalizeProjectRows
@@ -9,6 +13,8 @@ import {
   backfillAutomationRunNumbers,
   pruneAutomationRuns
 } from '../../../../shared/automations/history/automation-run-retention'
+import { markLoadedAutomationRunsUnchanged } from '../automation-state/automation-runs-change-tracker'
+import { repairAnsweredTogetherRun } from '../../../../shared/automations/history/automation-run-answered-together'
 import {
   parseWorkspaceSessionsByHostId,
   workspaceSessionSalvageLogDetails
@@ -35,7 +41,11 @@ export function normalizeLoadedLocalSession(
     // Persist salvaged state so corrupt entries do not recur on every launch.
     markNeedsSave()
   }
-  return { ...defaults.workspaceSession, ...result.value }
+  const session = decodeSavedLocalTerminalIds(result.value)
+  if (session !== result.value) {
+    markNeedsSave()
+  }
+  return { ...defaults.workspaceSession, ...session }
 }
 
 export function normalizeLoadedHostSessions(
@@ -63,11 +73,29 @@ export function normalizeLoadedAutomationRuns(
     return []
   }
   const runs = pruneAutomationRuns(backfillAutomationRunNumbers(parsed.automationRuns))
-  // Persist pruning even when no unrelated save follows startup.
-  if (runs.length !== parsed.automationRuns.length) {
-    markNeedsSave()
+  let changed = runs.length !== parsed.automationRuns.length
+  if (!changed) {
+    for (let i = 0; i < runs.length; i++) {
+      if (runs[i] !== parsed.automationRuns[i]) {
+        changed = true
+        break
+      }
+    }
   }
-  return runs
+  const decoded = runs.map((run) => {
+    const next = repairAnsweredTogetherRun(decodeSavedLocalAutomationRun(run))
+    if (next !== run) {
+      changed = true
+    }
+    return next
+  })
+  // Persist pruning/repair even when no unrelated save follows startup.
+  if (changed) {
+    markNeedsSave()
+    return decoded
+  }
+  markLoadedAutomationRunsUnchanged(parsed.automationRuns)
+  return parsed.automationRuns
 }
 
 /** Repair untrusted catalog fields and persist them before republishing to paired clients. */

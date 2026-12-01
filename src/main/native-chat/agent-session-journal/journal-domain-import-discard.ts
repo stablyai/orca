@@ -19,6 +19,14 @@ export function discardJournalDomainImportPage(
   if (ready?.epoch !== null && ready?.epoch !== undefined) {
     return { more: false, epoch: String(ready.epoch) }
   }
+  return { more: deleteJournalDomainChatRowsPage(db, sessionId).more, epoch: null }
+}
+
+/** One bounded page (64 rows, 1 MB or 8 ms) of a chat's rows in every epoch, and the bytes it deleted. */
+export function deleteJournalDomainChatRowsPage(
+  db: Database.Database,
+  sessionId: string
+): { more: boolean; bytes: number } {
   const start = performance.now()
   let deleted = 0
   let bytes = 0
@@ -37,14 +45,14 @@ export function discardJournalDomainImportPage(
     for (const row of rows) {
       const size = Number(row.work_bytes)
       if (deleted && bytes + size > 1024 * 1024) {
-        return { more: true, epoch: null }
+        return { more: true, bytes }
       }
       deleted += Number(remove.run(...columns.map((column) => row[column])).changes)
       bytes += size
       if (deleted === 64 || bytes >= 1024 * 1024 || performance.now() - start >= 8) {
-        return { more: true, epoch: null }
+        return { more: true, bytes }
       }
     }
   }
-  return { more: false, epoch: null }
+  return { more: false, bytes }
 }

@@ -21,6 +21,11 @@ import {
   getAgentStatusHooksTitle
 } from './behavior/agent-status-hooks-copy'
 import {
+  getAgentCliUpdateCheckDescription,
+  getAgentCliUpdateCheckSearchKeywords,
+  getAgentCliUpdateCheckTitle
+} from './behavior/agent-cli-update-check-copy'
+import {
   getAgentWorkspaceTrustDescription,
   getAgentWorkspaceTrustSearchKeywords,
   getAgentWorkspaceTrustTitle
@@ -36,6 +41,11 @@ import {
   getCodexHistorySharingSearchKeywords,
   getCodexHistorySharingTitle
 } from './behavior/codex-history-sharing-copy'
+import {
+  getDeleteAgentHistorySearchEntry,
+  getDeleteOrcaChatsSearchEntry
+} from './behavior/delete-agent-history-search'
+import { getDefaultAgentSearchEntry } from './launch/default-agent-search'
 import { translate } from '@/i18n/i18n'
 import {
   searchKeywords,
@@ -89,6 +99,7 @@ function expandAgentSearchText(value: string): string[] {
 
 type AgentsPaneSearchOptions = {
   includeAgentAwake?: boolean
+  includeDeleteAgentHistory?: boolean
   /** Chat UI's per-agent Chat | CLI choice, shown in the Installed list. */
   includeAgentChatChoice?: boolean
   includeAgentRuntime?: boolean
@@ -97,6 +108,8 @@ type AgentsPaneSearchOptions = {
 }
 
 const AGENT_AWAKE_SEARCH_ENTRY_ID = 'agent-awake'
+const DELETE_AGENT_HISTORY_SEARCH_ENTRY_ID = 'delete-agent-history'
+const DELETE_ORCA_CHATS_SEARCH_ENTRY_ID = 'delete-orca-chats'
 const AGENT_CHAT_CHOICE_SEARCH_ENTRY_ID = 'agent-chat-choice'
 /** The Installed list, where each chat agent's row holds its Chat | CLI choice. */
 export const AGENTS_INSTALLED_SECTION_ID = 'agents-installed'
@@ -187,6 +200,11 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     keywords: getAgentStatusHooksSearchKeywords()
   },
   {
+    title: getAgentCliUpdateCheckTitle(),
+    description: getAgentCliUpdateCheckDescription(),
+    keywords: getAgentCliUpdateCheckSearchKeywords()
+  },
+  {
     id: 'claude-subagent-navigation',
     title: getClaudeSubagentNavigationTitle(),
     description: getClaudeSubagentNavigationDescription(),
@@ -203,6 +221,8 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     description: getCodexHistorySharingDescription(),
     keywords: getCodexHistorySharingSearchKeywords()
   },
+  { ...getDeleteOrcaChatsSearchEntry(), id: DELETE_ORCA_CHATS_SEARCH_ENTRY_ID },
+  { ...getDeleteAgentHistorySearchEntry(), id: DELETE_AGENT_HISTORY_SEARCH_ENTRY_ID },
   {
     title: getCodexTerminalServerIsolationTitle(),
     id: CODEX_TERMINAL_SERVER_ISOLATION_SEARCH_ENTRY_ID,
@@ -220,6 +240,7 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     description: getAgentAwakeDescription(),
     keywords: getAgentAwakeSearchKeywords()
   },
+  getDefaultAgentSearchEntry(),
   {
     targetSectionId: AGENT_PERMISSIONS_SECTION_ID,
     title: translate('auto.components.settings.agents.search.788559d398', 'Agent permissions'),
@@ -250,6 +271,7 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
 
 export function getAgentsPaneSearchEntries({
   includeAgentAwake = true,
+  includeDeleteAgentHistory = true,
   includeAgentChatChoice = false,
   includeAgentRuntime = true,
   includeAgentWorkspaceTrust = true,
@@ -258,6 +280,10 @@ export function getAgentsPaneSearchEntries({
   const hiddenIds = new Set<string>()
   if (!includeAgentAwake) {
     hiddenIds.add(AGENT_AWAKE_SEARCH_ENTRY_ID)
+  }
+  if (!includeDeleteAgentHistory) {
+    hiddenIds.add(DELETE_AGENT_HISTORY_SEARCH_ENTRY_ID)
+    hiddenIds.add(DELETE_ORCA_CHATS_SEARCH_ENTRY_ID)
   }
   if (!includeAgentChatChoice) {
     hiddenIds.add(AGENT_CHAT_CHOICE_SEARCH_ENTRY_ID)

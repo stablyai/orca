@@ -1,3 +1,5 @@
+import { boundedStoredJson, boundedStoredJsonSql } from './journal-stored-json-bounds'
+import { readJournalStoredItem } from './journal-stored-output-rows'
 import type Database from '../../sqlite/sync-database'
 import {
   readJournalHistoryItems,
@@ -7,29 +9,29 @@ import {
   type JournalHistoryPrompt
 } from './journal-history-items'
 import { journalDomainHistoryOpeners, journalDomainUserItemIds } from './journal-sql-history-items'
+import { readItemsByKind } from './journal-items-by-kind-page'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentSessionContextUsage } from '../../../shared/agent-session/agent-session-context-usage'
-import { latestStructuredAgentContextFacts } from '../../../shared/agent-session/structured-agent-session-context-usage'
+import type { AgentSessionContextUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import { latestStructuredAgentContextFacts } from '../../../shared/agent-session/conversation-context/structured-agent-session-context-usage'
 import { runningStructuredAgentSessionTurnItemBySequence } from '../../../shared/agent-session/view/structured-agent-session-live-turn'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { isAgentSessionContextClear } from '../../../shared/agent-session/agent-session-context-clear'
+import { isAgentSessionContextClear } from '../../../shared/agent-session/conversation-context/agent-session-context-clear'
 import {
   journalThreadGoalSource,
   type JournalThreadGoalSource
 } from './projection/journal-thread-goal-source'
-import type {
-  JournalContinuationContext,
-  JournalMessageOptions,
-  JournalNamedTurn
-} from './journal-reads'
+import type { JournalMessageOptions, JournalNamedTurn } from './journal-reads'
 import {
   journalDomainContextHead,
-  readJournalDomainContinuationContext
+  readJournalDomainContinuation,
+  type JournalContinuationRead,
+  type JournalContinuationReadResult
 } from './journal-sql-continuation-context'
+import { readJournalDomainRestartCut, type JournalRestartCut } from './journal-sql-restart-cut'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { ClaudeJournalSnapshot } from '../../claude/subagents/claude-subagent-journaled-identities'
 import { readJournalDomainClaudeIdentities } from './journal-sql-claude-identities'
@@ -43,8 +45,11 @@ export type JournalSqlItemRead =
   | {
       kind: 'items-by-kind'
       kinds: readonly AgentJournalItemBody['kind'][]
+      running?: boolean
+      agentId?: string
       afterOrdinal: number
       limit: number
+      outputs?: 'preview'
     }
   | { kind: 'history-items'; itemIds: readonly string[]; options?: JournalHistoryReadOptions }
   | { kind: 'claude-history-prompts'; sessionId: string; uuids: readonly string[] }
@@ -56,7 +61,8 @@ export type JournalSqlItemRead =
   | { kind: 'claude-snapshot' }
   | { kind: 'named-turn'; turnId: string }
   | { kind: 'message-options'; clientMessageId: string }
-  | { kind: 'continuation-context' }
+  | JournalContinuationRead
+  | { kind: 'restart-cut' }
   | JournalSqlLifecycleRead
 
 export type JournalSqlItemReadResult =
@@ -71,7 +77,8 @@ export type JournalSqlItemReadResult =
   | { kind: 'claude-snapshot'; snapshot: ClaudeJournalSnapshot }
   | { kind: 'named-turn'; turn: JournalNamedTurn }
   | { kind: 'message-options'; options: JournalMessageOptions }
-  | { kind: 'continuation-context'; context: JournalContinuationContext }
+  | JournalContinuationReadResult
+  | { kind: 'restart-cut'; cut: JournalRestartCut }
   | JournalSqlLifecycleReadResult
 
 export type JournalDomainItemRead = Exclude<JournalSqlItemRead, JournalSqlLifecycleRead>
@@ -96,14 +103,14 @@ export function readJournalDomainItems(
   const prefix = [target.sessionId, target.epoch] as const
   switch (operation.kind) {
     case 'canonical-item-ids': {
-      const canonical = canonicalItemId(db, prefix)
+      const canonical = journalCanonicalItemId(db, prefix)
       return {
         kind: 'canonical-item-ids',
         items: operation.itemIds.map((itemId) => ({ itemId, canonicalItemId: canonical(itemId) }))
       }
     }
     case 'history-items': {
-      const canonical = canonicalItemId(db, prefix)
+      const canonical = journalCanonicalItemId(db, prefix)
       const removed = db.prepare(`SELECT
         EXISTS(SELECT 1 FROM journal_item_tombstones WHERE session_id=?1 AND epoch=?2 AND item_id=?3)
         OR EXISTS(SELECT 1 FROM journal_items WHERE session_id=?1 AND epoch=?2 AND item_id=?3 AND hidden=1)
@@ -113,7 +120,7 @@ export function readJournalDomainItems(
         items: readJournalHistoryItems(
           {
             canonicalItemId: canonical,
-            item: (itemId) => visibleItem(db, prefix, itemId),
+            item: (itemId) => journalVisibleItem(db, prefix, itemId),
             presentationRemoved: (key) => Boolean(removed.get(...prefix, canonical(key))!.removed),
             ...(operation.options?.includeOpeners
               ? {
@@ -134,13 +141,13 @@ export function readJournalDomainItems(
           operation.uuids
         )
       }
+    case 'restart-cut':
+      return { kind: 'restart-cut', cut: readJournalDomainRestartCut(db, target) }
     case 'continuation-context':
-      return {
-        kind: 'continuation-context',
-        context: readJournalDomainContinuationContext(db, target)
-      }
+    case 'continuation-spill':
+      return readJournalDomainContinuation(db, target, operation)
     case 'message-options': {
-      const body = visibleItem(
+      const body = journalVisibleItem(
         db,
         prefix,
         agentJournalSubmissionKey(operation.clientMessageId)
@@ -174,29 +181,8 @@ export function readJournalDomainItems(
         }
       }
     }
-    case 'items-by-kind': {
-      const kinds = [...new Set(operation.kinds)]
-      const headers = kinds
-        .flatMap((kind) =>
-          db
-            .prepare(`SELECT item_id,ordinal FROM journal_items INDEXED BY journal_items_kind
-          WHERE session_id=? AND epoch=? AND hidden=0 AND kind=? AND ordinal>?
-          ORDER BY ordinal LIMIT ?`)
-            .all(...prefix, kind, operation.afterOrdinal, operation.limit + 1)
-        )
-        .sort((a, b) => Number(a.ordinal) - Number(b.ordinal))
-      const chosen = headers.slice(0, operation.limit)
-      const page = db
-        .prepare(`SELECT item.payload_json FROM json_each(?) chosen
-        CROSS JOIN journal_items item WHERE item.session_id=? AND item.epoch=?
-          AND item.item_id=chosen.value ORDER BY CAST(chosen.key AS INTEGER)`)
-        .all(JSON.stringify(chosen.map((header) => header.item_id)), ...prefix)
-      return {
-        kind: 'items-by-kind',
-        items: page.map(parseItem),
-        nextOrdinal: headers.length > operation.limit ? Number(chosen.at(-1)!.ordinal) : null
-      }
-    }
+    case 'items-by-kind':
+      return { kind: 'items-by-kind', ...readItemsByKind(db, prefix, operation) }
     case 'context-floor': {
       const row = db
         .prepare(`SELECT sequence FROM journal_items INDEXED BY journal_items_context_clear
@@ -213,7 +199,10 @@ export function readJournalDomainItems(
       const row = db.prepare(`${TURNS_NEWEST_FIRST} LIMIT 1`).get(...prefix)
       return {
         kind: 'running-turn',
-        running: row ? runningStructuredAgentSessionTurnItemBySequence([parseItem(row)]) : null
+        // A turn row never stores tool output.
+        running: row
+          ? runningStructuredAgentSessionTurnItemBySequence([JSON.parse(String(row.payload_json))])
+          : null
       }
     }
     case 'context-usage':
@@ -233,25 +222,26 @@ export function readJournalDomainItems(
 
 type Prefix = readonly [string, string]
 
-function canonicalItemId(db: Database.Database, prefix: Prefix): (key: string) => string {
+/** An item's journal id: a provider echo's (a Claude turn's opener) reads as the row it aliases. */
+export function journalCanonicalItemId(db: Database.Database, prefix: Prefix) {
   const alias = db.prepare(`SELECT item_id FROM journal_item_aliases
     WHERE session_id=? AND epoch=? AND provider_item_id=?`)
-  return (key) => {
+  return (key: string): string => {
     const row = alias.get(...prefix, key)
     return row ? String(row.item_id) : key
   }
 }
 
-function visibleItem(
+export function journalVisibleItem(
   db: Database.Database,
   prefix: Prefix,
   itemId: string
 ): AgentJournalRenderItem | null {
   const row = db
-    .prepare(`SELECT payload_json FROM journal_items
+    .prepare(`SELECT ${boundedStoredJsonSql('payload_json', 'payload_json')} FROM journal_items
     WHERE session_id=? AND epoch=? AND item_id=? AND hidden=0`)
     .get(...prefix, itemId)
-  return row ? parseItem(row) : null
+  return row ? readJournalStoredItem(db, prefix, boundedStoredJson(row, 'payload_json')) : null
 }
 
 /** The input order's newest turn: latest position, then the greatest item ID among ties. */
@@ -265,7 +255,7 @@ export function newestJournalDomainTurnOrClear(
     WHERE session_id=? AND epoch=? AND hidden=0 AND turn_marker=1
     ORDER BY sequence DESC, sequence_index DESC`)
     .iterate(...prefix)) {
-    const item = parseItem(row)
+    const item = readJournalStoredItem(db, prefix, row.payload_json)
     if (
       newest &&
       (item.sequence !== newest.sequence ||
@@ -286,7 +276,7 @@ function readContextUsage(db: Database.Database, prefix: Prefix): AgentSessionCo
   let used: number | null = null
   let window: number | null = null
   for (const row of db.prepare(TURNS_NEWEST_FIRST).iterate(...prefix)) {
-    const item = parseItem(row)
+    const item = readJournalStoredItem(db, prefix, row.payload_json)
     if (used !== null && window !== null && item.sequence < Math.min(used, window)) {
       break
     }
@@ -302,15 +292,15 @@ function readContextUsage(db: Database.Database, prefix: Prefix): AgentSessionCo
 }
 
 /** The newest transition wins; on equal sequence the earlier-admitted row, as a fold scan keeps it. */
-function readThreadGoal(db: Database.Database, prefix: Prefix): JournalThreadGoalSource {
+export function readJournalSqlGoalRows(db: Database.Database, prefix: Prefix) {
   const row = db
     .prepare(`SELECT payload_json FROM journal_items INDEXED BY journal_items_goal_transition
     WHERE session_id=? AND epoch=? AND hidden=0 AND goal_transition=1
     ORDER BY sequence DESC, ordinal ASC LIMIT 1`)
     .get(...prefix)
-  return journalThreadGoalSource(row ? [parseItem(row)] : [])
+  return row ? [readJournalStoredItem(db, prefix, row.payload_json)] : []
 }
 
-function parseItem(row: Record<string, unknown>): AgentJournalRenderItem {
-  return JSON.parse(String(row.payload_json))
+function readThreadGoal(db: Database.Database, prefix: Prefix): JournalThreadGoalSource {
+  return journalThreadGoalSource(readJournalSqlGoalRows(db, prefix))
 }

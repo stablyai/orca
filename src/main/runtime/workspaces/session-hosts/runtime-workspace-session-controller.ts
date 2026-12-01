@@ -4,12 +4,12 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host'
+} from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import '../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../shared/worktree/id'
 import { workspaceSessionPartitionHostId } from '../../../../shared/workspace-session/workspace-session-partition-owner'
@@ -235,8 +235,15 @@ export class RuntimeWorkspaceSessionController {
       }
       sessionsByHostId.set(hostId, session)
     }
+    const sessionHostIds = [...sessionsByHostId.keys()]
     for (const [hostId, session] of sessionsByHostId) {
       for (const [worktreeId, tabs] of Object.entries(session.tabsByWorktree ?? {})) {
+        if (
+          !includeAllPersistedWorktrees &&
+          !this.deps.hasRuntimeOwnedPtyCandidate(session, worktreeId, tabs)
+        ) {
+          continue
+        }
         const scope = parseWorkspaceKey(worktreeId)
         const rawWorktreeId = scope?.type === 'worktree' ? scope.worktreeId : worktreeId
         const repoId = getRepoIdFromWorktreeId(rawWorktreeId)
@@ -249,15 +256,11 @@ export class RuntimeWorkspaceSessionController {
         const ownerHostId = this.resolveHostId(
           worktreeId,
           catalogOwnerHostId ?? LOCAL_EXECUTION_HOST_ID,
-          [...sessionsByHostId.keys()],
+          sessionHostIds,
           (candidateHostId) =>
             sessionsByHostId.get(candidateHostId) ?? store.getWorkspaceSession!(candidateHostId)
         )
-        if (
-          ownerHostId === hostId &&
-          (includeAllPersistedWorktrees ||
-            this.deps.hasRuntimeOwnedPtyCandidate(session, worktreeId, tabs))
-        ) {
+        if (ownerHostId === hostId) {
           targets.set(worktreeId, session)
         }
       }

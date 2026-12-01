@@ -12,15 +12,19 @@ import { nativeChatToolRowVerb } from '@/components/native-chat/tools/lines/nati
 import {
   ACTIVE_TAB_INDICATOR_CLASSES,
   getTabRootStateClasses
-} from '@/components/tab-bar/drop-indicator'
+} from '@/components/tab-bar/strip/drop-indicator'
 import { composeActiveTerminalTheme } from '@/components/terminal-pane/appearance/terminal-appearance'
 import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { buildFontFamily } from '../../../../../shared/monospace-font-family'
-import { resolveEffectiveTerminalAppearance } from '@/lib/terminal/appearance/terminal-theme'
+import { buildFontFamily } from '../../../../../shared/styles/monospace-font-family'
+import {
+  resolveEffectiveTerminalAppearance,
+  terminalSettingsUnderForcedColors
+} from '@/lib/terminal/appearance/terminal-theme'
+import { useForcedColorsPalette } from '@/hooks/theme/use-forced-colors-palette'
 import { cn } from '@/lib/class-names'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 
 // The tip's chat miniature, finished and denser so it fits a tile; nothing here animates.
 const CHAT_SCALE: CSSProperties & { '--chat-font-size': string } = { '--chat-font-size': '10px' }
@@ -161,6 +165,7 @@ export function TerminalSurfacePreview({ settings }: { settings: GlobalSettings 
   const intlLocale = useIntlLocale()
   const copy = getChatDemoCopy(t, intlLocale)
   const systemPrefersDark = useSystemPrefersDark()
+  const forcedColors = useForcedColorsPalette()
   const customThemes = JSON.stringify(settings.terminalCustomThemes)
   const pluginPalettes = JSON.stringify(settings.terminalPluginPalettes)
   const colorOverrides = JSON.stringify([
@@ -168,11 +173,17 @@ export function TerminalSurfacePreview({ settings }: { settings: GlobalSettings 
     settings.terminalColorOverridesLight
   ])
   const theme = useMemo(
-    () =>
-      composeActiveTerminalTheme(
-        resolveEffectiveTerminalAppearance(settings, systemPrefersDark).theme,
-        settings
-      ),
+    () => {
+      const appearance = resolveEffectiveTerminalAppearance(
+        settings,
+        systemPrefersDark,
+        forcedColors
+      )
+      return composeActiveTerminalTheme(
+        appearance.theme,
+        terminalSettingsUnderForcedColors(settings, appearance)
+      )
+    },
     // Settings IPC returns fresh collections even when appearance values are unchanged.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
     [
@@ -187,7 +198,8 @@ export function TerminalSurfacePreview({ settings }: { settings: GlobalSettings 
       colorOverrides,
       settings.terminalBackgroundOpacity,
       settings.terminalCursorOpacity,
-      systemPrefersDark
+      systemPrefersDark,
+      forcedColors
     ]
   )
   const foreground = theme?.foreground ?? '#e6e6e6'

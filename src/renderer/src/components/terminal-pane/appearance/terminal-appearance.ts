@@ -1,13 +1,15 @@
 import type { ITheme } from '@xterm/xterm'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { resolveTerminalFontWeights } from '../../../../../shared/terminal/appearance/terminal-fonts'
 import { resolveTerminalLigaturesEnabled } from '../../../../../shared/terminal/appearance/terminal-ligatures'
 import {
+  resolveAppearanceMinimumContrastRatio,
   resolvePaneStyleOptions,
-  resolveEffectiveTerminalAppearance
+  resolveEffectiveTerminalAppearance,
+  terminalSettingsUnderForcedColors
 } from '@/lib/terminal/appearance/terminal-theme'
-import { buildFontFamily } from '../../../../../shared/monospace-font-family'
+import { buildFontFamily } from '../../../../../shared/styles/monospace-font-family'
 import { pluginFontFamilyWhenLoaded } from '@/store/plugins/appearance/plugin-fonts'
 import '@/lib/pane-manager/pane-layout/pane-tree-ops'
 import { safeFit, safeFitAndThen } from '@/lib/pane-manager/terminal-fit/pane-fit'
@@ -21,18 +23,18 @@ import {
   normalizeTerminalFastScrollSensitivity,
   normalizeTerminalScrollSensitivity,
   resolveTerminalCursorInactiveStyle,
+  resolveTerminalBoldBrightColors,
   resolveTerminalScrollOnUserInput
 } from '@/lib/pane-manager/pane-terminal-options'
 import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import { setTerminalCursorBlinkOption } from '@/lib/pane-manager/pane-focus/pane-cursor-blink-suspension'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 import type { EffectiveMacOptionAsAlt } from '@/lib/keyboard-layout/detect-option-as-alt'
-import { HEX_COLOR_RE } from '../../../../../shared/color-validation'
+import { HEX_COLOR_RE } from '../../../../../shared/color/color-validation'
 import type { TerminalViewAttributes } from '../../../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import { publishTerminalViewAttributes } from './terminal-view-attributes-publisher'
 import { normalizeTerminalLineHeight } from '../../../../../shared/terminal/appearance/terminal-line-height-settings'
 import { maybePushMode2031Flip } from '../emulation/terminal-mode-2031-replies'
-import { resolveTerminalMinimumContrastRatio } from '../../../../../shared/terminal-themes/terminal-contrast-correction'
 import { resolveTerminalInlineImagesEnabled } from '../../../../../shared/terminal/images/terminal-inline-images-settings'
 import { windowBackdropActive } from '@/app-shell/appearance/window-backdrop'
 import { contrastRatio, hexToRgb, over, type Rgba } from '../../../../../shared/color/rgba-contrast'
@@ -111,14 +113,15 @@ export function composeActiveTerminalTheme(
 
 /** Publish at startup so hidden-at-launch PTYs can query OSC 10/11 before any pane mounts; returns whether sent (terminal-query-authority.md). */
 export function publishTerminalViewAttributesAtAppStart(
-  settings: GlobalSettings | null | undefined,
+  configuredSettings: GlobalSettings | null | undefined,
   systemPrefersDark: boolean,
   send?: (attributes: TerminalViewAttributes) => boolean
 ): boolean {
-  if (!settings) {
+  if (!configuredSettings) {
     return false
   }
-  const appearance = resolveEffectiveTerminalAppearance(settings, systemPrefersDark)
+  const appearance = resolveEffectiveTerminalAppearance(configuredSettings, systemPrefersDark)
+  const settings = terminalSettingsUnderForcedColors(configuredSettings, appearance)
   const theme = composeActiveTerminalTheme(appearance.theme, settings)
   return send !== undefined
     ? publishTerminalViewAttributes(theme, appearance.mode, settings, send)
@@ -152,21 +155,23 @@ function composedTerminalThemesEqual(a: ITheme | undefined, b: ITheme): boolean 
 
 export function applyTerminalAppearance(
   manager: PaneManager,
-  settings: GlobalSettings,
+  configuredSettings: GlobalSettings,
   systemPrefersDark: boolean,
   paneTransports: Map<number, PtyTransport>,
   effectiveMacOptionAsAlt: EffectiveMacOptionAsAlt,
   paneMode2031: Map<number, boolean>,
   paneLastThemeMode: Map<number, 'dark' | 'light'>
 ): void {
-  const appearance = resolveEffectiveTerminalAppearance(settings, systemPrefersDark)
+  const appearance = resolveEffectiveTerminalAppearance(configuredSettings, systemPrefersDark)
+  const settings = terminalSettingsUnderForcedColors(configuredSettings, appearance)
   const paneStyles = resolvePaneStyleOptions(settings)
   const theme = composeActiveTerminalTheme(appearance.theme, settings)
   publishTerminalViewAttributes(theme, appearance.mode, settings)
   const paneBackground = theme?.background ?? '#000000'
   // Why: over a window backdrop the split root is the one translucent paint; xterm's viewport,
   // scrollable element and canvas each repainting it compounded 0.82 to ~0.99 (#36196).
-  const backdropActive = windowBackdropActive()
+  // Why forced colors: the OS canvas must stay opaque over window material or a theme image.
+  const backdropActive = !appearance.forcedColors && windowBackdropActive()
   const xtermTheme = backdropActive
     ? composeActiveTerminalTheme(appearance.theme, { ...settings, terminalBackgroundOpacity: 0 })
     : theme
@@ -186,9 +191,9 @@ export function applyTerminalAppearance(
       pane.terminal.options.theme = xtermTheme
     }
     // Use configured background: preserving live OSC-11 mutations above means a TUI background change does not re-gate contrast.
-    const minimumContrastRatio = resolveTerminalMinimumContrastRatio(
+    const minimumContrastRatio = resolveAppearanceMinimumContrastRatio(
+      appearance,
       theme?.background,
-      appearance.mode,
       settings.terminalMinimumContrastRatio
     )
     if (pane.terminal.options.minimumContrastRatio !== minimumContrastRatio) {
@@ -224,6 +229,9 @@ export function applyTerminalAppearance(
     )
     pane.terminal.options.scrollOnUserInput = resolveTerminalScrollOnUserInput(
       settings.terminalScrollOnUserInput
+    )
+    pane.terminal.options.drawBoldTextInBrightColors = resolveTerminalBoldBrightColors(
+      settings.terminalBoldBrightColors
     )
     // Why only 'true': 'left'/'right' are handled in the keydown policy, which needs Option composable at the xterm level.
     pane.terminal.options.macOptionIsMeta = effectiveMacOptionAsAlt === 'true'

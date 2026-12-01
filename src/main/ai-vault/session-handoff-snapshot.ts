@@ -1,3 +1,4 @@
+import { captureForHost } from './scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-spawn'
 import {
   buildOpenCodeSqliteCandidatePath,
   splitOpenCodeSqliteCandidate
@@ -19,12 +20,45 @@ import { getAiVaultWslScanHomeDirs } from './discovery/ai-vault-scan-roots'
 import { openCodeWslPath } from './scanners/opencode/reader-transport/session-scanner-opencode-wsl-client'
 import { configureOpenCodeTranscriptWslReaders } from '../native-chat/transcript-history/opencode/transcript-opencode-database'
 
+type DatabaseRow = { dbPath: string; sessionId: string }
+
+async function readOpenCodeHandoffText(
+  row: DatabaseRow,
+  agent: 'opencode' | 'opencode2' | 'zcode',
+  signal: AbortSignal
+): Promise<string> {
+  const read = await readOpenCodeNativeChatTranscriptFull(
+    row.sessionId,
+    { resolveDbPath: async () => row.dbPath },
+    signal,
+    agent === 'zcode' ? 'zcode' : undefined
+  )
+  return 'error' in read ? '' : read.messages.map(formatWorkerTranscriptMessage).join('\n\n')
+}
+
+async function readCapturedSqliteHandoffText(
+  row: DatabaseRow,
+  agent: 'hermes' | 'devin',
+  signal: AbortSignal
+): Promise<string> {
+  const { messages, incomplete } = await captureForHost({
+    ...row,
+    agent,
+    platform: process.platform,
+    signal
+  })
+  if (incomplete) {
+    return ''
+  }
+  return messages.map((message) => `[${message.role}] ${message.text}`).join('\n\n')
+}
+
 /** Copies one database-backed conversation into its own hand-off snapshot on this host,
  *  so the new agent never gets a path to the account-wide database. */
 export async function writeAiVaultSessionHandoffSnapshot(
   args: Pick<AiVaultSessionHandoffArgs, 'agent' | 'filePath' | 'sessionId'>
 ): Promise<AiVaultSessionHandoffResult> {
-  if (!isAiVaultDatabaseAgent(args.agent)) {
+  if (!isAiVaultDatabaseAgent(args.agent) && args.agent !== 'devin') {
     return {}
   }
   // Rows carry `<db>#<session id>` or the bare database plus sessionId; both must name a database file.
@@ -46,16 +80,10 @@ export async function writeAiVaultSessionHandoffSnapshot(
       const homes = (await getAiVaultWslScanHomeDirs()).slice(0, 32)
       await configureOpenCodeTranscriptWslReaders([...homes, row.dbPath], signal)
     }
-    const read = await readOpenCodeNativeChatTranscriptFull(
-      row.sessionId,
-      { resolveDbPath: async () => row.dbPath },
-      signal,
-      args.agent === 'zcode' ? 'zcode' : undefined
-    )
-    if ('error' in read) {
-      return {}
-    }
-    const text = read.messages.map(formatWorkerTranscriptMessage).join('\n\n')
+    const text =
+      args.agent === 'hermes' || args.agent === 'devin'
+        ? await readCapturedSqliteHandoffText(row, args.agent, signal)
+        : await readOpenCodeHandoffText(row, args.agent, signal)
     if (!text.trim()) {
       return {}
     }

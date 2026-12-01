@@ -2,12 +2,15 @@ import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { COPILOT_ACP_DIALECT } from '../acp/acp-dialects/copilot-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
+import { deliverCopilotInstructions } from '../acp/launch/acp-instructions'
+import { loadCopilotSkillRoots } from '../acp/launch/acp-skill-roots'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import {
   resumeInvocationFromOptions,
   sessionFileResumeTargetMatches,
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
+import { discardCopilotListingSession } from './copilot-listing-session-discard'
 
 // Chats and terminals share Copilot's session store; `--resume` also takes ID prefixes.
 const COPILOT_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -40,11 +43,17 @@ export const COPILOT_LAUNCH_SPEC: AcpLaunchSpec = {
   installDirectories: ({ homePath }) => [join(homePath, '.local', 'bin')],
   // Earlier ACP sessions ran without the enterprise's managed settings (policy, MCP, permissions).
   minimumVersions: ['1.0.88'],
-  // Only a session lists the models a plan allows, and Copilot cannot delete a listing session.
+  // Only a session lists the models a plan allows, and Copilot cannot delete sessions over ACP,
+  // so it lists in a private temp folder on demand and removes that session's files after exit.
   modelDiscovery: {
-    kind: 'unavailable',
-    reason: 'Copilot lists the models a plan allows only inside a session'
+    kind: 'session',
+    listingNamesConfiguredModel: false,
+    inPrivateFolder: true,
+    listsOnDemand: true,
+    discardSession: discardCopilotListingSession
   },
+  skillRoots: loadCopilotSkillRoots,
+  instructions: deliverCopilotInstructions,
   compaction: true,
   compactionInstructions: true,
   transcriptImport: null,

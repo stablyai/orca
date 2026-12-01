@@ -5,7 +5,7 @@ import {
   getRepoSshConnectionId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host'
+} from '../../../../shared/execution-host/execution-host'
 import type { HostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -16,13 +16,6 @@ import {
   TerminalUpdateAdmission,
   type WorktreeTerminalSpawnLeaseOptions
 } from './terminal-update-admission'
-import {
-  closeStructuredSessionsForWorktree,
-  createStructuredSweepProgress,
-  listStructuredSessionsForProject,
-  retireStructuredSessionTabsForWorktree,
-  unclosedStructuredSessions
-} from '../../workspaces/removal/structured-session-worktree-teardown'
 
 const PROJECT_INVENTORY_REFRESH_BUDGET_MS = 3_000
 // Inside repo.rm's 15 s client timeout after the 10 s terminal budget.
@@ -251,6 +244,13 @@ export abstract class OrcaRuntimeWithStopTerminalsForProject extends OrcaRuntime
     if (this.projectSiblingSharesFence(repo)) {
       return
     }
+    const {
+      closeStructuredSessionsForWorktree,
+      createStructuredSweepProgress,
+      listStructuredSessionsForProject,
+      retireStructuredSessionTabsForWorktree,
+      unclosedStructuredSessions
+    } = await import('../../workspaces/removal/structured-session-worktree-teardown')
     const { members, live } = listStructuredSessionsForProject(repo.id, {
       resolvedConnectionId: getRepoSshConnectionId(repo)
     })

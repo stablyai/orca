@@ -1,5 +1,5 @@
 import { utf8ByteLength } from '../bridge/protocol/bridge-caps'
-import { MOBILE_BRIDGE_MAX_FRAME_BYTES as BRIDGE_MAX_MESSAGE_BYTES } from '../../../../src/shared/mobile-bridge-frame-bytes'
+import { MOBILE_BRIDGE_MAX_FRAME_BYTES as BRIDGE_MAX_MESSAGE_BYTES } from '../../../../src/shared/mobile-bridge/mobile-bridge-frame-bytes'
 import { BRIDGE_PROTOCOL_VERSION } from '../bridge/protocol/bridge-frame-fields'
 import type { BridgeHostMessage } from '../bridge/protocol/bridge-envelope'
 import {
@@ -223,7 +223,8 @@ export class BridgeHostSubscriptions {
       record,
       seq,
       this.binaryEventJson(id, seq, encodeBridgeScreencastFrame(frame)),
-      true
+      true,
+      bytes
     )
   }
 
@@ -316,9 +317,10 @@ export class BridgeHostSubscriptions {
     record: OpenSubscription,
     seq: number,
     json: string,
-    binary: boolean
+    binary: boolean,
+    precomputedBytes?: number
   ): void {
-    const bytes = utf8ByteLength(json)
+    const bytes = precomputedBytes ?? utf8ByteLength(json)
     // Every event must fit one frame. Held terminals bypass only the byte window for a single oversized chunk, never the frame cap (C0.3).
     const heldStream = record.backlog !== null
     if (heldStream ? bytes > BRIDGE_MAX_MESSAGE_BYTES : !this.canCarry(record, bytes)) {

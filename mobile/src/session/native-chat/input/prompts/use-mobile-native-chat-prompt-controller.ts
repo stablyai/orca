@@ -68,7 +68,8 @@ export function useMobileNativeChatPromptController({
     waitStartedAt: nativeChatPromptStartedAt,
     ask: nativeChatAskPrompt,
     structuredAnswer,
-    answerPending
+    answerPending,
+    newestAsyncQuestionRow
   } = useMobileNativeChatPrompts({
     enabled,
     structured,
@@ -83,7 +84,11 @@ export function useMobileNativeChatPromptController({
     session.status === 'ready' || (session.status === 'error' && session.messages.length > 0)
   const askDismissal = useMobileNativeChatAskDismiss({
     ask: nativeChatAskPrompt,
-    dismissAsync: asyncHides.capture(nativeChatAskPrompt?.occurrenceIds ?? []),
+    dismissAsync: asyncHides.capture(
+      nativeChatAskPrompt?.occurrenceIds ?? [],
+      newestAsyncQuestionRow,
+      structured?.asyncQuestionSkip?.save
+    ),
     startedAt: nativeChatPromptStartedAt,
     scopeKey,
     sessionKey: nativeChatAskPrompt?.replyAsMessage ? streamIdentity : sessionId,
@@ -106,6 +111,14 @@ export function useMobileNativeChatPromptController({
     onSendResolved
   )
   const cancelAsk = useNativeChatAcceptedAction(terminal.cancelAsk, onSendResolved)
+  // A folded ask keeps the card's cancel on its strip: the agent waits, so the composer shows no Stop.
+  const stopFoldedAsk = async (): Promise<boolean> => {
+    const accepted = await cancelAsk()
+    if (accepted) {
+      askDismissal.dismissAsk()
+    }
+    return accepted
+  }
   const promptCards = useMobileNativeChatPromptCards({
     terminal: {
       permission: legacyNativeChatPermission,
@@ -130,7 +143,9 @@ export function useMobileNativeChatPromptController({
     nativeChatAskKey: askDismissal.askKey,
     dismissNativeChatAsk: askDismissal.dismissAsk,
     collapseNativeChatAsk: askDismissal.collapseAsk,
-    nativeChatCollapsedPrompt: askDismissal.collapsedAsk ?? promptCards.nativeChatCollapsedPrompt,
+    nativeChatCollapsedPrompt: askDismissal.collapsedAsk
+      ? { ...askDismissal.collapsedAsk, stop: stopFoldedAsk }
+      : promptCards.nativeChatCollapsedPrompt,
     handleNativeChatAnswerAsk: answerAsk,
     handleNativeChatCancelAsk: cancelAsk
   }

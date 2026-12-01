@@ -1,13 +1,15 @@
-import type { ProviderRateLimits, RateLimitWindow } from '../../../../../shared/rate-limit-types'
-import { formatResetDuration } from '../../../../../shared/rate-limit-reset-format'
-import { AgentIcon } from '@/components/agent/icons/AgentIcon'
+import type {
+  ProviderRateLimits,
+  RateLimitWindow
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
-  ClaudeIcon,
-  GeminiIcon,
-  MiniMaxIcon,
-  OpenAIIcon,
-  OpenCodeGoIcon
-} from '../accounts/provider-icons'
+  createPoolGroupLabelIndex,
+  isGroupedUsagePool,
+  type PoolGroupLabelIndex
+} from '../../../../../shared/agent-usage/display/grouped-usage-pool'
+import { formatResetDuration } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
+import { AgentIcon } from '@/components/agent/icons/AgentIcon'
+import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { Translate } from '@/i18n/use-translate'
@@ -15,13 +17,18 @@ import {
   getProviderDisplayName,
   getUsageWindowSections,
   type UsageWindowSection
-} from '../../../../../shared/usage-provider-windows'
-import { getProviderUsageErrorMessage, getProviderUsageStatusLabel } from './usage-error-copy'
-import type { UsagePercentageDisplay } from '../../../../../shared/usage-percentage-display'
-import { useResetCountdownClock } from '@/hooks/useResetCountdownClock'
+} from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
+import {
+  getProviderUsageErrorMessage,
+  getProviderUsageStatusLabel
+} from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
+import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { recomputeOn } from '@/lib/recompute-on'
 import { ProviderExtraUsageSection } from './provider-extra-usage-section'
 import { formatWindowLabel } from './rate-limit-window-localized-label'
+import { formatPoolCardLabel } from './usage-pool-label'
 import { formatResetsInCaption } from './usage-reset-caption'
 import { UsageBar, UsageValue } from './usage-meter'
 
@@ -63,48 +70,54 @@ export function formatResetCreditExpiry(
       })
 }
 
-export function ProviderIcon({ provider }: { provider: string }): React.JSX.Element {
+export function ProviderIcon({
+  provider,
+  size = 13
+}: {
+  provider: string
+  size?: number
+}): React.JSX.Element {
   if (provider === 'codex') {
-    return <OpenAIIcon size={13} />
-  }
-  if (provider === 'gemini') {
-    return <GeminiIcon size={13} />
+    return <OpenAIIcon size={size} />
   }
   if (provider === 'opencode-go') {
-    return <OpenCodeGoIcon size={13} />
+    return <OpenCodeGoIcon size={size} />
   }
   if (provider === 'kimi') {
-    return <AgentIcon agent="kimi" size={13} />
+    return <AgentIcon agent="kimi" size={size} />
   }
   if (provider === 'antigravity') {
-    return <AgentIcon agent="antigravity" size={13} />
+    return <AgentIcon agent="antigravity" size={size} />
   }
   if (provider === 'minimax') {
-    return <MiniMaxIcon size={13} />
+    return <MiniMaxIcon size={size} />
   }
   if (provider === 'grok') {
-    return <AgentIcon agent="grok" size={13} />
+    return <AgentIcon agent="grok" size={size} />
   }
   if (provider === 'zcode') {
-    return <AgentIcon agent="zcode" size={13} />
+    return <AgentIcon agent="zcode" size={size} />
   }
   if (provider === 'muse') {
-    return <AgentIcon agent="muse" size={13} />
+    return <AgentIcon agent="muse" size={size} />
   }
   if (provider === 'cursor') {
-    return <AgentIcon agent="cursor" size={13} />
+    return <AgentIcon agent="cursor" size={size} />
   }
-  return <ClaudeIcon size={13} />
+  return <ClaudeIcon size={size} />
 }
 
 function ErrorMessage({
   message,
   label,
+  detail,
   stale = false,
   inverted = false
 }: {
   message: string
   label?: string
+  /** Raw provider error, kept as a hover detail when the message replaces it. */
+  detail?: string
   /** When true, prior data is still visible — show a softer "refresh failed" label. */
   stale?: boolean
   inverted?: boolean
@@ -123,9 +136,9 @@ function ErrorMessage({
       : (label ?? genericRefreshLabel)
 
   return (
-    <div className="space-y-0.5">
+    <div className="space-y-0.5" title={detail}>
       <div className={`text-[11px] font-medium ${labelClass}`}>{resolvedLabel}</div>
-      <div className={detailClass}>{message}</div>
+      {message !== resolvedLabel ? <div className={detailClass}>{message}</div> : null}
     </div>
   )
 }
@@ -134,16 +147,23 @@ export function getWindowSections(
   p: ProviderRateLimits,
   t?: Translate
 ): { label: string; window: RateLimitWindow | null }[] {
+  const poolLabels = createPoolGroupLabelIndex(p.buckets ?? [])
   return getUsageWindowSections(p).map((section) => ({
-    label: getWindowSectionLabel(section, t),
+    label: getWindowSectionLabel(section, poolLabels, t),
     window: section.window
   }))
 }
 
-function getWindowSectionLabel(section: UsageWindowSection, t: Translate = translate): string {
+function getWindowSectionLabel(
+  section: UsageWindowSection,
+  poolLabels: PoolGroupLabelIndex,
+  t: Translate = translate
+): string {
   switch (section.kind) {
     case 'bucket':
-      return section.name
+      return isGroupedUsagePool(section.window)
+        ? formatPoolCardLabel(section.window, poolLabels, t)
+        : section.name
     case 'session':
       // Why: name the window by its length ("5h") when known, matching the roster and status bar.
       return section.window && section.window.windowMinutes > 0
@@ -198,13 +218,14 @@ function ProviderRateLimitWindowSection({
         <UsageValue
           usedPercent={window.usedPercent}
           display={usagePercentageDisplay}
-          className="shrink-0 font-semibold"
+          className={`shrink-0 font-semibold ${textClass}`}
         />
       </div>
-      {/* Why: fill follows the selected percentage; color still signals consumption. */}
+      {/* Why: fill follows the selected percentage; only this card colors it by consumption. */}
       <UsageBar
         usedPercent={window.usedPercent}
         display={usagePercentageDisplay}
+        tone="health"
         className="h-[6px] w-full"
         trackClassName={emptyBarClass}
       />
@@ -219,7 +240,8 @@ export function ProviderPanel({
   showResetCredits = true,
   usagePercentageDisplay = 'used',
   embedded = false,
-  headerAction
+  headerAction,
+  usageSignInHint
 }: {
   p: ProviderRateLimits | null
   inverted?: boolean
@@ -230,9 +252,11 @@ export function ProviderPanel({
   embedded?: boolean
   /** Rendered at the right of the provider name line, e.g. the Used/Left column toggle. */
   headerAction?: React.ReactNode
+  usageSignInHint?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const windowSections = p ? getWindowSections(p, t) : []
+  const signInRequired = p?.status === 'error' && isCodexUsageSignInRequired(p)
+  const windowSections = p && !signInRequired ? getWindowSections(p, t) : []
   const now = useResetCountdownClock(windowSections.map((section) => section.window?.resetsAt))
   const textClass = inverted ? 'text-background' : 'text-foreground'
   const mutedClass = inverted ? 'text-background/60' : 'text-muted-foreground'
@@ -266,7 +290,11 @@ export function ProviderPanel({
     )
   }
 
-  if (p.status === 'error' && !p.session && !p.weekly && !p.fableWeekly && !p.monthly) {
+  if (
+    p.status === 'error' &&
+    (signInRequired ||
+      (!p.session && !p.weekly && !p.fableWeekly && !p.monthly && !p.buckets?.length))
+  ) {
     return (
       <div className={`text-xs ${className ?? 'w-full'}`}>
         {embedded ? null : (
@@ -278,7 +306,8 @@ export function ProviderPanel({
         <div className={embedded ? undefined : 'mt-2'}>
           <ErrorMessage
             label={getProviderUsageStatusLabel(p, t)}
-            message={getProviderUsageErrorMessage(p, t)}
+            message={usageSignInHint ?? getProviderUsageErrorMessage(p, t)}
+            detail={signInRequired ? (p.error ?? undefined) : undefined}
             inverted={inverted}
           />
         </div>
@@ -362,7 +391,7 @@ export function ProviderPanel({
       {p.error ? (
         <ErrorMessage
           message={p.error}
-          stale={!!(p.session || p.weekly || p.fableWeekly || p.monthly)}
+          stale={!!(p.session || p.weekly || p.fableWeekly || p.monthly || p.buckets?.length)}
           inverted={inverted}
         />
       ) : null}

@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
-import { persistWorktreeSortOrderByHost } from '@/lib/workspace/persistence/worktree-sort-order-persistence'
+import {
+  persistWorktreeSortOrderByHost,
+  type PersistedSortOrderByHost
+} from '@/lib/workspace/persistence/worktree-sort-order-persistence'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   NO_LIVE_SMART_SORT_SOURCES,
@@ -14,12 +17,13 @@ import {
 } from '../../../../../../shared/sidebar-list/sorting/smart-sort-phase'
 import { useReusedArrayIdentity } from './use-reused-array-identity'
 import { useSidebarListSession } from '@/components/sidebar/sidebar-feed/sidebar-list-session'
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-inputs-switch'
+import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import {
   getWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
 } from '../../../../../../shared/worktree/host-qualified-identity'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { withWorkspaceActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 
 // Compute settled order synchronously; selection side effects must not reorder rows under the user.
 function useSettledSidebarWorktreeSortOrder(args: {
@@ -33,6 +37,7 @@ function useSettledSidebarWorktreeSortOrder(args: {
 
   // Why a latching ref: a live signal makes Smart authoritative for the session, even after that activity ends.
   const sessionHasHadLiveSmartSignal = useRef(false)
+  const lastPersistedSortOrderByHost = useRef<PersistedSortOrderByHost | null>(null)
   // Why: cold Smart and Manual fallback rows rank by sortOrder and never persist it, so they can follow another client's save without looping.
   const followsPersistedRanks = ranksFollowPersistedOrder(
     sortBy,
@@ -43,14 +48,31 @@ function useSettledSidebarWorktreeSortOrder(args: {
   const recomputedSort = useMemo(() => {
     const state = useAppStore.getState()
     const ranking = rankWorktreesForSort({
-      worktrees: getIndexedAllWorktrees(selectWorktreesByRepo(state)).filter(
-        (worktree) => !worktree.isArchived
+      worktrees: withWorkspaceActivityStamps(
+        getIndexedAllWorktrees(selectWorktreesByRepo(state)).filter(
+          (worktree) => !worktree.isArchived
+        ),
+        state
       ),
       sortBy,
       latched: sessionHasHadLiveSmartSignal.current,
       repoMap,
       now: Date.now(),
-      sources: state
+      sources: {
+        tabsByWorktree: state.tabsByWorktree,
+        agentStatusByPaneKey: state.agentStatusByPaneKey,
+        runtimePaneTitlesByTabId: state.runtimePaneTitlesByTabId,
+        ptyIdsByTabId: state.ptyIdsByTabId,
+        migrationUnsupportedByPtyId: state.migrationUnsupportedByPtyId,
+        terminalLayoutsByTabId: state.terminalLayoutsByTabId,
+        attentionForWorktree: (worktree, now) =>
+          state.agentStatusByPaneKey.projection.attention(
+            worktree.id,
+            worktree.lastActivityAt,
+            now
+          ),
+        hasFreshAttributedStatus: () => state.agentStatusByPaneKey.projection.hasFreshEvidence()
+      }
     })
     return {
       // Why host identity: same-id copies on two machines are separate cards with their own ranks.
@@ -75,16 +97,20 @@ function useSettledSidebarWorktreeSortOrder(args: {
 
   // Why: only persist during live sessions so cold start reads the persisted order instead of overwriting it.
   useEffect(() => {
-    if (
-      sortedIds.length === 0 ||
-      smartSortPhase(sortBy, sessionHasHadLiveSmartSignal.current) !== 'live'
-    ) {
+    if (smartSortPhase(sortBy, sessionHasHadLiveSmartSignal.current) !== 'live') {
+      // Why: clear the dedupe cache outside live Smart so returning after Manual or external saves still writes.
+      lastPersistedSortOrderByHost.current = null
+      return
+    }
+    if (sortedIds.length === 0) {
+      lastPersistedSortOrderByHost.current = null
       return
     }
     // Why: sortOrder lives in each host's worktreeMeta, so persist each host's ids on that host.
     persistWorktreeSortOrderByHost(
       useAppStore.getState(),
-      sortedIds.map(getWorktreeIdFromHostIdentity)
+      sortedIds.map(getWorktreeIdFromHostIdentity),
+      (lastPersistedSortOrderByHost.current ??= new Map())
     )
   }, [sortedIds, sortBy])
 

@@ -1,12 +1,14 @@
 // Web shell entry for the phone’s h/[hostId] route tree, packaged by build:mobile-web.
+// Must stay the first import: later modules use built-ins older WebViews lack.
+import './install-older-webview-polyfills'
 import { useEffect, type PropsWithChildren } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { QueryClient } from '@tanstack/react-query'
 import { ExpoRoot } from 'expo-router'
 import {
   applyMobileColorScheme,
-  colors,
   getMobileColorScheme,
+  getMobilePalette,
   subscribeMobileColorScheme
 } from '../src/theme/mobile-theme'
 import type { BridgeRpcClient } from '../src/mobile-web-shell/bridge/client-state/bridge-rpc-client-contract'
@@ -16,8 +18,14 @@ import {
   stampPageMountState,
   type PageMountTarget
 } from '../src/mobile-web-shell/bridge/page-lifecycle/page-bootstrap'
-import { storageReadResultSchema } from '../src/mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
-import { BRIDGE_HOST_CATALOGS_GRANT } from '../src/mobile-web-shell/bridge/protocol/bridge-frame-fields'
+import {
+  linkOpenResultSchema,
+  storageReadResultSchema
+} from '../src/mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
+import {
+  BRIDGE_HOST_CATALOGS_GRANT,
+  bridgeExternalLinkMaxChars
+} from '../src/mobile-web-shell/bridge/protocol/bridge-frame-fields'
 import {
   publishPageStorage,
   refreshPageTerminalSettings
@@ -28,7 +36,8 @@ import {
 } from '../src/mobile-web-shell/bridge/page-storage/page-device-store'
 import {
   RouteScreenPaintProvider,
-  createRouteScreenPaintReporter
+  createRouteScreenPaintReporter,
+  reportAfterFirstPaint
 } from '../src/mobile-web-shell/bridge/page-lifecycle/page-first-paint'
 import { PageFaultBoundary } from '../src/mobile-web-shell/bridge/page-lifecycle/page-fault-boundary'
 import type { BridgeUiLocale } from '../src/mobile-web-shell/bridge/protocol/bridge-envelope'
@@ -38,10 +47,16 @@ import { startPageLocaleCatalogs } from '../src/i18n/page-locale-catalog-source'
 import { getUiIntlLocale } from '../src/i18n/ui-intl-locale'
 import { readDeviceUiLocaleTags, resolveUiLocaleFromTags } from '../src/i18n/system-ui-locale'
 import { publishPageHostProfile } from '../src/mobile-web-shell/bridge/page-lifecycle/page-host-profile'
+import {
+  iosTooOldCopy,
+  renderIosTooOldPanel,
+  webKitRunsThePage
+} from '../src/mobile-web-shell/bridge/page-lifecycle/page-ios-too-old'
 import { publishExternalLinkOpener } from '../src/platform/external-links/external-link.web'
 import { publishHapticsNotifier } from '../src/platform/haptics/haptics.web'
 import { startBlurringOnKeyboardClose } from '../src/platform/keyboard/keyboard-close-blur.web'
 import { publishShellKeyboardSource } from '../src/platform/keyboard/keyboard-occlusion.web'
+import { startKeepingArrowKeysInTextFields } from '../src/platform/keyboard/text-field-arrow-keys.web'
 // Select the page-client provider explicitly; the builder aliases extensionless screen imports to this same web module.
 import { RpcClientProvider } from '../src/transport/connection/client-context.web'
 import { OrcaQueryProvider } from '../src/query/orca-query-provider.web'
@@ -54,6 +69,13 @@ import {
 import routeContext from './route-manifest'
 import { preloadBootRoutes } from './boot-route-preload'
 
+const PAGE_FRAMES = {
+  requestFrame: (callback: () => void) => requestAnimationFrame(callback),
+  cancelFrame: (handle: number) => {
+    cancelAnimationFrame(handle)
+  }
+}
+
 // The h/ tree omits the native root provider, so supply ExpoRoot’s wrapper after init gives us a client.
 // Router suspense handles pending chunks; rejected chunks belong to the outer fault boundary.
 function createRootProviders(
@@ -62,17 +84,9 @@ function createRootProviders(
   queryClient: QueryClient
 ) {
   // Wait for the second frame before dropping the shell’s cover; a React commit alone proves no paint.
-  const reportRouteScreenPaint = createRouteScreenPaintReporter(
-    {
-      requestFrame: (callback) => requestAnimationFrame(callback),
-      cancelFrame: (handle) => {
-        cancelAnimationFrame(handle)
-      }
-    },
-    () => {
-      client.notifyPagePainted()
-    }
-  )
+  const reportRouteScreenPaint = createRouteScreenPaintReporter(PAGE_FRAMES, () => {
+    client.notifyPagePainted()
+  })
   return function RootProviders({ children }: PropsWithChildren) {
     // Child-first effects prove router commit, possibly its suspense fallback; screen paint is reported separately.
     useEffect(() => {
@@ -138,6 +152,7 @@ if (!container) {
 const target = document.documentElement
 // Keep <html> transparent: overlay routes show the native screen through it, and the shell paints bgBase behind the rest.
 function paintDocumentScheme(): void {
+  const colors = getMobilePalette()
   target.style.setProperty('--muted-foreground', colors.textMuted)
   target.style.setProperty('--foreground', colors.textPrimary)
   target.style.colorScheme = getMobileColorScheme()
@@ -171,9 +186,41 @@ bootstrapShellPage({
     client.onUiLocaleUpdate((locale) => {
       uiLocaleActivation = activatePageUiLocale(locale)
     })
+    // Before any route loads: on an older iOS their chunks fail to parse, and the shell would show
+    // only that the app could not be opened.
+    if (!webKitRunsThePage()) {
+      void settleLatest(() => uiLocaleActivation).then(() => {
+        const paint = () => {
+          renderIosTooOldPanel(container, iosTooOldCopy(navigator.userAgent))
+        }
+        paint()
+        subscribeMobileUiLanguage(paint)
+        subscribeMobileColorScheme(paint)
+        // The shell's cover stays up until the page reports painted.
+        reportAfterFirstPaint(PAGE_FRAMES, () => {
+          client.notifyPagePainted()
+        })
+      })
+      return
+    }
     // Publish plain-function seams before first render because effects and initial list paint already read them.
     publishPageHostProfile(session.host)
-    publishExternalLinkOpener((url) => client.notifyExternalLink(url))
+    publishExternalLinkOpener(
+      // Older shells only take the link; this one says whether an app opened it.
+      session.grants.native.includes('native.link.open')
+        ? async (url) => {
+            try {
+              return linkOpenResultSchema.parse(
+                (await client.callNativeVerb('native.link.open', { url })).result
+              ).opened
+            } catch {
+              // A reply lost while the phone was in the other app doesn't mean nothing opened.
+              return true
+            }
+          }
+        : (url) => client.notifyExternalLink(url),
+      bridgeExternalLinkMaxChars((grant) => session.grants.native.includes(grant))
+    )
     publishHapticsNotifier((kind) => client.notifyHaptics(kind))
     // Expose shell keyboard height to hooks and plain functions.
     publishShellKeyboardSource({
@@ -181,6 +228,7 @@ bootstrapShellPage({
       subscribe: client.onKeyboardInsetUpdate
     })
     startBlurringOnKeyboardClose()
+    startKeepingArrowKeysInTextFields()
     // Without a host in init, leave every storage key unwritable for older shells.
     publishPageStorage(
       session.storage,

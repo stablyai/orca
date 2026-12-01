@@ -1,5 +1,5 @@
 import { Platform } from 'react-native'
-import { z } from 'zod'
+import * as z from 'zod'
 import type { DeviceCredentialInstalled } from '../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
 import type { MobileRelayPairingJournal } from '../pairing/mobile-relay-pairing-journal'
 import {
@@ -72,10 +72,11 @@ export function promotePairingJournalCredential(args: {
 }
 
 export async function readMobileRelayCredentialBundle(
-  hostId: string
+  hostId: string,
+  signal?: AbortSignal
 ): Promise<MobileRelayCredentialBundle | null> {
   requireNativeSecretStore()
-  const raw = await readPairingKeychainItem(credentialKey(hostId))
+  const raw = await readPairingKeychainItem(credentialKey(hostId), signal)
   if (raw === null) {
     return null
   }

@@ -1,16 +1,22 @@
 import { Children, Fragment, isValidElement, type ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native'
-import { Check, ChevronDown, ChevronRight } from 'lucide-react-native'
+import { ChevronDown } from 'lucide-react-native'
 import { DisclosureChevron } from './DisclosureChevron'
-import { triggerSelection } from '../../platform/haptics/haptics'
-import { colors, feedback, radii, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { MiddleClippedText } from './MiddleClippedText'
+import { LIST_ROW_PADDING } from './ListRow'
+import { radii } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { sectionHeaderStylesSheet } from './section-header-styles'
 
-export const LIST_ROW_PADDING = spacing.lg
-export const LIST_LEADING_SLOT = 24
-/** Where hairlines start in a group whose rows carry a leading icon, so they line up with the text. */
-export const LIST_LEADING_INSET = LIST_ROW_PADDING + LIST_LEADING_SLOT + spacing.md
+export {
+  LIST_FACE_INSET,
+  LIST_FACE_SLOT,
+  LIST_LEADING_INSET,
+  LIST_LEADING_SLOT,
+  LIST_ROW_PADDING,
+  ListRow
+} from './ListRow'
 
 type ListGroupProps = {
   children: ReactNode
@@ -20,7 +26,7 @@ type ListGroupProps = {
 
 /** Rows on one rounded surface with hairlines between them; the group draws the separators, never the rows. */
 export function ListGroup({ children, separatorInset = LIST_ROW_PADDING, style }: ListGroupProps) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const rows = Children.toArray(children).filter(isValidElement)
   return (
     <View style={[styles.group, style]}>
@@ -34,7 +40,7 @@ export function ListGroup({ children, separatorInset = LIST_ROW_PADDING, style }
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   group: {
     borderRadius: radii.surface,
     backgroundColor: colors.sheetGroup,
@@ -42,40 +48,58 @@ const styles = themedStyleSheet(() => ({
   },
   separator: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.borderSubtle
+    backgroundColor: colors.separator
   }
 }))
 
 // Kept beside ListGroup: as its own module it costs the page bundle a shared chunk under the asset ceiling.
 type SectionHeaderProps = {
   title: string
+  /** How many rows the section holds, drawn right after the title: "acme-web 4". */
+  count?: number
+  /** What a screen reader says for the header; the title by default. */
+  accessibilityLabel?: string
   /** A small mark before the title, e.g. the agent a section belongs to. */
   icon?: ReactNode
-  /** Right-aligned, e.g. "Optional" or a compact action. */
+  /** Right-aligned words inside the header, e.g. "Optional"; read as part of it. */
   trailing?: ReactNode
+  /** A control at the header's end, e.g. a + button: its own screen-reader stop, outside the toggle. */
+  action?: ReactNode
   /** Makes the header a disclosure button whose chevron turns with the state. */
   expanded?: boolean
   onToggle?: () => void
   /** Less space above, for the first section under a header. */
   first?: boolean
+  /** Cut a long title in the middle, for a path whose end is the part that differs. */
+  clipMiddle?: boolean
 }
 
 /** A section's label above a ListGroup: 13 pt in sentence case, lined up with the row text. */
 export function SectionHeader({
   title,
+  count,
+  accessibilityLabel,
   icon,
   trailing,
+  action,
   expanded,
   onToggle,
-  first = false
+  first = false,
+  clipMiddle = false
 }: SectionHeaderProps) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const sectionHeaderStyles = useThemedStyles(sectionHeaderStylesSheet)
   const label = (
     <>
       {icon}
-      <Text style={sectionHeaderStyles.title} numberOfLines={1}>
-        {title}
-      </Text>
+      {clipMiddle ? (
+        <MiddleClippedText style={sectionHeaderStyles.title}>{title}</MiddleClippedText>
+      ) : (
+        <Text style={sectionHeaderStyles.title} numberOfLines={1}>
+          {title}
+        </Text>
+      )}
+      {count !== undefined ? <Text style={sectionHeaderStyles.count}>{count}</Text> : null}
       <View style={sectionHeaderStyles.spacer} />
       {typeof trailing === 'string' ? (
         <Text style={sectionHeaderStyles.title}>{trailing}</Text>
@@ -86,182 +110,47 @@ export function SectionHeader({
   )
   if (onToggle === undefined) {
     return (
-      <View style={[sectionHeaderStyles.header, first && sectionHeaderStyles.first]}>{label}</View>
-    )
-  }
-  return (
-    <Pressable
-      onPress={onToggle}
-      accessibilityRole="button"
-      accessibilityLabel={title}
-      accessibilityState={{ expanded: expanded === true }}
-      style={({ pressed }) => [
-        sectionHeaderStyles.header,
-        sectionHeaderStyles.toggle,
-        first && sectionHeaderStyles.first,
-        pressed && sectionHeaderStyles.pressed
-      ]}
-    >
-      {label}
-      <DisclosureChevron expanded={expanded === true} collapsedDeg={-90} expandedDeg={0}>
-        <ChevronDown size={15} color={colors.textMuted} strokeWidth={2.2} />
-      </DisclosureChevron>
-    </Pressable>
-  )
-}
-
-const sectionHeaderStyles = themedStyleSheet(() => ({
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: LIST_ROW_PADDING,
-    paddingTop: spacing.lg,
-    paddingBottom: 6
-  },
-  toggle: { minHeight: 44, paddingBottom: spacing.xs },
-  first: { paddingTop: spacing.xs },
-  pressed: { opacity: 0.6 },
-  title: { fontSize: 13, fontWeight: '500', color: colors.textSecondary, flexShrink: 1 },
-  spacer: { flex: 1 }
-}))
-
-// Kept beside ListGroup for the same reason as SectionHeader: one module, one page chunk.
-type ListRowProps = {
-  title: string
-  subtitle?: string
-  /** Richer content under the title, e.g. usage bars or a coloured status line. */
-  detail?: ReactNode
-  /** A slot for an icon or a status dot. */
-  leading?: ReactNode
-  /** The current value in grey, e.g. "This computer". */
-  value?: string
-  /** Anything after the value: a switch, a badge, a spinner. */
-  accessory?: ReactNode
-  /** Draws a chevron: the row opens a picker or another screen. */
-  navigates?: boolean
-  /** Draws a check: the row is the picked option. */
-  selected?: boolean
-  destructive?: boolean
-  onPress?: () => void
-  onLongPress?: () => void
-  disabled?: boolean
-  /** Working on a press: stops taking taps without the disabled dimming. */
-  busy?: boolean
-  accessibilityLabel?: string
-  accessibilityRole?: 'button' | 'link' | 'radio' | 'checkbox' | 'switch'
-  testID?: string
-}
-
-/** One row of a grouped list: 48 pt, or 60 with a subtitle, with a trailing value, chevron or check. */
-export function ListRow({
-  title,
-  subtitle,
-  detail,
-  leading,
-  value,
-  accessory,
-  navigates = false,
-  selected,
-  destructive = false,
-  onPress,
-  onLongPress,
-  disabled = false,
-  busy = false,
-  accessibilityLabel,
-  accessibilityRole,
-  testID
-}: ListRowProps) {
-  useMobileColorScheme()
-  const inertState = { disabled: disabled || busy, ...(busy && { busy }) }
-  const rowStyle = [
-    listRowStyles.row,
-    subtitle !== undefined && listRowStyles.rowTwoLine,
-    disabled && listRowStyles.disabled
-  ]
-  const content = (
-    <>
-      {leading !== undefined ? <View style={listRowStyles.leading}>{leading}</View> : null}
-      <View style={listRowStyles.main}>
-        <Text
-          style={[
-            listRowStyles.title,
-            subtitle !== undefined && listRowStyles.titleEmphasis,
-            destructive && listRowStyles.titleDestructive
-          ]}
-          numberOfLines={1}
+      <View style={[sectionHeaderStyles.header, first && sectionHeaderStyles.first]}>
+        <View
+          style={sectionHeaderStyles.label}
+          accessible={accessibilityLabel !== undefined}
+          accessibilityRole={accessibilityLabel !== undefined ? 'header' : undefined}
+          accessibilityLabel={accessibilityLabel}
         >
-          {title}
-        </Text>
-        {subtitle !== undefined ? (
-          <Text style={listRowStyles.subtitle} numberOfLines={2}>
-            {subtitle}
-          </Text>
-        ) : null}
-        {detail}
-      </View>
-      {value !== undefined ? (
-        <Text style={listRowStyles.value} numberOfLines={1}>
-          {value}
-        </Text>
-      ) : null}
-      {accessory}
-      {selected ? <Check size={17} color={colors.textPrimary} strokeWidth={2.4} /> : null}
-      {selected === false ? <View style={listRowStyles.checkSpace} /> : null}
-      {navigates ? <ChevronRight size={15} color={colors.textMuted} strokeWidth={2.2} /> : null}
-    </>
-  )
-  if (onPress === undefined) {
-    return (
-      <View style={rowStyle} testID={testID}>
-        {content}
+          {label}
+        </View>
+        {action}
       </View>
     )
   }
+  // Toggle, action and chevron are siblings so a screen reader reaches the action; each fills the 44 pt band.
+  const band = [sectionHeaderStyles.toggleBand, first && sectionHeaderStyles.first]
   return (
-    <Pressable
-      onPress={() => {
-        // Picking a new option ticks; re-tapping the picked one or opening a screen doesn't.
-        if (selected === false) {
-          triggerSelection()
-        }
-        onPress()
-      }}
-      onLongPress={onLongPress}
-      delayLongPress={onLongPress ? 400 : undefined}
-      disabled={inertState.disabled}
-      accessibilityRole={accessibilityRole ?? (selected === undefined ? 'button' : 'radio')}
-      accessibilityLabel={accessibilityLabel ?? (value ? `${title}, ${value}` : title)}
-      accessibilityState={
-        selected === undefined ? inertState : { ...inertState, checked: selected, selected }
-      }
-      testID={testID}
-      style={({ pressed }) => [...rowStyle, pressed && listRowStyles.pressed]}
-    >
-      {content}
-    </Pressable>
+    <View style={[sectionHeaderStyles.header, sectionHeaderStyles.toggleRow]}>
+      <Pressable
+        onPress={onToggle}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel ?? title}
+        accessibilityState={{ expanded: expanded === true }}
+        style={({ pressed }) => [
+          sectionHeaderStyles.label,
+          ...band,
+          pressed && sectionHeaderStyles.pressed
+        ]}
+      >
+        {label}
+      </Pressable>
+      {action ? <View style={band}>{action}</View> : null}
+      <Pressable
+        onPress={onToggle}
+        accessible={false}
+        importantForAccessibility="no-hide-descendants"
+        style={({ pressed }) => [...band, pressed && sectionHeaderStyles.pressed]}
+      >
+        <DisclosureChevron expanded={expanded === true} collapsedDeg={-90} expandedDeg={0}>
+          <ChevronDown size={15} color={colors.textMuted} strokeWidth={2.2} />
+        </DisclosureChevron>
+      </Pressable>
+    </View>
   )
 }
-
-const listRowStyles = themedStyleSheet(() => ({
-  row: {
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: LIST_ROW_PADDING,
-    paddingVertical: spacing.sm
-  },
-  rowTwoLine: { minHeight: 60 },
-  // A translucent wash: bgRaised matches sheetGroup in dark, so it would not show.
-  pressed: { backgroundColor: colors.translucentFill },
-  disabled: { opacity: feedback.disabledOpacity },
-  leading: { width: LIST_LEADING_SLOT, alignItems: 'center', justifyContent: 'center' },
-  main: { flex: 1, minWidth: 0, gap: 2 },
-  title: { fontSize: 15, color: colors.textPrimary },
-  titleEmphasis: { fontWeight: '500' },
-  titleDestructive: { color: colors.statusRed },
-  subtitle: { fontSize: 13, color: colors.textSecondary },
-  value: { fontSize: 15, color: colors.textSecondary, flexShrink: 1, maxWidth: 180 },
-  checkSpace: { width: 17 }
-}))

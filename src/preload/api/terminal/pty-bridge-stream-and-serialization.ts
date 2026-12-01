@@ -8,7 +8,7 @@ import type { CodexSharedServerStatus } from '../../../shared/agent-launch/start
 import type {
   NewerDaemonHeldScreen,
   NewerDaemonReopenResult
-} from '../../../shared/newer-daemon-hold'
+} from '../../../shared/terminal/daemon/newer-daemon-hold'
 
 export const ptyStreamAndSerializationApi = {
   inspectProcess: (
@@ -16,10 +16,16 @@ export const ptyStreamAndSerializationApi = {
     options?: {
       expectedIncarnationId?: string
       scanChildProcesses?: boolean
+      runningWorkSinceMs?: number
+      runningWorkCheckId?: string
       steadyState?: boolean
+      jobMembershipOnly?: boolean
+      foregroundOnly?: boolean
     }
   ): Promise<TerminalProcessInspection> =>
     ipcRenderer.invoke('pty:inspectProcess', { id, ...options }),
+  cancelRunningWorkCheck: (checkId: string): void =>
+    ipcRenderer.send('pty:cancelRunningWorkCheck', checkId),
   confirmForegroundProcess: (id: string): Promise<string | null> =>
     ipcRenderer.invoke('pty:confirmForegroundProcess', { id }),
   isCodexOnSharedServer: (id: string): Promise<CodexSharedServerStatus> =>
@@ -82,6 +88,12 @@ export const ptyStreamAndSerializationApi = {
       callback(event)
     ipcRenderer.on('pty:modelRestoreNeeded', listener)
     return () => ipcRenderer.removeListener('pty:modelRestoreNeeded', listener)
+  },
+  onHiddenOutputActivity: (callback: (event: { ids: string[] }) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, event: { ids: string[] }) =>
+      callback(event)
+    ipcRenderer.on('pty:hiddenOutputActivity', listener)
+    return () => ipcRenderer.removeListener('pty:hiddenOutputActivity', listener)
   },
   onSideEffect: (callback: (batch: TerminalSideEffectBatch) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, batch: TerminalSideEffectBatch) =>

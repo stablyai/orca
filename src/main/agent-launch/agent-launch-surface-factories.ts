@@ -11,8 +11,9 @@ import type {
   AgentLaunchMode
 } from '../../shared/agent-launch/contracts/agent-launch-intent'
 import type { StructuredAgentId } from '../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type { StructuredAgentSessionFirstMessage } from '../../shared/agent-session/structured-agent-session-create'
+import type { StructuredAgentSessionFirstMessage } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
+import type { SetupTrustMismatch } from '../../shared/worktree/create-types'
 import type { AgentLaunchParams } from '../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { toAgentLaunchPreferences } from '../../shared/agent-launch/choices/agent-launch-preferences'
 import { assertOpenCodeModelLaunchPreferencesAbsent } from '../opencode/model-launch/opencode-model-startup-plan'
@@ -48,6 +49,8 @@ export type AgentLaunchSurfaceFactory = {
     viewMode?: 'terminal' | 'chat'
     /** Account routing overrides merged over the agent environment. */
     accountEnv?: Readonly<Record<string, string>>
+    /** The launch's caller gave up: the terminal does not spawn. */
+    signal?: AbortSignal
   }): Promise<{
     handle: string
     /** Omit when the runtime reports no pane; never invent one. */
@@ -60,7 +63,7 @@ export type AgentLaunchSurfaceFactory = {
   deliverTerminalPrompt?(args: {
     handle: string
     agent: TuiAgent
-    /** Reused terminals have no fresh launch readiness signal to await. */
+    /** False for a reused terminal; the surface still awaits the composer of a launch that is starting. */
     freshLaunch: boolean
     terminalCreation?: RuntimeTerminalCreate
     prompt: AgentLaunchPrompt
@@ -118,6 +121,7 @@ export type AgentLaunchWorkspaceFactory = {
     startupTerminalHandle: string | undefined
     startupTerminalCreation?: RuntimeTerminalCreate
     startupTerminalPaneKey?: string
+    setupTrustMismatch?: SetupTrustMismatch
     warning?: string
     promptRodeLaunchCommand?: boolean
   }>

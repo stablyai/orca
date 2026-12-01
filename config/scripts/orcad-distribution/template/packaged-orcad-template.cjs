@@ -18,8 +18,10 @@ const {
 const { verifyPackagedOrcadTemplate } = require('./verify-packaged-orcad-template.cjs')
 const {
   compactPackagedOrcadRipgrep,
+  resealSignedDarwinPackagedRipgrep,
   resealSignedPackagedRipgrep
 } = require('./compact-packaged-orcad-ripgrep.cjs')
+const { compactPackagedOrcadTemplate } = require('./compact-packaged-orcad-template.cjs')
 const {
   referencePackagedOrcadBrowser,
   resealSignedPackagedBrowser
@@ -122,17 +124,29 @@ async function finalizePackagedOrcadTemplate(resourcesDir, options) {
       throw new Error(`Packaged app is missing the orcad deployment template: ${templateDir}`)
     }
     console.log('[packaged-orcad-template] skipped: this build ships no orcad template')
-    return
+    return { signedDarwinRipgrep: false }
   }
+  // Deduplicate byte-identical ripgrep (including darwin-*) before macOS signing rewrites Mach-O bytes.
+  compactPackagedOrcadRipgrep(resourcesDir)
+  let signedDarwinRipgrep = false
   if (platform === 'darwin') {
+    for (const rgArch of ['darwin-x64', 'darwin-arm64']) {
+      const rgPath = join(resourcesDir, 'ripgrep', rgArch, 'rg')
+      if (existsSync(rgPath)) {
+        await signMacBinary(rgPath)
+        signedDarwinRipgrep = true
+      }
+    }
+    resealSignedDarwinPackagedRipgrep(resourcesDir)
     const machO = findOrcadTemplateMachOFiles(templateDir)
     for (const path of machO) {
       await signMacBinary(join(templateDir, ...path.split('/')))
     }
     resealOrcadTemplateManifest(templateDir, machO)
   }
-  compactPackagedOrcadRipgrep(resourcesDir)
   referencePackagedOrcadBrowser(resourcesDir)
+  compactPackagedOrcadTemplate(resourcesDir)
+  return { signedDarwinRipgrep }
 }
 
 /** `inner-signing-list.txt` lines are app-relative Windows paths; keep the template's. */

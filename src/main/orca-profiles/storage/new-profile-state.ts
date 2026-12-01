@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { getDefaultPersistedState } from '../../../shared/constants'
-import type { GlobalSettings } from '../../../shared/global-settings-types'
+import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { createInitialHomeWorkspaceState } from '../../persistence/loading-store/profile-loading/initial-home-workspace'
 import { LoadedCohortMigrationOperations } from '../../persistence/loading-store/profile-loading/loaded-cohort-migrations'
 import { acquireProfileStateRuntimeAdmission } from '../../persistence/profile-state/access/profile-state-access'
@@ -47,7 +47,9 @@ export function initializeNewOrcaProfileState(
         : cohorts.migrateTelemetry(defaults, false),
       false
     )
-    const initialState = createInitialHomeWorkspaceState(initial)
+    const initialState = createInitialHomeWorkspaceState(
+      cohorts.seedDeleteOrcaChatsWithWorkspace(initial, undefined)
+    )
     const migrated = migrateProfileStateToSqlite({
       dataFile,
       databaseFile,

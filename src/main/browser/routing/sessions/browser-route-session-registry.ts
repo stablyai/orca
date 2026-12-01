@@ -5,7 +5,7 @@ import {
 } from '../partitions/browser-route-identity'
 import {
   persistBrowserRouteSessionBinding,
-  resolveBrowserRouteSessionPartition
+  resolveBrowserRouteSessionPartitionAfterRetirement
 } from './browser-route-session-partition-binding'
 import type {
   BrowserRoutePageAuthority,
@@ -73,6 +73,11 @@ export class BrowserRouteSessionRegistry {
     return this.partitionBySession.get(session) ?? null
   }
 
+  /** The browser profile id the server named for a live route session. */
+  getBrowserProfileIdForSession(session: BrowserRouteElectronSession): string | null {
+    return this.live.get(this.partitionBySession.get(session) ?? '')?.browserProfileId ?? null
+  }
+
   getPreparedPageAuthority(input: BrowserRoutePageOwnerIdentity): symbol | null {
     return getBrowserRoutePreparedPageAuthority(this.live, input)
   }
@@ -131,11 +136,12 @@ export class BrowserRouteSessionRegistry {
     if (metadata && metadata.id !== input.identity.browserProfileId) {
       throw new Error('browser_route_partition_profile_unavailable')
     }
-    this.dependencies.validateProfile(input.identity.browserProfileId, metadata)
-    const derived = resolveBrowserRouteSessionPartition(
+    const derived = await resolveBrowserRouteSessionPartitionAfterRetirement(
       this.dependencies,
       input,
-      this.derivePartition
+      this.derivePartition,
+      () => rendererFence.assertCurrent(),
+      metadata
     )
     let state = this.live.get(derived.partition)
     if (state) {

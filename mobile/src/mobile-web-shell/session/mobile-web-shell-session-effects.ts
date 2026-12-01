@@ -26,6 +26,10 @@ import {
   updateFailureCauseOf,
   type MobileWebShellUpdateFailureCause
 } from '../update-recovery/mobile-web-shell-update-failure'
+import {
+  clearHostBundleRefresh,
+  isHostBundleRefreshPending
+} from '../update-recovery/host-bundle-refresh'
 
 function compatOf(manifest: MobileWebBundleManifestRead): MobileWebBundleCompatManifest {
   return {
@@ -120,7 +124,9 @@ async function fetchAndStage(
   let fetchedWhole = false
   try {
     // Unavailable reuse is a cache miss, not a download failure.
-    const reusable = await store.openReusableAssets(hostKey).catch(() => undefined)
+    const reusable = await store
+      .openReusableAssets(hostKey, args.opened?.manifest)
+      .catch(() => undefined)
     const fetched = await fetchMobileWebBundle({
       client,
       signal: controller.signal,
@@ -254,10 +260,16 @@ export async function runShellEffect(
       await store.forgetHostUpdateFailures(hostId)
       return
     case 'open-cache':
-      send({ type: 'cache-read', flow, generation: await openCache(store, hostKey) })
+      send({
+        type: 'cache-read',
+        flow,
+        generation: await openCache(store, hostKey),
+        ...(isHostBundleRefreshPending(hostId) ? { manifestFirst: true } : {})
+      })
       return
     case 'read-manifest':
       await readManifest(client, flow, send, (reply) => {
+        clearHostBundleRefresh(hostId)
         context.manifest.current = { flow, opened: reply }
       })
       return

@@ -1,17 +1,34 @@
 import { StyleSheet } from 'react-native'
-import { colors, radii, spacing, typography } from '../../../../theme/mobile-theme'
-import { MONO_SIZE, scaledType } from '../messages/mobile-native-chat-message-styles'
+import { radii, spacing, type, typography } from '../../../../theme/mobile-theme'
+import {
+  MONO_SIZE,
+  scaledType,
+  TRANSCRIPT_GLYPH_SLOT,
+  TRANSCRIPT_TEXT_INDENT,
+  TURN_LINE_HEIGHT,
+  turnLineHit
+} from '../messages/mobile-native-chat-message-styles'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
 
+const lineType = (fontScale: number) =>
+  scaledType(type.footnote.fontSize, fontScale, type.footnote.lineHeight - type.footnote.fontSize)
+
+/** Tool lines read as turn lines: footnote words and numbers, mono for code. */
 export function toolType(fontScale: number) {
   return {
-    row: scaledType(typography.bodySize, fontScale),
+    row: lineType(fontScale),
     code: scaledType(MONO_SIZE, fontScale, 5),
-    meta: scaledType(typography.metaSize, fontScale)
+    meta: lineType(fontScale)
   }
 }
 
-export const toolStyles = themedStyleSheet(() => ({
+/** One tool line's height: an 18 pt line with 7 pt above and below. */
+export const TOOL_ROW_HEIGHT = TURN_LINE_HEIGHT
+
+/** A tool line's glyph, centred in the transcript's 24 pt glyph slot. */
+export const TOOL_GLYPH_SIZE = 14
+
+export const toolStylesSheet = themedStyleSheet((colors) => ({
   run: {
     marginTop: spacing.xs
   },
@@ -21,11 +38,19 @@ export const toolStyles = themedStyleSheet(() => ({
     gap: spacing.sm,
     marginTop: spacing.xs
   },
+  // 32 pt like the reasoning toggle and live line: dense, with the whole width as the target.
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingVertical: 3
+    gap: spacing.xsm,
+    ...turnLineHit
+  },
+  // The 24 pt glyph slot: with the header's 6 pt gap, words start 8 past it.
+  glyphSlot: {
+    width: TRANSCRIPT_GLYPH_SLOT,
+    marginRight: spacing.sm - spacing.xsm,
+    alignItems: 'center',
+    justifyContent: 'center'
   },
   headerSentence: {
     flexShrink: 1,
@@ -43,10 +68,11 @@ export const toolStyles = themedStyleSheet(() => ({
     flexShrink: 1,
     color: colors.textMuted
   },
+  // The rule runs down the middle of the header's glyph slot; member glyphs start on the words' column.
   members: {
-    marginLeft: 7,
+    marginLeft: TRANSCRIPT_GLYPH_SLOT / 2,
     marginTop: 2,
-    paddingLeft: 13,
+    paddingLeft: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT / 2 - StyleSheet.hairlineWidth,
     borderLeftWidth: StyleSheet.hairlineWidth,
     borderLeftColor: colors.borderSubtle
   },
@@ -54,9 +80,10 @@ export const toolStyles = themedStyleSheet(() => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    minHeight: 26
+    minHeight: TOOL_ROW_HEIGHT
   },
   iconSlot: {
+    width: TRANSCRIPT_GLYPH_SLOT,
     alignItems: 'center',
     justifyContent: 'center'
   },
@@ -90,7 +117,7 @@ export const toolStyles = themedStyleSheet(() => ({
     transform: [{ rotate: '90deg' }]
   },
   detail: {
-    marginLeft: 24,
+    marginLeft: TRANSCRIPT_TEXT_INDENT,
     paddingVertical: spacing.xs,
     gap: 6
   },
@@ -98,7 +125,7 @@ export const toolStyles = themedStyleSheet(() => ({
     borderRadius: radii.surface,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle,
-    backgroundColor: colors.bgPanel,
+    backgroundColor: colors.chatPanel,
     padding: spacing.sm
   },
   // Bound long output to a scroll box so it cannot fill the transcript.
@@ -172,11 +199,11 @@ export const toolStyles = themedStyleSheet(() => ({
   diffMeta: {
     color: colors.textMuted
   },
+  // An edit's line keeps the run's 32 pt rhythm.
   cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-    marginVertical: 2
+    gap: spacing.sm
   },
   cardToggle: {
     flex: 1,
@@ -195,7 +222,7 @@ export const toolStyles = themedStyleSheet(() => ({
     color: colors.gitDecorationDeleted
   },
   diffBody: {
-    marginLeft: 24,
+    marginLeft: TRANSCRIPT_TEXT_INDENT,
     marginTop: spacing.xs,
     marginBottom: spacing.xs,
     maxHeight: 288,

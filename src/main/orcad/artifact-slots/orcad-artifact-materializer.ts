@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { chmod, copyFile, mkdir, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { getAppEnvironment } from '../../../shared/app-environment'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import {
   ORCAD_MOBILE_WEB_DIR,
@@ -13,6 +13,7 @@ import {
   ORCAD_TEMPLATE_TARGETS_DIR,
   ORCAD_VERSION_FILENAME,
   compareCodeUnits,
+  isOrcadExecutableArtifact,
   isOrcadMobileWebAssetPath,
   orcadArtifactFilenames,
   orcadTemplateCommonFilenames,
@@ -162,10 +163,6 @@ export async function assembleOrcadArtifact(args: {
   }
 }
 
-function isExecutableArtifact(filename: string): boolean {
-  return /(?:^|\/)(?:rg|spawn-helper)$/.test(filename)
-}
-
 function artifactSources(
   templateDir: string,
   target: NodeRuntimeTarget,
@@ -182,19 +179,22 @@ function artifactSources(
     target,
     targetManifest.packagedRipgrep
   )
+  const shared = manifest.packagedCommonPaths
   const targetFiles = new Set(orcadTemplateTargetFilenames(target))
-  const required = orcadArtifactFilenames(target, mobileWebAssets).map((filename) => ({
-    filename,
-    path: join(
-      filename === packagedRipgrep
+  const required = orcadArtifactFilenames(target, mobileWebAssets).map((filename) => {
+    const rel = shared && Object.hasOwn(shared, filename) ? shared[filename] : undefined
+    const root =
+      rel || filename === packagedRipgrep
         ? dirname(templateDir)
         : targetFiles.has(filename)
           ? targetDir
-          : templateDir,
-      ...filename.split('/')
-    ),
-    executable: isExecutableArtifact(filename)
-  }))
+          : templateDir
+    return {
+      filename,
+      path: join(root, ...(rel ?? filename).split('/')),
+      executable: isOrcadExecutableArtifact(filename)
+    }
+  })
   if (!targetManifest.browserName) {
     return required
   }

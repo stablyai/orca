@@ -2,7 +2,7 @@ import {
   agentSessionConversationCommandFields,
   type AgentSessionConversationCommand,
   type AgentSessionConversationCommandResult
-} from '../../../../../../src/shared/agent-session/agent-session-conversation-command'
+} from '../../../../../../src/shared/agent-session/conversation-context/agent-session-conversation-command'
 import type { AgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import {
   dispatchStructuredAgentSessionComposerCommand,
@@ -50,13 +50,16 @@ export async function dispatchMobileStructuredCommand(input: {
   /** Called as a /clear goes out; the returned restore runs unless the host accepts it. */
   onClearSent?: () => () => void
   timeoutMs: number
+  /** The chat's computer's shared update line, for a refusal only an update fixes. */
+  hostUpdate?: string
 }): Promise<MobileNativeChatSendOutcome | null> {
   if (
     !isStructuredAgentSessionHostCommand(
       input.text,
       input.controller.changeThreadGoal !== undefined,
       input.controller.agent,
-      input.controller.snapshot
+      input.controller.snapshot,
+      input.controller.openMcpPanel !== undefined
     )
   ) {
     return input.pending.current ? 'rejected' : null
@@ -75,7 +78,7 @@ export async function dispatchMobileStructuredCommand(input: {
     ...input.controller,
     runConversationCommand: async (command, instructions) => {
       const held = (hold: Parameters<typeof heldConversationCommandParts>[1]) =>
-        mobileAgentSessionWriteNoticeText(heldConversationCommandParts(command, hold))
+        mobileAgentSessionWriteNoticeText(heldConversationCommandParts(command, hold), translate)
       // A command on its way is the agent's work in flight.
       if (input.pending.current) {
         return { accepted: false, error: held('working') }
@@ -116,7 +119,8 @@ export async function dispatchMobileStructuredCommand(input: {
               instructions,
               delivery: waitsInLine ? 'queue-if-active' : undefined
             }),
-            timeoutMs: Math.max(input.timeoutMs, 195_000)
+            timeoutMs: Math.max(input.timeoutMs, 195_000),
+            ...(input.hostUpdate ? { hostUpdate: input.hostUpdate } : {})
           })
         if (
           result.status === 'unknown' ||

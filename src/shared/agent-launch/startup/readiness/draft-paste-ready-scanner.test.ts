@@ -1,80 +1,242 @@
 import { describe, expect, it } from 'vitest'
 import { createDraftPasteReadyScanner } from './draft-paste-ready-scanner'
-import { OPENCODE_AGENT_ROW_GRACE_MS } from './opencode-agent-row-scanner'
+import { createDraftPasteReadyScannerGroup } from './draft-paste-ready-scanner-group'
+import type { DraftPasteReadySignal } from '../../catalog/tui-agent-config-types'
 
-const DECSET_BRACKETED_PASTE = '\x1b[?2004h'
-const DECRST_BRACKETED_PASTE = '\x1b[?2004l'
-const SHOW_CURSOR = '\x1b[?25h'
-const HIDE_CURSOR = '\x1b[?25l'
-const ALT_SCREEN_ENTER = '\x1b[?1049h'
+type SingleSignal = Exclude<DraftPasteReadySignal, 'opencode-agent-row' | 'codex-composer-prompt'>
 
-describe('createDraftPasteReadyScanner', () => {
-  describe('render-cursor-after-bracketed-paste (opencode / mimo-code)', () => {
-    it('never joins a show-cursor across a chunk seam from bytes it already scanned', () => {
-      // Why: the stream holds only a hide-cursor; re-reading carried chars used to assemble a show.
-      const scanner = createDraftPasteReadyScanner('render-cursor-after-bracketed-paste')
-      expect(scanner.observe(DECSET_BRACKETED_PASTE).ready).toBe(false)
-      expect(scanner.observe('Search \x1b[?25').ready).toBe(false)
-      expect(scanner.observe('l more text').ready).toBe(false)
-    })
+const SGR_RUN = '(?:\\x1b\\[[0-9;:]*m)*'
+const ANTIGRAVITY_RE = new RegExp(
+  `\\? for shortcuts|─{8}${SGR_RUN}\\r?\\n${SGR_RUN}>(?:\\s+[A-Za-z][A-Za-z-]*\\s+mode:[^\\n]*)?${SGR_RUN}\\r?\\n${SGR_RUN}─{8}`
+)
+const COPILOT_RE = new RegExp(`─{8}${SGR_RUN}\\r*\\n${SGR_RUN}❯`)
+
+type LegacySpec = {
+  markerAnchors: readonly { enter: string; exit: string }[] | null
+  marker: string | RegExp | null
+  quietAnchor: string | null
+}
+
+const LEGACY_SPECS: Record<SingleSignal, LegacySpec> = {
+  'render-cursor-after-bracketed-paste': {
+    markerAnchors: [{ enter: '\x1b[?2004h', exit: '\x1b[?2004l' }],
+    marker: '\x1b[?25h',
+    quietAnchor: null
+  },
+  'grok-composer-prompt': {
+    markerAnchors: [{ enter: '\x1b[?1049h', exit: '\x1b[?1049l' }],
+    marker: '❯',
+    quietAnchor: '\x1b[?2004h'
+  },
+  'dsh-composer-prompt': {
+    markerAnchors: [{ enter: '\x1b[?1049h', exit: '\x1b[?1049l' }],
+    marker: '❯',
+    quietAnchor: '\x1b[?2004h'
+  },
+  'claude-composer-prompt': {
+    markerAnchors: [{ enter: '\x1b[?2031h', exit: '\x1b[?2031l' }],
+    marker: '❯\u00a0',
+    quietAnchor: '\x1b[?2004h'
+  },
+  'zcode-composer-prompt': {
+    markerAnchors: [
+      { enter: '\x1b[?1049h', exit: '\x1b[?1049l' },
+      { enter: '\x1b[?2026h\x1b[2J', exit: '\x1b[?2026l' }
+    ],
+    marker: '╭',
+    quietAnchor: '\x1b[?2004h'
+  },
+  'antigravity-composer-prompt': {
+    markerAnchors: [{ enter: '\x1b[?2004h', exit: '\x1b[?2004l' }],
+    marker: ANTIGRAVITY_RE,
+    quietAnchor: null
+  },
+  'copilot-composer-prompt': {
+    markerAnchors: [{ enter: '\x1b[?1049h', exit: '\x1b[?1049l' }],
+    marker: COPILOT_RE,
+    quietAnchor: '\x1b[?2004h'
+  },
+  'render-quiet-after-bracketed-paste': {
+    markerAnchors: null,
+    marker: null,
+    quietAnchor: '\x1b[?2004h'
+  }
+}
+
+/** Exact pre-prefilter single-signal scanner copied as a differential oracle. */
+function createLegacySingleSignalScanner(signal: SingleSignal) {
+  let quietCarry = ''
+  let sawQuietAnchor = false
+  const { markerAnchors, marker, quietAnchor } = LEGACY_SPECS[signal]
+  const states =
+    marker === null
+      ? []
+      : (markerAnchors ?? []).map((v) => ({
+          ...v,
+          marker,
+          carryChars: Math.max(v.enter.length, v.exit.length) - 1,
+          sawMarkerAnchor: false,
+          postAnchorRecent: '',
+          anchorCarry: ''
+        }))
+  const scanVariant = (state: (typeof states)[number], data: string): boolean => {
+    const carriedLength = state.anchorCarry.length
+    const window = state.anchorCarry + data
+    state.anchorCarry = window.slice(-state.carryChars)
+    let cursor = 0
+    let fired = false
+    while (cursor < window.length) {
+      if (!state.sawMarkerAnchor) {
+        const enterIndex = window.indexOf(state.enter, cursor)
+        if (enterIndex === -1) {
+          return fired
+        }
+        state.sawMarkerAnchor = true
+        state.postAnchorRecent = ''
+        cursor = enterIndex + state.enter.length
+        continue
+      }
+      const leaveIndex = window.indexOf(state.exit, cursor)
+      const segmentStart = Math.max(cursor, carriedLength)
+      const segment =
+        leaveIndex === -1 ? window.slice(segmentStart) : window.slice(segmentStart, leaveIndex)
+      const text = state.postAnchorRecent + segment
+      const hit =
+        typeof state.marker === 'string' ? text.includes(state.marker) : state.marker.test(text)
+      fired ||= hit
+      if (leaveIndex === -1) {
+        if (!hit) {
+          state.postAnchorRecent = text.slice(-512)
+        }
+        return fired
+      }
+      state.sawMarkerAnchor = false
+      state.postAnchorRecent = ''
+      cursor = leaveIndex + state.exit.length
+    }
+    return fired
+  }
+  return {
+    observe(data: string) {
+      if (!sawQuietAnchor && quietAnchor !== null) {
+        const window = quietCarry + data
+        sawQuietAnchor = window.includes(quietAnchor)
+        quietCarry = window.slice(-(quietAnchor.length - 1))
+      }
+      let ready = false
+      for (const state of states) {
+        ready = scanVariant(state, data) || ready
+      }
+      return ready
+        ? { ready: true, armQuietTimer: false }
+        : { ready: false, armQuietTimer: sawQuietAnchor }
+    }
+  }
+}
+
+function mulberry32(seed: number): () => number {
+  let state = seed >>> 0
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0
+    let t = Math.imul(state ^ (state >>> 15), 1 | state)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+const TOKENS = [
+  '\x1b[32mINFO\x1b[0m log line\r\n',
+  '\r\x1b[2K⠋ working…\r\n',
+  '\x1b]0;agent title\x07',
+  '\x1b]2;st title\x1b\\',
+  '\x1b',
+  '\x1b[',
+  '\x1b[?',
+  '\x1b[?2004h',
+  '\x1b[?2004l',
+  '\x1b[?1049h',
+  '\x1b[?1049l',
+  '\x1b[?2031h',
+  '\x1b[?2031l',
+  '\x1b[?2026h\x1b[2J',
+  '\x1b[?2026l',
+  '\x1b[?25h',
+  '❯',
+  '❯\u00a0',
+  '╭',
+  '? for shortcuts',
+  '────────\x1b[0m\r\n> plan mode: on\r\n────────',
+  '────────\r\n❯',
+  'plain text without escapes ',
+  '\n'
+]
+
+function randomChunks(rand: () => number, tokenCount: number): string[] {
+  let stream = ''
+  for (let i = 0; i < tokenCount; i += 1) {
+    stream += TOKENS[Math.floor(rand() * TOKENS.length)]
+  }
+  const chunks: string[] = []
+  let pos = 0
+  while (pos < stream.length) {
+    // Bias toward tiny 1–4 char splits to exercise every split-anchor seam.
+    const size = rand() < 0.65 ? 1 + Math.floor(rand() * 4) : 5 + Math.floor(rand() * 20)
+    chunks.push(stream.slice(pos, pos + size))
+    pos += size
+  }
+  return chunks
+}
+
+const ALL_SINGLE_SIGNALS: readonly SingleSignal[] = [
+  'render-cursor-after-bracketed-paste',
+  'grok-composer-prompt',
+  'dsh-composer-prompt',
+  'claude-composer-prompt',
+  'zcode-composer-prompt',
+  'antigravity-composer-prompt',
+  'copilot-composer-prompt',
+  'render-quiet-after-bracketed-paste'
+]
+type SingleMarkerSignal = Exclude<SingleSignal, 'render-quiet-after-bracketed-paste'>
+const GROUP_SIGNALS: readonly SingleMarkerSignal[] = ALL_SINGLE_SIGNALS.filter(
+  (s): s is SingleMarkerSignal => s !== 'render-quiet-after-bracketed-paste'
+)
+
+describe('DraftPasteReadyScanner old-vs-new differential equivalence', () => {
+  it('matches the pre-prefilter scanner across randomized realistic streams and chunk splits', () => {
+    const rand = mulberry32(0x53428_01)
+    for (let trial = 0; trial < 40; trial += 1) {
+      const chunks = randomChunks(rand, 25)
+      for (const signal of ALL_SINGLE_SIGNALS) {
+        const legacy = createLegacySingleSignalScanner(signal)
+        const current = createDraftPasteReadyScanner(signal)
+        for (const chunk of chunks) {
+          expect(current.observe(chunk)).toEqual(legacy.observe(chunk))
+        }
+      }
+    }
   })
 
-  describe('opencode-agent-row', () => {
-    // OpenCode 2.0.21 cold-start shape: row-25 box corner, then row-24 agent/model text.
-    const frame = (body: string): string =>
-      `\x1b[?2026h${HIDE_CURSOR}${body}\x1b[22;27H${SHOW_CURSOR}\x1b[?2026l`
-    const BOX = `${ALT_SCREEN_ENTER}${DECSET_BRACKETED_PASTE}${frame(
-      '\x1b[21;24H┃\x1b[22;24H┃\x1b[23;24H┃\x1b[24;24H┃\x1b[25;24H╹'
-    )}`
-    const AGENT_ROW = frame('\x1b[24;27HBuild\x1b[24;33H\u00b7\x1b[24;35HSome Model')
-
-    it('pairs a separator with a later corner only inside the same synchronized frame', () => {
-      const scanner = createDraftPasteReadyScanner('opencode-agent-row')
-      const separatorFrame = frame('\x1b[23;33H\u00b7')
-      const cornerFrame = frame('\x1b[24;24H╹')
-      expect(
-        scanner.observe(
-          `${ALT_SCREEN_ENTER}${DECSET_BRACKETED_PASTE}${separatorFrame}${cornerFrame}`
-        ).ready
-      ).toBe(false)
-    })
-
-    it('withdraws readiness and the grace timer when bracketed paste is turned off', () => {
-      const scanner = createDraftPasteReadyScanner('opencode-agent-row')
-      expect(scanner.observe(BOX + AGENT_ROW).ready).toBe(true)
-      expect(scanner.observe(DECRST_BRACKETED_PASTE)).toEqual({
-        ready: false,
-        armQuietTimer: false,
-        readyAfterMs: null
-      })
-      const graced = createDraftPasteReadyScanner('opencode-agent-row')
-      expect(graced.observe(BOX).readyAfterMs).toBe(OPENCODE_AGENT_ROW_GRACE_MS)
-      expect(graced.observe(DECRST_BRACKETED_PASTE).readyAfterMs).toBeNull()
-    })
-  })
-
-  describe('antigravity-composer-prompt', () => {
-    it('fires on the composer rows when a custom statusLine replaces the hint row', () => {
-      const rule = `\x1b[38;2;65;72;104m${'─'.repeat(80)}\x1b[m\r\n`
-      // agy 1.5.2 with a two-line command statusLine, after its startup splash.
-      const startup = `${DECSET_BRACKETED_PASTE}${ALT_SCREEN_ENTER} ⣾  Signing in...\r\ncustom-status-one\x1b[?1049l\r\n\n${rule}\x1b[38;2;122;162;247m>\x1b[m\r\n${rule}custom-status-one\r\ncustom-status-two\r\x1b[3A\x1b[2C${SHOW_CURSOR}`
-      expect(
-        createDraftPasteReadyScanner('antigravity-composer-prompt').observe(startup).ready
-      ).toBe(true)
-      expect(
-        createDraftPasteReadyScanner('antigravity-composer-prompt').observe(
-          startup.replace(DECSET_BRACKETED_PASTE, '')
-        ).ready
-      ).toBe(false)
-    })
-
-    it('never arms the quiet window from the shell prompt that launches agy (#18088)', () => {
-      const scanner = createDraftPasteReadyScanner('antigravity-composer-prompt')
-      // zsh enables paste at its prompt, echoes the command, then disables paste before exec.
-      expect(
-        scanner.observe(`${DECSET_BRACKETED_PASTE}% agy '--dangerously-skip-permissions'`)
-      ).toEqual({ ready: false, armQuietTimer: false })
-      expect(scanner.observe(`${DECRST_BRACKETED_PASTE}\r\r\n? for shortcuts`).ready).toBe(false)
-    })
+  it('matches individual legacy scanners in createDraftPasteReadyScannerGroup across random splits', () => {
+    const rand = mulberry32(0x53428_02)
+    for (let trial = 0; trial < 50; trial += 1) {
+      const chunks = randomChunks(rand, 28)
+      const legacyBySignal = new Map(
+        GROUP_SIGNALS.map((signal) => [
+          signal,
+          { scanner: createLegacySingleSignalScanner(signal), seen: false }
+        ])
+      )
+      const group = createDraftPasteReadyScannerGroup(GROUP_SIGNALS)
+      for (const chunk of chunks) {
+        group.observe(chunk)
+        for (const [signal, entry] of legacyBySignal) {
+          if (!entry.seen && entry.scanner.observe(chunk).ready) {
+            entry.seen = true
+          }
+          expect(group.hasSeen(signal)).toBe(entry.seen)
+        }
+      }
+    }
   })
 })

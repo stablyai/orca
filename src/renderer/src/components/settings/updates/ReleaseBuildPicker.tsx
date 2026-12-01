@@ -14,7 +14,10 @@ import { getIntlLocale } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { cn } from '@/lib/class-names'
-import { parseDevBuildStamp, type ReleaseBuild } from '../../../../../shared/release-channel'
+import {
+  parseDevBuildStamp,
+  type ReleaseBuild
+} from '../../../../../shared/updater/release-channel'
 
 function formatBuildLabel(build: ReleaseBuild, intlLocale: string = getIntlLocale()): string {
   if (build.name) {
@@ -35,17 +38,22 @@ function formatBuildLabel(build: ReleaseBuild, intlLocale: string = getIntlLocal
 export function ReleaseBuildPicker({
   builds,
   selectedTag,
+  runningVersion,
   onSelect,
   disabled,
   placeholder
 }: {
   builds: readonly ReleaseBuild[]
   selectedTag: string | null
+  /** Marks the build this app is running so it reads as current, not as a switch target. */
+  runningVersion?: string | null
   onSelect: (tag: string) => void
   disabled: boolean
   placeholder: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const buildLabel = t('auto.components.settings.ReleaseBuildPicker.build', 'Build')
+  const searchLabel = t('auto.components.settings.ReleaseBuildPicker.searchLabel', 'Search builds')
   const intlLocale = useIntlLocale()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -56,12 +64,13 @@ export function ReleaseBuildPicker({
         const label = formatBuildLabel(build, intlLocale)
         return {
           tag: build.tag,
+          running: build.version === runningVersion,
           label,
           searchText: `${label} ${build.version} ${build.tag}`.toLowerCase()
         }
       }),
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- labels format dates in the UI language.
-    [builds, languageRevision, intlLocale]
+    [builds, languageRevision, intlLocale, runningVersion]
   )
   const terms = query.trim().toLowerCase().split(/\s+/)
   const filtered = entries.filter((entry) => terms.every((term) => entry.searchText.includes(term)))
@@ -81,7 +90,7 @@ export function ReleaseBuildPicker({
           variant="outline"
           size="sm"
           role="combobox"
-          aria-label={t('auto.components.settings.ReleaseBuildPicker.build', 'Build')}
+          aria-label={buildLabel}
           aria-expanded={open && !disabled}
           disabled={disabled}
           className="min-w-0 flex-1 justify-between"
@@ -92,12 +101,12 @@ export function ReleaseBuildPicker({
           <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)]">
-        <Command
-          shouldFilter={false}
-          defaultValue={selectedTag ?? undefined}
-          label={t('auto.components.settings.ReleaseBuildPicker.searchLabel', 'Search builds')}
-        >
+      <PopoverContent
+        align="start"
+        aria-label={searchLabel}
+        className="w-[var(--radix-popover-trigger-width)]"
+      >
+        <Command shouldFilter={false} defaultValue={selectedTag ?? undefined} label={searchLabel}>
           <CommandInput
             value={query}
             onValueChange={setQuery}
@@ -106,7 +115,7 @@ export function ReleaseBuildPicker({
               'Search builds…'
             )}
           />
-          <CommandList className="max-h-64">
+          <CommandList label={buildLabel} className="max-h-64">
             <CommandEmpty>
               {t('auto.components.settings.ReleaseBuildPicker.noMatches', 'No matching builds.')}
             </CommandEmpty>
@@ -123,6 +132,11 @@ export function ReleaseBuildPicker({
                 >
                   <Check className={cn('size-4', entry.tag !== selectedTag && 'opacity-0')} />
                   <span className="truncate">{entry.label}</span>
+                  {entry.running ? (
+                    <span className="ms-auto shrink-0 text-xs text-muted-foreground">
+                      {t('settings.about.channel.running', 'Running')}
+                    </span>
+                  ) : null}
                 </CommandItem>
               ))}
             </CommandGroup>
