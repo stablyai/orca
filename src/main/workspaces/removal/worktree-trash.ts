@@ -12,6 +12,7 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 import type { Repo } from '../../../shared/repository/repo-types'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { getRepoRoutingConnectionId } from '../../../shared/execution-host/execution-host'
+import { getPathOps } from './worktree-removal-home-guard'
 import { WORKTREE_TRASH_SIBLING_PATTERN } from './worktree-trash-rename'
 
 export {
@@ -115,20 +116,41 @@ async function collectLegacyTrashRoots(workspaceRoots: readonly string[]): Promi
   return [...legacyTrashRoots]
 }
 
-/** Workspace roots of local git repos — legacy one-level-down discovery handles nested repo folders without following symlinks. */
-export function collectWorktreeTrashSweepRoots(
+/** Workspace roots and verified real nested repo containers of local git repos — every place Orca sweeps for legacy worktree trash. */
+export async function collectWorktreeTrashSweepRoots(
   repos: readonly Repo[],
-  settings: Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces'>
-): string[] {
+  settings: Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces'>,
+  options: SweepWorktreeTrashOptions = {}
+): Promise<string[]> {
+  const { signal } = options
   const roots = new Set<string>()
   for (const repo of repos) {
+    if (signal?.aborted) {
+      break
+    }
     if (getRepoRoutingConnectionId(repo) || isFolderRepo(repo) || parseWslPath(repo.path)) {
       continue
     }
     try {
-      const workspaceRoot = computeWorkspaceRoot(repo.path, getWorktreePathSettings(repo, settings))
+      const pathSettings = getWorktreePathSettings(repo, settings)
+      const workspaceRoot = computeWorkspaceRoot(repo.path, pathSettings)
       if (!parseWslPath(workspaceRoot)) {
         roots.add(workspaceRoot)
+        if (pathSettings.nestWorkspaces) {
+          const pathOps = getPathOps(repo.path)
+          const repoName = pathOps.basename(repo.path).replace(/\.git$/, '')
+          if (repoName && repoName !== '.' && repoName !== '..') {
+            const repoRoot = pathOps.join(workspaceRoot, repoName)
+            try {
+              const repoRootStat = await lstat(toHostRemovalPath(repoRoot))
+              if (repoRootStat.isDirectory() && !repoRootStat.isSymbolicLink()) {
+                roots.add(repoRoot)
+              }
+            } catch {
+              // Treat any lstat error as skip so symlinks and unreadable paths are never added.
+            }
+          }
+        }
       }
     } catch {
       // A repo with an unusable configured base path simply has no trash root to sweep.
