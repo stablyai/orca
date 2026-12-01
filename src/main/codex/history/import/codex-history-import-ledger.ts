@@ -22,7 +22,7 @@ export type ImportedSource = {
   seeding?: true
 }
 
-type ImportLedger = {
+export type ImportLedger = {
   version: 1
   sources: Record<string, ImportedSource>
   /**
@@ -30,6 +30,19 @@ type ImportLedger = {
    * from then on only seeds, since any may have been one whose deletions it held.
    */
   recovered?: true
+}
+
+export type ImportLedgerCheckpoint = {
+  sourceKey: string
+  source: ImportedSource
+  handledOffset: number
+  changedFolders: ReadonlySet<string>
+  resetFolders: boolean
+}
+
+export type ImportLedgerStorage = {
+  read: (sourceKey: string) => Promise<ImportLedger>
+  write: (checkpoint: ImportLedgerCheckpoint) => Promise<void>
 }
 
 function emptyLedger(): ImportLedger {

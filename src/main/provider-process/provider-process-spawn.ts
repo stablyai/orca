@@ -37,7 +37,7 @@ export function spawnProviderProcess(
   spawnImpl: ProviderProcessSpawner = spawnProcess,
   allowHost = true
 ): ProviderChild {
-  const bootId = spec.supervised ? providerOwnershipBootId() : null
+  const bootId = spec.supervised && !spec.usePortableSupervisor ? providerOwnershipBootId() : null
   if (bootId !== null) {
     const spawnOwner = (): ChildProcess =>
       spawnImpl({

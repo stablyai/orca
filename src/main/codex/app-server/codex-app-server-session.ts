@@ -40,6 +40,7 @@ export type CodexAppServerInvocation = {
   /** Kill unsupervised plugin trees before stdin EOF; root exit leaves children behind and blocks tree killing. */
   treeKillOnFinish?: boolean
   allowHost?: boolean
+  usePortableSupervisor?: boolean
 }
 
 type JsonRpcResponse = {
@@ -101,6 +102,7 @@ async function runCodexAppServerSessionOnce<T>(
       site: CODEX_APP_SERVER_KILL_SITE,
       inheritedEnv: pairedEnv,
       allowHost: invocation.allowHost ?? spawnImpl === spawnCodexAppServerProcess,
+      usePortableSupervisor: invocation.usePortableSupervisor,
       spawnImpl: (spec) =>
         spawnImpl(spec.program, [...(spec.args ?? [])], {
           env: spec.env,

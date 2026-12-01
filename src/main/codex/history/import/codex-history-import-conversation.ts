@@ -4,7 +4,7 @@ import {
   codexRolloutDeletionEpoch,
   isCodexRolloutHeldForDeletion
 } from '../rollouts/codex-rollout-deletion-guard'
-import { RolloutSourceReadError } from '../rollouts/codex-rollout-staged-copy'
+import { removeStagedCopy, RolloutSourceReadError } from '../rollouts/codex-rollout-staged-copy'
 import type { CodexHistoryImportArgs } from './codex-history-import'
 import { publishStagedImport, type ImportPublishOutcome } from './codex-history-import-publish'
 import { canWriteIn, stagedImportPath, stageImportRollout } from './codex-history-import-staging'
@@ -51,7 +51,10 @@ export async function copyConversationIntoStore(
     return 'failed'
   }
   try {
-    if ((await stageImportRollout(copy.from, staged)) === 'source-changed') {
+    if (!args.isCurrent()) {
+      return 'refused'
+    }
+    if ((await stageImportRollout(copy.from, staged, args.signal)) === 'source-changed') {
       return 'refused'
     }
     return await args.publish(() =>
@@ -66,6 +69,9 @@ export async function copyConversationIntoStore(
       })
     )
   } catch (error) {
+    if (args.signal?.aborted) {
+      return 'refused'
+    }
     console.warn(`[codex-history-import] Could not copy ${copy.from}:`, error)
     if (error instanceof RolloutSourceReadError) {
       return 'refused'
@@ -76,6 +82,9 @@ export async function copyConversationIntoStore(
     // copyFile doesn't say which side failed: while the store takes files, it was the source.
     return (await canWriteIn(copy.targetDir, args.runId)) ? 'refused' : 'failed'
   } finally {
+    await removeStagedCopy(staged).catch((error: unknown) =>
+      console.warn('[codex-history-import] Could not remove staged copy:', staged, error)
+    )
     // Never throws, so a published conversation is always recorded as handled.
     await forgetStagedImport(recordPath, staged)
   }

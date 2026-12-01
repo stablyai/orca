@@ -47,6 +47,8 @@ type ManagedProviderProcessOptions = {
   allowHost?: boolean
   /** Native owner path for a host without the app's resources (the terminal daemon). */
   ownerExecutable?: string
+  /** For bundled guests that have pinned Node but no native owner binary or app profile. */
+  usePortableSupervisor?: boolean
   platform?: NodeJS.Platform
   inheritedEnv?: NodeJS.ProcessEnv
   /** Defaults to accepting root exit or delivered writer termination without descendant proof. */
@@ -110,6 +112,7 @@ export function spawnManagedProviderProcess(
         ? 'stdin-end-and-sigterm'
         : 'stdin-end',
       ...(options.lifetime ? { lifetime: options.lifetime } : {}),
+      ...(options.usePortableSupervisor ? { usePortableSupervisor: true } : {}),
       ...(options.ownerExecutable ? { ownerExecutable: options.ownerExecutable } : {})
     }
   )

@@ -1,6 +1,7 @@
-import { constants, type BigIntStats } from 'node:fs'
+import { constants, createReadStream, createWriteStream, type BigIntStats } from 'node:fs'
 import { copyFile, rm, stat, utimes } from 'node:fs/promises'
 import { dirname } from 'node:path'
+import { pipeline } from 'node:stream/promises'
 import { runProcess } from '@orca/process-host'
 
 // Below this a cp spawn costs more than the copy it saves.
@@ -70,12 +71,13 @@ async function cloneOnDarwin(sourcePath: string, temporaryPath: string): Promise
 
 /**
  * Stages `source` at `temporaryPath` with the source's times: a macOS clone on the same volume,
- * otherwise a copy that reflinks (Linux) or block-clones (Windows ReFS, Dev Drive) where it can.
+ * otherwise a clone where supported, or a stream when the owner needs to cancel the copy.
  */
 export async function stageRolloutCopy(
   source: BigIntStats,
   sourcePath: string,
-  temporaryPath: string
+  temporaryPath: string,
+  signal?: AbortSignal
 ): Promise<void> {
   if (
     process.platform === 'darwin' &&
@@ -85,7 +87,13 @@ export async function stageRolloutCopy(
   ) {
     return
   }
-  await copyFile(sourcePath, temporaryPath, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE)
+  await (signal
+    ? pipeline(
+        createReadStream(sourcePath),
+        createWriteStream(temporaryPath, { flags: 'wx', mode: Number(source.mode & 0o777n) }),
+        { signal }
+      )
+    : copyFile(sourcePath, temporaryPath, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE))
   // Compressed-twin rules and recency read the rollout's mtime.
   await utimes(temporaryPath, Number(source.atimeNs) / 1e9, Number(source.mtimeNs) / 1e9)
 }

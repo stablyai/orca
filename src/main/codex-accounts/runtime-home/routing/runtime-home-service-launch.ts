@@ -48,7 +48,9 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       this.startLegacyWslAuthDrain(wslTarget)
       // No caller prepares a WSL launch synchronously; the async path awaits this sync.
       void this.syncWslConfigAndGlobalInstructionsForLaunch(wslTarget, homePath)
-      void this.prepareWslAccountHistory(wslTarget, homePath)
+      void this.prepareWslAccountHistory(wslTarget, homePath).catch((error: unknown) => {
+        console.warn('[codex-account-history] WSL account history pass failed:', error)
+      })
       return homePath
     }
     const selfContainedAccount = this.getSelfContainedManagedHostAccount()

@@ -3,8 +3,6 @@ import { resolveCodexCommand } from '../../../codex-cli/command'
 import { isTransientSqliteContention } from '../../../sqlite/sqlite-read-failure'
 import { isMissingProviderExecutable } from '../../../provider-process/provider-executable-missing'
 import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
-import { buildWslCodexAppServerArgs } from '../../../codex-cli/wsl-codex-command'
-import { resolveWslExecutablePath } from '../../../wsl/execution/wsl-executable-path'
 import { getCodexSessionBackfillStateDirPath } from '../../configuration/homes/codex-home-paths'
 import { resolveCodexSessionBackfillPaths } from '../backfill/codex-session-backfill'
 import {
@@ -49,6 +47,11 @@ export type CodexSessionIndexHealOptions = {
     invocation: CodexAppServerInvocation,
     body: (rpc: CodexAppServerRpc) => Promise<void>
   ) => Promise<void>
+  /** Keeps guest publication ownership around a batch's reads and marker cleanup. */
+  runBatch?: (
+    run: () => Promise<CodexThreadReadPassOutcome>,
+    timeoutMs: number
+  ) => Promise<CodexThreadReadPassOutcome>
   readsPerServerSession?: number
   readConcurrency?: number
   interBatchDelayMs?: number
@@ -189,40 +192,65 @@ export async function readCodexThreadsForIndexHeal<T extends { threadId: string 
     }
     const batch = threads.slice(offset, offset + readsPerServerSession)
     const timeoutMs = HEAL_BATCH_TIMEOUT_BASE_MS + HEAL_BATCH_TIMEOUT_PER_READ_MS * batch.length
-    const settled: CodexSettledThreadRead[] = []
     const invocation = buildInvocation(codexHomePath, timeoutMs)
-    try {
-      await runSession(invocation, async (rpc) => {
-        let nextIndex = 0
-        const worker = async (): Promise<void> => {
-          while (nextIndex < batch.length && !shouldStop()) {
-            const thread = batch[nextIndex]
-            nextIndex += 1
-            const outcome = await readOneThread(rpc, thread.threadId)
-            settled.push({ threadId: thread.threadId, outcome })
-            onOutcome(thread, outcome)
-          }
-        }
-        await Promise.all(Array.from({ length: readConcurrency }, () => worker()))
+    const run = (): Promise<CodexThreadReadPassOutcome> =>
+      readIndexHealBatch({
+        batch,
+        invocation,
+        runSession,
+        readConcurrency,
+        shouldStop,
+        onOutcome,
+        afterBatch: options.afterBatch
       })
-    } catch (error) {
-      await runAfterBatch(options.afterBatch, settled)
-      if (shouldStop()) {
-        return 'stopped'
-      }
-      if (isCodexAppServerUnsupportedError(error)) {
-        return 'unsupported'
-      }
-      // Without a Codex CLI there is nothing to heal yet; retry quietly once it is installed.
-      if (isMissingProviderExecutable(error, invocation.command)) {
-        return 'aborted'
-      }
-      console.warn('[codex-session-index-heal] Heal batch aborted:', error)
-      return 'aborted'
+    const outcome = options.runBatch ? await options.runBatch(run, timeoutMs) : await run()
+    if (outcome !== 'completed') {
+      return outcome
     }
-    await runAfterBatch(options.afterBatch, settled)
   }
-  return 'completed'
+  return shouldStop() ? 'stopped' : 'completed'
+}
+
+async function readIndexHealBatch<T extends { threadId: string }>(args: {
+  batch: readonly T[]
+  invocation: CodexAppServerInvocation
+  runSession: NonNullable<CodexSessionIndexHealOptions['runSession']>
+  readConcurrency: number
+  shouldStop: () => boolean
+  onOutcome: (thread: T, outcome: CodexThreadReadOutcome) => void
+  afterBatch: CodexSessionIndexHealOptions['afterBatch']
+}): Promise<CodexThreadReadPassOutcome> {
+  const settled: CodexSettledThreadRead[] = []
+  try {
+    await args.runSession(args.invocation, async (rpc) => {
+      let nextIndex = 0
+      const worker = async (): Promise<void> => {
+        while (nextIndex < args.batch.length && !args.shouldStop()) {
+          const thread = args.batch[nextIndex]
+          nextIndex += 1
+          const outcome = await readOneThread(rpc, thread.threadId)
+          settled.push({ threadId: thread.threadId, outcome })
+          args.onOutcome(thread, outcome)
+        }
+      }
+      await Promise.all(Array.from({ length: args.readConcurrency }, () => worker()))
+    })
+    return args.shouldStop() ? 'stopped' : 'completed'
+  } catch (error) {
+    if (args.shouldStop()) {
+      return 'stopped'
+    }
+    if (isCodexAppServerUnsupportedError(error)) {
+      return 'unsupported'
+    }
+    // Without a Codex CLI there is nothing to heal yet; retry quietly once it is installed.
+    if (!isMissingProviderExecutable(error, args.invocation.command)) {
+      console.warn('[codex-session-index-heal] Heal batch aborted:', error)
+    }
+    return 'aborted'
+  } finally {
+    await runAfterBatch(args.afterBatch, settled)
+  }
 }
 
 async function runAfterBatch(
@@ -295,23 +323,6 @@ export function buildNativeHealInvocation(
     cliPath: command,
     // Override inherited managed homes to avoid indexing the wrong database.
     env: { CODEX_HOME: codexHomePath },
-    timeoutMs
-  }
-}
-
-/** Runs the distro's own codex against a guest home; Windows cannot open its sqlite over 9p. */
-export function buildWslHealInvocation(
-  distro: string,
-  linuxCodexHomePath: string,
-  timeoutMs: number
-): CodexAppServerInvocation {
-  return {
-    command: resolveWslExecutablePath(),
-    args: buildWslCodexAppServerArgs(distro, linuxCodexHomePath, [
-      ...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS
-    ]),
-    // Why null: the guest resolves `codex` inside the distro, so a host path pairs nothing.
-    cliPath: null,
     timeoutMs
   }
 }

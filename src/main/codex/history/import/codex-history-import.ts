@@ -11,6 +11,7 @@ import { StoreNames, readEntries } from './codex-history-store-names'
 import { datedFolderOf, listDayFolders } from './codex-history-import-folders'
 import { importHomeUnusableReason } from './codex-history-import-home-check'
 import { copyConversationIntoStore } from './codex-history-import-conversation'
+import type { ImportPublishOutcome } from './codex-history-import-publish'
 import { canHardLinkIn, pickImportForm } from './codex-history-import-staging'
 import {
   removeAbandonedStagedImports,
@@ -20,6 +21,7 @@ import {
   hasUnsavedImportLedger,
   readImportLedger,
   writeImportLedger,
+  type ImportLedgerStorage,
   type ImportedFolder,
   type ImportedSource
 } from './codex-history-import-ledger'
@@ -31,6 +33,8 @@ export type CodexHistoryImportArgs = {
   importHome: string
   storeHome: string
   ledgerPath: string
+  ledgerStorage?: ImportLedgerStorage
+  signal?: AbortSignal
   indexPendingDir: string
   /** Names this run's staged copies, so a sweep leaves them alone. */
   runId: string
@@ -39,7 +43,7 @@ export type CodexHistoryImportArgs = {
   /** Resolves once no launch waits for the history queue. */
   waitForLaunches: () => Promise<void>
   /** Runs a short publish job inside the history queue. */
-  publish: <T>(job: () => Promise<T>) => Promise<T>
+  publish: (job: () => Promise<ImportPublishOutcome>) => Promise<ImportPublishOutcome>
 }
 
 function rolloutKey(name: string): string {
@@ -59,7 +63,7 @@ async function importFolder(
   args: CodexHistoryImportArgs,
   folder: string,
   source: ImportedSource,
-  handled: Set<string>,
+  handled: { has: (name: string) => boolean; add: (name: string) => void },
   store: StoreNames,
   seedOnly: boolean
 ): Promise<FolderResult | null> {
@@ -114,6 +118,9 @@ async function importFolder(
       handled.add(key)
       continue
     }
+    if (!args.isCurrent()) {
+      return { copied, stopped: true }
+    }
     const name = await pickImportForm(path, key, keyForms)
     if (!name) {
       failed = true
@@ -162,9 +169,15 @@ async function importFolder(
  * Returns how many were copied, or null when it stopped early (progress so far is kept).
  */
 export async function importCodexHistory(args: CodexHistoryImportArgs): Promise<number | null> {
+  if (!args.isCurrent()) {
+    return null
+  }
   await removeAbandonedStagedImports(stagingRecordPath(args.ledgerPath)).catch((error: unknown) =>
     console.warn('[codex-history-import] Could not remove an abandoned staged copy:', error)
   )
+  if (!args.isCurrent()) {
+    return null
+  }
   const reason = await importHomeUnusableReason(args.importHome, args.storeHome)
   if (reason) {
     if (reason !== 'missing') {
@@ -175,7 +188,12 @@ export async function importCodexHistory(args: CodexHistoryImportArgs): Promise<
   const root = await stat(args.importHome, { bigint: true })
   const identity = `${root.dev}:${root.ino}`
   const sourceKey = normalizeRuntimePathForComparison(await realpath(args.importHome))
-  const ledger = await readImportLedger(args.ledgerPath)
+  const ledger = args.ledgerStorage
+    ? await args.ledgerStorage.read(sourceKey)
+    : await readImportLedger(args.ledgerPath)
+  if (!args.isCurrent()) {
+    return null
+  }
   const known = ledger.sources[sourceKey]
   // A replaced folder (restored from a backup, say) is read afresh but keeps what was handled.
   const source: ImportedSource =
@@ -190,18 +208,34 @@ export async function importCodexHistory(args: CodexHistoryImportArgs): Promise<
         }
   ledger.sources[sourceKey] = source
   const seedOnly = source.seeding === true
-  const listing = await listDayFolders(args.importHome)
+  const listing = await listDayFolders(args.importHome, args.isCurrent)
   // Days under an unreadable year or month wait for a later pass.
   let unread = !listing.complete
-  const handled = new Set(source.handled)
+  const knownNames = new Set(source.handled)
+  const handled = {
+    has: (name: string): boolean => knownNames.has(name),
+    add: (name: string): void => {
+      if (!knownNames.has(name)) {
+        knownNames.add(name)
+        source.handled.push(name)
+      }
+    }
+  }
   const folders = [ARCHIVED, ...listing.days]
   const store = new StoreNames(args.storeHome, args.runId)
   let copied = 0
   let unsaved = 0
   let stopped = false
+  let handledOffset = source.handled.length
+  let resetFolders = Boolean(known && known !== source)
+  const changedFolders = new Set<string>()
   const save = async (): Promise<void> => {
-    source.handled = [...handled]
-    await writeImportLedger(args.ledgerPath, ledger)
+    await (args.ledgerStorage
+      ? args.ledgerStorage.write({ sourceKey, source, handledOffset, changedFolders, resetFolders })
+      : writeImportLedger(args.ledgerPath, ledger))
+    handledOffset = source.handled.length
+    changedFolders.clear()
+    resetFolders = false
     unsaved = 0
   }
   try {
@@ -211,7 +245,7 @@ export async function importCodexHistory(args: CodexHistoryImportArgs): Promise<
         break
       }
       let result: FolderResult | null
-      const handledBefore = handled.size
+      const handledBefore = knownNames.size
       try {
         result = await importFolder(args, folder, source, handled, store, seedOnly)
       } catch (error) {
@@ -230,10 +264,11 @@ export async function importCodexHistory(args: CodexHistoryImportArgs): Promise<
         // A stop that changed nothing writes nothing, so the waiting launch isn't held by a save.
         if (
           result.copied > 0 ||
-          handled.size !== handledBefore ||
+          knownNames.size !== handledBefore ||
           JSON.stringify(entry) !== JSON.stringify(source.folders[folder] ?? {})
         ) {
           unsaved += 1
+          changedFolders.add(folder)
         }
         source.folders[folder] = entry
         copied += result.copied
@@ -250,7 +285,7 @@ export async function importCodexHistory(args: CodexHistoryImportArgs): Promise<
       }
     }
   } finally {
-    if (unsaved > 0 || !known || hasUnsavedImportLedger(args.ledgerPath)) {
+    if (unsaved > 0 || !known || resetFolders || hasUnsavedImportLedger(args.ledgerPath)) {
       await save()
     }
   }

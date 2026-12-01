@@ -8,7 +8,6 @@ import {
   codexRolloutDeletionEpoch,
   linkCodexRolloutUnlessHeld
 } from '../rollouts/codex-rollout-deletion-guard'
-import { removeStagedCopy } from '../rollouts/codex-rollout-staged-copy'
 
 export type StagedImport = {
   staged: string
@@ -70,7 +69,7 @@ async function linkUnlessDeleted(job: StagedImport): Promise<'copied' | 'existin
 
 /**
  * Publishes one staged copy, inside the history queue: it touches only `~/.codex`, never the
- * import folder, so it takes no longer than a few metadata operations. Removes the staged copy.
+ * import folder, so it takes no longer than a few metadata operations.
  */
 export async function publishStagedImport(job: StagedImport): Promise<ImportPublishOutcome> {
   try {
@@ -89,9 +88,5 @@ export async function publishStagedImport(job: StagedImport): Promise<ImportPubl
     return error instanceof AtomicNoReplaceUnsupportedError || isDefinitiveAbsence(error)
       ? 'refused'
       : 'failed'
-  } finally {
-    await removeStagedCopy(job.staged).catch((error: unknown) =>
-      console.warn('[codex-history-import] Could not remove staged copy:', job.staged, error)
-    )
   }
 }

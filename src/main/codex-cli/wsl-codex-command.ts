@@ -43,6 +43,17 @@ export function buildWslCodexAppServerArgs(
   linuxHomePath: string,
   appServerArgs: readonly string[] = ['app-server']
 ): string[] {
+  return buildWslExecArgs(distro, [
+    'sh',
+    '-c',
+    buildWslCodexAppServerCommand(linuxHomePath, appServerArgs)
+  ])
+}
+
+export function buildWslCodexAppServerCommand(
+  linuxHomePath: string,
+  appServerArgs: readonly string[]
+): string {
   const command = [
     buildCodexPathLookup(),
     'if [ -z "$resolved" ]; then',
@@ -52,7 +63,7 @@ export function buildWslCodexAppServerArgs(
     `export CODEX_HOME=${quotePosixShell(linuxHomePath)}`,
     `exec "$resolved" ${appServerArgs.map(quotePosixShell).join(' ')}`
   ].join('\n')
-  return buildWslCodexShellArgs(distro, command)
+  return buildWslLoginShellCommand(command)
 }
 
 export function buildWslCodexLoginArgs(
