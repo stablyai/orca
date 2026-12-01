@@ -17,6 +17,7 @@ import {
   type OrcaProfileListState,
   type OrcaProfileSummary
 } from '../../shared/orca-profiles/orca-profiles'
+import { orcaProfileInitial } from '../../shared/orca-profiles/orca-profile-edits'
 import {
   getOrcaProfileDataFile,
   getOrcaProfileDirectory,
@@ -25,6 +26,7 @@ import {
   hasOrcaProfileStateDatabase,
   getProfileUserDataPath
 } from './profile-storage-paths'
+import { recoverableBackupProfiles } from './storage/profile-index-backup-recovery'
 import { copyLegacyStateToProfile } from './storage/profile-legacy-state-import'
 import { supersedeCloudConnectAttempts } from './cloud-auth/profile-cloud-connect-attempts'
 import { observeActiveTeamProfile } from './cloud-auth/active-team-capabilities'
@@ -102,8 +104,19 @@ function readProfileIndexFile(indexPath: string): OrcaProfileIndex | null {
 }
 
 export function readProfileIndex(indexPath: string): OrcaProfileIndex | null {
+  const primary = readProfileIndexFile(indexPath)
+  if (primary) {
+    return primary
+  }
   // Recover from backup rather than orphan other profiles by resetting a corrupt index.
-  return readProfileIndexFile(indexPath) ?? readProfileIndexFile(`${indexPath}.bak`)
+  const backup = readProfileIndexFile(`${indexPath}.bak`)
+  return (
+    backup &&
+    normalizeProfileIndex({
+      activeProfileId: backup.activeProfileId,
+      profiles: recoverableBackupProfiles(backup.profiles, dirname(indexPath))
+    })
+  )
 }
 
 function readExistingProfileIndex(indexPath: string): OrcaProfileIndex | null {
@@ -242,9 +255,7 @@ export function createLocalOrcaProfile(
     name,
     avatar: {
       kind: 'initials',
-      initials: (
-        name.match(/[A-Za-z0-9]/)?.[0] ?? DEFAULT_LOCAL_ORCA_PROFILE_NAME[0]
-      ).toUpperCase(),
+      initials: orcaProfileInitial(name, DEFAULT_LOCAL_ORCA_PROFILE_NAME[0]),
       color: 'neutral'
     },
     kind: 'local',

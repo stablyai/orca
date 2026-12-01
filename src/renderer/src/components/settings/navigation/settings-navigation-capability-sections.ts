@@ -10,6 +10,7 @@ import { getMobileSettingsPaneSearchEntries } from '@/components/settings/mobile
 import { getOrcaAccountSettingsSearchEntries } from '@/components/settings/accounts/orca/orca-account-settings-search'
 import { OrcaLogoSettingsIcon } from '@/components/settings/page/orca-logo-settings-icon'
 import { getOrchestrationPaneSearchEntries } from '@/components/settings/orchestration/orchestration-search'
+import { getProfilesSettingsSearchEntries } from '@/components/settings/profiles/profiles-settings-search'
 import { getVoicePaneSearchEntries } from '@/components/settings/voice/voice-pane-search'
 import { getWorkspaceCleanupSettingsSearchEntries } from '@/components/settings/workspace-cleanup/workspace-cleanup-settings-search'
 import { translate } from '@/i18n/i18n'
@@ -26,7 +27,8 @@ import {
   Plug,
   SlidersHorizontal,
   Smartphone,
-  UserCog
+  UserCog,
+  UsersRound
 } from 'lucide-react'
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
 
@@ -161,6 +163,17 @@ export function buildSetupSettingsSections(
             ),
             icon: CircleUserRound,
             searchEntries: getOrcaAccountSettingsSearchEntries(),
+            group: 'setup'
+          },
+          {
+            id: 'profiles',
+            title: t('orcaProfiles.manage.title', 'Profiles'),
+            description: t(
+              'orcaProfiles.manage.description',
+              'Separate sets of projects and settings in this Orca. Switching does not restart it.'
+            ),
+            icon: UsersRound,
+            searchEntries: getProfilesSettingsSearchEntries(),
             group: 'setup'
           }
         ]

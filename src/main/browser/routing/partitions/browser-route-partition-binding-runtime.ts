@@ -7,11 +7,15 @@ const PARTITION_DATA_DIRECTORY_NAME = 'Partitions'
 let bindingFilePathOverride: string | null = null
 let activeOrcaProfileId: string | null = null
 
+export function browserRoutePartitionBindingFilePath(profileDirectory: string): string {
+  return join(profileDirectory, BINDING_FILE_NAME)
+}
+
 export function configureBrowserRoutePartitionBindingsForOrcaProfile(options: {
   orcaProfileId: string
   profileDirectory: string
 }): void {
-  bindingFilePathOverride = join(options.profileDirectory, BINDING_FILE_NAME)
+  bindingFilePathOverride = browserRoutePartitionBindingFilePath(options.profileDirectory)
   activeOrcaProfileId = options.orcaProfileId
 }
 

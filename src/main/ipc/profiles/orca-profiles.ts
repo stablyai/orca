@@ -7,6 +7,7 @@ import type {
 } from '../../../shared/orca-profiles/orca-profiles'
 import { getOrcaProfileListState } from '../../orca-profiles/profile-index-store'
 import { isMultiProfileUiEnabled } from '../../orca-profiles/profile-ui-scope'
+import { orcaProfilesOpenedThisRun } from '../../orca-profiles/profiles-opened-this-run'
 import type { OrcaAccountService } from '../../orca-profiles/orca-account-service'
 import { onOrcaCloudSessionInvalidated } from '../../orca-profiles/cloud-session/profile-cloud-session-invalidation'
 import {
@@ -43,6 +44,8 @@ const ORCA_PROFILE_ORG_MEMBER_IPC_CHANNELS = [
   'orcaProfiles:orgMemberRemove'
 ] as const
 
+const ORCA_PROFILE_EDIT_IPC_CHANNELS = ['orcaProfiles:rename', 'orcaProfiles:delete'] as const
+
 export function registerOrcaProfileHandlers(
   store: Store,
   orcaAccount: OrcaAccountService,
@@ -50,7 +53,8 @@ export function registerOrcaProfileHandlers(
 ): void {
   ipcMain.handle('orcaProfiles:list', (): OrcaProfileListResult => ({
     ...getOrcaProfileListState(),
-    multiProfileUi: isMultiProfileUiEnabled()
+    multiProfileUi: isMultiProfileUiEnabled(),
+    openedThisRunProfileIds: orcaProfilesOpenedThisRun()
   }))
 
   ipcMain.handle('orcaProfiles:authStatus', (): OrcaProfileAuthStatus =>
@@ -75,5 +79,10 @@ export function registerOrcaProfileHandlers(
     const { registerOrcaProfileOrgMemberHandlers } =
       await import('./orca-profile-org-members-handlers')
     registerOrcaProfileOrgMemberHandlers(ipc)
+  })
+
+  registerLazyIpcHandleGroup(ORCA_PROFILE_EDIT_IPC_CHANNELS, async (ipc) => {
+    const { registerOrcaProfileEditHandlers } = await import('./orca-profile-edit-handlers')
+    registerOrcaProfileEditHandlers(ipc)
   })
 }

@@ -30,3 +30,12 @@ export function registerOrcaProfileAuthIpcBridge(unsubs: (() => void)[]): void {
       .catch(() => {})
   }
 }
+
+export function registerOrcaProfileSwitchIpcBridge(unsubs: (() => void)[]): void {
+  const api = window.api.orcaProfiles
+  if (typeof api?.onProfileSwitched === 'function') {
+    // Main already committed the swap; every window (including this one if
+    // it started the switch) reloads to re-hydrate from the new profile.
+    unsubs.push(api.onProfileSwitched(() => window.location.reload()))
+  }
+}

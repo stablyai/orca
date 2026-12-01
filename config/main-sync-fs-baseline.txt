@@ -301,6 +301,7 @@
 3 src/main/orca-profiles/project-transfer/profile-project-move-record.ts
 4 src/main/orca-profiles/project-transfer/profile-project-state-file.ts
 2 src/main/orca-profiles/storage/new-profile-state.ts
+1 src/main/orca-profiles/storage/profile-index-backup-recovery.ts # existence check on a backup-recovery read, reached only when the primary index is unreadable
 5 src/main/orca-profiles/storage/profile-legacy-state-import.ts
 4 src/main/orcad/account-launch/orcad-host-account-launch-env-store.ts
 2 src/main/orcad/account-launch/orcad-wsl-host-claude-profile-refresh.ts

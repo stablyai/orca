@@ -20,10 +20,12 @@ export function createWebOrcaProfilesApi(): Partial<PreloadApi> {
         Promise.resolve({
           activeProfileId: DEFAULT_LOCAL_ORCA_PROFILE_ID,
           profiles: [createDefaultLocalOrcaProfile(0)],
-          multiProfileUi: false
+          multiProfileUi: false,
+          openedThisRunProfileIds: []
         }),
       authStatus: webOrcaProfileAuthStatus,
       onAuthStatusChanged: () => noopUnsubscribe,
+      onProfileSwitched: () => noopUnsubscribe,
       onSignInProgressChanged: () => noopUnsubscribe,
       createLocal: () =>
         Promise.resolve({
@@ -35,6 +37,8 @@ export function createWebOrcaProfilesApi(): Partial<PreloadApi> {
         status: 'unconfigured',
         auth: await webOrcaProfileAuthStatus()
       }),
+      renameProfile: () => Promise.reject(new Error('orca_profiles_unavailable_in_browser')),
+      deleteProfile: () => Promise.reject(new Error('orca_profiles_unavailable_in_browser')),
       switchProfile: () => Promise.resolve({ status: 'already-active' }),
       transferProject: (args) =>
         Promise.resolve({
