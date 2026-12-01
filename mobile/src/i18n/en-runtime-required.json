@@ -885,6 +885,16 @@
         "watches": "Your Orca workspaces and their pull requests"
       }
     },
+    "tidyUp": {
+      "filed_one": "Filed {{count}} line into memory/{{topic}}.md",
+      "filed_other": "Filed {{count}} lines into memory/{{topic}}.md",
+      "merged_one": "Merged {{count}} repeated line",
+      "merged_other": "Merged {{count}} repeated lines",
+      "moved_one": "Moved {{count}} old line to the archive",
+      "moved_other": "Moved {{count}} old lines to the archive",
+      "readChats_one": "read {{count}} chat",
+      "readChats_other": "read {{count}} chats"
+    },
     "webhooks": {
       "hookCount_one": "{{count}} hook",
       "hookCount_other": "{{count}} hooks",
