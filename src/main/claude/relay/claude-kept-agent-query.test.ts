@@ -90,6 +90,7 @@ describe('ClaudeKeptAgentQuery bounded control waiter lifetime', () => {
     }
     await Promise.resolve()
     expect(keptQuery.pendingRequestCount).toBeLessThanOrEqual(MAX_KEPT_PENDING_CONTROL_REQUESTS)
+    expect(await burst[0]).toBeInstanceOf(ClaudeControlRequestTimeoutError)
 
     keptQuery.close()
     await Promise.all(burst)

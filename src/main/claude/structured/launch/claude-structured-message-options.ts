@@ -90,7 +90,8 @@ export async function applyClaudeMessageOptions(
         await waitForPromiseWithSignal(
           session.connection.setPermissionMode('plan', {
             timeoutMs,
-            admits: claudePermissionWriteAdmitted(session, request, signal)
+            admits: claudePermissionWriteAdmitted(session, request, signal),
+            signal
           }),
           signal
         )

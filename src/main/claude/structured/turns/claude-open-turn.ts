@@ -205,7 +205,6 @@ export class ClaudeOpenTurn {
     }
     this.current = turn
     this.cycleTurn = turn
-    this.deps.onOpened?.()
     this.deps.sink.setActivity?.(null)
     this.deps.sink.setPromptSuggestion?.(null)
   }

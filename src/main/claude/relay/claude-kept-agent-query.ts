@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import type { Query } from '@anthropic-ai/claude-agent-sdk'
+import { abortSignalReason } from '../../../shared/concurrency/abort-signal-reason'
 import {
+  ClaudeControlRequestTimeoutError,
   QUERY_CLOSED_MESSAGE,
   type ClaudeControlQuery
 } from '../sdk-transport/claude-agent-sdk-control-requests'
@@ -8,6 +10,7 @@ import {
 type ControlAnswer = { subtype?: unknown; response?: unknown; error?: unknown }
 
 type PendingControlWaiter = {
+  subtype: string
   resolve: (answer: ControlAnswer) => void
   reject: (error: Error) => void
   cleanup: () => void
@@ -16,11 +19,8 @@ type PendingControlWaiter = {
 export const MAX_KEPT_PENDING_CONTROL_REQUESTS = 64
 
 function controlAbortError(signal: AbortSignal): Error {
-  const reason: unknown = signal.reason
-  if (reason instanceof Error) {
-    return reason
-  }
-  return new Error(typeof reason === 'string' && reason.length > 0 ? reason : 'request aborted')
+  const reason = abortSignalReason(signal)
+  return reason instanceof Error ? reason : new Error(String(reason))
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -132,8 +132,9 @@ export class ClaudeKeptAgentQuery implements ClaudeControlQuery {
       const evicted = this.pending.get(oldestId)
       this.pending.delete(oldestId)
       evicted?.cleanup()
-      evicted?.reject(new Error('kept control request queue full'))
+      evicted?.reject(new ClaudeControlRequestTimeoutError(evicted.subtype))
     }
+    const subtype = typeof request.subtype === 'string' ? request.subtype : 'control'
     const id = randomBytes(8).toString('hex')
     const answered = new Promise<ControlAnswer>((resolve, reject) => {
       const onAbort = (): void => {
@@ -148,7 +149,7 @@ export class ClaudeKeptAgentQuery implements ClaudeControlQuery {
       const cleanup = (): void => {
         signal?.removeEventListener('abort', onAbort)
       }
-      this.pending.set(id, { resolve, reject, cleanup })
+      this.pending.set(id, { subtype, resolve, reject, cleanup })
       signal?.addEventListener('abort', onAbort, { once: true })
     })
     const line = JSON.stringify({ request_id: id, type: 'control_request', request })

@@ -110,7 +110,12 @@ export function runClaudeControl<T>(
     }
   }
   const request = Promise.resolve()
-    .then(() => run(controller?.signal))
+    .then(() => {
+      if (controller?.signal.aborted) {
+        throw controller.signal.reason
+      }
+      return run(controller?.signal)
+    })
     .catch((error: unknown) => {
       const message = error instanceof Error ? error.message : String(error)
       if (

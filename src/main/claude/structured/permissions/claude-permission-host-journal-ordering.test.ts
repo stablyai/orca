@@ -326,7 +326,15 @@ it('places prompt before fallback warning through real host, SQLite journal, and
       expect(prompt).toBeDefined()
       expect(warnings).toHaveLength(2)
       expect(prompt!.sequence).toBeLessThan(warnings[1].sequence)
-      expect(warnings[1].turnScope?.kind).toBe('turn')
+      const secondScope = warnings[1].turnScope
+      expect(secondScope?.kind).toBe('turn')
+      const secondTurnItemId = secondScope?.kind === 'turn' ? secondScope.turnItemId : undefined
+      expect(secondTurnItemId).toBeDefined()
+      expect(secondTurnItemId).not.toBe(
+        warnings[0].turnScope?.kind === 'turn' ? warnings[0].turnScope.turnItemId : undefined
+      )
+      const secondTurnRow = items.find((item) => item.itemId === secondTurnItemId)
+      expect(secondTurnRow?.body.kind).toBe('turn')
     })
     await eventually(async () => {
       const session = second.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)
