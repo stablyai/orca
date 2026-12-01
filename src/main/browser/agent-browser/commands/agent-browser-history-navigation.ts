@@ -25,12 +25,21 @@ export async function navigateWebContentsHistory(
         }
         settled = true
         clearTimeout(timer)
-        wc.removeListener('did-navigate-in-page', done)
+        wc.removeListener('did-navigate-in-page', onInPageNavigate)
         wc.removeListener('did-finish-load', done)
         wc.removeListener('did-stop-loading', done)
         wc.removeListener('did-fail-load', onFailLoad)
         wc.removeListener('destroyed', done)
         resolve()
+      }
+      const onInPageNavigate = (
+        _event: Electron.Event,
+        _url: string,
+        isMainFrame: boolean
+      ): void => {
+        if (isMainFrame) {
+          done()
+        }
       }
       // Ignore ERR_ABORTED from an earlier load cancelled by goBack/goForward, and ignore subframe failures.
       const onFailLoad = (
@@ -46,7 +55,7 @@ export async function navigateWebContentsHistory(
       }
       const timer = setTimeout(done, HISTORY_NAVIGATION_TIMEOUT_MS)
       timer.unref?.()
-      wc.once('did-navigate-in-page', done)
+      wc.on('did-navigate-in-page', onInPageNavigate)
       wc.once('did-finish-load', done)
       wc.once('did-stop-loading', done)
       wc.on('did-fail-load', onFailLoad)

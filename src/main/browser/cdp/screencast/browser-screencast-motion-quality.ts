@@ -52,6 +52,8 @@ export function createBrowserScreencastMotionQuality(deps: {
     if (quietTimer) {
       clearTimeout(quietTimer)
     }
+    const motionGapMs = Math.max(MOTION_FRAME_GAP_MS, options.minFrameIntervalMs + 50)
+    const quietMs = Math.max(MOTION_QUIET_MS, motionGapMs + 50)
     quietTimer = setTimeout(() => {
       quietTimer = null
       lowered = null
@@ -59,7 +61,7 @@ export function createBrowserScreencastMotionQuality(deps: {
       deps.restartScreencast()
       // The last frames the viewers got were the lowered ones.
       deps.sendSharpFrame()
-    }, MOTION_QUIET_MS)
+    }, quietMs)
   }
 
   return {

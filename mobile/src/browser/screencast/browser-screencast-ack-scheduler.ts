@@ -41,6 +41,12 @@ export function createBrowserScreencastAckScheduler(args: {
 
   return {
     setSubscriptionId(nextId: string | null): void {
+      if (nextId !== subscriptionId) {
+        clearTimer()
+        pendingSeq = null
+        unackedFrames = 0
+        firstFrameAcked = false
+      }
       subscriptionId = nextId
     },
     ack(seq: number): void {

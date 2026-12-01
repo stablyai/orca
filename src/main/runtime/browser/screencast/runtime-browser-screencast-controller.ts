@@ -29,6 +29,7 @@ export class RuntimeBrowserScreencastController {
   >()
   private readonly activeByPage = new Map<string, Set<BrowserScreencastSubscriber>>()
   private readonly remoteViewerPages = new Set<string>()
+  private readonly pendingTeardownsByPage = new Map<string, Promise<void>>()
 
   constructor(private readonly deps: RuntimeBrowserScreencastControllerDeps) {}
 
@@ -92,12 +93,27 @@ export class RuntimeBrowserScreencastController {
         params.page !== existingStream.targetPage
       existingStream.cancel()
       if (switchingPages) {
-        // Switching to a different browser tab: don't block the new tab's first frame on the old tab's CDP teardown.
+        // Switching to a different browser tab: don't block the new tab's first frame on the old tab's CDP teardown,
+        // but track the teardown by page so an immediate switch back waits for it.
+        const retiringPage = existingStream.targetPage!
+        const retiringDone = existingStream.done
+        this.pendingTeardownsByPage.set(retiringPage, retiringDone)
+        void retiringDone.finally(() => {
+          if (this.pendingTeardownsByPage.get(retiringPage) === retiringDone) {
+            this.pendingTeardownsByPage.delete(retiringPage)
+          }
+        })
         this.activeByConnection.delete(connectionKey)
         break
       }
       await existingStream.done
       existingStream = this.activeByConnection.get(connectionKey)
+    }
+    if (typeof params.page === 'string') {
+      const pendingSamePage = this.pendingTeardownsByPage.get(params.page)
+      if (pendingSamePage) {
+        await pendingSamePage
+      }
     }
     if (options.signal?.aborted) {
       throw new BrowserError('browser_error', 'Browser screencast was cancelled.')
