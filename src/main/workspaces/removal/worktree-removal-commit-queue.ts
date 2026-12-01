@@ -130,8 +130,10 @@ export class WorktreeRemovalCommitQueue {
   }
 
   private async runFlushRound(directory: string, epoch: number): Promise<void> {
-    let batch: QueuedRound | null = null
-    let capturedRevision = 0
+    const state: { batch: QueuedRound | null; capturedRevision: number } = {
+      batch: null,
+      capturedRevision: 0
+    }
     try {
       await writeWorktreeRemovalRecords(
         directory,
@@ -139,48 +141,47 @@ export class WorktreeRemovalCommitQueue {
           if (epoch !== this.sessionEpoch || !this.nextRound) {
             return null
           }
-          batch = this.nextRound
+          const batch = this.nextRound
           this.nextRound = null
+          state.batch = batch
           if (batch.admissions.size === 0 && this.tableRevision <= this.flushedRevision) {
             return null
           }
-          capturedRevision = this.tableRevision
+          state.capturedRevision = this.tableRevision
           return this.snapshotRecords(batch.admissions)
         },
         () => {
-          if (epoch !== this.sessionEpoch || !batch) {
+          if (epoch !== this.sessionEpoch || !state.batch) {
             return
           }
           this.suppressDirtyTracking = true
           try {
-            this.commitAdmissions(batch.admissions.values())
+            this.commitAdmissions(state.batch.admissions.values())
           } finally {
             this.suppressDirtyTracking = false
           }
-          this.flushedRevision = Math.max(this.flushedRevision, capturedRevision)
+          this.flushedRevision = Math.max(this.flushedRevision, state.capturedRevision)
         }
       )
     } catch (error) {
-      const failedBatch = batch as QueuedRound | null
-      if (failedBatch) {
-        if (failedBatch.bestEffortWaiters.length > 0) {
+      if (state.batch) {
+        if (state.batch.bestEffortWaiters.length > 0) {
           console.warn('[worktrees] failed to persist worktree removal records', error)
         }
-        for (const waiter of failedBatch.durableWaiters) {
+        for (const waiter of state.batch.durableWaiters) {
           waiter.reject(error)
         }
-        for (const resolve of failedBatch.bestEffortWaiters) {
+        for (const resolve of state.batch.bestEffortWaiters) {
           resolve()
         }
       }
       return
     }
-    const completedBatch = batch as QueuedRound | null
-    if (completedBatch) {
-      for (const waiter of completedBatch.durableWaiters) {
+    if (state.batch) {
+      for (const waiter of state.batch.durableWaiters) {
         waiter.resolve()
       }
-      for (const resolve of completedBatch.bestEffortWaiters) {
+      for (const resolve of state.batch.bestEffortWaiters) {
         resolve()
       }
     }
