@@ -43,7 +43,9 @@ const SAVED_ACCOUNT = {
 
 type TestRouterSettings = Pick<
   ClaudeProfileRouterSettings,
-  'claudeManagedAccounts' | 'activeClaudeManagedAccountId' | 'activeClaudeManagedAccountIdsByRuntime'
+  | 'claudeManagedAccounts'
+  | 'activeClaudeManagedAccountId'
+  | 'activeClaudeManagedAccountIdsByRuntime'
 >
 
 function makeRouter(settings: TestRouterSettings) {
@@ -64,7 +66,7 @@ describe('ClaudeWslProfileRouter readingAccount attribution', () => {
     lstat.mockReset().mockResolvedValue({ isDirectory: () => true })
   })
 
-  it('stamps the selected saved account id when reusing a verified matching System default login', async () => {
+  it('stamps the saved account id when reusing a matching System default login', async () => {
     readClaudeFolderLoginAsync.mockImplementation(async (statePath: string) =>
       statePath.endsWith('\\home\\alice\\.claude.json')
         ? { email: 'alice@example.com', accountUuid: 'uuid-alice', organizationUuid: 'org-1' }
@@ -113,7 +115,7 @@ describe('ClaudeWslProfileRouter readingAccount attribution', () => {
     })
   })
 
-  it('routes to the saved profile folder when the guest System default belongs to a different login', async () => {
+  it('routes to the saved profile when guest System default is another login', async () => {
     readClaudeFolderLoginAsync.mockImplementation(async (statePath: string) =>
       statePath.endsWith('\\home\\alice\\.claude.json')
         ? { email: 'other@example.com', accountUuid: 'uuid-other', organizationUuid: 'org-2' }
