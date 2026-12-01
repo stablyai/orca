@@ -5236,7 +5236,12 @@ private func peerAuditToken(_ fd: Int32) -> audit_token_t? {
     return result == 0 && length == socklen_t(MemoryLayout<audit_token_t>.size) ? token : nil
 }
 
-private func codeSigningTeamIdentifier(_ code: SecCode) -> String? {
+private struct CodeSigningIdentity {
+    let teamIdentifier: String?
+    let hardenedRuntime: Bool
+}
+
+private func codeSigningIdentity(_ code: SecCode) -> CodeSigningIdentity? {
     var staticCode: SecStaticCode?
     guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess,
           let staticCode
@@ -5249,23 +5254,32 @@ private func codeSigningTeamIdentifier(_ code: SecCode) -> String? {
         SecCSFlags(rawValue: kSecCSSigningInformation),
         &info
     ) == errSecSuccess,
-          let dict = info as? [String: Any],
-          let teamId = dict[kSecCodeInfoTeamIdentifier as String] as? String,
-          !teamId.isEmpty
+          let dict = info as? [String: Any]
     else {
         return nil
     }
-    return teamId
+    let teamId = dict[kSecCodeInfoTeamIdentifier as String] as? String
+    let flags = (dict[kSecCodeInfoFlags as String] as? NSNumber)?.uint32Value ?? 0
+    return CodeSigningIdentity(
+        teamIdentifier: teamId?.isEmpty == false ? teamId : nil,
+        hardenedRuntime: flags & SecCodeSignatureFlags.runtime.rawValue != 0
+    )
 }
 
-private let selfSigningTeamIdentifier: String? = {
+// Why read from this helper's own signature: it is the one input a local attacker cannot change
+// without also changing the code identity that holds the TCC grants.
+private let requiredPeerTeamIdentifier: String? = {
     var selfCode: SecCode?
     guard SecCodeCopySelf([], &selfCode) == errSecSuccess,
-          let selfCode
+          let selfCode,
+          let identity = codeSigningIdentity(selfCode)
     else {
         return nil
     }
-    return codeSigningTeamIdentifier(selfCode)
+    return AgentPeerSigningPolicy.requiredPeerTeamIdentifier(
+        helperTeamIdentifier: identity.teamIdentifier,
+        helperHasHardenedRuntime: identity.hardenedRuntime
+    )
 }()
 
 private func isSignedBySameTeam(auditToken: audit_token_t, expectedTeamId: String) -> Bool {
@@ -5276,7 +5290,7 @@ private func isSignedBySameTeam(auditToken: audit_token_t, expectedTeamId: Strin
     guard SecCodeCopyGuestWithAttributes(nil, attributes, [], &guestCode) == errSecSuccess,
           let guestCode,
           SecCodeCheckValidity(guestCode, [], nil) == errSecSuccess,
-          let peerTeamId = codeSigningTeamIdentifier(guestCode)
+          let peerTeamId = codeSigningIdentity(guestCode)?.teamIdentifier
     else {
         return false
     }
@@ -5291,14 +5305,14 @@ private func isAuthorizedAgentPeer(fd: Int32) -> Bool {
     else {
         return false
     }
-    // On Team-ID-signed builds, require cryptographic SecCode verification via LOCAL_PEERTOKEN.
-    if let expectedTeamId = selfSigningTeamIdentifier {
+    // Release-signed helpers require cryptographic SecCode verification via LOCAL_PEERTOKEN.
+    if let expectedTeamId = requiredPeerTeamIdentifier {
         guard let auditToken = peerAuditToken(fd) else {
             return false
         }
         return isSignedBySameTeam(auditToken: auditToken, expectedTeamId: expectedTeamId)
     }
-    // Unsigned/ad-hoc local dev builds fall back to bundle-id matching.
+    // Dev helpers (ad-hoc or locally signed) are driven by an ad-hoc Electron, so they match bundle ids.
     if isTrustedOrcaApplication(pid) {
         return true
     }

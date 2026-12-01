@@ -36,6 +36,9 @@ describe('browser tunnel destination policy', () => {
     ['fe80::1', 80],
     ['fe80::1%eth0', 80],
     ['fe80::1%25en0', 80],
+    ['[fe80::1%25eth0]', 80],
+    ['[::ffff:169.254.169.254]', 80],
+    ['[169.254.169.254]', 80],
     ['100.100.100.200', 80],
     ['metadata.google.internal', 80],
     ['METADATA.google.internal.', 80],
@@ -61,7 +64,11 @@ describe('browser tunnel destination policy', () => {
       '::1',
       '0.0.0.0',
       '0.0.0.1',
-      '::ffff:0.0.0.1'
+      '0x00000001',
+      '::ffff:0.0.0.1',
+      '::ffff:0:1',
+      '[::1]',
+      '[::ffff:127.0.0.1]'
     ]) {
       expect(browserTunnelTargetBlockReason(host, 6768)).toBe('orca_listener')
     }
@@ -122,7 +129,9 @@ describe('remote (SSH/WSL) browser tunnel routes', () => {
       '2852039166',
       '0xa9.0xfe.0xa9fe',
       'fe80::1%eth0',
-      'fe80::1%25en0'
+      'fe80::1%25en0',
+      '[fe80::1%25eth0]',
+      '[::ffff:169.254.169.254]'
     ]) {
       expect(() => connect({ host, port: 80 })).toThrow(BrowserTunnelDestinationBlockedError)
     }

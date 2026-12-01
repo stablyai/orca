@@ -85,6 +85,12 @@ function stripIpv6Zone(address: string): string {
   return zoneIndex > 0 && address.includes(':') ? address.slice(0, zoneIndex) : address
 }
 
+// A proxy CONNECT authority accepts `[literal]`, so brackets must not hide a literal from the checks.
+function bareAddressLiteral(host: string): string {
+  const unbracketed = host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host
+  return stripIpv6Zone(unbracketed)
+}
+
 type BlockRule = [address: string, prefix: number, type: 'ipv4' | 'ipv6']
 
 function buildBlockList(rules: readonly BlockRule[]): BlockList {
@@ -180,7 +186,7 @@ export function browserTunnelRemoteTargetBlockReason(
   if (METADATA_HOSTNAMES.has(normalized)) {
     return 'link_local'
   }
-  const bare = stripIpv6Zone(host)
+  const bare = bareAddressLiteral(host)
   const address = isIP(bare) === 0 ? inetAtonIPv4(normalized) : bare
   const family = address ? isIP(address) : 0
   return family !== 0 &&
@@ -207,7 +213,7 @@ export function browserTunnelTargetBlockReason(
   ) {
     return 'orca_listener'
   }
-  const bare = stripIpv6Zone(host)
+  const bare = bareAddressLiteral(host)
   return browserTunnelAddressBlockReason(
     isIP(bare) === 0 ? (inetAtonIPv4(normalized) ?? bare) : bare,
     port
