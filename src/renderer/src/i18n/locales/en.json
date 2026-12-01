@@ -1230,6 +1230,18 @@
       },
       "sessionHost": {
         "sshDetail": "Pages for this SSH host open on this computer."
+      },
+      "annotateButton": {
+        "grab": "Grab",
+        "annotate": "Annotate",
+        "title": "Annotate button click",
+        "description": "Which tool starts when you click the Annotate button in the address bar. Right-click it for the others.",
+        "searchKeywords": {
+          "annotate": "annotate",
+          "grab": "grab",
+          "comment": "comment",
+          "default": "default"
+        }
       }
     },
     "agents": {

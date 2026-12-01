@@ -13,7 +13,9 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { useAppStore } from '@/store/index'
 import type { GrabIntent } from '../../../../../../shared/browser/element-grab/browser-grab-types'
+import { getBrowserAnnotateButtonIntent } from '../../../../../../shared/browser/element-grab/browser-annotate-button-tool'
 import { BROWSER_ANNOTATE_BUTTON_ATTRIBUTE } from '../../annotate/palette/palette-focus-and-fit'
 import {
   MarkupDrawHintPopover,
@@ -116,7 +118,7 @@ export function BrowserAnnotateToolMenuItems({
   )
 }
 
-/** Grab, Annotate and Draw are one mode with three flavours: click grabs, right-click offers the rest. */
+/** Grab, Annotate and Draw are one mode with three flavours: click starts Grab (or Annotate, per Settings), right-click offers the rest. */
 export function BrowserAnnotateToolButton({
   tools,
   markup,
@@ -129,6 +131,9 @@ export function BrowserAnnotateToolButton({
   showTourAnchors: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const clickIntent = useAppStore((s) =>
+    getBrowserAnnotateButtonIntent(s.settings?.browserAnnotateButtonTool)
+  )
   const [menuOpen, setMenuOpen] = useState(false)
   const { showHint, dismissHint } = useMarkupDrawHintState(
     markup.canShowDiscoveryHint,
@@ -151,8 +156,8 @@ export function BrowserAnnotateToolButton({
     } else if (tools.activeIntent) {
       tools.onStartIntent(tools.activeIntent)
     } else {
-      // Grab is the palette's first and default tool.
-      tools.onStartIntent('copy')
+      // Grab unless Settings > Browser chose Annotate for the click.
+      tools.onStartIntent(clickIntent)
     }
   }
   const startDraw = (): void => {
@@ -160,15 +165,17 @@ export function BrowserAnnotateToolButton({
     markup.onToggle()
   }
   const hasNotes = Boolean(notes) && tools.annotationCount > 0
-  // A click opens Grab, so the button is named for the whole mode, not for Annotate.
+  // A click opens Grab by default, so the button is named for the whole mode, not for Annotate.
   const modeLabel = t('browser.toolbar.annotateMode', 'Annotate, grab or draw')
   // The palette over the page now carries the per-tool detail, so the button names the whole mode.
-  // The chord shown is Grab's: it does what a click does. No annotate chord means none are wired (doc preview).
+  // The chord shown is the clicked tool's: it does what a click does. No annotate chord means none are wired (doc preview).
+  const clickShortcutLabel =
+    clickIntent === 'annotate' ? tools.annotateShortcutLabel : tools.grabShortcutLabel
   const primaryTooltip = active
     ? t('browser.annotatePalette.doneTitle', 'Done (Esc)')
-    : tools.annotateShortcutLabel && tools.grabShortcutLabel
+    : tools.annotateShortcutLabel && clickShortcutLabel
       ? t('browser.toolbar.annotateModeWithShortcut', 'Annotate, grab or draw ({{value0}})', {
-          value0: tools.grabShortcutLabel
+          value0: clickShortcutLabel
         })
       : modeLabel
 
