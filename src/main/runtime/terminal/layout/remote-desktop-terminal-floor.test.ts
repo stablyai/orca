@@ -27,6 +27,11 @@ describe('RemoteDesktopTerminalFloor last claimed viewport', () => {
       rows: 52
     })
 
+    await headless.unregisterViewers('pty-a', ['sub-a'])
+    await headless.updateViewer('pty-c', 'sub-c', 'client-b', 180, 60, true)
+    await headless.updateViewer('pty-a', 'sub-a2', 'client-a', 80, 20, false)
+    expect(headless.lastClaimedViewport()).toEqual({ cols: 180, rows: 60 })
+
     const windowed = floor(true)
     await windowed.updateViewer('pty-a', 'sub-a', 'client-a', 149, 52, true)
     expect(windowed.lastClaimedViewport()).toBeUndefined()

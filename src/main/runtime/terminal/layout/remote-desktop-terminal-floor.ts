@@ -137,6 +137,8 @@ export class RemoteDesktopTerminalFloor {
       claim || (!this.owners.has(ptyId) && this.orphanedOwnerClientIds.get(ptyId) === clientId)
     if (claims) {
       this.ensureHostReclaimTarget(ptyId)
+    }
+    if (claim) {
       this.noteClaim(viewport)
     }
     let viewers = this.viewers.get(ptyId)
