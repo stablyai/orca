@@ -15,7 +15,8 @@ export function cutHeldOutput(
   held: readonly HeldOutputLine[],
   chars: number,
   max = HELD_MAX_CHARS,
-  maxEntries = HELD_MAX_ENTRIES
+  maxEntries = HELD_MAX_ENTRIES,
+  onDrop?: (line: string) => void
 ): { held: HeldOutputLine[]; chars: number; through: number } | null {
   let leftEntries = 0
   for (let i = 0; i < held.length; i++) {
@@ -35,6 +36,9 @@ export function cutHeldOutput(
     if (entry.seq === null) {
       kept.push(entry)
       continue
+    }
+    if (entry.line.length > 0) {
+      onDrop?.(entry.line)
     }
     left -= entry.line.length
     leftEntries -= 1
@@ -72,8 +76,12 @@ export class RelayedProviderHeldOutput {
     this.lines.push({ seq: null, line })
   }
 
-  /** A line, or (`line` '') only the cursor; past the cap the oldest goes, through the seq returned. */
-  hold(seq: number | null, line: string, mayCut: boolean): number | null {
+  /** A line, or (`line` '') only the cursor; past the cap the oldest goes, returning the cut seq and dropped lines. */
+  hold(
+    seq: number | null,
+    line: string,
+    mayCut: boolean
+  ): { through: number; dropped: string[] } | null {
     // Consecutive cursor-only entries collapse onto one so blank lines never grow the queue.
     if (seq !== null && line.length === 0 && this.lines.length > this.releasedTo) {
       const tail = this.lines.at(-1)!
@@ -93,14 +101,18 @@ export class RelayedProviderHeldOutput {
       return null
     }
     const unreleased = this.releasedTo > 0 ? this.lines.slice(this.releasedTo) : this.lines
-    const cut = cutHeldOutput(unreleased, this.chars, this.maxChars, this.maxEntries)
+    const dropped: string[] = []
+    const cut = cutHeldOutput(unreleased, this.chars, this.maxChars, this.maxEntries, (item) => {
+      dropped.push(item)
+    })
     if (cut) {
       this.lines = cut.held
       this.releasedTo = 0
       this.chars = cut.chars
       this.dataEntries = cut.held.reduce((count, entry) => count + (entry.seq !== null ? 1 : 0), 0)
+      return { through: cut.through, dropped }
     }
-    return cut?.through ?? null
+    return null
   }
 
   next(): HeldOutputLine | undefined {

@@ -5,6 +5,12 @@ import { Readable } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
 import { jsonProperty } from '../../shared/json-stream/json-value-property'
 import { createProviderRecordReader } from '../provider-process/provider-record-reader'
+import {
+  CODEX_RELAY_CONTINUATION_RETIRED,
+  CODEX_RELAY_ITEM_CONTINUATION,
+  codexRelayContinuedItemId
+} from '../codex/app-server/codex-relay-item-continuation'
+import { RelayedProviderContinuation } from './relayed-provider-continuation'
 import { RelayedProviderOutput } from './relayed-provider-output'
 
 const settle = () => new Promise((resolve) => setImmediate(resolve))
@@ -208,5 +214,174 @@ describe('relayed provider output replay pump performance contract', () => {
     // Retained entries plateau identically at 10,000 and 100,000 blank records.
     expect(retainedEntriesAtScale[0]).toBe(retainedEntriesAtScale[1])
     expect(retainedEntriesAtScale[1]).toBeLessThanOrEqual(3)
+  })
+
+  it('bounds continuation mappings across 100 and 1,000 pause/cut/resume cycles with dropped completions while retiring active rows cleanly', async () => {
+    const retainedAtScale: number[] = []
+    const delta = (itemId: string, seq: number) =>
+      JSON.stringify({
+        method: 'item/agentMessage/delta',
+        params: { threadId: 't1', itemId, delta: `${seq}:${'d'.repeat(160)}` }
+      })
+    const started = (itemId: string) =>
+      JSON.stringify({
+        method: 'item/started',
+        params: { threadId: 't1', item: { id: itemId, type: 'agentMessage', status: 'inProgress' } }
+      })
+    const completed = (itemId: string) =>
+      JSON.stringify({
+        method: 'item/completed',
+        params: {
+          threadId: 't1',
+          item: { id: itemId, type: 'agentMessage', status: 'completed', text: 'done' }
+        }
+      })
+
+    for (const cycles of [100, 1_000]) {
+      const stdout = new Readable({ read() {} })
+      const output = new RelayedProviderOutput({
+        stdout,
+        passWhileHeld: () => false,
+        heldMaxChars: 1_024,
+        ack: async () => {},
+        onHeldCut: (through, dropped) => {
+          const create = () =>
+            new RelayedProviderContinuation(CODEX_RELAY_ITEM_CONTINUATION, 'r', through, through)
+          output.extendContinuation(create, through, dropped)
+        }
+      })
+      const activeContinuations = new Set<string>()
+      const retiredItems = new Set<string>()
+      let pauseOnNextContinuation = false
+      const reader = createProviderRecordReader({
+        stdout: Object.assign(stdout, { relayRecords: output.recordTaking }),
+        onRecord: (record) => {
+          const method = jsonProperty(record, 'method')
+          const params = jsonProperty(record, 'params')
+          const itemId = jsonProperty(params, 'itemId')
+          const nestedId = jsonProperty(jsonProperty(params, 'item'), 'id')
+          const id =
+            typeof itemId === 'string' ? itemId : typeof nestedId === 'string' ? nestedId : null
+          if (method === CODEX_RELAY_CONTINUATION_RETIRED && id) {
+            activeContinuations.delete(id)
+            const continued = codexRelayContinuedItemId(id)
+            if (continued !== null) {
+              retiredItems.add(continued)
+            }
+            return
+          }
+          if (id && codexRelayContinuedItemId(id) !== null) {
+            activeContinuations.add(id)
+            if (pauseOnNextContinuation) {
+              pauseOnNextContinuation = false
+              reader.pause()
+            }
+          }
+        },
+        onRejected: () => {},
+        onFatal: () => {}
+      })
+      await settle()
+      output.restartAt(0)
+
+      let seq = 1
+      // Open a long-lived item and force an initial cut so it stays active across all cycles.
+      output.line('relayData', seq++, started('active'))
+      for (let i = 0; i < 8; i += 1) {
+        output.line('relayData', seq++, delta('active', seq))
+      }
+      pauseOnNextContinuation = true
+      const released = output.release()
+      await settle()
+      expect(activeContinuations.size).toBe(1)
+
+      let previousItem: string | null = null
+      for (let cycle = 1; cycle <= cycles; cycle += 1) {
+        const currentItem = `m-${cycle}`
+        if (previousItem !== null) {
+          output.line('relayData', seq++, completed(previousItem))
+        }
+        output.line('relayData', seq++, started(currentItem))
+        for (let i = 0; i < 8; i += 1) {
+          output.line('relayData', seq++, delta(currentItem, seq))
+        }
+        pauseOnNextContinuation = true
+        reader.resume()
+        await settle()
+        previousItem = currentItem
+      }
+
+      retainedAtScale.push(output.continuationMappings())
+      expect(output.continuationMappings()).toBeLessThanOrEqual(2)
+
+      // Complete both the long-lived active item and the last cycle's item; both retire cleanly.
+      if (previousItem !== null) {
+        output.line('relayData', seq++, completed(previousItem))
+      }
+      output.line('relayData', seq++, completed('active'))
+      reader.resume()
+      await released
+      await settle()
+      expect(retiredItems.has('active')).toBe(true)
+      expect(previousItem !== null && retiredItems.has(previousItem)).toBe(true)
+      expect(output.continuationMappings()).toBe(0)
+    }
+
+    // Retained mappings plateau at O(active continuations) identically at N and 10N.
+    expect(retainedAtScale[0]).toBeLessThanOrEqual(2)
+    expect(retainedAtScale[1]).toBeLessThanOrEqual(2)
+    expect(retainedAtScale[0]).toBe(retainedAtScale[1])
+  })
+
+  it('retains zero held entries and characters after stop() or stdout.destroy() at 100 and 1,000 records while leaving unread unacked', async () => {
+    const pad = 'c'.repeat(1_024)
+
+    for (const mode of ['stop', 'destroy'] as const) {
+      for (const total of [100, 1_000]) {
+        const stdout = new Readable({ read() {} })
+        const acks: number[] = []
+        const output = new RelayedProviderOutput({
+          stdout,
+          passWhileHeld: () => false,
+          ack: async (seq) => {
+            acks.push(seq)
+          }
+        })
+        const taken: number[] = []
+        const reader = createProviderRecordReader({
+          stdout: Object.assign(stdout, { relayRecords: output.recordTaking }),
+          onRecord: (record) => {
+            const n = Number(jsonProperty(record, 'n'))
+            taken.push(n)
+            if (n === 1) {
+              reader.pause()
+            }
+          },
+          onRejected: () => {},
+          onFatal: () => {}
+        })
+        await settle()
+        output.restartAt(0)
+        for (let n = 1; n <= total; n += 1) {
+          output.line('relayData', n, JSON.stringify({ n, pad }))
+        }
+        const released = output.release()
+        await settle()
+        expect(taken).toEqual([1])
+        expect(output.heldEntries()).toBe(total - 1)
+        expect(output.heldChars()).toBeGreaterThan(0)
+
+        if (mode === 'stop') {
+          output.stop()
+        } else {
+          stdout.destroy()
+        }
+        await released
+        await output.settle()
+        expect(output.heldEntries()).toBe(0)
+        expect(output.heldChars()).toBe(0)
+        expect(acks.every((seq) => seq <= 1)).toBe(true)
+      }
+    }
   })
 })

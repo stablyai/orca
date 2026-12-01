@@ -11,12 +11,13 @@ export const EXIT_AFTER_OUTPUT_WAIT_MS = 10_000
 export type ParkedRelayExit = { exit: ProviderRelayExit; lost: boolean }
 
 /**
- * Tracks an exit parked behind held replay output and arms a bounded drain timeout once output
- * release starts so a paused consumer cannot hide a terminated agent indefinitely.
+ * Tracks an exit parked behind held replay output and arms a bounded stall timeout only when output
+ * release stalls (paused or backpressured) so a progressing replay finishes without truncation.
  */
 export class RelayedProviderParkedExit {
   private parked: ParkedRelayExit | null = null
   private releasing = false
+  private stalled = false
   private timer: ReturnType<typeof setTimeout> | null = null
 
   constructor(
@@ -26,20 +27,33 @@ export class RelayedProviderParkedExit {
 
   park(exit: ProviderRelayExit, lost: boolean): void {
     this.parked ??= { exit, lost }
-    if (this.releasing) {
+    if (this.releasing && this.stalled) {
       this.arm()
     }
   }
 
   markReleasing(): void {
     this.releasing = true
-    if (this.parked) {
+    if (this.parked && this.stalled) {
+      this.arm()
+    }
+  }
+
+  noteProgress(): void {
+    this.stalled = false
+    this.clear()
+  }
+
+  noteStalled(): void {
+    this.stalled = true
+    if (this.releasing && this.parked) {
       this.arm()
     }
   }
 
   take(): ParkedRelayExit | null {
     this.clear()
+    this.stalled = false
     const current = this.parked
     this.parked = null
     return current
@@ -58,6 +72,7 @@ export class RelayedProviderParkedExit {
     }
     this.timer = setTimeout(() => {
       this.timer = null
+      this.stalled = false
       const current = this.parked
       this.parked = null
       if (current) {

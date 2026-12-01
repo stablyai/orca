@@ -104,13 +104,14 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
       ...(options.passWhileHeld ? { passWhileHeld: options.passWhileHeld } : {}),
       ...(options.ackFloor ? { ackFloor: options.ackFloor } : {}),
       ...(options.heldMaxChars !== undefined ? { heldMaxChars: options.heldMaxChars } : {}),
-      onHeldCut: (through) => {
+      onReplayProgress: () => this.parkedExit.noteProgress(),
+      onReplayStalled: () => this.parkedExit.noteStalled(),
+      onHeldCut: (through, dropped) => {
         const hook = options.continuation
         if (hook) {
-          this.output.extendContinuation(
-            () => new RelayedProviderContinuation(hook, options.relayId, through, through),
-            through
-          )
+          const create = () =>
+            new RelayedProviderContinuation(hook, options.relayId, through, through)
+          this.output.extendContinuation(create, through, dropped)
         }
       }
     })
@@ -227,6 +228,9 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     await this.writing
     await (handingOff ? this.output.flush(waitMs) : this.output.settle())
   }
+
+  /** Buffered held replay stats (entries and characters). */
+  heldStats = () => ({ entries: this.output.heldEntries(), chars: this.output.heldChars() })
 
   /** The attach's replay is in the journal and acked, so ending the agent loses none of it (false
    *  before any attach). */

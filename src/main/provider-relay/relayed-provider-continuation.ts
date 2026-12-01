@@ -72,8 +72,13 @@ export class RelayedProviderContinuation {
     this.awaited = new Set(resumable ? [...(cutKeys ?? [])].filter(awaits) : [])
   }
 
-  /** Extends this continuation across another held-output cut without losing active moved rows. */
-  extendCut(through: number): void {
+  /** Active moved item continuations currently tracked. */
+  get activeMovedCount(): number {
+    return this.moved.size
+  }
+
+  /** Extends this continuation across another held-output cut while retiring items completed or restarted in the dropped prefix. */
+  extendCut(through: number, droppedLines?: readonly string[]): void {
     this.cutThrough = Math.max(this.cutThrough, through)
     this.replayThrough = Math.max(this.replayThrough, through)
     this.open = null
@@ -83,6 +88,19 @@ export class RelayedProviderContinuation {
     this.started.clear()
     this.sinceMoved = 0
     this.pruned = false
+    if (droppedLines && (this.moved.size > 0 || this.continuedInPlace.size > 0)) {
+      for (const line of droppedLines) {
+        if (this.moved.size === 0 && this.continuedInPlace.size === 0) {
+          break
+        }
+        const item = this.hook.item(line)
+        if (item && (item.end || item.start)) {
+          this.moved.delete(item.key)
+          this.whole.delete(item.key)
+          this.continuedInPlace.delete(item.key)
+        }
+      }
+    }
   }
 
   private lastSeq = 0

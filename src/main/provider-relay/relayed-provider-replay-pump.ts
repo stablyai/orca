@@ -21,6 +21,8 @@ export function startHeldReplayPump(options: {
   held: () => RelayedProviderHeldOutput | null
   stopped: () => boolean
   push: (entry: HeldOutputLine) => boolean
+  onProgress?: () => void
+  onStalled?: () => void
   onFinish: (complete: boolean) => void
 }): ReplayPumpHandle | null {
   const { stdout } = options
@@ -108,10 +110,16 @@ export function startHeldReplayPump(options: {
       }
       if (stdout.isPaused()) {
         waitingForConsumer = true
+        options.onStalled?.()
         return
       }
       let chars = 0
+      let pushedAny = false
       for (let entry = options.held()?.next(); entry; entry = options.held()?.next()) {
+        if (!pushedAny) {
+          pushedAny = true
+          options.onProgress?.()
+        }
         const ok = options.push(entry)
         if (finished || options.stopped() || stdoutClosed()) {
           finish(false)
@@ -121,6 +129,7 @@ export function startHeldReplayPump(options: {
         if (!ok || stdout.isPaused()) {
           if (options.held()?.more) {
             waitingForConsumer = true
+            options.onStalled?.()
             return
           }
           break

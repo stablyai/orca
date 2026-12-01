@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   EMPTY_RELAY_ATTACH,
   fakeProviderRelayChannel
@@ -349,5 +349,110 @@ describe('relayed provider child', () => {
     reader.resume()
     await turns()
     expect([...activeContinuations]).toEqual([])
+  })
+
+  it('delivers 100/100 records on an unpaused multi-slice replay spanning past exitDrainWaitMs, while a stalled replay times out and clears held payload', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const waitMs = 30
+      const pad = 'x'.repeat(2_048)
+
+      // (a) Unpaused multi-slice replay spanning > waitMs delivers 100/100 records before exit.
+      const flowingRelay = fakeProviderRelayChannel({
+        attach: async () => EMPTY_RELAY_ATTACH
+      })
+      const flowingChild = new RelayedProviderChild({
+        channel: flowingRelay.channel,
+        relayId: 'r-flowing',
+        pid: 46,
+        policy,
+        passWhileHeld: () => false,
+        exitDrainWaitMs: waitMs
+      })
+      const flowingOrder: string[] = []
+      let elapsedMs = 0
+      createProviderRecordReader({
+        stdout: flowingChild.stdout,
+        onRecord: (record) => {
+          const n = Number(jsonProperty(record, 'n'))
+          flowingOrder.push(String(n))
+          // Advance past waitMs across slices (60 ms > 30 ms) without pausing the reader.
+          if (n === 1 || n === 35 || n === 70) {
+            elapsedMs += 20
+            vi.advanceTimersByTime(20)
+          }
+        },
+        onRejected: () => {},
+        onFatal: () => {}
+      })
+      flowingChild.on('exit', (code) => flowingOrder.push(`exit:${code}`))
+      await flowingChild.start(0)
+      await turns()
+      for (let n = 1; n <= 100; n += 1) {
+        flowingRelay.sink().line('relayData', n, JSON.stringify({ n, pad }))
+      }
+      flowingRelay.sink().exit({ code: 0, signal: null })
+      const flowingClosed = new Promise<void>((resolve) => flowingChild.once('close', resolve))
+      flowingChild.releaseOutput()
+      await flowingClosed
+      expect(elapsedMs).toBeGreaterThan(waitMs)
+      expect(flowingOrder).toHaveLength(101)
+      expect(flowingOrder[0]).toBe('1')
+      expect(flowingOrder[99]).toBe('100')
+      expect(flowingOrder[100]).toBe('exit:0')
+
+      // (b) Paused/stalled replay hits the stall deadline, clears local held payload, leaves unread unacked, and emits exit.
+      const stalledAcks: number[] = []
+      const stalledRelay = fakeProviderRelayChannel({
+        attach: async () => EMPTY_RELAY_ATTACH,
+        ack: async (_relayId: string, seq: number) => {
+          stalledAcks.push(seq)
+          return {}
+        }
+      })
+      const stalledChild = new RelayedProviderChild({
+        channel: stalledRelay.channel,
+        relayId: 'r-stalled',
+        pid: 47,
+        policy,
+        passWhileHeld: () => false,
+        exitDrainWaitMs: waitMs
+      })
+      const stalledSeen: string[] = []
+      const stalledReader = createProviderRecordReader({
+        stdout: stalledChild.stdout,
+        onRecord: (record) => {
+          stalledSeen.push(String(jsonProperty(record, 'n')))
+          if (stalledSeen.length === 1) {
+            stalledReader.pause()
+          }
+        },
+        onRejected: () => {},
+        onFatal: () => {}
+      })
+      await stalledChild.start(0)
+      await turns()
+      for (let n = 1; n <= 100; n += 1) {
+        stalledRelay.sink().line('relayData', n, JSON.stringify({ n, pad }))
+      }
+      const stalledClosed = new Promise<number | null>((resolve) =>
+        stalledChild.once('close', (code: number | null) => resolve(code))
+      )
+      stalledChild.releaseOutput()
+      await turns()
+      expect(stalledSeen).toEqual(['1'])
+      expect(stalledChild.heldStats().entries).toBe(99)
+      expect(stalledChild.heldStats().chars).toBeGreaterThan(0)
+
+      stalledRelay.sink().exit({ code: 7, signal: null })
+      await vi.advanceTimersByTimeAsync(waitMs)
+      expect(await stalledClosed).toBe(7)
+      expect(stalledChild.exited).toEqual({ code: 7, signal: null })
+      expect(stalledSeen).toEqual(['1'])
+      expect(stalledChild.heldStats()).toEqual({ entries: 0, chars: 0 })
+      expect(stalledAcks.every((seq) => seq <= 1)).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
