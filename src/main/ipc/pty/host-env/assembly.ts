@@ -1,4 +1,4 @@
-import { applyClaudeAgentViewEnv, stripInheritedClaudePluginDir } from './claude-agent-view'
+import * as claudeAgentView from './claude-agent-view'
 import { resolveSetupAgentSequenceLaunchCommand } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import {
   detectExplicitPiAgentKindFromCommand,
@@ -51,7 +51,7 @@ export function buildPtyHostEnv(
   const openCodeConfig = captureOpenCodeSourceConfig(baseEnv, opts.userDataPath)
   const launchCommandHint = resolveSetupAgentSequenceLaunchCommand(baseEnv, opts.launchCommand)
   applyManagedDataAccountEnvironment(baseEnv, { ...opts, launchCommand: launchCommandHint })
-  applyClaudeAgentViewEnv(baseEnv, opts)
+  claudeAgentView.applyClaudeAgentViewEnv(baseEnv, opts)
   const explicitPiAgentKind = isPiCompatibleAgentType(opts.launchAgent)
     ? opts.launchAgent
     : opts.launchAgent === undefined
@@ -119,7 +119,7 @@ export function buildPtyHostEnv(
   }
 
   // Remove inherited hook coordinates before injecting the owning pane's receiver.
-  stripInheritedClaudePluginDir(baseEnv, CLAUDE_HOOK_PLUGIN_DIR_ENV)
+  claudeAgentView.stripInheritedClaudePluginDir(baseEnv, CLAUDE_HOOK_PLUGIN_DIR_ENV)
   for (const key of AGENT_HOOK_RUNTIME_ENV_KEYS) {
     delete baseEnv[key]
   }
@@ -150,6 +150,7 @@ export function buildPtyHostEnv(
       if (claude) {
         baseEnv.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR = claude.pluginDir
         baseEnv.ORCA_CLAUDE_CONFIG_DIR = claude.configDir
+        claudeAgentView.applyWslClaudeRefusedConfigDirsEnv(baseEnv, claude)
       }
       // OpenCode must load status hooks from its guest-resident overlay.
       const opencodeOverlayDir = openCodeAgent

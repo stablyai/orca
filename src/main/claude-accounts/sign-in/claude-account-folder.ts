@@ -17,6 +17,7 @@ import { resolveClaudeGlobalConfigFile } from '../../claude/configuration/claude
 import { execSecurityCommand } from '../../macos-keychain/generic-password'
 import { describeClaudeProfile, readClaudeProfileObject } from '../profiles/claude-profile-paths'
 import { claudeConfigDirSpellings, claudeKeychainService } from '../runtime-auth/keychain'
+import { claudeAccountRefusals } from '../../claude/cli-capabilities/claude-account-refusals'
 
 export type ClaudeFolderLogin = {
   email: string
@@ -205,6 +206,8 @@ export async function removeClaudeAccountFolder(
     executionHostId: 'local',
     runtime: 'host'
   })
+  // A policy probe still running under this account would recreate the folder.
+  await claudeAccountRefusals.forget('local', home)
   if (process.platform === 'darwin') {
     for (const spelling of claudeConfigDirSpellings(home, homedir())) {
       // Each delete removes only one Keychain item for this service.

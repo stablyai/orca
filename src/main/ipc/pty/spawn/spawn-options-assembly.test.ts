@@ -90,14 +90,12 @@ describe('Windows missing Git Bash fallback during spawn preparation', () => {
 
     const result = await assemble({
       launchCommand: 'claude',
-      env: { ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR: "C:\\Users\\dev\\bob's plugin" },
       shellOverride: 'git-bash',
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: assemblePtySpawnLaunchOptions only reads terminalWindowsShell in this test.
       getSettings: () => ({ terminalWindowsShell: 'git-bash' }) as never
     })
 
     expect(result.spawnOptions.shellOverride).toBe('powershell.exe')
-    expect(result.spawnOptions.command).toBe("claude --plugin-dir 'C:\\Users\\dev\\bob''s plugin'")
   })
 
   it('keeps POSIX quoting and git-bash shellOverride when Git Bash is installed', async () => {
@@ -111,15 +109,11 @@ describe('Windows missing Git Bash fallback during spawn preparation', () => {
 
     const result = await assemble({
       launchCommand: 'claude',
-      env: { ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR: "C:\\Users\\dev\\bob's plugin" },
       shellOverride: 'git-bash',
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: assemblePtySpawnLaunchOptions only reads terminalWindowsShell in this test.
       getSettings: () => ({ terminalWindowsShell: 'git-bash' }) as never
     })
 
     expect(result.spawnOptions.shellOverride).toBe('git-bash')
-    expect(result.spawnOptions.command).toBe(
-      `claude --plugin-dir 'C:'"\\\\"'Users'"\\\\"'dev'"\\\\"'bob'"'"'s plugin'`
-    )
   })
 })

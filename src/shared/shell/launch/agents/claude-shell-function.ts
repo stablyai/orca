@@ -12,18 +12,31 @@ export function getPosixClaudeShellFunction(): string {
   return `__orca_claude_binary="$(unalias claude 2>/dev/null || :; command -v claude 2>/dev/null || :)"
 # Why typeset -f: a user's own claude function wins; command -v prints its bare name, which -x tests against the cwd.
 if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && -x "\${__orca_claude_binary}" ]] &&
-   [[ -n "\${ORCA_CLAUDE_PROFILE_POINTER:-}" || -n "\${${CLAUDE_HOOK_PLUGIN_DIR_ENV}:-}" || "\${${ORCA_IMAGE_PROTOCOL_ENV}:-}" == '${ORCA_IMAGE_PROTOCOL_VALUE}' ]]; then
+   [[ -n "\${ORCA_CLAUDE_PROFILE_POINTER:-}" || -n "\${${CLAUDE_HOOK_PLUGIN_DIR_ENV}:-}" || -n "\${ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR:-}" || "\${${ORCA_IMAGE_PROTOCOL_ENV}:-}" == '${ORCA_IMAGE_PROTOCOL_VALUE}' ]]; then
   # Why: a config folder Orca never hooked gets Orca's hooks from its plugin; one already carrying them would post twice.
+  # Policy that refuses plugins for the account ($2, else $1, else the default) refuses the launch, so drop Orca's.
   function __orca_claude_hook_plugin {
-    local __orca_plugin="\${${CLAUDE_HOOK_PLUGIN_DIR_ENV}:-}" __orca_sep=':'
-    __orca_claude_plugins=
+    local __orca_plugin="\${${CLAUDE_HOOK_PLUGIN_DIR_ENV}:-}" __orca_view="\${ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR:-}" __orca_sep=':'
+    local __orca_account="\${2:-\${1:-\${HOME:-}/.claude}}" __orca_rest __orca_dir __orca_nl=$'\\n'
+    __orca_claude_plugins="\${CLAUDE_CODE_PLUGIN_DIRS:-}"
+    # Why: a Windows path means a Windows Claude, which splits this list on semicolons; Git Bash (bash 4+) compares any case.
+    case "$__orca_plugin$__orca_view" in [A-Za-z]:*) __orca_sep=';'; __orca_account="\${__orca_account,,}" ;; esac
+    case "$__orca_nl\${ORCA_CLAUDE_REFUSED_CONFIG_DIRS:-}$__orca_nl" in *"$__orca_nl\${__orca_account%/}$__orca_nl"*)
+      __orca_rest="$__orca_claude_plugins$__orca_sep" __orca_claude_plugins=
+      while [ -n "$__orca_rest" ]; do
+        __orca_dir="\${__orca_rest%%"$__orca_sep"*}" __orca_rest="\${__orca_rest#*"$__orca_sep"}"
+        [ -z "$__orca_dir" ] || [ "$__orca_dir" = "$__orca_plugin" ] || [ "$__orca_dir" = "$__orca_view" ] ||
+          __orca_claude_plugins="\${__orca_claude_plugins:+$__orca_claude_plugins$__orca_sep}$__orca_dir"
+      done
+      return 0 ;;
+    esac
+    case "$__orca_sep$__orca_claude_plugins$__orca_sep" in *"$__orca_sep$__orca_view$__orca_sep"*) ;; *)
+      [ -z "$__orca_view" ] || __orca_claude_plugins="\${__orca_claude_plugins:+$__orca_claude_plugins$__orca_sep}$__orca_view" ;; esac
     [ -n "$1" ] && [ "$1" != "\${ORCA_CLAUDE_INJECTED_CONFIG_DIR:-}" ] && [ -n "$__orca_plugin" ] || return 0
-    # Why: a Windows path means a Windows Claude, which splits this list on semicolons.
-    case "$__orca_plugin" in [A-Za-z]:*) __orca_sep=';' ;; esac
-    case "$__orca_sep\${CLAUDE_CODE_PLUGIN_DIRS:-}$__orca_sep" in *"$__orca_sep$__orca_plugin$__orca_sep"*) return 0 ;; esac
+    case "$__orca_sep$__orca_claude_plugins$__orca_sep" in *"$__orca_sep$__orca_plugin$__orca_sep"*) return 0 ;; esac
     [ -f "$__orca_plugin/hooks/hooks.json" ] || return 0
     ! grep -qsE '${CLAUDE_MANAGED_HOOK_COMMAND_PATTERN}' "$1/settings.json" || return 0
-    __orca_claude_plugins="\${CLAUDE_CODE_PLUGIN_DIRS:+$CLAUDE_CODE_PLUGIN_DIRS$__orca_sep}$__orca_plugin"
+    __orca_claude_plugins="\${__orca_claude_plugins:+$__orca_claude_plugins$__orca_sep}$__orca_plugin"
   }
   function claude {
     local __orca_claude_home __orca_claude_pointer="\${ORCA_CLAUDE_PROFILE_POINTER:-}" __orca_claude_plugins
@@ -32,7 +45,7 @@ if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && 
     fi
     if [ -z "$__orca_claude_pointer" ]; then
       __orca_claude_hook_plugin "\${CLAUDE_CONFIG_DIR:-}"
-      if [ -n "$__orca_claude_plugins" ]; then local -x CLAUDE_CODE_PLUGIN_DIRS="$__orca_claude_plugins"; fi
+      if [ "$__orca_claude_plugins" != "\${CLAUDE_CODE_PLUGIN_DIRS:-}" ]; then local -x CLAUDE_CODE_PLUGIN_DIRS="$__orca_claude_plugins"; fi
       command claude "$@"; return
     fi
     # Why: a WSL pane's pointer is relative to the guest home, which the host cannot know at spawn.
@@ -41,7 +54,7 @@ if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && 
     if [ -n "\${CLAUDE_CONFIG_DIR:-}" ] && [ "$CLAUDE_CONFIG_DIR" != "\${ORCA_CLAUDE_INJECTED_CONFIG_DIR:-}" ] &&
       { [ -z "\${ORCA_CLAUDE_USER_CONFIG_DIR:-}" ] || [ "\${CLAUDE_CONFIG_DIR%/}" != "\${ORCA_CLAUDE_USER_CONFIG_DIR%/}" ]; }; then
       __orca_claude_hook_plugin "$CLAUDE_CONFIG_DIR"
-      if [ -n "$__orca_claude_plugins" ]; then local -x CLAUDE_CODE_PLUGIN_DIRS="$__orca_claude_plugins"; fi
+      if [ "$__orca_claude_plugins" != "\${CLAUDE_CODE_PLUGIN_DIRS:-}" ]; then local -x CLAUDE_CODE_PLUGIN_DIRS="$__orca_claude_plugins"; fi
       command claude "$@"; return
     fi
     # Why exec: bash can keep the subshell leading Claude's foreground group; zsh exec runs functions, hence unset -f.
@@ -49,15 +62,18 @@ if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && 
     if [ -z "$__orca_claude_home" ] && [ -n "\${CLAUDE_CONFIG_DIR:-}" ] && [ -n "\${ORCA_CLAUDE_USER_CONFIG_DIR:-}" ]; then
       __orca_claude_hook_plugin "$ORCA_CLAUDE_USER_CONFIG_DIR"
       ( unset ORCA_CLAUDE_INJECTED_CONFIG_DIR; export CLAUDE_CONFIG_DIR="$ORCA_CLAUDE_USER_CONFIG_DIR"
-        [ -z "$__orca_claude_plugins" ] || export CLAUDE_CODE_PLUGIN_DIRS="$__orca_claude_plugins"; unset -f claude; exec claude "$@" ); return
+        [ "$__orca_claude_plugins" = "\${CLAUDE_CODE_PLUGIN_DIRS:-}" ] || export CLAUDE_CODE_PLUGIN_DIRS="$__orca_claude_plugins"; unset -f claude; exec claude "$@" ); return
     fi
     if [ -z "$__orca_claude_home" ]; then
-      ( unset CLAUDE_CONFIG_DIR ORCA_CLAUDE_INJECTED_CONFIG_DIR; unset -f claude; exec claude "$@" ); return
+      __orca_claude_hook_plugin ""
+      ( unset CLAUDE_CONFIG_DIR ORCA_CLAUDE_INJECTED_CONFIG_DIR; [ "$__orca_claude_plugins" = "\${CLAUDE_CODE_PLUGIN_DIRS:-}" ] || export CLAUDE_CODE_PLUGIN_DIRS="$__orca_claude_plugins"; unset -f claude; exec claude "$@" ); return
     fi
     case "$__orca_claude_home" in /*|[A-Za-z]:*) ;; *) return 1 ;; esac
     # Why -m 700: matches the folder Orca's setup creates; a credentials folder stays private.
     [ -d "$__orca_claude_home" ] || mkdir -p -m 700 -- "$__orca_claude_home" 2>/dev/null
-    ( export CLAUDE_CONFIG_DIR="$__orca_claude_home" ORCA_CLAUDE_INJECTED_CONFIG_DIR="$__orca_claude_home"; unset -f claude; exec claude "$@" )
+    __orca_claude_hook_plugin "" "$__orca_claude_home"
+    ( export CLAUDE_CONFIG_DIR="$__orca_claude_home" ORCA_CLAUDE_INJECTED_CONFIG_DIR="$__orca_claude_home"
+      [ "$__orca_claude_plugins" = "\${CLAUDE_CODE_PLUGIN_DIRS:-}" ] || export CLAUDE_CODE_PLUGIN_DIRS="$__orca_claude_plugins"; unset -f claude; exec claude "$@" )
   }
 fi
 unset __orca_claude_binary
@@ -68,23 +84,35 @@ unset __orca_claude_binary
 export function getFishClaudeShellFunction(): string {
   return `
 set -l __orca_claude_type (type -t claude 2>/dev/null)
-if test "$__orca_claude_type" = file; and begin; test -n "$ORCA_CLAUDE_PROFILE_POINTER"; or test -n "$${CLAUDE_HOOK_PLUGIN_DIR_ENV}"; or test "$${ORCA_IMAGE_PROTOCOL_ENV}" = '${ORCA_IMAGE_PROTOCOL_VALUE}'; end
+if test "$__orca_claude_type" = file; and begin; test -n "$ORCA_CLAUDE_PROFILE_POINTER"; or test -n "$${CLAUDE_HOOK_PLUGIN_DIR_ENV}"; or test -n "$ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR"; or test "$${ORCA_IMAGE_PROTOCOL_ENV}" = '${ORCA_IMAGE_PROTOCOL_VALUE}'; end
   # Why: a config folder Orca never hooked gets Orca's hooks from its plugin; one already carrying them would post twice.
+  # Policy that refuses plugins for the account ($argv[2], else $argv[1], else the default) refuses the launch, so drop Orca's.
   function __orca_claude_hook_plugin
     set -l plugin "$${CLAUDE_HOOK_PLUGIN_DIR_ENV}"
-    test -n "$argv[1]"; and test "$argv[1]" != "$ORCA_CLAUDE_INJECTED_CONFIG_DIR"; and test -n "$plugin"; or return 0
+    set -l view "$ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR"
+    set -l account $argv[2]
+    test -n "$account"; or set account "$argv[1]"
+    test -n "$account"; or set account "$HOME/.claude"
     set -l sep ':'
-    string match -qr '^[A-Za-z]:' -- "$plugin"; and set sep ';'
-    contains -- "$plugin" (string split -- $sep "$CLAUDE_CODE_PLUGIN_DIRS"); and return 0
-    test -f "$plugin/hooks/hooks.json"; or return 0
-    test -f "$argv[1]/settings.json"; and string match -qr -- '${CLAUDE_MANAGED_HOOK_COMMAND_PATTERN}' < "$argv[1]/settings.json"; and return 0
-    if test -n "$CLAUDE_CODE_PLUGIN_DIRS"; echo "$CLAUDE_CODE_PLUGIN_DIRS$sep$plugin"; else; echo "$plugin"; end
+    string match -qr '^[A-Za-z]:' -- "$plugin$view"; and set sep ';'; and set account (string lower -- $account)
+    set -l dirs (string split -n -- $sep "$CLAUDE_CODE_PLUGIN_DIRS")
+    if contains -- (string trim -r -c / -- $account) (string split -n \\n -- "$ORCA_CLAUDE_REFUSED_CONFIG_DIRS")
+      set -l kept
+      for dir in $dirs; contains -- $dir $plugin $view; or set -a kept $dir; end
+      string join -- $sep $kept
+      return 0
+    end
+    test -n "$view"; and not contains -- $view $dirs; and set -a dirs $view
+    if test -n "$argv[1]"; and test "$argv[1]" != "$ORCA_CLAUDE_INJECTED_CONFIG_DIR"; and test -n "$plugin"; and not contains -- $plugin $dirs; and test -f "$plugin/hooks/hooks.json"
+      test -f "$argv[1]/settings.json"; and string match -qr -- '${CLAUDE_MANAGED_HOOK_COMMAND_PATTERN}' < "$argv[1]/settings.json"; or set -a dirs $plugin
+    end
+    string join -- $sep $dirs
   end
   function claude
     test "$${ORCA_IMAGE_PROTOCOL_ENV}" = '${ORCA_IMAGE_PROTOCOL_VALUE}'; and not set -q CLAUDE_CODE_FORCE_TERMINAL_IMAGES; and set -lx CLAUDE_CODE_FORCE_TERMINAL_IMAGES 1
     if test -z "$ORCA_CLAUDE_PROFILE_POINTER"
       set -l plugins (__orca_claude_hook_plugin "$CLAUDE_CONFIG_DIR")
-      test -n "$plugins"; and set -lx CLAUDE_CODE_PLUGIN_DIRS "$plugins"
+      test "$plugins" = "$CLAUDE_CODE_PLUGIN_DIRS"; or set -lx CLAUDE_CODE_PLUGIN_DIRS "$plugins"
       command claude $argv
       return $status
     end
@@ -95,18 +123,20 @@ if test "$__orca_claude_type" = file; and begin; test -n "$ORCA_CLAUDE_PROFILE_P
     set -l current (string trim -r -c / -- "$CLAUDE_CONFIG_DIR")
     if test -n "$CLAUDE_CONFIG_DIR"; and test "$CLAUDE_CONFIG_DIR" != "$ORCA_CLAUDE_INJECTED_CONFIG_DIR"; and begin; test -z "$own"; or test "$current" != "$own"; end
       set -l plugins (__orca_claude_hook_plugin "$CLAUDE_CONFIG_DIR")
-      test -n "$plugins"; and set -lx CLAUDE_CODE_PLUGIN_DIRS "$plugins"
+      test "$plugins" = "$CLAUDE_CODE_PLUGIN_DIRS"; or set -lx CLAUDE_CODE_PLUGIN_DIRS "$plugins"
       command claude $argv
       return $status
     end
     # Why command env: a user env function (e.g. grc's) pipes stdout, so Claude would start in --print mode.
     if test -z "$profile"; and test -n "$CLAUDE_CONFIG_DIR"; and test -n "$ORCA_CLAUDE_USER_CONFIG_DIR"
       set -l plugins (__orca_claude_hook_plugin "$ORCA_CLAUDE_USER_CONFIG_DIR")
-      test -n "$plugins"; and set -lx CLAUDE_CODE_PLUGIN_DIRS "$plugins"
+      test "$plugins" = "$CLAUDE_CODE_PLUGIN_DIRS"; or set -lx CLAUDE_CODE_PLUGIN_DIRS "$plugins"
       command env -u ORCA_CLAUDE_INJECTED_CONFIG_DIR CLAUDE_CONFIG_DIR="$ORCA_CLAUDE_USER_CONFIG_DIR" claude $argv
       return $status
     end
     if test -z "$profile"
+      set -l plugins (__orca_claude_hook_plugin "")
+      test "$plugins" = "$CLAUDE_CODE_PLUGIN_DIRS"; or set -lx CLAUDE_CODE_PLUGIN_DIRS "$plugins"
       command env -u CLAUDE_CONFIG_DIR -u ORCA_CLAUDE_INJECTED_CONFIG_DIR claude $argv
       return $status
     end
@@ -114,6 +144,8 @@ if test "$__orca_claude_type" = file; and begin; test -n "$ORCA_CLAUDE_PROFILE_P
       return 1
     end
     test -d "$profile"; or mkdir -p -m 700 -- "$profile" 2>/dev/null
+    set -l plugins (__orca_claude_hook_plugin "" "$profile")
+    test "$plugins" = "$CLAUDE_CODE_PLUGIN_DIRS"; or set -lx CLAUDE_CODE_PLUGIN_DIRS "$plugins"
     command env CLAUDE_CONFIG_DIR="$profile" ORCA_CLAUDE_INJECTED_CONFIG_DIR="$profile" claude $argv
   end
 end
@@ -159,12 +191,18 @@ function Global:claude {
         $orcaPlugin = $env:${CLAUDE_HOOK_PLUGIN_DIR_ENV}
         $orcaConfig = $env:CLAUDE_CONFIG_DIR
         $sep = [IO.Path]::PathSeparator
-        $plugins = @("$env:CLAUDE_CODE_PLUGIN_DIRS".Split($sep) | Where-Object { $_ })
-        if ($orcaPlugin -and $orcaConfig -and $orcaConfig -ne $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR -and $plugins -notcontains $orcaPlugin -and
+        # Policy that refuses plugins for the account refuses the launch, so drop Orca's.
+        $orcaOwn = @($env:ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR, $orcaPlugin)
+        $cfg = if ($orcaConfig) { $orcaConfig } else { Join-Path $HOME .claude }
+        $refused = @("$env:ORCA_CLAUDE_REFUSED_CONFIG_DIRS" -split "\`n") -contains $cfg.TrimEnd('\\/')
+        $plugins = @("$env:CLAUDE_CODE_PLUGIN_DIRS".Split($sep) | Where-Object { $_ -and $orcaOwn -notcontains $_ })
+        if (-not $refused -and $env:ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR) { $plugins += $env:ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR }
+        if (-not $refused -and $orcaPlugin -and $orcaConfig -and $orcaConfig -ne $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR -and
             (Test-Path -LiteralPath (Join-Path $orcaPlugin 'hooks/hooks.json') -PathType Leaf) -and
             -not (Select-String -Quiet -Pattern '${CLAUDE_MANAGED_HOOK_COMMAND_PATTERN}' -LiteralPath (Join-Path $orcaConfig 'settings.json') -ErrorAction SilentlyContinue)) {
-            $env:CLAUDE_CODE_PLUGIN_DIRS = (@($plugins) + $orcaPlugin) -join $sep
+            $plugins += $orcaPlugin
         }
+        $env:CLAUDE_CODE_PLUGIN_DIRS = $plugins -join $sep
         $binary = Get-Command claude -CommandType Application,ExternalScript -ErrorAction Stop | Select-Object -First 1
         $claudeArgs = @(__OrcaEscapeNativeArgs $binary.Source $args)
         if ($MyInvocation.ExpectingInput) { $input | & $binary.Source @claudeArgs } else { & $binary.Source @claudeArgs }

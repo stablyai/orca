@@ -1,6 +1,12 @@
 import { delimiter } from 'node:path'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
+import {
+  claudeAccountRefusals,
+  type ClaudeRefusalHost
+} from '../../../claude/cli-capabilities/claude-account-refusals'
+import { defaultClaudeConfigDir } from '../../../claude/structured/launch/claude-config-dir-pin'
+import { getClaudeHookPluginDir } from '../../../claude/hooks/claude-hook-plugin'
 import type { BuildPtyHostEnvOptions } from './types'
 
 /** Drop an inherited Orca plugin path (named by `markerKey`) so a nested Orca's panes don't load another Orca's plugin. */
@@ -26,15 +32,25 @@ export function applyClaudeAgentViewEnv(
   stripInheritedClaudePluginDir(env, 'ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR')
   delete env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR
   delete env.ORCA_CLAUDE_CONFIG_DIR
+  delete env.ORCA_CLAUDE_REFUSED_CONFIG_DIRS
   if (
     !opts.agentStatusHooksEnabled ||
-    opts.claudeSubagentNavigationEnabled === false ||
     !isTuiAgentEnabled('claude', opts.disabledTuiAgents) ||
     opts.isWsl
   ) {
     return
   }
-  const cached = getClaudeAgentViewService(opts.userDataPath).read(env.CLAUDE_CONFIG_DIR)
+  const cached =
+    opts.claudeSubagentNavigationEnabled === false
+      ? undefined
+      : getClaudeAgentViewService(opts.userDataPath).read(env.CLAUDE_CONFIG_DIR)
+  const account = defaultClaudeConfigDir(env)
+  applyClaudeRefusedConfigDirsEnv(
+    env,
+    'local',
+    account,
+    cached?.pluginDir ?? getClaudeHookPluginDir(opts.userDataPath)
+  )
   if (!cached) {
     return
   }
@@ -42,10 +58,42 @@ export function applyClaudeAgentViewEnv(
     (env.CLAUDE_CODE_PLUGIN_DIRS ?? process.env.CLAUDE_CODE_PLUGIN_DIRS)
       ?.split(delimiter)
       .filter(Boolean) ?? []
-  if (!paths.includes(cached.pluginDir)) {
+  // Policy that refuses plugins for this account refuses the whole launch.
+  if (!paths.includes(cached.pluginDir) && !claudeAccountRefusals.isRefused('local', account)) {
     paths.push(cached.pluginDir)
   }
   env.CLAUDE_CODE_PLUGIN_DIRS = paths.join(delimiter)
   env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR = cached.pluginDir
   env.ORCA_CLAUDE_CONFIG_DIR = cached.configDir
+}
+
+/** A guest path names a guest account; otherwise the pane runs the relay's default one. */
+export function applyWslClaudeRefusedConfigDirsEnv(
+  env: Record<string, string>,
+  view: { pluginDir: string; configDir: string; distro: string }
+): void {
+  const account = env.CLAUDE_CONFIG_DIR?.startsWith('/') ? env.CLAUDE_CONFIG_DIR : view.configDir
+  applyClaudeRefusedConfigDirsEnv(env, `wsl:${view.distro}`, account, view.pluginDir)
+}
+
+/** Names this host's refused accounts in the pane's path forms; the shell wrapper drops Orca's plugins for them. */
+function applyClaudeRefusedConfigDirsEnv(
+  env: Record<string, string>,
+  host: ClaudeRefusalHost,
+  account: string,
+  pluginDir: string
+): void {
+  claudeAccountRefusals.ensureProbed(host, account, pluginDir)
+  const refused = claudeAccountRefusals.refusedFolders(host)
+  // Windows folders are keyed lowercase; Git Bash also names them /c/... .
+  const forms =
+    host === 'local' && process.platform === 'win32'
+      ? refused.flatMap((dir) => [
+          dir,
+          dir.replace(/^([a-z]):[\\/]?/, '/$1/').replaceAll('\\', '/')
+        ])
+      : refused
+  if (forms.length > 0) {
+    env.ORCA_CLAUDE_REFUSED_CONFIG_DIRS = forms.join('\n')
+  }
 }

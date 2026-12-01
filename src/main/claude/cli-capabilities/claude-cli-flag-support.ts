@@ -1,6 +1,11 @@
 import { realpath, stat } from 'node:fs/promises'
 import { defaultClaudeConfigDir } from '../structured/launch/claude-config-dir-pin'
 import { claudeVersionReaches, probeClaudeCliVersion } from './claude-hook-event-versions'
+import {
+  CLAUDE_MANAGED_REFUSAL_TTL_MS,
+  MANAGED_SIDELOAD_REFUSAL,
+  claudeAccountRefusals
+} from './claude-account-refusals'
 
 export type ClaudeCliFlag = { readonly option: string; readonly firstVersion: string }
 
@@ -51,16 +56,8 @@ export const CLAUDE_CLI_FLAG_PROBE_KILL_AFTER_MS = 10_000
 /** Reads a version an earlier check or prewarm already learned. */
 export const CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS = 250
 
-/** Re-probe org-managed sideload refusals periodically so policy re-enablement recovers without restart. */
-export const CLAUDE_MANAGED_REFUSAL_TTL_MS = 5 * 60 * 1_000
-
 // Only an explicit unknown-option or managed-settings refusal proves flag rejection.
 const UNKNOWN_OPTION_DIAGNOSTIC = /unknown option '(--[a-z][a-z0-9-]*)'/
-// Lists every refused item, e.g. `--plugin-dir, --agents, plugins (initialize request), CLAUDE_CODE_PLUGIN_DIRS are`.
-const SIDELOAD_ITEM = String.raw`(?:--[a-z][a-z0-9-]*|[A-Z][A-Z0-9_]+|[a-z]+ \([a-z ]+\))`
-const MANAGED_SIDELOAD_REFUSAL = new RegExp(
-  String.raw`(?<![\w-])((?:${SIDELOAD_ITEM}, )*${SIDELOAD_ITEM}) (?:is|are) disabled by your organization's managed settings \(disableSideloadFlags\)`
-)
 
 // Managed settings can come from the signed-in account, so their refusals hold only for its config folder.
 function refusedOptions(message: string): { options: string[]; perAccount: boolean } {
@@ -166,11 +163,14 @@ export function createClaudeCliFlagSupport(
     budgetMs: number
     now: () => number
     managedRefusalTtlMs?: number
+    /** Terminal panes keep Orca's plugins away from an account policy refuses them for. */
+    onAccountRefused?: (account: string) => void
   } = {
     probe: probeClaudeCliVersion,
     keyOf: claudeBinaryKey,
     budgetMs: CLAUDE_CLI_FLAG_PROBE_BUDGET_MS,
-    now: () => performance.now()
+    now: () => performance.now(),
+    onAccountRefused: (account) => claudeAccountRefusals.recordRefused('local', account)
   }
 ): ClaudeCliFlagSupport {
   const managedRefusalTtlMs = deps.managedRefusalTtlMs ?? CLAUDE_MANAGED_REFUSAL_TTL_MS
@@ -294,6 +294,7 @@ export function createClaudeCliFlagSupport(
         const facts = touch(key)
         if (perAccount) {
           const account = defaultClaudeConfigDir(launch.env)
+          deps.onAccountRefused?.(account)
           const expiresAt = deps.now() + managedRefusalTtlMs
           const accountRefused = facts.refusedByAccount.get(account) ?? new Map<string, number>()
           facts.refusedByAccount.set(account, accountRefused)

@@ -59,13 +59,17 @@ export async function resolveCodexCommandForSpawn(): Promise<string> {
 }
 
 /** Async on every platform, for work that must not block the Electron main thread. */
-export async function resolveCodexCommandForDelete(): Promise<string> {
+export async function resolveAgentCommandAsync(agent: 'codex' | 'claude'): Promise<string> {
   const mounts = await readGuestWindowsDriveMountsAsync()
   const resolved =
     mounts.length > 0
-      ? await resolveGuestNativeProgramAsync('codex', {}, mounts)
-      : await resolveCliCommandAsync('codex')
-  return orUseManagedCopy('codex', resolved ?? `${WINDOWS_ONLY_AGENT_CLI_DIR}/codex`)
+      ? await resolveGuestNativeProgramAsync(agent, {}, mounts)
+      : await resolveCliCommandAsync(agent)
+  return orUseManagedCopy(agent, resolved ?? `${WINDOWS_ONLY_AGENT_CLI_DIR}/${agent}`)
+}
+
+export function resolveCodexCommandForDelete(): Promise<string> {
+  return resolveAgentCommandAsync('codex')
 }
 
 /** Async guest-native OpenCode 2 CLI lookup; prefers `opencode2` when installed alongside v1 `opencode`. */

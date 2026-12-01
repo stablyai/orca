@@ -75,10 +75,16 @@ export class WslHookRelayManager {
       ? (this.stateFor(distro)?.guestEndpointFilePath ?? null)
       : null
   }
-  getClaudeAgentView(distro: string | null): { pluginDir: string; configDir: string } | null {
+  getClaudeAgentView(
+    distro: string | null
+  ): { pluginDir: string; configDir: string; distro: string } | null {
     const state = this.stateFor(distro)
     return state?.claudeAgentViewDir && state.claudeConfigDir
-      ? { pluginDir: state.claudeAgentViewDir, configDir: state.claudeConfigDir }
+      ? {
+          pluginDir: state.claudeAgentViewDir,
+          configDir: state.claudeConfigDir,
+          distro: state.distro
+        }
       : null
   }
   getOpenCodeOverlayDir(
