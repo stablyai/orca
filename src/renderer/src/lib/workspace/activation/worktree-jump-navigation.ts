@@ -3,7 +3,11 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { getVisibleWorktreeShortcutTargets } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
-import { worktreePassesSidebarFilters } from '@/components/sidebar/worktree-list/listing/worktree-filter-visibility'
+import {
+  isWorktreeListingDecidedByDefaultBranchHide,
+  worktreePassesSidebarFilters
+} from '@/components/sidebar/worktree-list/listing/worktree-filter-visibility'
+import { showDefaultBranchForReveal } from '@/components/sidebar/workspace-visibility/default-branch-visibility-actions'
 import { sidebarHasActiveFilters } from '@/components/sidebar/worktree-list/controls/sidebar-filter-actions'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
@@ -50,6 +54,11 @@ export function jumpToWorktreeFromSidebar(
   worktreeId: string,
   options?: { executionHostId?: ExecutionHostId }
 ): boolean {
+  // Jumping to a default branch the saved hide removes is asking to see it.
+  const target = useAppStore.getState().getKnownWorktreeById?.(worktreeId, options?.executionHostId)
+  const showsHiddenDefaultBranch = target
+    ? isWorktreeListingDecidedByDefaultBranchHide(target)
+    : false
   // Folder workspaces aren't in the worktree filter pipeline; only git worktrees can be filter-hidden.
   const hiddenBeforeActivation =
     parseWorkspaceKey(worktreeId)?.type !== 'folder' &&
@@ -64,6 +73,9 @@ export function jumpToWorktreeFromSidebar(
   })
   if (activated === false) {
     return false
+  }
+  if (showsHiddenDefaultBranch) {
+    showDefaultBranchForReveal()
   }
 
   const hiddenAfterActivation =
