@@ -4,6 +4,7 @@ import type { AgentJournalRenderItem } from '../../../shared/agent-session/journ
 import { measureJournalStoredRow } from './journal-stored-output-rows'
 import { journalItemOutputPreview } from './journal-stored-output'
 import { hydrateJournalTextTail } from './journal-text-tail'
+import { hydrateJournalItemOwner } from './journal-item-owner-column'
 import { boundedStoredJson, boundedStoredJsonSql } from './journal-stored-json-bounds'
 
 /**
@@ -63,11 +64,11 @@ export function itemsByKindHeadersSql(running: boolean): string {
 }
 
 /** Payload by primary key, so a page cut by the budget looks up no further rows. */
-export const ITEMS_BY_KIND_PAYLOAD_SQL = `SELECT ${PAYLOAD_JSON},ordinal,output_blob FROM journal_items
+export const ITEMS_BY_KIND_PAYLOAD_SQL = `SELECT ${PAYLOAD_JSON},ordinal,output_blob,item_owner_json FROM journal_items
   WHERE session_id=? AND epoch=? AND item_id=?`
 
 // A preview page never reads a blob: compressed outputs stay as their previews.
-const ITEMS_BY_KIND_PREVIEW_SQL = `SELECT ${PAYLOAD_JSON},ordinal FROM journal_items
+const ITEMS_BY_KIND_PREVIEW_SQL = `SELECT ${PAYLOAD_JSON},ordinal,item_owner_json FROM journal_items
   WHERE session_id=? AND epoch=? AND item_id=?`
 
 /** Each chosen item's row, in order, read only as the page budget asks for it. */
@@ -102,9 +103,18 @@ export function readItemsByKindPage(
         ? {
             bytes: json.length,
             item: () =>
-              journalItemOutputPreview(hydrateJournalTextTail(db, prefix, JSON.parse(json)))
+              journalItemOutputPreview(
+                hydrateJournalItemOwner(
+                  hydrateJournalTextTail(db, prefix, JSON.parse(json)),
+                  row.item_owner_json
+                )
+              )
           }
-        : measureJournalStoredRow(db, prefix, { payload_json: json, output_blob: row.output_blob })
+        : measureJournalStoredRow(db, prefix, {
+            payload_json: json,
+            output_blob: row.output_blob,
+            item_owner_json: row.item_owner_json
+          })
     }
   )
 }
