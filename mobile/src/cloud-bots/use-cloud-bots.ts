@@ -30,7 +30,9 @@ export const cloudBotsKeys = {
     ['orca-cloud', 'bots', sessionId, 'board', runId] as const,
   needsYou: (sessionId: string | null) => ['orca-cloud', 'bots', sessionId, 'needs-you'] as const,
   bot: (sessionId: string | null, botId: string) =>
-    ['orca-cloud', 'bots', sessionId, 'bot', botId] as const
+    ['orca-cloud', 'bots', sessionId, 'bot', botId] as const,
+  link: (sessionId: string | null, token: string) =>
+    ['orca-cloud', 'bots', sessionId, 'link', token] as const
 }
 
 /** Runs one call as this phone; tests inject `load` with a fake gateway. */
@@ -183,5 +185,19 @@ export function useCloudBotBoard(enrollment: Enrollment, runId: string, live: bo
     refetchInterval: (query) =>
       boardPollMs({ focused, live, status: cloudBotsFailureOf(query.state.error)?.status }),
     retry: retryUnlessRefused
+  })
+}
+
+/** A run link's run, resolved as this phone. The server checks `inspect`; a refusal isn't retried. */
+export function useCloudBotRunLink(enrollment: Enrollment, token: string | null) {
+  const request = useCloudBotsRequest()
+  return useQuery({
+    queryKey: cloudBotsKeys.link(sessionOf(enrollment), token ?? ''),
+    enabled: sessionOf(enrollment) !== null && token !== null,
+    queryFn: ({ signal }) =>
+      request((call) => call('resolveRunLink', { token: token ?? '' }, { signal })),
+    retry: retryUnlessRefused,
+    // One answer per open: a link is resolved again when opened again, never served from memory later.
+    gcTime: 0
   })
 }
