@@ -1,6 +1,6 @@
 import { access } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { isAbsolute, join, resolve } from 'node:path'
+import { isAbsolute } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { claudeBackgroundArgs } from '../../../shared/text-generation/launch/claude-background-run-isolation'
 import { withCliRuntimeOnPathAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
@@ -27,10 +27,10 @@ const NO_INPUT = /input must be provided/i
 export type ClaudeRefusalHost = string
 type Verdict = 'refused' | 'allowed' | 'unknown'
 
-/** `current` turns false once the account is forgotten; check it before starting the child. */
+/** `current` turns false once the account is forgotten or Orca quits; check it before starting the child. */
 export type ClaudeAccountProbe = (
   host: ClaudeRefusalHost,
-  folder: string,
+  account: { folder: string; explicit: boolean },
   pluginDir: string,
   current: () => boolean
 ) => Promise<string | null>
@@ -43,8 +43,10 @@ export function createClaudeAccountRefusals(deps: {
   const known = new Map<string, { verdict: Verdict; expiresAt: number }>()
   const running = new Map<string, Promise<void>>()
   const queued = new Map<string, (started: boolean) => void>()
-  const forgotten = new Map<string, number>()
+  // Accounts being removed; cleared once the probe that predates removal settles.
+  const forgotten = new Set<string>()
   let active = 0
+  let disposed = false
   const keyOf = (host: ClaudeRefusalHost, folder: string) => {
     const trimmed = folder.replace(/(?<=.)[\\/]+$/, '')
     // Windows names one folder in any case and with either separator.
@@ -102,18 +104,22 @@ export function createClaudeAccountRefusals(deps: {
       remember(key, verdict)
     }
   }
-  const run = async (key: string, host: ClaudeRefusalHost, folder: string, pluginDir: string) => {
-    const generation = forgotten.get(key)
-    const current = () => forgotten.get(key) === generation
+  const run = async (
+    key: string,
+    host: ClaudeRefusalHost,
+    account: { folder: string; explicit: boolean },
+    pluginDir: string
+  ) => {
+    const current = () => !disposed && !forgotten.has(key)
     // Outside the slot, so a stalled mount stalls only its own account.
-    const exists = await deps.folderExists(host, folder)
+    const exists = await deps.folderExists(host, account.folder)
     if (!current() || !exists || !(await takeSlot(key))) {
       settle(key, current, null)
       return
     }
     let output: string | null = null
     try {
-      output = current() ? await deps.probe(host, folder, pluginDir, current) : null
+      output = current() ? await deps.probe(host, account, pluginDir, current) : null
     } finally {
       // Released only once the child has closed; a started probe is never cancelled.
       releaseSlot()
@@ -132,24 +138,31 @@ export function createClaudeAccountRefusals(deps: {
     recordRefused: (host: ClaudeRefusalHost, folder: string) =>
       remember(keyOf(host, folder), 'refused'),
     /** Fire-and-forget; one probe per account at a time, and launches never wait for it. */
-    ensureProbed: (host: ClaudeRefusalHost, folder: string, pluginDir: string) => {
-      const key = keyOf(host, folder)
-      if (fresh(key) !== undefined || running.has(key)) {
+    ensureProbed: (
+      host: ClaudeRefusalHost,
+      account: { folder: string; explicit: boolean },
+      pluginDir: string
+    ) => {
+      const key = keyOf(host, account.folder)
+      if (disposed || fresh(key) !== undefined || running.has(key)) {
         return
       }
-      const probe = run(key, host, folder, pluginDir)
+      const probe = run(key, host, account, pluginDir)
         .catch(() => {
           if (fresh(key) !== 'refused') {
             remember(key, 'unknown')
           }
         })
-        .finally(() => running.delete(key))
+        .finally(() => {
+          running.delete(key)
+          forgotten.delete(key)
+        })
       running.set(key, probe)
     },
     /** Before an account folder is deleted, so a probe cannot recreate it. */
     forget: async (host: ClaudeRefusalHost, folder: string) => {
       const key = keyOf(host, folder)
-      forgotten.set(key, (forgotten.get(key) ?? 0) + 1)
+      forgotten.add(key)
       queued.get(key)?.(false)
       queued.delete(key)
       const probe = running.get(key)
@@ -161,7 +174,16 @@ export function createClaudeAccountRefusals(deps: {
         ])
         clearTimeout(timer)
       }
+      if (!running.has(key)) {
+        forgotten.delete(key)
+      }
       known.delete(key)
+    },
+    /** On committed quit: queued probes never start; started ones finish on their own timeout. */
+    dispose: () => {
+      disposed = true
+      queued.forEach((start) => start(false))
+      queued.clear()
     }
   }
 }
@@ -188,11 +210,11 @@ function hostClaudeBinary(): Promise<string | null> {
 
 // Exit 3: no such folder; 4: no `timeout` to bound the guest CLI.
 const WSL_PROBE_SCRIPT =
-  'f=$1; p=$2; shift 2; [ -d "$f" ] || exit 3; command -v timeout >/dev/null || exit 4; [ "$f" = "$HOME/.claude" ] && unset CLAUDE_CONFIG_DIR || export CLAUDE_CONFIG_DIR="$f"; exec timeout -k 2 10 claude --plugin-dir "$p" --print "$@"'
+  'f=$1; p=$2; e=$3; shift 3; [ -d "$f" ] || exit 3; command -v timeout >/dev/null || exit 4; if [ "$e" = 1 ]; then export CLAUDE_CONFIG_DIR="$f"; else unset CLAUDE_CONFIG_DIR; fi; exec timeout -k 2 10 claude --plugin-dir "$p" --print "$@"'
 
 async function probeClaudeAccount(
   host: ClaudeRefusalHost,
-  folder: string,
+  { folder, explicit }: { folder: string; explicit: boolean },
   pluginDir: string,
   current: () => boolean
 ): Promise<string | null> {
@@ -203,12 +225,13 @@ async function probeClaudeAccount(
     }
     const result = await runWslProcess({
       script: WSL_PROBE_SCRIPT,
-      args: [folder, pluginDir, ...claudeBackgroundArgs()],
+      args: [folder, pluginDir, explicit ? '1' : '0', ...claudeBackgroundArgs()],
       distro: host.slice('wsl:'.length),
       loginPath: 'preferred',
       timeoutMs: PROBE_TIMEOUT_MS
     })
-    return result.timedOut || result.code === 3 || result.code === 4
+    // 124/137: the guest `timeout` stopped Claude, so its output is partial.
+    return result.timedOut || [3, 4, 124, 137].includes(result.code ?? -1)
       ? null
       : `${result.stdout}\n${result.stderr}`
   }
@@ -218,8 +241,8 @@ async function probeClaudeAccount(
   }
   const env: NodeJS.ProcessEnv = { ...process.env, CLAUDE_CONFIG_DIR: folder }
   delete env.CLAUDE_CODE_PLUGIN_DIRS
-  // The default folder is a different identity (state file, Keychain item) once named explicitly.
-  if (samePath(folder, join(homedir(), '.claude'))) {
+  // Naming the default folder changes Claude's identity (state file, Keychain item), so match the pane.
+  if (!explicit) {
     delete env.CLAUDE_CONFIG_DIR
   }
   const childEnv = await withCliRuntimeOnPathAsync(program, env)
@@ -235,11 +258,6 @@ async function probeClaudeAccount(
     timeoutMs: PROBE_TIMEOUT_MS
   })
   return result.timedOut ? null : `${result.stdout}\n${result.stderr}`
-}
-
-function samePath(a: string, b: string): boolean {
-  const [left, right] = [resolve(a), resolve(b)]
-  return process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right
 }
 
 export const claudeAccountRefusals = createClaudeAccountRefusals({

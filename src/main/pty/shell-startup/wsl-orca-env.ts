@@ -128,7 +128,8 @@ export function addOrcaWslInteropEnv(env: Record<string, string>): void {
       ? [
           'ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR/u',
           'ORCA_CLAUDE_CONFIG_DIR/u',
-          'ORCA_CLAUDE_REFUSED_CONFIG_DIRS/u'
+          'ORCA_CLAUDE_REFUSED_CONFIG_DIRS/u',
+          ...(env.CLAUDE_CODE_PLUGIN_DIRS?.startsWith('/') ? ['CLAUDE_CODE_PLUGIN_DIRS/u'] : [])
         ]
       : []),
     // Forward only Orca's clipboard marker; a host SSH session must not leak into bare guest shells.

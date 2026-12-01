@@ -8,16 +8,16 @@ describe('claude account refusals', () => {
   it('holds a slot until the probe child closes and lets removal wait out a running probe', async () => {
     const children = new Map<string, (output: string) => void>()
     const refusals = createClaudeAccountRefusals({
-      probe: (_host, folder) => new Promise((resolve) => children.set(folder, resolve)),
+      probe: (_host, { folder }) => new Promise((resolve) => children.set(folder, resolve)),
       folderExists: async () => true,
       now: () => 0
     })
     const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-    refusals.ensureProbed('local', '/a', '/view')
-    refusals.ensureProbed('local', '/b', '/view')
-    refusals.ensureProbed('local', '/c', '/view')
-    refusals.ensureProbed('local', '/a', '/view')
+    refusals.ensureProbed('local', { folder: '/a', explicit: true }, '/view')
+    refusals.ensureProbed('local', { folder: '/b', explicit: true }, '/view')
+    refusals.ensureProbed('local', { folder: '/c', explicit: true }, '/view')
+    refusals.ensureProbed('local', { folder: '/a', explicit: true }, '/view')
     await settle()
     expect([...children.keys()]).toEqual(['/a', '/b'])
 
@@ -44,7 +44,7 @@ describe('claude account refusals after removal', () => {
     const started: string[] = []
     const children = new Map<string, (output: string | null) => void>()
     const refusals = createClaudeAccountRefusals({
-      probe: (_host, folder) => {
+      probe: (_host, { folder }) => {
         started.push(folder)
         return new Promise((resolve) => children.set(folder, resolve))
       },
@@ -56,8 +56,8 @@ describe('claude account refusals after removal', () => {
     })
     const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-    refusals.ensureProbed('local', '/slow', '/view')
-    refusals.ensureProbed('local', '/b', '/view')
+    refusals.ensureProbed('local', { folder: '/slow', explicit: true }, '/view')
+    refusals.ensureProbed('local', { folder: '/b', explicit: true }, '/view')
     await settle()
     // Bounded removal wait elapses while the folder check is still pending.
     const removal = refusals.forget('local', '/slow')
@@ -70,5 +70,36 @@ describe('claude account refusals after removal', () => {
     children.get('/b')?.(null)
     await settle()
     expect(refusals.isRefused('local', '/b')).toBe(true)
+
+    // Once removal settles, the account is a normal one again.
+    refusals.ensureProbed('local', { folder: '/slow', explicit: true }, '/view')
+    folderChecked(true)
+    await settle()
+    expect(started).toEqual(['/b', '/slow'])
+  })
+
+  it('starts no queued or new probe after quit', async () => {
+    const started: string[] = []
+    const children = new Map<string, (output: string) => void>()
+    const refusals = createClaudeAccountRefusals({
+      probe: (_host, { folder }) => {
+        started.push(folder)
+        return new Promise((resolve) => children.set(folder, resolve))
+      },
+      folderExists: async () => true,
+      now: () => 0
+    })
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+    for (const folder of ['/a', '/b', '/c', '/d']) {
+      refusals.ensureProbed('local', { folder, explicit: true }, '/view')
+    }
+    await settle()
+    refusals.dispose()
+    refusals.ensureProbed('local', { folder: '/e', explicit: true }, '/view')
+    children.get('/a')?.(REFUSAL)
+    children.get('/b')?.(REFUSAL)
+    await settle()
+    // Only the two that had started before quit ever ran.
+    expect(started).toEqual(['/a', '/b'])
   })
 })

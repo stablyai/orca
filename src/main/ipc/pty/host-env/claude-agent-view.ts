@@ -48,7 +48,7 @@ export function applyClaudeAgentViewEnv(
   applyClaudeRefusedConfigDirsEnv(
     env,
     'local',
-    account,
+    { folder: account, explicit: Boolean(env.CLAUDE_CONFIG_DIR?.trim()) },
     cached?.pluginDir ?? getClaudeHookPluginDir(opts.userDataPath)
   )
   if (!cached) {
@@ -75,15 +75,24 @@ export function applyWslClaudeRefusedConfigDirsEnv(
   env: Record<string, string>,
   view: { pluginDir: string; configDir: string; distro: string }
 ): void {
-  const account = env.CLAUDE_CONFIG_DIR?.startsWith('/') ? env.CLAUDE_CONFIG_DIR : view.configDir
-  applyClaudeRefusedConfigDirsEnv(env, `wsl:${view.distro}`, account, view.pluginDir)
+  const explicit = env.CLAUDE_CONFIG_DIR?.startsWith('/') === true
+  const folder = explicit ? env.CLAUDE_CONFIG_DIR : view.configDir
+  const host = `wsl:${view.distro}`
+  applyClaudeRefusedConfigDirsEnv(env, host, { folder, explicit }, view.pluginDir)
+  // Like local panes, so a guest shell without Orca's claude wrapper (sh, dash) still loads the view;
+  // host entries are Windows paths a guest Claude cannot load.
+  if (claudeAccountRefusals.isRefused(host, folder)) {
+    delete env.CLAUDE_CODE_PLUGIN_DIRS
+  } else {
+    env.CLAUDE_CODE_PLUGIN_DIRS = view.pluginDir
+  }
 }
 
 /** Names this host's refused accounts in the pane's path forms; the shell wrapper drops Orca's plugins for them. */
 function applyClaudeRefusedConfigDirsEnv(
   env: Record<string, string>,
   host: ClaudeRefusalHost,
-  account: string,
+  account: { folder: string; explicit: boolean },
   pluginDir: string
 ): void {
   claudeAccountRefusals.ensureProbed(host, account, pluginDir)
