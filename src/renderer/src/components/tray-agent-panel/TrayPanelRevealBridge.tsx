@@ -61,6 +61,22 @@ export function TrayPanelRevealBridge(): null {
 /** Main window: true while the menu-bar panel is showing. */
 export function useTrayPanelOpen(): boolean {
   const [open, setOpen] = useState(false)
-  useEffect(() => window.api.trayPanel?.onOpenChanged(setOpen), [])
+  useEffect(() => {
+    let changed = false
+    const off = window.api.trayPanel?.onOpenChanged((next) => {
+      changed = true
+      setOpen(next)
+    })
+    // The panel may already be open when this window mounts; a change event that arrived first wins.
+    void window.api.trayPanel
+      ?.isOpen()
+      .then((current) => {
+        if (!changed) {
+          setOpen(current)
+        }
+      })
+      .catch(() => undefined)
+    return () => off?.()
+  }, [])
   return open
 }

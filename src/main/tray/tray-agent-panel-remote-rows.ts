@@ -108,6 +108,9 @@ export class TrayAgentPanelRemoteRows {
   private readonly labels = new Map<string, string>()
   private readonly watches = new Map<string, MobileDesktopRelayHostWatch>()
   private readonly receipts = new Map<string, ReceiptClocks>()
+  // The newest worktree.ps request per server; older or pre-removal replies are dropped.
+  private readonly latestRequest = new Map<string, number>()
+  private requestCount = 0
   private stopListening: (() => void) | null = null
   private onChange: (() => void) | null = null
 
@@ -161,6 +164,7 @@ export class TrayAgentPanelRemoteRows {
     for (const environmentId of [...this.rowsByServer.keys(), ...this.watches.keys()]) {
       if (!live.has(environmentId)) {
         this.rowsByServer.delete(environmentId)
+        this.latestRequest.delete(environmentId)
         this.watches.get(environmentId)?.close()
         this.watches.delete(environmentId)
       }
@@ -181,7 +185,12 @@ export class TrayAgentPanelRemoteRows {
           watch.close()
           return
         }
-        this.watches.set(server.environmentId, watch)
+        // Another follow may have stored a live watch while this one was opening.
+        if (this.watches.get(server.environmentId)?.current()) {
+          watch.close()
+        } else {
+          this.watches.set(server.environmentId, watch)
+        }
       } catch (error) {
         console.warn('[tray-agent-panel] could not follow a paired server', error)
       }
@@ -193,6 +202,8 @@ export class TrayAgentPanelRemoteRows {
     if (!this.onChange) {
       return
     }
+    const request = ++this.requestCount
+    this.latestRequest.set(server.environmentId, request)
     try {
       const response = await hosts.call(
         server,
@@ -201,7 +212,12 @@ export class TrayAgentPanelRemoteRows {
         { timeoutMs: SERVER_FETCH_TIMEOUT_MS, expected: server.identity }
       )
       const reply = response.ok ? WorktreePsReplySchema.safeParse(response.result) : null
-      if (!reply?.success || !this.onChange) {
+      // A newer request, or the server's removal, makes this reply stale.
+      if (
+        !reply?.success ||
+        !this.onChange ||
+        this.latestRequest.get(server.environmentId) !== request
+      ) {
         return
       }
       this.rowsByServer.set(

@@ -146,6 +146,7 @@ function installPanelApi(snapshot: TrayAgentPanelSnapshot): void {
     runMenuAction: () => Promise.resolve(),
     reportHeight: () => Promise.resolve(),
     close: () => Promise.resolve(),
+    isOpen: () => Promise.resolve(false),
     onOpenChanged: () => () => {},
     onReveal: () => () => {},
     consumePendingReveal: () => Promise.resolve(null)

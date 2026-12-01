@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ChevronDown, Circle, Folder, GitBranch } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useNow } from '@/lib/window-activity/use-now'
 import { agentTypeToIconAgent } from '../../../../shared/agent-status/presentation/agent-type-icon-agent'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
@@ -26,8 +26,9 @@ const AGENT_DISPLAY_NAMES: ReadonlyMap<string, string> = new Map(
 )
 // Elapsed labels change by the minute.
 const ELAPSED_TICK_MS = 30_000
+// Keyboard focus needs more than the faint hover tint: the style guide's focus ring.
 const ROW_CLASS =
-  'tray-panel-row flex w-full rounded-md text-left transition-colors focus-visible:outline-none'
+  'tray-panel-row flex w-full rounded-md text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
 
 function AgentDetail({ agent }: { agent: TrayAgentPanelAgent }): React.JSX.Element {
   const t = useTranslate()
@@ -66,6 +67,7 @@ function AgentRow({
   indented: boolean
   now: number
 }): React.JSX.Element {
+  const intlLocale = useIntlLocale()
   const iconAgent = agentTypeToIconAgent(agent.agentType)
   const agentName = iconAgent ? (AGENT_DISPLAY_NAMES.get(iconAgent) ?? iconAgent) : null
   const title = agent.title || agentName || 'Agent'
@@ -105,7 +107,7 @@ function AgentRow({
         </span>
       </span>
       <span className="shrink-0 text-2xs leading-[18px] tabular-nums text-muted-foreground">
-        {formatTrayAgentElapsed(agent.stateStartedAt, now)}
+        {formatTrayAgentElapsed(agent.stateStartedAt, now, intlLocale)}
       </span>
     </button>
   )

@@ -65,8 +65,11 @@ export function attachTrayAgentPanelClicks(
     safeMenuAction(() => {
       const menu = buildMenu()
       if (menu) {
-        closeTrayAgentPanel()
-        nativeTray.popUpContextMenu(Menu.buildFromTemplate(menu))
+        // Same rule as the left click: hide the panel, then pop the menu, outside the AppKit callout.
+        deferAppKitSceneMutation(() => {
+          closeTrayAgentPanel()
+          nativeTray.popUpContextMenu(Menu.buildFromTemplate(menu))
+        })
       }
     })
   )

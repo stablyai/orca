@@ -32,7 +32,7 @@ function Footer({ menu }: { menu: TrayAgentPanelMenuItem[] }): React.JSX.Element
             type="button"
             data-tray-nav=""
             onClick={() => void window.api.trayPanel.runMenuAction(item.action)}
-            className="tray-panel-row flex h-7 w-full items-center rounded-md px-2 text-left text-[13px] text-foreground transition-colors focus-visible:outline-none"
+            className="tray-panel-row flex h-7 w-full items-center rounded-md px-2 text-left text-[13px] text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
             {item.label}
           </button>

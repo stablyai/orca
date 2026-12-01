@@ -61,6 +61,10 @@ export function isTrayAgentPanelRenderer(sender: WebContents): boolean {
   return Boolean(panel && !panel.isDestroyed() && panel.webContents === sender)
 }
 
+export function isTrayAgentPanelOpen(): boolean {
+  return Boolean(panel && !panel.isDestroyed() && panel.isVisible())
+}
+
 export function readTrayAgentPanelState(): TrayAgentPanelState {
   return state
 }

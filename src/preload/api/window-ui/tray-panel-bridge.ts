@@ -27,6 +27,7 @@ export const trayPanelApi = {
   reportHeight: (height: number): Promise<void> =>
     ipcRenderer.invoke('trayPanel:reportHeight', height),
   close: (): Promise<void> => ipcRenderer.invoke('trayPanel:close'),
+  isOpen: (): Promise<boolean> => ipcRenderer.invoke('trayPanel:isOpen'),
   onOpenChanged: (callback: (open: boolean) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, open: boolean): void => callback(open)
     ipcRenderer.on('trayPanel:openChanged', listener)

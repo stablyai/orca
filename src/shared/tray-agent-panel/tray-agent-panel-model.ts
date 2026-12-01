@@ -54,6 +54,8 @@ export type TrayAgentPanelInput = {
   worktrees: readonly TrayAgentPanelWorktreeRow[]
   /** Finished turns the user has not looked at; other finished agents are left out. */
   unreadPaneKeys: ReadonlySet<string>
+  /** Panes this desktop has a verdict for; for them, its read state wins over a server's. */
+  listedPaneKeys: ReadonlySet<string>
   collapsedProjectKeys: ReadonlySet<string>
   /** Display name for a remote host; null for this machine. */
   hostLabel: (hostId: string | null) => string | null
@@ -71,15 +73,17 @@ export function trayAgentPanelProjectKey(repoId: string, hostId: string | null):
 
 function laneOf(
   row: TrayAgentPanelAgentRow,
-  unread: ReadonlySet<string>,
-  now: number
+  input: Pick<TrayAgentPanelInput, 'unreadPaneKeys' | 'listedPaneKeys' | 'now'>
 ): TrayAgentPanelLane | null {
   if (row.state === 'done') {
-    const readHere = unread.has(row.localPaneKey ?? row.paneKey)
-    return readHere || row.serverUnread === true ? 'done' : null
+    const key = row.localPaneKey ?? row.paneKey
+    const unread = input.listedPaneKeys.has(key)
+      ? input.unreadPaneKeys.has(key)
+      : row.serverUnread === true
+    return unread ? 'done' : null
   }
   // Silent or unconfirmed rows would claim work nobody can see; the dashboard drops them the same way.
-  if (!isFreshNonDoneAgentStatus(row, now)) {
+  if (!isFreshNonDoneAgentStatus(row, input.now)) {
     return null
   }
   return row.state === 'working' ? 'working' : 'attention'
@@ -175,7 +179,7 @@ export function buildTrayAgentPanelSnapshot(input: TrayAgentPanelInput): TrayAge
     const agents: TrayAgentPanelAgent[] = []
     // Child workers fold into their coordinator's row, as subagents do.
     for (const row of summary.agents) {
-      const lane = row.parentPaneKey === null ? laneOf(row, input.unreadPaneKeys, input.now) : null
+      const lane = row.parentPaneKey === null ? laneOf(row, input) : null
       if (lane) {
         agents.push(toAgent(row, lane))
       }

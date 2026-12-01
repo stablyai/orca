@@ -4,6 +4,7 @@ import { safelyRevealWindow } from '../window/activation/focus-existing-window'
 import { isBackgroundLaunch } from '../window/activation/foreground-activation-policy'
 import {
   closeTrayAgentPanel,
+  isTrayAgentPanelOpen,
   isTrayAgentPanelRenderer,
   readTrayAgentPanelHost,
   readTrayAgentPanelState,
@@ -97,6 +98,10 @@ export function registerTrayAgentPanelIpc(): void {
       closeTrayAgentPanel()
     }
   })
+  // A main window that mounts while the panel is open learns it here, not only from later changes.
+  ipcMain.handle('trayPanel:isOpen', (event) =>
+    isTrustedUIRenderer(event.sender) ? isTrayAgentPanelOpen() : false
+  )
   ipcMain.handle('ui:consumePendingTrayPanelReveal', (event) => {
     if (!isTrustedUIRenderer(event.sender) || !pendingReveal) {
       return null

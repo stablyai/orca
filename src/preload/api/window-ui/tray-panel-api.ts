@@ -17,6 +17,7 @@ export type TrayPanelApi = {
   reportHeight: (height: number) => Promise<void>
   close: () => Promise<void>
   /** Main window: whether the panel is showing (unread verdicts are published only then). */
+  isOpen: () => Promise<boolean>
   onOpenChanged: (callback: (open: boolean) => void) => () => void
   /** Main window: a panel click to carry out. */
   onReveal: (callback: (intent: TrayAgentPanelRevealIntent) => void) => () => void

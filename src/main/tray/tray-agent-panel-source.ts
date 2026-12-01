@@ -37,6 +37,7 @@ const REFRESH_DEBOUNCE_MS = 200
 export class TrayAgentPanelSource {
   // The window's verdicts vanish when it closes; the last copy keeps unread finishes listed.
   private unreadPaneKeys: ReadonlySet<string> = new Set()
+  private listedPaneKeys: ReadonlySet<string> = new Set()
   private stopTrackingUnread: (() => void) | null = null
   private listener: ((snapshot: TrayAgentPanelSnapshot) => void) | null = null
   private stopWatching: (() => void) | null = null
@@ -95,12 +96,17 @@ export class TrayAgentPanelSource {
       return
     }
     const unread = new Set<string>()
+    const listed = new Set<string>()
     for (const [paneKey, verdict] of Object.entries(publication.verdicts)) {
-      if (verdict.listed && verdict.unread) {
-        unread.add(paneKey)
+      if (verdict.listed) {
+        listed.add(paneKey)
+        if (verdict.unread) {
+          unread.add(paneKey)
+        }
       }
     }
     this.unreadPaneKeys = unread
+    this.listedPaneKeys = listed
   }
 
   private schedule(): void {
@@ -137,6 +143,7 @@ export class TrayAgentPanelSource {
         buildTrayAgentPanelSnapshot({
           worktrees: remote ? [...worktrees, ...remote.rows()] : worktrees,
           unreadPaneKeys: this.unreadPaneKeys,
+          listedPaneKeys: this.listedPaneKeys,
           collapsedProjectKeys: this.deps.readCollapsedProjectKeys(),
           hostLabel: (hostId) =>
             (hostId ? remote?.label(hostId) : undefined) ?? this.deps.hostLabel(hostId),

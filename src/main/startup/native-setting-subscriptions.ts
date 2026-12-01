@@ -35,9 +35,11 @@ export function followNativeSettingChanges(
       syncMacMenuBarIcon(settings.showMenuBarIcon !== false)
     }
     if ('showMenuBarAgentPanel' in updates) {
-      // Panel mode is fixed when the icon is created; rebuild the icon so the toggle applies now.
-      const showMenuBarIcon = settings.showMenuBarIcon !== false
-      void destroySystemTray().then(() => syncMacMenuBarIcon(showMenuBarIcon))
+      // Panel mode is fixed when the icon is created; rebuild it so the toggle applies now, with the
+      // visibility current after teardown so a hide made meanwhile is not undone.
+      void destroySystemTray().then(() =>
+        syncMacMenuBarIcon(nativeSettings.getSettings().showMenuBarIcon !== false)
+      )
     }
   })
 }
