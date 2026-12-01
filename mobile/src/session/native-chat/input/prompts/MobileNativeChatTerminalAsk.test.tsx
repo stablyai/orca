@@ -83,6 +83,6 @@ describe('MobileNativeChatTerminalAsk', () => {
     })
 
     expect(getImageSize).not.toHaveBeenCalled()
-    expect(renderer!.root.findAll((node) => node.type === 'Image')).toHaveLength(0)
+    expect(renderer!.root.findAll((node) => String(node.type) === 'Image')).toHaveLength(0)
   })
 })
