@@ -111,12 +111,12 @@ function renderNavigation(view: View) {
   return { ...hook, spies }
 }
 
-function bookmark(): void {
+function bookmark(pages = 0): void {
   writeNativeChatViewMemory(TAB, KEY, {
     messageId: 'deep',
     offset: 12,
     epoch: 1,
-    pages: 0,
+    pages,
     deferred: false
   })
 }
@@ -218,4 +218,31 @@ it('lands on a pending prompt, a waiting row or a collapsed row without reading 
   await settle()
   expect(entry()).toBeUndefined()
   expect(none.reads).toBe(0)
+})
+
+it('a spent bookmark in a subagent view leaves the spawn paging to the existing open path, with no release or scroll', async () => {
+  const deep = chat(5, 8)
+  bookmark(3)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the history step reads only the spawn's sequence.
+  const roster = new Map([
+    ['agent', { rosterPosition: { sequence: 1 } }]
+  ]) as unknown as StructuredAgentSubagentRoster
+  const view = renderNavigation({ chat: deep, subagentId: 'agent', roster })
+  await settle()
+  // The subagent open effect pages all eight pages and the final exhausted read; the restore reads none.
+  expect(deep.reads).toBe(9)
+  expect(view.spies.release).not.toHaveBeenCalled()
+  expect(view.spies.toBottom).not.toHaveBeenCalled()
+  expect(entry()).toMatchObject({ pages: 3, deferred: true })
+})
+
+it('a spent bookmark on a collapsed row is cleared with no read, release or scroll', async () => {
+  const none = chat(9)
+  bookmark(3)
+  const view = renderNavigation({ chat: none, conversation: [message('deep')] })
+  await settle()
+  expect(entry()).toBeUndefined()
+  expect(none.reads).toBe(0)
+  expect(view.spies.release).not.toHaveBeenCalled()
+  expect(view.spies.toBottom).not.toHaveBeenCalled()
 })

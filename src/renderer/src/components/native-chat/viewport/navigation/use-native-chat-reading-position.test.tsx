@@ -26,8 +26,11 @@ function host(depth: number, omitted = false) {
   return {
     reads: 0,
     holds: 0,
-    step: () =>
-      omitted ? ('stop' as const) : loaded >= depth ? ('landed' as const) : ('page' as const),
+    steps: 0,
+    step(): 'stop' | 'landed' | 'page' {
+      this.steps += 1
+      return omitted ? 'stop' : loaded >= depth ? 'landed' : 'page'
+    },
     load(): Promise<NativeChatOlderPageResult> {
       this.reads += 1
       return new Promise((resolve) =>
@@ -51,9 +54,11 @@ type Props = {
   positionKey?: string
   rows?: HTMLDivElement
   atEnd?: boolean
+  /** The message the reader's top row shows. */
+  at?: string
 }
 
-function useRestore({ tab, isVisible, host: chat, positionKey = 't', rows, atEnd }: Props) {
+function useRestore({ tab, isVisible, host: chat, positionKey = 't', rows, atEnd, at }: Props) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
   scrollRef.current = rows ?? null
   const jump = useNativeChatHistoryJump({
@@ -70,7 +75,7 @@ function useRestore({ tab, isVisible, host: chat, positionKey = 't', rows, atEnd
     ready: true,
     scrollRef,
     readerAtEnd: () => atEnd ?? rows === undefined,
-    messageIdAt: () => 'newer',
+    messageIdAt: () => at ?? 'newer',
     waitingMessageIdAt: () => null,
     jumpTo: (at, settled, budget, identity) =>
       jump.start({ kind: 'item', id: at.messageId, offset: at.offset, budget, identity }, settled),
@@ -296,12 +301,16 @@ it('a retry frame queued before a transcript switch never reads for the old one'
   await settle()
   const queued = [...frames.values()]
   expect(queued).toHaveLength(1)
-  view.rerender({ tab: A, isVisible: true, host: host(9), positionKey: 'u' })
-  // Layout cleanup cancelled the frame; one that fires anyway finds another transcript shown.
+  const incoming = host(9)
+  view.rerender({ tab: A, isVisible: true, host: incoming, positionKey: 'u' })
+  // Layout cleanup cancelled the frame; one forced to fire anyway finds another transcript shown.
   expect(frames.size).toBe(0)
   act(() => queued[0](0))
   await settle()
   expect(chat.reads).toBe(1)
+  expect(incoming.steps).toBe(0)
+  expect(incoming.reads).toBe(0)
+  expect(incoming.holds).toBe(0)
   expect(entry(A)).toMatchObject({ pages: 0, deferred: true })
 })
 
@@ -337,7 +346,9 @@ it('only a reader gesture lets a leave replace an unreached bookmark, and a gest
   expect(entry(A)).toMatchObject({ epoch: 1, deferred: true })
   view.rerender({ tab: A, isVisible: true, host: chat, rows, atEnd: false })
   await settle()
+  // The reader's own scroll: the gesture, then the scroll it makes.
   act(() => view.result.current.noteReaderGesture())
+  rows.dispatchEvent(new Event('scroll'))
   view.rerender({ tab: A, isVisible: false, host: chat, rows, atEnd: false })
   expect(entry(A)).toMatchObject({ messageId: 'newer', pages: 0, deferred: false })
   expect(entry(A)?.epoch).toBeGreaterThan(1)
@@ -365,5 +376,45 @@ it('a view that outlived its tab writes nothing into the tab id opened again', a
   writeNativeChatViewMemory(A, 'other', 1)
   act(() => view.result.current.noteReaderGesture())
   view.rerender({ tab: A, isVisible: false, host: host(9), rows, atEnd: false })
+  expect(entry(A)).toBeUndefined()
+})
+
+it('a position cached before the reader scrolled again cannot replace an unreached bookmark', async () => {
+  const rows = rowsAway()
+  const chat = host(5)
+  bookmark(A, 3)
+  const view = render({ tab: A, isVisible: true, host: chat, rows, atEnd: false, at: 'older' })
+  await settle()
+  rows.dispatchEvent(new Event('scroll'))
+  // The reader scrolls and leaves before a frame captures where they went.
+  act(() => view.result.current.noteReaderGesture())
+  view.rerender({ tab: A, isVisible: false, host: chat, rows, atEnd: false, at: 'older' })
+  expect(entry(A)).toMatchObject({ messageId: 'deep', epoch: 1, deferred: true })
+  view.rerender({ tab: A, isVisible: true, host: chat, rows, atEnd: false, at: 'later' })
+  await settle()
+  act(() => view.result.current.noteReaderGesture())
+  rows.dispatchEvent(new Event('scroll'))
+  view.rerender({ tab: A, isVisible: false, host: chat, rows, atEnd: false, at: 'later' })
+  expect(entry(A)).toMatchObject({ messageId: 'later', deferred: false })
+})
+
+it("a reveal clears only the bookmark this view's own leave wrote", async () => {
+  const rows = rowsAway()
+  const chat = host(9)
+  const view = render({ tab: A, isVisible: true, host: chat, rows, atEnd: false })
+  await settle()
+  view.rerender({ tab: A, isVisible: false, host: chat, rows, atEnd: false })
+  const own = entry(A)
+  expect(own).toMatchObject({ messageId: 'newer' })
+  // Another writer keeps a newer bookmark in the same tab lifetime.
+  bookmark(A, 0, (own?.epoch ?? 0) + 10)
+  view.rerender({ tab: A, isVisible: true, host: chat, rows, atEnd: false })
+  await settle()
+  expect(entry(A)).toMatchObject({ messageId: 'deep', epoch: (own?.epoch ?? 0) + 10 })
+  // This view's next leave replaces it, and its own bookmark goes on the following reveal.
+  view.rerender({ tab: A, isVisible: false, host: chat, rows, atEnd: false })
+  expect(entry(A)).toMatchObject({ messageId: 'newer' })
+  view.rerender({ tab: A, isVisible: true, host: chat, rows, atEnd: false })
+  await settle()
   expect(entry(A)).toBeUndefined()
 })

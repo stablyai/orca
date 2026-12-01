@@ -117,12 +117,16 @@ export function useNativeChatReadingPosition({
   })
   // The chat, transcript and tab lifetime now committed: a restore settling for another leaves this one's refs alone.
   const shownRef = useRef({ tabId: tab?.tabId, key, life })
-  // Cached detached position from scroll events, used if a slot swap replaces DOM rows before cleanup runs.
+  // Cached detached position from scroll events, used if a slot swap replaces DOM rows before cleanup runs;
+  // `stale` once the reader scrolls again, until the next frame captures where they went.
   const cachedDetachedRef = useRef<{
     tabId: string
     key: string
     position: NativeChatReadingPosition | null
+    stale?: true
   } | null>(null)
+  // The bookmark this view's own leave last wrote: a reveal clears only that one, never a newer writer's.
+  const ownEpochRef = useRef<{ tabId: string; key: string; epoch: number } | null>(null)
   const lastTabIdRef = useRef<string | undefined>(tab?.tabId)
   useLayoutEffect(() => {
     latest.current = { readerAtEnd, jumpTo, landLoaded, messageIdAt, waitingMessageIdAt, onGiveUp }
@@ -188,7 +192,8 @@ export function useNativeChatReadingPosition({
       const gesture = gestureRef.current
       gestureRef.current = false
       const kept = readEntry(tab, key)
-      if (restoringRef.current !== null) {
+      const restoring = restoringRef.current !== null
+      if (restoring) {
         restoringRef.current = null
         // The reader took over mid-restore: their place replaces the bookmark below.
         if (!gesture) {
@@ -199,26 +204,32 @@ export function useNativeChatReadingPosition({
         return
       }
       const cached = cachedDetachedRef.current
-      const next =
-        cached && cached.tabId === tab.tabId && cached.key === key
-          ? cached.position
-          : container && !latest.current.readerAtEnd()
-            ? readingPositionOf(
-                container,
-                latest.current.messageIdAt,
-                latest.current.waitingMessageIdAt
-              )
-            : null
+      const own = cached && cached.tabId === tab.tabId && cached.key === key ? cached : null
+      // Where the reader was before their last scroll can't replace the bookmark a restore is on.
+      if (own?.stale && (restoring || kept?.deferred)) {
+        return
+      }
+      const next = own
+        ? own.position
+        : container && !latest.current.readerAtEnd()
+          ? readingPositionOf(
+              container,
+              latest.current.messageIdAt,
+              latest.current.waitingMessageIdAt
+            )
+          : null
       if (next === null && (freshMountRef.current || gaveUpRef.current || kept?.deferred)) {
         return
       }
       freshMountRef.current = false
       gaveUpRef.current = false
       cachedDetachedRef.current = null
+      const epoch = next === null ? null : nextEpoch(kept)
+      ownEpochRef.current = epoch === null ? null : { tabId: tab.tabId, key, epoch }
       writeNativeChatViewMemory(
         tab,
         key,
-        next === null ? undefined : { ...next, epoch: nextEpoch(kept), pages: 0, deferred: false },
+        next === null || epoch === null ? undefined : { ...next, epoch, pages: 0, deferred: false },
         KEPT_TRANSCRIPTS_PER_TAB,
         life
       )
@@ -239,9 +250,17 @@ export function useNativeChatReadingPosition({
     const stored = freshMountRef.current ? readEntry(tab, key) : undefined
     if (stored === undefined) {
       freshMountRef.current = false
-      // A mounted view keeps its own offset; an unreached bookmark still waits for a later mount.
-      if (!gaveUpRef.current && readEntry(tab, key)?.deferred !== true) {
-        writeNativeChatViewMemory(tab, key, undefined, undefined, life)
+      // A mounted view keeps its own offset, so the bookmark its own leave wrote goes; any other one stays.
+      const observed = readEntry(tab, key)
+      const own = ownEpochRef.current
+      if (
+        !gaveUpRef.current &&
+        observed?.deferred === false &&
+        own?.tabId === tab.tabId &&
+        own.key === key &&
+        own.epoch === observed.epoch
+      ) {
+        updateEntry({ tab, life, key, epoch: own.epoch }, () => undefined)
       }
       return cancel
     }
@@ -311,6 +330,10 @@ export function useNativeChatReadingPosition({
   const restoring = useCallback(() => restoringRef.current !== null, [])
   const noteReaderGesture = useCallback(() => {
     gestureRef.current = true
+    const cached = cachedDetachedRef.current
+    if (cached) {
+      cachedDetachedRef.current = { ...cached, stale: true }
+    }
   }, [])
   return { restoring, noteReaderGesture }
 }
