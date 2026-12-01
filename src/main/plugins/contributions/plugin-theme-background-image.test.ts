@@ -28,5 +28,5 @@ it('changes a dev background URL when its file changes, not on unrelated saves',
     contentHash: 'dev',
     slot: 'theme-0'
   })
-  expect(parsePluginImageUrl(after?.videoUrl ?? '')?.slot).toBe('theme-0-video')
+  expect(parsePluginImageUrl(after?.videoUrl ?? '')).toMatchObject({ slot: 'theme-0-video' })
 })
