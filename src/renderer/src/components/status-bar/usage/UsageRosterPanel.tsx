@@ -264,9 +264,9 @@ export function UsageRosterPanel({
   // Why: one boundary-scheduled clock keeps every open row current without per-provider timers.
   const now = useResetCountdownClock(
     providers.flatMap((provider) =>
-      getUsageWindowSections(provider)
-        .filter((section) => section.window !== null)
-        .map((section) => section.window?.resetsAt)
+      getUsageWindowSections(provider).flatMap((section) =>
+        section.window ? [section.window.resetsAt] : []
+      )
     )
   )
   // Why primary-only: a spent Fable/MCP window must not push a healthy provider to the top.
@@ -334,7 +334,7 @@ export function UsageRosterPanel({
       </div>
       <div className="border-t border-border/70" />
       {sorted.map((p) => {
-        const hasAnyWindow = getUsageWindowSections(p).some((section) => section.window !== null)
+        const hasAnyWindow = getUsageWindowSections(p).some((section) => Boolean(section.window))
         const state = getUsageRosterRowState(p, hasAnyWindow, t)
         const showSignInAction =
           actionsAvailable && state.kind === 'sign-in' && canSignIn(p.provider)

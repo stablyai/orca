@@ -84,6 +84,7 @@ export abstract class RateLimitServiceState {
   protected grokOnlyFetchQueued = false
   protected isAntigravityFetching = false
   protected antigravityFetchQueued: { force: boolean } | null = null
+  protected antigravityFetchStartedAt = 0
   protected antigravityFetchIdleResolvers: (() => void)[] = []
   protected activeFetchAbortControllers = new Set<AbortController>()
   protected fetchIdleResolvers: (() => void)[] = []

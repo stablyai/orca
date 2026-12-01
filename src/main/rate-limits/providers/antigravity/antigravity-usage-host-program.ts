@@ -79,7 +79,7 @@ function envWithInstallDirectoriesOnPath(
   const isWin = platform === 'win32'
   const pathDelimiter = isWin ? ';' : ':'
   const pathKey = resolvePathEnvKey(env, platform)
-  const existingPath = readEnvCaseInsensitive(env, 'PATH') ?? ''
+  const existingPath = env[pathKey] ?? ''
   const existingEntries = existingPath.split(pathDelimiter).filter(Boolean)
   const existingKeys = new Set(
     existingEntries.map((entry) => (isWin ? entry.replace(/^"(.*)"$/, '$1').toLowerCase() : entry))

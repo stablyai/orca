@@ -222,6 +222,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     const target = this.antigravityFetchTarget
     const targetKey = localAccountRuntimeTargetKey(target)
     const previousAntigravity = this.state.antigravity
+    this.antigravityFetchStartedAt = Date.now()
     this.updateState({
       ...this.state,
       antigravity: this.withFetchingStatus(previousAntigravity, 'antigravity')

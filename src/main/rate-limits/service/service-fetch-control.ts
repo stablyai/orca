@@ -58,6 +58,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServiceState
     this.antigravityUsageAbortController.abort()
     this.antigravityUsageAbortController = new AbortController()
     this.antigravityFetchQueued = null
+    this.antigravityFetchStartedAt = 0
   }
 
   protected beginFetchCycle(): AbortController {
