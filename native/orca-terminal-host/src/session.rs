@@ -1463,10 +1463,15 @@ fn resolve_windows_shell_command_args(
     command: Option<&str>,
     extra_args: Option<&[String]>,
     wsl_distro: Option<&str>,
+    cwd: Option<&str>,
     ps_impl: Option<&str>,
 ) -> (String, Vec<String>) {
     if let Some(distro) = wsl_distro {
         let mut args = vec!["-d".to_string(), distro.to_string()];
+        if let Some(dir) = cwd.filter(|c| !c.is_empty()) {
+            args.push("--cd".to_string());
+            args.push(dir.to_string());
+        }
         if let Some(cmd) = command.filter(|c| !c.is_empty()) {
             args.push("--".to_string());
             args.push("sh".to_string());
@@ -1539,14 +1544,15 @@ fn resolve_shell(req: &CreateOrAttachPayload, wsl_distro: Option<&str>) -> (Stri
                         _ => None,
                     })
             })
-            .or_else(|| std::env::var("COMSPEC").ok())
+            .or_else(|| std::env::var("ORCA_TERMINAL_WINDOWS_SHELL").ok())
             .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "cmd.exe".to_string());
+            .unwrap_or_else(|| "powershell.exe".to_string());
         resolve_windows_shell_command_args(
             &default_shell,
             req.command.as_deref(),
             req.terminal_shell_args.as_deref(),
             wsl_distro,
+            req.cwd.as_deref(),
             req.terminal_windows_power_shell_implementation.as_deref(),
         )
     }
@@ -1684,6 +1690,7 @@ mod tests {
             Some("echo hi"),
             None,
             None,
+            None,
             Some("pwsh"),
         );
         assert_eq!(sh, "pwsh.exe");
@@ -1695,12 +1702,19 @@ mod tests {
             None,
             None,
             None,
+            None,
         );
         assert_eq!(sh, r"C:\Program Files\Git\bin\bash.exe");
         assert_eq!(args, vec!["-c", "echo hi"]);
 
-        let (sh, args) =
-            resolve_windows_shell_command_args("cmd.exe", Some("echo hi"), None, None, None);
+        let (sh, args) = resolve_windows_shell_command_args(
+            "cmd.exe",
+            Some("echo hi"),
+            None,
+            None,
+            None,
+            None,
+        );
         assert_eq!(sh, "cmd.exe");
         assert_eq!(args, vec!["/d", "/c", "echo hi"]);
 
@@ -1709,9 +1723,13 @@ mod tests {
             Some("echo hi"),
             None,
             Some("Ubuntu"),
+            Some("/home/user/repo"),
             None,
         );
         assert_eq!(sh, "wsl.exe");
-        assert_eq!(args, vec!["-d", "Ubuntu", "--", "sh", "-lc", "echo hi"]);
+        assert_eq!(
+            args,
+            vec!["-d", "Ubuntu", "--cd", "/home/user/repo", "--", "sh", "-lc", "echo hi"]
+        );
     }
 }

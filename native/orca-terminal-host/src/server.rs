@@ -329,6 +329,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                     daemon_identity: None,
                     stream_framing: None,
                     visible_projection_snapshots: None,
+                resize_model: None,
                 },
             );
             return;
@@ -349,6 +350,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                 daemon_identity: None,
                 stream_framing: None,
                 visible_projection_snapshots: None,
+                resize_model: None,
             },
         );
         return;
@@ -364,6 +366,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                 daemon_identity: None,
                 stream_framing: None,
                 visible_projection_snapshots: None,
+                resize_model: None,
             },
         );
         return;
@@ -389,6 +392,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                         daemon_identity: None,
                         stream_framing: None,
                         visible_projection_snapshots: None,
+                resize_model: None,
                     },
                 );
                 return;
@@ -411,6 +415,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                     None
                 },
                 visible_projection_snapshots: None,
+                resize_model: None,
             };
             // Register StreamClient BEFORE replying to hello so any createOrAttach sent immediately
             // after the client reads hello is guaranteed to see this stream client (events buffer in tx).
@@ -465,6 +470,11 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                 daemon_identity: Some(state.identity.clone()),
                 stream_framing: None,
                 visible_projection_snapshots: Some(true),
+                resize_model: if cfg!(windows) {
+                    Some("conpty-viewport-v1")
+                } else {
+                    None
+                },
             };
             if write_ndjson_line(&mut writer, &resp).is_err() {
                 cleanup_control_client(&state, &hello.client_id, conn_id);
@@ -529,6 +539,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                 daemon_identity: Some(state.identity.clone()),
                 stream_framing: None,
                 visible_projection_snapshots: None,
+                resize_model: None,
             };
             if write_ndjson_line(&mut writer, &resp).is_err() {
                 return;
@@ -604,6 +615,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                     daemon_identity: None,
                     stream_framing: None,
                     visible_projection_snapshots: None,
+                resize_model: None,
                 },
             );
         }
