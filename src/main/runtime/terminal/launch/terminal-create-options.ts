@@ -52,6 +52,9 @@ export type TerminalCreateOptions = {
   /** Account routing env merged over `startupAgent`'s plan env; an input to that plan, like
    *  `agentArgs`, so not part of `callerSuppliedLaunch`. */
   accountEnv?: Record<string, string>
+  /** Orchestration identity env (`orchestration.workerStart`'s dispatch) merged last, so no user
+   *  env can pass a non-worker process off as a worker (#53938). */
+  orchestrationEnv?: Record<string, string>
   sessionOptions?: Readonly<Record<string, SessionOptionValue>>
   launchPreferences?: AgentLaunchPreferences
   terminalKittyKeyboardProtocol?: boolean

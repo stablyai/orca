@@ -151,7 +151,7 @@ export async function resolveAgentTerminalCreateOptions(
 
 /** Desktop-selected account env overrides the launch plan; explicit caller env/accountEnv still wins. */
 export function withHostAccountLaunchEnv(
-  requested: Pick<TerminalCreateOptions, 'env' | 'accountEnv'>,
+  requested: Pick<TerminalCreateOptions, 'env' | 'accountEnv' | 'orchestrationEnv'>,
   launch: TerminalCreateOptions,
   accountEnv: Readonly<Record<string, string>>
 ): TerminalCreateOptions {
@@ -164,7 +164,9 @@ export function withHostAccountLaunchEnv(
       ...launch.env,
       ...accountEnv,
       ...requested.env,
-      ...requested.accountEnv
+      ...requested.accountEnv,
+      // Worker identity is Orca's to set, ahead of any caller env recipe (#53938).
+      ...(launch.orchestrationEnv ?? requested.orchestrationEnv)
     }
   }
 }
@@ -241,12 +243,17 @@ async function buildRuntimeAgentTerminalStartupOptions(
     opts.onStartupPromptCarry?.(promptCarried)
   }
 
-  // Account routing rides over the plan's own env, as a local launch's auth patch does.
-  const env = opts.accountEnv ? { ...startupPlan.env, ...opts.accountEnv } : startupPlan.env
+  // Account routing rides over the plan's own env, as a local launch's auth patch does; worker
+  // identity rides last, so no caller env can pass a non-worker off as a worker (#53938).
+  const env =
+    opts.accountEnv || opts.orchestrationEnv
+      ? { ...startupPlan.env, ...opts.accountEnv, ...opts.orchestrationEnv }
+      : startupPlan.env
   return {
     ...opts,
     command: startupPlan.launchCommand,
     ...(env ? { env } : {}),
+    ...(opts.orchestrationEnv ? { orchestrationEnv: opts.orchestrationEnv } : {}),
     launchConfig: startupPlan.launchConfig,
     launchAgent: agent,
     startupCommandDelivery: startupPlan.startupCommandDelivery,
