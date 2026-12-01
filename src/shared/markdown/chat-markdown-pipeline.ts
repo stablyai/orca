@@ -28,7 +28,7 @@ export const chatMarkdownRemarkPlugins = [
 ] satisfies PluggableList
 
 // Raw HTML is parsed, then sanitized, before rendering.
-export const commentMarkdownRehypePlugins = [
+export const commentMarkdownRehypePlugins: PluggableList = [
   rehypeRaw,
   [rehypeSanitize, commentMarkdownSanitizeSchema]
-] satisfies PluggableList
+]
