@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { Check, ChevronLeft, ChevronRight, CircleHelp, Loader2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -44,6 +44,20 @@ export function AgentHookConsentCard(): React.JSX.Element | null {
   return offer ? <AgentHookConsentOfferCard key={offer.agent} offer={offer} /> : null
 }
 
+function BreakablePath({ path }: { path: string }): React.JSX.Element {
+  const parts = path.split(/([/\\])/)
+  return (
+    <span className="mt-1 block font-mono text-[11px] leading-4 text-foreground/85 break-normal">
+      {parts.map((part, index) => (
+        <Fragment key={`${index}-${part}`}>
+          {part}
+          {part === '/' || part === '\\' ? <wbr /> : null}
+        </Fragment>
+      ))}
+    </span>
+  )
+}
+
 function WhatHooksDo({
   agent,
   configPath,
@@ -69,36 +83,44 @@ function WhatHooksDo({
     t('agentHookConsent.safe.turnOff', 'Turn off anytime in Settings › Agents.')
   ]
   return (
-    <HoverCard openDelay={150} closeDelay={100}>
-      <HoverCardTrigger asChild>
+    <Popover>
+      <PopoverTrigger asChild>
         <Button
           type="button"
-          variant="ghost-muted"
+          variant="ghost-muted-disclosure"
           size="icon-xs"
           aria-label={t('agentHookConsent.whatHooksDo', 'What hooks do')}
         >
           <CircleHelp />
         </Button>
-      </HoverCardTrigger>
-      <HoverCardContent side="left" align="start">
-        <div className="w-64 text-xs leading-relaxed">
-          <ul className="space-y-1">
+      </PopoverTrigger>
+      <PopoverContent
+        tone="panel"
+        side="top"
+        align="end"
+        sideOffset={18}
+        collisionPadding={12}
+        sticky="always"
+        onOpenAutoFocus={(event) => event.preventDefault()}
+      >
+        <div className="w-72 max-w-[calc(100vw-1.5rem)] p-3 text-xs leading-relaxed">
+          <ul className="space-y-1.5">
             {lines.map((line) => (
-              <li key={line} className="grid grid-cols-[14px_1fr] gap-1.5">
-                <Check className="mt-0.5 size-3 text-status-success" />
+              <li key={line} className="grid grid-cols-[14px_1fr] items-start gap-1.5">
+                <Check className="mt-0.5 size-3.5 text-status-success" />
                 <span>{line}</span>
               </li>
             ))}
           </ul>
           {configPath ? (
-            <p className="mt-2 text-muted-foreground">
-              {t('agentHookConsent.safe.writes', 'Adds Orca’s hooks to')}{' '}
-              <span className="font-mono break-all">{configPath}</span>
-            </p>
+            <div className="mt-2.5 border-t border-border/60 pt-2 text-muted-foreground">
+              <p>{t('agentHookConsent.safe.writes', 'Adds Orca’s hooks to')}</p>
+              <BreakablePath path={configPath} />
+            </div>
           ) : null}
         </div>
-      </HoverCardContent>
-    </HoverCard>
+      </PopoverContent>
+    </Popover>
   )
 }
 
@@ -266,11 +288,11 @@ export function AgentHookConsentOfferCard({
       }}
     >
       <div className="p-2">
-        <div className="flex items-center gap-2 px-2 py-1">
-          <span className="flex size-5 shrink-0 items-center justify-center" aria-hidden>
+        <div className="flex items-start gap-2 px-2 py-1">
+          <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center" aria-hidden>
             <AgentTypeIcon agentType={offer.agent} size={16} />
           </span>
-          <p className="min-w-0 flex-1 truncate text-[13px] font-semibold">
+          <p className="min-w-0 flex-1 pt-0.5 text-[13px] leading-snug font-semibold">
             {t('agentHookConsent.title', 'Install hooks for {{agent}}?', { agent: name })}
           </p>
           <WhatHooksDo agent={offer.agent} configPath={offer.configPath} t={t} />

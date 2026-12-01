@@ -34,15 +34,15 @@ export function AgentHookConsentResult({
   return (
     <Card size="notice" role="complementary" className="overflow-hidden">
       <div className="p-2">
-        <div className="flex items-center gap-2 px-2 py-1">
-          <span className="flex size-5 shrink-0 items-center justify-center" aria-hidden>
+        <div className="flex items-start gap-2 px-2 py-1">
+          <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center" aria-hidden>
             {done ? (
               <CircleCheck className="size-4 text-status-success" />
             ) : (
               <CircleAlert className="size-4 text-destructive" />
             )}
           </span>
-          <p role="status" className="min-w-0 flex-1 truncate text-[13px] font-semibold">
+          <p role="status" className="min-w-0 flex-1 pt-0.5 text-[13px] leading-snug font-semibold">
             {done && view.waiting
               ? t('agentHookConsent.approved', 'Hooks approved for {{agent}}', { agent: name })
               : done
@@ -60,7 +60,7 @@ export function AgentHookConsentResult({
           </p>
           {closeButton}
         </div>
-        <p className="pr-2 pl-9 text-xs text-muted-foreground">
+        <p className="mt-0.5 pr-2 pl-9 text-xs leading-relaxed text-muted-foreground break-words">
           {done && view.waiting
             ? t(
                 'agentHookConsent.approvedNext',
