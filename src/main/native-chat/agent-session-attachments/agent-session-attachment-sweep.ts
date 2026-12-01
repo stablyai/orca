@@ -161,15 +161,17 @@ export async function sweepAgentSessionAttachments(
         return { removed }
       }
       if (stored && facts.retention) {
-        const preflight = await facts.candidate(uploadId, now, false)
-        if (preflight === 'unknown') {
-          return hold()
-        }
-        if (stopped()) {
-          return { removed }
-        }
-        if (preflight === 'protected' || store.isUploadInFlight(uploadId)) {
-          continue
+        if (retained === undefined) {
+          const preflight = await facts.candidate(uploadId, now, false)
+          if (preflight === 'unknown') {
+            return hold()
+          }
+          if (stopped()) {
+            return { removed }
+          }
+          if (preflight === 'protected' || store.isUploadInFlight(uploadId)) {
+            continue
+          }
         }
         const kept = await retainedUploads()
         if (stopped()) {

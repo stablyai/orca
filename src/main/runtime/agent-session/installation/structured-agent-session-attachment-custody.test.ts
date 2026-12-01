@@ -419,7 +419,10 @@ it('keeps the mark and skips prune after a lookup hits SQLITE_BUSY, even after u
   upload(root, OWNED)
   upload(root, ORPHAN)
   mark(root, OWNED)
-  destination(root, (db) => claim(db, OTHER, 'no-chat'))
+  destination(root, (db) => {
+    db.prepare('DELETE FROM agent_session_attachment_claims WHERE upload_id=?').run(OWNED)
+    claim(db, OTHER, 'no-chat')
+  })
   const removed: string[] = []
   const database = await open(root)
   try {

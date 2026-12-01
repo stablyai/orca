@@ -534,3 +534,230 @@ it('rejects a noncanonical upload-only source index without scanning pairs or pr
     after.close()
   }
 })
+
+// Guards PR #51545: locally protected aged uploads return protected from destination claims without legacy SELECTs or metadata stats.
+it.each([10, 100])(
+  'skips legacy custody I/O for %i locally protected aged uploads and preserves unclaimed and source-protected controls',
+  async (count) => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-local-protected-custody-perf-'))
+    roots.push(root)
+    const source = journalDatabasePath(root)
+    const legacy = openJournalDatabase(source).db
+    try {
+      legacy
+        .prepare('INSERT INTO agent_session_attachment_claims VALUES(?,?,?)')
+        .run(OWNED, 'source-chat', 1)
+    } finally {
+      legacy.close()
+    }
+    const store = new AgentSessionAttachmentStore(agentSessionAttachmentStoreRoot(root), {
+      hasSession: () => true
+    })
+    const localIds: string[] = []
+    const current = openJournalDomainDatabase(journalDomainDatabasePath(root)).db
+    try {
+      const meta = current.prepare('INSERT INTO agent_session_store_meta VALUES (?, ?)')
+      meta.run(JOURNAL_LEGACY_REVISIONS_KEPT, '1')
+      meta.run(
+        JOURNAL_LEGACY_SOURCE_RECEIPT,
+        JSON.stringify(captureJournalLegacySourceReceipt(source))
+      )
+      const insertClaim = current.prepare(
+        'INSERT INTO agent_session_attachment_claims VALUES (?, ?, ?)'
+      )
+      runJournalTransaction(current, () => {
+        current.prepare('INSERT INTO agent_session_records VALUES (?, ?)').run('session-kept', '{}')
+        for (let i = 0; i < count; i++) {
+          const uploadId = `22222222-2222-4222-8222-${String(i + 1).padStart(12, '0')}`
+          localIds.push(uploadId)
+          insertClaim.run(uploadId, 'session-kept', 1)
+          const dir = join(store.rootDir, uploadId)
+          mkdirSync(dir, { recursive: true })
+          writeFileSync(join(dir, 'shot.png'), 'bytes')
+          utimesSync(dir, new Date(0), new Date(0))
+        }
+      })
+    } finally {
+      current.close()
+    }
+    const trace = join(root, 'operations.log')
+    const writerPath = custodyTestWorker(root, { source, trace, traceStats: true })
+    const database = await JournalSqlDatabase.open(root, {
+      writerPath,
+      readerPath: journalSqlReaderPath(),
+      onMaintenanceError: () => {}
+    })
+    const countEvents = (event: string) =>
+      readFileSync(trace, 'utf8')
+        .trim()
+        .split('\n')
+        .filter((line) => line === event).length
+    try {
+      let retentionReads = 0
+      const facts = structuredAgentSessionAttachmentSweepFacts(database, async () => {
+        retentionReads++
+        return new Set()
+      })
+      writeFileSync(trace, '')
+      await sweepAgentSessionAttachments(store, facts)
+      expect(retentionReads).toBe(0)
+      expect(countEvents('seek')).toBe(0)
+      expect(countEvents('stat')).toBe(9)
+      for (const id of localIds) {
+        expect(existsSync(join(store.rootDir, id, 'shot.png'))).toBe(true)
+      }
+
+      for (const id of [OWNED, ORPHAN]) {
+        const dir = join(store.rootDir, id)
+        mkdirSync(dir, { recursive: true })
+        writeFileSync(join(dir, 'shot.png'), 'bytes')
+        utimesSync(dir, new Date(0), new Date(0))
+      }
+      writeFileSync(trace, '')
+      await sweepAgentSessionAttachments(store, facts)
+      expect(countEvents('seek')).toBe(3)
+      expect(existsSync(join(store.rootDir, OWNED, 'shot.png'))).toBe(true)
+      expect(existsSync(join(store.rootDir, ORPHAN))).toBe(false)
+      for (const id of localIds) {
+        expect(existsSync(join(store.rootDir, id, 'shot.png'))).toBe(true)
+      }
+
+      const mutated = openJournalDatabase(source).db
+      try {
+        mutated
+          .prepare('INSERT INTO agent_session_attachment_claims VALUES(?,?,?)')
+          .run('33333333-3333-4333-8333-000000000001', 'source-chat', 2)
+      } finally {
+        mutated.close()
+      }
+      const heldDir = join(store.rootDir, PRUNABLE)
+      mkdirSync(heldDir, { recursive: true })
+      writeFileSync(join(heldDir, 'shot.png'), 'bytes')
+      utimesSync(heldDir, new Date(0), new Date(0))
+      await sweepAgentSessionAttachments(store, facts)
+      expect(existsSync(join(heldDir, 'shot.png'))).toBe(true)
+    } finally {
+      await database.close()
+    }
+  },
+  20_000
+)
+
+// Guards PR #51545: sweep preflights retention only while unresolved, avoiding N-1 redundant preflights after retention is cached.
+it.each([10, 100])(
+  'runs one preflight, one retention inventory, and %i final marks for aged unclaimed uploads',
+  async (count) => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-preflight-cache-perf-'))
+    roots.push(root)
+    const store = new AgentSessionAttachmentStore(agentSessionAttachmentStoreRoot(root), {
+      hasSession: () => true
+    })
+    const retainedId = '44444444-4444-4444-8444-000000000001'
+    const unclaimedIds: string[] = []
+    for (let i = 0; i < count; i++) {
+      const id = `55555555-5555-4555-8555-${String(i + 1).padStart(12, '0')}`
+      unclaimedIds.push(id)
+      const dir = join(store.rootDir, id)
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, 'shot.png'), 'bytes')
+      utimesSync(dir, new Date(0), new Date(0))
+    }
+    const retainedDir = join(store.rootDir, retainedId)
+    mkdirSync(retainedDir, { recursive: true })
+    writeFileSync(join(retainedDir, 'shot.png'), 'bytes')
+    utimesSync(retainedDir, new Date(0), new Date(0))
+
+    const database = await JournalSqlDatabase.open(root, {
+      writerPath: journalSqlWorkerPath(),
+      readerPath: journalSqlReaderPath(),
+      onMaintenanceError: () => {}
+    })
+    try {
+      let preflights = 0
+      let marks = 0
+      let retentionReads = 0
+      const wrap = (readRetention: () => Promise<ReadonlySet<string> | null>) => {
+        const base = structuredAgentSessionAttachmentSweepFacts(database, async () => {
+          retentionReads++
+          return readRetention()
+        })
+        return {
+          ...base,
+          candidate: async (uploadId: string, now: number, mark: boolean) => {
+            if (mark) {
+              marks++
+            } else {
+              preflights++
+            }
+            return base.candidate(uploadId, now, mark)
+          }
+        }
+      }
+
+      await sweepAgentSessionAttachments(
+        store,
+        wrap(async () => new Set([retainedId]))
+      )
+      expect({ preflights, retentionReads, marks }).toEqual({
+        preflights: 1,
+        retentionReads: 1,
+        marks: count
+      })
+      expect(existsSync(join(retainedDir, 'shot.png'))).toBe(true)
+      for (const id of unclaimedIds) {
+        expect(existsSync(join(store.rootDir, id))).toBe(false)
+      }
+
+      const extraIds = [0, 1, 2].map(
+        (i) => `66666666-6666-4666-8666-${String(i + 1).padStart(12, '0')}`
+      )
+      for (const id of extraIds) {
+        const dir = join(store.rootDir, id)
+        mkdirSync(dir, { recursive: true })
+        writeFileSync(join(dir, 'shot.png'), 'bytes')
+        utimesSync(dir, new Date(0), new Date(0))
+      }
+      preflights = 0
+      marks = 0
+      retentionReads = 0
+      await sweepAgentSessionAttachments(
+        store,
+        wrap(async () => null)
+      )
+      expect({ preflights, retentionReads, marks }).toEqual({
+        preflights: 1,
+        retentionReads: 1,
+        marks: 0
+      })
+      for (const id of extraIds) {
+        expect(existsSync(join(store.rootDir, id, 'shot.png'))).toBe(true)
+      }
+
+      const controller = new AbortController()
+      preflights = 0
+      marks = 0
+      retentionReads = 0
+      await sweepAgentSessionAttachments(
+        store,
+        wrap(async () => {
+          controller.abort()
+          return new Set()
+        }),
+        8 * 24 * 60 * 60 * 1000,
+        () => controller.signal.aborted,
+        controller.signal
+      )
+      expect({ preflights, retentionReads, marks }).toEqual({
+        preflights: 1,
+        retentionReads: 1,
+        marks: 0
+      })
+      for (const id of extraIds) {
+        expect(existsSync(join(store.rootDir, id, 'shot.png'))).toBe(true)
+      }
+    } finally {
+      await database.close()
+    }
+  },
+  20_000
+)

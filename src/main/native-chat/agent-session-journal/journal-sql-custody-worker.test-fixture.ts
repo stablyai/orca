@@ -6,7 +6,7 @@ import { journalSqlWorkerPath } from './journal-sql-worker-bundle.test-fixture'
 /** Observe the native source calls and fork snapshots at the real worker boundary. */
 export function custodyTestWorker(
   root: string,
-  options: { raceWinner?: string; source?: string; trace?: string }
+  options: { raceWinner?: string; source?: string; trace?: string; traceStats?: boolean }
 ): string {
   const path = join(root, 'custody-writer.cjs')
   const bundle = readFileSync(journalSqlWorkerPath(), 'utf8')
@@ -17,10 +17,21 @@ export function custodyTestWorker(
   writeFileSync(
     path,
     `
-const { raceWinner, source, trace } = ${JSON.stringify(options)};
+const { raceWinner, source, trace, traceStats } = ${JSON.stringify(options)};
 const fs = require('node:fs');
 function traceCustodyTestOperation(event) {
   if (trace) fs.appendFileSync(trace, event + '\\n');
+}
+if (source && trace && traceStats) {
+  for (const method of ['statSync', 'lstatSync']) {
+    const orig = fs[method];
+    fs[method] = (target, ...rest) => {
+      if (typeof target === 'string' && target.startsWith(source)) {
+        traceCustodyTestOperation('stat');
+      }
+      return orig(target, ...rest);
+    };
+  }
 }
 if (raceWinner) {
   const link = fs.linkSync;

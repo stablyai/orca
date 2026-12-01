@@ -144,25 +144,33 @@ export function applyJournalWriterEffect(
       }
       if (operation.kind === 'candidate' || operation.kind === 'resume') {
         const { uploadId } = operation
-        const legacy = custody.lookup(uploadId)
-        if (legacy !== 'unclaimed') {
-          return legacy
-        }
         try {
-          if (operation.kind === 'candidate' && operation.mark) {
-            return markUnclaimedUploadForSweep(db, uploadId, operation.now)
-              ? 'unclaimed'
-              : 'protected'
+          if (
+            db
+              .prepare('SELECT 1 FROM agent_session_attachment_claims WHERE upload_id = ? LIMIT 1')
+              .get(uploadId) !== undefined
+          ) {
+            return 'protected'
           }
-          return db
-            .prepare('SELECT 1 FROM agent_session_attachment_claims WHERE upload_id = ? LIMIT 1')
-            .get(uploadId) === undefined
-            ? 'unclaimed'
-            : 'protected'
         } catch {
           custody.endPass(true)
           return 'unknown'
         }
+        const legacy = custody.lookup(uploadId)
+        if (legacy !== 'unclaimed') {
+          return legacy
+        }
+        if (operation.kind === 'candidate' && operation.mark) {
+          try {
+            return markUnclaimedUploadForSweep(db, uploadId, operation.now)
+              ? 'unclaimed'
+              : 'protected'
+          } catch {
+            custody.endPass(true)
+            return 'unknown'
+          }
+        }
+        return 'unclaimed'
       }
       if (!custody.known()) {
         return 'unknown'
