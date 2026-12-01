@@ -1,5 +1,4 @@
 import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
-import { pruneGitWorktrees } from '../../git/worktrees/removal/worktree-prune-guard'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import {
   assertWorktreeUnlockedForRemoval,
@@ -15,10 +14,16 @@ import {
   normalizeLocalBranchRef,
   type GitWorktreeExecOptions
 } from '../../git/worktrees/worktree-operation-options'
-import { deleteBranchOfUnregisteredWorktree } from '../../git/worktrees/removal/worktree-removal'
-import { removeLocalWorktreePath } from './local-worktree-filesystem'
+import {
+  deleteBranchOfUnregisteredWorktree,
+  removeMissingWorktreeRegistration
+} from '../../git/worktrees/removal/worktree-removal'
+import { getLocalWorktreePathAccess, removeLocalWorktreePath } from './local-worktree-filesystem'
 import { readCheckoutMarkerState, readCheckoutRootState } from './worktree-removal-gitdir-identity'
-import { assertWorktreeDoesNotContainRegisteredWorktree } from './worktree-removal-safety'
+import {
+  assertWorktreeDoesNotContainRegisteredWorktree,
+  isWorktreePathMissing
+} from './worktree-removal-safety'
 import { removeHostTree } from '../../filesystem/host-tree-removal'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { renameDirectoryToWorktreeTrash } from './worktree-trash'
@@ -99,21 +104,37 @@ async function verifyGitWorktreeRegistrationRemoved(
   }
 }
 
+export function staleExistingWorktreeGuidance(worktreePath: string): string {
+  return `Worktree at ${worktreePath} still exists on disk without a valid .git link. Run 'git worktree repair', or 'git worktree prune' if the folder is no longer a worktree.`
+}
+
 export async function removeStaleLocalWorktreeRegistration(
   args: StaleLocalWorktreeRegistrationArgs
 ): Promise<RemoveWorktreeResult> {
   assertWorktreeUnlockedForRemoval(args.registeredWorktree)
 
+  const access = getLocalWorktreePathAccess(
+    args.localWorktreeGitOptions,
+    args.canonicalWorktreePath
+  )
+  if (!(await isWorktreePathMissing(args.canonicalWorktreePath, access.statPath))) {
+    throw new Error(staleExistingWorktreeGuidance(args.canonicalWorktreePath))
+  }
+
   let result: RemoveWorktreeResult | undefined
   let removalError: unknown
   try {
-    await pruneGitWorktrees({ cwd: args.repoPath, ...args.localWorktreeGitOptions })
+    await removeMissingWorktreeRegistration(
+      args.repoPath,
+      args.canonicalWorktreePath,
+      args.localWorktreeGitOptions
+    )
     result = preservedBranchResult(args.registeredWorktree, args.deleteBranch)
   } catch (error) {
     removalError = error
   }
 
-  // Successful prune can retain locked registrations; verify the row is gone.
+  // Targeted remove respects locks acquired after listing; verify the row is gone.
   try {
     await verifyGitWorktreeRegistrationRemoved(
       args.repoPath,

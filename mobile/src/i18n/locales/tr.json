@@ -5554,7 +5554,14 @@
       "isolationUnavailableAndroid": "Orca için Android System WebView veya Chrome 99 ya da daha yeni bir sürüm gerekir. Play Store’dan güncelleyin veya Geliştirici seçenekleri > WebView uygulaması bölümünden daha yeni bir sürüm seçin.",
       "webViewInUse": "Bu cihazda {{name}} {{version}} var.",
       "downloadingLatestApp": "Uygulamanın son sürümü indiriliyor",
-      "downloadProgressFromHost": "{{host}} sunucusundan · {{progress}}"
+      "downloadProgressFromHost": "{{host}} sunucusundan · {{progress}}",
+      "sameBuildFailed": "Bilgisayarınız hâlâ aynı uygulama derlemesini sunuyor. Bilgisayarınızda Orca’yı güncelleyin veya tanılamayı kontrol edin.",
+      "generationUnreadableDetail": "Önbellekteki uygulama dosyaları okunamadı.",
+      "pageFaultDetail": "Uygulama açılırken bir hatayla karşılaştı.",
+      "documentLoadTimeoutDetail": "Uygulamanın yüklenmesi çok uzun sürdü.",
+      "pageReadyTimeoutDetail": "Uygulama yüklendi ancak başlatma tamamlanamadı.",
+      "documentLoadFailedDetail": "Sayfa yüklenemedi.",
+      "diagnostics": "Tanılama"
     },
     "pageRouteUnavailable": {
       "updateTitle": "Orca’yı güncelleyin",
@@ -5565,6 +5572,11 @@
     },
     "downloadProgress": {
       "megabytes": "{{received}} / {{total}} MB"
+    },
+    "iosTooOld": {
+      "update": "Orca için iOS {{version}} veya daha yeni bir sürüm gerekir. Ayarlar > Genel > Yazılım Güncelleme bölümünden güncelleyin.",
+      "cannotUpdate": "Orca için iOS {{version}} veya daha yeni bir sürüm gerekir ancak bu cihaz bunu yükleyemez.",
+      "noUpdateOffered": "Güncelleme sunulmuyorsa Orca bu cihazda çalışamaz."
     }
   },
   "workspace": {
@@ -5840,6 +5852,11 @@
       "botMissing": "Bu otomasyonun adına çalıştığı bot artık yok.",
       "botFolderMissing": "Botun klasörü artık kullanılamıyor.",
       "botPaused": "{{bot}} duraklatıldığı için Orca bu çalıştırmayı atladı.",
+      "earlierRunQueued": "Önceki zamanlanmış bir çalıştırma hâlâ başlamayı beklediğinden Orca bunu atladı.",
+      "precheckDidNotExit": "Ön kontrol {{seconds}} sn içinde bitmedi.",
+      "newWorkspaceDidNotStart": "Yeni çalışma alanı ve ajanı {{seconds}} sn içinde başlamadı.",
+      "chatDidNotTakeRun": "Ajanın sohbeti bu çalıştırmayı {{seconds}} sn içinde almadı.",
+      "terminalDidNotStart": "Ajanın terminali {{seconds}} sn içinde başlamadı.",
       "agentInterrupted": "Ajan bu çalıştırmayı tamamlayamadan kesintiye uğradı."
     },
     "eventsWontFire": "Yalnızca zamanlamasına göre çalışır: {{connectors}} bağlayıcısı gerekiyor",
@@ -6714,14 +6731,21 @@
       "pairAction": "Bilgisayar eşleyin",
       "openFailed": "Bu bağlantı açılamadı",
       "ambiguous": "Bu bot {{names}} üzerinde. İstediğiniz bilgisayarda Orca’yı açıp sohbete gidin.",
+      "ambiguousUnnamed": "Bu bot birden fazla bilgisayarda. İstediğiniz bilgisayarda Orca’yı açıp sohbete gidin.",
       "computer": "bilgisayarınız",
       "updateNeeded": "Bu bağlantıyı açmak için {{names}} üzerinde Orca’yı güncelleyin.",
+      "updateNeededUnnamed": "Bu bağlantıyı açmak için bilgisayarınızda Orca’yı güncelleyin.",
       "unreachable": "{{names}} ile bağlantı kurulamadı. Birinde Orca’nın çalıştığından emin olun ve yeniden deneyin.",
+      "unreachableUnnamed": "Bilgisayarınızla bağlantı kurulamadı. Orada Orca’nın çalıştığından emin olun ve yeniden deneyin.",
+      "unreachableUnnamedMany": "Bilgisayarlarınızla bağlantı kurulamadı. Birinde Orca’nın çalıştığından emin olun ve yeniden deneyin.",
       "missing": "Eşlenmiş bilgisayarlarınızda bu bot yok.",
       "offline": "{{name}} çevrimdışı. Yeniden bağlandığında bağlantıyı tekrar açın.",
+      "offlineUnnamed": "Bilgisayarınız çevrimdışı. Yeniden bağlandığında bağlantıyı tekrar açın.",
       "chatOpenFailed": "{{name}} bu sohbeti açamadı. Bağlantıyı yeniden deneyin.",
+      "chatOpenFailedUnnamed": "Bilgisayarınız bu sohbeti açamadı. Bağlantıyı yeniden deneyin.",
       "unreachableSingle": "{{name}} ile bağlantı kurulamadı. Orada Orca’nın çalıştığından emin olun ve yeniden deneyin.",
-      "workspaceDeleted": "Bu sohbetin çalışma alanı {{name}} üzerinde silindi.",
+      "workspaceUnavailable": "Bu sohbetin çalışma alanı artık {{name}} üzerinde kullanılamıyor.",
+      "workspaceUnavailableUnnamed": "Bu sohbetin çalışma alanı artık bilgisayarınızda kullanılamıyor.",
       "updateOrca": "Orca’yı güncelle",
       "openRequestFailed": "İstek açılamadı",
       "botNotFound": "Bot bulunamadı",
@@ -7490,7 +7514,11 @@
           "linked": "{{chat}}, {{items}} için şu bağlantıyı ekledi: {{link}}"
         },
         "anotherChat": "Başka bir sohbet",
-        "anotherAgent": "Başka bir ajan"
+        "anotherAgent": "Başka bir ajan",
+        "forBotLead": "İlgili:",
+        "forBot": "{{name}} için",
+        "itemUpdate": "Öğe güncellemesi",
+        "itemUpdateForBot": "Öğe güncellemesi, {{name}} için"
       },
       "status": {
         "planned": "Planlandı",
@@ -7622,7 +7650,8 @@
         "replacedByNewer": "Daha yeni bir soruyla değiştirildi",
         "skipped": "Atlandı",
         "heldImagesLimit": "Yanıtların tek bir yorum olarak gider ve bir yorum en fazla {{max}} fotoğraf alır. Birkaçını kaldırıp yeniden dene.",
-        "heldSkillsLimit": "Yanıtların tek bir yorum olarak gider ve bir yorum en fazla {{max}} beceri alır. Birkaçını kaldırıp yeniden dene."
+        "heldSkillsLimit": "Yanıtların tek bir yorum olarak gider ve bir yorum en fazla {{max}} beceri alır. Birkaçını kaldırıp yeniden dene.",
+        "heldTextLimit": "Yanıtların tek bir yorum olarak gider ve bir yorum en fazla {{max}} karakter alır. Bir yanıtı kısaltıp yeniden dene."
       }
     },
     "needs": {

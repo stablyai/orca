@@ -22,6 +22,9 @@ const {
   verifyPackagedMacTerminalHostBoots
 } = require('./scripts/desktop-distribution/runtime-verification/verify-packaged-daemon-entry.cjs')
 const {
+  verifyPackagedMainChunks
+} = require('./scripts/desktop-distribution/runtime-verification/verify-packaged-main-chunks.cjs')
+const {
   buildMacTerminalHost,
   macTerminalHostSignIgnore,
   verifyMacTerminalHost
@@ -190,6 +193,7 @@ const emojiShortcodeDatasetResource = {
 // The native dependency rebuild runs after beforePack and replaces node-pty/build.
 const journalFileLockBuildDir = 'native/journal-file-lock/.build'
 const orcaSidecarBuildDir = 'native/orca-sidecar/.build'
+const orcaTerminalHostBuildDir = 'native/orca-terminal-host/.build'
 const commonExtraResources = [
   {
     from: `${journalFileLockBuildDir}/\${arch}`,
@@ -200,6 +204,11 @@ const commonExtraResources = [
     from: `${orcaSidecarBuildDir}/\${arch}`,
     to: 'bin',
     filter: ['orca-sidecar', 'orca-sidecar.exe']
+  },
+  {
+    from: `${orcaTerminalHostBuildDir}/\${arch}`,
+    to: 'bin',
+    filter: ['orca-terminal-host', 'orca-terminal-host.exe']
   },
   relayExtraResource,
   orcadTemplateExtraResource,
@@ -438,7 +447,9 @@ module.exports = {
     'out/main/orcad/orcad-local-serve-selection-entry.js',
     'out/main/orcad/instance-lock/orcad-stale-lock-reclaim.js',
     'out/main/orcad/profile-state/orcad-host-identity-reset.js',
-    'out/main/chunks/**',
+    // Unpack plain-Node/CLI/daemon shared chunks and non-JS ?asset&asarUnpack assets; desktop main JS chunks stay inside app.asar.
+    'out/main/chunks/node-*.js',
+    'out/main/chunks/!(*.js)',
     'out/renderer/**',
     'out/mobile-web/**',
     'resources/**'
@@ -493,7 +504,24 @@ module.exports = {
           platform: context.electronPlatformName,
           optional: true
         })
-      })
+      }),
+      import('./scripts/native-build/build-orca-terminal-host.mjs').then(
+        ({ buildOrcaTerminalHost }) => {
+          const binName =
+            context.electronPlatformName === 'win32'
+              ? 'orca-terminal-host.exe'
+              : 'orca-terminal-host'
+          const arch = normalizeElectronArchitecture(context.arch)
+          buildOrcaTerminalHost(
+            join(__dirname, '..', orcaTerminalHostBuildDir, arch, binName),
+            arch,
+            {
+              platform: context.electronPlatformName,
+              optional: true
+            }
+          )
+        }
+      )
     ])
   },
   afterPack: async (context) => {
@@ -593,6 +621,7 @@ module.exports = {
       verifyLinuxGlibcFloor(context.appOutDir, { targetArch })
     }
     verifyPackagedMainRuntimeDeps(resourcesDir)
+    verifyPackagedMainChunks(resourcesDir)
     // Smoke only host-runnable slices: daemon JS loads target-arch node-pty. Arch enum ia32=0, x64=1, armv7l=2, arm64=3, universal=4.
     const archEnumByNodeArch = { ia32: 0, x64: 1, armv7l: 2, arm64: 3 }
     const hostArchEnum = archEnumByNodeArch[process.arch]
@@ -673,6 +702,10 @@ module.exports = {
       const orcaSidecarBin = join(resourcesDir, 'bin', 'orca-sidecar')
       if (existsSync(orcaSidecarBin)) {
         await signMacStandaloneHelper(orcaSidecarBin, 'orca sidecar', context.packager)
+      }
+      const orcaTerminalHostBin = join(resourcesDir, 'bin', 'orca-terminal-host')
+      if (existsSync(orcaTerminalHostBin)) {
+        await signMacStandaloneHelper(orcaTerminalHostBin, 'orca terminal host', context.packager)
       }
       // Strip unreachable foreign CPU slices from host-macOS fat binaries before signing.
       thinMacFatResourceBinaries(resourcesDir, macSliceArch(context.arch, 'macOS binary thinning'))
