@@ -71,7 +71,7 @@ describe('a release superseded by a keep-open', () => {
     const observed = deferred<Shown>()
     vi.mocked(fixture.runtime.showTerminal).mockImplementationOnce(() => observed.promise)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: release reads only the handle, worktree and status of a shown terminal.
-    return () => observed.resolve(shown as Shown)
+    return () => observed.resolve(shown as never)
   }
 
   it('answers an unproven exit superseded, never unknown, and the newer request closes once after it', async () => {
