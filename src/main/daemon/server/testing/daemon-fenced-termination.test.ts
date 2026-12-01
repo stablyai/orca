@@ -11,6 +11,8 @@ import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
 import { IDLE_FENCED_TERMINATION_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { createProcessTableSnapshotReader } from '../../../../shared/process-observation/tables/process-snapshot-cache'
 import { inspectSpawnFileChildProcessesFromRows } from '../../pty-subprocess/spawn-file-child-processes'
+import { observedRunningWork } from '../../terminal-host/terminal-host-running-work'
+import { beginTerminalHostFencedTermination } from '../../terminal-host/terminal-host-fenced-termination'
 import { ClaimedAgentPtyOwnerRegistry } from '../../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner'
 import type { AgentSessionOwnerBinding } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 
@@ -187,5 +189,134 @@ describe('fenced daemon kill protocol', () => {
     await previous
     await finished.promise
     expect(capture).toHaveBeenCalledOnce()
+  })
+
+  it('keeps Windows shells uncertifiable for automatic idle end while still reporting visible work', () => {
+    const windowsEvidence = {
+      authorityGeneration: 'gen-1',
+      observationEpoch: 1,
+      capturedAgeMs: 0,
+      ptyId: 'pty',
+      ptyIncarnationId: 'inc-1',
+      verdict: 'unverifiable' as const,
+      reason: 'windows_ssh_foreground_unavailable'
+    }
+    expect(
+      observedRunningWork(
+        {
+          foregroundProcess: null,
+          hasChildProcesses: false,
+          childProcessEvidence: 'no-children',
+          foregroundProcessEvidence: windowsEvidence
+        },
+        'inc-1',
+        true,
+        () => false,
+        'idle'
+      )
+    ).toBe('unverifiable')
+    expect(
+      observedRunningWork(
+        {
+          foregroundProcess: null,
+          hasChildProcesses: true,
+          childProcessEvidence: 'children',
+          foregroundProcessEvidence: windowsEvidence
+        },
+        'inc-1',
+        true,
+        () => false,
+        'idle'
+      )
+    ).toBe('running')
+    expect(
+      observedRunningWork(
+        {
+          foregroundProcess: null,
+          hasChildProcesses: false,
+          childProcessEvidence: 'no-children',
+          foregroundProcessEvidence: { ...windowsEvidence, verdict: 'exited', reason: 'pty_exit_0' }
+        },
+        'inc-1',
+        true,
+        () => false,
+        'idle'
+      )
+    ).toBe('idle')
+  })
+
+  it('refuses requireIdle on Windows without a live POSIX idle fence while allowing confirmed end', async () => {
+    const handle = createMockSubprocess()
+    harness = await startDaemonAdapterHarness(() => handle)
+    const created = await harness.adapter.spawn({ sessionId: 'pty', cols: 80, rows: 24 })
+    if (!created.incarnationId) {
+      throw new Error('Expected incarnation')
+    }
+    const platformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform')
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+    try {
+      vi.spyOn(harness.server.host, 'inspectProcess').mockResolvedValue({
+        foregroundProcess: null,
+        hasChildProcesses: false,
+        childProcessEvidence: 'no-children',
+        runningWork: 'idle',
+        foregroundProcessEvidence: {
+          authorityGeneration: 'gen-1',
+          observationEpoch: 1,
+          capturedAgeMs: 0,
+          ptyId: 'pty',
+          ptyIncarnationId: created.incarnationId,
+          verdict: 'unverifiable',
+          reason: 'windows_ssh_foreground_unavailable'
+        }
+      })
+      const request = {
+        id: 'pty',
+        expectedIncarnationId: created.incarnationId,
+        requireNoAgentOwner: true,
+        requireUnattached: false
+      }
+      await expect(harness.adapter.killFenced({ ...request, requireIdle: true })).resolves.toEqual({
+        outcome: 'refused',
+        reason: 'unverifiable'
+      })
+      expect(handle.forceKill).not.toHaveBeenCalled()
+      await expect(harness.adapter.killFenced(request)).resolves.toEqual({ outcome: 'ended' })
+    } finally {
+      if (platformDescriptor) {
+        Object.defineProperty(process, 'platform', platformDescriptor)
+      }
+    }
+  })
+
+  it('refuses beginTerminalHostFencedTermination with requireIdle when no OS idle guard is provided', async () => {
+    const handle = createMockSubprocess()
+    harness = await startDaemonAdapterHarness(() => handle)
+    const created = await harness.adapter.spawn({ sessionId: 'pty', cols: 80, rows: 24 })
+    if (!created.incarnationId) {
+      throw new Error('Expected incarnation')
+    }
+    const state = harness.server.host.fencedTerminationState
+    const session = state.sessions.get('pty')
+    if (!session) {
+      throw new Error('Expected session')
+    }
+    vi.spyOn(session, 'getCommandActivity').mockReturnValue('idle')
+    const kill = vi.fn(async () => {})
+    const result = beginTerminalHostFencedTermination(
+      {
+        id: 'pty',
+        expectedIncarnationId: created.incarnationId,
+        requireNoAgentOwner: true,
+        requireUnattached: false,
+        requireIdle: true
+      },
+      { ...state, kill }
+    )
+    expect(result).toEqual({
+      accepted: false,
+      result: { outcome: 'refused', reason: 'unverifiable' }
+    })
+    expect(kill).not.toHaveBeenCalled()
   })
 })
