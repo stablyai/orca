@@ -22,7 +22,9 @@ export const BotSuggest = lazyZodSchema(() =>
       .trim()
       .max(2048)
       .refine((value) => /^https?:\/\//i.test(value), 'The link must be an http(s) URL')
-      .optional()
+      .optional(),
+    /** The idle item this is a manual step for; Start drafts its ask instead of sending it. */
+    item: z.number().int().positive().optional()
   })
 )
 
@@ -35,7 +37,8 @@ export const BotSuggestionAct = lazyZodSchema(() =>
 )
 
 /** Start: with `send`, the host sends the ask to the bot's Home chat, queued behind a running turn.
- *  An older host strips `send` and hands the ask back to draft. */
+ *  Without it (a phone, an older client), and from an older host that strips it, the ask comes back
+ *  to be drafted. */
 export const BotSuggestionStart = lazyZodSchema(() =>
   BotSuggestionAct.extend({ send: z.literal(true).optional() })
 )
@@ -63,6 +66,7 @@ export const BotLookAroundSet = lazyZodSchema(() =>
 
 export type BotSuggestParams = z.infer<typeof BotSuggest>
 export type BotLookAroundSetParams = z.infer<typeof BotLookAroundSet>
+export type BotSuggestionStartParams = z.infer<typeof BotSuggestionStart>
 
 /** `orca bot connectors --offer`: the bot asks Orca to show its owner a Connect card in this chat. */
 export const BotConnectorOffer = lazyZodSchema(() =>

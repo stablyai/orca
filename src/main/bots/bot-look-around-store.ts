@@ -26,7 +26,9 @@ const SuggestionSchema = lazyZodSchema(() =>
     createdAt: z.number(),
     runSessionId: z.string(),
     status: z.enum(['open', 'started', 'dismissed', 'replaced']),
-    resolvedAt: z.number().optional()
+    resolvedAt: z.number().optional(),
+    item: z.number().int().positive().optional().catch(undefined),
+    startOperationId: z.string().min(1).optional().catch(undefined)
   })
 )
 

@@ -33,6 +33,10 @@ export type StoredSuggestion = Suggestion & {
   runSessionId: string
   status: SuggestionStatus
   resolvedAt?: number
+  /** The idle item this is a manual step for: Start drafts its ask, never sends it. */
+  item?: number
+  /** The operation a sending Start put its ask in the Chat under; a retry replays it. */
+  startOperationId?: string
 }
 
 export {
@@ -77,7 +81,7 @@ export const EMPTY_BOT_LOOK: BotLookState = {
   dismissals: []
 }
 
-export type SuggestInput = { title: string; why: string; ask: string; link?: string }
+export type SuggestInput = { title: string; why: string; ask: string; link?: string; item?: number }
 
 export type SuggestOutcome =
   | { ok: true; suggestion: StoredSuggestion }
@@ -194,6 +198,7 @@ export function suggest(
     ask: input.ask,
     ...(input.link ? { link: input.link } : {}),
     ...(source ? { source } : {}),
+    ...(input.item !== undefined ? { item: input.item } : {}),
     runSessionId: sessionId
   }
   // Suggested again: it keeps its id and age, so on screen it neither moves nor reads as new.

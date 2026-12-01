@@ -114,6 +114,9 @@ export const SUGGESTION_LIMITS = {
   shown: 3
 } as const
 
+/** A sending Start's refusal when the bot's Chat did not take the ask; the suggestion stays listed. */
+export const SUGGESTION_NOT_SENT = 'suggestion_not_sent'
+
 export const SUGGESTION_SOURCES = ['slack', 'linear', 'github'] as const
 export type SuggestionSource = (typeof SUGGESTION_SOURCES)[number]
 
@@ -122,7 +125,8 @@ export type Suggestion = {
   id: string
   title: string
   why: string
-  /** The message Start sends to the bot's Home chat (queued behind a running turn), as the owner's. */
+  /** The message Start sends to the bot's Home chat as the owner's (queued behind a running turn);
+   *  a phone, an older client, or an idle item's manual step drafts it instead. */
   ask: string
   link?: string
   /** Read from the link's host, for its mark and label. */

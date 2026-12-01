@@ -85,10 +85,12 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     path: ['bot', 'suggest'],
     hidden: true,
     summary: 'From a look-around run: add one next step to the owner’s Suggestions',
-    usage: 'orca bot suggest --title <text> --why <text> --ask <text> [--link <url>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'title', 'why', 'ask', 'link'],
+    usage:
+      'orca bot suggest --title <text> --why <text> --ask <text> [--link <url>] [--item <number>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'title', 'why', 'ask', 'link', 'item'],
     notes: [
-      'Run it from a look-around run; at most 5 a run. --ask is the exact message Start puts in the bot’s message box.'
+      'Run it from a look-around run; at most 5 a run. --ask is the exact message Start sends to the bot’s Home chat as the owner’s.',
+      'With --item, the idle item it is a manual step for, Start puts the ask in the bot’s message box unsent instead.'
     ]
   },
   {

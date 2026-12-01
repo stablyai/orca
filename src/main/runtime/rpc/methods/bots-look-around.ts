@@ -7,12 +7,14 @@ import {
   BotSuggestionAct,
   BotSuggestionStart,
   BotUpNextSeen,
-  type BotLookAroundSetParams
+  type BotLookAroundSetParams,
+  type BotSuggestionStartParams
 } from '../../../../shared/rpc-contract/bots-look-around-params'
 import {
   botLookAround,
   lookAroundSupported,
   LOOK_AROUND_EVERY_LABELS,
+  SUGGESTION_NOT_SENT,
   type BotLookAround
 } from '../../../../shared/bots/bot-look-around'
 import type { Bot } from '../../../../shared/bot-types'
@@ -22,7 +24,7 @@ import { botOfSession } from '../../../bots/bot-session-tabs'
 import { runtimeLookAroundRunner } from '../../../bots/bot-look-around-runtime'
 import { noteInChat } from '../../../bots/bot-chat-status-line'
 import { runtimeBotChats } from '../../../bots/bot-chat-session'
-import { admitToChat } from '../../../bots/bot-chat-admit'
+import { claimStart, settleStart, startDelivery } from '../../../bots/bot-suggestion-start'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 
@@ -90,6 +92,55 @@ async function setLookAround(params: BotLookAroundSetParams, context: RpcContext
   return { bot: saved, change }
 }
 
+/** `send`: the ask goes to the bot's Home chat as the owner's message, queued behind a running turn
+ *  as one they typed then would be. A paused bot takes it too: pausing holds the bot's own work and
+ *  mail, never its owner's words. Without `send` (a phone, an older client), and for an idle item's
+ *  manual step, the suggestion is started and its ask comes back to be drafted. */
+async function startSuggestion(params: BotSuggestionStartParams, context: RpcContext) {
+  const { runtime } = context
+  runtime.bots.assertEnabled()
+  botById(context, params.botId)
+  // Only a person speaks as the person in the bot's Chat; an unnamed caller is refused like an agent.
+  if (params.send && (!context.caller || isAgentRpcCaller(context.caller))) {
+    throw new InvalidArgumentError('Start a suggestion in Orca.')
+  }
+  const claim = runtime.lookAround.update(params.botId, (state) => {
+    const next = claimStart(state, params.suggestionId, params.send === true, Date.now())
+    return { state: next.state, result: next.outcome }
+  })
+  if (!claim.ok) {
+    throw new InvalidArgumentError(claim.refusal)
+  }
+  const { ask } = claim.suggestion
+  if (!('messageId' in claim)) {
+    return { ask }
+  }
+  const outcome = await runtimeBotChats(runtime)
+    .admitToChat(params.botId, ask, claim.messageId)
+    .then(
+      (delivered) => delivered.outcome,
+      (error: unknown) => {
+        console.warn('[bots] a started suggestion did not reach the Chat:', error)
+        return null
+      }
+    )
+  const delivery = startDelivery(outcome)
+  if (outcome?.kind === 'refused') {
+    console.warn('[bots] the Chat refused a started suggestion:', outcome.refusal.code)
+  }
+  runtime.lookAround.update(params.botId, (state) => ({
+    state: settleStart(state, params.suggestionId, claim.messageId, delivery, Date.now()),
+    result: null
+  }))
+  if (delivery === 'sent') {
+    return { ask, sent: true as const }
+  }
+  // Still listed, so Start can be tried again; one that went through before says so.
+  throw new InvalidArgumentError(
+    claim.suggestion.status === 'started' ? 'already_started' : SUGGESTION_NOT_SENT
+  )
+}
+
 export const BOT_LOOK_AROUND_METHODS = [
   defineMethod({
     name: 'bots.suggest',
@@ -117,31 +168,7 @@ export const BOT_LOOK_AROUND_METHODS = [
     name: 'bots.suggestions.start',
     permission: 'workspace',
     params: BotSuggestionStart,
-    handler: async (params, context) => {
-      botById(context, params.botId)
-      const outcome = context.runtime.lookAround.update(params.botId, (state) => {
-        const next = resolve(state, params.suggestionId, 'started', Date.now())
-        return { state: next.state, result: next.outcome }
-      })
-      if (!outcome.ok) {
-        throw new InvalidArgumentError(outcome.refusal)
-      }
-      const { ask } = outcome.suggestion
-      // An older client puts this in the bot's message box, unsent; so does an agent's call, since
-      // only a person's Start speaks as the person in the bot's Chat.
-      if (!params.send || isAgentRpcCaller(context.caller)) {
-        return { ask }
-      }
-      // Queued behind a running turn, as a message typed then would be; sent now when idle.
-      try {
-        await admitToChat(runtimeBotChats(context.runtime), params.botId, ask)
-        return { ask, sent: true as const }
-      } catch (error) {
-        // The ask is not lost: the client drafts it in the bot's message box instead.
-        console.warn('[bots] a started suggestion did not reach the Chat:', error)
-        return { ask }
-      }
-    }
+    handler: startSuggestion
   }),
   defineMethod({
     name: 'bots.suggestions.dismiss',

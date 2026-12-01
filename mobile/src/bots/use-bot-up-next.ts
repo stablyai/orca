@@ -70,6 +70,7 @@ export function useBotUpNext({
     ? (suggestionId: string) =>
         void act(
           async (rpc) => {
+            // No `send`: a phone's Start still drafts the ask in Home's message box; the desktop sends it.
             const { ask } = suggestionStart.interpret(
               await suggestionStart.request(
                 rpc,

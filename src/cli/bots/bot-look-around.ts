@@ -1,5 +1,9 @@
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import {
+  getOptionalPositiveIntegerFlag,
+  getOptionalStringFlag,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
@@ -22,6 +26,7 @@ function choice(
 export const BOT_LOOK_AROUND_HANDLERS: Record<string, CommandHandler> = {
   'bot suggest': async ({ flags, client, json }) => {
     const link = getOptionalStringFlag(flags, 'link')
+    const item = getOptionalPositiveIntegerFlag(flags, 'item')
     const result = await callBots<{ suggestion: { id: string; title: string } }>(
       client,
       'bots.suggest',
@@ -30,7 +35,8 @@ export const BOT_LOOK_AROUND_HANDLERS: Record<string, CommandHandler> = {
         title: getRequiredStringFlag(flags, 'title'),
         why: getRequiredStringFlag(flags, 'why'),
         ask: getRequiredStringFlag(flags, 'ask'),
-        ...(link ? { link } : {})
+        ...(link ? { link } : {}),
+        ...(item !== undefined ? { item } : {})
       }
     )
     printResult(result, json, (value) => `Suggested: ${value.suggestion.title}`)

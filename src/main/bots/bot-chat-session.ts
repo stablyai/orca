@@ -95,8 +95,9 @@ export type BotChatSender =
 
 type Delivered = { sessionId: string; outcome: StructuredSessionTurnOutcome; fingerprint: string }
 
-/** The host's answer to a send, at admission. */
-export type BotChatSendAnswer = Awaited<ReturnType<StructuredAgentTurnHost['send']>>
+/** For a send whose caller answers at admission: the turn's settlement is not waited on. */
+const unsettled: StructuredAgentTurnHost['waitForSendSettlement'] = () =>
+  Promise.reject(new Error('answered at admission'))
 
 // One Chat change per bot at a time, so two first messages cannot each create a Chat.
 const queues = new Map<string, Promise<void>>()
@@ -196,19 +197,14 @@ export function botChatSessions(deps: BotChatDependencies) {
    *  so opening the Chat, or the next send, never waits on a starting agent. */
   const deliverUnderLock = (
     botId: string,
-    work: (host: BotChatHost, bot: Bot, admitting: StructuredAgentTurnHost) => Promise<Delivered>,
-    onAnswered?: (answer: BotChatSendAnswer) => void
+    work: (host: BotChatHost, bot: Bot, admitting: StructuredAgentTurnHost) => Promise<Delivered>
   ): Promise<Delivered> => {
     let delivered: Promise<Delivered> | undefined
     return underLock(botId, async (host, bot) => {
       let admitted = (): void => {}
       const admission = new Promise<void>((resolve) => (admitted = resolve))
       const admitting: StructuredAgentTurnHost = {
-        send: async (...args) => {
-          const answer = await host.send(...args).finally(admitted)
-          onAnswered?.(answer)
-          return answer
-        },
+        send: (...args) => host.send(...args).finally(admitted),
         waitForSendSettlement: (...args) => host.waitForSendSettlement(...args)
       }
       delivered = work(host, bot, admitting)
@@ -221,19 +217,31 @@ export function botChatSessions(deps: BotChatDependencies) {
    *  `card-answer` is an owner's click on a card, which the chat draws as nothing; `took-over` is
    *  Orca's turn handing the bot a workspace.
    *  Returns the Chat it went to, and the fingerprint of the body it sent, which a queued card keeps
-   *  until it is edited. `onAnswered` gets the host's answer at admission, before the turn settles. */
+   *  until it is edited. */
   const send = (
     botId: string,
     text: string,
     from?: BotChatSender,
-    run?: BotRunFields,
-    onAnswered?: (answer: BotChatSendAnswer) => void
+    run?: BotRunFields
   ): Promise<Delivered> =>
-    deliverUnderLock(
-      botId,
-      async (host, bot, admitting) =>
-        deliver(host, admitting, botId, await open(host, bot), text, from, run),
-      onAnswered
+    deliverUnderLock(botId, async (host, bot, admitting) =>
+      deliver(host, admitting, botId, await open(host, bot), text, from, run)
+    )
+
+  /** The person's message, as `sendToChat` sends it, answering once the Chat holds it: an at-rest
+   *  Chat's agent start is not waited on. `messageId` is the caller's, so a retry replays the
+   *  host's answer instead of sending twice. */
+  const admitToChat = (botId: string, text: string, messageId: string): Promise<Delivered> =>
+    deliverUnderLock(botId, async (host, bot, admitting) =>
+      deliver(
+        host,
+        { send: admitting.send, waitForSendSettlement: unsettled },
+        botId,
+        await open(host, bot),
+        text,
+        undefined,
+        { messageId }
+      )
     )
 
   /** As `sendToChat`, into another of the bot's chats the caller already checked takes mail. */
@@ -248,7 +256,7 @@ export function botChatSessions(deps: BotChatDependencies) {
       deliver(host, admitting, botId, sessionId, text, from, run)
     )
 
-  return { ensure, reset, withChat, sendToChat: send, sendToSession }
+  return { ensure, reset, withChat, sendToChat: send, admitToChat, sendToSession }
 }
 
 /** The selector native chat resolves a bot's home folder workspace by. */
