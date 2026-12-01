@@ -7,8 +7,13 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import {
   AntigravityUsageDisclaimerDialog,
+  disableAntigravityUsageMeter,
   enableAntigravityUsageMeter
 } from '../../status-bar/usage/AntigravityUsageDisclaimerDialog'
+import {
+  getAntigravityStatusBarToggleAction,
+  isAntigravityStatusBarToggleChecked
+} from '../../status-bar/composition/status-bar-provider-visibility'
 
 type StatusBarToggleEntry = {
   id: StatusBarItem
@@ -63,8 +68,13 @@ export function AppearanceStatusBarToggles({
     <>
       {toggles.map((toggle) => {
         const isAntigravity = toggle.id === 'antigravity'
+        const antigravityToggleState = {
+          remoteOwned: false,
+          antigravityUsageEnabled: settings.antigravityUsageEnabled === true,
+          itemVisible: statusBarItems.includes(toggle.id)
+        }
         const enabled = isAntigravity
-          ? settings.antigravityUsageEnabled === true && statusBarItems.includes(toggle.id)
+          ? isAntigravityStatusBarToggleChecked(antigravityToggleState)
           : statusBarItems.includes(toggle.id)
         return (
           <SearchableSetting
@@ -78,9 +88,17 @@ export function AppearanceStatusBarToggles({
               description={toggle.toggleDescription}
               checked={enabled}
               onChange={() => {
-                if (isAntigravity && settings.antigravityUsageEnabled !== true) {
-                  setAntigravityDisclaimerOpen(true)
-                  return
+                if (isAntigravity) {
+                  const action = getAntigravityStatusBarToggleAction(antigravityToggleState)
+                  if (action === 'request-enable') {
+                    setAntigravityDisclaimerOpen(true)
+                    return
+                  }
+                  if (action === 'disable-and-hide') {
+                    disableAntigravityUsageMeter(t)
+                    toggleStatusBarItem(toggle.id)
+                    return
+                  }
                 }
                 recordStatusBarToggleInteraction(toggle.id, recordFeatureInteraction)
                 toggleStatusBarItem(toggle.id)

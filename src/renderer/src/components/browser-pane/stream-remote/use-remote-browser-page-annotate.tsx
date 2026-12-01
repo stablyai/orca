@@ -29,6 +29,7 @@ export function useRemoteBrowserPageAnnotate({
   chromeShortcutScope,
   busy,
   frameUrl,
+  frameCleanMark,
   stagedPage,
   grabSupported,
   imageRef,
@@ -48,6 +49,8 @@ export function useRemoteBrowserPageAnnotate({
   chromeShortcutScope: BrowserChromeShortcutScope
   busy: boolean
   frameUrl: string | null
+  /** The shown frame's `cleanMark`; hosts that predate it send none. */
+  frameCleanMark: number | undefined
   stagedPage: boolean
   grabSupported: boolean
   imageRef: React.RefObject<HTMLImageElement | null>
@@ -99,7 +102,13 @@ export function useRemoteBrowserPageAnnotate({
   useLayoutEffect(() => {
     grabActiveRef.current = annotate.grab.state !== 'idle' && annotate.grab.state !== 'error'
   }, [annotate.grab.state])
-  const drawCapture = useRemoteStreamedDrawCapture(transport, grabActiveRef)
+  const remoteDocumentKey = `${browserTab.id}\n${runtimeEnvironmentId}\n${remotePageId ?? ''}\n${documentGeneration}`
+  const drawCapture = useRemoteStreamedDrawCapture(
+    transport,
+    grabActiveRef,
+    { url: frameUrl, cleanMark: frameCleanMark },
+    remoteDocumentKey
+  )
   const toolSwitch = useBrowserPageAnnotateTools({
     grab: annotate.grab,
     grabAnnotations: annotate.grabAnnotations,
@@ -112,7 +121,7 @@ export function useRemoteBrowserPageAnnotate({
     chromeShortcutScope,
     canPickElements,
     toolTargetId,
-    documentKey: `${browserTab.id}\n${runtimeEnvironmentId}\n${remotePageId ?? ''}\n${documentGeneration}`,
+    documentKey: remoteDocumentKey,
     documentReady: !busy && !browserTab.loading && hasFrame,
     shortcutsEnabled: isActive && toolsAvailable,
     drawCapture
@@ -193,6 +202,7 @@ export function useRemoteBrowserPageAnnotate({
             : undefined
         }
         showPaletteKeyHints={toolsAvailable}
+        isActive={isActive}
       />
     ),
     // While the picker is armed it owns the pointer: right presses go to the page.

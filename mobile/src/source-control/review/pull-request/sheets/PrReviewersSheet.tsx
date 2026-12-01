@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
-import { Search, X } from 'lucide-react-native'
+import { Users, X } from 'lucide-react-native'
+import { MobileStateView } from '../../../../components/feedback/MobileStateView'
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -15,8 +16,7 @@ import {
 import { useReviewerPeople } from './use-reviewer-people'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
-import { composerInputStylesSheet } from '../../../../components/composer-input/composer-input-styles'
-import { TextField } from '../../../../components/composer-input/TextField'
+import { MobileSearchField } from '../../../../components/controls/MobileSearchField'
 import { livePrDetails, readyPrData, type MobilePrTab } from '../use-mobile-pr-tab'
 import type { PrTabSheetRequest } from '../pr-tab-requests'
 import { prSheetStylesSheet } from '../pr-tab-styles'
@@ -61,7 +61,6 @@ export function PrReviewersSheet({
   tab: MobilePrTab
   request: PrTabSheetRequest
 }) {
-  const composerInputStyles = useThemedStyles(composerInputStylesSheet)
   const sheetStyles = useThemedStyles(prSheetStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -148,14 +147,10 @@ export function PrReviewersSheet({
         trailing={{ label: t('common.done', 'Done'), onPress: tab.closeSheet }}
       />
       <View style={sheetStyles.body}>
-        <TextField
-          leading={<Search size={16} color={colors.textMuted} />}
-          style={composerInputStyles.filledField}
+        <MobileSearchField
           value={query}
           onChangeText={setQuery}
           placeholder={t('pullRequest.reviewersSheet.addReviewer', 'Add a reviewer')}
-          autoCapitalize="none"
-          autoCorrect={false}
         />
         {searching ? (
           users ? (
@@ -203,9 +198,10 @@ export function PrReviewersSheet({
             <ActivityIndicator color={colors.textSecondary} />
           )
         ) : visibleRows.length === 0 ? (
-          <Text style={sheetStyles.note}>
-            {t('pullRequest.reviewersSection.noReviewers', 'No reviewers requested')}
-          </Text>
+          <MobileStateView
+            icon={Users}
+            title={t('pullRequest.reviewersSection.noReviewers', 'No reviewers requested')}
+          />
         ) : (
           <ListGroup>
             {visibleRows.map((row) => (

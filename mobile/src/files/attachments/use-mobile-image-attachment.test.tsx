@@ -72,7 +72,7 @@ function mountAttachment(client: RpcClient) {
       getActiveWorktreeConnectionId: async () => null,
       showToast: () => {},
       onError: () => {},
-      onSuccess: () => {}
+      onUploadStart: () => {}
     })
     return null
   }
