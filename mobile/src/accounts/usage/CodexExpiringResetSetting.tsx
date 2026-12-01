@@ -35,7 +35,7 @@ export function CodexExpiringResetSetting({
       : status === 'offerChanged'
         ? t('accounts.screen.autoResetOfferChanged', 'The free reset is no longer available.')
         : status
-          ? getCodexResetCreditOutcomeCopy(status).title
+          ? getCodexResetCreditOutcomeCopy(status, t).title
           : null
   return (
     <ListRow
