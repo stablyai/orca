@@ -79,7 +79,14 @@ export function GoogleAccountRow({
   const app = googleAccountApp(account, google.client)
   const choices = googleAccountChoices(account)
   const connected = account.status === 'connected'
-  const problem = connected ? (googleProblems(account)[0] ?? null) : null
+  const problems = connected ? googleProblems(account) : []
+  // Without a sign-in, lead with a problem whose fix needs none, so that fix stays reachable.
+  const problem =
+    (signIn
+      ? undefined
+      : problems.find((entry) => googleReadinessFace(entry.readiness).fix !== 'allow-again')) ??
+    problems[0] ??
+    null
   useRecheckWhileBroken(target, connected && problem?.readiness.state === 'api-disabled')
   const fix = googleReadinessFixer({
     target,
