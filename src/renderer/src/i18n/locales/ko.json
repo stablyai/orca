@@ -29573,7 +29573,6 @@
       "search": "채팅 및 워커 검색",
       "empty": "사이드 채팅, Slack 및 Linear 스레드, 자동화 실행이 각각 시작한 워커와 함께 여기에 표시됩니다.",
       "searchRetry": "다시 시도하세요",
-      "showEightMoreWorkers": "워커 8개 더 보기",
       "showMoreWorkers_other": "워커 {{count}}개 더 보기",
       "runningCount": "{{count}}개 실행 중",
       "showMoreCount": "{{count}}개 더 보기",

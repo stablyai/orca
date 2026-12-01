@@ -29807,7 +29807,6 @@
       "moreMatches_other": "Mais {{count}} correspondências. Digite mais do nome para refinar a busca.",
       "moreMatches_many": "Mais {{count}} correspondências. Digite mais do nome para refinar a busca.",
       "searchFailed": "Não foi possível buscar os chats deste bot.",
-      "showEightMoreWorkers": "Mostrar mais 8 workers",
       "showMoreWorkers_one": "Mostrar mais {{count}} worker",
       "showMoreWorkers_other": "Mostrar mais {{count}} workers",
       "showMoreWorkers_many": "Mostrar mais {{count}} workers",

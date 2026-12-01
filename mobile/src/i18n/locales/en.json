@@ -6518,7 +6518,6 @@
       "kindAutomation": "Automation run",
       "kindSide": "Side chat",
       "replyingState": "Replying",
-      "showEightMoreWorkers": "Show 8 more workers",
       "showMoreWorkers_one": "Show {{count}} more worker",
       "showMoreWorkers_other": "Show {{count}} more workers",
       "moreMatches_one": "{{count}} more match. Search for more of a name to narrow it.",

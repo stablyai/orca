@@ -29510,7 +29510,6 @@
       "moreMatches_many": "Ещё {{count}} совпадений. Уточните имя в поиске, чтобы сузить результаты.",
       "moreMatches_other": "Ещё {{count}} совпадения. Уточните имя в поиске, чтобы сузить результаты.",
       "searchFailed": "Не удалось выполнить поиск по чатам этого бота.",
-      "showEightMoreWorkers": "Показать ещё 8 исполнителей",
       "showMoreWorkers_one": "Показать ещё {{count}} исполнителя",
       "showMoreWorkers_few": "Показать ещё {{count}} исполнителя",
       "showMoreWorkers_many": "Показать ещё {{count}} исполнителей",

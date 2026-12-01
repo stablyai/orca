@@ -8125,7 +8125,6 @@
       "kindAutomation": "Otomasyon çalıştırması",
       "kindSide": "Yan sohbet",
       "replyingState": "Yanıtlıyor",
-      "showEightMoreWorkers": "8 alt ajan daha göster",
       "showMoreWorkers_one": "{{count}} çalışan daha göster",
       "showMoreWorkers_other": "{{count}} çalışan daha göster",
       "moreMatches_one": "{{count}} eşleşme daha var. Sonuçları daraltmak için adın daha fazla harfini yazın.",

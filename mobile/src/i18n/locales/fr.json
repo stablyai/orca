@@ -7542,7 +7542,6 @@
       "kindAutomation": "Exécution d’automatisation",
       "kindSide": "Chat annexe",
       "replyingState": "Répond",
-      "showEightMoreWorkers": "Afficher 8 workers de plus",
       "showMoreWorkers_many": "Afficher {{count}} workers de plus",
       "showMoreWorkers_one": "Afficher {{count}} worker de plus",
       "showMoreWorkers_other": "Afficher {{count}} workers de plus",

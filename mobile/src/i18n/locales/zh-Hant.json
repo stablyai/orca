@@ -7481,7 +7481,6 @@
       "kindAutomation": "自動化執行",
       "kindSide": "旁支聊天",
       "replyingState": "正在回覆",
-      "showEightMoreWorkers": "再顯示 8 個工作者",
       "showMoreWorkers_other": "再顯示 {{count}} 個工作者",
       "moreMatches_other": "還有 {{count}} 個符合項目。請輸入更完整的名稱來縮小搜尋範圍。",
       "readFailedTitle": "無法載入聊天",
