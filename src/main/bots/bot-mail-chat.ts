@@ -22,11 +22,6 @@ export async function botMailSession(
 
 /** The Home Chat session that takes the bot's mail now. */
 export async function botHomeMailSession(runtime: OrcaRuntimeService, bot: Bot): Promise<string> {
-  // Reuse an already-reachable Home Chat without republishing its visible tab (O(T) tab-index load).
-  const existing = bot.chatSessionId && botChatTakingMailNow(runtime, bot, bot.chatSessionId)
-  if (existing) {
-    return existing.sessionId
-  }
   const home = await runtimeBotChats(runtime).ensure(bot.id)
   return botChatTakingMailNow(runtime, bot, home)?.sessionId ?? home
 }

@@ -52,18 +52,17 @@ function makeRig(extraTabs: number, retired = false) {
   })
   const listConversations = vi.fn(() => [...chats.values()])
   const revision = {}
+  const store = {
+    getConversation: (id: string) => chats.get(id) ?? null,
+    listConversations,
+    lineageRevision: () => revision,
+    isSessionTabRetired: (id: string) => retiredIds.has(id),
+    isSessionTabVisible: (id: string) => chats.has(id) && !retiredIds.has(id)
+  }
+  const host = { deps: { store } } as unknown as StructuredAgentSessionHost
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: exercises botHomeMailSession against the read-side store seam.
-  setStructuredAgentSessionHost({
-    deps: {
-      store: {
-        getConversation: (id: string) => chats.get(id) ?? null,
-        listConversations,
-        lineageRevision: () => revision,
-        isSessionTabRetired: (id: string) => retiredIds.has(id)
-      }
-    }
-  } as unknown as StructuredAgentSessionHost)
-  const ensureHost = vi.fn(async () => ({}))
+  setStructuredAgentSessionHost(host)
+  const ensureHost = vi.fn(async () => host)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtime stub for botHomeMailSession perf contract.
   const runtime = {
     bots: { list: () => [bot], setChatSession: vi.fn() },
@@ -101,7 +100,7 @@ it('reuses a reachable Home Chat with zero tab visibility commands at N and 10N,
     retiredRig.mail.close()
   }
 
-  // Control 2: a missing Home Chat record does not take the fast path; it falls through to ensure.
+  // Control 2: a missing Home Chat record does not take the fast path; it falls through to replace.
   const missingRig = makeRig(10, false)
   try {
     missingRig.chats.delete(HOME)
@@ -109,5 +108,14 @@ it('reuses a reachable Home Chat with zero tab visibility commands at N and 10N,
     expect(missingRig.ensureHost).toHaveBeenCalled()
   } finally {
     missingRig.mail.close()
+  }
+
+  // Control 3: a provider mismatch (saved bot agent changed) does not reuse the old provider's Home.
+  const mismatchRig = makeRig(10, false)
+  try {
+    mismatchRig.bot.agent = 'codex'
+    await expect(botHomeMailSession(mismatchRig.runtime, mismatchRig.bot)).rejects.toThrow()
+  } finally {
+    mismatchRig.mail.close()
   }
 })
