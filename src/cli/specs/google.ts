@@ -92,6 +92,7 @@ export const GOOGLE_COMMAND_SPECS: CommandSpec[] = [
     summary: "Turn a bot's use of Google on or off, or choose its accounts",
     usage: 'orca google bot <bot> --on|--off|--accounts <emails> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'bot', 'on', 'off', 'accounts'],
+    booleanFlags: ['on', 'off'],
     positionalArgs: ['bot'],
     notes: [
       'Off for every bot until you turn it on. A bot then uses Google as you, like gh and orca linear: for whoever its Who can ask lets ask it, and in its automations. Turning it on says who else can ask that bot.',

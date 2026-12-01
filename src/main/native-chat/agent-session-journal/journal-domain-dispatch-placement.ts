@@ -19,12 +19,18 @@ export function readJournalDomainDispatchItem(
   itemId: string
 ): JournalDomainDispatchItem | null {
   const row = db
-    .prepare(`SELECT payload_json,ordinal,hidden,owner_fence,execution_owner
+    .prepare(`SELECT payload_json,item_owner_json,ordinal,hidden,owner_fence,execution_owner
     FROM journal_items WHERE session_id=? AND epoch=? AND item_id=?`)
     .get(target.sessionId, target.epoch, itemId)
   return row
     ? {
-        item: readJournalStoredItem(db, [target.sessionId, target.epoch], row.payload_json),
+        item: readJournalStoredItem(
+          db,
+          [target.sessionId, target.epoch],
+          row.payload_json,
+          undefined,
+          row.item_owner_json
+        ),
         ordinal: Number(row.ordinal),
         hidden: Boolean(row.hidden),
         ownerFence: Number(row.owner_fence),

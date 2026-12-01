@@ -64,16 +64,16 @@ export function useMobileBotGroupItemOpeners({
   )
   useEffect(() => chatOpener.cancel, [chatOpener])
   return {
-    chat: (bot: PhoneBot | undefined, chatId: string, home: boolean) => {
+    chat: (bot: PhoneBot | undefined, chatId: string | null, home: boolean) => {
       // A newer choice wins over a side chat still waiting on its host.
       chatOpener.cancel()
       onClose()
-      const room = group ? findBotGroupRoomOfSession([group], chatId) : null
+      const room = group && chatId ? findBotGroupRoomOfSession([group], chatId) : null
       if (room) {
         onOpenRoom(room.threadId)
       } else if (bot && home) {
         chatOpener.home(bot)
-      } else if (bot) {
+      } else if (bot && chatId) {
         chatOpener.open(bot, chatId)
       }
     },

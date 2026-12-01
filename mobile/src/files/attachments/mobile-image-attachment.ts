@@ -72,5 +72,8 @@ export async function attachMobileImageToTerminal(
     enter: false,
     ...(deviceToken ? { client: { id: deviceToken, type: 'mobile' as const } } : {})
   })
-  return nativeChatTerminalWrite.interpret(response) === true
+  if (nativeChatTerminalWrite.interpret(response) !== true) {
+    throw new Error('Terminal input was not accepted')
+  }
+  return true
 }

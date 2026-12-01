@@ -29,7 +29,9 @@ export async function createClaudeTranscriptItemReader(
   reads: Pick<AgentSessionJournalReads, 'historyItems' | 'claudeHistoryPrompts'>,
   sessionId: string,
   promptUuids: readonly string[],
-  itemIds: readonly string[]
+  itemIds: readonly string[],
+  /** The running turn this import itself catches up (a gone run's): its rows may join it. */
+  ownRunningTurnItemId?: string
 ) {
   const dependencies = new Map<string, AgentJournalRenderItem>()
   const journal = createJournalHistoryItems()
@@ -82,7 +84,12 @@ export async function createClaudeTranscriptItemReader(
     const scope = item.turnScope ?? AGENT_JOURNAL_THREAD_SCOPE
     if (scope.kind === 'turn') {
       const parent = saved(scope.turnItemId)
-      if (!parent || parent.body.kind !== 'turn' || parent.body.state === 'running') {
+      const running = parent?.body.kind === 'turn' && parent.body.state === 'running'
+      if (
+        !parent ||
+        parent.body.kind !== 'turn' ||
+        (running && scope.turnItemId !== ownRunningTurnItemId)
+      ) {
         throw new Error('unsettled-history-turn')
       }
     }

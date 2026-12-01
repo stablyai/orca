@@ -4,6 +4,10 @@ import { useShallow } from 'zustand/react/shallow'
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useAppStore } from '@/store'
+import {
+  selectActivityStampsFor,
+  selectWorkspaceLastActivityAt
+} from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import type { WorktreeStatus } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
 import { lineageLaneStatus } from './worktree-card-lineage-lane-status'
 import {
@@ -97,7 +101,14 @@ export function WorktreeCardTitleStatusProvider({
   const hiddenDescendants = lineageCollapsed ? descendants : NO_DESCENDANTS
   const lineage = useLineageSlotSummary(descendants, lineageCollapsed)
   const collapsedLineage = lineage.exceptions
-  const lastActivityAt = worktree.lastActivityAt > 0 ? worktree.lastActivityAt : null
+  const activityKey = useMemo(
+    () => composeWorktreeHostIdentity(worktree.hostId, worktree.id),
+    [worktree.hostId, worktree.id]
+  )
+  const activityAt = useAppStore((s) =>
+    selectWorkspaceLastActivityAt(selectActivityStampsFor(s, worktree.id), worktree, activityKey)
+  )
+  const lastActivityAt = activityAt > 0 ? activityAt : null
   const visibleAgentTargets = useMemo(
     () => (linesShown ? slotTargetsFromAgentLines(worktree.id, signals, worktree.hostId) : []),
     [linesShown, signals, worktree.hostId, worktree.id]
