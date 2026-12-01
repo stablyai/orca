@@ -31,8 +31,9 @@ export class BotTidyUpSlots {
   }
 
   drop(botId: string): void {
-    this.held.delete(botId)
-    this.changed(botId)
+    if (this.held.delete(botId)) {
+      this.changed(botId)
+    }
   }
 
   holds(botId: string): boolean {
@@ -84,6 +85,7 @@ export class BotTidyUpSlots {
  *  never settles ends its run, which then frees the slot, instead of holding it for good. */
 export class TidyUpReads {
   private readonly aborted = new AbortController()
+  private expired = false
   private finish = (): void => {}
 
   constructor(
@@ -96,6 +98,7 @@ export class TidyUpReads {
       .limit(ended, ms)
       .then((result) => {
         if (result === 'timed_out') {
+          this.expired = true
           this.aborted.abort(new Error(reason))
         }
       })
@@ -103,6 +106,14 @@ export class TidyUpReads {
 
   get signal(): AbortSignal {
     return this.aborted.signal
+  }
+
+  /** Cancels the reads immediately without marking them as timed out. */
+  abort(reason = 'tidy-up cancelled'): void {
+    if (!this.aborted.signal.aborted) {
+      this.aborted.abort(new Error(reason))
+    }
+    this.finish()
   }
 
   /** `promise`, or a rejection once the limit passes; the read itself is left to settle alone. */
@@ -122,7 +133,7 @@ export class TidyUpReads {
   }
 
   timedOut(): boolean {
-    return this.aborted.signal.aborted
+    return this.expired
   }
 
   /** The reads are done: the limit stops watching. */

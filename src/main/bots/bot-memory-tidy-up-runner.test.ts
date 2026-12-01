@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
 import { LOOK_FAILURES_TO_TURN_OFF } from './bot-look-around-failures'
@@ -58,8 +59,11 @@ function rig(count: number) {
     store: {
       get: (botId) => states.get(botId) ?? EMPTY_BOT_LOOK,
       update: (botId, change) => {
-        const { state, result } = change(states.get(botId) ?? EMPTY_BOT_LOOK)
-        states.set(botId, state)
+        const before = states.get(botId) ?? EMPTY_BOT_LOOK
+        const { state, result } = change(before)
+        if (state !== before) {
+          states.set(botId, state)
+        }
         return result
       }
     },
@@ -331,7 +335,7 @@ it('bounds stalled apply runs, fences late writers, preserves same-bot ownership
       readText: async (path) => {
         if (
           !readPhase &&
-          (path === '/homes/bot-0/MEMORY.md' || path === '/homes/bot-1/MEMORY.md')
+          (path === join('/homes/bot-0', 'MEMORY.md') || path === join('/homes/bot-1', 'MEMORY.md'))
         ) {
           return new Promise<string | null>((resolve) => lateReads.push(() => resolve('')))
         }
@@ -385,14 +389,14 @@ it('bounds stalled apply runs, fences late writers, preserves same-bot ownership
     // Bot-2 completes and writes its own MEMORY.md cleanly.
     ends.get(sessionByBot.get('bot-2')!)?.({ outcome: 'success', message: VALID_DRAFT_REPLY })
     await vi.advanceTimersByTimeAsync(0)
-    expect(writes).toEqual(['/homes/bot-2/MEMORY.md'])
+    expect(writes).toEqual([join('/homes/bot-2', 'MEMORY.md')])
 
     // Late callbacks for bot-0 and bot-1 now resolve: fenced, so neither writes MEMORY.md,
     // and once settled bot-0 is unblocked and peak concurrency never exceeded TIDY_UP_CONCURRENCY.
     readPhase = true
     lateReads.forEach((resolve) => resolve())
     await vi.advanceTimersByTimeAsync(0)
-    expect(writes).toEqual(['/homes/bot-2/MEMORY.md'])
+    expect(writes).toEqual([join('/homes/bot-2', 'MEMORY.md')])
     expect(runner.slots.holds('bot-0')).toBe(false)
     expect(runner.tidyNow('bot-0')).toEqual({ started: true })
     await vi.advanceTimersByTimeAsync(0)
@@ -535,7 +539,7 @@ it('defers turning off Tidy-up while a timed-out apply is still in flight and sk
       error: 'failed'
     }))
     states.set('bot-0', { ...EMPTY_BOT_LOOK, tidyUp: { runs: priorRuns } })
-    const memoryText = new Map<string, string>([['/homes/bot-0/MEMORY.md', '']])
+    const memoryText = new Map<string, string>([[join('/homes/bot-0', 'MEMORY.md'), '']])
     let finishReplace: (() => void) | undefined
     const fs: TidyUpFiles = {
       readText: async (path) => memoryText.get(path) ?? '',
@@ -585,6 +589,60 @@ it('defers turning off Tidy-up while a timed-out apply is still in flight and sk
     expect(after.last?.learned).toHaveLength(1)
     expect(notes).toEqual([1])
     expect(runner.slots.holds('bot-0')).toBe(false)
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('aborts an active apply read and clears the bot hold immediately when the bot is forgotten', async () => {
+  vi.useFakeTimers()
+  try {
+    const { bots, states, ends, deps } = rig(1)
+    const signals: (AbortSignal | undefined)[] = []
+    let readPhase = true
+    const fs: TidyUpFiles = {
+      readText: async (_path, options) => {
+        if (!readPhase) {
+          signals.push(options?.signal)
+          return new Promise<string | null>((resolve) => {
+            options?.signal?.addEventListener('abort', () => resolve(null), { once: true })
+          })
+        }
+        return ''
+      },
+      statFile: async () => null,
+      writeText: async () => true,
+      replaceText: async () => true,
+      makeDirectory: async () => {}
+    }
+    deps.fs = fs
+    deps.memory = createBotMemoryRecord(fs)
+    let sessionId = ''
+    const start = deps.sessions.startConversation
+    deps.sessions.startConversation = (bot, input) => {
+      sessionId = input.sessionId!
+      return start(bot, input)
+    }
+    const runner = new BotTidyUpRunner(deps)
+    expect(runner.tidyNow('bot-0')).toEqual({ started: true })
+    await vi.advanceTimersByTimeAsync(0)
+
+    readPhase = false
+    ends.get(sessionId)?.({ outcome: 'success', message: VALID_DRAFT_REPLY })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(signals).toHaveLength(1)
+    expect(signals[0]?.aborted).toBe(false)
+    expect(runner.slots.holds('bot-0')).toBe(true)
+
+    bots.length = 0
+    states.delete('bot-0')
+    runner.forget('bot-0')
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(signals[0]?.aborted).toBe(true)
+    expect(runner.slots.holds('bot-0')).toBe(false)
+    expect(states.has('bot-0')).toBe(false)
     expect(vi.getTimerCount()).toBe(0)
   } finally {
     vi.useRealTimers()

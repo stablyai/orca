@@ -146,7 +146,7 @@ async function applyTidyUpPlan(
     return tidyUpSummaryOf(plan, asked, made, written)
   } catch (error) {
     if (signal?.aborted) {
-      return { error: TIDY_UP_FAILURES.timedOut, alerted: false }
+      return { error: TIDY_UP_FAILURES.unfinished, alerted: false }
     }
     if (error instanceof TidyUpRefused) {
       return { error: error.message, alerted: false }
@@ -197,7 +197,7 @@ async function writeTidyUpFiles(
     const path = join(folder, 'memory', `${name}.md`)
     await fs.makeDirectory(dirname(path))
     signal?.throwIfAborted()
-    const before = await fs.readText(path)
+    const before = await fs.readText(path, signal ? { signal } : undefined)
     signal?.throwIfAborted()
     const next = tidyUpFileText(name, before, lines)
     if (next === null) {

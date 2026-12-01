@@ -37,13 +37,12 @@ import { abandonedTidyUps } from './bot-memory-tidy-up-abandoned'
 import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 import { UnsettledBotSessions } from './bot-unsettled-sessions'
 import {
-  type Applying,
   type Ended,
+  type PendingApply,
   TIDY_UP_ASLEEP,
+  TidyUpApplies,
   applyOutcome,
-  applyTidyUpReply,
   recordTidyUpEnd,
-  settleLateTidyUpApply,
   turnOffFailedTidyUp
 } from './bot-memory-tidy-up-completion'
 
@@ -54,6 +53,7 @@ export class BotTidyUpRunner {
   private readonly ownSessions = new Set<string>()
   /** Taken after a run reads its chats, before its time limit starts. */
   readonly slots = new BotTidyUpSlots((botId) => this.deps.changed?.(botId))
+  private readonly applies = new TidyUpApplies()
   private readonly history: TidyUpHistoryReads
   private readonly unsettled: UnsettledBotSessions
   private ticking = false
@@ -62,6 +62,18 @@ export class BotTidyUpRunner {
   constructor(private readonly deps: BotTidyUpRunnerDeps) {
     this.history = new TidyUpHistoryReads(deps.memory.history)
     this.unsettled = deps.unsettled ?? new UnsettledBotSessions()
+    this.unsettled.onForget((botId) => this.retire(botId))
+  }
+
+  /** Clears a removed bot's unsettled sessions, pending apply state, history lock, and slot hold. */
+  forget(botId: string): void {
+    this.unsettled.forget(botId)
+  }
+
+  private retire(botId: string): void {
+    this.applies.forget(botId)
+    this.history.forget(botId)
+    this.slots.drop(botId)
   }
 
   /** `next` returns null to leave the state as it is. */
@@ -183,7 +195,7 @@ export class BotTidyUpRunner {
     let chatCount = 0
     let releaseSlot: (() => void) | undefined
     let reads: TidyUpReads | undefined
-    let applying: Applying | undefined
+    let applying: PendingApply | undefined
     /** Ends a run that began but could not go on, saying why. */
     const stop = (error: string): void => {
       this.change(bot.id, (state) => beginTidyUp(state, sessionId, startedAt))
@@ -263,8 +275,10 @@ export class BotTidyUpRunner {
       const reply = await tidyUpReply(watch, this.deps, sessionId, start)
       if ('error' in reply) {
         ended = reply
+      } else if (!this.deps.bots().some((entry) => entry.id === bot.id)) {
+        ended = { error: TIDY_UP_FAILURES.unfinished, alerted: false }
       } else {
-        const { outcome, pending } = await applyTidyUpReply(this.deps, format.apply, {
+        const { outcome, pending } = await this.applies.run(this.deps, format.apply, {
           botId: bot.id,
           folder,
           reply: reply.text
@@ -309,16 +323,14 @@ export class BotTidyUpRunner {
         }
       }
       if (applying && 'error' in ended) {
-        void settleLateTidyUpApply(this.deps, {
+        this.applies.settleLate(this.deps, {
           run,
-          applying,
+          entry: applying,
           readAt,
           failure: ended.error,
           history: this.history,
           drop: () => this.slots.drop(bot.id)
-        }).catch((error: unknown) =>
-          console.warn('[bots] could not reconcile a late Tidy-up', error)
-        )
+        })
       } else {
         this.slots.drop(bot.id)
       }
