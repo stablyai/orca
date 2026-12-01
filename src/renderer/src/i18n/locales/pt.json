@@ -2553,7 +2553,7 @@
         "title": "Abas"
       },
       "about": {
-        "title": "Sobre",
+        "title": "Atualizações do Orca",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Git blame em linha",

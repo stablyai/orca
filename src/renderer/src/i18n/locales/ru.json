@@ -2012,7 +2012,7 @@
         "title": "Вкладки"
       },
       "about": {
-        "title": "О приложении",
+        "title": "Обновления Orca",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Встроенный git blame",

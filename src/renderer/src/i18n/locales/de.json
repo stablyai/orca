@@ -1473,7 +1473,7 @@
         "title": "Tabs"
       },
       "about": {
-        "title": "Info",
+        "title": "Orca-Updates",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Inline-Git-Blame",

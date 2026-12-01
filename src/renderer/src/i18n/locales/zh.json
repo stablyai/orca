@@ -995,7 +995,7 @@
         "title": "标签页"
       },
       "about": {
-        "title": "关于",
+        "title": "Orca 更新",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "行内 Git blame",

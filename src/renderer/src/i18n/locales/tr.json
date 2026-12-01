@@ -1750,7 +1750,7 @@
         "skillTitle": "Ajanlar için Orca becerisi"
       },
       "about": {
-        "title": "Hakkında",
+        "title": "Orca Güncellemeleri",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Satır içinde Git blame",

@@ -769,7 +769,7 @@
         "title": "タブ"
       },
       "about": {
-        "title": "バージョン情報",
+        "title": "Orca のアップデート",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "インライン Git blame",

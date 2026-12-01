@@ -1742,7 +1742,7 @@
         "title": "Onglets"
       },
       "about": {
-        "title": "À propos",
+        "title": "Mises à jour d’Orca",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Git blame en ligne",

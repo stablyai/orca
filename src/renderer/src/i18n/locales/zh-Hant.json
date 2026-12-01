@@ -2207,7 +2207,7 @@
         "title": "分頁"
       },
       "about": {
-        "title": "關於",
+        "title": "Orca 更新",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "行內 git blame",

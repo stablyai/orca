@@ -1351,7 +1351,7 @@
         "title": "탭"
       },
       "about": {
-        "title": "정보",
+        "title": "Orca 업데이트",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "인라인 Git blame",

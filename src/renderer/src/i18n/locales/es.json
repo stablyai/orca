@@ -1364,7 +1364,7 @@
         "title": "Pestañas"
       },
       "about": {
-        "title": "Acerca de",
+        "title": "Actualizaciones de Orca",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Git blame en línea",
