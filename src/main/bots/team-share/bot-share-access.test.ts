@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotShare } from '../../../shared/bots/bot-team-shares'
 import { makeTestBot } from '../bot.test-fixture'
+import { installOrcaServerSignIn } from '../../orca-profiles/orca-server-sign-in-slot'
+import { hostOwnerName } from './bot-share-scoped-view'
 import { botShareListedBots, removeBotShare, type BotShareDevices } from './bot-share-access'
 
 const alice: BotShare = {
@@ -21,6 +23,55 @@ describe('teammate access from the share list', () => {
     const listed = botShareListedBots([shared, other], { botId: 'bot-1', accountId: 'acct-alice' })
     expect(listed.map((bot) => bot.id)).toEqual(['bot-1'])
     expect(JSON.stringify(listed)).not.toMatch(/example\.com|share-alice|share-bob/)
+  })
+
+  it('names a teammate only those who joined, by name and never an email, the owner by name too', () => {
+    const unnamed: BotShare = {
+      kind: 'account',
+      shareId: 'share-carol',
+      accountId: 'acct-carol',
+      email: 'carol@example.com',
+      addedAt: 1,
+      acceptedAt: 1
+    }
+    const pending: BotShare = {
+      kind: 'account',
+      shareId: 'share-dan',
+      accountId: 'acct-dan',
+      name: 'Dan',
+      email: 'dan@example.com',
+      addedAt: 1
+    }
+    const shared = makeTestBot({
+      id: 'bot-1',
+      shares: [{ ...alice, acceptedAt: 1, homeSessionId: 'alice-home' }, unnamed, pending]
+    })
+    const [listed] = botShareListedBots([shared], { botId: 'bot-1', accountId: 'acct-carol' }, null)
+    expect(listed!.shareViewer).toEqual({
+      accountId: 'acct-carol',
+      ownerName: null,
+      teammates: [
+        { accountId: 'acct-alice', name: 'Alice', joined: true, homeSessionId: 'alice-home' },
+        { accountId: 'acct-carol', name: '', joined: true }
+      ]
+    })
+    expect(JSON.stringify(listed)).not.toMatch(/example\.com|acct-dan/)
+  })
+
+  it('names the owner to a teammate by name only, never by email', () => {
+    const signedIn = (displayName: string | null) =>
+      installOrcaServerSignIn(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the owner's name reads only status().
+        {
+          status: () => ({ state: 'signed-in', displayName, email: 'sam@example.com' }),
+          dispose: () => {}
+        } as never
+      )
+    signedIn(null)
+    expect(hostOwnerName()).toBeNull()
+    signedIn('Sam')
+    expect(hostOwnerName()).toBe('Sam')
+    installOrcaServerSignIn(null)
   })
 
   it('lists a teammate the bot’s row and avatar, never its people, connectors or the owner’s chats', () => {

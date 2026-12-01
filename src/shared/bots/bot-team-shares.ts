@@ -70,7 +70,9 @@ export const BotSharePeopleFields = {
             accountId: z.string(),
             name: z.string(),
             /** They accepted, so their workspace opens; older hosts drop it. */
-            joined: z.literal(true).optional()
+            joined: z.literal(true).optional(),
+            /** Their Home Chat, once opened, so a view of their workspace knows its Home tab. */
+            homeSessionId: z.string().optional()
           })
         )
       })

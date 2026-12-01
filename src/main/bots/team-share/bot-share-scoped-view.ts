@@ -58,10 +58,11 @@ export type BotShareScopedView = EveryScopedMethod<{
   'bots.tools.list': (tools: BotTools) => BotTools
 }>
 
-/** The owner as this host's Orca sign-in names them; null signed out. */
+/** The owner as this host's Orca sign-in names them to a teammate: by name only, never an email;
+ *  null signed out or unnamed. */
 export function hostOwnerName(): string | null {
   const account = getOrcaServerSignIn()?.status()
-  return account?.state === 'signed-in' ? (account.displayName ?? account.email ?? null) : null
+  return account?.state === 'signed-in' ? (account.displayName ?? null) : null
 }
 
 /** The teammate's view, or null for any other caller (who sees the handler's full answer). */

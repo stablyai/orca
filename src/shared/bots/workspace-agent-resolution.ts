@@ -3,11 +3,7 @@
 // and never falls back to the owner's `chatSessionId`; outside, leaves behavior unchanged.
 import type { Bot } from '../bot-types'
 import { botHome, type BotHomeOf } from './bot-home-of'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '../execution-host/execution-host'
 import {
   isPersonWorkspaceKey,
   parsePersonWorkspaceKey,
@@ -72,17 +68,22 @@ function catalogCacheFor(agents: readonly Bot[]): CatalogCache {
   return cache
 }
 
-/** Normalizes a tab's execution host against a teammate workspace: its own view host maps to local; another view host returns null. */
+// The workspace's own view: it runs on whichever host holds the agent (this one on the owner's window,
+// the shared host on a teammate's), so the view names the agent by its key, not by a host.
+const VIEWED_ON_AGENT_HOST = 'viewed-on-agent-host'
+
+/** Normalizes a tab's execution host against a teammate workspace: its own view host matches the
+ *  agent on any host; another view host returns null. */
 function catalogHostForTeammateWorkspace(
   workspaceId: PersonWorkspaceKey,
   hostId: ExecutionHostId | undefined
-): ExecutionHostId | undefined | null {
+): ExecutionHostId | typeof VIEWED_ON_AGENT_HOST | undefined | null {
   if (!hostId) {
     return undefined
   }
   const parsed = parseExecutionHostId(hostId)
   if (parsed?.kind === 'runtime' && isTeammateViewOwner(parsed.environmentId)) {
-    return parsed.environmentId === teammateViewOwner(workspaceId) ? LOCAL_EXECUTION_HOST_ID : null
+    return parsed.environmentId === teammateViewOwner(workspaceId) ? VIEWED_ON_AGENT_HOST : null
   }
   return hostId
 }
@@ -129,7 +130,7 @@ export function workspaceMatchesHostedChatTab(
     }
     const normalizedHost = catalogHostForTeammateWorkspace(tab.worktreeId, tab.executionHostId)
     return (
-      normalizedHost === agent.hostId &&
+      (normalizedHost === VIEWED_ON_AGENT_HOST || normalizedHost === agent.hostId) &&
       person.folderWorkspaceId === agent.folderWorkspaceId &&
       (agent.id === undefined || person.botId === agent.id)
     )
@@ -150,10 +151,11 @@ function findCatalogAgentForPerson(
   if (!person) {
     return null
   }
-  const lookupHost = catalogHostForTeammateWorkspace(workspaceId, hostId)
-  if (lookupHost === null) {
+  const normalized = catalogHostForTeammateWorkspace(workspaceId, hostId)
+  if (normalized === null) {
     return null
   }
+  const lookupHost = normalized === VIEWED_ON_AGENT_HOST ? undefined : normalized
   const physical = folderWorkspaceKey(person.folderWorkspaceId)
   const indexed = cache.homes.get(lookupHost ? `${lookupHost}\0${physical}` : physical) ?? null
   if (indexed && indexed.id === person.botId) {

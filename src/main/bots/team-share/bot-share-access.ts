@@ -3,7 +3,6 @@
 import type { Bot } from '../../../shared/bot-types'
 import { botShareUsable, type BotShare } from '../../../shared/bots/bot-team-shares'
 import { botHome } from '../../../shared/bots/bot-home-of'
-import { botChatPeople } from '../../../shared/bots/bot-chat-people'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type {
   BotShareProvisionedPhone,
@@ -92,22 +91,26 @@ export function botShareListedBots(
       linear: null,
       github: null,
       chatSessionId: botHome(bot, { accountId: scope.accountId }),
-      shareViewer: {
-        accountId: scope.accountId,
-        ownerName,
-        teammates: botChatPeople(bot).map((person) =>
-          botShareAccepted(bot, person.accountId) ? { ...person, joined: true as const } : person
-        )
-      }
+      shareViewer: { accountId: scope.accountId, ownerName, teammates: joinedTeammates(bot) }
     }))
 }
 
-function botShareAccepted(bot: Pick<Bot, 'shares'>, accountId: string): boolean {
-  return (
-    bot.shares?.some(
-      (share) =>
-        share.kind === 'account' && share.accountId === accountId && share.acceptedAt !== undefined
-    ) ?? false
+type BotShareViewerTeammate = NonNullable<Bot['shareViewer']>['teammates'][number]
+
+/** The teammates a teammate sees: those who joined, by the name their row gives (never an email;
+ *  empty when it gives none), with their Home once opened. A pending invite never reaches them. */
+function joinedTeammates(bot: Pick<Bot, 'shares'>): BotShareViewerTeammate[] {
+  return (bot.shares ?? []).flatMap((share) =>
+    share.kind === 'account' && botShareUsable(share) && share.acceptedAt !== undefined
+      ? [
+          {
+            accountId: share.accountId,
+            name: share.name ?? '',
+            joined: true as const,
+            ...(share.homeSessionId ? { homeSessionId: share.homeSessionId } : {})
+          }
+        ]
+      : []
   )
 }
 

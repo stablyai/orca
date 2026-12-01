@@ -12,7 +12,7 @@ import { botShareUsable, type BotAccountShare, type BotShare } from './bot-team-
 
 export type BotHomeOf = 'owner' | { accountId: string }
 
-type HomeBot = Pick<Bot, 'chatSessionId' | 'shares'>
+type HomeBot = Pick<Bot, 'chatSessionId' | 'shares'> & Partial<Pick<Bot, 'shareViewer'>>
 
 /** The home chat title Orca gives an agent's Chat; the owner's Home keeps it. */
 export const BOT_HOME_NAME = 'Home'
@@ -26,9 +26,18 @@ function usableAccountShare(bot: Pick<Bot, 'shares'>, accountId: string): BotAcc
 
 /** The Home session id, null until first opened (or while that teammate's share is gone). */
 export function botHome(bot: HomeBot, of: BotHomeOf): string | null {
-  return of === 'owner'
-    ? bot.chatSessionId
-    : (usableAccountShare(bot, of.accountId)?.homeSessionId ?? null)
+  if (of === 'owner') {
+    return bot.chatSessionId
+  }
+  const viewer = bot.shareViewer
+  // A teammate's copy has no share list: its own Home is its pointer, another's as its host named it.
+  if (viewer && !bot.shares) {
+    return viewer.accountId === of.accountId
+      ? bot.chatSessionId
+      : (viewer.teammates.find((person) => person.accountId === of.accountId)?.homeSessionId ??
+          null)
+  }
+  return usableAccountShare(bot, of.accountId)?.homeSessionId ?? null
 }
 
 /** Every Home made so far: the owner's first, then each usable account share's. */

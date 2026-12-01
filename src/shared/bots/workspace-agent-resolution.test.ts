@@ -3,6 +3,7 @@ import type { Bot } from '../bot-types'
 import { LOCAL_EXECUTION_HOST_ID, toRuntimeExecutionHostId } from '../execution-host/execution-host'
 import { personWorkspaceKey } from '../workspace/identity/person-workspace-key'
 import { folderWorkspaceKey } from '../workspace/identity/workspace-scope'
+import { teammateViewHostId } from '../workspace/identity/teammate-view-owner-name'
 import type { Tab } from '../workspace-layout/tab-groups/tab-types'
 import { isBotHomeTab, isBotSideChatTab, isHostedBotChatTab } from './bot-home-tab'
 import {
@@ -163,4 +164,30 @@ describe('shared workspace-agent resolver', () => {
       false
     )
   })
+})
+
+it('finds a shared agent and the viewed teammate’s Home on a teammate’s computer, the agent on its host', () => {
+  const SHARED = toRuntimeExecutionHostId('shared-atlas')
+  // Another teammate's copy of the agent: no share list, its people as the host named them.
+  const listed = makeAgent({
+    shares: undefined,
+    chatSessionId: 'other-home-session',
+    shareViewer: {
+      accountId: 'acct-other',
+      ownerName: 'Sam',
+      teammates: [
+        { accountId: MATE_ACCOUNT_ID, name: 'Maya', joined: true, homeSessionId: MATE_HOME_SESSION }
+      ]
+    }
+  })
+  // Stamped with the host it lists from, as the catalog stamps each host's answer.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a catalog entry's host is any execution host; the record type names only local.
+  const copy = { ...listed, hostId: SHARED } as unknown as Bot
+  const onView = teammateViewHostId(VIEW)
+  const resolved = resolveWorkspaceAgent([copy], VIEW, onView)
+  expect(resolved?.catalogHostId).toBe(SHARED)
+  expect(resolved?.homeSessionId).toBe(MATE_HOME_SESSION)
+  expect(
+    isHostedBotChatTab(makeChatTab(VIEW, MATE_HOME_SESSION, { executionHostId: onView }), copy)
+  ).toBe(true)
 })

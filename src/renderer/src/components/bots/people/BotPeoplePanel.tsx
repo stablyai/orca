@@ -154,12 +154,21 @@ function TeammatesPeople({
     () =>
       viewer.teammates.flatMap((person) =>
         person.joined && person.accountId !== viewer.accountId
-          ? [teammateOf(bot, person, '', lastActive)]
+          ? [
+              teammateOf(
+                bot,
+                // A row its host gave no name: never an email, so a plain label.
+                { ...person, name: person.name || t('bots.teamShare.teammate', 'Teammate') },
+                '',
+                lastActive
+              )
+            ]
           : []
       ),
-    [bot, viewer, lastActive]
+    [bot, viewer, lastActive, t]
   )
-  const ownName = viewer.teammates.find((person) => person.accountId === viewer.accountId)?.name
+  const ownName =
+    viewer.teammates.find((person) => person.accountId === viewer.accountId)?.name || undefined
   return (
     <PeopleList
       bot={bot}

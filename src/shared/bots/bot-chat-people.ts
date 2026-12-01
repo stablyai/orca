@@ -51,13 +51,14 @@ export function botPeoplePicker(
     return [
       {
         pick: { kind: 'person', person: self ?? { accountId: viewer.accountId, name: '' } },
-        name: self?.name ?? null
+        name: self?.name || null
       },
       { pick: { kind: 'owner' }, name: viewer.ownerName },
+      // By name alone (unnamed: null, which the pick labels plainly).
       ...viewer.teammates.flatMap((person) =>
         person.accountId === viewer.accountId
           ? []
-          : [{ pick: { kind: 'person' as const, person }, name: person.name }]
+          : [{ pick: { kind: 'person' as const, person }, name: person.name || null }]
       )
     ]
   }

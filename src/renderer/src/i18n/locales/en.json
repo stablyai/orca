@@ -31371,7 +31371,8 @@
         "titleMany": "Give {{count}} people access to {{name}} on your computer?",
         "confirm": "Give access",
         "warning": "They’ll have the same access you have on this computer."
-      }
+      },
+      "teammate": "Teammate"
     },
     "sharingPage": {
       "teammates": "Teammates",

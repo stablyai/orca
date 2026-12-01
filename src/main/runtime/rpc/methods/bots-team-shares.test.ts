@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
 import { BOT_TEAM_SHARES_METHODS } from './bots-team-shares'
 
@@ -38,4 +38,23 @@ describe('bots.teamShares.add', () => {
       true
     )
   })
+})
+
+it('refuses a teammate’s invite, removal or resend in the handler too, the share list untouched', async () => {
+  const update = vi.fn()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers read only these context fields before refusing.
+  const context = {
+    runtime: { bots: { update, list: () => [] } },
+    callerScope: { kind: 'bot-share', botId: 'b1', accountId: 'a1', workspaceTier: true }
+  } as unknown as Parameters<(typeof BOT_TEAM_SHARES_METHODS)[number]['handler']>[1]
+  for (const [name, params] of [
+    ['bots.teamShares.add', { botId: 'b1', emails: ['x@example.com'] }],
+    ['bots.teamShares.remove', { botId: 'b1', shareId: 's1' }],
+    ['bots.teamShares.resend', { botId: 'b1', shareId: 's1' }]
+  ] as const) {
+    const method = BOT_TEAM_SHARES_METHODS.find((entry) => entry.name === name)!
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each params object is that method's shape.
+    await expect(method.handler(params as never, context), name).rejects.toThrow()
+  }
+  expect(update).not.toHaveBeenCalled()
 })

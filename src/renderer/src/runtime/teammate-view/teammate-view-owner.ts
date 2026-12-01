@@ -148,9 +148,9 @@ export function endTeammateView(
   const target = state.teammateViewReturnTarget
   const useHome = (exit === 'agent-row' || exit === 'pick-self') && activeHome !== null
   const worktreeId = useHome ? activeHome : (target?.worktreeId ?? activeHome)
-  // A teammate's Home runs on the agent's host, the owner's here.
+  // A teammate's Home runs on the agent's host, the owner's here: back there with no return target too.
   const executionHostId =
-    useHome && target?.worktreeId !== activeHome
+    worktreeId === activeHome && target?.worktreeId !== activeHome
       ? (getResolvedExecutionHostIdForWorktree(state, activeHome) ?? LOCAL_EXECUTION_HOST_ID)
       : (target?.executionHostId ?? LOCAL_EXECUTION_HOST_ID)
   const matchedTarget = target && target.worktreeId === worktreeId ? target : null

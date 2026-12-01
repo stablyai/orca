@@ -18,6 +18,14 @@ import { sendBotInviteEmail } from '../../../bots/team-share/bot-invite-email'
 
 const OWNER_ONLY = 'Only your owner shares you with people, in Orca.'
 
+/** Sharing is the owner's alone: never an agent's CLI, nor a teammate (admission refuses them too). */
+function sharerOnly(context: RpcContext): void {
+  ownerOnly(context, OWNER_ONLY)
+  if (context.callerScope?.kind === 'bot-share') {
+    throw new InvalidArgumentError(OWNER_ONLY)
+  }
+}
+
 /** Emails each invite and marks the ones that went out; the share reaches them in Orca either way. */
 async function emailInvites(
   context: RpcContext,
@@ -50,7 +58,7 @@ export const BOT_TEAM_SHARES_METHODS = [
     params: BotTeamSharesAdd,
     // added: the invites made now, each emailed before the answer; emails already on the list are kept.
     handler: async ({ botId, emails }, context) => {
-      ownerOnly(context, OWNER_ONLY)
+      sharerOnly(context)
       const minted = new Set<string>()
       const saved = await context.runtime.bots.update(botId, (current) => ({
         shares: withBotShareInvites(current.shares ?? [], emails, () => {
@@ -76,7 +84,7 @@ export const BOT_TEAM_SHARES_METHODS = [
     share: 'not-shared',
     params: BotTeamSharesResend,
     handler: async ({ botId, shareId }, context) => {
-      ownerOnly(context, OWNER_ONLY)
+      sharerOnly(context)
       const saved = context.runtime.bots.list().find((entry) => entry.id === botId)
       const invite = saved?.shares?.find((share) => share.shareId === shareId)
       // A declined account is asked again under a new share id: its old one is never offered again.
@@ -104,7 +112,7 @@ export const BOT_TEAM_SHARES_METHODS = [
     share: 'not-shared',
     params: BotTeamSharesRemove,
     handler: async ({ botId, shareId }, context) => {
-      ownerOnly(context, OWNER_ONLY)
+      sharerOnly(context)
       const bot = await removeBotShare(
         {
           update: (id, edit) => context.runtime.bots.update(id, edit),

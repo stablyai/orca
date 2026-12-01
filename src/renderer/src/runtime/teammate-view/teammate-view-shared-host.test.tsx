@@ -3,6 +3,7 @@
 // once the agent's host says it lets one teammate act in another's; an older host offers nothing.
 import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
+import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import type { Bot } from '../../../../shared/bot-types'
 import { BOTS_SHARE_TEAMMATE_VIEWS_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { RUNTIME_PROTOCOL_VERSION } from '../../../../shared/remote-runtime/protocol/protocol-version'
@@ -73,6 +74,23 @@ it('opens another teammate’s workspace on its view, and comes back to their ow
   expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(teammateViewHostId(BO))
 
   endTeammateView(HOME, 'back')
+  expect(useAppStore.getState().activeWorktreeId).toBe(HOME)
+  expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(`runtime:${HOST}`)
+})
+
+it('comes back to their own Home on the agent’s host when the view has no way back', async () => {
+  useAppStore.setState(useAppStore.getInitialState(), true)
+  useAppStore.setState({
+    folderWorkspaces: [
+      makeFolderWorkspace({ id: 'f1', name: 'Ivy', executionHostId: `runtime:${HOST}` })
+    ]
+  })
+  useAppStore.getState().setActiveWorktree(HOME, `runtime:${HOST}`)
+  await hostAnswers([BOTS_SHARE_TEAMMATE_VIEWS_CAPABILITY])
+  viewTeammateWorkspace(mateCopy, 'a2', 'people-row')
+  useAppStore.getState().setTeammateViewReturnTarget(null)
+
+  endTeammateView(HOME, 'list-gone')
   expect(useAppStore.getState().activeWorktreeId).toBe(HOME)
   expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(`runtime:${HOST}`)
 })
