@@ -48,7 +48,7 @@ export function useMobileDiffReviewOverflowActions(
       },
       {
         id: 'copyNotes',
-        label: t('components.diffReviewDrawers.copyNotes', 'Copy Notes'),
+        label: t('components.diffReviewDrawers.copyNotes', 'Copy notes'),
         icon: Copy,
         disabled:
           controller.screenState.kind !== 'ready' || controller.screenState.comments.length === 0,
@@ -102,7 +102,7 @@ export function useMobileDiffReviewOverflowActions(
         ? [
             {
               id: 'discard',
-              label: t('components.diffReviewDrawers.discardChanges', 'Discard Changes'),
+              label: t('components.diffReviewDrawers.discardChanges', 'Discard changes'),
               icon: Trash2,
               destructive: true,
               disabled: busy,

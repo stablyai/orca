@@ -1,4 +1,3 @@
-import { StyleSheet } from 'react-native'
 import { spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
@@ -94,11 +93,6 @@ export const filePreviewStylesSheet = themedStyleSheet((colors) => ({
 
 export const chatAttachmentPreviewStylesSheet = themedStyleSheet((colors, scheme) => ({
   ...filePreviewStylesSheet.resolve(scheme),
-  header: {
-    backgroundColor: colors.bgPanel,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.borderSubtle
-  },
   topBar: {
     minHeight: 58,
     flexDirection: 'row',
@@ -113,15 +107,6 @@ export const chatAttachmentPreviewStylesSheet = themedStyleSheet((colors, scheme
     justifyContent: 'center',
     borderRadius: 6,
     borderCurve: 'circular'
-  },
-  titleBlock: {
-    flex: 1,
-    minWidth: 0
-  },
-  title: {
-    color: colors.textPrimary,
-    fontSize: typography.titleSize,
-    fontWeight: '600'
   },
   meta: {
     marginTop: 2,
