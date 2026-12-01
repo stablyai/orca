@@ -699,11 +699,13 @@ it('rejects a posted SQL reader request immediately when its signal aborts behin
   // Wait deterministically for both requests to be admitted and posted to the worker.
   await vi.waitFor(() => expect(posted).toHaveLength(2))
 
-  // Abort the second request while the first reply is still withheld: it must reject immediately.
+  // Abort the second request while the first reply is still withheld: it must reject immediately,
+  // while keeping slot pending accounting until the worker actually replies.
   controller.abort(new Error('posted-read-cancelled'))
   await expect(second).rejects.toThrow('posted-read-cancelled')
+  expect(slot.pendingCount).toBe(2)
 
-  // Later replies for both requests settle cleanly without crashing or leaking.
+  // Later replies for both requests settle cleanly and release accounting.
   worker.emit('message', {
     id: posted[1]!.id,
     type: 'point',
@@ -715,4 +717,5 @@ it('rejects a posted SQL reader request immediately when its signal aborts behin
     result: { kind: 'has-items', hasItems: true }
   })
   await expect(first).resolves.toMatchObject({ type: 'point' })
+  expect(slot.pendingCount).toBe(0)
 })
