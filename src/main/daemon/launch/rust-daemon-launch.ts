@@ -3,7 +3,7 @@ import type { ChildProcess } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { constants as fsConstants } from 'node:fs'
 import { access, copyFile, mkdir, readFile, rm } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
 import { removeChromiumDisabledSessionBus } from '../../pty/shell-startup/chromium-session-bus-env'
 import {
@@ -38,7 +38,8 @@ async function relocatePackagedWindowsRustBinary(sourcePath: string): Promise<st
       .update(await readFile(sourcePath))
       .digest('hex')
       .slice(0, 16)
-    const stageDir = join(getDaemonHostRootDir(), 'rust-host', hash)
+    // Stage in a sibling root outside getDaemonHostRootDir() so Node's pruneOldDaemonHosts walk never reclaims it.
+    const stageDir = join(dirname(getDaemonHostRootDir()), 'rust-daemon-host', hash)
     const stagedPath = join(stageDir, 'orca-terminal-host.exe')
     try {
       await access(stagedPath, fsConstants.F_OK)

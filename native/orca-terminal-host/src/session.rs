@@ -965,13 +965,13 @@ fn resolve_shell(req: &CreateOrAttachPayload, wsl_distro: Option<&str>) -> (Stri
             .or_else(|| std::env::var("COMSPEC").ok())
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| "cmd.exe".to_string());
-        return resolve_windows_shell_command_args(
+        resolve_windows_shell_command_args(
             &default_shell,
             req.command.as_deref(),
             req.terminal_shell_args.as_deref(),
             wsl_distro,
             req.terminal_windows_power_shell_implementation.as_deref(),
-        );
+        )
     }
     #[cfg(unix)]
     {
