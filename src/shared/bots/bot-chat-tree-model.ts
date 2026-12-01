@@ -1,6 +1,6 @@
 // Places a bot's workers under the chats that started them, for `bots.chatTree`.
 import {
-  sessionWorkerAgentState,
+  sessionWorkerRest,
   sessionWorkerIsRunning,
   sessionWorkerNeverStarted,
   sessionWorkerRestsOnAsk,
@@ -223,8 +223,7 @@ function workerState(worker: OrchestrationSessionWorker): BotChatTreeWorker['sta
   if (worker.state === 'unverifiable') {
     return 'unreachable'
   }
-  const state = sessionWorkerAgentState(worker)
-  return state === 'blocked' || state === 'waiting' ? 'needs-you' : 'running'
+  return sessionWorkerRest(worker) ?? 'running'
 }
 
 /** A Dispatch's row; a record that could not be read still shows, so the totals stay true. */

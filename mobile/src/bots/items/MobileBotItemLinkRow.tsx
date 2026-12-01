@@ -151,7 +151,7 @@ export function botItemLinkSearchWords(row: BotItemLinkRow, t: Translate): strin
     case 'automation':
       return [automationTitle(row, t), automationStatusLine(t)].filter(Boolean).join('\n')
     case 'worker': {
-      const state = botItemWorkerState(row.link.state)
+      const state = botItemWorkerState(row.link)
       const fallbackTitle =
         (row.link.title ?? row.link.ref) ? null : t('bots.chats.untitledWorker', 'Worker')
       const stateWord =

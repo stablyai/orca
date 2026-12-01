@@ -125,6 +125,8 @@ export type BotItemLinkView =
       latest: string | null
       title: string | null
       state: BotItemWorkerState
+      /** While `working`, why its agent rests, so it never spins with its turn over. Absent from older hosts. */
+      rest?: 'needs-you' | 'asking-bot'
       /** Its start failed before an agent ran, so there is no worker to open. Absent from older hosts. */
       neverStarted?: true
       host: string | null
