@@ -22,6 +22,7 @@ describe('oversized history provenance', () => {
   it('preserves provenance and marks a replaced item', () => {
     const source = message('device')
     const marker = oversizedHistoryItem(source)
+    expect(JSON.stringify(marker)).not.toContain('x'.repeat(1000000))
     expect(marker.sequence).toBe(7)
     expect(marker.shortened).toBe(true)
     expect(marker.body).toMatchObject({
