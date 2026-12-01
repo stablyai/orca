@@ -13,6 +13,7 @@ import {
   SharedBotHostFailures
 } from '../bots/shared-with-me/shared-bot-host-failures'
 import { setSharedHostsOwner } from './runtime-environments/requests/runtime-environment-shared-hosts'
+import { retireStateOfEndedSharedHosts } from './runtime-environments/runtime-environments'
 import { setSharedHosts } from '../../shared/remote-runtime/pairing/shared-host-keys'
 import { keptSharedHostRegistry } from '../bots/shared-with-me/shared-bot-host-key'
 import {
@@ -88,6 +89,12 @@ export function registerSharedBotHostsHandlers(args: {
     )
   )
   setSharedHostsOwner(hosts)
+  // A share that ended takes its host's saved session with it now, not at a later restart.
+  hosts.store.onRemoved(() => {
+    void retireStateOfEndedSharedHosts().catch((error: unknown) =>
+      console.warn('[shared-agents] ended share cleanup failed', error)
+    )
+  })
   // Started after it, so no refresh rewrites a share while its old home is removed.
   hosts.start(
     hosts

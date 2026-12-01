@@ -67,6 +67,8 @@ export function keptSharedHostRegistry(
     },
     // Those whose host has made its offer, as `host` answers them.
     environmentIds: () => listed().flatMap((entry) => (entry.offer ? [entry.environmentId] : [])),
+    keptEnvironmentIds: () =>
+      store.readEveryShare() ? listed().map((entry) => entry.environmentId) : null,
     ready
   }
 }

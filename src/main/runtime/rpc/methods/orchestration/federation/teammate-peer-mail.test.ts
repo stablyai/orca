@@ -314,6 +314,7 @@ describe("a teammate's bots and the agent shared with them", () => {
       host: (environmentId) =>
         loaded && kept.includes(environmentId) ? SHARES[environmentId]!.host : null,
       environmentIds: () => (loaded ? kept : []),
+      keptEnvironmentIds: () => (loaded ? kept : []),
       ready: () => {
         shareReads += 1
         return sharesLoaded

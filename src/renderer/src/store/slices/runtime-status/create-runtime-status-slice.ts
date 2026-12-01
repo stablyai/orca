@@ -1,5 +1,6 @@
 import { NO_PAIRED_DEVICE_IDS } from './paired-device-id-slot'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { knownRuntimeHostIds } from '@/runtime/hosts/known-runtime-host-ids'
 import { createRuntimeEnvironmentStatusRetention } from './runtime-environment-status-retention'
 import type {
   RuntimeStatusSlice,
@@ -162,7 +163,7 @@ export const createRuntimeStatusSlice: (
       retiredEnvironmentIds.forEach(dismissRuntimeDisconnectedToast)
     }
     reconcileWebSessionCloseReplaysWithCatalog(pairedTerminalTabCloseIntentStoreOf(get), {
-      listed: nextIds,
+      listed: knownRuntimeHostIds(nextIds),
       ...peerReplacement
     })
   },
