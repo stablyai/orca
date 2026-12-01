@@ -320,11 +320,13 @@ it('settles the attempt as failed and tells its coordinator when a turn ends on 
   expect(worker.database.getTask(worker.task.id)?.status).toBe('failed')
 })
 
-it('waits on a locked orchestration database once per provider failure, with no fallback write', async () => {
+it('waits on a locked orchestration database once per provider failure, then settles once it frees', async () => {
   const worker = await startWorker()
+  const retries: (() => void)[] = []
+  Object.assign(worker.deps, { retryWriteLater: (run: () => void) => void retries.push(run) })
   const exec = worker.database.db.exec.bind(worker.database.db)
   let writes = 0
-  vi.spyOn(worker.database.db, 'exec').mockImplementation((sql: string) => {
+  const locked = vi.spyOn(worker.database.db, 'exec').mockImplementation((sql: string) => {
     if (sql === 'BEGIN IMMEDIATE') {
       writes += 1
       throw new Error('database is locked')
@@ -333,10 +335,16 @@ it('waits on a locked orchestration database once per provider failure, with no 
   })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   await worker.finishOnFailure(agentSessionFailureFact('providerResponseFailed'))
-  await worker.readReports()
+  expect(await worker.readReports()).toEqual([])
 
   expect(writes).toBe(1)
-  expect(worker.database.getDispatchContextById(worker.dispatch.id)?.status).toBe('dispatched')
+  expect(retries).toHaveLength(1)
+  locked.mockRestore()
+  retries[0]!()
+  expect(await worker.readReports()).toMatchObject([
+    { dispatchId: worker.dispatch.id, failureKind: 'providerResponseFailed', outcome: 'failed' }
+  ])
+  expect(worker.database.getDispatchContextById(worker.dispatch.id)?.status).toBe('failed')
 })
 
 it('reports the same interrupted request once and offers in-place resume after the adapter settles it first', async () => {

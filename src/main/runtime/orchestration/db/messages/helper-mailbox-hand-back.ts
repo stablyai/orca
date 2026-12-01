@@ -4,6 +4,15 @@ import type { OrchestrationDb } from '../orchestration-db'
 /** Mail a settling helper creator never handled, now owned by its Run's mailbox. */
 export type MailHandBack = { mailbox: string; messageIds: string[]; types: string[] }
 
+/** Mailbox ownership is authoritative; payload and sender fields can be absent. Unary + keeps the
+ *  planner on the mailbox index rather than walking the whole Run's history. */
+export const HELPER_MAIL_HAND_BACK_SQL = `SELECT id, type FROM messages
+  WHERE +run_id = ? AND to_handle = ? AND (
+    (read = 0 AND delivery_contract = 'current_delivery'
+      AND type IN ('worker_done', 'escalation', 'status'))
+    OR id IN (
+      SELECT message_id FROM question_threads WHERE run_id = ? AND status = 'pending'))`
+
 /** Transfer unread reports and unanswered helper questions, including read ones, to the settled creator's Run. */
 export function handHelperMailToRun(db: OrchestrationDb, dispatchId: string): void {
   // Every settlement runs this; fetch only the needed Run id.
@@ -13,20 +22,8 @@ export function handHelperMailToRun(db: OrchestrationDb, dispatchId: string): vo
   if (typeof runId !== 'string') {
     return
   }
-  const mailbox = `dispatch:${dispatchId}`
-  // Mailbox ownership is authoritative; payload and sender fields can be absent.
-  const rows = db.db
-    .prepare(
-      `SELECT id, type FROM messages
-       WHERE run_id = ? AND to_handle = ? AND (
-         (read = 0 AND delivery_contract = 'current_delivery'
-           AND type IN ('worker_done', 'escalation', 'status'))
-         OR id IN (
-           SELECT message_id FROM question_threads WHERE run_id = ? AND status = 'pending'))`
-    )
-    .all(runId, mailbox, runId)
+  // A Dispatch that never started a helper has no helper mail to hand back: skip the mailbox read.
   if (
-    rows.length === 0 ||
     !db.db
       .prepare(
         // Unary + keeps the stat-less planner on the creator index; the Run index ties with it.
@@ -34,6 +31,11 @@ export function handHelperMailToRun(db: OrchestrationDb, dispatchId: string): vo
       )
       .get(dispatchId, runId)
   ) {
+    return
+  }
+  const mailbox = `dispatch:${dispatchId}`
+  const rows = db.db.prepare(HELPER_MAIL_HAND_BACK_SQL).all(runId, mailbox, runId)
+  if (rows.length === 0) {
     return
   }
   const handBack: MailHandBack = {

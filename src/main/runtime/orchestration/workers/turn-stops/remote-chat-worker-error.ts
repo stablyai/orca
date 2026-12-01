@@ -4,7 +4,7 @@ import type { StructuredAgentSessionRequestFailure } from '../../../../native-ch
 import { resolveStructuredWorkerIdentityForSession } from '../../terminal-authority/structured-sessions/structured-worker-authority'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { observeWorker } from './worker-presence-report'
-import { settleFailedWorkerTurn } from './worker-turn-failure-settlement'
+import { settleFailedWorkerTurn, settleOrReportFailedTurn } from './worker-turn-failure-settlement'
 import {
   workerTurnStopDispatchId,
   type WorkerRequestError,
@@ -46,47 +46,58 @@ export function reportRemoteChatWorkerError(
   facts: {
     requestError: WorkerRequestError
     turnFailure: { turnKey: string; requestError: WorkerRequestError } | null
-    idle: boolean
+    idle: () => boolean
     seen: number | undefined
     deps: WorkerTurnStopReportDeps
   }
 ): void {
-  // Read again after the journal read: the worker may have reported, been stopped, or moved on.
-  const current = chatWorkerRemoteAttachment(request.sessionId, db)
+  // Other failures of a paired chat were never reported here.
+  const turnFailure = facts.turnFailure
+  if (!turnFailure) {
+    return
+  }
+  // Read again after the journal read: the worker may have reported, been stopped, or moved on, and a
+  // busy agent's failure is stale.
   const dispatchId = workerTurnStopDispatchId(remote.target)
-  if (
-    !current ||
-    workerTurnStopDispatchId(current.target) !== dispatchId ||
-    movedOnSince(db, dispatchId, facts.seen)
-  ) {
+  const current = () => {
+    const now = chatWorkerRemoteAttachment(request.sessionId, db)
+    return now &&
+      workerTurnStopDispatchId(now.target) === dispatchId &&
+      !movedOnSince(db, dispatchId, facts.seen) &&
+      facts.idle()
+      ? now
+      : null
+  }
+  const worker = current()
+  if (!worker) {
     return
   }
-  // Other failures of a paired chat were never reported here, and a busy agent's failure is stale.
-  if (!facts.turnFailure || !facts.idle) {
-    return
-  }
-  const settled = settleFailedWorkerTurn(
-    db,
-    current.target,
-    { ...facts.turnFailure, from: current.worker },
-    facts.deps
-  )
-  if (settled !== 'refused') {
-    return
-  }
-  observeWorker(
-    db,
-    current.target,
+  settleOrReportFailedTurn(
     {
-      presence: 'at-rest',
-      fence: `${REQUEST_FENCE}${request.sessionId}:${request.kind}:${request.id}`,
-      legacyStopKey: `request:${request.kind}:${request.id}`,
-      rest: {
-        from: current.worker,
-        reason: 'errored',
-        lastOutput: undefined,
-        requestError: facts.requestError
-      }
+      settle: () => {
+        const now = current()
+        return now
+          ? settleFailedWorkerTurn(db, now.target, { ...turnFailure, from: now.worker }, facts.deps)
+          : 'settled'
+      },
+      report: () =>
+        observeWorker(
+          db,
+          worker.target,
+          {
+            presence: 'at-rest',
+            fence: `${REQUEST_FENCE}${request.sessionId}:${request.kind}:${request.id}`,
+            legacyStopKey: `request:${request.kind}:${request.id}`,
+            rest: {
+              from: worker.worker,
+              reason: 'errored',
+              lastOutput: undefined,
+              requestError: facts.requestError
+            }
+          },
+          facts.deps
+        ),
+      stillCurrent: () => current() !== null
     },
     facts.deps
   )

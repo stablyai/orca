@@ -20,7 +20,11 @@ import {
   type WorkerRequestError,
   type WorkerTurnStopReportDeps
 } from './worker-turn-stop-report'
-import { endsWorkerAttempt, settleFailedWorkerTurn } from './worker-turn-failure-settlement'
+import {
+  endsWorkerAttempt,
+  settleFailedWorkerTurn,
+  settleOrReportFailedTurn
+} from './worker-turn-failure-settlement'
 import {
   REQUEST_FENCE,
   chatWorkerRemoteAttachment,
@@ -200,7 +204,7 @@ export async function escalateChatWorkerError(
         requestError,
         turnFailure,
         // No presence row tracks a paired chat's turns: only an idle agent proves no retry began.
-        idle: restart?.idleNow(request.sessionId) === true,
+        idle: () => restart?.idleNow(request.sessionId) === true,
         seen: seen.get(workerTurnStopDispatchId(remote.target)),
         deps
       })
@@ -259,34 +263,49 @@ export async function escalateChatWorkerError(
         )
         continue
       }
-      if (
-        turnFailure &&
-        settleFailedWorkerTurn(
+      const report = () =>
+        observeWorker(
           db,
-          { kind: 'local', dispatch: current },
-          { ...turnFailure, from },
+          { kind: 'local', dispatch },
+          {
+            presence: 'at-rest',
+            fence: `${REQUEST_FENCE}${request.sessionId}:${request.kind}:${request.id}`,
+            legacyStopKey: `request:${request.kind}:${request.id}`,
+            legacyReportId: escalationId(dispatch.id, request),
+            // The limit was the worker's last news and Orca still continues it: no news. Safe for any
+            // turn because coordinator mail waits behind a usage-limited turn (readFailedTurnHold).
+            ...(limit?.continues && lastReportWasUsageLimit(db, dispatch, from)
+              ? { unreported: true as const }
+              : {}),
+            rest: { from, reason: 'errored', lastOutput: undefined, requestError }
+          },
           deps
-        ) !== 'refused'
-      ) {
+        )
+      if (turnFailure) {
+        settleOrReportFailedTurn(
+          {
+            settle: () =>
+              settleFailedWorkerTurn(
+                db,
+                { kind: 'local', dispatch: current },
+                { ...turnFailure, from },
+                deps
+              ),
+            report,
+            stillCurrent: () => {
+              const now = db.getDispatchContextById(dispatch.id)
+              return (
+                (now?.status === 'pending' || now?.status === 'dispatched') &&
+                now.assignee_handle === dispatch.assignee_handle &&
+                !movedOnSince(db, dispatch.id, seen.get(dispatch.id))
+              )
+            }
+          },
+          deps
+        )
         continue
       }
-      observeWorker(
-        db,
-        { kind: 'local', dispatch },
-        {
-          presence: 'at-rest',
-          fence: `${REQUEST_FENCE}${request.sessionId}:${request.kind}:${request.id}`,
-          legacyStopKey: `request:${request.kind}:${request.id}`,
-          legacyReportId: escalationId(dispatch.id, request),
-          // The limit was the worker's last news and Orca still continues it: no news. Safe for any
-          // turn because coordinator mail waits behind a usage-limited turn (readFailedTurnHold).
-          ...(limit?.continues && lastReportWasUsageLimit(db, dispatch, from)
-            ? { unreported: true as const }
-            : {}),
-          rest: { from, reason: 'errored', lastOutput: undefined, requestError }
-        },
-        deps
-      )
+      report()
       if (limit?.continues) {
         deps.usageLimitStall?.arm(dispatch.id)
       }
