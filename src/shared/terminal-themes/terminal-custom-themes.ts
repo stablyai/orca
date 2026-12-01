@@ -111,6 +111,7 @@ function removeControlCharacters(value: string): string {
 export function normalizeTerminalThemeId(value: unknown, fallback = 'theme'): string {
   const raw = removeControlCharacters(typeof value === 'string' ? value : fallback)
     .trim()
+    .normalize('NFC')
     .toLowerCase()
   const normalized = raw
     .replace(/['"]/g, '')
@@ -119,7 +120,7 @@ export function normalizeTerminalThemeId(value: unknown, fallback = 'theme'): st
     .replace(/^-+|-+$/g, '')
   const id = normalized || fallback
   // The slug drops non-ASCII text, so a hash tells those names apart; saved ids are ASCII and stay.
-  const hash = /[^ -~]/.test(raw) ? englishTextHash(raw.normalize('NFC')) : ''
+  const hash = /[^ -~]/.test(raw) ? englishTextHash(raw) : ''
   return id && hash ? `${id}-${hash}` : id || hash
 }
 
