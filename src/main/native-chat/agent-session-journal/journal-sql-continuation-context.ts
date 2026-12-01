@@ -10,7 +10,7 @@ import type {
 import { journalContextEpoch } from './context-epochs/journal-context-epoch'
 import type { SqliteBindings, SqliteRow } from '../../sqlite/sqlite-statement'
 import { readJournalStoredItem } from './journal-stored-output-rows'
-import { hasJournalStoredOutput } from './journal-stored-output'
+import { hasJournalStoredOutput, journalItemOutputPreview } from './journal-stored-output'
 import {
   CONTINUED_ROW_BYTES,
   CONTINUED_TEXT_BYTES,
@@ -234,7 +234,7 @@ function spillJournalDomainContinuation(
   return { kind: 'continuation-spill', bytes: bytes.length }
 }
 
-/** A stored text's UTF-8 bytes, restored from its blob; none when the blob can't be read. */
+/** A stored text's UTF-8 bytes, restored from its blob; falls back to its inline preview if corrupt. */
 function storedSpillBytes(
   db: Database.Database,
   target: { sessionId: string; epoch: string },
@@ -247,7 +247,10 @@ function storedSpillBytes(
     row.stored_json,
     row.output_blob
   )
-  const payload = hasJournalStoredOutput(item) ? undefined : continuedPayload(item, spill.field)
+  const payload = continuedPayload(
+    hasJournalStoredOutput(item) ? journalItemOutputPreview(item) : item,
+    spill.field
+  )
   return payload ? Buffer.from(payload.head, 'utf8') : null
 }
 

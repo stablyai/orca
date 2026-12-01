@@ -1,8 +1,7 @@
-import type * as Zlib from 'node:zlib'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import Database from '../../sqlite/sync-database'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { migrateJournalDomainSchema } from './journal-domain-schema'
@@ -14,25 +13,6 @@ import {
   settleJournalLazyOutputs,
   storeJournalItemOutput
 } from './journal-stored-output'
-
-const decodes = vi.hoisted((): { count: number; maxLimits: number[] } => ({
-  count: 0,
-  maxLimits: []
-}))
-vi.mock('node:zlib', async (load) => {
-  const actual = await load<typeof Zlib>()
-  return {
-    ...actual,
-    zstdDecompressSync: (...args: Parameters<typeof actual.zstdDecompressSync>) => {
-      decodes.count++
-      const opts = args[1]
-      if (opts && typeof opts.maxOutputLength === 'number') {
-        decodes.maxLimits.push(opts.maxOutputLength)
-      }
-      return actual.zstdDecompressSync(...args)
-    }
-  }
-})
 
 const target = { sessionId: 'chat', epoch: 'epoch' }
 // Three UTF-8 bytes per character: the row passes 64 KiB in bytes, not in characters.
@@ -83,11 +63,9 @@ function openDb(items: AgentJournalRenderItem[], writes: boolean): Database.Data
 
 afterEach(() => {
   setJournalStoredOutputWrites(true)
-  decodes.count = 0
-  decodes.maxLimits.length = 0
 })
 
-it('uses the inline preview for a continued compressed output without decompressing its blob', () => {
+it('uses the inline preview for a continued compressed output and restores full text on spill', () => {
   const tool = makeTool('tool', 10, OUTPUT)
   const inlineDb = openDb([tool], false)
   const compressedDb = openDb([tool], true)
@@ -101,13 +79,11 @@ it('uses the inline preview for a continued compressed output without decompress
     expect([inlineStored, compressedStored]).toEqual([0, 1])
 
     const inline = readJournalDomainContinuation(inlineDb, target, { kind: 'continuation-context' })
-    decodes.count = 0
     const compressed = readJournalDomainContinuation(compressedDb, target, {
       kind: 'continuation-context'
     })
     settleJournalLazyOutputs(compressed)
 
-    expect(decodes.count).toBe(0)
     expect(inline.kind).toBe('continuation-context')
     expect(compressed.kind).toBe('continuation-context')
     if (inline.kind !== 'continuation-context' || compressed.kind !== 'continuation-context') {
@@ -147,6 +123,32 @@ it('uses the inline preview for a continued compressed output without decompress
   }
 })
 
+it('falls back to the inline preview on spill when a stored blob is corrupt', () => {
+  const tool = makeTool('corrupt', 10, OUTPUT)
+  const db = openDb([tool], true)
+  const dir = mkdtempSync(join(tmpdir(), 'continuation-spill-corrupt-'))
+  try {
+    db.prepare('UPDATE journal_items SET output_blob=? WHERE item_id=?').run(
+      Buffer.from([1, 0, 0, 0]),
+      'corrupt'
+    )
+    const spillPath = join(dir, 'corrupt.spill')
+    const expectedPreview = `${OUTPUT.slice(0, 512)}\n…\n${OUTPUT.slice(-512)}`
+    const spilled = readJournalDomainContinuation(db, target, {
+      kind: 'continuation-spill',
+      spill: { itemId: 'corrupt', revision: 1, field: 'output', path: spillPath }
+    })
+    expect(spilled).toEqual({
+      kind: 'continuation-spill',
+      bytes: Buffer.byteLength(expectedPreview, 'utf8')
+    })
+    expect(readFileSync(spillPath, 'utf8')).toBe(expectedPreview)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+    db.close()
+  }
+})
+
 it('restores small stored outputs in full just like inline rows', () => {
   const smallOutput = 'small output line\n'.repeat(500)
   const tool = makeTool('small', 10, smallOutput, { command: 'ls' })
@@ -166,30 +168,7 @@ it('restores small stored outputs in full just like inline rows', () => {
   }
 })
 
-it('checks maxReplyBytes before decompressing over-budget stored rows', () => {
-  const smallOutput = 'small output line\n'.repeat(600) // ~10.8 KiB
-  const items = Array.from({ length: 6 }, (_, index) =>
-    makeTool(`tool-${index}`, index + 1, smallOutput, { command: `cmd-${index}` })
-  )
-  const db = openDb(items, true)
-  try {
-    decodes.count = 0
-    const read = readJournalDomainContinuation(db, target, {
-      kind: 'continuation-context',
-      maxReplyBytes: 25 * 1024
-    })
-    settleJournalLazyOutputs(read)
-    expect(read.kind).toBe('continuation-context')
-    if (read.kind === 'continuation-context') {
-      expect(read.context.items.length).toBe(2)
-      expect(decodes.count).toBe(2)
-    }
-  } finally {
-    db.close()
-  }
-})
-
-it('bounds decompression for legacy stored markers without jsonBytes', () => {
+it('handles legacy stored markers without jsonBytes by emitting the inline preview', () => {
   const largeOutput = 'x'.repeat(512 * 1024)
   const tool = makeTool('legacy', 10, largeOutput, { command: 'cat huge.log' })
   const stored = storeJournalItemOutput(tool)
@@ -213,13 +192,9 @@ it('bounds decompression for legacy stored markers without jsonBytes', () => {
       stored.blob
     )
 
-    decodes.count = 0
-    decodes.maxLimits.length = 0
     const read = readJournalDomainContinuation(db, target, { kind: 'continuation-context' })
     settleJournalLazyOutputs(read)
 
-    expect(decodes.count).toBe(1)
-    expect(decodes.maxLimits[0]).toBeLessThanOrEqual(32 * 1024 * 6 + 2)
     expect(read.kind).toBe('continuation-context')
     if (read.kind === 'continuation-context') {
       expect(read.context.continued).toEqual([

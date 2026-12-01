@@ -1,6 +1,7 @@
-// Bounded continuation-context hydration contract: exporting a chat with N (256) or 10N (2,560)
-// compressed 1 MiB stored tool outputs must not inflate full blobs just to keep excerpts, and
-// legacy markers without recorded jsonBytes must stop decompression at the inline bound.
+// PR #54026 — Bounded continuation-context hydration contract: exporting a chat with N (256) or
+// 10N (2,560) compressed 1 MiB stored tool outputs must not inflate full blobs or serialize full
+// items without a reply budget, legacy markers without jsonBytes must stop decompression at the
+// inline bound, and explicit maxReplyBytes must reject over-budget stored rows before decoding.
 import type * as Zlib from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Database from '../../sqlite/sync-database'
@@ -44,8 +45,14 @@ const EXPECTED_EXCERPT = `${ONE_MIB_OUTPUT.slice(0, 512)}\n…\n${ONE_MIB_OUTPUT
 
 function seedCompressedOutputs(
   count: number,
-  legacyTruncatedWithoutJsonBytes = false
+  options: {
+    output?: string
+    legacyTruncatedWithoutJsonBytes?: boolean
+    inputText?: string
+  } = {}
 ): Database.Database {
+  const output = options.output ?? ONE_MIB_OUTPUT
+  const legacy = options.legacyTruncatedWithoutJsonBytes ?? false
   const db = new Database(':memory:')
   migrateJournalDomainSchema(db)
   db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
@@ -60,22 +67,22 @@ function seedCompressedOutputs(
       kind: 'tool-call',
       name: 'shell',
       callId: 'tool-0',
-      input: { command: 'cat big.log' },
+      input: options.inputText ? { text: options.inputText } : { command: 'cat big.log' },
       state: 'completed',
       output: {
-        head: ONE_MIB_OUTPUT,
-        byteLength: Buffer.byteLength(ONE_MIB_OUTPUT, 'utf8'),
+        head: output,
+        byteLength: Buffer.byteLength(output, 'utf8'),
         digest: 'sha256:one-mib',
-        truncated: legacyTruncatedWithoutJsonBytes
+        truncated: legacy
       }
     }
   }
   const stored = storeJournalItemOutput(template)
   if (!stored) {
-    throw new Error('expected 1 MiB output to store compressed')
+    throw new Error('expected output to store compressed')
   }
   const basePayload = JSON.parse(JSON.stringify(stored.item))
-  if (legacyTruncatedWithoutJsonBytes) {
+  if (legacy) {
     basePayload.body.output.stored = { truncated: true }
   }
 
@@ -112,17 +119,24 @@ afterEach(() => {
   metrics.calls = 0
   metrics.decompressedBytes = 0
   metrics.maxObservedLimit = 0
+  vi.restoreAllMocks()
 })
 
 describe('continuation context bounded stored-blob hydration performance contract', () => {
-  it('decompresses zero bytes for N (256 x 1 MiB) and 10N (2,560 x 1 MiB) compressed stored outputs', () => {
+  it('decompresses zero bytes and skips whole-item stringify for N (256 x 1 MiB) and 10N (2,560 x 1 MiB) outputs', () => {
     for (const count of [256, 2_560]) {
-      const db = seedCompressedOutputs(count)
+      const db = seedCompressedOutputs(count, { inputText: 'i'.repeat(16 * 1024) })
       try {
         metrics.calls = 0
         metrics.decompressedBytes = 0
+        const stringifySpy = vi.spyOn(JSON, 'stringify')
+
         const result = readJournalDomainContinuation(db, TARGET, { kind: 'continuation-context' })
         settleJournalLazyOutputs(result)
+
+        const wholeItemStringifies = stringifySpy.mock.calls.filter(
+          ([value]) => typeof value === 'object' && value !== null && 'itemId' in value
+        ).length
 
         expect(result.kind).toBe('continuation-context')
         if (result.kind !== 'continuation-context') {
@@ -130,9 +144,10 @@ describe('continuation context bounded stored-blob hydration performance contrac
         }
         expect(result.context.items).toHaveLength(count)
         expect(result.context.continued).toHaveLength(count)
-        // Must not inflate 256 MiB / 2.5 GiB of compressed blobs just to emit excerpts.
+        // Must not inflate 256 MiB / 2.5 GiB of compressed blobs or stringify full items without a budget.
         expect(metrics.calls).toBe(0)
         expect(metrics.decompressedBytes).toBe(0)
+        expect(wholeItemStringifies).toBe(0)
         expect(result.context.continued[0]).toEqual({
           index: 0,
           itemId: 'tool-0',
@@ -150,6 +165,7 @@ describe('continuation context bounded stored-blob hydration performance contrac
         const first = result.context.items[0]!
         expect(first.body.kind === 'tool-call' && first.body.output?.head).toBe(EXPECTED_EXCERPT)
       } finally {
+        vi.restoreAllMocks()
         db.close()
       }
     }
@@ -157,7 +173,7 @@ describe('continuation context bounded stored-blob hydration performance contrac
 
   it('caps decompression per row for legacy 1 MiB blobs lacking jsonBytes metadata', () => {
     const count = 32
-    const db = seedCompressedOutputs(count, true)
+    const db = seedCompressedOutputs(count, { legacyTruncatedWithoutJsonBytes: true })
     try {
       metrics.calls = 0
       metrics.decompressedBytes = 0
@@ -175,6 +191,26 @@ describe('continuation context bounded stored-blob hydration performance contrac
       expect(metrics.calls).toBe(count)
       expect(metrics.maxObservedLimit).toBeLessThanOrEqual(32 * 1024 * 6 + 2)
       expect(metrics.decompressedBytes).toBe(0)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('checks maxReplyBytes before decompressing over-budget stored rows', () => {
+    const smallOutput = 'small output line\n'.repeat(600) // ~10.8 KiB
+    const db = seedCompressedOutputs(6, { output: smallOutput })
+    try {
+      metrics.calls = 0
+      const result = readJournalDomainContinuation(db, TARGET, {
+        kind: 'continuation-context',
+        maxReplyBytes: 25 * 1024
+      })
+      settleJournalLazyOutputs(result)
+      expect(result.kind).toBe('continuation-context')
+      if (result.kind === 'continuation-context') {
+        expect(result.context.items).toHaveLength(2)
+        expect(metrics.calls).toBe(2)
+      }
     } finally {
       db.close()
     }

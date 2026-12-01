@@ -82,10 +82,12 @@ export function resolveInlineContinuationItem(
   budget: ContinuationReplyBudget | undefined,
   hasPrior: boolean
 ): ResolvedContinuationItem | null {
-  const bytes =
-    Buffer.byteLength(json, 'utf8') + hydratedItemOwnerWireBytes(parsed, row.item_owner_json)
-  if (!consumeReplyBudget(budget, bytes, hasPrior)) {
-    return null
+  if (budget) {
+    const bytes =
+      Buffer.byteLength(json, 'utf8') + hydratedItemOwnerWireBytes(parsed, row.item_owner_json)
+    if (!consumeReplyBudget(budget, bytes, hasPrior)) {
+      return null
+    }
   }
   const item = hydrateJournalStoredItem(db, prefix, parsed, row.output_blob, row.item_owner_json)
   return { item, taken: takeContinuedField(item) }
@@ -166,13 +168,14 @@ export function resolveStoredContinuationItem(
         'utf8'
       ) +
       bounds.minTextBytes
-  const ownerExtra = hydratedItemOwnerWireBytes(parsed, row.item_owner_json)
 
   // Metadata already proves the row and text exceed inline limits: use the stored preview without decoding.
   if (minRowBytes > CONTINUED_ROW_BYTES && bounds.minTextBytes > CONTINUED_TEXT_BYTES) {
     const item = hydrateJournalItemOwner(storedOutputExcerptItem(parsed), row.item_owner_json)
-    const itemBytes = Buffer.byteLength(JSON.stringify(item), 'utf8')
-    if (!consumeReplyBudget(budget, itemBytes, hasPrior)) {
+    if (
+      budget &&
+      !consumeReplyBudget(budget, Buffer.byteLength(JSON.stringify(item), 'utf8'), hasPrior)
+    ) {
       return null
     }
     return { item, taken: { field: bounds.field, bytes: bounds.maxTextBytes } }
@@ -183,10 +186,13 @@ export function resolveStoredContinuationItem(
     (restoredBytes !== null && restoredBytes <= CONTINUED_ROW_BYTES) ||
     bounds.maxTextBytes <= CONTINUED_TEXT_BYTES
   ) {
-    const estimatedBytes =
-      (restoredBytes ?? Buffer.byteLength(json, 'utf8') + bounds.maxTextBytes) + ownerExtra
-    if (!consumeReplyBudget(budget, estimatedBytes, hasPrior)) {
-      return null
+    if (budget) {
+      const ownerExtra = hydratedItemOwnerWireBytes(parsed, row.item_owner_json)
+      const estimatedBytes =
+        (restoredBytes ?? Buffer.byteLength(json, 'utf8') + bounds.maxTextBytes) + ownerExtra
+      if (!consumeReplyBudget(budget, estimatedBytes, hasPrior)) {
+        return null
+      }
     }
     const item = hydrateJournalStoredItem(
       db,
@@ -199,10 +205,14 @@ export function resolveStoredContinuationItem(
   }
 
   // Legacy marker without jsonBytes or truncated text in the 32–192 KiB escape band: bound decompression.
-  const excerptItem = hydrateJournalItemOwner(storedOutputExcerptItem(parsed), row.item_owner_json)
-  const excerptBytes = Buffer.byteLength(JSON.stringify(excerptItem), 'utf8')
-  if (!fitsReplyBudget(budget, excerptBytes, hasPrior)) {
-    return null
+  let excerptItem: AgentJournalRenderItem | null = null
+  let excerptBytes = 0
+  if (budget) {
+    excerptItem = hydrateJournalItemOwner(storedOutputExcerptItem(parsed), row.item_owner_json)
+    excerptBytes = Buffer.byteLength(JSON.stringify(excerptItem), 'utf8')
+    if (!fitsReplyBudget(budget, excerptBytes, hasPrior)) {
+      return null
+    }
   }
   const owned = hydrateJournalItemOwner(parsed, row.item_owner_json)
   const blob =
@@ -211,15 +221,18 @@ export function resolveStoredContinuationItem(
       : loadStoredOutputBlob(db, prefix, owned)
   const hydrated = hydrateJournalItemOutputBounded(owned, blob, MAX_INLINE_STORED_JSON_BYTES)
   if (hydrated.status === 'exceeds-bound') {
-    if (!consumeReplyBudget(budget, excerptBytes, hasPrior)) {
+    const item = excerptItem ?? storedOutputExcerptItem(owned)
+    if (budget && !consumeReplyBudget(budget, excerptBytes, hasPrior)) {
       return null
     }
-    return { item: excerptItem, taken: { field: bounds.field, bytes: bounds.maxTextBytes } }
+    return { item, taken: { field: bounds.field, bytes: bounds.maxTextBytes } }
   }
   const item = hydrated.item
   const taken = hydrated.status === 'hydrated' ? cutStoredContinuedField(item, restoredBytes) : null
-  const itemBytes = Buffer.byteLength(JSON.stringify(item), 'utf8')
-  if (!consumeReplyBudget(budget, itemBytes, hasPrior)) {
+  if (
+    budget &&
+    !consumeReplyBudget(budget, Buffer.byteLength(JSON.stringify(item), 'utf8'), hasPrior)
+  ) {
     return null
   }
   return { item, taken }
