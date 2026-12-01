@@ -2533,7 +2533,6 @@
   },
   "session": {
     "browserTabActionSheet": {
-      "title": "Browser",
       "hardReload": "Hard reload"
     },
     "terminalLiveInputStatus": {
@@ -2644,8 +2643,7 @@
       "quickCommands": "Quick commands",
       "sourceControl": "Source control",
       "itemsNeedYou": "Items, {{count}} need you",
-      "items": "Items",
-      "textSize": "Text size"
+      "items": "Items"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agent history",
@@ -2665,9 +2663,7 @@
       "copyNotes": "Copy notes",
       "notesCopied": "Notes copied",
       "copyNotesFailed": "Couldn't copy notes",
-      "markdown": "Markdown",
       "copyPath": "Copy path",
-      "file": "File",
       "chat": "Chat",
       "cli": "CLI",
       "cliOnly": "CLI only",
@@ -2693,7 +2689,10 @@
       "terminalWithShell": "Terminal: {{shell}}",
       "more": "More",
       "linkCopied": "Link copied",
-      "copyLinkFailed": "Couldn't copy link"
+      "copyLinkFailed": "Couldn't copy link",
+      "renameChatFailed": "Couldn't rename the chat. {{reason}}",
+      "renameChat": "Rename chat",
+      "chatName": "Chat name"
     },
     "tabStrip": {
       "checkingCapabilities": "Checking desktop capabilities — try again in a moment"
@@ -3035,7 +3034,8 @@
     },
     "useCloseActions": {
       "closeFailed": "Couldn't close the tab. Try again.",
-      "closeFailedDesktopNotReady": "Couldn't close the tab. Orca on your computer is still loading. Try again in a moment."
+      "closeFailedDesktopNotReady": "Couldn't close the tab. Orca on your computer is still loading. Try again in a moment.",
+      "chatNameEmpty": "A chat name can't be empty"
     },
     "useContentCreateActions": {
       "noteCreateFailed": "Failed to create markdown note",
@@ -3057,7 +3057,6 @@
     "useMarkdownActions": {
       "copyFailed": "Couldn't copy",
       "pathCopied": "Path copied",
-      "copyPathFailed": "Couldn't copy path",
       "markdownTitle": "Markdown",
       "saved": "Saved",
       "saveFailed": "Save failed",
@@ -3145,6 +3144,7 @@
       "usageLimitResetsAt": "It resets at {{when}}.",
       "usageLimitSendAfterReset": "Send a message once it resets to continue.",
       "previousExitUnverifiable": "Couldn't stop {{agent}} from before.",
+      "sessionBackendChanged": "Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.",
       "sessionNotRestored": "{{agent}} couldn't reopen its earlier session, so this chat continues in a new one. {{agent}} doesn't remember the earlier messages.",
       "providerExitedRow": "{{agent}} stopped while this response was in progress. You can continue in this conversation.",
       "providerExitedRejection": "{{agent}} stopped before this message was sent.",
@@ -3453,11 +3453,6 @@
       "closeTab": "Close tab"
     },
     "tabRows": {
-      "browser": "Browser",
-      "markdown": "Markdown note",
-      "file": "File",
-      "chat": "Chat",
-      "terminal": "Terminal",
       "asks": "Asks",
       "allowTool": "Allow {{tool}}?"
     },
@@ -3468,14 +3463,6 @@
       "hint": "Shows all tabs",
       "needYou_one": "{{count}} needs you",
       "needYou_other": "{{count}} need you"
-    },
-    "textSizeSheet": {
-      "chatTitle": "Chat text",
-      "size": "Size",
-      "moreChat": "More text settings",
-      "terminalTitle": "Terminal text",
-      "pointsAndColumns": "{{points}} · {{count}} columns",
-      "moreTerminal": "More terminal settings"
     },
     "browserProfile": {
       "title": "Profile",
@@ -6467,11 +6454,15 @@
       "never": "Not yet",
       "tidying": "Tidying…",
       "now": "Tidy now",
-      "merged": "Merged {{count}} repeated lines",
+      "merged_one": "Merged {{count}} repeated line",
+      "merged_other": "Merged {{count}} repeated lines",
       "replaced": "Marked replaced: {{fact}}",
-      "filed": "Filed {{count}} lines into memory/{{topic}}.md",
-      "moved": "Moved {{count}} old lines to the archive",
-      "readChats": "read {{count}} chats",
+      "filed_one": "Filed {{count}} line into memory/{{topic}}.md",
+      "filed_other": "Filed {{count}} lines into memory/{{topic}}.md",
+      "moved_one": "Moved {{count}} old line to the archive",
+      "moved_other": "Moved {{count}} old lines to the archive",
+      "readChats_one": "read {{count}} chat",
+      "readChats_other": "read {{count}} chats",
       "took": "took {{value}} min",
       "learned": "Learned from chats",
       "tidied": "Tidied",
@@ -8409,7 +8400,8 @@
       "precheckDidNotExit": "Precheck did not exit within {{seconds}} s.",
       "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",
       "chatDidNotTakeRun": "The agent's chat did not take this run within {{seconds}} s.",
-      "terminalDidNotStart": "The agent's terminal did not start within {{seconds}} s."
+      "terminalDidNotStart": "The agent's terminal did not start within {{seconds}} s.",
+      "runCancelled": "Cancelled before Orca saw it finish."
     },
     "botTarget": {
       "fieldLabel": "Bot or project",
@@ -8647,6 +8639,7 @@
           "kimiCredentialsUnreadable": "Unable to read Kimi credentials",
           "kimiUsageRequestFailed": "Kimi usage request failed",
           "grokUsageRequestFailed": "Grok usage request failed",
+          "grokBuild2UsageUnsupported": "Grok usage is not available yet for Grok Build 2.0 sign-ins",
           "rpcTimeout": "RPC timeout",
           "rpcFailed": "RPC failed",
           "signInWithChatgpt": "Sign in with ChatGPT",

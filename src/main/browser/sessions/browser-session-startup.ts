@@ -15,6 +15,7 @@ import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallbac
 import { listenForBrowserPasskeyRequests } from '../webauthn/browser-passkey-requests'
 import { listenForBrowserSystemDialogs } from '../guest-lifecycle/prompts/browser-system-dialogs'
 import { listenForBrowserGuestPageVisibility } from '../guest-lifecycle/visibility/browser-guest-page-visibility'
+import { ensureLocalBrowserWebRtcGuard } from '../network/egress/local-browser-webrtc-policy'
 
 let initialized = false
 let profilesRead = false
@@ -30,6 +31,7 @@ export async function initializeBrowserSessionsForApp(
   listenForBrowserPasskeyRequests()
   listenForBrowserSystemDialogs()
   listenForBrowserGuestPageVisibility()
+  ensureLocalBrowserWebRtcGuard()
 
   if (activeProfile) {
     browserSessionRegistry.configureForOrcaProfile(activeProfile)

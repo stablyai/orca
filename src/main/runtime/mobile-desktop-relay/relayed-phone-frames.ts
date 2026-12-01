@@ -4,7 +4,10 @@ import {
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
   BROWSER_SCREENCAST_RUNTIME_CAPABILITY
 } from '../../../shared/browser/runtime/browser-runtime-capabilities'
-import { COMPRESSED_FRAMES_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/e2ee/paired-e2ee-compressed-frame'
+import {
+  COMPRESSED_FRAMES_CLIENT_CAPABILITY,
+  compressedFramesDisabled
+} from '../../../shared/remote-runtime/e2ee/paired-e2ee-compressed-frame'
 import { RUNTIME_COMMIT_MESSAGE_HOST_KEY_PREFIX } from '../../../shared/source-control/ai/generation/commit-message-host-key'
 import {
   pickCommitMessageGenerationSettings,
@@ -36,14 +39,16 @@ export function rewriteRelayedPhoneRequest(
 }
 
 // Servers expose client-placed tabs only with this capability; mobile scope still cannot host them.
-// Withhold compressed frames: they would hide relayed replies and stream ids from the rewriting below.
+// The passthrough socket inflates compressed v2 frames before rewriting, so the server->desktop hop stays compressed.
 export function relayedPhoneCapabilities(capabilities: readonly string[]): readonly string[] {
-  const forwarded = capabilities.filter(
-    (capability) => capability !== COMPRESSED_FRAMES_CLIENT_CAPABILITY
-  )
-  return forwarded.includes(BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY)
-    ? forwarded
-    : [...forwarded, BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY]
+  const withCompression = compressedFramesDisabled()
+    ? capabilities.filter((capability) => capability !== COMPRESSED_FRAMES_CLIENT_CAPABILITY)
+    : capabilities.includes(COMPRESSED_FRAMES_CLIENT_CAPABILITY)
+      ? capabilities
+      : [...capabilities, COMPRESSED_FRAMES_CLIENT_CAPABILITY]
+  return withCompression.includes(BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY)
+    ? withCompression
+    : [...withCompression, BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY]
 }
 
 export function declareRelayedPhoneCapabilities(frame: string): string {
