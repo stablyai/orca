@@ -1,0 +1,148 @@
+import React, { useEffect, useState } from 'react'
+import { AlertCircle, Check } from 'lucide-react'
+import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '@/components/status-bar/composition/status-bar-context-menu-policy'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
+import { useAppStore } from '@/store'
+import {
+  getWorkspaceCleanupRunCounts,
+  getWorkspaceCleanupRunPhase,
+  useWorkspaceCleanupRunStore
+} from './workspace-cleanup-run-store'
+import { getWorkspaceCleanupRunFinishedTitle } from './workspace-cleanup-run-view'
+
+const RING_RADIUS = 4.5
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
+export const WORKSPACE_CLEANUP_CHIP_FINISH_HOLD_MS = 2700
+export const WORKSPACE_CLEANUP_CHIP_FADE_MS = 300
+
+function ProgressRing({ progress }: { progress: number }): React.JSX.Element {
+  const clamped = Math.max(0, Math.min(1, progress))
+  return (
+    <svg
+      width="12"
+      height="12"
+      viewBox="0 0 12 12"
+      className="size-3 shrink-0 -rotate-90 text-foreground"
+      aria-hidden="true"
+    >
+      <circle
+        cx="6"
+        cy="6"
+        r={RING_RADIUS}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        className="opacity-25"
+      />
+      <circle
+        cx="6"
+        cy="6"
+        r={RING_RADIUS}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeDasharray={RING_CIRCUMFERENCE}
+        strokeDashoffset={RING_CIRCUMFERENCE * (1 - clamped)}
+      />
+    </svg>
+  )
+}
+
+/** Status-bar chip shown while the delete progress card is minimized; click restores the card. */
+export function WorkspaceCleanupStatusChip(): React.JSX.Element | null {
+  const t = useTranslate()
+  const run = useWorkspaceCleanupRunStore((s) => s.run)
+  const minimized = useWorkspaceCleanupRunStore((s) => s.minimized)
+  const setMinimized = useWorkspaceCleanupRunStore((s) => s.setMinimized)
+  const dismissRun = useWorkspaceCleanupRunStore((s) => s.dismissRun)
+  const dialogOpen = useAppStore((s) => s.activeModal === 'workspace-cleanup')
+  const [fading, setFading] = useState(false)
+
+  const visible = run !== null && minimized && !dialogOpen
+  const running = run !== null && getWorkspaceCleanupRunPhase(run) === 'running'
+  const counts = run !== null ? getWorkspaceCleanupRunCounts(run) : null
+  const cleanFinish = visible && !running && counts !== null && counts.failed === 0
+  const runId = run?.id ?? null
+
+  useEffect(() => {
+    setFading(false)
+    if (!cleanFinish || runId === null) {
+      return
+    }
+    const fadeTimer = window.setTimeout(() => {
+      setFading(true)
+    }, WORKSPACE_CLEANUP_CHIP_FINISH_HOLD_MS)
+    const dismissTimer = window.setTimeout(() => {
+      dismissRun(runId)
+    }, WORKSPACE_CLEANUP_CHIP_FINISH_HOLD_MS + WORKSPACE_CLEANUP_CHIP_FADE_MS)
+    return () => {
+      window.clearTimeout(fadeTimer)
+      window.clearTimeout(dismissTimer)
+    }
+  }, [cleanFinish, runId, dismissRun])
+
+  if (!visible || counts === null) {
+    return null
+  }
+
+  const progressText = t('components.workspace.cleanup.runCard.progress', '{{done}}/{{total}}', {
+    done: counts.deleted,
+    total: counts.total
+  })
+  const runningTitle = t('components.workspace.cleanup.runCard.title', 'Deleting workspaces')
+  const finishedTitle = getWorkspaceCleanupRunFinishedTitle(t, counts)
+  const ariaLabel = running
+    ? t(
+        'components.workspace.cleanup.runCard.restoreAria',
+        'Deleting workspaces {{done}}/{{total}}',
+        {
+          done: counts.deleted,
+          total: counts.total
+        }
+      )
+    : finishedTitle
+
+  return (
+    <>
+      {/* Preserves the card's live status announcements at start and finish while minimized. */}
+      <span role="status" className="sr-only">
+        {running ? runningTitle : finishedTitle}
+      </span>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            data-workspace-cleanup-chip=""
+            data-fading={fading ? '' : undefined}
+            {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
+            className={cn(
+              '-ms-1 inline-flex h-[18px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-foreground/[0.06] px-1.5 text-muted-foreground transition-[color,background-color,opacity] duration-300 hover:bg-foreground/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+              fading && 'opacity-0'
+            )}
+            aria-label={ariaLabel}
+            onClick={() => setMinimized(false)}
+          >
+            {running ? (
+              <ProgressRing progress={counts.total === 0 ? 0 : counts.settled / counts.total} />
+            ) : counts.failed > 0 ? (
+              <AlertCircle
+                className="size-3 shrink-0 text-status-warning-text"
+                aria-hidden="true"
+              />
+            ) : (
+              <Check className="size-3 shrink-0 text-status-success" aria-hidden="true" />
+            )}
+            <span className="whitespace-nowrap text-2xs tabular-nums text-foreground">
+              {progressText}
+            </span>
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="top" sideOffset={6}>
+          {running ? runningTitle : finishedTitle}
+        </TooltipContent>
+      </Tooltip>
+    </>
+  )
+}

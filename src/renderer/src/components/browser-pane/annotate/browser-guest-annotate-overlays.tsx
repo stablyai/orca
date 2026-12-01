@@ -58,7 +58,7 @@ export function BrowserGuestAnnotateOverlays({
   canPickElements = false,
   showPaletteKeyHints = false,
   toolsUnavailableReason,
-  isActive = true
+  isActive
 }: {
   markup?: MarkupModeController
   grab: GrabModeHook
@@ -78,7 +78,7 @@ export function BrowserGuestAnnotateOverlays({
   showPaletteKeyHints?: boolean
   /** Why the tools can't be used (a failed load); the palette's disabled tools say it. */
   toolsUnavailableReason?: string
-  isActive?: boolean
+  isActive: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const [drawSlot, setDrawSlot] = useState<HTMLElement | null>(null)

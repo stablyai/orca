@@ -157,7 +157,7 @@ export function MobileMcpServerPage(props: {
                     )
                   : t(
                       'mcpServers.unreadableHttp',
-                      'Saved sign-in or key can’t be opened. Sign in again, or re-enter its header below.'
+                      'Saved sign-in or key can’t be opened. Sign in again, or re-enter its headers below.'
                     )
                 : needsSignIn
                   ? t('mcpServers.needsSignIn', 'Needs sign-in')
@@ -178,11 +178,10 @@ export function MobileMcpServerPage(props: {
               key="reenter-secret"
               title={
                 isHttpDetails
-                  ? t('mcpServers.reenterHeader', 'Re-enter header')
+                  ? t('mcpServers.reenterHeader', 'Re-enter headers')
                   : t('mcpServers.reenterEnv', 'Re-enter environment value')
               }
               leading={<KeyRound size={17} color={colors.textMuted} />}
-              navigates
               disabled={locked}
               onPress={() =>
                 setEditingSecret({

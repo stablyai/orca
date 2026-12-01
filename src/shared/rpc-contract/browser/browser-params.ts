@@ -99,11 +99,13 @@ export const MouseModifiers = lazyZodSchema(() =>
     .optional()
 )
 
-// Older hosts strip `modifiers` from mouseDown/mouseUp, so a modified press arrives plain.
+// Older hosts strip `modifiers`, `x`, and `y` from mouseDown/mouseUp; clients check `positioned: true` before skipping mouseMove.
 export const MouseButton = lazyZodSchema(() =>
   ExpectUrlBrowserTarget.extend({
     button: OptionalPlainString,
-    modifiers: MouseModifiers
+    modifiers: MouseModifiers,
+    x: OptionalFiniteNumber,
+    y: OptionalFiniteNumber
   })
 )
 
@@ -112,7 +114,10 @@ export const MouseWheel = lazyZodSchema(() =>
     dy: z.custom<number>((v) => typeof v === 'number', {
       message: 'Missing required --dy'
     }),
-    dx: OptionalFiniteNumber
+    dx: OptionalFiniteNumber,
+    // Optional cursor position collapses mobile scroll from mouseMove + mouseWheel (2 RTTs) into 1 RTT.
+    x: OptionalFiniteNumber,
+    y: OptionalFiniteNumber
   })
 )
 

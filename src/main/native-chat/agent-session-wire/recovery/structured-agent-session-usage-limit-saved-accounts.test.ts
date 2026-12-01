@@ -99,3 +99,29 @@ it('waits for the account it moved to when that account is known to be out of qu
   expect(verdict.limitedAccount).toBe('personal@example.com')
   expect(holds.ready('chat', cut('turn-1', 3), SWITCHED + 20_000)).toBe(false)
 })
+
+it('keeps the cut reset while the agent that hit it has open work, then frees the chat', async () => {
+  let open = true
+  const holds = new UsageLimitAccountHolds(async () => open)
+  let selected = 'work'
+  const records = { chat: chat(3, 'work') }
+  const pass = (now: number) =>
+    holds.attribute(
+      'chat',
+      host(records, () => selected),
+      cut('turn-1', 3),
+      now
+    )
+  await pass(SWITCHED - 1)
+
+  selected = 'personal'
+  await pass(SWITCHED)
+  expect(holds.verdict('chat', cut('turn-1', 3), SWITCHED + 1).resetsAt).toBe(RESETS)
+  expect(holds.ready('chat', cut('turn-1', 3), SWITCHED + 20_000)).toBe(false)
+
+  open = false
+  await pass(SWITCHED + 30_000)
+  expect(holds.verdict('chat', cut('turn-1', 3), SWITCHED + 30_001).resetsAt).toBe(
+    SWITCHED + 30_000
+  )
+})

@@ -237,7 +237,7 @@ export function structuredMailMessage(input: {
  *  stays in Orca also carries the agent status and mail rule; owner item mail and mail answered in a
  *  thread never do, so a person's instruction never reads as "answer only if asked".
  *  Returns the fullest note first, then one without the rule. */
-function withConversationNotes(
+export function withConversationNotes(
   text: string,
   from: ReturnType<typeof structuredMailSource>,
   {

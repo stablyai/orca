@@ -7,6 +7,7 @@ import {
 } from '../../browser/guest-lifecycle/browser-page-memory'
 import { app, session, type BrowserWindow } from 'electron'
 import { join } from 'node:path'
+import { resolveMainBundleDir } from '../../worker-threads/worker-thread-entry-path'
 import { ORCA_BROWSER_GUEST_WEB_PREFERENCES } from '../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
 import { BROWSER_TAB_SCROLLBARS_ARGUMENT } from '../../../shared/browser/guest-lifecycle/browser-guest-native-theme'
 import { normalizeBrowserNavigationUrl } from '../../../shared/browser/navigation/browser-url'
@@ -14,7 +15,8 @@ import { browserManager } from '../../browser/guest-lifecycle/manager/browser-ma
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
 import {
   enforceLocalSshWebRtcPolicyForGuest,
-  isLocalSshBrowserPartition
+  isLocalSshBrowserPartition,
+  localSshBrowserPartitionForSession
 } from '../../browser/routing/local-host-partitions/local-ssh-browser-partitions'
 import {
   browserRouteSessionRegistry,
@@ -118,10 +120,11 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
   // Install containment before any plugin/chat srcdoc frame is created.
   registerHostFrameNavigationGuard(mainWindow.webContents)
 
-  const browserGuestPreload = join(__dirname, 'browser-guest-preload.js')
+  const mainBundleDir = resolveMainBundleDir(__dirname)
+  const browserGuestPreload = join(mainBundleDir, 'browser-guest-preload.js')
   // Only previews get this pinned editor-link preload; never accept renderer preload values or expose it to browsing guests.
-  const docPreviewLinkPreload = join(__dirname, 'doc-preview-link-preload.js')
-  const pluginFrameGuestPreload = join(__dirname, 'plugin-frame-guest-preload.js')
+  const docPreviewLinkPreload = join(mainBundleDir, 'doc-preview-link-preload.js')
+  const pluginFrameGuestPreload = join(mainBundleDir, 'plugin-frame-guest-preload.js')
   mainWindow.webContents.on('will-attach-webview', (event, webPreferences, params) => {
     const src = typeof params.src === 'string' ? params.src : ''
     let attachArgument: string | null = null
@@ -247,6 +250,16 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     const routeGuest = browserRouteWebContentsRegistry.attachGuest(guest)
     // Proxies cannot block WebRTC UDP; enforce it per WebContents.
     enforceLocalSshWebRtcPolicyForGuest(guest)
+    // Chromium copies the host's disable_non_proxied_udp into new webviews; restore default only for local profiles.
+    if (
+      !routeGuest &&
+      !guest.isDestroyed() &&
+      browserRouteSessionRegistry.getPartitionForSession(guest.session) === null &&
+      localSshBrowserPartitionForSession(guest.session) === null &&
+      browserSessionRegistry.profileIdForSession(guest.session) !== null
+    ) {
+      guest.setWebRTCIPHandlingPolicy('default')
+    }
     let domReadyFired = false
     const onEarlyDomReady = (): void => {
       domReadyFired = true

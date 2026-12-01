@@ -50,6 +50,8 @@ export type BrowserScreencastSession = {
   stop: () => void
   done: Promise<void>
   updateViewport: (viewport: BrowserScreencastViewport) => Promise<void>
+  /** Sends every lane a frame captured from now on, tagged with the mark: a still page sends none by itself. */
+  emitCleanFrame: (cleanMark: number) => void
   /** The lane opened from the start options. */
   firstLane: BrowserScreencastLane
   openLane: (
@@ -72,6 +74,8 @@ export type PendingScreencastFrame = {
   metadata: BrowserScreencastFrameMetadata
   image: Uint8Array
   sessionId?: number
+  rawBase64?: string
+  rawMetadata?: BrowserScreencastFrameMetadata
 }
 
 export type ScreencastImageSize = {
