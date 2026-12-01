@@ -76,6 +76,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     name: 'project',
     keys: [
       'project list',
+      'project-group list',
       'project setups',
       'project setup-existing-folder',
       'project setup-clone',
@@ -84,6 +85,11 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'project setup-delete'
     ],
     load: async () => (await import('../projects/project.js')).PROJECT_HANDLERS
+  },
+  {
+    name: 'folder-workspace',
+    keys: ['folder-workspace create'],
+    load: async () => (await import('../projects/folder-workspace.js')).FOLDER_WORKSPACE_HANDLERS
   },
   {
     name: 'repo',
