@@ -240,6 +240,9 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
     .map((s) => s.worktreeId)
   const candidates =
     gitTargets.length > 0 ? await scanTargets(store, runtime, gitTargets, signal) : new Map()
+  // Re-read dirty editors AFTER async Git scans so unsaved edits made during scanning always hold.
+  const postScanDirtyEditors =
+    gitTargets.length > 0 ? dirtyEditorWorktreeIds(store, runtime) : dirtyEditors
   const postScanBotIndex = await recheckScannedBotCleanupIndex({
     store,
     runtime,
@@ -263,7 +266,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
         postScanBotIndex && botGitTargetIds.has(summary.worktreeId) ? postScanBotIndex : botIndex
       const hasHostBlocker = hasLiveHostWorkspaceBlocker(
         summary,
-        dirtyEditors,
+        postScanDirtyEditors,
         LIVE_AGENT_STATES,
         worktreeIdentityKey(summary.worktreeId)
       )
@@ -290,7 +293,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
           mergeWorkspaceCleanupBotEvidence(baseInput, bot),
           summary,
           summary.agents.some((agent) => LIVE_AGENT_STATES.has(agent.state)),
-          dirtyEditors.has(worktreeIdentityKey(summary.worktreeId))
+          postScanDirtyEditors.has(worktreeIdentityKey(summary.worktreeId))
         ),
         paneAgentStates: new Map(summary.agents.map((agent) => [agent.paneKey, agent.state])),
         removing: summary.removing === true,

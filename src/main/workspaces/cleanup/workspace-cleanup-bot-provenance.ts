@@ -3,9 +3,11 @@ import {
   isFinalAutomationRunStatus,
   type AutomationRun
 } from '../../../shared/automations/history/automation-run'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { WorkspaceLineage } from '../../../shared/worktree/lineage-types'
+import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrchestrationBotCleanupSnapshot } from './workspace-cleanup-bot-orchestration-snapshot'
 
@@ -25,6 +27,16 @@ const NOT_BOT: DedicatedBotClassification = {
   isBotWorker: false,
   dedicatedBotAutomationFinished: false,
   crossHost: false
+}
+
+/** Reads metadata strictly for this local host so another host's same-path checkout cannot leak provenance. */
+export function readLocalWorktreeMeta(
+  store: RuntimeStore,
+  worktreeId: string
+): WorktreeMeta | undefined {
+  return typeof store.getWorktreeMetaForHost === 'function'
+    ? store.getWorktreeMetaForHost(worktreeId, LOCAL_EXECUTION_HOST_ID)
+    : store.getWorktreeMeta(worktreeId)
 }
 
 function isHandedOverOrManuallyPlaced(
@@ -50,6 +62,7 @@ function isHandedOverOrManuallyPlaced(
   return false
 }
 
+/** Exact match for the blockers `withHostBlockers` emits (never idle shells or `done` agent PTYs). */
 export function hasLiveHostWorkspaceBlocker(
   summary: RuntimeWorktreePsSummary,
   dirtyEditors: ReadonlySet<string>,
@@ -58,8 +71,6 @@ export function hasLiveHostWorkspaceBlocker(
 ): boolean {
   return (
     summary.isActive ||
-    summary.hasAttachedPty ||
-    summary.liveTerminalCount > 0 ||
     summary.unverifiableTerminalCount !== 0 ||
     summary.agents.some((agent) => liveAgentStates.has(agent.state)) ||
     dirtyEditors.has(identityKey)
@@ -98,7 +109,7 @@ export function selectBotCleanupGitTargetIds(args: {
   return ids
 }
 
-/** Classifies whether a worktree was created by a dedicated bot worker or bot automation (never handed-over/human). */
+/** Classifies whether a worktree is still bot-owned AND was created by a dedicated bot worker or bot automation. */
 export function classifyDedicatedBotWorktree(args: {
   summary: RuntimeWorktreePsSummary
   store: RuntimeStore
@@ -115,7 +126,10 @@ export function classifyDedicatedBotWorktree(args: {
     automationsById,
     automationRunsById
   } = args
+  // Both current bot placement (`summary.bot`) and creation provenance are required: unnesting retires auto-cleanup,
+  // and handing a human worktree to a bot fails creation provenance + handover exclusion.
   if (
+    !summary.bot ||
     summary.isMainWorktree ||
     summary.botHome ||
     summary.workspaceKind === 'folder-workspace' ||
@@ -123,16 +137,18 @@ export function classifyDedicatedBotWorktree(args: {
   ) {
     return NOT_BOT
   }
-  const provenance = store.getWorktreeMeta(summary.worktreeId)?.automationProvenance
+  const provenance = readLocalWorktreeMeta(store, summary.worktreeId)?.automationProvenance
   const crossHost = Boolean(
     summary.crossStoreParent ||
     orchestration.crossHostWorkerWorktrees.has(summary.worktreeId) ||
-    provenance?.origin === 'client'
+    provenance?.origin === 'client' ||
+    (provenance?.kind === 'created-by-automation' &&
+      (provenance.executionTargetType !== 'local' || provenance.executionTargetId !== 'local'))
   )
   if (provenance?.kind === 'created-by-automation') {
-    if (provenance.origin === 'client') {
+    if (provenance.origin === 'client' || crossHost) {
       return {
-        isBotWorkspace: Boolean(summary.bot) && !summary.botHome,
+        isBotWorkspace: true,
         isBotWorker: false,
         dedicatedBotAutomationFinished: false,
         crossHost: true,
@@ -146,8 +162,8 @@ export function classifyDedicatedBotWorktree(args: {
       return {
         isBotWorkspace: true,
         isBotWorker: false,
-        dedicatedBotAutomationFinished: !crossHost && finished,
-        crossHost,
+        dedicatedBotAutomationFinished: finished,
+        crossHost: false,
         automationId: provenance.automationId
       }
     }
@@ -160,9 +176,7 @@ export function classifyDedicatedBotWorktree(args: {
   const createdByLocalBotWorker =
     isDedicatedCreation && orchestration.localBotStarterWorktrees.has(summary.worktreeId)
   const createdByRemoteBotWorker =
-    crossHost &&
-    orchestration.crossHostWorkerWorktrees.has(summary.worktreeId) &&
-    Boolean(summary.bot)
+    crossHost && orchestration.crossHostWorkerWorktrees.has(summary.worktreeId)
   const botOwnedWorker = createdByLocalBotWorker || createdByRemoteBotWorker
   return {
     isBotWorkspace: botOwnedWorker,

@@ -140,8 +140,16 @@ export function readOrchestrationBotCleanupSnapshot(
                 host_scope, worktree_id, release_state
            FROM worker_terminal_resources
           WHERE worktree_id IN (SELECT value FROM json_each(?))
-             OR origin_dispatch_id IN (SELECT value FROM json_each(?))
-             OR owner_dispatch_id IN (SELECT value FROM json_each(?))`
+         UNION
+         SELECT origin_dispatch_id, owner_dispatch_id, prior_owner_dispatch_ids, created_at,
+                host_scope, worktree_id, release_state
+           FROM worker_terminal_resources
+          WHERE origin_dispatch_id IN (SELECT value FROM json_each(?))
+         UNION
+         SELECT origin_dispatch_id, owner_dispatch_id, prior_owner_dispatch_ids, created_at,
+                host_scope, worktree_id, release_state
+           FROM worker_terminal_resources
+          WHERE owner_dispatch_id IN (SELECT value FROM json_each(?))`
       )
       .all(idsJson, matchedDispatchJson, matchedDispatchJson) as WorkerTerminalRow[]
     const startedAtByOrigin = new Map<string, number>()

@@ -28,6 +28,7 @@ import { installWorkerTerminalPriorOwnerIndex } from './worker-terminal/worker-t
 import { installWorkerTerminalReleaseAttempts } from './worker-terminal/worker-terminal-release-attempt'
 import { STARTING_WORKER_TERMINAL_INDEX_SQL } from './worker-dispatch/worker-terminal-claim'
 import { WORKER_DISPATCH_WORKTREE_INDEX_SQL } from './worker-dispatch/worker-created-worktrees'
+import { WORKSPACE_CLEANUP_ORCHESTRATION_INDEX_SQL } from '../../../workspaces/cleanup/workspace-cleanup-bot-orchestration-reports'
 import { UNRELEASED_MINTED_WORKER_TERMINAL_SQL } from './worker-terminal/worker-terminal-still-owned-listing'
 import { installWorkerDockSchema } from './schema/worker-dock-schema'
 import { WorkerDockSourcePresence } from './worker-dock-source-presence'
@@ -154,6 +155,7 @@ class OrchestrationDbCore {
         ON worker_dispatches(agent_terminal_handle) WHERE agent_terminal_handle IS NOT NULL;
       ${STARTING_WORKER_TERMINAL_INDEX_SQL};
       ${WORKER_DISPATCH_WORKTREE_INDEX_SQL};
+      ${WORKSPACE_CLEANUP_ORCHESTRATION_INDEX_SQL};
       CREATE INDEX IF NOT EXISTS idx_remote_dispatch_attachments_worktree
         ON remote_dispatch_attachments(worktree_id) WHERE worktree_id IS NOT NULL;
       CREATE INDEX IF NOT EXISTS idx_attempt_observation_facts_liveness

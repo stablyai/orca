@@ -43,7 +43,8 @@ import {
 import {
   hasEnabledGeneralWorkspaceCleanupRules,
   listEnabledWorkspaceCleanupRules,
-  shouldEvaluateWorkspaceCleanup
+  shouldEvaluateWorkspaceCleanup,
+  shouldEvaluateWorkspaceCleanupForRules
 } from './workspace-cleanup-enabled-rules'
 import { ChatHistorySweepSchedule } from './chat-history/chat-history-sweep-schedule'
 
@@ -155,6 +156,9 @@ export class WorkspaceCleanupRunner {
 
   private async evaluatePreview(rules: WorkspaceCleanupRules): Promise<WorkspaceCleanupPreview> {
     const evaluatedAt = Date.now()
+    if (!shouldEvaluateWorkspaceCleanupForRules(this.deps.store, rules)) {
+      return { evaluatedAt, rows: [] }
+    }
     const decided = await this.evaluate(rules, evaluatedAt)
     return { evaluatedAt, rows: decided.map(({ ref, evaluation }) => ({ ...ref, evaluation })) }
   }
@@ -167,9 +171,7 @@ export class WorkspaceCleanupRunner {
     }
   }
 
-  private hasWork(): boolean {
-    return this.enabledRules.size > 0 || this.chatHistoryParts.size > 0
-  }
+  private hasWork = (): boolean => this.enabledRules.size > 0 || this.chatHistoryParts.size > 0
 
   /** With only chat history on, hourly ticks before its sweep is due run nothing, so report the one that does. */
   private reportedNextRunAt(): number | null {
@@ -183,9 +185,8 @@ export class WorkspaceCleanupRunner {
       : next + Math.ceil((due - next) / HOURLY_MS) * HOURLY_MS
   }
 
-  private globalRules(): WorkspaceCleanupRules {
-    return this.deps.store.getSettings().workspaceCleanupPolicy ?? getDefaultWorkspaceCleanupRules()
-  }
+  private globalRules = (): WorkspaceCleanupRules =>
+    this.deps.store.getSettings().workspaceCleanupPolicy ?? getDefaultWorkspaceCleanupRules()
 
   private schedule(delayMs: number, trigger: WorkspaceCleanupRunTrigger): void {
     if (this.timer) {

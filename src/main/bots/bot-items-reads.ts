@@ -108,14 +108,16 @@ export class BotItemsReads extends BotItemsTables {
 
   /** Open items (and closed items with undelivered owed mail) with their links, for workspace cleanup holds. */
   openItemCleanupRefs(): BotItemCleanupRef[] {
-    // Uses partial indexes idx_items_open and idx_item_events_mail_owed without scanning closed-item history.
+    // Uses partial indexes idx_items_open and idx_item_events_mail_owed_item without scanning closed-item history.
     const rows = this.db
       .prepare(
         `WITH open_or_owed AS (
            SELECT uid, status, 0 AS has_owed_mail FROM items WHERE status NOT IN ('done', 'canceled')
            UNION ALL
-           SELECT i.uid, i.status, 1 AS has_owed_mail FROM items i
-            WHERE i.uid IN (SELECT DISTINCT item_uid FROM item_events WHERE mail = 'owed')
+           SELECT i.uid, i.status, 1 AS has_owed_mail
+             FROM item_events e
+             JOIN items i ON i.uid = e.item_uid
+            WHERE e.mail = 'owed'
          ),
          grouped AS (SELECT uid, status, MAX(has_owed_mail) AS has_owed_mail FROM open_or_owed GROUP BY uid, status)
          SELECT g.uid, g.status, g.has_owed_mail, l.kind AS link_kind, l.ref AS link_ref

@@ -5,7 +5,6 @@ import {
 } from '../../../shared/bots/bot-items'
 import { usageLimitStopOf } from '../../../shared/bots/bot-usage-limit-stop'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-path'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type {
   WorkspaceCleanupBlocker,
@@ -16,9 +15,13 @@ import {
   UNCACHED_LINKED_PR_STATE,
   type RuntimeWorktreePsSummary
 } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import type { BotItemCleanupRef } from '../../bots/bot-items-reads'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
+import { buildBotWorktreeFileHoldMap } from './workspace-cleanup-bot-path-containment'
+
+export { isFilePathInsideWorktree } from './workspace-cleanup-bot-path-containment'
 
 type ParsedPrRef = { repo: string | null; number: number }
 
@@ -27,41 +30,7 @@ export type BotItemHoldIndex = {
   byDispatch: Map<string, BotItemCleanupRef[]>
   byPrNumber: Map<number, { item: BotItemCleanupRef; repo: string | null }[]>
   byAutomation: Map<string, BotItemCleanupRef[]>
-  fileLinks: { item: BotItemCleanupRef; path: string }[]
-}
-
-function isAbsolutePathLike(value: string): boolean {
-  return value.startsWith('/') || value.startsWith('\\') || /^[A-Za-z]:[/\\]/.test(value)
-}
-
-/** Cross-platform & WSL-aware containment check; rejects relative paths and folds macOS APFS case. */
-export function isFilePathInsideWorktree(filePath: string, worktreePath: string): boolean {
-  if (
-    !filePath ||
-    !worktreePath ||
-    !isAbsolutePathLike(filePath) ||
-    !isAbsolutePathLike(worktreePath)
-  ) {
-    return false
-  }
-  const worktreeWsl = parseWslUncPath(worktreePath)
-  if (worktreeWsl) {
-    const fileWsl = parseWslUncPath(filePath)
-    if (fileWsl) {
-      return (
-        fileWsl.distro.toLowerCase() === worktreeWsl.distro.toLowerCase() &&
-        isPathInsideOrEqual(worktreeWsl.linuxPath, fileWsl.linuxPath)
-      )
-    }
-    return filePath.startsWith('/') && isPathInsideOrEqual(worktreeWsl.linuxPath, filePath)
-  }
-  if (parseWslUncPath(filePath)) {
-    return false
-  }
-  if (process.platform === 'darwin') {
-    return isPathInsideOrEqual(worktreePath.toLowerCase(), filePath.toLowerCase())
-  }
-  return isPathInsideOrEqual(worktreePath, filePath)
+  byWorktreeFile: Map<string, Set<BotItemCleanupRef>>
 }
 
 function parseLinkPrRef(kind: string, ref: string): ParsedPrRef | null {
@@ -98,16 +67,17 @@ function addMapList<K, V>(map: Map<K, V[]>, key: K, value: V): void {
   list.push(value)
 }
 
-/** Builds an O(items) lookup index once per cleanup evaluation so candidate hold checks are O(1). */
+/** Builds an O(items + worktrees + fileLinks × pathDepth) hold index once per cleanup evaluation. */
 export function buildBotItemHoldIndex(
-  openBotItems: readonly BotItemCleanupRef[]
+  openBotItems: readonly BotItemCleanupRef[],
+  summaries: readonly Pick<RuntimeWorktreePsSummary, 'worktreeId' | 'path'>[]
 ): BotItemHoldIndex {
   const index: BotItemHoldIndex = {
     byUid: new Map(),
     byDispatch: new Map(),
     byPrNumber: new Map(),
     byAutomation: new Map(),
-    fileLinks: []
+    byWorktreeFile: buildBotWorktreeFileHoldMap(openBotItems, summaries)
   }
   for (const item of openBotItems) {
     index.byUid.set(item.uid, item)
@@ -116,8 +86,6 @@ export function buildBotItemHoldIndex(
         addMapList(index.byDispatch, link.ref, item)
       } else if (link.kind === 'automation') {
         addMapList(index.byAutomation, link.ref, item)
-      } else if (link.kind === 'file') {
-        index.fileLinks.push({ item, path: link.ref })
       } else if (link.kind === 'pr' || link.kind === 'url') {
         const parsed = parseLinkPrRef(link.kind, link.ref)
         if (parsed) {
@@ -200,19 +168,40 @@ export async function hasUsageLimitWaitForWorktree(args: {
 
 export function hasOpenPRHold(
   summary: RuntimeWorktreePsSummary,
-  merge: WorkspaceCleanupMergeEvidence | undefined
+  merge: WorkspaceCleanupMergeEvidence | undefined,
+  meta?: WorktreeMeta
 ): boolean {
   if (merge?.openReview) {
     return true
   }
-  // GitLab MR state is not verified against its target branch, so any linked GitLab MR stays held.
-  if (summary.linkedGitLabMR) {
+  // Unverified non-GitHub reviews always stay held.
+  if (
+    summary.linkedGitLabMR ||
+    meta?.linkedGitLabMR != null ||
+    meta?.linkedBitbucketPR != null ||
+    meta?.linkedAzureDevOpsPR != null ||
+    meta?.linkedGiteaPR != null
+  ) {
     return true
   }
-  const settledReview =
-    merge?.mergedReview?.containsHead === true || merge?.closedReview?.containsHead === true
+  const settledNumber =
+    merge?.mergedReview?.containsHead === true
+      ? merge.mergedReview.number
+      : merge?.closedReview?.containsHead === true
+        ? merge.closedReview.number
+        : null
+  // Secondary attached reviews in `linkedItems` (any non-GitHub review or another unverified GitHub PR) stay held.
+  if (
+    meta?.linkedItems?.some(
+      (item) =>
+        (item.type === 'pr' || item.type === 'mr') &&
+        (item.provider !== 'github' || item.number !== settledNumber)
+    )
+  ) {
+    return true
+  }
   return Boolean(
-    !settledReview &&
+    settledNumber === null &&
     summary.linkedPR &&
     (summary.linkedPR.state === 'open' ||
       summary.linkedPR.state === 'draft' ||
@@ -255,7 +244,7 @@ export function collectBotItemHoldBlockers(args: {
   merge: WorkspaceCleanupMergeEvidence | undefined
   automationId: string | undefined
 }): WorkspaceCleanupBlocker[] {
-  const matched = new Set<BotItemCleanupRef>()
+  const matched = new Set<BotItemCleanupRef>(args.index.byWorktreeFile.get(args.summary.worktreeId))
   for (const uid of args.originItemUids ?? []) {
     const item = args.index.byUid.get(uid)
     if (item) {
@@ -278,11 +267,6 @@ export function collectBotItemHoldBlockers(args: {
       if (!repo || !candidate.repo || candidate.repo === repo) {
         matched.add(candidate.item)
       }
-    }
-  }
-  for (const entry of args.index.fileLinks) {
-    if (!matched.has(entry.item) && isFilePathInsideWorktree(entry.path, args.summary.path)) {
-      matched.add(entry.item)
     }
   }
   const blockers: WorkspaceCleanupBlocker[] = []

@@ -23,6 +23,7 @@ import {
 } from './workspace-cleanup-bot-orchestration-snapshot'
 import {
   classifyDedicatedBotWorktree,
+  readLocalWorktreeMeta,
   type DedicatedBotClassification
 } from './workspace-cleanup-bot-provenance'
 
@@ -131,7 +132,7 @@ export async function collectWorkspaceCleanupBotIndex(args: {
       openBotItems = refs
     }
   }
-  const botItemIndex = buildBotItemHoldIndex(openBotItems)
+  const botItemIndex = buildBotItemHoldIndex(openBotItems, summaries)
 
   const expandDispatchChain = (dispatchIds: ReadonlySet<string>): Set<string> => {
     const chain = new Set<string>(dispatchIds)
@@ -168,7 +169,7 @@ export async function collectWorkspaceCleanupBotIndex(args: {
     if (recurringTargetWorktreeIds.has(summary.worktreeId)) {
       blockers.push('recurring-automation-target')
     }
-    if (hasOpenPRHold(summary, merge)) {
+    if (hasOpenPRHold(summary, merge, readLocalWorktreeMeta(store, summary.worktreeId))) {
       blockers.push('open-pr')
     }
     const dispatchIds = orchestration.dispatchesByWorktree.get(summary.worktreeId) ?? new Set()
@@ -245,7 +246,7 @@ export async function collectWorkspaceCleanupBotIndex(args: {
       if (
         (classified.crossHost ||
           ((dedicatedBotWorkerReleased || dedicatedBotAutomationFinished) &&
-            (blockers.length > 0 || hasHostBlocker))) &&
+            (blockers.length > 0 || (merge === undefined && hasHostBlocker)))) &&
         !reasons.includes('bot-workspace')
       ) {
         reasons.push('bot-workspace')

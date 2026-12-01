@@ -37,6 +37,18 @@ export function emptyOrchestrationBotCleanupSnapshot(
 const REPORT_MESSAGE_TYPES_SQL =
   "('worker_done', 'escalation', 'merge_ready', 'handoff', 'question', 'decision_gate')"
 
+/** Non-breaking indexes so scoped bot cleanup lookups never scan full orchestration history. */
+export const WORKSPACE_CLEANUP_ORCHESTRATION_INDEX_SQL = `
+  CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_worktree
+    ON worker_terminal_resources(worktree_id) WHERE worktree_id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_owner
+    ON worker_terminal_resources(owner_dispatch_id);
+  CREATE INDEX IF NOT EXISTS idx_messages_unread_from_handle
+    ON messages(from_handle, type) WHERE read = 0;
+  CREATE INDEX IF NOT EXISTS idx_deliveries_outstanding
+    ON deliveries(status) WHERE status = 'outstanding';
+`
+
 export function addToOrchestrationSetMap(
   map: Map<string, Set<string>>,
   key: string,
@@ -114,17 +126,22 @@ export function collectOrchestrationPendingQuestionsAndReports(args: {
   if (orchestrationTableExists(db, 'messages')) {
     const hasProvenance = orchestrationTableExists(db, 'message_dispatch_provenance')
     const fromHandlesJson = JSON.stringify([...dispatchesByFromHandle.keys()])
+    // Split into UNION branches so SQLite uses idx_message_dispatch_provenance_dispatch and idx_messages_unread_from_handle.
     const sql = hasProvenance
       ? `SELECT m.from_handle, p.dispatch_id AS provenance_dispatch_id
+           FROM message_dispatch_provenance p
+           JOIN messages m ON m.id = p.message_id
+          WHERE p.dispatch_id IN (SELECT value FROM json_each(?))
+            AND m.read = 0 AND m.type IN ${REPORT_MESSAGE_TYPES_SQL}
+         UNION
+         SELECT m.from_handle, NULL AS provenance_dispatch_id
            FROM messages m
-           LEFT JOIN message_dispatch_provenance p ON p.message_id = m.id
-          WHERE m.read = 0 AND m.type IN ${REPORT_MESSAGE_TYPES_SQL}
-            AND (p.dispatch_id IN (SELECT value FROM json_each(?))
-              OR m.from_handle IN (SELECT value FROM json_each(?)))`
+          WHERE m.read = 0 AND m.from_handle IN (SELECT value FROM json_each(?))
+            AND m.type IN ${REPORT_MESSAGE_TYPES_SQL}`
       : `SELECT from_handle, NULL AS provenance_dispatch_id
            FROM messages
-          WHERE read = 0 AND type IN ${REPORT_MESSAGE_TYPES_SQL}
-            AND from_handle IN (SELECT value FROM json_each(?))`
+          WHERE read = 0 AND from_handle IN (SELECT value FROM json_each(?))
+            AND type IN ${REPORT_MESSAGE_TYPES_SQL}`
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selects from_handle and provenance_dispatch_id.
     const unread = (
       hasProvenance

@@ -8,7 +8,10 @@ import {
   readWorkspaceReviewPREntry,
   type PRCacheView
 } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
-import { HOST_PR_CACHE_FRESHNESS_TTL_MS } from '../../github/pull-requests/refresh/host-pr-cache-recording'
+import {
+  HOST_PR_CACHE_FRESHNESS_TTL_MS,
+  readVerifiedClosedPRAt
+} from '../../github/pull-requests/refresh/host-pr-cache-recording'
 import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
 import {
   resolveWorktreeAddBaseRef,
@@ -136,10 +139,17 @@ async function readMergeEvidence(
         }
       : undefined
   // Closed PRs can be reopened; only treat a closed PR as verified when freshly fetched within TTL.
+  const closedVerifiedAt =
+    review?.state === 'closed'
+      ? Math.max(
+          reviewEntry?.fetchedAt ?? Number.NEGATIVE_INFINITY,
+          readVerifiedClosedPRAt(repo, worktree.branch, review.number) ?? Number.NEGATIVE_INFINITY
+        )
+      : Number.NEGATIVE_INFINITY
   const closedIsFresh =
     review?.state === 'closed' &&
-    typeof reviewEntry?.fetchedAt === 'number' &&
-    Date.now() - reviewEntry.fetchedAt <= HOST_PR_CACHE_FRESHNESS_TTL_MS
+    Number.isFinite(closedVerifiedAt) &&
+    Date.now() - closedVerifiedAt <= HOST_PR_CACHE_FRESHNESS_TTL_MS
   const closedReview = closedIsFresh
     ? {
         number: review.number,

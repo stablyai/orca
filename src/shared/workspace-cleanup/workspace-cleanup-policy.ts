@@ -219,6 +219,26 @@ export function normalizeLoadedWorkspaceCleanupPolicy(
   return normalizeWorkspaceCleanupRules(rawPolicy)
 }
 
+/** Restores a project's explicit custom bot-cleanup opt-out after a 5-rule downgrade/re-upgrade. */
+export function normalizeLoadedRepoWorkspaceCleanupPolicy(
+  rawPolicy: unknown,
+  optOutMirror: boolean | undefined
+): RepoWorkspaceCleanupPolicy | undefined {
+  if (
+    optOutMirror === true &&
+    isRecord(rawPolicy) &&
+    rawPolicy.mode === 'custom' &&
+    isRecord(rawPolicy.rules) &&
+    rawPolicy.rules.botWorkspaces === undefined
+  ) {
+    return normalizeRepoWorkspaceCleanupPolicy({
+      mode: 'custom',
+      rules: { ...rawPolicy.rules, botWorkspaces: { enabled: false } }
+    })
+  }
+  return normalizeRepoWorkspaceCleanupPolicy(rawPolicy)
+}
+
 /** The same rules with every rule off; thresholds and protections are kept. */
 export function withEveryRuleOff(rules: WorkspaceCleanupRules): WorkspaceCleanupRules {
   return {

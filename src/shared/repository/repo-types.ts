@@ -105,6 +105,8 @@ export type Repo = {
   sourceControlAi?: RepoSourceControlAiOverrides
   /** Project override of the host's cleanup rules; absent inherits them. */
   workspaceCleanupPolicy?: RepoWorkspaceCleanupPolicy
+  /** Mirrors explicit custom opt-out of bot worktree cleanup so 5-rule downgrade/re-upgrade preserves it. */
+  botWorkspaceAutoCleanupOptOut?: boolean
   /** Transitional source for ProjectHostSetup.setupMethod while Repo remains compatibility storage. */
   projectHostSetupMethod?: RepoProjectHostSetupMethod
   /** Local row a WSL host now owns, kept for a downgrade; set only by the mover's retention pass. */

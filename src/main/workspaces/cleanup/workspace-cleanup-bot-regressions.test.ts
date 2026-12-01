@@ -1,0 +1,328 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  getDefaultWorkspaceCleanupRules,
+  normalizeLoadedRepoWorkspaceCleanupPolicy
+} from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+import { BotItemsStore } from '../../bots/bot-items-store'
+import {
+  readVerifiedClosedPRAt,
+  recordHostPROutcome
+} from '../../github/pull-requests/refresh/host-pr-cache-recording'
+import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
+import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { buildBotItemHoldIndex, isFilePathInsideWorktree } from './workspace-cleanup-bot-holds'
+import { readOrchestrationBotCleanupSnapshot } from './workspace-cleanup-bot-orchestration-snapshot'
+import { WorkspaceCleanupRunner } from './workspace-cleanup-runner'
+import {
+  BOT_CLEANUP_NOW,
+  BotCleanupTestResources,
+  evaluateBotCleanupHarness,
+  makeBotCleanupGitFixture,
+  makeBotCleanupPRInfo,
+  makeBotFixture,
+  makeBotWorktreeSummary,
+  makeStructuredHostStub,
+  seedBotWorkerDispatch,
+  type StructuredHostStub
+} from './workspace-cleanup-bot-test-fixture'
+
+const structuredHostMock = vi.hoisted(() => ({ host: null as StructuredHostStub | null }))
+
+vi.mock('../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
+  getStructuredAgentSessionHost: () => structuredHostMock.host
+}))
+
+const resources = new BotCleanupTestResources()
+
+beforeEach(() => {
+  structuredHostMock.host = makeStructuredHostStub()
+})
+
+afterEach(() => {
+  structuredHostMock.host = null
+  resources.disposeAll()
+})
+
+describe('Option 1 bot worktree auto-cleanup pass-2 regression and perf invariants', () => {
+  it('never deletes unmerged bot worktree with idle shell when a general rule is on, and still cleans settled ones under defaults', async () => {
+    const db = new OrchestrationDb(':memory:')
+    resources.openDbs.push(db)
+
+    // Unmerged pushed commits + idle terminal (`liveTerminalCount: 1`, `hasAttachedPty: true`) + general `merged` rule ON -> MUST keep!
+    const unmergedFixture = makeBotCleanupGitFixture(resources, {
+      withRemote: true,
+      commitFeature: true,
+      pushFeature: true,
+      mergeIntoMain: false
+    })
+    seedBotWorkerDispatch(db, {
+      dispatchId: 'ctx-idle-unmerged',
+      worktreeId: unmergedFixture.worktreeId
+    })
+    const unmergedRes = await evaluateBotCleanupHarness({
+      fixture: unmergedFixture,
+      db,
+      globalRules: { ...getDefaultWorkspaceCleanupRules(), merged: { enabled: true } },
+      summaryOverrides: {
+        bot: 'Eng Bot',
+        liveTerminalCount: 1,
+        hasAttachedPty: true,
+        agents: [{ paneKey: 'p1', agent: 'codex', state: 'done' } as never]
+      }
+    })
+    expect(unmergedRes.decided).toEqual({ action: 'keep', cause: 'no-rule-matched' })
+
+    // Clean, settled bot worktree with an idle terminal under default rules -> still scans Git and deletes cleanly.
+    const settledFixture = makeBotCleanupGitFixture(resources, { commitFeature: false })
+    seedBotWorkerDispatch(db, {
+      dispatchId: 'ctx-idle-settled',
+      worktreeId: settledFixture.worktreeId
+    })
+    const settledRes = await evaluateBotCleanupHarness({
+      fixture: settledFixture,
+      db,
+      summaryOverrides: {
+        bot: 'Eng Bot',
+        liveTerminalCount: 1,
+        hasAttachedPty: true,
+        agents: [{ paneKey: 'p1', agent: 'codex', state: 'done' } as never]
+      }
+    })
+    expect(settledRes.decided).toEqual({ action: 'delete', reason: 'bot-workspace' })
+  })
+
+  it('retires bot auto-cleanup when a bot worktree is unnested, preserves project opt-out across downgrade, and holds secondary linkedItems reviews', async () => {
+    const db = new OrchestrationDb(':memory:')
+    resources.openDbs.push(db)
+
+    // 1. Unnested bot-created worktree (`bot: undefined`): retired from bot auto-cleanup.
+    const unnestedFixture = makeBotCleanupGitFixture(resources, { commitFeature: false })
+    seedBotWorkerDispatch(db, {
+      dispatchId: 'ctx-unnested',
+      worktreeId: unnestedFixture.worktreeId
+    })
+    const unnestedRes = await evaluateBotCleanupHarness({
+      fixture: unnestedFixture,
+      db,
+      summaryOverrides: { bot: undefined }
+    })
+    expect(unnestedRes.decided).toEqual({ action: 'keep', cause: 'rules-off' })
+
+    // 2. Project custom opt-out survives downgrade to 5-rule build + re-upgrade via `botWorkspaceAutoCleanupOptOut`.
+    const legacy5Custom = {
+      mode: 'custom',
+      rules: {
+        merged: { enabled: false },
+        unchanged: { enabled: false, afterDays: 1 },
+        inactive: { enabled: false, afterDays: 30, action: 'archive' },
+        automationRuns: { enabled: false },
+        orchestrationWorkers: { enabled: false },
+        keepWhen: 'any-local-files'
+      }
+    }
+    const restored = normalizeLoadedRepoWorkspaceCleanupPolicy(legacy5Custom, true)
+    expect(restored?.mode === 'custom' && restored.rules.botWorkspaces.enabled).toBe(false)
+
+    // 3. Secondary open PR in `linkedItems` holds even when selected PR #101 is merged.
+    const secondaryFixture = makeBotCleanupGitFixture(resources, {
+      withRemote: true,
+      commitFeature: true,
+      pushFeature: true,
+      mergeIntoMain: true
+    })
+    seedBotWorkerDispatch(db, {
+      dispatchId: 'ctx-secondary-pr',
+      worktreeId: secondaryFixture.worktreeId
+    })
+    const mergedPR = makeBotCleanupPRInfo({
+      number: 101,
+      state: 'merged',
+      headSha: secondaryFixture.headOid
+    })
+    const secondaryRes = await evaluateBotCleanupHarness({
+      fixture: secondaryFixture,
+      db,
+      worktreeMeta: {
+        displayName: 'bot-task-1',
+        linkedItems: [
+          { provider: 'github', type: 'pr', number: 101 },
+          { provider: 'github', type: 'pr', number: 202 }
+        ]
+      } as unknown as WorktreeMeta,
+      summaryOverrides: {
+        bot: 'Eng Bot',
+        linkedPR: {
+          number: 101,
+          state: 'merged',
+          title: 'PR 101',
+          url: mergedPR.url,
+          checksStatus: 'success'
+        }
+      },
+      prCache: {
+        [`${secondaryFixture.repo.id}::bot/task-1`]: { data: mergedPR, fetchedAt: Date.now() }
+      }
+    })
+    expect(secondaryRes.decided).toEqual({
+      action: 'keep',
+      cause: 'open-pr',
+      reason: 'bot-workspace'
+    })
+  })
+
+  it('collapses `..` segments in POSIX, Windows, and WSL file links and indexes hold lookups without quadratic scans', () => {
+    expect(isFilePathInsideWorktree('/work/main/../bot-task/report.md', '/work/bot-task')).toBe(
+      true
+    )
+    expect(
+      isFilePathInsideWorktree('C:\\work\\main\\..\\bot-task\\a.ts', 'C:\\work\\bot-task')
+    ).toBe(true)
+    expect(
+      isFilePathInsideWorktree(
+        '\\\\wsl$\\Ubuntu\\work\\main\\..\\bot-task\\a.ts',
+        '\\\\wsl.localhost\\Ubuntu\\work\\bot-task'
+      )
+    ).toBe(true)
+
+    const items = [
+      {
+        uid: 'item-1',
+        status: 'working' as const,
+        hasOwedMail: false,
+        links: [{ kind: 'file' as const, ref: '/work/main/../bot-task/deep/nested/report.md' }]
+      }
+    ]
+    const index = buildBotItemHoldIndex(items, [
+      { worktreeId: 'repo-1::/work/bot-task', path: '/work/bot-task' },
+      { worktreeId: 'repo-1::/work/other', path: '/work/other' }
+    ])
+    expect(index.byWorktreeFile.get('repo-1::/work/bot-task')?.size).toBe(1)
+    expect(index.byWorktreeFile.get('repo-1::/work/other')).toBeUndefined()
+  })
+
+  it('uses partial/covering SQLite indexes for bot items & orchestration, skips human-only previews, and avoids cache-write churn on unchanged closed PRs', async () => {
+    // 1. Bot items openItemCleanupRefs uses idx_items_open + idx_item_events_mail_owed_item (no full table scan).
+    const itemStore = BotItemsStore.open(':memory:')
+    resources.openItemStores.push(itemStore)
+    const botActor = { kind: 'bot' as const, botId: 'bot-1', chatId: 'chat-1' }
+    const created = itemStore.add(
+      {
+        ownerBotId: 'bot-1',
+        chatId: 'chat-1',
+        source: { kind: 'home', title: 'Home Chat' },
+        title: 'Done item',
+        status: 'working',
+        links: []
+      },
+      botActor,
+      BOT_CLEANUP_NOW
+    )
+    itemStore.close(created.uid, 'done', 'Finished', botActor, undefined, BOT_CLEANUP_NOW)
+    expect(itemStore.openItemCleanupRefs()).toEqual([])
+
+    // 2. Orchestration snapshot queries use indexes on worker_terminal_resources, messages, and deliveries (no full SCAN).
+    const db = new OrchestrationDb(':memory:')
+    resources.openDbs.push(db)
+    const terminalPlan = db.db
+      .prepare(
+        `EXPLAIN QUERY PLAN
+         SELECT origin_dispatch_id FROM worker_terminal_resources WHERE worktree_id IN (SELECT value FROM json_each(?))
+         UNION
+         SELECT origin_dispatch_id FROM worker_terminal_resources WHERE origin_dispatch_id IN (SELECT value FROM json_each(?))
+         UNION
+         SELECT origin_dispatch_id FROM worker_terminal_resources WHERE owner_dispatch_id IN (SELECT value FROM json_each(?))`
+      )
+      .all('["wt-1"]', '["ctx-1"]', '["ctx-1"]') as { detail: string }[]
+    expect(
+      terminalPlan.every((row) => !row.detail.startsWith('SCAN worker_terminal_resources'))
+    ).toBe(true)
+    const messagesPlan = db.db
+      .prepare(
+        `EXPLAIN QUERY PLAN
+         SELECT from_handle FROM messages WHERE read = 0 AND from_handle IN (SELECT value FROM json_each(?))`
+      )
+      .all('["dispatch:ctx-1"]') as { detail: string }[]
+    expect(messagesPlan.some((row) => row.detail.includes('idx_messages_unread_from_handle'))).toBe(
+      true
+    )
+    const snap = readOrchestrationBotCleanupSnapshot(
+      () => db,
+      [makeBotFixture()],
+      new Set(['wt-1'])
+    )
+    expect(snap.readFailed).toBe(false)
+
+    // 3. Unchanged closed PR re-check updates in-memory verifiedClosedAt with ZERO store.setGitHubCache writes.
+    const pr = makeBotCleanupPRInfo({ number: 808, state: 'closed', headSha: 'a'.repeat(40) })
+    const repo = { id: 'repo-808', path: '/tmp/repo-808' }
+    let cache = {
+      pr: { 'repo-808::bot/closed': { data: pr, fetchedAt: 1_000 } },
+      issue: {}
+    }
+    const setGitHubCache = vi.fn((next) => {
+      cache = next
+    })
+    recordHostPROutcome({ getGitHubCache: () => cache, setGitHubCache }, repo, 'bot/closed', {
+      kind: 'found',
+      pr,
+      fetchedAt: 500_000
+    })
+    expect(setGitHubCache).not.toHaveBeenCalled()
+    expect(readVerifiedClosedPRAt(repo, 'bot/closed', 808)).toBe(500_000)
+
+    // 4. Human-only preview() skips getWorktreePs entirely when no bots/bot automations/general rules exist.
+    const fixture = makeBotCleanupGitFixture(resources)
+    const historyDir = mkdtempSync(join(tmpdir(), 'orca-cleanup-preview-'))
+    resources.tempDirs.push(historyDir)
+    const getWorktreePs = vi.fn(async () => ({
+      worktrees: [makeBotWorktreeSummary(fixture, { bot: undefined })],
+      truncated: false
+    }))
+    const store = partialRuntimeStore({
+      getRepos: () => [fixture.repo],
+      getBots: () => [],
+      getSettings: () => ({ workspaceCleanupPolicy: getDefaultWorkspaceCleanupRules() }),
+      getGitHubCache: () => ({ pr: {}, issue: {} }),
+      getWorktreeMeta: () => undefined,
+      listAutomations: () => [],
+      listAutomationRuns: () => [],
+      getAllWorkspaceLineage: () => ({}),
+      getAllWorktreeLineage: () => ({}),
+      getAllCrossStoreWorkspaceLineage: () => ({}),
+      getWorkspaceSession: () =>
+        ({ openFilesByWorktree: {} }) as unknown as ReturnType<
+          NonNullable<RuntimeStore['getWorkspaceSession']>
+        >
+    })
+    const runner = new WorkspaceCleanupRunner({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal runtime double.
+      runtime: {
+        getWorktreePs,
+        getExistingOrchestrationDb: () => null,
+        getLocalProvider: () => ({ listProcesses: async () => [] }),
+        listTerminals: async () => ({ terminals: [], truncated: false }),
+        onClientEvent: () => () => {},
+        notifyWorkspaceCleanupRunFinished: vi.fn()
+      } as unknown as OrcaRuntimeService,
+      store,
+      historyDirectory: historyDir
+    })
+    const defaultPreview = await runner.preview()
+    expect(defaultPreview.rows).toEqual([])
+    expect(getWorktreePs).not.toHaveBeenCalled()
+
+    // Explicitly previewing a general rule (`merged: true`) DOES evaluate.
+    const proposedPreview = await runner.preview({
+      ...getDefaultWorkspaceCleanupRules(),
+      merged: { enabled: true }
+    })
+    expect(proposedPreview.rows).toHaveLength(1)
+    expect(getWorktreePs).toHaveBeenCalledTimes(1)
+  })
+})

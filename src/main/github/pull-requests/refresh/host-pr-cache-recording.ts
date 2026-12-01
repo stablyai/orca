@@ -6,8 +6,21 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import { getGitHubPRCacheKeyCandidates } from '../../../../shared/github/cache/github-cache-key'
 import { withBoundedCacheEntry } from '../../../../shared/github/cache/bounded-cache-entries'
 
-// Matches the renderer's PR cache TTL: closed PRs can reopen, so refresh fetchedAt after this window.
+// Matches the renderer's PR cache TTL: closed PRs can reopen, so track fresh verification in memory without cache churn.
 export const HOST_PR_CACHE_FRESHNESS_TTL_MS = 300_000
+const VERIFIED_CLOSED_PR_MAX_ENTRIES = 2_000
+const verifiedClosedPRByKey = new Map<string, { number: number; verifiedAt: number }>()
+
+/** Most recent verified timestamp for a closed PR on this branch, without mutating the persisted PR cache. */
+export function readVerifiedClosedPRAt(
+  repo: HostPRCacheRepo,
+  branch: string,
+  prNumber: number
+): number | undefined {
+  const key = hostPRCacheKey(repo, branch)
+  const entry = key ? verifiedClosedPRByKey.get(key) : undefined
+  return entry?.number === prNumber ? entry.verifiedAt : undefined
+}
 
 export type HostPRCacheStore = {
   getGitHubCache(): PersistedState['githubCache']
@@ -48,16 +61,26 @@ export function recordHostPROutcome(
   const data = outcome.kind === 'found' ? outcome.pr : null
   const cache = store.getGitHubCache()
   const previous = cache.pr[key]
-  const closedNeedsFreshTimestamp =
-    data?.state === 'closed' &&
-    previous !== undefined &&
-    outcome.fetchedAt - previous.fetchedAt >= HOST_PR_CACHE_FRESHNESS_TTL_MS
+  if (data?.state === 'closed') {
+    if (
+      verifiedClosedPRByKey.size >= VERIFIED_CLOSED_PR_MAX_ENTRIES &&
+      !verifiedClosedPRByKey.has(key)
+    ) {
+      const oldest = verifiedClosedPRByKey.keys().next().value
+      if (oldest !== undefined) {
+        verifiedClosedPRByKey.delete(oldest)
+      }
+    }
+    verifiedClosedPRByKey.set(key, { number: data.number, verifiedAt: outcome.fetchedAt })
+  } else {
+    verifiedClosedPRByKey.delete(key)
+  }
   const keepsPrevious =
     (previous && previous.fetchedAt > outcome.fetchedAt) ||
     (outcome.kind === 'no-pr' &&
       preservesMergedPRForMiss(previous?.data, request, outcome.rejectedPRUrls)) ||
-    // Unchanged answers skip the write so repeated reads add no persistence churn, except revalidated closed PRs.
-    (previous && !closedNeedsFreshTimestamp && isDeepStrictEqual(previous.data, data))
+    // Unchanged answers skip the write so repeated reads add no persistence churn or review-feed rebuilds.
+    (previous && isDeepStrictEqual(previous.data, data))
   if (!keepsPrevious) {
     store.setGitHubCache({
       ...cache,

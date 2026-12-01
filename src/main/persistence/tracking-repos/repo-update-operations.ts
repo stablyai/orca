@@ -272,6 +272,7 @@ export class RepoUpdatePersistenceOperations {
         sanitizedUpdates.workspaceCleanupPolicy === null)
     ) {
       delete repo.workspaceCleanupPolicy
+      delete repo.botWorkspaceAutoCleanupOptOut
       delete sanitizedUpdates.workspaceCleanupPolicy
     } else if ('workspaceCleanupPolicy' in sanitizedUpdates) {
       const workspaceCleanupPolicy = mergeRepoWorkspaceCleanupPolicyInput(
@@ -283,6 +284,11 @@ export class RepoUpdatePersistenceOperations {
         delete sanitizedUpdates.workspaceCleanupPolicy
       } else {
         sanitizedUpdates.workspaceCleanupPolicy = workspaceCleanupPolicy
+        if (workspaceCleanupPolicy.mode === 'custom') {
+          repo.botWorkspaceAutoCleanupOptOut = !workspaceCleanupPolicy.rules.botWorkspaces.enabled
+        } else {
+          delete repo.botWorkspaceAutoCleanupOptOut
+        }
       }
     }
     if ('ghAccount' in updates) {
