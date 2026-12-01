@@ -3906,7 +3906,6 @@
         "9abc59f814": "利用可能なアップデート",
         "aad383aecc": "リリースノート",
         "b1d867f4fb": "アップデート中にターミナルセッションが中断されることはありません。",
-        "2d6c3703a9": "アップデート中もターミナルのセッションとほとんどのチャットは中断されません。",
         "09a55c39b5": "インストール中…",
         "ea2a41adbe": "最新バージョンを使用しています。",
         "ba5ffc949c": "アップデートをチェックしています…",
@@ -3949,7 +3948,8 @@
           "statusDownloaded": "アップデートのインストール準備完了",
           "statusError": "更新エラー"
         },
-        "b3b02a9d84": "再試行"
+        "b3b02a9d84": "再試行",
+        "2d6c3703a9": "アップデート中もターミナルのセッションとほとんどのチャットは中断されません。"
       },
       "WorktreeJumpPalette": {
         "ac037cfac2": "移動",
@@ -9536,9 +9536,6 @@
           "repair": "Re-pair…",
           "serverAccessRevoked": "Access revoked",
           "pairedTwice": "{{value0}} と同じサーバーが二重にペアリングされています。プロジェクトを編集できるよう、どちらかを削除してください。",
-          "removeDefaultServerDescription": "このサーバーは新しいプロジェクトの既定のホストです。削除する前に「新しいプロジェクトを開く場所」で別のものを選んでください。既存のセッションはそのままです。",
-          "connectedNewProjectsHint": "{{value0}} に接続しました。新しいプロジェクトを既定でそこに作成するには、「新しいプロジェクトを開く場所」で選択してください。",
-          "removeDefaultServerBlocked": "このサーバーは新しいプロジェクトの既定のホストです。削除する前に「新しいプロジェクトを開く場所」で別のものを選んでください。",
           "serverReplaced": "{{value0}} はこのコンピューターとペアリングした Orca サーバーではありません。Orca が別の SSH ユーザーとして接続しているか、サーバーが再インストールされました。ここで ⋯ メニューから「登録を解除…」を選び、SSH ホストに接続して現在のサーバーとペアリングしてください。",
           "6f303a89a3": "サーバーを切り替え",
           "4ae8a4a381": "サーバーの削除"
@@ -12254,9 +12251,7 @@
         "providerAccountScope": {
           "remoteServer": "リモートサーバー: {{value0}}",
           "remoteServerRateLimit": "{{value0}} の API 予算はこのリモートサーバー上の CLI から取得しています。別のホストの予算を見るには、設定上部のホストメニューで選択してください。",
-          "localRateLimit": "{{value0}} の API 予算はこのデスクトップクライアント上の CLI から取得しています。サーバーの予算を見るには、設定上部のホストメニューで選択してください。",
-          "remoteServerCredentialsNewProjects": "このプロバイダーの認証情報とアカウント確認はこのリモートサーバーが管理します。別のホストを使うには、設定 > リモート Orca サーバー > 新しいプロジェクトを開く場所 を変更してください。",
-          "localCredentialsNewProjects": "このプロバイダーの認証情報とアカウント確認はこのデスクトップクライアントが管理します。サーバーを使うには、設定 > リモート Orca サーバー > 新しいプロジェクトを開く場所 を変更してください。"
+          "localRateLimit": "{{value0}} の API 予算はこのデスクトップクライアント上の CLI から取得しています。サーバーの予算を見るには、設定上部のホストメニューで選択してください。"
         },
         "settingOwnership": {
           "clientDefault": "クライアントのデフォルト",
@@ -12685,8 +12680,7 @@
           "headlessServeHelp": "リモート更新はオフです：このサーバーは更新スーパーバイザーなしで orca serve を実行しているため、新しいバージョンで自動的に再起動できません。サーバーで Orca を更新してから、サービスを再起動してください。",
           "systemPackageHelp": "リモート更新はオフです：このサーバーの Orca はシステムパッケージまたは別のインストーラーでインストールされており、そちらで更新する必要があります。インストールしたときと同じ方法で更新してください（.deb や .rpm なら apt や dnf など）。",
           "devBuildHelp": "リモート更新はオフです：このサーバーは開発ビルドを実行しています。ソースチェックアウトから更新してください。",
-          "legacyHelp": "このサーバーではリモート更新を利用できません。サーバー上で Orca を更新してください。",
-          "managedOverSshHelp": "このサーバーはこのデスクトップから SSH で更新されます。リモート Orca サーバーの行にある「更新」を使ってください。"
+          "legacyHelp": "このサーバーではリモート更新を利用できません。サーバー上で Orca を更新してください。"
         },
         "BrowserLinkRoutingSetting": {
           "description": "Orca 内のあらゆる場所の http(s) リンクを組み込みブラウザで開きます。サインインページと {{shortcut}} は常にシステムブラウザを使用します。",
@@ -13535,7 +13529,6 @@
             "stopIncomplete": "未完了: Orca は現在のサーバーが終了したことを確認できなかったため、更新を開始しませんでした。もう一度試す前に、ホストの ~/.orca-remote 内にあるサーバーのインストールフォルダーで orcad.log を確認してください。",
             "rollbackStopIncomplete": "未完了: Orca は現在のサーバーが終了したことを確認できなかったため、ロールバックしませんでした。もう一度試す前に、ホストの ~/.orca-remote 内にあるサーバーのインストールフォルダーで orcad.log を確認してください。",
             "failed": "Orca はサーバー上でこれを完了できませんでした。もう一度お試しください。",
-            "defaultServer": "実行されませんでした: このサーバーは新しいプロジェクトの既定のホストです。停止する前に「新しいプロジェクトを開く場所」で別のものを選んでください。",
             "wslMoveRunning": "未完了: このサーバーへプロジェクトを移動中です。移動が完了すると Orca が更新します。",
             "recoveryRequired": "未完了: 中断された更新または停止によって、このホストはロックされています。Orca に「回復」または「停止をキャンセル」が表示されている場合はそれを使ってから、もう一度お試しください。",
             "snapshotSpace": "未完了: このホストには、Orca が更新前に作成するコピーを保存する空き容量がありません。ホストの空き容量を増やしてから、もう一度お試しください。",
@@ -13806,18 +13799,13 @@
           "sshTunnelChip": "SSH トンネル",
           "sshDialogTitle": "SSH 経由で {{name}} に接続",
           "sshDialogDescription": "サーバーに直接接続できない場合に使います。Orca が SSH ホスト経由でトンネルを開きます。",
-          "defaultHostLabel": "新しいプロジェクトを開く場所",
           "thisComputer": "このコンピューター",
-          "defaultHostHelp": "既存のプロジェクトはそのままです。",
-          "defaultHostWebHelp": "このブラウザーは新しいプロジェクトを選択したサーバーで開きます。",
           "updateAll": "すべて更新",
-          "shareRowHint": "ほかの Orca がここに接続できるようにします。",
           "manageShare": "管理",
           "share": "共有",
           "serversCaption": "サーバー",
           "updatesCount_other": "{{count}} 件の更新があります",
           "addServer": "サーバーを追加",
-          "moreWaysToAdd": "サーバーを追加するその他の方法",
           "pasteAccessLink": "アクセスリンクを貼り付け",
           "checkForUpdates": "アップデートを確認",
           "movePaused": "移行を一時停止中",
@@ -13830,9 +13818,7 @@
           "loopbackTip": "127.0.0.1 のアドレスは SSH トンネル経由でのみ機能します。",
           "lastSeen": "最終確認 {{when}}",
           "retry": "再試行",
-          "pasteAccessLinkHelp": "別のマシンですでに動作している Orca とペアリングします。",
           "cloudVm": "クラウド VM",
-          "cloudVmHelp": "環境レシピからワークスペースごとに作成されます。",
           "addDescriptionShort": "もう一方のマシンの「このコンピューターを共有」で作成したアクセスリンクを貼り付けます。",
           "installHostPlaceholder": "Orca のない SSH ホストを選択",
           "oneActiveLink": "有効なリンク 1 件",
@@ -13842,11 +13828,9 @@
           "editName": "編集",
           "close": "閉じる",
           "neverConnected": "未接続",
-          "noSavedServers": "保存済みのサーバーはありません",
           "hideError": "エラーを隠す",
           "showError": "エラーを表示",
           "installNamePlaceholder": "SSH ホストと同じ",
-          "defaultHostEmptyLine": "サーバーを追加するまで、新しいプロジェクトはこのコンピューターで開きます。",
           "setUpDone": "{{name}} に Orca をセットアップしました。",
           "settingUpInBackground": "{{name}} に Orca をバックグラウンドでセットアップしています。準備ができるとリストに表示されます。",
           "setUpOnSshHost": "SSH ホストに Orca をセットアップ",
@@ -17289,11 +17273,6 @@
           "docLinkAmbiguous": "ドキュメントのリンク先を一意に特定できません",
           "docLinkNotFound": "ドキュメントが見つかりません"
         },
-        "MarkdownImageCarousel": {
-          "label": "画像カルーセル",
-          "roledescription": "カルーセル",
-          "unavailable": "画像を表示できません"
-        },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "見出しなし",
           "bbe8369097": "目次を閉じる",
@@ -17901,6 +17880,11 @@
           "tooLarge": "{{value0}} は大きすぎるため {{value1}} で開けません（{{value2}}、上限は {{value3}}）。",
           "unsupported": "{{value0}} はこのファイルの保存場所から読み取れません。ホストしている Orca サーバーをアップデートするか、ソースに切り替えてください。",
           "readFailed": "{{value1}} 用に {{value0}} を読み取れませんでした。{{value2}}"
+        },
+        "MarkdownImageCarousel": {
+          "label": "画像カルーセル",
+          "roledescription": "カルーセル",
+          "unavailable": "画像を表示できません"
         }
       },
       "diff": {
@@ -20311,6 +20295,8 @@
       },
       "agentSurface": {
         "chat": {
+          "shortLabel": "チャット",
+          "shortDescription": "整形されたメッセージと差分",
           "label": "チャット UI",
           "description": "Agent がチャットで返信し、メッセージや差分がレンダリングされて表示されます。",
           "recommended": "おすすめ",
@@ -20318,6 +20304,7 @@
           "noneDetected": "検出された Agent はいずれもチャット UI に対応していません。"
         },
         "terminal": {
+          "shortDescription": "各 Agent 専用の CLI",
           "label": "ターミナル",
           "description": "各 Agent 独自の CLI を、提供されているそのままの形で使用します。すべての CLI Agent で使えます。"
         },
@@ -20983,16 +20970,12 @@
         "historyItemTooLarge": "チャットのこの部分は大きすぎるため表示できません。",
         "continuedOutside": "このチャットの外で続けられました。",
         "continuedOutsideRewound": "このチャットの外で続けられました。上の以前の返信は、この会話の履歴にはもうありません。",
-        "antigravityOutdated": "Antigravity CLI が 1.5.15 より古いため、このチャットがアイドル状態になるとバックグラウンドのサブ Agentが停止される可能性があり、終了したバックグラウンドコマンドは次のメッセージを送るまで表示されないことがあります。\"agy update\" を実行してから、新規チャットを開始してください。",
-        "antigravityUpdated": "Antigravity CLI を更新しました。新しいバージョンを使うには新規チャットを開始してください。",
         "stoppedBeforeStart": "手動で停止しました",
         "dismiss": "閉じる",
         "copyError": "エラーをコピー",
         "orcaStopUpdate": "この応答の途中で、{{machine}} の Orca がアップデートのため再起動しました。",
         "orcaStopQuit": "この応答の途中で、{{machine}} の Orca が終了しました。",
         "orcaStopCrash": "この応答の途中で、{{machine}} の Orca が予期せず停止しました。",
-        "orcaStopReboot": "この応答の処理中に {{machine}} が再起動しました。",
-        "orcaStopRebootUnnamed": "この応答の処理中にリモートサーバーが再起動しました。",
         "orcaStopRemote": "この応答の途中で、{{machine}} の Orca が停止しました。",
         "orcaStopCanContinue": "この会話で続行できます。",
         "orcaStopUnnamedServer": "リモートサーバー",
@@ -21015,7 +20998,11 @@
         "accountNotMoved": "このチャットを {{to}} に移せませんでした: {{reason}}",
         "modelFallback": "Claude がモデルを切り替えました: {{from}} → {{to}}。",
         "forkedFrom": "分岐元",
-        "forkedFromUnknown": "別のチャットから分岐"
+        "forkedFromUnknown": "別のチャットから分岐",
+        "antigravityOutdated": "Antigravity CLI が 1.5.15 より古いため、このチャットがアイドル状態になるとバックグラウンドのサブ Agentが停止される可能性があり、終了したバックグラウンドコマンドは次のメッセージを送るまで表示されないことがあります。\"agy update\" を実行してから、新規チャットを開始してください。",
+        "antigravityUpdated": "Antigravity CLI を更新しました。新しいバージョンを使うには新規チャットを開始してください。",
+        "orcaStopReboot": "この応答の処理中に {{machine}} が再起動しました。",
+        "orcaStopRebootUnnamed": "この応答の処理中にリモートサーバーが再起動しました。"
       },
       "providerFrame": {
         "byteCount_other": "{{count}} バイト"
@@ -21791,11 +21778,9 @@
         "clearFailedWorkers": "失敗したワーカーをクリア",
         "mixedCount": "{{workers}} · {{commands}}",
         "mixedCountSpoken": "{{workers}}、{{commands}}",
-        "elsewhereChip_other": "他で {{count}} 件",
+        "elsewhereRow_other": "{{chat}}、ワーカー {{count}} 件が実行中、チャットを開く",
+        "elsewhereRowStatic_other": "{{chat}}、ワーカー {{count}} 件が実行中",
         "elsewhereSpoken_other": "他のチャットで {{count}} 件のワーカーが実行中",
-        "elsewhereMoreSpoken_other": "他のチャットでさらに {{count}} 件が実行中",
-        "elsewhereRow_other": "{{chat}}、実行中 {{count}} 件、チャットを開く",
-        "elsewhereRowStatic_other": "{{chat}}、実行中 {{count}} 件",
         "moreChats_other": "他 {{count}} 件のチャット",
         "otherChats": "他のチャット",
         "untitledChat": "無題のチャット"
@@ -26136,21 +26121,14 @@
       "pid": "PID",
       "idCopied": "Orca セッション ID をコピーしました",
       "copyFailed": "Orca セッション ID をコピーできませんでした",
-      "detailsNamed": "{{terminal}} の詳細",
       "goToTerminal": "ターミナルに移動",
       "copyId": "Orca セッション ID をコピー",
       "refreshBeforeEnd": "PTY を更新するまで終了できません。",
       "endUnsupported": "このターミナルは終了できません。ホストが必要な安全チェックをサポートしていません。タブまたはホスト上で閉じてください。",
       "checkingTabs": "タブを確認中…",
-      "lastProcess": "最後に確認されたプロセス: {{process}}",
       "ending": "終了中…",
       "unassigned": "未割り当て",
-      "thisComputer": "このコンピューター",
-      "localOwnedCount_one": "このコンピューターの Orca PTY {{count}} 個",
-      "localOwnedCount_other": "このコンピューターの Orca PTY {{count}} 個",
-      "withoutTab": "タブなし {{count}} 個",
       "observedTime": "最終観測: {{time}}",
-      "failed": "検証不可: ローカルターミナルを更新できませんでした。最後に観測されたターミナルを表示しています。",
       "retry": "再試行",
       "loading": "ターミナルを読み込み中…",
       "noLocalOrcaPtys": "ローカル Orca PTY はありません",
@@ -26160,11 +26138,7 @@
       "endHint": "このターミナルとその子プロセスを終了します。",
       "claimed": "このターミナルは Agent が所有しています。再試行する前に更新してください。",
       "attached": "このターミナルにはクライアントが接続されています。再試行する前に更新してください。",
-      "unverifiableEnd": "検証不可: ホストが結果を確認できませんでした。ターミナルはまだ実行中の可能性があります。",
-      "selectAll": "すべてのターミナルを選択",
-      "selectAllShort": "すべて選択",
-      "endSelected": "選択したものを終了 ({{count}})",
-      "selectNamed": "{{terminal}} を選択"
+      "unverifiableEnd": "検証不可: ホストが結果を確認できませんでした。ターミナルはまだ実行中の可能性があります。"
     },
     "resources": "リソース",
     "ptys": "PTY",
@@ -27157,8 +27131,6 @@
       "subject": "{{subject}} について",
       "contains": "「{{text}}」を含む",
       "from": "{{people}} から",
-      "except": "{{people}} を除く",
-      "project": "プロジェクト {{projects}} 内",
       "you": "あなた",
       "onOwnerMessage": "あなたのメッセージ",
       "slackThread": "{{channel}} のスレッド内",
@@ -27170,20 +27142,22 @@
         "slackChannel_other": "{{count}} 件の Slack チャンネル",
         "githubRepo_other": "{{count}} 個のリポジトリ",
         "linearTeam_other": "{{count}} 件の Linear チーム",
-        "linearProject_one": "Linear プロジェクト",
-        "linearProject_other": "{{count}} 件の Linear プロジェクト",
         "githubSubject": "Issue または PR",
         "linearSubject": "Linear Issue",
         "people_other": "{{count}} 人",
         "slackChannel": "{{count}} 件の Slack チャンネル",
         "githubRepo": "{{count}} 個のリポジトリ",
         "linearTeam": "{{count}} 件の Linear チーム",
-        "people": "{{count}} 人"
+        "people": "{{count}} 人",
+        "linearProject_one": "Linear プロジェクト",
+        "linearProject_other": "{{count}} 件の Linear プロジェクト"
       },
       "newDraft": "次の場合に実行されるオートメーションを設定してください: ",
       "addDraft": "オートメーション「{{name}}」が次の場合にも実行されるよう変更してください: ",
       "editDraft": "オートメーション「{{name}}」を変更してください: ",
-      "nextRun": "イベント発生時に実行"
+      "nextRun": "イベント発生時に実行",
+      "except": "{{people}} を除く",
+      "project": "プロジェクト {{projects}} 内"
     },
     "wontFire": "実行されません: {{connectors}} コネクターが必要です",
     "eventsWontFire": "スケジュールでのみ実行されます: {{connectors}} コネクターが必要です",
@@ -28631,14 +28605,6 @@
         "commentLabel": "{{name}}、{{time}}",
         "replyingTo": "返信先: {{question}}。質問へ移動",
         "linked": "が {{links}} をリンクしました",
-        "setWait": "待機 {{name}} を設定しました",
-        "waitWokeOn": "待機 {{name}} が起動しました: {{event}}",
-        "waitWoke": "待機 {{name}} が起動しました",
-        "waitWokeAtDeadline": "待機 {{name}} が期限に起動しました",
-        "waitExpired": "待機 {{name}} は起動せずに期限切れになりました",
-        "waitCancelled": "待機 {{name}} はキャンセルされました",
-        "openChat": "チャットを開く",
-        "onPr": "PR #{{number}} の",
         "made": "がこの項目を追加しました",
         "madeNeedsYou": "がこの項目を「対応が必要」として追加しました",
         "moved": "がこの項目のステータスを次に変更しました:",
@@ -28656,7 +28622,15 @@
         "snoozedBare": "がこれをスヌーズしました",
         "unsnoozed": "がこの項目のスヌーズを解除しました",
         "snoozeEnded": "スヌーズが早めに終了しました",
-        "waitingOn": "待機対象"
+        "waitingOn": "待機対象",
+        "setWait": "待機 {{name}} を設定しました",
+        "waitWokeOn": "待機 {{name}} が起動しました: {{event}}",
+        "waitWoke": "待機 {{name}} が起動しました",
+        "waitWokeAtDeadline": "待機 {{name}} が期限に起動しました",
+        "waitExpired": "待機 {{name}} は起動せずに期限切れになりました",
+        "waitCancelled": "待機 {{name}} はキャンセルされました",
+        "openChat": "チャットを開く",
+        "onPr": "PR #{{number}} の"
       },
       "cancel": {
         "confirmMany": "{{count}} 件をキャンセル",

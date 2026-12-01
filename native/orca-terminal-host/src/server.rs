@@ -5,13 +5,13 @@ use crate::framing::{
 };
 use crate::process_inspect;
 use crate::protocol::{
-    CreateOrAttachPayload, DaemonEndpointIdentity, HelloMessage, HelloResponse, RpcEnvelope,
-    RpcResponseErr, RpcResponseOk, BINARY_STREAM_FRAMING, MAX_TERMINAL_COLS, MAX_TERMINAL_ROWS,
-    NOTIFY_PREFIX, PROTOCOL_VERSION,
+    AgentSessionEnsureRequest, CreateOrAttachPayload, DaemonEndpointIdentity, HelloMessage,
+    HelloResponse, RpcEnvelope, RpcResponseErr, RpcResponseOk, BINARY_STREAM_FRAMING,
+    MAX_TERMINAL_COLS, MAX_TERMINAL_ROWS, NOTIFY_PREFIX, PROTOCOL_VERSION,
 };
 use crate::session::{ExitCallback, PtySession, StreamEvent, StreamSink};
 use serde_json::{json, Value};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::io::{self, BufReader, Write};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
@@ -50,7 +50,17 @@ struct ExitedTombstone {
 }
 
 struct HistorySeedTransfer {
-    chunks: String,
+    chunks: BTreeMap<usize, String>,
+    next_index: usize,
+    total_bytes: usize,
+}
+
+#[derive(Clone)]
+struct AgentSessionOwnerRecord {
+    claim: Value,
+    surface: Value,
+    generation: String,
+    pty_id: String,
 }
 
 struct DaemonState {
@@ -61,6 +71,8 @@ struct DaemonState {
     spawn_lock: Mutex<SpawnGate>,
     exited_tombstones: Mutex<VecDeque<ExitedTombstone>>,
     history_transfers: Mutex<HashMap<String, HistorySeedTransfer>>,
+    /// Live agent session ownership claims keyed by (agent, identityDigest, worktreeScopeDigest).
+    agent_session_owners: Mutex<HashMap<String, AgentSessionOwnerRecord>>,
     /// Maps client_id -> connection_id so an old closing connection cannot evict a reconnect.
     control_clients: Mutex<HashMap<String, u64>>,
     stream_clients: Mutex<HashMap<String, Arc<StreamClient>>>,
@@ -176,6 +188,9 @@ impl DaemonState {
                 map.remove(session_id);
             }
         }
+        if let Ok(mut owners) = self.agent_session_owners.lock() {
+            owners.retain(|_, rec| rec.pty_id != session_id);
+        }
         if let Ok(mut tombstones) = self.exited_tombstones.lock() {
             if tombstones.len() >= MAX_EXITED_TOMBSTONES {
                 tombstones.pop_front();
@@ -185,6 +200,13 @@ impl DaemonState {
                 incarnation_id: incarnation_id.to_string(),
             });
         }
+    }
+
+    fn has_agent_owner_for_pty(&self, session_id: &str) -> bool {
+        self.agent_session_owners
+            .lock()
+            .ok()
+            .is_some_and(|owners| owners.values().any(|rec| rec.pty_id == session_id))
     }
 
     fn has_exited_tombstone(&self, session_id: &str, incarnation_id: Option<&str>) -> bool {
@@ -217,6 +239,7 @@ pub fn run_server(
         spawn_lock: Mutex::new(SpawnGate { retiring: false }),
         exited_tombstones: Mutex::new(VecDeque::new()),
         history_transfers: Mutex::new(HashMap::new()),
+        agent_session_owners: Mutex::new(HashMap::new()),
         control_clients: Mutex::new(HashMap::new()),
         stream_clients: Mutex::new(HashMap::new()),
         next_conn_id: AtomicU64::new(1),
@@ -557,7 +580,9 @@ fn dispatch_rpc(
                 map.insert(
                     transfer_id.clone(),
                     HistorySeedTransfer {
-                        chunks: String::new(),
+                        chunks: BTreeMap::new(),
+                        next_index: 0,
+                        total_bytes: 0,
                     },
                 );
             }
@@ -567,16 +592,30 @@ fn dispatch_rpc(
             let Some(transfer_id) = payload["transferId"].as_str() else {
                 return (Err("missing transferId".into()), false);
             };
-            let chunk = payload["chunk"].as_str().unwrap_or("");
+            // JS adapter sends `{ transferId, index, data }`; also accept legacy `chunk` key.
+            let Some(chunk) = payload["data"]
+                .as_str()
+                .or_else(|| payload["chunk"].as_str())
+            else {
+                return (Err("missing history seed chunk data".into()), false);
+            };
             if let Ok(mut map) = state.history_transfers.lock() {
                 let Some(tx) = map.get_mut(transfer_id) else {
                     return (Err("Unknown history seed transfer".into()), false);
                 };
-                if tx.chunks.len() + chunk.len() > MAX_HISTORY_SEED_BYTES {
+                let idx = payload["index"]
+                    .as_u64()
+                    .map(|n| n as usize)
+                    .unwrap_or(tx.next_index);
+                let prev_len = tx.chunks.get(&idx).map_or(0, String::len);
+                let next_total = tx.total_bytes.saturating_sub(prev_len) + chunk.len();
+                if next_total > MAX_HISTORY_SEED_BYTES {
                     map.remove(transfer_id);
                     return (Err("History seed transfer exceeds size limit".into()), false);
                 }
-                tx.chunks.push_str(chunk);
+                tx.total_bytes = next_total;
+                tx.chunks.insert(idx, chunk.to_string());
+                tx.next_index = tx.next_index.max(idx + 1);
             }
             (Ok(json!({})), false)
         }
@@ -620,19 +659,73 @@ fn dispatch_rpc(
                     false,
                 );
             }
+            let validated_claim = match req.agent_session_ensure.as_ref() {
+                Some(ensure) => match validate_agent_session_ensure(ensure) {
+                    Ok(claim_key) => Some((claim_key, ensure.clone())),
+                    Err(err) => return (Err(err.to_string()), false),
+                },
+                None => None,
+            };
             // Serialize check + spawn + insert so concurrent createOrAttach for the same sessionId
-            // can never orphan a duplicate PTY.
+            // or same agentSessionEnsure claim can never orphan a duplicate PTY.
             let Ok(spawn_gate) = state.spawn_lock.lock() else {
                 return (Err("spawn lock poisoned".into()), false);
             };
             if spawn_gate.retiring {
                 return (Err("Daemon is retiring".into()), false);
             }
+            if let Some((ref claim_key, _)) = validated_claim {
+                let existing_owner = state
+                    .agent_session_owners
+                    .lock()
+                    .ok()
+                    .and_then(|owners| owners.get(claim_key).cloned());
+                if let Some(owner) = existing_owner {
+                    let adopted_session = state
+                        .sessions
+                        .lock()
+                        .ok()
+                        .and_then(|map| map.get(&owner.pty_id).cloned())
+                        .filter(|s| s.is_alive());
+                    if let Some(existing) = adopted_session {
+                        existing.attach_client(client_id, conn_id);
+                        let mut out = existing.create_or_attach_payload(false);
+                        if let Some(obj) = out.as_object_mut() {
+                            obj.insert(
+                                "agentSessionEnsure".into(),
+                                agent_session_ensure_result("adopted", &owner),
+                            );
+                        }
+                        return (Ok(out), false);
+                    }
+                    if let Ok(mut owners) = state.agent_session_owners.lock() {
+                        owners.remove(claim_key);
+                    }
+                }
+            }
             if let Ok(map) = state.sessions.lock() {
                 if let Some(existing) = map.get(&req.session_id) {
                     if existing.is_alive() {
                         existing.attach_client(client_id, conn_id);
-                        return (Ok(existing.create_or_attach_payload(false)), false);
+                        let mut out = existing.create_or_attach_payload(false);
+                        if let Some((claim_key, ensure)) = validated_claim {
+                            let owner = AgentSessionOwnerRecord {
+                                claim: ensure.claim,
+                                surface: ensure.surface,
+                                generation: Uuid::new_v4().to_string(),
+                                pty_id: existing.session_id.clone(),
+                            };
+                            if let Ok(mut owners) = state.agent_session_owners.lock() {
+                                owners.insert(claim_key, owner.clone());
+                            }
+                            if let Some(obj) = out.as_object_mut() {
+                                obj.insert(
+                                    "agentSessionEnsure".into(),
+                                    agent_session_ensure_result("adopted", &owner),
+                                );
+                            }
+                        }
+                        return (Ok(out), false);
                     }
                 }
             }
@@ -645,7 +738,13 @@ fn dispatch_rpc(
                     .lock()
                     .ok()
                     .and_then(|mut m| m.remove(tid))
-                    .map(|t| t.chunks)
+                    .map(|t| {
+                        let mut assembled = String::with_capacity(t.total_bytes);
+                        for chunk in t.chunks.into_values() {
+                            assembled.push_str(&chunk);
+                        }
+                        assembled
+                    })
             });
             let seed_ref = transferred_seed
                 .as_deref()
@@ -660,7 +759,24 @@ fn dispatch_rpc(
                 Err(err) => return (Err(err), false),
             };
             session.attach_client(client_id, conn_id);
-            let out = session.create_or_attach_payload(true);
+            let mut out = session.create_or_attach_payload(true);
+            if let Some((claim_key, ensure)) = validated_claim {
+                let owner = AgentSessionOwnerRecord {
+                    claim: ensure.claim,
+                    surface: ensure.surface,
+                    generation: Uuid::new_v4().to_string(),
+                    pty_id: session.session_id.clone(),
+                };
+                if let Ok(mut owners) = state.agent_session_owners.lock() {
+                    owners.insert(claim_key, owner.clone());
+                }
+                if let Some(obj) = out.as_object_mut() {
+                    obj.insert(
+                        "agentSessionEnsure".into(),
+                        agent_session_ensure_result("created", &owner),
+                    );
+                }
+            }
             if let Ok(mut map) = state.sessions.lock() {
                 map.insert(req.session_id, session);
             }
@@ -737,10 +853,12 @@ fn dispatch_rpc(
             let expected_inc = payload["expectedIncarnationId"].as_str();
             let require_no_agent = payload["requireNoAgentOwner"].as_bool() == Some(true);
             let require_unattached = payload["requireUnattached"].as_bool() == Some(true);
+            let require_idle = payload["requireIdle"].as_bool() == Some(true);
             let is_fenced = expected_inc.is_some()
                 || payload.get("requireNoAgentOwner").is_some()
-                || payload.get("requireUnattached").is_some();
-            if is_fenced && expected_inc.is_none() {
+                || payload.get("requireUnattached").is_some()
+                || payload.get("requireIdle").is_some();
+            if (is_fenced && expected_inc.is_none()) || require_idle {
                 return (
                     Ok(json!({ "outcome": "refused", "reason": "unsupported" })),
                     false,
@@ -757,7 +875,10 @@ fn dispatch_rpc(
                             );
                         }
                     }
-                    if require_no_agent && existing.launch_agent.is_some() {
+                    if require_no_agent
+                        && (existing.launch_agent.is_some()
+                            || state.has_agent_owner_for_pty(session_id))
+                    {
                         return (
                             Ok(json!({ "outcome": "refused", "reason": "claimed" })),
                             false,
@@ -771,6 +892,9 @@ fn dispatch_rpc(
                     }
                     let removed = map.remove(session_id);
                     drop(map);
+                    if let Ok(mut owners) = state.agent_session_owners.lock() {
+                        owners.retain(|_, rec| rec.pty_id != session_id);
+                    }
                     if let Some(s) = removed {
                         s.kill();
                     }
@@ -944,11 +1068,13 @@ fn dispatch_rpc(
                 Ok(json!({
                     "foregroundProcess": fg,
                     "hasChildProcesses": has_child,
-                    "idleShellProven": idle_shell_proven
+                    "idleShellProven": idle_shell_proven,
+                    "runningWork": "unverifiable"
                 })),
                 false,
             )
         }
+        "cancelProcessInspection" => (Ok(json!({})), false),
         "shutdown" => {
             let kill_sessions = payload["killSessions"].as_bool().unwrap_or(false);
             if kill_sessions {
@@ -977,6 +1103,49 @@ fn dispatch_rpc(
         }
         other => (Err(format!("Unsupported daemon request: {other}")), false),
     }
+}
+
+fn validate_agent_session_ensure(req: &AgentSessionEnsureRequest) -> Result<String, &'static str> {
+    let claim = req
+        .claim
+        .as_object()
+        .ok_or("agent_session_identity_required")?;
+    let surface = req
+        .surface
+        .as_object()
+        .ok_or("agent_session_identity_required")?;
+    if claim.get("digestVersion").and_then(Value::as_u64) != Some(1) {
+        return Err("agent_session_identity_required");
+    }
+    fn non_empty<'a>(obj: &'a serde_json::Map<String, Value>, key: &str) -> Option<&'a str> {
+        obj.get(key)
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+    }
+    let agent = non_empty(claim, "agent").ok_or("agent_session_identity_required")?;
+    let _key_id = non_empty(claim, "keyId").ok_or("agent_session_identity_required")?;
+    let identity_digest =
+        non_empty(claim, "identityDigest").ok_or("agent_session_identity_required")?;
+    let scope_digest =
+        non_empty(claim, "worktreeScopeDigest").ok_or("agent_session_identity_required")?;
+    let _wt = non_empty(surface, "worktreeId").ok_or("agent_session_identity_required")?;
+    let _tab = non_empty(surface, "tabId").ok_or("agent_session_identity_required")?;
+    let _leaf = non_empty(surface, "leafId").ok_or("agent_session_identity_required")?;
+    let _handle = non_empty(surface, "terminalHandle").ok_or("agent_session_identity_required")?;
+    Ok(format!("{agent}:{identity_digest}:{scope_digest}"))
+}
+
+fn agent_session_ensure_result(disposition: &str, owner: &AgentSessionOwnerRecord) -> Value {
+    json!({
+        "disposition": disposition,
+        "owner": {
+            "claim": owner.claim,
+            "generation": owner.generation,
+            "phase": "live",
+            "ptyId": owner.pty_id,
+            "surface": owner.surface
+        }
+    })
 }
 
 fn get_session(state: &DaemonState, payload: &Value) -> Result<Arc<PtySession>, String> {

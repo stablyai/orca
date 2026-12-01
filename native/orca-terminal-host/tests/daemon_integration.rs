@@ -125,7 +125,7 @@ mod unix_tests {
             &mut ctrl_w,
             &json!({
                 "type": "hello",
-                "version": 66,
+                "version": 67,
                 "token": token,
                 "clientId": "client-1",
                 "role": "control"
@@ -145,7 +145,7 @@ mod unix_tests {
             &mut stream_s,
             &json!({
                 "type": "hello",
-                "version": 66,
+                "version": 67,
                 "token": token,
                 "clientId": "client-1",
                 "role": "stream",
@@ -179,7 +179,7 @@ mod unix_tests {
             .to_string();
         send_json(
             &mut ctrl_w,
-            &json!({ "id": "1c", "type": "appendHistorySeedTransfer", "payload": { "transferId": tid, "chunk": "SEEDED_LINE\r\n" } }),
+            &json!({ "id": "1c", "type": "appendHistorySeedTransfer", "payload": { "transferId": tid, "index": 0, "data": "SEEDED_LINE\r\n" } }),
         );
         assert_eq!(read_json_line(&mut ctrl_r)["ok"], true);
         send_json(
@@ -317,6 +317,15 @@ mod unix_tests {
         let insp = read_json_line(&mut ctrl_r);
         assert_eq!(insp["payload"]["hasChildProcesses"], false);
         assert_eq!(insp["payload"]["idleShellProven"], true);
+        assert_eq!(insp["payload"]["runningWork"], "unverifiable");
+
+        send_json(
+            &mut ctrl_w,
+            &json!({ "id": "6c3b", "type": "cancelProcessInspection", "payload": { "requestId": "6c3" } }),
+        );
+        let cancel_insp = read_json_line(&mut ctrl_r);
+        assert_eq!(cancel_insp["ok"], true);
+        assert_eq!(cancel_insp["payload"], json!({}));
 
         send_json(
             &mut ctrl_w,
@@ -369,6 +378,14 @@ mod unix_tests {
 
         send_json(
             &mut ctrl_w,
+            &json!({ "id": "7a2", "type": "kill", "payload": { "sessionId": "s1", "expectedIncarnationId": inc_id, "requireIdle": true } }),
+        );
+        let idle_unsupported = read_json_line(&mut ctrl_r);
+        assert_eq!(idle_unsupported["payload"]["outcome"], "refused");
+        assert_eq!(idle_unsupported["payload"]["reason"], "unsupported");
+
+        send_json(
+            &mut ctrl_w,
             &json!({ "id": "7b", "type": "kill", "payload": { "sessionId": "s1", "expectedIncarnationId": inc_id, "requireUnattached": true } }),
         );
         assert_eq!(read_json_line(&mut ctrl_r)["payload"]["outcome"], "ended");
@@ -409,6 +426,85 @@ mod unix_tests {
             thread::sleep(Duration::from_millis(30));
         }
         assert!(pruned, "naturally exited session must be auto-pruned");
+
+        // 8b. agentSessionEnsure: invalid claim rejected before spawn; valid claim creates then adopts same ptyId.
+        send_json(
+            &mut ctrl_w,
+            &json!({
+                "id": "8c",
+                "type": "createOrAttach",
+                "payload": {
+                    "sessionId": "bad-claim",
+                    "cols": 80,
+                    "rows": 24,
+                    "agentSessionEnsure": { "claim": { "digestVersion": 2 }, "surface": {} }
+                }
+            }),
+        );
+        let bad_claim = read_json_line(&mut ctrl_r);
+        assert_eq!(bad_claim["ok"], false);
+        assert_eq!(bad_claim["error"], "agent_session_identity_required");
+
+        let valid_ensure = json!({
+            "claim": {
+                "digestVersion": 1,
+                "keyId": "k1",
+                "identityDigest": "id-digest-1",
+                "worktreeScopeDigest": "wt-digest-1",
+                "agent": "claude"
+            },
+            "surface": {
+                "worktreeId": "wt-1",
+                "tabId": "tab-1",
+                "leafId": "leaf-1",
+                "terminalHandle": "term-1"
+            }
+        });
+        send_json(
+            &mut ctrl_w,
+            &json!({
+                "id": "8d",
+                "type": "createOrAttach",
+                "payload": {
+                    "sessionId": "claimed-1",
+                    "cols": 80,
+                    "rows": 24,
+                    "shellOverride": "/bin/sh",
+                    "agentSessionEnsure": valid_ensure
+                }
+            }),
+        );
+        let created_claim = read_json_line(&mut ctrl_r);
+        assert_eq!(created_claim["ok"], true);
+        assert_eq!(created_claim["payload"]["agentSessionEnsure"]["disposition"], "created");
+        assert_eq!(created_claim["payload"]["agentSessionEnsure"]["owner"]["ptyId"], "claimed-1");
+
+        // Second request with a different sessionId but same claim must adopt claimed-1.
+        send_json(
+            &mut ctrl_w,
+            &json!({
+                "id": "8e",
+                "type": "createOrAttach",
+                "payload": {
+                    "sessionId": "claimed-2",
+                    "cols": 80,
+                    "rows": 24,
+                    "shellOverride": "/bin/sh",
+                    "agentSessionEnsure": valid_ensure
+                }
+            }),
+        );
+        let adopted_claim = read_json_line(&mut ctrl_r);
+        assert_eq!(adopted_claim["ok"], true);
+        assert_eq!(adopted_claim["payload"]["isNew"], false);
+        assert_eq!(adopted_claim["payload"]["agentSessionEnsure"]["disposition"], "adopted");
+        assert_eq!(adopted_claim["payload"]["agentSessionEnsure"]["owner"]["ptyId"], "claimed-1");
+
+        send_json(
+            &mut ctrl_w,
+            &json!({ "id": "8f", "type": "kill", "payload": { "sessionId": "claimed-1" } }),
+        );
+        assert_eq!(read_json_line(&mut ctrl_r)["ok"], true);
 
         send_json(&mut ctrl_w, &json!({ "id": "9", "type": "shutdownIfIdle" }));
         let idle = read_json_line(&mut ctrl_r);
@@ -452,27 +548,27 @@ mod unix_tests {
         let mut r_bad = BufReader::new(c_bad.try_clone().unwrap());
         send_json(
             &mut c_bad,
-            &json!({ "type": "hello", "version": 66, "token": token, "clientId": "stalled", "role": "control" }),
+            &json!({ "type": "hello", "version": 67, "token": token, "clientId": "stalled", "role": "control" }),
         );
         assert_eq!(read_json_line(&mut r_bad)["ok"], true);
         let mut s_bad = UnixStream::connect(&sock).unwrap();
         send_json(
             &mut s_bad,
-            &json!({ "type": "hello", "version": 66, "token": token, "clientId": "stalled", "role": "stream", "streamFraming": "binary-v1" }),
+            &json!({ "type": "hello", "version": 67, "token": token, "clientId": "stalled", "role": "stream", "streamFraming": "binary-v1" }),
         );
 
         let mut c_ok = UnixStream::connect(&sock).unwrap();
         let mut r_ok = BufReader::new(c_ok.try_clone().unwrap());
         send_json(
             &mut c_ok,
-            &json!({ "type": "hello", "version": 66, "token": token, "clientId": "healthy", "role": "control" }),
+            &json!({ "type": "hello", "version": 67, "token": token, "clientId": "healthy", "role": "control" }),
         );
         assert_eq!(read_json_line(&mut r_ok)["ok"], true);
         let mut s_ok = UnixStream::connect(&sock).unwrap();
         s_ok.set_read_timeout(Some(Duration::from_secs(8))).unwrap();
         send_json(
             &mut s_ok,
-            &json!({ "type": "hello", "version": 66, "token": token, "clientId": "healthy", "role": "stream", "streamFraming": "binary-v1" }),
+            &json!({ "type": "hello", "version": 67, "token": token, "clientId": "healthy", "role": "stream", "streamFraming": "binary-v1" }),
         );
         let mut hbuf = Vec::new();
         loop {
@@ -495,7 +591,7 @@ mod unix_tests {
                 let mut r = BufReader::new(s.try_clone().unwrap());
                 send_json(
                     &mut s,
-                    &json!({ "type": "hello", "version": 66, "token": tok_c, "clientId": format!("r-{idx}"), "role": "control" }),
+                    &json!({ "type": "hello", "version": 67, "token": tok_c, "clientId": format!("r-{idx}"), "role": "control" }),
                 );
                 let _ = read_json_line(&mut r);
                 send_json(
@@ -654,7 +750,7 @@ mod windows_tests {
         };
         let hello_c = format!(
             "{}\n",
-            json!({ "type": "hello", "version": 66, "token": token, "clientId": "win-1", "role": "control" })
+            json!({ "type": "hello", "version": 67, "token": token, "clientId": "win-1", "role": "control" })
         );
         ctrl.write_all(hello_c.as_bytes()).unwrap();
         assert_eq!(read_line_bytes(&mut ctrl)["ok"], true);
@@ -663,7 +759,7 @@ mod windows_tests {
         let mut stream = Stream::connect(fs_name).expect("connect stream pipe");
         let hello_s = format!(
             "{}\n",
-            json!({ "type": "hello", "version": 66, "token": token, "clientId": "win-1", "role": "stream", "streamFraming": "binary-v1" })
+            json!({ "type": "hello", "version": 67, "token": token, "clientId": "win-1", "role": "stream", "streamFraming": "binary-v1" })
         );
         stream.write_all(hello_s.as_bytes()).unwrap();
         assert_eq!(read_line_bytes(&mut stream)["streamFraming"], "binary-v1");

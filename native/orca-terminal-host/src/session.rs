@@ -117,6 +117,7 @@ pub struct PtySession {
     pub created_at: u64,
     pub launch_agent: Option<String>,
     pub pane_key: Option<String>,
+    pub wsl_distro: Option<String>,
     pub history_seeded: bool,
     launch_note: Mutex<Option<Value>>,
     attached_clients: Mutex<HashSet<(String, u64)>>,
@@ -149,14 +150,17 @@ impl PtySession {
             })
             .map_err(|err| format!("openpty failed: {err}"))?;
 
-        let (shell, shell_args) = resolve_shell(req);
+        let wsl_distro = resolve_wsl_distro(req);
+        let (shell, shell_args) = resolve_shell(req, wsl_distro.as_deref());
         let mut cmd = CommandBuilder::new(&shell);
         for arg in &shell_args {
             cmd.arg(arg);
         }
-        if let Some(ref cwd) = req.cwd {
-            if !cwd.is_empty() {
-                cmd.cwd(cwd);
+        if wsl_distro.is_none() {
+            if let Some(ref cwd) = req.cwd {
+                if !cwd.is_empty() {
+                    cmd.cwd(cwd);
+                }
             }
         }
         if let Some(ref to_delete) = req.env_to_delete {
@@ -223,6 +227,7 @@ impl PtySession {
             created_at: now_ms,
             launch_agent: req.launch_agent.clone(),
             pane_key,
+            wsl_distro,
             history_seeded,
             launch_note: Mutex::new(None),
             attached_clients: Mutex::new(HashSet::new()),
@@ -745,7 +750,7 @@ impl PtySession {
             shell_state: "ready",
             is_alive: alive,
             pane_key: self.pane_key.clone(),
-            wsl_distro: None,
+            wsl_distro: self.wsl_distro.clone(),
             pid: self.pid,
             cwd: self.cwd(),
             cols,
@@ -777,7 +782,13 @@ impl PtySession {
             obj.insert("launchAgent".into(), Value::String(agent.clone()));
         }
         obj.insert("launchNote".into(), self.launch_note().unwrap_or(Value::Null));
-        obj.insert("wslDistro".into(), Value::Null);
+        obj.insert(
+            "wslDistro".into(),
+            self.wsl_distro
+                .as_ref()
+                .map(|d| Value::String(d.clone()))
+                .unwrap_or(Value::Null),
+        );
         obj.insert(
             "incarnationId".into(),
             Value::String(self.incarnation_id.clone()),
@@ -843,11 +854,130 @@ fn decode_utf8_stream(carry: &mut Vec<u8>, chunk: &[u8]) -> String {
     out
 }
 
-fn resolve_shell(req: &CreateOrAttachPayload) -> (String, Vec<String>) {
-    if let Some(ref command) = req.command {
-        if !command.is_empty() {
-            #[cfg(unix)]
-            {
+fn resolve_wsl_distro(req: &CreateOrAttachPayload) -> Option<String> {
+    if let Some(ref explicit) = req.terminal_windows_wsl_distro {
+        let trimmed = explicit.trim();
+        if !trimmed.is_empty() {
+            return Some(trimmed.to_string());
+        }
+    }
+    if let Some(ref cwd) = req.cwd {
+        let lower = cwd.to_ascii_lowercase();
+        let rest = if lower.starts_with(r"\\wsl.localhost\") {
+            &cwd[r"\\wsl.localhost\".len()..]
+        } else if lower.starts_with(r"\\wsl$\") {
+            &cwd[r"\\wsl$\".len()..]
+        } else {
+            ""
+        };
+        if !rest.is_empty() {
+            let distro = rest.split(['\\', '/']).next().unwrap_or("").trim();
+            if !distro.is_empty() {
+                return Some(distro.to_string());
+            }
+        }
+    }
+    None
+}
+
+#[cfg_attr(unix, allow(dead_code))]
+fn resolve_windows_shell_command_args(
+    shell: &str,
+    command: Option<&str>,
+    extra_args: Option<&[String]>,
+    wsl_distro: Option<&str>,
+    ps_impl: Option<&str>,
+) -> (String, Vec<String>) {
+    if let Some(distro) = wsl_distro {
+        let mut args = vec!["-d".to_string(), distro.to_string()];
+        if let Some(cmd) = command.filter(|c| !c.is_empty()) {
+            args.push("--".to_string());
+            args.push("sh".to_string());
+            args.push("-lc".to_string());
+            args.push(cmd.to_string());
+        } else if let Some(extra) = extra_args {
+            args.extend(extra.iter().cloned());
+        }
+        return ("wsl.exe".to_string(), args);
+    }
+
+    let mut chosen = shell.to_string();
+    let base = chosen
+        .rsplit(['\\', '/'])
+        .next()
+        .unwrap_or(&chosen)
+        .to_ascii_lowercase();
+    if matches!(base.as_str(), "powershell.exe" | "powershell" | "pwsh.exe" | "pwsh") {
+        if let Some(impl_name) = ps_impl {
+            match impl_name.to_ascii_lowercase().as_str() {
+                "pwsh" | "pwsh.exe" => chosen = "pwsh.exe".to_string(),
+                "powershell" | "powershell.exe" | "windows-powershell" => {
+                    chosen = "powershell.exe".to_string()
+                }
+                _ => {}
+            }
+        }
+    }
+
+    let final_base = chosen
+        .rsplit(['\\', '/'])
+        .next()
+        .unwrap_or(&chosen)
+        .to_ascii_lowercase();
+    if let Some(cmd) = command.filter(|c| !c.is_empty()) {
+        let args = if matches!(
+            final_base.as_str(),
+            "powershell.exe" | "powershell" | "pwsh.exe" | "pwsh"
+        ) {
+            vec!["-NoLogo".into(), "-Command".into(), cmd.to_string()]
+        } else if matches!(
+            final_base.as_str(),
+            "bash.exe" | "bash" | "sh.exe" | "sh" | "zsh.exe" | "zsh"
+        ) {
+            vec!["-c".into(), cmd.to_string()]
+        } else {
+            vec!["/d".into(), "/c".into(), cmd.to_string()]
+        };
+        return (chosen, args);
+    }
+
+    (chosen, extra_args.map(<[String]>::to_vec).unwrap_or_default())
+}
+
+fn resolve_shell(req: &CreateOrAttachPayload, wsl_distro: Option<&str>) -> (String, Vec<String>) {
+    #[cfg(windows)]
+    {
+        let default_shell = req
+            .shell_override
+            .clone()
+            .filter(|s| !s.is_empty())
+            .or_else(|| {
+                req.terminal_windows_power_shell_implementation
+                    .as_deref()
+                    .and_then(|p| match p.to_ascii_lowercase().as_str() {
+                        "pwsh" | "pwsh.exe" => Some("pwsh.exe".to_string()),
+                        "powershell" | "powershell.exe" | "windows-powershell" => {
+                            Some("powershell.exe".to_string())
+                        }
+                        _ => None,
+                    })
+            })
+            .or_else(|| std::env::var("COMSPEC").ok())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "cmd.exe".to_string());
+        resolve_windows_shell_command_args(
+            &default_shell,
+            req.command.as_deref(),
+            req.terminal_shell_args.as_deref(),
+            wsl_distro,
+            req.terminal_windows_power_shell_implementation.as_deref(),
+        )
+    }
+    #[cfg(unix)]
+    {
+        let _ = wsl_distro;
+        if let Some(ref command) = req.command {
+            if !command.is_empty() {
                 let sh = req
                     .shell_override
                     .clone()
@@ -856,47 +986,26 @@ fn resolve_shell(req: &CreateOrAttachPayload) -> (String, Vec<String>) {
                     .unwrap_or_else(|| "/bin/sh".to_string());
                 return (sh, vec!["-c".into(), command.clone()]);
             }
-            #[cfg(windows)]
-            {
-                let sh = req
-                    .shell_override
-                    .clone()
-                    .or_else(|| std::env::var("COMSPEC").ok())
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or_else(|| "cmd.exe".to_string());
-                return (sh, vec!["/d".into(), "/c".into(), command.clone()]);
+        }
+        if let Some(ref override_shell) = req.shell_override {
+            if !override_shell.is_empty() {
+                return (
+                    override_shell.clone(),
+                    req.terminal_shell_args.clone().unwrap_or_default(),
+                );
             }
         }
-    }
-    if let Some(ref override_shell) = req.shell_override {
-        if !override_shell.is_empty() {
-            return (
-                override_shell.clone(),
-                req.terminal_shell_args.clone().unwrap_or_default(),
-            );
-        }
-    }
-    #[cfg(unix)]
-    {
         let sh = std::env::var("SHELL")
             .ok()
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| "/bin/sh".to_string());
         (sh, req.terminal_shell_args.clone().unwrap_or_default())
     }
-    #[cfg(windows)]
-    {
-        let sh = std::env::var("COMSPEC")
-            .ok()
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "cmd.exe".to_string());
-        (sh, req.terminal_shell_args.clone().unwrap_or_default())
-    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::decode_utf8_stream;
+    use super::{decode_utf8_stream, resolve_windows_shell_command_args};
 
     #[test]
     fn decode_utf8_stream_preserves_multibyte_chars_across_chunks() {
@@ -908,5 +1017,43 @@ mod tests {
         }
         assert!(carry.is_empty());
         assert_eq!(out, "hi 🐳 中文 ok");
+    }
+
+    #[test]
+    fn windows_shell_args_respect_powershell_bash_cmd_and_wsl() {
+        let (sh, args) = resolve_windows_shell_command_args(
+            "powershell.exe",
+            Some("echo hi"),
+            None,
+            None,
+            Some("pwsh"),
+        );
+        assert_eq!(sh, "pwsh.exe");
+        assert_eq!(args, vec!["-NoLogo", "-Command", "echo hi"]);
+
+        let (sh, args) = resolve_windows_shell_command_args(
+            r"C:\Program Files\Git\bin\bash.exe",
+            Some("echo hi"),
+            None,
+            None,
+            None,
+        );
+        assert_eq!(sh, r"C:\Program Files\Git\bin\bash.exe");
+        assert_eq!(args, vec!["-c", "echo hi"]);
+
+        let (sh, args) =
+            resolve_windows_shell_command_args("cmd.exe", Some("echo hi"), None, None, None);
+        assert_eq!(sh, "cmd.exe");
+        assert_eq!(args, vec!["/d", "/c", "echo hi"]);
+
+        let (sh, args) = resolve_windows_shell_command_args(
+            "powershell.exe",
+            Some("echo hi"),
+            None,
+            Some("Ubuntu"),
+            None,
+        );
+        assert_eq!(sh, "wsl.exe");
+        assert_eq!(args, vec!["-d", "Ubuntu", "--", "sh", "-lc", "echo hi"]);
     }
 }

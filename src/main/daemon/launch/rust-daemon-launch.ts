@@ -1,9 +1,15 @@
 import { spawnProcess } from '@orca/process-host'
 import type { ChildProcess } from 'node:child_process'
+import { createHash, randomBytes } from 'node:crypto'
 import { constants as fsConstants } from 'node:fs'
-import { access } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { access, copyFile, mkdir, readFile, rm } from 'node:fs/promises'
+import { dirname, join, resolve } from 'node:path'
+import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
 import { removeChromiumDisabledSessionBus } from '../../pty/shell-startup/chromium-session-bus-env'
+import {
+  getDaemonHostRootDir,
+  isPackagedElectronWin32
+} from '../executable-host/windows/daemon-host-relocation'
 import { DaemonClient } from '../transport/client/daemon-client'
 import { buildDaemonScriptArgs } from './daemon-launched-child-spawn'
 import { terminateLaunchedDaemonChild } from './daemon-launched-child'
@@ -25,6 +31,46 @@ function rustDaemonCandidates(): string[] {
   ]
 }
 
+/** Copies packaged Windows `orca-terminal-host.exe` outside `$INSTDIR` so NSIS updates do not kill live PTYs. */
+async function relocatePackagedWindowsRustBinary(sourcePath: string): Promise<string | null> {
+  try {
+    const hash = createHash('sha256')
+      .update(await readFile(sourcePath))
+      .digest('hex')
+      .slice(0, 16)
+    // Stage in a sibling root outside getDaemonHostRootDir() so Node's pruneOldDaemonHosts walk never reclaims it.
+    const stageDir = join(dirname(getDaemonHostRootDir()), 'rust-daemon-host', hash)
+    const stagedPath = join(stageDir, 'orca-terminal-host.exe')
+    try {
+      await access(stagedPath, fsConstants.F_OK)
+      return stagedPath
+    } catch {
+      // Not staged yet.
+    }
+    await mkdir(stageDir, { recursive: true })
+    const tmpPath = join(stageDir, `.orca-terminal-host.${randomBytes(6).toString('hex')}.tmp`)
+    try {
+      await copyFile(sourcePath, tmpPath)
+      await renameWithWindowsRetry(tmpPath, stagedPath)
+      return stagedPath
+    } catch (error) {
+      await rm(tmpPath, { force: true }).catch(() => {})
+      try {
+        await access(stagedPath, fsConstants.F_OK)
+        return stagedPath
+      } catch {
+        throw error
+      }
+    }
+  } catch (error) {
+    console.warn(
+      '[daemon] failed to relocate packaged Windows orca-terminal-host.exe, falling back to Node:',
+      error
+    )
+    return null
+  }
+}
+
 export async function resolveRustDaemonBinary(): Promise<string | null> {
   if (process.env.ORCA_USE_RUST_DAEMON !== '1') {
     return null
@@ -33,6 +79,9 @@ export async function resolveRustDaemonBinary(): Promise<string | null> {
   for (const candidate of rustDaemonCandidates()) {
     try {
       await access(candidate, mode)
+      if (isPackagedElectronWin32()) {
+        return await relocatePackagedWindowsRustBinary(candidate)
+      }
       return candidate
     } catch {
       // Try next candidate path.
