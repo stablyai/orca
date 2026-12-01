@@ -28,7 +28,7 @@ describe('resolveWorkerConfiguredAgentParams', () => {
     const { runtime } = runtimeResolving('claude')
 
     await expect(
-      resolveWorkerConfiguredAgentParams(runtime, { agent: 'claude-secrets' }, async () => ({}))
+      resolveWorkerConfiguredAgentParams(runtime, { agent: 'claude-wrapper' }, async () => ({}))
     ).resolves.toEqual({ agent: 'claude' })
   })
 
