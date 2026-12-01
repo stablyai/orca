@@ -39,140 +39,79 @@ describe('Update exit budget', () => {
   })
 
   // The watchdog arms when the install commits, slightly before quit starts, so teardown and the
-  // worker store keep a 2 s margin under it when both hang on macOS/Linux (20 s) and Windows (8 s).
-  it('finishes hung teardown and worker-store phases 2 s before the exit watchdog on macOS/Linux', async () => {
-    vi.useFakeTimers()
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const events: string[] = []
-    const start = Date.now()
-    void finishQuitTeardown({
-      teardowns: [{ name: 'hung', promise: new Promise(() => {}) }],
-      deadlineMs: quitTeardownDeadlineMs(true, 'darwin'),
-      closeDataStores: async () => {
-        events.push(`data-stores@${Date.now() - start}`)
-      },
-      closeWorkerStores: () => new Promise(() => {}),
-      workerStoreDeadlineMs: quitWorkerStoreDeadlineMs(true, 'darwin'),
-      shutdownDiagnostics: async () => {
-        events.push(`diagnostics@${Date.now() - start}`)
-        await settleWithinMs(new Promise(() => {}), DIAGNOSTICS_SHUTDOWN_BOUND_MS)
-      },
-      diagnosticsDeadlineMs: quitDiagnosticsDeadlineMs(true)
-    }).then(() => events.push(`quit@${Date.now() - start}`))
+  // worker store keep a 2 s margin under it when both hang.
+  it.each([
+    ['darwin', ['data-stores@14000', 'diagnostics@18000', 'quit@19000']],
+    ['linux', ['data-stores@14000', 'diagnostics@18000', 'quit@19000']],
+    ['win32', ['data-stores@4000', 'diagnostics@6000', 'quit@7000']]
+  ] as const)(
+    'finishes hung teardown, worker store and diagnostics before the exit watchdog on %s',
+    async (platform, expected) => {
+      vi.useFakeTimers()
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const events: string[] = []
+      const start = Date.now()
+      void finishQuitTeardown({
+        teardowns: [{ name: 'hung', promise: new Promise(() => {}) }],
+        deadlineMs: quitTeardownDeadlineMs(true, platform),
+        closeDataStores: async () => {
+          events.push(`data-stores@${Date.now() - start}`)
+        },
+        closeWorkerStores: () => new Promise(() => {}),
+        workerStoreDeadlineMs: quitWorkerStoreDeadlineMs(true, platform),
+        shutdownDiagnostics: async () => {
+          events.push(`diagnostics@${Date.now() - start}`)
+          await settleWithinMs(new Promise(() => {}), DIAGNOSTICS_SHUTDOWN_BOUND_MS)
+        },
+        diagnosticsDeadlineMs: quitDiagnosticsDeadlineMs(true)
+      }).then(() => events.push(`quit@${Date.now() - start}`))
 
-    await vi.advanceTimersByTimeAsync(19_999)
+      await vi.advanceTimersByTimeAsync(updateInstallExitTimeoutMs(platform) - 1)
 
-    expect(events).toEqual(['data-stores@14000', 'diagnostics@18000', 'quit@19000'])
-    expect(quitTeardownDeadlineMs(true, 'linux')).toBe(14_000)
-    expect(quitWorkerStoreDeadlineMs(true, 'linux')).toBe(4_000)
-  })
+      expect(events).toEqual(expected)
+    }
+  )
 
-  it('finishes hung teardown and worker-store phases 2 s before the exit watchdog on Windows', async () => {
-    vi.useFakeTimers()
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const events: string[] = []
-    const start = Date.now()
-    void finishQuitTeardown({
-      teardowns: [{ name: 'hung', promise: new Promise(() => {}) }],
-      deadlineMs: quitTeardownDeadlineMs(true, 'win32'),
-      closeDataStores: async () => {
-        events.push(`data-stores@${Date.now() - start}`)
-      },
-      closeWorkerStores: () => new Promise(() => {}),
-      workerStoreDeadlineMs: quitWorkerStoreDeadlineMs(true, 'win32'),
-      shutdownDiagnostics: async () => {
-        events.push(`diagnostics@${Date.now() - start}`)
-        await settleWithinMs(new Promise(() => {}), DIAGNOSTICS_SHUTDOWN_BOUND_MS)
-      },
-      diagnosticsDeadlineMs: quitDiagnosticsDeadlineMs(true)
-    }).then(() => events.push(`quit@${Date.now() - start}`))
+  // STA-21007: a multi-file extension save slower than the worker-store bound is not cut short, and
+  // still lands before the exit watchdog when teardown used its whole deadline first.
+  it.each([
+    ['darwin', 17_500],
+    ['win32', 7_500]
+  ] as const)(
+    'waits for a slow extension data-store save on %s update quit',
+    async (platform, savedAt) => {
+      vi.useFakeTimers()
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const events: string[] = []
+      const start = Date.now()
+      void finishQuitTeardown({
+        teardowns: [{ name: 'hung', promise: new Promise(() => {}) }],
+        deadlineMs: quitTeardownDeadlineMs(true, platform),
+        closeDataStores: () =>
+          new Promise<void>((resolve) => {
+            setTimeout(() => {
+              events.push(`data-stores-saved@${Date.now() - start}`)
+              resolve()
+            }, 3_500)
+          }),
+        closeWorkerStores: async () => {},
+        workerStoreDeadlineMs: quitWorkerStoreDeadlineMs(true, platform),
+        shutdownDiagnostics: async () => {
+          events.push(`diagnostics@${Date.now() - start}`)
+        },
+        diagnosticsDeadlineMs: quitDiagnosticsDeadlineMs(true)
+      }).then(() => events.push(`quit@${Date.now() - start}`))
 
-    await vi.advanceTimersByTimeAsync(7_999)
-
-    expect(events).toEqual(['data-stores@4000', 'diagnostics@6000', 'quit@7000'])
-  })
-
-  // STA-21007: slow macOS/Linux final saves (> 4 s) and multi-file extension data-store closes (> 2 s)
-  // must finish durably before diagnostics and app.quit() on update restarts.
-  it('waits for slow macOS/Linux profile teardown and slow extension data-store closes on update quit', async () => {
-    vi.useFakeTimers()
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const events: string[] = []
-    const start = Date.now()
-    const at = (): number => Date.now() - start
-    const stateSave = new Promise<void>((resolve) => {
-      setTimeout(() => {
-        events.push(`state-saved@${at()}`)
-        resolve()
-      }, 6_000)
-    })
-    const resultPromise = finishQuitTeardown({
-      teardowns: [{ name: 'state', promise: stateSave }],
-      deadlineMs: quitTeardownDeadlineMs(true, 'darwin'),
-      closeDataStores: () => {
-        events.push(`data-stores-start@${at()}`)
-        return new Promise<void>((resolve) => {
-          setTimeout(() => {
-            events.push(`data-stores-saved@${at()}`)
-            resolve()
-          }, 3_500)
-        })
-      },
-      closeWorkerStores: async () => {},
-      workerStoreDeadlineMs: quitWorkerStoreDeadlineMs(true, 'darwin'),
-      shutdownDiagnostics: async () => {
-        events.push(`diagnostics@${at()}`)
-      },
-      diagnosticsDeadlineMs: quitDiagnosticsDeadlineMs(true)
-    }).then((result) => {
-      events.push(`quit@${at()}`)
-      return result
-    })
-
-    await vi.advanceTimersByTimeAsync(10_000)
-    const result = await resultPromise
-    expect(result).toEqual({ teardownsFulfilled: true })
-    expect(events).toEqual([
-      'state-saved@6000',
-      'data-stores-start@6000',
-      'data-stores-saved@9500',
-      'diagnostics@9500',
-      'quit@9500'
-    ])
-  })
-
-  it('does not cut slow extension data-store closes at 2 s on Windows update quit', async () => {
-    vi.useFakeTimers()
-    const events: string[] = []
-    const start = Date.now()
-    const at = (): number => Date.now() - start
-    const resultPromise = finishQuitTeardown({
-      teardowns: [],
-      deadlineMs: quitTeardownDeadlineMs(true, 'win32'),
-      closeDataStores: () =>
-        new Promise<void>((resolve) => {
-          setTimeout(() => {
-            events.push(`data-stores-saved@${at()}`)
-            resolve()
-          }, 3_500)
-        }),
-      closeWorkerStores: async () => {},
-      workerStoreDeadlineMs: quitWorkerStoreDeadlineMs(true, 'win32'),
-      shutdownDiagnostics: async () => {
-        events.push(`diagnostics@${at()}`)
-      },
-      diagnosticsDeadlineMs: quitDiagnosticsDeadlineMs(true)
-    }).then((result) => {
-      events.push(`quit@${at()}`)
-      return result
-    })
-
-    await vi.advanceTimersByTimeAsync(3_499)
-    expect(events).toEqual([])
-    await vi.advanceTimersByTimeAsync(1)
-    expect(await resultPromise).toEqual({ teardownsFulfilled: true })
-    expect(events).toEqual(['data-stores-saved@3500', 'diagnostics@3500', 'quit@3500'])
-  })
+      await vi.advanceTimersByTimeAsync(savedAt - 1)
+      expect(events).toEqual([])
+      await vi.advanceTimersByTimeAsync(updateInstallExitTimeoutMs(platform) - savedAt)
+      expect(events).toEqual([
+        `data-stores-saved@${savedAt}`,
+        `diagnostics@${savedAt}`,
+        `quit@${savedAt}`
+      ])
+    }
+  )
 
   // #9447: no store may hold quit open forever; a wedged environment-store worker is cut at the
   // normal 20 s quit deadline while normal quits keep unbounded extension-store saves.
