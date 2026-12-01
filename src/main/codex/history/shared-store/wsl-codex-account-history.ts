@@ -3,14 +3,16 @@ import { isWslUserActFor } from '../../../wsl/discovery/wsl-user-act-scope'
 import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import { CodexHistoryPassRequests } from './codex-history-pass-queue'
 import { openWslHistorySession, type WslHistoryGuestSession } from './wsl-codex-history-guest'
+import { WSL_HISTORY_BUSY, type WslHistoryStore } from './wsl-codex-history-protocol'
 import {
-  WSL_HISTORY_BUSY,
-  type WslHistoryResult,
-  type WslHistoryStore
-} from './wsl-codex-history-protocol'
-import { healWslCodexHistory } from './wsl-codex-history-heal'
+  recordPending,
+  startHistoryHeal,
+  startHistoryImport,
+  type DistroHistoryWork,
+  type WslCodexHistoryImportTarget
+} from './wsl-codex-history-work'
 
-export type WslCodexHistoryImportTarget = WslHistoryStore & { sourceHome: string }
+export type { WslCodexHistoryImportTarget } from './wsl-codex-history-work'
 export type WslHistoryLaunch = WslHistoryStore & {
   launchedHome: string
   accountHomes: readonly string[]
@@ -26,41 +28,40 @@ type LaunchSession = {
   session?: WslHistoryGuestSession
 }
 
-type DistroHistoryWork = {
-  target: WslHistoryStore
+type DistroLaunchWork = DistroHistoryWork & {
   liveSession: LaunchSession | null
   retiring?: Promise<void>
   passes: number
-  pending: Set<string>
-  recover: boolean
-  allowHeal: boolean
-  requested?: WslCodexHistoryImportTarget
-  importing?: { target: WslCodexHistoryImportTarget; controller: AbortController }
-  imported?: { sourceHome: string; at: number }
-  healing?: AbortController
+  launches: number
 }
 
 /** The launched account takes priority. Copying and indexing stay off the launch path. */
 export class WslCodexAccountHistoryLaunches {
   private readonly requests = new CodexHistoryPassRequests()
   private readonly settled = new Map<string, boolean>()
-  private readonly distros = new Map<string, DistroHistoryWork>()
+  private readonly distros = new Map<string, DistroLaunchWork>()
 
   constructor(private readonly openSession = openWslHistorySession) {}
 
-  async prepareLaunch(target: WslHistoryLaunch, explicit: boolean): Promise<void> {
+  async prepareLaunch(
+    target: WslHistoryLaunch,
+    launchSettled: Promise<void> | null
+  ): Promise<void> {
     if (isHostShuttingDown()) {
       return
     }
     const distro = target.distro.toLowerCase()
     const work = this.getWork(distro, target)
-    if (!work.liveSession && !explicit) {
+    if (!work.liveSession && !launchSettled) {
       return
     }
     const homes = [...new Set(target.accountHomes)]
     const source = target.shared ? target.sourceHome : null
     if (source) {
       this.requestImport(work, { ...work.target, sourceHome: source })
+    } else {
+      delete work.requested
+      work.importing?.controller.abort()
     }
     const hasPass = homes.some(
       (home) => this.settled.get(this.accountKey(distro, home)) !== target.shared
@@ -73,6 +74,13 @@ export class WslCodexAccountHistoryLaunches {
         : null)
     if (!opened) {
       return
+    }
+    if (launchSettled) {
+      work.launches += 1
+      void launchSettled.then(() => {
+        work.launches -= 1
+        this.pump(work)
+      })
     }
     const foreground = homes.includes(target.launchedHome)
       ? this.queuePass(work, opened, target, target.launchedHome, true)
@@ -111,13 +119,31 @@ export class WslCodexAccountHistoryLaunches {
     }
   }
 
-  private getWork(key: string, { distro, storeHome }: WslHistoryStore): DistroHistoryWork {
+  private getWork(key: string, { distro, storeHome }: WslHistoryStore): DistroLaunchWork {
     let work = this.distros.get(key)
+    let retiring: Promise<void> | undefined
+    if (work && work.target.storeHome !== storeHome) {
+      const opened = work.liveSession
+      retiring =
+        opened?.ready.then(
+          (session) => session.retired,
+          () => {}
+        ) ?? work.retiring
+      opened?.controller.abort()
+      for (const account of this.settled.keys()) {
+        if (account.startsWith(`${key}\0`)) {
+          this.settled.delete(account)
+        }
+      }
+      work = undefined
+    }
     if (!work) {
       work = {
         target: { distro, storeHome },
         liveSession: null,
+        retiring,
         passes: 0,
+        launches: 0,
         pending: new Set(),
         recover: true,
         allowHeal: false
@@ -127,7 +153,7 @@ export class WslCodexAccountHistoryLaunches {
     return work
   }
 
-  private connect(work: DistroHistoryWork): LaunchSession {
+  private connect(work: DistroLaunchWork): LaunchSession {
     const controller = new AbortController()
     const { distro } = work.target
     const requireUserLaunch = async (): Promise<void> => {
@@ -159,7 +185,7 @@ export class WslCodexAccountHistoryLaunches {
     return opened
   }
 
-  private disconnect(work: DistroHistoryWork, opened: LaunchSession): void {
+  private disconnect(work: DistroLaunchWork, opened: LaunchSession): void {
     if (work.liveSession !== opened) {
       return
     }
@@ -168,7 +194,7 @@ export class WslCodexAccountHistoryLaunches {
     this.defer(work)
   }
 
-  private defer(work: DistroHistoryWork): void {
+  private defer(work: DistroLaunchWork): void {
     work.recover = true
     work.allowHeal = false
     work.pending.clear()
@@ -177,7 +203,7 @@ export class WslCodexAccountHistoryLaunches {
     work.healing?.abort()
   }
 
-  private requestImport(work: DistroHistoryWork, target: WslCodexHistoryImportTarget): void {
+  private requestImport(work: DistroLaunchWork, target: WslCodexHistoryImportTarget): void {
     if (work.importing && !work.importing.controller.signal.aborted) {
       if (work.importing.target.sourceHome === target.sourceHome) {
         return
@@ -197,7 +223,7 @@ export class WslCodexAccountHistoryLaunches {
   }
 
   private queuePass(
-    work: DistroHistoryWork,
+    work: DistroLaunchWork,
     opened: LaunchSession,
     target: WslHistoryLaunch,
     accountHome: string,
@@ -218,7 +244,9 @@ export class WslCodexAccountHistoryLaunches {
         this.settled.delete(key)
         const importing = work.importing
         if (importing && !importing.controller.signal.aborted) {
-          work.requested ??= importing.target
+          if (target.shared && target.sourceHome === importing.target.sourceHome) {
+            work.requested ??= importing.target
+          }
           importing.controller.abort()
         }
         work.healing?.abort()
@@ -232,10 +260,13 @@ export class WslCodexAccountHistoryLaunches {
             },
             { signal: opened.controller.signal }
           ).result
+          if (work.liveSession !== opened || opened.controller.signal.aborted) {
+            return
+          }
           if (output.result === (target.shared ? 'shared' : 'unshared')) {
             this.settled.set(key, target.shared)
           }
-          this.recordPending(work, output)
+          recordPending(work, output)
         } catch (error) {
           work.recover = true
           if (
@@ -255,13 +286,14 @@ export class WslCodexAccountHistoryLaunches {
       })
   }
 
-  private pump(work: DistroHistoryWork): void {
+  private pump(work: DistroLaunchWork): void {
     const opened = work.liveSession
     const session = opened?.session
     if (
       !opened ||
       !session ||
       work.passes > 0 ||
+      work.launches > 0 ||
       work.importing ||
       work.healing ||
       isHostShuttingDown()
@@ -269,105 +301,17 @@ export class WslCodexAccountHistoryLaunches {
       return
     }
     if (work.allowHeal && work.recover) {
-      this.startHeal(work, session)
+      startHistoryHeal(work, session, () => this.pump(work))
     } else if (work.requested) {
-      this.startImport(work, session, work.requested)
+      startHistoryImport(work, session, work.requested, () => this.pump(work))
     } else if (work.allowHeal && work.pending.size > 0) {
-      this.startHeal(work, session)
+      startHistoryHeal(work, session, () => this.pump(work))
     } else {
       // Durable markers remain when this launch cannot finish healing.
       work.liveSession = null
       work.retiring = session.retired
       work.pending.clear()
       session.close()
-    }
-  }
-
-  private recordPending(work: DistroHistoryWork, output: WslHistoryResult): void {
-    work.recover = output.pendingIncomplete === true
-    for (const name of output.pending ?? []) {
-      work.pending.add(name)
-    }
-  }
-
-  private startImport(
-    work: DistroHistoryWork,
-    session: WslHistoryGuestSession,
-    target: WslCodexHistoryImportTarget
-  ): void {
-    delete work.requested
-    work.allowHeal = false
-    const controller = new AbortController()
-    work.importing = { target, controller }
-    void session
-      .request(
-        { op: 'import', sourceHome: target.sourceHome, storeHome: target.storeHome },
-        { signal: controller.signal }
-      )
-      .result.then((output) => {
-        if (!controller.signal.aborted) {
-          this.recordPending(work, output)
-          work.allowHeal = true
-          if (output.result === 'imported') {
-            work.imported = { sourceHome: target.sourceHome, at: Date.now() }
-          }
-        } else {
-          work.recover = true
-        }
-      })
-      .catch((error: unknown) => {
-        work.recover = true
-        if (!controller.signal.aborted) {
-          work.allowHeal = true
-          console.warn('[codex-account-history] Importing WSL Codex history failed:', error)
-        }
-      })
-      .finally(() => {
-        delete work.importing
-        this.pump(work)
-      })
-  }
-
-  private startHeal(work: DistroHistoryWork, session: WslHistoryGuestSession): void {
-    work.allowHeal = false
-    const controller = new AbortController()
-    work.healing = controller
-    void this.heal(work, session, controller.signal)
-      .catch((error: unknown) => {
-        work.recover = true
-        if (!controller.signal.aborted) {
-          console.warn('[codex-account-history] Indexing WSL shared history failed:', error)
-        }
-      })
-      .finally(() => {
-        delete work.healing
-        this.pump(work)
-      })
-  }
-
-  private async heal(
-    work: DistroHistoryWork,
-    session: WslHistoryGuestSession,
-    signal: AbortSignal
-  ): Promise<void> {
-    if (work.recover) {
-      const found = await session.request(
-        { op: 'has-markers', storeHome: work.target.storeHome },
-        { signal }
-      ).result
-      signal.throwIfAborted()
-      work.pending = new Set(found.pending ?? [])
-      work.recover = found.pendingIncomplete === true
-    }
-    if (work.pending.size > 0) {
-      const healed = await healWslCodexHistory(
-        work.target.storeHome,
-        [...work.pending],
-        session,
-        signal
-      )
-      work.recover ||= !healed
-      work.pending.clear()
     }
   }
 }

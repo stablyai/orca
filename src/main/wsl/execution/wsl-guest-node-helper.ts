@@ -23,6 +23,7 @@ export class WslGuestRunError extends Error {
 }
 
 export class WslGuestProcessError extends WslGuestRunError {}
+export class WslGuestRuntimeMissingError extends WslGuestProcessError {}
 
 // `env` exits 127 if the cached pinned Node disappears.
 const COMMAND_NOT_FOUND_EXIT_CODE = 127
@@ -140,7 +141,7 @@ export async function runWslGuestNodeHelper(args: HelperArgs): Promise<string> {
       args: helperArgv(runtime, helper, args),
       loginPath: 'none',
       timeoutMs: args.timeoutMs,
-      maxOutputBytes: args.maxOutputBytes,
+      maxOutputBytes: args.maxOutputBytes ?? PREPARATION_OUTPUT_BYTES,
       signal: args.signal
     })
   const cached = resolvedGuests.get(key)
@@ -180,7 +181,8 @@ export async function openWslGuestNodeHelper(
   const helper = await findBundledHelper(args)
   const key = args.distro.toLowerCase()
   const cached = resolvedGuests.get(key)
-  const runtime = cached?.helpers.has(helper) ? cached : await prepareGuest(args, helper, key)
+  const cachedRuntime = cached?.helpers.has(helper) ? cached : null
+  const runtime = cachedRuntime ?? (await prepareGuest(args, helper, key))
   const [program, cwd] = await Promise.all([
     resolveWslExecutablePathAsync(),
     resolveWslInteropSpawnCwdAsync()
@@ -215,7 +217,11 @@ export async function openWslGuestNodeHelper(
         stderr: stderr.toString('utf8'),
         timedOut: false
       })
-      reject(new WslGuestProcessError(`WSL ${args.distro}: ${args.helperLabel}: ${detail}`, code))
+      const ErrorType =
+        cachedRuntime && code === COMMAND_NOT_FOUND_EXIT_CODE
+          ? WslGuestRuntimeMissingError
+          : WslGuestProcessError
+      reject(new ErrorType(`WSL ${args.distro}: ${args.helperLabel}: ${detail}`, code))
     })
   }).finally(() => args.signal?.removeEventListener('abort', close))
   void exited.catch(() => {})

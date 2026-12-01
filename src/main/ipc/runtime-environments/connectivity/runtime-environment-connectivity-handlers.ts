@@ -214,6 +214,7 @@ function registerPassiveCallHandler(
         environmentId: environment.id,
         method: args.method,
         params: args.params,
+        background: args.background,
         hostSupports: (capability) =>
           wslOrcadHostSupports(environment.id, capability, () =>
             callRuntimeEnvironment(

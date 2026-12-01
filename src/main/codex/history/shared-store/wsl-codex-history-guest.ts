@@ -5,9 +5,11 @@ import {
 } from '../../../../shared/json-stream/main-process-ndjson-framer'
 import {
   openWslGuestNodeHelper,
-  WslGuestProcessError
+  WslGuestProcessError,
+  WslGuestRuntimeMissingError
 } from '../../../wsl/execution/wsl-guest-node-helper'
 import {
+  isWslHistoryResponse,
   WSL_HISTORY_FRAME_BYTES,
   WSL_HISTORY_PASS_TIMEOUT_MS,
   type WslHistoryCommand,
@@ -37,7 +39,6 @@ type WslHistoryRequestHandle = {
 
 const START_TIMEOUT_MS = 30_000
 const CANCEL_GRACE_MS = 8_000
-const COMMAND_NOT_FOUND = 127
 
 /** The caller supplies an explicit-launch guard, including for runtime preparation and retry. */
 export async function openWslHistorySession(
@@ -50,7 +51,7 @@ export async function openWslHistorySession(
   try {
     return await open()
   } catch (error) {
-    if (!(error instanceof WslGuestProcessError) || error.code !== COMMAND_NOT_FOUND) {
+    if (!(error instanceof WslGuestRuntimeMissingError)) {
       throw error
     }
     signal.throwIfAborted()
@@ -92,10 +93,10 @@ async function startSession(
   const onAbort = (): void => finish(new Error('WSL history session was stopped'))
   const parser = createNdjsonParser(
     (value) => {
-      if (ended || !value || typeof value !== 'object' || !('id' in value)) {
+      if (ended || !isWslHistoryResponse(value)) {
         return
       }
-      const response = value as WslHistoryResponse
+      const response = value
       if (response.id === 0 && 'event' in response && response.event === 'ready') {
         ready.resolve()
       } else {

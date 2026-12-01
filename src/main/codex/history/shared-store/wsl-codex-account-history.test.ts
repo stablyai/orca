@@ -51,19 +51,22 @@ it('defers recovery after a guest disconnect until the next explicit launch', as
   const open = vi.fn().mockResolvedValueOnce(first).mockResolvedValueOnce(second)
   const history = new WslCodexAccountHistoryLaunches(open)
 
-  await history.prepareLaunch(launch, false)
+  await history.prepareLaunch(launch, null)
   expect(open).not.toHaveBeenCalled()
-  await history.prepareLaunch(launch, true)
+  const foreground = Promise.withResolvers<void>()
+  await history.prepareLaunch(launch, foreground.promise)
+  expect(operations).toEqual(['pass'])
+  foreground.resolve()
   await vi.waitFor(() => expect(operations).toEqual(['pass', 'import']))
   first.close()
   await first.closed
   expect(cancelled?.aborted).toBe(true)
   importing.resolve({ result: 'stopped' })
-  await history.prepareLaunch(launch, false)
+  await history.prepareLaunch(launch, null)
   expect(open).toHaveBeenCalledTimes(1)
   expect(operations).toEqual(['pass', 'import'])
 
-  await history.prepareLaunch(launch, true)
+  await history.prepareLaunch(launch, Promise.resolve())
   await second.closed
   expect(open).toHaveBeenCalledTimes(2)
   expect(operations).toEqual(['pass', 'import', 'has-markers', 'import'])
@@ -82,7 +85,7 @@ it('cancels an import when its source becomes ineligible and retires the drained
   })
   const open = vi.fn().mockResolvedValue(session)
   const history = new WslCodexAccountHistoryLaunches(open)
-  await history.prepareLaunch({ ...launch, accountHomes: [] }, true)
+  await history.prepareLaunch({ ...launch, accountHomes: [] }, Promise.resolve())
   const signal = await importing.promise
   history.cancelImports(() => false)
   expect(signal.aborted).toBe(true)

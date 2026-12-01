@@ -14,6 +14,7 @@ import {
   wslOrcadHostDistro,
   type WslOrcadHostCapabilityVerdict
 } from './wsl-orcad-host-environments'
+import { runAsWslLaunchUserAct } from '../discovery/wsl-background-exec-gate'
 
 export type WslAccountTarget = { runtime: 'wsl'; wslDistro: string }
 
@@ -81,7 +82,8 @@ export function guestCodexHomePath(home: string, distro: string): string | null 
 export async function prepareWslOrcadAccountEnv(
   distro: string,
   agent: TuiAgent | null,
-  dependencies: WslOrcadAccountEnvDependencies
+  dependencies: WslOrcadAccountEnvDependencies,
+  explicitCodexLaunch = false
 ): Promise<Record<string, string>> {
   const target = distroTarget(distro)
   const env: Record<string, string> = {}
@@ -94,7 +96,10 @@ export async function prepareWslOrcadAccountEnv(
   } else {
     Object.assign(env, accountKeysOf(dependencies.claudeTerminalEnv(target)))
   }
-  const codexHome = await dependencies.prepareCodexHome(target)
+  const codexHome = await runAsWslLaunchUserAct(
+    { isWsl: explicitCodexLaunch, passiveRestore: false, distro },
+    () => dependencies.prepareCodexHome(target)
+  )
   const guestHome = codexHome ? guestCodexHomePath(codexHome, distro) : null
   if (guestHome) {
     // Do not mark ORCA_CODEX_HOME: orcad strips CODEX_HOME when they match.
@@ -168,6 +173,7 @@ export type WslOrcadAccountEnvCall = {
   environmentId: string
   method: string
   params: unknown
+  background?: boolean
   /** Whether the host behind `environmentId` advertises `capability`. */
   hostSupports: (capability: string) => Promise<WslOrcadHostCapabilityVerdict>
 }
@@ -196,7 +202,13 @@ export async function withWslOrcadAccountEnv(
   }
   let env: Record<string, string>
   try {
-    env = await prepareWslOrcadAccountEnv(distro, plan.agent, dependencies)
+    const explicitCodexLaunch =
+      plan.agent === 'codex' &&
+      !call.background &&
+      params.wslPassiveRestore !== true &&
+      params.spawnIntent !== 'automatic-restore' &&
+      params.spawnIntent !== 'automation'
+    env = await prepareWslOrcadAccountEnv(distro, plan.agent, dependencies, explicitCodexLaunch)
   } catch (error) {
     // Preparation failure must refuse launch or it would silently use another account.
     return { ok: false, message: errorMessage(error) }

@@ -23,9 +23,12 @@ export class LazyWslCodexAccountHistoryLaunches {
     return this.instance
   }
 
-  async prepareLaunch(target: WslHistoryLaunch, explicit: boolean): Promise<void> {
-    const instance = explicit ? this.load() : this.instance
-    await (await instance)?.prepareLaunch(target, explicit)
+  async prepareLaunch(
+    target: WslHistoryLaunch,
+    launchSettled: Promise<void> | null
+  ): Promise<void> {
+    const instance = launchSettled ? this.load() : this.instance
+    await (await instance)?.prepareLaunch(target, launchSettled)
   }
 
   cancelImports(isCurrent?: (target: WslCodexHistoryImportTarget) => boolean): void {

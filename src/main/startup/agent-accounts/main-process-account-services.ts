@@ -44,8 +44,11 @@ export async function initializeMainProcessAccountServices(
   core.rateLimits = services.rateLimits
   core.codexRuntimeHome = services.codexRuntimeHome
   let lastHistorySource = store.getSettings().codexSessionSourceHome
+  let lastHistorySharing = store.getSettings().codexShareHistoryAcrossAccounts
   store.onSettingsChanged((updates, settings) => {
-    const sharedChanged = 'codexShareHistoryAcrossAccounts' in updates
+    const sharedChanged =
+      'codexShareHistoryAcrossAccounts' in updates &&
+      settings.codexShareHistoryAcrossAccounts !== lastHistorySharing
     const sourceChanged = 'codexSessionSourceHome' in updates
     if (!sharedChanged && !sourceChanged) {
       return
@@ -63,6 +66,7 @@ export async function initializeMainProcessAccountServices(
       services.codexRuntimeHome.reconcileWslHistoryImportSettings()
     }
     lastHistorySource = next
+    lastHistorySharing = settings.codexShareHistoryAcrossAccounts
   })
   core.codexAccounts = services.codexAccounts
   core.claudeRuntimeAuth = services.claudeRuntimeAuth

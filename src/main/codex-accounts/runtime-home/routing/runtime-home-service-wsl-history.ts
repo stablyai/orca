@@ -2,8 +2,7 @@ import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accou
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { resolveWslCodexSessionSourceHome } from '../../../codex/history/rollouts/codex-session-source-home'
 import { LazyWslCodexAccountHistoryLaunches } from '../../../codex/history/shared-store/lazy-wsl-codex-account-history'
-import { getDefaultWslDistro } from '../../../wsl/discovery/distro-catalog'
-import { isWslUserActFor } from '../../../wsl/discovery/wsl-user-act-scope'
+import { wslUserActSettlement } from '../../../wsl/discovery/wsl-user-act-scope'
 import { CodexRuntimeHomeSync } from '../runtime-home-service-sync'
 import { isCodexHistorySharedAcrossAccounts } from './codex-history-sharing'
 
@@ -32,8 +31,7 @@ export abstract class CodexRuntimeHomeWslHistory extends CodexRuntimeHomeSync {
     if (process.platform !== 'win32' || !runtimeHomePath) {
       return Promise.resolve()
     }
-    const distro =
-      target.wslDistro?.trim() || parseWslUncPath(runtimeHomePath)?.distro || getDefaultWslDistro()
+    const distro = target.wslDistro?.trim() || parseWslUncPath(runtimeHomePath)?.distro
     const storeHome = distro
       ? this.getWslSystemCodexHomePath({ runtime: 'wsl', wslDistro: distro }, { probeHome: false })
       : null
@@ -54,7 +52,7 @@ export abstract class CodexRuntimeHomeWslHistory extends CodexRuntimeHomeSync {
         shared: isCodexHistorySharedAcrossAccounts(settings),
         sourceHome: resolveWslCodexHistorySource(settings, distro)
       },
-      isWslUserActFor(distro)
+      wslUserActSettlement(distro)
     )
   }
 }

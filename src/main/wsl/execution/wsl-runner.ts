@@ -148,6 +148,9 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
   const deadline = Date.now() + (spec.timeoutMs ?? DEFAULT_WSL_TIMEOUT_MS)
 
   const wantsEnvironment = spec.loginPath === 'preferred'
+  if (wantsEnvironment) {
+    await spec.beforeSpawn?.()
+  }
   // Reserve at least half the remaining budget for the actual command; cap probing at 4s.
   const remainingForProbe = deadline - Date.now()
   const probeBudgetMs = Math.max(1, Math.min(4_000, Math.floor(remainingForProbe / 2)))

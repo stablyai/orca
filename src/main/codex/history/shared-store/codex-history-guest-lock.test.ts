@@ -1,8 +1,7 @@
 import { once } from 'node:events'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import { build } from 'esbuild'
 import { spawnProcess } from '@orca/process-host'
 import { expect, it } from 'vitest'
@@ -15,7 +14,7 @@ it('excludes another guest process and releases publication ownership when an ow
   try {
     await build({
       stdin: {
-        resolveDir: dirname(fileURLToPath(import.meta.url)),
+        resolveDir: import.meta.dirname,
         contents: `
           import { CodexHistoryGuestLock } from './codex-history-guest-lock'
           const lock = new CodexHistoryGuestLock(process.argv[2])

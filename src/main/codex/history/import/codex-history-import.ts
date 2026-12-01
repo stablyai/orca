@@ -44,6 +44,7 @@ export type CodexHistoryImportArgs = {
   waitForLaunches: () => Promise<void>
   /** Runs a short publish job inside the history queue. */
   publish: (job: () => Promise<ImportPublishOutcome>) => Promise<ImportPublishOutcome>
+  reportImported?: (message: string) => void
 }
 
 function rolloutKey(name: string): string {
@@ -294,7 +295,8 @@ export async function importCodexHistory(args: CodexHistoryImportArgs): Promise<
     await save()
   }
   if (copied > 0) {
-    console.info(`[codex-history-import] Imported ${copied} conversations from ${args.importHome}`)
+    const report = args.reportImported ?? console.info
+    report(`[codex-history-import] Imported ${copied} conversations from ${args.importHome}`)
   }
   return stopped ? null : copied
 }

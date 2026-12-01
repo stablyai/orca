@@ -4,6 +4,7 @@ import { getSelectedClaudeAccountIdForTarget } from '../../claude-accounts/selec
 import { getSelectedCodexAccountIdForTarget } from '../../codex-accounts/account-management/runtime-selection'
 import type { Store } from '../../persistence/loading-store/store'
 import { installWslOrcadAccountEnvDependencies } from '../../wsl/orcad/wsl-orcad-account-env'
+import { isWslUserActFor } from '../../wsl/discovery/wsl-user-act-scope'
 import {
   WSL_ORCAD_ACCOUNT_NOT_APPLIED_CHANNEL,
   type WslOrcadAccountNotAppliedEvent
@@ -49,11 +50,13 @@ export function installWslOrcadAccountShim(store: Pick<Store, 'getSettings'>): v
     claudeTerminalEnv: (target) => withClaudeProfileTerminalEnv({}, target),
     prepareCodexHome: async (target) => {
       const runtimeHome = state.core.codexRuntimeHome
-      if (!runtimeHome || !getSelectedCodexAccountIdForTarget(store.getSettings(), target)) {
+      const selected = getSelectedCodexAccountIdForTarget(store.getSettings(), target)
+      if (!runtimeHome || (!selected && !isWslUserActFor(target.wslDistro))) {
         return null
       }
       // Do not install desktop relay hooks: WSL agent status belongs to that host's orcad.
-      return runtimeHome.prepareForCodexLaunchAsync(target)
+      const home = await runtimeHome.prepareForCodexLaunchAsync(target)
+      return selected ? home : null
     },
     managedAccountSelected: (target) => {
       const settings = store.getSettings()

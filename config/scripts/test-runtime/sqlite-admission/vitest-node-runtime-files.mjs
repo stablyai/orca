@@ -4,8 +4,10 @@ import { findSqliteRuntimeTests } from './vitest-sqlite-runtime-scan.mjs'
 const NODE_RUNTIME_INCLUDE = [
   // The parse cache persists through node:sqlite.
   'src/main/ai-vault/parse-cache/session-parse-cache-persistence.test.ts',
-  // The bundled peer exercises the guest's Node SQLite kernel lock across processes.
+  // The bundled WSL entry and lock peer run on pinned Node with SQLite.
+  'src/main/codex/history/shared-store/codex-account-history-wsl-entry.test.ts',
   'src/main/codex/history/shared-store/codex-history-guest-lock.test.ts',
+  'src/main/codex/history/shared-store/wsl-codex-history-import-ledger.test.ts',
   // The relay's backpressure rides on Node's fetch; Bun's fetch reads a body ahead of its reader.
   'src/main/bots/tool-relay/bot-tool-relay.test.ts',
   // A failed write must surface as Node's async stream 'error', as on Electron main's stdio.
