@@ -64,7 +64,7 @@ export function sendsAsDispatchWorker(
 function dispatchWorkerLineage(
   db: OrchestrationDb,
   dispatchId: string,
-  args: Pick<RelationArgs, 'runId' | 'messageType'>,
+  args: Pick<RelationArgs, 'runId' | 'messageType' | 'connectorOriginCache'>,
   recipient: Party
 ): Lineage {
   const { runId } = args
@@ -83,7 +83,12 @@ function dispatchWorkerLineage(
       { terminalHandle: creator.creator_handle, orcaSessionId: creator.creator_orca_session_id },
       recipient
     )
-    ? { relation: 'worker', workerDispatch: { creator_turn_source: connectorTurnOrigin(db, creator) } }
+    ? {
+        relation: 'worker',
+        workerDispatch: {
+          creator_turn_source: connectorTurnOrigin(db, creator, args.connectorOriginCache)
+        }
+      }
     : UNKNOWN
 }
 
@@ -123,6 +128,8 @@ type RelationArgs = {
   messageType?: string
   /** A start outcome Orca wrote for this Dispatch, proven by its runtime-minted id. */
   startOutcomeDispatchId?: string
+  /** Optional per-batch cache of resolved connector turn origins (including null) by dispatch id. */
+  connectorOriginCache?: Map<string, DispatchContextRow['creator_turn_source']>
 }
 
 /** Delivery-time evidence only; missing, ambiguous or foreign lineage is unknown. */
@@ -133,10 +140,20 @@ export function agentMessageRelation(args: RelationArgs): AgentMessageSender['re
 /** A follow-up or retry by the same creator keeps its earlier connector turn origin. */
 function connectorTurnOrigin(
   db: OrchestrationDb,
-  dispatch: DispatchContextRow
+  dispatch: DispatchContextRow,
+  cache?: Map<string, DispatchContextRow['creator_turn_source']>
 ): DispatchContextRow['creator_turn_source'] {
+  if (cache?.has(dispatch.id)) {
+    return cache.get(dispatch.id) ?? null
+  }
+  const finish = (
+    origin: DispatchContextRow['creator_turn_source']
+  ): DispatchContextRow['creator_turn_source'] => {
+    cache?.set(dispatch.id, origin)
+    return origin
+  }
   if (dispatch.creator_turn_source === 'connector') {
-    return 'connector'
+    return finish('connector')
   }
   const creator: Party = {
     terminalHandle: dispatch.creator_handle,
@@ -163,12 +180,15 @@ function connectorTurnOrigin(
     ) {
       break
     }
+    if (cache?.has(earlier.id)) {
+      return finish(cache.get(earlier.id) ?? null)
+    }
     if (earlier.creator_turn_source === 'connector') {
-      return 'connector'
+      return finish('connector')
     }
     current = earlier
   }
-  return null
+  return finish(null)
 }
 
 /** A worker's mail reports to where the turn that started it came from: a turn its coordinator's
@@ -252,7 +272,15 @@ export function agentMessageLineage(args: RelationArgs): Lineage {
         return {
           relation: 'worker',
           ...(senderDispatch
-            ? { workerDispatch: { creator_turn_source: connectorTurnOrigin(db, senderDispatch) } }
+            ? {
+                workerDispatch: {
+                  creator_turn_source: connectorTurnOrigin(
+                    db,
+                    senderDispatch,
+                    args.connectorOriginCache
+                  )
+                }
+              }
             : {})
         }
       }

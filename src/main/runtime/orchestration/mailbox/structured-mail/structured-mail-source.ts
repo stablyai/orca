@@ -10,7 +10,7 @@ import type {
   OrchestrationMailNotice
 } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { MessageRow } from '../../db/orchestration-records'
+import type { DispatchContextRow, MessageRow } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   agentMessageLineage,
@@ -48,7 +48,11 @@ export function structuredMailSource(input: {
   sessionId?: string
   /** Owning bot of Orca-authored item mail, read synchronously from persisted payload metadata. */
   itemOwner?: BotItemOwner | null
+  /** Shared per-batch cache of resolved connector turn origins so folded cards avoid repeated walks. */
+  connectorOriginCache?: Map<string, DispatchContextRow['creator_turn_source']>
 }): AgentMessageSource & { orchestration: OrchestrationMailNotice } {
+  const connectorOriginCache =
+    input.connectorOriginCache ?? new Map<string, DispatchContextRow['creator_turn_source']>()
   const groups = new Map<
     string,
     { message: MailSourceMessage; report: ReportFact; recorded: WorkerIdentity | null }[]
@@ -117,6 +121,7 @@ export function structuredMailSource(input: {
                   recordedDispatchId ?? (report.kind === 'valid' ? report.dispatchId : undefined),
                 recipientDispatchId: input.dispatchId,
                 messageType: message.type,
+                connectorOriginCache,
                 ...(startOutcome ? { startOutcomeDispatchId: startOutcome } : {})
               })
         )

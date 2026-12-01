@@ -104,6 +104,11 @@ describe('structured mail conversation routing', () => {
       db.db
         .prepare('UPDATE dispatch_contexts SET status = ?, assignee_handle = ? WHERE id = ?')
         .run(opts.status ?? 'completed', `term_${started.dispatch.id}`, started.dispatch.id)
+      if (opts.status === 'failed') {
+        db.db
+          .prepare("UPDATE worker_dispatches SET state = 'failed' WHERE dispatch_id = ?")
+          .run(started.dispatch.id)
+      }
       return started
     }
     const reportsThere = (dispatchId: string) => {
