@@ -27670,6 +27670,203 @@
       "upNext_other": "{{count}} 条新建议",
       "scopedStatus_one": "仅显示 bots。找到 {{count}} 个结果"
     },
+    "teams": {
+      "title": "团队模板",
+      "viewLabel": "模板视图",
+      "viewBots": "Bot",
+      "viewTeams": "团队",
+      "search": "搜索团队模板",
+      "filterCategory": "按类别筛选团队模板",
+      "yourTeams": "你的团队",
+      "builtIn": "内置团队模板",
+      "memberCount": "{{count}} 个 Bot",
+      "botCount": "{{count}} 个 Bot",
+      "groupCount": "1 个群聊",
+      "roomCount": "{{count}} 个房间",
+      "noMatch": "没有与“{{query}}”匹配的团队模板",
+      "members": "成员",
+      "lead": "负责人",
+      "required": "必需",
+      "optional": "可选",
+      "requiredMember": "{{name}} 为必需成员",
+      "toggleMember": "包含 {{name}}",
+      "rooms": "房间",
+      "sameMembers": "每个房间初始成员相同；按房间配置成员将在后续版本提供。",
+      "name": "团队名称",
+      "create": "创建团队",
+      "creating": "正在创建团队…",
+      "createdFrom": "来自 {{template}}",
+      "sourceChip": "团队 · {{template}}",
+      "remove": "移除团队…",
+      "removeMenu": "移除团队…",
+      "removeTitle": "移除 {{name}}？",
+      "removeDescription": "会删除它的群聊，但保留它的 Bot。",
+      "removeConfirm": "移除团队",
+      "removed": "团队已移除，Bot 已保留。",
+      "category": {
+        "all": "全部",
+        "product": "产品",
+        "release": "发布",
+        "support": "支持",
+        "personal": "个人"
+      },
+      "status": {
+        "provisioning": "正在配置",
+        "ready": "就绪",
+        "partial": "部分完成",
+        "failed": "失败",
+        "pending": "待处理",
+        "created": "已创建",
+        "skipped": "已跳过"
+      },
+      "progress": {
+        "bots": "Bot",
+        "openBot": "打开 {{name}}",
+        "group": "群聊",
+        "createGroup": "创建群聊",
+        "openMainRoom": "打开主房间",
+        "rooms": "房间",
+        "retry": "重试缺失步骤"
+      },
+      "templates": {
+        "product": {
+          "name": "产品团队",
+          "line": "规划、评审、排查并发布一项范围明确的产品改动。",
+          "members": {
+            "spec-lead": {
+              "name": "规格负责人",
+              "role": "把产品讨论整理成共享范围与决策。"
+            },
+            "reviewer": {
+              "name": "代码评审",
+              "role": "评审拉取请求并标出有风险的改动。"
+            },
+            "investigator": {
+              "name": "缺陷排查",
+              "role": "复现缺陷并定位问题起点。"
+            },
+            "release": {
+              "name": "发布经理",
+              "role": "持续跟踪发布阻碍和就绪状态。"
+            }
+          },
+          "rooms": {
+            "main": {
+              "name": "产品房间",
+              "purpose": "规划改动并协调团队。"
+            },
+            "review": {
+              "name": "评审房间",
+              "purpose": "讨论评审、风险和缺少的测试。"
+            },
+            "release": {
+              "name": "发布房间",
+              "purpose": "在发布前跟踪就绪状态和剩余工作。"
+            }
+          }
+        },
+        "release": {
+          "name": "发布团队",
+          "line": "在一个房间里跟踪发布就绪状态、CI 失败、发布说明和部署。",
+          "members": {
+            "release-lead": {
+              "name": "发布负责人",
+              "role": "负责就绪清单并指出阻碍。"
+            },
+            "ci": {
+              "name": "CI 排查",
+              "role": "区分不稳定检查和真实失败。"
+            },
+            "notes": {
+              "name": "发布说明",
+              "role": "起草面向用户的发布说明。"
+            },
+            "deploy": {
+              "name": "部署监控",
+              "role": "汇总部署并标记失败。"
+            }
+          },
+          "rooms": {
+            "main": {
+              "name": "发布房间",
+              "purpose": "协调发布及其剩余工作。"
+            },
+            "checks": {
+              "name": "发布检查",
+              "purpose": "处理失败和不稳定的检查。"
+            },
+            "alerts": {
+              "name": "部署告警",
+              "purpose": "查看部署摘要和失败。"
+            }
+          }
+        },
+        "support": {
+          "name": "支持团队",
+          "line": "由支持负责人、缺陷接收和问题分流协作处理缺陷报告与反馈。",
+          "members": {
+            "support-lead": {
+              "name": "支持负责人",
+              "role": "持续关注未回复的问题及其链接。"
+            },
+            "intake": {
+              "name": "缺陷接收",
+              "role": "将缺陷报告整理成清晰、可复现的议题草稿。"
+            },
+            "triage": {
+              "name": "问题分流",
+              "role": "查找重复项并询问缺失信息。"
+            },
+            "feedback": {
+              "name": "反馈汇总",
+              "role": "按主题归纳反馈，并附数量和引用。"
+            }
+          },
+          "rooms": {
+            "main": {
+              "name": "支持房间",
+              "purpose": "协调问题、缺陷和后续事项。"
+            },
+            "triage": {
+              "name": "分流房间",
+              "purpose": "查看新报告并决定提交哪些。"
+            },
+            "feedback": {
+              "name": "反馈房间",
+              "purpose": "讨论反复出现的反馈主题。"
+            }
+          }
+        },
+        "personal": {
+          "name": "个人团队",
+          "line": "把每日跟进、站会记录和会议准备放在一起。",
+          "members": {
+            "standup-lead": {
+              "name": "站会负责人",
+              "role": "保持昨日工作和今日计划为最新。"
+            },
+            "followup": {
+              "name": "待跟进",
+              "role": "提醒你还有哪些回复需要处理。"
+            },
+            "meeting-prep": {
+              "name": "会议准备",
+              "role": "为即将到来的会议准备链接和背景。"
+            }
+          },
+          "rooms": {
+            "main": {
+              "name": "今天",
+              "purpose": "规划当天并决定需要关注的事项。"
+            },
+            "followups": {
+              "name": "待跟进事项",
+              "purpose": "处理未回复的消息和遗留事项。"
+            }
+          }
+        }
+      }
+    },
     "templates": {
       "browse": "浏览模板",
       "title": "Bot 模板",

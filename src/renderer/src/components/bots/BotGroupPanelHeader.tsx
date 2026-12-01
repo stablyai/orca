@@ -3,6 +3,7 @@
 import { Suspense, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { MoreHorizontal, Settings, Trash2, Users } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -15,10 +16,12 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { useBotHostOffline } from '@/lib/bot-host-views'
+import { useBotGroupTeamForGroup } from '@/lib/bot-team-catalog'
 import { useAppStore } from '@/store'
 import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
+import { botGroupTemplate } from '../../../../shared/bots/bot-group-templates'
 import { BOT_GROUP_FACE_SLOT, botGroupFaces } from '../../../../shared/bots/bot-group-face-layout'
 import { BotAvatar } from './BotAvatar'
 import { BotGroupFaces } from './BotGroupFaces'
@@ -30,6 +33,8 @@ const LazyBotGroupMembersDialog = lazy(() =>
 import { BotPanelHostLine } from './BotPanelHostLine'
 import { BotRowLineText, useBotRowLine } from './BotRowActivityLine'
 import { useBotGroupDelete } from './use-bot-group-delete'
+import { botTeamTemplateName } from './templates/bot-team-words'
+import { useBotTeamDelete } from './templates/use-bot-team-delete'
 
 /** The header's picture slot, a bot header's `size-9`. */
 const PICTURE = 36
@@ -91,6 +96,14 @@ export function BotGroupPanelHeader({
   const offline = useBotHostOffline(group.hostId)
   const [managing, setManaging] = useState(false)
   const deleteGroup = useBotGroupDelete()
+  const deleteTeam = useBotTeamDelete()
+  const team = useBotGroupTeamForGroup(group.id)
+  const teamTemplate = team ? botGroupTemplate(team.templateId, team.templateVersion) : null
+  const teamSource = team
+    ? t('bots.teams.sourceChip', 'Team · {{template}}', {
+        template: teamTemplate ? botTeamTemplateName(teamTemplate, t) : team.templateId
+      })
+    : null
   const names = members.slice(0, NAMED).map((bot) => bot.name)
   const membersLabel =
     members.length > NAMED
@@ -182,7 +195,15 @@ export function BotGroupPanelHeader({
         </DropdownMenuContent>
       </DropdownMenu>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-sm font-semibold leading-5">{group.name}</div>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <div className="truncate text-sm font-semibold leading-5">{group.name}</div>
+          {teamSource ? (
+            <Badge variant="referenceLabel" className="max-w-32 shrink-0" title={teamSource}>
+              <Users className="size-3" aria-hidden />
+              <span className="truncate">{teamSource}</span>
+            </Badge>
+          ) : null}
+        </div>
         <BotPanelHostLine hostId={group.hostId} offline={offline} title={fullLine}>
           {(compact) =>
             members.length > 0
@@ -225,10 +246,17 @@ export function BotGroupPanelHeader({
             <Users />
             {t('bots.groups.manageMembersMenu', 'Manage members…')}
           </DropdownMenuItem>
-          <DropdownMenuItem variant="destructive" onSelect={() => void deleteGroup(group)}>
-            <Trash2 />
-            {t('bots.groups.deleteGroupMenu', 'Delete group…')}
-          </DropdownMenuItem>
+          {team ? (
+            <DropdownMenuItem variant="destructive" onSelect={() => void deleteTeam(team)}>
+              <Trash2 />
+              {t('bots.teams.removeMenu', 'Remove team…')}
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem variant="destructive" onSelect={() => void deleteGroup(group)}>
+              <Trash2 />
+              {t('bots.groups.deleteGroupMenu', 'Delete group…')}
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       {managing ? (

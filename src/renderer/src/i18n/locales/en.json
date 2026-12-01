@@ -29838,6 +29838,203 @@
       "signInEnded": "The sign-in was turned down, failed, or took too long.",
       "tryAgain": "Try again"
     },
+    "teams": {
+      "title": "Team templates",
+      "viewLabel": "Templates view",
+      "viewBots": "Bots",
+      "viewTeams": "Teams",
+      "search": "Search team templates",
+      "filterCategory": "Filter team templates by category",
+      "yourTeams": "Your teams",
+      "builtIn": "Built-in team templates",
+      "memberCount": "{{count}} bots",
+      "botCount": "{{count}} bots",
+      "groupCount": "1 group",
+      "roomCount": "{{count}} rooms",
+      "noMatch": "No team templates match “{{query}}”",
+      "members": "Members",
+      "lead": "Lead",
+      "required": "Required",
+      "optional": "Optional",
+      "requiredMember": "{{name}} is required",
+      "toggleMember": "Include {{name}}",
+      "rooms": "Rooms",
+      "sameMembers": "Every room starts with the same members. Per-room rosters come later.",
+      "name": "Team name",
+      "create": "Create team",
+      "creating": "Creating team…",
+      "createdFrom": "Created from {{template}}",
+      "sourceChip": "Team · {{template}}",
+      "remove": "Remove team…",
+      "removeMenu": "Remove team…",
+      "removeTitle": "Remove {{name}}?",
+      "removeDescription": "Its group chats are deleted. Its bots stay in Orca.",
+      "removeConfirm": "Remove team",
+      "removed": "Team removed. Its bots were kept.",
+      "category": {
+        "all": "All",
+        "product": "Product",
+        "release": "Release",
+        "support": "Support",
+        "personal": "Personal"
+      },
+      "status": {
+        "provisioning": "Provisioning",
+        "ready": "Ready",
+        "partial": "Partial",
+        "failed": "Failed",
+        "pending": "Pending",
+        "created": "Created",
+        "skipped": "Skipped"
+      },
+      "progress": {
+        "bots": "Bots",
+        "openBot": "Open {{name}}",
+        "group": "Group",
+        "createGroup": "Create group",
+        "openMainRoom": "Open main room",
+        "rooms": "Rooms",
+        "retry": "Retry missing steps"
+      },
+      "templates": {
+        "product": {
+          "name": "Product team",
+          "line": "Ship a scoped product change with planning, review, investigation, and release support.",
+          "members": {
+            "spec-lead": {
+              "name": "Spec lead",
+              "role": "Turns the product discussion into a shared scope and decisions."
+            },
+            "reviewer": {
+              "name": "Code reviewer",
+              "role": "Reviews pull requests and flags risky changes."
+            },
+            "investigator": {
+              "name": "Bug investigator",
+              "role": "Reproduces bugs and finds where they start."
+            },
+            "release": {
+              "name": "Release manager",
+              "role": "Keeps release blockers and readiness visible."
+            }
+          },
+          "rooms": {
+            "main": {
+              "name": "Product room",
+              "purpose": "Plan the change and coordinate the team."
+            },
+            "review": {
+              "name": "Review room",
+              "purpose": "Discuss reviews, risks, and missing tests."
+            },
+            "release": {
+              "name": "Release room",
+              "purpose": "Track readiness and what is left before shipping."
+            }
+          }
+        },
+        "release": {
+          "name": "Release team",
+          "line": "Keep release readiness, CI failures, notes, and deploys in one room.",
+          "members": {
+            "release-lead": {
+              "name": "Release lead",
+              "role": "Owns the readiness list and calls out blockers."
+            },
+            "ci": {
+              "name": "CI triager",
+              "role": "Separates flaky checks from real failures."
+            },
+            "notes": {
+              "name": "Notes writer",
+              "role": "Drafts user-facing release notes."
+            },
+            "deploy": {
+              "name": "Deploy watcher",
+              "role": "Summarizes deploys and flags failures."
+            }
+          },
+          "rooms": {
+            "main": {
+              "name": "Release room",
+              "purpose": "Coordinate the release and its remaining work."
+            },
+            "checks": {
+              "name": "Release checks",
+              "purpose": "Work through failing and flaky checks."
+            },
+            "alerts": {
+              "name": "Deploy alerts",
+              "purpose": "Review deploy summaries and failures."
+            }
+          }
+        },
+        "support": {
+          "name": "Support team",
+          "line": "Triage bug reports and feedback with a support lead, intake, and issue triage.",
+          "members": {
+            "support-lead": {
+              "name": "Support lead",
+              "role": "Keeps unanswered questions and their links in view."
+            },
+            "intake": {
+              "name": "Bug intake",
+              "role": "Turns bug reports into clear, reproducible issue drafts."
+            },
+            "triage": {
+              "name": "Issue triager",
+              "role": "Finds duplicates and asks for missing details."
+            },
+            "feedback": {
+              "name": "Feedback digest",
+              "role": "Groups feedback into themes with counts and quotes."
+            }
+          },
+          "rooms": {
+            "main": {
+              "name": "Support room",
+              "purpose": "Coordinate questions, bugs, and follow-ups."
+            },
+            "triage": {
+              "name": "Triage room",
+              "purpose": "Review new reports and decide what to file."
+            },
+            "feedback": {
+              "name": "Feedback room",
+              "purpose": "Discuss recurring feedback themes."
+            }
+          }
+        },
+        "personal": {
+          "name": "Personal team",
+          "line": "Keep daily follow-ups, standup notes, and meeting prep together.",
+          "members": {
+            "standup-lead": {
+              "name": "Standup lead",
+              "role": "Keeps yesterday’s work and today’s plan current."
+            },
+            "followup": {
+              "name": "Follow-up",
+              "role": "Reminds you which replies you still owe."
+            },
+            "meeting-prep": {
+              "name": "Meeting prep",
+              "role": "Prepares the links and context for upcoming meetings."
+            }
+          },
+          "rooms": {
+            "main": {
+              "name": "Today",
+              "purpose": "Plan the day and decide what needs attention."
+            },
+            "followups": {
+              "name": "Follow-ups",
+              "purpose": "Work through owed replies and loose ends."
+            }
+          }
+        }
+      }
+    },
     "templates": {
       "browse": "Browse templates",
       "title": "Bot templates",

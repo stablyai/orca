@@ -125,15 +125,23 @@ export function selectActiveBotGroupRoomId(state: AppState): string | null {
   return tab?.contentType === 'room' ? tab.entityId : null
 }
 
-/** Deletes the group on its host, then closes its room tab. */
-export async function deleteBotGroup(group: BotGroup): Promise<void> {
-  await callBotRpc(group, 'bots.groups.delete', { groupId: group.id })
+export function closeBotGroupRoomTabs(
+  groups: readonly Pick<BotGroup, 'id' | 'folderWorkspaceId' | 'threads'>[]
+): void {
   const state = useAppStore.getState()
-  for (const roomId of [group.id, ...(group.threads ?? []).map((thread) => thread.id)]) {
-    const room = roomTab(state, group, roomId)
-    if (room) {
-      state.closeUnifiedTab(room.id)
+  for (const group of groups) {
+    for (const roomId of [group.id, ...(group.threads ?? []).map((thread) => thread.id)]) {
+      const room = roomTab(state, group, roomId)
+      if (room) {
+        state.closeUnifiedTab(room.id)
+      }
     }
   }
+}
+
+/** Deletes the group on its host, then closes its room tabs. */
+export async function deleteBotGroup(group: BotGroup): Promise<void> {
+  await callBotRpc(group, 'bots.groups.delete', { groupId: group.id })
+  closeBotGroupRoomTabs([group])
   await refreshBotHostGroups(group.hostId)
 }

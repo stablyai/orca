@@ -1929,6 +1929,161 @@
         }
       }
     },
+    "teams": {
+      "category": {
+        "personal": "Personal",
+        "product": "Product",
+        "release": "Release",
+        "support": "Support"
+      },
+      "status": {
+        "created": "Created",
+        "failed": "Failed",
+        "partial": "Partial",
+        "pending": "Pending",
+        "provisioning": "Provisioning",
+        "ready": "Ready",
+        "skipped": "Skipped"
+      },
+      "templates": {
+        "personal": {
+          "line": "Keep daily follow-ups, standup notes, and meeting prep together.",
+          "members": {
+            "followup": {
+              "name": "Follow-up",
+              "role": "Reminds you which replies you still owe."
+            },
+            "meeting-prep": {
+              "name": "Meeting prep",
+              "role": "Prepares the links and context for upcoming meetings."
+            },
+            "standup-lead": {
+              "name": "Standup lead",
+              "role": "Keeps yesterday’s work and today’s plan current."
+            }
+          },
+          "name": "Personal team",
+          "rooms": {
+            "followups": {
+              "name": "Follow-ups",
+              "purpose": "Work through owed replies and loose ends."
+            },
+            "main": {
+              "name": "Today",
+              "purpose": "Plan the day and decide what needs attention."
+            }
+          }
+        },
+        "product": {
+          "line": "Ship a scoped product change with planning, review, investigation, and release support.",
+          "members": {
+            "investigator": {
+              "name": "Bug investigator",
+              "role": "Reproduces bugs and finds where they start."
+            },
+            "release": {
+              "name": "Release manager",
+              "role": "Keeps release blockers and readiness visible."
+            },
+            "reviewer": {
+              "name": "Code reviewer",
+              "role": "Reviews pull requests and flags risky changes."
+            },
+            "spec-lead": {
+              "name": "Spec lead",
+              "role": "Turns the product discussion into a shared scope and decisions."
+            }
+          },
+          "name": "Product team",
+          "rooms": {
+            "main": {
+              "name": "Product room",
+              "purpose": "Plan the change and coordinate the team."
+            },
+            "release": {
+              "name": "Release room",
+              "purpose": "Track readiness and what is left before shipping."
+            },
+            "review": {
+              "name": "Review room",
+              "purpose": "Discuss reviews, risks, and missing tests."
+            }
+          }
+        },
+        "release": {
+          "line": "Keep release readiness, CI failures, notes, and deploys in one room.",
+          "members": {
+            "ci": {
+              "name": "CI triager",
+              "role": "Separates flaky checks from real failures."
+            },
+            "deploy": {
+              "name": "Deploy watcher",
+              "role": "Summarizes deploys and flags failures."
+            },
+            "notes": {
+              "name": "Notes writer",
+              "role": "Drafts user-facing release notes."
+            },
+            "release-lead": {
+              "name": "Release lead",
+              "role": "Owns the readiness list and calls out blockers."
+            }
+          },
+          "name": "Release team",
+          "rooms": {
+            "alerts": {
+              "name": "Deploy alerts",
+              "purpose": "Review deploy summaries and failures."
+            },
+            "checks": {
+              "name": "Release checks",
+              "purpose": "Work through failing and flaky checks."
+            },
+            "main": {
+              "name": "Release room",
+              "purpose": "Coordinate the release and its remaining work."
+            }
+          }
+        },
+        "support": {
+          "line": "Triage bug reports and feedback with a support lead, intake, and issue triage.",
+          "members": {
+            "feedback": {
+              "name": "Feedback digest",
+              "role": "Groups feedback into themes with counts and quotes."
+            },
+            "intake": {
+              "name": "Bug intake",
+              "role": "Turns bug reports into clear, reproducible issue drafts."
+            },
+            "support-lead": {
+              "name": "Support lead",
+              "role": "Keeps unanswered questions and their links in view."
+            },
+            "triage": {
+              "name": "Issue triager",
+              "role": "Finds duplicates and asks for missing details."
+            }
+          },
+          "name": "Support team",
+          "rooms": {
+            "feedback": {
+              "name": "Feedback room",
+              "purpose": "Discuss recurring feedback themes."
+            },
+            "main": {
+              "name": "Support room",
+              "purpose": "Coordinate questions, bugs, and follow-ups."
+            },
+            "triage": {
+              "name": "Triage room",
+              "purpose": "Review new reports and decide what to file."
+            }
+          }
+        }
+      }
+    },
     "templateSkills": {
       "lines": {
         "bug-reproduction": "Write down the exact steps that show the bug before looking for its cause.",
@@ -3318,7 +3473,6 @@
         }
       }
     },
-    "orchestrationCrew": {},
     "settings": {
       "workspaceCleanup": {
         "activity": {

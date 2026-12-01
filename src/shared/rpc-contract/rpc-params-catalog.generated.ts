@@ -10,6 +10,11 @@ import {
 } from '../ai-vault/search/ai-vault-search-contract'
 import { UsageCallParams } from '../backend/backend-service-contract'
 import {
+  BotGroupTeamCreate,
+  BotGroupTeamDelete,
+  BotGroupTeamRetry
+} from '../bots/bot-group-team-schema'
+import {
   BotGroupCreate,
   BotGroupDelete,
   BotGroupNewThread,
@@ -1438,6 +1443,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.suggestions.dismiss': BotSuggestionAct,
   'bots.suggestions.start': BotSuggestionAct,
   'bots.takeOver': BotTakeOverParams,
+  'bots.teams.create': BotGroupTeamCreate,
+  'bots.teams.delete': BotGroupTeamDelete,
+  'bots.teams.list': null,
+  'bots.teams.retry': BotGroupTeamRetry,
   'bots.templates.suggest': null,
   'bots.tidyUp.get': BotTidyUpAct,
   'bots.tidyUp.now': BotTidyUpAct,

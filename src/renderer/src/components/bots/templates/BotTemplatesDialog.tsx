@@ -4,6 +4,7 @@
 // before its Create.
 import { useEffect, useRef, useState } from 'react'
 import {
+  Bot,
   ChevronLeft,
   CodeXml,
   FileText,
@@ -14,6 +15,7 @@ import {
   Rocket,
   Search,
   UserRoundCheck,
+  UsersRound,
   Wrench,
   X
 } from 'lucide-react'
@@ -41,6 +43,7 @@ import { BotTemplateDetail } from './BotTemplateDetail'
 import { BotTemplateRow } from './BotTemplateRow'
 import { botTemplateCategoryLabel } from './bot-template-labels'
 import { BotTemplatesEmpty } from './BotTemplatesEmpty'
+import { BotTeamsPanel } from './BotTeamsPanel'
 
 // Below this dialog width the detail column folds away (the @max-[56rem] classes, 896px) and a row opens
 // the detail in place of the list.
@@ -78,6 +81,7 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
   const [picked, setPicked] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<BotTemplateCategory | null>(null)
+  const [view, setView] = useState<'bots' | 'teams'>('bots')
   const [inPlace, setInPlace] = useState(false)
   const [creating, setCreating] = useState<Creating | null>(null)
   const contentRef = useRef<HTMLDivElement>(null)
@@ -128,6 +132,9 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
   }, [inPlace])
 
   const onKeyDown = (event: React.KeyboardEvent): void => {
+    if (view !== 'bots') {
+      return
+    }
     if (inPlace && narrow()) {
       return
     }
@@ -169,7 +176,7 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
         }}
         onEscapeKeyDown={(event) => {
           // A typed search clears first; the next Esc closes.
-          if (query) {
+          if (view === 'bots' && query) {
             event.preventDefault()
             setQuery('')
           }
@@ -177,24 +184,54 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
         onKeyDown={onKeyDown}
       >
         <div className="flex items-center gap-2 border-b border-border py-3.5 pr-4 pl-6">
-          <DialogTitle className="min-w-0 flex-1">
-            {t('bots.templates.title', 'Bot templates')}
+          <DialogTitle className="shrink-0">
+            {view === 'teams'
+              ? t('bots.teams.title', 'Team templates')
+              : t('bots.templates.title', 'Bot templates')}
           </DialogTitle>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              onClose()
-              openBotShareLink(null)
+          <ToggleGroup
+            type="single"
+            orientation="horizontal"
+            variant="segmented-pill"
+            size="xs"
+            spacing={0}
+            value={view}
+            aria-label={t('bots.teams.viewLabel', 'Templates view')}
+            onValueChange={(value) => {
+              if (value === 'bots' || value === 'teams') {
+                setView(value)
+              }
             }}
           >
-            <Link2 className="size-4" />
-            {t('bots.templates.fromLink', 'From a link')}
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => openNewBot({ template: null })}>
-            <Plus className="size-4" />
-            {t('bots.templates.blank', 'Blank bot')}
-          </Button>
+            <ToggleGroupItem value="bots">
+              <Bot className="size-3" aria-hidden />
+              {t('bots.teams.viewBots', 'Bots')}
+            </ToggleGroupItem>
+            <ToggleGroupItem value="teams">
+              <UsersRound className="size-3" aria-hidden />
+              {t('bots.teams.viewTeams', 'Teams')}
+            </ToggleGroupItem>
+          </ToggleGroup>
+          <div className="min-w-0 flex-1" />
+          {view === 'bots' ? (
+            <>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  onClose()
+                  openBotShareLink(null)
+                }}
+              >
+                <Link2 className="size-4" />
+                {t('bots.templates.fromLink', 'From a link')}
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => openNewBot({ template: null })}>
+                <Plus className="size-4" />
+                {t('bots.templates.blank', 'Blank bot')}
+              </Button>
+            </>
+          ) : null}
           <div className="mx-1 h-5 w-px bg-border/50" aria-hidden />
           <Tooltip>
             <TooltipTrigger asChild>
@@ -213,144 +250,148 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
             </TooltipContent>
           </Tooltip>
         </div>
-        <div className="flex min-h-0">
-          {/* Narrow toggles sit on wrappers without a display class, so the two never compete. */}
-          <div className={cn('min-w-0 flex-1', inPlace && '@max-[56rem]:hidden')}>
-            <div className="flex h-full flex-col">
-              <div className="shrink-0 px-6 pt-4 pb-2">
-                <div className="relative">
-                  <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    ref={searchRef}
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    placeholder={t('bots.templates.search', 'Search templates')}
-                    aria-label={t('bots.templates.search', 'Search templates')}
-                    inset="leadingIcon"
-                  />
-                </div>
-                <div
-                  ref={bindHorizontalWheelScroll}
-                  className="-mx-1 mt-1 overflow-x-auto p-1 hover-scrollbar-x"
-                >
-                  <ToggleGroup
-                    type="single"
-                    orientation="horizontal"
-                    variant="chip"
-                    size="xs"
-                    spacing={1.5}
-                    value={category ?? 'all'}
-                    aria-label={t('bots.templates.filterCategory', 'Filter by category')}
-                    className="w-max"
-                    onValueChange={(value) => {
-                      setCategory(
-                        BOT_TEMPLATE_CATEGORIES.find((option) => option === value) ?? null
-                      )
-                      listRef.current?.scrollTo({ top: 0 })
-                    }}
-                  >
-                    <ToggleGroupItem value="all">
-                      <LayoutGrid className="size-3" aria-hidden />
-                      {t('bots.templates.allCategories', 'All')}
-                    </ToggleGroupItem>
-                    {BOT_TEMPLATE_CATEGORIES.map((option) => {
-                      const Icon = CATEGORY_ICONS[option]
-                      return (
-                        <ToggleGroupItem key={option} value={option}>
-                          <Icon className="size-3" aria-hidden />
-                          {label(option)}
-                        </ToggleGroupItem>
-                      )
-                    })}
-                  </ToggleGroup>
-                </div>
-              </div>
-              <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
-                {shown.length === 0 ? (
-                  <BotTemplatesEmpty
-                    query={query}
-                    onClear={() => {
-                      setQuery('')
-                      searchRef.current?.focus()
-                    }}
-                    onBlank={() => openNewBot({ template: null, purpose: query.trim() })}
-                  />
-                ) : (
-                  <div
-                    role="listbox"
-                    aria-label={t('bots.templates.title', 'Bot templates')}
-                    className="px-6 pb-8"
-                  >
-                    {groups.map((group) => {
-                      const Icon = CATEGORY_ICONS[group.category]
-                      return (
-                        <section
-                          key={group.category}
-                          role="group"
-                          aria-label={label(group.category)}
-                        >
-                          <h2 className="sticky top-0 z-[5] flex items-center gap-1.5 bg-popover py-2 text-xs font-medium text-muted-foreground">
-                            <Icon className="size-3 shrink-0" aria-hidden />
-                            {label(group.category)}
-                          </h2>
-                          {group.templates.map((template) => (
-                            <BotTemplateRow
-                              key={template.id}
-                              template={template}
-                              current={template.id === selected?.id}
-                              rowRef={(element) => {
-                                if (element) {
-                                  rows.current.set(template.id, element)
-                                } else {
-                                  rows.current.delete(template.id)
-                                }
-                              }}
-                              onSelect={() => {
-                                pick(template)
-                                if (narrow()) {
-                                  setInPlace(true)
-                                }
-                              }}
-                              onUse={() => startFrom(template)}
-                            />
-                          ))}
-                        </section>
-                      )
-                    })}
+        {view === 'teams' ? (
+          <BotTeamsPanel onClose={onClose} />
+        ) : (
+          <div className="flex min-h-0">
+            {/* Narrow toggles sit on wrappers without a display class, so the two never compete. */}
+            <div className={cn('min-w-0 flex-1', inPlace && '@max-[56rem]:hidden')}>
+              <div className="flex h-full flex-col">
+                <div className="shrink-0 px-6 pt-4 pb-2">
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      ref={searchRef}
+                      value={query}
+                      onChange={(event) => setQuery(event.target.value)}
+                      placeholder={t('bots.templates.search', 'Search templates')}
+                      aria-label={t('bots.templates.search', 'Search templates')}
+                      inset="leadingIcon"
+                    />
                   </div>
-                )}
-              </div>
-            </div>
-          </div>
-          {selected && inPlace ? (
-            <div className="min-w-0 flex-1 @min-[56rem]:hidden">
-              <div className="flex h-full flex-col">
-                <div className="shrink-0 px-4 pt-3">
-                  <Button variant="ghost" size="xs" onClick={() => setInPlace(false)}>
-                    <ChevronLeft />
-                    {t('bots.templates.allTemplates', 'All templates')}
-                  </Button>
+                  <div
+                    ref={bindHorizontalWheelScroll}
+                    className="-mx-1 mt-1 overflow-x-auto p-1 hover-scrollbar-x"
+                  >
+                    <ToggleGroup
+                      type="single"
+                      orientation="horizontal"
+                      variant="chip"
+                      size="xs"
+                      spacing={1.5}
+                      value={category ?? 'all'}
+                      aria-label={t('bots.templates.filterCategory', 'Filter by category')}
+                      className="w-max"
+                      onValueChange={(value) => {
+                        setCategory(
+                          BOT_TEMPLATE_CATEGORIES.find((option) => option === value) ?? null
+                        )
+                        listRef.current?.scrollTo({ top: 0 })
+                      }}
+                    >
+                      <ToggleGroupItem value="all">
+                        <LayoutGrid className="size-3" aria-hidden />
+                        {t('bots.templates.allCategories', 'All')}
+                      </ToggleGroupItem>
+                      {BOT_TEMPLATE_CATEGORIES.map((option) => {
+                        const Icon = CATEGORY_ICONS[option]
+                        return (
+                          <ToggleGroupItem key={option} value={option}>
+                            <Icon className="size-3" aria-hidden />
+                            {label(option)}
+                          </ToggleGroupItem>
+                        )
+                      })}
+                    </ToggleGroup>
+                  </div>
                 </div>
-                <BotTemplateDetail
-                  key={selected.id}
-                  template={selected}
-                  onUse={() => startFrom(selected)}
-                />
+                <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
+                  {shown.length === 0 ? (
+                    <BotTemplatesEmpty
+                      query={query}
+                      onClear={() => {
+                        setQuery('')
+                        searchRef.current?.focus()
+                      }}
+                      onBlank={() => openNewBot({ template: null, purpose: query.trim() })}
+                    />
+                  ) : (
+                    <div
+                      role="listbox"
+                      aria-label={t('bots.templates.title', 'Bot templates')}
+                      className="px-6 pb-8"
+                    >
+                      {groups.map((group) => {
+                        const Icon = CATEGORY_ICONS[group.category]
+                        return (
+                          <section
+                            key={group.category}
+                            role="group"
+                            aria-label={label(group.category)}
+                          >
+                            <h2 className="sticky top-0 z-[5] flex items-center gap-1.5 bg-popover py-2 text-xs font-medium text-muted-foreground">
+                              <Icon className="size-3 shrink-0" aria-hidden />
+                              {label(group.category)}
+                            </h2>
+                            {group.templates.map((template) => (
+                              <BotTemplateRow
+                                key={template.id}
+                                template={template}
+                                current={template.id === selected?.id}
+                                rowRef={(element) => {
+                                  if (element) {
+                                    rows.current.set(template.id, element)
+                                  } else {
+                                    rows.current.delete(template.id)
+                                  }
+                                }}
+                                onSelect={() => {
+                                  pick(template)
+                                  if (narrow()) {
+                                    setInPlace(true)
+                                  }
+                                }}
+                                onUse={() => startFrom(template)}
+                              />
+                            ))}
+                          </section>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
-          ) : null}
-          {selected ? (
-            <aside className="w-[30%] min-w-100 shrink-0 border-l border-border @max-[56rem]:hidden">
-              <div className="flex h-full flex-col">
-                <BotTemplateDetail
-                  key={selected.id}
-                  template={selected}
-                  onUse={() => startFrom(selected)}
-                />
+            {selected && inPlace ? (
+              <div className="min-w-0 flex-1 @min-[56rem]:hidden">
+                <div className="flex h-full flex-col">
+                  <div className="shrink-0 px-4 pt-3">
+                    <Button variant="ghost" size="xs" onClick={() => setInPlace(false)}>
+                      <ChevronLeft />
+                      {t('bots.templates.allTemplates', 'All templates')}
+                    </Button>
+                  </div>
+                  <BotTemplateDetail
+                    key={selected.id}
+                    template={selected}
+                    onUse={() => startFrom(selected)}
+                  />
+                </div>
               </div>
-            </aside>
-          ) : null}
-        </div>
+            ) : null}
+            {selected ? (
+              <aside className="w-[30%] min-w-100 shrink-0 border-l border-border @max-[56rem]:hidden">
+                <div className="flex h-full flex-col">
+                  <BotTemplateDetail
+                    key={selected.id}
+                    template={selected}
+                    onUse={() => startFrom(selected)}
+                  />
+                </div>
+              </aside>
+            ) : null}
+          </div>
+        )}
       </DialogContent>
       {/* A sibling, not a child, so its keys and Esc never reach the templates list under it. */}
       {creating ? (
