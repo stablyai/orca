@@ -160,8 +160,19 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     expect(draftsAfter[0]).toMatchObject({ state: 'waiting' })
     expect(draftsAfter[0]?.paused).toBeFalsy()
 
-    // Ending the interrupted turn wakes delivery without restarting the process.
+    // Ending the interrupted turn drains the still-queued user prompt without restarting the process.
     await providerTurn(rig, working, 'interrupted')
+
+    let queuedId: string | undefined
+    await eventually(() => {
+      const queuedCall = rig!.dispatch.mock.calls.find((call) =>
+        JSON.stringify(call[0]?.body ?? '').includes('Queued user follow-up')
+      )
+      expect(queuedCall).toBeDefined()
+      queuedId = queuedCall?.[0]?.clientMessageId
+    })
+    await rig.settleAccepted(queuedId!, 'working')
+    await providerTurn(rig, queuedId!, 'completed')
 
     await eventually(() => {
       const dispatched = rig!.dispatch.mock.calls.map((call) => JSON.stringify(call[0]?.body ?? ''))
@@ -399,7 +410,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
       )
     }
 
-    expect(rig.interruptTurn).toHaveBeenCalledTimes(1)
+    await eventually(() => expect(rig!.interruptTurn).toHaveBeenCalledTimes(1))
     releaseInterrupt?.()
   })
 
