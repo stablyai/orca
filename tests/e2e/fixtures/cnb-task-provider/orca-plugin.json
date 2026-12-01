@@ -1,0 +1,13 @@
+{
+  "manifestVersion": 2,
+  "id": "cnb-tasks",
+  "name": "CNB fixture",
+  "version": "0.1.0",
+  "description": "Read-only native Tasks journey fixture",
+  "engines": { "orca": ">=1.4.276" },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "worker.js",
+  "contributes": {},
+  "capabilities": [{ "kind": "storage:own" }, { "kind": "secrets:own" }]
+}

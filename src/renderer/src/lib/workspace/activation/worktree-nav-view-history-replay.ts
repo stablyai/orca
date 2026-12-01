@@ -26,6 +26,7 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
       githubTaskDrawerWorkItem: null,
       taskPageData: {
         ...state.taskPageData,
+        openCnbDetail: undefined,
         openGitHubWorkItem: undefined,
         openGitHubSourceContext: undefined,
         openGitHubInitialTab: undefined,
@@ -39,11 +40,20 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
     }))
     return
   }
+  if (entry.source === 'cnb') {
+    useAppStore.setState({
+      activeView: 'tasks',
+      githubTaskDrawerWorkItem: null,
+      taskPageData: { taskSource: 'github', openCnbDetail: entry.target }
+    })
+    return
+  }
   if (entry.source === 'github') {
     useAppStore.setState((state) => ({
       activeView: 'tasks',
       taskPageData: {
         ...state.taskPageData,
+        openCnbDetail: undefined,
         taskSource: 'github',
         preselectedRepoId: entry.workItem.repoId,
         openGitHubWorkItem: entry.workItem,
@@ -65,6 +75,7 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
       githubTaskDrawerWorkItem: null,
       taskPageData: {
         ...state.taskPageData,
+        openCnbDetail: undefined,
         taskSource: 'gitlab',
         preselectedRepoId: entry.workItem.repoId,
         openGitHubWorkItem: undefined,
@@ -86,6 +97,7 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
       githubTaskDrawerWorkItem: null,
       taskPageData: {
         ...state.taskPageData,
+        openCnbDetail: undefined,
         taskSource: 'jira',
         openGitHubWorkItem: undefined,
         openGitHubSourceContext: undefined,
@@ -105,6 +117,7 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
     githubTaskDrawerWorkItem: null,
     taskPageData: {
       ...state.taskPageData,
+      openCnbDetail: undefined,
       taskSource: 'linear',
       openGitHubWorkItem: undefined,
       openGitHubSourceContext: undefined,

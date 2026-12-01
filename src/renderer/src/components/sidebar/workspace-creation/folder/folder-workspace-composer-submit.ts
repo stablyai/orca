@@ -1,3 +1,4 @@
+import { cnbAttachmentFromNote } from '../../../../../../shared/workspace-attachments/cnb-attachment-from-note'
 import { toast } from 'sonner'
 import {
   buildFolderWorkspaceStartupPayload,
@@ -206,6 +207,7 @@ export async function submitFolderWorkspaceCreate({
     name: workspaceName,
     // Retain the SSH target even when another host owns the focused runtime.
     connectionId: projectGroup.connectionId ?? null,
+    ...(!linkedWorkItem ? cnbAttachmentFromNote(note) : {}),
     linkedTask: toFolderWorkspaceLinkedTask(linkedWorkItem),
     ...(linkedTaskSourceContext ? { linkedTaskSourceContext } : {}),
     ...(quickAgent ? { createdWithAgent: quickAgent } : {}),
