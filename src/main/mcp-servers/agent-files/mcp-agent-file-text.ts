@@ -1,5 +1,5 @@
 // Orca's entries in an agent's own MCP file, edited as text so every other byte stays as written.
-// Grok's TOML holds them in one marker block per Orca; Cursor's and Droid's JSON can't carry a marker,
+// Grok's TOML holds them in one marker block per Orca; the other agents' JSON can't carry a marker,
 // so an entry there is Orca's only while it still holds exactly what Orca wrote (the ledger's copy).
 import { isDeepStrictEqual } from 'node:util'
 import type { McpFileAgent } from '../../../shared/mcp-servers/mcp-servers'
@@ -28,7 +28,8 @@ export type McpAgentFileFormat = 'toml' | 'json'
 const SERVERS_KEY: Record<McpFileAgent, string> = {
   grok: 'mcp_servers',
   cursor: 'mcpServers',
-  droid: 'mcpServers'
+  droid: 'mcpServers',
+  antigravity: 'mcpServers'
 }
 
 export type McpAgentFileEdit = {
@@ -190,7 +191,8 @@ export function withOrcaEntries(
   const values = [...entries].map(
     ([name, entry]) => [name, mcpAgentFileValue(edit.agent, entry)] as const
   )
-  if (base === null) {
+  // An empty file has no object to add them to yet.
+  if (base === null || base.trim() === '') {
     return `${JSON.stringify({ [key]: Object.fromEntries(values) }, null, 2)}\n`
   }
   return hasMcpServersTable(edit, base)

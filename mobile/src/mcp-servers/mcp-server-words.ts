@@ -13,7 +13,8 @@ import type { PhoneMcpServer, PhoneMcpWorkspaces } from './mcp-server-operations
 export const MCP_AGENT_FILES: Record<McpFileAgent, string> = {
   grok: '~/.grok/config.toml',
   cursor: '~/.cursor/mcp.json',
-  droid: '~/.factory/mcp.json'
+  droid: '~/.factory/mcp.json',
+  antigravity: '~/.gemini/config/mcp_config.json'
 }
 
 export const isMcpFileAgent = (agent: string): agent is McpFileAgent =>

@@ -24,7 +24,7 @@ export const blockedForClaude = defineFixture({
           target={{ kind: 'local' }}
           server={server}
           agents={['claude', 'codex', 'opencode', 'copilot', 'pi']}
-          agentFiles={{ grok: false, cursor: false, droid: false }}
+          agentFiles={{ grok: false, cursor: false, droid: false, antigravity: false }}
           agentProblems={{
             claude: { kind: 'blocked', detail: 'Blocked by your organization’s Claude settings' }
           }}

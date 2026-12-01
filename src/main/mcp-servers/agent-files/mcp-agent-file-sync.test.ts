@@ -92,7 +92,7 @@ async function setUp() {
   return { homeDir, folder, paths }
 }
 
-describe("Orca's servers in Grok's, Cursor's and Droid's own MCP files", () => {
+describe("Orca's servers in agents' own MCP files", () => {
   it('withdrawing consent leaves each file as it was plus only the user’s own edits', async () => {
     const { homeDir, folder, paths } = await setUp()
     const app = instance(folder, homeDir, join(homeDir, 'one', 'orca'))
@@ -149,6 +149,29 @@ describe("Orca's servers in Grok's, Cursor's and Droid's own MCP files", () => {
     expect(read(paths.cursor)).toBe(
       CURSOR_BEFORE.replace('"theme": "dark"', '"theme": "light",\n  "editor": "vim"')
     )
+  })
+
+  // agy leaves an empty file behind, which must read as no servers rather than as unparseable.
+  it('fills Antigravity’s empty MCP file and empties it again on withdrawal', async () => {
+    const { homeDir, folder } = await setUp()
+    const path = join(homeDir, '.gemini', 'config', 'mcp_config.json')
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, '')
+    const app = instance(folder, homeDir, join(homeDir, 'orca'))
+    await setMcpAgentFileAllowed('antigravity', true, folder)
+    await syncMcpAgentFiles(app)
+
+    const agy = JSON.parse(read(path))
+    const [name] = serverKeys(agy, 'postgres')
+    expect(agy.mcpServers[name!]).toEqual({
+      command: join(homeDir, 'orca', 'bin', 'orca'),
+      args: ['mcp', 'connect', expect.any(String), '--agent', 'antigravity'],
+      env: { ORCA_USER_DATA_PATH: join(homeDir, 'orca') }
+    })
+
+    await setMcpAgentFileAllowed('antigravity', false, folder)
+    await syncMcpAgentFiles(app)
+    expect(read(path)).toBe('')
   })
 
   it('renames entries an earlier Orca wrote under the plain server name on the next sync', async () => {
