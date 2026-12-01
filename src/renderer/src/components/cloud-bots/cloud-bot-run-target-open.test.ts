@@ -5,7 +5,7 @@ import { CLOUD_BOTS_RUN_WIRE_FIXTURES } from '../../../../shared/cloud-bots/clou
 const mocks = vi.hoisted(() => ({
   call: vi.fn(),
   page: vi.fn(),
-  open: vi.fn(async () => true),
+  open: vi.fn(async (_runId: string, _workspace: unknown, _name: string) => true),
   error: vi.fn((_message: string) => undefined),
   info: vi.fn(
     (_message: string, _options?: { action?: { label: string; onClick: () => void } }) => undefined
