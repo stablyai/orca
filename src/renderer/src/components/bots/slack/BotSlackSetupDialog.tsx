@@ -383,9 +383,6 @@ export function BotSlackSetupDialog({
       ? t('bots.slack.setup.connectAnother', 'Connect another Slack workspace')
       : t('bots.slack.setup.connect', 'Connect Slack')
   const aside = useSetupStepAside()
-  if (!open) {
-    return null
-  }
   const frame = (body: React.JSX.Element): React.JSX.Element => (
     <ConnectorSetupDialog
       open
@@ -399,7 +396,7 @@ export function BotSlackSetupDialog({
       {body}
     </ConnectorSetupDialog>
   )
-  return (
+  return open ? (
     <OrcaCloudSignInGate
       hostId={bot.hostId}
       title={title}
@@ -416,5 +413,5 @@ export function BotSlackSetupDialog({
         frame={frame}
       />
     </OrcaCloudSignInGate>
-  )
+  ) : null
 }
