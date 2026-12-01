@@ -15,6 +15,11 @@ import {
 } from '../orchestration/mailbox/questions/question-party-facts'
 import { mailTakerKey, sessionMailTaker } from '../orchestration/db/messages/mail-taker'
 import { isMailboxTerminalTakingInput } from '../orchestration/mailbox/routing/mailbox-owner'
+import { terminalPhaseInTurn } from '../orchestration/terminal-authority/release/worker-auto-release-activity'
+import {
+  AGENT_SMART_KEY_STEP_MS,
+  resolveAgentStopWrites
+} from '../../../shared/terminal/input/agent-smart-keys'
 
 const OrcaRuntimeSidebarBase: typeof OrcaRuntimeWithAgentTransitions = ORCA_SIDEBAR_INPUTS_IS_MAIN
   ? OrcaRuntimeWithSidebarTemporal
@@ -24,10 +29,74 @@ export abstract class OrcaRuntimeWithAgentQuestions extends OrcaRuntimeSidebarBa
   /** Decides when an agent question's asker is told its taker stopped without answering. */
   questionReconciler: QuestionReconciler | null = null
   private stopQuestionReconciler: (() => void) | undefined
+  private readonly inFlightTerminalInterrupts = new Set<string>()
 
-  /** Resolve a live PTY mailbox terminal without waking or probing it. */
-  resolveMailboxTerminal(handle: string) {
-    return this.orchestrationMailboxDeliveryTarget.resolveTerminal(handle)
+  /**
+   * Fire the agent's safe Stop key directly to a connected, in-turn worker PTY in O(1) without
+   * scanning unrelated PTYs, waiting on endpoint reattach, or interrupting a foreground shell.
+   */
+  interruptDirectLiveWorkerTerminal(handle: string, mailboxHandle: string): void {
+    const ptyId = this.getLivePtyForHandle(handle)?.pty.ptyId ?? this.handles.get(handle)?.ptyId
+    const pty = ptyId ? this.ptysById.get(ptyId) : undefined
+    if (!ptyId || !pty?.connected) {
+      return
+    }
+    const writes = resolveAgentStopWrites(this.getPaneTerminalAgent(ptyId))
+    if (writes.length === 0 || this.inFlightTerminalInterrupts.has(ptyId)) {
+      return
+    }
+    const terminal = this.getOrchestrationMailboxTerminal(ptyId)
+    if (
+      !terminal ||
+      this.orchestrationMailboxOwner.resolve(terminal, mailboxHandle, {
+        routeDirectMail: false
+      }) !== mailboxHandle
+    ) {
+      return
+    }
+    const terminalInTurn =
+      (terminal.lastAgentStatusObservedLive &&
+        (terminal.lastAgentStatus === 'working' || terminal.lastAgentStatus === 'permission')) ||
+      terminal.paneKeys.some((paneKey) =>
+        terminalPhaseInTurn(this.agentTransitions.phaseOf(paneKey))
+      )
+    if (!terminalInTurn) {
+      return
+    }
+    this.inFlightTerminalInterrupts.add(ptyId)
+    const release = () => {
+      this.inFlightTerminalInterrupts.delete(ptyId)
+    }
+    const writeSequence = () => {
+      const writeStep = (index: number) => {
+        if (this.ptysById.get(ptyId)?.connected !== true) {
+          release()
+          return
+        }
+        this.ptyController?.write(ptyId, writes[index]!, 'orchestration')
+        if (index + 1 < writes.length) {
+          setTimeout(() => writeStep(index + 1), AGENT_SMART_KEY_STEP_MS)
+        } else {
+          release()
+        }
+      }
+      writeStep(0)
+    }
+    const probe = this.mailForegroundShellProbe(ptyId)
+    if (!probe) {
+      writeSequence()
+      return
+    }
+    void probe
+      .read()
+      .then((inShell) => {
+        if (inShell) {
+          release()
+          return
+        }
+        writeSequence()
+      })
+      .catch(release)
   }
 
   protected startQuestionReconciler(

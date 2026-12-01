@@ -2,10 +2,8 @@ import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
   ORCHESTRATION_CONTRACT_VERSION
 } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
-import type {
-  RuntimeOrchestrationEnvelope,
-  RuntimeRpcResponse
-} from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { sendOnVerifiedFederationRuntime } from './federation-send-interrupt-capability'
+import type { RuntimeOrchestrationEnvelope } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   isOrchestrationMutation,
   orchestrationMigrationData
@@ -52,6 +50,7 @@ export class RuntimeOrchestrationFederation {
   private stopVerifiedWatch: (() => void) | null = null
   /** Worker server -> runtime incarnation that last proved the orchestration contract. */
   private readonly contractVerifiedRuntimeIds = new Map<string, string>()
+  private readonly verifiedRuntimeCapabilities = new Map<string, ReadonlySet<string>>()
 
   constructor(
     private readonly runtime: FederationRuntime,
@@ -116,31 +115,20 @@ export class RuntimeOrchestrationFederation {
       )
     const response =
       isOrchestrationMutation(method, params) && !internal?.contractVerified
-        ? await this.sendOnContractVerifiedRuntime(transport, selector, send, timeoutMs, internal)
+        ? await sendOnVerifiedFederationRuntime({
+            selector,
+            method,
+            params,
+            verifiedRuntimeIds: this.contractVerifiedRuntimeIds,
+            verifiedCapabilities: this.verifiedRuntimeCapabilities,
+            send,
+            verify: () => this.verifyWorkerServerContract(transport, selector, timeoutMs, internal)
+          })
         : await send()
     if (response.ok === false) {
       throw new OrchestrationError(response.error.code, response.error.message, response.error.data)
     }
     return response.result
-  }
-
-  /** Pins a mutation to the incarnation that proved the contract, so a restarted host refuses it before any effect. */
-  private async sendOnContractVerifiedRuntime(
-    transport: OrchestrationEnvironmentTransport,
-    selector: string,
-    send: (expectedRuntimeId: string) => Promise<RuntimeRpcResponse<unknown>>,
-    timeoutMs: number | undefined,
-    internal: OrchestrationEnvironmentCallOptions | undefined
-  ): Promise<RuntimeRpcResponse<unknown>> {
-    const verifiedRuntimeId = this.contractVerifiedRuntimeIds.get(selector)
-    if (verifiedRuntimeId) {
-      const response = await send(verifiedRuntimeId)
-      if (response.ok || response.error.code !== 'runtime_environment_changed') {
-        return response
-      }
-      this.contractVerifiedRuntimeIds.delete(selector)
-    }
-    return send(await this.verifyWorkerServerContract(transport, selector, timeoutMs, internal))
   }
 
   /** Proves the current orchestration contract and returns the incarnation that proved it. */
@@ -174,6 +162,7 @@ export class RuntimeOrchestrationFederation {
       )
     }
     this.contractVerifiedRuntimeIds.set(selector, statusResponse._meta.runtimeId)
+    this.verifiedRuntimeCapabilities.set(selector, new Set(status.capabilities ?? []))
     return statusResponse._meta.runtimeId
   }
 

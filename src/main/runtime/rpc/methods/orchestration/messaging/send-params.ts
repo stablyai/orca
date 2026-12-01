@@ -73,17 +73,17 @@ export const SendParams = lazyZodSchema(() =>
             message: `--interrupt cannot be used with --type ${params.type}.`,
             path: ['interrupt']
           })
-        } else if (params.to && isGroupAddress(params.to)) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            message: '--interrupt targets a single worker, not a group address.',
-            path: ['interrupt']
-          })
         } else if (params.on !== undefined || params.onClient !== undefined) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
             message:
               '--interrupt targets a worker Dispatch (`--to dispatch:<id>`), not --on or --on-client peer mail.',
+            path: ['interrupt']
+          })
+        } else if (!params.to?.startsWith('dispatch:') || params.to.length <= 'dispatch:'.length) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: '--interrupt requires --to dispatch:<id>.',
             path: ['interrupt']
           })
         }

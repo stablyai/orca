@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+  ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY
+} from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { dispatch as dispatchCliCommand } from '../../dispatch/dispatch'
 import { RuntimeClient } from '../../runtime/client'
 
@@ -15,7 +18,7 @@ describe('orchestration send --interrupt CLI handling', () => {
         return {
           id: 'req_status',
           ok: true,
-          result: { capabilities: [] },
+          result: { capabilities: [ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY] },
           _meta: { runtimeId: 'rt_old' }
         }
       }
@@ -40,10 +43,10 @@ describe('orchestration send --interrupt CLI handling', () => {
       message: "This Orca doesn't support orchestration send --interrupt yet."
     })
     expect(callSpy).toHaveBeenCalledTimes(1)
-    expect(callSpy).toHaveBeenCalledWith('status.get')
+    expect(callSpy).toHaveBeenCalledWith('status.get', undefined, { timeoutMs: 15_000 })
   })
 
-  it('forwards interrupt: true on a capable runtime and skips status.get when --interrupt is absent', async () => {
+  it('reuses the contract status probe so supported --interrupt makes only one status.get call', async () => {
     const client = new RuntimeClient('/tmp/orca-unused', 1_000, null, null)
     const calls: { method: string; params: unknown }[] = []
     vi.spyOn(client, 'call').mockImplementation(async (method: string, params?: unknown) => {
@@ -52,7 +55,12 @@ describe('orchestration send --interrupt CLI handling', () => {
         return {
           id: 'req_status',
           ok: true,
-          result: { capabilities: [ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY] },
+          result: {
+            capabilities: [
+              ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+              ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY
+            ]
+          },
           _meta: { runtimeId: 'rt_new' }
         }
       }
@@ -72,21 +80,6 @@ describe('orchestration send --interrupt CLI handling', () => {
       flags: new Map<string, string | boolean>([
         ['from', 'term_coord'],
         ['to', 'dispatch:ctx_1'],
-        ['subject', 'Normal'],
-        ['body', 'No interrupt']
-      ]),
-      client,
-      cwd: '/tmp',
-      json: true
-    })
-    expect(calls.map((entry) => entry.method)).toEqual(['orchestration.send'])
-    expect(calls[0]?.params).not.toHaveProperty('interrupt')
-
-    calls.length = 0
-    await dispatchCliCommand(['orchestration', 'send'], {
-      flags: new Map<string, string | boolean>([
-        ['from', 'term_coord'],
-        ['to', 'dispatch:ctx_1'],
         ['subject', 'Pivot'],
         ['body', 'New instructions'],
         ['interrupt', true]
@@ -95,6 +88,8 @@ describe('orchestration send --interrupt CLI handling', () => {
       cwd: '/tmp',
       json: true
     })
+    // Reusing ensureOrchestrationContractCompatible means a second call also adds zero status.get calls.
+    await client.ensureOrchestrationContractCompatible()
     expect(calls.map((entry) => entry.method)).toEqual(['status.get', 'orchestration.send'])
     expect(calls[1]?.params).toMatchObject({ interrupt: true })
   })

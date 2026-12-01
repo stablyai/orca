@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { OrchestrationDb } from '../../db/orchestration-db'
-import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
+import { closeRemoteRunLink, openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { adoptRemoteAttempt } from '../../db/remote-owned/remote-placements'
 import type { OrchestrationWorkerServer } from '../environment-transport'
+import { sendOnVerifiedFederationRuntime } from '../federation-send-interrupt-capability'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { eraseRpcMethods, type RpcContext } from '../../../rpc/core'
 import { ORCHESTRATION_SEND_METHODS } from '../../../rpc/methods/orchestration/messaging/send-methods'
-import { getOrchestrationPeerCapabilityCache } from '../orchestration-peer-capability-cache'
 import { routeRemoteOwnedCall } from './remote-owned-route'
 
 describe('remote-owned orchestration.send --interrupt', () => {
@@ -59,15 +59,8 @@ describe('remote-owned orchestration.send --interrupt', () => {
 
   afterEach(() => db.close())
 
-  it('forwards interrupt: true over the remote send route with no extra status fetch when cached', async () => {
+  it('forwards interrupt: true over the remote send route with no extra status fetch or resolver call', async () => {
     const { dispatchId } = seedRemoteDispatch()
-    getOrchestrationPeerCapabilityCache(runtime).remember(
-      SERVER.peerFingerprint,
-      'rt_peer',
-      ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY,
-      true
-    )
-
     const method = eraseRpcMethods(ORCHESTRATION_SEND_METHODS)[0]!
     const params = {
       from: 'term_coord',
@@ -101,14 +94,9 @@ describe('remote-owned orchestration.send --interrupt', () => {
     )
   })
 
-  it('refuses --interrupt clearly when the paired server is an older runtime', async () => {
-    const { dispatchId } = seedRemoteDispatch()
-    getOrchestrationPeerCapabilityCache(runtime).remember(
-      SERVER.peerFingerprint,
-      'rt_peer_old',
-      ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY,
-      false
-    )
+  it('refuses a closed remote link locally with zero network calls', async () => {
+    const { link, dispatchId } = seedRemoteDispatch()
+    closeRemoteRunLink(db, link.conversation_id, 'Re-paired', () => {})
 
     const method = eraseRpcMethods(ORCHESTRATION_SEND_METHODS)[0]!
     const params = {
@@ -127,11 +115,39 @@ describe('remote-owned orchestration.send --interrupt', () => {
         params,
         ctx
       )
-    ).rejects.toMatchObject({
-      code: 'unsupported_capability',
-      message:
-        "LinuxBox's Orca doesn't support orchestration send --interrupt yet. No effects were applied."
-    })
+    ).rejects.toMatchObject({ code: 'remote_link_closed' })
     expect(callServer).not.toHaveBeenCalled()
+  })
+
+  it('re-verifies on paired server downgrade and refuses --interrupt before sending', async () => {
+    const verifiedRuntimeIds = new Map([['env_peer', 'rt_new']])
+    const verifiedCapabilities = new Map<string, ReadonlySet<string>>([
+      ['env_peer', new Set([ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY])]
+    ])
+    const send = vi.fn().mockResolvedValueOnce({
+      id: 'r1',
+      ok: false as const,
+      error: { code: 'runtime_environment_changed', message: 'Runtime restarted' }
+    })
+    const verify = vi.fn(async () => {
+      verifiedRuntimeIds.set('env_peer', 'rt_downgraded')
+      verifiedCapabilities.set('env_peer', new Set())
+      return 'rt_downgraded'
+    })
+
+    await expect(
+      sendOnVerifiedFederationRuntime({
+        selector: 'env_peer',
+        method: 'orchestration.send',
+        params: { to: 'dispatch:ctx_1', subject: 'Stop', interrupt: true },
+        verifiedRuntimeIds,
+        verifiedCapabilities,
+        send,
+        verify
+      })
+    ).rejects.toMatchObject({ code: 'unsupported_capability' })
+
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(verify).toHaveBeenCalledTimes(1)
   })
 })

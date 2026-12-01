@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { resolveAgentStopWrites } from '../../../../../../shared/terminal/input/agent-smart-keys'
 import { agentJournalSubmissionKey } from '../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -187,6 +188,7 @@ describe('orchestration.send --interrupt', () => {
     await driveToLiveIdle(runtime)
     // Mark the terminal agent as actively working.
     runtime.onPtyData(PTY_ID, '\x1b]0;⠋ Working on task\x07', 20)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
     write.mockClear()
 
     await sendMethod.handler(
@@ -202,15 +204,15 @@ describe('orchestration.send --interrupt', () => {
 
     await eventually(() => {
       const writes = write.mock.calls.map((call) => String(call[1]))
-      expect(writes.indexOf('\x03')).toBeGreaterThanOrEqual(0)
+      expect(writes.indexOf('\x1b')).toBeGreaterThanOrEqual(0)
     })
 
-    // Once the terminal agent stops its turn in response to Ctrl+C, normal mail wakes it.
+    // Once the terminal agent stops its turn in response to Escape, normal mail wakes it.
     runtime.onPtyData(PTY_ID, '\x1b]0;Codex done\x07', 21)
 
     await eventually(() => {
       const writes = write.mock.calls.map((call) => String(call[1]))
-      const interruptIndex = writes.indexOf('\x03')
+      const interruptIndex = writes.indexOf('\x1b')
       const pointerIndex = writes.findIndex((chunk) => chunk.includes('orchestration check'))
       expect(interruptIndex).toBeGreaterThanOrEqual(0)
       expect(pointerIndex).toBeGreaterThan(interruptIndex)
@@ -376,5 +378,81 @@ describe('orchestration.send --interrupt', () => {
     expect(attachSpy).not.toHaveBeenCalled()
     expect(rig.host.hasSession(HOST_TEST_SESSION)).toBe(false)
     expect(notifySpy).toHaveBeenCalledWith(`dispatch:${dispatch.id}`, 'status')
+  })
+
+  it('rejects --interrupt when --to is omitted or targets a run or bot', () => {
+    const sendMethod = eraseRpcMethods(ORCHESTRATION_SEND_METHODS)[0]!
+    expect(() =>
+      sendMethod.params!.parse({ subject: 'Update', body: 'Status', interrupt: true })
+    ).toThrow('--interrupt requires --to dispatch:<id>.')
+    expect(() =>
+      sendMethod.params!.parse({
+        to: 'run:run_1',
+        subject: 'Update',
+        body: 'Status',
+        interrupt: true
+      })
+    ).toThrow('--interrupt requires --to dispatch:<id>.')
+    expect(() =>
+      sendMethod.params!.parse({
+        to: 'bot:helper',
+        subject: 'Update',
+        body: 'Status',
+        interrupt: true
+      })
+    ).toThrow('--interrupt requires --to dispatch:<id>.')
+  })
+
+  it('uses safe per-agent terminal stop keys and bounds concurrent chat stops to one in-flight call', async () => {
+    expect(resolveAgentStopWrites('claude')).toEqual(['\x1b'])
+    expect(resolveAgentStopWrites('codex')).toEqual(['\x1b'])
+    expect(resolveAgentStopWrites('opencode')).toEqual(['\x1b', '\x1b'])
+    expect(resolveAgentStopWrites(undefined)).toEqual(['\x03'])
+
+    rig = await createQueuedMessageTestRig({ restartable: true })
+    setStructuredAgentSessionHost(rig.host)
+    const { db, runtime, ctx } = harness.setup()
+    vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+
+    const task = db.createTask({ spec: 'burst interrupt task' })
+    const dispatch = createRootDispatch(db, task.id, CHAT_ASSIGNEE)
+    const working = await rig.workingSend()
+    await rig.settleAccepted(working, 'working')
+    await providerTurn(rig, working, 'running')
+    await eventually(() =>
+      expect(rig!.host.readStatusSummary(HOST_TEST_SESSION)?.status).toBe('working')
+    )
+
+    let releaseCancel: (() => void) | undefined
+    const cancelSpy = vi.spyOn(rig.host, 'cancel').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          releaseCancel = () =>
+            resolve({
+              ok: true,
+              replayed: false,
+              fence: 1,
+              cursor: { epoch: 'e', sequence: 1 },
+              value: { cancelled: true }
+            })
+        })
+    )
+
+    for (let index = 0; index < 12; index += 1) {
+      await harness.call(
+        'orchestration.send',
+        {
+          from: 'term_coord',
+          to: `dispatch:${dispatch.id}`,
+          subject: `Burst ${index}`,
+          body: `Message ${index}`,
+          interrupt: true
+        },
+        ctx
+      )
+    }
+
+    expect(cancelSpy).toHaveBeenCalledTimes(1)
+    releaseCancel?.()
   })
 })

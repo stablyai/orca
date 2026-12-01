@@ -29,7 +29,6 @@ import {
 import { resolveCallerFilePath } from '../../arguments/caller-file-path'
 import { isBackgroundWakeSender } from '../../../shared/orchestration/mailbox/background-wake-sender'
 import { ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
-import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
 const WORKER_DONE_RETRY_MS = 120_000
 
@@ -122,12 +121,8 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     }
     const interrupt = interruptFlag === true ? true : undefined
     if (interrupt) {
-      const runtimeStatus = await client.call<RuntimeStatus>('status.get')
-      if (
-        !runtimeStatus.result.capabilities?.includes(
-          ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY
-        )
-      ) {
+      const capabilities = await client.ensureOrchestrationContractCompatible()
+      if (!capabilities.includes(ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY)) {
         throw new RuntimeClientError(
           'unsupported_capability',
           "This Orca doesn't support orchestration send --interrupt yet."

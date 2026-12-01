@@ -186,6 +186,16 @@ export function resolveAgentSmartKeys(
   return withKeys('question', questionKeys(agent, row))
 }
 
+/** The safe in-turn Stop key sequence for a terminal agent (never Ctrl+C on Codex or OpenCode). */
+export function resolveAgentStopWrites(agentId: string | null | undefined): readonly string[] {
+  const agent = agentId ? resolveNativeChatTranscriptAgent(agentId) : null
+  const key =
+    agent === 'claude' || agent === 'codex' || agent === 'opencode'
+      ? STATE_KEYS[agent].working?.find((entry) => entry.id === 'stop')
+      : undefined
+  return key ? key.writes : ['\x03']
+}
+
 /** Whether two sets draw the same keys, so a fresh status object doesn't redraw the row. */
 export function sameSmartKeySet(a: AgentSmartKeySet | null, b: AgentSmartKeySet | null): boolean {
   return (
