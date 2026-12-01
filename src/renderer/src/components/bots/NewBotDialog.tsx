@@ -3,6 +3,7 @@
 import React, { useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
+import { useManageHostsSettingsAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import {
   AddRemoteHostDialog,
   type AddRemoteHostMode
@@ -162,6 +163,14 @@ export function NewBotDialog({
     () => new Set(template?.skills ?? [])
   )
 
+  const initialDraft = draftOf(proposal, initialPurpose)
+  const hasUnsavedDraft =
+    typedName !== (fromShare ? null : (proposal?.name ?? initialName ?? '')) ||
+    draft.purpose !== initialDraft.purpose ||
+    draft.watches !== initialDraft.watches ||
+    draft.does !== initialDraft.does ||
+    draft.reports !== initialDraft.reports
+
   const close = (made?: Bot): void => {
     setSubmitted(false)
     setName(fromShare ? null : (proposal?.name ?? ''))
@@ -175,6 +184,7 @@ export function NewBotDialog({
     hostChoice.reset()
     onOpenChange(false, made)
   }
+  const handleManageHosts = useManageHostsSettingsAction(hasUnsavedDraft, close)
   const handleOpenChange = (next: boolean): void => {
     if (createInFlight.current) {
       return
@@ -376,6 +386,7 @@ export function NewBotDialog({
               keptPermission={agentSetup.intent}
               chatDefault={agentSetup.chatDefault}
               onAddHost={hosts ? undefined : setAddHostMode}
+              onManageHosts={handleManageHosts}
               showSubmitFeedback={submitted}
             />
             {template ? <NewBotTakesOver worktrees={proposal?.worktrees} /> : null}
