@@ -23,6 +23,10 @@ import {
 import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-status/title/agent-title-decoration'
 import { defaultAgentChatLabel } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
 import { useAppStore } from '../../../store/index'
+import {
+  useLiveTabLabel,
+  useLiveTerminalTabTitle
+} from '../../../store/keyed-subscriptions/use-keyed-store-hooks'
 import { agentTypeToIconAgent } from '../../../../../shared/agent-status/presentation/agent-type-icon-agent'
 import { useBotForChatTab } from '../../bots/bot-workspace'
 import { isBotHomeTab, isBotSideChatTab } from '../../../../../shared/bots/bot-home-tab'
@@ -85,6 +89,28 @@ function TabBarItemRow({
   const t = useTranslate()
   // Why: the tabs' labels come from `translate()`, which a skipped render would leave in the old language.
   useTranslation()
+  const liveTerminalTitle = useLiveTerminalTabTitle(
+    item.type === 'terminal' ? item.id : null,
+    item.type === 'terminal' ? item.data.title : ''
+  )
+  const liveTabLabel = useLiveTabLabel(
+    item.type === 'agent-session' || item.type === 'room' || item.type === 'simulator'
+      ? item.unifiedTabId
+      : null,
+    item.type === 'agent-session' || item.type === 'room' || item.type === 'simulator'
+      ? item.data.label
+      : ''
+  )
+  const effectiveItem: TabBarItem =
+    item.type === 'terminal' && liveTerminalTitle !== item.data.title
+      ? { ...item, data: { ...item.data, title: liveTerminalTitle } }
+      : item.type === 'agent-session' && liveTabLabel !== item.data.label
+        ? { ...item, data: { ...item.data, label: liveTabLabel } }
+        : item.type === 'room' && liveTabLabel !== item.data.label
+          ? { ...item, data: { ...item.data, label: liveTabLabel } }
+          : item.type === 'simulator' && liveTabLabel !== item.data.label
+            ? { ...item, data: { ...item.data, label: liveTabLabel } }
+            : item
   const chatNaming = useStructuredChatTabNaming(
     item.type === 'agent-session' ? item.data : undefined
   )
@@ -129,7 +155,7 @@ function TabBarItemRow({
     unifiedTabId: item.unifiedTabId,
     visibleTabId: item.id,
     tabType: item.type,
-    label: getTabDragLabel(item, generatedTabTitlesEnabled, conversationName, t),
+    label: getTabDragLabel(effectiveItem, generatedTabTitlesEnabled, conversationName, t),
     iconPath: item.type === 'editor' ? item.data.filePath : undefined,
     color: item.type === 'terminal' ? (item.data.color ?? null) : null,
     ...(isBotChat ? { fixedFirst: true as const } : {})
@@ -157,11 +183,11 @@ function TabBarItemRow({
     onSetCustomTitle: actions.setCustomTitle,
     onSetTabColor: actions.setTabColor
   }
-  if (item.type === 'terminal') {
+  if (effectiveItem.type === 'terminal') {
     return (
       <TerminalSortableTab
         {...sortableTabProps}
-        tab={resolveTerminalItemTab(item.data, generatedTabTitlesEnabled)}
+        tab={resolveTerminalItemTab(effectiveItem.data, generatedTabTitlesEnabled)}
         canToggleViewMode={canToggleViewMode}
         isChatView={isChatView}
         onToggleViewMode={viewModeTabId ? () => actions.toggleViewMode(viewModeTabId) : undefined}
@@ -171,9 +197,12 @@ function TabBarItemRow({
       />
     )
   }
-  if (item.type === 'agent-session') {
-    const nativeChat = { sessionId: item.data.entityId, agent: item.data.agentSessionAgent }
-    const chatTab = item.data
+  if (effectiveItem.type === 'agent-session') {
+    const nativeChat = {
+      sessionId: effectiveItem.data.entityId,
+      agent: effectiveItem.data.agentSessionAgent
+    }
+    const chatTab = effectiveItem.data
     const forkSourceId = chatNaming.forkSourceId
     const fork = forkSourceId
       ? {
@@ -198,11 +227,11 @@ function TabBarItemRow({
       <SortableTab
         {...sortableTabProps}
         tab={{
-          id: item.id,
+          id: effectiveItem.id,
           worktreeId,
-          title: conversationName ?? item.data.label,
-          customTitle: item.data.customLabel,
-          color: item.data.color
+          title: conversationName ?? effectiveItem.data.label,
+          customTitle: effectiveItem.data.customLabel,
+          color: effectiveItem.data.color
         }}
         // Why: a chat records its provider, so its title or turn state must never re-identify it.
         agent={agentTypeToIconAgent(nativeChat.agent)}
@@ -212,7 +241,7 @@ function TabBarItemRow({
         canSplitTerminal={false}
         nativeChat={nativeChat}
         // A tab the user named does not show the generated name, so neither does its failure.
-        namingFailure={item.data.customLabel ? null : namingFailure}
+        namingFailure={effectiveItem.data.customLabel ? null : namingFailure}
         fork={fork}
         closable={!isBotChat}
         sizing={isBotChat ? 'content' : 'terminal'}
@@ -235,16 +264,16 @@ function TabBarItemRow({
       />
     )
   }
-  if (item.type === 'room') {
+  if (effectiveItem.type === 'room') {
     return (
       <SortableTab
         {...sortableTabProps}
         tab={{
-          id: item.id,
+          id: effectiveItem.id,
           worktreeId,
-          title: item.data.label,
-          customTitle: item.data.customLabel,
-          color: item.data.color
+          title: effectiveItem.data.label,
+          customTitle: effectiveItem.data.customLabel,
+          color: effectiveItem.data.color
         }}
         agent={null}
         isExpanded={false}
@@ -254,9 +283,9 @@ function TabBarItemRow({
         // A room's name is its group's or its thread's, kept on the group's host, not on this tab.
         onSetCustomTitle={(_tabId, name) => {
           renameBotGroupRoom(
-            item.data.entityId,
+            effectiveItem.data.entityId,
             name,
-            item.data.customLabel ?? item.data.label
+            effectiveItem.data.customLabel ?? effectiveItem.data.label
           ).catch((error: unknown) => toast.error(botGroupRenameErrorMessage(error)))
         }}
         identityIcon={<BotGroupTabIcon members={roomMembers} />}
@@ -268,20 +297,22 @@ function TabBarItemRow({
     )
   }
   const closeScope = {
-    onCloseOthers: () => actions.closeOthers(item.id),
-    onCloseToRight: () => actions.closeToRight(item.id),
-    onCloseToLeft: () => actions.closeToLeft(item.id)
+    onCloseOthers: () => actions.closeOthers(effectiveItem.id),
+    onCloseToRight: () => actions.closeToRight(effectiveItem.id),
+    onCloseToLeft: () => actions.closeToLeft(effectiveItem.id)
   }
-  if (item.type === 'browser') {
+  if (effectiveItem.type === 'browser') {
     return (
       <BrowserTab
         {...shared}
         {...closeScope}
-        tab={item.data}
-        onActivate={() => actions.activateBrowserTab(item.id)}
-        onClose={() => actions.closeBrowserTab(item.id)}
+        tab={effectiveItem.data}
+        onActivate={() => actions.activateBrowserTab(effectiveItem.id)}
+        onClose={() => actions.closeBrowserTab(effectiveItem.id)}
         onDuplicate={
-          canDuplicate ? () => actions.duplicateBrowserTab(item.id, item.unifiedTabId) : undefined
+          canDuplicate
+            ? () => actions.duplicateBrowserTab(effectiveItem.id, effectiveItem.unifiedTabId)
+            : undefined
         }
       />
     )
@@ -290,12 +321,12 @@ function TabBarItemRow({
     ...shared,
     ...closeScope,
     gitStatus,
-    onActivate: () => actions.activateFile(item.id),
-    onClose: () => actions.closeFile(item.id),
+    onActivate: () => actions.activateFile(effectiveItem.id),
+    onClose: () => actions.closeFile(effectiveItem.id),
     onCloseAll: actions.closeAllFiles
   }
-  if (item.type === 'simulator') {
-    const simulatorLabel = formatSimulatorTabLabel(item.data.label, t)
+  if (effectiveItem.type === 'simulator') {
+    const simulatorLabel = formatSimulatorTabLabel(effectiveItem.data.label, t)
     const simulatorFile: OpenFile & { tabId: string } = {
       id: item.id,
       tabId: item.id,
@@ -312,8 +343,10 @@ function TabBarItemRow({
   return (
     <EditorFileTab
       {...fileTabProps}
-      file={item.data}
-      onMakePermanent={() => actions.makePreviewFilePermanent(item.data.id, item.data.tabId)}
+      file={effectiveItem.data}
+      onMakePermanent={() =>
+        actions.makePreviewFilePermanent(effectiveItem.data.id, effectiveItem.data.tabId)
+      }
     />
   )
 }
