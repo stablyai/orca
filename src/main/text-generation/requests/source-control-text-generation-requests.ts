@@ -11,6 +11,7 @@ import {
 } from '../../../shared/source-control/ai/generation/pull-request-generation'
 import {
   buildBranchNamePrompt,
+  generatedBranchPath,
   sanitizeBranchSlug,
   type BranchNameWorkContext
 } from '../../../shared/source-control/ai/naming/branch-name-from-work'
@@ -233,7 +234,12 @@ export async function generateBranchName(input: {
   }
   const slug = sanitizeBranchSlug(result.rawOutput)
   return slug
-    ? { success: true, slug, agentLabel: result.agentLabel }
+    ? {
+        success: true,
+        slug,
+        branchPath: generatedBranchPath(result.rawOutput, slug),
+        agentLabel: result.agentLabel
+      }
     : {
         success: false,
         error: 'Generated branch name was empty after sanitization.',
