@@ -32,8 +32,16 @@ export function useStructuredAgentSessionRead(args: {
   isViewed?: boolean
   /** Draws reply and reasoning text (a transcript), so a shown window takes live text. */
   showsReplyText?: boolean
+  /** Keep the full 300-row initial hydration window instead of the bounded 75-row tail. */
+  fullInitialHistory?: boolean
 }) {
-  const { sessionId, target, isVisible = true, showsReplyText = false } = args
+  const {
+    sessionId,
+    target,
+    isVisible = true,
+    showsReplyText = false,
+    fullInitialHistory = false
+  } = args
   const { owner, snapshot } = useReadOwnerSnapshot(sessionId, target)
   const isViewed = args.isViewed ?? isVisible
   const environmentId = target.kind === 'environment' ? target.environmentId : null
@@ -49,12 +57,13 @@ export function useStructuredAgentSessionRead(args: {
       return owner.activate({
         getState: useAppStore.getState,
         showsReplyText,
+        fullInitialHistory,
         subscribeRetryNow: (retry) =>
           environmentId ? subscribeRuntimeHostContactRegained(environmentId, retry) : () => {}
       })
     }
     return undefined
-  }, [isVisible, owner, environmentId, showsPromptSuggestions, showsReplyText])
+  }, [isVisible, owner, environmentId, showsPromptSuggestions, showsReplyText, fullInitialHistory])
   useEffect(() => {
     const observedCursor = snapshot.state.cursor
     if (!isViewed) {

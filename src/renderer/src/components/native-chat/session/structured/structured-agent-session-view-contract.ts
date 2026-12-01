@@ -25,4 +25,6 @@ export type StructuredAgentSessionViewArgs = {
   hostOptionStamp?: string
   /** The host's rewind latch and what follows a message returned by a rewind. */
   rewind?: NativeChatRewindHost
+  /** Keep the full 300-row initial hydration window instead of the bounded 75-row tail. */
+  fullInitialHistory?: boolean
 }

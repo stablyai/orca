@@ -1,4 +1,4 @@
-import { createStructuredAgentSessionReadHydrate } from './structured-agent-session-read-hydrate'
+import { createStructuredAgentSessionReadHydration } from './structured-agent-session-read-hydrate'
 import type { AgentProviderSessionMetadata } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import {
@@ -55,19 +55,15 @@ export function createReadOwner(
     ? createStructuredAgentSessionPRLinkObserver(sessionId, target)
     : () => {}
 
-  const emit = (): void => {
-    for (const listener of listeners) {
-      listener()
-    }
-  }
   const setSnapshot = (next: StructuredAgentSessionReadSnapshot): void => {
     if (next === snapshot) {
       return
     }
     snapshot = next
-    emit()
+    listeners.forEach((listener) => listener())
   }
   const apply = (action: StructuredAgentSessionAction): void => {
+    hydration.observeAction(action)
     const state = reduceStructuredAgentSession(snapshot.state, action, Date.now())
     if (
       state.submissions !== snapshot.state.submissions ||
@@ -128,12 +124,14 @@ export function createReadOwner(
     }
     trimUnusedHistory()
   }
-  const hydrate = createStructuredAgentSessionReadHydrate({
+  const hydration = createStructuredAgentSessionReadHydration({
     target,
     sessionId,
     getState: () => snapshot.state,
     apply,
-    setProviderSession
+    setProviderSession,
+    wantsFullInitialHistory: () => [...activations.values()].some((e) => e.fullInitialHistory),
+    loadOlder: () => owner.loadOlder()
   })
 
   const start = (effects: StructuredAgentSessionReadEffects): void => {
@@ -170,11 +168,12 @@ export function createReadOwner(
       getCursor: () => snapshot.state.cursor,
       ...commandCredit.forRun(),
       onHistoryReadInvalidated: invalidateOlderPages,
-      hydrate: snapshot.state.epoch === null ? hydrate : undefined,
+      hydrate: snapshot.state.epoch === null ? hydration.hydrate : undefined,
       sessionId,
       target
     })
     captureActiveHistoryReadGuard = transport.captureHistoryReadGuard
+    hydration.maybeExpand(captureActiveHistoryReadGuard())
     stopActiveRun = () => {
       captureActiveHistoryReadGuard = () => retiredHistoryRead
       transport.dispose()
@@ -250,6 +249,8 @@ export function createReadOwner(
       activations.set(token, effects)
       if (activations.size === 1) {
         start(effects)
+      } else {
+        hydration.maybeExpand(captureActiveHistoryReadGuard())
       }
       noteReaders(before)
       return () => {
@@ -272,6 +273,7 @@ export function createReadOwner(
     },
     dispose: () => {
       disposed = true
+      hydration.clear()
       historyReaders.clear()
       activity.dispose()
       activations.clear()

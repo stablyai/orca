@@ -105,10 +105,7 @@ export function BotGroupChat({
     }
     const bySession = new Map<
       string,
-      Pick<Turn, 'sessionId' | 'agent'> & {
-        operationIds: string[]
-        operationCreatedAt: Map<string, number>
-      }
+      Pick<Turn, 'sessionId' | 'agent'> & { operationIds: string[] }
     >()
     for (const member of group.members) {
       const bot = bots.find((bot) => bot.id === member.botId && bot.hostId === group.hostId)
@@ -116,28 +113,17 @@ export function BotGroupChat({
         bySession.set(member.sessionId, {
           sessionId: member.sessionId,
           agent: bot.agent,
-          operationIds: [],
-          operationCreatedAt: new Map()
+          operationIds: []
         })
       }
     }
     for (const message of messages) {
       for (const turn of message.turns) {
         if (!turn.revoked) {
-          const current = bySession.get(turn.sessionId)
-          const operationCreatedAt = current?.operationCreatedAt ?? new Map<string, number>()
-          if (
-            turn.error === undefined &&
-            turn.failure === undefined &&
-            turn.frozenItems === undefined
-          ) {
-            operationCreatedAt.set(turn.operationId, message.createdAt)
-          }
           bySession.set(turn.sessionId, {
             sessionId: turn.sessionId,
             agent: turn.agent,
-            operationIds: [...(current?.operationIds ?? []), turn.operationId],
-            operationCreatedAt
+            operationIds: [...(bySession.get(turn.sessionId)?.operationIds ?? []), turn.operationId]
           })
         }
       }
