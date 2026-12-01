@@ -88,20 +88,20 @@ it('drops a deleted chat from status readers subscribed, offline at the delete, 
 
 it('drops Orca queued follow-ups before stopping the provider when deleting a chat', async () => {
   rig = await createQueuedMessageTestRig()
-  const { host } = rig
+  const { host, drafts, closeSession, dispatch, workingSend, send } = rig
   setStructuredAgentSessionHost(host)
   await eventually(() =>
     expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
   )
-  await rig.workingSend('active turn')
-  await rig.send('follow-up that must never send after delete')
-  await eventually(async () => expect(await rig.drafts()).toHaveLength(1))
+  await workingSend()
+  await send('follow-up that must never send after delete')
+  await eventually(async () => expect(await drafts()).toHaveLength(1))
 
   const { journal } = await host.conversation(SESSION)
   let waitingAtClose: number | null = null
-  const originalClose = rig.closeSession.getMockImplementation()
-  rig.closeSession.mockImplementation(async (...args) => {
-    waitingAtClose = journal.queuedMessages.waitingCount()
+  const originalClose = closeSession.getMockImplementation()
+  closeSession.mockImplementation(async (...args) => {
+    waitingAtClose = journal.queuedMessages.waitingCount() ?? null
     return originalClose ? originalClose(...args) : true
   })
 
@@ -116,5 +116,5 @@ it('drops Orca queued follow-ups before stopping the provider when deleting a ch
 
   expect(await deleteOrcaChat(runtime, SESSION)).toEqual({ outcome: 'deleted' })
   expect(waitingAtClose).toBe(0)
-  expect(rig.dispatch).toHaveBeenCalledTimes(1)
+  expect(dispatch).toHaveBeenCalledTimes(1)
 })

@@ -258,12 +258,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     return adapter.copyConversation(input)
   }
 
-  prepareChatDelete: NonNullable<Adapter['prepareChatDelete']> = async (sessionId, rootThreadIds) => {
-    const route = this.routes.get(sessionId)
-    if (route && route.state === 'published') {
-      await route.registration.adapter.prepareChatDelete?.(sessionId, rootThreadIds)
-    }
-  }
+  prepareChatDelete: NonNullable<Adapter['prepareChatDelete']> = async (id, roots) =>
+    this.liveOwnerOrNull(id)?.prepareChatDelete?.(id, roots)
 
   closeSession: NonNullable<Adapter['closeSession']> = (...args) =>
     this.stopSession(args[0], (adapter) => adapter.closeSession?.(...args))
@@ -355,10 +351,11 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
 
   private capabilityOwner(sessionId: string, agent?: string): StructuredAgentRegistration | null {
     const route = this.routes.get(sessionId)
-    if (route?.state === 'live') {
-      return route.registration
-    }
-    return agent ? this.agents.registration(agent) : null
+    return route?.state === 'live'
+      ? route.registration
+      : agent
+        ? this.agents.registration(agent)
+        : null
   }
 
   private liveOwnerOrNull(sessionId: string): Adapter | null {

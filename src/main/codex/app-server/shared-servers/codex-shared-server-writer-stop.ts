@@ -5,7 +5,9 @@ import type {
 } from '../codex-app-server-connection-types'
 import { readRecord } from '../codex-item-field-readers'
 import { readCodexTurnStatus } from '../codex-structured-thread-facts'
-import type { CodexSharedServerLease } from './codex-shared-server-lease'
+import { CodexSharedServerLease } from './codex-shared-server-lease'
+import type { CodexLeaseRelease } from './codex-shared-lease-host'
+import type { CodexSharedServer } from './codex-shared-server'
 import type { CodexSharedServerTurns } from './codex-shared-server-turns'
 import { CODEX_SHARED_METADATA_READS } from './codex-shared-server-open-work'
 import { discoverCodexLoadedSubtree } from './codex-thread-subtree-stop'
@@ -153,4 +155,62 @@ export async function stopCodexLeaseWriter(
     !turns.anyStartPending(threads) &&
     threads.every((threadId) => turns.runningOn(threadId) === undefined)
   )
+}
+
+/** Stops a shared server lease's writer using the server's shared read limiter, spawn cache, and router. */
+export function stopSharedServerLeaseWriter(
+  server: CodexSharedServer,
+  lease: CodexSharedServerLease,
+  requestTimeoutMs: number
+): Promise<boolean> {
+  if (!server.physicalConnection) {
+    return Promise.resolve(true)
+  }
+  return stopCodexLeaseWriter(
+    server.physicalConnection,
+    lease,
+    server.turns,
+    requestTimeoutMs,
+    server.keep.limited(server.physicalConnection, { priority: -1 }),
+    {
+      spawnSources: server.keep.spawnSources,
+      isHeldByOther: (threadId) => server.router.heldByOther(threadId, lease),
+      claimDiscovered: (threadId) => server.router.claim(threadId, lease)
+    }
+  )
+}
+
+/** Stops an unopened kept chat's threads on a shared server (delete before tab reopen): interrupts
+ *  its loaded root + subagent subtree, stops its workload commands, unsubscribes its threads, and
+ *  retires its kept-run entry. False when turn-stop proof failed (retryable). */
+export async function stopUnopenedKeptCodexChat(
+  server: CodexSharedServer,
+  input: { sessionId: string; workload: string; rootThreadIds: readonly string[] }
+): Promise<boolean> {
+  if (server.exited) {
+    server.keep.partEnded(input.sessionId, input.workload)
+    return true
+  }
+  const lease = new CodexSharedServerLease(server, {}, input.sessionId, {}, input.workload, true)
+  server.leases.add(lease)
+  for (const threadId of input.rootThreadIds) {
+    if (threadId && !server.router.heldByOther(threadId, lease)) {
+      server.router.claim(threadId, lease, false, true)
+    }
+  }
+  const result = await server
+    .release(lease)
+    .catch((): CodexLeaseRelease => ({ writerStopped: false, workloadGone: false }))
+  if (!result.writerStopped && !server.exited) {
+    // Never leave a temporary delete lease pinned on a shared server; release it cleanly so a
+    // retry can re-discover and interrupt the chat's subtree again.
+    lease.endQuietly()
+    server.router.leave(lease)
+    server.leases.delete(lease)
+    server.ended()
+    return false
+  }
+  lease.endQuietly()
+  server.keep.partEnded(input.sessionId, input.workload)
+  return true
 }

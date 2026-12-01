@@ -5,6 +5,7 @@ import type {
 } from '../codex-app-server-connection-types'
 import { CodexSharedServer } from './codex-shared-server'
 import { CodexSharedServerPool } from './codex-shared-server-pool'
+import { stopUnopenedKeptCodexChat } from './codex-shared-server-writer-stop'
 import { stopCodexDedicatedSubtree } from './codex-thread-subtree-stop'
 import { chat, launch, startThread } from './codex-shared-server-pool-fixture'
 
@@ -121,7 +122,11 @@ describe('Codex chat delete subtree stop and unsubscribe', () => {
         runningTurnId: 'turn-sub-2'
       }
     })
-    const pool = new CodexSharedServerPool(fake.connect, async () => true, () => undefined)
+    const pool = new CodexSharedServerPool(
+      fake.connect,
+      async () => true,
+      () => undefined
+    )
     const connA = await pool.open(launch(), chat().handlers, {
       sessionId: 'chat-a',
       skillRoots: [],
@@ -197,7 +202,7 @@ describe('Codex chat delete subtree stop and unsubscribe', () => {
     // First attempt fails subtree discovery: delete stays retryable with no leaked lease.
     fake.setFailLoadedList(true)
     expect(
-      await server.stopUnopenedKeptChat({
+      await stopUnopenedKeptCodexChat(server, {
         sessionId: 'kept-session',
         workload: 'workload-kept',
         rootThreadIds: ['kept-root']
@@ -208,7 +213,7 @@ describe('Codex chat delete subtree stop and unsubscribe', () => {
 
     // Retry succeeds once discovery answers: interrupts subtree + mailbox follow-up & unsubscribes.
     fake.setFailLoadedList(false)
-    const stopped = await server.stopUnopenedKeptChat({
+    const stopped = await stopUnopenedKeptCodexChat(server, {
       sessionId: 'kept-session',
       workload: 'workload-kept',
       rootThreadIds: ['kept-root']

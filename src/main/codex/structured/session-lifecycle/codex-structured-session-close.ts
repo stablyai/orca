@@ -5,6 +5,8 @@ import {
   providerDiagnosticOf
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
+import { CodexSharedServerLease } from '../../app-server/shared-servers/codex-shared-server-lease'
+import { stopCodexDedicatedSubtree } from '../../app-server/shared-servers/codex-thread-subtree-stop'
 import { closeProcessRegistry } from '@orca/process-host/close-process-registry'
 import {
   cancelCodexAcquisitionAttempt,
@@ -175,6 +177,32 @@ export async function closeCodexSession(
   return closeCodexPublishedSession(sessions, sessionId, onEvent, {
     requestedClose,
     ...(logger ? { logger } : {})
+  })
+}
+
+export async function prepareCodexSessionDelete(
+  session: CodexSession | undefined,
+  rootThreadIds: readonly string[] | undefined,
+  requestTimeoutMs: number | undefined
+): Promise<void> {
+  if (!session || session.ended || session.connection.closed) {
+    return
+  }
+  const roots = [
+    ...new Set([session.threadId, ...(rootThreadIds ?? [])].filter((id) => id.length > 0))
+  ]
+  if (session.connection instanceof CodexSharedServerLease) {
+    for (const threadId of roots) {
+      if (!session.connection.threads.has(threadId) && !session.connection.heldByOther(threadId)) {
+        session.connection.claim(threadId, false, true)
+      }
+    }
+    return
+  }
+  await stopCodexDedicatedSubtree({
+    connection: session.connection,
+    rootThreadIds: roots,
+    timeoutMs: Math.min(requestTimeoutMs ?? 5_000, 5_000)
   })
 }
 

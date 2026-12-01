@@ -79,12 +79,9 @@ export async function discoverCodexLoadedSubtree(input: {
           { timeoutMs: Math.min(input.timeoutMs, remainingMs) }
         )
         .then(parseSpawnSource)
-    let source: CodexThreadSpawnSource | undefined
-    if (input.spawnSources) {
-      source = await input.spawnSources.read(threadId, deadline, load)
-    } else {
-      source = await load(input.timeoutMs).catch(() => undefined)
-    }
+    const source = input.spawnSources
+      ? await input.spawnSources.read(threadId, deadline, load)
+      : await load(input.timeoutMs).catch(() => undefined)
     if (source === undefined) {
       failed.push(threadId)
     } else if (source?.parentThreadId) {
@@ -161,9 +158,8 @@ export async function stopCodexDedicatedSubtree(input: {
     if (input.connection.closed) {
       return
     }
-    const running = (await readRunningTurns(input.connection, loadedSubtree, input.timeoutMs)).filter(
-      ({ turnId }) => !interrupted.has(turnId)
-    )
+    const turns = await readRunningTurns(input.connection, loadedSubtree, input.timeoutMs)
+    const running = turns.filter(({ turnId }) => !interrupted.has(turnId))
     if (running.length === 0) {
       break
     }

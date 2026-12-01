@@ -21,6 +21,8 @@ import { retireChatRuns } from '../../runtime/orchestration/db/runs/retired-coor
 import { dropListedProviderRelay } from '../../provider-relay/app-provider-relays'
 import { codexPooledRunFromRecord } from '../../codex/app-server/shared-servers/codex-shared-server-kept-runs'
 import { sharedCodexServerPool } from '../../codex/app-server/shared-servers/codex-shared-server-pool'
+import { holdClosedStructuredAgentSessionSends } from '../agent-session-wire/delivery/structured-agent-session-queued-pause'
+import { unsettledQueuedMessages } from '../agent-session-wire/delivery/structured-agent-session-queued-stop'
 
 type ChatHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
 
@@ -115,6 +117,25 @@ function codexRootThreadIds(record: AgentSessionRecord): string[] {
   ]
 }
 
+/** Purges queued follow-ups before stopping the provider so stopping a turn cannot dispatch them. */
+function dropQueuedFollowUpsForDelete(host: ChatHost, sessionId: string): Promise<void> {
+  return host.serialize(sessionId, async () => {
+    if (!host.hasSession(sessionId)) {
+      return
+    }
+    const { journal } = await host.conversation(sessionId)
+    await holdClosedStructuredAgentSessionSends(host.deps, sessionId, journal, { mark: 'always' })
+    const queued = await unsettledQueuedMessages(journal)
+    if (queued.length > 0) {
+      await journal.queuedMessages.withdraw(
+        queued.map((row) => row.messageId),
+        undefined,
+        true
+      )
+    }
+  })
+}
+
 /** Stops each session of the chat, dropping queued follow-ups first and covering unopened kept Codex runs. */
 async function stopChat(
   runtime: OrcaRuntimeService,
@@ -123,7 +144,7 @@ async function stopChat(
 ): Promise<boolean> {
   for (const { sessionId } of records) {
     if (host.hasSession(sessionId)) {
-      await host.dropQueuedFollowUpsForDelete(sessionId)
+      await dropQueuedFollowUpsForDelete(host, sessionId)
     }
   }
   for (const record of records) {
