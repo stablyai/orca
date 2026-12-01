@@ -17,15 +17,20 @@ const WINDOWS_COPY_VERDICT_TTL_MS = 30_000
 // Launch envs can vary PATH; bound what a long-lived host keeps.
 const WINDOWS_COPY_VERDICT_LIMIT = 32
 type WindowsCopyVerdict = { windowsOnly: boolean; checkedAt: number }
-let windowsCopyVerdicts = new WeakMap<typeof resolveCliCommand, Map<string, WindowsCopyVerdict>>()
-const asyncWindowsCopyVerdicts = new WeakMap<
-  typeof resolveCliCommandAsync,
-  Map<string, WindowsCopyVerdict>
->()
-const asyncWindowsCopyInFlight = new WeakMap<
-  typeof resolveCliCommandAsync,
-  Map<string, Promise<boolean>>
->()
+// Default sync/async resolvers share verdicts so mixed callers do not repeat full-PATH scans.
+const defaultWindowsCopyVerdicts = new Map<string, WindowsCopyVerdict>()
+const windowsCopyVerdicts = new WeakMap<typeof resolveCliCommand, Map<string, WindowsCopyVerdict>>()
+const asyncWindowsCopyVerdicts = new WeakMap<typeof resolveCliCommandAsync, Map<string, WindowsCopyVerdict>>()
+const asyncWindowsCopyInFlight = new WeakMap<typeof resolveCliCommandAsync, Map<string, Promise<boolean>>>()
+
+function getOrCreateResolverMap<K extends object, V>(store: WeakMap<K, Map<string, V>>, key: K): Map<string, V> {
+  let map = store.get(key)
+  if (!map) {
+    map = new Map()
+    store.set(key, map)
+  }
+  return map
+}
 
 export function isWslGuestProcess(
   env: NodeJS.ProcessEnv = process.env,
@@ -236,21 +241,16 @@ async function hasWindowsDriveCopyAsync(
   mounts: readonly string[]
 ): Promise<boolean> {
   const key = windowsCopyVerdictKey(command, options, mounts)
-  let verdicts = asyncWindowsCopyVerdicts.get(resolve)
-  if (!verdicts) {
-    verdicts = new Map()
-    asyncWindowsCopyVerdicts.set(resolve, verdicts)
-  }
+  const verdicts =
+    resolve === resolveCliCommandAsync
+      ? defaultWindowsCopyVerdicts
+      : getOrCreateResolverMap(asyncWindowsCopyVerdicts, resolve)
   const now = Date.now()
   const known = verdicts.get(key)
   if (known && now - known.checkedAt < WINDOWS_COPY_VERDICT_TTL_MS) {
     return known.windowsOnly
   }
-  let inFlight = asyncWindowsCopyInFlight.get(resolve)
-  if (!inFlight) {
-    inFlight = new Map()
-    asyncWindowsCopyInFlight.set(resolve, inFlight)
-  }
+  const inFlight = getOrCreateResolverMap(asyncWindowsCopyInFlight, resolve)
   const existing = inFlight.get(key)
   if (existing) {
     return existing
@@ -258,16 +258,12 @@ async function hasWindowsDriveCopyAsync(
   const pending = resolve(command, options)
     .then((resolved) => {
       const windowsOnly = isAbsolute(resolved)
-      if (verdicts.size >= WINDOWS_COPY_VERDICT_LIMIT) {
-        verdicts.clear()
-      }
+      if (verdicts.size >= WINDOWS_COPY_VERDICT_LIMIT) verdicts.clear()
       verdicts.set(key, { windowsOnly, checkedAt: Date.now() })
       return windowsOnly
     })
     .finally(() => {
-      if (inFlight.get(key) === pending) {
-        inFlight.delete(key)
-      }
+      if (inFlight.get(key) === pending) inFlight.delete(key)
     })
   inFlight.set(key, pending)
   return pending
@@ -280,20 +276,17 @@ function hasWindowsDriveCopy(
   mounts: readonly string[]
 ): boolean {
   const key = windowsCopyVerdictKey(command, options, mounts)
-  let verdicts = windowsCopyVerdicts.get(resolve)
-  if (!verdicts) {
-    verdicts = new Map()
-    windowsCopyVerdicts.set(resolve, verdicts)
-  }
+  const verdicts =
+    resolve === resolveCliCommand
+      ? defaultWindowsCopyVerdicts
+      : getOrCreateResolverMap(windowsCopyVerdicts, resolve)
   const now = Date.now()
   const known = verdicts.get(key)
   if (known && now - known.checkedAt < WINDOWS_COPY_VERDICT_TTL_MS) {
     return known.windowsOnly
   }
   const windowsOnly = isAbsolute(resolve(command, options))
-  if (verdicts.size >= WINDOWS_COPY_VERDICT_LIMIT) {
-    verdicts.clear()
-  }
+  if (verdicts.size >= WINDOWS_COPY_VERDICT_LIMIT) verdicts.clear()
   verdicts.set(key, { windowsOnly, checkedAt: now })
   return windowsOnly
 }
