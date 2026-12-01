@@ -184,6 +184,15 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['bot', 'env'],
+    summary: "List the names of a bot's own environment variables",
+    usage: 'orca bot env [--bot <name>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot'],
+    notes: [
+      'Values are never shown. Set them in the bot’s settings in Orca; its next chat starts with them.'
+    ]
+  },
+  {
     path: ['bot', 'tools', 'add'],
     summary: 'Give a bot a tool of its own: an MCP server by its URL or the command that starts it',
     usage: 'orca bot tools add <url|command> [--name <name>] [--bot <name>] [--json]',

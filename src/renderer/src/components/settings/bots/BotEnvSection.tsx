@@ -1,0 +1,147 @@
+// Settings › Bots › this bot › Environment variables: values only this bot's chats start with.
+import React, { useEffect, useState } from 'react'
+import { KeyRound } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { useTranslate } from '@/i18n/use-translate'
+import { callBotRpc } from '@/lib/bot-hosts'
+import { useBotHostHas } from '@/lib/bot-host-status'
+import { SettingsInsetRow } from '@/components/bots/settings-view/BotSettingsRows'
+import type { BotSettingsPage } from '@/components/bots/settings-view/bot-settings-place'
+import { BOTS_ENV_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
+import { BotToolSecretRows } from '@/components/bots/BotToolSecretRows'
+import { botToolErrorMessage } from '@/components/bots/bot-tools-client'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import type { Bot } from '../../../../../shared/bot-types'
+import type { SecretDraft } from '../../../../../shared/bots/bot-tool-draft'
+import {
+  BotEnvRowsSchema,
+  type BotEnvName,
+  type BotEnvRow
+} from '../../../../../shared/bots/bot-env'
+import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
+
+const draftsOf = (env: readonly BotEnvName[]): SecretDraft[] =>
+  env.map(({ key }) => ({ id: createBrowserUuid(), key, value: '', configured: true }))
+
+/** A blank new row is dropped; a saved row left blank keeps its value. */
+function rowsToSave(drafts: readonly SecretDraft[]): BotEnvRow[] {
+  return drafts
+    .filter((row) => row.key.trim() !== '' || row.value !== '')
+    .map(({ key, value, configured }) =>
+      configured && value === '' ? { key: key.trim(), keep: true } : { key: key.trim(), value }
+    )
+}
+
+/** The row that opens this page; present only from a host that keeps a bot's own variables. */
+export function BotEnvSettingsRow({
+  bot,
+  open
+}: {
+  bot: Bot
+  open: (page: BotSettingsPage) => void
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  if (!useBotHostHas(bot.hostId, BOTS_ENV_RUNTIME_CAPABILITY)) {
+    return null
+  }
+  return (
+    <SettingsInsetRow
+      icon={<KeyRound />}
+      title={t('settings.bots.env.title', 'Environment variables')}
+      page="environment"
+      onOpen={() => open('environment')}
+    />
+  )
+}
+
+export function BotEnvSection({ bot }: { bot: Bot }): React.JSX.Element {
+  const t = useTranslate()
+  const [saved, setSaved] = useState<BotEnvName[] | null>(null)
+  const [drafts, setDrafts] = useState<SecretDraft[]>([])
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    let live = true
+    void callBotRpc<{ env: BotEnvName[] }>(bot, 'bots.env.list', { botId: bot.id }).then(
+      ({ env }) => {
+        if (live) {
+          setSaved(env)
+          setDrafts(draftsOf(env))
+        }
+      },
+      (error: unknown) => live && setLoadError(botToolErrorMessage(error))
+    )
+    return () => {
+      live = false
+    }
+  }, [bot])
+
+  const rows = rowsToSave(drafts)
+  const parsed = BotEnvRowsSchema.safeParse(rows)
+  const problem = parsed.success ? null : (parsed.error.issues[0]?.message ?? null)
+  const dirty =
+    saved !== null &&
+    (drafts.length !== saved.length ||
+      drafts.some(
+        (row, index) => !row.configured || row.value !== '' || row.key !== saved[index]?.key
+      ))
+
+  const save = (): void => {
+    setSaving(true)
+    void callBotRpc<{ env: BotEnvName[] }>(bot, 'bots.env.save', { botId: bot.id, env: rows })
+      .then(({ env }) => {
+        setSaved(env)
+        setDrafts(draftsOf(env))
+        toast.success(
+          t('settings.bots.env.saved', 'Saved. {{name}}’s next chat starts with these.', {
+            name: bot.name
+          })
+        )
+      })
+      .catch((error: unknown) => toast.error(botToolErrorMessage(error)))
+      .finally(() => setSaving(false))
+  }
+
+  return (
+    <section className="space-y-3">
+      <SettingsSubsectionHeader
+        title={t('settings.bots.env.title', 'Environment variables')}
+        description={t(
+          'settings.bots.env.description',
+          'Only this bot’s chats start with these, over the variables every agent gets. Values are locked on the bot’s computer, never shown again, and a bot can’t change them.'
+        )}
+      />
+      <div className="space-y-3 rounded-xl border border-border bg-card px-4 py-3 shadow-xs">
+        {loadError ? (
+          <p className="text-xs text-muted-foreground">{loadError}</p>
+        ) : saved === null ? null : (
+          <>
+            <BotToolSecretRows kind="variable" rows={drafts} onChange={setDrafts} locked dense />
+            {problem && dirty ? <p className="text-xs text-destructive">{problem}</p> : null}
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={!dirty || saving}
+                onClick={() => setDrafts(draftsOf(saved))}
+              >
+                {t('settings.bots.env.discard', 'Discard')}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={!dirty || saving || problem !== null}
+                onClick={save}
+              >
+                {t('settings.bots.env.save', 'Save')}
+              </Button>
+            </div>
+          </>
+        )}
+      </div>
+    </section>
+  )
+}

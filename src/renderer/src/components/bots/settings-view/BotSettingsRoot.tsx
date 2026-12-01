@@ -18,6 +18,7 @@ import {
   Wrench
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { BotEnvSettingsRow } from '../../settings/bots/BotEnvSection'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -221,6 +222,7 @@ function AccessGroup({
         page="tools"
         onOpen={() => open('tools')}
       />
+      <BotEnvSettingsRow bot={bot} open={open} />
       <SettingsInsetRow
         icon={<BookOpen />}
         title={t('settings.bots.skills.title', 'Skills')}

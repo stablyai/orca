@@ -11,6 +11,7 @@ import { BotSkillsSection } from '../../settings/bots/BotSkillsSection'
 import { BotMemoryBody, BotSoulBody } from '../../settings/bots/BotSoulAndMemoryBodies'
 import { BotTidyUpSection } from '../../settings/bots/BotTidyUpSection'
 import { BotToolsSection } from '../../settings/bots/BotToolsSection'
+import { BotEnvSection } from '../../settings/bots/BotEnvSection'
 import { botFolderDisplay } from '../bot-presentation'
 import { BotComputerPage } from './BotComputerPage'
 import { BotMemoryTopicFiles } from './BotMemoryTopicFiles'
@@ -81,6 +82,8 @@ export function BotSettingsSubpage({
       return <BotWhoCanAskPage bot={bot} />
     case 'tools':
       return <BotToolsSection bot={bot} />
+    case 'environment':
+      return <BotEnvSection bot={bot} />
     case 'skills':
       return (
         <BotSkillsSection bot={bot} onChange={(skillProjects) => void update({ skillProjects })} />

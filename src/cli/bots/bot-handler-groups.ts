@@ -47,6 +47,11 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     load: async () => (await import('./bot-tools.js')).BOT_TOOLS_HANDLERS
   },
   {
+    name: 'bot-env',
+    keys: ['bot env'],
+    load: async () => (await import('./bot-env.js')).BOT_ENV_HANDLERS
+  },
+  {
     name: 'webhooks',
     keys: ['webhooks list', 'webhooks show', 'webhooks calls', 'webhooks check'],
     load: async () => (await import('../webhooks/webhooks.js')).WEBHOOK_HANDLERS

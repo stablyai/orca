@@ -22,6 +22,7 @@ import type { BotChatJournal } from './bot-turn-rows'
 import type { BotRecentChatsSection } from './bot-recent-chats'
 import { BOT_FIRST_RUN_RULES } from './bot-preamble'
 import { linkBotOwnSkills } from './bot-own-skills'
+import { botLaunchEnv } from './bot-env-store'
 import { botSessionInstructions } from './bot-session-instructions'
 import { createBotSessionMentions } from './bot-session-mentions'
 import type { BotController } from './bot-controller'
@@ -78,6 +79,7 @@ export function botStructuredSessionWiring(deps: {
     StructuredAgentSessionRuntimeDeps,
     | 'resolveSessionInstructions'
     | 'resolveSessionToolServers'
+    | 'resolveSessionEnv'
     | 'launchTools'
     | 'resolveSessionLinkedSkills'
     | 'prepareSessionLinkedSkills'
@@ -191,6 +193,10 @@ export function botStructuredSessionWiring(deps: {
           console.warn("[bots] the bot's own skills could not be linked", bot.id, error)
         })
       }
+    },
+    resolveSessionEnv: async (record) => {
+      const bot = botOfRecord(record)
+      return bot ? botLaunchEnv(botHomeFolder(bot)) : {}
     },
     // Every session: a bot's own tools in its home, and the host's MCP servers where they're on.
     resolveSessionToolServers: async (record, launchDirectory, relays) => {

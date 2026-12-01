@@ -14,6 +14,7 @@ export type BotSettingsPage =
   | 'connectors'
   | 'who-can-ask'
   | 'tools'
+  | 'environment'
   | 'skills'
   | 'sharing'
 
@@ -72,6 +73,8 @@ export function botSettingsPageTitle(page: BotSettingsPage): string {
       return translate('bots.settingsView.whoCanAsk', 'Who can ask')
     case 'tools':
       return translate('settings.bots.tools.title', 'Tools')
+    case 'environment':
+      return translate('settings.bots.env.title', 'Environment variables')
     case 'skills':
       return translate('settings.bots.skills.title', 'Skills')
     case 'sharing':
