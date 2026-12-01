@@ -1,6 +1,7 @@
 import { defineMethod } from '../../../core'
 import { clientReadsOptionsWithoutModel } from '../structured-agent-session-policy'
 import {
+  requireStructuredAgentAudience,
   requireStructuredSessionHost as requireSessionHost,
   structuredCallerFor as callerFor
 } from '../creation/structured-agent-session-gate'
@@ -51,6 +52,7 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
     params: SwitchProviderParams,
     handler: async (params, ctx) => {
       const host = requireSessionHost(ctx, params.envelope.sessionId)
+      requireStructuredAgentAudience(ctx, params.agent)
       const record = host.deps.store.getRecord(params.envelope.sessionId)
       return host.mutations.switchProvider(callerFor(ctx), {
         ...params,

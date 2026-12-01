@@ -46,7 +46,10 @@ export function isProviderHandoffBoundaryIntact(
 }
 
 export function canRestorePreviousProviderHandleChain(
-  record: Pick<AgentSessionRecord, 'providerContextBoundary' | 'providerHandoff'>,
+  record: Pick<
+    AgentSessionRecord,
+    'providerContextBoundary' | 'providerHandoff' | 'providerHandleChain'
+  >,
   targetProvider: StructuredAgentId,
   targetAccountHome: AgentSessionAccountHome
 ): boolean {
@@ -55,6 +58,7 @@ export function canRestorePreviousProviderHandleChain(
     !handoff ||
     handoff.fromProvider !== targetProvider ||
     handoff.previousHandleChain === undefined ||
+    record.providerHandleChain.length > 0 ||
     !isProviderHandoffBoundaryIntact(record)
   ) {
     return false

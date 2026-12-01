@@ -266,6 +266,7 @@ export type RigSendOptions = {
   internal?: true
   from?: AgentMessageSource
   carried?: Readonly<Record<string, string>>
+  optionsAgent?: 'claude' | 'codex'
   /** The runtime fence the client last saw; the rig's first one otherwise. */
   fence?: number
 }

@@ -13,6 +13,7 @@ import { journalContextEpoch } from './context-epochs/journal-context-epoch'
 import type { SqliteBindings, SqliteRow } from '../../sqlite/sqlite-statement'
 import { readJournalStoredItem } from './journal-stored-output-rows'
 import { hasJournalStoredOutput, journalItemOutputPreview } from './journal-stored-output'
+import { hasJournalConversationHistorySinceClear } from './journal-sql-history-existence'
 import {
   readAllContinuationSubmissions,
   readSelectedItemSubmissions
@@ -83,6 +84,8 @@ export function readJournalDomainContinuation(
  * An explicit export, one reader snapshot answered in one reply, so the reply limit bounds the
  * transcript items; a large tool output or patch counts only as its excerpt.
  */
+const DEFAULT_FILTERED_SCAN_LIMIT = 256
+
 function readJournalDomainContinuationContext(
   db: Database.Database,
   target: { sessionId: string; epoch: string },
@@ -98,8 +101,27 @@ function readJournalDomainContinuationContext(
       WHERE session_id=? AND epoch=? AND hidden=0 AND context_clear=1`)
       .get(target.sessionId, target.epoch)?.sequence ?? 0
   )
+  if (boundary?.checkHistoryOnly) {
+    return {
+      cursor,
+      items: [],
+      submissions: [],
+      continued: [],
+      truncated: false,
+      hasConversationHistory: hasJournalConversationHistorySinceClear(
+        db,
+        target,
+        clear,
+        boundary.beforeFence
+      )
+    }
+  }
   const budget =
     boundary?.maxReplyBytes !== undefined ? { remainingBytes: boundary.maxReplyBytes } : undefined
+  const scanBudget =
+    boundary?.excludeStatus || boundary?.maxScanRows !== undefined
+      ? { remainingRows: boundary.maxScanRows ?? DEFAULT_FILTERED_SCAN_LIMIT }
+      : undefined
   let truncated = false
   for (let after: SqliteBindings = []; ;) {
     const page = readJournalDomainContinuationItemsPage(
@@ -109,7 +131,8 @@ function readJournalDomainContinuationContext(
       boundary,
       after,
       budget,
-      items.length
+      items.length,
+      scanBudget
     )
     truncated ||= page.truncated
     for (const part of page.continued) {
@@ -153,7 +176,8 @@ function readJournalDomainContinuationItemsPage(
   boundary: JournalContinuationBoundary | undefined,
   after: SqliteBindings,
   budget?: { remainingBytes: number },
-  prior = 0
+  prior = 0,
+  scanBudget?: { remainingRows: number }
 ): JournalContinuationItemsPage {
   const prefix = [target.sessionId, target.epoch] as const
   const continued: JournalContinuedPayload[] = []
@@ -161,22 +185,20 @@ function readJournalDomainContinuationItemsPage(
   const boundaryParams = boundary
     ? [boundary.beforeFence, agentJournalSubmissionKey(boundary.excludeSubmission)]
     : []
-  const kindFilter = boundary?.messagesOnly
-    ? "AND json_extract(payload_json, '$.body.kind')='message' AND json_extract(payload_json, '$.body.role') IN ('user','assistant')"
-    : boundary?.excludeStatus
-      ? "AND json_extract(payload_json, '$.body.kind')<>'status' AND COALESCE(json_extract(payload_json, '$.body.role'), '')<>'reasoning'"
-      : ''
+  const pageLimit = scanBudget ? Math.min(PAGE, Math.max(0, scanBudget.remainingRows)) : PAGE
+  if (pageLimit === 0) {
+    return { items: [], continued: [], truncated: true, next: null }
+  }
   const rows = db
     .prepare(`SELECT ${budget ? EXPORT_BOUNDED_PAYLOAD : EXPORT_PAYLOAD} AS payload_json,
       ${budget ? ITEM_CLIPPED_SQL : '0'} AS clipped,
-      ${EXPORT_STORED_BLOB} AS output_blob, item_owner_json, sequence, sequence_index, ordinal
+      ${EXPORT_STORED_BLOB} AS output_blob, item_owner_json, kind, message_role, sequence, sequence_index, ordinal
     FROM journal_items INDEXED BY journal_items_visible_position
     WHERE session_id=? AND epoch=? AND hidden=0 AND sequence>?
       ${boundary ? 'AND owner_fence<? AND item_id<>?' : ''}
-      ${kindFilter}
       ${after.length ? `AND (sequence, sequence_index, ordinal)${cmp}(?, ?, ?)` : ''}
     ORDER BY sequence ${dir}, sequence_index ${dir}, ordinal ${dir} LIMIT ?`)
-    .iterate(...prefix, clear, ...boundaryParams, ...after, PAGE)
+    .iterate(...prefix, clear, ...boundaryParams, ...after, pageLimit)
   const items: AgentJournalRenderItem[] = []
   let last: SqliteRow | undefined
   let count = 0
@@ -185,6 +207,12 @@ function readJournalDomainContinuationItemsPage(
   for (const row of rows) {
     last = { sequence: row.sequence, sequence_index: row.sequence_index, ordinal: row.ordinal }
     count++
+    if (scanBudget) {
+      scanBudget.remainingRows--
+    }
+    if (boundary?.excludeStatus && (row.kind === 'status' || row.message_role === 'reasoning')) {
+      continue
+    }
     const json = String(row.payload_json)
     const parsed: AgentJournalRenderItem = JSON.parse(json)
     const stored = hasJournalStoredOutput(parsed)
@@ -217,7 +245,11 @@ function readJournalDomainContinuationItemsPage(
     }
     items.push(item)
   }
-  const tail = !budgeted && count === PAGE ? last : undefined
+  if (scanBudget && scanBudget.remainingRows <= 0 && count === pageLimit) {
+    budgeted = true
+    truncated = true
+  }
+  const tail = !budgeted && count === pageLimit ? last : undefined
   const next: SqliteBindings = tail ? [tail.sequence, tail.sequence_index, tail.ordinal] : []
   return { items, continued, truncated, next: next.length ? next : null }
 }

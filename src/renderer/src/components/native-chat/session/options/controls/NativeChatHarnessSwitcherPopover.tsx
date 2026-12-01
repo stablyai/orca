@@ -11,7 +11,7 @@ import {
   useAgentPickerDraftScope,
   useAgentPickerSetup
 } from '../../../../agent/agent-launch-picker-drafts'
-import { useRetiredAgentPickerDrafts } from '../../../../agent/AgentLaunchPickerMenu'
+import { agentMenuRowSupportsChat } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
 import type {
@@ -170,7 +170,6 @@ function HarnessSwitcherBody({
       ),
     [entries, harnessSwitch.activeAgent, harnessSwitch.selectedAgent]
   )
-  useRetiredAgentPickerDrafts(chatEntries, draftScope, 'select')
 
   const activeTuiAgent = isTuiAgent(harnessSwitch.activeAgent) ? harnessSwitch.activeAgent : null
   const currentPaneAgent =
@@ -355,9 +354,25 @@ function ObservedHarnessSwitcherPopover(
     detectionTarget,
     { wakeOnOpen: true }
   )
+  // Filter to chat-capable rows before inventory acquisition so terminal-only agents start zero catalog jobs.
+  const chatModel = useMemo(
+    () =>
+      observation.model.state === 'settled'
+        ? {
+            ...observation.model,
+            rows: observation.model.rows.filter(
+              (row) =>
+                agentMenuRowSupportsChat(row) ||
+                row.agent === harnessSwitch.activeAgent ||
+                row.agent === harnessSwitch.selectedAgent
+            )
+          }
+        : observation.model,
+    [observation.model, harnessSwitch.activeAgent, harnessSwitch.selectedAgent]
+  )
   const observedEntries = useAgentLaunchPickerInventory(
     harnessSwitch.worktreeId,
-    observation.model,
+    chatModel,
     true,
     paneAgent ?? undefined
   )

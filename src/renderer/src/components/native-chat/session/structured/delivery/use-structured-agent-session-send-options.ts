@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { isStructuredAgentId } from '../../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { StructuredAgentSessionSendControl } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   structuredAgentSessionMessageSelection,
@@ -11,12 +12,13 @@ import type { useStructuredAgentSessionOptionState } from '../../options/structu
 /** What each send carries to a host that takes it: the chat's own model and effort, picks over them. */
 export function useStructuredAgentSessionSendOptions(
   sessionId: string,
+  agent: string,
   launch: StructuredAgentSessionLaunchView | undefined,
   source: Pick<
     ReturnType<typeof useStructuredAgentSessionOptionState>,
     'optionStateRef' | 'optionView' | 'takesSendOptions' | 'takesSelection'
   >
-): () => Pick<StructuredAgentSessionSendControl, 'options' | 'selection'> {
+): () => Pick<StructuredAgentSessionSendControl, 'options' | 'selection' | 'optionsAgent'> {
   const { optionStateRef, optionView, takesSendOptions, takesSelection } = source
   return useCallback(() => {
     if (!takesSendOptions && !takesSelection) {
@@ -30,8 +32,15 @@ export function useStructuredAgentSessionSendOptions(
       selection?.seed ?? launch?.seedOptions,
       selection?.explicit ?? launch?.explicitOptions
     )
+    const optionsAgent = isStructuredAgentId(agent) ? agent : undefined
     return takesSelection
-      ? { selection: structuredAgentSessionMessageSelection(view) }
-      : { options: structuredAgentSessionSendSelection(view) }
-  }, [launch, optionStateRef, optionView, sessionId, takesSendOptions, takesSelection])
+      ? {
+          selection: structuredAgentSessionMessageSelection(view),
+          ...(optionsAgent ? { optionsAgent } : {})
+        }
+      : {
+          options: structuredAgentSessionSendSelection(view),
+          ...(optionsAgent ? { optionsAgent } : {})
+        }
+  }, [agent, launch, optionStateRef, optionView, sessionId, takesSendOptions, takesSelection])
 }

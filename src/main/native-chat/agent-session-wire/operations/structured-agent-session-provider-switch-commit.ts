@@ -137,7 +137,8 @@ export async function commitProviderSwitchOnRecord(
           now
         })
       : undefined
-  const switchedAtPosition = session.journal.cursor()
+  // Use physicalCursor so imported transcripts match the physical epoch stored on queued cards.
+  const switchedAtPosition = session.journal.physicalCursor()
   const updated = await context.deps.store.updateRecord(sessionId, {
     kind: 'commit-provider-switch',
     commit: {
@@ -222,6 +223,8 @@ export async function commitPendingStructuredAgentSessionProviderSwitch(
   if (
     !latest ||
     !pending ||
+    latest.rewind?.phase === 'prepared' ||
+    latest.rewind?.phase === 'provider-succeeded' ||
     session.child !== null ||
     latest.lease.ownerProcess !== null ||
     latest.lease.claimStatus !== 'released' ||

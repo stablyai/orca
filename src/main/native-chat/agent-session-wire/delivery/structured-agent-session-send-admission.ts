@@ -1,5 +1,6 @@
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
+import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
   USER_MESSAGE_SOURCE,
   AGENT_MESSAGE_SOURCE
@@ -26,6 +27,7 @@ export type StructuredSendAdmissionParams = {
   queuedImageCards?: boolean
   options?: Readonly<Record<string, string>>
   selection?: Readonly<Record<string, string>>
+  optionsAgent?: StructuredAgentId
   userSend?: true
   personsMessage?: true
   usageLimitContinuationOfTurnItemId?: string
@@ -66,12 +68,16 @@ export async function admitStructuredAgentSessionSend(
   params: StructuredSendAdmissionParams,
   queueOnly = false
 ): Promise<TurnOutcome<AgentSessionSendResult> | null> {
-  const pendingSwitch = context.deps.store.getRecord(ctx.sessionId)?.pendingProviderSwitch
-  // Never bake the outgoing harness's model/effort onto a message queued for a pending switch;
-  // omit options so the committed target harness (or original harness if cancelled) uses its own.
-  const captured = pendingSwitch
-    ? { options: undefined }
-    : captureStructuredExecutionOptions(ctx, params.options, params.selection)
+  const record = context.deps.store.getRecord?.(ctx.sessionId)
+  const pendingSwitch = record?.pendingProviderSwitch
+  const staleOptionsAgent = Boolean(
+    params.optionsAgent && record && params.optionsAgent !== record.provider
+  )
+  // Never bake the outgoing harness's model/effort onto a send composed for a different or pending harness.
+  const captured =
+    pendingSwitch || staleOptionsAgent
+      ? { options: undefined }
+      : captureStructuredExecutionOptions(ctx, params.options, params.selection)
   if ('refusal' in captured) {
     return { ok: false as const, refusal: captured.refusal }
   }

@@ -5,6 +5,7 @@ import {
   canRestorePreviousProviderHandleChain,
   commitAgentSessionProviderSwitch
 } from '../../../../runtime/agent-session/records/agent-session-record-provider-switch'
+import { withStructuredChatStatus } from '../../../../runtime/session-lifecycle/projection/runtime-mobile-structured-tab-status'
 import { SwitchProviderParams } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import {
   createQueuedMessageTestRig,
@@ -691,5 +692,150 @@ describe('in-chat harness switching', () => {
     expect(afterReturn.accountHome).toEqual(claudeAccountB)
     expect(afterReturn.providerHandleChain).toEqual([])
     expect(afterReturn.providerHandoff?.contextRequired).toBe(true)
+  })
+
+  it('does not restore the original handle when switching back after an accepted slash command on the target harness', async () => {
+    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    rig = current
+
+    const firstId = await current.workingSend()
+    await appendAssistantReply(current, 'claude', 'Original Claude context.', 'turn-1')
+    await current.settleAccepted(firstId, 'one')
+    await waitForIdleLoop(current)
+
+    expect(await switchHarness(current, 'codex')).toMatchObject({ ok: true })
+    const dispatchBefore = current.dispatch.mock.calls.length
+    const slash = current.send('/review', undefined, { fence: currentFence(current) })
+    expect(await slash.result).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1))
+    await current.settleAccepted(slash.id, 'codex-review')
+    await waitForIdleLoop(current)
+
+    // Codex ran and minted a handle chain; switching back to Claude must NOT restore the pre-Codex handle.
+    expect(await switchHarness(current, 'claude')).toMatchObject({ ok: true })
+    const afterReturn = current.store.getRecord(SESSION)!
+    expect(afterReturn.provider).toBe('claude')
+    expect(afterReturn.providerHandleChain).toEqual([])
+    expect(afterReturn.providerHandoff?.contextRequired).toBe(true)
+  })
+
+  it('detects prior history even when a 20 KiB rejected user message sits at the journal tail', async () => {
+    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    rig = current
+
+    const firstId = await current.workingSend()
+    await appendAssistantReply(current, 'claude', 'Delivered earlier reply.', 'turn-1')
+    await current.settleAccepted(firstId, 'one')
+    await waitForIdleLoop(current)
+
+    const dispatchBefore = current.dispatch.mock.calls.length
+    const hugeRejected = current.send(`rejected payload ${'z'.repeat(20_000)}`, undefined, {
+      fence: currentFence(current)
+    })
+    expect(await hugeRejected.result).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1))
+    await current.settleRejected(hugeRejected.id, 'Rate limited')
+    await waitForIdleLoop(current)
+
+    expect(await switchHarness(current, 'codex')).toMatchObject({ ok: true })
+    expect(current.store.getRecord(SESSION)?.providerHandoff?.contextRequired).toBe(true)
+    expect(await listHarnessSwitchDividers(current)).toHaveLength(1)
+  })
+
+  it('drops stale outgoing-harness options on a delayed direct send carrying the previous optionsAgent', async () => {
+    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    rig = current
+
+    expect(
+      await switchHarness(current, 'codex', { model: 'gpt-6.2-sol', effort: 'high' })
+    ).toMatchObject({
+      ok: true
+    })
+    const dispatchBefore = current.dispatch.mock.calls.length
+    const staleSend = current.send('Delayed send from Claude UI', undefined, {
+      fence: currentFence(current),
+      carried: { model: 'claude-opus-4-8', effort: 'max' },
+      optionsAgent: 'claude'
+    })
+    expect(await staleSend.result).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1))
+    expect(current.dispatch.mock.calls[dispatchBefore]![0].executionOptions?.model).not.toBe(
+      'claude-opus-4-8'
+    )
+  })
+
+  it('preserves post-switch queued options on an imported transcript whose public epoch differs from its physical epoch', async () => {
+    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    rig = current
+
+    const journal = current.host.collaboratorsForTests().sessions.get(SESSION)!.journal
+    const physicalEpoch = journal.physicalCursor().epoch
+    expect(await switchHarness(current, 'codex')).toMatchObject({ ok: true })
+    expect(current.store.getRecord(SESSION)?.providerSwitchedAt?.epoch).toBe(physicalEpoch)
+
+    // Queue a Codex follow-up during a running Codex turn and verify its Codex options are preserved.
+    const runningCodex = await current.workingSend()
+    const dispatchBefore = current.dispatch.mock.calls.length
+    const queuedCodex = current.send('Follow-up on Codex', 'queue-if-active', {
+      fence: currentFence(current),
+      carried: { model: 'gpt-6.1-sol', effort: 'low' },
+      optionsAgent: 'codex'
+    })
+    expect(await queuedCodex.result).toMatchObject({ ok: true })
+    await current.settleAccepted(runningCodex, 'codex-1')
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1))
+    expect(current.dispatch.mock.calls[dispatchBefore]![0].executionOptions?.model).toBe(
+      'gpt-6.1-sol'
+    )
+  })
+
+  it('refuses switching while a rewind is unresolved', async () => {
+    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    rig = current
+
+    await current.store.updateRecord(SESSION, {
+      kind: 'rewind',
+      fence: currentFence(current),
+      rewind: {
+        operationId: 'rewind-1',
+        callerKey: QUEUED_RIG_CALLER.callerKey,
+        itemId: 'item-1',
+        expectedEpoch: 'epoch-1',
+        phase: 'prepared'
+      },
+      now: 1_700_000_000_000
+    })
+
+    expect(await switchHarness(current, 'codex')).toMatchObject({
+      ok: false,
+      refusal: { code: 'agent_session_operation_invalid', details: { reason: 'rewindUnconfirmed' } }
+    })
+  })
+
+  it('projects the switched live agent onto mobile structured tab summaries', () => {
+    const projected = withStructuredChatStatus(
+      {
+        type: 'agent-session',
+        id: 'tab-1',
+        title: 'Claude',
+        sessionId: SESSION,
+        agent: 'claude',
+        isActive: true
+      },
+      'wt-1',
+      () => [
+        {
+          paneKey: `chat:${SESSION}`,
+          connectionId: null,
+          worktreeId: 'wt-1',
+          state: 'done',
+          agentType: 'codex',
+          prompt: '',
+          stateStartedAt: 2_000,
+          receivedAt: 2_000
+        }
+      ]
+    )
+    expect(projected.agent).toBe('codex')
   })
 })

@@ -32,9 +32,9 @@ const PROVIDER_HANDOFF_PREAMBLE =
 const PROVIDER_HANDOFF_CLOSER =
   '[End of prior conversation context. Respond to the user’s message below.]'
 
-/** Cap SQLite continuation-context reader replies so 10,000-message chats stay O(1) memory/IPC. */
-const HISTORY_CHECK_MAX_REPLY_BYTES = 16 * 1024
+/** Cap SQLite continuation-context reader replies and scanned rows so 100k-row chats stay O(1). */
 const HANDOFF_CONTEXT_MAX_REPLY_BYTES = 128 * 1024
+const HANDOFF_CONTEXT_MAX_SCAN_ROWS = 256
 
 export function providerDisplayName(provider: StructuredAgentId): string {
   return defaultAgentChatLabel(provider)
@@ -130,24 +130,9 @@ export async function hasConversationHistorySinceClear(
   const context = await journal.reads.continuationContext({
     beforeFence: currentFence + 1,
     excludeSubmission: '',
-    maxReplyBytes: HISTORY_CHECK_MAX_REPLY_BYTES,
-    messagesOnly: true
+    checkHistoryOnly: true
   })
-  if (context.items.length === 0) {
-    return false
-  }
-  const messages = projectStructuredAgentSessionMessages(
-    context.items,
-    [],
-    context.submissions,
-    projectSavedChatContextItems
-  )
-  return messages.some(
-    (message) =>
-      (message.role === 'user' || message.role === 'assistant') &&
-      !message.queued &&
-      !message.unsent
-  )
+  return context.hasConversationHistory === true
 }
 
 /** Builds a budgeted prior-conversation excerpt for the first ordinary turn after a harness switch. */
@@ -160,7 +145,8 @@ export async function buildStructuredAgentSessionProviderHandoffText(
     beforeFence: currentFence + 1,
     excludeSubmission: currentClientMessageId,
     maxReplyBytes: HANDOFF_CONTEXT_MAX_REPLY_BYTES,
-    excludeStatus: true
+    excludeStatus: true,
+    maxScanRows: HANDOFF_CONTEXT_MAX_SCAN_ROWS
   })
   if (context.items.length === 0) {
     return null

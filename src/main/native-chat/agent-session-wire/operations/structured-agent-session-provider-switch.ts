@@ -132,6 +132,30 @@ export async function switchStructuredAgentSessionProvider(
             )
           }
         }
+        if (record.rewind?.phase === 'prepared' || record.rewind?.phase === 'provider-succeeded') {
+          return {
+            ok: false,
+            refusal: refuse(
+              'agent_session_operation_invalid',
+              { reason: 'rewindUnconfirmed' },
+              'Finish the pending rewind before switching agents.'
+            )
+          }
+        }
+        if (
+          record.conversationCommand?.command === 'clear' &&
+          (record.conversationCommand.phase === 'prepared' ||
+            record.conversationCommand.state === 'unknown')
+        ) {
+          return {
+            ok: false,
+            refusal: refuse(
+              'agent_session_operation_invalid',
+              { reason: 'conversationCommandInFlight' },
+              'Wait for the clear to finish before switching agents.'
+            )
+          }
+        }
         const cleanOptions = filterSupportedSwitchOptions(
           context.deps.agents,
           params.agent,
