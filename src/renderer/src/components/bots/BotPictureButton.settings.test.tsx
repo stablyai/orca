@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { useState } from 'react'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { Bot } from '../../../../shared/bot-types'
@@ -17,7 +17,7 @@ type TestState = {
   botAvatar: string | null
   revision: number
   errorToasts: string[]
-  setBot: ((next: Bot) => void) | null
+  setBots: Set<(next: Bot) => void>
 }
 
 function makeBot(avatar: string | null, avatarRevision: number): Bot {
@@ -61,7 +61,7 @@ const state = vi.hoisted((): TestState => ({
   botAvatar: 'mascot:D1',
   revision: 1,
   errorToasts: [],
-  setBot: null
+  setBots: new Set()
 }))
 
 vi.mock('@/lib/bot-catalog', () => ({
@@ -76,7 +76,9 @@ vi.mock('@/lib/bot-catalog', () => ({
     state.revision += 1
     state.botAvatar = `upload:rev-${state.revision}`
     const next = makeBot(state.botAvatar, state.revision)
-    state.setBot?.(next)
+    for (const setBot of state.setBots) {
+      setBot(next)
+    }
     return next
   }
 }))
@@ -128,14 +130,14 @@ import { useBotPicturePaste } from './settings-view/use-bot-picture-paste'
 import { resetAvatarRequestsForTests } from './avatar-generation-requests'
 import { refreshAvatarCapability } from './avatar-generation-capability-store'
 
-function MountedSettings(): React.JSX.Element {
+function MountedSettings({ testId = 'settings-root' }: { testId?: string }): React.JSX.Element {
   const [bot, setBot] = useState<Bot>(() => makeBot(state.botAvatar, state.revision))
-  state.setBot = setBot
+  state.setBots.add(setBot)
   const picture = useBotPictureSetting(bot, async () => bot)
   const onPaste = useBotPicturePaste(bot)
   return (
     <TooltipProvider>
-      <div data-testid="settings-root" onPaste={onPaste}>
+      <div data-testid={testId} onPaste={onPaste}>
         <BotPictureButton bot={bot} picture={picture} avatarClassName="size-12" />
       </div>
     </TooltipProvider>
@@ -172,7 +174,7 @@ describe('mounted Settings picture ownership and Use contract', () => {
     state.botAvatar = 'mascot:D1'
     state.revision = 1
     state.errorToasts = []
-    state.setBot = null
+    state.setBots = new Set()
   })
 
   afterEach(() => {
@@ -223,6 +225,72 @@ describe('mounted Settings picture ownership and Use contract', () => {
     expect(screen.queryByRole('button', { name: 'Use' })).toBeNull()
     expect(screen.queryByRole('textbox', { name: 'Picture description' })).toBeNull()
     expect(state.savedPng).toBe('PASTED_PNG')
+  })
+
+  it('keeps a newer picture from a second mounted Settings owner when an older held generation lands', async () => {
+    // Its own revision, so the shared picture cache can't answer with an earlier test's upload.
+    state.revision = 70
+    const held = deferred<AvatarGenerationResult>()
+    vi.stubGlobal('api', {
+      avatarGeneration: {
+        capability: async (): Promise<AvatarGenerationCapability> => ({
+          agents: [{ agent: 'codex', status: 'ready' }]
+        }),
+        generate: () => held.promise,
+        cancel: async () => {}
+      }
+    })
+    refreshAvatarCapability({ fresh: true })
+
+    render(
+      <>
+        <MountedSettings testId="owner-one" />
+        <MountedSettings testId="owner-two" />
+      </>
+    )
+    const ownerOneEdit = within(screen.getByTestId('owner-one')).getByRole('button', {
+      name: 'Edit bot picture'
+    })
+    fireEvent.click(ownerOneEdit)
+    await startGeneration('a fox')
+    await screen.findByRole('button', { name: 'Stop' })
+
+    // The second owner accepts picture B while A is still held by the agent.
+    pasteImageOn(screen.getByTestId('owner-two'), 'PICTURE_B')
+    await waitFor(() => expect(state.savedPng).toBe('PICTURE_B'))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull())
+
+    // A succeeds after B was accepted: it never becomes a preview Use could save.
+    held.resolve({
+      ok: true,
+      agent: 'codex',
+      image: { mimeType: 'image/png', base64: btoa('GENERATED_A') }
+    })
+    await flushMicrotasks()
+    expect(screen.queryByRole('button', { name: 'Use' })).toBeNull()
+    expect(document.querySelector('img[src="data:image/png;base64,GENERATED_A"]')).toBeNull()
+    expect(state.savedPng).toBe('PICTURE_B')
+    expect(state.botAvatar).toBe('upload:rev-71')
+
+    // Reopening the first owner, then remounting Settings, reads B back from the host; A is gone.
+    fireEvent.click(ownerOneEdit)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    fireEvent.click(ownerOneEdit)
+    const reopened = await screen.findByRole('dialog')
+    await waitFor(() =>
+      expect(reopened.querySelector('img[src="data:image/png;base64,PICTURE_B"]')).not.toBeNull()
+    )
+    expect(within(reopened).queryByRole('button', { name: 'Use' })).toBeNull()
+    cleanup()
+    state.setBots = new Set()
+    render(<MountedSettings testId="owner-one" />)
+    await openPicker()
+    const remounted = screen.getByRole('dialog')
+    await waitFor(() =>
+      expect(remounted.querySelector('img[src="data:image/png;base64,PICTURE_B"]')).not.toBeNull()
+    )
+    expect(within(remounted).queryByRole('button', { name: 'Use' })).toBeNull()
+    expect(document.querySelector('img[src="data:image/png;base64,GENERATED_A"]')).toBeNull()
   })
 
   it('cancels a running generation and discards a waiting preview when the popover closes, never writing in the background', async () => {

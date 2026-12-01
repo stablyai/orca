@@ -380,7 +380,8 @@ export function GenerateField({
                 type="button"
                 variant="outline"
                 size="xs"
-                disabled={!face.agentReady}
+                // A blank prompt has nothing to run; Use still takes the picture waiting.
+                disabled={!face.agentReady || !face.description.trim()}
                 onClick={face.generate}
               >
                 {t('bots.avatar.generate.tryAgain', 'Try again')}
