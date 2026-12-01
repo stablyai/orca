@@ -28,11 +28,14 @@ const CHECKS_POLL_MS = 2_000
 export function CloudBotSettingsContainer({
   bot,
   meUserId,
-  initialCheckId
+  initialCheckId,
+  initialSection
 }: {
   bot: CloudBotsQuery<z.infer<typeof GetBotResponse>>
   meUserId: string | null
   initialCheckId?: string
+  /** Scrolls to this section once Settings opens (from a Needs-you item). */
+  initialSection?: 'slack'
 }): React.JSX.Element {
   const t = useTranslate()
   const [checkId, setCheckId] = useState(initialCheckId ?? null)
@@ -116,6 +119,7 @@ export function CloudBotSettingsContainer({
             }
           : undefined
       }
+      {...(initialSection ? { focusSection: initialSection } : {})}
       slack={
         configure ? (
           <CloudBotSlackMount botId={id} routes={value.routes} reloadBot={bot.reload} />

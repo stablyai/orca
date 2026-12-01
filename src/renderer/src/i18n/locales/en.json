@@ -34853,6 +34853,7 @@
       "checkAgain": "Check again",
       "publish": "Open PR",
       "openSettings": "Settings",
+      "openSlackSettings": "Open Slack settings",
       "linkGithub": "Link GitHub",
       "answerLabel": "Answer",
       "answerPlaceholder": "Your answer",

@@ -90,6 +90,12 @@ export function useCloudBotNeedsYou(reload: () => void): {
           openCloudBotPage({ botId: item.botId, view: 'runs', ...(runId ? { runId } : {}) })
           return
         case 'open_settings':
+          openCloudBotPage({
+            botId: item.botId,
+            view: 'settings',
+            ...(item.kind === 'slack_grant_needed' ? { section: 'slack' as const } : {})
+          })
+          return
         case 'ask_member':
           openCloudBotPage({ botId: item.botId, view: 'settings' })
       }

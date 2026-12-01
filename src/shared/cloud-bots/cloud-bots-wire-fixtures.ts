@@ -231,6 +231,14 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
           actions: ['open_saved_work', 'dismiss']
         },
         {
+          kind: 'slack_grant_needed',
+          botId: BOT,
+          slackTeamId: 'T02LABS',
+          title: 'Slack setup needs a new connection from a current member',
+          createdAt: T0,
+          actions: ['open_settings']
+        },
+        {
           kind: 'takeover_ended',
           botId: BOT,
           runId: RUN,
