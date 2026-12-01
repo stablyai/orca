@@ -1,4 +1,7 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinator-orca-session'
+import { structuredMailboxCustody } from '../routing/structured-session-mail-target'
+import type { MailPointerRepointScheduler } from './mail-pointer-repoint-scheduler'
 import {
   offerMailToAnyAgent,
   offerRestoredMailOnlyToRunningAgent
@@ -12,6 +15,7 @@ import type { OrchestrationMailboxPointerDelivery } from '../terminal-pointer/ma
 import type { OrchestrationMessageWaiter } from '../terminal-pointer/mailbox-pointer-eligibility'
 import {
   hasUnfilteredOrchestrationWaiter,
+  messageTypeHasOrchestrationWaiter,
   selectOrchestrationPointerBatch
 } from '../terminal-pointer/mailbox-pointer-eligibility'
 import type { OrchestrationStructuredMailboxPointerDelivery } from '../structured-pointer/structured-mailbox-pointer-delivery'
@@ -30,6 +34,7 @@ type NotificationCoordinatorDependencies<TWaiter extends OrchestrationMessageWai
   notifyMessageArrived: (handle: string, messageType: string) => void
   /** Waiters resolved together share one wake, so they share the batch the first one takes. */
   resolveMessageWaiters: (waiters: readonly TWaiter[]) => void
+  repointScheduler?: MailPointerRepointScheduler
 }
 
 export class OrchestrationMailboxNotificationCoordinator<
@@ -112,6 +117,72 @@ export class OrchestrationMailboxNotificationCoordinator<
       return
     }
     this.deps.resolveMessageWaiters(consumers)
+  }
+
+  notifyWorkerReport(handle: string, type: string, committedEscalationId?: string): void {
+    try {
+      this.deps.notifyMessageArrived(handle, type)
+    } catch (error) {
+      if (!committedEscalationId) {
+        throw error
+      }
+      this.retryEscalation(committedEscalationId, true)
+      console.warn(
+        '[orchestration] notifying for a worker report failed',
+        committedEscalationId,
+        error
+      )
+    }
+  }
+
+  escalation(id: string, admitted: boolean): void {
+    if (admitted) {
+      this.deps.repointScheduler?.cancelEscalation(id)
+    } else {
+      this.retryEscalation(id, false)
+    }
+  }
+
+  private retryEscalation(id: string, notifyFailed: boolean): void {
+    this.deps.repointScheduler?.retryEscalation(id, async () => {
+      const db = this.deps.getDb()
+      const message = db?.getMessageById(id)
+      if (
+        !db ||
+        !message ||
+        message.read ||
+        message.delivered_at ||
+        message.type !== 'escalation' ||
+        message.delivery_contract !== 'current_delivery'
+      ) {
+        return false
+      }
+      const run = db.getRunRaw(message.run_id)
+      if (!run || (!run.coordinator_handle && !currentRunCoordinatorOrcaSessionId(run))) {
+        return false
+      }
+      const mailbox = message.to_handle
+      const custody = structuredMailboxCustody(mailbox, db)
+      if (
+        messageTypeHasOrchestrationWaiter(this.deps.getMessageWaiters(mailbox), message.type) ||
+        (notifyFailed && custody === 'elsewhere')
+      ) {
+        try {
+          this.deps.notifyMessageArrived(mailbox, message.type)
+        } catch {
+          return true
+        }
+        return false
+      }
+      if (typeof custody === 'object') {
+        offerMailToAnyAgent(mailbox)
+        return (
+          (await this.deps.structuredPointerDelivery?.retryEscalation(db, message, custody)) ??
+          false
+        )
+      }
+      return custody === 'unverifiable'
+    })
   }
 
   wakeRoutedMessageWaiters(mailboxHandle: string, types: readonly string[]): void {

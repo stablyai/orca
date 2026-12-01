@@ -53,6 +53,7 @@ export type WorkerEnd = Pick<TerminalWorkerExit, 'error' | 'options' | 'processE
   /** The process or provider that ended. */
   fence: string
   from: string
+  keepUsageLimitDeadline?: boolean
 }
 
 /** A worker that ended without its coordinator asking: its Dispatch fails, and the coordinator
@@ -63,27 +64,28 @@ export function observeWorkerEnd(
   dispatch: DispatchContextRow,
   end: WorkerEnd,
   deps: WorkerTurnStopReportDeps
-): void {
+): boolean {
   // Only this runtime's in-flight stop claims the outcome; durable stopping rows from a crashed runtime cannot absorb later failures.
   const state = db.getWorkerDispatch?.(dispatch.id)
   if (state?.state === 'stopping' && state.runtime_epoch === runtimeId) {
     if (end.processExited) {
       db.settleWorkerStop(dispatch.id)
     }
-    return
+    return true
   }
   // A stop asked for earlier (unconfirmed, or by a runtime before a restart) settles the Dispatch as failed, but sends no mail.
   if (isWorkerStopRequested(state?.state)) {
     db.failDispatch(dispatch.id, end.error, end.options)
-    return
+    return true
   }
-  observeWorker(
+  return observeWorker(
     db,
     { kind: 'local', dispatch },
     {
       presence: 'gone',
       fence: end.fence,
       legacyStopKey: 'gone',
+      keepUsageLimitDeadline: end.keepUsageLimitDeadline,
       gone: { from: end.from, ...end.gone },
       settle: () => {
         const settled = db.failDispatch(dispatch.id, end.error, end.options)?.status
