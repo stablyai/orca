@@ -31,12 +31,11 @@ export function pairedServerAskPrompt(
   t: Translate
 ): PairedServerAskPrompt {
   if (card.kind === 'server_access') {
-    // Such a host takes `once` as Allow and `deny` as Not now, for the server.
     return {
       title: pairedServerAccessTitle(card, t),
       options: [
-        { label: t('chat.pairedServerAsk.allow', 'Allow'), send: 'once' },
-        { label: t('chat.pairedServerAsk.notNow', 'Not now'), send: 'deny', declines: true }
+        { label: t('chat.pairedServerAsk.allow', 'Allow'), send: 'allow' },
+        { label: t('chat.pairedServerAsk.notNow', 'Not now'), send: 'not_now', declines: true }
       ]
     }
   }

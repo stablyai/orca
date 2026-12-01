@@ -28,8 +28,8 @@ describe('pairedServerAskPrompt across host versions', () => {
     expect(prompt.title).toBe('Let agents on dev-linux message bots on this computer?')
     expect(prompt.description).toBeUndefined()
     expect(prompt.options.map(({ label, send }) => [label, send])).toEqual([
-      ['Allow', 'once'],
-      ['Not now', 'deny']
+      ['Allow', 'allow'],
+      ['Not now', 'not_now']
     ])
     expect(JSON.stringify(prompt)).not.toMatch(/Release runner|Deploy notes|Please read/)
   })
