@@ -3,7 +3,6 @@ import {
   gitHubSshConfigHostAlias,
   parseGitHubOwnerRepo,
   parseGitHubOwnerRepoWithResolvedSshHostname,
-  parseGitHubRemoteIdentity,
   rawSshTransportHost,
   remoteUrlUsesSshTransport
 } from './github-remote-identity-parsing'
@@ -18,33 +17,35 @@ describe('parseGitHubOwnerRepo', () => {
 })
 
 describe('scp-style remotes without a user', () => {
-  it('are SSH remotes, while URLs and local paths are not read as host:path', () => {
+  it('reads github.com:owner/repo as GitHub over SSH and leaves every other user-less remote alone', () => {
     const ownerRepo = { owner: 'owner', repo: 'repo' }
     expect(parseGitHubOwnerRepo('github.com:owner/repo.git')).toEqual(ownerRepo)
-    expect(gitHubSshConfigHostAlias('gh:owner/repo.git')).toBe('gh')
-    expect(parseGitHubOwnerRepoWithResolvedSshHostname('gh:owner/repo.git', 'github.com')).toEqual(
-      ownerRepo
-    )
+    expect(parseGitHubOwnerRepo('ssh.github.com:owner/repo')).toEqual(ownerRepo)
+    expect(remoteUrlUsesSshTransport('github.com:owner/repo.git')).toBe(true)
+    expect(rawSshTransportHost('GitHub.com:owner/repo.git')).toBe('GitHub.com')
+    expect(gitHubSshConfigHostAlias('github.com:owner/repo.git')).toBe(null)
 
-    expect(rawSshTransportHost('ssh://git@github.com:22/owner/repo')).toBe('github.com')
-    expect(rawSshTransportHost('git+ssh://git@github.com/owner/repo')).toBe('github.com')
-    const localPaths = [
+    // Remote helpers, other forges, ssh aliases and local paths keep what they had before.
+    const untouched = [
+      'gcrypt::git@github.com:owner/repo.git',
+      'github.com::owner/repo.git',
+      'gitlab.com:group/project.git',
+      'ghe.example.com:owner/repo.git',
+      'gh:owner/repo.git',
+      'https://github.com/owner/repo.git',
       'C:\\src\\repo',
       'C:/src/repo',
       'C:repo',
       '/home/me/repo',
-      '../repo',
-      './a:b',
-      './a:b/c'
+      './github.com:owner/repo'
     ]
-    const notSsh = [
-      'https://ghe.example.com/owner/repo.git',
-      'teleport://ghe.example.com/owner/repo.git',
-      'file:///srv/git/owner/repo.git',
-      ...localPaths
-    ]
-    expect(notSsh.filter(remoteUrlUsesSshTransport)).toEqual([])
-    expect(notSsh.filter((remote) => rawSshTransportHost(remote) !== null)).toEqual([])
-    expect(localPaths.filter((path) => parseGitHubRemoteIdentity(path) !== null)).toEqual([])
+    expect(untouched.filter(remoteUrlUsesSshTransport)).toEqual([])
+    expect(untouched.filter((remote) => rawSshTransportHost(remote) !== null)).toEqual([])
+    expect(untouched.filter((remote) => gitHubSshConfigHostAlias(remote) !== null)).toEqual([])
+    expect(
+      untouched.filter(
+        (remote) => parseGitHubOwnerRepoWithResolvedSshHostname(remote, 'github.com') !== null
+      )
+    ).toEqual(['https://github.com/owner/repo.git'])
   })
 })
