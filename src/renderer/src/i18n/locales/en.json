@@ -1537,7 +1537,8 @@
           "custom": "custom",
           "indentation": "indentation",
           "long_lines": "long lines",
-          "about": "about"
+          "about": "about",
+          "aboutTitle": "About"
         }
       },
       "cli": {
@@ -1584,7 +1585,7 @@
         "title": "Tabs"
       },
       "about": {
-        "title": "About",
+        "title": "Orca Updates",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Inline git blame",

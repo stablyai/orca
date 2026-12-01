@@ -1429,7 +1429,8 @@
           "custom": "benutzerdefiniert",
           "indentation": "Einrückung",
           "long_lines": "lange Zeilen",
-          "about": "über"
+          "about": "über",
+          "aboutTitle": "Info"
         }
       },
       "cli": {
@@ -1476,7 +1477,7 @@
         "title": "Tabs"
       },
       "about": {
-        "title": "Info",
+        "title": "Orca-Updates",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Inline-Git-Blame",

@@ -1667,6 +1667,7 @@
           "tab_characters": "sekme karakterleri",
           "command_line": "komut satırı",
           "about": "hakkında",
+          "aboutTitle": "Hakkında",
           "update": "güncelleme",
           "version": "sürüm",
           "star": "yıldız",
@@ -1753,7 +1754,7 @@
         "skillTitle": "Ajanlar için Orca becerisi"
       },
       "about": {
-        "title": "Hakkında",
+        "title": "Orca Güncellemeleri",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Satır içinde Git blame",

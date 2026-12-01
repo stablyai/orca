@@ -1323,7 +1323,8 @@
           "custom": "personalizado",
           "indentation": "sangría",
           "long_lines": "líneas largas",
-          "about": "acerca de"
+          "about": "acerca de",
+          "aboutTitle": "Acerca de"
         }
       },
       "cli": {
@@ -1370,7 +1371,7 @@
         "title": "Pestañas"
       },
       "about": {
-        "title": "Acerca de",
+        "title": "Actualizaciones de Orca",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Git blame en línea",

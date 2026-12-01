@@ -2160,7 +2160,8 @@
           "custom": "自訂",
           "indentation": "縮排",
           "long_lines": "長行",
-          "about": "關於"
+          "about": "關於",
+          "aboutTitle": "關於"
         }
       },
       "cli": {
@@ -2207,7 +2208,7 @@
         "title": "分頁"
       },
       "about": {
-        "title": "關於",
+        "title": "Orca 更新",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "行內 git blame",

@@ -1304,7 +1304,8 @@
           "custom": "사용자 지정",
           "indentation": "들여쓰기",
           "long_lines": "긴 줄",
-          "about": "정보"
+          "about": "정보",
+          "aboutTitle": "정보"
         }
       },
       "cli": {
@@ -1351,7 +1352,7 @@
         "title": "탭"
       },
       "about": {
-        "title": "정보",
+        "title": "Orca 업데이트",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "인라인 Git blame",
