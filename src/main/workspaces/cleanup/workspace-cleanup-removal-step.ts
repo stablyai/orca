@@ -220,6 +220,8 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
     }
   }
   const folderRechecks = new Map<string, FolderRecheckResult>()
+  // Share one usage-limit checker across the removal batch so open-chat indexing stays O(openChats), not O(removals * openChats).
+  const usageLimitChecker = createBotUsageLimitHoldChecker({ store, signal })
   const results: {
     ref: TRef
     reason: NonNullable<WorkspaceCleanupRunRow['reason']>
@@ -247,7 +249,8 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
         })
         const evaluations = await decideWorkspaceCleanups(runtime, fresh, args.now(), {
           store,
-          signal
+          signal,
+          usageLimitChecker
         })
         const byId = new Map<string, WorkspaceCleanupEvaluation>()
         for (let i = 0; i < fresh.length; i++) {

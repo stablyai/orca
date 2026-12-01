@@ -161,7 +161,8 @@ export function mergeWorkspaceCleanupRulesInput(
 
 export function normalizeRepoWorkspaceCleanupPolicy(
   value: unknown,
-  existing?: RepoWorkspaceCleanupPolicy
+  existing?: RepoWorkspaceCleanupPolicy,
+  globalRules?: WorkspaceCleanupRules
 ): RepoWorkspaceCleanupPolicy | undefined {
   if (!isRecord(value)) {
     return undefined
@@ -170,8 +171,14 @@ export function normalizeRepoWorkspaceCleanupPolicy(
     return { mode: 'off' }
   }
   if (value.mode === 'custom') {
-    const existingRules = existing?.mode === 'custom' ? existing.rules : undefined
-    return { mode: 'custom', rules: mergeWorkspaceCleanupRulesInput(existingRules, value.rules) }
+    const fallbackGlobal = globalRules ?? getDefaultWorkspaceCleanupRules()
+    const baseRules =
+      existing?.mode === 'custom'
+        ? existing.rules
+        : existing?.mode === 'off'
+          ? withEveryRuleOff(fallbackGlobal)
+          : fallbackGlobal
+    return { mode: 'custom', rules: mergeWorkspaceCleanupRulesInput(baseRules, value.rules) }
   }
   return undefined
 }

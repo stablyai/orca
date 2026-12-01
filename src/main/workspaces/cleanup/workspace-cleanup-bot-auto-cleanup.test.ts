@@ -202,6 +202,26 @@ describe('bot worktree auto-cleanup policy defaults and opt-out preservation', (
       mode: 'custom',
       rules: { ...legacyWrite, botWorkspaces: { enabled: false } }
     })
+
+    // Older 5-rule client switching from inherited global opt-out or from 'off' must NOT silently re-enable botWorkspaces.
+    const fromGlobalOptOut = normalizeRepoWorkspaceCleanupPolicy(
+      { mode: 'custom', rules: legacyWrite },
+      undefined,
+      optedOut
+    )
+    expect(fromGlobalOptOut).toEqual({
+      mode: 'custom',
+      rules: { ...legacyWrite, botWorkspaces: { enabled: false } }
+    })
+    const fromOff = normalizeRepoWorkspaceCleanupPolicy(
+      { mode: 'custom', rules: legacyWrite },
+      { mode: 'off' },
+      getDefaultWorkspaceCleanupRules()
+    )
+    expect(fromOff).toEqual({
+      mode: 'custom',
+      rules: { ...legacyWrite, botWorkspaces: { enabled: false } }
+    })
   })
 
   it('enforces lossless ignored-file protection for botWorkspaces even when keepWhen is uncommitted', () => {

@@ -114,8 +114,6 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   ): Promise<JournalSqlQueueReadResult>
 }
 
-const VISIT_PAGE = 256
-
 type PointKind = JournalSqlPointReadResult['kind']
 
 function answered<K extends PointKind>(
@@ -152,8 +150,8 @@ export function journalSqlReads(
     return result as JournalInputAnswer<K>
   }
   const item = async (itemId: string) => (await read({ kind: 'item', itemId })).item
-  const provenance = async (itemId: string) =>
-    (await read({ kind: 'item-provenance', itemId })).provenance
+  const provenance = async (id: string) =>
+    (await read({ kind: 'item-provenance', itemId: id })).provenance
   return {
     mailObservation: async (attempt) =>
       (await read({ kind: 'mail-observation', attempt })).observation,
@@ -238,6 +236,8 @@ export function journalSqlReads(
       (await read({ kind: 'status-state', currentFence })).status,
     input,
     usageLimitCut: async (options) => (await read({ kind: 'usage-limit-cut' }, options)).cut,
+    usageLimitCutBounded: (maxRows, options) =>
+      read({ kind: 'usage-limit-cut-bounded', maxRows }, options),
     orcaStopCut: async () => (await read({ kind: 'orca-stop-cut' })).cut,
     pendingSubmissions: async () => (await input({ kind: 'pending-submissions' })).submissions,
     newestTurn: async () => (await input({ kind: 'newest-turn' })).turn,
@@ -301,7 +301,7 @@ export function journalSqlReads(
           ...(filter.running ? { running: true } : {}),
           ...(filter.agentId !== undefined ? { agentId: filter.agentId } : {}),
           afterOrdinal,
-          limit: VISIT_PAGE,
+          limit: 256,
           ...(filter.outputs ? { outputs: filter.outputs } : {})
         })
         for (const entry of page.items) {

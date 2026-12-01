@@ -190,32 +190,36 @@ const ACTIVE_ITEM_LINKS_TRIGGERS_SQL = `
     DELETE FROM active_item_links WHERE item_uid = OLD.uid;
   END;
 
-  CREATE TRIGGER IF NOT EXISTS trg_active_item_links_event_owed
+  DROP TRIGGER IF EXISTS trg_active_item_links_event_owed;
+  CREATE TRIGGER trg_active_item_links_event_owed
   AFTER INSERT ON item_events
   WHEN NEW.mail = 'owed'
+    AND EXISTS (SELECT 1 FROM items WHERE uid = NEW.item_uid AND status IN ('done', 'canceled'))
+    AND NOT EXISTS (SELECT 1 FROM active_item_links WHERE item_uid = NEW.item_uid LIMIT 1)
   BEGIN
     INSERT OR IGNORE INTO active_item_links(kind, ref, item_uid)
     SELECT kind, ref, item_uid FROM item_links WHERE item_uid = NEW.item_uid;
   END;
 
-  CREATE TRIGGER IF NOT EXISTS trg_active_item_links_event_sent
+  DROP TRIGGER IF EXISTS trg_active_item_links_event_sent;
+  CREATE TRIGGER trg_active_item_links_event_sent
   AFTER UPDATE OF mail ON item_events
-  WHEN OLD.mail = 'owed' AND NEW.mail IS NOT 'owed'
+  WHEN OLD.mail = 'owed'
+    AND NEW.mail IS NOT 'owed'
+    AND EXISTS (SELECT 1 FROM items WHERE uid = NEW.item_uid AND status IN ('done', 'canceled'))
+    AND NOT EXISTS (SELECT 1 FROM item_events WHERE item_uid = NEW.item_uid AND mail = 'owed')
   BEGIN
-    DELETE FROM active_item_links
-     WHERE item_uid = NEW.item_uid
-       AND EXISTS (SELECT 1 FROM items WHERE uid = NEW.item_uid AND status IN ('done', 'canceled'))
-       AND NOT EXISTS (SELECT 1 FROM item_events WHERE item_uid = NEW.item_uid AND mail = 'owed');
+    DELETE FROM active_item_links WHERE item_uid = NEW.item_uid;
   END;
 
-  CREATE TRIGGER IF NOT EXISTS trg_active_item_links_event_delete
+  DROP TRIGGER IF EXISTS trg_active_item_links_event_delete;
+  CREATE TRIGGER trg_active_item_links_event_delete
   AFTER DELETE ON item_events
   WHEN OLD.mail = 'owed'
+    AND EXISTS (SELECT 1 FROM items WHERE uid = OLD.item_uid AND status IN ('done', 'canceled'))
+    AND NOT EXISTS (SELECT 1 FROM item_events WHERE item_uid = OLD.item_uid AND mail = 'owed')
   BEGIN
-    DELETE FROM active_item_links
-     WHERE item_uid = OLD.item_uid
-       AND EXISTS (SELECT 1 FROM items WHERE uid = OLD.item_uid AND status IN ('done', 'canceled'))
-       AND NOT EXISTS (SELECT 1 FROM item_events WHERE item_uid = OLD.item_uid AND mail = 'owed');
+    DELETE FROM active_item_links WHERE item_uid = OLD.item_uid;
   END;
 `
 

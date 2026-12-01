@@ -27,9 +27,15 @@ import type { RuntimeStore } from '../../runtime/construction/runtime-store-cont
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
   buildHeldFileWorktreeIds,
+  collectWorktreePrItemRefs,
   hasOpenOrUnverifiedReviewHold,
+  normalizePathForContainment,
   readBotItemsCleanupHolds
 } from './workspace-cleanup-bot-holds'
+import {
+  readCleanupUsageLimitWaitForController,
+  resolvePublishedUsageLimitState
+} from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { readBotOrchestrationSnapshot } from './workspace-cleanup-bot-orchestration'
 import {
   createBotUsageLimitHoldChecker,
@@ -478,29 +484,56 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
         status: 'working',
         links: [
           { kind: 'dispatch', ref: 'disp-1' },
-          { kind: 'file', ref: 'C:\\Users\\Bot\\WT\\notes.md' }
+          { kind: 'pr', ref: 'stablyai/orca#48061' },
+          { kind: 'file', ref: 'C:\\Users\\Bot\\WT\\notes.md' },
+          { kind: 'file', ref: '\\\\wsl$\\Ubuntu\\home\\dev\\wt\\report.md' },
+          { kind: 'file', ref: '/Users/Dev/WT/sub/../artifact.txt' }
         ]
       },
       { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' }
     )
+    const collectedPrRefs = collectWorktreePrItemRefs(
+      { branch: 'refs/heads/bot/pr-link', linkedPR: 48061 },
+      { id: 'repo-1', path: '/tmp/repo-1' },
+      {
+        'repo-1::bot/pr-link': {
+          data: makePR({
+            number: 48061,
+            state: 'merged',
+            url: 'https://github.com/stablyai/orca/pull/48061'
+          })
+        }
+      }
+    )
+    expect(collectedPrRefs).toContain('stablyai/orca#48061')
+
     const whileOpen = await readBotItemsCleanupHolds({
       existingStore: async () => ({
         activeCleanupHolds: async (query) => itemsStore.activeCleanupHolds(query)
       }),
       dispatches: ['disp-1'],
-      prs: [],
+      prs: collectedPrRefs,
       automations: [],
       includeFiles: true
     })
     expect(whileOpen.status).toBe('ok')
     if (whileOpen.status === 'ok') {
       expect(whileOpen.dispatches.has('disp-1')).toBe(true)
-      expect(
-        buildHeldFileWorktreeIds(
-          [{ worktreeId: 'wt-win', path: 'c:/users/bot/wt' }],
-          whileOpen.filePaths
-        ).has('wt-win')
-      ).toBe(true)
+      expect(whileOpen.prsLower.has('stablyai/orca#48061')).toBe(true)
+      const heldFiles = buildHeldFileWorktreeIds(
+        [
+          { worktreeId: 'wt-win', path: 'c:/users/bot/wt' },
+          { worktreeId: 'wt-wsl', path: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\wt' },
+          { worktreeId: 'wt-mac', path: '/Users/Dev/WT' }
+        ],
+        whileOpen.filePaths
+      )
+      expect(heldFiles.has('wt-win')).toBe(true)
+      expect(heldFiles.has('wt-wsl')).toBe(true)
+      expect(heldFiles.has('wt-mac')).toBe(true)
+      expect(normalizePathForContainment('/Users/Dev/WT', 'darwin')).toBe(
+        normalizePathForContainment('/users/dev/wt/sub/..', 'darwin')
+      )
     }
 
     itemsStore.ownerStatus({ uids: [item.uid], to: 'done' }, { kind: 'owner' })
@@ -606,5 +639,81 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
     expect(evaluations).toEqual([
       { action: 'keep', cause: 'bot-storage-unverified', reason: 'bot-workspace' }
     ])
+  })
+
+  it('fails closed when chat host is null with refusal or persisted DB, and skips exhausted/cancelled usage-limit cuts', async () => {
+    const repo: Repo = {
+      id: 'repo-1',
+      path: '/tmp/repo-1',
+      displayName: 'app',
+      badgeColor: '#000',
+      addedAt: 0
+    }
+    const store = partialRuntimeStore({ getRepos: () => [repo], getSettings: () => ({}) })
+    const refusedChecker = createBotUsageLimitHoldChecker({
+      store,
+      getHost: () => null,
+      getHostRefusal: () => new Error('journal refused'),
+      hasPersistedChatDb: async () => false
+    })
+    expect(
+      await refusedChecker.checkWorkspace({ worktreeId: 'repo-1::/tmp/w', path: '/tmp/w', repo })
+    ).toBe('unverified')
+
+    const unbootedDbChecker = createBotUsageLimitHoldChecker({
+      store,
+      getHost: () => null,
+      getHostRefusal: () => null,
+      hasPersistedChatDb: async () => true
+    })
+    expect(
+      await unbootedDbChecker.checkWorkspace({ worktreeId: 'repo-1::/tmp/w', path: '/tmp/w', repo })
+    ).toBe('unverified')
+
+    const cleanNoDbChecker = createBotUsageLimitHoldChecker({
+      store,
+      getHost: () => null,
+      getHostRefusal: () => null,
+      hasPersistedChatDb: async () => false
+    })
+    expect(
+      await cleanNoDbChecker.checkWorkspace({ worktreeId: 'repo-1::/tmp/w', path: '/tmp/w', repo })
+    ).toBe('none')
+
+    // Cancelled cut must short-circuit isEligible() completely (0 calls).
+    const isEligibleSpy = vi.fn(() => true)
+    const cancelledPublished = resolvePublishedUsageLimitState({
+      cut: { turnItemId: 't-1', chain: 0, resetsAt: NOW + 60_000 },
+      hold: {
+        resetsAt: NOW + 60_000,
+        unknownReset: false,
+        awaitingRoom: false,
+        awaitingReading: false,
+        releasedByRoom: false
+      },
+      cancel: { turnItemId: 't-1', resetsAt: NOW + 60_000 },
+      attempt: undefined,
+      isEligible: isEligibleSpy
+    })
+    expect(cancelledPublished?.state).toBe('cancelled')
+    expect(isEligibleSpy).not.toHaveBeenCalled()
+
+    // Exhausted 5 attempts (state === 'failed') must return 'none', not 'waiting'.
+    const exhaustedCut = { turnItemId: 't-2', chain: 0, resetsAt: NOW + 60_000 }
+    const attempts = new Map([['sess-1', { identity: 't-2:0', count: 5 }]])
+    const exhaustedOutcome = await readCleanupUsageLimitWaitForController(
+      'sess-1',
+      undefined,
+      {
+        sessions: new Map([['sess-1', {}]]),
+        host: { store: { getRecord: () => null } }
+      } as never,
+      { has: () => true, read: async () => exhaustedCut } as never,
+      { withSwitchReset: (_id: string, cut: typeof exhaustedCut) => cut } as never,
+      attempts,
+      () => ({ turnItemId: 't-2', resetsAt: NOW + 60_000, state: 'failed' }),
+      () => true
+    )
+    expect(exhaustedOutcome).toBe('none')
   })
 })

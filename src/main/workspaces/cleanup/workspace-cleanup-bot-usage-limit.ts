@@ -15,6 +15,9 @@ import {
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { structuredAgentSessionHostRefusal } from '../../runtime/agent-session/installation/structured-agent-session-host-refusal'
+import { hasPersistedStructuredAgentSessionDatabaseFile } from '../../runtime/agent-session/records/persisted-agent-session-database-file'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 
 /** Caps cold SQLite journal reads per cleanup pass; remaining candidates stay held until the next pass. */
 export const MAX_CLEANUP_COLD_USAGE_LIMIT_READS = 16
@@ -83,11 +86,18 @@ export function createBotUsageLimitHoldChecker(args: {
   signal?: AbortSignal
   maxColdReads?: number
   getHost?: () => BotUsageLimitHoldHost | null
+  getHostRefusal?: () => unknown | null
+  hasPersistedChatDb?: () => Promise<boolean>
 }): BotUsageLimitHoldChecker {
   const maxColdReads = args.maxColdReads ?? MAX_CLEANUP_COLD_USAGE_LIMIT_READS
   const getHost = args.getHost ?? (() => getStructuredAgentSessionHost())
+  const getHostRefusal = args.getHostRefusal ?? structuredAgentSessionHostRefusal
+  const hasPersistedChatDb =
+    args.hasPersistedChatDb ??
+    (() => hasPersistedStructuredAgentSessionDatabaseFile(getProfileUserDataPath()))
   let coldReads = 0
   let openByWorkspace: Map<string, AgentSessionRecord[]> | null = null
+  let persistedChatDbKnown: boolean | 'unreadable' | null = null
 
   const getOpenChatsByWorkspace = (
     recordStore: BotUsageLimitHoldHost['deps']['store']
@@ -119,7 +129,17 @@ export function createBotUsageLimitHoldChecker(args: {
       }
       const host = getHost()
       if (!host) {
-        return 'none'
+        if (getHostRefusal() !== null) {
+          return 'unverified'
+        }
+        if (persistedChatDbKnown === null) {
+          try {
+            persistedChatDbKnown = await hasPersistedChatDb()
+          } catch {
+            persistedChatDbKnown = 'unreadable'
+          }
+        }
+        return persistedChatDbKnown === false ? 'none' : 'unverified'
       }
       const recordStore = host.deps.store
       const openSessionIds = new Set<string>()

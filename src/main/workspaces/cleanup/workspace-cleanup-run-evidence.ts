@@ -245,7 +245,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
     return { membership, summaries }
   }
   let { membership, summaries } = await loadSummaries()
-  const preGit = collectBotCleanupPreGitContext({ store, runtime, summaries, anyRuleEnabled })
+  let preGit = collectBotCleanupPreGitContext({ store, runtime, summaries, anyRuleEnabled })
 
   // Bot-only fast path: backfill PR cache ONLY for candidate bot worktrees, leaving human-only hosts untouched.
   if (!anyGeneralRuleEnabled && anyRuleEnabled && preGit.potentialBotIds.size > 0) {
@@ -257,6 +257,8 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
     if (backfillIds.length > 0) {
       await backfillWorkspaceCleanupPRCache({ store, runtime, worktreeIds: backfillIds, signal })
       ;({ membership, summaries } = await loadSummaries())
+      // Refresh orchestration & automation snapshot so work started during PR backfill is never missed.
+      preGit = collectBotCleanupPreGitContext({ store, runtime, summaries, anyRuleEnabled })
     }
   }
 

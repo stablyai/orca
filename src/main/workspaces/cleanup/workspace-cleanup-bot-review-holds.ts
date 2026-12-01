@@ -1,4 +1,6 @@
 // Cross-repo review attachment holds and cross-platform file-link path containment for bot cleanup.
+import { posix as posixPath } from 'node:path'
+import { botItemPrRefOfUrl } from '../../../shared/bots/bot-items'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -158,7 +160,19 @@ export function hasOpenOrUnverifiedReviewHold(args: {
   return false
 }
 
-/** Collects PR ref strings a worktree can match in `item_links(kind='pr')`. */
+function addPrUrlAndCanonicalRef(refs: Set<string>, rawUrl: string): void {
+  const trimmed = rawUrl.trim()
+  if (!trimmed) {
+    return
+  }
+  refs.add(trimmed)
+  const canonical = botItemPrRefOfUrl(trimmed)
+  if (canonical) {
+    refs.add(canonical)
+  }
+}
+
+/** Collects canonical (`owner/repo#n`) and URL PR refs a worktree can match in `item_links(kind='pr'|'url')`. */
 export function collectWorktreePrItemRefs(
   worktree: WorktreeReviewView,
   repo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>,
@@ -167,24 +181,54 @@ export function collectWorktreePrItemRefs(
   const refs = new Set<string>()
   const pr = readWorkspaceReviewPR(worktree, repo, prCache)
   if (pr?.url) {
-    refs.add(pr.url.trim())
+    addPrUrlAndCanonicalRef(refs, pr.url)
   }
   for (const attachment of getReadonlyWorkspaceAttachments(worktree)) {
-    if ((attachment.type === 'pr' || attachment.type === 'mr') && attachment.url) {
-      refs.add(attachment.url.trim())
+    if (attachment.type !== 'pr' && attachment.type !== 'mr') {
+      continue
+    }
+    if (attachment.url) {
+      addPrUrlAndCanonicalRef(refs, attachment.url)
+    }
+    const sourceRepo = attachmentSourceContextRepo(attachment)
+    if (sourceRepo && attachment.number !== undefined) {
+      refs.add(`${sourceRepo.owner}/${sourceRepo.repo}#${attachment.number}`)
     }
   }
   return [...refs]
 }
 
-/** Normalizes a filesystem path for cross-platform containment checks (POSIX, Windows, UNC/WSL). */
-export function normalizePathForContainment(rawPath: string): string {
+const WSL_UNC_PREFIX_RE = /^\/\/wsl(?:\$|\.localhost)\/([^/]+)(\/.*)?$/i
+
+/** Normalizes a filesystem path for cross-platform containment checks (POSIX, macOS, Windows, UNC/WSL). */
+export function normalizePathForContainment(
+  rawPath: string,
+  platform: NodeJS.Platform = process.platform
+): string {
   const unified = rawPath.trim().replaceAll('\\', '/')
-  const unc = unified.startsWith('//')
-  const collapsed = unified.replace(/\/+/g, '/').replace(/\/$/, '')
-  const normalized = unc && !collapsed.startsWith('//') ? `/${collapsed}` : collapsed
-  const isWindowsLike = /^[a-zA-Z]:\//.test(normalized) || normalized.startsWith('//')
-  return isWindowsLike ? normalized.toLowerCase() : normalized
+  if (!unified) {
+    return ''
+  }
+  const wslMatch = WSL_UNC_PREFIX_RE.exec(unified)
+  if (wslMatch) {
+    const distro = wslMatch[1]!.toLowerCase()
+    const sub = posixPath.normalize(wslMatch[2] || '/').replace(/\/$/, '')
+    return `//wsl/${distro}${sub === '/' ? '' : sub}`.toLowerCase()
+  }
+  const uncMatch = /^(\/\/[^/]+\/[^/]+)(\/.*)?$/.exec(unified)
+  if (uncMatch) {
+    const share = uncMatch[1]!
+    const sub = posixPath.normalize(uncMatch[2] || '/').replace(/\/$/, '')
+    return `${share}${sub === '/' ? '' : sub}`.toLowerCase()
+  }
+  const driveMatch = /^([a-zA-Z]:)(\/.*)?$/.exec(unified)
+  if (driveMatch) {
+    const drive = driveMatch[1]!.toLowerCase()
+    const sub = posixPath.normalize(driveMatch[2] || '/').replace(/\/$/, '')
+    return `${drive}${sub === '/' ? '' : sub}`.toLowerCase()
+  }
+  const normalized = posixPath.normalize(unified).replace(/\/$/, '')
+  return platform === 'darwin' ? normalized.toLowerCase() : normalized
 }
 
 /** O(worktrees + fileLinks × pathDepth) containment index: which worktrees contain an active bot-item file link. */

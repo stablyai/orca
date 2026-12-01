@@ -60,7 +60,6 @@ export type BotWorkspaceEvaluationResult = {
 
 const LOSSY_GIT_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
   'dirty-files',
-  'ignored-files',
   'unpushed-commits',
   'unknown-base',
   'git-status-error',
@@ -94,7 +93,10 @@ export function isPotentialBotSummary(args: {
   orchestrationUnverified: boolean
 }): boolean {
   const { summary, store, botHomeKeys, automationIndex, orchestrationByWorktreeId } = args
-  if (args.orchestrationUnverified || orchestrationByWorktreeId?.has(summary.worktreeId)) {
+  if (
+    args.orchestrationUnverified ||
+    orchestrationByWorktreeId?.get(summary.worktreeId)?.botOwnedDispatch === true
+  ) {
     return true
   }
   const meta = store.getWorktreeMeta(summary.worktreeId)

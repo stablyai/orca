@@ -40,18 +40,31 @@ export function readActiveBotItemCleanupHolds(
           .all(JSON.stringify(query.dispatches))
           .map((row) => String(row.ref))
       : []
-  const prs =
-    query.prs.length > 0
-      ? db
-          .prepare(
-            `SELECT DISTINCT l.ref
-               FROM json_each(?) AS target
-               CROSS JOIN active_item_links AS l INDEXED BY idx_active_item_links_pr_nocase
-                 ON l.kind = 'pr' AND l.ref = target.value COLLATE NOCASE`
-          )
-          .all(JSON.stringify(query.prs))
-          .map((row) => String(row.ref))
-      : []
+  const prs = new Set<string>()
+  if (query.prs.length > 0) {
+    const prJson = JSON.stringify(query.prs)
+    for (const row of db
+      .prepare(
+        `SELECT DISTINCT l.ref
+           FROM json_each(?) AS target
+           CROSS JOIN active_item_links AS l INDEXED BY idx_active_item_links_pr_nocase
+             ON l.kind = 'pr' AND l.ref = target.value COLLATE NOCASE`
+      )
+      .all(prJson)) {
+      prs.add(String(row.ref))
+    }
+    // Non-github.com PR/MR links are stored under kind='url'; check exact PK matches too.
+    for (const row of db
+      .prepare(
+        `SELECT DISTINCT l.ref
+           FROM json_each(?) AS target
+           CROSS JOIN active_item_links AS l
+             ON l.kind = 'url' AND l.ref = target.value`
+      )
+      .all(prJson)) {
+      prs.add(String(row.ref))
+    }
+  }
   const automations =
     query.automations.length > 0
       ? db
@@ -70,5 +83,5 @@ export function readActiveBotItemCleanupHolds(
         .all()
         .map((row) => String(row.ref))
     : []
-  return { dispatches, prs, automations, files, verified: true }
+  return { dispatches, prs: [...prs], automations, files, verified: true }
 }

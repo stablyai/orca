@@ -128,13 +128,12 @@ export class StructuredAgentSessionUsageLimitContinue {
     if (!cut || !this.holds.schedulable(id, cut, this.deps.now())) {
       return undefined
     }
-    const hold = this.holds.verdict(id, cut, this.deps.now())
     return resolvePublishedUsageLimitState({
       cut,
-      hold,
+      hold: this.holds.verdict(id, cut, this.deps.now()),
       cancel: this.deps.host.store.getRecord(id)?.usageLimitContinueCancel,
       attempt: this.attempts.get(id),
-      eligible: this.eligible(id, cut)
+      isEligible: () => this.eligible(id, cut)
     })
   }
 
@@ -147,8 +146,9 @@ export class StructuredAgentSessionUsageLimitContinue {
       this.deps,
       this.cold,
       this.holds,
+      this.attempts,
       this.readState,
-      (sessionId, cut) => this.eligible(sessionId, cut)
+      (s, c) => this.eligible(s, c)
     )
 
   /** See usageLimitCutDisposition; the cut read as the journal stands now. */

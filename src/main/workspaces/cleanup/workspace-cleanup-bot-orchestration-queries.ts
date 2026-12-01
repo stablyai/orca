@@ -196,15 +196,13 @@ export function queryBotOrchestrationRows(
       .all(dispatchJson)) {
       unreadReportDispatches.add(String(row.dispatch_id))
     }
+    // Pinned to unread_worker_report_dispatches PK so read/status history is never walked.
     for (const row of db.db
       .prepare(
-        `SELECT DISTINCT p.dispatch_id
+        `SELECT DISTINCT u.dispatch_id
            FROM json_each(?) AS target
-           CROSS JOIN message_dispatch_provenance AS p ON p.dispatch_id = target.value
-           JOIN messages AS m INDEXED BY idx_messages_id ON m.id = p.message_id
-          WHERE m.read = 0
-            AND m.delivery_contract <> 'audit_only'
-            AND m.type IN ${UNREAD_REPORT_TYPES_SQL}`
+           CROSS JOIN unread_worker_report_dispatches AS u
+             ON u.dispatch_id = target.value`
       )
       .all(dispatchJson)) {
       unreadReportDispatches.add(String(row.dispatch_id))

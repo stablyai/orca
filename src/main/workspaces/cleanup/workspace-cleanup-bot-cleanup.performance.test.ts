@@ -6,7 +6,12 @@ import { BotItemsStore } from '../../bots/bot-items-store'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { readMigratedSavedUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import {
+  CLEANUP_USAGE_LIMIT_MAX_SCAN_ROWS,
+  readMigratedSavedUsageLimitCut
+} from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import { readJournalSqlUsageLimitCutBounded } from '../../native-chat/agent-session-journal/journal-sql-status-cuts'
+import { buildBotAutomationIndex, isPotentialBotSummary } from './workspace-cleanup-bot-holds'
 import { readBotOrchestrationSnapshot } from './workspace-cleanup-bot-orchestration'
 import {
   createBotUsageLimitHoldChecker,
@@ -457,5 +462,197 @@ describe('bot worktree cleanup N/10N performance contracts', () => {
       })
     ).toBe('unverified')
     expect(abortedReadSpy).not.toHaveBeenCalled()
+  })
+
+  it('Perf #5/#6/#7/#8: excludes human workers from bot-only gate, bounds unread provenance & open-item triggers, and caps cold journal history scans', async () => {
+    // 1. Human orchestration workers (botOwnedDispatch=false) must NOT enter potentialBotIds at N=750 or 10N=7,500.
+    const store = partialRuntimeStore({ getRepos: () => [], getSettings: () => ({}) })
+    const automationIndex = buildBotAutomationIndex(store)
+    for (const count of [750, 7_500]) {
+      const orchMap = new Map<
+        string,
+        {
+          dispatchIds: string[]
+          hasActiveOrRetainedWorker: boolean
+          hasPendingQuestion: boolean
+          hasUnreadReport: boolean
+          hasRemoteCoordinatorDispatch: boolean
+          botOwnedDispatch: boolean
+          createdWorkerStartedAt: number | null
+          settled: boolean
+        }
+      >()
+      let admitted = 0
+      for (let i = 0; i < count; i++) {
+        const worktreeId = `repo-1::/tmp/human-worker-${i}`
+        orchMap.set(worktreeId, {
+          dispatchIds: [`disp-${i}`],
+          hasActiveOrRetainedWorker: false,
+          hasPendingQuestion: false,
+          hasUnreadReport: false,
+          hasRemoteCoordinatorDispatch: false,
+          botOwnedDispatch: false,
+          createdWorkerStartedAt: 100,
+          settled: true
+        })
+        if (
+          isPotentialBotSummary({
+            summary: { worktreeId } as never,
+            store,
+            botHomeKeys: new Set(),
+            automationIndex,
+            orchestrationByWorktreeId: orchMap,
+            orchestrationUnverified: false
+          })
+        ) {
+          admitted += 1
+        }
+      }
+      expect(admitted).toBe(0)
+    }
+
+    // 2. Unread provenance side table: 10k read status provenance rows => PK search with 0 message scans; real unread report still holds.
+    const orchDb = new OrchestrationDb(':memory:')
+    openDbs.push({ close: () => orchDb.close() })
+    orchDb.db.exec('BEGIN')
+    orchDb.db.prepare(`INSERT INTO runs (id, objective) VALUES ('run-p', 'perf')`).run()
+    orchDb.db
+      .prepare(
+        `INSERT INTO dispatch_contexts (id, run_id, task_id, assignee_handle, status)
+         VALUES ('disp-p', 'run-p', 'task-p', 'worker:p', 'completed')`
+      )
+      .run()
+    orchDb.db
+      .prepare(
+        `INSERT INTO worker_dispatches (dispatch_id, state, worktree_id, agent_terminal_handle, effects)
+         VALUES ('disp-p', 'succeeded', 'repo-1::/tmp/wt-p', 'worker:p', '[]')`
+      )
+      .run()
+    const insMsg = orchDb.db.prepare(
+      `INSERT INTO messages (id, run_id, from_handle, to_handle, subject, body, type, read, delivery_contract)
+       VALUES (?, 'run-p', 'worker:p', 'coord', 's', '', 'status', 1, 'current_delivery')`
+    )
+    const insProv = orchDb.db.prepare(
+      `INSERT INTO message_dispatch_provenance (message_id, dispatch_id, task_id) VALUES (?, 'disp-p', 'task-p')`
+    )
+    for (let i = 0; i < 10_000; i++) {
+      insMsg.run(`msg-p-${i}`)
+      insProv.run(`msg-p-${i}`)
+    }
+    orchDb.db.exec('COMMIT')
+
+    const provPlan = explainDetails(
+      orchDb.db,
+      `SELECT DISTINCT u.dispatch_id
+         FROM json_each(?) AS target
+         CROSS JOIN unread_worker_report_dispatches AS u
+           ON u.dispatch_id = target.value`,
+      JSON.stringify(['disp-p'])
+    )
+    expect(provPlan.some((l) => l.includes('SEARCH u USING PRIMARY KEY'))).toBe(true)
+    expect(
+      (
+        orchDb.db.prepare(`SELECT COUNT(*) AS n FROM unread_worker_report_dispatches`).get() as {
+          n: number
+        }
+      ).n
+    ).toBe(0)
+
+    orchDb.db
+      .prepare(
+        `INSERT INTO messages (id, run_id, from_handle, to_handle, subject, body, type, read, delivery_contract)
+         VALUES ('msg-done-real', 'run-p', 'worker:other', 'coord', 'done', '', 'worker_done', 0, 'current_delivery')`
+      )
+      .run()
+    insProv.run('msg-done-real')
+    const heldSnap = readBotOrchestrationSnapshot({
+      getOrchestrationDb: () => orchDb,
+      worktreeIds: ['repo-1::/tmp/wt-p'],
+      bots: []
+    })
+    expect(heldSnap.status).toBe('ok')
+    if (heldSnap.status === 'ok') {
+      expect(heldSnap.byWorktreeId.get('repo-1::/tmp/wt-p')?.hasUnreadReport).toBe(true)
+    }
+    orchDb.db.prepare(`UPDATE messages SET read = 1 WHERE id = 'msg-done-real'`).run()
+    expect(
+      (
+        orchDb.db.prepare(`SELECT COUNT(*) AS n FROM unread_worker_report_dispatches`).get() as {
+          n: number
+        }
+      ).n
+    ).toBe(0)
+
+    // 3. Open item with 100 links: owed mail insert + ack must NOT touch active_item_links (total_changes delta = 1, not 101).
+    const itemsStore = BotItemsStore.open(':memory:')
+    openDbs.push({ dispose: () => itemsStore.dispose() })
+    const item = itemsStore.add(
+      {
+        ownerBotId: 'bot-1',
+        chatId: 'chat-1',
+        source: { kind: 'home', title: 'Home' },
+        title: 'Many links open item',
+        status: 'working',
+        links: Array.from({ length: 100 }, (_, i) => ({ kind: 'dispatch' as const, ref: `d-${i}` }))
+      },
+      { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' }
+    )
+    const rawItemsDb = (
+      itemsStore as unknown as {
+        db: {
+          db: {
+            prepare: (s: string) => {
+              run: (...a: unknown[]) => { changes: number; lastInsertRowid: number }
+              get: () => { c: number }
+            }
+          }
+        }
+      }
+    ).db.db
+    const beforeIns = rawItemsDb.prepare('SELECT total_changes() AS c').get().c
+    const ins = rawItemsDb
+      .prepare(
+        `INSERT INTO item_events (item_uid, kind, actor, data, mail, action, created_at)
+         VALUES (?, 'comment', '{"kind":"owner"}', '{}', 'owed', 1, ?)`
+      )
+      .run(item.uid, NOW)
+    const afterIns = rawItemsDb.prepare('SELECT total_changes() AS c').get().c
+    expect(afterIns - beforeIns).toBe(1)
+    rawItemsDb.prepare(`UPDATE item_events SET mail = 'sent' WHERE id = ?`).run(ins.lastInsertRowid)
+    const afterAck = rawItemsDb.prepare('SELECT total_changes() AS c').get().c
+    expect(afterAck - afterIns).toBe(1)
+
+    // 4. Bounded cold journal usage-limit cut stops at maxRows instead of decoding 1,000+ command-history tail rows.
+    let yielded = 0
+    const boundedResult = readJournalSqlUsageLimitCutBounded(
+      {
+        statusInputs: () => [],
+        inputForItem: () => undefined,
+        displayed: () => ({
+          sequence: 100,
+          body: { kind: 'message', role: 'user', command: { name: 'status' } }
+        }),
+        select: ({ kind }: { kind: string }) => ({
+          *[Symbol.iterator]() {
+            if (kind === 'users') {
+              for (let i = 1000; i > 0; i--) {
+                yielded += 1
+                yield {
+                  position: { sequence: i, sequenceIndex: 0, ordinal: 0 },
+                  item: {
+                    itemId: `cmd-${i}`,
+                    sequence: i,
+                    body: { kind: 'message', role: 'user', command: { name: 'status' } }
+                  }
+                }
+              }
+            }
+          }
+        })
+      } as never,
+      CLEANUP_USAGE_LIMIT_MAX_SCAN_ROWS
+    )
+    expect(boundedResult).toEqual({ bounded: true, cut: null })
+    expect(yielded).toBeLessThanOrEqual(CLEANUP_USAGE_LIMIT_MAX_SCAN_ROWS + 1)
   })
 })
