@@ -2214,16 +2214,26 @@ html.native-shell .app-layout {
 }
 
 /* Tall compact cards top-align the legacy 16px status button below the border, card padding and 2px lane padding.
-   The stem starts 7px below the 8px dot, the gap the workspace list leaves under its branch icon. */
+   Connectors stop 7px above and 8px left of the lane glyph's ink, the gaps the workspace list leaves at its branch icon. */
 [data-worktree-card-lineage] {
   --worktree-lineage-title-center: 16px;
-  --worktree-lineage-stem-clearance: 11px;
+  --worktree-lineage-glyph-radius: 4px;
+  --worktree-lineage-stem-clearance: calc(var(--worktree-lineage-glyph-radius) + 7px);
+  --worktree-lineage-tick-trim: calc(var(--worktree-lineage-glyph-radius) + 8px);
+}
+
+[data-worktree-card-lineage]:has([data-worktree-card-status-slot] [data-status-glyph-ink='12']) {
+  --worktree-lineage-glyph-radius: 6px;
+}
+
+[data-worktree-card-lineage]:has([data-worktree-card-status-slot] [data-status-glyph-ink='6']) {
+  --worktree-lineage-glyph-radius: 3px;
 }
 
 /* The passive affiliate indicator takes 12px in place of the 16px button. */
 [data-worktree-card-lineage='affiliate'] {
   --worktree-lineage-title-center: 14px;
-  --worktree-lineage-stem-clearance: 13px;
+  --worktree-lineage-glyph-radius: 6px;
 }
 
 /* Single-line cards center the lane. Only its top padding moves the dot off center. */
