@@ -44,6 +44,7 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     describe: string,
     build: (state: CdpPointerState) => {
       params: CdpPointerEventParams
+      preMoveParams?: CdpPointerEventParams
       press?: boolean
       result: T
     }
@@ -62,8 +63,13 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     let releaseFocusGuard = (): void => {}
     try {
       releaseDebugger = acquireElectronDebugger(wc).release
-      const { params, press, result } = build(state)
+      const { params, preMoveParams, press, result } = build(state)
       await this.waitForPagePaint(wc, target.webContentsId)
+      if (preMoveParams) {
+        await this.browserManager.showAgentPointer(wc, preMoveParams)
+        assertExpectedPageUrlForStep()
+        await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', preMoveParams)
+      }
       await this.browserManager.showAgentPointer(wc, params)
       if (press) {
         releaseFocusGuard = await this.focusPageForPress(wc, target.webContentsId)
@@ -155,17 +161,36 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     button?: string,
     worktreeId?: string,
     browserPageId?: string,
-    modifiers?: BrowserMouseModifier[]
+    modifiers?: BrowserMouseModifier[],
+    x?: number,
+    y?: number
   ): Promise<unknown> {
     return this.enqueuePageAction(
       worktreeId,
       browserPageId,
       async (sessionName, target) =>
         this.dispatchPointerEvent(sessionName, target, 'press the pointer', (state) => {
+          const positioned = x !== undefined && y !== undefined
+          let preMoveParams: CdpPointerEventParams | undefined
+          if (positioned) {
+            assertFinitePointerValues({ x, y })
+            if (state.x !== x || state.y !== y) {
+              preMoveParams = {
+                type: 'mouseMoved',
+                x,
+                y,
+                button: state.button,
+                buttons: state.buttons
+              }
+              state.x = x
+              state.y = y
+            }
+          }
           const cdpButton = normalizeCdpPointerButton(button)
           pressCdpPointerButton(state, cdpButton)
           return {
             press: true,
+            preMoveParams,
             params: {
               type: 'mousePressed',
               x: state.x,
@@ -175,7 +200,7 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
               clickCount: state.clickCount,
               modifiers: cdpMouseModifierMask(modifiers)
             },
-            result: { pressed: true }
+            result: { pressed: true, ...(positioned ? { positioned: true } : {}) }
           }
         }),
       { ensureSession: false }
@@ -186,18 +211,37 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     button?: string,
     worktreeId?: string,
     browserPageId?: string,
-    modifiers?: BrowserMouseModifier[]
+    modifiers?: BrowserMouseModifier[],
+    x?: number,
+    y?: number
   ): Promise<unknown> {
     return this.enqueuePageAction(
       worktreeId,
       browserPageId,
       async (sessionName, target) =>
         this.dispatchPointerEvent(sessionName, target, 'release the pointer', (state) => {
+          const positioned = x !== undefined && y !== undefined
+          let preMoveParams: CdpPointerEventParams | undefined
+          if (positioned) {
+            assertFinitePointerValues({ x, y })
+            if (state.x !== x || state.y !== y) {
+              preMoveParams = {
+                type: 'mouseMoved',
+                x,
+                y,
+                button: state.button,
+                buttons: state.buttons
+              }
+              state.x = x
+              state.y = y
+            }
+          }
           const cdpButton = normalizeCdpPointerButton(
             button ?? resolveCdpPointerReleaseButton(state)
           )
           releaseCdpPointerButton(state, cdpButton)
           return {
+            preMoveParams,
             params: {
               type: 'mouseReleased',
               x: state.x,
@@ -207,7 +251,7 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
               clickCount: state.clickCount,
               modifiers: cdpMouseModifierMask(modifiers)
             },
-            result: { released: true }
+            result: { released: true, ...(positioned ? { positioned: true } : {}) }
           }
         }),
       { ensureSession: false }

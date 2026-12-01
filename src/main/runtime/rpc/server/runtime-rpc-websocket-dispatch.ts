@@ -13,6 +13,7 @@ import { limitRuntimeRpcReplySize } from './runtime-rpc-reply-size-limit'
 import { injectDeviceScope } from './runtime-rpc-device-scope-stamp'
 import { RuntimeRpcStagedReplies } from './runtime-rpc-staged-replies'
 import { readTerminalStreamFrameId } from '../../../../shared/terminal/stream/terminal-stream-protocol'
+import { isBrowserScreencastFrameBytes } from '../../../../shared/browser/screencast/browser-screencast-protocol'
 import { MOBILE_RPC_METHOD_ALLOWLIST } from './runtime-rpc-mobile-method-allowlist'
 import { MOBILE_RPC_METHOD_ROUTES } from './runtime-rpc-mobile-method-routing'
 import { isUntaggedTrackerCall, withDefaultScopeServer } from './runtime-rpc-mobile-tracker-methods'
@@ -107,7 +108,10 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
           clientCapabilities: () => socket.clientCapabilities,
           reply,
           sendBinary: (bytes) => {
-            sendBinary(bytes, { compressible: readTerminalStreamFrameId(bytes) !== null })
+            sendBinary(bytes, {
+              compressible: readTerminalStreamFrameId(bytes) !== null,
+              dropWhenBacklogged: isBrowserScreencastFrameBytes(bytes)
+            })
           }
         },
         target.environmentId,
