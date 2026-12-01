@@ -159,7 +159,7 @@ export async function startWorkerFollowUp(args: {
   db: OrchestrationDb
   plan: Extract<WorkerFollowUpPlan, { kind: 'start' }>
   from: string
-  message: { subject: string; body?: string | undefined }
+  message: { subject: string; body?: string | undefined; allowOtherBotItem?: boolean }
   /** The Dispatch whose unread mail this follow-up's Task tells it to check. */
   takesMailOf?: string
   /** `send --item <n>`: the follow-up is for that item, kept on its Dispatch as `worker-start --item`. */
@@ -184,7 +184,10 @@ export async function startWorkerFollowUp(args: {
         spec: body || subject,
         taskTitle: subject,
         ...(args.forItem !== undefined
-          ? { origin: `${BOT_ITEM_ORIGIN_PREFIX}${args.forItem}` }
+          ? {
+              origin: `${BOT_ITEM_ORIGIN_PREFIX}${args.forItem}`,
+              allowOtherBotItem: args.message.allowOtherBotItem
+            }
           : {})
       },
       // The send's own receipt is already pending; the follow-up only names what it accepted.

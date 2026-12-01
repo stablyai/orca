@@ -431,7 +431,15 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
       HOME_ACTOR
     )
 
-    rig.items.link(uid, [{ kind: 'pr', ref: 'stablyai/orca#42' }], OTHER_BOT_ACTOR)
+    rig.items.link(
+      uid,
+      [{ kind: 'pr', ref: 'stablyai/orca#42' }],
+      OTHER_BOT_ACTOR,
+      {},
+      undefined,
+      [],
+      { allowOtherBotItem: true }
+    )
     const [owed] = rig.items.owedMail(0).mails
     expect(owed).toBeDefined()
 

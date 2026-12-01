@@ -4,6 +4,7 @@ import { BotItemsStore } from './bot-items-store'
 
 const OWNER: BotItemBotActor = { kind: 'bot', botId: 'owner', chatId: 'owner-chat' }
 const HELPER: BotItemBotActor = { kind: 'bot', botId: 'helper', chatId: 'helper-chat' }
+const NOW = 1_700_000_000_000
 
 describe('attaching work to another agent’s item', () => {
   const stores: BotItemsStore[] = []
@@ -27,7 +28,7 @@ describe('attaching work to another agent’s item', () => {
     return { store, uid, question: store.get(uid)!.questionEvent }
   }
 
-  it('attaches the caller’s own worker, PR, URL and file and leaves Needs you and its question', () => {
+  it('requires explicit confirmation to attach the caller’s work to another bot item', () => {
     const { store, uid, question } = itemNeedingYou()
     const links = [
       { kind: 'dispatch', ref: 'ctx_helper' },
@@ -35,7 +36,13 @@ describe('attaching work to another agent’s item', () => {
       { kind: 'url', ref: 'https://example.com/run' },
       { kind: 'file', ref: '/tmp/report.md' }
     ] as const
-    store.link(uid, links, HELPER, { ctx_helper: HELPER.botId })
+    expect(() => store.link(uid, links, HELPER, { ctx_helper: HELPER.botId })).toThrow(
+      /belongs to another bot.*allow-other-bot-item/
+    )
+    store.link(uid, links, HELPER, { ctx_helper: HELPER.botId }, NOW, [], {
+      allowOtherBotItem: true,
+      ownerName: 'Owner Bot'
+    })
     expect(store.links(uid).map((link) => `${link.kind}:${link.ref}`)).toEqual(
       expect.arrayContaining([
         'dispatch:ctx_helper',
@@ -52,7 +59,9 @@ describe('attaching work to another agent’s item', () => {
     const starters: Record<string, string>[] = [{ ctx_other: OWNER.botId }, {}]
     for (const startedBy of starters) {
       expect(() =>
-        store.link(uid, [{ kind: 'dispatch', ref: 'ctx_other' }], HELPER, startedBy)
+        store.link(uid, [{ kind: 'dispatch', ref: 'ctx_other' }], HELPER, startedBy, NOW, [], {
+          allowOtherBotItem: true
+        })
       ).toThrow(/link only workers you started/)
     }
     expect(store.links(uid)).toEqual([])
@@ -92,7 +101,9 @@ describe('attaching work to another agent’s item', () => {
     const { store, uid } = itemNeedingYou()
     store.close(uid, 'done', undefined, OWNER)
     expect(() =>
-      store.link(uid, [{ kind: 'url', ref: 'https://example.com/run' }], HELPER)
+      store.link(uid, [{ kind: 'url', ref: 'https://example.com/run' }], HELPER, {}, NOW, [], {
+        allowOtherBotItem: true
+      })
     ).toThrow(/is closed/)
     // A retry of a worker started while it was open keeps the first start's item.
     expect(store.linkStartedWorker(uid, 'ctx_retry', HELPER)).toBeNull()

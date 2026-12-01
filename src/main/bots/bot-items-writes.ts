@@ -94,11 +94,19 @@ export class BotItemsWrites extends BotItemsEdits {
     startedBy: Readonly<Record<string, string | null>> = {},
     now = Date.now(),
     /** Linked automations' names and triggers, kept for the Activity once they are gone. */
-    automations: readonly ItemWaitFacts[] = []
+    automations: readonly ItemWaitFacts[] = [],
+    permission: { allowOtherBotItem?: boolean; ownerName?: string } = {}
   ): BotItemWriteOutcome {
     return this.transaction(() => {
       const item = this.requireItem(uid)
-      assertBotItemAttach(item, actor, links, (dispatchId) => startedBy[dispatchId] ?? null)
+      assertBotItemAttach(
+        item,
+        actor,
+        links,
+        (dispatchId) => startedBy[dispatchId] ?? null,
+        permission.allowOtherBotItem,
+        permission.ownerName
+      )
       const existing = this.links(uid)
       const fresh = uniqueBotItemLinks(links).filter(
         (link) => !existing.some((entry) => entry.kind === link.kind && entry.ref === link.ref)

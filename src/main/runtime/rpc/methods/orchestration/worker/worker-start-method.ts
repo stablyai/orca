@@ -83,7 +83,12 @@ export async function startWorker(
       : snapshotCoordinatorChatPermission(orchestrationCaller)
   const checked =
     startParams.origin !== undefined
-      ? await checkedWorkerOrigin(startParams.origin, ctx, startFollowUp?.of)
+      ? await checkedWorkerOrigin(
+          startParams.origin,
+          ctx,
+          startFollowUp?.of,
+          startParams.allowOtherBotItem
+        )
       : undefined
   const prepared = await prepareWorkerStart(
     checked ? { ...startParams, origin: checked.origin } : startParams,

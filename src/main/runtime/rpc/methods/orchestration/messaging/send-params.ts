@@ -45,6 +45,8 @@ export const SendParams = lazyZodSchema(() =>
       /** With `to: bot:<name>`, an item number: the mail lands in the chat that owns it. With
        *  `to: dispatch:<id>` of a finished worker, its follow-up is for that item, as `worker-start --item`. */
       item: OptionalString,
+      /** `--to dispatch: --item`: explicitly links the follow-up to another bot's item. */
+      allowOtherBotItem: OptionalBoolean,
       /** With `item`: files on this computer, sent with the mail into the item's chat. */
       files: z.array(z.string().min(1).max(4096)).max(30).optional(),
       // A paired server: this Orca carries the mail there and the replies back (`send --on`).
@@ -70,6 +72,13 @@ export const SendParams = lazyZodSchema(() =>
           code: z.ZodIssueCode.custom,
           message: WORKER_DONE_BLANK_BODY_ERROR,
           path: ['body']
+        })
+      }
+      if (params.allowOtherBotItem && (!params.item || !params.to?.startsWith('dispatch:'))) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['allowOtherBotItem'],
+          message: '--allow-other-bot-item needs --to dispatch:<id> --item <n>'
         })
       }
     })

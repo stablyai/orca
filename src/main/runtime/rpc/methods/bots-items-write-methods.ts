@@ -177,8 +177,16 @@ const LINK = defineMethod({
       item.ownerBotId === writer.bot.id
         ? {}
         : startersOf(db, requested, context.runtime.bots.list())
+    const ownerName = context.runtime.bots.list().find((bot) => bot.id === item.ownerBotId)?.name
     // Every worker named is checked, one already linked too, so a mixed call fails whole.
-    assertBotItemAttach(item, writer.actor, requested, (id) => startedBy[id] ?? null)
+    assertBotItemAttach(
+      item,
+      writer.actor,
+      requested,
+      (id) => startedBy[id] ?? null,
+      params.allowOtherBotItem,
+      ownerName
+    )
     // A step of a follow-up chain the item already links is that worker again: no second link.
     const held = await store.links(item.uid)
     const links = linksOutsideLinkedChains(db, held, requested)
@@ -194,7 +202,8 @@ const LINK = defineMethod({
       writer.actor,
       startedBy,
       Date.now(),
-      linkedAutomationFacts(context.runtime, links)
+      linkedAutomationFacts(context.runtime, links),
+      { allowOtherBotItem: params.allowOtherBotItem, ownerName }
     )
     return writeResult(context, outcome, writer)
   }
