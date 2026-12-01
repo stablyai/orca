@@ -81,12 +81,8 @@ const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }[] = [
   }
 ]
 
-// Tiny pure-Node worker bootstrap entries kept separate so short-lived workers never pull in large CLI/daemon chunks.
-const WORKER_CORE_ENTRY_NAMES = [
-  'worker-threads/worker-send-ledger',
-  'worker-threads/worker-thread-entry-path',
-  'worker-threads/worker-thread-spawn'
-] as const
+// Tiny pure-Node worker entries kept separate so short-lived workers never pull in large CLI/daemon chunks.
+const WORKER_CORE_ENTRY_NAMES = ['command-path-directory-worker-entry'] as const
 
 // Priority-ordered downward-closed chunk tiers so Rolldown's default recursive dependency
 // inclusion preserves every isolation boundary alongside preserveEntrySignatures: 'exports-only'.
