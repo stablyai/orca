@@ -253,6 +253,8 @@ export type PersistedUIState = {
   windowFullScreen?: boolean
   /** Dashboard popout bounds, independent of main-window bounds. */
   dashboardPopoutBounds?: { x: number; y: number; width: number; height: number } | null
+  /** Menu-bar agent panel: projects the user folded, by host-qualified project key. */
+  trayAgentPanelCollapsedProjectKeys?: string[]
   /** Migrate legacy recent→smart once so later activity-based recent selections survive. */
   _sortBySmartMigrated?: boolean
   /** Rollback field only: every load stamps it, so it cannot gate migration; use _inlineAgentsDefaultedForAllUsers. */

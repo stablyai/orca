@@ -95,7 +95,9 @@ export function AppearanceInterfaceSection({
   const isSearching = normalizeSettingsSearchQuery(searchQuery).length > 0
   const zoomInKeyCombos = useShortcutKeyComboDetails('zoom.in')
   const zoomOutKeyCombos = useShortcutKeyComboDetails('zoom.out')
-  const menuBarIconEntry = getMenuBarIconEntries({ showMenuBarIcon: true })[0]
+  const [menuBarIconEntry, menuBarAgentPanelEntry] = getMenuBarIconEntries({
+    showMenuBarIcon: true
+  })
   const systemTrayEntry = getSystemTrayEntries({ showSystemTray: true })[0]
   const themeEntry = getThemeEntries()[0]
   const themeLabel = t('auto.components.settings.AppearancePane.932ff1fbff', 'Theme')
@@ -360,6 +362,36 @@ export function AppearanceInterfaceSection({
                 checked={settings.showMenuBarIcon !== false}
                 onChange={() =>
                   updateSettings({ showMenuBarIcon: settings.showMenuBarIcon === false })
+                }
+              />
+            </SearchableSetting>
+          ) : null}
+
+          {isDesktopMac ? (
+            <SearchableSetting
+              title={t(
+                'settings.appearance.menuBarAgentPanel.title',
+                'Show agents from menu bar icon'
+              )}
+              description={menuBarAgentPanelEntry?.description}
+              keywords={menuBarAgentPanelEntry?.keywords ?? ['menu bar', 'agents', 'panel']}
+            >
+              <SettingsSwitchRow
+                label={t(
+                  'settings.appearance.menuBarAgentPanel.title',
+                  'Show agents from menu bar icon'
+                )}
+                description={t(
+                  'settings.appearance.menuBarAgentPanel.description',
+                  'Click the menu bar icon to see running agents by project and worktree. Right-click for the menu.'
+                )}
+                // The panel opens from the icon, so it has nothing to attach to while the icon is hidden.
+                disabled={settings.showMenuBarIcon === false}
+                checked={settings.showMenuBarAgentPanel !== false}
+                onChange={() =>
+                  updateSettings({
+                    showMenuBarAgentPanel: settings.showMenuBarAgentPanel === false
+                  })
                 }
               />
             </SearchableSetting>

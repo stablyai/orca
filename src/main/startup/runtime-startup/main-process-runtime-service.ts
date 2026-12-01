@@ -22,6 +22,8 @@ import { toAgentStatusIpcPayload } from '../../agent-hooks/server/server-status-
 import { loadAgentSessionClaimSigner } from '../../runtime/agent-session/ownership/agent-session-claim-identity'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import type { Store } from '../../persistence/loading-store/store'
+import { startTrayAgentPanelSource } from '../../tray/tray-agent-panel-startup'
+import { createStoreNativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import type { StatsCollector } from '../../stats/collector'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
 import { agentHookRuntimeDeps } from '../../agent-hooks/runtime/agent-hook-runtime-deps'
@@ -147,6 +149,12 @@ export function initializeMainProcessRuntime(
   deps.registerCleanup(disposeIssueLinkTitleFill)
   bindTerminalPaneStatusLifecycle(runtime, store)
   core.runtime = runtime
+  deps.registerCleanup(
+    startTrayAgentPanelSource(runtime, {
+      nativeSettings: createStoreNativeSettingsProjection(store),
+      getSshTarget: (id) => store.getSshTarget(id)
+    })
+  )
   providePairedDesktopComputerName(() => runtime.readMachineName())
   installDesktopWorkspaceVmWaker(runtime, () => userDataPath)
   runtime.attachAgentStatusStore(agentHookServer)

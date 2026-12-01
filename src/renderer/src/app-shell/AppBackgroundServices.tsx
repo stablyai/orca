@@ -14,6 +14,10 @@ import { StructuredAgentSessionStatusBridge } from '../components/native-chat/se
 import { NativeChatVisualGuestThemePublisher } from '../components/native-chat/media/visuals/NativeChatVisualGuestThemePublisher'
 import { usePairedMobileDevices } from '../components/mobile/paired-mobile-devices'
 import { useBotSlackIcons } from '../components/bots/use-bot-slack-icons'
+import {
+  TrayPanelRevealBridge,
+  useTrayPanelOpen
+} from '../components/tray-agent-panel/TrayPanelRevealBridge'
 
 const DashboardPopoutBridge = lazy(
   () => import('../components/dashboard/popout-bridge/DashboardPopoutBridge')
@@ -31,6 +35,8 @@ export function AppBackgroundServices(): React.JSX.Element {
   const canPublishAgentList = Boolean(window.api.agentStatus?.publishListVerdicts)
   // The list builds on every agent update, so only a desktop with a paired phone pays for it.
   const { hasPairedDevice } = usePairedMobileDevices({ enabled: canPublishAgentList })
+  // The menu-bar panel lists unread finishes from these verdicts, so it pays only while it is open.
+  const trayPanelOpen = useTrayPanelOpen()
   // A Slack-linked bot's colored or dressed mascot is drawn here, from the bots list once anything loads it.
   useBotSlackIcons()
 
@@ -53,7 +59,8 @@ export function AppBackgroundServices(): React.JSX.Element {
       ) : null}
       <AgentHibernationGate />
       {/* Paired phones list agents with the desktop Agents list's verdicts; web clients have no host to tell. */}
-      {canPublishAgentList && hasPairedDevice ? (
+      <TrayPanelRevealBridge />
+      {canPublishAgentList && (hasPairedDevice || trayPanelOpen) ? (
         <Suspense fallback={null}>
           <AgentListVerdictPublisher />
         </Suspense>

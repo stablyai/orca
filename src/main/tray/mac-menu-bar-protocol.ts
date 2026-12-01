@@ -17,7 +17,15 @@ export type MenuBarSnapshot = {
   template: boolean
   tooltip: string
   menu: MenuBarItem[]
+  /** Left click reports the icon frame (a `click` message) instead of opening the menu. */
+  panel?: boolean
 }
+/** Icon frame in Electron screen coordinates (DIPs, top-left origin). */
+export type MenuBarIconBounds = { x: number; y: number; width: number; height: number }
+/** Panel mode: a left click with the icon frame, or a right click about to show the classic menu. */
+export type MenuBarPanelInput =
+  | ({ type: 'click'; sequence: number } & MenuBarIconBounds)
+  | { type: 'menu'; sequence: number }
 /** A pending state: its menu validates actions, and `build` encodes it only when it is actually sent. */
 export type MenuBarState = { menu: MenuBarItem[]; build: () => MenuBarSnapshot }
 
@@ -27,7 +35,20 @@ type Message =
   | { type: 'ready' }
   | { type: 'applied' | 'applying' | 'deferred' | 'pong'; id: number }
   | { type: 'action'; sequence: number; action: MenuBarAction }
+  | MenuBarPanelInput
   | { type: 'qa'; [key: string]: unknown }
+
+// Screen coordinates stay far inside this; anything outside is a corrupt frame, not a display.
+const COORDINATE_LIMIT = 1_000_000
+const ICON_SIZE_LIMIT = 1_000
+
+function isIconBounds(message: Record<string, unknown>): boolean {
+  const { x, y, width, height } = message
+  return (
+    [x, y].every((v) => typeof v === 'number' && Math.abs(v) < COORDINATE_LIMIT) &&
+    [width, height].every((v) => typeof v === 'number' && v > 0 && v < ICON_SIZE_LIMIT)
+  )
+}
 
 /** Frames are bounded before parsing and actions have a closed command set. */
 export class MenuBarOutput {
@@ -58,7 +79,14 @@ export class MenuBarOutput {
           (message.type === 'action' &&
             Number.isSafeInteger(message.sequence) &&
             message.sequence > 0 &&
-            ACTIONS.has(message.action))
+            ACTIONS.has(message.action)) ||
+          (message.type === 'click' &&
+            Number.isSafeInteger(message.sequence) &&
+            message.sequence > 0 &&
+            isIconBounds(message)) ||
+          (message.type === 'menu' &&
+            Number.isSafeInteger(message.sequence) &&
+            message.sequence > 0)
         )
       ) {
         throw new Error('Invalid menu bar output')
@@ -111,6 +139,10 @@ export class MenuBarQARequest {
 
 export type MenuBarProcessOptions = {
   onAction: (action: MenuBarAction) => void
+  /** Left click in panel mode, with the icon's screen frame. */
+  onClick?: (bounds: MenuBarIconBounds) => void
+  /** Right/control click in panel mode, just before the helper pops up the classic menu. */
+  onMenuOpen?: () => void
   onCreated?: () => void
   /** True once a helper shows the icon, false when that helper exits. */
   onOwnerChange?: (owned: boolean) => void
@@ -138,4 +170,16 @@ export type MenuBarGeneration = {
   deferred: boolean
   hung: boolean
   started: number
+}
+
+export function deliverPanelInput(
+  input: MenuBarPanelInput,
+  options: Pick<MenuBarProcessOptions, 'onClick' | 'onMenuOpen'>
+): void {
+  if (input.type === 'menu') {
+    options.onMenuOpen?.()
+    return
+  }
+  const { x, y, width, height } = input
+  options.onClick?.({ x, y, width, height })
 }
