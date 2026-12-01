@@ -287,6 +287,13 @@ export async function startBrowserScreencast(
       }
       return reemulate()
     },
+    emitCleanFrame: (cleanMark) => {
+      if (!closed && !stopping) {
+        for (const lane of lanes) {
+          void lane.emitCleanFrame(cleanMark).catch(() => {})
+        }
+      }
+    },
     firstLane: firstLane.handle,
     openLane,
     stop: () => {
