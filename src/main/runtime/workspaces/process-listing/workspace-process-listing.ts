@@ -264,7 +264,8 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
         reconcileStructuredPromptAttention: (state) =>
           this.mobileNotifications.reconcileStructuredPromptAttention(state),
         workerTurnStopReportDeps: this.workerTurnStopReportDeps,
-        backfillBotBackgroundChats: () => this.backfillBotBackgroundChats()
+        backfillBotBackgroundChats: () => this.backfillBotBackgroundChats(),
+        redriveRestoredStructuredMail: () => this.redriveRestoredStructuredMail()
       },
       request
     )

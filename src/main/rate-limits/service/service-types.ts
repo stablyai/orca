@@ -71,7 +71,10 @@ export type ClaudeOAuthUsageEnabledResolver = () => boolean
 export type MuseUsageEnabledResolver = () => boolean
 export type GatedUsageProvider = Exclude<ProviderRateLimits['provider'], 'kimi' | 'antigravity'>
 export type ProviderUsagePolicy = 'enabled' | 'configured-only' | 'disabled'
-export type ProviderUsagePolicyContext = { hasPairedViewer: boolean }
+export type ProviderUsagePolicyContext = {
+  hasPairedViewer: boolean
+  nativeChatPreview?: boolean
+}
 export type ProviderUsagePolicyResolver = (
   provider: GatedUsageProvider,
   context: ProviderUsagePolicyContext

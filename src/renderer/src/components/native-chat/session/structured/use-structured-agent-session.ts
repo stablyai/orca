@@ -158,7 +158,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     sendSelection: sendOptions
   })
 
-  const usage = useStructuredAgentSessionContextUsage(journalItems, usageSupport, state.epoch)
+  const usage = useStructuredAgentSessionContextUsage(transportState, usageSupport, state.epoch)
 
   const contextFloor = usageSupport?.contextFloor ?? threadGoalSupport?.contextFloor
   const railOutline = useStructuredAgentSessionRailOutline({

@@ -1937,14 +1937,20 @@
         "edit": "Editar",
         "copy": "Copiar senha",
         "delete": "Excluir…",
-        "neverHeading": "Nunca salvo em {{count}} sites",
+        "neverHeading_one": "Nunca salvo em {{count}} site",
+        "neverHeading_many": "Nunca salvo em {{count}} sites",
+        "neverHeading_other": "Nunca salvo em {{count}} sites",
         "removeNever": "Remover",
         "importFailed": "Não foi possível importar senhas",
         "importDuplicates": "{{count}} já salvo",
         "importConflicts": "{{count}} mantido porque uma senha diferente foi salva",
-        "importInvalid": "{{count}} linhas ilegíveis",
+        "importInvalid_one": "{{count}} linha ilegível",
+        "importInvalid_many": "{{count}} linhas ilegíveis",
+        "importInvalid_other": "{{count}} linhas ilegíveis",
         "importUndecryptable": "{{count}} protegido pelo navegador; exporte um CSV dele",
-        "imported": "{{count}} senhas importadas",
+        "imported_one": "{{count}} senha importada",
+        "imported_many": "{{count}} senhas importadas",
+        "imported_other": "{{count}} senhas importadas",
         "deleteAllConfirmDescription": "Todas as senhas salvas, notas e sites marcados para nunca salvar no perfil {{profile}} serão excluídos permanentemente. Isso não pode ser desfeito.",
         "deletedAll": "Dados de senha excluídos",
         "form": {
@@ -2506,7 +2512,8 @@
           "custom": "personalizado",
           "indentation": "indentação",
           "long_lines": "linhas longas",
-          "about": "sobre"
+          "about": "sobre",
+          "aboutTitle": "Sobre"
         }
       },
       "cli": {
@@ -2553,7 +2560,7 @@
         "title": "Abas"
       },
       "about": {
-        "title": "Sobre",
+        "title": "Atualizações do Orca",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Git blame em linha",
@@ -4494,6 +4501,7 @@
           "grokAuthUnreadable": "Não foi possível ler o arquivo de autenticação do Grok",
           "grokBillingConfigMissing": "A resposta de cobrança do Grok não incluiu a configuração",
           "grokBillingUsageMissing": "A resposta de cobrança do Grok não incluiu o uso de créditos",
+          "grokBuild2UsageUnsupported": "O uso do Grok ainda não está disponível para logins do Grok Build 2.0",
           "grokNotSignedIn": "Não conectado ao Grok — execute grok login",
           "grokSignInExpired": "O login do Grok expirou — execute grok no computador em que o Orca está rodando; entre se for solicitado. Não é preciso enviar nenhuma mensagem no chat.",
           "grokUsageFailedHttp": "A solicitação de uso do Grok falhou (HTTP {{status}})",
@@ -5353,7 +5361,7 @@
           },
           "AntigravityUsageNoticeRow": {
             "aboutAria": "Sobre o uso do Antigravity",
-            "whyOptIn": "Desativado por padrão. O Antigravity continua funcionando normalmente no Orca com isso desativado."
+            "whyOptIn": "A verificação de uso fica desativada por padrão. O Antigravity continua funcionando normalmente no Orca com isso desativado."
           }
         }
       },
@@ -10911,7 +10919,9 @@
           "clear": "Limpar",
           "removeSelected": "Remover {{count}}",
           "restoreRemovedCount": "Restaurar hosts removidos ({{count}})…",
-          "hostCount": "{{count}} hosts",
+          "hostCount_one": "{{count}} host",
+          "hostCount_many": "{{count}} hosts",
+          "hostCount_other": "{{count}} hosts",
           "selectMatching": "Selecionar todos os {{count}} correspondentes",
           "testSelected": "Testar",
           "clearFilter": "Limpar filtro",
@@ -19221,7 +19231,6 @@
             "splitTerminalDown": "Dividir terminal para baixo"
           },
           "TabBarQuickCommandsButton": {
-            "a2c7a33831": "Comando",
             "20bbd75896": "Nenhum comando",
             "196593b6a9": "Remover {{value0}}",
             "15529ede69": "Editar {{value0}}",
@@ -19233,7 +19242,13 @@
             "53b17a4b1b": "Não foi possível copiar",
             "a9a564b7e7": "Copiar {{value0}}",
             "69a1441a21": "Nada para copiar",
-            "192a4616a5": "Ações de comando rápido"
+            "192a4616a5": "Ações de comando rápido",
+            "b82e237a4b": "Mais comandos rápidos",
+            "85482c57bc": "Executar comando rápido",
+            "b775303755": "Executar comando rápido: {{value0}}",
+            "37e1bb90ce": "Executar: {{value0}}",
+            "77ac113df0": "Iniciar {{value0}}: {{value1}}",
+            "7b1c9d6ae1": "Executar"
           },
           "EditorFileTabContextMenu": {
             "52ce4f4605": "Copiar Caminho Relativo",
@@ -27795,7 +27810,8 @@
       "precheckDidNotExit": "A pré-verificação não terminou em {{seconds}} s.",
       "newWorkspaceDidNotStart": "O novo espaço de trabalho e seu agente não iniciaram em {{seconds}} s.",
       "chatDidNotTakeRun": "O chat do agente não recebeu esta execução em {{seconds}} s.",
-      "terminalDidNotStart": "O terminal do agente não iniciou em {{seconds}} s."
+      "terminalDidNotStart": "O terminal do agente não iniciou em {{seconds}} s.",
+      "runCancelled": "Cancelada antes de o Orca ver a conclusão."
     },
     "extraAgentArgs": {
       "errors": {

@@ -281,7 +281,8 @@ export class ConnectorReplyOutbox {
     for (const row of owed) {
       const { outcome, prose, answerDeliveryId, filledAt, turnStartedAt, toolsRan } = row.fill
       const conversation = cloudConversation(row.conversation)
-      if (outcome !== 'quiet' && conversation) {
+      // A deliberate silence, or answered together with another turn: the cloud posts neither.
+      if (outcome !== 'quiet' && outcome !== 'unattributed' && conversation) {
         // Checked just before the wire: still this account, still the kill switch's hello.
         const { client, outbox } = this.hooks.route()
         if (this.retired || !client || outbox !== false) {
