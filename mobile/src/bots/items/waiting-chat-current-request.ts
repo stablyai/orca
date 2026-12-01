@@ -35,7 +35,9 @@ export function readWaitingChatRequest(
 ): { result: Promise<WaitingChatRequest>; cancel: () => void } {
   let reader: ReturnType<typeof createAgentSessionCurrentRequestsReader> | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
+  let cancelled = false
   const cancel = (): void => {
+    cancelled = true
     clearTimeout(timer)
     reader?.invalidate()
   }
@@ -46,7 +48,7 @@ export function readWaitingChatRequest(
       { sessionId, direction: 'tail', limit: 1 }
     )
     const fence = history.page.fence ?? (history.ok ? undefined : history.fence)
-    if (fence === undefined) {
+    if (fence === undefined || cancelled) {
       throw new Error('agent_session_fence_unknown')
     }
     const items = await new Promise<AgentJournalRenderItem[]>((resolve, reject) => {
@@ -107,16 +109,9 @@ export function useWaitingChatRequest(
     (listener: () => void) => (feed ? feed.subscribe(listener) : noSubscription()),
     [feed]
   )
-  const readStatus = useCallback(() => {
-    const status = feed?.getSnapshot().get(sessionId)
-    return JSON.stringify([
-      status?.status,
-      status?.awaitsApproval,
-      status?.awaitsBlockingQuestion,
-      status?.awaitsQuestion
-    ])
-  }, [feed, sessionId])
-  const statusKey = useSyncExternalStore(subscribe, readStatus, readStatus)
+  // The session's own summary, which a feed update replaces only when this session changed.
+  const readStatus = useCallback(() => feed?.getSnapshot().get(sessionId), [feed, sessionId])
+  const status = useSyncExternalStore(subscribe, readStatus, readStatus)
   const [read, setRead] = useState<{
     sessionId: string
     request: WaitingChatRequest | null
@@ -135,7 +130,16 @@ export function useWaitingChatRequest(
       current = false
       cancel()
     }
-  }, [client, sessionId, statusKey])
+    // Read again when what it waits on changes.
+  }, [
+    client,
+    sessionId,
+    status?.status,
+    status?.awaitsApproval?.tool,
+    status?.awaitsApproval?.input,
+    status?.awaitsBlockingQuestion?.text,
+    status?.awaitsQuestion?.itemId
+  ])
   // A row keeps its last read while the next lands, so its answers don't blink.
   return read?.sessionId === sessionId ? read.request : null
 }

@@ -1,11 +1,12 @@
-// A Needs you row's answers, under its ask: the options as chips, the quiet last one (Other…, Deny,
-// Decline) without a fill. Each answer goes through the same call its own card makes: an item's quick
-// reply, a chat's approval or question response, a worker's approval answer, an access decision.
-import { useEffect, useRef, type ReactNode } from 'react'
-import { View } from 'react-native'
+// A Needs you row's answers, under its ask (MobileBotNeedsYouChips). Each goes through the same call its
+// own card makes: an item's quick reply, a chat's approval or question response, an access decision, a
+// worker's approval answer (MobileBotWorkerApprovalAnswers).
+import { useRef, type ReactNode } from 'react'
 import type { BotItem } from '../../../../src/shared/bots/bot-items'
-import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
-import { BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
+import {
+  BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY,
+  BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY
+} from '../../../../src/shared/bot-runtime-capabilities'
 import { encodeAgentSessionQuestionAnswers } from '../../../../src/shared/agent-session/requests/prompts/agent-session-question-answer'
 import { structuredQuestionAnswers } from '../../../../src/shared/native-chat/input/questions/structured-agent-question-card'
 import { EMPTY_STRUCTURED_AGENT_SESSION } from '../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
@@ -13,13 +14,9 @@ import {
   isNewerApprovalSubject,
   isUrlApprovalSubject
 } from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-subject'
-import { FilterChip } from '../../components/nav-bar/FilterChip'
-import { LIST_LEADING_INSET, LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
-import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { structuredAgentSessionHostSupport } from '../../session/native-chat/agent-session/mobile-structured-agent-session-host-support'
@@ -31,63 +28,28 @@ import {
   type StructuredQuestionItem
 } from '../../session/native-chat/input/prompts/mobile-structured-agent-prompts'
 import { useMobileStructuredPromptResponses } from '../../session/native-chat/input/prompts/use-mobile-structured-prompt-responses'
-import { useMobileWorkerApprovals } from '../../session/native-chat/input/prompts/use-mobile-worker-approvals'
 import { commentOnBotItem } from './bot-item-operations'
 import { botItemOpenAsk } from './MobileBotItemAskCard'
 import { botItemWriteFailure } from './use-bot-item-moves'
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
 import type { ToastContent } from '../../components/feedback/toast-content'
 import {
-  flushNeedsYouAnswers,
   holdNeedsYouAnswer,
-  settleNeedsYouAnswers,
   useNeedsYouAnswered,
   type NeedsYouSend
 } from './needs-you-held-answers'
+import {
+  NeedsYouChips,
+  sent,
+  somethingWrong,
+  type Choice,
+  type NeedsYouAnswer
+} from './MobileBotNeedsYouChips'
+
+export type { NeedsYouAnswer }
+import { WorkerApprovalAnswers, WorkerApprovalStreams } from './MobileBotWorkerApprovalAnswers'
 import { needsYouAskIdentity, needsYouItemIdentity, type PhoneAsk } from './phone-needs-you-asks'
 import { readWaitingChatRequest, useWaitingChatRequest } from './waiting-chat-current-request'
-
-/** Holds one answer: what its toast says, and the send that goes once its Undo has passed. */
-export type NeedsYouAnswer = (toast: string, send: NeedsYouSend) => void
-
-const sent = (t: Translate, label: string): string =>
-  t('bots.needs.sent', 'Sent “{{answer}}”', { answer: label })
-
-type Choice = { label: string; quiet?: boolean; onPress: () => void }
-
-function NeedsYouChips({
-  choices,
-  title,
-  disabled
-}: {
-  choices: readonly Choice[]
-  /** The row's title, for each chip's spoken label. */
-  title: string
-  disabled: boolean
-}) {
-  const styles = useThemedStyles(stylesSheet)
-  const t = useMobileTranslation()
-  return (
-    <View style={styles.chips}>
-      {choices.map((choice) => (
-        <FilterChip
-          key={choice.label}
-          label={choice.label}
-          variant={choice.quiet ? 'quiet' : 'answer'}
-          disabled={disabled}
-          accessibilityLabel={t('bots.needs.actionFor', '{{action}}: {{title}}', {
-            action: choice.label,
-            title
-          })}
-          onPress={choice.onPress}
-        />
-      ))}
-    </View>
-  )
-}
-
-const somethingWrong = (t: Translate): string =>
-  t('common.loadError.generic', 'Something went wrong. Try again.')
 
 const askChanged = (t: Translate): string =>
   t('bots.needs.changed', 'It changed before your answer went. Check it again.')
@@ -111,6 +73,7 @@ export function ItemAskAnswers({
 }) {
   const t = useMobileTranslation()
   const questionIds = useRouteCapability(BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY)
+  const requestIds = useRouteCapability(BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY)
   const ask = botItemOpenAsk(item, [])
   if (!ask) {
     return null
@@ -118,17 +81,16 @@ export function ItemAskAnswers({
   const [only] = ask.shape.decisions
   const single = ask.shape.decisions.length === 1 && only && !only.multi && only.replies.length > 0
   const send =
-    (text: string): NeedsYouSend =>
+    (text: string, reply: number): NeedsYouSend =>
     async () => {
       if (!client) {
         return t('bots.items.write.offline', '{{host}} is offline.', { host: hostName })
       }
-      const outcome = await commentOnBotItem(
-        client,
-        item.uid,
-        text,
-        questionIds ? { questionId: ask.askId } : {}
-      )
+      const outcome = await commentOnBotItem(client, item.uid, text, {
+        ...(questionIds ? { questionId: ask.askId } : {}),
+        // The same reply to the same ask is one comment, however often a lost answer is sent again.
+        ...(requestIds ? { requestId: `needs-you:${ask.askId}:${reply}` } : {})
+      })
       return outcome.kind === 'done'
         ? null
         : outcome.kind === 'refused' && outcome.code === 'item_changed'
@@ -137,9 +99,9 @@ export function ItemAskAnswers({
     }
   const choices: Choice[] = single
     ? [
-        ...only.replies.map((reply) => ({
+        ...only.replies.map((reply, index) => ({
           label: reply.label,
-          onPress: () => answer(sent(t, reply.label), send(reply.label))
+          onPress: () => answer(sent(t, reply.label), send(reply.label, index))
         })),
         { label: t('chat.ask.other', 'Other…'), quiet: true, onPress: onOpen }
       ]
@@ -198,7 +160,10 @@ export function ChatAskAnswers({
         return somethingWrong(t)
       }
       // Answer only the prompt the row showed, under the fence it was read with.
-      const now = await readWaitingChatRequest(client, sessionId).result
+      const now = await readWaitingChatRequest(client, sessionId).result.catch(() => null)
+      if (!now) {
+        return somethingWrong(t)
+      }
       if (
         now.fence !== request.fence ||
         now.prompt?.itemId !== prompt.itemId ||
@@ -271,62 +236,6 @@ export function ChatAskAnswers({
   return <NeedsYouChips choices={choices} title={title} disabled={disabled} />
 }
 
-/** A worker's open permission prompt, from its coordinator chat's approvals stream: Allow, then Deny. */
-export function WorkerApprovalAnswers({
-  worker,
-  coordinatorSessionId,
-  title,
-  client,
-  disabled,
-  answer
-}: {
-  worker: BotChatTreeWorker
-  coordinatorSessionId: string
-  title: string
-  client: RpcClient | null
-  disabled: boolean
-  answer: NeedsYouAnswer
-}) {
-  const t = useMobileTranslation()
-  const answerError = useRef<string | null>(null)
-  const approvals = useMobileWorkerApprovals({
-    client,
-    connState: disabled ? 'disconnected' : 'connected',
-    sessionId: coordinatorSessionId,
-    onAnswerError: (message) => {
-      answerError.current = message
-    }
-  })
-  const entry = approvals.open.find((open) => open.approval.worker.dispatchId === worker.dispatchId)
-  if (!entry) {
-    return null
-  }
-  const choices = entry.approval.allowedActions.map((decision) => {
-    const label =
-      decision === 'allow'
-        ? t('chat.workerApproval.allow', 'Allow')
-        : t('chat.workerApproval.deny', 'Deny')
-    return {
-      label,
-      quiet: decision !== 'allow',
-      onPress: () =>
-        answer(sent(t, label), async () => {
-          answerError.current = null
-          return (await approvals.answer(entry, decision))
-            ? null
-            : (answerError.current ?? somethingWrong(t))
-        })
-    }
-  })
-  return (
-    <NeedsYouChips
-      choices={[...choices.filter((c) => !c.quiet), ...choices.filter((c) => c.quiet)]}
-      title={title}
-      disabled={disabled}
-    />
-  )
-}
-
 /** An access request: Give access opens its confirm, which says who gets what; Decline answers here. */
 export function AccessAnswers({
   request,
@@ -367,23 +276,28 @@ export function AccessAnswers({
   )
 }
 
-/** The list's rows less those answered here, and each row's answer: held behind an Undo toast. Rows
- *  the reads no longer show as answered settle; closing the list sends what it holds. */
+/** The list's rows less those answered here, each row's answer (held behind an Undo toast), and the
+ *  worker approval streams its rows read. */
 export function useNeedsYouAnswerRows<Row extends { key: string; ask?: PhoneAsk; item?: BotItem }>(
   listed: readonly Row[],
-  showToast: (toast: string | ToastContent) => void
-): { rows: Row[]; answerFor: (row: Row) => NeedsYouAnswer } {
+  showToast: (toast: string | ToastContent) => void,
+  client: RpcClient | null,
+  disabled: boolean
+): { rows: Row[]; answerFor: (row: Row) => NeedsYouAnswer; streams: ReactNode } {
   const t = useMobileTranslation()
   const answered = useNeedsYouAnswered()
   const identity = (row: Row): string =>
     row.ask ? needsYouAskIdentity(row.ask) : needsYouItemIdentity(row.item!)
-  const settleKey = JSON.stringify(listed.map((row) => [row.key, identity(row)]))
-  useEffect(() => {
-    settleNeedsYouAnswers(new Map(JSON.parse(settleKey) as [string, string][]))
-  }, [settleKey])
-  useEffect(() => () => void flushNeedsYouAnswers(), [])
+  const rows = listed.filter((row) => !answered(row.key, identity(row)))
   return {
-    rows: listed.filter((row) => !answered(row.key, identity(row))),
+    rows,
+    streams: (
+      <WorkerApprovalStreams
+        asks={rows.map((row) => row.ask)}
+        client={client}
+        disabled={disabled}
+      />
+    ),
     answerFor: (row) => (toast, send) => {
       const { undo } = holdNeedsYouAnswer(row.key, identity(row), send, (message) => {
         if (message) {
@@ -409,23 +323,11 @@ export function askAnswers(
       <WorkerApprovalAnswers
         worker={ask.open.worker}
         coordinatorSessionId={ask.open.coordinator}
-        {...props}
+        title={props.title}
+        disabled={props.disabled}
+        answer={props.answer}
       />
     )
   }
   return null
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  // Under its row from the title's start to the trailing edge; each pill's 44 pt touch box already
-  // spaces it from the row's last line, which keeps its own bottom padding.
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    columnGap: spacing.sm,
-    marginTop: -spacing.sm,
-    paddingLeft: LIST_LEADING_INSET,
-    paddingRight: LIST_ROW_PADDING,
-    paddingBottom: spacing.xs
-  }
-}))

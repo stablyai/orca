@@ -342,7 +342,7 @@ export function MobileBotNeedsYouGroup({
     ...items.map((item) => ({ key: needsYouItemKey(item), approval: false, item })),
     ...asks.filter(last).map(askRow)
   ]
-  const { rows, answerFor } = useNeedsYouAnswerRows(listed, showToast)
+  const { rows, answerFor, streams } = useNeedsYouAnswerRows(listed, showToast, client, disabled)
   const host = { client, hostName, disabled }
   const openAsk = (ask: PhoneAsk) => afterNeedsYouAnswers(() => onOpenAsk(ask))
   if (rows.length === 0) {
@@ -359,6 +359,7 @@ export function MobileBotNeedsYouGroup({
         expanded={!folded}
         onToggle={() => setFolded(!folded)}
       />
+      {streams}
       {folded ? null : (
         <ListGroup separatorInset={LIST_LEADING_INSET}>
           {[

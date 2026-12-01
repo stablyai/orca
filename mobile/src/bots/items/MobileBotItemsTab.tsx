@@ -45,7 +45,7 @@ import { openPhoneAsk, type PhoneAsk, type PhoneAskOpeners } from './phone-needs
 import type { BotItemSheet } from './MobileBotItemSheets'
 import type { PhoneBotItems } from './use-phone-bot-items'
 import type { ToastContent } from '../../components/feedback/toast-content'
-import { afterNeedsYouAnswers } from './needs-you-held-answers'
+import { afterNeedsYouAnswers, useNeedsYouAnswersOwner } from './needs-you-held-answers'
 import { shownRowCount } from '../../../../src/shared/list-overflow'
 
 export function MobileBotItemsTab({
@@ -95,6 +95,7 @@ export function MobileBotItemsTab({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { read } = items
+  useNeedsYouAnswersOwner()
   const botName = bot.name
   const failed = items.error !== null
   const all = useMemo(() => mergeBotItemsByUid(read?.items ?? [], items.items), [read, items.items])
