@@ -55,6 +55,9 @@ afterEach(() => {
   vi.mocked(isWindowsProcessStartTimeAvailable).mockImplementation(() => false)
   vi.mocked(readWindowsProcessCreationTime).mockImplementation(() => null)
   vi.mocked(readWindowsProcessIdentityTableFresh).mockImplementation(async () => [])
+  if (vi.isMockFunction(Date.now)) {
+    vi.mocked(Date.now).mockRestore()
+  }
   root?.kill('SIGKILL')
   root = null
 })
@@ -576,6 +579,8 @@ type ReusedPidWorld = {
   /** The creation time a single-process read reports for the pid; defaults to the new occupant's. */
   creationTimeAtPid?: () => number | null
   boundCreationTimeMs?: number | null
+  /** How far the wall clock is set back right after the pid was bound. */
+  clockSetBackMs?: number
 }
 
 /** A Git writer whose worker died after binding its root's creation time; the live test process now holds that pid. */
@@ -605,6 +610,10 @@ async function abandonWriterOnReusedPid(world: ReusedPidWorld): Promise<{
     creationTimeMs:
       world.boundCreationTimeMs === undefined ? BOUND_ROOT_CREATED_MS : world.boundCreationTimeMs
   })
+  if (world.clockSetBackMs) {
+    const now = Date.now.bind(Date)
+    vi.spyOn(Date, 'now').mockImplementation(() => now() - world.clockSetBackMs!)
+  }
   const rawKill = vi.spyOn(process, 'kill')
   let ended = false
   endAbandonedWorkerChild(writer, undefined, () => {
@@ -690,6 +699,27 @@ it('takes child membership only from a scan that starts after the pid was seen r
   await vi.advanceTimersByTimeAsync(30_000)
   expect(terminated()).toBe(true)
   expect(rawKill.mock.calls.filter(([, signal]) => signal !== 0)).toEqual([])
+  rawKill.mockRestore()
+})
+
+// Creation times are wall-clock times: a clock set back while the root ran can date its child before the root itself.
+it('keeps an abandoned writer fenced while a child of its original root runs after the clock was set back', async () => {
+  let childRuns = true
+  const { terminated, rawKill } = await abandonWriterOnReusedPid({
+    clockSetBackMs: 60_000,
+    table: (pid) => [
+      occupantRow(pid),
+      ...(childRuns
+        ? [{ ...originalChildRow(pid), creationTimeMs: BOUND_ROOT_CREATED_MS - 30_000 }]
+        : [])
+    ]
+  })
+  await vi.advanceTimersByTimeAsync(120_000)
+  expect(terminated()).toBe(false)
+
+  childRuns = false
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(terminated()).toBe(true)
   rawKill.mockRestore()
 })
 

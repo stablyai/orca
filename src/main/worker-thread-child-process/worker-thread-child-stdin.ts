@@ -24,6 +24,11 @@ export function isWorkerChildStdinWriteError(error: unknown): boolean {
 }
 
 /** Stdin pipe failures reach its 'error' listeners, as on a native pipe; without one they surface as child 'error' events. */
+/** Wall-clock time ahead of monotonic time; it drops only when the wall clock is set back. */
+export function wallClockLeadMs(): number {
+  return Date.now() - performance.now()
+}
+
 export class WorkerThreadChildStdin extends EventEmitter {
   constructor(
     private readonly id: number,
@@ -54,6 +59,8 @@ export class WorkerThreadChildProcess extends EventEmitter {
   pid: number | undefined = undefined
   /** Windows creation time captured on the worker thread immediately after spawn while the child handle is open; null means capture failed despite native support. */
   creationTimeMs: number | null | undefined = undefined
+  /** wallClockLeadMs() when the pid arrived; a later drop means creation times may be out of order. */
+  wallClockLeadAtSpawnMs: number | undefined = undefined
   exitCode: number | null = null
   signalCode: NodeJS.Signals | null = null
   readonly stdin: WorkerThreadChildStdin
@@ -114,6 +121,7 @@ export class WorkerThreadChildProcess extends EventEmitter {
       case 'spawn':
         this.pid = event.pid
         this.creationTimeMs = event.creationTimeMs
+        this.wallClockLeadAtSpawnMs = wallClockLeadMs()
         this.emit('spawn')
         return
       case 'stdout':
