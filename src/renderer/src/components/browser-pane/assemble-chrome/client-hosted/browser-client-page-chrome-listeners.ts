@@ -33,7 +33,9 @@ export function bindBrowserClientPageChromeListeners(
   }
 ): () => void {
   const guestUrl = (): string | null => cachedBrowserGuestMetadata(webview)?.url ?? null
+  let extensionFaviconRequestId = 0
   const clearFavicon = (): void => {
+    extensionFaviconRequestId += 1
     faviconDocumentUrlByGuest.delete(webview)
     updatePageState(browserPageId, { faviconUrl: null })
     publishFavicon(null)
@@ -44,9 +46,10 @@ export function bindBrowserClientPageChromeListeners(
     clearFavicon()
   }
   const showExtensionPageFavicon = (): void => {
+    const requestId = ++extensionFaviconRequestId
     applyBrowserExtensionPageFavicon(
       browserPageId,
-      () => isChromeExtensionPageUrl(guestUrl()),
+      () => requestId === extensionFaviconRequestId && isChromeExtensionPageUrl(guestUrl()),
       (icon) => {
         const documentUrl = guestUrl()
         if (documentUrl) {
@@ -65,6 +68,7 @@ export function bindBrowserClientPageChromeListeners(
       showExtensionPageFavicon()
       return
     }
+    extensionFaviconRequestId += 1
     if (documentUrl) {
       faviconDocumentUrlByGuest.set(webview, documentUrl)
     }
@@ -103,6 +107,7 @@ export function bindBrowserClientPageChromeListeners(
   webview.addEventListener('did-redirect-navigation', onLeaveDocument)
   webview.addEventListener('focus', onFocus)
   return () => {
+    extensionFaviconRequestId += 1
     webview.removeEventListener('dom-ready', onDomReady)
     webview.removeEventListener('did-navigate', onDidNavigate)
     webview.removeEventListener('page-favicon-updated', onFavicon)

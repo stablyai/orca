@@ -37,8 +37,11 @@ export async function createClientHostedTabBesideBrowserPage(args: {
   const sourceTab = sourcePage
     ? findWorkspace(store.browserTabsByWorktree, sourcePage.workspaceId)
     : null
-  // The host's page snapshot proves the opener's profile; mirrored workspace metadata may not carry it.
-  const profileId = handle?.browserProfileId ?? sourceTab?.sessionProfileId
+  // A snapshot-backed handle is authoritative: omitting browserProfileId means Default, never a stale workspace profile.
+  const hasSnapshotHandle = Boolean(handle && !handle.staged && !handle.restoredFromSession)
+  const profileId = hasSnapshotHandle
+    ? handle?.browserProfileId
+    : (handle?.browserProfileId ?? sourceTab?.sessionProfileId)
   const sourceUnifiedTab = resolveBrowserSourceUnifiedTab(store, args.sourcePageId, worktreeId)
   let materializedPageId: string | null = null
   const created = await createWebRuntimeSessionBrowserTabOnHost(
