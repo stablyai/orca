@@ -30923,7 +30923,15 @@
       "youAndOthers_one": "You and {{count}} other",
       "youAndOthers_other": "You and {{count}} others",
       "shareAction": "Share",
-      "sharingOn": "On"
+      "sharingOn": "On",
+      "workers": {
+        "title": "Workers",
+        "maxConcurrent": "Max concurrent workers",
+        "unlimited": "Unlimited",
+        "activeWithLimit": "{{active}} of {{limit}} active",
+        "activeUnlimited": "{{active}} active · Unlimited",
+        "foot": "Counts pending starts, running workers, and kept-open workers across all chats, projects, and Runs. Leave blank for no limit."
+      }
     },
     "items": {
       "activity": {

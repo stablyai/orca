@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../../rpc/core'
 import { remoteForwardRequestId } from './remote-owned-calls'
@@ -43,4 +44,9 @@ export function remoteForwardKey(
         requestId
       }
     : undefined
+}
+
+/** One ID for the Task here and the start there, from the start's retry key, so a retry finds both. */
+export function adoptedTaskId(key: string): string {
+  return `task_${createHash('sha256').update(`task\n${key}`).digest('hex').slice(0, 12)}`
 }

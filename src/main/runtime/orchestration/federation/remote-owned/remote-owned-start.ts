@@ -1,6 +1,7 @@
 import { coordinatorKeepOpenByDefault } from '../../../rpc/methods/orchestration/worker/start/worker-keep-open-default'
 import { botOfSession } from '../../../../bots/bot-session-tabs'
-import { createHash, randomUUID } from 'node:crypto'
+import { resolveStartBotAttribution } from '../../../../bots/bot-worker-limit'
+import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import {
@@ -39,9 +40,13 @@ import {
 import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned-local-retry'
 import { callRemoteOwnedServer } from './remote-owned-calls'
+import {
+  shrinkOtherPeerAllowancesBeforeStart,
+  syncRemoteBotConcurrencyAllowances
+} from './remote-bot-concurrency-sync'
+import { reconcileUnknownRemoteFollowUpHolds } from './remote-bot-follow-up-admission'
 import { resolveCrossMachineChildParent } from '../cross-machine-child-parent'
-import { remoteForwardKey } from './remote-forward-caller'
-import { resolveDispatchCreator } from '../../../rpc/methods/orchestration/runs/dispatch-creator'
+import { adoptedTaskId, remoteForwardKey } from './remote-forward-caller'
 import {
   answeredWorktreeId,
   errorData,
@@ -120,11 +125,6 @@ export function serverStartOptions(params: WorkerStartInput) {
   return options
 }
 
-/** One ID for the Task here and the start there, from the start's retry key, so a retry finds both. */
-function adoptedTaskId(key: string): string {
-  return `task_${createHash('sha256').update(`task\n${key}`).digest('hex').slice(0, 12)}`
-}
-
 const StartedOnServer = lazyZodSchema(() =>
   z.object({
     dispatchId: z.string().min(1),
@@ -177,13 +177,28 @@ export async function startRemoteOwnedWorker(
   const link = openRemoteRunLink(db, run.id, server, (handle, type) =>
     runtime.notifyMessageArrived(handle, type)
   )
+  const resolveAttribution = () =>
+    resolveStartBotAttribution(runtime, db, {
+      from: params.from,
+      callerSession: ctx.orchestrationCaller,
+      coordinator,
+      creatorDispatchId: helperCreator?.id,
+      retryOf: params.retryOf,
+      runId: run.id
+    })
+  const initialAttribution = resolveAttribution()
+  if (initialAttribution.botConcurrency?.limit !== undefined) {
+    await reconcileUnknownRemoteFollowUpHolds(runtime, initialAttribution.botConcurrency.botId)
+  }
+  // Re-read after the reconcile await so a concurrent Bot limit change is enforced at reservation.
+  const attribution = resolveAttribution()
   const { task, nothingSent, sendAttempt } = reserveRemotePlacement(db, {
     link,
     taskId,
     requestKey: forward.key,
     retryOf: params.retryOf,
     retriesAttemptHere: attemptHere !== undefined,
-    creator: resolveDispatchCreator(runtime, params.from, ctx.orchestrationCaller),
+    ...attribution,
     create: existingTask
       ? undefined
       : {
@@ -196,6 +211,29 @@ export async function startRemoteOwnedWorker(
           createdByRunGeneration: run.consumer_generation
         }
   })
+  const excludeEnv = { excludeEnvironmentId: server.environmentId }
+  if (nothingSent && attribution.botConcurrency?.limit !== undefined) {
+    try {
+      await shrinkOtherPeerAllowancesBeforeStart(
+        runtime,
+        attribution.botConcurrency.botId,
+        excludeEnv
+      )
+    } catch (shrinkError) {
+      releaseRemotePlacement(db, taskId, forward.key, { createdByStart: !existingTask })
+      void syncRemoteBotConcurrencyAllowances(
+        runtime,
+        attribution.botConcurrency.botId,
+        excludeEnv
+      ).catch(() => undefined)
+      throw shrinkError
+    }
+  }
+  void syncRemoteBotConcurrencyAllowances(
+    runtime,
+    attribution.botConcurrency?.botId,
+    excludeEnv
+  ).catch(() => undefined)
   // Its queue has a reader from the start, so mail sent before the answer still comes home.
   runtime.ensureOrchestrationFederationRelay(run.id)
   const { retryOf: _retryOf, ...options } = serverStartOptions(launch.params)
@@ -234,7 +272,8 @@ export async function startRemoteOwnedWorker(
           params: { ...baseParams, model, effort },
           timeoutMs: budgets.attachDeadlineMs,
           requestId: forward.key,
-          whileLink: ['open']
+          whileLink: ['open'],
+          botPolicy: attribution.botConcurrency
         })
     })
     receipt = called.result
@@ -250,6 +289,11 @@ export async function startRemoteOwnedWorker(
       nothingSent,
       sendAttempt
     )
+    void syncRemoteBotConcurrencyAllowances(
+      runtime,
+      attribution.botConcurrency?.botId,
+      excludeEnv
+    ).catch(() => undefined)
     throw nameRefusingComputer(inServerTerms(error, { server: server.name, forward }), server.name)
   }
   const started = StartedOnServer.safeParse(receipt)

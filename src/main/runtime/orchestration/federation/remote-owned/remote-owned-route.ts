@@ -24,6 +24,7 @@ import {
   type RemoteRunLinkRow
 } from '../../db/remote-owned/remote-run-links'
 import { callRemoteOwnedServer } from './remote-owned-calls'
+import { withRemoteFollowUpSlotHold } from './remote-bot-follow-up-admission'
 import { remoteForwardKey, type RemoteForwardKey } from './remote-forward-caller'
 import { answeredWorktreeId, inServerTerms, serverNeverAnswered } from './remote-owned-answers'
 import { remoteWorkerShow, remoteServerName } from './remote-owned-reads'
@@ -273,19 +274,28 @@ async function forwardToLink(
   forward?: RemoteForwardKey
 ): Promise<unknown> {
   const { link, dispatchId } = subject
-  const db = runtime.getOrchestrationDb()
   const server = await remoteServerName(runtime, link.environment_id)
   const params = paramsForServer(access, values)
   try {
-    const answer = await callRemoteOwnedServer(runtime, link, {
+    return await withRemoteFollowUpSlotHold(
+      runtime,
+      link,
       method,
-      params,
-      timeoutMs: isOrchestrationMutation(method, params) ? FORWARD_TIMEOUT_MS : READ_TIMEOUT_MS,
-      ...(forward ? { requestId: forward.key } : {}),
-      whileLink: ['open']
-    })
-    seedNamedDispatches(db, subject, answer)
-    return inServerTerms(answer, { server, forward, link })
+      dispatchId,
+      forward?.key,
+      async ({ requestKey, confirmInTx }) => {
+        const answer = await callRemoteOwnedServer(runtime, link, {
+          method,
+          params,
+          timeoutMs: isOrchestrationMutation(method, params) ? FORWARD_TIMEOUT_MS : READ_TIMEOUT_MS,
+          ...(requestKey ? { requestId: requestKey } : {}),
+          botDispatchId: dispatchId,
+          whileLink: ['open']
+        })
+        seedNamedDispatches(runtime.getOrchestrationDb(), subject, answer, confirmInTx)
+        return inServerTerms(answer, { server, forward, link })
+      }
+    )
   } catch (error) {
     const explained = explainRemoteServerFailure(error, { server, method, params, dispatchId })
     throw nameRefusingComputer(inServerTerms(explained, { server, forward, link }), server)
@@ -295,7 +305,12 @@ async function forwardToLink(
 /** A Dispatch the server's answer names (a follow-up it started for the subject) is its; record it
  *  so commands about it route there and it lists under the subject's chat. One the queue recorded
  *  first (an older server's, or a background-wait follow-up) gets what it is missing. */
-function seedNamedDispatches(db: OrchestrationDb, subject: RemoteSubject, answer: unknown): void {
+function seedNamedDispatches(
+  db: OrchestrationDb,
+  subject: RemoteSubject,
+  answer: unknown,
+  confirmFollowUpInTx?: (txDb: OrchestrationDb, answer: unknown) => void
+): void {
   const named: Values = answer && typeof answer === 'object' ? { ...answer } : {}
   const dispatchId = stringField(named, 'dispatchId')
   const taskId = stringField(named, 'taskId')
@@ -306,8 +321,13 @@ function seedNamedDispatches(db: OrchestrationDb, subject: RemoteSubject, answer
   runLifecycleWriteTransaction(db.db, 'seed_remote_dispatch', () => {
     const open = getOpenRemoteRunLink(db, subject.link.conversation_id)
     if (open) {
-      adoptRemoteAttempt(db, open, { ...seen, earlierDispatchId: subject.dispatchId })
+      adoptRemoteAttempt(db, open, {
+        ...seen,
+        earlierDispatchId: subject.dispatchId,
+        replacesEarlierDispatch: true
+      })
     }
+    confirmFollowUpInTx?.(db, answer)
   })
 }
 

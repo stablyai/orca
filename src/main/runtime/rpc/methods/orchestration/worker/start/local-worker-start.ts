@@ -1,4 +1,8 @@
-import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
+import {
+  createLocalWorkerStartDispatch,
+  prepareLocalBotConcurrencyBeforeStart
+} from './local-worker-start-dispatch'
+import { syncRemoteBotConcurrencyAllowances } from '../../../../../orchestration/federation/remote-owned/remote-bot-concurrency-sync'
 import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
@@ -135,16 +139,29 @@ export async function startLocalWorker(args: {
   if (followUp?.retainedChat) {
     await runtime.ensureStructuredAgentSessionHost()
   }
-  const { run, started, retained, effects } = createLocalWorkerStartDispatch(args, {
-    params,
-    requestedWorktree,
-    createsWorktree,
-    mode,
-    resolvedWorktreeId: resolvedWorktree?.id,
-    repoSelector: creationTarget?.repoSelector,
-    agent,
-    launchReceipt: launch.receipt
-  })
+  const localBotSlot = await prepareLocalBotConcurrencyBeforeStart(args, params)
+  let dispatched: ReturnType<typeof createLocalWorkerStartDispatch>
+  try {
+    dispatched = createLocalWorkerStartDispatch(args, {
+      params,
+      requestedWorktree,
+      createsWorktree,
+      mode,
+      resolvedWorktreeId: resolvedWorktree?.id,
+      repoSelector: creationTarget?.repoSelector,
+      agent,
+      launchReceipt: launch.receipt
+    })
+    localBotSlot?.releasePendingSlot()
+  } catch (error) {
+    localBotSlot?.releasePendingSlot()
+    if (localBotSlot) {
+      void syncRemoteBotConcurrencyAllowances(runtime, localBotSlot.botId).catch(() => undefined)
+    }
+    throw error
+  }
+  const { run, started, retained, effects } = dispatched
+  void syncRemoteBotConcurrencyAllowances(runtime, started.dispatch.bot_id).catch(() => undefined)
   releaseRetriedWorkerTerminal(runtime, db, params)
   const task = started.task
   let terminalHandle = params.terminal

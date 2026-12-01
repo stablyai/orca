@@ -89,6 +89,7 @@ export function allowWorkerTerminalAutoClose(
     const update = this.db.prepare(
       `UPDATE worker_terminal_resources
           SET release_state = 'not_requested', retained_reason = NULL,
+              user_retained_slot = CASE WHEN ${OWNER_RELEASABLE_SQL} THEN 1 ELSE 0 END,
               auto_release_dispatch_id = CASE WHEN ${OWNER_RELEASABLE_SQL}
                 THEN owner_dispatch_id ELSE auto_release_dispatch_id END,
               auto_release_at = CASE WHEN ${OWNER_RELEASABLE_SQL} THEN ? END,

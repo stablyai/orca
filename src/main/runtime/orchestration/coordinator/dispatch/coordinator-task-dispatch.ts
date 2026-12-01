@@ -9,13 +9,42 @@ import {
 } from './coordinator-stale-base-flag'
 import { isAgentPromptStalledError } from '../../../terminal/input/agent-prompt-submission-verification'
 import { takesNewWork } from '../../db/worker-terminal/worker-terminal-transfer'
+import { resolveBotWorkerConcurrencyPolicy } from '../../../../bots/bot-worker-limit'
+import type { RemoteOwnedRuntime } from '../../federation/remote-owned/remote-owned-calls'
+import { prepareLocalBotSlotForDispatch } from '../../federation/remote-owned/remote-bot-follow-up-admission'
+import { syncRemoteBotConcurrencyAllowances } from '../../federation/remote-owned/remote-bot-concurrency-sync'
+
+function asRemoteOwnedRuntime(runtime: CoordinatorRuntime): RemoteOwnedRuntime | undefined {
+  if (
+    !runtime.getOrchestrationDb ||
+    !runtime.resolveOrchestrationWorkerServer ||
+    !runtime.callOrchestrationWorkerServer ||
+    !runtime.readMachineName ||
+    !runtime.getRuntimeId ||
+    !runtime.notifyMessageArrived
+  ) {
+    return undefined
+  }
+  return {
+    getOrchestrationDb: runtime.getOrchestrationDb.bind(runtime),
+    resolveOrchestrationWorkerServer: runtime.resolveOrchestrationWorkerServer.bind(runtime),
+    callOrchestrationWorkerServer: runtime.callOrchestrationWorkerServer.bind(runtime),
+    readMachineName: runtime.readMachineName.bind(runtime),
+    getRuntimeId: runtime.getRuntimeId.bind(runtime),
+    notifyMessageArrived: runtime.notifyMessageArrived.bind(runtime),
+    bots: runtime.bots
+  }
+}
 
 /** `dispatched-unobserved`: the preamble landed but the worker's turn start was never observed. */
 export type TaskDispatchResult = 'dispatched' | 'dispatched-unobserved' | 'stale-base-refused'
 
 /** The pane, process and host a Dispatch to `handle` records; the census reads the same. */
-function assigneeAuthority(runtime: CoordinatorRuntime, handle: string) {
-  const dispatchAuthority = runtime.getOrchestrationDispatchAuthority?.(handle)
+function assigneeAuthority(
+  runtime: CoordinatorRuntime,
+  handle: string,
+  dispatchAuthority = runtime.getOrchestrationDispatchAuthority?.(handle)
+) {
   return {
     assigneePaneKey:
       dispatchAuthority?.paneKey ?? runtime.getTerminalPaneKey?.(handle) ?? undefined,
@@ -85,14 +114,44 @@ export async function dispatchTaskToWorker(params: {
     return 'stale-base-refused'
   }
 
-  const dispatch = db.createDispatchContext({
-    taskId: task.id,
-    assigneeHandle: targetHandle,
-    ...assigneeAuthority(runtime, targetHandle),
-    // This authenticated host-local loop is a system root, independent of CLI callers.
-    creator: { kind: 'system' },
-    maxDepth: params.nestedWorkerMaxDepth
-  })
+  const resolveBotPolicy = () =>
+    resolveBotWorkerConcurrencyPolicy(runtime, db, {
+      creator: { kind: 'system' },
+      coordinator: { terminalHandle: params.coordinatorHandle },
+      runId: task.run_id
+    })
+  const remoteRuntime = asRemoteOwnedRuntime(runtime)
+  const preparedBotSlot = remoteRuntime
+    ? await prepareLocalBotSlotForDispatch(remoteRuntime, db, resolveBotPolicy)
+    : undefined
+  let dispatch: ReturnType<typeof db.createDispatchContext>
+  let expectedBinding: { ptyId: string; processIncarnation: string } | undefined
+  try {
+    const authority = runtime.getOrchestrationDispatchAuthority?.(targetHandle) ?? null
+    const target = assigneeAuthority(runtime, targetHandle, authority)
+    expectedBinding =
+      authority?.ptyId && target.processIncarnation
+        ? { ptyId: authority.ptyId, processIncarnation: target.processIncarnation }
+        : undefined
+    dispatch = db.createDispatchContext({
+      taskId: task.id,
+      assigneeHandle: targetHandle,
+      ...target,
+      // This authenticated host-local loop is a system root, independent of CLI callers.
+      creator: { kind: 'system' },
+      maxDepth: params.nestedWorkerMaxDepth,
+      botConcurrency: resolveBotPolicy()
+    })
+  } catch (error) {
+    preparedBotSlot?.releasePendingSlot()
+    if (remoteRuntime && preparedBotSlot) {
+      void syncRemoteBotConcurrencyAllowances(remoteRuntime, preparedBotSlot.botId).catch(
+        () => undefined
+      )
+    }
+    throw error
+  }
+  preparedBotSlot?.releasePendingSlot()
 
   // Dev workers need orca-dev to reach the dev socket.
   const preamble = buildDispatchPreamble({
@@ -119,6 +178,7 @@ export async function dispatchTaskToWorker(params: {
       kind: 'terminal',
       runtime,
       handle: targetHandle,
+      ...(expectedBinding ? { expectedBinding } : {}),
       turn: { purpose: 'dispatch-preamble', body: preamble + gateContext, operationId: dispatch.id }
     })
   } catch (err) {
@@ -131,6 +191,11 @@ export async function dispatchTaskToWorker(params: {
       return 'dispatched-unobserved'
     }
     const updated = db.failDispatch(dispatch.id, err instanceof Error ? err.message : String(err))
+    if (remoteRuntime && preparedBotSlot) {
+      void syncRemoteBotConcurrencyAllowances(remoteRuntime, preparedBotSlot.botId).catch(
+        () => undefined
+      )
+    }
     if (updated?.status === 'circuit_broken') {
       params.onCircuitBroken(task.id)
     }

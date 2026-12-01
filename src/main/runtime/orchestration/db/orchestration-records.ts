@@ -156,6 +156,7 @@ export type WorkerDispatchRow = {
   effects: string
   residual_resources: string
   start_options: string
+  replaces_dispatch_id: string | null
   last_error: string | null
   created_at: string
   updated_at: string
@@ -332,6 +333,8 @@ export type DispatchContextRow = {
   for_message_id: string | null
   /** 1 when this worker, and every worker it starts, starts as a chat wherever one can run. */
   chat_lineage: 1 | null
+  /** Stable Bot id when started for a Bot; null for non-Bot or pre-v53 rows. */
+  bot_id: string | null
 }
 
 export type DecisionGateRow = {

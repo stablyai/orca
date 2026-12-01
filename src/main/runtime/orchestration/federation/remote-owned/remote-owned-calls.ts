@@ -1,9 +1,12 @@
 import { createHash } from 'node:crypto'
+import type { Bot } from '../../../../../shared/bot-types'
+import type { RemoteOwnedPeerRun } from '../../../../../shared/orchestration/remote-owned-wire'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationError } from '../../orchestration-error'
 import { environmentStoreWriteCount } from '../../../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client'
 import type { RuntimeRequestGuard } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { pairedOrchestrationPeers, type OrchestrationWorkerServer } from '../environment-transport'
+import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
 import {
   closeRemoteRunLink,
   getRemoteRunLink,
@@ -11,6 +14,15 @@ import {
   remoteServerPin,
   type RemoteRunLinkRow
 } from '../../db/remote-owned/remote-run-links'
+import type { BotWorkerConcurrencyPolicy } from '../../db/worker-dispatch/bot-worker-concurrency'
+import { failedBeforeSending } from './remote-owned-answers'
+import {
+  beginRemoteBotAllowanceSend,
+  effectivePeerBotConcurrency,
+  finishRemoteBotAllowanceSend,
+  nextRemoteBotAllowanceRevision,
+  resolveRemoteDispatchBotPolicy
+} from './remote-bot-concurrency'
 
 export type RemoteOwnedRuntime = Pick<
   OrcaRuntimeService,
@@ -20,7 +32,7 @@ export type RemoteOwnedRuntime = Pick<
   | 'readMachineName'
   | 'getRuntimeId'
   | 'notifyMessageArrived'
->
+> & { bots?: { list(): Bot[] } }
 
 /**
  * Every call this Orca makes about a Run it coordinates on a paired server: as that Run's
@@ -36,6 +48,9 @@ export async function callRemoteOwnedServer(
     timeoutMs: number
     requestId?: string
     whileLink: readonly RemoteRunLinkRow['state'][]
+    botConcurrency?: RemoteOwnedPeerRun['botConcurrency']
+    botPolicy?: BotWorkerConcurrencyPolicy
+    botDispatchId?: string
   }
 ): Promise<unknown> {
   const db = runtime.getOrchestrationDb()
@@ -101,24 +116,74 @@ export async function callRemoteOwnedServer(
     }
   }
   requireLink(await runtime.resolveOrchestrationWorkerServer(link.environment_id))
-  return runtime.callOrchestrationWorkerServer(
-    link.environment_id,
-    call.method,
-    call.params,
-    call.timeoutMs,
-    {
-      ...(call.requestId ? { orchestrationRequestId: call.requestId } : {}),
-      orchestrationPeerRun: {
-        runId: link.run_id,
-        conversationId: link.conversation_id,
-        label: runtime.readMachineName()
+  const resolvedPolicy =
+    call.botPolicy ??
+    (call.botDispatchId
+      ? resolveRemoteDispatchBotPolicy(runtime, db, getRemoteDispatch(db, call.botDispatchId))
+      : undefined)
+  const rawBotConcurrency =
+    call.botConcurrency ??
+    effectivePeerBotConcurrency(db, link.environment_id, resolvedPolicy, { withRevision: true })
+  const botConcurrency =
+    rawBotConcurrency && rawBotConcurrency.revision === undefined
+      ? {
+          ...rawBotConcurrency,
+          revision: nextRemoteBotAllowanceRevision(db, rawBotConcurrency.botId)
+        }
+      : rawBotConcurrency
+  const allowanceToken = botConcurrency
+    ? beginRemoteBotAllowanceSend(
+        db,
+        link.environment_id,
+        botConcurrency.botId,
+        botConcurrency.limit ?? null,
+        botConcurrency.revision ?? 0
+      )
+    : undefined
+  try {
+    const result = await runtime.callOrchestrationWorkerServer(
+      link.environment_id,
+      call.method,
+      call.params,
+      call.timeoutMs,
+      {
+        ...(call.requestId ? { orchestrationRequestId: call.requestId } : {}),
+        orchestrationPeerRun: {
+          runId: link.run_id,
+          conversationId: link.conversation_id,
+          label: runtime.readMachineName(),
+          ...(botConcurrency ? { botConcurrency } : {})
+        }
+      },
+      {
+        expectedEnvironmentPairingRevision: link.pairing_revision ?? undefined,
+        prepareGuard
       }
-    },
-    {
-      expectedEnvironmentPairingRevision: link.pairing_revision ?? undefined,
-      prepareGuard
+    )
+    if (botConcurrency && allowanceToken) {
+      finishRemoteBotAllowanceSend(
+        db,
+        link.environment_id,
+        botConcurrency.botId,
+        allowanceToken,
+        'confirmed',
+        botConcurrency.revision
+      )
     }
-  )
+    return result
+  } catch (error) {
+    if (botConcurrency && allowanceToken) {
+      finishRemoteBotAllowanceSend(
+        db,
+        link.environment_id,
+        botConcurrency.botId,
+        allowanceToken,
+        failedBeforeSending(error) ? 'rejected' : 'ambiguous',
+        botConcurrency.revision
+      )
+    }
+    throw error
+  }
 }
 
 /** The server sees every caller here as one pairing, so the key is scoped to the caller first: two callers reusing an ID never collide there, and one caller retrying gets its first answer. */

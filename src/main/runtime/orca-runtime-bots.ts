@@ -30,6 +30,7 @@ import { botLinkedSkillsFolder } from '../bots/bot-skill-projects'
 import type { WorkspaceLineage } from '../../shared/worktree/lineage-types'
 import { BotsDbWorkerClient } from '../bots/db-worker/bots-db-worker-client'
 import { profileAccountUserId } from '../orca-profiles/profile-account-user-id'
+import { syncRemoteBotConcurrencyAllowances } from './orchestration/federation/remote-owned/remote-bot-concurrency-sync'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { OrcaRuntimeWithLinearCommands } from './integrations/linear/linear-commands'
 import { botStructuredSessionWiring, type WiredBot } from '../bots/bot-structured-session-wiring'
@@ -323,6 +324,8 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
 
   protected abstract leaveBotGroups(botId: string): Promise<void>
 
+  abstract readMachineName(): string
+
   abstract listWorkspaceLineage(): Promise<Record<WorkspaceKey, WorkspaceLineage>>
 
   abstract showManagedTerminalWorkspace(
@@ -387,6 +390,10 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
       this.botChatTreeIndex.dispatchLinkChanged(dispatchId, change)
     } else {
       this.botChangeNotices.changed({ kinds: ['workers'] })
+    }
+    const botId = dispatchId ? this._orchestrationDb?.getDispatchContextById(dispatchId)?.bot_id : null
+    if (botId) {
+      void syncRemoteBotConcurrencyAllowances(this, botId)
     }
   }
 }

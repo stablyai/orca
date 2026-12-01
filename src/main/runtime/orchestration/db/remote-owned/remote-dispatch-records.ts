@@ -26,6 +26,8 @@ export type RemoteDispatchRow = {
   updated_at: string
   asker_proven: number
   worktree_id: string | null
+  bot_id: string | null
+  terminal_retained: number
 } & RemoteCreatorColumns
 
 const SETTLED_WORKER_STATES = ['succeeded', 'failed', 'stopped', 'abandoned']
@@ -129,13 +131,16 @@ export function markRemoteAskerProven(
 export function recordRemoteDispatchState(
   db: OrchestrationDb,
   dispatchId: string,
-  state: Pick<RemoteDispatchRow, 'status' | 'worker_state' | 'last_failure' | 'agent'>
+  state: Pick<RemoteDispatchRow, 'status' | 'worker_state' | 'last_failure' | 'agent'> & {
+    terminal_retained?: number
+  }
 ): RemoteDispatchRow {
   const terminal = isRemoteDispatchTerminal(state)
   db.db
     .prepare(
       `UPDATE remote_dispatches SET
          status = ?, worker_state = ?, last_failure = ?, agent = COALESCE(?, agent),
+         terminal_retained = COALESCE(?, terminal_retained),
          stop_retry_at = CASE WHEN ? THEN NULL ELSE stop_retry_at END,
          updated_at = datetime('now')
        WHERE dispatch_id = ?`
@@ -145,6 +150,7 @@ export function recordRemoteDispatchState(
       state.worker_state,
       state.last_failure,
       state.agent,
+      state.terminal_retained ?? null,
       terminal ? 1 : 0,
       dispatchId
     )

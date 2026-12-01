@@ -224,7 +224,9 @@ CREATE TABLE IF NOT EXISTS dispatch_contexts (
   -- The settled Dispatch whose worker this one continues (a follow-up sent to it).
   follow_up_of_dispatch_id TEXT,
   -- Set when the worker reported with coordinator mail unread; cleared once that mail continues it.
-  follow_up_mail_at TEXT
+  follow_up_mail_at TEXT,
+  -- Stable Bot id (Bot.id) when started for a Bot, so concurrency limits hold across chats, projects, and Runs.
+  bot_id TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_dispatch_task ON dispatch_contexts(task_id);

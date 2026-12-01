@@ -85,6 +85,11 @@ export function requestWorkerTerminalRelease(
                WHEN release_state = 'releasing' THEN 'releasing'
                ELSE 'requested'
              END,
+             user_retained_slot = CASE
+               WHEN release_state = 'retained' AND retained_reason IN ('user_kept', 'user_requested')
+                 THEN 1
+               ELSE user_retained_slot
+             END,
              retained_reason = NULL, auto_release_at = NULL,
              release_requested_at = COALESCE(release_requested_at, datetime('now')),
              release_error = NULL, updated_at = datetime('now')
@@ -274,6 +279,7 @@ export function releaseDeadWorkerTerminalInTransaction(
     .prepare(
       `UPDATE worker_terminal_resources
        SET release_state = 'released', ownership_state = 'released', retained_reason = NULL,
+           user_retained_slot = 0,
            auto_release_at = NULL, archive_source = COALESCE(?, archive_source),
            archive_status = COALESCE(?, archive_status),
            release_requested_at = COALESCE(release_requested_at, datetime('now')),

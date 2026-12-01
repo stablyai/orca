@@ -180,11 +180,13 @@ export function revertWorkerTerminalReleaseToRetained(
   this.db
     .prepare(
       `UPDATE worker_terminal_resources
-       SET release_state = 'retained', retained_reason = ?, updated_at = datetime('now')
+       SET release_state = 'retained', retained_reason = ?,
+           user_retained_slot = CASE WHEN ? IN ('user_kept', 'user_requested') THEN 1 ELSE 0 END,
+           updated_at = datetime('now')
        WHERE id = ? AND release_state IN ('requested', 'releasing')
          AND (? IS NULL OR owner_dispatch_id = ?)`
     )
-    .run(reason, resourceId, owner ?? null, owner ?? null)
+    .run(reason, reason, resourceId, owner ?? null, owner ?? null)
   return this.getWorkerTerminalResource(resourceId) as WorkerTerminalResourceRow
 }
 

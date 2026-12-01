@@ -113,7 +113,7 @@ describe("a keep-open during a stopped or abandoned worker's exit proof", () => 
       db.db
         .prepare(
           `UPDATE worker_terminal_resources SET release_state = 'retained',
-             retained_reason = 'user_requested', auto_release_at = NULL WHERE id = ?`
+             retained_reason = 'user_requested', user_retained_slot = 1, auto_release_at = NULL WHERE id = ?`
         )
         .run(resource.id)
       bindDev()

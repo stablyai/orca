@@ -45,6 +45,7 @@ export type WorkerTerminalResourceRow = {
   ownership_state: WorkerTerminalOwnershipState
   release_state: WorkerTerminalReleaseState
   retained_reason: string | null
+  user_retained_slot: number
   release_requested_at: string | null
   release_completed_at: string | null
   release_error: string | null

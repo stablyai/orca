@@ -42,36 +42,83 @@ export function createTables(this: OrchestrationDb): void {
       'ALTER TABLE remote_dispatches ADD COLUMN task_settled_here INTEGER NOT NULL DEFAULT 0'
     )
   }
-  for (const [table, column] of [
-    ['remote_placements', 'creator_orca_session_id'],
-    ['remote_placements', 'creator_pane_key'],
-    ['remote_dispatches', 'creator_orca_session_id'],
-    ['remote_dispatches', 'creator_pane_key'],
-    ['remote_placements', 'creator_handle'],
-    ['remote_placements', 'creator_turn_source'],
-    ['remote_dispatches', 'creator_handle'],
-    ['remote_dispatches', 'creator_turn_source'],
-    ['remote_dispatches', 'worktree_id']
+  const addedTerminalRetained = !this.hasColumn('remote_dispatches', 'terminal_retained')
+  for (const [table, column, type] of [
+    ['remote_placements', 'creator_orca_session_id', 'TEXT'],
+    ['remote_placements', 'creator_pane_key', 'TEXT'],
+    ['remote_placements', 'creator_handle', 'TEXT'],
+    ['remote_placements', 'creator_turn_source', 'TEXT'],
+    ['remote_placements', 'asker_unproven', 'INTEGER NOT NULL DEFAULT 0'],
+    ['remote_placements', 'bot_id', 'TEXT'],
+    ['remote_dispatches', 'creator_orca_session_id', 'TEXT'],
+    ['remote_dispatches', 'creator_pane_key', 'TEXT'],
+    ['remote_dispatches', 'creator_handle', 'TEXT'],
+    ['remote_dispatches', 'creator_turn_source', 'TEXT'],
+    ['remote_dispatches', 'asker_proven', 'INTEGER NOT NULL DEFAULT 0'],
+    ['remote_dispatches', 'worktree_id', 'TEXT'],
+    ['remote_dispatches', 'bot_id', 'TEXT'],
+    ['remote_dispatches', 'terminal_retained', 'INTEGER NOT NULL DEFAULT 0'],
+    ['peer_runs', 'bot_id', 'TEXT'],
+    ['peer_runs', 'bot_label', 'TEXT'],
+    ['peer_runs', 'bot_worker_limit', 'INTEGER'],
+    ['peer_runs', 'bot_worker_limit_revision', 'INTEGER NOT NULL DEFAULT 0'],
+    ['remote_follow_up_holds', 'attempt_generation', 'INTEGER NOT NULL DEFAULT 0']
   ] as const) {
     if (!this.hasColumn(table, column)) {
-      this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`)
+      this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
     }
   }
-  for (const [table, column] of [
-    ['remote_placements', 'asker_unproven'],
-    ['remote_dispatches', 'asker_proven']
-  ] as const) {
-    if (!this.hasColumn(table, column)) {
-      this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} INTEGER NOT NULL DEFAULT 0`)
-    }
+  if (addedTerminalRetained) {
+    this.db.exec(`
+      DROP INDEX IF EXISTS idx_remote_dispatches_bot_id;
+      DROP INDEX IF EXISTS idx_remote_dispatches_legacy_active;
+    `)
   }
-  // After the columns exist: a chat's tree finds its remote Dispatches as it finds its local ones.
+  // After the columns exist: a chat's tree finds its remote Dispatches as it finds its local ones,
+  // and Bot concurrency admission scans only active remote placements/dispatches.
   this.db.exec(`
     CREATE INDEX IF NOT EXISTS idx_remote_dispatches_creator_session
       ON remote_dispatches(creator_orca_session_id);
     CREATE INDEX IF NOT EXISTS idx_remote_dispatches_creator_pane
       ON remote_dispatches(creator_pane_key);
+    CREATE INDEX IF NOT EXISTS idx_remote_placements_bot_id
+      ON remote_placements(bot_id)
+      WHERE bot_id IS NOT NULL AND state = 'reserved';
+    CREATE INDEX IF NOT EXISTS idx_remote_placements_legacy_reserved
+      ON remote_placements(state)
+      WHERE bot_id IS NULL AND state = 'reserved';
+    CREATE INDEX IF NOT EXISTS idx_remote_dispatches_bot_id
+      ON remote_dispatches(bot_id)
+      WHERE bot_id IS NOT NULL
+        AND task_settled_here <> 2
+        AND (
+          terminal_retained = 1
+          OR (worker_state IS NULL AND status IN ('pending', 'dispatched'))
+          OR (worker_state IS NOT NULL AND worker_state NOT IN ('succeeded', 'failed', 'stopped', 'abandoned'))
+        );
+    CREATE INDEX IF NOT EXISTS idx_remote_dispatches_legacy_active
+      ON remote_dispatches(task_settled_here)
+      WHERE bot_id IS NULL
+        AND task_settled_here <> 2
+        AND (
+          terminal_retained = 1
+          OR (worker_state IS NULL AND status IN ('pending', 'dispatched'))
+          OR (worker_state IS NOT NULL AND worker_state NOT IN ('succeeded', 'failed', 'stopped', 'abandoned'))
+        );
   `)
+  if (this.hasColumn('dispatch_contexts', 'bot_id')) {
+    this.db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_dispatch_bot_id
+        ON dispatch_contexts(bot_id) WHERE bot_id IS NOT NULL;
+    `)
+  }
+  if (this.hasColumn('worker_dispatches', 'replaces_dispatch_id')) {
+    this.db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_worker_dispatches_replaces
+        ON worker_dispatches(replaces_dispatch_id)
+        WHERE replaces_dispatch_id IS NOT NULL AND state IN ('starting', 'start_unknown');
+    `)
+  }
   this.createMailboxDeliveryIndexesIfPossible()
   this.db.exec(DERIVED_DELIVERY_SCHEMA_SQL)
 }

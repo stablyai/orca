@@ -156,6 +156,7 @@ CREATE TABLE IF NOT EXISTS worker_dispatches (
   effects                TEXT NOT NULL DEFAULT '[]',
   residual_resources     TEXT NOT NULL DEFAULT '[]',
   start_options          TEXT NOT NULL DEFAULT '{}',
+  replaces_dispatch_id   TEXT,
   last_error             TEXT,
   created_at             TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at             TEXT NOT NULL DEFAULT (datetime('now'))
@@ -184,6 +185,7 @@ CREATE TABLE IF NOT EXISTS worker_terminal_resources (
       'not_requested', 'retained', 'requested', 'releasing', 'released', 'unknown'
     )),
   retained_reason          TEXT,
+  user_retained_slot       INTEGER NOT NULL DEFAULT 0,
   release_requested_at     TEXT,
   release_completed_at     TEXT,
   release_error            TEXT,

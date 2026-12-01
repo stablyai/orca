@@ -161,6 +161,7 @@ export const OWE_REMOTE_RUN_CANCELS_SQL = `
   DELETE FROM remote_dispatches;
   DELETE FROM remote_stop_intents;
   DELETE FROM remote_owned_questions;
+  DELETE FROM remote_follow_up_holds;
 `
 
 /**
@@ -231,6 +232,7 @@ export function closeRemoteRunLink(
         `UPDATE remote_dispatches SET stop_owed = 0, stop_retry_at = NULL WHERE conversation_id = ?`
       )
       .run(conversationId)
+    db.db.prepare(`DELETE FROM remote_follow_up_holds WHERE conversation_id = ?`).run(conversationId)
     commitLifecycleWriteTransaction(db.db, transaction)
   } catch (error) {
     rollbackLifecycleWriteTransaction(db.db, transaction)

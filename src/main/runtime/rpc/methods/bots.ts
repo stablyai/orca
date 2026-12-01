@@ -44,16 +44,23 @@ import { normalizeBotSidebarView } from '../../../../shared/bots/bot-sidebar-vie
 import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
 import { refuseUnsavedFolderDrafts } from '../../repositories/folder-workspace-deletion'
+import { syncRemoteBotConcurrencyAllowances } from '../../orchestration/federation/remote-owned/remote-bot-concurrency-sync'
 
 async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (params.updates.slackMirror !== undefined) {
     ownerOnly(context, 'Only the owner can change what posts to Slack')
   }
-  const { members, addMembers: added, permissionMode } = params.updates
+  const { members, addMembers: added, permissionMode, maxConcurrentWorkers } = params.updates
   if (members !== undefined || added !== undefined || permissionMode !== undefined) {
     ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
   }
+  if (maxConcurrentWorkers !== undefined) {
+    ownerOnly(context, 'Only your owner changes your concurrent worker limit, in Orca.')
+  }
   const bot = await context.runtime.bots.update(params.botId, params.updates)
+  if (maxConcurrentWorkers !== undefined && context.runtime.getExistingOrchestrationDb()) {
+    void syncRemoteBotConcurrencyAllowances(context.runtime, bot.id, { force: true })
+  }
   if (params.updates.skillProjects !== undefined) {
     // Replies after the links and caches change, so a `/` menu opened next lists them.
     await relinkBotSkills(bot, context.runtime.listRepos())

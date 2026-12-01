@@ -173,6 +173,7 @@ export function applyBotMemberUpdates(
 export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   const {
     permissionMode,
+    maxConcurrentWorkers,
     launch,
     removeMember,
     removeMembers,
@@ -241,6 +242,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     delete next.permissionMode
   } else if (permissionMode !== undefined) {
     next.permissionMode = permissionMode
+  }
+  if (maxConcurrentWorkers === null) {
+    delete next.maxConcurrentWorkers
+  } else if (maxConcurrentWorkers !== undefined) {
+    next.maxConcurrentWorkers = maxConcurrentWorkers
   }
   if (launch) {
     next.launch = launch

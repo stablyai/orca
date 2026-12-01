@@ -1,4 +1,22 @@
+import {
+  ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION,
+  ORCHESTRATION_FEDERATION_CONTROL_MAIL_RUNTIME_CAPABILITY,
+  ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION,
+  ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_RUNTIME_CAPABILITY
+} from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { OrchestrationWorkerLaunchReceipt } from '../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
+
+export function resolveFederationProtocolVersion(capabilities?: readonly string[]): number {
+  const supportsControlMail = capabilities?.includes(
+    ORCHESTRATION_FEDERATION_CONTROL_MAIL_RUNTIME_CAPABILITY
+  )
+  return supportsControlMail &&
+    capabilities?.includes(ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_RUNTIME_CAPABILITY)
+    ? ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION
+    : supportsControlMail
+      ? ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION
+      : 1
+}
 
 export function isKnownRemoteStartFailure(code: string): boolean {
   return [

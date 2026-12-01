@@ -21,6 +21,8 @@ import {
 import { projectWorkerListFleet, type WorkerListPageParams } from './fleet/worker-list-projection'
 import { exposeWorkerTerminalResource } from './release/worker-terminal-resource-presentation'
 import { withRemoteWorkerRows } from '../../../../orchestration/federation/remote-owned/remote-owned-reads'
+import { peerBotScopeId } from '../../../../../bots/bot-peer-worker-limit'
+import { countOccupiedBotWorkerSlots } from '../../../../orchestration/db/worker-dispatch/bot-worker-concurrency'
 import {
   WORKER_TERMINAL_LIST_STATES,
   WorkerListParams
@@ -37,7 +39,7 @@ export const ORCHESTRATION_WORKER_LIST_METHOD = defineOrchestrationMethod({
   access: { kind: 'reads', server: 'on', targets: { run: 'run' }, collection: true },
   permission: 'workspace',
   params: WorkerListParams,
-  handler: async (params, { runtime }) => {
+  handler: async (params, { runtime, orchestrationCaller }) => {
     const page = await listLocalWorkerPage(runtime, params)
     const paged =
       params.paginate === true || params.limit !== undefined || params.cursor !== undefined
@@ -45,7 +47,36 @@ export const ORCHESTRATION_WORKER_LIST_METHOD = defineOrchestrationMethod({
     const remoteRows = paged
       ? (params.limit ?? ORCHESTRATION_FLEET_PAGE_MAX)
       : ORCHESTRATION_WORKER_LIST_SNAPSHOT_MAX_ROWS - page.workers.length
-    return await withRemoteWorkerRows(runtime, params, page, remoteRows)
+    const result = await withRemoteWorkerRows(runtime, params, page, remoteRows)
+    if (orchestrationCaller?.kind === 'peer' && orchestrationCaller.peerRun.bot_id) {
+      const db = runtime.getOrchestrationDb()
+      const peerRun =
+        db.getPeerRun(orchestrationCaller.peerRun.run_id) ?? orchestrationCaller.peerRun
+      if (peerRun.bot_id) {
+        const scopedBotId = peerBotScopeId(peerRun.peer_fingerprint, peerRun.bot_id)
+        const occupiedSlots = countOccupiedBotWorkerSlots(db, {
+          botId: scopedBotId,
+          resolveLegacyBotId: (candidate) => {
+            if (!candidate.runId) {
+              return null
+            }
+            const run = db.getPeerRun(candidate.runId)
+            return run?.bot_id === peerRun.bot_id &&
+              run.peer_fingerprint === peerRun.peer_fingerprint
+              ? scopedBotId
+              : null
+          }
+        })
+        return {
+          ...result,
+          peerBotConcurrency: {
+            botId: peerRun.bot_id,
+            occupiedSlots
+          }
+        }
+      }
+    }
+    return result
   }
 })
 

@@ -12,7 +12,109 @@ import { refuseClaimedWorkerTerminal } from '../../../../../orchestration/db/wor
 import { qualifyLiveWorkerFollowUp } from './admission/worker-start-authority'
 import { prepareRetainedWorkerChat } from '../follow-up/worker-follow-up-placement'
 import { assertWorkerFollowUpUnclaimed } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
+import { resolveBotWorkerConcurrencyPolicy } from '../../../../../../bots/bot-worker-limit'
+import { resolveReuseExcludedDispatchId } from '../../../../../orchestration/db/worker-dispatch/bot-worker-reuse-slot'
+import { acquirePendingLocalBotSlot } from '../../../../../orchestration/federation/remote-owned/remote-bot-concurrency'
+import {
+  shrinkOtherPeerAllowancesBeforeStart,
+  syncRemoteBotConcurrencyAllowances
+} from '../../../../../orchestration/federation/remote-owned/remote-bot-concurrency-sync'
+import { reconcileUnknownRemoteFollowUpHolds } from '../../../../../orchestration/federation/remote-owned/remote-bot-follow-up-admission'
 import type { WorkerEffect } from './placement/worker-placement-topology'
+
+function isOwnedBySameBot(
+  db: Parameters<typeof resolveBotWorkerConcurrencyPolicy>[1],
+  dispatchId: string | undefined,
+  policy: NonNullable<ReturnType<typeof resolveBotWorkerConcurrencyPolicy>>
+): boolean {
+  if (!dispatchId) {
+    return false
+  }
+  const owner = db.getDispatchContextById(dispatchId)
+  if (!owner) {
+    return false
+  }
+  if (owner.bot_id !== null) {
+    return owner.bot_id === policy.botId
+  }
+  return (
+    policy.resolveLegacyBotId?.({
+      runId: owner.run_id,
+      creatorDispatchId: owner.creator_dispatch_id,
+      creatorHandle: owner.creator_handle,
+      creatorOrcaSessionId: owner.creator_orca_session_id,
+      followUpOfDispatchId: owner.follow_up_of_dispatch_id,
+      retryOfDispatchId: owner.retry_of_dispatch_id
+    }) === policy.botId
+  )
+}
+
+export type PreparedLocalBotSlot = {
+  botId: string
+  releasePendingSlot: () => void
+}
+
+/**
+ * Reconciles any unresolved remote follow-up holds, reserves an in-process pending local slot so
+ * concurrent starts/syncs do not widen peer allowances, and synchronously shrinks paired servers'
+ * shared-quota allowances before admitting a local Bot worker.
+ */
+export async function prepareLocalBotConcurrencyBeforeStart(
+  {
+    runtime,
+    db,
+    coordinator,
+    callerSession,
+    existingTask,
+    helperCreator,
+    followUp
+  }: Parameters<typeof startLocalWorker>[0],
+  params: WorkerStartInput
+): Promise<PreparedLocalBotSlot | undefined> {
+  const creator = resolveDispatchCreator(runtime, params.from, callerSession)
+  const candidateRunId =
+    existingTask?.run_id ??
+    params.run ??
+    helperCreator?.run_id ??
+    (coordinator ? db.getCurrentRunForCoordinator(coordinator)?.id : undefined)
+  const resolvePolicy = () =>
+    resolveBotWorkerConcurrencyPolicy(runtime, db, {
+      creator,
+      callerSession,
+      coordinator,
+      creatorDispatchId: helperCreator?.id,
+      followUpOf: followUp?.of,
+      retryOf: params.retryOf,
+      runId: candidateRunId,
+      reuseTerminalHandle: followUp?.retainedChat ? undefined : params.terminal
+    })
+  const initialPolicy = resolvePolicy()
+  if (!initialPolicy || initialPolicy.limit === undefined) {
+    return undefined
+  }
+  await reconcileUnknownRemoteFollowUpHolds(runtime, initialPolicy.botId)
+  const policy = resolvePolicy()
+  if (!policy || policy.limit === undefined) {
+    return undefined
+  }
+  const reusedDispatchId = followUp?.retainedChat
+    ? followUp.of
+    : policy.reuseTerminal
+      ? resolveReuseExcludedDispatchId(db, policy.reuseTerminal)
+      : undefined
+  if (isOwnedBySameBot(db, reusedDispatchId, policy)) {
+    return undefined
+  }
+  const releasePendingSlot = acquirePendingLocalBotSlot(db, policy.botId)
+  try {
+    await shrinkOtherPeerAllowancesBeforeStart(runtime, policy.botId)
+  } catch (error) {
+    releasePendingSlot()
+    void syncRemoteBotConcurrencyAllowances(runtime, policy.botId).catch(() => undefined)
+    throw error
+  }
+  return { botId: policy.botId, releasePendingSlot }
+}
 
 export function createLocalWorkerStartDispatch(
   {
@@ -109,10 +211,29 @@ export function createLocalWorkerStartDispatch(
         : 'orchestration_default'
       : 'existing_worktree'
   }
+  const creator = resolveDispatchCreator(runtime, params.from, callerSession)
   const started = db.createStartingWorkerDispatch({
-    creator: resolveDispatchCreator(runtime, params.from, callerSession),
+    creator,
     maxDepth: runtime.getNestedWorkerMaxDepth(),
     requiredCreatorDispatchId: helperCreator?.id,
+    botConcurrency: resolveBotWorkerConcurrencyPolicy(runtime, db, {
+      creator,
+      callerSession,
+      coordinator,
+      creatorDispatchId: helperCreator?.id,
+      followUpOf: followUp?.of,
+      retryOf: params.retryOf,
+      runId: run.id,
+      reuseTerminal: retained
+        ? {
+            terminalHandle: retained.authority.handle,
+            paneKey: retained.authority.paneKey,
+            processIncarnation: retained.authority.processIncarnation,
+            hostScope: retained.authority.hostScope
+          }
+        : undefined,
+      reuseTerminalHandle: retained ? undefined : params.terminal
+    }),
     taskId: existingTask?.id,
     taskSpec: params.spec,
     adoptTaskId: params.adoptTaskId,

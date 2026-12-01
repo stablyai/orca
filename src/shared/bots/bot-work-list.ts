@@ -30,12 +30,21 @@ export type BotWorkerSummary = {
   source: { source: ConnectorSource | 'app'; title: string | null }
 }
 
+export type BotWorkerConcurrencyStatus = {
+  /** Currently occupied worker slots across all chats, projects, and Runs (including kept-open workers). */
+  active: number
+  /** Configured concurrent worker limit for this bot, or null when unlimited. */
+  limit: number | null
+}
+
 export type BotWorkListResult = {
   items: BotWorkerSummary[]
   /** The workspaces under the bot, its workers' and those handed to it; absent when `worktree ps` failed. */
   workspaces?: { id: string; name: string; agent: string | null }[]
   /** The bot whose work this is. */
   botName: string
+  /** Current occupied worker slots and configured concurrent worker limit. */
+  workerConcurrency?: BotWorkerConcurrencyStatus
 }
 
 const STATE_WORDS: Record<OrchestrationSessionWorkerState, string> = {
@@ -82,16 +91,31 @@ export function formatBotWorkerSummary(item: BotWorkerSummary, now: number): str
   ].join(' · ')
 }
 
+function formatWorkerConcurrencyLine(
+  status: BotWorkerConcurrencyStatus | undefined
+): string | null {
+  if (!status) {
+    return null
+  }
+  if (status.limit !== null) {
+    const suffix = status.active >= status.limit ? ' (limit reached)' : ''
+    return `Workers: ${status.active}/${status.limit} active${suffix}`
+  }
+  return status.active > 0 ? `Workers: ${status.active} active (unlimited)` : null
+}
+
 export function formatBotWorkList(result: Omit<BotWorkListResult, 'botName'>, now: number): string {
+  const header = formatWorkerConcurrencyLine(result.workerConcurrency)
   const work =
     result.items.length === 0
       ? 'No work started by this bot.'
       : result.items.map((item) => formatBotWorkerSummary(item, now)).join('\n')
+  const body = header ? [header, work].join('\n') : work
   const workspaces = result.workspaces ?? []
   return workspaces.length === 0
-    ? work
+    ? body
     : [
-        work,
+        body,
         '',
         'Workspaces under you:',
         ...workspaces.map(

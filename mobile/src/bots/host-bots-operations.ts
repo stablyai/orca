@@ -24,6 +24,7 @@ export const phoneBotSchema = z.looseObject({
   paused: z.boolean(),
   agent: z.string(),
   permissionMode: salvagedOptional('permissionMode', z.enum(AGENT_CHAT_PERMISSION_MODES)),
+  maxConcurrentWorkers: BotSchema.shape.maxConcurrentWorkers,
   launch: BotSchema.shape.launch,
   notifications: BotNotificationsSchema,
   members: salvagingArray(BotMemberSchema),

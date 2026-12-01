@@ -82,7 +82,8 @@ export const DISPATCH_CONTEXT_COLUMNS = [
   'creator_turn_source',
   'origin_ref',
   'for_message_id',
-  'chat_lineage'
+  'chat_lineage',
+  'bot_id'
 ] as const satisfies readonly (keyof DispatchContextRow)[]
 
 export const WORKER_DISPATCH_COLUMNS = [
@@ -96,6 +97,7 @@ export const WORKER_DISPATCH_COLUMNS = [
   'effects',
   'residual_resources',
   'start_options',
+  'replaces_dispatch_id',
   'last_error',
   'created_at',
   'updated_at'
@@ -116,6 +118,7 @@ export const WORKER_TERMINAL_RESOURCE_COLUMNS = [
   'ownership_state',
   'release_state',
   'retained_reason',
+  'user_retained_slot',
   'release_requested_at',
   'release_completed_at',
   'release_error',

@@ -19,6 +19,7 @@ import {
   remoteServerPin
 } from '../../db/remote-owned/remote-run-links'
 import { resendOwedRemoteActions } from '../remote-owned/remote-owed-actions'
+import { syncRemoteBotConcurrencyAllowances } from '../remote-owned/remote-bot-concurrency-sync'
 import { remoteServerName } from '../remote-owned/remote-owned-reads'
 import { isRemoteServerUnreachable } from '../remote-owned/remote-server-unreachable'
 import { retryRemoteAskNotices } from '../../../rpc/methods/orchestration/messaging/remote-ask-notices'
@@ -296,7 +297,12 @@ export class PeerMailRelay {
       return importRemoteOwnedItem(db, remoteServerPin(server), item, {
         name: server.name,
         notify: (handle, type) => this.runtime.notifyMessageArrived(handle, type),
-        deletedChat: deletedCoordinatorChat
+        deletedChat: deletedCoordinatorChat,
+        onWorkerStateImported: (botId) => {
+          void syncRemoteBotConcurrencyAllowances(this.runtime, botId).catch((error: unknown) => {
+            console.warn(`[orchestration] Bot allowance sync for ${botId} failed:`, error)
+          })
+        }
       })
     }
     const stored = this.importReply(db, environmentId, item)

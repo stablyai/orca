@@ -18,6 +18,12 @@ import {
   type RetainedWorkerAuthority
 } from '../worker-terminal/worker-terminal-transfer'
 import { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from './restart-cut-worker-start'
+import {
+  assertBotWorkerConcurrencyLimit,
+  resolveInheritedBotId,
+  resolveReuseExcludedDispatchId,
+  type BotWorkerConcurrencyPolicy
+} from './bot-worker-concurrency'
 
 export function createStartingWorkerDispatch(
   this: OrchestrationDb,
@@ -68,6 +74,8 @@ export function createStartingWorkerDispatch(
     forMessageId?: string
     /** Its worker, and the workers under it, start as chats; a retry or follow-up keeps its earlier start's. */
     chatLineage?: boolean
+    /** Optional per-Bot concurrent worker policy stamped and enforced atomically in this transaction. */
+    botConcurrency?: BotWorkerConcurrencyPolicy
   }
 ): { dispatch: DispatchContextRow; worker: WorkerDispatchRow; task: TaskRow } {
   this.db.exec('BEGIN IMMEDIATE')
@@ -94,6 +102,15 @@ export function createStartingWorkerDispatch(
           `Mutation ${receipt.requestId} already has a durable acceptance record.`
         )
       }
+    }
+    const replacesForInsert = retained
+      ? null
+      : (resolveReuseExcludedDispatchId(this, params.botConcurrency?.reuseTerminal) ?? null)
+    assertBotWorkerConcurrencyLimit(this, params.botConcurrency, {
+      excludeDispatchId: retained?.authority.ownerDispatchId ?? replacesForInsert ?? undefined
+    })
+    if (params.mutationReceipt) {
+      const receipt = params.mutationReceipt
       ensureMutationReceiptCapacity(this.db)
       this.db
         .prepare(
@@ -174,6 +191,14 @@ export function createStartingWorkerDispatch(
           accepting.requestId
         )
     }
+    const inherited = [params.retryOf, params.followUpOf].map((earlier) =>
+      earlier ? this.getDispatchContextById(earlier) : undefined
+    )
+    const resolvedBotId = resolveInheritedBotId(this, params.botConcurrency?.botId, [
+      creatorDispatchId,
+      params.retryOf,
+      params.followUpOf
+    ])
     insertStartingDispatchContextRow(this.db, {
       id,
       runId: task.run_id,
@@ -185,35 +210,45 @@ export function createStartingWorkerDispatch(
       priorFailures,
       creatorDispatchId,
       followUpOfDispatchId: params.followUpOf ?? null,
-      originRef:
-        params.originRef ??
-        [params.retryOf, params.followUpOf]
-          .map((earlier) => (earlier ? this.getDispatchContextById(earlier)?.origin_ref : null))
-          .find((ref) => ref) ??
-        null,
+      originRef: params.originRef ?? inherited.find((row) => row?.origin_ref)?.origin_ref ?? null,
       forMessageId:
-        params.forMessageId ??
-        [params.retryOf, params.followUpOf]
-          .map((earlier) => (earlier ? this.getDispatchContextById(earlier)?.for_message_id : null))
-          .find((ref) => ref) ??
-        null,
-      chatLineage:
-        params.chatLineage === true ||
-        [params.retryOf, params.followUpOf].some(
-          (earlier) => earlier && this.getDispatchContextById(earlier)?.chat_lineage === 1
-        ),
+        params.forMessageId ?? inherited.find((row) => row?.for_message_id)?.for_message_id ?? null,
+      chatLineage: params.chatLineage === true || inherited.some((row) => row?.chat_lineage === 1),
+      botId: resolvedBotId,
       ...recordedCreatorIdentity(params.creator)
     })
+    if (replacesForInsert && resolvedBotId && params.botConcurrency?.resolveLegacyBotId) {
+      const replacedOwner = this.getDispatchContextById(replacesForInsert)
+      if (
+        replacedOwner &&
+        replacedOwner.bot_id === null &&
+        params.botConcurrency.resolveLegacyBotId({
+          runId: replacedOwner.run_id,
+          creatorDispatchId: replacedOwner.creator_dispatch_id,
+          creatorHandle: replacedOwner.creator_handle,
+          creatorOrcaSessionId: replacedOwner.creator_orca_session_id,
+          followUpOfDispatchId: replacedOwner.follow_up_of_dispatch_id,
+          retryOfDispatchId: replacedOwner.retry_of_dispatch_id
+        }) === resolvedBotId
+      ) {
+        // Tag a legacy untagged replaced owner only when verified to belong to the same Bot so
+        // SQL suppression and legacy attribution never double-count it or misattribute another
+        // Bot's or human's terminal.
+        this.db
+          .prepare(`UPDATE dispatch_contexts SET bot_id = ? WHERE id = ? AND bot_id IS NULL`)
+          .run(resolvedBotId, replacesForInsert)
+      }
+    }
     if (params.takesMailOf) {
       takeFollowUpMail(this, params.takesMailOf, id)
     }
     this.db
       .prepare(
         `INSERT INTO worker_dispatches (
-           dispatch_id, runtime_epoch, state, stage, start_options
-         ) VALUES (?, ?, 'starting', 'accepted', ?)`
+           dispatch_id, runtime_epoch, state, stage, start_options, replaces_dispatch_id
+         ) VALUES (?, ?, 'starting', 'accepted', ?, ?)`
       )
-      .run(id, params.runtimeEpoch ?? null, JSON.stringify(params.startOptions))
+      .run(id, params.runtimeEpoch ?? null, JSON.stringify(params.startOptions), replacesForInsert)
     if (retained) {
       const { authority } = retained
       this.prepareStartingWorkerAuthority({

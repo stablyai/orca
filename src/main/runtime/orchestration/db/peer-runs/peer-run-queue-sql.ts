@@ -15,6 +15,10 @@ CREATE TABLE IF NOT EXISTS peer_runs (
   home_run_id      TEXT NOT NULL,
   home_label       TEXT NOT NULL,
   state            TEXT NOT NULL DEFAULT 'open' CHECK(state IN ('open', 'closed')),
+  bot_id           TEXT,
+  bot_label        TEXT,
+  bot_worker_limit INTEGER,
+  bot_worker_limit_revision INTEGER NOT NULL DEFAULT 0,
   created_at       TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -48,7 +52,19 @@ SELECT d.id AS dispatch_id, pr.conversation_id, pr.home_run_id, pr.run_id AS pee
     'id', d.id, 'taskId', d.task_id, 'status', d.status, 'workerState', w.state,
     'lastFailure', d.last_failure, 'agent', json_extract(w.start_options, '$.agent'),
     'worktreeId', w.worktree_id, 'creatorDispatchId', d.creator_dispatch_id,
-    'followUpOf', d.follow_up_of_dispatch_id
+    'followUpOf', d.follow_up_of_dispatch_id,
+    'terminalRetained', CASE WHEN EXISTS (
+      SELECT 1 FROM worker_terminal_resources tr
+      WHERE tr.owner_dispatch_id = d.id
+        AND tr.ownership_state = 'owned'
+        AND (
+          (tr.release_state = 'retained' AND tr.retained_reason IN ('user_kept', 'user_requested'))
+          OR (
+            tr.user_retained_slot = 1
+            AND tr.release_state IN ('not_requested', 'requested', 'releasing', 'unknown')
+          )
+        )
+    ) THEN json('true') ELSE json('false') END
   ) AS dispatch_json,
   json_object('status', t.status, 'result', t.result) AS task_json
 FROM dispatch_contexts d
@@ -146,6 +162,8 @@ export function createPeerRunQueueTriggers(db: Database.Database): void {
       DROP TRIGGER IF EXISTS trg_peer_run_dispatch_insert;
       DROP TRIGGER IF EXISTS trg_peer_run_dispatch_status;
       DROP TRIGGER IF EXISTS trg_peer_run_worker_state;
+      DROP TRIGGER IF EXISTS trg_peer_run_terminal_retention_insert;
+      DROP TRIGGER IF EXISTS trg_peer_run_terminal_retention_update;
       DROP TRIGGER IF EXISTS trg_peer_run_task_status;
       DROP TRIGGER IF EXISTS trg_peer_run_correction;
       CREATE TRIGGER trg_peer_run_mail_insert AFTER INSERT ON messages
@@ -162,6 +180,31 @@ export function createPeerRunQueueTriggers(db: Database.Database): void {
       CREATE TRIGGER trg_peer_run_worker_state AFTER UPDATE OF state ON worker_dispatches
       WHEN NEW.state <> OLD.state AND ${NOT_CORRECTING('NEW.dispatch_id')}
       ${trigger(peerRunDispatchStateStatements('NEW.dispatch_id', false, 'NULL'))}
+      CREATE TRIGGER trg_peer_run_terminal_retention_insert AFTER INSERT ON worker_terminal_resources
+      WHEN ((NEW.release_state = 'retained' AND NEW.retained_reason IN ('user_kept', 'user_requested'))
+        OR NEW.user_retained_slot = 1)
+        AND ${NOT_CORRECTING('NEW.owner_dispatch_id')}
+      ${trigger(peerRunDispatchStateStatements('NEW.owner_dispatch_id', false, 'NULL'))}
+      CREATE TRIGGER trg_peer_run_terminal_retention_update
+      AFTER UPDATE OF ownership_state, release_state, retained_reason, user_retained_slot, owner_dispatch_id
+      ON worker_terminal_resources
+      WHEN (NEW.ownership_state IS NOT OLD.ownership_state
+        OR NEW.release_state IS NOT OLD.release_state
+        OR NEW.retained_reason IS NOT OLD.retained_reason
+        OR NEW.user_retained_slot IS NOT OLD.user_retained_slot
+        OR NEW.owner_dispatch_id IS NOT OLD.owner_dispatch_id)
+        AND ${NOT_CORRECTING('NEW.owner_dispatch_id')}
+      BEGIN
+        ${peerRunDispatchStateStatements('NEW.owner_dispatch_id', false, 'NULL').join(';\n')};
+        ${peerRunDispatchStateStatements('OLD.owner_dispatch_id', false, 'NULL')
+          .map((statement) =>
+            statement.replace(
+              'WHERE dispatch_id = OLD.owner_dispatch_id',
+              'WHERE OLD.owner_dispatch_id IS NOT NEW.owner_dispatch_id AND dispatch_id = OLD.owner_dispatch_id'
+            )
+          )
+          .join(';\n')};
+      END;
       CREATE TRIGGER trg_peer_run_task_status AFTER UPDATE OF status ON tasks
       WHEN NEW.status <> OLD.status AND NOT EXISTS (
         SELECT 1 FROM peer_run_corrections c JOIN dispatch_contexts d ON d.id = c.dispatch_id
