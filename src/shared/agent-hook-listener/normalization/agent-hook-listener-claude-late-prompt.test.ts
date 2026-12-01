@@ -601,6 +601,7 @@ describe('Claude prompt event arriving after its turn', () => {
         const ask = { agent_id: 'child-1', tool_name: 'Bash', tool_use_id: 'c1', prompt_id: SECOND }
         claude({ hook_event_name: 'PermissionRequest', ...ask })
         claude({ hook_event_name: 'PostToolUse', ...ask })
+        claude({ hook_event_name: 'SubagentStop', agent_id: 'child-1', background_tasks: [SHELL] })
         seedLegacyAgentStatusForTests(state, {
           paneKey: PANE_KEY,
           connectionId: null,
