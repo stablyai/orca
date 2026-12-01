@@ -160,10 +160,16 @@ export async function copyUpWorkspaceCopy(
         `${target.parent} already has everything on ${target.stream}; there is nothing to copy up.`
       )
     }
+    const changes = await submittedChanges(host, target)
+    const head = Math.max(0, ...changes.map((c) => c.change))
+    if (options.reviewedHead !== undefined && head !== options.reviewedHead) {
+      throw new WorkspaceCopyError(
+        'refused',
+        `${target.stream} has changed since you reviewed it (now at change ${head}). Nothing was submitted; review the copy-up again.`
+      )
+    }
     const warnings: string[] = []
-    const description =
-      options.description?.trim() ||
-      defaultDescription(target, await submittedChanges(host, target))
+    const description = options.description?.trim() || defaultDescription(target, changes)
     const submitted = await withParentClient(host, target, warnings, async (client) => {
       const cwd = source.root
       const change: P4Spec = new Map()

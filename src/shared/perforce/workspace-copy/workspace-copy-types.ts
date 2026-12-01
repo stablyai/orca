@@ -222,6 +222,8 @@ export type WorkspaceCopyUpPreview = {
 export type WorkspaceCopyUpOptions = {
   /** The parent changelist's description; defaults to the stream's submitted changes. */
   description?: string
+  /** The newest change on the copy's stream the user reviewed (0 for none); copy-up refuses once the stream has moved past it. */
+  reviewedHead?: number
 }
 
 export type WorkspaceCopyUpResult = {

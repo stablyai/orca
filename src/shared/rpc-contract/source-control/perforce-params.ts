@@ -77,7 +77,10 @@ export const PerforceProject = z.object({
 
 export const PerforceCopy = PerforceProject.extend({ name: z.string().min(1, 'Missing copy name') })
 
-export const PerforceCopyUp = PerforceCopy.extend({ description: z.string().optional() })
+export const PerforceCopyUp = PerforceCopy.extend({
+  description: z.string().optional(),
+  reviewedHead: z.number().int().nonnegative().optional()
+})
 
 export const PerforceRemoveCopy = PerforceCopy.extend({
   revertOpenFiles: z.boolean().optional(),

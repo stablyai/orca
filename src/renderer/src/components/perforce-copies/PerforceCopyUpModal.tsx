@@ -80,7 +80,8 @@ export default function PerforceCopyUpModal() {
     const result = await runPerforceCopyOperation(
       perforceProjectTarget(target.repoId, target.hostId),
       'copyUp',
-      { name: target.copyName }
+      // Why: the host refuses if the stream moved on, so only the reviewed work is submitted.
+      { name: target.copyName, reviewedHead: Math.max(0, ...preview.changes.map((c) => c.change)) }
     )
     setPending(false)
     if (!result.ok) {

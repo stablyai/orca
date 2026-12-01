@@ -23,6 +23,10 @@ class CopyUpServer {
   istat = { integToParent: 'true', integFromParent: 'false' }
   copyFiles = ['//s/main/a.txt', '//s/main/b.txt']
   unresolved = 0
+  streamChanges = [
+    { change: 42, desc: 'fix the jump' },
+    { change: 41, desc: 'add a level' }
+  ]
   submitted: { change: number; description: string; client: string }[] = []
   calls: string[][] = []
   private next = 100
@@ -89,9 +93,7 @@ class CopyUpServer {
               .join('')
           )
         }
-        return ok(
-          tag({ change: 42, desc: 'fix the jump' }) + tag({ change: 41, desc: 'add a level' })
-        )
+        return ok(this.streamChanges.map((change) => tag(change)).join(''))
       case 'change': {
         if (rest[0] === '-d') {
           this.pending.delete(Number(rest[1]))
@@ -258,6 +260,19 @@ describe('copyUpWorkspaceCopy', () => {
     expect(server.pending.size).toBe(0)
     const spec = server.calls.find((call) => call[0] === 'client' && call[1] === '-o')
     expect(spec).toEqual(['client', '-o', '-S', '//s/main', 'src_up_one'])
+  })
+
+  it('refuses when the stream moved on after the preview the user reviewed', async () => {
+    const preview = await previewWorkspaceCopyUp(host, ws, 'one')
+    const reviewedHead = Math.max(...preview.changes.map((c) => c.change))
+    server.streamChanges.unshift({ change: 43, desc: 'not reviewed' })
+    await expect(copyUpWorkspaceCopy(host, ws, 'one', { reviewedHead })).rejects.toThrow(
+      /change 43/
+    )
+    expect(server.submitted).toEqual([])
+    await expect(copyUpWorkspaceCopy(host, ws, 'one', { reviewedHead: 43 })).resolves.toMatchObject(
+      { parent: '//s/main' }
+    )
   })
 
   it('describes the changelist with the stream’s changes unless given one', async () => {

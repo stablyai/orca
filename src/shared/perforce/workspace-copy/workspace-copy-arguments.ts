@@ -102,6 +102,11 @@ export function requireCopyUpOptions(value: unknown): WorkspaceCopyUpOptions {
   if (typeof value !== 'object' || value === null) {
     return {}
   }
-  const { description }: Record<string, unknown> = { ...value }
-  return typeof description === 'string' && description.trim() ? { description } : {}
+  const { description, reviewedHead }: Record<string, unknown> = { ...value }
+  return {
+    ...(typeof description === 'string' && description.trim() ? { description } : {}),
+    ...(Number.isSafeInteger(reviewedHead) && Number(reviewedHead) >= 0
+      ? { reviewedHead: Number(reviewedHead) }
+      : {})
+  }
 }
