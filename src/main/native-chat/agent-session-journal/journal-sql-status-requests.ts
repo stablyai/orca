@@ -119,7 +119,9 @@ export function readJournalSqlRequestStatus(
       continue
     }
     assistant = latestStructuredAgentSessionAssistantMessage([item], bodyOf)
-    break
+    if (assistant || (item.body.kind === 'message' && item.body.role === 'user')) {
+      break
+    }
   }
   const quietAnswer = isQuietBotResult(assistant)
   if (quietAnswer && botSession) {
