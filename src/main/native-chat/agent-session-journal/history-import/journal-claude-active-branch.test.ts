@@ -71,9 +71,19 @@ describe('readClaudeActiveBranch', () => {
       assistant('a2b', 'u2b'),
       { ...assistant('side', 'a2b'), isSidechain: true },
       { ...assistant('team', 'a2b'), teamName: 'crew' },
-      { ...base, type: 'progress', uuid: 'p1', parentUuid: 'a2' }
+      { ...base, type: 'progress', uuid: 'p1', parentUuid: 'a2' },
+      // A command reply after the last turn is still shown.
+      {
+        ...base,
+        type: 'system',
+        subtype: 'local_command',
+        commandRun: { command: 'recap' },
+        uuid: 'cmd',
+        parentUuid: 'a2b',
+        content: '<local-command-stdout>done</local-command-stdout>'
+      }
     ])
-    expect(await branch(filePath)).toEqual(['u1', 'a1', 'u2b', 'a2b'])
+    expect(await branch(filePath)).toEqual(['u1', 'a1', 'u2b', 'a2b', 'cmd'])
   })
 
   it('relinks preserved compaction segments and messages as Claude does on resume', async () => {
@@ -96,6 +106,15 @@ describe('readClaudeActiveBranch', () => {
       assistant('a3', 'u3')
     ])
     expect(await branch(segment)).toEqual(['s1', 'u2', 'a2', 'u3', 'a3'])
+    // A segment whose tail row is missing leaves the post-compaction chain intact.
+    const torn = transcript([
+      user('u2', null),
+      boundary('b1', { preservedSegment: { headUuid: 'u2', anchorUuid: 's1', tailUuid: 'gone' } }),
+      user('s1', 'b1', 'summary'),
+      user('u3', 's1'),
+      assistant('a3', 'u3')
+    ])
+    expect(await branch(torn)).toEqual(['s1', 'u3', 'a3'])
     const messages = transcript([
       user('u1', null),
       assistant('a1', 'u1'),
@@ -118,6 +137,16 @@ describe('readClaudeActiveBranch', () => {
       assistant('a2', 'r2')
     ])
     expect(await branch(filePath)).toEqual(['u1', 'f1', 'f3', 'f2', 'r1', 'r2', 'a2'])
+    // A result Claude parents elsewhere still answers its fragment's call through its source.
+    const linked = transcript([
+      user('u1', null),
+      assistant('f1', 'u1', 'm1', toolUse('t1')),
+      assistant('f2', 'u1', 'm1', toolUse('t2')),
+      user('r1', 'u1', toolResult('t1'), { sourceToolAssistantUUID: 'f1' }),
+      user('r2', 'f2', toolResult('t2')),
+      assistant('a2', 'r2')
+    ])
+    expect(await branch(linked)).toEqual(['u1', 'f2', 'f1', 'r1', 'r2', 'a2'])
   })
 
   it('frames CRLF and multibyte rows across read pages and skips torn or oversized rows', async () => {

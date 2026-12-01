@@ -1,15 +1,19 @@
 // Claude's resume selection over a compact row index: compaction relinks, the newest ordinary
-// leaf, its parent chain, then off-chain fragments of on-chain assistant messages with their
-// direct tool results. Rows are number slots and uuids interned ids, never parsed records.
+// leaf, its parent chain, then off-chain fragments of on-chain assistant messages with the
+// tool results that answer them. Rows are number slots and uuids interned ids, never parsed records.
 
 export const OFF_BRANCH = 1
 export const NOT_LEAF = 2
 export const META = 4
 export const TOOL_RESULT = 8
 export const TURN = 16
+export const SIDECHAIN = 32
 
-// Per row: offset, length, ordinal, uuid id, parent id, message id, flags.
-const STRIDE = 7
+// Per row: offset, length, ordinal, uuid id, parent id, message id, flags, the tool-result row's
+// source assistant id and first answered tool id.
+const STRIDE = 9
+
+export type ClaudeToolLinks = { uses: string[]; results: string[]; source: string | null }
 
 type Relink = { anchor: number; uuids: number[] } | { anchor: number; head: number; tail: number }
 
@@ -18,6 +22,9 @@ export function createClaudeBranchIndex() {
   const ids = new Map<string, number>()
   let rowOf = new Float64Array(1024)
   let data = new Float64Array(1024 * STRIDE)
+  // Tool id to the row that called it, as row + 1; -1 when two messages claim it.
+  let toolOwner = new Float64Array(1024)
+  const moreResults = new Map<number, number[]>()
   let rows = 0
   const relinks: Relink[] = []
   const id = (key: string | null): number => {
@@ -29,15 +36,36 @@ export function createClaudeBranchIndex() {
       value = ids.size
       ids.set(key, value)
       rowOf = grown(rowOf, ids.size)
+      toolOwner = grown(toolOwner, ids.size)
     }
     return value
   }
   return {
-    add(row: number[], uuid: string, parent: string | null, message: string | null, flags: number) {
+    add(
+      row: number[],
+      uuid: string,
+      parent: string | null,
+      message: string | null,
+      flags: number,
+      tools: ClaudeToolLinks
+    ) {
       const node = id(uuid)
-      // A repeated uuid resolves to its newest row, as Claude's own map does.
+      const messageId = id(message)
+      const [first, ...rest] = tools.results.map(id)
       data = grown(data, (rows + 1) * STRIDE)
-      data.set([row[0], row[1], row[2], node, id(parent), id(message), flags], rows * STRIDE)
+      data.set(
+        [row[0], row[1], row[2], node, id(parent), messageId, flags, id(tools.source), first ?? -1],
+        rows * STRIDE
+      )
+      if (rest.length) {
+        moreResults.set(rows, rest)
+      }
+      for (const use of tools.uses.map(id)) {
+        const owner = toolOwner[use] - 1
+        const same = owner === -1 || (owner >= 0 && data[owner * STRIDE + 5] === messageId)
+        toolOwner[use] = same ? rows + 1 : -1
+      }
+      // A repeated uuid resolves to its newest row, as Claude's own map does.
       rowOf[node] = ++rows
     },
     relink(anchor: string, kept: string[] | { head: string; tail: string | null }) {
@@ -49,7 +77,13 @@ export function createClaudeBranchIndex() {
     },
     /** Selected rows, oldest first, as `[offset, length, ordinal]` triples. */
     select(): Float64Array {
-      const selected = selectBranch(data.subarray(0, rows * STRIDE), rowOf, relinks)
+      const selected = selectBranch(
+        data.subarray(0, rows * STRIDE),
+        rowOf,
+        relinks,
+        toolOwner,
+        moreResults
+      )
       const out = new Float64Array(selected.length * 3)
       selected.forEach((row, at) => out.set(data.subarray(row * STRIDE, row * STRIDE + 3), at * 3))
       return out
@@ -57,7 +91,13 @@ export function createClaudeBranchIndex() {
   }
 }
 
-function selectBranch(data: Float64Array, rowOf: Float64Array, relinks: Relink[]): number[] {
+function selectBranch(
+  data: Float64Array,
+  rowOf: Float64Array,
+  relinks: Relink[],
+  toolOwner: Float64Array,
+  moreResults: Map<number, number[]>
+): number[] {
   const rows = data.length / STRIDE
   const node = (row: number) => data[row * STRIDE + 3]
   const parentId = (row: number) => data[row * STRIDE + 4]
@@ -94,13 +134,16 @@ function selectBranch(data: Float64Array, rowOf: Float64Array, relinks: Relink[]
       }
       keep = relink.uuids[0]
     } else {
-      if (rowFor(relink.head) >= 0) {
-        setParent(rowFor(relink.head), relink.anchor)
+      // A segment whose ends were not indexed would splice the chain to a missing row.
+      if (rowFor(relink.head) < 0 || rowFor(relink.tail) < 0) {
+        continue
       }
+      setParent(rowFor(relink.head), relink.anchor)
       last = relink.tail
       keep = relink.head
     }
-    for (const child of last < 0 ? [] : [...childrenOf.get(relink.anchor)!]) {
+    // Snapshot: reparenting edits this set.
+    for (const child of Array.from(childrenOf.get(relink.anchor)!)) {
       if (node(child) !== keep) {
         setParent(child, last)
       }
@@ -132,8 +175,11 @@ function selectBranch(data: Float64Array, rowOf: Float64Array, relinks: Relink[]
     }
   }
   let turn = -1
+  // Display trailing rows (a command reply, a queued prompt) up to the leaf too.
+  let leaf = -1
   for (let row = rows - 1; row >= 0 && turn < 0; row--) {
     turn = ordinary(row) && !ordinaryParents[node(row)] ? nearestTurn(row) : -1
+    leaf = turn < 0 ? -1 : row
   }
   // No ordinary leaf reaches a turn: take the newest turn any leaf reaches, preferring main ones.
   if (turn < 0) {
@@ -150,14 +196,15 @@ function selectBranch(data: Float64Array, rowOf: Float64Array, relinks: Relink[]
 
   const onChain = new Uint8Array(rows)
   const chain: number[] = []
-  for (let row = turn; row >= 0 && !onChain[row]; row = parentRow(row)) {
+  for (let row = leaf >= 0 ? leaf : turn; row >= 0 && !onChain[row]; row = parentRow(row)) {
     chain.push(row)
     onChain[row] = 1
   }
   chain.reverse()
 
-  // Parallel tool calls split one assistant message over sibling rows with one on chain; recover
-  // the others and every fragment's direct tool results, after the message's last on-chain row.
+  // Parallel tool calls split one assistant message over sibling rows with one on chain. Recover
+  // the others, their direct tool results, then results linked by source or tool id that answer
+  // a call no kept result answers, after the message's last on-chain row.
   const lastOnChain = new Float64Array(rowOf.length)
   for (const row of chain) {
     if (message(row) >= 0) {
@@ -165,29 +212,64 @@ function selectBranch(data: Float64Array, rowOf: Float64Array, relinks: Relink[]
     }
   }
   const fragment = (row: number) => row >= 0 && message(row) >= 0 && lastOnChain[message(row)] > 0
-  const recovered = new Map<number, { fragments: number[]; results: number[] }>()
+  const anchorOf = (row: number) => lastOnChain[message(row)] - 1
+  const answered = (row: number) => {
+    const first = data[row * STRIDE + 8]
+    return first < 0 ? [] : [first, ...(moreResults.get(row) ?? [])]
+  }
+  const caller = (tool: number) => toolOwner[tool] - 1
+  const sameSide = (a: number, b: number) => (flags(a) & SIDECHAIN) === (flags(b) & SIDECHAIN)
+  const covered = new Set(chain.flatMap(answered))
+  type Group = { fragments: number[]; results: number[]; linked: Set<number> }
+  const recovered = new Map<number, Group>()
+  const groupOf = (anchor: number) => {
+    const group = recovered.get(anchor) ?? { fragments: [], results: [], linked: new Set() }
+    recovered.set(anchor, group)
+    return group
+  }
   for (let row = 0; row < rows; row++) {
-    const owner = fragment(row)
-      ? row
-      : flags(row) & TOOL_RESULT && fragment(parentRow(row))
-        ? parentRow(row)
-        : -1
-    if (owner < 0 || onChain[row] || !live(row)) {
+    if (onChain[row] || !live(row)) {
       continue
     }
-    const anchor = lastOnChain[message(owner)] - 1
-    const group = recovered.get(anchor) ?? { fragments: [], results: [] }
-    recovered.set(anchor, group)
-    ;(owner === row ? group.fragments : group.results).push(row)
+    if (fragment(row)) {
+      groupOf(anchorOf(row)).fragments.push(row)
+      continue
+    }
+    if (!(flags(row) & TOOL_RESULT)) {
+      continue
+    }
+    if (fragment(parentRow(row))) {
+      groupOf(anchorOf(parentRow(row))).results.push(row)
+      continue
+    }
+    const source = rowFor(data[row * STRIDE + 7])
+    for (const owner of [source, ...answered(row).map(caller)]) {
+      if (fragment(owner) && sameSide(row, owner)) {
+        groupOf(anchorOf(owner)).linked.add(row)
+      }
+    }
   }
   const selected: number[] = []
   for (const row of chain) {
     const group = recovered.get(row)
-    for (const pick of group ? [row, ...group.fragments, ...group.results] : [row]) {
-      if ((flags(pick) & OFF_BRANCH) === 0) {
-        selected.push(pick)
+    const picks = [row]
+    if (group) {
+      const done = new Set([...covered, ...group.results.flatMap(answered)])
+      const answers = (result: number) =>
+        answered(result).some((tool) => !done.has(tool) && message(caller(tool)) === message(row))
+      const linked: number[] = []
+      for (const result of [...group.linked].sort((x, y) => x - y)) {
+        if (!onChain[result] && answers(result)) {
+          linked.push(result)
+          answered(result).forEach((tool) => done.add(tool))
+        }
+      }
+      picks.push(...group.fragments, ...group.results, ...linked)
+      for (const pick of picks) {
+        onChain[pick] = 1
       }
     }
+    selected.push(...picks.filter((pick) => (flags(pick) & OFF_BRANCH) === 0))
   }
   return selected
 }

@@ -14,6 +14,7 @@ import {
   META,
   NOT_LEAF,
   OFF_BRANCH,
+  SIDECHAIN,
   TOOL_RESULT,
   TURN
 } from './journal-claude-branch-index'
@@ -67,9 +68,13 @@ export async function readClaudeActiveBranch(
     const page = Buffer.allocUnsafe(PAGE_BYTES)
     const read = async (into: Buffer, length: number, position: number) => {
       check()
-      const { bytesRead } = await handle.read(into, 0, length, position)
-      if (bytesRead !== length) {
-        throw new ClaudeTranscriptChangedError()
+      // Network mounts may return a read in parts; only end of file means the file shrank.
+      for (let done = 0; done < length;) {
+        const { bytesRead } = await handle.read(into, done, length - done, position + done)
+        if (bytesRead === 0) {
+          throw new ClaudeTranscriptChangedError()
+        }
+        done += bytesRead
       }
     }
 
@@ -106,22 +111,33 @@ export async function readClaudeActiveBranch(
       }
       const message = asRecord(record.message)
       const content = Array.isArray(message?.content) ? message.content : []
+      const toolIds = (kind: string, key: string) =>
+        content.flatMap((part) => {
+          const value = asRecord(part)?.type === kind ? asRecord(part)?.[key] : undefined
+          return typeof value === 'string' ? [value] : []
+        })
+      const results =
+        type === 'user' && record.parentUuid ? toolIds('tool_result', 'tool_use_id') : []
       const flags =
         (record.isSidechain === true || record.teamName ? OFF_BRANCH : 0) |
+        (record.isSidechain === true ? SIDECHAIN : 0) |
         (type === 'progress' || asRecord(record.attachment)?.type === 'fork_briefing'
           ? NOT_LEAF
           : 0) |
         (record.isMeta ? META : 0) |
         (type === 'user' || type === 'assistant' ? TURN : 0) |
-        (type === 'user' && content.some((part) => asRecord(part)?.type === 'tool_result')
-          ? TOOL_RESULT
-          : 0)
+        (results.length ? TOOL_RESULT : 0)
       branch?.add(
         [offset, bytes.length, lineOrdinal],
         record.uuid,
         typeof record.parentUuid === 'string' ? record.parentUuid : null,
         type === 'assistant' ? extractString(message?.id) : null,
-        flags
+        flags,
+        {
+          uses: type === 'assistant' ? toolIds('tool_use', 'id') : [],
+          results,
+          source: results.length ? extractString(record.sourceToolAssistantUUID) : null
+        }
       )
       const kept = asRecord(record.compactMetadata)
       const messages = asRecord(kept?.preservedMessages)
@@ -224,6 +240,7 @@ export async function readClaudeActiveBranch(
     if (
       after.size < opened.size ||
       !renamed ||
+      renamed.size < opened.size ||
       renamed.dev !== opened.dev ||
       renamed.ino !== opened.ino
     ) {

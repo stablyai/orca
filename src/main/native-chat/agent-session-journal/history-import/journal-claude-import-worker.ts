@@ -90,6 +90,7 @@ function releaseSlot(): void {
 }
 
 async function runWorker(job: ClaudeActiveBranchJob, signal?: AbortSignal): Promise<WorkerReply> {
+  signal?.throwIfAborted()
   const worker = spawnWorkerThread(workerPath(), {
     name: 'orca-claude-history-import',
     workerData: job
@@ -113,7 +114,12 @@ async function runWorker(job: ClaudeActiveBranchJob, signal?: AbortSignal): Prom
     if (signal?.aborted) {
       // Let the reader close its file before the thread is stopped.
       worker.postMessage('abort')
-      await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, ABORT_GRACE_MS))])
+      let grace: ReturnType<typeof setTimeout> | undefined
+      await Promise.race([
+        exited,
+        new Promise((resolve) => (grace = setTimeout(resolve, ABORT_GRACE_MS)))
+      ])
+      clearTimeout(grace)
     }
     await worker.terminate()
   }
