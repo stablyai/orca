@@ -15,6 +15,7 @@ import {
 } from '../../../../src/shared/workspace-view/workspace-row-filters'
 import {
   hostCardLayoutWrite,
+  hostPinDefaultBranchWrite,
   hostViewSettingsRead,
   hostViewSettingsWrite
 } from '../host-screen-operations'
@@ -103,8 +104,9 @@ export function useHostViewSettings(args: {
           ? withPendingViewChanges(applyDesktopViewSettings(viewRef.current, ui), waiting)
           : viewRef.current
         if (hostSettings.accepted) {
-          const { compactWorktreeCards, newCardStyle } = hostSettings.value
-          next = { ...next, compactWorktreeCards, newCardStyle }
+          const { compactWorktreeCards, newCardStyle, pinDefaultBranchToProject } =
+            hostSettings.value
+          next = { ...next, compactWorktreeCards, newCardStyle, pinDefaultBranchToProject }
         }
         if (next !== viewRef.current) {
           applyViewState(next)
@@ -241,6 +243,20 @@ export function useHostViewSettings(args: {
     [client, persistViewSettings]
   )
 
+  const setPinDefaultBranchToProject = useCallback(
+    (on: boolean) => {
+      if (!client) {
+        return
+      }
+      persistViewSettings({ pinDefaultBranchToProject: on })
+      void hostPinDefaultBranchWrite
+        .request(client, { pinDefaultBranchToProject: on })
+        .then((reply) => !hostPinDefaultBranchWrite.interpret(reply).accepted && refused())
+        .catch(() => {})
+    },
+    [client, persistViewSettings, refused]
+  )
+
   const toggleCollapsed = useCallback(
     (key: string) => {
       // One section's change, so another device's edit to a sibling section is kept.
@@ -276,6 +292,7 @@ export function useHostViewSettings(args: {
     pendingViewChanges: pendingViewChanges?.status ?? NOTHING_PENDING,
     setAgentActivityDisplayMode,
     setCardLayout,
+    setPinDefaultBranchToProject,
     setProjectOrderBy,
     toggleCardProperty,
     handleGroupChange,

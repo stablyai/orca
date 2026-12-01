@@ -34,6 +34,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { SidebarGroupByToggle } from './SidebarGroupByToggle'
 import { HideBotCreatedFilterRow } from '@/components/bots/HideBotCreatedFilterRow'
+import { PinDefaultBranchToProjectRow } from './PinDefaultBranchToProjectRow'
 import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
 import { trackWorktreeCardStyleChanged } from '../../workspace-card/template/worktree-card-style-telemetry'
 
@@ -161,6 +162,7 @@ const OPTION_ITEMS: Record<WorkspaceViewOptionKey, ComponentType<OptionItemProps
   hosts: HostsOptionItem,
   projects: SidebarRepositoryFilterSection,
   groupBy: GroupByOptionItem,
+  pinDefaultBranchToProject: PinDefaultBranchToProjectRow,
   sortBy: SortByOptionItem,
   projectOrderBy: ProjectOrderOptionItem,
   cardLayout: WorktreeCardLayoutMenuItem,

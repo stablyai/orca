@@ -83,6 +83,8 @@ export type SidebarRowPlanInputs = {
   hostLabelById?: ReadonlyMap<string, string>
   defaultHostId: ExecutionHostId
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
+  /** Sorts each project's default-branch workspace first, as if pinned to the project. */
+  pinDefaultBranchToProject?: boolean
   filterRepoIds: readonly string[]
   /** A hidden project's rows reach the plan only under a folder workspace; they never make its section. */
   hiddenProjects?: HiddenProjects
@@ -183,7 +185,8 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
         repoOrder,
         projectOrderBy,
         renderableFolderWorkspaces,
-        projectGroupPaths
+        projectGroupPaths,
+        pinDefaultBranchToProject: inputs.pinDefaultBranchToProject === true
       })
   })
   const pinnedSectionWorktrees =

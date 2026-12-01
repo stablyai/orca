@@ -13344,6 +13344,7 @@
           "sshImportSynced": "Adicionados ao Orca: {{value0}} host{{value1}}."
         },
         "SidebarWorkspaceOptionsMenu": {
+          "pinDefaultBranchToProject": "Fixar branch padrão no projeto",
           "hosts": "Hosts",
           "selectionSection": "Seleção",
           "allHostsDetail": "Mostrar todos os hosts",

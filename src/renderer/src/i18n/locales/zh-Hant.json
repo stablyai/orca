@@ -7789,6 +7789,7 @@
           "visibleHosts_other": "{{count}} 個主機"
         },
         "SidebarWorkspaceOptionsMenu": {
+          "pinDefaultBranchToProject": "將預設分支固定到專案",
           "hosts": "主機",
           "selectionSection": "顯示範圍",
           "allHostsDetail": "顯示所有主機",

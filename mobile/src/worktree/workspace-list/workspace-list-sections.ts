@@ -1,4 +1,7 @@
-import { orderMainWorktreeFirst } from '../../../../src/shared/sidebar-list/sections/section-order'
+import {
+  orderMainWorktreeFirst,
+  orderProjectPinnedFirst
+} from '../../../../src/shared/sidebar-list/sections/section-order'
 import { withFolderWorkspacesLast } from './folder-workspace-lane-order'
 import { prGroupOfPsLinkedPR } from '../../../../src/shared/sidebar-list/feed-facts/workspace-review-facts'
 import {
@@ -113,7 +116,8 @@ export function buildMobileWorkspacePlan(
   _collapsedGroups: ReadonlySet<string> = new Set(),
   showPinnedInGroups = false,
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId> = new Map(),
-  lineageStores?: Parameters<typeof getMobileWorkspaceLineageChildren>[1]
+  lineageStores?: Parameters<typeof getMobileWorkspaceLineageChildren>[1],
+  pinDefaultBranchToProject = false
 ) {
   const groupLabels = {
     pinned: t('worktree.workspaceListSections.pinned', 'Pinned'),
@@ -205,7 +209,15 @@ export function buildMobileWorkspacePlan(
         ]: (typeof projectSections)[number]) => {
           const shown = items.filter((w) => !folderLane.bound.has(w))
           return {
-            ...makeSection(key, label, orderMainWorktreeFirst(shown, sortMode), { repo }),
+            ...makeSection(
+              key,
+              label,
+              orderProjectPinnedFirst(
+                orderMainWorktreeFirst(shown, sortMode),
+                pinDefaultBranchToProject
+              ),
+              { repo }
+            ),
             ...(shown.length < items.length ? { count: items.length } : {})
           }
         }

@@ -1,5 +1,7 @@
 import React from 'react'
 import { Pin } from 'lucide-react'
+import { useAppStore } from '@/store/index'
+import { isPinnedToProject } from '../../../../../../shared/sidebar-list/sections/section-order'
 import { useWslHostDistro, WslHostMark } from '@/components/wsl-host-mark/WslHostMark'
 import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import CacheTimer from '../activity/CacheTimer'
@@ -60,6 +62,8 @@ function CardTitle({
   const { affiliateListMode } = card
   // Bold and the unread dot are one signal: any unread the card speaks for, its own or a hidden one.
   const rolledUpUnread = useWorktreeCardRolledUpUnread()
+  const pinDefaultBranch = useAppStore((s) => s.settings?.pinDefaultBranchToProject === true)
+  const groupedByProject = useAppStore((s) => s.groupBy === 'repo')
   const title = (
     <WorktreeTitleInlineRename
       displayName={card.visibleCardTitle}
@@ -77,7 +81,7 @@ function CardTitle({
       }
     />
   )
-  if (!card.worktree.isPinnedInProject) {
+  if (!groupedByProject || !isPinnedToProject(card.worktree, pinDefaultBranch)) {
     return title
   }
   return (

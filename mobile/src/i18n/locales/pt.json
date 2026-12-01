@@ -2757,7 +2757,11 @@
       "status": "Status",
       "handOff": "Transferir",
       "handOffToAgent": "Para um agente",
-      "handOffToBot": "Para um bot"
+      "handOffToBot": "Para um bot",
+      "pinToSidebar": "Fixar na barra lateral",
+      "unpinFromSidebar": "Desafixar da barra lateral",
+      "pinToProject": "Fixar no projeto",
+      "unpinFromProject": "Desafixar do projeto"
     },
     "workspaceDetailsSheet": {
       "checksFailing": "Verificações: com falha",
@@ -2838,7 +2842,8 @@
       "reset": "Restaurar",
       "computers": "Computadores",
       "saving": "Salvando…",
-      "stillSaving": "Ainda salvando…"
+      "stillSaving": "Ainda salvando…",
+      "pinDefaultBranchToProject": "Fixar branch padrão no projeto"
     },
     "workspaceRenameSheet": {
       "title": "Renomear espaço de trabalho",

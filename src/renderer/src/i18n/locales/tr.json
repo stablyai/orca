@@ -7926,6 +7926,7 @@
           "visibleHosts_other": "{{count}} sunucu"
         },
         "SidebarWorkspaceOptionsMenu": {
+          "pinDefaultBranchToProject": "Varsayılan branch'i projeye sabitle",
           "hosts": "Host'lar",
           "allHostsDetail": "Tüm host'ları göster",
           "configuredSshHost": "Yapılandırılmış SSH",

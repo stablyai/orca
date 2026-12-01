@@ -7931,6 +7931,7 @@
           "visibleHosts_other": "{{count}} Hosts"
         },
         "SidebarWorkspaceOptionsMenu": {
+          "pinDefaultBranchToProject": "Standard-Branch an Projekt anheften",
           "hosts": "Hosts",
           "selectionSection": "Auswahl",
           "allHostsDetail": "Alle Hosts anzeigen",

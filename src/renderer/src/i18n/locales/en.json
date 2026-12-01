@@ -8112,6 +8112,7 @@
           "visibleHosts_one": "{{count}} host"
         },
         "SidebarWorkspaceOptionsMenu": {
+          "pinDefaultBranchToProject": "Pin default branch to project",
           "hosts": "Hosts",
           "selectionSection": "Selection",
           "allHostsDetail": "Show every host",

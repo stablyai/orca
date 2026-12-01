@@ -7015,6 +7015,7 @@
           "otherClientsAria": "隐藏从共享远程服务器上的其他 Orca 客户端创建的工作区"
         },
         "SidebarWorkspaceOptionsMenu": {
+          "pinDefaultBranchToProject": "将默认分支固定到项目",
           "95c9754653": "代理活动布局",
           "3d4b9c4997": "悬停",
           "ba87080fb7": "显示属性",

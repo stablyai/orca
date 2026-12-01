@@ -97,7 +97,8 @@ function drawnRow(
     isArchived: worktree.isArchived,
     isMainWorktree: worktree.isMainWorktree,
     unread: worktree.isUnread,
-    isPinned: worktree.isPinned
+    isPinned: worktree.isPinned,
+    ...(worktree.isPinnedInProject ? { isPinnedInProject: true } : {})
   }
 }
 

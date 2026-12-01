@@ -7117,6 +7117,7 @@
           "otherClientsAria": "공유 원격 서버의 다른 Orca 클라이언트에서 생성된 워크스페이스 숨기기"
         },
         "SidebarWorkspaceOptionsMenu": {
+          "pinDefaultBranchToProject": "기본 브랜치를 프로젝트에 고정",
           "95c9754653": "에이전트 활동 레이아웃",
           "3d4b9c4997": "호버",
           "ba87080fb7": "속성 표시",

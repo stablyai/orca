@@ -8,6 +8,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Bell, BellOff, Pencil, Pin, PinOff, Unlink } from 'lucide-react'
 import { cn } from '@/lib/class-names'
+import { useAppStore } from '@/store/index'
 import { WorktreeRowOpenInSubMenu } from '../open/WorktreeRowOpenInSubMenu'
 import { WorktreeDeveloperMenu } from '../open/WorktreeDeveloperMenu'
 import { WorkspaceSleepMenuItems } from '../sleep/WorkspaceSleepMenuItems'
@@ -79,6 +80,10 @@ export function WorktreeContextMenuPopup({
     workspaceStatuses
   } = model
   const t = useTranslate()
+  // The setting pins every default branch, so a per-row toggle would do nothing.
+  const defaultBranchPinnedBySetting = useAppStore(
+    (s) => s.settings?.pinDefaultBranchToProject === true && worktree.isMainWorktree
+  )
   useWorktreeContextMenuDeleteShortcut({
     enabled:
       menuOpen &&
@@ -187,7 +192,7 @@ export function WorktreeContextMenuPopup({
                     )
                   : t('auto.components.sidebar.WorktreeContextMenu.pinToSidebar', 'Pin to Sidebar')}
               </DropdownMenuItem>
-              {folderWorkspaceId ? null : (
+              {folderWorkspaceId || defaultBranchPinnedBySetting ? null : (
                 <DropdownMenuItem onSelect={handleTogglePinInProject} disabled={isDeleting}>
                   {worktree.isPinnedInProject ? (
                     <PinOff className="size-3.5" />

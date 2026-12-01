@@ -17,13 +17,21 @@ export function orderMainWorktreeFirst<T extends SectionOrderRow>(
   return [...mainWorktrees, ...worktrees.filter((worktree) => !worktree.isMainWorktree)]
 }
 
+export function isPinnedToProject(row: SectionOrderRow, pinDefaultBranch: boolean): boolean {
+  return row.isPinnedInProject === true || (pinDefaultBranch && row.isMainWorktree === true)
+}
+
 /** Project-pinned rows lead their section in every sort, keeping their sorted order among themselves. */
-export function orderProjectPinnedFirst<T extends SectionOrderRow>(worktrees: T[]): T[] {
-  if (!worktrees.some((worktree) => worktree.isPinnedInProject)) {
+export function orderProjectPinnedFirst<T extends SectionOrderRow>(
+  worktrees: T[],
+  pinDefaultBranch: boolean
+): T[] {
+  const pinned = worktrees.filter((worktree) => isPinnedToProject(worktree, pinDefaultBranch))
+  if (pinned.length === 0) {
     return worktrees
   }
   return [
-    ...worktrees.filter((worktree) => worktree.isPinnedInProject),
-    ...worktrees.filter((worktree) => !worktree.isPinnedInProject)
+    ...pinned,
+    ...worktrees.filter((worktree) => !isPinnedToProject(worktree, pinDefaultBranch))
   ]
 }

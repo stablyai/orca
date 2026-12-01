@@ -8247,6 +8247,7 @@
           "visibleHosts_many": "{{count}} серверов"
         },
         "SidebarWorkspaceOptionsMenu": {
+          "pinDefaultBranchToProject": "Закрепить основную ветку в проекте",
           "hosts": "Серверы",
           "selectionSection": "Выбор",
           "allHostsDetail": "Показывать все компьютеры",

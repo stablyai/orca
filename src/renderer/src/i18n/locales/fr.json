@@ -7683,6 +7683,7 @@
           "visibleHosts_many": "{{count}} hôtes"
         },
         "SidebarWorkspaceOptionsMenu": {
+          "pinDefaultBranchToProject": "Épingler la branche par défaut dans le projet",
           "hosts": "Hôtes",
           "selectionSection": "Sélection",
           "allHostsDetail": "Afficher tous les hôtes",
