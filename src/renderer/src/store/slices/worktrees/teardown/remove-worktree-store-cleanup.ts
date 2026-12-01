@@ -9,6 +9,7 @@ import { removeWorktreeVisitEntries } from '@/lib/workspace/activation/worktree-
 import { forgetAmbiguousOwnerWarnings } from '@/lib/workspace/ownership/ambiguous-owner-warning'
 import { omitRecordKeys } from './record-key-omission'
 import { removeWorkspaceUnreadState } from '../../workspace-attention/workspace-unread-removal'
+import { retireWorkspaceActivityStamps } from '../session/workspace-activity-stamps'
 import { removeWorktreeLayout } from '../../tabs/worktree-layout-lifecycle'
 import { omitSleepingAgentSessionsForWorktrees } from './sleeping-agent-session-omission'
 import {
@@ -57,6 +58,7 @@ export function applyRemoveWorktreeSuccessState(
     return {
       editorBufferKeepRequest,
       ...removeWorkspaceUnreadState(s, [{ id: worktreeId }]),
+      ...retireWorkspaceActivityStamps(s, [{ id: worktreeId }]),
       ...removeWorktreeLayout(s, {
         worktreeIds: new Set(worktreeIds),
         tabIds,

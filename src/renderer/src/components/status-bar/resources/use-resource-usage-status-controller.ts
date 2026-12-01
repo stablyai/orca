@@ -10,13 +10,15 @@ import {
   getResourceUsageAllWorktrees,
   getResourceUsageBrowserTabsByWorktree,
   getResourceUsageDeferredSshSessionIdsByTabId,
+  getResourceUsageFolderActivityStamps,
   getResourceUsageFolderWorkspaces,
   getResourceUsageProjectGroups,
   getResourceUsagePtyIdsByTabId,
   getResourceUsageRepos,
   getResourceUsageRuntimePaneTitlesByTabId,
   getResourceUsageTerminalLayoutsByTabId,
-  getResourceUsageTabsByWorktree
+  getResourceUsageTabsByWorktree,
+  getResourceUsageWorktreeActivityStamps
 } from './resource-usage-open-slices'
 import {
   resolveResourceUsageSpaceScanReady,
@@ -101,6 +103,17 @@ export function useResourceUsageStatusController() {
   // Why: tab titles churn on every keystroke; only the PTYs tab reads the whole map. Resource rows watch their own title.
   const runtimePaneTitlesByTabId = useAppStore((s) =>
     getResourceUsageRuntimePaneTitlesByTabId(s, ptyViewActive)
+  )
+  // Why: the PTYs tab orders workspaces by Recent, which live stamps hold until the record catches up.
+  const worktreeActivityStamps = useAppStore((s) =>
+    getResourceUsageWorktreeActivityStamps(s, ptyViewActive)
+  )
+  const folderActivityStamps = useAppStore((s) =>
+    getResourceUsageFolderActivityStamps(s, ptyViewActive)
+  )
+  const ptyActivityStamps = useMemo(
+    () => ({ worktreeActivityStamps, folderActivityStamps }),
+    [worktreeActivityStamps, folderActivityStamps]
   )
   const repos = useAppStore((s) => getResourceUsageRepos(s, viewActive))
   const gitWorktrees = useAppStore((s) => getResourceUsageAllWorktrees(s, viewActive))
@@ -268,6 +281,7 @@ export function useResourceUsageStatusController() {
     ptyActions,
     resourceSessionBindings,
     runtimePaneTitlesByTabId,
+    ptyActivityStamps,
     repos,
     projectGroups,
     allWorktrees,

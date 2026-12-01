@@ -6741,6 +6741,8 @@
           "vmRecipeChangedBody": "<code>orca.yaml</code> 自你上次批准后已更改。它会在预配 VM 前运行，请在运行前重新审查",
           "setupRunBody": "此仓库的 <code>orca.yaml</code> 会在创建此工作区时在你的计算机上运行。仅在信任 <repo/> 时运行",
           "archiveRunBody": "此仓库的 <code>orca.yaml</code> 会在移除此工作区时在你的计算机上运行。仅在信任 <repo/> 时运行",
+          "archiveSharedFolderRunBody": "此项目的所有工作区共享文件夹 <folder/>。此项目 <code>orca.yaml</code> 中的归档脚本会在删除此工作区时在该文件夹中运行。仅在信任 <repo/> 时运行。",
+          "archiveSharedFolderChangedBody": "<code>orca.yaml</code> 自你上次批准后已更改。此项目的所有工作区共享文件夹 <folder/>，归档脚本会在删除此工作区时在该文件夹中运行。",
           "issueCommandRunBody": "此仓库的 <code>orca.yaml</code> 会在启动带有关联议题的此工作区时在你的计算机上运行。仅在信任 <repo/> 时运行",
           "vmRecipeRunBody": "此仓库的 <code>orca.yaml</code> 会在预配 VM 前在你的计算机上运行。仅在信任 <repo/> 时运行",
           "newSetupScript": "新的设置脚本",
@@ -26318,7 +26320,8 @@
   },
   "browserTab": {
     "agentDriving": "智能体正在使用此页面",
-    "controlledByHost": "由 {{host}} 控制"
+    "controlledByHost": "由 {{host}} 控制",
+    "pendingPrompt": "页面正在等待响应"
   },
   "nativeChat": {
     "linkedMessageMissing": "找不到该消息",

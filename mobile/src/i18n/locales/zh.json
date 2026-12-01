@@ -1730,6 +1730,8 @@
       "runArchiveTitle": "运行 {{repoName}} 的归档脚本？",
       "archiveScriptChangedTitle": "{{repoName}} 的归档脚本已更改",
       "archiveDescription": "此仓库的 orca.yaml 会在删除工作区之前运行，请仅在信任此仓库时运行",
+      "archiveSharedFolderDescription": "此项目的所有工作区共享文件夹 {{folder}}。此项目 orca.yaml 中的归档脚本会在删除工作区之前在该文件夹中运行，请仅在信任此项目时运行",
+      "archiveSharedFolderUnnamedDescription": "此项目的所有工作区共享一个文件夹。此项目 orca.yaml 中的归档脚本会在删除工作区之前在该文件夹中运行，请仅在信任此项目时运行",
       "archiveScriptLabel": "归档脚本",
       "newArchiveScriptLabel": "新归档脚本",
       "runOnce": "运行一次",
@@ -5552,7 +5554,14 @@
       "statusUnreadable": "无法读取此主机的状态。请返回后重新打开",
       "tryAgain": "重试",
       "downloadingLatestApp": "正在下载最新版本的应用",
-      "downloadProgressFromHost": "来自 {{host}} · {{progress}}"
+      "downloadProgressFromHost": "来自 {{host}} · {{progress}}",
+      "sameBuildFailed": "你的电脑仍在提供相同的应用构建。请在电脑上更新 Orca 或查看诊断信息。",
+      "generationUnreadableDetail": "无法读取已缓存的应用文件。",
+      "pageFaultDetail": "应用打开时发生错误。",
+      "documentLoadTimeoutDetail": "应用加载时间过长。",
+      "pageReadyTimeoutDetail": "应用已加载，但未能完成启动。",
+      "documentLoadFailedDetail": "无法加载页面。",
+      "diagnostics": "诊断"
     },
     "pageRouteUnavailable": {
       "updateTitle": "更新 Orca",
@@ -5560,6 +5569,11 @@
       "updateMessageNoHost": "此页面需要更新版本的 Orca",
       "serverTitle": "无法连接此服务器",
       "serverMessage": "你的手机无法通过 {{host}} 连接到此工作区的服务器"
+    },
+    "iosTooOld": {
+      "update": "Orca 需要 iOS {{version}} 及以上版本。请在“设置 > 通用 > 软件更新”中更新",
+      "cannotUpdate": "Orca 需要 iOS {{version}} 及以上版本，此设备无法安装",
+      "noUpdateOffered": "如果未提示更新，Orca 无法在此设备上运行"
     }
   },
   "workspace": {
