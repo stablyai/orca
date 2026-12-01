@@ -269,11 +269,14 @@ export async function runCodexSilentTurnRecovery(input: {
       state.pendingInterrupt = null
     }
   }
-  if (!stillCurrent()) {
-    finish(false)
-    return
+  const confirmDeadline = Date.now() + input.confirmMs
+  while (stillCurrent()) {
+    const remaining = confirmDeadline - Date.now()
+    if (remaining <= 0) {
+      break
+    }
+    await session.turnOpenWaits.wait(state.turnId, remaining, recoveryAbort.signal)
   }
-  await session.turnOpenWaits.wait(state.turnId, input.confirmMs, recoveryAbort.signal)
   finish(stillCurrent())
 }
 
