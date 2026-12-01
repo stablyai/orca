@@ -5,11 +5,14 @@ import { connectedRelayClient } from './provider-relay-connected-client'
 import { provenGone } from './provider-relay-exit-probes'
 import { KeptProviderRelayUnreachableError } from './provider-relay-kept-rebind'
 import { providerRelayAgentShared } from './provider-relay-shared-agents'
+import { readProcessStartTimeMs } from '../runtime/agent-session/ownership/agent-session-process-identity-probe'
 
 type UnattachedSpawn = {
   channel: ProviderRelayChannel
   relayId: string
   pid: number
+  /** The agent's start time, so a reused pid proves it gone. */
+  startedAtMs: number | null
   /** The daemon start that spawned it, when known. */
   instance: string | null
   daemon: { pid: number; startedAtMs: number } | null
@@ -37,6 +40,8 @@ export async function endUnattachedProviderRelaySpawn(
     channel,
     relayId: spawned.relayId,
     pid: spawned.pid,
+    // Read before the close, while the agent still runs.
+    startedAtMs: await readProcessStartTimeMs(spawned.pid).catch(() => null),
     instance,
     daemon:
       daemon && daemon.launchNonce === instance
@@ -93,7 +98,7 @@ async function provenEnded(spawn: UnattachedSpawn): Promise<boolean> {
   return (
     daemon !== null &&
     (await provenGone(localProcess(daemon.pid, Math.round(daemon.startedAtMs)), false)) &&
-    (await provenGone(localProcess(spawn.pid, null), false))
+    (await provenGone(localProcess(spawn.pid, spawn.startedAtMs), false))
   )
 }
 
