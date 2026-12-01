@@ -148,16 +148,20 @@ const SharedBotHostsFile = lazyZodSchema(() =>
 function parseFile(text: string): {
   entries: SharedBotHostEntry[]
   declined: Map<string, number>
+  whole: boolean
 } {
   const file = SharedBotHostsFile.safeParse(JSON.parse(text))
-  return file.success
-    ? {
-        entries: file.data.shares.flatMap(
-          (entry) => SharedBotHostEntry.safeParse(entry).data ?? []
-        ),
-        declined: new Map(file.data.declined.map((entry) => [entry.shareId, entry.declinedAt]))
-      }
-    : { entries: [], declined: new Map() }
+  if (!file.success) {
+    return { entries: [], declined: new Map(), whole: false }
+  }
+  const entries = file.data.shares.flatMap(
+    (entry) => SharedBotHostEntry.safeParse(entry).data ?? []
+  )
+  return {
+    entries,
+    declined: new Map(file.data.declined.map((entry) => [entry.shareId, entry.declinedAt])),
+    whole: entries.length === file.data.shares.length
+  }
 }
 
 /** Read once at start; every change is kept in memory at once and written behind, in order. */
@@ -165,6 +169,8 @@ export class SharedBotHostStore {
   private readonly path: string
   private entries: SharedBotHostEntry[] = []
   private declinedAt = new Map<string, number>()
+  // False when the last load dropped a share it could not read, so the kept list is not every share.
+  private readWhole = true
   private writes: Promise<void> = Promise.resolve()
   // Hosts whose share ended this launch: their calls still answer, as no longer shared.
   private readonly removed = new Set<string>()
@@ -178,9 +184,17 @@ export class SharedBotHostStore {
       const file = parseFile(await readFile(this.path, 'utf8'))
       this.entries = file.entries
       this.declinedAt = file.declined
-    } catch {
+      this.readWhole = file.whole
+    } catch (error) {
       this.entries = []
+      // No file is no shares; any other failure is shares this load could not read.
+      this.readWhole = error instanceof Error && 'code' in error && error.code === 'ENOENT'
     }
+  }
+
+  /** Whether the last load read every kept share, so one missing from `list` is not kept. */
+  readEveryShare(): boolean {
+    return this.readWhole
   }
 
   list(): readonly SharedBotHostEntry[] {

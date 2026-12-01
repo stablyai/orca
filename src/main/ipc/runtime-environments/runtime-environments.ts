@@ -33,6 +33,7 @@ import { RUNTIME_ENVIRONMENT_HANDLER_CHANNELS } from './runtime-environment-hand
 import { registerLazyRuntimeEnvironmentHandlers } from './lazy-runtime-environment-handlers'
 import { reconcileOrphanedRuntimeSessions } from './catalog/runtime-environment-session-reconcile'
 import { readSavedRuntimeEnvironmentIds } from './catalog/runtime-environment-saved-ids'
+import { keptSharedHostEnvironmentIds } from '../../../shared/remote-runtime/pairing/shared-host-keys'
 import { hasLoadedPairedRuntimeBrowserClientHosts } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import {
   forgetPortForwardsOfRemovedEnvironments,
@@ -133,9 +134,14 @@ async function reactivateRuntimeEnvironmentStatus(environmentId: string): Promis
   ;(await getRuntimeEnvironmentStatusOwner(userDataPath, environmentId)).activate()
 }
 
-/** One registry read proves which servers are gone; their sessions and port forwards go with them. */
+/** The paired-server registry and the kept shares together prove which hosts are gone; their
+ *  sessions and port forwards go with them. Either unreadable proves nothing, so nothing goes. */
 async function retireStateOfRemovedEnvironments(store: Store): Promise<void> {
-  const known = await readSavedRuntimeEnvironmentIds(getUserDataPath())
+  const [saved, shared] = await Promise.all([
+    readSavedRuntimeEnvironmentIds(getUserDataPath()),
+    keptSharedHostEnvironmentIds()
+  ])
+  const known = saved && shared ? new Set([...saved, ...shared]) : null
   try {
     reconcileOrphanedRuntimeSessions(store, known)
   } catch (error) {

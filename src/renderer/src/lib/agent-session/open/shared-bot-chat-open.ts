@@ -4,19 +4,26 @@ import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-hos
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { botHostTarget } from '../../bot-hosts'
 import { openExistingStructuredSession } from './open-existing-structured-session'
+import { revealStructuredSession } from './structured-session-restore'
 
-/** False for any other host's chat, which its host's own activation reveals. */
+/** False for any other host's chat, which its host's own activation reveals. `activate: false` only
+ *  adds the tab to this window's list, leaving its selected tab as it is here and on the host. */
 export function revealSharedBotChat(
   bot: { hostId: ExecutionHostId },
   worktreeId: string,
-  sessionId: string
+  sessionId: string,
+  { activate = true }: { activate?: boolean } = {}
 ): boolean {
   if (!sharedBotHostOf(bot.hostId)) {
     return false
   }
-  void openExistingStructuredSession(
-    { workspaceId: worktreeId, sessionId },
-    { target: botHostTarget(bot.hostId), present: () => {} }
-  ).catch((error: unknown) => console.error('Failed to open the shared chat:', error))
+  const target = botHostTarget(bot.hostId)
+  const opened = activate
+    ? openExistingStructuredSession(
+        { workspaceId: worktreeId, sessionId },
+        { target, present: () => {} }
+      )
+    : revealStructuredSession({ worktreeId, sessionId, target })
+  void opened.catch((error: unknown) => console.error('Failed to open the shared chat:', error))
   return true
 }
