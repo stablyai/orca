@@ -88,15 +88,25 @@ it('carries the earlier journal once for a replacement, including after it has b
           turnScope: scope
         }
       )
-      const claim = async (id: string, body: AgentJournalMessageItem, fence: number) => {
+      const claim = async (
+        id: string,
+        body: AgentJournalMessageItem,
+        fence: number,
+        signal?: AbortSignal
+      ) => {
         const rideAlong = structuredAgentSessionRideAlong(
           { sessionId, journal, record: () => record },
           submission(id),
           body
         )
         await rideAlong.claim(fence, scope)
+        await rideAlong.prepareCatchUp(signal)
         return rideAlong
       }
+      const abortedController = new AbortController()
+      abortedController.abort()
+      const cancelled = await claim('cancelled', message('Cancelled'), 2, abortedController.signal)
+      expect(cancelled.outgoing(message('Cancelled'))).toEqual(message('Cancelled'))
       const aborted = await claim('first', message('Refused input'), 2)
       expect(messageWords(aborted.outgoing(message('Refused input')))).toContain(
         'Earlier saved message'
@@ -121,6 +131,44 @@ it('carries the earlier journal once for a replacement, including after it has b
       const later = message('Later input')
       const delivered = await claim('later', later, 3)
       expect(delivered.outgoing(later)).toEqual(later)
+
+      // A failed export still records its receipt once the turn is taken so later sends don't repeat it.
+      const brokenLink: AgentSessionProviderHandleLink = {
+        ...replacement,
+        linkId: 'replacement-broken',
+        mintedAtFence: 4
+      }
+      record.providerHandleChain = [...record.providerHandleChain, brokenLink]
+      let reads = 0
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ride-along uses only reads, stateDirectory, and appendItem.
+      const failingJournal = {
+        stateDirectory: journal.stateDirectory,
+        appendItem: journal.appendItem.bind(journal),
+        reads: {
+          ...journal.reads,
+          continuationContext: async () => {
+            reads += 1
+            throw new Error('journal reader reply exceeded 64 MiB')
+          }
+        }
+      } as unknown as AgentSessionJournal
+      const firstFail = structuredAgentSessionRideAlong(
+        { sessionId, journal: failingJournal, record: () => record },
+        submission('fail-1'),
+        later
+      )
+      await firstFail.claim(4, scope)
+      await firstFail.prepareCatchUp()
+      expect(firstFail.outgoing(later)).toEqual(later)
+      await firstFail.taken(4)
+      const secondTry = structuredAgentSessionRideAlong(
+        { sessionId, journal: failingJournal, record: () => record },
+        submission('fail-2'),
+        later
+      )
+      await secondTry.claim(4, scope)
+      await secondTry.prepareCatchUp()
+      expect(reads).toBe(1)
     } finally {
       await journal.close()
     }

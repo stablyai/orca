@@ -32,6 +32,8 @@ export type StructuredAgentSessionRideAlong = {
   /** Claims what rides, after the pending write. A fresh agent started for this send reads the host's
    *  context again, so it never gets what its start already gave it. */
   claim: (fence: number, turnScope: AgentJournalTurnScope) => Promise<void>
+  /** Reads and writes any owed replacement history outside the chat's serialized queue. */
+  prepareCatchUp: (signal?: AbortSignal) => Promise<void>
   outgoing: (sent: AgentJournalMessageItem) => AgentJournalMessageItem
   /** The agent took the turn: the host's context is given, and its row is written. */
   taken: (fence: number) => Promise<void>
@@ -70,52 +72,69 @@ export function structuredAgentSessionRideAlong(
   /** The provider context the plan was read against; its receipt lands only in that one. */
   let context: string | null = null
   let held: string | null | undefined
-  let replacement:
+  let replacementTarget:
     | {
         linkId: string
-        pending: ReturnType<typeof readReplacementCatchUp>
+        beforeFence: number
+        wslDistro: string | null
       }
     | undefined
+  let replacementPreparedLinkId: string | undefined
   let catchUp: Awaited<ReturnType<typeof readReplacementCatchUp>> = null
   return {
     claim: async (fence, scope) => {
       const record = ctx.record?.()
       const link = replacementOwingCatchUp(record)
-      let pendingCatchUp: ReturnType<typeof readReplacementCatchUp> | null = null
       if (
         record &&
         link &&
         scope.kind === 'thread' &&
         agentSessionSendDeliversStoppedHistory(submission, body)
       ) {
-        if (replacement?.linkId !== link.linkId) {
-          replacement = {
-            linkId: link.linkId,
-            pending: readReplacementCatchUp(ctx.journal, {
-              sessionId: ctx.sessionId,
-              wslDistro: record.location.wslDistro,
-              linkId: link.linkId,
-              beforeFence: link.mintedAtFence,
-              submissionId: submission.clientMessageId
-            }).catch(() => null)
-          }
+        replacementTarget = {
+          linkId: link.linkId,
+          beforeFence: link.mintedAtFence,
+          wslDistro: record.location.wslDistro
         }
-        pendingCatchUp = replacement.pending
+      } else {
+        replacementTarget = undefined
+        replacementPreparedLinkId = undefined
+        catchUp = null
       }
       context = record ? agentSessionInstructionsContext(record) : null
       held = record ? (record.instructionsKey ?? null) : undefined
-      const [read, named, history] = await Promise.all([
+      const [read, named] = await Promise.all([
         readPlan(scope),
         agentSessionSendDeliversStoppedHistory(submission, body)
           ? ctx.turnContext?.mentions?.(ctx.sessionId, body).catch(() => null)
-          : null,
-        pendingCatchUp
+          : null
       ])
       plan = read
       mentions = named ?? null
-      catchUp = history
       results = await carriedAutomationResults(ctx.journal, scope, submission, body)
       await markAutomationResultsRead(ctx.journal, results, submission.clientMessageId, fence)
+    },
+    prepareCatchUp: async (signal) => {
+      if (!replacementTarget || signal?.aborted) {
+        return
+      }
+      if (replacementPreparedLinkId === replacementTarget.linkId) {
+        return
+      }
+      const target = replacementTarget
+      const prepared = await readReplacementCatchUp(ctx.journal, {
+        sessionId: ctx.sessionId,
+        wslDistro: target.wslDistro,
+        linkId: target.linkId,
+        beforeFence: target.beforeFence,
+        submissionId: submission.clientMessageId,
+        signal
+      })
+      if (signal?.aborted) {
+        return
+      }
+      replacementPreparedLinkId = target.linkId
+      catchUp = prepared
     },
     outgoing: (sent) => {
       // A plan may only vouch for what the launch gave, with nothing to say.

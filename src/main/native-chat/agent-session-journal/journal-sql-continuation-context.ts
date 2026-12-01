@@ -107,20 +107,43 @@ function readJournalDomainContinuationContext(
       WHERE session_id=? AND epoch=? AND hidden=0 AND context_clear=1`)
       .get(target.sessionId, target.epoch)?.sequence ?? 0
   )
+  const budget =
+    boundary?.maxReplyBytes !== undefined ? { remainingBytes: boundary.maxReplyBytes } : undefined
   const read = (from?: JournalContinuationFrom) =>
-    readJournalDomainContinuationPage(db, target, clear, boundary, from)
-  let page = read()
-  for (;;) {
+    readJournalDomainContinuationPage(db, target, clear, boundary, from, budget, items.length)
+  for (let page = read(); ; page = read(page.next)) {
     for (const part of page.continued) {
       continued.push({ ...part, index: part.index + items.length })
     }
     items.push(...page.items)
     submissions.push(...page.submissions)
     if (!page.next) {
+      if (budget) {
+        items.reverse()
+        submissions.reverse()
+        continued.reverse()
+        for (const part of continued) {
+          part.index = items.length - 1 - part.index
+        }
+      }
       return { cursor, items, submissions, continued }
     }
-    page = read(page.next)
   }
+}
+
+function consumeReplyBudget(
+  budget: { remainingBytes: number } | undefined,
+  bytes: number,
+  hasAny: boolean
+): boolean {
+  if (!budget) {
+    return true
+  }
+  if (hasAny && budget.remainingBytes < bytes) {
+    return false
+  }
+  budget.remainingBytes -= bytes
+  return true
 }
 
 /** One query page of an export, in visible order and then the chat's sends. */
@@ -129,66 +152,63 @@ function readJournalDomainContinuationPage(
   target: { sessionId: string; epoch: string },
   clear: number,
   boundary: JournalContinuationBoundary | undefined,
-  from: JournalContinuationFrom = { part: 'items', after: [] }
+  from: JournalContinuationFrom = { part: 'items', after: [] },
+  budget?: { remainingBytes: number },
+  priorItems = 0
 ): JournalContinuationPage {
   const prefix = [target.sessionId, target.epoch] as const
   const continued: JournalContinuedPayload[] = []
   const page = { items: [], submissions: [], continued, next: null }
   const { after } = from
+  const [cmp, dir] = budget ? ['<', 'DESC'] : ['>', 'ASC']
   if (from.part === 'items') {
+    const boundaryParams = boundary
+      ? [boundary.beforeFence, agentJournalSubmissionKey(boundary.excludeSubmission)]
+      : []
     const rows = db
       .prepare(`SELECT ${EXPORT_PAYLOAD} AS payload_json, output_blob, sequence, sequence_index, ordinal
       FROM journal_items INDEXED BY journal_items_visible_position
       WHERE session_id=? AND epoch=? AND hidden=0 AND sequence>?
         ${boundary ? 'AND owner_fence<? AND item_id<>?' : ''}
-        ${after.length ? 'AND (sequence, sequence_index, ordinal)>(?, ?, ?)' : ''}
-      ORDER BY sequence, sequence_index, ordinal LIMIT ?`)
-      .iterate(
-        ...prefix,
-        clear,
-        ...(boundary
-          ? [boundary.beforeFence, agentJournalSubmissionKey(boundary.excludeSubmission)]
-          : []),
-        ...after,
-        PAGE
-      )
+        ${after.length ? `AND (sequence, sequence_index, ordinal)${cmp}(?, ?, ?)` : ''}
+      ORDER BY sequence ${dir}, sequence_index ${dir}, ordinal ${dir} LIMIT ?`)
+      .iterate(...prefix, clear, ...boundaryParams, ...after, PAGE)
     const items: AgentJournalRenderItem[] = []
-    // Rows are read one at a time, so a page holds one blob and one restored text, not 256.
     let last: SqliteRow | undefined
     let count = 0
+    let budgeted = false
     for (const row of rows) {
       last = { sequence: row.sequence, sequence_index: row.sequence_index, ordinal: row.ordinal }
       count++
       const json = String(row.payload_json)
       const parsed: AgentJournalRenderItem = JSON.parse(json)
-      // By the row's marker, not its blob: an older build can leave a blob behind an inline row.
       const stored = hasJournalStoredOutput(parsed)
       const restoredBytes = stored ? journalStoredRowRestoredBytes(json, parsed) : null
       const item = hydrateJournalStoredItem(db, prefix, parsed, row.output_blob)
       const taken = stored ? cutStoredContinuedField(item, restoredBytes) : takeContinuedField(item)
+      const itemBytes = Buffer.byteLength(stored ? JSON.stringify(item) : json, 'utf8')
+      if (!consumeReplyBudget(budget, itemBytes, priorItems + items.length > 0)) {
+        budgeted = true
+        break
+      }
       if (taken) {
-        continued.push({
-          index: items.length,
-          itemId: item.itemId,
-          revision: item.revision,
-          ...taken
-        })
+        const { itemId, revision } = item
+        continued.push({ index: items.length, itemId, revision, ...taken })
       }
       items.push(item)
     }
-    const tail = count === PAGE ? last : undefined
+    const tail = !budgeted && count === PAGE ? last : undefined
     const next: SqliteBindings = tail ? [tail.sequence, tail.sequence_index, tail.ordinal] : []
     return { ...page, items, next: { part: next.length ? 'items' : 'sends', after: next } }
   }
-  // Unaccepted sends belong only to an uncleared context, matching the saved-prompt policy.
   const rows = db
     .prepare(`SELECT payload_json, submitted_at, ordinal, message_id
     FROM journal_submission_attempts INDEXED BY journal_submission_order
     WHERE session_id=? AND epoch=? AND current=1
       ${clear > 0 ? 'AND accepted_sequence>?' : ''}
       ${boundary ? 'AND dispatch_fence<? AND message_id<>?' : ''}
-      ${after.length ? 'AND (submitted_at, ordinal, message_id)>(?, ?, ?)' : ''}
-    ORDER BY submitted_at, ordinal, message_id LIMIT ?`)
+      ${after.length ? `AND (submitted_at, ordinal, message_id)${cmp}(?, ?, ?)` : ''}
+    ORDER BY submitted_at ${dir}, ordinal ${dir}, message_id ${dir} LIMIT ?`)
     .all(
       ...prefix,
       ...(clear > 0 ? [clear] : []),
@@ -196,12 +216,18 @@ function readJournalDomainContinuationPage(
       ...after,
       PAGE
     )
-  const next = nextPage(rows, ['submitted_at', 'ordinal', 'message_id'])
-  return {
-    ...page,
-    submissions: rows.map((row) => JSON.parse(String(row.payload_json))),
-    next: next.length ? { part: 'sends', after: next } : null
+  const submissions: JournalContinuationContext['submissions'][number][] = []
+  let budgeted = false
+  for (const row of rows) {
+    const json = String(row.payload_json)
+    if (!consumeReplyBudget(budget, Buffer.byteLength(json, 'utf8'), true)) {
+      budgeted = true
+      break
+    }
+    submissions.push(JSON.parse(json))
   }
+  const next = budgeted ? [] : nextPage(rows, ['submitted_at', 'ordinal', 'message_id'])
+  return { ...page, submissions, next: next.length ? { part: 'sends', after: next } : null }
 }
 
 function continuedPayload(item: AgentJournalRenderItem, field: 'output' | 'patch') {

@@ -15,6 +15,7 @@ import {
   ACP_REOPEN_FAILED,
   AcpConversationBackendChanged,
   acpReplacement,
+  acpVerifyReplacementSession,
   reopenAcpSession,
   type acpReopenTakeover
 } from './acp-session-reopen-failure'
@@ -40,7 +41,6 @@ import {
   deferAcpPermissionMode
 } from '../../options/acp-deferred-permission-mode'
 import { assertAcpStartingSession, type AcpStructuredChild } from '../children/acp-structured-child'
-import { AgentSessionStartFailure } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 
 type AcpHandshakeInput = {
   acquire: StructuredAgentSessionAcquireInput
@@ -114,11 +114,8 @@ export async function initializeAcpStructuredSession(
   const acceptSession = (accepted: NonNullable<typeof started>): void => {
     assertStarting()
     if (accepted.kind === 'new') {
-      if (backend && takeover && accepted.sessionId === resume?.sessionId) {
-        throw new AgentSessionStartFailure(
-          new Error('ACP agent reused the previous session ID'),
-          'never'
-        )
+      if (backend) {
+        acpVerifyReplacementSession(options, accepted.sessionId, resume?.sessionId, takeover)
       }
       liveLane = input.lanes.create(accepted.sessionId)
       assertStarting()

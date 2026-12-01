@@ -32,3 +32,20 @@ it.each([
 ])('treats malformed, foreign or oversized cursors as unrecorded', (cursor) => {
   expect(readAgyConversationBackend(cursor)).toBeUndefined()
 })
+
+it('checks the live resumed model before a stale cursor model and ignores empty catalogs', () => {
+  const staleCursor = '{"v":1,"auth":"agy-login","model":"gemini-4-carbon"}'
+  expect(
+    AGY_CONVERSATION_BACKEND.movedAfterResume?.(staleCursor, {
+      models: {
+        currentModelId: 'gemini-4-neon-high',
+        availableModels: [{ modelId: 'gemini-4-neon-high', name: 'Neon High' }]
+      }
+    })
+  ).toBe(false)
+  expect(
+    AGY_CONVERSATION_BACKEND.movedAfterResume?.(staleCursor, {
+      models: { currentModelId: 'gemini-4-carbon', availableModels: [] }
+    })
+  ).toBe(false)
+})

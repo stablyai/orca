@@ -167,6 +167,27 @@ export function acpSessionNotRestoredItem(lostKey: string): string {
   return `session-not-restored:${lostKey}`
 }
 
+export function acpIsBackendReplacementReason(reason: string | undefined): boolean {
+  return reason === 'backend-changed' || reason === 'poisoned'
+}
+
+export function acpVerifyReplacementSession(
+  options: { replacedBackend: boolean },
+  acceptedSessionId: string,
+  previousSessionId: string | undefined,
+  takeover: { replaces?: { reason: string } } | null
+): void {
+  if (takeover && acceptedSessionId === previousSessionId) {
+    throw new AgentSessionStartFailure(
+      new Error('ACP agent reused the previous session ID'),
+      'never'
+    )
+  }
+  if (acpIsBackendReplacementReason(takeover?.replaces?.reason)) {
+    options.replacedBackend = true
+  }
+}
+
 export function acpSessionNotRestoredRow(
   lostKey: string,
   providerSessionId: string,
@@ -183,7 +204,7 @@ export function acpSessionNotRestoredRow(
         tone: 'warning',
         ...agentSessionFailureWords(
           agentSessionFailureFact(
-            reason === 'backend-changed' ? 'sessionBackendChanged' : 'sessionNotRestored'
+            acpIsBackendReplacementReason(reason) ? 'sessionBackendChanged' : 'sessionNotRestored'
           ),
           { surface: 'row', agentName }
         )

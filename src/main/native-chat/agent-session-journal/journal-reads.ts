@@ -69,7 +69,12 @@ export type JournalContinuationContext = {
   continued: readonly JournalContinuedPayload[]
 }
 
-export type JournalContinuationBoundary = { beforeFence: number; excludeSubmission: string }
+export type JournalContinuationBoundary = {
+  beforeFence: number
+  excludeSubmission: string
+  /** Keep the newest items within this UTF-8 byte budget so large chats stay under the reader reply limit. */
+  maxReplyBytes?: number
+}
 
 export type JournalContinuationSpill = Omit<JournalContinuedPayload, 'index' | 'bytes'> & {
   /** A new private file the reader writes the whole stored UTF-8 text to. */

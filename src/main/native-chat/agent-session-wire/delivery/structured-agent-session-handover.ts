@@ -112,6 +112,7 @@ export async function beginSubmissionHandover(
       body
     })
     await rideAlong.claim(fence, AGENT_JOURNAL_THREAD_SCOPE)
+    await rideAlong.prepareCatchUp(attempt?.signal)
     return outgoing()
   }
   // Preserve handover time so turn-open cannot re-anchor elapsed work.
@@ -137,6 +138,9 @@ export async function beginSubmissionHandover(
                 released,
                 false
               )
+              if (attempt?.signal.aborted !== true && ownsChild()) {
+                await rideAlong.prepareCatchUp(attempt?.signal)
+              }
               unwritten = attempt?.signal.aborted === true
               outcome = unwritten
                 ? cancelledDispatch(queued)

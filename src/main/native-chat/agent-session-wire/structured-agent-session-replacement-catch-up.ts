@@ -25,6 +25,8 @@ export function replacementOwingCatchUp(record: AgentSessionRecord | null | unde
 
 type CatchUp = { clientMessageId: string; text: string | null }
 
+const MAX_CATCH_UP_BYTES = 16 * 1024 * 1024
+
 export async function readReplacementCatchUp(
   journal: Pick<AgentSessionJournal, 'reads' | 'stateDirectory'>,
   input: {
@@ -33,42 +35,63 @@ export async function readReplacementCatchUp(
     linkId: string
     beforeFence: number
     submissionId: string
+    signal?: AbortSignal
   }
 ): Promise<CatchUp | null> {
+  if (input.signal?.aborted) {
+    return null
+  }
   const clientMessageId = `history-catch-up:${input.linkId}`
   const receipt = await journal.reads.itemBody(agentJournalSubmissionKey(clientMessageId))
+  if (input.signal?.aborted) {
+    return null
+  }
   if (receipt?.kind === 'status' && 'readWith' in receipt && typeof receipt.readWith === 'string') {
     const previous = await journal.reads.submission(receipt.readWith)
+    if (input.signal?.aborted) {
+      return null
+    }
     if (!previous || !refusedBeforeWrite(previous)) {
       return null
     }
   }
-  const context = await journal.reads.continuationContext({
-    beforeFence: input.beforeFence,
-    excludeSubmission: input.submissionId
-  })
-  const snapshot = await writeContinuationContext({
-    context,
-    journal,
-    sessionId: input.sessionId,
-    wslDistro: input.wslDistro,
-    allowExcerpt: true
-  })
-  return snapshot.status === 'current'
-    ? {
-        clientMessageId,
-        text: buildAgentSessionContinuationPrompt(
-          {
-            capturedText: snapshot.capturedText ?? '',
-            transcriptPath: snapshot.transcriptPath,
-            sourceAgent: null,
-            sourceKind: 'chat'
-          },
-          'focused',
-          true
-        )
-      }
-    : null
+  try {
+    const context = await journal.reads.continuationContext({
+      beforeFence: input.beforeFence,
+      excludeSubmission: input.submissionId,
+      maxReplyBytes: MAX_CATCH_UP_BYTES
+    })
+    if (input.signal?.aborted) {
+      return null
+    }
+    const snapshot = await writeContinuationContext({
+      context,
+      journal,
+      sessionId: input.sessionId,
+      wslDistro: input.wslDistro,
+      allowExcerpt: true,
+      maxSnapshotBytes: MAX_CATCH_UP_BYTES,
+      signal: input.signal
+    })
+    if (snapshot.status !== 'current') {
+      return { clientMessageId, text: null }
+    }
+    return {
+      clientMessageId,
+      text: buildAgentSessionContinuationPrompt(
+        {
+          capturedText: snapshot.capturedText ?? '',
+          transcriptPath: snapshot.transcriptPath,
+          sourceAgent: null,
+          sourceKind: 'chat'
+        },
+        'focused',
+        true
+      )
+    }
+  } catch {
+    return input.signal?.aborted ? null : { clientMessageId, text: null }
+  }
 }
 
 export async function markReplacementCaughtUp(

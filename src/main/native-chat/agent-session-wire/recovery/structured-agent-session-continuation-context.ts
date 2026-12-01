@@ -71,14 +71,19 @@ export async function writeContinuationContext({
   journal,
   sessionId,
   wslDistro,
-  allowExcerpt
+  allowExcerpt,
+  maxSnapshotBytes,
+  signal
 }: {
   context: JournalContinuationContext
   journal: Pick<StructuredAgentSessionHostSession['journal'], 'reads' | 'stateDirectory'>
   sessionId: string
   wslDistro: string | null
   allowExcerpt?: true
+  maxSnapshotBytes?: number
+  signal?: AbortSignal
 }): Promise<AgentSessionContinuationContext> {
+  signal?.throwIfAborted()
   const { stateDirectory } = journal
   // A large tool output or patch arrives as an excerpt; its whole text streams into the file.
   const markers = new ContinuedTranscriptMarkers()
@@ -101,6 +106,14 @@ export async function writeContinuationContext({
   if (!continued && !text.trim()) {
     return { status: 'current', capturedText: '' }
   }
+  if (allowExcerpt && maxSnapshotBytes !== undefined) {
+    const estimatedBytes = continued
+      ? context.continued.reduce((sum, part) => sum + part.bytes, 0)
+      : Buffer.byteLength(text, 'utf8')
+    if (estimatedBytes > maxSnapshotBytes) {
+      return { status: 'current', capturedText }
+    }
+  }
   // Spills not yet streamed and removed.
   const spills = new Set<string>()
   let prepared: Promise<void> | undefined
@@ -109,6 +122,7 @@ export async function writeContinuationContext({
   const spillRoot = join(snapshotRoot, 'spills')
   // One extraction per text, written by the reader to a private file main then streams.
   const spill = async (part: JournalContinuedPayload, trimEnd: boolean) => {
+    signal?.throwIfAborted()
     // Checked and swept once per export, before its first spill.
     prepared ??= (async () => {
       if (
@@ -120,14 +134,16 @@ export async function writeContinuationContext({
       await removeStaleSpills(spillRoot)
     })()
     await prepared
+    signal?.throwIfAborted()
     const path = join(spillRoot, `${randomUUID()}.spill`)
     spills.add(path)
     activeSpills.add(path)
     const { itemId, revision, field } = part
     // One extraction at a time across exports: each can hold a whole stored text in the reader.
-    const bytes = await runKeyedSerializedOperation(spillQueue, 'spill', () =>
-      journal.reads.continuationSpill({ itemId, revision, field, path })
-    )
+    const bytes = await runKeyedSerializedOperation(spillQueue, 'spill', () => {
+      signal?.throwIfAborted()
+      return journal.reads.continuationSpill({ itemId, revision, field, path })
+    })
     if (bytes === null) {
       throw new ContinuedPayloadSuperseded()
     }
@@ -140,6 +156,7 @@ export async function writeContinuationContext({
   }
   let path: string
   try {
+    signal?.throwIfAborted()
     // Both outputs describe this stopping point, even if the conversation changes during the write.
     path = await writeAgentSessionContextSnapshot(
       stateDirectory,
@@ -151,6 +168,9 @@ export async function writeContinuationContext({
         : text
     )
   } catch (error) {
+    if (signal?.aborted) {
+      throw error
+    }
     if (allowExcerpt) {
       return { status: 'current', capturedText }
     }
