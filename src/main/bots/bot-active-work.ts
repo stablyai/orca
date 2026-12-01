@@ -176,7 +176,9 @@ export function botActiveWorkSection(
         workerRow(
           worker,
           worker.state === 'working'
-            ? 'working'
+            ? worker.modelWait
+              ? `working (quiet ${Math.max(0, Math.round((now - worker.modelWait.since) / 60_000))}m${worker.modelWait.toolName ? ` on ${worker.modelWait.toolName}` : ''})`
+              : 'working'
             : worker.state === null
               ? "state can't be read"
               : 'out of contact'

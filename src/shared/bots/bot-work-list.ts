@@ -19,6 +19,7 @@ export type BotWorkerSummary = {
   progressNote?: string | null
   /** Epoch ms the note was written; absent from older hosts. */
   progressUpdatedAt?: number | null
+  modelWait?: { since: number; toolName?: string }
   dispatchId: string
   workspace: string | null
   /** The paired server it runs on. */
@@ -71,9 +72,13 @@ export function formatBotWorkerSummary(item: BotWorkerSummary, now: number): str
   return [
     `${item.id} ${who}`,
     item.idle ? 'idle' : item.state ? STATE_WORDS[item.state] : 'state unknown',
-    ...(item.state === 'working' && item.progressNote
-      ? [progressNoteText({ note: item.progressNote, updatedAt: item.progressUpdatedAt, now })]
-      : []),
+    ...(item.state === 'working' && item.modelWait
+      ? [
+          `quiet ${age(item.modelWait.since, now)}${item.modelWait.toolName ? ` on ${item.modelWait.toolName}` : ''}`
+        ]
+      : item.state === 'working' && item.progressNote
+        ? [progressNoteText({ note: item.progressNote, updatedAt: item.progressUpdatedAt, now })]
+        : []),
     ...(where ? [where] : []),
     ...(item.pr ? [prWords(item.pr)] : []),
     ...(item.startedAt !== null ? [age(item.startedAt, now)] : []),

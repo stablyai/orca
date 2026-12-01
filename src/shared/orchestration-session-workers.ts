@@ -33,6 +33,8 @@ export type OrchestrationSessionWorker = {
   /** Its turn ended while its own background tasks still run: since when, and what they run. Absent
    *  otherwise and from older hosts. */
   backgroundWait?: { since: number; commands: string[] }
+  /** A running worker has been quiet past its bounded watchdog deadline. */
+  modelWait?: { since: number; toolName?: string }
   /** The worker asked its coordinator, or awaits its decision, and has no answer yet. Absent from older hosts. */
   pendingQuestion?: boolean
   /** The execution host's own verdict; contact loss is never read as an exit. */

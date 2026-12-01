@@ -9,6 +9,7 @@ import {
 import { readClaudeToolReturnWithoutRequest } from '../../../claude/transcripts/claude-tool-return-without-request'
 import {
   reportWorkerModelWait,
+  WORKER_QUIET_TOOL_WAIT_MS,
   WORKER_MODEL_WAIT_MS
 } from '../../orchestration/workers/turn-stops/worker-model-wait-report'
 import {
@@ -56,13 +57,11 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
     if (!wait.stillWaiting()) {
       return true
     }
-    if (
-      claudeTurnDoneOnScreen(after, { logical: true }) ||
-      (wait.toolMaybeOpen && claudeToolRunsOnScreen(after))
-    ) {
+    if (claudeTurnDoneOnScreen(after, { logical: true })) {
       this.clearObservedTerminalStall(handle, paneKey, wait)
       return true
     }
+    const toolQuiet = wait.toolMaybeOpen && claudeToolRunsOnScreen(after)
     const currentTarget = this.modelWaitTarget(handle, paneKey)
     if (!currentTarget) {
       return true
@@ -91,6 +90,7 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
         target,
         wait,
         toolReturnedAt,
+        toolQuiet,
         recordStall,
         normalizedReplyContent(after)
       )
@@ -117,6 +117,7 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
     target: WorkerTurnStopDispatch,
     wait: TerminalModelWait,
     toolReturnedAt: number | null,
+    toolQuiet: boolean,
     recordStall: boolean,
     screenBaseline: string
   ): void {
@@ -132,9 +133,10 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
       target,
       {
         from: handle,
-        kind: 'waiting',
+        kind: toolQuiet ? 'tool-quiet' : 'waiting',
         stretchKey: `${wait.turnKey}:${wait.since}`,
-        waitedMs: Date.now() - wait.since,
+        waitedMs: Math.max(Date.now() - wait.since, toolQuiet ? WORKER_QUIET_TOOL_WAIT_MS : 0),
+        ...(toolQuiet ? { toolName: 'tool' } : {}),
         ...(toolReturnedAt !== null ? { toolReturnedAt } : {}),
         ...(recordStall
           ? {

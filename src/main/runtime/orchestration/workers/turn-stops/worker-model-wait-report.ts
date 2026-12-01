@@ -16,14 +16,15 @@ import { recordWorkerModelWaitStall } from './worker-model-wait-stalls'
 /** A worker's turn is still open but its model is not answering. Neither notice stops or settles anything. */
 export type WorkerModelWaitNotice = {
   from: string
-  /** `retrying`: the provider's first retry this turn. `waiting`: no reply for `waitedMs` of model time. */
-  kind: 'retrying' | 'waiting'
+  /** `retrying`: the provider's first retry; `waiting`: model silence; `tool-quiet`: no tool output. */
+  kind: 'retrying' | 'waiting' | 'tool-quiet'
   /** The turn or stretch the notice is about: a second notice of the same one is a no-op. */
   stretchKey: string
   /** A chat worker's retry words, from its journal. A terminal worker sends none: its screen
    *  can show anything. */
   lastSeen?: string
   waitedMs?: number
+  toolName?: string
   /** Claude's transcript shows no model request since its last tool returned, at this time. */
   toolReturnedAt?: number
   /** Receives a disposer that removes this recorded stall when its owning watch clears or ends. */
@@ -31,6 +32,7 @@ export type WorkerModelWaitNotice = {
 }
 
 export const WORKER_MODEL_WAIT_MS = 10 * 60_000
+export const WORKER_QUIET_TOOL_WAIT_MS = 15 * 60_000
 
 const LAST_SEEN_MAX_CHARS = 300
 
@@ -45,18 +47,18 @@ export function reportWorkerModelWait(
   const presence = readWorkerPresence(db, dispatchId)?.presence
   // At rest or gone, the worker's own report says what happened; a stop the coordinator asked for is no news.
   if (
-    (presence !== undefined && presence !== 'working') ||
+    (presence !== undefined && presence !== 'working' && notice.kind !== 'tool-quiet') ||
     db.isWorkerStopRequested(dispatchId) ||
     (target.kind === 'local' && !isOpen(db, dispatchId))
   ) {
     return false
   }
-  if (notice.kind === 'waiting' && notice.onStallRecorded) {
+  if ((notice.kind === 'waiting' || notice.kind === 'tool-quiet') && notice.onStallRecorded) {
     const since = notice.toolReturnedAt ?? Date.now() - (notice.waitedMs ?? WORKER_MODEL_WAIT_MS)
     const clear = recordWorkerModelWaitStall(
       dispatchId,
       notice.toolReturnedAt === undefined
-        ? { since }
+        ? { since, ...(notice.kind === 'tool-quiet' ? { toolName: notice.toolName } : {}) }
         : { since, toolReturnedAt: notice.toolReturnedAt }
     )
     notice.onStallRecorded(clear)
@@ -131,6 +133,10 @@ function describeModelWait(notice: WorkerModelWaitNotice, task: string): string 
     return `Worker ${notice.from} is retrying a model API error on task ${task}.${seen} It is still working; nothing was stopped.`
   }
   const minutes = Math.round((notice.waitedMs ?? WORKER_MODEL_WAIT_MS) / 60_000)
+  if (notice.kind === 'tool-quiet') {
+    const tool = notice.toolName ? ` on ${notice.toolName}` : ''
+    return `Worker ${notice.from} has had no tool output${tool} on task ${task} for ${minutes} min. It is still running; nothing was stopped.`
+  }
   if (notice.toolReturnedAt !== undefined) {
     const at = new Date(notice.toolReturnedAt).toISOString()
     return `Worker ${notice.from} has made no progress on task ${task} for ${minutes} min. Its transcript records no model request since the tool returned at ${at}, so it looks stuck after a tool call.${seen} It is still running; nothing was stopped.`

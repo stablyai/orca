@@ -87,7 +87,7 @@ export type FleetLiveness =
 
 /** A live worker's turn is open but its model has sent nothing since `since`, past the model-wait
  *  limit. `toolReturnedAt`: the quiet began when its last tool call returned. */
-export type FleetModelWait = { since: number; toolReturnedAt?: number }
+export type FleetModelWait = { since: number; toolReturnedAt?: number; toolName?: string }
 
 /** The structured host's verdict on a chat-mode worker, which has no terminal hook stream. */
 export type FleetSessionObservation =

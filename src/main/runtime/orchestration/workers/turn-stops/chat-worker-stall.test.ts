@@ -101,3 +101,29 @@ it('shows the stall in worker status only while the silence lasts', async () => 
   watch.dispose()
   worker.db.close()
 })
+
+it('wakes the coordinator once after a running tool is quiet for fifteen minutes', async () => {
+  const worker = chatWorker()
+  const dispatchId = openDispatch(worker.db, worker.run.id)
+  const watch = worker.watch()
+  watch.observe(SESSION, 'working')
+  await worker.write('tool-1', toolCall('running'))
+
+  await vi.advanceTimersByTimeAsync(14 * MINUTE)
+  expect(worker.db.getUnreadRunMailbox(worker.run.id, 100, ['escalation'])).toEqual([])
+  await vi.advanceTimersByTimeAsync(MINUTE)
+  const mail = worker.db.getUnreadRunMailbox(worker.run.id, 100, ['escalation'])
+  expect(mail).toHaveLength(1)
+  expect(mail[0]?.body).toContain('no tool output on Bash')
+  expect(JSON.parse(mail[0]?.payload ?? '{}')).toMatchObject({
+    dispatchId,
+    modelWait: 'tool-quiet'
+  })
+
+  await vi.advanceTimersByTimeAsync(15 * MINUTE)
+  expect(worker.db.getUnreadRunMailbox(worker.run.id, 100, ['escalation'])).toHaveLength(1)
+  await worker.write('tool-1', toolCall('running'))
+  expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
+  watch.dispose()
+  worker.db.close()
+})

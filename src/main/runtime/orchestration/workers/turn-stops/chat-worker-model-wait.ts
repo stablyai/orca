@@ -8,6 +8,7 @@ import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-ses
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import {
   reportWorkerModelWait,
+  WORKER_QUIET_TOOL_WAIT_MS,
   WORKER_MODEL_WAIT_MS,
   type WorkerModelWaitNotice
 } from './worker-model-wait-report'
@@ -52,7 +53,9 @@ type Watch = {
   turnId?: string
   /** Host clock at the last journal change that was not a retry row. */
   activityAt: number
-  /** Root tool calls running and prompts waiting on a person: the model is not what is awaited. */
+  /** Root tool calls are quiet only until their next streamed output. */
+  tools: Map<string, { startedAt: number; lastOutputAt: number; name?: string }>
+  /** Prompts wait on a person and are covered by the approval watch. */
   paused: Set<string>
   /** Items whose revisions never matter here (messages, reasoning, the turn row): no read needed. */
   plain: Set<string>
@@ -104,6 +107,7 @@ export class ChatWorkerModelWait {
     const watch: Watch = {
       turnKey: `${sessionId}:${startedAt}`,
       activityAt: startedAt,
+      tools: new Map(),
       paused: new Set(),
       plain: new Set(),
       reading: new Map(),
@@ -150,6 +154,7 @@ export class ChatWorkerModelWait {
   private changed(sessionId: string, watch: Watch, itemIds: readonly string[] | null): void {
     if (!itemIds) {
       watch.generation += 1
+      watch.tools.clear()
       watch.paused.clear()
       watch.plain.clear()
       watch.reading.clear()
@@ -221,10 +226,21 @@ export class ChatWorkerModelWait {
       }
       watch.turnId = body.turnId
     }
+    if (body.kind === 'tool-call' && isRootAgentJournalItem(item)) {
+      if (body.state === 'running') {
+        const prior = watch.tools.get(itemId)
+        watch.tools.set(itemId, {
+          startedAt: prior?.startedAt ?? watch.activityAt,
+          lastOutputAt: watch.activityAt,
+          ...(body.name ? { name: body.name } : {})
+        })
+      } else {
+        watch.tools.delete(itemId)
+      }
+      return
+    }
     const pauses =
-      (body.kind === 'tool-call' && isRootAgentJournalItem(item) && body.state === 'running') ||
-      ((body.kind === 'approval' || body.kind === 'question') &&
-        body.resolution.state === 'pending')
+      (body.kind === 'approval' || body.kind === 'question') && body.resolution.state === 'pending'
     if (pauses) {
       watch.paused.add(itemId)
     } else {
@@ -243,9 +259,28 @@ export class ChatWorkerModelWait {
     if (this.watches.get(sessionId) !== watch) {
       return
     }
-    // A tool or person ending is itself a change, which restarts the stopwatch from there.
+    // A prompt has a person to answer it, and its dedicated watch already escalates it.
     if (watch.paused.size > 0) {
       this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
+      return
+    }
+    const quietTool = [...watch.tools.values()].sort((a, b) => a.lastOutputAt - b.lastOutputAt)[0]
+    if (quietTool) {
+      const waited = this.now() - quietTool.lastOutputAt
+      if (waited < WORKER_QUIET_TOOL_WAIT_MS) {
+        this.arm(sessionId, watch, WORKER_QUIET_TOOL_WAIT_MS - waited)
+        return
+      }
+      this.report(sessionId, {
+        kind: 'tool-quiet',
+        stretchKey: `${watch.turnKey}:tool:${quietTool.startedAt}:${quietTool.lastOutputAt}`,
+        waitedMs: waited,
+        ...(quietTool.name ? { toolName: quietTool.name } : {}),
+        onStallRecorded: (clear) => {
+          watch.clearStalls.add(clear)
+        }
+      })
+      this.arm(sessionId, watch, WORKER_QUIET_TOOL_WAIT_MS)
       return
     }
     const waited = this.now() - watch.activityAt

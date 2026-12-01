@@ -4,6 +4,7 @@ import { PaneTimers } from './program-status/pane-timers'
 import { AgentHookServerIngestNormalization } from './server-ingest-normalization'
 import type { IncomingAgentHookEvent, NormalizedLocalHook } from './server-types'
 import { isValidPaneKey, paneCacheKeyMatchesTab } from './server-status-identity'
+import { WORKER_QUIET_TOOL_WAIT_MS } from '../../runtime/orchestration/workers/turn-stops/worker-model-wait-report'
 
 type ModelWaitHookEvent = Pick<
   AgentHookEventPayload | IncomingAgentHookEvent,
@@ -248,7 +249,8 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
       this.modelWaitTimers.deferUnlessPending(paneKey, delayMs, (key) => {
         void this.modelWaitElapsed(key)
       })
-    const remaining = wait.since + TERMINAL_MODEL_WAIT_MS - Date.now()
+    const limit = wait.tools.size > 0 ? WORKER_QUIET_TOOL_WAIT_MS : TERMINAL_MODEL_WAIT_MS
+    const remaining = wait.since + limit - Date.now()
     if (remaining > 0) {
       rearm(remaining)
       return
@@ -258,10 +260,6 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     const status = this.state.lastStatusByPaneKey.get(paneKey)?.payload
     if (status?.state !== 'working' || status.workingMode === 'monitoring') {
       return this.endModelWait(paneKey)
-    }
-    if (wait.tools.size > 0 && this.batchingPanes.has(paneKey)) {
-      rearm(TERMINAL_MODEL_WAIT_MS)
-      return
     }
     const { since } = wait
     const check = this.terminalPaneLifecycle?.modelWaitElapsed
@@ -296,7 +294,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     }
     // No worker on the pane: nothing to tell anyone until its next hook.
     if (keep) {
-      rearm(TERMINAL_MODEL_WAIT_MS)
+      rearm(limit)
     } else {
       this.endModelWait(paneKey)
     }

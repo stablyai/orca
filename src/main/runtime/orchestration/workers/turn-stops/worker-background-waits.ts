@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- background-wait observation owns its bounded watchdog. */
 import type { AgentPaneChange } from '../../../../agent-hooks/observations/agent-transition-detector'
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
@@ -23,12 +24,15 @@ import {
   type WorkerTurnStopDispatch,
   type WorkerTurnStopReportDeps
 } from './worker-turn-stop-report'
+import { reportWorkerModelWait, WORKER_QUIET_TOOL_WAIT_MS } from './worker-model-wait-report'
+import { awakeNow } from '../../../../power/awake-clock'
 
 export type WorkerBackgroundWaitsDeps = WorkerTurnStopReportDeps & {
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
   getHandle: (paneKey: string) => string | null
   getProcessIncarnation: (handle: string) => string | null
   setTimer: (run: () => void, delayMs: number) => { cancel: () => void }
+  now?: () => number
 }
 
 type PaneWorker = {
@@ -46,6 +50,11 @@ export class WorkerBackgroundWaits {
   private readonly failedSince = new Map<string, number>()
   /** What each waiting pane's background tasks run, for the wake that names them. */
   private readonly waitCommands = new Map<string, string[]>()
+  private readonly quietTimers = new Map<
+    string,
+    { since: number; startedAt: number; cancel: () => void }
+  >()
+  private readonly quietStalls = new Map<string, Set<() => void>>()
   private readonly fallbacks: ChatWorkerBackgroundFallbacks
 
   constructor(private readonly deps: WorkerBackgroundWaitsDeps) {
@@ -78,6 +87,7 @@ export class WorkerBackgroundWaits {
       this.waitingSince.delete(change.paneKey)
       this.failedSince.delete(change.paneKey)
       this.waitCommands.delete(change.paneKey)
+      this.clearQuietWait(change.paneKey)
       this.fallbacks.cancel(change.paneKey)
       console.warn('[orchestration] observing a worker background wait failed', error)
     }
@@ -174,6 +184,7 @@ export class WorkerBackgroundWaits {
       if (workers.length > 0) {
         this.waitingSince.set(paneKey, wait.since)
         this.waitCommands.set(paneKey, wait.commands)
+        this.armQuietWait(paneKey, wait.since, wait.commands)
       }
       for (const worker of workers) {
         observeWorker(
@@ -204,6 +215,7 @@ export class WorkerBackgroundWaits {
     this.waitingSince.delete(paneKey)
     const commands = this.waitCommands.get(paneKey)
     this.waitCommands.delete(paneKey)
+    this.clearQuietWait(paneKey)
     // A chat whose tasks ended without waking it is idle now: its held finish is reported after the
     // quiet period a finish gets, unless the wake turn starts by then.
     if (row?.structuredHost && row.state === 'done') {
@@ -217,6 +229,70 @@ export class WorkerBackgroundWaits {
         observeWorker(worker.db, worker.target, { presence: 'working' }, this.deps)
       }
     }
+  }
+
+  private armQuietWait(paneKey: string, since: number, commands: string[]): void {
+    if (this.quietTimers.get(paneKey)?.since === since) {
+      return
+    }
+    this.clearQuietWait(paneKey)
+    const startedAt = (this.deps.now ?? awakeNow)()
+    const arm = () => {
+      const elapsed = (this.deps.now ?? awakeNow)() - startedAt
+      const timer = this.deps.setTimer(
+        () => {
+          if (this.waitingSince.get(paneKey) !== since) {
+            return
+          }
+          const now = (this.deps.now ?? awakeNow)()
+          const waited = now - startedAt
+          if (waited < WORKER_QUIET_TOOL_WAIT_MS) {
+            arm()
+            return
+          }
+          const row = this.deps.readHookRow(paneKey)
+          if (!row || agentBackgroundWait(row)?.since !== since) {
+            return
+          }
+          for (const worker of this.workersOf(paneKey, row)) {
+            reportWorkerModelWait(
+              worker.db,
+              worker.target,
+              {
+                from: worker.from,
+                kind: 'tool-quiet',
+                stretchKey: `background:${since}`,
+                waitedMs: waited,
+                ...(commands[0] ? { toolName: commands[0] } : {}),
+                onStallRecorded: (clear) => this.recordQuietStall(paneKey, clear)
+              },
+              this.deps
+            )
+          }
+        },
+        Math.max(0, WORKER_QUIET_TOOL_WAIT_MS - elapsed)
+      )
+      this.quietTimers.set(paneKey, { since, startedAt, cancel: timer.cancel })
+    }
+    arm()
+  }
+
+  private clearQuietWait(paneKey: string): void {
+    this.quietTimers.get(paneKey)?.cancel()
+    this.quietTimers.delete(paneKey)
+    const stalls = this.quietStalls.get(paneKey)
+    if (stalls) {
+      for (const clear of stalls) {
+        clear()
+      }
+      this.quietStalls.delete(paneKey)
+    }
+  }
+
+  private recordQuietStall(paneKey: string, clear: () => void): void {
+    const stalls = this.quietStalls.get(paneKey) ?? new Set<() => void>()
+    stalls.add(clear)
+    this.quietStalls.set(paneKey, stalls)
   }
 
   private wakeOrReportChatFinish(

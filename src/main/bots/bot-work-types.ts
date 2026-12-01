@@ -16,6 +16,7 @@ export type BotWorkWorker = {
   idle?: boolean
   progressNote?: string | null
   progressUpdatedAt?: number | null
+  modelWait?: { since: number; toolName?: string }
   /** Its durable record says it was stopped or abandoned. */
   stopped: boolean
   /** Its start failed before any agent ran, as a lost or unknown start can turn out. */

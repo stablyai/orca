@@ -85,7 +85,7 @@ export function botAddressReach(
     const paired = fromPairedComputer ? undefined : runtime.pairedBotRosters.lastRead()
     return bot
       ? { kind: 'bot', receiving: { bot, via: 'alias', chat: null } }
-      : refuse(botNotFound(name, bots, paired))
+      : refuse(botNotFound(name, bots, paired, peerRunHomeLabel(db, sender)))
   }
   if (bots.length === 0) {
     return { kind: 'none' }
@@ -101,6 +101,14 @@ export function botAddressReach(
     return bot ? { kind: 'bot', receiving: { bot, via: 'address', chat } } : { kind: 'none' }
   }
   return mayNameSession(to) ? { kind: 'session' } : { kind: 'none' }
+}
+
+function peerRunHomeLabel(
+  db: OrchestrationDb,
+  sender: OrchestrationCallerIdentity
+): string | undefined {
+  const dispatch = db.getActiveDispatchForIdentity(sender.address, sender.paneKey ?? undefined)
+  return dispatch ? (db.getPeerRun(dispatch.run_id)?.home_label ?? undefined) : undefined
 }
 
 /** Whether an address could reach a bot; decided without waiting, so other mail is stored as before. */

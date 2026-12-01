@@ -10,7 +10,11 @@ export function recordWorkerModelWaitStall(dispatchId: string, stall: FleetModel
   const entry: FleetModelWait =
     stall.toolReturnedAt === undefined
       ? { since: stall.since }
-      : { since: stall.since, toolReturnedAt: stall.toolReturnedAt }
+      : {
+          since: stall.since,
+          toolReturnedAt: stall.toolReturnedAt,
+          ...(stall.toolName ? { toolName: stall.toolName } : {})
+        }
   stalls.set(dispatchId, entry)
   return () => {
     if (stalls.get(dispatchId) === entry) {
@@ -35,5 +39,9 @@ export function readWorkerModelWaitStall(dispatchId: string): FleetModelWait | u
   }
   return entry.toolReturnedAt === undefined
     ? { since: entry.since }
-    : { since: entry.since, toolReturnedAt: entry.toolReturnedAt }
+    : {
+        since: entry.since,
+        toolReturnedAt: entry.toolReturnedAt,
+        ...(entry.toolName ? { toolName: entry.toolName } : {})
+      }
 }

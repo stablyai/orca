@@ -73,6 +73,7 @@ export async function readWorkers(
       ...(read?.progressNote
         ? { progressNote: read.progressNote, progressUpdatedAt: read.progressUpdatedAt ?? null }
         : {}),
+      ...(read?.modelWait ? { modelWait: read.modelWait } : {}),
       stopped: durable?.state === 'stopped' || durable?.state === 'abandoned',
       // Only the start itself: a continued worker ran, whatever its newest follow-up did.
       startFailed:
