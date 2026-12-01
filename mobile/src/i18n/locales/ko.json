@@ -760,7 +760,8 @@
       "copyFailed": "복사 실패",
       "copyMessage": "메시지 복사",
       "selectText": "텍스트 선택",
-      "rewind": "여기로 되감기"
+      "rewind": "여기로 되감기",
+      "title": "메시지"
     },
     "nativeChatImageViewer": {
       "closeImage": "이미지 닫기",
@@ -1289,6 +1290,7 @@
       }
     },
     "messageTime": {
+      "today": "오늘 {{time}}",
       "yesterday": "어제 {{time}}"
     },
     "mcp": {
@@ -1407,6 +1409,11 @@
     },
     "authFailedBannerActions": {
       "repair": "다시 페어링"
+    },
+    "desktopLinkPairing": {
+      "message": "이 휴대전화는 다른 Orca 앱용 링크로 페어링되어 채팅이 숨겨져 있습니다. 컴퓨터의 설정 → 모바일에 있는 코드로 다시 페어링하거나, 서버에서 orca pair --mobile을 실행하세요.",
+      "repair": "다시 페어링",
+      "title": "이 휴대전화에서는 채팅이 숨겨져 있습니다"
     },
     "codexResetCredit": {
       "alreadyAppliedTitle": "이미 재설정됨",
@@ -1539,7 +1546,6 @@
       "editFileNote": "파일 메모 편집",
       "stale": "오래됨",
       "untracked": "추적되지 않음",
-      "notStaged": "스테이징되지 않음",
       "viewed": "확인함",
       "renamedFrom": "이름 변경 전: {{oldPath}}",
       "threadsWhenInSync_one": "이 브랜치가 PR과 일치하면 이 파일의 GitHub 댓글이 여기에 표시됩니다.",
@@ -1568,7 +1574,8 @@
       "deletedLine": "삭제된 줄",
       "deletedLineNumber": "삭제된 {{number}}번 줄",
       "editNoteOnLine": "{{number}}번 줄의 메모 편집",
-      "selectLine": "{{number}}번 줄 선택"
+      "selectLine": "{{number}}번 줄 선택",
+      "fileLine": "{{number}}번째 줄, {{text}}"
     },
     "dragReorderRow": {
       "dragToReorder": "드래그하여 순서 변경",
@@ -1595,9 +1602,7 @@
       "dismissNotice": "알림 닫기"
     },
     "htmlPreview": {
-      "preview": "미리보기",
       "previewRenderedHtml": "렌더링된 HTML 미리보기",
-      "source": "소스",
       "title": "HTML 미리보기",
       "viewHtmlSource": "HTML 소스 보기"
     },
@@ -1879,7 +1884,6 @@
       "title": "파일",
       "search": "파일로 이동",
       "noMatches": "일치하는 파일 없음",
-      "current": "현재",
       "viewedFile": "{{path}} 확인함"
     },
     "native-chat": {
@@ -2347,8 +2351,6 @@
       "unconfirmed": "업로드를 확인할 수 없습니다. 폴더를 확인하세요."
     },
     "fileMarkdownPreview": {
-      "copyLoadedSource": "불러온 Markdown 소스 복사",
-      "copySource": "Markdown 소스 복사",
       "previewMode": "미리보기",
       "sourceMode": "소스",
       "viewPreview": "렌더링된 Markdown 미리보기 표시",
@@ -2409,11 +2411,13 @@
       "notUtf8": "이 파일은 UTF-8 텍스트가 아니어서 여기에서 저장할 수 없습니다",
       "cannotOverwrite": "디스크에 있는 파일을 더 이상 여기에서 편집할 수 없습니다",
       "tooLargeToSave": "너무 커서 휴대폰에서 저장할 수 없습니다",
-      "title": "미리보기"
+      "title": "미리보기",
+      "fileActions": "추가 파일 작업"
     },
     "filePreviewSourceText": {
-      "previewLabel": "파일 미리보기",
-      "truncatedNote": "미리보기가 일부만 표시됩니다. 파일 크기: {{size}}."
+      "truncatedNote": "미리보기가 일부만 표시됩니다. 파일 크기: {{size}}.",
+      "lineNotLoaded": "{{line}}번째 줄은 불러온 부분에 없습니다. 끝부분을 표시합니다.",
+      "linePastEnd": "{{line}}번째 줄은 파일 끝을 넘어갑니다. 끝부분을 표시합니다."
     },
     "markdownPreviewImage": {
       "expandFallback": "이미지 확대",
@@ -2434,6 +2438,10 @@
       "discard": "버리기",
       "restore": "복원",
       "unsavedFrom": "{{time}}의 저장되지 않은 편집"
+    },
+    "filePreviewActions": {
+      "openInSession": "세션에서 열기",
+      "saveFirst": "먼저 변경 사항을 저장하세요"
     }
   },
   "home": {
@@ -3357,9 +3365,6 @@
       "branch": "브랜치",
       "staged": "스테이징됨",
       "unstaged": "스테이징 안 됨",
-      "positionUncommitted": "커밋되지 않은 {{count}}개 중 {{position}}번째",
-      "positionInCommit": "이 커밋의 {{count}}개 중 {{position}}번째",
-      "positionViewed": "{{count}}개 중 {{position}}번째 · {{viewedCount}}개 확인함",
       "commitFiles_one": "파일 {{count}}개",
       "commitFiles_other": "파일 {{count}}개",
       "uncommittedFiles_one": "커밋되지 않은 파일 {{count}}개",
@@ -5730,8 +5735,6 @@
       "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "원래 에이전트 창을 더 이상 열 수 없습니다. 저장된 출력은 여기에 유지됩니다.",
       "allRuns": "모든 실행",
       "scheduledFor": "예약 시간",
-      "capturedTruncated": "캡처: {{date}} · 호스트가 출력을 잘랐습니다",
-      "capturedDate": "캡처: {{date}}",
       "openAgent": "에이전트 열기",
       "retryHistory": "기록 다시 불러오기",
       "fullOutputUnavailable": "전체 출력을 불러오지 못했습니다.",
@@ -6191,6 +6194,7 @@
     },
     "sections": {
       "needsYou": "확인 필요",
+      "failed": "실패",
       "working": "작업 중",
       "done": "완료",
       "offline": "오프라인",
@@ -6293,6 +6297,7 @@
     "homeFile": {
       "offline": "{{host}}이(가) 다시 연결되면 {{file}}이(가) 열립니다.",
       "retry": "다시 시도",
+      "readFailed": "{{name}}을(를) 읽을 수 없습니다",
       "reading": "{{file}} 읽는 중…"
     },
     "soul": {
@@ -6473,6 +6478,7 @@
     },
     "composio": {
       "viaComposio": "Composio 경유",
+      "viaComposioLine": "Composio 경유",
       "group": "Composio의 더 많은 앱",
       "showMore": "더 보기",
       "loading": "Composio 앱을 읽는 중…",
@@ -6806,18 +6812,15 @@
       "looked": "{{time}}에 둘러봄",
       "yesterdayAt": "어제 {{time}}",
       "looking": "둘러보는 중…",
-      "start": "시작",
       "dismiss": "닫기",
       "dismissTitle": "{{title}} 닫기",
-      "showMore_one": "{{count}}개 더 보기",
-      "showMore_other": "{{count}}개 더 보기",
+      "openSource": "{{source}} 열기",
       "empty": "마지막 둘러보기에서 나온 제안이 없습니다.",
       "notYet": "{{name}}이(가) 아직 둘러보지 않았습니다. 설정의 지금 둘러보기로 바로 시작할 수 있으며, 하루에 몇 번 스스로 둘러보기도 합니다.",
       "startFailed": "이 제안은 더 이상 목록에 없습니다.",
       "lookNowRunning": "이미 둘러보는 중입니다.",
       "lookNowPaused": "둘러보려면 봇을 켜세요.",
       "lookNowFailed": "둘러보기를 시작하지 못했습니다. 다시 시도하세요.",
-      "showMore": "{{count}}개 더 보기",
       "newInUpNext": "새 제안 {{count}}개"
     },
     "lookAround": {
@@ -8696,7 +8699,7 @@
     "new": {
       "failed": "봇을 만들지 못했습니다",
       "title": "새 봇",
-      "runsOnHost": "{{host}}에서 실행됩니다.",
+      "runsOnHost": "{{host}}에서 실행됩니다",
       "shuffle": "다른 사진",
       "namePlaceholder": "봇 이름을 지정하세요",
       "purposeLabel": "정체성",

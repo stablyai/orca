@@ -26,6 +26,8 @@ vi.mock('lucide-react-native', () => ({
 vi.mock('../../../../components/mermaid/MermaidDiagram', () => ({
   MermaidDiagram: 'MermaidDiagram'
 }))
+// Remote images fade in on Reanimated, which this renderer can't load.
+vi.mock('../../../../components/motion/ImageFadeIn', () => ({ ImageFadeIn: () => null }))
 vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }))
 vi.mock('expo-haptics', () => ({ impactAsync: vi.fn(), ImpactFeedbackStyle: { Light: 'light' } }))
 

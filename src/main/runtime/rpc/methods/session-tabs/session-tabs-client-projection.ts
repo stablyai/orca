@@ -12,15 +12,9 @@ export function projectSessionTabsForClient(
   clientCapabilities: Parameters<typeof projectSessionTabAgentStatus>[2],
   hosts: ClientHostedPageHosts
 ): RuntimeMobileSessionTabsResult {
-  // Phones draw no agent message cards, so they never pay for sender identity.
-  const { agentSenderAssociations: _desktopOnly, ...phone } = snapshot
   return projectSessionTabBrowserPlacements(
     projectSessionTabFileHosts(
-      projectSessionTabAgentStatus(
-        clientKind === 'mobile' ? phone : snapshot,
-        clientKind,
-        clientCapabilities
-      ),
+      projectSessionTabAgentStatus(snapshot, clientKind, clientCapabilities),
       clientKind
     ),
     clientCapabilities,

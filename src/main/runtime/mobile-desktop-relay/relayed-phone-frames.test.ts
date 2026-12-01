@@ -58,8 +58,8 @@ describe('rewriteRelayedPhoneRequest', () => {
 })
 
 describe('relayed phone capabilities', () => {
-  // The relaying desktop rewrites stream ids and reply bookkeeping, which compressed frames would hide.
-  it('never offers a paired server compressed frames, at auth or on update', () => {
+  // The relaying passthrough socket inflates compressed frames before rewriting, so server->desktop stays compressed.
+  it('offers a paired server compressed frames alongside browser client host capability', () => {
     const phone = ['agent-session.turn-item.v1', COMPRESSED_FRAMES_CLIENT_CAPABILITY]
     const update = JSON.stringify({
       id: 'r1',
@@ -69,6 +69,7 @@ describe('relayed phone capabilities', () => {
 
     expect(relayedPhoneCapabilities(phone)).toEqual([
       'agent-session.turn-item.v1',
+      COMPRESSED_FRAMES_CLIENT_CAPABILITY,
       BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY
     ])
     expect(JSON.parse(declareRelayedPhoneCapabilities(update)).params.clientCapabilities).toEqual(

@@ -1606,7 +1606,6 @@
     "automaticUpdates": {
       "title": "Mises à jour automatiques",
       "description": "Sur les installations de bureau compatibles, Orca télécharge les mises à jour éligibles lors de ses vérifications régulières et redémarre automatiquement pour les installer.",
-      "info": "À propos des mises à jour automatiques",
       "saveFailed": "Impossible d’enregistrer le réglage des mises à jour automatiques."
     },
     "cloudConsole": {
@@ -1761,20 +1760,10 @@
     },
     "updateDelay": {
       "1b4d825e0e": "Délai de mise à jour",
-      "ab7e864374": "À propos du délai de mise à jour",
-      "ee1d96f74a": "Ignorer le délai cette fois",
       "teamManaged": "Défini par votre équipe",
       "description": "Orca attend ce nombre de jours après la publication d’une version avant de la proposer.",
       "none": "Aucun",
-      "availableSoon": "Disponible pour vous {{relative}}",
-      "availableOn": "Disponible pour vous le {{date}} ({{relative}})",
-      "clearedTitle": "Orca {{version}} est disponible",
-      "heldTitle": "Orca {{version}} est en attente",
-      "released": "Publié le {{released}}",
-      "progress": "Temps restant avant la disponibilité d’Orca {{version}}",
       "skipDelayOnceHint": "Rechercher cette version maintenant. Votre réglage du délai reste le même.",
-      "upToDateWithHeld": "Vous êtes à jour. Une version plus récente est en attente jusqu’au {{date}}.",
-      "heldReleaseReady": "Une version plus récente est prête. Recherchez les mises à jour pour l’obtenir.",
       "keywordDelay": "délai",
       "keywordCooldown": "attente",
       "keywordSecurity": "sécurité"
@@ -1932,6 +1921,75 @@
         "add": "Ajouter un serveur pour ce dépôt",
         "files": "Issus des fichiers de ce dépôt",
         "open": "Ouvrir {{file}}"
+      }
+    },
+    "about": {
+      "star": {
+        "starred": "Étoile ajoutée"
+      },
+      "servers": {
+        "readyCount": "{{value0}} prêts",
+        "updateAll": "Tout mettre à jour",
+        "title": "Serveurs",
+        "otherCount": "{{value0}} autres",
+        "confirmOne": "Redémarrer {{name}} ?",
+        "confirmMany": "Redémarrer {{count}} serveurs ?",
+        "liveMayDrop": "Les sessions actives peuvent être coupées.",
+        "sessionsMayDrop": "Coupure de sessions possible",
+        "restartCount": "Redémarrer {{count}} ?",
+        "restartOne": "Redémarrer ?",
+        "updateOne": "Mettre à jour {{name}}",
+        "retryOne": "Réessayer {{name}}",
+        "updatingCount": "{{value0}} en cours",
+        "failedCount": "{{value0}} en échec",
+        "failed": "Échec",
+        "retryAll": "Tout réessayer",
+        "manualHelp": "Mise à jour manuelle de {{name}}",
+        "updateAllNarrow": "Tout",
+        "retryAllNarrow": "Réessayer"
+      },
+      "status": {
+        "browserBlockGuidance": "Arrêtez le processus du navigateur (PID {{pids}}), puis réessayez. Son serveur continue de tourner.",
+        "browserBlockGuidanceMany": "Arrêtez les processus du navigateur (PID {{pids}}), puis réessayez. Leurs serveurs continuent de tourner.",
+        "blocked": "Bloqué",
+        "heldNarrow": "{{version}} dès {{date}}",
+        "notes": "Notes",
+        "checking": "Vérification…",
+        "upToDate": "À jour",
+        "heldUntil": "{{version}} en attente jusqu’au {{date}}",
+        "available": "{{version}} disponible",
+        "latestForMac": "Dernière pour ce Mac",
+        "ready": "{{version}} prête",
+        "installing": "Installation de {{version}}…",
+        "installOnQuit": "Quitter pour installer",
+        "installBlocked": "Installation bloquée",
+        "updateFailed": "Échec de la mise à jour",
+        "checkFailed": "Échec de la vérification",
+        "failed": "Échec",
+        "hideDetails": "Masquer les détails",
+        "showDetails": "Afficher les détails",
+        "hide": "Masquer",
+        "details": "Détails",
+        "copyDetails": "Copier les détails",
+        "copied": "Copié",
+        "copyFailed": "Impossible de copier les détails.",
+        "downloadingPercent": "Téléchargement {{percent}}"
+      },
+      "action": {
+        "checkHeldNow": "Rechercher {{version}} maintenant. Votre réglage de délai reste inchangé.",
+        "check": "Vérifier",
+        "update": "Mettre à jour",
+        "retry": "Réessayer",
+        "skipDelay": "Ignorer le délai",
+        "restart": "Redémarrer",
+        "checkForUpdates": "Rechercher des mises à jour"
+      },
+      "channel": {
+        "unknownVersion": "Orca {{version}} n'est pas une version publiée, son canal ne peut donc pas être changé ici.",
+        "running": "En cours",
+        "title": "Canal",
+        "switch": "Basculer",
+        "unvetted": "Les versions non vérifiées peuvent ne pas fonctionner ; le retour à une version antérieure est possible."
       }
     }
   },
@@ -4395,7 +4453,6 @@
           "statusDownloaded": "Mise à jour prête à être installée",
           "statusError": "Erreur de mise à jour"
         },
-        "b3b02a9d84": "Réessayer",
         "2d6c3703a9": "Vos sessions de terminal et la plupart des chats ne seront pas interrompus pendant la mise à jour."
       },
       "WorktreeJumpPalette": {
@@ -9424,32 +9481,14 @@
           "confirm_running_work_close": "Confirmer avant de fermer des conversations ou terminaux actifs"
         },
         "GeneralSupportSection": {
-          "af7d9f4396": "Merci pour votre soutien !",
           "6922c1fa2b": "Ajouter une étoile à Orca sur GitHub",
-          "511782265b": "Soutenez le projet avec une étoile GitHub.",
-          "55a87e5fd1": "Soutenir Orca",
-          "964acc6bb4": "Ajouter une étoile",
-          "397719bee5": "Ajout de l'étoile...",
-          "cb65c75b11": "Ouverture...",
-          "f2d4f877b2": "Ouvrir GitHub"
+          "964acc6bb4": "Ajouter une étoile"
         },
         "GeneralUpdateSettingsSection": {
-          "8a52ca1d02": "Notes de version",
           "02dc082e70": "Impossible de démarrer le téléchargement de la mise à jour.",
           "ceb579abaf": "Recherche les mises à jour de l'application et installe une version plus récente d'Orca.",
-          "bd79d412f0": "Échec de la vérification des mises à jour. {{value0}}",
-          "b9ad70c30d": "Erreur de mise à jour. {{value0}}",
-          "f40d88390d": "Vous utilisez la dernière version.",
-          "31fd7150cf": "Recherche de mises à jour...",
-          "d69a09b672": "Les mises à jour sont vérifiées automatiquement au lancement.",
           "6d27bd46e3": "Rechercher des mises à jour",
-          "downloadUpdate": "Télécharger la mise à jour",
-          "restartToUpdate": "Redémarrer pour mettre à jour",
-          "versionAvailable": "La version {{version}} est disponible.",
-          "externallyManagedVersionAvailable": "La version {{version}} est disponible. Mettez Orca à jour avec le gestionnaire de paquets de votre système. Orca ne peut pas installer cette version lui-même.",
-          "versionReadyToInstall": "La version {{version}} est prête à être installée.",
-          "versionInstalling": "Installation de la version {{version}} en cours.",
-          "downloadingVersion": "Téléchargement de la version {{version}} ({{percent}} %)…"
+          "externallyManagedVersionAvailable": "La version {{version}} est disponible. Mettez Orca à jour avec le gestionnaire de paquets de votre système. Orca ne peut pas installer cette version lui-même."
         },
         "GeneralWorkspaceSettingsSection": {
           "3d538a98f7": "Choisissez les applications proposées dans le menu « Ouvrir dans » d'un espace de travail.",
@@ -13258,15 +13297,12 @@
         },
         "GeneralRemoteServerUpdates": {
           "serverCount": "{{value0}} serveurs jumelés",
-          "availableCount": "{{value0}} prêts pour la mise à jour",
           "currentCount": "{{value0}} à jour",
           "manualCount": "{{value0}} manuels",
           "offlineCount": "{{value0}} hors ligne",
           "description": "Vérifiez et mettez à jour les serveurs Orca jumelés depuis ce client.",
-          "updating": "Mise à jour des serveurs…",
           "serverCountOne": "1 serveur jumelé",
           "fdd271abf0": "Serveurs Orca distants",
-          "e4e5937469": "Rechercher des mises à jour",
           "newerCount": "Serveurs plus récents que cette application : {{value0}}"
         },
         "RemoteServerUpdateDialog": {
@@ -13285,7 +13321,8 @@
           "liveTabs": "{{value0}} onglets actifs",
           "livePaneOne": "1 volet actif",
           "livePanes": "{{value0}} volets actifs",
-          "dca6780b3a": "Mettre à jour les serveurs distants Orca"
+          "dca6780b3a": "Mettre à jour les serveurs distants Orca",
+          "refreshFailed": "Impossible de vérifier les serveurs associés."
         },
         "RemoteServerUpdateStatus": {
           "checking": "Vérification…",
@@ -13702,32 +13739,18 @@
         },
         "ReleaseChannelSection": {
           "switchFailed": "Impossible de passer à cette version.",
-          "title": "Canal de mise à jour",
-          "description": "Changez de canal de mise à jour ou passez à n’importe quelle version publiée, même ancienne. Vous pouvez revenir à une version antérieure ; les versions non vérifiées peuvent ne pas fonctionner correctement.",
-          "devOnly": "Dév. uniquement",
-          "adhocWarning": "Les versions pour Windows ne sont pas signées. Leur auteur peut cesser de les maintenir. Gardez une version stable à portée de main.",
           "loadingBuilds": "Chargement des versions…",
           "noBuilds": "Aucune version trouvée",
           "refresh": "Actualiser la liste des versions",
-          "switchTo": "Passer à cette version",
-          "alreadyRunning": "Vous utilisez actuellement cette version.",
           "willSwitch": "{{value0}} → {{value1}}",
           "webUnavailable": "Le changement de version est uniquement disponible dans l’application de bureau.",
-          "devChannelUnsupportedAria": "{{value0}} ({{value1}} uniquement)",
-          "devChannelUnsupported": "Les versions du canal « {{value0}} » sont uniquement disponibles pour {{value1}}. Sous Linux, utilisez {{stable}} ou {{rc}}.",
           "downloadInstaller": "Télécharger l’installateur",
           "manualInstallHint": "Les versions du canal « {{value0}} » ne sont pas signées sous Windows. La mise à jour intégrée ne peut donc pas les installer par-dessus une version signée. Exécutez une fois le programme d’installation téléchargé ; Windows affichera un avertissement concernant un éditeur inconnu. Vous pourrez ensuite changer de version depuis ici, y compris pour revenir au canal « {{stable}} ».",
-          "cacheHint": "La liste des versions est mise en cache pendant 5 minutes. Actualisez-la pour rechercher de nouvelles versions.",
           "stableLabel": "Stable",
-          "stableDescription": "Versions stables destinées à un usage courant.",
           "rcLabel": "RC",
-          "rcDescription": "Versions candidates publiées avant une version stable.",
           "hourlyLabel": "Horaire",
-          "hourlyDescription": "Une version générée chaque heure à partir de main.",
           "adhocLabel": "Ponctuel",
-          "adhocDescription": "Versions ponctuelles issues d’une branche pour essayer des changements avant leur fusion.",
-          "devChannelPlatforms": "macOS et Windows",
-          "scheduledWarning": "Ces versions sont publiées sans tests préalables. Les versions pour Windows ne sont pas signées. Gardez une version stable à portée de main."
+          "devChannelPlatforms": "macOS et Windows"
         },
         "VoiceMicrophoneSetting": {
           "systemDefault": "Valeur par défaut du système",
@@ -21876,13 +21899,7 @@
         "stateUnverifiableCount": "{{value0}} au statut indisponible",
         "stateWaitingCount": "{{value0}} en attente",
         "stateWorkingCount": "{{value0}} en cours",
-        "openAgent": "Ouvrir {{value0}}",
-        "needsAttention_one": "{{count}} requiert votre attention",
-        "needsAttention_other": "{{count}} requièrent votre attention",
-        "needsAttention_many": "{{count}} requièrent votre attention",
-        "workerBadge": "Worker",
-        "subagentBadge": "Sous-agent",
-        "nameInMessage": "Ajouter {{name}} au message"
+        "openAgent": "Ouvrir {{value0}}"
       },
       "railLabel": "Vos messages",
       "railImageMessage": "Image jointe",
@@ -24397,43 +24414,10 @@
       "stepCheck": "Vérifier"
     },
     "orchestrationCrew": {
-      "mentionAll": "Mentionner tout le monde",
-      "mentionAgent": "Mentionner {{name}} :",
-      "mentionInMessage": "Mentionner dans le message",
-      "mentionRejected": "Le terminal n'a pas accepté la référence à l'agent. Réessayez.",
-      "title": "Orchestration",
-      "sendingUnavailable": "Envoi indisponible",
-      "workers_one": "{{count}} worker",
-      "workers_other": "{{count}} workers",
-      "workers_many": "{{count}} workers",
-      "managedBy": "Géré par",
-      "managing": "Gère",
-      "talkingWith": "En conversation avec",
-      "collapse": "Réduire le panneau d'orchestration",
-      "show": "Afficher l'orchestration : {{counts}}",
-      "summary": "Orchestration : {{counts}}",
-      "needsYou_one": "{{count}} a besoin de vous",
-      "needsYou_other": "{{count}} ont besoin de vous",
-      "needsYou_many": "{{count}} ont besoin de vous",
-      "waitingPrefix": "Vous attend · ",
-      "noTask": "Aucune tâche partagée",
-      "open": "Ouvrir {{name}}",
-      "more": "Plus pour {{name}}",
-      "openChat": "Ouvrir son chat",
-      "copiedAddress": "Adresse de {{name}} copiée",
-      "copyAddress": "Copier l'adresse",
-      "showDetails": "Afficher la tâche et la réponse de {{name}}",
-      "task": "Tâche",
       "openFailed": "{{name}} : {{detail}}",
       "terminalExited": "Ce terminal s'est fermé.",
       "openOnHost": "Ouvrez cet agent sur {{host}}.",
-      "cannotLocate": "Cet hôte ne trouve pas cet agent. Réessayez.",
-      "reply": "Réponse",
-      "noReply": "Pas encore de réponse",
-      "taskFailed": "Échec",
-      "youPreview": "Vous : {{preview}}",
-      "composerUnavailable": "La zone de message ne peut pas accepter de mention pour le moment",
-      "mentionTip": "Mentionner {{name}}"
+      "cannotLocate": "Cet hôte ne trouve pas cet agent. Réessayez."
     },
     "linearWorkspacePicker": {
       "search": "Rechercher des espaces de travail Linear",
@@ -29511,7 +29495,7 @@
       "newBot": "Nouveau bot",
       "startFromScratch": "Partir de zéro",
       "emptyCardTitle": "Votre coéquipier IA",
-      "emptyTemplates": "Modèles",
+      "emptySkip": "Ignorer",
       "expand": "Déplier la section Bots",
       "collapse": "Replier la section Bots",
       "summary": "{{action}} · bots : {{total}} · à traiter : {{attention}} · non lus : {{unread}} · en activité : {{working}}",
