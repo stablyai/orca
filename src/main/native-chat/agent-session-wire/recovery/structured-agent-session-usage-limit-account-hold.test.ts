@@ -414,3 +414,48 @@ it('keeps a moved cut schedulable when the only room reading is older than a day
   expect(holds.ready('chat', cut, now + 20_000)).toBe(false)
   expect(refreshes).toBe(1)
 })
+
+it('attributes chats pinned to different accounts each to its own, within one selection', async () => {
+  const holds = new UsageLimitAccountHolds()
+  const homeOf = (account: string): LegacyAgentSessionAccountHome => ({
+    variable: 'CODEX_HOME',
+    path: `/homes/${account}`,
+    pinnedAccountId: account
+  })
+  const pinned: Record<string, LegacyAgentSessionAccountHome> = {
+    'chat-a': homeOf('account-a'),
+    'chat-b': homeOf('account-b')
+  }
+  const readings: Record<string, ProviderRateLimits> = {
+    '/homes/account-a': reading({ usedPercent: 100, resetsAt: SWITCHED + 3_600_000 }),
+    '/homes/account-b': reading({ usedPercent: 10, resetsAt: SWITCHED + 3_600_000 })
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attribution reads only these fields
+  const host = {
+    store: {
+      getRecord: (id: string) => ({
+        provider: 'codex',
+        location: { wslDistro: null },
+        accountHome: pinned[id],
+        launchedAccount: { fence: 3, accountHome: HIT },
+        lease: { runtimeFence: 3 }
+      })
+    },
+    launchAccountHome: async (record: { accountHome: LegacyAgentSessionAccountHome }) =>
+      record.accountHome,
+    usageLimitAutoContinue: {
+      accountUsage: async (_provider: string, home: LegacyAgentSessionAccountHome) => ({
+        scope: home.path,
+        account: { key: home.path, read: () => readings[home.path], refresh: () => true }
+      })
+    }
+  } as unknown as Parameters<UsageLimitAccountHolds['attribute']>[1]
+  holds.beginPass(SWITCHED)
+  await holds.attribute('chat-a', host, CUT, SWITCHED)
+  await holds.attribute('chat-b', host, CUT, SWITCHED)
+  const cutA = { ...holds.withSwitchReset('chat-a', CUT), resetsAt: SWITCHED }
+  const cutB = { ...holds.withSwitchReset('chat-b', CUT), resetsAt: SWITCHED }
+  // A's account is spent and holds A; B moved to its own account with room and continues.
+  expect(holds.ready('chat-a', cutA, SWITCHED + 20_000)).toBe(false)
+  expect(holds.ready('chat-b', cutB, SWITCHED + 20_000)).toBe(true)
+})

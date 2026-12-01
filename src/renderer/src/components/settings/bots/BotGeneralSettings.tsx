@@ -29,6 +29,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { useBotSettingsModel } from './use-bot-settings-model'
+import { BotCodexAccountSetting } from './BotCodexAccountSetting'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 
@@ -77,6 +78,7 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
           withPermission={false}
           onChange={(setup) => void setAgentSetup(setup)}
         />
+        <BotCodexAccountSetting bot={bot} update={update} />
       </div>
     </SettingsInsetGroup>
   )

@@ -1,3 +1,4 @@
+import { dispatchBotCodexAccountId } from '../../../../../bots/bot-codex-account'
 import {
   closeStructuredAgentSessionChild,
   type StructuredAgentSessionCloseOptions
@@ -132,6 +133,14 @@ export async function createStructuredWorkerSession(args: {
   options?: Readonly<Record<string, string>>
 }> {
   const sessionId = randomUUID()
+  const pinnedCodexAccountId =
+    args.agent === 'codex'
+      ? dispatchBotCodexAccountId(
+          args.runtime.getOrchestrationDb(),
+          args.dispatchId,
+          args.runtime.bots.list()
+        )
+      : null
   // Register before attach builds child env or missing ORCA_TERMINAL_HANDLE can misroute orchestration to the coordinator.
   // Assert the provisional local scope against the created record; discard non-local sessions.
   const identity = structuredWorkerIdentities.register({
@@ -161,6 +170,8 @@ export async function createStructuredWorkerSession(args: {
       },
       worktree: `id:${args.worktreeId}`,
       agent: args.agent,
+      // The account of the bot that started this exact Dispatch (a helper's: its starter's).
+      ...(pinnedCodexAccountId ? { pinnedCodexAccountId } : {}),
       // Absent, the host seeds the user's saved selection — the same fallback a chat gets.
       ...(args.options ? { options: args.options } : {}),
       // A named model replaces the saved selection so another model's options cannot ride along.

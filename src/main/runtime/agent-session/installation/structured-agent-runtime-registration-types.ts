@@ -53,6 +53,8 @@ export type StructuredAgentAccountHomeRequest = {
   workspacePath: (() => Promise<string>) | null
   /** The permission mode a new chat starts in, when it names one. */
   permissionMode?: string
+  /** A saved account the chat is pinned to (its bot's Codex account); agents without pins ignore it. */
+  pinnedAccountId?: string
 }
 
 /** What resolving an account may ask of the runtime around it. */

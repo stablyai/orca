@@ -2994,7 +2994,12 @@
       "soulEdit": "Editar",
       "soulStats": "{{lines}} linhas · {{words}} palavras",
       "soulDoubleClickHint": "Clique duas vezes para editar",
-      "soulEmpty": "Nenhuma instrução ainda. Clique duas vezes ou selecione Editar para escrever."
+      "soulEmpty": "Nenhuma instrução ainda. Clique duas vezes ou selecione Editar para escrever.",
+      "codexAccount": "Conta do Codex",
+      "codexAccountDescription": "Usada pelas novas conversas e workers do Codex que este bot inicia. Cada conversa mantém a conta com que começou.",
+      "codexAccountFollowSelection": "Igual à conta selecionada",
+      "codexAccountMissing": "Conta removida",
+      "codexAccountUnavailable": "Não foi possível ler as contas do Codex"
     },
     "automaticUpdates": {
       "title": "Atualizações automáticas",

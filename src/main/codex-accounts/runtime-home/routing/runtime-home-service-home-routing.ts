@@ -30,9 +30,9 @@ import { ManagedCodexHomeTemporarilyUnavailableError } from '../../managed-homes
 import { syncLegacySharedCodexConfigForRetainedPanes } from '../legacy-host/legacy-shared-config-compatibility'
 import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import type { CodexRateLimitHomeResolution } from '../runtime-home-service-types'
-import { CodexRuntimeHomeManagedHome } from './runtime-home-service-managed-home'
+import { CodexRuntimeHomePinnedAccount } from './runtime-home-service-pinned-account'
 
-export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHome {
+export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomePinnedAccount {
   getHostCodexHomePathsForSessionDiscovery(): string[] {
     // Transcript polling must resolve the mirror path without creating it.
     const homes = [resolveOrcaManagedCodexHomePath()]

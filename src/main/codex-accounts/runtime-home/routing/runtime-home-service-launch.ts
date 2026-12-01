@@ -22,6 +22,7 @@ import { CodexRuntimeHomeRouting } from './runtime-home-service-home-routing'
 import { blockedWslDistroForExec } from '../../../wsl/discovery/wsl-background-exec-gate'
 import { getWslHomeAsync } from '../../../wsl/discovery/distro-catalog'
 import type { CodexHomeLaunchOptions } from '../runtime-home-service-types'
+import { CodexPinnedAccountUnavailableError } from '../../managed-homes/codex-pinned-account-error'
 
 export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
   protected initializeLastSyncedState(): void {
@@ -42,6 +43,15 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     launchEnv?: NodeJS.ProcessEnv,
     options?: CodexHomeLaunchOptions
   ): string | null {
+    if (options?.pinnedAccountId) {
+      if (target?.runtime === 'wsl') {
+        throw new CodexPinnedAccountUnavailableError(options.pinnedAccountId, 'wsl')
+      }
+      return this.preparePinnedManagedHomeForLaunch(
+        options.pinnedAccountId,
+        options.deferConfigSync
+      )
+    }
     if (target?.runtime === 'wsl') {
       const wslTarget = this.resolveWslDefaultTarget(target)
       const homePath = this.getWslCodexHomePathForSelection(wslTarget)
@@ -93,7 +103,13 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
   }
 
   /** Resolve the launch home without side effects for catalog reads; null means real ~/.codex. */
-  resolveHostCodexHomePathForLaunchReadOnly(launchEnv?: NodeJS.ProcessEnv): string | null {
+  resolveHostCodexHomePathForLaunchReadOnly(
+    launchEnv?: NodeJS.ProcessEnv,
+    pinnedAccountId?: string
+  ): string | null {
+    if (pinnedAccountId) {
+      return this.resolvePinnedManagedHostHome(pinnedAccountId)
+    }
     const selfContainedAccount = this.getSelfContainedManagedHostAccount()
     if (selfContainedAccount) {
       const resolved = this.resolveSelfContainedManagedHome(selfContainedAccount)
@@ -120,6 +136,14 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     launchEnv?: NodeJS.ProcessEnv,
     options?: CodexHomeLaunchOptions
   ): Promise<string | null> {
+    if (options?.pinnedAccountId && target?.runtime !== 'wsl') {
+      // Codex must start on linked history; only the pinned home's pass is awaited.
+      await this.prepareAccountHistory(this.resolvePinnedManagedHostHome(options.pinnedAccountId), {
+        forLaunch: true
+      })
+      this.prepareAllAccountHistoryInBackground()
+      return this.prepareForCodexLaunch(target, launchEnv, options)
+    }
     if (target?.runtime !== 'wsl') {
       // Codex must start on linked history, so the launched home's pass finishes first; the
       // selection or the setting may change while it runs, so prepare until both held still.

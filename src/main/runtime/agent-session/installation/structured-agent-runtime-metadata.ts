@@ -140,9 +140,10 @@ async function resolveCodexAccountHomePath(
   request: StructuredAgentAccountHomeRequest,
   services: StructuredAgentAccountHomeServices
 ): Promise<string> {
-  const { launchEnv, purpose, workspacePath, location } = request
+  const { launchEnv, purpose, workspacePath, location, pinnedAccountId } = request
   const codexHome = await resolveStructuredCodexAccountHomePath({
     launchEnv,
+    ...(pinnedAccountId ? { accountId: pinnedAccountId } : {}),
     resolveLaunchHome:
       purpose === 'launch' ? services.prepareCodexLaunchHome : services.readCodexLaunchHome
   })
@@ -170,11 +171,13 @@ export const STRUCTURED_AGENT_RUNTIME_CATALOG: readonly StructuredAgentRuntimeCa
       ...CODEX_CLI_CONVERSATIONS,
       supportsLocation: (location) => supportsCodexStructuredLocation(location),
       launchFollowsSelection: () => true,
-      resolveAccountHome: async (request, services) =>
-        agentSessionAccountHome(
+      resolveAccountHome: async (request, services) => ({
+        ...agentSessionAccountHome(
           CODEX_STRUCTURED_AGENT,
           await resolveCodexAccountHomePath(request, services)
-        )
+        ),
+        ...(request.pinnedAccountId ? { pinnedAccountId: request.pinnedAccountId } : {})
+      })
     }
   },
   {

@@ -44,14 +44,24 @@ import { normalizeBotSidebarView } from '../../../../shared/bots/bot-sidebar-vie
 import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
 import { refuseUnsavedFolderDrafts } from '../../repositories/folder-workspace-deletion'
+import { assertBotCodexAccountAssignable } from '../../../bots/bot-codex-account'
 
 async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (params.updates.slackMirror !== undefined) {
     ownerOnly(context, 'Only the owner can change what posts to Slack')
   }
-  const { members, addMembers: added, permissionMode } = params.updates
+  const { members, addMembers: added, permissionMode, codexAccountId } = params.updates
   if (members !== undefined || added !== undefined || permissionMode !== undefined) {
     ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
+  }
+  if (codexAccountId !== undefined) {
+    ownerOnly(context, 'Only your owner picks the Codex account a bot runs on, in Orca.')
+    if (codexAccountId !== null) {
+      assertBotCodexAccountAssignable(
+        context.runtime.requireStore().getSettings().codexManagedAccounts ?? [],
+        codexAccountId
+      )
+    }
   }
   const bot = await context.runtime.bots.update(params.botId, params.updates)
   if (params.updates.skillProjects !== undefined) {

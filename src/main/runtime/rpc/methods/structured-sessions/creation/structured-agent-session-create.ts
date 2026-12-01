@@ -66,6 +66,8 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   forkFrom?: { sessionId: string; throughItemId: string }
   resumeFrom?: StructuredAgentSessionResumeSource
   structuredAgentCliSourceEvidence?: StructuredAgentCliSourceEvidence
+  /** The Codex account a new chat is pinned to (a worker's starting bot's); absent, its bot home's. */
+  pinnedCodexAccountId?: string
   /** Explicit picks override seed keys at rest; acquired in-process launches replace the seed. */
   optionsMode?: 'replace-model-selection'
   options?: Readonly<Record<string, string>>
@@ -99,6 +101,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
     agent: args.agent,
     callerKey: args.caller.callerKey,
     structuredAgentCliSourceEvidence,
+    ...(args.pinnedCodexAccountId ? { pinnedCodexAccountId: args.pinnedCodexAccountId } : {}),
     ...(args.resumeFrom ? { resumeFrom: args.resumeFrom } : {}),
     ...(args.forkFrom ? { forkFrom: args.forkFrom } : {})
   })
@@ -280,6 +283,8 @@ export async function createStructuredAgentSessionForWorktree(args: {
   optionsMode?: 'replace-model-selection'
   options?: Readonly<Record<string, string>>
   tabId?: string
+  /** The Codex account a new chat is pinned to (a worker's starting bot's); absent, its bot home's. */
+  pinnedCodexAccountId?: string
   /** Create without starting the agent; its first message starts it. */
   atRest?: true
   /** False publishes no tab; use `createBackgroundStructuredAgentSession`, which also keeps a restart from restoring one. */

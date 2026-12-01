@@ -9,6 +9,10 @@ export type LegacyAgentSessionAccountHome = {
   variable: string
   /** Host-resolved absolute path in the execution host's own path syntax. */
   path: string
+  /** The saved account the chat is pinned to (its bot's): every start, resume included, launches
+   *  there and nowhere else, whatever the selection. Absent, it follows the selection. Older builds
+   *  ignore it. */
+  pinnedAccountId?: string
 }
 
 export type OpenCodeAccountLocator =
@@ -65,6 +69,13 @@ export function agentSessionAccountHomesEqual(
     )
   }
   return right.locator.kind === 'unmanaged'
+}
+
+/** The saved account `home` pins its chat to, if any; a partial record view may carry no home. */
+export function pinnedAgentSessionAccountId(
+  home: AgentSessionAccountHome | null | undefined
+): string | null {
+  return home && isLegacyAgentSessionAccountHome(home) ? (home.pinnedAccountId ?? null) : null
 }
 
 /** The account home of `agent` at `path`. */
@@ -142,7 +153,10 @@ export function isAgentSessionAccountHome(value: unknown): value is AgentSession
       typeof value.variable === 'string' &&
       ENVIRONMENT_VARIABLE_NAME.test(value.variable) &&
       'path' in value &&
-      isBoundedAccountString(value.path, MAX_PATH_LENGTH)
+      isBoundedAccountString(value.path, MAX_PATH_LENGTH) &&
+      (!('pinnedAccountId' in value) ||
+        value.pinnedAccountId === undefined ||
+        isBoundedAccountString(value.pinnedAccountId, MAX_LAUNCHED_ACCOUNT_ID_CHARS))
     )
   }
   if (
