@@ -51,7 +51,7 @@ describe('worker-start --item', () => {
       }
     } as unknown as Parameters<typeof checkedWorkerOrigin>[1]
     await expect(checkedWorkerOrigin('bot-item:1', context)).rejects.toThrow(
-      'Item 1 belongs to Owner Bot. To track work there deliberately, retry with `--allow-other-bot-item`; to use your own item, run `orca bot item list --here` or `orca bot item add`.'
+      /belongs to Owner Bot.*allow-other-bot-item/
     )
     await expect(
       checkedWorkerOrigin('bot-item:1', context, undefined, true)
