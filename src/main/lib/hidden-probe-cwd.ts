@@ -135,13 +135,11 @@ export async function recoverHiddenProbeCwd(
     return concurrent
   }
   cachedHiddenProbeCwds.delete(match.targetCwd)
-  const recovery = (async (): Promise<string | null> => {
+  const recovery = (async (): Promise<string> => {
     try {
       const realCwd = await ensureSafeHiddenProbeCwdAsync(match.targetCwd)
       cachedHiddenProbeCwds.set(match.targetCwd, { realCwd, recoveredAt: performance.now() })
       return realCwd
-    } catch {
-      return null
     } finally {
       inFlightRecoveries.delete(cwd)
     }

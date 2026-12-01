@@ -151,22 +151,18 @@ async function fetchViaRpc(options?: CodexRateLimitFetchOptions): Promise<Provid
       initTimeoutMs: wslCodex ? WSL_RPC_INIT_TIMEOUT_MS : RPC_INIT_TIMEOUT_MS,
       rpcTimeoutMs: wslCodex ? WSL_RPC_TIMEOUT_MS : RPC_TIMEOUT_MS,
       fetchOptions: options,
-      onSpawnError: (error) => {
-        spawnError ??= error
-      },
+      onSpawnError: (error) => (spawnError ??= error),
       terminate: () => terminateCodexProbeChild(child)
     })
     return { result, spawnError }
   }
   const cwd = wslCodex ? resolveWslInteropSpawnCwd() : resolveHiddenProbeCwd()
   const first = await runRpcProbe(cwd)
-  if (!wslCodex && !options?.signal?.aborted && first.spawnError) {
-    const recoveredCwd = await recoverHiddenProbeCwd(cwd, first.spawnError)
-    if (recoveredCwd !== null) {
-      return (await runRpcProbe(recoveredCwd)).result
-    }
-  }
-  return first.result
+  const recoveredCwd =
+    !wslCodex && !options?.signal?.aborted && first.spawnError
+      ? await recoverHiddenProbeCwd(cwd, first.spawnError)
+      : null
+  return recoveredCwd !== null ? (await runRpcProbe(recoveredCwd)).result : first.result
 }
 
 export function consumeCodexRateLimitResetCredit(options: {
@@ -310,11 +306,14 @@ async function readCodexRateLimits(
         : (wslBackendResult ?? rejection)
     }
     rpcFailure = rpcResult
-  } catch {
+  } catch (error) {
     if (options?.signal?.aborted) {
       return abortedCodexRateLimitResult()
     }
-    rpcFailure = codexUnavailable('RPC failed', 'error')
+    rpcFailure = codexUnavailable(
+      error instanceof Error && error.message ? error.message : 'RPC failed',
+      'error'
+    )
   }
 
   // Interactive Codex keystrokes can accept startup dialogs, including updates; read HTTP usage instead (#17415).
