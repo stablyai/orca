@@ -34,12 +34,7 @@ export {
   isClaudeQueryClosed,
   runClaudeControl
 }
-export type {
-  ClaudeControlOptions,
-  ClaudeControlQuery,
-  ClaudeMcpAuthentication,
-  ClaudeMcpControls
-}
+export type { ClaudeControlOptions, ClaudeControlQuery, ClaudeMcpAuthentication, ClaudeMcpControls }
 
 export type ClaudeControlSurface = {
   interrupt: (
@@ -144,8 +139,7 @@ export function createClaudeControlSurface(query: ClaudeControlQuery): ClaudeCon
     backgroundTask: (toolUseId, options) =>
       runClaudeControl(
         'background_tasks',
-        (signal) =>
-          invokeClaudeQueryControl(query, signal, () => query.backgroundTasks(toolUseId)),
+        (signal) => invokeClaudeQueryControl(query, signal, () => query.backgroundTasks(toolUseId)),
         options?.timeoutMs,
         options?.signal
       ),
