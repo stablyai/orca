@@ -12,6 +12,8 @@ import { cn } from '@/lib/class-names'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
+import type { HostMarkAppearance } from '../../../../../../shared/execution-host/appearance/host-mark-appearance'
+import { HostMark } from '../../host-mark/HostMark'
 import { formatSparseDirectoryPreview } from '../controller/worktree-card-model'
 import { DetachedHeadIcon } from './worktree-card-glyphs'
 
@@ -68,10 +70,12 @@ export function WorktreeCardRepoChip({
 
 export function WorktreeCardRuntimeHostMark({
   disconnected,
-  hostLabel
+  hostLabel,
+  mark
 }: {
   disconnected: boolean
   hostLabel: string | null
+  mark?: HostMarkAppearance
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -81,6 +85,8 @@ export function WorktreeCardRuntimeHostMark({
           {disconnected ? (
             // This surface shows runtime disconnection passively; reconnect controls belong to host management.
             <ServerOff className="size-3 text-destructive" />
+          ) : mark ? (
+            <HostMark mark={mark} />
           ) : (
             <Server className="size-3 text-muted-foreground" />
           )}

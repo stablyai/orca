@@ -28,6 +28,7 @@ import {
 } from './worktree-card-model'
 import { getDeleteStateForWorktreeHost } from '../../workspace-actions/deletion/worktree-delete-state-host-match'
 import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
+import { useHostMarkAppearances } from '../../host-mark/host-mark-appearances'
 
 // Non-hook helper so React Compiler does not treat `useAppStore.getState()` as a bare hook reference.
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
@@ -219,6 +220,8 @@ export function useWorktreeCardFoundation({
   const runtimeHostLabel = runtimeHostId
     ? (getHostDisplayLabelOverrides(settings).get(runtimeHostId) ?? runtimeEnvironmentName)
     : null
+  const hostMarkAppearances = useHostMarkAppearances()
+  const hostMark = runtimeHostId ? hostMarkAppearances.get(runtimeHostId) : undefined
   // Missing runtime probe data means unknown, not disconnected.
   const isRuntimeDisconnected = useRuntimeHostDisconnected(runtimeOwnerEnvironmentId || null)
   const [titleRenaming, setTitleRenaming] = useState(false)
@@ -264,6 +267,7 @@ export function useWorktreeCardFoundation({
     parsedRepoHost,
     runtimeHostId,
     runtimeHostLabel,
+    hostMark,
     isRuntimeDisconnected,
     titleRenaming,
     setTitleRenaming,

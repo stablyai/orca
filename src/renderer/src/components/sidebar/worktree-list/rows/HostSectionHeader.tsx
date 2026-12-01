@@ -9,6 +9,8 @@ import { HostSectionHeaderMenu } from './HostSectionHeaderMenu'
 import { stopRepoHeaderMenuEvent } from './header-event-guards'
 import { getHostHeaderDetail } from './host-header-detail'
 import { getVmStateLabel, VmStateIcon } from '../../workspace-card/surface/WorktreeCardVmStateBadge'
+import type { HostMarkAppearance } from '../../../../../../shared/execution-host/appearance/host-mark-appearance'
+import { HostMark } from '../../host-mark/HostMark'
 
 function SectionMetricsBadge({ count }: { count: number }): React.JSX.Element {
   const t = useTranslate()
@@ -55,10 +57,12 @@ function HostHeaderHealthIcon({
 /** A VM host's server glyph with its lifecycle as a corner badge, like an avatar's status dot. */
 function VmHostIcon({
   state,
-  muted
+  muted,
+  mark
 }: {
   state: NonNullable<HostHeaderRow['vmState']>
   muted: boolean
+  mark?: HostMarkAppearance
 }): React.JSX.Element {
   const t = useTranslate()
   const label = getVmStateLabel(state, t)
@@ -66,14 +70,22 @@ function VmHostIcon({
     <Tooltip>
       <TooltipTrigger asChild>
         <span
-          className="relative inline-flex size-3.5 shrink-0"
+          // Why: the tile is wider than the glyph; a 14px wrapper puts the badge over its colon.
+          className={cn('relative inline-flex shrink-0', mark ? 'h-3.5 w-[19px]' : 'size-3.5')}
           data-host-header-vm-state={state}
           aria-label={label}
           role="img"
         >
-          <Server
-            className={cn('size-3.5', muted ? 'text-muted-foreground/80' : 'text-muted-foreground')}
-          />
+          {mark ? (
+            <HostMark mark={mark} />
+          ) : (
+            <Server
+              className={cn(
+                'size-3.5',
+                muted ? 'text-muted-foreground/80' : 'text-muted-foreground'
+              )}
+            />
+          )}
           {/* The ring in the sidebar color cuts the badge out of the glyph so it reads at 8px. */}
           <span className="absolute -right-1 -bottom-1 inline-flex size-2.5 items-center justify-center rounded-full bg-worktree-sidebar ring-1 ring-worktree-sidebar">
             <VmStateIcon state={state} sizeClassName="size-2" />
@@ -132,7 +144,10 @@ export function HostSectionHeader({
         }}
       >
         {row.vmState ? (
-          <VmHostIcon state={row.vmState} muted={isSuspended} />
+          <VmHostIcon state={row.vmState} muted={isSuspended} mark={row.mark} />
+        ) : row.mark ? (
+          // Why: keep the host's identity while offline; the muted row already says it is down.
+          <HostMark mark={row.mark} className={isDisconnected ? 'opacity-50' : undefined} />
         ) : isDisconnected ? (
           <ServerOff className="size-3.5 shrink-0 text-muted-foreground/80" />
         ) : (

@@ -11,7 +11,7 @@ import {
 import { connectionManager, persistedStore, portForwardManager } from './ssh-ipc-context'
 import { broadcastSshTargetRemoved } from './ssh-renderer-broadcast'
 import { sshDesktopHost } from '../../ssh/application/ssh-desktop-host'
-import { clearHostSettingOverride } from '../../../shared/execution-host/host-setting-overrides'
+import { clearHostOverrides } from '../../../shared/execution-host/host-setting-overrides'
 import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { runTargetLifecycle } from './ssh-target-lifecycle-queue'
 import { forgetPortForwardRestoreState } from './ssh-managed-port-forward-restore'
@@ -65,18 +65,18 @@ export async function removeRegisteredSshTarget(
     }
   })
   // Every removal (Settings, CLI, paired client, a recipe VM's cleanup) ends here: the window
-  // drops the target's live state, and its rename must not outlive it.
+  // drops the target's live state, and its overrides (rename, color) must not outlive it.
   broadcastSshTargetRemoved(targetId)
-  dropRemovedSshTargetDisplayLabel(targetId)
+  dropRemovedSshTargetOverrides(targetId)
 }
 
-function dropRemovedSshTargetDisplayLabel(targetId: string): void {
+function dropRemovedSshTargetOverrides(targetId: string): void {
   if (!persistedStore) {
     return
   }
   const settings = persistedStore.getSettings()
   const current = settings.hostSettingOverrides
-  const next = clearHostSettingOverride(settings, toSshExecutionHostId(targetId), 'displayLabel')
+  const next = clearHostOverrides(settings, toSshExecutionHostId(targetId))
   if (current && next !== current) {
     persistedStore.updateSettings({ hostSettingOverrides: next }, { notifyListeners: true })
   }

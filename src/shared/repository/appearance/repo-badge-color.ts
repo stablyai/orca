@@ -1,3 +1,11 @@
+import {
+  channelsLuminance,
+  compositeOver,
+  contrastRatio,
+  hexChannels,
+  toHex
+} from '../../appearance/color-contrast'
+
 export const REPO_COLORS = [
   '#737373', // neutral
   '#ef4444', // red
@@ -39,13 +47,6 @@ export function resolveRepoBadgeColor(value: unknown): string {
   return normalizeRepoBadgeColor(value) ?? DEFAULT_REPO_BADGE_COLOR
 }
 
-function hexChannels(hex: string): number[] {
-  return [1, 3, 5].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16))
-}
-
-const toHex = (channels: number[]): string =>
-  `#${channels.map((value) => Math.round(value).toString(16).padStart(2, '0')).join('')}`
-
 // Soft tint: a translucent wash of the color with letters in a deeper (light theme) or brighter
 // (dark theme) shade of the same hue, so the mark keeps one hue instead of white/black text.
 const SOFT_FILL_ALPHA = 0.2
@@ -57,23 +58,6 @@ export type SoftMarkColors = { background: string; foreground: string }
 const MIN_SOFT_TEXT_CONTRAST = 6
 // Worst-case card surfaces marks sit on: --worktree-sidebar-accent (#353535 dark, #eaeaea light).
 const SOFT_SURFACE = { dark: [53, 53, 53], light: [234, 234, 234] }
-
-function compositeOver(fg: number[], bg: number[], alpha: number): number[] {
-  return fg.map((value, index) => Math.round(value * alpha + bg[index] * (1 - alpha)))
-}
-
-function channelsLuminance(channels: number[]): number {
-  const [r, g, b] = channels.map((value) => {
-    const unit = value / 255
-    return unit <= 0.03928 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4
-  })
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b
-}
-
-function contrastRatio(a: number[], b: number[]): number {
-  const [light, dark] = [channelsLuminance(a), channelsLuminance(b)].sort((x, y) => y - x)
-  return (light + 0.05) / (dark + 0.05)
-}
 
 export function softMarkColors(color: unknown, scheme: 'light' | 'dark'): SoftMarkColors {
   const channels = hexChannels(resolveRepoBadgeColor(color))

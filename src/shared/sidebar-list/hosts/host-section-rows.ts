@@ -11,6 +11,7 @@ import type {
   ExecutionHostHealth,
   ExecutionHostVmState
 } from '../../execution-host/execution-host-health'
+import type { HostMarkAppearance } from '../../execution-host/appearance/host-mark-appearance'
 import type { RuntimeCompatVerdict } from '../../remote-runtime/protocol/protocol-compat'
 import type { RuntimeHostBlockedReason } from '../../remote-runtime/host-status/runtime-host-status'
 import type { SshConnectionStatus } from '../../remote-runtime/ssh/ssh-types'
@@ -36,6 +37,8 @@ export type HostHeaderRow = {
   // A VM-backed host's lifecycle explains suspended/waking/resume-failed without a transport fault.
   vmState?: ExecutionHostVmState
   connectionStatus?: SshConnectionStatus
+  /** Sidebar tile for this host; absent for the local host. */
+  mark?: HostMarkAppearance
   collapsed: boolean
   count: number
 }
@@ -53,6 +56,7 @@ export type HostSectionOption = {
   blockedReason?: RuntimeHostBlockedReason
   vmState?: ExecutionHostVmState
   connectionStatus?: SshConnectionStatus
+  mark?: HostMarkAppearance
 }
 
 function getRowHostId(row: Row, defaultHostId: ExecutionHostId): ExecutionHostId | null {
@@ -302,6 +306,7 @@ export function addHostSectionRows(args: {
       ...(host.blockedReason ? { blockedReason: host.blockedReason } : {}),
       ...(host.vmState ? { vmState: host.vmState } : {}),
       connectionStatus: host.connectionStatus,
+      ...(host.mark ? { mark: host.mark } : {}),
       collapsed,
       count: countWorkspaceRows(hostRows)
     })

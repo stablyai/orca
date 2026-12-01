@@ -23,6 +23,8 @@ import {
   isRemoteServerUpdateInFlight
 } from './runtime-server-row-presentation'
 import { RuntimeRepairDialog } from '../../../runtime-access/RuntimeRepairDialog'
+import { HostMarkDialog } from '@/components/sidebar/host-mark/HostMarkDialog'
+import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { RuntimeServerRowDetails } from './runtime-server-row-details'
 import { RuntimeServerRowMenuItems } from './runtime-server-row-menu'
 import { useRuntimeServerRowState } from './runtime-server-row-state'
@@ -109,6 +111,7 @@ export function RuntimeServerRow({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const [repairOpen, setRepairOpen] = useState(false)
+  const [appearanceOpen, setAppearanceOpen] = useState(false)
   const [sshDialogOpen, setSshDialogOpen] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const row = useRuntimeServerRowState(environment, details)
@@ -368,6 +371,7 @@ export function RuntimeServerRow({
               setSshDialogOpen(true)
             }}
             onToggleDetails={() => setExpanded((v) => !v)}
+            onAppearance={() => setAppearanceOpen(true)}
             onRemove={() => onRemove(environment)}
           />
         }
@@ -378,6 +382,12 @@ export function RuntimeServerRow({
         onOpenChange={setRepairOpen}
         environmentId={environment.id}
         name={environment.name}
+      />
+      <HostMarkDialog
+        open={appearanceOpen}
+        onOpenChange={setAppearanceOpen}
+        hostId={toRuntimeExecutionHostId(environment.id)}
+        label={environment.name}
       />
       {showSshAccess && sshAccessApi ? (
         <RuntimeSshAccessDialog

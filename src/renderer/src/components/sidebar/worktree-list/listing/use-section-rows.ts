@@ -45,12 +45,14 @@ import {
   toPendingCreationRefs
 } from './pending-worktree-creation-keys'
 import { selectEphemeralVmHostLifecycles } from '@/store/slices/ephemeral-vm/ephemeral-vm-lifecycle'
+import { resolveHostMarkAppearancesForState } from '../../host-mark/host-mark-appearances'
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 const EMPTY_WORKSPACE_STATUSES: SectionRowsArgs['workspaceStatuses'] = []
 
 function createSidebarHostOptionsSelector() {
   let prev: Parameters<typeof buildSidebarHostOptions>[0] | undefined
+  let prevSshTargetGenerations: AppState['sshTargetGenerations'] | undefined
   let result: SidebarHostOption[] = []
   return (
     state: AppState,
@@ -70,6 +72,7 @@ function createSidebarHostOptionsSelector() {
       prev.settings === settings &&
       prev.runtimeStatusByEnvironmentId === statuses &&
       prev.runtimeEnvironments === state.runtimeEnvironments &&
+      prevSshTargetGenerations === state.sshTargetGenerations &&
       prev.hostLabelOverrides === hostLabelOverrides &&
       prev.wslHostStatuses === state.wslHostStatuses &&
       prev.wslHostsEnabled === wslHostsEnabled &&
@@ -91,7 +94,11 @@ function createSidebarHostOptionsSelector() {
       wslHostServerFilesMissing,
       ephemeralVmHosts
     }
-    const next = buildSidebarHostOptions(prev)
+    prevSshTargetGenerations = state.sshTargetGenerations
+    const next = buildSidebarHostOptions({
+      ...prev,
+      hostMarkAppearances: resolveHostMarkAppearancesForState(state)
+    })
     if (!persistedUIValuesEqual(result.map(sidebarHostSemantics), next.map(sidebarHostSemantics))) {
       result = next
     }
