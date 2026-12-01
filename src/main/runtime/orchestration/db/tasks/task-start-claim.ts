@@ -1,4 +1,4 @@
-import type { TaskRow } from '../orchestration-records'
+import type { DispatchContextRow, TaskRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { taskNotStartableError } from '../../coordinator/dispatch/task-dispatch-refusal'
 import {
@@ -7,7 +7,8 @@ import {
 } from '../remote-owned/remote-placement-hold'
 import {
   getRemoteDispatch,
-  isRemoteAttemptSettledForRetry
+  isRemoteAttemptSettledForRetry,
+  type RemoteDispatchRow
 } from '../remote-owned/remote-dispatch-records'
 
 /**
@@ -19,7 +20,7 @@ export function claimTaskForStart(
   db: OrchestrationDb,
   task: TaskRow,
   start: { retryOf?: string; onServer?: string; retriesAttemptHere?: boolean }
-): { priorFailures: number } {
+): { priorFailures: number; localPrior?: DispatchContextRow; remotePrior?: RemoteDispatchRow } {
   const placement = getLiveRemotePlacement(db, task.id)
   if (placement?.state === 'reserved') {
     throw taskNotStartableError(
@@ -50,6 +51,7 @@ export function claimTaskForStart(
     return { priorFailures: 0 }
   }
   let priorFailures = 0
+  let localPrior: DispatchContextRow | undefined
   const remotePrior =
     start.retryOf && placement?.dispatch_id === start.retryOf
       ? getRemoteDispatch(db, start.retryOf)
@@ -102,11 +104,12 @@ export function claimTaskForStart(
     }
     // Only a retry chain inherits failures; a fresh start after a worker exit keeps its own count.
     priorFailures = prior.failure_count
+    localPrior = prior
   } else {
     requireReadyTask(db, task)
   }
   retireRemotePlacement(db, task.id)
-  return { priorFailures }
+  return { priorFailures, localPrior, remotePrior }
 }
 
 function requireReadyTask(db: OrchestrationDb, task: TaskRow): void {

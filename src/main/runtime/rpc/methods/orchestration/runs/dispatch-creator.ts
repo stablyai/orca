@@ -24,13 +24,12 @@ export function resolveDispatchCreator(
   })
   // A chat's workers report where the turn that started them came from.
   const chatSession = sessionCallerOf(callerSession)
-  const turnSource =
+  const source =
     chatSession &&
     runtime
       .getExternalConversationSeam()
-      ?.conversationTurn(runtimeChatHost(runtime), chatSession.sessionId)
-      ? { turnSource: 'connector' as const }
-      : {}
+      ?.conversationTurnSource(runtimeChatHost(runtime), chatSession.sessionId)
+  const turnSource = source ? { turnSource: source } : {}
   if (caller.terminalHandle === null) {
     // A handle-less session: its Orca session id is its whole identity.
     return caller.orcaSessionId

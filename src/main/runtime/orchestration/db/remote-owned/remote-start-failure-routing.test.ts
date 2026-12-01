@@ -386,6 +386,48 @@ describe("a paired server's start outcome reaches its asker as a local one does"
 })
 
 describe('the asker a paired-server attempt reports for', () => {
+  it('routes a local retry after its creator leaves the thread turn', () => {
+    const db = newDb()
+    const { id: runId } = createRun(db, THREAD_TURN)
+    const first = db.createStartingWorkerDispatch({
+      taskRunId: runId,
+      taskSpec: 'work',
+      creator: THREAD_TURN,
+      maxDepth: Number.MAX_SAFE_INTEGER,
+      startOptions: {}
+    }).dispatch
+    db.failWorkerStart(first.id, 'dispatch_input', 'could not start')
+    const retry = db.createStartingWorkerDispatch({
+      taskId: first.task_id,
+      retryOf: first.id,
+      creator: ORCA_TURN,
+      maxDepth: Number.MAX_SAFE_INTEGER,
+      startOptions: {}
+    }).dispatch
+    fail(db, retry.id, 'never-ready', 'this-computer')
+    expect(retry.creator_turn_source).toBe('connector-inherited')
+    expect(answersThread(db, runId).toThread).toBe(true)
+  })
+
+  it('inherits a proven paired attempt’s thread through a retry and a same-key resend', () => {
+    const run = pairedRun()
+    run.reserve(THREAD_TURN)
+    const first = run.start()
+    run.receive(first)
+    run.fail(first, 'never-ready')
+    run.pull()
+
+    run.reserve(ORCA_TURN, 'retry-key', first)
+    run.reserve(ORCA_TURN, 'retry-key', first)
+    const second = run.start(first)
+    run.receive(second, 'retry-key')
+    run.fail(second, 'never-ready')
+    run.pull()
+
+    expect(run.creatorOf(second)).toEqual([COORDINATOR, 'connector-inherited'])
+    expect(run.judge(sentBy(`dispatch:${second}`)).toThread).toBe(true)
+  })
+
   // A retry by someone else may be what started the work the server answers for: it proves no one.
   it.each([
     [THREAD_TURN, THREAD_TURN, true],

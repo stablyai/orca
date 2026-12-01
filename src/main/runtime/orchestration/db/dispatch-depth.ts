@@ -3,6 +3,7 @@ import { requireOrchestrationAdmission } from '../addressing/orchestration-admis
 
 import type { OrchestrationDb } from './orchestration-db'
 import type { OrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
+import { sameParty } from '../addressing/orchestration-party'
 import type { DispatchContextRow, RemoteDispatchAttachmentRow } from './orchestration-records'
 import { potentiallyLiveRemoteAttachmentSql } from './federation/remote-attachment-liveness'
 import {
@@ -58,6 +59,43 @@ export function recordedCreatorIdentity(creator: DispatchCreator): {
     creatorOrcaSessionId: creator.orcaSessionId ?? null,
     creatorTurnSource
   }
+}
+
+export function connectorCreatorTurn(
+  source: DispatchCreatorTurnSource | null | undefined
+): boolean {
+  return source === 'connector' || source === 'connector-inherited'
+}
+
+type PriorCreator = {
+  creator_orca_session_id: string | null
+  creator_handle: string | null
+  creator_turn_source: DispatchCreatorTurnSource | null
+}
+
+/** Connector creators are recorded with their resolved party key at start. */
+export function continuedCreatorIdentity(
+  creator: DispatchCreator,
+  retry: PriorCreator | undefined,
+  followUp?: PriorCreator
+): ReturnType<typeof recordedCreatorIdentity> {
+  const identity = recordedCreatorIdentity(creator)
+  if (
+    creator.kind !== 'system' &&
+    identity.creatorTurnSource === null &&
+    [retry, followUp].some(
+      (prior) =>
+        prior &&
+        connectorCreatorTurn(prior.creator_turn_source) &&
+        sameParty(
+          { terminalHandle: identity.creatorHandle, orcaSessionId: identity.creatorOrcaSessionId },
+          { terminalHandle: prior.creator_handle, orcaSessionId: prior.creator_orca_session_id }
+        )
+    )
+  ) {
+    identity.creatorTurnSource = 'connector-inherited'
+  }
+  return identity
 }
 
 /** The live Dispatch this creator is itself working on, found the way its identity is recorded. */

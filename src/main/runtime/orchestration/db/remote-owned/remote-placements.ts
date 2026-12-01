@@ -32,7 +32,7 @@ import {
 } from './remote-placement-hold'
 import { writtenRow } from './written-row'
 import { ensureRemoteDispatchRecord, type RemoteDispatchIdentity } from './remote-dispatch-identity'
-import { recordedCreatorIdentity, type DispatchCreator } from '../dispatch-depth'
+import { continuedCreatorIdentity, type DispatchCreator } from '../dispatch-depth'
 
 type TaskCreation = Omit<Parameters<OrchestrationDb['createTask']>[0], 'id' | 'runId'>
 
@@ -67,12 +67,26 @@ export function reserveRemotePlacement(
       )
     }
     const existing = getRemotePlacement(db, params.taskId)
+    const { retryOf, retriesAttemptHere } = params
+    const localPrior =
+      retryOf && retriesAttemptHere ? db.getDispatchContextById(retryOf) : undefined
+    const remotePrior = retryOf && !retriesAttemptHere ? getRemoteDispatch(db, retryOf) : undefined
+    const creator = continuedCreatorIdentity(
+      params.creator,
+      localPrior?.task_id === params.taskId
+        ? localPrior
+        : remotePrior?.task_id === params.taskId &&
+            remotePrior.conversation_id === link.conversation_id &&
+            remotePrior.asker_proven === 1
+          ? remotePrior
+          : undefined
+    )
     // Only this link's own reservation answers a retry; one under a link a re-pair closed holds nothing.
     if (
       existing?.request_key === params.requestKey &&
       existing.conversation_id === link.conversation_id
     ) {
-      resendRemoteReservation(db, existing, params.creator)
+      resendRemoteReservation(db, existing, creator)
       const sendAttempt = existing.send_attempt + 1
       db.db
         .prepare('UPDATE remote_placements SET send_attempt = ? WHERE task_id = ?')
@@ -96,9 +110,7 @@ export function reserveRemotePlacement(
         runId: link.run_id
       })
     }
-    const { retryOf, retriesAttemptHere } = params
     claimTaskForStart(db, task, { retryOf, retriesAttemptHere, onServer: link.environment_id })
-    const creator = recordedCreatorIdentity(params.creator)
     db.db
       .prepare(
         `INSERT INTO remote_placements (

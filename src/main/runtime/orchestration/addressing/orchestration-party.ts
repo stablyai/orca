@@ -25,6 +25,16 @@ export type OrchestrationSessionParty = OrchestrationParty &
 
 const NO_EFFECTS = { effectsApplied: false } as const
 
+type PartyKey = { terminalHandle: string | null; orcaSessionId: string | null }
+
+/** Compares resolved party keys, whose session IDs already name their /clear roots. */
+export function sameParty(a: PartyKey, b: PartyKey): boolean {
+  if (a.orcaSessionId && b.orcaSessionId) {
+    return a.orcaSessionId === b.orcaSessionId
+  }
+  return Boolean(a.terminalHandle && a.terminalHandle === b.terminalHandle)
+}
+
 /** Every param naming a party other than the caller; a new one is added here with its own test. */
 export const ORCHESTRATION_TARGET_PARAM: Readonly<
   Record<string, 'to' | 'terminal' | 'sessionId' | 'address'>

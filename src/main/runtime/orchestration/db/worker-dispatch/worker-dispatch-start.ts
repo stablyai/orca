@@ -5,7 +5,7 @@ import { ORCHESTRATION_CONTRACT_VERSION as CURRENT_CONTRACT_VERSION } from '../.
 import { generateId } from '../generated-id'
 import type { OrchestrationDb } from '../orchestration-db'
 import { insertStartingDispatchContextRow } from '../dispatch-row-writer'
-import { recordedCreatorIdentity, type DispatchCreator } from '../dispatch-depth'
+import { continuedCreatorIdentity, type DispatchCreator } from '../dispatch-depth'
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
 import { taskNotFoundError } from '../../coordinator/dispatch/task-dispatch-refusal'
 import { claimTaskForStart } from '../tasks/task-start-claim'
@@ -139,7 +139,9 @@ export function createStartingWorkerDispatch(
         { effectsApplied: false }
       )
     }
-    const { priorFailures } = claimTaskForStart(this, task, { retryOf: params.retryOf })
+    const { priorFailures, localPrior, remotePrior } = claimTaskForStart(this, task, {
+      retryOf: params.retryOf
+    })
 
     const id = generateId('ctx')
     const creatorDispatchId = this.resolveCreatorDispatchId(params.creator)
@@ -174,6 +176,7 @@ export function createStartingWorkerDispatch(
           accepting.requestId
         )
     }
+    const followUp = params.followUpOf ? this.getDispatchContextById(params.followUpOf) : undefined
     insertStartingDispatchContextRow(this.db, {
       id,
       runId: task.run_id,
@@ -185,24 +188,18 @@ export function createStartingWorkerDispatch(
       priorFailures,
       creatorDispatchId,
       followUpOfDispatchId: params.followUpOf ?? null,
-      originRef:
-        params.originRef ??
-        [params.retryOf, params.followUpOf]
-          .map((earlier) => (earlier ? this.getDispatchContextById(earlier)?.origin_ref : null))
-          .find((ref) => ref) ??
-        null,
+      originRef: params.originRef ?? (localPrior?.origin_ref || followUp?.origin_ref || null),
       forMessageId:
-        params.forMessageId ??
-        [params.retryOf, params.followUpOf]
-          .map((earlier) => (earlier ? this.getDispatchContextById(earlier)?.for_message_id : null))
-          .find((ref) => ref) ??
-        null,
+        params.forMessageId ?? (localPrior?.for_message_id || followUp?.for_message_id || null),
       chatLineage:
         params.chatLineage === true ||
-        [params.retryOf, params.followUpOf].some(
-          (earlier) => earlier && this.getDispatchContextById(earlier)?.chat_lineage === 1
-        ),
-      ...recordedCreatorIdentity(params.creator)
+        localPrior?.chat_lineage === 1 ||
+        followUp?.chat_lineage === 1,
+      ...continuedCreatorIdentity(
+        params.creator,
+        localPrior ?? (remotePrior?.asker_proven === 1 ? remotePrior : undefined),
+        followUp
+      )
     })
     if (params.takesMailOf) {
       takeFollowUpMail(this, params.takesMailOf, id)

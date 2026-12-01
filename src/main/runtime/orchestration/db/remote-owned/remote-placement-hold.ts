@@ -1,7 +1,7 @@
 import { OrchestrationError } from '../../orchestration-error'
-import type { TaskStatus } from '../orchestration-records'
+import type { DispatchContextRow, TaskStatus } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
-import { recordedCreatorIdentity, type DispatchCreator } from '../dispatch-depth'
+import type { recordedCreatorIdentity } from '../dispatch-depth'
 
 export type RemotePlacementRow = {
   task_id: string
@@ -23,7 +23,7 @@ export type RemoteCreatorColumns = {
   creator_orca_session_id: string | null
   creator_pane_key: string | null
   creator_handle: string | null
-  creator_turn_source: 'connector' | null
+  creator_turn_source: DispatchContextRow['creator_turn_source']
 }
 
 export function getRemotePlacement(
@@ -54,9 +54,8 @@ export function noteRemoteRunLinkPeerRun(
 export function resendRemoteReservation(
   db: OrchestrationDb,
   existing: RemotePlacementRow,
-  creator: DispatchCreator
+  asker: ReturnType<typeof recordedCreatorIdentity>
 ): void {
-  const asker = recordedCreatorIdentity(creator)
   if (
     asker.creatorOrcaSessionId !== existing.creator_orca_session_id ||
     asker.creatorHandle !== existing.creator_handle ||

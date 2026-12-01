@@ -23,7 +23,6 @@ import { resumeRefusal } from './external-conversation-resume'
 import { ConversationChain, type QueuedWork } from './external-conversation-chain'
 import { GoneChats } from './external-conversation-gone-chats'
 import { ConversationEvents, type ConversationWatchListener } from './external-conversation-events'
-import { conversationOwnsTurn } from './external-conversation-chat-turns'
 import { conversationWorkerActivities } from './external-conversation-workers'
 import { chatPromptReads } from './external-conversation-prompt-standing'
 import type { DeliveryReceipts } from './external-conversation-delivery-receipts'
@@ -136,12 +135,26 @@ export class ExternalConversationSeam {
   /** Whether the chat's running turn is its conversation's, so workers it starts report there too: a
    *  turn the owner typed that the Slack mirror posted to the thread is the thread's ask as well. */
   conversationTurn(chats: ConversationChatHost | undefined, sessionId: string): boolean {
+    return this.conversationTurnSource(chats, sessionId) !== undefined
+  }
+
+  conversationTurnSource(
+    chats: ConversationChatHost | undefined,
+    sessionId: string
+  ): 'connector' | 'connector-inherited' | undefined {
     const linked = findLinkForSession(this.deps.store, sessionId)
-    return Boolean(
-      linked &&
-      (conversationOwnsTurn(linked.link, this.turnFacts(chats)) ||
-        this.deps.slackMirror?.()?.turnPosted(sessionId))
-    )
+    if (!linked) {
+      return undefined
+    }
+    const facts = this.turnFacts(chats)
+    if (facts.delivered(sessionId)) {
+      return 'connector'
+    }
+    if (linked.link.bot?.kind !== 'bot-chat' && facts.reported(sessionId)) {
+      // A report turns toward the thread again without starting a new status watch.
+      return 'connector-inherited'
+    }
+    return this.deps.slackMirror?.()?.turnPosted(sessionId) ? 'connector' : undefined
   }
 
   private turnFacts(chats: ConversationChatHost | undefined) {

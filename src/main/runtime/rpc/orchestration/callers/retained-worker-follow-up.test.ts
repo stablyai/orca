@@ -7,6 +7,7 @@ import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { dispatchReportMailbox } from '../../../orchestration/workers/reports/dispatch-report-mailbox'
 import { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
+import { structuredMailSource } from '../../../orchestration/mailbox/structured-mail/structured-mail-source'
 import { observeWorkerWorking } from '../../../orchestration/workers/turn-stops/worker-working-observation'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import {
@@ -397,6 +398,73 @@ describe('follow-up custody for retained worker chats', () => {
       { sessionId: NATIVE_SESSION, expectedRuntimeFence: 7 }
     ])
   })
+
+  it.each([
+    ['the thread’s worker', SESSION_X, 'connector', 'connector-inherited', true],
+    ['another creator’s worker', SESSION_Y, 'connector', null, undefined],
+    ['an Orca-only worker', SESSION_X, null, null, undefined]
+  ] as const)(
+    'routes a follow-up for %s to its creator',
+    async (_, creator, source, stored, routed) => {
+      const { dispatchId } = await settledNativeChat()
+      h.db.db
+        .prepare(
+          'UPDATE dispatch_contexts SET creator_orca_session_id = ?, creator_turn_source = ? WHERE id = ?'
+        )
+        .run(creator, source, dispatchId)
+      const currentWork = vi.fn()
+      Object.assign(hostRef.current!, { currentWork })
+      const successor = resultOf(
+        await h.dispatch(
+          orchestrationRequest(
+            'orchestration.send',
+            {
+              from: ADDRESS_X,
+              to: `dispatch:${dispatchId}`,
+              subject: 'Continue the work',
+              body: 'Continue in the chat.'
+            },
+            { sessionId: SESSION_X }
+          )
+        )
+      )
+      const id = String(successor.dispatchId)
+      expect(h.db.getDispatchContextById(id)?.creator_turn_source).toBe(stored)
+      expect(currentWork).not.toHaveBeenCalled()
+
+      resultOf(
+        await h.dispatch(
+          orchestrationRequest(
+            'orchestration.send',
+            {
+              from: NATIVE_ADDRESS,
+              type: 'worker_done',
+              subject: 'Follow-up finished',
+              payload: JSON.stringify({
+                taskId: successor.taskId,
+                dispatchId: id,
+                outcome: 'succeeded'
+              })
+            },
+            { sessionId: NATIVE_SESSION }
+          )
+        )
+      )
+      const mailboxHandle = `run:${runId}`
+      const batch = h.db
+        .getAllMessagesForHandle(mailboxHandle)
+        .filter((mail) => mail.subject === 'Follow-up finished')
+      expect(batch).toHaveLength(1)
+      const from = structuredMailSource({
+        db: h.db,
+        mailboxHandle,
+        dispatchId: null,
+        batch,
+        senderSnapshot: () => ({ name: 'worker', agent: null })
+      })
+      expect(from.senders?.[0]?.toConversation).toBe(routed)
+    }
+  )
 
   it.each([
     {

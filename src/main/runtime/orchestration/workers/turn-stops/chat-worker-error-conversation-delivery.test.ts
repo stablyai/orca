@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { ExternalConversationLink } from '../../../../../shared/connectors/external-conversation-link'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
@@ -16,6 +16,18 @@ import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
 import { structuredMailMessage } from '../../mailbox/structured-mail/structured-mail-source'
 import { escalateChatWorkerError } from './chat-worker-error-escalation'
+import { ExternalConversationSeam } from '../../../../external-conversations/external-conversation-seam'
+import { DeliveryReceipts } from '../../../../external-conversations/external-conversation-delivery-receipts'
+import {
+  ConversationWorkers,
+  conversationWorkerActivities
+} from '../../../../external-conversations/external-conversation-workers'
+import { readConnectorWorkerCandidates } from '../../db/connector-workers/connector-worker-candidates'
+import type { DispatchCreatorTurnSource } from '../../db/dispatch-depth'
+import { OrcaRuntimeService } from '../../../orca-runtime'
+import { resolveDispatchCreator } from '../../../rpc/methods/orchestration/runs/dispatch-creator'
+import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 
 // A request-linked worker errors without reporting: the bot's reopened turn answers where it was asked.
 
@@ -25,7 +37,7 @@ const WORKER = testOrcaSessionId('3c1f7a2e-9b4d-4e6a-8f20-6d5b1c9e7a41')
 const THREAD: ExternalConversationLink = {
   source: 'slack',
   externalId: 'T0TEAM:C0CHANNEL:1.0:U0BOT',
-  sessionId: 'bot-thread-chat',
+  sessionId: BOT,
   agent: 'claude',
   paneKey: 'pane-thread',
   bot: { kind: 'bot', botId: 'bot-1' },
@@ -61,9 +73,9 @@ afterEach(() => {
 async function workerErrorMail(
   link: ExternalConversationLink,
   creator: OrcaSessionId,
-  turnSource?: 'connector',
+  turnSource?: DispatchCreatorTurnSource,
   settledBeforeDelivery = false
-): Promise<{ opener: AgentJournalMessageItem; answersThere: boolean | undefined }> {
+) {
   const database = new OrchestrationDb(':memory:')
   db = database
   // A bot chat coordinates as its Orca session, as a chat caller's Dispatch records it.
@@ -118,7 +130,7 @@ async function workerErrorMail(
       return place
     }
   })
-  return { opener: body, answersThere }
+  return { opener: body, answersThere, database, runId: run.id }
 }
 
 /** The bot's turn that mail opened ends with FINAL; what its conversation's turn end carries. */
@@ -186,4 +198,105 @@ it.each([
   const end = await endTurn(THREAD, opener)
   expect(end).toMatchObject({ kind: 'turn-ended', origin: 'local' })
   expect(end).not.toHaveProperty('lastAssistantMessage')
+})
+
+it('keeps a Run report’s follow-on workers routed to Slack without enrolling an idle poll', async () => {
+  const { opener, answersThere, database, runId } = await workerErrorMail(
+    THREAD,
+    BOT,
+    'connector-inherited',
+    true
+  )
+  expect(answersThere).toBe(true)
+  const runtime = new OrcaRuntimeService()
+  const seam = new ExternalConversationSeam({
+    store: links,
+    receipts: new DeliveryReceipts(() => database),
+    onWorkspaceRemoved: () => () => {},
+    readHookRow: () => null,
+    onAgentPaneChange: () => () => {}
+  })
+  vi.spyOn(runtime, 'getExternalConversationSeam').mockReturnValue(seam)
+  const currentWork = vi.fn()
+  const published = { activeTurnOpener: { itemId: 'mail', sequence: 1, body: opener } }
+  let journalSequence = 1
+  // Model a held status publication between appends. The active opener belongs to the turn.
+  const host = {
+    currentWork,
+    publishedWork: (_id: string, requireCurrentCursor?: true) =>
+      !requireCurrentCursor || published.activeTurnOpener.sequence === journalSequence
+        ? published
+        : undefined
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Creator resolution only consumes the in-memory handoff from this host.
+  setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
+  const linked = { link: THREAD, workspace: { worktreeId: 'wt', sshHostId: null } }
+  const setTimer = vi.fn(() => ({ cancel: () => {} }))
+  const workers = new ConversationWorkers({
+    setTimer,
+    now: () => 10,
+    linkedFor: () => linked,
+    emit: () => {},
+    workerActivities: (watching) =>
+      conversationWorkerActivities(
+        {
+          workers: {
+            read: async (ids) => {
+              const { candidates } = readConnectorWorkerCandidates(database, ids, 10)
+              return new Map([
+                [
+                  BOT,
+                  candidates.map(() => ({
+                    state: 'working' as const,
+                    activity: 'waiting' as const
+                  }))
+                ]
+              ])
+            }
+          }
+        },
+        watching
+      )
+  })
+  const address = formatOrcaSessionAddress(BOT)
+  const caller = {
+    address,
+    orcaSessionId: BOT,
+    sessionId: BOT,
+    workspaceId: 'wt',
+    terminalHandle: null,
+    paneKey: null
+  }
+  try {
+    for (const sequence of [1, 2]) {
+      journalSequence = sequence
+      const { dispatch } = database.createStartingWorkerDispatch({
+        taskSpec: 'Continue the repair',
+        taskRunId: runId,
+        creator: resolveDispatchCreator(runtime, address, caller),
+        maxDepth: 3,
+        startOptions: {}
+      })
+      expect(dispatch.creator_turn_source).toBe('connector-inherited')
+      database.prepareStartingWorkerAuthority({
+        dispatchId: dispatch.id,
+        handle: `term_follow_on_${sequence}`,
+        paneKey: `pane-follow-on-${sequence}`,
+        processIncarnation: `follow-on-${sequence}`,
+        hostScope: JSON.stringify({ kind: 'local', hostId: 'local' }),
+        worktreeId: 'wt',
+        setupState: 'not_applicable',
+        effects: [],
+        terminalOwnership: 'created'
+      })
+      database.markWorkerDispatchReady(dispatch.id)
+    }
+    await workers.check(THREAD.paneKey, 'turn-ended')
+    expect(setTimer).not.toHaveBeenCalled()
+    expect(currentWork).not.toHaveBeenCalled()
+  } finally {
+    workers.clear()
+    seam.dispose('connectors_disabled')
+    setStructuredAgentSessionHost(null)
+  }
 })

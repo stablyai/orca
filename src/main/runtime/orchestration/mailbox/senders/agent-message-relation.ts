@@ -2,19 +2,23 @@ import type { AgentMessageSender } from '../../../../../shared/agent-session/jou
 import { readWorkerTerminalHostScope } from '../../../../../shared/orchestration/workers/worker-terminal-host-scope'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
+import {
+  resolveOrchestrationParty,
+  sameParty as sameResolvedParty
+} from '../../addressing/orchestration-party'
 import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonical-orca-session-id'
-import { resolveOrchestrationParty } from '../../addressing/orchestration-party'
 import { runCoordinatorKey } from '../../addressing/orchestration-caller-identity'
 import { isOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
+import { connectorCreatorTurn } from '../../db/dispatch-depth'
 
 type Party = Pick<AgentMessageSender['party'], 'terminalHandle' | 'orcaSessionId'>
 
 function sameParty(a: Party, b: Party): boolean {
-  if (a.orcaSessionId && b.orcaSessionId) {
+  if (a.orcaSessionId && b.orcaSessionId && a.orcaSessionId !== b.orcaSessionId) {
     return canonicalOrcaSessionId(a.orcaSessionId) === canonicalOrcaSessionId(b.orcaSessionId)
   }
-  return Boolean(a.terminalHandle && a.terminalHandle === b.terminalHandle)
+  return sameResolvedParty(a, b)
 }
 
 function localDispatch(dispatch: DispatchContextRow): boolean {
@@ -134,7 +138,8 @@ export function agentMessageRelation(args: RelationArgs): AgentMessageSender['re
  *  connector conversation woke sends it back there; any other stays in Orca. */
 export function reportsToConversation(lineage: Lineage): boolean {
   return (
-    lineage.relation === 'worker' && lineage.workerDispatch?.creator_turn_source === 'connector'
+    lineage.relation === 'worker' &&
+    connectorCreatorTurn(lineage.workerDispatch?.creator_turn_source)
   )
 }
 
