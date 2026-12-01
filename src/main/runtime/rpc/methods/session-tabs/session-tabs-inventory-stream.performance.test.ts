@@ -15,6 +15,7 @@ import { subscribeSessionTabsInventory } from './session-tabs-inventory'
 import { SESSION_TABS_INVENTORY_COALESCE_INTERVAL_MS } from './session-tabs-inventory-coalescer'
 import {
   createSessionTabsStreamBatchCoalescer,
+  MAX_QUEUED_SESSION_TABS_FRAMES,
   RENDERER_SESSION_TABS_COALESCE_INTERVAL_MS
 } from '../../../../../renderer/src/runtime/local-structured-session-tabs-sync/session-tabs-stream-coalescer'
 
@@ -319,6 +320,142 @@ describe('session.tabs.subscribeAll stream coalescing and delta scoping', () => 
       coalescer.push(frame(`wt-cycle-${String(i)}`, 1))
       coalescer.cancel()
     }
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('emits A -> B -> A reverts after cooldown so concurrent list refreshes recover, while suppressing A -> A -> A', async () => {
+    vi.useFakeTimers()
+    const { runtime } = await seedFleetRuntime(2, 1)
+    const events: Record<string, unknown>[] = []
+    const controller = new AbortController()
+    await subscribeSessionTabsInventory(
+      {
+        runtime,
+        connectionId: 'conn-aba',
+        requestId: 'req-aba',
+        signal: controller.signal,
+        clientCapabilities: [SESSION_TABS_AUTHORITATIVE_INVENTORY_RUNTIME_CAPABILITY]
+      },
+      (event) => events.push(event as Record<string, unknown>),
+      'agent-sessions'
+    )
+    events.length = 0
+
+    // Arm the stream cooldown via another worktree's real change.
+    runtime.chatTitleBySession.set('session-1-0', 'Arm Cooldown')
+    runtime.touchMobileSessionTabsForWorktree('repo::/wt-1')
+    runtime.flushCoalescer()
+    await runtime.drainDeliveries()
+    expect(events).toHaveLength(1)
+    events.length = 0
+
+    // During cooldown: wt-0 mutates A -> B (which a concurrent listAll could observe), then reverts B -> A.
+    runtime.chatTitleBySession.set('session-0-0', 'Title B')
+    runtime.touchMobileSessionTabsForWorktree('repo::/wt-0')
+    runtime.flushCoalescer()
+    await runtime.drainDeliveries()
+
+    runtime.chatTitleBySession.set('session-0-0', 'Chat 0')
+    runtime.touchMobileSessionTabsForWorktree('repo::/wt-0')
+    runtime.flushCoalescer()
+    await runtime.drainDeliveries()
+
+    await vi.advanceTimersByTimeAsync(SESSION_TABS_INVENTORY_COALESCE_INTERVAL_MS)
+    expect(events).toHaveLength(1)
+    expect(events[0]?.worktree).toBe('repo::/wt-0')
+    expect((events[0]?.tabs as { title: string }[] | undefined)?.[0]?.title).toBe('Chat 0')
+    events.length = 0
+
+    // Let the post-flush cooldown settle, then arm a fresh cooldown and verify pure A -> A -> A emits 0.
+    await vi.advanceTimersByTimeAsync(SESSION_TABS_INVENTORY_COALESCE_INTERVAL_MS)
+    runtime.chatTitleBySession.set('session-1-0', 'Arm Cooldown 2')
+    runtime.touchMobileSessionTabsForWorktree('repo::/wt-1')
+    runtime.flushCoalescer()
+    await runtime.drainDeliveries()
+    expect(events).toHaveLength(1)
+    events.length = 0
+
+    runtime.touchMobileSessionTabsForWorktree('repo::/wt-0')
+    runtime.flushCoalescer()
+    await runtime.drainDeliveries()
+    runtime.touchMobileSessionTabsForWorktree('repo::/wt-0')
+    runtime.flushCoalescer()
+    await runtime.drainDeliveries()
+
+    await vi.advanceTimersByTimeAsync(SESSION_TABS_INVENTORY_COALESCE_INTERVAL_MS)
+    expect(events).toHaveLength(0)
+
+    controller.abort()
+    await vi.advanceTimersByTimeAsync(SESSION_TABS_INVENTORY_COALESCE_INTERVAL_MS * 2)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('bounds queued boundary frames under delayed timers and preserves newer sender scopes and navigationIntent', () => {
+    vi.useFakeTimers()
+    const batches: (readonly (RuntimeMobileSessionTabsResult & { removed?: true })[])[] = []
+    const coalescer = createSessionTabsStreamBatchCoalescer({
+      apply: (frames) => batches.push(frames)
+    })
+
+    const frame = (
+      worktree: string,
+      snapshotVersion: number,
+      extra?: Partial<RuntimeMobileSessionTabsResult> & { removed?: true }
+    ): RuntimeMobileSessionTabsResult & { removed?: true } => ({
+      worktree,
+      publicationEpoch: 'epoch-1',
+      snapshotVersion,
+      activeGroupId: null,
+      activeTabId: null,
+      activeTabType: null,
+      tabs: [],
+      ...extra
+    })
+
+    // 750 epoch-boundary transitions without advancing timers must cap peak queued frames at 256.
+    for (let i = 0; i < 750; i += 1) {
+      coalescer.push(frame('wt-bound', i + 1, { publicationEpoch: `epoch-${String(i)}` }))
+    }
+    coalescer.flush()
+    expect(batches.every((batch) => batch.length <= MAX_QUEUED_SESSION_TABS_FRAMES)).toBe(true)
+    const delivered = batches.flat()
+    expect(delivered).toHaveLength(750)
+    expect(delivered[0]?.snapshotVersion).toBe(1)
+    expect(delivered[749]?.snapshotVersion).toBe(750)
+
+    // Out-of-order snapshotVersion keeps newer wire sender scope; navigationIntent stays distinct.
+    batches.length = 0
+    const rev10 = {
+      associations: [],
+      principals: [],
+      attachments: [],
+      revision: { epoch: 'e', revision: 10 }
+    }
+    const rev11 = {
+      associations: [],
+      principals: [],
+      attachments: [],
+      revision: { epoch: 'e', revision: 11 }
+    }
+    coalescer.push(frame('wt-lead', 1))
+    coalescer.push(frame('wt-sender', 5, { agentSenderAssociations: rev10 }))
+    coalescer.push(frame('wt-sender', 4, { agentSenderAssociations: rev11 }))
+    coalescer.push(frame('wt-nav', 1, { navigationIntent: 'follow' }))
+    coalescer.push(frame('wt-nav', 2))
+    coalescer.flush()
+
+    expect(batches[1]).toHaveLength(3)
+    expect(batches[1]?.[0]).toMatchObject({
+      worktree: 'wt-sender',
+      snapshotVersion: 5,
+      agentSenderAssociations: rev11
+    })
+    expect(batches[1]?.[1]).toMatchObject({
+      worktree: 'wt-nav',
+      snapshotVersion: 1,
+      navigationIntent: 'follow'
+    })
+    expect(batches[1]?.[2]).toMatchObject({ worktree: 'wt-nav', snapshotVersion: 2 })
     expect(vi.getTimerCount()).toBe(0)
   })
 })

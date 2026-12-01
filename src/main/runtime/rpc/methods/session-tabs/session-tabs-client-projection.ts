@@ -1,4 +1,5 @@
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { projectAgentSessionTabsSnapshot } from '../../../../../shared/remote-runtime/session-graph/agent-session-tabs-projection'
 import type { MobileSessionTabSubscription } from '../../../construction/runtime-identity-state'
 import { projectSessionTabAgentStatus } from './session-tab-agent-status-projection'
 import {
@@ -10,37 +11,12 @@ import { projectSessionTabFileHosts } from './session-tab-file-host-projection'
 function narrowSnapshotToAgentSessions(
   snapshot: RuntimeMobileSessionTabsResult
 ): RuntimeMobileSessionTabsResult {
-  const tabs = snapshot.tabs.filter((tab) => tab.type === 'agent-session')
-  const visibleIds = new Set(tabs.map((tab) => tab.id))
-  const projectedTabGroups = snapshot.tabGroups
-    ?.map((group) => ({
-      ...group,
-      tabOrder: group.tabOrder.filter((id) => visibleIds.has(id)),
-      activeTabId:
-        group.activeTabId && visibleIds.has(group.activeTabId) ? group.activeTabId : null,
-      recentTabIds: group.recentTabIds?.filter((id) => visibleIds.has(id))
-    }))
-    .filter((group) => group.tabOrder.length > 0)
   const {
-    tabGroupLayout: _layout,
     retiredTerminalSurfaces: _retiredTerminals,
     clientHostedPagesUnreconciled: _unreconciledPages,
-    tabGroups: _tabGroups,
-    ...rest
-  } = snapshot
-  return {
-    ...rest,
-    activeTabId: visibleIds.has(snapshot.activeTabId ?? '') ? snapshot.activeTabId : null,
-    activeTabType:
-      snapshot.activeTabId && visibleIds.has(snapshot.activeTabId) ? snapshot.activeTabType : null,
-    activeGroupId:
-      snapshot.activeGroupId &&
-      projectedTabGroups?.some((group) => group.id === snapshot.activeGroupId)
-        ? snapshot.activeGroupId
-        : (projectedTabGroups?.[0]?.id ?? null),
-    tabs,
-    ...(projectedTabGroups !== undefined ? { tabGroups: projectedTabGroups } : {})
-  }
+    ...projected
+  } = projectAgentSessionTabsSnapshot(snapshot)
+  return projected
 }
 
 export function projectSessionTabsForClient(

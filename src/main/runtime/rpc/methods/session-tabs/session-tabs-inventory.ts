@@ -87,7 +87,8 @@ export async function subscribeSessionTabsInventory(
   const publishChange = (
     snapshot: SessionTabsChange,
     changeSequence: number,
-    delivery?: 'reconciliation'
+    delivery?: 'reconciliation',
+    forceEmit = false
   ): boolean => {
     const { navigationIntent: _intent, ...canonical } = snapshot
     if (snapshot.removed) {
@@ -100,6 +101,7 @@ export async function subscribeSessionTabsInventory(
     const content = withoutSnapshotVersion(state)
     const published = publishedContentByWorktree.get(snapshot.worktree)
     if (
+      !forceEmit &&
       delivery !== 'reconciliation' &&
       projected.navigationIntent === undefined &&
       isDeepStrictEqual(published, content)
@@ -120,8 +122,13 @@ export async function subscribeSessionTabsInventory(
     }
     return true
   }
+  const hasChangedContent = (snapshot: SessionTabsChange): boolean => {
+    const content = withoutSnapshotVersion(withoutNavigationIntent(projectChange(snapshot)))
+    return !isDeepStrictEqual(publishedContentByWorktree.get(snapshot.worktree), content)
+  }
   const coalescer = createSessionTabsInventoryCoalescer({
     isClosed: () => closed,
+    hasChangedContent,
     publish: publishChange
   })
   const unsubscribe = runtime.onMobileSessionTabsChanged(

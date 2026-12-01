@@ -3,6 +3,7 @@ import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-r
 export type CoalescedSessionTabsFrame = RuntimeMobileSessionTabsResult & { removed?: true }
 
 export const RENDERER_SESSION_TABS_COALESCE_INTERVAL_MS = 16
+export const MAX_QUEUED_SESSION_TABS_FRAMES = 256
 
 export type SessionTabsStreamBatchCoalescer<TFrame extends CoalescedSessionTabsFrame> = {
   push: (frame: TFrame) => void
@@ -15,8 +16,8 @@ function mergeCoalescedFrame<TFrame extends CoalescedSessionTabsFrame>(
   next: TFrame
 ): TFrame {
   if (next.snapshotVersion < previous.snapshotVersion) {
-    return previous.agentSenderAssociations !== undefined ||
-      next.agentSenderAssociations === undefined
+    // Wire sender revisions are monotonic per stream even if a lower snapshotVersion arrives.
+    return next.agentSenderAssociations === undefined
       ? previous
       : { ...previous, agentSenderAssociations: next.agentSenderAssociations }
   }
@@ -35,9 +36,11 @@ export function createSessionTabsStreamBatchCoalescer<
   TFrame extends CoalescedSessionTabsFrame
 >(options: {
   intervalMs?: number
+  maxQueuedFrames?: number
   apply: (frames: readonly TFrame[]) => void
 }): SessionTabsStreamBatchCoalescer<TFrame> {
   const intervalMs = options.intervalMs ?? RENDERER_SESSION_TABS_COALESCE_INTERVAL_MS
+  const maxQueuedFrames = Math.max(1, options.maxQueuedFrames ?? MAX_QUEUED_SESSION_TABS_FRAMES)
   const queued: TFrame[] = []
   const lastIndexByWorktree = new Map<string, number>()
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -89,10 +92,16 @@ export function createSessionTabsStreamBatchCoalescer<
         existing &&
         existingIndex !== undefined &&
         existing.publicationEpoch === frame.publicationEpoch &&
-        (existing.removed === true) === (frame.removed === true)
+        (existing.removed === true) === (frame.removed === true) &&
+        existing.navigationIntent === undefined &&
+        frame.navigationIntent === undefined
       ) {
         queued[existingIndex] = mergeCoalescedFrame(existing, frame)
         return
+      }
+      // Cap queued boundary entries even when background/hidden windows throttle timers.
+      if (queued.length >= maxQueuedFrames) {
+        drain()
       }
       const index = queued.push(frame) - 1
       lastIndexByWorktree.set(frame.worktree, index)

@@ -41,8 +41,11 @@ const MIN_CHAT_SUBSCRIPTION_PER_SEC = 10
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const shellQuote = (value) => `'${String(value).replaceAll("'", `'\\''`)}'`
 
-/** Counts renderer-bound subscription frames (streaming native chats) in a main snapshot. */
+/** Counts streaming chat status frames (falling back to subscription frames only for legacy snapshots). */
 function countSubscriptionMessages(main) {
+  if (typeof main?.chatStatusFrames === 'number') {
+    return main.chatStatusFrames
+  }
   let total = 0
   for (const [channel, bucket] of Object.entries(main?.outByChannel ?? {})) {
     if (channel.startsWith('runtime:subscription:')) {
