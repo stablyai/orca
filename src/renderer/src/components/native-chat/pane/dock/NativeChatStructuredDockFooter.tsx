@@ -23,6 +23,7 @@ export function NativeChatStructuredDockFooter({
   setupFailedInCard,
   composerStopControls,
   steerHead,
+  justQueuedEnter,
   transport,
   notices,
   messages
@@ -40,6 +41,7 @@ export function NativeChatStructuredDockFooter({
   setupFailedInCard: boolean
   composerStopControls: Partial<ComposerProps>
   steerHead: ComposerProps['steerHead']
+  justQueuedEnter?: ComposerProps['justQueuedEnter']
   transport: ComposerProps['structuredTransport']
   notices: ComposerProps['notices']
   messages: NonNullable<ComposerProps['recallSource']>['messages']
@@ -68,6 +70,7 @@ export function NativeChatStructuredDockFooter({
           {...composerStopControls}
           unavailableHint={install.unavailableHint}
           steerHead={steerHead}
+          justQueuedEnter={justQueuedEnter}
           structuredTransport={transport}
           notices={notices}
           recallSource={{ messages, withoutImageMarkers: true }}

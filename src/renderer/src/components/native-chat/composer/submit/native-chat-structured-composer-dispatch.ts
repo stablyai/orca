@@ -17,10 +17,15 @@ export async function dispatchNativeChatStructuredComposerText(
   skills: readonly AgentJournalSkillRef[] = [],
   intent: Pick<
     StructuredAgentSessionSendRequest,
-    'alternate' | 'prepareAttachments' | 'onSettled'
+    'alternate' | 'prepareAttachments' | 'onSettled' | 'onCreated'
   > = {},
   onPending?: () => void
-): Promise<Omit<StructuredAgentSessionCommandOutcome, 'handled'> & { revealsTranscript: boolean }> {
+): Promise<
+  Omit<StructuredAgentSessionCommandOutcome, 'handled'> & {
+    revealsTranscript: boolean
+    queued: boolean
+  }
+> {
   // Number image chips by their attachment order in this message.
   const prompt = imageReferencesToPromptMarkers(
     draftText,
@@ -35,7 +40,7 @@ export async function dispatchNativeChatStructuredComposerText(
     : await transport.dispatchCommand(prompt, onPending)
   // Commands already reveal at keypress; messages reveal unless admitted as queued cards.
   if (handled) {
-    return { ...command, revealsTranscript: false }
+    return { ...command, revealsTranscript: false, queued: false }
   }
   // The composer still owns its draft until admission, so refusal must precede the handoff.
   const body = structuredAgentSessionSendBody(
@@ -46,7 +51,8 @@ export async function dispatchNativeChatStructuredComposerText(
     return {
       accepted: false,
       error: agentSessionWriteNoticeText([...AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS]),
-      revealsTranscript: false
+      revealsTranscript: false,
+      queued: false
     }
   }
   const request = { ...(skills.length > 0 ? { skills } : {}), ...intent }
@@ -58,5 +64,10 @@ export async function dispatchNativeChatStructuredComposerText(
     onPending?.()
   }
   const accepted = await admission
-  return { accepted: accepted !== false, error: null, revealsTranscript: accepted === true }
+  return {
+    accepted: accepted !== false,
+    error: null,
+    revealsTranscript: accepted === true,
+    queued: accepted === 'queued'
+  }
 }

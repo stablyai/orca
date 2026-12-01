@@ -40,6 +40,8 @@ export type UseNativeChatComposerKeyDownArgs = {
   steerHead?: (() => boolean) | undefined
   /** Cmd/Ctrl+Enter on an empty composer sends the head card now: where its other way is a steer, or no turn runs (a stopped, paused queue). */
   chordSteersHead?: boolean
+  /** Plain Enter on an empty composer steers the message just queued in the current session. */
+  steerJustQueued?: (() => boolean) | undefined
   setActiveSuggestion: Dispatch<SetStateAction<number>>
   setDraft: Dispatch<SetStateAction<string>>
   setCaret: Dispatch<SetStateAction<number>>
@@ -62,6 +64,7 @@ export function useNativeChatComposerKeyDown({
   send,
   steerHead,
   chordSteersHead = false,
+  steerJustQueued,
   setActiveSuggestion,
   setDraft,
   setCaret
@@ -147,6 +150,17 @@ export function useNativeChatComposerKeyDown({
       if (event.key === 'Enter' && !event.shiftKey) {
         event.preventDefault()
         if (!modified) {
+          if (
+            !event.altKey &&
+            !event.metaKey &&
+            !event.ctrlKey &&
+            !event.repeat &&
+            draft === '' &&
+            !hasAttachments &&
+            steerJustQueued?.()
+          ) {
+            return
+          }
           send()
         } else if (draft.trim() !== '' || hasAttachments) {
           // The other thing than the setting, for this one message.
@@ -203,6 +217,7 @@ export function useNativeChatComposerKeyDown({
       send,
       steerHead,
       chordSteersHead,
+      steerJustQueued,
       setActiveSuggestion,
       setCaret,
       setDraft

@@ -24,6 +24,7 @@ import {
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { dispatchNativeChatStructuredComposerText } from './native-chat-structured-composer-dispatch'
 import type { NativeChatComposerSendIntent } from './native-chat-composer-send-intent'
+import type { NativeChatJustQueuedEnterSteer } from '../../queue/use-native-chat-just-queued-enter-steer'
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 import type { NativeChatComposerImageAttachment } from '../../attachments/chips/native-chat-image-attachment'
 import { nativeChatAttachImagesAgainReason } from '../../attachments/chips/native-chat-image-reattach'
@@ -54,6 +55,7 @@ export type UseNativeChatStructuredComposerSendArgs = {
   clearSkillOrigin: () => void
   setDraft: (value: string) => void
   setCaret: (caret: number) => void
+  justQueuedEnter?: Pick<NativeChatJustQueuedEnterSteer, 'beginSend' | 'arm' | 'disarm'>
 }
 
 export type NativeChatStructuredComposerSend = (
@@ -71,7 +73,8 @@ export function useNativeChatStructuredComposerSend({
   isComposing,
   clearSkillOrigin,
   setDraft,
-  setCaret
+  setCaret,
+  justQueuedEnter
 }: UseNativeChatStructuredComposerSendArgs): NativeChatStructuredComposerSend {
   return useCallback<NativeChatStructuredComposerSend>(
     async (text, attachments = imageAttachments, intent): Promise<boolean> => {
@@ -154,6 +157,8 @@ export function useNativeChatStructuredComposerSend({
           ? captureNativeChatStagedInput(draftScopeKey, { text, attachments })
           : undefined
       let transferred = false
+      let createdMessageId: string | undefined
+      let clearedToEmpty = false
       const consume = () => {
         // A round trip may outlast edits in any composer for this conversation; remove only the submitted content.
         const submitted = submission.draft
@@ -188,6 +193,7 @@ export function useNativeChatStructuredComposerSend({
         updateNativeChatComposerDraft(draftScopeKey, { images: left.images }, 'immediate')
         // A live composition owns the field, which keeps only what it composed once cleared.
         const composing = isComposing()
+        clearedToEmpty = !composing && left.text === '' && left.images.length === 0
         setDraft(composing ? '' : left.text)
         setCaret(composing ? 0 : left.text.length)
         clearSkillOrigin()
@@ -202,6 +208,10 @@ export function useNativeChatStructuredComposerSend({
       }
       const prepareAttachments: StructuredAgentSessionAttachmentPreparation | undefined =
         stagedInput ? (input) => stagedInput.prepare(input, structuredTransport) : undefined
+      const sendGeneration = hostCommand ? undefined : justQueuedEnter?.beginSend()
+      if (hostCommand) {
+        justQueuedEnter?.disarm()
+      }
       return dispatchNativeChatStructuredComposerText(
         structuredTransport,
         text,
@@ -209,13 +219,16 @@ export function useNativeChatStructuredComposerSend({
         promptSkillRefs(submission.draft?.document),
         {
           ...intent,
+          onCreated: (clientMessageId) => {
+            createdMessageId = clientMessageId
+          },
           ...(prepareAttachments
             ? { prepareAttachments, onSettled: () => stagedInput?.release() }
             : {})
         },
         consume
       )
-        .then(({ accepted, error, refusedWhile, revealsTranscript }) => {
+        .then(({ accepted, error, refusedWhile, revealsTranscript, queued }) => {
           if (!hostCommand || isCurrent()) {
             structuredTransport.onError(error, refusedWhile ? { refusedWhile } : undefined)
           }
@@ -230,6 +243,19 @@ export function useNativeChatStructuredComposerSend({
             revealsTranscript && (!hostCommand || isCurrent()) ? revealAdmitted : undefined
           )
           consume()
+          const remaining = readNativeChatComposerDraft(draftScopeKey)
+          if (
+            queued &&
+            createdMessageId &&
+            sendGeneration !== undefined &&
+            clearedToEmpty &&
+            isCurrent() &&
+            !isComposing() &&
+            remaining.text === '' &&
+            remaining.images.length === 0
+          ) {
+            justQueuedEnter?.arm(createdMessageId, sendGeneration)
+          }
           return true
         })
         .catch((error) => {
@@ -266,6 +292,7 @@ export function useNativeChatStructuredComposerSend({
       draftScopeKey,
       imageAttachments,
       isComposing,
+      justQueuedEnter,
       setCaret,
       setDraft,
       structuredTransport
