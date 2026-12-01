@@ -12,6 +12,10 @@ import type {
   AiVaultDeleteSessionArgs,
   AiVaultDeleteSessionResult
 } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
+import { isAiVaultDatabaseRowAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
+import { buildOpenCodeSqliteCandidatePath } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import { deleteHostCodexSession } from './codex-session-delete'
+import { deleteHostOpenCodeSession, resolveOpenCodeSessionRow } from './opencode-session-delete'
 import {
   getRemoteAiVaultSessionDeleteDeps,
   removeAiVaultSessionPathPermanently,
@@ -41,20 +45,37 @@ export async function deleteHostAiVaultSession(
 ): Promise<AiVaultDeleteSessionResult> {
   // Default absent payload fields because the validator destructures its input.
   const wslHomeDirs = await getAiVaultWslHomeDirs()
-  const result = await deleteAiVaultSessionFile(
-    {
-      // SAFETY: the validator rejects any agent outside the deletable list.
-      agent: args?.agent as AiVaultAgent,
-      sessionId: args?.sessionId,
-      filePath: args?.filePath ?? '',
-      executionHostId: args?.executionHostId,
-      wslHomeDirs
-    },
-    deps.removePath
-  )
+  const agent = args?.agent as AiVaultAgent
+  const filePath = args?.filePath ?? ''
+  const result =
+    agent === 'codex'
+      ? await deleteHostCodexSession({
+          filePath,
+          sessionId: args?.sessionId,
+          executionHostId: args?.executionHostId,
+          wslHomeDirs
+        })
+      : isAiVaultDatabaseRowAgent(agent)
+        ? await deleteHostOpenCodeSession({
+            agent,
+            filePath,
+            sessionId: args?.sessionId,
+            executionHostId: args?.executionHostId,
+            wslHomeDirs
+          })
+        : await deleteAiVaultSessionFile(
+            {
+              agent,
+              sessionId: args?.sessionId,
+              filePath,
+              executionHostId: args?.executionHostId,
+              wslHomeDirs
+            },
+            deps.removePath
+          )
 
   if (result.outcome === 'deleted') {
-    const cachePaths = deletedCachePaths(args?.agent, args?.filePath ?? '')
+    const cachePaths = deletedCachePaths(agent, filePath, args?.sessionId)
     // Invalidate desktop, shared runtime/mobile and raw-path parse caches to prevent resurrection.
     deps.invalidateMultiHostListCache?.()
     invalidateAiVaultSessionListCache()
@@ -123,7 +144,16 @@ export async function deleteHostAiVaultSessionsPermanently(
   return { deleted, failed, freedBytes }
 }
 
-function deletedCachePaths(agent: AiVaultAgent | undefined, filePath: string): string[] {
+function deletedCachePaths(
+  agent: AiVaultAgent | undefined,
+  filePath: string,
+  sessionId?: string
+): string[] {
+  if (agent && isAiVaultDatabaseRowAgent(agent)) {
+    const row = resolveOpenCodeSessionRow(filePath, sessionId)
+    const candidatePath = row ? buildOpenCodeSqliteCandidatePath(row.dbPath, row.sessionId) : null
+    return candidatePath && candidatePath !== filePath ? [filePath, candidatePath] : [filePath]
+  }
   const sibling = agent === 'antigravity' ? antigravitySiblingTranscriptPath(filePath) : null
   return sibling ? [filePath, sibling] : [filePath]
 }

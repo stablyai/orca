@@ -10,7 +10,7 @@ import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits
 
 export abstract class RateLimitServiceInactiveAccounts extends RateLimitServicePolling {
   async fetchInactiveClaudeAccountsOnOpen(): Promise<void> {
-    if (!this.isClaudeOAuthUsageEnabled()) {
+    if (!this.isProviderUsageEnabled('claude') || !this.isClaudeOAuthUsageEnabled()) {
       return
     }
     if (Date.now() - this.lastInactiveClaudeFetchAt < INACTIVE_FETCH_DEBOUNCE_MS) {
@@ -97,6 +97,9 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
   }
 
   async fetchInactiveCodexAccountsOnOpen(): Promise<void> {
+    if (!this.isProviderUsageEnabled('codex')) {
+      return
+    }
     if (Date.now() - this.lastInactiveCodexFetchAt < INACTIVE_FETCH_DEBOUNCE_MS) {
       return
     }
@@ -111,7 +114,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     // Switching can activate a previewed account mid-fetch; ignore its stale preview result.
     const fetchGeneration = this.inactiveCodexAccountsGeneration
     const controller = this.beginFetchCycle()
-    const signal = controller.signal
+    const signal = this.providerUsageFetchSignal('codex', controller.signal)
     this.inactiveCodexFetchInFlight = true
 
     let staggerNextProbe = false

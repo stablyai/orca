@@ -14,6 +14,7 @@ import { groupRows, sortRows } from '../../../../../shared/github/projects/proje
 import {
   buildRoadmapTicks,
   getRoadmapSpan,
+  localTodayAsUtcMidnightMs,
   resolveRoadmapDateSource,
   roadmapOffsetPx,
   roadmapSourceFieldNames,
@@ -30,11 +31,6 @@ const LABEL_WIDTH_PX = 280
 const LANE_HEIGHT_PX = 36
 const TICK_WIDTH_PX: Record<RoadmapZoom, number> = { month: 148, quarter: 128, year: 160 }
 const ZOOMS: RoadmapZoom[] = ['month', 'quarter', 'year']
-
-function localTodayAsUtcMidnightMs(): number {
-  const now = new Date()
-  return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
-}
 
 type Props = {
   table: GitHubProjectTable
@@ -54,7 +50,6 @@ export default function ProjectRoadmap({
   const view = table.selectedView
   const prefersReducedMotion = usePrefersReducedMotion()
   const locale = intlLocale
-  // Map the viewer’s local calendar date to UTC midnight to match the grid’s UTC-day coordinates.
   const [todayMs, setTodayMs] = useState(localTodayAsUtcMidnightMs)
   // Refresh at each local midnight so long-lived panes keep today’s marker current.
   useEffect(() => {

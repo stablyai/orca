@@ -185,6 +185,9 @@ export async function launchRelayedAcpAgent(
   const stale =
     appBound ||
     (relayed?.reattached === true &&
-      (acpKeptToolsDiffer(note, launch.toolsKey) || acpKeptAuthDiffers(note, auth)))
+      (acpKeptToolsDiffer(note, launch.toolsKey) ||
+        acpKeptAuthDiffers(note, auth) ||
+        (launch.resume &&
+          launch.spec.conversationBackend?.movedBeforeResume?.(launch.resume.cursor, launch))))
   return relayed && { ...relayed, turns, ...(stale ? { freshOwed: true as const } : {}) }
 }

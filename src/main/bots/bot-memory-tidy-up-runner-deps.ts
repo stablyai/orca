@@ -3,13 +3,14 @@
 import type { Bot } from '../../shared/bot-types'
 import type { BotTidyUpNote } from '../../shared/bots/bot-tidy-up'
 import type { BotAutomationSessions } from '../automations/bot-automation-launch'
-import type { BackgroundRunPower } from './bot-background-run'
+import type { BackgroundRunPower, BackgroundRunStop } from './bot-background-run'
 import type { BotLookAroundStore } from './bot-look-around-store'
 import type { BotMemoryRecord } from './bot-memory-record'
 import type { BotSalvageStore } from './bot-memory-salvage-store'
 import type { TidyUpChat, TidyUpMemoryFile } from './bot-memory-tidy-up'
 import type { TidyUpFiles } from './bot-memory-ops-pilot'
 import type { BotTurnWatch } from './bot-run-turn-watch'
+import type { UnsettledBotSessions } from './bot-unsettled-sessions'
 
 export type BotTidyUpRunnerDeps = {
   bots: () => readonly Bot[]
@@ -30,7 +31,7 @@ export type BotTidyUpRunnerDeps = {
   homeFolder: (bot: Bot) => string
   sessions: Pick<BotAutomationSessions, 'startConversation' | 'release'>
   watchTurns: () => Promise<BotTurnWatch>
-  stopTurn: (sessionId: string) => Promise<void>
+  stopTurn: BackgroundRunStop
   turnRunning: (sessionId: string) => boolean
   /** A line in the bot's Home Chat: this tidy-up changed something. */
   noteTidied: (bot: Bot, note: BotTidyUpNote) => void
@@ -40,4 +41,5 @@ export type BotTidyUpRunnerDeps = {
   /** The bot's Tidy now began waiting for a slot, or its run ended, so its view reads again. */
   changed?: (botId: string) => void
   now: () => number
+  unsettled?: UnsettledBotSessions
 }

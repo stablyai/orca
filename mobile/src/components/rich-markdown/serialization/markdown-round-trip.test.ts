@@ -87,6 +87,32 @@ describe('the editor document, from markdown and back', () => {
     expect(html).not.toContain('&amp;amp;')
   })
 
+  it('leaves underscores inside a word alone instead of reading them as emphasis', () => {
+    const markdown =
+      'Set MAX_RETRY_COUNT in my_env_file.txt (파일_이름_규칙, नमस्ते_दुनिया_, x__y__z, __a__b, _foo_bar_)'
+    const { scope, html } = surface(markdown)
+
+    expect(currentMarkdown(scope)).toBe(markdown)
+    expect(html).toBe(`<p>${markdown}</p>`)
+    // A rejected underscore run stays text as a whole; its inner `_` must not open emphasis (`word_*(x)*_` on save).
+    for (const [source, rendered] of [
+      ['word__(x)__', 'word__(x)__'],
+      ['__(x)__word', '__(x)__word'],
+      ['word_(x)_', 'word_(x)_'],
+      ['word__*x*__', 'word__<em>x</em>__']
+    ]) {
+      const edge = surface(source)
+      expect(edge.html, source).toBe(`<p>${rendered}</p>`)
+      expect(currentMarkdown(edge.scope), source).toBe(source)
+    }
+    // The control: underscores around a word still mark it.
+    expect(surface('_one_ and __two__ and __init__.py').html).toBe(
+      '<p><em>one</em> and <strong>two</strong> and <strong>init</strong>.py</p>'
+    )
+    // An underscore beside another one, not a word character, still marks (as CommonMark reads `__x_`).
+    expect(surface('__x_ and _y__').html).toBe('<p>_<em>x</em> and <em>y</em>_</p>')
+  })
+
   it('preserves explicit ordered-list numbering through the round trip', () => {
     const markdown = ['3. Third step', '4. Fourth step'].join('\n')
     const { scope, html } = surface(markdown)

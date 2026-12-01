@@ -34,6 +34,13 @@ export type HostStackPushAction = Readonly<{
   payload: HostStackRouteTarget
 }>
 
+export type HostStackPopAction = Readonly<{
+  type: 'POP'
+  target: string
+  source: string
+  payload: { count: number }
+}>
+
 export type HostStackSetParamsAction = Readonly<{
   type: 'SET_PARAMS'
   target: string

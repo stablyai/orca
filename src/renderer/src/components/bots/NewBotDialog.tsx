@@ -3,6 +3,7 @@
 import React, { useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
+import { useManageHostsSettingsAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import {
   AddRemoteHostDialog,
   type AddRemoteHostMode
@@ -54,6 +55,7 @@ import {
   canonicalDraft,
   draftOf,
   editedProposal,
+  hasUnsavedNewBotDraft,
   identityTooLong,
   shownDraft,
   shownTemplateIdentity
@@ -168,6 +170,11 @@ export function NewBotDialog({
     () => new Set(template?.skills ?? [])
   )
 
+  const hasUnsavedDraft = hasUnsavedNewBotDraft(
+    { typedName, draft, setupDirty: picture.dirty || agentSetup.dirty, skills: kept },
+    { proposal, fromShare: fromShare !== undefined, initialName, initialPurpose }
+  )
+
   const close = (made?: Bot): void => {
     setSubmitted(false)
     setName(fromShare ? null : (proposal?.name ?? ''))
@@ -181,6 +188,7 @@ export function NewBotDialog({
     hostChoice.reset()
     onOpenChange(false, made)
   }
+  const handleManageHosts = useManageHostsSettingsAction(hasUnsavedDraft, close)
   const handleOpenChange = (next: boolean): void => {
     if (createInFlight.current) {
       return
@@ -382,6 +390,7 @@ export function NewBotDialog({
               keptPermission={agentSetup.intent}
               chatDefault={agentSetup.chatDefault}
               onAddHost={hosts ? undefined : setAddHostMode}
+              onManageHosts={handleManageHosts}
               showSubmitFeedback={submitted}
               agentAsked={
                 agentAskedBy && initialAgent && agentSetup.initial
@@ -396,15 +405,9 @@ export function NewBotDialog({
                 packages={templatePackages}
                 hostLabel={submitted && blocked ? undefined : label}
                 kept={kept}
-                onKeptChange={(skill, on) => {
-                  const next = new Set(kept)
-                  if (on) {
-                    next.add(skill)
-                  } else {
-                    next.delete(skill)
-                  }
-                  setKept(next)
-                }}
+                onKeptChange={(skill, on) =>
+                  setKept(new Set(on ? [...kept, skill] : [...kept].filter((s) => s !== skill)))
+                }
               />
             ) : proposal ? (
               <div className="border-t border-border pt-4">
