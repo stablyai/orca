@@ -31399,7 +31399,28 @@
         "couldNotSignIn": "Couldn’t sign in. Try again."
       }
     },
-    "offline": "Offline"
+    "offline": "Offline",
+    "moveToChat": {
+      "automatic": "Automatic placement",
+      "home": "Home",
+      "untitled": "Untitled chat",
+      "unavailable": "Unavailable chat (shown under Home)",
+      "title": "Move to chat",
+      "description": "Choose a chat in {{bot}} for {{workspace}}.",
+      "loading": "Loading chats…",
+      "current": "Current: {{chat}}",
+      "destination": "Destination",
+      "currentOption": "{{chat}} (current)",
+      "automaticNote": "Automatic placement follows worker activity. Choosing Home keeps this workspace in Home.",
+      "reload": "Reload chats",
+      "moving": "Moving…",
+      "move": "Move",
+      "menu": "Move to chat…",
+      "identityUnavailable": "The workspace host identity is unavailable.",
+      "hostUnavailable": "This workspace cannot be assigned from the bot host.",
+      "loadFailed": "Could not load chat placement. {{reason}}",
+      "saveFailed": "Could not confirm the move. {{reason}}"
+    }
   },
   "plugins": {
     "blockedByTeam": "Blocked by your team.",
