@@ -156,10 +156,13 @@ function McpServerRow(props: {
       leading={<McpServerMark server={server} />}
       leadingAlign={ownWords ? 'firstLine' : 'center'}
       // Sign in reads as the row's value; the row opens the server's page, which leads with Sign in.
+      // Orca's own sentence takes the row's full width, so it has no value beside it.
       value={
-        canOrcaSignIn
-          ? t('mcpServers.signIn', 'Sign in')
-          : (mcpAgentsValue(server.agentsOff, props.agents, t) ?? undefined)
+        ownWords
+          ? undefined
+          : canOrcaSignIn
+            ? t('mcpServers.signIn', 'Sign in')
+            : (mcpAgentsValue(server.agentsOff, props.agents, t) ?? undefined)
       }
       valueColor={canOrcaSignIn && props.online ? colors.accentBlue : undefined}
       navigates
