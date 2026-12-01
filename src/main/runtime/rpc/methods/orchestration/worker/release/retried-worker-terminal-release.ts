@@ -32,7 +32,8 @@ export function releaseRetriedWorkerTerminal(
       runtime,
       db,
       dispatchId: retryOf,
-      resource: requested.resource
+      resource: requested.resource,
+      admittedAttempt: requested.attempt
     }).then(
       (receipt) => {
         // Nobody reads this receipt, so an unproven close must at least leave a trace.

@@ -115,7 +115,8 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
         runtime,
         db,
         dispatchId: params.dispatch,
-        resource: requested.resource
+        resource: requested.resource,
+        admittedAttempt: requested.attempt
       })
     }
   }),

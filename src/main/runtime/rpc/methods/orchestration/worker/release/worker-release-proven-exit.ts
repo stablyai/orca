@@ -11,8 +11,6 @@ import {
 } from '../../../../../orchestration/workers/archives/worker-output-archive'
 import { structuredWorkerSessionForgotten } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-session-forgotten'
 import { resolveStructuredWorkerForDispatch } from '../../structured-workers/orchestration-structured-worker-lifecycle'
-import type { WorkerReleaseReceipt } from './worker-release-completion'
-import { receiptForUnchangedRelease } from './worker-terminal-resource-presentation'
 import { readWorkerTerminalReleaseAttempt } from '../../../../../orchestration/db/worker-terminal/worker-terminal-release-attempt'
 
 /** Exit-led release: the exact process is proven gone, so settle whatever the request state, keeping its output findable. */
@@ -119,21 +117,4 @@ function reasonKeptOpenSince(
     ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every writer of a retained row's reason writes one of these.
       (current.retained_reason as WorkerTerminalRetainedReason)
     : null
-}
-
-/**
- * A requested release's receipt once its exit was not proven, when something settled the row meanwhile;
- * null while it is still this dispatch's release to resolve. Another dispatch's custody is never reported as this one's.
- */
-export function readRequestedWorkerReleaseState(
-  db: OrchestrationDb,
-  dispatchId: string,
-  resourceId: string
-): WorkerReleaseReceipt | null {
-  const current = db.getWorkerTerminalResource(resourceId)
-  const stillThisRelease =
-    current?.owner_dispatch_id === dispatchId &&
-    current.release_state !== 'released' &&
-    current.release_state !== 'retained'
-  return stillThisRelease ? null : receiptForUnchangedRelease(dispatchId, current)
 }

@@ -2,6 +2,7 @@ import type { WorkerTerminalReleaseRuntime } from './worker-terminal-release-run
 import { inspectRemoteAttachment } from '../../legacy-remote/federation-attachment-observation'
 import { releaseRemoteAttachment } from '../../legacy-remote/federated-worker-release-host'
 import { completeWorkerTerminalRelease } from '../../../rpc/methods/orchestration/worker/release/worker-release-completion'
+import { readWorkerTerminalReleaseAttempt } from '../../db/worker-terminal/worker-terminal-release-attempt'
 
 export type WorkerTerminalReleaseReconciliationResult = {
   attempted: number
@@ -72,7 +73,16 @@ async function reconcileRequestedWorkerTerminalReleasesOnce(
   }
   const backlog = db.listWorkerTerminalReleaseBacklog()
   const result = { ...emptyResult(), attempted: backlog.length }
-  for (const resource of backlog) {
+  for (const candidate of backlog) {
+    // The backlog is a snapshot, and earlier candidates awaited: drive each row as it is now.
+    const resource = db.getWorkerTerminalResource(candidate.id)
+    if (
+      !resource ||
+      (resource.release_state !== 'requested' && resource.release_state !== 'releasing')
+    ) {
+      result.attempted -= 1
+      continue
+    }
     try {
       const attachment = db.getRemoteDispatchAttachment(resource.owner_dispatch_id)
       const receipt = attachment
@@ -87,6 +97,7 @@ async function reconcileRequestedWorkerTerminalReleasesOnce(
             db,
             dispatchId: resource.owner_dispatch_id,
             resource,
+            admittedAttempt: readWorkerTerminalReleaseAttempt(db, resource.id),
             mode: 'recovery'
           })
       if (receipt.state === 'released' || receipt.state === 'already_released') {

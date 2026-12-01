@@ -151,3 +151,8 @@ export function receiptForUnchangedRelease(
 export function unknownWriteApplied(row: WorkerTerminalResourceRow, dispatchId: string): boolean {
   return row.owner_dispatch_id === dispatchId && row.release_state === 'unknown'
 }
+
+/** A keep-open moved the revision after this release was admitted, and a newer request is durable. */
+export function supersededReleaseRecovery(dispatchId: string): string {
+  return `An earlier release of this terminal was superseded; newer release intent is pending. Check with: orca orchestration worker-show --dispatch ${dispatchId} --json`
+}

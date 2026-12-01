@@ -343,6 +343,7 @@ describe('worker release stays within its own custody', () => {
         db,
         dispatchId,
         resource: db.getWorkerTerminalResourceByOwner(dispatchId)!,
+        admittedAttempt: 0,
         mode: 'recovery'
       })
       await vi.waitFor(() => expect(runtime.closeTerminal).toHaveBeenCalledTimes(1))
@@ -410,6 +411,7 @@ describe('worker release stays within its own custody', () => {
         db,
         dispatchId,
         resource: db.getWorkerTerminalResourceByOwner(dispatchId)!,
+        admittedAttempt: 0,
         mode: 'recovery'
       })
       await vi.waitFor(() => expect(runtime.closeTerminal).toHaveBeenCalledTimes(1))

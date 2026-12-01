@@ -200,6 +200,7 @@ async function releaseLeftoverShell(
       db,
       dispatchId,
       resource: requested.resource,
+      admittedAttempt: requested.attempt,
       keepBound: true
     })
   }
