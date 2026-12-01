@@ -33,7 +33,8 @@ const REACT_ERROR_BOUNDARY_SURFACES = new Set<ReactErrorBoundaryReportArgs['surf
   'overlay',
   'rich-markdown-editor',
   'code-editor',
-  'dashboard-popout'
+  'dashboard-popout',
+  'browser-popout'
 ])
 
 function stringField(value: unknown, maxLength: number): string | undefined {

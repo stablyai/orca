@@ -513,6 +513,13 @@
     "managedProfile": {
       "createFailed": "Das Browser-Profil dieses Arbeitsbereichs konnte nicht erstellt werden. Diesen Tab schließen und einen neuen öffnen, um es erneut zu versuchen."
     },
+    "popout": {
+      "openInWindow": "In separatem Fenster öffnen",
+      "errorDescription": "Erneut versuchen, um es neu einzubinden, oder das Fenster schließen, um die Seite in ihren Tab zurückzubringen.",
+      "errorTitle": "In diesem Browserfenster ist ein Fehler aufgetreten.",
+      "placeholderTitle": "Diese Seite ist in einem separaten Fenster geöffnet",
+      "return": "Zurückholen"
+    },
     "extensions": {
       "menu": "Erweiterungen",
       "open": "Öffnen",
@@ -27113,6 +27120,7 @@
       "pickAppIcon": "App-Symbol auswählen",
       "appIconImage": "App-Symbolbild",
       "cookieFiles": "Cookie-Dateien",
+      "browserPopoutTitle": "Orca-Browser",
       "dashboardTitle": "Orca-Agenten-Dashboard",
       "images": "Bilder",
       "importCookies": "Cookies importieren",

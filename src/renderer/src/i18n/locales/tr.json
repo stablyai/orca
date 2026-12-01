@@ -513,6 +513,13 @@
     "managedProfile": {
       "createFailed": "Bu çalışma alanının tarayıcı profili oluşturulamadı. Yeniden denemek için bu sekmeyi kapatıp yeni bir sekme açın."
     },
+    "popout": {
+      "openInWindow": "Ayrı pencerede aç",
+      "errorDescription": "Yeniden bağlamak için tekrar deneyin veya sayfayı sekmesine geri döndürmek için pencereyi kapatın.",
+      "errorTitle": "Bu tarayıcı penceresinde bir hata oluştu.",
+      "placeholderTitle": "Bu sayfa ayrı bir pencerede açık",
+      "return": "Geri getir"
+    },
     "extensions": {
       "menu": "Eklentiler",
       "open": "Aç",
@@ -26898,6 +26905,7 @@
       "allFiles": "Tüm Dosyalar",
       "audio": "Ses",
       "cookieFiles": "Çerez Dosyaları",
+      "browserPopoutTitle": "Orca Tarayıcı",
       "dashboardTitle": "Orca Ajan Panosu",
       "images": "Görseller",
       "importCookies": "Çerezleri İçe Aktar",

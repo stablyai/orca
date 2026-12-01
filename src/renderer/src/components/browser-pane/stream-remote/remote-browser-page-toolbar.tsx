@@ -214,6 +214,7 @@ export function RemoteBrowserPageToolbar({
             onHardReload: stopHardReloadSupported ? () => runReloadTrigger('hard-reload') : null,
             onOpenDevTools: null,
             onOpenExternal,
+            onOpenInSeparateWindow: null,
             deviceMoveItem: (
               <BrowserPageDeviceMoveItem
                 target={{

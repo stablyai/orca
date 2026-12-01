@@ -24132,6 +24132,13 @@
     "managedProfile": {
       "createFailed": "이 워크스페이스의 브라우저 프로필을 만들 수 없습니다. 이 탭을 닫고 새 탭을 열어 다시 시도해 보세요."
     },
+    "popout": {
+      "openInWindow": "별도 창에서 열기",
+      "errorDescription": "다시 시도해 다시 마운트하거나, 창을 닫아 페이지를 탭으로 되돌리세요.",
+      "errorTitle": "이 브라우저 창에서 오류가 발생했습니다.",
+      "placeholderTitle": "이 페이지는 별도 창에서 열려 있습니다",
+      "return": "되돌리기"
+    },
     "history": {
       "clear": "기록 지우기",
       "clearAllTime": "전체 기간",
@@ -26964,6 +26971,7 @@
     "dialog": {
       "importCookies": "쿠키 가져오기",
       "spaceTitle": "Orca 저장 공간 (베타)",
+      "browserPopoutTitle": "Orca 브라우저",
       "dashboardTitle": "Orca 에이전트 대시보드",
       "cookieFiles": "쿠키 파일",
       "allFiles": "모든 파일",

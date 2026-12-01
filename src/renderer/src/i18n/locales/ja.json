@@ -23832,6 +23832,13 @@
     "managedProfile": {
       "createFailed": "このワークスペースのブラウザプロファイルを作成できませんでした。このタブを閉じて、新規タブを開いてもう一度試してください。"
     },
+    "popout": {
+      "openInWindow": "別のウィンドウで開く",
+      "errorDescription": "再試行して再マウントするか、ウィンドウを閉じてページをタブに戻してください。",
+      "errorTitle": "このブラウザーウィンドウでエラーが発生しました。",
+      "placeholderTitle": "このページは別のウィンドウで開いています",
+      "return": "戻す"
+    },
     "history": {
       "clear": "履歴を消去",
       "clearAllTime": "すべての期間",
@@ -26621,6 +26628,7 @@
     "dialog": {
       "importCookies": "Cookie のインポート",
       "spaceTitle": "Orca スペースベータ",
+      "browserPopoutTitle": "Orca ブラウザー",
       "dashboardTitle": "Orca Agent ダッシュボード",
       "cookieFiles": "Cookie ファイル",
       "allFiles": "すべてのファイル",

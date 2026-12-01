@@ -204,6 +204,13 @@
     "managedProfile": {
       "createFailed": "Impossible de créer le profil de navigateur de cet espace de travail. Fermez cet onglet et ouvrez-en un nouveau pour réessayer."
     },
+    "popout": {
+      "openInWindow": "Ouvrir dans une fenêtre séparée",
+      "errorDescription": "Réessayez pour la remonter, ou fermez la fenêtre pour renvoyer la page dans son onglet.",
+      "errorTitle": "Cette fenêtre de navigateur a rencontré une erreur.",
+      "placeholderTitle": "Cette page est ouverte dans une fenêtre séparée",
+      "return": "Ramener"
+    },
     "history": {
       "clear": "Effacer l’historique",
       "clearAllTime": "Toutes les périodes",
@@ -27411,6 +27418,7 @@
     "dialog": {
       "importCookies": "Importer des cookies",
       "spaceTitle": "Espace Orca bêta",
+      "browserPopoutTitle": "Navigateur Orca",
       "dashboardTitle": "Tableau de bord des agents Orca",
       "cookieFiles": "Fichiers de cookies",
       "allFiles": "Tous les fichiers",

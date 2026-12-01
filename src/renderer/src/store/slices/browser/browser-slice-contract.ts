@@ -141,6 +141,9 @@ export type BrowserSlice = {
   browserAudiblePageIds: Record<string, true>
   /** Tab mute lives for the tab's life; each new guest of its pages is muted again. */
   browserAudioMutedTabIds: Record<string, true>
+  /** Pages shown in a separate window right now; never persisted, so a restart returns them to their tabs. */
+  browserPoppedOutPageIds: Record<string, true>
+  setBrowserPagePoppedOut: (pageId: string, poppedOut: boolean) => void
   browserAnnotationsByPageId: Record<string, BrowserPageAnnotation[]>
   browserAnnotationMarkerIdsByPageId: Record<string, string[]>
   remoteBrowserPageHandlesByPageId: Record<string, RemoteBrowserPageHandle>

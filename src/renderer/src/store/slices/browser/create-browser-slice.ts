@@ -20,6 +20,7 @@ import { createBrowserManagedProfileActions } from './profiles/browser-managed-p
 import { createBrowserProfileImportActions } from './profiles/browser-profile-import-actions'
 import { createBrowserCookieImportActions } from './profiles/browser-cookie-import-actions'
 import { createBrowserHistoryActions } from './history/browser-history-actions'
+import { createBrowserPopoutActions } from './popout/browser-popout-actions'
 
 export const createBrowserSlice: StateCreator<AppState, [], [], BrowserSlice> = (set, get) => ({
   browserTabsByWorktree: {},
@@ -27,6 +28,7 @@ export const createBrowserSlice: StateCreator<AppState, [], [], BrowserSlice> = 
   browserCertificateFailuresByPageId: {},
   browserAudiblePageIds: {},
   browserAudioMutedTabIds: {},
+  browserPoppedOutPageIds: {},
   browserAnnotationsByPageId: {},
   browserAnnotationMarkerIdsByPageId: {},
   remoteBrowserPageHandlesByPageId: {},
@@ -66,5 +68,6 @@ export const createBrowserSlice: StateCreator<AppState, [], [], BrowserSlice> = 
   ...createBrowserManagedProfileActions(set, get),
   ...createBrowserProfileImportActions(set, get),
   ...createBrowserCookieImportActions(set, get),
-  ...createBrowserHistoryActions(set, get)
+  ...createBrowserHistoryActions(set, get),
+  ...createBrowserPopoutActions(set)
 })
