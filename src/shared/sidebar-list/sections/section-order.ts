@@ -6,17 +6,21 @@ export function isPinnedToProject(row: SectionOrderRow, pinDefaultBranch: boolea
   return row.isPinnedInProject === true || (pinDefaultBranch && row.isMainWorktree === true)
 }
 
-/** Project-pinned rows lead, then the default branch outside Manual sort, then the rest; each keeps its sorted order. */
+function sectionRank(row: SectionOrderRow, sortBy: WorkspaceSortBy, pinDefaultBranch: boolean) {
+  if (isPinnedToProject(row, pinDefaultBranch)) {
+    return row.isMainWorktree ? 0 : 1
+  }
+  return row.isMainWorktree && sortBy !== 'manual' ? 2 : 3
+}
+
+/** A pinned default branch leads, then other project-pinned rows, then the default branch outside
+ * Manual sort, then the rest; each keeps its sorted order. */
 export function orderProjectSection<T extends SectionOrderRow>(
   worktrees: readonly T[],
   sortBy: WorkspaceSortBy,
   pinDefaultBranch: boolean
 ): T[] {
-  const rank = (worktree: T) =>
-    isPinnedToProject(worktree, pinDefaultBranch)
-      ? 0
-      : worktree.isMainWorktree && sortBy !== 'manual'
-        ? 1
-        : 2
-  return [...worktrees].sort((a, b) => rank(a) - rank(b))
+  return [...worktrees].sort(
+    (a, b) => sectionRank(a, sortBy, pinDefaultBranch) - sectionRank(b, sortBy, pinDefaultBranch)
+  )
 }
