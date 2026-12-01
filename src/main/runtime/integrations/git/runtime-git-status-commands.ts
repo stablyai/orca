@@ -53,7 +53,7 @@ export class RuntimeGitStatusCommands {
     // A client showing this workspace is a user act; its status is the implicit wake (E9).
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     const provider = requireRuntimeGitProvider(target)
-    const root = gitRepoRootFor(target.worktree.path, repoPath)
+    const root = await gitRepoRootFor(target.worktree.path, repoPath)
     return options ? provider.getStatus(root, options) : provider.getStatus(root)
   }
 
@@ -81,7 +81,7 @@ export class RuntimeGitStatusCommands {
   async getRuntimeGitRefs(worktreeSelector: string, query?: string, repoPath?: string) {
     const target = await resolveGatedGitTarget(this.host, worktreeSelector)
     return requireRuntimeGitProvider(target).getHistoryRefs(
-      gitRepoRootFor(target.worktree.path, repoPath),
+      await gitRepoRootFor(target.worktree.path, repoPath),
       query
     )
   }
@@ -92,7 +92,7 @@ export class RuntimeGitStatusCommands {
   ): Promise<{ name: string; url: string }[]> {
     const target = await resolveGatedGitTarget(this.host, worktreeSelector)
     return requireRuntimeGitProvider(target).listRemoteUrls(
-      gitRepoRootFor(target.worktree.path, repoPath)
+      await gitRepoRootFor(target.worktree.path, repoPath)
     )
   }
 
@@ -103,7 +103,7 @@ export class RuntimeGitStatusCommands {
   ): Promise<GitHistoryResult> {
     const target = await resolveGatedGitTarget(this.host, worktreeSelector)
     return requireRuntimeGitProvider(target).getHistory(
-      gitRepoRootFor(target.worktree.path, repoPath),
+      await gitRepoRootFor(target.worktree.path, repoPath),
       options
     )
   }

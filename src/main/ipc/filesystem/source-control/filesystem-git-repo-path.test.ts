@@ -1,4 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IpcMainInvokeEvent } from 'electron'
 import type { IpcHandleListener, IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
@@ -30,7 +33,9 @@ vi.mock('../../../providers/execution-host-provider-dispatch', () => ({
   requireReachableGitRoute: vi.fn()
 }))
 
-const worktreePath = '/work/app'
+// Containment runs on real paths, so the workspace is a real directory rather than a fixed string.
+let worktreePath = ''
+let nestedRepoPath = ''
 const commitOid = 'a'.repeat(40)
 const diff = {
   kind: 'text' as const,
@@ -39,6 +44,17 @@ const diff = {
   originalIsBinary: false as const,
   modifiedIsBinary: false as const
 }
+
+beforeAll(async () => {
+  worktreePath = await mkdtemp(join(tmpdir(), 'orca-fs-repo-path-'))
+  await mkdir(join(worktreePath, 'pkg', 'sub'), { recursive: true })
+  // The helper answers the resolved location, which differs from the temp root on macOS.
+  nestedRepoPath = await realpath(join(worktreePath, 'pkg', 'sub'))
+})
+
+afterAll(async () => {
+  await rm(worktreePath, { recursive: true, force: true })
+})
 
 type Listener = IpcHandleListener
 
@@ -76,7 +92,7 @@ describe('git:diff repository scope', () => {
       staged: false
     })
 
-    expect(getDiff).toHaveBeenCalledWith('/work/app/pkg/sub', 'src/a.ts', false, undefined, {
+    expect(getDiff).toHaveBeenCalledWith(nestedRepoPath, 'src/a.ts', false, undefined, {
       admissionTier: 'interactive'
     })
   })
@@ -123,7 +139,7 @@ describe('git:commitDiff repository scope', () => {
     })
 
     expect(getCommitDiff).toHaveBeenCalledWith(
-      '/work/app/pkg/sub',
+      nestedRepoPath,
       { commitOid, parentOid: null, filePath: 'src/a.ts', oldPath: 'src/old.ts' },
       { admissionTier: 'interactive' }
     )

@@ -252,8 +252,8 @@ export async function registerFilesystemGitStatusHandlers(
         store,
         args.worktreePath,
         args.wakeWslDistro,
-        (worktreePath, gitOptions) => {
-          const gitDirectory = gitRepoRootFor(worktreePath, args.repoPath)
+        async (worktreePath, gitOptions) => {
+          const gitDirectory = await gitRepoRootFor(worktreePath, args.repoPath)
           return getDiff(
             gitDirectory,
             validateGitRelativeFilePath(gitDirectory, args.filePath),
