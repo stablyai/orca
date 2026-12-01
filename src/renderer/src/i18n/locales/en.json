@@ -23746,6 +23746,8 @@
         "runCard": {
           "title": "Deleting workspaces",
           "progress": "{{done}}/{{total}}",
+          "minimize": "Minimize",
+          "restoreAria": "Deleting workspaces {{done}}/{{total}}",
           "dismiss": "Dismiss",
           "show": "Show"
         },

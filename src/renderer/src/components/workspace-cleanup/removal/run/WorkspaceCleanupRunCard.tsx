@@ -11,18 +11,24 @@ const LazyWorkspaceCleanupRunCardContent = lazyWithRetry(
   { reloadKey: 'workspace-cleanup-run-card-content' }
 )
 
-/** Bottom-right card for a delete that outlives its dialog; stays until dismissed once finished. */
+/** Bottom-right card for a delete that outlives its dialog; stays until minimized or dismissed. */
 export function WorkspaceCleanupRunCard(): React.JSX.Element | null {
   const run = useWorkspaceCleanupRunStore((s) => s.run)
+  const minimized = useWorkspaceCleanupRunStore((s) => s.minimized)
   const dialogOpen = useAppStore((s) => s.activeModal === 'workspace-cleanup')
   const dismissRun = useWorkspaceCleanupRunStore((s) => s.dismissRun)
-  // The dialog already shows this run, so the card steps aside while it is open.
-  if (run === null || dialogOpen) {
+  const setMinimized = useWorkspaceCleanupRunStore((s) => s.setMinimized)
+  // The dialog already shows this run, and minimizing moves it to the status bar.
+  if (run === null || dialogOpen || minimized) {
     return null
   }
   return (
     <Suspense fallback={null}>
-      <LazyWorkspaceCleanupRunCardContent run={run} onDismiss={() => dismissRun(run.id)} />
+      <LazyWorkspaceCleanupRunCardContent
+        run={run}
+        onDismiss={() => dismissRun(run.id)}
+        onMinimize={() => setMinimized(true)}
+      />
     </Suspense>
   )
 }

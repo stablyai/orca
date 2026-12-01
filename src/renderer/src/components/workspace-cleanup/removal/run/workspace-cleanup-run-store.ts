@@ -43,6 +43,8 @@ export function getWorkspaceCleanupRunPhase(run: WorkspaceCleanupRun): 'running'
 
 type WorkspaceCleanupRunStore = {
   run: WorkspaceCleanupRun | null
+  minimized: boolean
+  setMinimized: (minimized: boolean) => void
   startRun: (candidates: readonly WorkspaceCleanupCandidate[]) => {
     runId: number
     attempts: WorkspaceCleanupRunAttempts
@@ -130,13 +132,16 @@ const attemptsOf = (run: WorkspaceCleanupRun): WorkspaceCleanupRunAttempts =>
 /** One in-memory delete run: the dialog step, the corner card and the Settings nav all read it. */
 export const useWorkspaceCleanupRunStore = create<WorkspaceCleanupRunStore>()((set, get) => ({
   run: null,
+  minimized: false,
+  setMinimized: (minimized) =>
+    set((state) => (state.run === null || state.minimized === minimized ? state : { minimized })),
   startRun: (candidates) => {
     nextRunId += 1
     const run = {
       id: nextRunId,
       rows: candidates.map((candidate) => createRow(candidate, 'waiting', 1))
     }
-    set({ run })
+    set({ run, minimized: false })
     return { runId: run.id, attempts: attemptsOf(run) }
   },
   beginRowRetry: (candidate) => {
@@ -146,7 +151,7 @@ export const useWorkspaceCleanupRunStore = create<WorkspaceCleanupRunStore>()((s
     if (run === null || !existing) {
       nextRunId += 1
       const fresh = { id: nextRunId, rows: [createRow(candidate, 'deleting', 1)] }
-      set({ run: fresh })
+      set({ run: fresh, minimized: false })
       return { runId: fresh.id, attempts: attemptsOf(fresh) }
     }
     const next = {
@@ -211,7 +216,9 @@ export const useWorkspaceCleanupRunStore = create<WorkspaceCleanupRunStore>()((s
       )
     ),
   dismissRun: (runId) =>
-    set((state) => (runId === undefined || state.run?.id === runId ? { run: null } : state))
+    set((state) =>
+      runId === undefined || state.run?.id === runId ? { run: null, minimized: false } : state
+    )
 }))
 
 export type WorkspaceCleanupRunCounts = {
