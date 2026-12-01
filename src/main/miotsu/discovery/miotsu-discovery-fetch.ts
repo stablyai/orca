@@ -14,6 +14,7 @@ import {
   mapMiotsuTransportError,
   resolveMiotsuRedirect
 } from './miotsu-discovery-response-policy'
+import { miotsuTrustAnchors } from './miotsu-discovery-trust-store'
 
 export const MAX_MIOTSU_MANIFEST_REDIRECTS = 3
 export const MIOTSU_MANIFEST_CONNECT_TIMEOUT_MS = 5_000
@@ -29,12 +30,15 @@ export type MiotsuDiscoveryTransport = {
 export const systemMiotsuDiscoveryTransport: MiotsuDiscoveryTransport = {
   resolve: async (hostname) =>
     (await lookup(hostname, { all: true, verbatim: true })).map((answer) => answer.address),
-  request: (url, init, addresses) =>
-    fetchWithPinnedAddresses(
+  request: (url, init, addresses) => {
+    const ca = miotsuTrustAnchors()
+    return fetchWithPinnedAddresses(
       url,
       init,
-      addresses.map((address) => ({ address }))
+      addresses.map((address) => ({ address })),
+      ca === undefined ? {} : { ca }
     )
+  }
 }
 
 export type FetchMiotsuManifestOptions = {
