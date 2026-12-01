@@ -49,16 +49,26 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
     if (listeners.length === 0) {
       return
     }
-    await this.agentProjections.senders.withPreparedPublication(() => {
-      const changed = this.agentProjections.senders.changedScopes(
-        this.mobileSessionTabsByWorktree.keys()
+    const hasDesktopListeners = () =>
+      this.selectMobileSessionTabsListeners().some(
+        (subscription) => subscription.clientKind !== 'mobile'
       )
-      for (const worktreeId of changed) {
-        if (this.selectMobileSessionTabsListeners(worktreeId, undefined, listeners).length > 0) {
-          this.touchMobileSessionTabsForWorktree(worktreeId)
+    await this.agentProjections.senders.withPreparedPublication(
+      () => {
+        if (!hasDesktopListeners()) {
+          return
         }
-      }
-    })
+        const changed = this.agentProjections.senders.changedScopes(
+          this.mobileSessionTabsByWorktree.keys()
+        )
+        for (const worktreeId of changed) {
+          if (this.selectMobileSessionTabsListeners(worktreeId, undefined, listeners).length > 0) {
+            this.touchMobileSessionTabsForWorktree(worktreeId)
+          }
+        }
+      },
+      { canConsume: hasDesktopListeners }
+    )
   }
 
   /** Bump snapshotVersion before emitting (coalesced and owed until a client frame unless immediate); clients discard re-emits at the same version. */

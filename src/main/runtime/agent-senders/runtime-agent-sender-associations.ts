@@ -70,35 +70,31 @@ export class RuntimeAgentSenderAssociations {
   private publicationTail: Promise<void> = Promise.resolve()
   private preparedPrincipals: { values: AgentSenderPrincipal[] } | { error: unknown } | undefined
   private preparedTerminalSnapshot: PreparedAgentSenderTerminalSnapshot | undefined
-  private readyRefreshScheduled = false
-
-  /** Coalesces DB-ready refreshes into one prepared publication so `build()` never runs unprepared. */
-  scheduleDatabaseReadyRefresh(): Promise<void> {
-    if (this.readyRefreshScheduled) {
-      return this.publicationTail
-    }
-    this.readyRefreshScheduled = true
-    return this.withPreparedPublication(() => {
-      this.readyRefreshScheduled = false
-      this.build()
-    })
-  }
 
   /** Preparation may yield; the consumer owns a complete synchronous publication and delivery. */
   withPreparedPublication<T>(
     consume: () => T extends PromiseLike<unknown> ? never : T,
-    prepare = true
+    options: boolean | { prepare?: boolean; canConsume?: () => boolean } = true
   ): Promise<T> {
+    const prepare = typeof options === 'boolean' ? options : (options.prepare ?? true)
+    const canConsume = typeof options === 'boolean' ? undefined : options.canConsume
     const runConsume = (): T => {
       try {
         return consume()
       } finally {
+        const unused =
+          this.preparedTerminalSnapshot?.kind === 'prepared' &&
+          this.preparedTerminalSnapshot.terminalChanged &&
+          this.preparedTerminalSnapshot.db !== null
         this.preparedPrincipals = undefined
         this.preparedTerminalSnapshot = undefined
+        if (unused) {
+          this.releaseDerivedHistory()
+        }
       }
     }
     const result = this.publicationTail.then((): T | Promise<T> => {
-      if (!prepare) {
+      if (!prepare || (canConsume && !canConsume())) {
         return runConsume()
       }
       const db = this.deps.getDb()
@@ -123,6 +119,9 @@ export class RuntimeAgentSenderAssociations {
           values: this.principals
         },
         (prepared) => {
+          if (canConsume && !canConsume()) {
+            return runConsume()
+          }
           this.preparedPrincipals = prepared
           this.preparedTerminalSnapshot = prepareFor(this.deps.getDb())
           return runConsume()

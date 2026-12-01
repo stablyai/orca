@@ -77,22 +77,37 @@ export function createMobileSessionTabsDelivery(
     scheduled = true
     queueMicrotask(() => {
       const batch = pending.splice(0)
+      const canConsume = () =>
+        batch.some(
+          ({ args: [result, , navigation, candidates], source, epoch }) =>
+            host.source(result.worktree) === source &&
+            host.epoch() === epoch &&
+            host
+              .listeners(result.worktree, navigation, candidates)
+              .some(
+                (subscription) =>
+                  host.subscribed(subscription) && subscription.clientKind !== 'mobile'
+              )
+        )
       void host.senders
-        .withPreparedPublication(() => {
-          let senderScope: SenderPass | undefined
-          try {
-            for (const { args, source, epoch } of batch) {
-              if (host.source(args[0].worktree) !== source || host.epoch() !== epoch) {
-                continue
+        .withPreparedPublication(
+          () => {
+            let senderScope: SenderPass | undefined
+            try {
+              for (const { args, source, epoch } of batch) {
+                if (host.source(args[0].worktree) !== source || host.epoch() !== epoch) {
+                  continue
+                }
+                deliverNow(args, () => (senderScope ??= host.senders.buildForFramePass()))
               }
-              deliverNow(args, () => (senderScope ??= host.senders.buildForFramePass()))
+            } finally {
+              if (senderScope) {
+                host.releaseHistory()
+              }
             }
-          } finally {
-            if (senderScope) {
-              host.releaseHistory()
-            }
-          }
-        })
+          },
+          { canConsume }
+        )
         .catch((error: unknown) => console.warn('[runtime] Sender frame publication failed', error))
         .finally(() => {
           batch.forEach(({ complete }) => complete())

@@ -283,12 +283,12 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
     }
 
     const replyLeaves = this.leaves
+    const isCurrentPublisher = () =>
+      this.leaves === replyLeaves &&
+      this.authoritativeWindowId === windowId &&
+      this.graphStatus === 'ready'
     const consume = () => {
-      if (
-        this.leaves !== replyLeaves ||
-        this.authoritativeWindowId !== windowId ||
-        this.graphStatus !== 'ready'
-      ) {
+      if (!isCurrentPublisher()) {
         throw new Error('Runtime graph publisher belongs to a superseded renderer generation')
       }
       const nativeChatLaunchDraftResolutions =
@@ -311,6 +311,8 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
     }
     return options?.includeAgentSenders === false || windowId === HEADLESS_RUNTIME_WINDOW_ID
       ? consume()
-      : this.agentProjections.senders.withPreparedPublication(consume)
+      : this.agentProjections.senders.withPreparedPublication(consume, {
+          canConsume: isCurrentPublisher
+        })
   }
 }

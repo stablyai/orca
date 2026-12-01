@@ -304,4 +304,65 @@ describe('OrchestrationDb PR 1 boundary seams', () => {
     })
     prepareSpy.mockRestore()
   })
+
+  it('skips pane walks and leaves workerHistory empty when a consumer is unadmitted or bails', async () => {
+    const db = openDb()
+    let getLeavesCalls = 0
+    const senders = new RuntimeAgentSenderAssociations({
+      getDb: () => db,
+      getLeaves: () => {
+        getLeavesCalls += 1
+        return []
+      },
+      getPtys: () => [],
+      paneOf: () => ({ tabId: null, paneKey: null, recordedAtGraphSequence: 0 }),
+      makePaneKey: (leaf) => `${leaf.tabId}:${leaf.leafId}`,
+      getWorktreeId: () => null,
+      getHandleForPaneKey: () => null,
+      getPaneKey: () => null,
+      getDispatchAuthority: () => null,
+      getAgentStatusSnapshot: () => [],
+      getAgentStatusForPaneKey: () => [],
+      getSessionRecords: () => null,
+      readLeafHandle: () => null,
+      readPtyHandles: () => () => null,
+      peerFingerprint: () => undefined,
+      pairingGeneration: () => 0,
+      principal: () => undefined
+    })
+
+    // Unadmitted consumer (stale epoch / unsubscribed): 0 pane walks, 0 history reads.
+    let consumed = false
+    await senders.withPreparedPublication(
+      () => {
+        consumed = true
+      },
+      { canConsume: () => false }
+    )
+    expect(consumed).toBe(true)
+    expect(getLeavesCalls).toBe(0)
+    expect(senders.workForTest().historyReads).toBe(0)
+
+    // Consumer that bails without calling build() releases any prepared history.
+    const releaseSpy = vi.spyOn(senders, 'releaseDerivedHistory')
+    await senders.withPreparedPublication(() => {
+      // Intentionally bail without calling build().
+    })
+    expect(releaseSpy).toHaveBeenCalledTimes(1)
+    releaseSpy.mockRestore()
+
+    // Live consumer still builds normally with zero SQLite reads inside build().
+    const prepareSpy = vi.spyOn(db.db, 'prepare')
+    const built = await senders.withPreparedPublication(
+      () => {
+        prepareSpy.mockClear()
+        const result = senders.build()
+        expect(prepareSpy).not.toHaveBeenCalled()
+        return result
+      },
+      { canConsume: () => true }
+    )
+    expect(built.associations).toEqual([])
+    prepareSpy.mockRestore()
+  })
 })
