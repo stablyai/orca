@@ -125,19 +125,21 @@ describe('managed-stop release safety (STA-20128 & STA-20129)', () => {
     expect(current).not.toHaveBeenCalled()
 
     // Reattach-only miss with appBoundGrants must also refuse instead of falling back to direct open.
-    const directOpen = vi.fn()
-    const opener = claudeChatConnectionOpener(
-      'chat-appbound-1',
-      directOpen as unknown as Parameters<typeof claudeChatConnectionOpener>[1],
-      { appBoundGrants: true }
+    const directOpen = vi.fn<NonNullable<Parameters<typeof claudeChatConnectionOpener>[1]>>(
+      async () => {
+        throw new Error('unexpected direct open')
+      }
     )
+    const opener = claudeChatConnectionOpener('chat-appbound-1', directOpen, {
+      appBoundGrants: true
+    })
     await expect(
       opener(
         {
           pathToClaudeCodeExecutable: process.execPath,
           cwd: process.cwd(),
           options: {}
-        } as unknown as Parameters<typeof opener>[0],
+        },
         {}
       )
     ).rejects.toBeInstanceOf(TerminalUpdateAdmissionClosedError)
@@ -145,28 +147,27 @@ describe('managed-stop release safety (STA-20128 & STA-20129)', () => {
 
     // Reattaching an already-running kept shared relay bypasses fresh-spawn admission.
     admitSpawn.mockClear()
+    type SharedAttach = NonNullable<ProviderRelayLaunch['attach']>
+    const fakeAttach: SharedAttach = Object.assign(Object.create(null), {
+      channel: { client: { isConnected: () => false } },
+      info: {
+        relayId: 'relay-1',
+        pid: process.pid,
+        ackedSeq: 0,
+        exit: null
+      }
+    })
     await expect(
       launchRelayedProviderProcess(
         dummyLaunch,
-        dummyRelay('chat-kept-shared-1', {
-          attach: {
-            channel: {
-              client: { isConnected: () => false }
-            } as unknown as NonNullable<ProviderRelayLaunch['attach']>['channel'],
-            info: {
-              relayId: 'relay-1',
-              pid: process.pid,
-              ackedSeq: 0,
-              exit: null
-            } as unknown as NonNullable<ProviderRelayLaunch['attach']>['info']
-          }
-        })
+        dummyRelay('chat-kept-shared-1', { attach: fakeAttach })
       )
     ).rejects.toThrow()
     expect(admitSpawn).not.toHaveBeenCalled()
   })
 
   it('holds waitForSpawnsToSettle while a fresh relayed spawn is in flight and releases when it settles', async () => {
+    vi.useFakeTimers()
     const admission = new TerminalUpdateAdmission(async () => [])
     const spawnEntered = Promise.withResolvers<void>()
     const gate = Promise.withResolvers<null>()
@@ -194,7 +195,7 @@ describe('managed-stop release safety (STA-20128 & STA-20129)', () => {
       return ok
     })
 
-    await new Promise((resolve) => setTimeout(resolve, 25))
+    await vi.advanceTimersByTimeAsync(25)
     expect(settled).toBe(false)
 
     gate.resolve(null)
@@ -455,16 +456,18 @@ describe('managed-stop release safety (STA-20128 & STA-20129)', () => {
     writeFileSync(orcadActivationPath(slotHost, remoteHome), JSON.stringify(record))
 
     const conn: OrcadHostTransport = {
-      getTarget: () => ({ id: 'test', label: 'test', host: '127.0.0.1' }) as never,
+      getTarget: () => ({ kind: 'wsl', id: 'test', label: 'test', distro: 'test' }),
       usesSystemSshTransport: () => false,
       getConnectGeneration: () => 1,
       exec: async (command: string) => {
         const child = spawn('sh', ['-c', command], { stdio: ['pipe', 'pipe', 'pipe'] })
-        const channel = Object.assign(new PassThrough(), {
+        const channel: RemoteCommandChannel = Object.assign(new PassThrough(), {
           stdin: child.stdin,
           stderr: child.stderr,
-          close: () => child.kill()
-        }) as unknown as RemoteCommandChannel
+          close: () => {
+            child.kill()
+          }
+        })
         child.stdout.on('data', (chunk) => channel.emit('data', chunk))
         child.on('exit', (code, signal) => channel.emit('exit', code ?? 0, signal ?? undefined))
         child.on('close', (code, signal) => channel.emit('close', code ?? 0, signal ?? undefined))
