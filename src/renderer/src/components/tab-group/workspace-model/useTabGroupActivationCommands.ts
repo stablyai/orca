@@ -1,6 +1,5 @@
 import { useCallback } from 'react'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useAppStore } from '../../../store/index'
 import { focusTerminalTabSurface } from '../../terminal-pane/input/focus/focus-terminal-tab-surface'
 import { TOGGLE_TERMINAL_PANE_EXPAND_EVENT } from '@/constants/terminal'
@@ -22,12 +21,12 @@ export function useTabGroupActivationCommands({
   groupTabs: Tab[]
   worktreeState: TabGroupWorktreeSnapshot
 }) {
-  const focusGroup = useAppStateValue((state) => state.focusGroup)
-  const activateTab = useAppStateValue((state) => state.activateTab)
-  const setActiveTab = useAppStateValue((state) => state.setActiveTab)
-  const setActiveTabType = useAppStateValue((state) => state.setActiveTabType)
-  const setActiveFile = useAppStateValue((state) => state.setActiveFile)
-  const setActiveBrowserTab = useAppStateValue((state) => state.setActiveBrowserTab)
+  const focusGroup = useAppStore((state) => state.focusGroup)
+  const activateTab = useAppStore((state) => state.activateTab)
+  const setActiveTab = useAppStore((state) => state.setActiveTab)
+  const setActiveTabType = useAppStore((state) => state.setActiveTabType)
+  const setActiveFile = useAppStore((state) => state.setActiveFile)
+  const setActiveBrowserTab = useAppStore((state) => state.setActiveBrowserTab)
 
   const activateTerminal = useCallback(
     (terminalId: string) => {

@@ -31,7 +31,7 @@ import {
   useBrowserAgentDrivesAnyPage
 } from '../../browser-pane/agent-cursor/browser-agent-activity-state'
 import { useBrowserPagesHaveHeldPrompt } from '../../browser-pane/page-prompts/browser-page-prompt-held-state'
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import { useAppStore } from '@/store/index'
 
 const LazyBrowserTabContextMenu = lazyWithRetry(
   () => import('./BrowserTabContextMenu').then((m) => ({ default: m.BrowserTabContextMenu })),
@@ -85,13 +85,13 @@ export default function BrowserTab({
   const hasOpenedMenu = useLatchedOpen(menuOpen)
 
   const tabLabel = getBrowserTabLabel(tab, t)
-  const audible = useAppStateValue((s) =>
+  const audible = useAppStore((s) =>
     (s.browserPagesByWorkspace[tab.id] ?? []).some((page) => s.browserAudiblePageIds[page.id])
   )
-  const audioMuted = useAppStateValue((s) => Boolean(s.browserAudioMutedTabIds[tab.id]))
+  const audioMuted = useAppStore((s) => Boolean(s.browserAudioMutedTabIds[tab.id]))
   // Why: a muted tab keeps its icon after sound stops, so it can be unmuted from the strip.
   const showAudioControl = audible || audioMuted
-  const setBrowserTabAudioMuted = useAppStateValue((s) => s.setBrowserTabAudioMuted)
+  const setBrowserTabAudioMuted = useAppStore((s) => s.setBrowserTabAudioMuted)
   const toggleAudioMutedLabel = audioMuted
     ? t('components.tab.bar.BrowserTab.unmuteTab', 'Unmute Tab')
     : t('components.tab.bar.BrowserTab.muteTab', 'Mute Tab')

@@ -1,5 +1,4 @@
 import { toast } from 'sonner'
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useAppStore } from '../../../store/index'
 import { focusTerminalTabSurface } from '../../terminal-pane/input/focus/focus-terminal-tab-surface'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
@@ -30,17 +29,17 @@ export function useTabGroupCreationCommands({
   worktreeState: TabGroupWorktreeSnapshot
 }) {
   const t = useTranslate()
-  const createTab = useAppStateValue((state) => state.createTab)
-  const setActiveTab = useAppStateValue((state) => state.setActiveTab)
-  const setActiveTabType = useAppStateValue((state) => state.setActiveTabType)
-  const createBrowserTab = useAppStateValue((state) => state.createBrowserTab)
-  const openNewBrowserTabInActiveWorkspace = useAppStateValue(
+  const createTab = useAppStore((state) => state.createTab)
+  const setActiveTab = useAppStore((state) => state.setActiveTab)
+  const setActiveTabType = useAppStore((state) => state.setActiveTabType)
+  const createBrowserTab = useAppStore((state) => state.createBrowserTab)
+  const openNewBrowserTabInActiveWorkspace = useAppStore(
     (state) => state.openNewBrowserTabInActiveWorkspace
   )
-  const openNewMarkdownInActiveWorkspace = useAppStateValue(
+  const openNewMarkdownInActiveWorkspace = useAppStore(
     (state) => state.openNewMarkdownInActiveWorkspace
   )
-  const openNewTerminalTabInActiveWorkspace = useAppStateValue(
+  const openNewTerminalTabInActiveWorkspace = useAppStore(
     (state) => state.openNewTerminalTabInActiveWorkspace
   )
 

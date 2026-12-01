@@ -7,7 +7,7 @@ import {
 } from '../../../../../shared/keybindings/modifier-double-tap-detector'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { TOGGLE_QUICK_COMMANDS_MENU_EVENT } from '@/lib/terminal/quick-commands/quick-commands-menu-events'
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import { useAppStore } from '@/store/index'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 
 type UseTabBarQuickCommandsShortcutParams = {
@@ -36,11 +36,11 @@ export function useTabBarQuickCommandsShortcut({
   menuOpen,
   onOpenChange
 }: UseTabBarQuickCommandsShortcutParams): void {
-  const keybindings = useAppStateValue((s) => s.keybindings)
-  const terminalShortcutPolicy = useAppStateValue(
+  const keybindings = useAppStore((s) => s.keybindings)
+  const terminalShortcutPolicy = useAppStore(
     (s) => s.settings?.terminalShortcutPolicy ?? 'orca-first'
   )
-  const activeView = useAppStateValue((s) => s.activeView)
+  const activeView = useAppStore((s) => s.activeView)
 
   // Why: every strip stays mounted for stable layout, but only the visible focused group owns shortcuts.
   useEffect(() => {

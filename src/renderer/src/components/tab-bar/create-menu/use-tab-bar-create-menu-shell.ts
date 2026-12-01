@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
-import { useAppStateViewActive } from '@/store/retained-views/app-state-view'
 import { useAppStore } from '../../../store/index'
 import { useTabCreateMenuOpenBodyFlag } from './use-tab-create-menu-body-flag'
 
@@ -19,12 +18,8 @@ export type TabBarCreateMenuShell = {
 
 /** Lightweight open/focus shell owned by TabBar; picker/row hooks mount only while the menu is open. */
 export function useTabBarCreateMenuShell(): TabBarCreateMenuShell {
-  const viewActive = useAppStateViewActive()
   // Why: <webview> clicks are out-of-process, so Radix's document-pointerdown outside-click check misses them; use window blur.
   const [newTabMenuOpen, setNewTabMenuOpen] = useState(false)
-  if (!viewActive && newTabMenuOpen) {
-    setNewTabMenuOpen(false)
-  }
   useTabCreateMenuOpenBodyFlag(newTabMenuOpen)
 
   const pendingNewTabMenuFocusRef = useRef<{ focus: () => void; synchronous?: true } | null>(null)
@@ -112,15 +107,6 @@ export function useTabBarCreateMenuShell(): TabBarCreateMenuShell {
     },
     [clearPendingNewTabMenuFocusAnimation, clearPendingNewTabMenuFocusRetry]
   )
-
-  useEffect(() => {
-    if (viewActive) {
-      return
-    }
-    pendingNewTabMenuFocusRef.current = null
-    clearPendingNewTabMenuFocusAnimation()
-    clearPendingNewTabMenuFocusRetry()
-  }, [clearPendingNewTabMenuFocusAnimation, clearPendingNewTabMenuFocusRetry, viewActive])
 
   useEffect(() => {
     if (!newTabMenuOpen) {

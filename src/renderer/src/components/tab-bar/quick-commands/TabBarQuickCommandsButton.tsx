@@ -1,8 +1,7 @@
-import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useAppStore } from '@/store/index'
 import { getTerminalQuickCommandHostPromptMaxLength } from '@/lib/terminal/quick-commands/terminal-quick-command-host-prompt-limit'
 import { createTerminalQuickCommandDraft } from '@/components/terminal-quick-commands/terminal-quick-command-dialog-draft'
@@ -58,8 +57,8 @@ export function TabBarQuickCommandsButton({
   singleSlotOverflow = false
 }: TabBarQuickCommandsButtonProps): React.JSX.Element | null {
   const t = useTranslate()
-  const recentByGroup = useAppStateValue((s) => s.recentQuickCommandIdByGroup)
-  const repos = useAppStateValue((s) => s.repos)
+  const recentByGroup = useAppStore((s) => s.recentQuickCommandIdByGroup)
+  const repos = useAppStore((s) => s.repos)
   const projectHostSetupProjection = useProjectHostSetupProjection()
   const { executionHostId, hosts, refreshRemoteHost, remoteHostLoadFailed, remoteHostPending } =
     useTerminalQuickCommandHosts(worktreeId)
@@ -191,7 +190,7 @@ export function TabBarQuickCommandsButton({
       historyId: entry.key
     })
   }
-  const editorPromptMaxLength = useAppStateValueWithHostStatuses((_state, statuses) =>
+  const editorPromptMaxLength = useAppStoreWithHostStatuses((_state, statuses) =>
     editor ? getTerminalQuickCommandHostPromptMaxLength(statuses, editor.hostId) : undefined
   )
   const editorRepos = editor?.hostId.startsWith('runtime:')

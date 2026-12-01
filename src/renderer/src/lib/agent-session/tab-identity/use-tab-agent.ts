@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useAppStateValue, useAppStateViewActive } from '@/store/retained-views/app-state-view'
+import { useAppStore } from '@/store/index'
 import { worktreeUsesRemoteConnection } from '@/store/terminals/tabs/creation/terminal-workspace-routing'
 import { hasRemoteRuntimePtyForTab } from './tab-agent-remote-pty-selector'
 import {
@@ -58,37 +58,36 @@ function createTabHookAgentResolver(): (
 
 /** Resolve pane identity, separate from activity, without foreground probes: live focused hook → process (normalized to owner group) → reuse/hookless title → completed focused identity → sleeping session → launch → sibling fallback. Native OpenCode titles cannot displace durable ownership; local OSC 133;D suppresses exited idle identity. */
 export function useTabAgent(tab: TerminalTab): TerminalAgent | null {
-  const viewActive = useAppStateViewActive()
   const [resolveHookAgents] = useState(createTabHookAgentResolver)
-  const focusedHookAgent = useAppStateValue((s) => resolveHookAgents(s, tab.id).focused)
-  const siblingHookAgent = useAppStateValue((s) => resolveHookAgents(s, tab.id).sibling)
-  const focusedCompletedHookAgent = useAppStateValue(
+  const focusedHookAgent = useAppStore((s) => resolveHookAgents(s, tab.id).focused)
+  const siblingHookAgent = useAppStore((s) => resolveHookAgents(s, tab.id).sibling)
+  const focusedCompletedHookAgent = useAppStore(
     (s) => resolveHookAgents(s, tab.id).focusedCompleted
   )
-  const siblingCompletedHookAgent = useAppStateValue(
+  const siblingCompletedHookAgent = useAppStore(
     (s) => resolveHookAgents(s, tab.id).siblingCompleted
   )
   const hasCompletedHook = focusedCompletedHookAgent !== null
-  const clearTabLaunchAgent = useAppStateValue((s) => s.clearTabLaunchAgent)
-  const focusedPaneKey = useAppStateValue((s) => {
+  const clearTabLaunchAgent = useAppStore((s) => s.clearTabLaunchAgent)
+  const focusedPaneKey = useAppStore((s) => {
     const activeLeafId = s.terminalLayoutsByTabId[tab.id]?.activeLeafId
     return activeLeafId && isTerminalLeafId(activeLeafId) ? makePaneKey(tab.id, activeLeafId) : null
   })
-  const processAgent = useAppStateValue((s) =>
+  const processAgent = useAppStore((s) =>
     focusedPaneKey ? (s.paneForegroundAgentByPaneKey[focusedPaneKey]?.agent ?? null) : null
   )
-  const processShellForeground = useAppStateValue((s) =>
+  const processShellForeground = useAppStore((s) =>
     focusedPaneKey
       ? Boolean(s.paneForegroundAgentByPaneKey[focusedPaneKey]?.shellForeground)
       : false
   )
   // Why: a hibernated pane's session record is the freshest identity once PTY, hook, and process signals are all gone.
-  const sleepingSessionAgent = useAppStateValue((s) =>
+  const sleepingSessionAgent = useAppStore((s) =>
     focusedPaneKey ? (s.sleepingAgentSessionsByPaneKey[focusedPaneKey]?.agent ?? null) : null
   )
 
   // Focused pane's PTY; only used to reset per-process-generation signals on respawn.
-  const ptyId = useAppStateValue((s) => {
+  const ptyId = useAppStore((s) => {
     const layout = s.terminalLayoutsByTabId[tab.id]
     const activeLeafId = layout?.activeLeafId
     const leafPty = activeLeafId ? layout?.ptyIdsByLeafId?.[activeLeafId] : undefined
@@ -99,20 +98,20 @@ export function useTabAgent(tab: TerminalTab): TerminalAgent | null {
     return ptyIds.length === 1 ? ptyIds[0]! : null
   })
   // Why: with no layout to place a completed row, only a single-pane tab may treat it as focused-pane exit evidence.
-  const completedHookScopeKnown = useAppStateValue((s) => {
+  const completedHookScopeKnown = useAppStore((s) => {
     const layout = s.terminalLayoutsByTabId[tab.id]
     if (layout?.activeLeafId && isTerminalLeafId(layout.activeLeafId)) {
       return true
     }
     return (s.ptyIdsByTabId[tab.id] ?? []).length <= 1
   })
-  const hasRemoteRuntimePty = useAppStateValue((s) =>
+  const hasRemoteRuntimePty = useAppStore((s) =>
     hasRemoteRuntimePtyForTab(
       s.ptyIdsByTabId[tab.id],
       s.terminalLayoutsByTabId[tab.id]?.ptyIdsByLeafId
     )
   )
-  const isRemoteWorktree = useAppStateValue((s) => worktreeUsesRemoteConnection(s, tab.worktreeId))
+  const isRemoteWorktree = useAppStore((s) => worktreeUsesRemoteConnection(s, tab.worktreeId))
   const isRemoteLike = isRemoteWorktree || hasRemoteRuntimePty
 
   const [hasObservedAgentSignal, setHasObservedAgentSignal] = useState(false)
@@ -155,7 +154,7 @@ export function useTabAgent(tab: TerminalTab): TerminalAgent | null {
   ])
 
   useEffect(() => {
-    if (!viewActive || !tab.launchAgent) {
+    if (!tab.launchAgent) {
       return
     }
     // Why: AND ref with state — the ref is generation-safe this commit while state can lag one render behind a respawn.
@@ -185,8 +184,7 @@ export function useTabAgent(tab: TerminalTab): TerminalAgent | null {
     tab.defaultTitle,
     tab.id,
     tab.launchAgent,
-    tab.title,
-    viewActive
+    tab.title
   ])
 
   return resolveTabAgentFromSignals({

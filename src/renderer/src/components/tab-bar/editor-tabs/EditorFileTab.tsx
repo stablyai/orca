@@ -15,7 +15,6 @@ import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
 import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { resolveReviewRepository } from '@/lib/source-control/review/review-owner'
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useAppStore } from '@/store/index'
 import { STATUS_COLORS } from '../../../lib/source-control/paths/git-path-decoration'
 import { STATUS_LABELS } from '../../../../../shared/git/status/git-status-labels'
@@ -64,13 +63,13 @@ export default function EditorFileTab({
   includeTopTabBorder = true
 }: EditorFileTabProps): React.JSX.Element {
   const t = useTranslate()
-  const placedElsewhere = useAppStateValue((state) =>
+  const placedElsewhere = useAppStore((state) =>
     file.tabId
       ? editorTabWorkspace(state.unifiedTabsByWorktree, file.tabId) !== file.worktreeId
       : false
   )
   const worktree = useWorktreeById(file.worktreeId, getOpenFileExecutionHostId(file))
-  const repo = useAppStateValue((state) =>
+  const repo = useAppStore((state) =>
     worktree ? resolveReviewRepository(state.repos, worktree) : null
   )
   // Keep dragged tabs anchored; only the insertion bar moves.
@@ -106,9 +105,9 @@ export default function EditorFileTab({
     mode: file.mode,
     diffSource: file.diffSource
   })
-  const openMarkdownPreview = useAppStateValue((s) => s.openMarkdownPreview)
+  const openMarkdownPreview = useAppStore((s) => s.openMarkdownPreview)
   // Why: the stored flag outlives the setting (sessions persist it, other windows change it), so preview-ness is derived, never reconciled.
-  const isPreviewTab = useAppStateValue(
+  const isPreviewTab = useAppStore(
     (s) => file.isPreview === true && s.settings?.editorPreviewTabsEnabled !== false
   )
   const [menuOpen, setMenuOpen] = useState(false)

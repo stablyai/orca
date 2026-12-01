@@ -1,5 +1,4 @@
 import TabBar from '@/components/tab-bar/TabBar'
-import { RetainedAppStateView } from '@/store/retained-views/retained-app-state-view'
 import { TabGroupSplitNodeTree } from '@/components/tab-group/TabGroupSplitNodeTree'
 import { WorkspaceTabDragLayer } from '@/components/tab-group/WorkspaceTabDragLayer'
 import { WorkspacePaneOverlayLayers } from '@/components/terminal/workbench/WorkspacePaneOverlayLayers'
@@ -128,7 +127,7 @@ export function renderFloatingTerminalPanelSurface(
               onDoubleClick={handleTitlebarDoubleClick}
             >
               <div className="flex h-full min-w-0 flex-1">
-                <RetainedAppStateView active={open}>
+                {open ? (
                   <TabBar
                     tabs={terminalItems}
                     activeTabId={
@@ -186,7 +185,7 @@ export function renderFloatingTerminalPanelSurface(
                     hoveredTabInsertion={hoveredTabInsertion}
                     tabStripChrome="floating-panel"
                   />
-                </RetainedAppStateView>
+                ) : null}
               </div>
               {/* Keep a grab area even when the tab strip overflows. */}
               <div
@@ -214,20 +213,18 @@ export function renderFloatingTerminalPanelSurface(
                   className={`absolute inset-y-0 left-0 flex ${maximized ? 'right-0' : 'right-1'}`}
                   data-floating-workspace-surface-frame
                 >
-                  <RetainedAppStateView active={open}>
-                    <TabGroupSplitNodeTree
-                      layout={surface.layout}
-                      worktreeId={FLOATING_TERMINAL_WORKTREE_ID}
-                      focusedGroupId={surface.focusedGroupId}
-                      isWorktreeActive={open}
-                      isTabDragActive={isTabDragActive}
-                      hoveredTabInsertion={hoveredTabInsertion}
-                      // Why external: the titlebar strip above is the panel's one tab row.
-                      tabStrip="external"
-                      // Floating scratch Markdown is local context rather than a repository review surface.
-                      markdownAnnotationsEnabled={false}
-                    />
-                  </RetainedAppStateView>
+                  <TabGroupSplitNodeTree
+                    layout={surface.layout}
+                    worktreeId={FLOATING_TERMINAL_WORKTREE_ID}
+                    focusedGroupId={surface.focusedGroupId}
+                    isWorktreeActive={open}
+                    isTabDragActive={isTabDragActive}
+                    hoveredTabInsertion={hoveredTabInsertion}
+                    // Why external: the titlebar strip above is the panel's one tab row.
+                    tabStrip="external"
+                    // Floating scratch Markdown is local context rather than a repository review surface.
+                    markdownAnnotationsEnabled={false}
+                  />
                   {/* Wait for viewport settling before fitting terminals; a post-maximize fit can damage live TUI scrollback. */}
                   <WorkspacePaneOverlayLayers
                     worktreeId={FLOATING_TERMINAL_WORKTREE_ID}

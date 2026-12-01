@@ -203,7 +203,7 @@ describe('TabBar lazy create-menu and hidden tab-bar isolation', () => {
     expect(hashSpy).toHaveBeenCalledTimes(0)
   })
 
-  it('detaches a hidden TabGroupSplitLayout from title batches and resumes live updates when shown', () => {
+  it('unmounts a hidden TabGroupSplitLayout tab strip during title batches and mounts live rows when shown', () => {
     const { worktree, groupId, terminalId, tabId } = seedWorkspace('Hidden initial')
     const editorTabId = 'unified-editor-1'
     const editorFileId = 'editor-file-1'
@@ -255,49 +255,57 @@ describe('TabBar lazy create-menu and hidden tab-bar isolation', () => {
     const editorPlacementSpy = vi.spyOn(workspaceEditorFiles, 'editorTabWorkspace')
     const layout = { type: 'leaf' as const, groupId }
 
-    const rendered = render(
+    const renderLayout = (isWorktreeActive: boolean) => (
       <ConfirmationDialogContext.Provider value={declineConfirmation}>
         <TooltipProvider>
           <TabGroupSplitLayout
             layout={layout}
             worktreeId={worktree.id}
             focusedGroupId={groupId}
-            isWorktreeActive={false}
+            isWorktreeActive={isWorktreeActive}
           />
         </TooltipProvider>
       </ConfirmationDialogContext.Provider>
     )
 
-    expect(screen.getByText('Hidden initial')).toBeTruthy()
-    expect(screen.getByText('notes.md')).toBeTruthy()
-    tabLookupSpy.mockClear()
-    editorPlacementSpy.mockClear()
+    const rendered = render(renderLayout(false))
 
-    pushTitleBatches(worktree.id, terminalId, 25, 'Background')
-
-    // Hidden tab strip remains on its frozen snapshot: zero tab-strip, editor-tab, or picker work.
-    expect(screen.getByText('Hidden initial')).toBeTruthy()
-    expect(screen.queryByText('Background 25')).toBeNull()
+    // Hidden panel keeps its body overlay anchor but does not mount the tab strip.
+    expect(rendered.container.querySelector('[data-tab-group-body-id]')).not.toBeNull()
+    expect(rendered.container.querySelector('[data-tab-group-strip-id]')).toBeNull()
     expect(tabLookupSpy).toHaveBeenCalledTimes(0)
     expect(editorPlacementSpy).toHaveBeenCalledTimes(0)
     expect(factsSpy).toHaveBeenCalledTimes(0)
     expect(rowsSpy).toHaveBeenCalledTimes(0)
 
-    rendered.rerender(
-      <ConfirmationDialogContext.Provider value={declineConfirmation}>
-        <TooltipProvider>
-          <TabGroupSplitLayout
-            layout={layout}
-            worktreeId={worktree.id}
-            focusedGroupId={groupId}
-            isWorktreeActive={true}
-          />
-        </TooltipProvider>
-      </ConfirmationDialogContext.Provider>
-    )
+    pushTitleBatches(worktree.id, terminalId, 25, 'Background')
 
+    expect(rendered.container.querySelector('[data-tab-group-strip-id]')).toBeNull()
+    expect(tabLookupSpy).toHaveBeenCalledTimes(0)
+    expect(editorPlacementSpy).toHaveBeenCalledTimes(0)
+    expect(factsSpy).toHaveBeenCalledTimes(0)
+    expect(rowsSpy).toHaveBeenCalledTimes(0)
+
+    rendered.rerender(renderLayout(true))
+
+    expect(rendered.container.querySelector('[data-tab-group-strip-id]')).not.toBeNull()
     expect(screen.getByText('Background 25')).toBeTruthy()
+    expect(screen.getByText('notes.md')).toBeTruthy()
     expect(tabLookupSpy.mock.calls.length).toBeGreaterThanOrEqual(1)
+    expect(factsSpy).toHaveBeenCalledTimes(0)
+    expect(rowsSpy).toHaveBeenCalledTimes(0)
+
+    // Hiding again unmounts the strip so subsequent background title batches do zero strip work.
+    rendered.rerender(renderLayout(false))
+    expect(rendered.container.querySelector('[data-tab-group-strip-id]')).toBeNull()
+    tabLookupSpy.mockClear()
+    editorPlacementSpy.mockClear()
+    factsSpy.mockClear()
+    rowsSpy.mockClear()
+
+    pushTitleBatches(worktree.id, terminalId, 25, 'ReHidden')
+    expect(tabLookupSpy).toHaveBeenCalledTimes(0)
+    expect(editorPlacementSpy).toHaveBeenCalledTimes(0)
     expect(factsSpy).toHaveBeenCalledTimes(0)
     expect(rowsSpy).toHaveBeenCalledTimes(0)
   })

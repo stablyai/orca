@@ -304,6 +304,7 @@
 2 src/renderer/src/components/right-sidebar/source-control/listing/use-worktree-context.ts
 1 src/renderer/src/components/right-sidebar/source-control/panel/branch-line-total-chip.tsx
 1 src/renderer/src/components/right-sidebar/source-control/panel/use-panel-foundation.ts
+4 src/renderer/src/components/right-sidebar/source-control/panel/worktree-scope.tsx
 1 src/renderer/src/components/right-sidebar/source-control/review/use-action-model.ts
 1 src/renderer/src/components/right-sidebar/source-control/review/use-hosted-review-provider-hint.ts
 1 src/renderer/src/components/right-sidebar/source-control/sync/git-status-file-watch-refresh.ts

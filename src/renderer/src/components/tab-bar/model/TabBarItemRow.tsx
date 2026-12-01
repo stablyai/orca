@@ -22,7 +22,6 @@ import {
 } from '../../native-chat/fork/fork-marked-name-text'
 import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-status/title/agent-title-decoration'
 import { defaultAgentChatLabel } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useAppStore } from '../../../store/index'
 import { agentTypeToIconAgent } from '../../../../../shared/agent-status/presentation/agent-type-icon-agent'
 import { useBotForChatTab } from '../../bots/bot-workspace'
@@ -103,10 +102,8 @@ function TabBarItemRow({
   const conversationName =
     isBotChat && chatNaming.name === 'Home' ? t('bots.tabs.homeTitle', 'Home') : chatNaming.name
   const homeRule = useBotHomeRuleApplies(bot)
-  const ruledHome = useAppStateValue(
-    (state) => state.workspaceSessionReady && homeRule && isBotChat
-  )
-  const ruledSideChat = useAppStateValue(
+  const ruledHome = useAppStore((state) => state.workspaceSessionReady && homeRule && isBotChat)
+  const ruledSideChat = useAppStore(
     (state) =>
       homeRule &&
       item.type === 'agent-session' &&
@@ -114,7 +111,7 @@ function TabBarItemRow({
   )
   const roomMembers = useBotGroupTabMembers(item.type === 'room' ? item.data.entityId : null)
   // A room is unread while one of its own members' replies is; a sibling thread's stays on that tab.
-  const roomUnread = useAppStateValue(
+  const roomUnread = useAppStore(
     (s) =>
       item.type === 'room' &&
       botGroupRoomSessions(item.data.entityId).some((session) =>

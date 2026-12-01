@@ -1,5 +1,4 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import { recomputeOn } from '@/lib/recompute-on'
 import type {
   ClientHostedBrowserRow,
@@ -88,7 +87,7 @@ export function getClientHostedBrowserRows(worktreeId: string): readonly ClientH
 }
 
 export function useClientHostedBrowserRows(worktreeId: string): readonly ClientHostedBrowserRow[] {
-  const storeVersion = useAppViewExternalStore(subscribe, getSnapshot, getServerSnapshot)
+  const storeVersion = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
   return recomputeOn([storeVersion], () => getClientHostedBrowserRows(worktreeId))
 }
 
@@ -160,5 +159,5 @@ export function useActiveClientHostedBrowserRowId(
       resolveActiveClientHostedBrowserRowId(selection, { worktreeId, groupId, groupActiveTabId }),
     [groupActiveTabId, groupId, worktreeId]
   )
-  return useAppViewExternalStore(subscribe, getActiveRowId, getNoActiveRowServerSnapshot)
+  return useSyncExternalStore(subscribe, getActiveRowId, getNoActiveRowServerSnapshot)
 }

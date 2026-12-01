@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input'
 import { TabHoverCard } from '../strip/TabHoverCard'
 import type { SortableTabProps } from './sortable-tab-props'
 
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import { useAppStore } from '../../../store/index'
 import {
   ACTIVE_TAB_INDICATOR_CLASSES,
   getDropIndicatorClasses,
@@ -92,7 +92,7 @@ export default function SortableTab({
   // A chat's status and unread rows name it by its conversation's pane address.
   const statusTabId = nativeChat ? chatPaneAddressTabId(nativeChat.sessionId) : tab.id
   // Why: agent-completion unread exists even with terminal-attention off; collapse both sources to one primitive so unrelated tabs don't re-render.
-  const hasUnreadActivity = useAppStateValue(
+  const hasUnreadActivity = useAppStore(
     (s) =>
       unread ||
       terminalTabHasUnreadActivity({

@@ -1,5 +1,4 @@
 import { useCallback } from 'react'
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useAppStore } from '../../../store/index'
 import { captureWorkspaceEmptiedReaction } from '../../../lib/workspace/tabs/close/workspace-emptied-reaction'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
@@ -19,7 +18,7 @@ export function useTabGroupCloseScopeCommands({
   closeItem: (itemId: string, opts?: { skipEmptyCheck?: boolean }) => void
   closeMany: (itemIds: string[]) => void
 }) {
-  const closeEmptyGroup = useAppStateValue((state) => state.closeEmptyGroup)
+  const closeEmptyGroup = useAppStore((state) => state.closeEmptyGroup)
   const confirmBulkClose = useBulkTabCloseConfirmation()
   const selectTabIds = useCallback(
     (scope: BulkTabCloseScope, itemId?: string): string[] => {

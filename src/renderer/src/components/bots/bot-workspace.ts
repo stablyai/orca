@@ -1,6 +1,6 @@
 // A bot's page is its home folder workspace; these find the bot behind a workspace or a tab.
 import { readBots, readBotsEnabled, useBots, useBotsEnabled } from '@/lib/bot-catalog'
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import { useAppStore } from '@/store'
 import {
   hostlessChatsAreLocal,
   workspaceIsProvenLocal
@@ -96,7 +96,7 @@ export function useHostlessChatsAreLocal(
   bots: readonly Bot[],
   workspaceId: string | null
 ): boolean {
-  return useAppStateValue(
+  return useAppStore(
     (state) =>
       workspaceId !== null &&
       findBotByWorkspace(bots, workspaceId, LOCAL_EXECUTION_HOST_ID) !== null &&
