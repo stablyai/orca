@@ -128,15 +128,16 @@ export function useFloatingWorkspacePanel() {
   )
 
   useLayoutEffect(() => {
-    if (enabled) {
-      const unregister = registerFloatingWorkspaceActivityRevealOwner((signal) =>
-        commitOpenWithFocus(true, signal, true)
-      )
-      return () => {
-        unregister()
-        if (useAppStore.getState().settings?.floatingTerminalEnabled !== true) {
-          supersedeFloatingWorkspaceActivityReveal()
-        }
+    if (!enabled) {
+      return undefined
+    }
+    const unregister = registerFloatingWorkspaceActivityRevealOwner((signal) =>
+      commitOpenWithFocus(true, signal, true)
+    )
+    return () => {
+      unregister()
+      if (useAppStore.getState().settings?.floatingTerminalEnabled !== true) {
+        supersedeFloatingWorkspaceActivityReveal()
       }
     }
   }, [commitOpenWithFocus, enabled])

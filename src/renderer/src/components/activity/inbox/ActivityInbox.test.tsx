@@ -12,18 +12,47 @@ import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import ActivityInbox from './ActivityInbox'
 
+const FIXTURE_NOW = new Date('2026-01-01T12:00:00Z')
+const FIRST_TURN_AT = FIXTURE_NOW.getTime() - 1000
+const NEXT_TURN_AT = FIXTURE_NOW.getTime() + 1000
 const workspace = makeWorktree({ id: 'activity-test-workspace', repoId: 'repo' })
-const first = makeTab({ id: 'first-tab', worktreeId: workspace.id, customTitle: 'First task' })
-const second = makeTab({ id: 'second-tab', worktreeId: workspace.id, customTitle: 'Second task' })
+const groupId = 'activity-test-group'
+const first = makeTab({
+  id: 'first-tab',
+  worktreeId: workspace.id,
+  customTitle: 'First task',
+  createdAt: FIRST_TURN_AT
+})
+const second = makeTab({
+  id: 'second-tab',
+  worktreeId: workspace.id,
+  customTitle: 'Second task',
+  sortOrder: 1,
+  createdAt: FIRST_TURN_AT
+})
 const firstPane = makePaneKey(first.id, '00000000-0000-4000-8000-000000000001')
 const secondPane = makePaneKey(second.id, '00000000-0000-4000-8000-000000000002')
+const tabs = [first, second]
+const unifiedTabs: Tab[] = tabs.map((tab) => ({
+  id: tab.id,
+  entityId: tab.id,
+  groupId,
+  worktreeId: workspace.id,
+  contentType: 'terminal',
+  label: tab.title,
+  customLabel: tab.customTitle,
+  color: tab.color,
+  sortOrder: tab.sortOrder,
+  createdAt: tab.createdAt
+}))
 
 function agent(
   paneKey: string,
   state: AgentStatusEntry['state'],
-  at = Date.now()
+  at = FIRST_TURN_AT
 ): [string, AgentStatusEntry] {
   return [
     paneKey,
@@ -63,17 +92,33 @@ const row = (title: string): HTMLElement | null =>
   screen.queryByRole('button', { name: new RegExp(title) })
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(FIXTURE_NOW)
   useAppStore.setState({
     activeView: 'terminal',
     activeWorktreeId: workspace.id,
     worktreesByRepo: { repo: [workspace] },
-    tabsByWorktree: { [workspace.id]: [first, second] }
+    tabsByWorktree: { [workspace.id]: tabs },
+    unifiedTabsByWorktree: { [workspace.id]: unifiedTabs },
+    groupsByWorktree: {
+      [workspace.id]: [
+        {
+          id: groupId,
+          worktreeId: workspace.id,
+          activeTabId: first.id,
+          tabOrder: [first.id, second.id]
+        }
+      ]
+    },
+    activeGroupIdByWorktree: { [workspace.id]: groupId },
+    layoutByWorktree: { [workspace.id]: { type: 'leaf', groupId } }
   })
 })
 
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.useRealTimers()
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
@@ -91,6 +136,7 @@ it('keeps the reviewed row until input leaves the Activity column, then respects
   expect(row('First task')).toBeNull()
 
   inbox.unmount()
+  vi.stubGlobal('api', { ui: { set: vi.fn().mockResolvedValue(undefined) } })
   useAppStore.setState({ acknowledgedAgentsByPaneKey: {} })
   useAppStore
     .getState()
@@ -106,7 +152,8 @@ it('keeps a new unread turn and an unanswered agent after releasing a reviewed s
 
   fireEvent.click(row('First task')!)
   const stamp = useAppStore.getState().acknowledgedAgentsByPaneKey[firstPane]
-  act(() => seed(agent(firstPane, 'done', stamp + 1), waiting))
+  vi.setSystemTime(NEXT_TURN_AT)
+  act(() => seed(agent(firstPane, 'done', NEXT_TURN_AT), waiting))
   fireEvent.keyDown(screen.getByRole('button', { name: 'Another surface' }), { key: 'a' })
 
   expect(row('First task')).not.toBeNull()
@@ -144,6 +191,7 @@ it('does not dispatch terminal focus when an already queued frame runs after out
   window.addEventListener(FOCUS_TERMINAL_PANE_EVENT, takeFocus)
   try {
     fireEvent.click(row('First task')!)
+    expect(useAppStore.getState().activeTabIdByWorktree[workspace.id]).toBe(first.id)
     expect(queuedFrames.length).toBeGreaterThan(0)
     fireEvent.pointerDown(nextControl)
     nextControl.focus()

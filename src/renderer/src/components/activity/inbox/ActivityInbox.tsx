@@ -45,7 +45,7 @@ import { activityInboxKind, isActivityInboxToDo } from './activity-inbox'
 import { botOfWorkspace, isBotWorkspaceId } from './activity-inbox-bot-workspace'
 import { activityThreadStatusId } from '../threads/activity-thread-presentation'
 import { withOpenedEntry } from './activity-inbox-opened'
-import { watchActivityInboxOutsideInput } from './activity-inbox-outside-input'
+import { runActivityInboxOpen } from './activity-inbox-outside-input'
 import {
   ActivityInboxBotItemsReader,
   isNewToYou,
@@ -296,44 +296,34 @@ export default function ActivityInbox({
       if (entry.kind !== 'item') {
         setPopoverItem(null)
       }
-      let openedGestureComplete: (() => void) | undefined
-      try {
-        if (entry.kind === 'agent') {
-          if (rootRef.current) {
-            openedGestureComplete = watchActivityInboxOutsideInput(
-              rootRef.current,
-              actionsTarget,
-              signal,
-              release
-            )
-          }
-          if (!signal.aborted) {
+      runActivityInboxOpen(
+        entry.kind === 'agent' ? rootRef.current : null,
+        actionsTarget,
+        signal,
+        release,
+        () => {
+          if (entry.kind === 'agent') {
             markThreadRead(entry.thread)
-          }
-        } else if (entry.kind === 'item' && !entry.gone && !entry.todo) {
-          noteBotItemSeen(entry.bot, entry.item.uid, othersLastOf(entry.item))
-          const botState = itemsByBot.get(botRefKey(entry.bot))
-          if (
-            !signal.aborted &&
-            botState?.items &&
-            botState.seen !== null &&
-            botState.items.every((item) => !isNewToYou(entry.bot, item, botState.seen))
-          ) {
-            const upTo = maxOthersLastOf(botState.items)
-            if (upTo > readBotItemsSeen(entry.bot)) {
-              void markBotItemsSeen(entry.bot, botItemEventId(upTo))
+          } else if (entry.kind === 'item' && !entry.gone && !entry.todo) {
+            noteBotItemSeen(entry.bot, entry.item.uid, othersLastOf(entry.item))
+            const botState = itemsByBot.get(botRefKey(entry.bot))
+            if (
+              !signal.aborted &&
+              botState?.items &&
+              botState.seen !== null &&
+              botState.items.every((item) => !isNewToYou(entry.bot, item, botState.seen))
+            ) {
+              const upTo = maxOthersLastOf(botState.items)
+              if (upTo > readBotItemsSeen(entry.bot)) {
+                void markBotItemsSeen(entry.bot, botItemEventId(upTo))
+              }
             }
           }
+          if (!signal.aborted) {
+            activate(signal, release)
+          }
         }
-        if (!signal.aborted) {
-          activate(signal, release)
-        }
-      } catch (error) {
-        release()
-        throw error
-      } finally {
-        openedGestureComplete?.()
-      }
+      )
     },
     [actionsTarget, itemsByBot, markThreadRead]
   )

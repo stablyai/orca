@@ -38,8 +38,7 @@ function isVisibleBrowserPage(browserPageId: string): boolean {
   )
 }
 
-/** Armed by the row's click handler, after the pointer or keyboard gesture that opened it. */
-export function watchActivityInboxOutsideInput(
+function watchActivityInboxOutsideInput(
   root: HTMLElement,
   actionsTarget: HTMLElement | null | undefined,
   signal: AbortSignal,
@@ -120,5 +119,29 @@ export function watchActivityInboxOutsideInput(
   return () => {
     lastGuest = doc.activeElement?.closest(GUEST_SELECTOR) ?? null
     opening = false
+  }
+}
+
+/** Arm after the opening gesture and before acknowledgement can reenter the inbox. */
+export function runActivityInboxOpen(
+  root: HTMLElement | null,
+  actionsTarget: HTMLElement | null | undefined,
+  signal: AbortSignal,
+  release: () => void,
+  open: () => void
+): void {
+  let finishOpening: (() => void) | undefined
+  try {
+    if (root) {
+      finishOpening = watchActivityInboxOutsideInput(root, actionsTarget, signal, release)
+    }
+    if (!signal.aborted) {
+      open()
+    }
+  } catch (error) {
+    release()
+    throw error
+  } finally {
+    finishOpening?.()
   }
 }
