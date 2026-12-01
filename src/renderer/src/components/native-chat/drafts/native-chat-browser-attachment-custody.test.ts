@@ -29,7 +29,8 @@ import {
 } from '../session/structured/delivery/structured-agent-session-message-sender'
 import {
   getStructuredAgentSessionPendingSends,
-  getStructuredAgentSessionSendNotice
+  getStructuredAgentSessionSendNotice,
+  publishStructuredAgentSessionSends
 } from '../session/structured/delivery/structured-agent-session-pending-sends'
 
 vi.mock('@/store', async () => {
@@ -411,4 +412,41 @@ it('never reads or uploads a staged file a closed quoted reference only resemble
   expect(reads).toBe(0)
   expect(uploads).toEqual([])
   expect(readBrowserAttachmentFile(file)).not.toBeNull()
+})
+
+it('says the message was not saved when its hand-back is back in the composer but not journaled', async () => {
+  const image = 'orca-browser-file:full-storage/shot.png'
+  // Storage is full: the draft comes back in memory, but its crash journal can't be written.
+  const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('', 'QuotaExceededError')
+  })
+  try {
+    const sent = sendStructuredAgentSessionMessage({
+      sessionId: SESSION,
+      target: { kind: 'environment', environmentId: 'paired' },
+      text: 'see [Image #1]',
+      attachments: [{ path: image, previewUri: '' }]
+    })
+    expect(await sent?.outcome).toBe('returned')
+    expect(readNativeChatComposerDraft(scope).images).toEqual([
+      expect.objectContaining({ path: '', unavailableName: 'shot.png' })
+    ])
+    expect(getStructuredAgentSessionSendNotice(SESSION)).toContain("Couldn't save your message.")
+  } finally {
+    write.mockRestore()
+  }
+})
+
+it('leaves an unreadable send whose caller keeps the text to that caller, and the chat notice as it was', async () => {
+  publishStructuredAgentSessionSends(SESSION, { notice: 'earlier notice' })
+  const sent = sendStructuredAgentSessionMessage({
+    sessionId: SESSION,
+    target: { kind: 'environment', environmentId: 'paired' },
+    text: 'answer with @orca-browser-file:kept-by-caller/notes.pdf',
+    callerKeepsText: true
+  })
+  expect(await sent?.outcome).toBe('returned')
+  expect(getStructuredAgentSessionPendingSends(SESSION)).toEqual([])
+  expect(readNativeChatComposerDraft(scope).text).toBe('')
+  expect(getStructuredAgentSessionSendNotice(SESSION)).toBe('earlier notice')
 })

@@ -229,6 +229,8 @@ export function handBackStagedLaunchPrompt(
         undefined,
         unreadablePaths
       )
+      // As the send runtime: false is back in memory but not journaled, so not saved.
+      saved = returned
     } catch (error) {
       console.error(
         '[native-chat-send] a launch message could not be put back in the composer',

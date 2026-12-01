@@ -1,6 +1,6 @@
 import { NativeChatComposerDraftNotSavedIcon } from '../../drafts/NativeChatComposerDraftNotSavedIcon'
 import { NativeChatRoomContext } from '../../native-chat-room-context'
-import { memo, useContext } from 'react'
+import { memo, useContext, useState } from 'react'
 import { ArrowUp, CornerDownRight, ListEnd, Save, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -139,6 +139,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
       onSend()
     }
   }
+  const [hintOpen, setHintOpen] = useState(false)
   const sendHint =
     sendReason ??
     (!stops && alternateSend
@@ -322,18 +323,19 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
               <CornerDownRight className="size-4" />
             )}
           </NativeChatComposerPrimaryButton>
-        ) : sendHint ? (
-          <Tooltip>
+        ) : (
+          // One parent with or without a hint: Send must not remount when its hold reason appears.
+          <Tooltip open={sendHint ? hintOpen : false} onOpenChange={setHintOpen}>
             <TooltipTrigger asChild>
               {/* A disabled button gets no pointer events, so the wrapper carries the hover. */}
               <span className="inline-flex">{sendButton}</span>
             </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {sendHint}
-            </TooltipContent>
+            {sendHint ? (
+              <TooltipContent side="top" sideOffset={4}>
+                {sendHint}
+              </TooltipContent>
+            ) : null}
           </Tooltip>
-        ) : (
-          sendButton
         )
       }
     />

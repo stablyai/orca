@@ -57,7 +57,8 @@ function returnToComposer(
   unreadablePaths?: ReadonlySet<string>
 ): boolean {
   try {
-    handBackStructuredAgentSessionMessage(
+    // False when the draft is back in memory but couldn't be journaled: the user is told it wasn't saved.
+    return handBackStructuredAgentSessionMessage(
       entry.sessionId,
       entry.clientMessageId,
       entry.body,
@@ -65,7 +66,6 @@ function returnToComposer(
       expiredUploadIds,
       unreadablePaths
     )
-    return true
   } catch (error) {
     console.error('[native-chat-send] a message could not be put back in the composer', error)
     return false
@@ -104,12 +104,16 @@ export function handBackUnreadable(
   tokens: ReadonlySet<string>
 ): void {
   try {
+    // As with any hand-back, a caller that keeps its text reports the refusal from the 'returned' outcome.
+    if (entry.callerKeepsText) {
+      return
+    }
     const inBody = browserAttachmentTokensInBody(entry.body)
     const notice = nativeChatUnreadableAttachmentsNotice({
       images: inBody.images.filter((token) => tokens.has(token)),
       references: inBody.references.filter((token) => tokens.has(token))
     })
-    const kept = entry.callerKeepsText || returnToComposer(entry, undefined, tokens)
+    const kept = returnToComposer(entry, undefined, tokens)
     publishStructuredAgentSessionSends(entry.sessionId, {
       notice: kept ? notice : `${notice} ${agentSessionWriteNoticeText(['messageNotSaved'])}`
     })
