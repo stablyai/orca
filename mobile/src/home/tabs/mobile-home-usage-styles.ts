@@ -38,16 +38,14 @@ export const mobileHomeUsageStylesSheet = themedStyleSheet((colors) => ({
   // Holds the place of a missing bar, so the dash sits in the value column with the other percentages.
   trackGap: { flex: 1 },
   fill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: radii.pill },
+  meterColumn: { flexShrink: 0, minWidth: 40, marginLeft: VALUE_GAP },
   meterValue: {
-    flexShrink: 0,
-    minWidth: 40,
-    marginLeft: VALUE_GAP,
     fontSize: 13,
     color: colors.textPrimary,
     textAlign: 'right',
     fontVariant: ['tabular-nums']
   },
-  meterValueRemaining: { minWidth: 64 },
+  meterColumnRemaining: { minWidth: 64 },
   meterValueMuted: { color: colors.textMuted },
   // The small spinner is 20 pt; scaled into the 16 pt line so a loading row is no taller than a loaded one.
   meterSpinner: { height: 16, alignItems: 'flex-end', justifyContent: 'center' },

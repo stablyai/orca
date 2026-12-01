@@ -1,5 +1,4 @@
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { useState } from 'react'
 import { useOpenMobileAccounts } from '../src/accounts/use-open-mobile-accounts'
 import { MobileUsageAccountsScreen } from '../src/home/usage-accounts/MobileUsageAccountsScreen'
 import { UsageAccountsPage } from '../src/home/usage-accounts/UsageAccountsPage'
@@ -15,11 +14,10 @@ export default function NativeUsageAccountsRoute() {
     hostId?: string | string[]
     provider?: string | string[]
   }>()
-  const hostId = firstParam(params.hostId)
+  const hostId = firstParam(params.hostId).trim()
   const providerParam = firstParam(params.provider)
   const provider = providerParam === 'claude' || providerParam === 'codex' ? providerParam : null
-  // Read once: a page opened from a link has nothing under it, so Back goes Home instead.
-  const [openedAlone] = useState(() => !router.canGoBack())
+  // A page opened from a link has nothing under it, so Back goes Home instead.
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'))
 
   if (!hostId || !provider) {
@@ -45,7 +43,6 @@ export default function NativeUsageAccountsRoute() {
       key={`${hostId}:${provider}`}
       hostId={hostId}
       provider={provider}
-      ownsStream={openedAlone}
       onBack={back}
       onOpenAccounts={() => openAccounts(hostId)}
     />

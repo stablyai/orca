@@ -153,7 +153,7 @@ function UsageWindowMeter(props: {
     colors
   )
   // "66% left" is wider than "42%"; one width for the column keeps every bar's right end in line.
-  const valueStyle = [styles.meterValue, display === 'remaining' && styles.meterValueRemaining]
+  const valueColumn = [styles.meterColumn, display === 'remaining' && styles.meterColumnRemaining]
 
   return (
     <View style={styles.meter} importantForAccessibility="no-hide-descendants">
@@ -166,11 +166,17 @@ function UsageWindowMeter(props: {
         <View style={styles.trackGap} />
       ) : (
         <View style={[styles.track, weekly && styles.trackWeekly]}>
-          <UsageWindowFill percent={shown ?? 0} color={color} reducedMotion={props.reducedMotion} />
+          {cell.kind === 'value' ? (
+            <UsageWindowFill
+              percent={shown ?? 0}
+              color={color}
+              reducedMotion={props.reducedMotion}
+            />
+          ) : null}
         </View>
       )}
       {cell.kind === 'loading' ? (
-        <View style={[valueStyle, styles.meterSpinner]}>
+        <View style={[valueColumn, styles.meterSpinner]}>
           <ActivityIndicator
             size="small"
             color={colors.textSecondary}
@@ -179,7 +185,11 @@ function UsageWindowMeter(props: {
         </View>
       ) : (
         <Text
-          style={[valueStyle, (weekly || cell.kind === 'missing') && styles.meterValueMuted]}
+          style={[
+            valueColumn,
+            styles.meterValue,
+            (weekly || cell.kind === 'missing') && styles.meterValueMuted
+          ]}
           numberOfLines={1}
         >
           {formatUsageBarValue(cell.kind === 'value' ? shown : null, display, t)}
@@ -189,7 +199,7 @@ function UsageWindowMeter(props: {
   )
 }
 
-// Mounted only for a window with a reading (or one on the way), so a dash costs no animation.
+// Mounted only for a window with a reading, so a dash or a spinner costs no animation.
 function UsageWindowFill(props: { percent: number; color: string; reducedMotion: boolean }) {
   const styles = useThemedStyles(mobileHomeUsageStylesSheet)
   const width = useSharedValue(props.reducedMotion ? props.percent : 0)

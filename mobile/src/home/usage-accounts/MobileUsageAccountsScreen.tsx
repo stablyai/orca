@@ -1,8 +1,10 @@
 import { hashKey, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { decodeAccountsSnapshot } from '../../accounts/accounts-snapshot'
 import {
   accountsSnapshotKey,
   accountsSnapshotOptions,
+  holdsAccountsStream,
   subscribeAccountsSnapshots
 } from '../../accounts/accounts-snapshot-stream'
 import type { ProviderKey } from '../../accounts/usage/usage-selectors'
@@ -19,14 +21,12 @@ import { USAGE_PROVIDER_TITLES } from '../tabs/home-usage-rows'
 import { UsageAccountsPage } from './UsageAccountsPage'
 
 /**
- * One desktop's logins for one provider, read from the accounts snapshot Home's stream keeps; nothing new is
- * asked of the desktop. Like the tab, usage shows only from a read on the current connection.
+ * One desktop's logins for one provider, read from the accounts snapshot Home's stream keeps (the page streams
+ * for itself only when no stream is open). Like the tab, usage shows only from a read on the current connection.
  */
 export function MobileUsageAccountsScreen(props: {
   hostId: string
   provider: ProviderKey
-  /** Opened with no Home underneath (a link), so no one else streams this desktop's accounts. */
-  ownsStream: boolean
   onBack: () => void
   onOpenAccounts: () => void
 }) {
@@ -40,27 +40,60 @@ export function MobileUsageAccountsScreen(props: {
   const connected = state === 'connected'
   const now = useNow(60_000, connected)
 
-  // Why: Home keeps one accounts stream per connection; a second would make the desktop check usage again.
-  // Only a page with no Home under it opens its own.
-  const { hostId, ownsStream } = props
+  // When the read on this connection failed; a reconnect gets a fresh try.
+  const [failedAt, setFailedAt] = useState<number | null>(null)
+
+  // Why: Home keeps one accounts stream per connection, and each subscribe makes the desktop check usage again.
+  // Only when none is open (the page was opened from a link, or Home's stream failed) does this page open its own,
+  // falling back to one accounts.list read if the desktop can't stream.
+  const { hostId } = props
   useEffect(() => {
-    if (!ownsStream || !client || !connected) {
+    if (!client || !connected || holdsAccountsStream(client)) {
       return
     }
-    return subscribeAccountsSnapshots(client, {
+    let stale = false
+    const fail = () => {
+      if (!stale) {
+        setFailedAt(Date.now())
+      }
+    }
+    const readOnce = async () => {
+      try {
+        const res = await client.sendRequest('accounts.list')
+        if (stale) {
+          return
+        }
+        if (!res.ok) {
+          fail()
+          return
+        }
+        queryClient.setQueryData(accountsSnapshotKey(hostId), decodeAccountsSnapshot(res.result))
+      } catch {
+        fail()
+      }
+    }
+    const unsubscribe = subscribeAccountsSnapshots(client, {
       onSnapshot: (snapshot) => queryClient.setQueryData(accountsSnapshotKey(hostId), snapshot),
       onInvalidSnapshot: () => queryClient.setQueryData(accountsSnapshotKey(hostId), null),
-      onStreamError: () => {}
+      onStreamError: () => void readOnce()
     })
-  }, [client, connected, hostId, ownsStream, queryClient])
+    return () => {
+      stale = true
+      unsubscribe()
+    }
+  }, [client, connected, hostId, queryClient])
 
   // A snapshot restored from storage has its usage stripped; it must not read as this connection's.
-  const live =
+  const thisConnection =
     connected &&
-    data != null &&
     !holdsRestoredHostQueryData(queryClient, hashKey(accountsSnapshotKey(hostId))) &&
     lastConnectedAt != null &&
     dataUpdatedAt >= lastConnectedAt
+  const live = thisConnection && data != null
+  // Null is a snapshot this phone couldn't read; a failed fallback read counts only for this connection.
+  const unreadable =
+    (thisConnection && data === null) ||
+    (failedAt != null && lastConnectedAt != null && failedAt >= lastConnectedAt)
   const section = useMemo(
     () =>
       live && data
@@ -81,12 +114,17 @@ export function MobileUsageAccountsScreen(props: {
           ? t('home.usage.connectDesktop', 'Connect {{desktop}} to see agent account usage.', {
               desktop
             })
-          : live && !section
+          : unreadable
             ? t(
-                'home.usage.addAccountsOnComputer',
-                'Add accounts in Orca on your computer, in Settings → Accounts.'
+                'home.usage.readFailed',
+                'Couldn’t read this computer’s accounts. Go back and try again.'
               )
-            : undefined
+            : live && !section
+              ? t(
+                  'home.usage.addAccountsOnComputer',
+                  'Add accounts in Orca on your computer, in Settings → Accounts.'
+                )
+              : undefined
       }
       onBack={props.onBack}
       onOpenAccounts={props.onOpenAccounts}
