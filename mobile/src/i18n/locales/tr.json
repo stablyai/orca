@@ -3540,9 +3540,6 @@
       "plan": "Önce planla",
       "goal": "Hedef belirle"
     },
-    "nativeChatCardHeaderAction": {
-      "collapse": "Daralt"
-    },
     "nativeChatCliFork": {
       "continueInTerminal": "Terminalde devam et"
     },
@@ -7646,7 +7643,6 @@
       "readFailedTitle": "Öğeler yüklenemedi",
       "ask": {
         "replaced": "Ajan yeni bir soru sordu. Soruyu okuyup yanıtlayın.",
-        "notNow": "Şimdi değil",
         "replacedByNewer": "Daha yeni bir soruyla değiştirildi",
         "skipped": "Atlandı",
         "heldImagesLimit": "Yanıtların tek bir yorum olarak gider ve bir yorum en fazla {{max}} fotoğraf alır. Birkaçını kaldırıp yeniden dene.",
