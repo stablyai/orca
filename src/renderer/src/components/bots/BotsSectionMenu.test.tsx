@@ -58,6 +58,12 @@ it('turns the existing bots switch off without asking when there are no bots, an
   expect(settings.botsEnabled).toBe(true)
 })
 
+it('shows no toast when the write did not land', async () => {
+  useAppStore.setState({ updateSettings: async () => {} })
+  expect(await turnOffBots(accept, false)).toBe(false)
+  expect(toast).not.toHaveBeenCalled()
+})
+
 it('asks first when there are bots, and leaves them on when declined', async () => {
   const decline = vi.fn(async () => false)
   expect(await turnOffBots(decline, true)).toBe(false)

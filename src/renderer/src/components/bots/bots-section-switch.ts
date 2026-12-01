@@ -35,6 +35,10 @@ export async function turnOffBots(
     return false
   }
   await useAppStore.getState().updateSettings({ botsEnabled: false })
+  // updateSettings only logs a failed write; the store changes only once it lands.
+  if (useAppStore.getState().settings?.botsEnabled !== false) {
+    return false
+  }
   toast(translate('bots.sectionMenu.turnedOff', 'Bots turned off'), {
     classNames: INLINE_ACTION_CLASS_NAMES,
     description: translate(

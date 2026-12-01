@@ -20,6 +20,7 @@ import {
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
+import { useBotGroups } from '@/lib/bot-group-list'
 import { cn } from '@/lib/class-names'
 import { hasBotsSettingsPage } from '@/components/settings/navigation/settings-navigation-bots-sections'
 import { hideBotsOnboardingCard, openBotsSettings, turnOffBots } from './bots-section-switch'
@@ -35,7 +36,10 @@ function BotsSectionMenuItems({
 }): React.JSX.Element {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
-  const hasBots = useBots().length > 0
+  // A group room kept after its last bot still shows, so it counts as something to hide.
+  const botCount = useBots().length
+  const groupCount = useBotGroups().length
+  const hasEntries = botCount > 0 || groupCount > 0
   const Item = kind === 'context' ? ContextMenuItem : DropdownMenuItem
   const Separator = kind === 'context' ? ContextMenuSeparator : DropdownMenuSeparator
   // Turning off needs Settings › Bots to turn back on, so both go where that page is missing.
@@ -50,7 +54,7 @@ function BotsSectionMenuItems({
       ) : null}
       {canSwitch ? (
         <>
-          <Item onSelect={() => void turnOffBots(confirm, hasBots)}>
+          <Item onSelect={() => void turnOffBots(confirm, hasEntries)}>
             <Power className="size-3.5" />
             {t('bots.sectionMenu.turnOff', 'Turn off bots')}
           </Item>
