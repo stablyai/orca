@@ -5403,7 +5403,9 @@
           "TabGroupPanel": {
             "814fb04c43": "Chargement de l'éditeur...",
             "9acaf92093": "Actions du volet",
-            "closePaneColumn": "Fermer le volet scindé"
+            "closePaneColumn": "Fermer le volet scindé",
+            "addCommand": "Ajouter une commande…",
+            "addCommandOnHost": "Ajouter une commande sur {{value0}}…"
           },
           "AiVaultSessionDropLayer": {
             "dropOntoTerminalPane": "Déposez sur un volet de terminal pour reprendre cette session.",
@@ -5528,17 +5530,9 @@
           "TabBarQuickCommandsButton": {
             "a2c7a33831": "Commande",
             "20bbd75896": "Aucune commande",
-            "b82e237a4b": "Plus de commandes rapides",
-            "85482c57bc": "Exécuter la commande rapide",
-            "b775303755": "Exécuter la commande rapide : {{value0}}",
             "196593b6a9": "Supprimer {{value0}}",
             "15529ede69": "Modifier {{value0}}",
-            "1d411fb6a5": "Enregistrer une commande rapide pour ce dépôt",
-            "8f1e971966": "Ajouter une commande rapide",
             "3220e2da27": "Cette commande rapide sera retirée de votre liste enregistrée.",
-            "37e1bb90ce": "Exécuter : {{value0}}",
-            "77ac113df0": "Démarrer {{value0}} : {{value1}}",
-            "7b1c9d6ae1": "Exécution",
             "be8f0ff166": "Supprimer",
             "f3a8c2d1e7": "Rechercher des commandes rapides...",
             "b4e7f9a2c1": "Aucune commande ne correspond",
@@ -5606,10 +5600,6 @@
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "Achèvement d'agent non lu"
-          },
-          "TabBarQuickCommandAddActions": {
-            "45a2f36d51": "Commande",
-            "b856c833ae": "Commande sur {{value0}}"
           },
           "TabBarQuickCommandHostLoadStatus": {
             "82e294f3ca": "Hôte indisponible",
