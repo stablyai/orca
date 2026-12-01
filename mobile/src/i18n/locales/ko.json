@@ -684,6 +684,7 @@
       "always": "{{server}}에서 오는 메시지 항상 허용",
       "deny": "거부",
       "thisServer": "이 서버",
+      "onThisServer": "이 서버",
       "serverAccess": "{{server}}의 에이전트가 여기 있는 봇에게 메시지를 보내도록 허용할까요?",
       "allow": "허용",
       "notNow": "나중에"

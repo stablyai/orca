@@ -15,10 +15,11 @@ function serverLabel(card: PairedServerAskCard, t: Translate): string {
   return card.serverName || t('chat.pairedServerAsk.thisServer', 'this server')
 }
 
-/** The host's one prompt per server, without any of the server's words. */
+/** The host's one prompt per server, without any of the server's words. Its fallback name has its
+ *  own key: "on this server" takes another grammatical case than "Always allow this server". */
 export function pairedServerAccessTitle(card: PairedServerAskCard, t: Translate): string {
   return t('chat.pairedServerAsk.serverAccess', 'Let agents on {{server}} message bots here?', {
-    server: serverLabel(card, t)
+    server: card.serverName || t('chat.pairedServerAsk.onThisServer', 'this server')
   })
 }
 
@@ -33,7 +34,8 @@ export function pairedServerAskPrompt(
       title: pairedServerAccessTitle(card, t),
       options: [
         { label: t('chat.pairedServerAsk.allow', 'Allow'), send: 'allow' },
-        { label: t('chat.pairedServerAsk.notNow', 'Not now'), send: 'not_now', declines: true }
+        // A quiet deferral, not a refusal: a neutral button, as on the desktop.
+        { label: t('chat.pairedServerAsk.notNow', 'Not now'), send: 'not_now' }
       ]
     }
   }

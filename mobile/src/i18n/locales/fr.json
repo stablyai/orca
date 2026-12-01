@@ -1304,6 +1304,7 @@
       "always": "Toujours autoriser {{server}}",
       "deny": "Refuser",
       "thisServer": "ce serveur",
+      "onThisServer": "ce serveur",
       "serverAccess": "Autoriser les agents de {{server}} à envoyer des messages aux bots d’ici ?",
       "allow": "Autoriser",
       "notNow": "Pas maintenant"

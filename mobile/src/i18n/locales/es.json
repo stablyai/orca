@@ -1393,6 +1393,7 @@
       "always": "Permitir siempre {{server}}",
       "deny": "Denegar",
       "thisServer": "este servidor",
+      "onThisServer": "este servidor",
       "serverAccess": "¿Permitir que los agentes de {{server}} envíen mensajes a los bots de aquí?",
       "allow": "Permitir",
       "notNow": "Ahora no"

@@ -1289,6 +1289,7 @@
       "always": "一律允許 {{server}}",
       "deny": "拒絕",
       "thisServer": "此伺服器",
+      "onThisServer": "此伺服器",
       "serverAccess": "允許 {{server}} 上的代理傳送訊息給這裡的機器人嗎？",
       "allow": "允許",
       "notNow": "稍後再說"
