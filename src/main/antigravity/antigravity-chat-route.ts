@@ -4,13 +4,21 @@
 
 import { isAbsolute } from 'node:path'
 import type { AcpHostBackendInput } from '../acp/launch/acp-launch-contract'
-import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
+import {
+  resolveProviderChildEnv,
+  type ProviderProcessLaunch
+} from '../provider-process/provider-process-launch'
 import { AntigravityChatAuthConfigSchema } from '../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { assertAntigravityChatAuthPublished } from './antigravity-chat-auth-publication'
-import { checkAntigravityHostAcp, checkAntigravityHostAcpCompatible } from './antigravity-host-acp'
+import {
+  checkAntigravityHostAcp,
+  checkAntigravityHostAcpCompatible,
+  forgetAntigravityHostAcpChecks
+} from './antigravity-host-acp'
 import { agyCredentialPresence } from './agy-credential-presence'
 import { envValue } from './antigravity-chat-credential'
 import { antigravityChatSignIn } from './antigravity-chat-account'
+import { agentModelCatalogStore } from '../native-chat/agent-model-catalog/agent-model-catalog-store'
 
 export type AntigravityAgySignIn = 'signedIn' | 'signedOut' | 'unknown' | 'notInstalled'
 
@@ -51,14 +59,93 @@ export function savedChatAuthOverridesAgyHost(
   return method === 'gemini-api-key' || method === 'agent-platform'
 }
 
+const LIVE_SIGN_IN_PROOF_MS = 5 * 60_000
+
+type AntigravityAgyAuthContext = {
+  method: 'oauth-personal' | 'oauth-business'
+  usesGateway: boolean
+}
+
+type AntigravityAgyObservedLaunch = {
+  antigravityChatAuth?: unknown
+} & Partial<Pick<ProviderProcessLaunch, 'env' | 'envToDelete'>>
+
 let lastAgySignIn: AntigravityAgySignIn | null = null
 let agyLoginGeneration = 0
+let provenSignedInUntil = 0
+let provenSignedInContext: AntigravityAgyAuthContext | null = null
+
+function agyAuthContext(
+  savedAuth: unknown,
+  launch?: Partial<Pick<ProviderProcessLaunch, 'env' | 'envToDelete'>>
+): AntigravityAgyAuthContext | null {
+  const method = savedChatAuthMethod(savedAuth)
+  if (method !== 'oauth-personal' && method !== 'oauth-business') {
+    return null
+  }
+  const usesGateway =
+    method === 'oauth-personal' &&
+    Boolean(
+      envValue(resolveProviderChildEnv(launch ?? {}, process.env), 'AGY_LLM_GATEWAY_URL')?.trim()
+    )
+  return { method, usesGateway }
+}
+
+function sameAgyAuthContext(
+  left: AntigravityAgyAuthContext | null,
+  right: AntigravityAgyAuthContext | null
+): boolean {
+  return (
+    left !== null &&
+    right !== null &&
+    left.method === right.method &&
+    left.usesGateway === right.usesGateway
+  )
+}
 
 /** agy's login changed (a sign-in, an account switch): checks already under way are stale. */
 export function noteAgyLoginChanged(): void {
   agyLoginGeneration += 1
+  provenSignedInUntil = 0
+  provenSignedInContext = null
   // The old login's answer no longer holds; the next check gives the new one.
   lastAgySignIn = null
+}
+
+/** A Google-login session failed with `notSignedIn`, so an earlier live-session proof no longer stands. */
+export function clearAntigravityAgySignedInProof(): void {
+  provenSignedInUntil = 0
+  provenSignedInContext = null
+  forgetAntigravityHostAcpChecks()
+}
+
+/** A Google-login Antigravity session or catalog probe proved agy is signed in: clear stale
+ *  signed-out state, cached signed-out probes, and catalog refusals so open chats update. */
+export function noteAntigravityAgySignedIn(
+  launch?: AntigravityAgyObservedLaunch,
+  now: () => number = Date.now
+): void {
+  agyLoginGeneration += 1
+  provenSignedInContext = agyAuthContext(launch?.antigravityChatAuth, launch)
+  provenSignedInUntil = provenSignedInContext ? now() + LIVE_SIGN_IN_PROOF_MS : 0
+  const wasSignedOut = lastAgySignIn === 'signedOut'
+  lastAgySignIn = 'signedIn'
+  if (wasSignedOut) {
+    forgetAntigravityHostAcpChecks()
+  }
+  agentModelCatalogStore.clearAgentUnavailable('antigravity', 'notSignedIn')
+  const shown = antigravityChatSignIn.get().value
+  const settledFailure =
+    shown.flow !== null &&
+    (shown.flow.phase === 'failed' ||
+      shown.flow.phase === 'expired' ||
+      shown.flow.phase === 'cancelled')
+  if (shown.auth !== 'signedIn' || settledFailure) {
+    antigravityChatSignIn.set({
+      auth: 'signedIn',
+      flow: settledFailure ? null : shown.flow
+    })
+  }
 }
 let lastRunsInOrcaHome = false
 
@@ -95,6 +182,8 @@ export function onAntigravityChatAuthChanged(listener: () => void): () => void {
 }
 
 export function notifyAntigravityChatAuthChanged(): void {
+  provenSignedInUntil = 0
+  provenSignedInContext = null
   chatAuthChangeListeners.forEach((listener) => listener())
 }
 
@@ -115,9 +204,19 @@ export function lastAntigravityAgySignedOut(): boolean | null {
  *  prompt, which agy itself asks for when a chat starts. A gateway serves agy's own home without a
  *  login, so there a session request answers. */
 export async function antigravityAgySignIn(
-  input: AcpHostBackendInput
+  input: AcpHostBackendInput,
+  now: () => number = Date.now
 ): Promise<AntigravityAgySignIn> {
   const generation = agyLoginGeneration
+  const context = agyAuthContext(input.settings.antigravityChatAuth, input)
+  if (
+    isAbsolute(input.command) &&
+    lastAgySignIn === 'signedIn' &&
+    now() < provenSignedInUntil &&
+    sameAgyAuthContext(provenSignedInContext, context)
+  ) {
+    return 'signedIn'
+  }
   const answer = await readAgySignIn(input)
   // A login since this check began answers for itself; this answer describes the old one.
   if (generation !== agyLoginGeneration) {

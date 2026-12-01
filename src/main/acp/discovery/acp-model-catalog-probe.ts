@@ -275,6 +275,7 @@ export function createAcpModelCatalogProbe(
         if (models.length === 0) {
           throw new Error(`${spec.agent} listed no models`)
         }
+        spec.onAuthObserved?.(true, { antigravityChatAuth, env, envToDelete })
         const fastModeSupport = models.some((model) => model.supportsFastMode === true)
           ? { supported: true as const }
           : undefined

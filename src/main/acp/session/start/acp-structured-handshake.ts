@@ -299,6 +299,7 @@ export async function initializeAcpStructuredSession(
   if (takeover && resume) {
     input.poisoned?.clear(resume.sessionId)
   }
+  spec.onAuthObserved?.(true, launch)
   return {
     link,
     reportedOptions: options.observedCurrent(child.permissionModes),
