@@ -366,6 +366,7 @@ it('uses selected host tool blocks from the last snapshot record', async () => {
   })
 })
 
+// This fixture streams more than 16 MiB of normalized bodies through the isolated reader and import worker.
 it('sends only identities and retained bodies across IPC for a large normalized selection', async () => {
   const project = join(root, 'projects', '-workspace')
   const snapshotPath = join(project, `${sessionId}.jsonl`)
@@ -593,6 +594,7 @@ it('removes redundant copies on settlement and preserves unproved crash leftover
   expect(await readdir(root)).toContain('import-OUTSID')
 })
 
+// This test starts the real journal writer worker and SQLite while a snapshot sweep is held open.
 it('opens the writer during a blocked snapshot sweep and stops the sweep on close', async () => {
   const empty = join(directory, 'import-EMPTY0')
   await mkdir(empty, { recursive: true })
