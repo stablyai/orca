@@ -279,4 +279,7 @@ export function collectDeferredMountTabIds(
   return deferred
 }
 
-export { pruneClosedBackgroundMountTabs } from './prune-background-mount-tabs'
+export {
+  BackgroundMountTabOwners,
+  pruneClosedBackgroundMountTabs
+} from './prune-background-mount-tabs'
