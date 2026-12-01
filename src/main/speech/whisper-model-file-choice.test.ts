@@ -71,6 +71,25 @@ describe('chooseWhisperModelFile', () => {
     expect(settings.state.voice.removeFillerWords).toBe(true)
   })
 
+  it('keeps a model picked during the load selected and only saves the file', async () => {
+    const settings = store({ sttModel: 'sense-voice-zh-en-ja-ko-yue', dictationLanguage: 'ko' })
+    await chooseWhisperModelFile(
+      settings,
+      {
+        probeWhisperModelFile: async () => {
+          settings.state.voice = { ...settings.state.voice, sttModel: 'parakeet-tdt-0.6b-v3-int8' }
+          return { languages: ['en', 'ko'] }
+        }
+      },
+      '/Models/ggml-turbo.bin'
+    )
+    expect(settings.state.voice).toMatchObject({
+      sttModel: 'parakeet-tdt-0.6b-v3-int8',
+      whisperModelFile: '/Models/ggml-turbo.bin',
+      whisperModelFileLanguages: ['en', 'ko']
+    })
+  })
+
   it('refuses the file when the dictation language changed during the load to one the file lacks', async () => {
     const settings = store({ sttModel: 'sense-voice-zh-en-ja-ko-yue', dictationLanguage: 'en' })
     const result = await chooseWhisperModelFile(
