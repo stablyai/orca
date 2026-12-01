@@ -17,6 +17,7 @@ export function clearStaleAgentTabTitleOnConfirmedShell(session: ConnectPanePtyS
     return
   }
   session.deps.setRuntimePaneTitle(session.deps.tabId, session.pane.id, neutralTitle, {
-    alsoTabTitle: session.manager.getActivePane()?.id === session.pane.id
+    alsoTabTitle: session.manager.getActivePane()?.id === session.pane.id,
+    syncRuntimeGraph: true
   })
 }

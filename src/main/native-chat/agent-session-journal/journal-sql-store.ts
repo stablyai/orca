@@ -95,7 +95,8 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
       },
       this.reopenFloor,
       now,
-      opened.queueRevision ?? `${target.epoch}:0`
+      opened.queueRevision ?? `${target.epoch}:0`,
+      opened.queueWaitingCount
     )
     // The open operation returns its physical position before ordinary recovery.
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the open command returns the physical cursor captured before recovery.
@@ -176,7 +177,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
         ...preparation.facts
       }
       let staged: JournalStagedReceipt | undefined
-      let commit: JournalWriterCommit
+      let commit: JournalWriterCommit | undefined
       try {
         if (preparation.receipt) {
           if (!preparation.receipt.stage) {
@@ -197,38 +198,36 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
           operation.kind === 'automatic-submission' || operation.kind === 'send-admission'
             ? await writeJournalAutomaticSubmission(writer, command, preparation)
             : await writer.write(command)
-      } catch (error) {
-        preparation.settle?.(undefined)
-        staged?.settle(undefined)
-        throw error
-      }
-      preparation.settle?.(commit)
-      staged?.settle(commit.receiptWritten ? commit.effects : undefined)
-      if (commit.forkInstalled) {
-        this.epochReplacements.notify(Promise.resolve(commit))
-      }
-      if (operation.kind === 'epoch-replace' || commit.forkInstalled) {
-        // Public context identities need not equal the physical epoch a command targets.
-        const epoch = await this.database.sessionEpoch(this.identity.sessionId)
-        if (epoch === null) {
-          throw new Error('a committed journal replacement has no physical epoch')
+        preparation.settle?.(commit)
+        staged?.settle(commit.receiptWritten ? commit.effects : undefined)
+        this.stopMarks.observeCommit(operation.kind, commit.forkInstalled)
+        this.queuedMessages.adoptCommit(commit, operation.kind)
+        if (commit.forkInstalled) {
+          this.epochReplacements.notify(Promise.resolve(commit))
         }
-        this.database.rememberSessionEpoch(this.identity.sessionId, epoch)
-        this.target = { ...this.target, epoch }
+        if (operation.kind === 'epoch-replace' || commit.forkInstalled) {
+          // Public context identities need not equal the physical epoch a command targets.
+          const epoch = await this.database.sessionEpoch(this.identity.sessionId)
+          if (epoch === null) {
+            throw new Error('a committed journal replacement has no physical epoch')
+          }
+          this.database.rememberSessionEpoch(this.identity.sessionId, epoch)
+          this.target = { ...this.target, epoch }
+        }
+      } catch (error) {
+        if (!commit) {
+          preparation.settle?.(undefined)
+          staged?.settle(undefined)
+        }
+        this.stopMarks.invalidate()
+        this.queuedMessages.invalidateWaitingCount()
+        throw error
       }
       if (commit.goals) {
         this.goalAttachments.adopt(commit.goals)
       }
       const advanced = !sameJournalCursor(this.acknowledged, commit.cursor)
       this.acknowledged = { ...commit.cursor }
-      if (commit.queueRevision !== undefined) {
-        this.queuedMessages.adoptRevision(commit.queueRevision)
-      }
-      if (commit.publication?.editDeadline !== undefined) {
-        this.queuedMessages.editLeases.adoptDeadline(commit.publication.editDeadline)
-      } else if (operation.kind === 'epoch-replace') {
-        this.queuedMessages.editLeases.adoptDeadline(null)
-      }
       if (advanced || commit.inputChanged || commit.items.length > 0) {
         this.listener?.(commit)
       }

@@ -1,4 +1,3 @@
-import type { TerminalLaunchResult } from '../../agent-session/lifecycle/agent-session-resume'
 import type * as AgentSessionResume from '../../agent-session/lifecycle/agent-session-resume'
 import type { StartupCommandDelivery } from '../../agent-launch/startup/codex-startup-delivery'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
@@ -11,7 +10,8 @@ import type { TerminalExitCause } from '../pty/lifecycle/terminal-exit-cause'
 import type { TerminalPaneLayoutNode } from '../../workspace-layout/terminal-tab-types'
 import type { TerminalAgent } from '../../agent-status/identity/terminal-agent'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
-import type { RuntimeTerminalSize } from './runtime-terminal-size-field'
+
+export type RuntimeTerminalSize = { cols: number; rows: number }
 
 export type RuntimeTerminalSummary = {
   handle: string
@@ -302,7 +302,7 @@ export type RuntimeTerminalSplit = {
   leafId?: string
 }
 
-export type RuntimeTerminalResolvePane = TerminalLaunchResult & {
+export type RuntimeTerminalResolvePane = AgentSessionResume.TerminalLaunchResult & {
   handle: string
   /** Host-owned PTY incarnation used to fence remote identity observations. */
   incarnationId?: string | null
@@ -352,6 +352,7 @@ export type RuntimeTerminalWaitBlockedReason =
   | 'agent-approval-prompt'
   | 'agent-sign-in-prompt'
   | 'agent-startup-menu-prompt'
+  | 'agent-unexpected-composer-text'
 
 export type RuntimeTerminalWait = {
   handle: string

@@ -106,12 +106,27 @@ export function isFocusRoutedCdpInput(method: string): boolean {
   return method === 'Input.imeSetComposition'
 }
 
+// Focus emulation persists for the lifetime of an attached debugger session; cache per guest to avoid a CDP roundtrip per press.
+const focusEmulatedGuests = new WeakSet<WebContents>()
+
 export function enablePageFocusEmulation(
-  send: (method: string, params: Record<string, unknown>) => Promise<unknown>
+  send: (method: string, params: Record<string, unknown>) => Promise<unknown>,
+  guest?: WebContents
 ): Promise<void> {
+  if (guest && focusEmulatedGuests.has(guest)) {
+    return Promise.resolve()
+  }
   // Suppress blur so restoring user focus does not close page menus; failure is tolerable.
   return send('Emulation.setFocusEmulationEnabled', { enabled: true }).then(
-    () => undefined,
+    () => {
+      if (guest && !guest.isDestroyed?.()) {
+        focusEmulatedGuests.add(guest)
+        guest.debugger?.once?.('detach', () => {
+          focusEmulatedGuests.delete(guest)
+        })
+      }
+      return undefined
+    },
     () => undefined
   )
 }

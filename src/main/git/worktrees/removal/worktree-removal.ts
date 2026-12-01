@@ -1,6 +1,5 @@
 import { lstat } from 'node:fs/promises'
 import { gitEnvWithoutYesNoPrompt } from '../../command-runner/git-environment/git-no-prompt-env'
-import { pruneGitWorktrees } from './worktree-prune-guard'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import { assertWorktreeUnlockedForRemoval } from '../../../../shared/worktree/removal/removal'
 import { windowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
@@ -27,6 +26,9 @@ import { removeWindowsCheckout, usesNativeWindowsRemoval } from './windows-workt
 import { listWorktreesStrict } from '../catalog/worktree-listing'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
 import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
+import { removeMissingWorktreeRegistration } from './missing-worktree-registration-removal'
+
+export { removeMissingWorktreeRegistration }
 
 const branchCleanupQueueByRepo = new Map<string, Promise<void>>()
 
@@ -151,7 +153,7 @@ function deleteBranchOfRemovedWorktree(
   )
 }
 
-/** Prune stale registration and clean up the branch only after the caller verifies the checkout is gone. */
+/** Unregister a stale worktree entry and clean up the branch only after the caller verifies the checkout is gone. */
 export async function finishUnregisteredWorktreeRemoval(
   repoPath: string,
   worktreePath: string,
@@ -172,8 +174,9 @@ export async function finishUnregisteredWorktreeRemoval(
   })
   try {
     await assertCheckoutGone()
-    await pruneGitWorktrees(gitExecOptions(repoPath, options)).catch((error: unknown) =>
-      console.warn(`[git] worktree prune failed in ${repoPath}`, error)
+    await removeMissingWorktreeRegistration(repoPath, worktreePath, options).catch(
+      (error: unknown) =>
+        console.warn(`[git] targeted worktree remove failed for ${worktreePath}`, error)
     )
     return await deleteBranchOfUnregisteredWorktree(repoPath, worktreePath, branch, options)
   } finally {

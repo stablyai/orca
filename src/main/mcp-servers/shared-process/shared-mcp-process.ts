@@ -1,8 +1,6 @@
 // One command server Orca runs once on the host for every agent session that uses it. Orca is the
 // child's only MCP client; each agent's MCP session over the relay gets its own server end that
 // answers initialize from the child's own and passes every other request and notification through.
-import { once } from 'node:events'
-import { randomUUID } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { spawnProcess } from '@orca/process-host'
@@ -11,7 +9,6 @@ import {
   forceTerminateProcessTree,
   signalProcessTree
 } from '@orca/process-host/process-tree-termination'
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import {
   isInitializeRequest,
   LoggingMessageNotificationSchema,
@@ -28,7 +25,14 @@ import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/proto
 import { ChildStdioMcpTransport, logChildStderr } from './child-stdio-mcp-transport'
 import { answerNoSession, answerSessionGone, cut } from './shared-mcp-http-answers'
 import { SharedMcpResourceSubscriptions } from './shared-mcp-resource-subscriptions'
-import { agentSessionPeer, initializeChild, McpPeer } from './shared-mcp-peer'
+import { abortAll, initializeChild, McpPeer, minLoggingLevel } from './shared-mcp-peer'
+import {
+  closeAgentSession,
+  evictIdleSessionsOverCap,
+  openAgentSession,
+  serveAgentSession,
+  type AgentSession
+} from './shared-mcp-session'
 
 /** What starts the child: an absolute program, its args and env, run in the user's home. */
 export type SharedMcpLaunch = {
@@ -42,24 +46,7 @@ export type SharedMcpLaunch = {
 const START_TIMEOUT_MS = 120_000
 // Each agent keeps its own (shorter) limit; this only stops a call nobody is waiting on any more.
 const CALL_TIMEOUT_MS = 30 * 60_000
-/** An agent that keeps no event stream open counts as gone after this long without a request. */
-const SESSION_IDLE_MS = 15 * 60_000
-/** An agent whose event stream closed (it exited) counts as gone unless it reopens one by then. */
-const STREAM_GONE_MS = 30_000
-const MAX_SESSIONS = 256
 const STOP_GRACE_MS = 2_000
-
-type AgentSession = {
-  server: McpPeer
-  /** Whether its `logging/setLevel` lets a log line at this level through. */
-  wants: (level: LoggingLevel) => boolean
-  transport: StreamableHTTPServerTransport
-  /** Requests of this session whose response is still open (an event stream, a streamed reply). */
-  open: number
-  /** It opened an event stream, so its closing means the agent left. */
-  streamed: boolean
-  expiry: NodeJS.Timeout | undefined
-}
 
 /** The child couldn't be started, or didn't answer initialize. */
 export class SharedMcpStartFailed extends Error {
@@ -82,6 +69,7 @@ export class SharedMcpProcess {
   /** Initializes waiting for the child; it isn't stopped as unused while one waits. */
   private waiting = 0
   private stopped = false
+  private childLogLevel: LoggingLevel | null = null
 
   constructor(
     readonly name: string,
@@ -107,9 +95,15 @@ export class SharedMcpProcess {
         void session.server.notification(notification).catch(() => {})
       }
     }
-    this.client.onclose = () => this.stop()
+    this.client.onerror = (error) => {
+      if (!this.stopped) {
+        const label = error instanceof Error ? error.name : 'unknown'
+        console.warn(`[mcp-servers] ${this.name}'s shared process transport error (${label})`)
+      }
+    }
+    this.client.onclose = () => this.stop(false, false)
     this.ready = this.start(prepare)
-    this.ready.catch(() => this.stop())
+    this.ready.catch(() => this.stop(false, false))
   }
 
   /**
@@ -121,7 +115,7 @@ export class SharedMcpProcess {
     if (typeof sessionId === 'string') {
       const session = this.sessions.get(sessionId)
       if (session) {
-        await this.serve(session, req, res, body)
+        await serveAgentSession(session, req, res, body, () => this.stopped)
       } else {
         answerSessionGone(res)
       }
@@ -131,13 +125,22 @@ export class SharedMcpProcess {
       answerNoSession(res)
       return true
     }
+    if (this.stopped) {
+      return false
+    }
     // Held until its session is in, so the last other session ending meanwhile can't stop the child.
     this.waiting += 1
     try {
       try {
         await this.ready
       } catch (error) {
+        if (this.stopRequested && !this.startFailure) {
+          return false
+        }
         throw new SharedMcpStartFailed(error)
+      }
+      if (this.startFailure) {
+        throw new SharedMcpStartFailed(this.startFailure.error)
       }
       if (this.stopped || !this.child) {
         return false
@@ -145,7 +148,7 @@ export class SharedMcpProcess {
       // An agent that gave up while the child started opens no session.
       if (!cut(res)) {
         const session = await this.open(this.child)
-        await this.serve(session, req, res, body)
+        await serveAgentSession(session, req, res, body, () => this.stopped)
         if (session.transport.sessionId === undefined) {
           // The initialize was refused, so no session started.
           void session.server.close()
@@ -158,8 +161,12 @@ export class SharedMcpProcess {
     }
   }
 
+  private startFailure: { error: unknown } | null = null
+  private stopRequested = false
+
   /** Ends every agent's session and the child; `now` kills it at once (Orca is quitting). */
-  stop(now = false): void {
+  stop(now = false, requested = true): void {
+    this.stopRequested ||= requested
     if (this.stopped) {
       if (now && this.process) {
         void signalProcessTree(this.process, 'SIGKILL')
@@ -168,8 +175,7 @@ export class SharedMcpProcess {
     }
     this.stopped = true
     for (const session of this.sessions.values()) {
-      clearTimeout(session.expiry)
-      void session.server.close()
+      closeAgentSession(session)
     }
     this.sessions.clear()
     void this.client.close()
@@ -185,96 +191,81 @@ export class SharedMcpProcess {
   }
 
   private async start(prepare: () => Promise<SharedMcpLaunch>): Promise<void> {
-    const launch = await prepare()
-    if (this.stopped) {
-      throw new Error('stopped before it started')
-    }
-    const child = this.spawn({
-      program: launch.program,
-      args: launch.args,
-      cwd: launch.cwd,
-      env: launch.env,
-      stdio: 'pipe',
-      // Its own process group on POSIX, so stopping it takes `npx`'s children too.
-      detached: process.platform !== 'win32',
-      timeoutMs: null
-    })
-    this.process = child
-    this.exited = new Promise((resolve) => child.once('close', () => resolve()))
-    logChildStderr(this.name, child)
-    child.once('error', (error) => {
-      console.warn(`[mcp-servers] ${this.name}'s shared process failed to start`, error)
-    })
-    child.once('exit', (code, signal) => {
-      if (!this.stopped) {
-        console.warn(`[mcp-servers] ${this.name}'s shared process exited (${signal ?? code})`)
-        this.stop()
+    try {
+      const launch = await prepare()
+      if (this.stopped) {
+        return
       }
-    })
-    const transport = new ChildStdioMcpTransport(child)
-    this.child = await initializeChild(this.client, transport, START_TIMEOUT_MS)
-  }
-
-  private async open(child: InitializeResult): Promise<AgentSession> {
-    const { peer: server, wants } = agentSessionPeer(child)
-    const session: AgentSession = {
-      server,
-      wants,
-      transport: new StreamableHTTPServerTransport({
-        sessionIdGenerator: randomUUID,
-        onsessioninitialized: (id) => {
-          this.sessions.set(id, session)
-          this.evictOverCap()
+      const child = this.spawn({
+        program: launch.program,
+        args: launch.args,
+        cwd: launch.cwd,
+        env: launch.env,
+        stdio: 'pipe',
+        // Its own process group on POSIX, so stopping it takes `npx`'s children too.
+        detached: process.platform !== 'win32',
+        timeoutMs: null
+      })
+      this.process = child
+      this.exited = new Promise((resolve) => child.once('close', () => resolve()))
+      logChildStderr(this.name, child)
+      child.once('error', (error) => {
+        console.warn(`[mcp-servers] ${this.name}'s shared process failed to start`, error)
+      })
+      child.once('exit', (code, signal) => {
+        if (!this.stopped) {
+          const reason = `${this.name}'s shared process exited (${signal ?? code})`
+          console.warn(`[mcp-servers] ${reason}`)
+          if (!this.child) {
+            this.startFailure ??= { error: new Error(reason) }
+          }
+          this.stop(false, false)
         }
-      }),
-      open: 0,
-      streamed: false,
-      expiry: undefined
+      })
+      const transport = new ChildStdioMcpTransport(child)
+      this.child = await initializeChild(this.client, transport, START_TIMEOUT_MS)
+    } catch (error) {
+      if (this.stopRequested) {
+        return
+      }
+      this.startFailure = { error }
+      throw error
     }
-    server.fallbackRequestHandler = (request, extra) => this.forward(session, request, extra)
-    server.onclose = () => this.ended(session)
-    await server.connect(session.transport)
-    return session
   }
 
-  private async serve(
-    session: AgentSession,
-    req: IncomingMessage,
-    res: ServerResponse,
-    body: unknown
-  ): Promise<void> {
-    if (cut(res)) {
-      // Its agent hung up, or its token was revoked, before Orca got to it.
-      this.expireWhenIdle(session)
-      return
-    }
-    session.open += 1
-    clearTimeout(session.expiry)
-    if (req.method === 'GET') {
-      session.streamed = true
-    }
-    res.once('close', () => {
-      session.open -= 1
-      this.expireWhenIdle(session)
+  private open(child: InitializeResult): Promise<AgentSession> {
+    return openAgentSession(child, {
+      onInitialized: (id, session) => {
+        this.sessions.set(id, session)
+        evictIdleSessionsOverCap(this.sessions)
+      },
+      onSetLevel: () => this.syncChildLogLevel(),
+      onRequest: (session, request, extra) => this.forward(session, request, extra),
+      onClose: (session) => this.ended(session)
     })
-    await session.transport.handleRequest(req, res, body)
-    // Held until the reply or event stream ends, so the relay counts it as open meanwhile.
-    if (!res.writableFinished && !res.destroyed) {
-      await once(res, 'close')
-    }
   }
 
-  /** A session with nothing open ends after a while unless its agent comes back. */
-  private expireWhenIdle(session: AgentSession): void {
-    if (session.open > 0 || this.stopped) {
+  private async syncChildLogLevel(): Promise<void> {
+    if (this.stopped || !this.child?.capabilities.logging) {
       return
     }
-    clearTimeout(session.expiry)
-    session.expiry = setTimeout(
-      () => void session.server.close(),
-      session.streamed ? STREAM_GONE_MS : SESSION_IDLE_MS
-    )
-    session.expiry.unref()
+    const target = minLoggingLevel([...this.sessions.values()].map((session) => session.logLevel()))
+    if (target === null || target === this.childLogLevel) {
+      return
+    }
+    const previous = this.childLogLevel
+    this.childLogLevel = target
+    try {
+      await this.client.request(
+        { method: 'logging/setLevel', params: { level: target } },
+        ResultSchema
+      )
+    } catch (error) {
+      if (this.childLogLevel === target) {
+        this.childLogLevel = previous
+      }
+      throw error
+    }
   }
 
   private forward(
@@ -282,24 +273,31 @@ export class SharedMcpProcess {
     request: JSONRPCRequest,
     extra: RequestHandlerExtra<Request, Notification>
   ): Promise<Result> {
+    const httpSignal = session.requestAborts.get(extra.requestId)?.signal
+    const signal = httpSignal ? AbortSignal.any([extra.signal, httpSignal]) : extra.signal
     // A call its agent cancelled gets no reply, so its response stream ends here instead, even
     // while it waits on a resource's first subscribe.
     const cancelled = (): void => session.transport.closeSSEStream(extra.requestId)
-    extra.signal.addEventListener('abort', cancelled, { once: true })
-    const send = () => this.send(request, extra)
+    signal.addEventListener('abort', cancelled, { once: true })
     const reply =
-      this.subscriptions.forward(request, session.transport.sessionId ?? '', send) ?? send()
-    return reply.finally(() => extra.signal.removeEventListener('abort', cancelled))
+      this.subscriptions.forward(
+        request,
+        session.transport.sessionId ?? '',
+        () => this.send(request, extra, undefined),
+        { signal, unsubscribe: (uri) => this.unsubscribeChild(uri) }
+      ) ?? this.send(request, extra, signal)
+    return reply.finally(() => signal.removeEventListener('abort', cancelled))
   }
 
   /** An agent's request, sent on to the child as Orca's own; its progress and cancel go along. */
   private send(
     { method, params }: JSONRPCRequest,
-    extra: RequestHandlerExtra<Request, Notification>
+    extra: RequestHandlerExtra<Request, Notification>,
+    signal: AbortSignal | undefined
   ): Promise<Result> {
     const token = params?._meta?.progressToken
     return this.client.request({ method, ...(params ? { params } : {}) }, ResultSchema, {
-      signal: extra.signal,
+      ...(signal ? { signal } : {}),
       timeout: CALL_TIMEOUT_MS,
       resetTimeoutOnProgress: true,
       ...(token === undefined
@@ -318,36 +316,30 @@ export class SharedMcpProcess {
 
   private ended(session: AgentSession): void {
     clearTimeout(session.expiry)
+    abortAll(session.requestAborts)
     const id = session.transport.sessionId
     if (id !== undefined && this.sessions.get(id) === session) {
       this.sessions.delete(id)
       for (const uri of this.subscriptions.release(id)) {
-        void this.client
-          .request({ method: 'resources/unsubscribe', params: { uri } }, ResultSchema)
-          .catch(() => {})
+        this.unsubscribeChild(uri)
       }
     }
     this.stopIfUnused()
+    if (!this.stopped) {
+      void this.syncChildLogLevel().catch(() => {})
+    }
+  }
+
+  private unsubscribeChild(uri: string): void {
+    void this.client
+      .request({ method: 'resources/unsubscribe', params: { uri } }, ResultSchema)
+      .catch(() => {})
   }
 
   /** The last agent's session ended: nothing else uses the child. */
   private stopIfUnused(): void {
     if (this.sessions.size === 0 && this.waiting === 0) {
       this.stop()
-    }
-  }
-
-  /** Past the cap, the oldest sessions with nothing open end; their agents start over if they come back. */
-  private evictOverCap(): void {
-    let excess = this.sessions.size - MAX_SESSIONS
-    for (const session of this.sessions.values()) {
-      if (excess <= 0) {
-        return
-      }
-      if (session.open === 0) {
-        excess -= 1
-        void session.server.close()
-      }
     }
   }
 }

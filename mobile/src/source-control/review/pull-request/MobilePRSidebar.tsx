@@ -8,11 +8,11 @@ import {
   type HostInstance
 } from 'react-native'
 import {
-  ArrowRight,
   CircleCheck,
   CircleDashed,
   CircleMinus,
   CircleX,
+  FileDiff,
   LoaderCircle,
   MessageCircle,
   MoreHorizontal,
@@ -26,13 +26,14 @@ import type { PrSidebarData } from './mobile-pr-sidebar-state'
 import { isPrSidebarDetailsPlaceholder } from './mobile-pr-sidebar-state'
 import { prSidebarRenderBranch } from './mobile-pr-sidebar-presentation'
 import { ListGroup, ListRow, LIST_LEADING_INSET } from '../../../components/list/ListGroup'
+import { MiddleEllipsisText } from '../../../components/text/MiddleEllipsisText'
 import { useNow } from '../../../hooks/use-now'
 import { commentRelativeTime } from './comments/pr-comment-relative-time'
 import { prStateBadge } from './checks/pr-checks-presentation'
 import { statusColor } from '../status/pr-sidebar-status-color'
 import { PrStateIcon } from '../status/PrStateIcon'
 import { PrTabEmptyState } from './overview/PrTabEmptyState'
-import { PrChangesCard, PrDescription } from './overview/PrTabOverviewCards'
+import { PrChangesValue, PrDescription, prChangesSummary } from './overview/PrTabOverviewCards'
 import { PrTabBottomAction } from './actions/PrTabBottomAction'
 import { MobilePrTabSheets } from './MobilePrTabSheets'
 import { PrTabScreenView } from './PrTabScreenView'
@@ -63,6 +64,8 @@ type BodyProps = {
   branchCompare?: BranchCompare
   /** The dock's bottom action. The hub passes none: its next-step bar is the one bottom action there. */
   footer?: ReactNode
+  /** The hub's grey grouped page; the dock beside a diff keeps the screen's own ground. */
+  grouped?: boolean
 }
 
 // The PR tab answers "can I merge, and what's blocking it": identity, gates, changes, description.
@@ -72,7 +75,8 @@ export function MobilePrTabBody({
   bottomInset = 0,
   onOpenChanges,
   branchCompare = null,
-  footer = null
+  footer = null,
+  grouped = false
 }: BodyProps) {
   const styles = useThemedStyles(prTabStylesSheet)
   const sidebarStyles = useThemedStyles(mobilePrSidebarStylesSheet)
@@ -128,10 +132,19 @@ export function MobilePrTabBody({
         </Pressable>
       </View>
     ) : null
+  const container = [styles.container, grouped && styles.containerGrouped]
   if (branch === 'none') {
     return (
-      <View style={styles.container}>
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+      <View style={container}>
+        <ScrollView
+          style={styles.scroll}
+          // The empty state centres in the room left above the Link row.
+          contentContainerStyle={[
+            styles.content,
+            styles.contentFill,
+            !footer && { paddingBottom: bottomInset }
+          ]}
+        >
           {refreshFailed}
           <PrTabEmptyState tab={tab} branchCompare={branchCompare} />
         </ScrollView>
@@ -143,7 +156,7 @@ export function MobilePrTabBody({
     return null
   }
   return (
-    <View style={styles.container}>
+    <View style={container}>
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[styles.content, !footer && { paddingBottom: bottomInset }]}
@@ -167,7 +180,9 @@ function PrTabSections({
   onOpenChanges?: () => void
 }) {
   const t = useMobileTranslation()
+  const colors = useMobileColors()
   const pr = data.pr
+  const changes = prChangesSummary(data, t)
   const gates = useMemo(
     () =>
       buildPrGateRows(
@@ -206,13 +221,25 @@ function PrTabSections({
               title={row.title}
               subtitle={row.subtitle ?? undefined}
               leading={<GateIcon row={row} />}
-              navigates={onPress !== undefined}
+              navigates={row.target === 'checks' || row.target === 'comments'}
+              picker={row.target === 'reviewers'}
               onPress={onPress}
             />
           )
         })}
+        {changes ? (
+          <ListRow
+            key="changes"
+            title={changes.title}
+            subtitle={changes.meta}
+            leading={<FileDiff size={20} color={colors.textSecondary} strokeWidth={2} />}
+            accessory={<PrChangesValue summary={changes} />}
+            navigates={onOpenChanges !== undefined}
+            onPress={onOpenChanges}
+            accessibilityLabel={`${changes.title}, +${changes.additions} −${changes.deletions}, ${changes.meta}`}
+          />
+        ) : null}
       </ListGroup>
-      <PrChangesCard data={data} onPress={onOpenChanges} />
       <PrDescription tab={tab} data={data} />
     </>
   )
@@ -259,15 +286,8 @@ function PrTabHeader({ data }: { data: PrSidebarData }) {
         {item?.title ?? pr.title}
       </Text>
       {headRef && baseRef ? (
-        <View style={styles.refsRow}>
-          <Text style={styles.ref} numberOfLines={1}>
-            {headRef}
-          </Text>
-          <ArrowRight size={12} color={colors.textMuted} strokeWidth={2.2} />
-          <Text style={styles.ref} numberOfLines={1}>
-            {baseRef}
-          </Text>
-        </View>
+        // A long branch loses its middle, so where it goes stays in view (the page measures to cut it).
+        <MiddleEllipsisText style={styles.refs} text={`${headRef} → ${baseRef}`} />
       ) : null}
     </View>
   )

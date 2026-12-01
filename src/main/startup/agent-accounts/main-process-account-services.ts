@@ -1,6 +1,7 @@
 import { installProviderAccountCatalogWarmup } from '../../providers/accounts/provider-account-catalog-warmup'
 import { createDesktopCodexSessionMigration } from '../../codex/history/backfill/desktop-codex-session-migration'
 import { KeybindingService } from '../../keybindings/keybinding-service'
+import { getUnavailableKeybindingActionIds } from '../../keybindings/keybinding-feature-gates'
 import { createProviderAccountServices } from '../../providers/accounts/provider-account-services'
 import {
   hasOpenCodeGoApiKey,
@@ -11,6 +12,7 @@ import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
+import { areFloatingWorkspaceShortcutsActive } from '../../../shared/settings/floating-workspace-cohort'
 import { createDesktopOrcaAccountService } from '../desktop-orca-account-service'
 import { installOrcaServerSignIn } from '../../orca-profiles/orca-server-sign-in-slot'
 import { installGoogleConnect } from '../../google/google-connect-slot'
@@ -82,7 +84,14 @@ export async function initializeMainProcessAccountServices(
     legacySearchDefaults:
       (process.platform === 'darwin'
         ? store.getSettings().searchKeybindingSeed
-        : store.getSettings().nonMacSearchKeybindingSeed) === 'legacy'
+        : store.getSettings().nonMacSearchKeybindingSeed) === 'legacy',
+    getFloatingWorkspaceShortcutsActive: () =>
+      areFloatingWorkspaceShortcutsActive(store.getSettings()),
+    getUnavailableActionIds: () => getUnavailableKeybindingActionIds(store.getSettings())
   })
-  browserManager.setSettingsResolver(() => ({ keybindings: core.keybindings?.getOverrides() }))
+  // Map first, then the predicate committed with it, so guests never pair a stale map with it.
+  browserManager.setSettingsResolver(() => ({
+    keybindings: core.keybindings?.getOverrides(),
+    floatingWorkspaceShortcutsActive: core.keybindings?.committedFloatingWorkspaceShortcutsActive()
+  }))
 }
