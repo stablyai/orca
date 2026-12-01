@@ -25,7 +25,11 @@ export type ProfileStateWriterCommand =
   | {
       command: 'write-automation'
       replacements: readonly ProfileStateDomainReplacement[]
-      runPayloads: readonly string[]
+      /** Every run's JSON; otherwise `runDelta` against the history the writer last committed. */
+      runPayloads?: readonly string[]
+      runDelta?: AutomationRunDelta
+      /** Names this history so the next write can send only the runs that changed. */
+      runSnapshot?: number
       /** Validated by the writer when it applies them. */
       patches?: readonly ProfileStateDomainPatch[]
     }
@@ -33,6 +37,12 @@ export type ProfileStateWriterCommand =
   /** Only a graceful shutdown refreshes the downgrade copy; maintenance and quarantine must not write. */
   | { command: 'close'; refreshLegacyDocuments?: boolean }
   | { command: 'export-json' | 'export-latest'; targetPath: string }
+
+/** A new run's JSON, or `[start, count]` runs kept in order from the base history. */
+export type AutomationRunSegment = string | readonly [start: number, count: number]
+/** The writer lacks the base history a `runDelta` names; nothing was written. */
+export const AUTOMATION_RUN_SNAPSHOT_MISS = 'profile-state-writer-run-snapshot'
+export type AutomationRunDelta = { base: number; segments: readonly AutomationRunSegment[] }
 
 export type ProfileStateWriterRequest = ProfileStateWriterCommand & { id: number }
 export type ProfileStateWriterFailureOutcome = 'known-failure' | 'indeterminate'
@@ -104,13 +114,32 @@ export function isProfileStateWriterRequest(value: unknown): value is ProfileSta
       return (
         Array.isArray(value.replacements) &&
         value.replacements.every(isReplacement) &&
-        Array.isArray(value.runPayloads) &&
-        value.runPayloads.every((payload: unknown) => typeof payload === 'string') &&
+        (Array.isArray(value.runPayloads)
+          ? value.runDelta === undefined &&
+            value.runPayloads.every((payload: unknown) => typeof payload === 'string')
+          : value.runPayloads === undefined && isAutomationRunDelta(value.runDelta)) &&
+        (value.runSnapshot === undefined || isProfileStateRevision(value.runSnapshot)) &&
         (value.patches === undefined || Array.isArray(value.patches))
       )
     default:
       return false
   }
+}
+
+function isAutomationRunDelta(value: unknown): value is AutomationRunDelta {
+  return (
+    isRecord(value) &&
+    isProfileStateRevision(value.base) &&
+    Array.isArray(value.segments) &&
+    value.segments.every(
+      (segment: unknown) =>
+        typeof segment === 'string' ||
+        (Array.isArray(segment) &&
+          segment.length === 2 &&
+          isProfileStateRevision(segment[0]) &&
+          isProfileStateRevision(segment[1]))
+    )
+  )
 }
 
 function isErrorData(value: unknown): value is ProfileStateWriterErrorData {

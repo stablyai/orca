@@ -1,0 +1,47 @@
+import {
+  AUTOMATION_RUN_CANCELLED_ERROR,
+  isFinalAutomationRunStatus,
+  type AutomationDispatchResult,
+  type AutomationRun
+} from '../../../shared/automations/history/automation-run'
+import { markAutomationRunResultIgnored } from './automation-run-ignored-results'
+
+export class AutomationRunNotFoundError extends Error {
+  constructor() {
+    super('Automation run not found.')
+  }
+}
+
+/** Validates run identity/cancel preconditions and returns the run unchanged when the update is ignored. */
+export function guardAutomationRunUpdate(
+  previous: AutomationRun | undefined,
+  result: AutomationDispatchResult
+): { ignored: AutomationRun } | { previous: AutomationRun } {
+  if (
+    !previous ||
+    (result.expectedAutomationId !== undefined &&
+      previous.automationId !== result.expectedAutomationId)
+  ) {
+    throw new AutomationRunNotFoundError()
+  }
+  if (result.cancel) {
+    if (isFinalAutomationRunStatus(previous.status)) {
+      return { ignored: markAutomationRunResultIgnored(previous) }
+    }
+    // A launch still under way records its chat or terminal when it returns; cancelling before that would
+    // leave its agent unlinked from the run. Startup settles a launch a restart cut.
+    if (previous.status !== 'dispatched') {
+      throw new Error('This run is still starting. Cancel it once it has started.')
+    }
+  }
+  // A final run never reopens, and a cancelled one stays cancelled: a launch, watcher or bot completion
+  // that answers after the cancel must not revive or relabel it.
+  if (
+    isFinalAutomationRunStatus(previous.status) &&
+    (!isFinalAutomationRunStatus(result.status) ||
+      (previous.error === AUTOMATION_RUN_CANCELLED_ERROR && result.status !== previous.status))
+  ) {
+    return { ignored: markAutomationRunResultIgnored(previous) }
+  }
+  return { previous }
+}

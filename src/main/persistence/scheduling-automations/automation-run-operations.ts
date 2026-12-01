@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { isFinalAutomationRunStatus } from '../../../shared/automations/history/automation-run'
+import { isDeepStrictEqual } from 'node:util'
+import {
+  AUTOMATION_RUN_CANCELLED_ERROR,
+  isFinalAutomationRunStatus
+} from '../../../shared/automations/history/automation-run'
+import { markAutomationRunResultIgnored } from './automation-run-ignored-results'
+import { guardAutomationRunUpdate } from './automation-run-update-guard'
 import { normalizeSetupSkippedContent } from './automation-setup-skipped-content'
 import { invalidateLocalWorktreeMetadataPruneInputs } from '../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import type { Automation } from '../../../shared/automations/automation-definition'
@@ -188,32 +194,31 @@ function resultErrorCodeFields(
   result: AutomationDispatchResult,
   previous: AutomationRun
 ): Pick<AutomationRun, 'errorCode' | 'errorParams'> {
-  const source = result.errorCode
-    ? result
-    : result.error && result.error === previous.error
-      ? previous
-      : null
-  if (!result.error || !source?.errorCode) {
-    return {}
-  }
-  return {
-    errorCode: source.errorCode,
-    ...(source.errorParams ? { errorParams: source.errorParams } : {})
-  }
+  // A cancelled run keeps its code: a late agent failure's would show over the cancel's.
+  const cancelled = previous.error === AUTOMATION_RUN_CANCELLED_ERROR
+  const source =
+    cancelled || (!result.errorCode && result.error === previous.error) ? previous : result
+  return !(cancelled || result.error) || !source.errorCode
+    ? {}
+    : {
+        errorCode: source.errorCode,
+        ...(source.errorParams ? { errorParams: source.errorParams } : {})
+      }
 }
 
 export function updateAutomationRun(
   operations: AutomationRunOperations,
   result: AutomationDispatchResult
 ): AutomationRun {
-  const index = (operations.state.automationRuns ?? []).findIndex(
-    (entry) => entry.id === result.runId
+  const guarded = guardAutomationRunUpdate(
+    (operations.state.automationRuns ?? []).find((entry) => entry.id === result.runId),
+    result
   )
-  if (index === -1) {
-    throw new Error('Automation run not found.')
+  if ('ignored' in guarded) {
+    return guarded.ignored
   }
+  const { previous } = guarded
   const now = Date.now()
-  const previous = operations.state.automationRuns[index]
   const { errorCode: _code, errorParams: _params, ...current } = previous
   const workspaceId = result.workspaceId ?? current.workspaceId
   const workspaceDisplayName = Object.hasOwn(result, 'workspaceDisplayName')
@@ -247,7 +252,9 @@ export function updateAutomationRun(
       ? normalizeAutomationPrecheckResult(result.precheckResult)
       : normalizeAutomationPrecheckResult(current.precheckResult),
     usage: Object.hasOwn(result, 'usage') ? (result.usage ?? null) : (current.usage ?? null),
-    error: result.error ?? null,
+    // Its other fields (terminal references, usage) still update; its outcome is the cancel.
+    error:
+      previous.error === AUTOMATION_RUN_CANCELLED_ERROR ? previous.error : (result.error ?? null),
     ...resultErrorCodeFields(result, previous),
     startedAt: current.startedAt ?? now,
     dispatchedAt:
@@ -264,6 +271,11 @@ export function updateAutomationRun(
           ...normalizeSetupSkippedContent(result.setupSkippedContent)
         }
       : {})
+  }
+  // A late same-status result (e.g. dispatch_failed after cancel) that changes no effective field must
+  // not replace history, touch the automation, flush, or re-announce.
+  if (isFinalAutomationRunStatus(previous.status) && isDeepStrictEqual(previous, updated)) {
+    return markAutomationRunResultIgnored(previous)
   }
   // Replace the array to invalidate identity-keyed list projections.
   operations.state.automationRuns = operations.state.automationRuns.map((run) =>

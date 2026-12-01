@@ -5877,7 +5877,8 @@
       "precheckDidNotExit": "사전 검사가 {{seconds}}초 안에 끝나지 않았습니다.",
       "newWorkspaceDidNotStart": "새 워크스페이스와 에이전트가 {{seconds}}초 안에 시작되지 않았습니다.",
       "chatDidNotTakeRun": "에이전트의 채팅이 {{seconds}}초 안에 이 실행을 받지 않았습니다.",
-      "terminalDidNotStart": "에이전트의 터미널이 {{seconds}}초 안에 시작되지 않았습니다."
+      "terminalDidNotStart": "에이전트의 터미널이 {{seconds}}초 안에 시작되지 않았습니다.",
+      "runCancelled": "Orca가 완료를 확인하기 전에 취소되었습니다."
     },
     "botTarget": {
       "fieldLabel": "봇 또는 프로젝트",

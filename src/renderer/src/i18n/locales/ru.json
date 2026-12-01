@@ -28278,7 +28278,8 @@
       "precheckDidNotExit": "Предварительная проверка не завершилась за {{seconds}} с.",
       "newWorkspaceDidNotStart": "Новое рабочее пространство и его агент не запустились за {{seconds}} с.",
       "chatDidNotTakeRun": "Чат агента не принял этот запуск за {{seconds}} с.",
-      "terminalDidNotStart": "Терминал агента не запустился за {{seconds}} с."
+      "terminalDidNotStart": "Терминал агента не запустился за {{seconds}} с.",
+      "runCancelled": "Отменено до того, как Orca увидела завершение."
     },
     "extraAgentArgs": {
       "errors": {

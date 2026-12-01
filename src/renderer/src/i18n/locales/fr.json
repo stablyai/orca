@@ -27861,7 +27861,8 @@
       "precheckDidNotExit": "La vérification préalable ne s'est pas terminée en {{seconds}} s.",
       "newWorkspaceDidNotStart": "Le nouvel espace de travail et son agent n'ont pas démarré en {{seconds}} s.",
       "chatDidNotTakeRun": "Le chat de l'agent n'a pas pris cette exécution en {{seconds}} s.",
-      "terminalDidNotStart": "Le terminal de l'agent n'a pas démarré en {{seconds}} s."
+      "terminalDidNotStart": "Le terminal de l'agent n'a pas démarré en {{seconds}} s.",
+      "runCancelled": "Annulée avant qu’Orca ne la voie se terminer."
     },
     "extraAgentArgs": {
       "errors": {

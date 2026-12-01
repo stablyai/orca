@@ -62,12 +62,12 @@ export function prepareProfileStateAutomationRunsReplacement(
 
 export function prepareProfileStateAutomationRunsDelta(
   db: Database.Database,
-  after: readonly unknown[],
+  after: readonly unknown[] | ParsedAutomationRunsReplacement,
   domainVersion: number,
   now: () => number,
   actualRevision: number
 ): AutomationRunsWritePreparation | undefined {
-  const incoming = parseAutomationRunValues(after)
+  const incoming = 'presence' in after ? after : parseAutomationRunValues(after)
   if (incoming === undefined) {
     return undefined
   }

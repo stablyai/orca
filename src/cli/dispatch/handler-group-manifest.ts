@@ -66,6 +66,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'automations remove',
       'automations run',
       'automations runs',
+      'automations cancel-run',
       'automations trigger-options'
     ],
     load: async () => (await import('../automations/automations.js')).AUTOMATION_HANDLERS
