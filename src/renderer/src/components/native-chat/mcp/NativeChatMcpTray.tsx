@@ -36,8 +36,12 @@ import { useStableMcpTarget } from '@/components/settings/mcp-servers/use-mcp-se
 import { useSettingsHostLabel } from '@/components/settings/host-scope/use-host-setting'
 import { NativeChatComposerTabStrip } from '../composer/controls/NativeChatComposerTabStrip'
 import { useStructuredAgentSessionHostExecutionPhase } from '../session/status/structured-agent-session-status-hooks'
-import { mcpSourceLabel, mcpTraySummary } from './native-chat-mcp-server-text'
-import { NativeChatMcpTrayFailure, McpTrayFailureStatus } from './NativeChatMcpTrayFailure'
+import { isTrayAtRest, mcpSourceLabel, mcpTraySummary } from './native-chat-mcp-server-text'
+import {
+  NativeChatMcpTrayFailure,
+  McpTrayFailureStatus,
+  McpTrayLiveStatus
+} from './NativeChatMcpTrayFailure'
 import {
   NativeChatMcpServerRow,
   PendingLabel,
@@ -216,18 +220,21 @@ export function NativeChatMcpTrayView(props: McpTrayViewProps): React.JSX.Elemen
             {props.state.result?.status === 'failed' ? (
               <span className="text-muted-foreground">{SEPARATOR}</span>
             ) : null}
-            <div className="inline">
-              {props.state.result?.status === 'failed' ? (
-                <McpTrayFailureStatus
-                  hasDetails={hasDetails}
-                  open={failureOpen}
-                  detailsId={failureId}
-                  onToggle={() => setOpenFailure(failureOpen ? null : props.state.result)}
-                />
-              ) : (
-                <McpTrayStatus {...props} />
-              )}
-            </div>
+            <McpTrayLiveStatus
+              failed={props.state.result?.status === 'failed'}
+              hasDetails={hasDetails}
+              title={title}
+            >
+              {props.state.result?.status !== 'failed' ? <McpTrayStatus {...props} /> : null}
+            </McpTrayLiveStatus>
+            {props.state.result?.status === 'failed' && hasDetails ? (
+              <McpTrayFailureStatus
+                hasDetails={hasDetails}
+                open={failureOpen}
+                detailsId={failureId}
+                onToggle={() => setOpenFailure(failureOpen ? null : props.state.result)}
+              />
+            ) : null}
           </div>
           <div className="ml-auto flex shrink-0 items-center gap-2">
             {props.state.result?.status === 'failed' ? (
@@ -298,14 +305,6 @@ export function NativeChatMcpTrayView(props: McpTrayViewProps): React.JSX.Elemen
 
 const SEPARATOR = ' · '
 
-/** An agent that hasn't started yet: Claude returns `not-running`, while Codex returns `ok` with all
- *  servers `not-started` when none of its user-level servers connected in a cold read. */
-const isTrayAtRest = (state: AgentSessionMcpPanelState): boolean =>
-  state.result?.status === 'not-running' ||
-  (state.result?.status === 'ok' &&
-    state.servers.length > 0 &&
-    state.servers.every((server) => server.status === 'not-started'))
-
 /** The header's words after the title: the counts, or the one line a panel-level state needs. */
 function McpTrayStatus({ state, checking }: McpTrayViewProps): React.JSX.Element | null {
   const t = useTranslate()
@@ -331,11 +330,9 @@ function McpTrayStatus({ state, checking }: McpTrayViewProps): React.JSX.Element
     ? t('components.native-chat.mcp.notRunning', 'Connect when you send your next message')
     : state.result.status === 'unsupported'
       ? t('components.native-chat.mcp.notAvailable', 'Not available for this chat')
-      : state.result.status === 'failed'
-        ? null
-        : state.servers.length === 0
-          ? t('components.native-chat.mcp.empty', 'None set up for this chat')
-          : null
+      : state.servers.length === 0
+        ? t('components.native-chat.mcp.empty', 'None set up for this chat')
+        : null
   if (line !== null) {
     return (
       <>

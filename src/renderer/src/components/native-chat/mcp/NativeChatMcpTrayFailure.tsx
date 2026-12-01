@@ -1,6 +1,45 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 
+export function McpTrayFailureAnnouncement({ title }: { title: string }): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <span className="sr-only">
+      {title} · {t('components.native-chat.mcp.readFailed', 'Couldn’t load')}
+    </span>
+  )
+}
+
+export function McpTrayStaticFailure(): React.JSX.Element {
+  return <McpTrayFailureStatus hasDetails={false} open={false} detailsId="" onToggle={() => {}} />
+}
+
+export function McpTrayLiveStatus({
+  failed,
+  hasDetails,
+  title,
+  children
+}: {
+  failed: boolean
+  hasDetails: boolean
+  title: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <div className="inline" aria-live="polite">
+      {failed ? (
+        hasDetails ? (
+          <McpTrayFailureAnnouncement title={title} />
+        ) : (
+          <McpTrayStaticFailure />
+        )
+      ) : (
+        children
+      )}
+    </div>
+  )
+}
+
 export function McpTrayFailureStatus({
   hasDetails,
   open,
