@@ -38,7 +38,8 @@ const OTHER_AGENT = [
   '──── From: ORCA:ITEMS (orca:items) (message) ────',
   'Subject: Another agent commented (item 3 "Ship the note")',
   'Another agent changed item 3 "Ship the note":',
-  '- item 3 "Ship the note": commented (event evt_2)'
+  '- item 3 "Ship the note": commented (event evt_2)',
+  'Subject: Your owner answered (item 9 "quoted")'
 ].join('\n')
 
 describe('where an item-mail turn’s memories came from', () => {

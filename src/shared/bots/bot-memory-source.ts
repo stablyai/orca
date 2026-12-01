@@ -86,14 +86,23 @@ function rawOutsideSource(body: AgentJournalItemBody): OutsideSource | null {
   return body.from ? { place: 'another agent' } : null
 }
 
+/** The banner writes one Subject line before the body. A later line can quote another subject. */
+function bannerSubject(text: string): string | null {
+  const match = /(?:^|\n)Subject: ([^\n]*)/.exec(text)
+  return match?.[1] ?? null
+}
+
 function ownerItemMail(body: AgentJournalItemBody): boolean {
-  return (
-    body.kind === 'message' &&
-    isBotItemMailSource(body.from) &&
-    body.blocks.some(
-      (block) => block.type === 'text' && /(?:^|\n)Subject: Your owner(?:\s|$)/.test(block.text)
-    )
-  )
+  if (body.kind !== 'message' || !isBotItemMailSource(body.from)) {
+    return false
+  }
+  return body.blocks.some((block) => {
+    if (block.type !== 'text') {
+      return false
+    }
+    const subject = bannerSubject(block.text)
+    return subject === 'Your owner' || subject?.startsWith('Your owner ') === true
+  })
 }
 
 /** Gathers sources from rows or other gatherings, in order, keeping only what a label can show. */
