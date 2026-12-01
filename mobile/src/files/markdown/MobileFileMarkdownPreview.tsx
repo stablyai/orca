@@ -7,6 +7,7 @@ import {
   MobileFilePreviewSourceText,
   MobileFilePreviewTruncatedNote
 } from '../preview/MobileFilePreviewSourceText'
+import type { MobileFilePreviewLineColumn } from '../preview/mobile-file-preview-line-column'
 import type { MarkdownPreviewMode } from './MobileMarkdownPreviewModeBar'
 import { filePreviewStylesSheet } from '../preview/mobile-file-preview-styles'
 import { useThemedStyles } from '../../theme/themed-styles'
@@ -19,7 +20,7 @@ type Props = {
   byteLength: number
   client?: MobileFilePreviewRpcSender | null
   worktreeId?: string
-  initialLine?: number
+  lineColumn?: MobileFilePreviewLineColumn | null
   onOpenFile?: (pathText: string) => void
 }
 
@@ -29,7 +30,7 @@ export function MobileFileMarkdownPreview({
   content,
   truncated,
   byteLength,
-  initialLine,
+  lineColumn,
   client,
   worktreeId,
   onOpenFile
@@ -64,7 +65,7 @@ export function MobileFileMarkdownPreview({
       content={content}
       truncated={truncated}
       byteLength={byteLength}
-      initialLine={initialLine}
+      lineColumn={lineColumn}
     />
   )
 }

@@ -283,7 +283,7 @@ function MobileFilePreviewDocument({ route }: Props) {
     previewParams?.worktreeId ?? '',
     t
   )
-  const [markdownMode, setMarkdownMode] = useMarkdownPreviewMode(displayPath, lineColumn?.line)
+  const [markdownMode, setMarkdownMode] = useMarkdownPreviewMode(displayPath, lineColumn)
   const canSave = editing && draftLoaded && draftContent !== savedContent
   const hasUnsavedDraft = hasUnsavedMobileFilePreviewDraft({
     draftSourceKey: draftSourceKeyRef.current,

@@ -1,23 +1,14 @@
 import { MobileFileMediaPreview } from '../media/MobileFileMediaPreview'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import {
-  FlatList,
-  View,
-  Text,
-  ScrollView,
-  Pressable,
-  Platform,
-  type ListRenderItem
-} from 'react-native'
+import { FlatList, View, Text, Pressable, Platform, type ListRenderItem } from 'react-native'
 import { Copy, MessageSquare, Send } from 'lucide-react-native'
-import { MobileSyntaxSegments } from '../../components/code-presentation/MobileSyntaxSegments'
 import {
   buildPlainMobileDiffSyntaxLines,
-  highlightMobileCode,
   highlightMobileDiffLines,
   resolveMobileSyntaxLanguage
 } from './mobile-file-syntax'
+import { MobileFilePreviewSourceText } from '../preview/MobileFilePreviewSourceText'
 import { MobileHtmlPreview } from '../preview/documents/MobileHtmlPreview'
 import { MobilePanZoomImage } from '../media/presentation/MobilePanZoomImage'
 import { MobileSvgPreview } from '../preview/documents/MobileSvgPreview'
@@ -31,7 +22,7 @@ import type {
   DiffSyntaxState,
   RenderableDiffLine
 } from '../../source-control/review/review-notes/mobile-review-comment-state'
-import type { FileDocState, FileSyntaxState } from './session-document-state'
+import type { FileDocState } from './session-document-state'
 import { DiffLineRow } from '../../source-control/review/review-notes/MobileSessionDiffLineRow'
 import { sendableMobileDiffComments } from '../../source-control/review/review-notes/mobile-diff-comments'
 import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
@@ -72,7 +63,6 @@ function FileReaderDocument({
     () => resolveMobileSyntaxLanguage(relativePath || title, language),
     [language, relativePath, title]
   )
-  const [fileSyntax, setFileSyntax] = useState<FileSyntaxState | null>(null)
   const [diffSyntax, setDiffSyntax] = useState<DiffSyntaxState | null>(null)
   const [activeCommentLine, setActiveCommentLine] = useState<number | null>(null)
   const [keptNote, setKeptNote] = useDurableDraftField(noteDraftKey ?? null, 'note')
@@ -162,27 +152,16 @@ function FileReaderDocument({
   )
 
   useEffect(() => {
-    if (doc?.status !== 'ready') {
+    if (doc?.status !== 'ready' || doc.kind !== 'diff') {
       return undefined
     }
 
-    // Defer highlighting one tick so large files appear as plain text immediately.
     const timer = setTimeout(() => {
-      if (doc.kind === 'file' || doc.kind === 'html' || doc.kind === 'svg') {
-        setFileSyntax({
-          doc,
-          language: syntaxLanguage,
-          segments: highlightMobileCode(doc.content, syntaxLanguage).segments
-        })
-        return
-      }
-      if (doc.kind === 'diff') {
-        setDiffSyntax({
-          doc,
-          language: syntaxLanguage,
-          lines: highlightMobileDiffLines(doc.lines, syntaxLanguage)
-        })
-      }
+      setDiffSyntax({
+        doc,
+        language: syntaxLanguage,
+        lines: highlightMobileDiffLines(doc.lines, syntaxLanguage)
+      })
     }, 0)
 
     return () => clearTimeout(timer)
@@ -291,33 +270,22 @@ function FileReaderDocument({
     )
   }
 
-  const renderSourceText = (content: string) => (
-    <View style={styles.markdownEditor}>
-      <ScrollView
-        style={styles.filePreviewScroll}
-        contentContainerStyle={styles.filePreviewContent}
-      >
-        <Text
-          selectable
-          style={styles.filePreviewText}
-          accessibilityLabel={t('session.fileReader.previewLabel', '{{title}} preview', { title })}
-        >
-          <MobileSyntaxSegments
-            segments={
-              fileSyntax?.doc === doc && fileSyntax.language === syntaxLanguage
-                ? fileSyntax.segments
-                : [{ text: content, kind: 'plain' }]
-            }
-          />
-        </Text>
-      </ScrollView>
-    </View>
+  const renderSourceText = () => (
+    <MobileFilePreviewSourceText
+      variant="session"
+      relativePath={relativePath || title}
+      preferredLanguage={language}
+      content={doc.content}
+      truncated={'truncated' in doc && doc.truncated}
+      byteLength={'byteLength' in doc ? doc.byteLength : undefined}
+      accessibilityLabel={t('session.fileReader.previewLabel', '{{title}} preview', { title })}
+    />
   )
 
   if (doc.kind === 'html') {
     return (
       <View style={styles.markdownEditor}>
-        <MobileHtmlPreview html={doc.content} renderSource={() => renderSourceText(doc.content)} />
+        <MobileHtmlPreview html={doc.content} renderSource={renderSourceText} />
       </View>
     )
   }
@@ -325,14 +293,10 @@ function FileReaderDocument({
   if (doc.kind === 'svg' && !doc.truncated) {
     return (
       <View style={styles.markdownEditor}>
-        <MobileSvgPreview
-          markup={doc.content}
-          title={title}
-          renderSource={() => renderSourceText(doc.content)}
-        />
+        <MobileSvgPreview markup={doc.content} title={title} renderSource={renderSourceText} />
       </View>
     )
   }
 
-  return renderSourceText(doc.content)
+  return <View style={styles.markdownEditor}>{renderSourceText()}</View>
 }

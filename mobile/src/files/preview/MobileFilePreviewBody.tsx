@@ -92,7 +92,7 @@ export function MobileFilePreviewBody({ preview, ...options }: Props) {
         content={preview.content}
         truncated={preview.truncated}
         byteLength={preview.byteLength}
-        initialLine={options.lineColumn?.line}
+        lineColumn={options.lineColumn}
         onOpenFile={options.onOpenFile}
       />
     )
@@ -112,21 +112,30 @@ export function MobileFilePreviewBody({ preview, ...options }: Props) {
           content={preview.content}
           truncated={false}
           byteLength={preview.byteLength}
-          initialLine={options.lineColumn?.line}
+          lineColumn={options.lineColumn}
         />
       )
 
+    const previewKey = JSON.stringify([
+      options.relativePath,
+      options.lineColumn?.line,
+      options.lineColumn?.column
+    ])
+    const initialMode = options.lineColumn ? 'source' : 'preview'
     return preview.kind === 'svg' ? (
       <MobileSvgPreview
+        key={previewKey}
         markup={content}
         title={options.title}
+        initialMode={initialMode}
         notice={notice}
         renderSource={renderSource}
       />
     ) : (
       <MobileHtmlPreview
+        key={previewKey}
         html={content}
-        initialMode={options.lineColumn?.line ? 'source' : 'preview'}
+        initialMode={initialMode}
         notice={notice}
         renderSource={renderSource}
       />
@@ -141,7 +150,7 @@ export function MobileFilePreviewBody({ preview, ...options }: Props) {
       content={preview.content}
       truncated={preview.truncated}
       byteLength={preview.byteLength}
-      initialLine={options.lineColumn?.line}
+      lineColumn={options.lineColumn}
     />
   )
 }
