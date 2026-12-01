@@ -8,6 +8,7 @@ import { NavBar, NavBarRefreshLine } from '../components/nav-bar/NavBar'
 import { useRefreshHint } from '../query/refresh-hint'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { MobileSessionHeaderMoreMenu } from './MobileSessionHeaderMoreMenu'
+import { mobileSessionHeaderMenuScopeKey } from './mobile-header-menu-target'
 import { MobileSessionTitleBlock } from './MobileSessionTitleBlock'
 import { MobileSessionTabMark } from './tabs/MobileSessionTabMark'
 import { MobileSessionTabsButton } from './tabs/MobileSessionTabsButton'
@@ -49,9 +50,10 @@ export function MobileSessionHeader({
   const t = useMobileTranslation()
   const {
     hostId,
+    worktreeId,
     forceReconnectHost,
     worktreeName,
-    setShowHeaderMoreActions,
+    setHeaderMoreActionsTarget,
     requestLeaveSession,
     showConnectionRetry,
     terminalSummary,
@@ -63,7 +65,9 @@ export function MobileSessionHeader({
     terminalResume,
     connState,
     statusDot,
+    activeSessionTab,
     activeSessionTabId,
+    activeSessionTabIdRef,
     openAfterKeyboardDismiss
   } = controller
   // A switched-back terminal shows its last screen at once; only a slow catch-up shows the refresh line.
@@ -74,7 +78,16 @@ export function MobileSessionHeader({
   const titleRef = useRef<HostInstance>(null)
   // A bot's home trades ⋯ for its Items; the title still opens the menu, centred under it.
   const botItems = itemsOnPhone && routeBot ? routeBot : null
-  const openMenu = () => openAfterKeyboardDismiss(() => setShowHeaderMoreActions(true))
+  const openMenu = () => {
+    const expectedTabId = activeSessionTab?.id ?? null
+    const scopeKey = mobileSessionHeaderMenuScopeKey(hostId, worktreeId)
+    openAfterKeyboardDismiss(() => {
+      if (expectedTabId !== null && activeSessionTabIdRef.current !== expectedTabId) {
+        return
+      }
+      setHeaderMoreActionsTarget({ scopeKey, tabId: expectedTabId })
+    })
+  }
   const revealSidebar = useHostSidebarReveal()
   const topChrome = useTopChromeSpace()
   // Why: the first tap must reach the bar with the keyboard open instead of only dismissing it (#5106).
