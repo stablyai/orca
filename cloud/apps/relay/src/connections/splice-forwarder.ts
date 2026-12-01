@@ -78,7 +78,7 @@ export function wireSplice(input: {
   }
 
   const direction = (source: WebSocket, target: WebSocket): void => {
-    const queue: Array<QueuedFrame | undefined> = []
+    const queue: (QueuedFrame | undefined)[] = []
     let queueHead = 0
     let queuedFrames = 0
     let queuedBytes = 0
@@ -195,7 +195,9 @@ export function wireSplice(input: {
       input.onForwardedBytes?.(bytes)
       wedgedSince ??= Date.now()
       transport(source)?.pause()
-      if (queuedFrames === 1) flush()
+      if (queuedFrames === 1) {
+        flush()
+      }
     })
   }
 

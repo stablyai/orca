@@ -206,14 +206,17 @@ export class SpliceRelay extends DurableObject<Env> {
     const fromEntry = this.guard(from, now)
     const fromGuard = fromEntry.attachment
     const size = typeof message === 'string' ? message.length : message.byteLength
-    if (fromGuard.silentBytes !== 0) {
+    const silentBytesReset = fromGuard.silentBytes !== 0
+    if (silentBytesReset) {
       fromGuard.silentBytes = 0
       fromGuard.windowStart = now
     }
     fromGuard.sentBytes = (fromGuard.sentBytes ?? 0) + size
     fromGuard.sentFrames = (fromGuard.sentFrames ?? 0) + 1
     fromEntry.dirtyBytes += size
+    const budget = Number(this.env.SPLICE_SILENT_BYTES_MAX ?? '0')
     if (
+      (silentBytesReset && budget > 0) ||
       fromEntry.dirtyBytes >= ATTACHMENT_FLUSH_BYTES ||
       now - fromEntry.lastFlushAt >= ATTACHMENT_FLUSH_INTERVAL_MS
     ) {
@@ -221,7 +224,6 @@ export class SpliceRelay extends DurableObject<Env> {
     } else {
       this.scheduleTrailingFlush(from, fromEntry)
     }
-    const budget = Number(this.env.SPLICE_SILENT_BYTES_MAX ?? '0')
     if (budget > 0) {
       const peerEntry = this.guard(peer, now)
       const g = peerEntry.attachment
