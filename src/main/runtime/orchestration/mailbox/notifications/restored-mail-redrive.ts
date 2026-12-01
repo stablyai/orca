@@ -39,6 +39,11 @@ class StageQueue {
     return entry
   }
 
+  clear(): void {
+    this.entries = []
+    this.head = 0
+  }
+
   get size(): number {
     return this.entries.length - this.head
   }
@@ -106,22 +111,26 @@ export class RestoredMailRedrive {
     }
   }
 
-  private probe(handle: string): RestoredChatAgent | 'error' {
+  private probe(handle: string, gen: number): RestoredChatAgent | 'error' {
     try {
       const agent = this.deps.agent(handle)
-      this.consecutiveProbeErrors = 0
+      if (this.generation === gen) {
+        this.consecutiveProbeErrors = 0
+      }
       return agent
     } catch (error) {
-      this.consecutiveProbeErrors++
-      if (!this.probeErrorWarned && !this.isStopped()) {
-        this.probeErrorWarned = true
-        try {
-          console.warn('[orchestration] skipped restored chat mail probe after error', {
-            handle,
-            error
-          })
-        } catch {
-          // A broken stderr must not turn a logged fault into an uncaught timer exception.
+      if (this.generation === gen && !this.isStopped()) {
+        this.consecutiveProbeErrors++
+        if (!this.probeErrorWarned) {
+          this.probeErrorWarned = true
+          try {
+            console.warn('[orchestration] skipped restored chat mail probe after error', {
+              handle,
+              error
+            })
+          } catch {
+            // A broken stderr must not turn a logged fault into an uncaught timer exception.
+          }
         }
       }
       return 'error'
@@ -137,9 +146,7 @@ export class RestoredMailRedrive {
       this.timer = undefined
     }
     for (const queue of this.stages) {
-      while (queue.size > 0) {
-        queue.shift()
-      }
+      queue.clear()
     }
     this.queued.clear()
   }
@@ -230,7 +237,7 @@ export class RestoredMailRedrive {
         const { stage, entry } = next
         this.stages[stage].shift()
         const gen = this.generation
-        const agent = this.probe(entry.handle)
+        const agent = this.probe(entry.handle, gen)
         if (this.generation !== gen || this.isStopped()) {
           if (this.isStopped()) {
             this.clearPending()

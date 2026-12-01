@@ -240,12 +240,15 @@ it('bounds failed probes per tick and across a persistent outage at 1,000 and 10
       now: () => Date.now()
     })
     redrive.start(Array.from({ length: mailboxes }, (_, index) => `dispatch:${index}`))
+    let timerFirings = 0
     for (let step = 0; step < 10_000 && vi.getTimerCount() > 0; step++) {
+      timerFirings++
       tickFailedProbes = 0
       vi.advanceTimersToNextTimer()
     }
     expect(maxFailedProbesPerTick).toBe(1)
     expect(totalFailedProbes).toBe(3)
+    expect(timerFirings).toBe(3)
     expect(redrive.pending).toBe(0)
     expect(redrive.active).toBe(0)
     expect(vi.getTimerCount()).toBe(0)

@@ -163,18 +163,46 @@ it('contains throwing stopped/now callbacks, ignores re-entrant stop requeue, an
   expect(clockFault.pending).toBe(0)
   expect(vi.getTimerCount()).toBe(0)
 
-  // 3. Re-entrant stop() during an unknown probe must not re-enqueue into the next stage.
+  // 3. Re-entrant stop() during an unknown probe must not re-enqueue into the next stage,
+  //    and stop() followed by a throw must not carry error-streak state into a later start().
+  const restartedDelivered: string[] = []
   const reentrant = new RestoredMailRedrive({
-    agent: () => {
-      reentrant.stop()
-      return 'unknown'
+    agent: (handle) => {
+      if (handle === 'dispatch:reentrant-unknown') {
+        reentrant.stop()
+        return 'unknown'
+      }
+      if (handle === 'dispatch:stop-then-throw') {
+        reentrant.stop()
+        throw new Error('stopped mid-probe')
+      }
+      if (handle === 'dispatch:bad-a' || handle === 'dispatch:bad-b') {
+        throw new Error('subsequent isolated fault')
+      }
+      return 'running'
     },
-    deliver: () => undefined,
+    deliver: (handle) => {
+      restartedDelivered.push(handle)
+    },
     stopped: () => false,
     now: () => Date.now()
   })
-  reentrant.start(['dispatch:reentrant'])
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  reentrant.start(['dispatch:reentrant-unknown'])
   vi.advanceTimersToNextTimer()
+  expect(reentrant.pending).toBe(0)
+  expect(vi.getTimerCount()).toBe(0)
+
+  reentrant.start(['dispatch:stop-then-throw'])
+  vi.advanceTimersToNextTimer()
+  expect(reentrant.pending).toBe(0)
+  expect(vi.getTimerCount()).toBe(0)
+
+  reentrant.start(['dispatch:bad-a', 'dispatch:bad-b', 'dispatch:healthy'])
+  for (let step = 0; step < 10 && vi.getTimerCount() > 0; step++) {
+    vi.advanceTimersToNextTimer()
+  }
+  expect(restartedDelivered).toEqual(['dispatch:healthy'])
   expect(reentrant.pending).toBe(0)
   expect(vi.getTimerCount()).toBe(0)
 
