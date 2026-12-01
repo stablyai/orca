@@ -38,11 +38,15 @@ const UsageReadingAccountSchema = z.object({
   wslDistro: z.string().min(1).nullable()
 })
 
+const ManagedUsageReadingAccountSchema = UsageReadingAccountSchema.extend({
+  accountId: AccountIdSchema
+})
+
 const UsageMetadataSchema = z
   .object({
     readingAccount: UsageReadingAccountSchema.optional().catch(undefined),
     attemptedAccount: UsageReadingAccountSchema.optional().catch(undefined),
-    authFailureAccount: UsageReadingAccountSchema.optional().catch(undefined)
+    authFailureAccount: ManagedUsageReadingAccountSchema.optional().catch(undefined)
   })
   .passthrough()
 
