@@ -2,7 +2,12 @@ import type { AgentJournalRenderItem } from '../journal/agent-session-journal-ty
 import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
 import { rootAssistantProse } from './structured-agent-session-latest-request'
 import { journalItemHasSideEffects } from './tool-call-side-effects'
-import { isBotReplyCommand, taskTeardownRole } from './turn-reply-task-teardown'
+import { isBotReplyCommand } from './bot-reply-shell-command'
+import {
+  lookupMatchesTeardown,
+  taskTeardownRole,
+  type TeardownFamily
+} from './turn-reply-task-teardown'
 import { addressedBotWords, isQuietBotResult } from '../../bot-quiet-result'
 
 /** A message that is only the quiet marker, however dressed: it says nothing to anyone. */
@@ -25,7 +30,7 @@ export function structuredAgentSessionTurnReply(
   const answer: string[] = []
   let quiet = ''
   let answered = false
-  let inTeardown = false
+  let teardownFamily: TeardownFamily | null = null
   let crossedTeardown = false
   let seen = false
   let toolsRan = false
@@ -45,27 +50,30 @@ export function structuredAgentSessionTurnReply(
     toolsRan ||= journalItemHasSideEffects(item.body)
     // A file edit recorded as a diff ends the commentary before it, like any tool call.
     if (item.body.kind === 'tool-call' || item.body.kind === 'diff') {
+      // Any explicit bot reply in the turn (root or child) suppresses commentary recovered across teardown.
+      if (
+        crossedTeardown &&
+        answer.length > 0 &&
+        quiet &&
+        item.body.kind === 'tool-call' &&
+        isBotReplyCommand(item.body)
+      ) {
+        answer.length = 0
+      }
       if (isRootAgentJournalItem(item)) {
         const teardown =
           !answered && answer.length === 0 && item.body.kind === 'tool-call'
             ? taskTeardownRole(item.body)
             : null
-        if (teardown === 'kill') {
-          inTeardown = true
+        if (teardown?.role === 'kill') {
+          teardownFamily = teardown.family
           crossedTeardown = true
-        } else if (teardown !== 'lookup' || !inTeardown) {
-          // Cleanup commentary written after an explicit bot reply must not double-post across teardown.
-          if (
-            crossedTeardown &&
-            answer.length > 0 &&
-            quiet &&
-            item.body.kind === 'tool-call' &&
-            isBotReplyCommand(item.body)
-          ) {
-            answer.length = 0
-          }
+        } else if (
+          teardown?.role !== 'lookup' ||
+          !lookupMatchesTeardown(teardown.family, teardownFamily)
+        ) {
           answered = true
-          inTeardown = false
+          teardownFamily = null
         }
       }
     } else if (!prose || !answered) {
@@ -75,7 +83,7 @@ export function structuredAgentSessionTurnReply(
         if (!answered && quietOnly(said)) {
           quiet ||= said
         } else if (!answered) {
-          inTeardown = false
+          teardownFamily = null
           // An earlier part's marker goes here; the last part's is the reader's, by its quiet rule.
           answer.push((answer.length === 0 ? said : (addressedBotWords(said) ?? said)).trim())
         }

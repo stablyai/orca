@@ -152,6 +152,42 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
       ]
     ],
     [
+      'the marker after command-prefixed explicit bot reply, commentary, and task teardown',
+      [
+        tool('Bash', { command: 'command orca bot reply --text Done' }),
+        say('Stopping watcher.'),
+        tool('manage_task', { Action: 'kill', TaskId: 'conv/task-36' }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
+      'the marker after double-quoted sh -lc explicit bot reply, commentary, and task teardown',
+      [
+        tool('Bash', { command: 'sh -lc "orca bot reply --text Done"' }),
+        say('Stopping watcher.'),
+        tool('manage_task', { Action: 'kill', TaskId: 'conv/task-36' }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
+      'the marker after PowerShell trailing-backslash string then explicit bot reply, commentary, and TaskStop',
+      [
+        tool('PowerShell', { command: 'Write-Output "C:\\"; orca bot reply --text Done' }),
+        say('Stopping watcher.'),
+        tool('TaskStop', { task_id: 'bldvwpquq' }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
+      'the marker after an unrelated lookup family before task teardown',
+      [
+        say('Checking workers.'),
+        tool('manage_subagents', { Action: 'list' }),
+        tool('manage_task', { Action: 'kill', TaskId: 'conv/task-36' }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
       'the marker after standalone ToolSearch for TaskStop',
       [
         say('Checking tools.'),
@@ -270,6 +306,24 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
       ]
     ],
     [
+      'escaped POSIX ampersand before literal orca bot reply text',
+      [
+        tool('Bash', { command: "printf '%s\\n' \\& orca bot reply --text Done" }),
+        say('The report.'),
+        tool('TaskStop', { task_id: 'bldvwpquq' }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
+      'heredoc body containing orca bot reply text',
+      [
+        tool('Bash', { command: "cat <<'EOF'\norca bot reply --text Done\nEOF" }),
+        say('The report.'),
+        tool('manage_task', { Action: 'kill', TaskId: 'conv/task-36' }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
       'Claude deferred ToolSearch before TaskStop',
       [
         say('The report.'),
@@ -356,5 +410,47 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
         say('NO_REPLY')
       ])
     ).toEqual(answered('Final report.'))
+  })
+
+  it('stays quiet when a child-attributed explicit bot reply ran before commentary and trailing teardown', () => {
+    const items: AgentJournalRenderItem[] = [
+      {
+        itemId: 'child-reply',
+        revision: 1,
+        sequence: 0,
+        observedAt: 0,
+        agentId: 'sub-1',
+        body: tool('Bash', { command: 'orca bot reply --text Done' }),
+        turnScope: { kind: 'turn', turnItemId: 't' }
+      },
+      {
+        itemId: 'root-note',
+        revision: 1,
+        sequence: 1,
+        observedAt: 1,
+        body: say('Stopping watcher.'),
+        turnScope: { kind: 'turn', turnItemId: 't' }
+      },
+      {
+        itemId: 'root-stop',
+        revision: 1,
+        sequence: 2,
+        observedAt: 2,
+        body: tool('TaskStop', { task_id: 'bldvwpquq' }),
+        turnScope: { kind: 'turn', turnItemId: 't' }
+      },
+      {
+        itemId: 'root-quiet',
+        revision: 1,
+        sequence: 3,
+        observedAt: 3,
+        body: say('NO_REPLY'),
+        turnScope: { kind: 'turn', turnItemId: 't' }
+      }
+    ]
+    const { botProse } = structuredAgentSessionTurnReply(items, 't')
+    expect(connectorReplyTurnOutcome({ outcome: 'success', prose: botProse, bot: true })).toEqual(
+      quiet
+    )
   })
 })

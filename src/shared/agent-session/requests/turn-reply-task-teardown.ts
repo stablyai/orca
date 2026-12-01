@@ -1,8 +1,8 @@
 import type { AgentJournalToolCallItem } from '../journal/agent-session-journal-types'
 import { isCommandToolName } from '../../native-chat/tools/native-chat-tool-activity'
-import { shellCommandOnlyReads } from './tool-call-side-effects'
 
-export type TaskTeardownRole = 'kill' | 'lookup'
+export type TeardownFamily = 'task' | 'subagent' | 'tool-stop' | 'any-manage'
+export type TaskTeardownMatch = { role: 'kill' | 'lookup'; family: TeardownFamily }
 
 const TASK_STOP_TOOL_NAMES: ReadonlySet<string> = new Set([
   'taskstop',
@@ -20,11 +20,6 @@ const MANAGE_SUBAGENTS_KEYS: ReadonlySet<string> = new Set([
   'conversationids',
   'conversation_ids'
 ])
-const WRAPPED_SHELL =
-  /^(?:(?:\/usr|\/usr\/local|\/opt\/homebrew)?\/bin\/)?(?:ba|z)?sh[ \t]+-l?c[ \t]+'((?:[^']|'\\'')*)'$/
-const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
-const ORCA_BINARY =
-  /^(?:(?:.*[/\\])?orca(?:\.(?:exe|cmd|bat))?|\$\{?ORCA_CLI_COMMAND(?::-[^}]*)?\}?)$/i
 
 function inputEntries(input: unknown): [string, unknown][] | null {
   return typeof input === 'object' && input !== null && !Array.isArray(input)
@@ -67,178 +62,27 @@ function isNonEmptyStringArray(value: unknown): boolean {
   )
 }
 
-/** Splits a shell line into unquoted command segments without splitting inside quotes. */
-function splitShellSegments(line: string): string[] {
-  const segments: string[] = []
-  let start = 0
-  let quote: "'" | '"' | null = null
-  for (let i = 0; i < line.length; i += 1) {
-    const ch = line[i]!
-    if (quote === "'") {
-      if (ch === "'") {
-        quote = null
-      }
-      continue
-    }
-    if (
-      ch === '\\' &&
-      (quote === '"' ||
-        line[i + 1] === '"' ||
-        line[i + 1] === "'" ||
-        line[i + 1] === ';' ||
-        line[i + 1] === '|')
-    ) {
-      i += 1
-      continue
-    }
-    if (quote === '"') {
-      if (ch === '"') {
-        quote = null
-      }
-      continue
-    }
-    if (ch === "'" || ch === '"') {
-      quote = ch
-      continue
-    }
-    if (ch === ';' || ch === '\n') {
-      segments.push(line.slice(start, i))
-      start = i + 1
-    } else if (ch === '|') {
-      segments.push(line.slice(start, i))
-      if (line[i + 1] === '|') {
-        i += 1
-      }
-      start = i + 1
-    } else if (ch === '&' && line[i + 1] === '&') {
-      segments.push(line.slice(start, i))
-      i += 1
-      start = i + 1
-    } else if (
-      ch === '&' &&
-      line[i - 1] !== '>' &&
-      line[i + 1] !== '>' &&
-      line.slice(start, i).trim().length > 0
-    ) {
-      segments.push(line.slice(start, i))
-      start = i + 1
-    }
-  }
-  segments.push(line.slice(start))
-  return segments
-}
-
-function shellWords(segment: string): string[] {
-  const words: string[] = []
-  let current = ''
-  let inWord = false
-  let quote: "'" | '"' | null = null
-  for (let i = 0; i < segment.length; i += 1) {
-    const ch = segment[i]!
-    if (quote === "'") {
-      if (ch === "'") {
-        quote = null
-      } else {
-        current += ch
-      }
-      continue
-    }
-    if (quote === '"') {
-      if (ch === '\\' && (segment[i + 1] === '"' || segment[i + 1] === '\\')) {
-        current += segment[i + 1]!
-        i += 1
-      } else if (ch === '"') {
-        quote = null
-      } else {
-        current += ch
-      }
-      continue
-    }
-    if (ch === "'" || ch === '"') {
-      quote = ch
-      inWord = true
-      continue
-    }
-    if (/\s/.test(ch)) {
-      if (inWord) {
-        words.push(current)
-        current = ''
-        inWord = false
-      }
-      continue
-    }
-    current += ch
-    inWord = true
-  }
-  if (inWord) {
-    words.push(current)
-  }
-  return words
-}
-
-function segmentRunsBotReply(segment: string): boolean {
-  const words = shellWords(segment)
-  let index = 0
-  while (index < words.length) {
-    const word = words[index]!
-    if (word === '&' || ENV_ASSIGNMENT.test(word)) {
-      index += 1
-      continue
-    }
-    if (word === 'env' || word === '/usr/bin/env') {
-      index += 1
-      while (index < words.length) {
-        const arg = words[index]!
-        if (arg === '--') {
-          index += 1
-          break
-        }
-        if (arg === '-u' || arg === '-C' || arg === '--unset' || arg === '--chdir') {
-          index += 2
-          continue
-        }
-        if (arg.startsWith('-') || ENV_ASSIGNMENT.test(arg)) {
-          index += 1
-          continue
-        }
-        break
-      }
-      continue
-    }
-    break
-  }
-  const binary = words[index]
-  return (
-    binary !== undefined &&
-    ORCA_BINARY.test(binary) &&
-    words[index + 1] === 'bot' &&
-    words[index + 2] === 'reply'
-  )
-}
-
-/** Whether a shell tool call executes `orca bot reply` (POSIX or PowerShell). */
-export function isBotReplyCommand(body: AgentJournalToolCallItem): boolean {
-  if (!isCommandToolName(body.name)) {
+/** Whether a lookup matches the active trailing teardown family. */
+export function lookupMatchesTeardown(
+  lookupFamily: TeardownFamily,
+  activeFamily: TeardownFamily | null
+): boolean {
+  if (activeFamily === null) {
     return false
   }
-  const entries = inputEntries(body.input)
-  const command = entries ? readField(entries, ['command']) : undefined
-  const raw = typeof command === 'string' ? command.trim() : ''
-  if (!raw || shellCommandOnlyReads(raw)) {
-    return false
+  if (lookupFamily === activeFamily) {
+    return true
   }
-  const wrapped = WRAPPED_SHELL.exec(raw)
-  const line = wrapped ? wrapped[1]!.replace(/'\\''/g, "'") : raw
-  return splitShellSegments(line).some(segmentRunsBotReply)
+  return lookupFamily === 'any-manage' && (activeFamily === 'task' || activeFamily === 'subagent')
 }
 
 /** Background-task teardown (`kill`) and its immediate lookups (`list`/`status`), which clean up
  *  orphaned background work inside the same open turn rather than starting new work. */
-export function taskTeardownRole(body: AgentJournalToolCallItem): TaskTeardownRole | null {
+export function taskTeardownRole(body: AgentJournalToolCallItem): TaskTeardownMatch | null {
   const name = body.name.trim().replace(/^default_api:/i, '')
   const lower = name.toLowerCase()
   if (TASK_STOP_TOOL_NAMES.has(lower)) {
-    return 'kill'
+    return { role: 'kill', family: 'tool-stop' }
   }
   const entries = inputEntries(body.input)
   if (!entries) {
@@ -246,17 +90,25 @@ export function taskTeardownRole(body: AgentJournalToolCallItem): TaskTeardownRo
   }
   if (TOOL_SEARCH_NAMES.has(lower)) {
     const query = readLowerString(entries, ['query'])
-    return query && TASK_STOP_QUERY.test(query) ? 'lookup' : null
+    return query && TASK_STOP_QUERY.test(query) ? { role: 'lookup', family: 'tool-stop' } : null
   }
   const action = readLowerString(entries, ['Action', 'action'])
   if (!action) {
     return null
   }
   if (MANAGE_TASK_NAME.test(name)) {
-    return action === 'kill' ? 'kill' : action === 'list' || action === 'status' ? 'lookup' : null
+    return action === 'kill'
+      ? { role: 'kill', family: 'task' }
+      : action === 'list' || action === 'status'
+        ? { role: 'lookup', family: 'task' }
+        : null
   }
   if (MANAGE_SUBAGENTS_NAME.test(name)) {
-    return action === 'kill' || action === 'kill_all' ? 'kill' : action === 'list' ? 'lookup' : null
+    return action === 'kill' || action === 'kill_all'
+      ? { role: 'kill', family: 'subagent' }
+      : action === 'list'
+        ? { role: 'lookup', family: 'subagent' }
+        : null
   }
   if (isCommandToolName(name)) {
     return null
@@ -265,25 +117,27 @@ export function taskTeardownRole(body: AgentJournalToolCallItem): TaskTeardownRo
   if (hasOnlyKeys(entries, MANAGE_TASK_KEYS)) {
     const hasTaskId = readLowerString(entries, ['TaskId', 'taskId', 'task_id']) !== undefined
     if (action === 'kill' && hasTaskId) {
-      return 'kill'
+      return { role: 'kill', family: 'task' }
     }
     if (action === 'status' && hasTaskId) {
-      return 'lookup'
+      return { role: 'lookup', family: 'task' }
     }
     if (action === 'list') {
-      return 'lookup'
+      const family = /\btasks?\b/i.test(name)
+        ? 'task'
+        : /\bsubagents?\b/i.test(name)
+          ? 'subagent'
+          : 'any-manage'
+      return { role: 'lookup', family }
     }
   }
   if (hasOnlyKeys(entries, MANAGE_SUBAGENTS_KEYS)) {
     const ids = readField(entries, ['ConversationIds', 'conversationIds', 'conversation_ids'])
     if (action === 'kill' && isNonEmptyStringArray(ids)) {
-      return 'kill'
+      return { role: 'kill', family: 'subagent' }
     }
     if (action === 'kill_all') {
-      return 'kill'
-    }
-    if (action === 'list') {
-      return 'lookup'
+      return { role: 'kill', family: 'subagent' }
     }
   }
   return null
