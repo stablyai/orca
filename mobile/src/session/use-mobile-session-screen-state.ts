@@ -77,7 +77,7 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
     { type: 'markdown' }
   > | null>(null)
   const [leaveDrafts, setLeaveDrafts] = useState<DirtyMarkdownDraft[] | null>(null)
-  const [renameTarget, setRenameTarget] = useState<Terminal | null>(null)
+  const [renameTarget, setRenameTarget] = useState<MobileSessionRenameTarget | null>(null)
   const [customKeys, setCustomKeys] = useState<CustomKey[]>([])
   const [directionPadEnabled, setDirectionPadEnabled] = useState(true)
   const [smartRailEnabled, setSmartRailEnabled] = useState(false)
@@ -203,6 +203,9 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
     toastHideTimerRef
   }
 }
+
+/** What the rename sheet names: a terminal, or a chat by its session. */
+export type MobileSessionRenameTarget = Terminal | { sessionId: string; title: string }
 
 export type MobileSessionScreenStateModel = MobileSessionFoundationModel &
   ReturnType<typeof useMobileSessionScreenState>

@@ -2689,7 +2689,10 @@
       "terminalWithShell": "Terminal: {{shell}}",
       "more": "More",
       "linkCopied": "Link copied",
-      "copyLinkFailed": "Couldn't copy link"
+      "copyLinkFailed": "Couldn't copy link",
+      "renameChatFailed": "Couldn't rename the chat. {{reason}}",
+      "renameChat": "Rename chat",
+      "chatName": "Chat name"
     },
     "tabStrip": {
       "checkingCapabilities": "Checking desktop capabilities — try again in a moment"
@@ -3031,7 +3034,8 @@
     },
     "useCloseActions": {
       "closeFailed": "Couldn't close the tab. Try again.",
-      "closeFailedDesktopNotReady": "Couldn't close the tab. Orca on your computer is still loading. Try again in a moment."
+      "closeFailedDesktopNotReady": "Couldn't close the tab. Orca on your computer is still loading. Try again in a moment.",
+      "chatNameEmpty": "A chat name can't be empty"
     },
     "useContentCreateActions": {
       "noteCreateFailed": "Failed to create markdown note",

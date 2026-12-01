@@ -3833,7 +3833,10 @@
       "terminalName": "Nom du terminal",
       "allowAutoClose": "Autoriser la fermeture automatique",
       "agents": "Agents",
-      "renameTerminalFailed": "Impossible de renommer le terminal. {{reason}}"
+      "renameTerminalFailed": "Impossible de renommer le terminal. {{reason}}",
+      "renameChat": "Renommer la discussion",
+      "chatName": "Nom de la discussion",
+      "renameChatFailed": "Impossible de renommer la discussion. {{reason}}"
     },
     "sourceControlLaunchAgent": {
       "noEnabledAgent": "Aucun agent IA activé n'a été détecté sur l'hôte de cet espace de travail.",
@@ -3886,7 +3889,8 @@
     },
     "useCloseActions": {
       "closeFailed": "Impossible de fermer l’onglet. Réessayez.",
-      "closeFailedDesktopNotReady": "Impossible de fermer l’onglet. Orca est encore en cours de chargement sur votre ordinateur. Réessayez dans un instant."
+      "closeFailedDesktopNotReady": "Impossible de fermer l’onglet. Orca est encore en cours de chargement sur votre ordinateur. Réessayez dans un instant.",
+      "chatNameEmpty": "Le nom du chat ne peut pas être vide"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "Échec de la commande du navigateur",

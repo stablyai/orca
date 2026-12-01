@@ -3705,7 +3705,10 @@
       "terminalName": "ターミナル名",
       "allowAutoClose": "自動終了を許可",
       "agents": "Agent",
-      "renameTerminalFailed": "ターミナルの名前を変更できませんでした。{{reason}}"
+      "renameTerminalFailed": "ターミナルの名前を変更できませんでした。{{reason}}",
+      "renameChat": "チャット名を変更",
+      "chatName": "チャット名",
+      "renameChatFailed": "チャットの名前を変更できませんでした。{{reason}}"
     },
     "sourceControlLaunchAgent": {
       "noEnabledAgent": "このワークスペースホストでは有効な AI Agent が検出されませんでした。",
@@ -3758,7 +3761,8 @@
     },
     "useCloseActions": {
       "closeFailed": "タブを閉じられませんでした。もう一度お試しください。",
-      "closeFailedDesktopNotReady": "タブを閉じられませんでした。コンピューターの Orca はまだ読み込み中です。少ししてからもう一度お試しください。"
+      "closeFailedDesktopNotReady": "タブを閉じられませんでした。コンピューターの Orca はまだ読み込み中です。少ししてからもう一度お試しください。",
+      "chatNameEmpty": "チャット名を空にすることはできません"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "ブラウザコマンドの実行に失敗しました。",

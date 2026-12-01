@@ -3710,7 +3710,10 @@
       "terminalName": "终端名称",
       "allowAutoClose": "允许自动关闭",
       "agents": "智能体",
-      "renameTerminalFailed": "无法重命名终端。{{reason}}"
+      "renameTerminalFailed": "无法重命名终端。{{reason}}",
+      "renameChat": "重命名聊天",
+      "chatName": "聊天名称",
+      "renameChatFailed": "无法重命名聊天。{{reason}}"
     },
     "sourceControlLaunchAgent": {
       "noEnabledAgent": "此工作区主机上未检测到已启用的 AI 智能体",
@@ -3763,7 +3766,8 @@
     },
     "useCloseActions": {
       "closeFailed": "无法关闭标签页。请重试",
-      "closeFailedDesktopNotReady": "无法关闭标签页。电脑上的 Orca 仍在加载，请稍后重试"
+      "closeFailedDesktopNotReady": "无法关闭标签页。电脑上的 Orca 仍在加载，请稍后重试",
+      "chatNameEmpty": "聊天名称不能为空"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "浏览器命令执行失败",

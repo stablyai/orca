@@ -3705,7 +3705,10 @@
       "terminalName": "終端機名稱",
       "allowAutoClose": "允許自動關閉",
       "agents": "代理程式",
-      "renameTerminalFailed": "無法重新命名終端機。{{reason}}"
+      "renameTerminalFailed": "無法重新命名終端機。{{reason}}",
+      "renameChat": "重新命名聊天",
+      "chatName": "聊天名稱",
+      "renameChatFailed": "無法重新命名聊天。{{reason}}"
     },
     "sourceControlLaunchAgent": {
       "noEnabledAgent": "此工作區主機上未偵測到已啟用的 AI 代理程式。",
@@ -3758,7 +3761,8 @@
     },
     "useCloseActions": {
       "closeFailed": "無法關閉分頁。請再試一次。",
-      "closeFailedDesktopNotReady": "無法關閉分頁。電腦上的 Orca 仍在載入中，請稍後再試。"
+      "closeFailedDesktopNotReady": "無法關閉分頁。電腦上的 Orca 仍在載入中，請稍後再試。",
+      "chatNameEmpty": "聊天名稱不可空白"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "瀏覽器命令執行失敗",
