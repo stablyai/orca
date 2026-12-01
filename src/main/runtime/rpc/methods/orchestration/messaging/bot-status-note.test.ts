@@ -124,38 +124,6 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     expect(mail.runtime.notifyMessageArrived).not.toHaveBeenCalled()
   })
 
-  it('refuses paired remote bot status with no open item instead of waking the recipient', async () => {
-    const { sendToBot } = await import('./bot-request-send')
-    await expect(
-      sendToBot(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: statusNoteInstead reads only runtime and recordMutationReceipt.
-        {
-          runtime: mail.runtime,
-          orchestrationCaller: undefined,
-          recordMutationReceipt: undefined
-        } as unknown as RpcContext,
-        {
-          params: { subject: 'FYI', body: 'remote status', type: 'status' },
-          from: 'M4Air:Devex',
-          to: 'bot:Docs',
-          sender: {
-            address: 'M4Air:Devex',
-            terminalHandle: null,
-            paneKey: null,
-            orcaSessionId: null
-          },
-          routing: { run: undefined },
-          messageId: 'msg_remote_status_1',
-          pairedSender: { computer: 'M4Air', botName: 'Devex' }
-        }
-      )
-    ).rejects.toThrow(
-      /No open item.*--type question or --type handoff.*orchestration reply --id <msg>.*orca bot item comment/
-    )
-    expect(messageCount()).toEqual({ n: 0 })
-    expect(mail.runtime.notifyMessageArrived).not.toHaveBeenCalled()
-  })
-
   it("records on the sender's own item that --item names, with no wake", async () => {
     const { uid } = addItem('Mine')
     addItem('Other')

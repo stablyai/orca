@@ -58,8 +58,8 @@ export async function deliverPeerMailToBot(
       { effectsApplied: false, retryable: true }
     )
   }
-  // Stored or recorded by an earlier attempt (including passive bot-status notes): a duplicate, never a second delivery.
-  if (db.getMessageById(params.messageId) || db.getPeerMailMessage(params.messageId)) {
+  // Stored by an attempt that ended before linking it: a duplicate, never a second request.
+  if (db.getMessageById(params.messageId)) {
     link()
     return 'delivered'
   }

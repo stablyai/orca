@@ -58,16 +58,16 @@ export function tellSender(
     settled()
     return true
   }
-  // A handoff the recipient read and ended its turn on is still its job; record the outcome
+  const body = botRequestUnansweredText(record, why, reason)
+  if (tellPeerSender(runtime, db, request, outcome, body, settled)) {
+    return true
+  }
+  // A local handoff the recipient read and ended its turn on is still its job; record the outcome
   // passively on the sender's card/room instead of waking the sender with mail.
   const passiveHandoffEnded =
     why === 'ended' &&
     record.purpose === 'handoff' &&
     (Boolean(record.group) || answeredOnCard(record))
-  const body = botRequestUnansweredText(record, why, reason)
-  if (!passiveHandoffEnded && tellPeerSender(runtime, db, request, outcome, body, settled)) {
-    return true
-  }
   const sender = passiveHandoffEnded ? 'gone' : reachableSender(runtime, db, request)
   if (sender === 'unverified') {
     return false

@@ -128,7 +128,9 @@ function describeModelWait(notice: WorkerModelWaitNotice, task: string): string 
 
 function modelWaitRetryProgressNote(lastSeen?: string): string {
   return boundProgressNote(
-    lastSeen ? `Retrying the model API: ${modelWaitLastSeenLine(lastSeen)}` : 'Retrying the model API'
+    lastSeen
+      ? `Retrying the model API: ${modelWaitLastSeenLine(lastSeen)}`
+      : 'Retrying the model API'
   )
 }
 

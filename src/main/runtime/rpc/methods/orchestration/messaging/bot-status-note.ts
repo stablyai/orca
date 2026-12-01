@@ -16,7 +16,6 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { RpcContext } from '../../../core'
 import { assertNoWaitingAsk, itemUidOfRequest } from './bot-status-waiting-ask'
 import { resolveItem } from '../../bots-items-write-support'
-import type { PairedSender } from '../../../../../../shared/orchestration/mailbox/paired-sender-name'
 import {
   creatorSession,
   refuse,
@@ -39,9 +38,6 @@ const CANDIDATES_SHOWN = 6
 
 const STATUS_FILES_REFUSAL =
   'A status is recorded on an item, which takes no files this way. Nothing was sent. Attach them with `orca bot item comment <n> --text "..." --file <path>`.'
-
-const NO_OPEN_ITEM_STATUS_REFUSAL =
-  'No open item to record this status on, so nothing was sent. If the other bot needs to act, use --type question or --type handoff; if it is waiting on your answer, reply to its message with `orca orchestration reply --id <msg>`; to record status on your own item, pass --item <n> or run `orca bot item comment <n> --text "..."`; otherwise there is nothing to send, so tell your owner that, and don\'t make an item to hold it or offer to send it as a message.'
 
 /** Whether a bot's own status send (not an item comment, paired mail or a group room's) is recorded
  *  instead of sent. */
@@ -76,22 +72,9 @@ export async function recordedStatusSender(
   return bot && isRecordedStatus(mail, sessionId) ? bot : null
 }
 
-/** Whether a paired remote bot's status send is recorded or refused instead of delivered as mail. */
-export function isPairedBotStatusMail(mail: {
-  params: { type?: string }
-  to: string
-  pairedSender?: PairedSender
-}): boolean {
-  return (
-    Boolean(mail.pairedSender?.botName) &&
-    mail.params.type === 'status' &&
-    !mail.to.includes('bot-group-member-')
-  )
-}
-
 /** A recorded status takes no files: refused before any is claimed. */
 export function assertNoStatusFiles(
-  statusSender: Bot | boolean | null,
+  statusSender: Bot | null,
   files: readonly string[] | undefined
 ) {
   if (statusSender && files?.length) {
@@ -108,20 +91,13 @@ export async function statusNoteInstead(
     messageId?: string
     to: string
     images?: readonly string[]
-    pairedSender?: PairedSender
   },
   acting: ActingSender,
   receiving: ReceivingBot
 ): Promise<{ receipt: unknown; nudge: () => void } | null> {
   const { runtime } = context
   const { bot, sessionId } = acting
-  const pairedBotName = mail.pairedSender?.botName ?? null
-  const isPairedBotStatus =
-    !bot &&
-    pairedBotName !== null &&
-    mail.params.type === 'status' &&
-    !mail.to.includes('bot-group-member-')
-  if (!isPairedBotStatus && (!bot || !sessionId || !isRecordedStatus(mail, sessionId))) {
+  if (!bot || !sessionId || !isRecordedStatus(mail, sessionId)) {
     return null
   }
   const target = runtime.bots.list().find((entry) => entry.id === receiving.bot.id)
@@ -129,7 +105,7 @@ export async function statusNoteInstead(
     ? botRequestRefusal({
         enabled: runtime.bots.enabled(),
         target,
-        senderBotId: bot?.id ?? null,
+        senderBotId: bot.id,
         toOtherChat: toOtherChat(receiving, sessionId),
         type: 'status',
         fromWorker: acting.worker !== undefined
@@ -137,45 +113,6 @@ export async function statusNoteInstead(
     : botNotFound(receiving.bot.name, runtime.bots.list())
   if (refusal || !target) {
     return refuse(refusal ?? botNotFound(receiving.bot.name, runtime.bots.list()))
-  }
-  if (isPairedBotStatus) {
-    if (mail.images?.length) {
-      throw new OrchestrationError('invalid_argument', STATUS_FILES_REFUSAL)
-    }
-    if (mail.params.item === undefined) {
-      throw new OrchestrationError('invalid_argument', NO_OPEN_ITEM_STATUS_REFUSAL)
-    }
-    const store = runtime.botItems.store()
-    const trimmed = mail.params.item.trim()
-    const item = /^\d+$/.test(trimmed) ? await store.byNumber(Number(trimmed)) : undefined
-    if (!item) {
-      throw new OrchestrationError(
-        'not_found',
-        `No item ${trimmed} on this computer, so nothing was recorded. \`orca bot item list\` lists yours.`
-      )
-    }
-    if (!isOpenBotItemStatus(item.status)) {
-      throw new OrchestrationError(
-        'item_closed',
-        `Item ${item.number} is closed, so nothing was recorded.`
-      )
-    }
-    const text = `Status from ${pairedBotName} for ${target.name}: ${mail.params.subject}${mail.params.body?.trim() ? `\n\n${mail.params.body}` : ''}`
-    await store.orcaComment(item.uid, text, 'bot-status')
-    const owner =
-      runtime.bots.list().find((entry) => entry.id === item.ownerBotId)?.name ?? 'its bot'
-    const n = item.number
-    const receipt: BotStatusNoteReceipt = {
-      recorded: { item: n, bot: owner },
-      messages: [],
-      recipients: 0,
-      next: `Recorded on item ${n}; NOT delivered, ${target.name} won't see it until it reads that item (\`orca bot item show ${n}\`). If ${target.name} must act on this (an approval, a stop, an instruction), send it as a handoff instead.`
-    }
-    context.recordMutationReceipt?.(receipt)
-    return { receipt, nudge: () => {} }
-  }
-  if (!bot || !sessionId) {
-    return null
   }
   const sameBot = target.id === bot.id
   // A worker reports to its creator, which can reply to the bot request.
@@ -289,7 +226,10 @@ function pickOne(open: OpenItems): BotItemRecord {
     return items[0]!
   }
   if (items.length === 0) {
-    throw new OrchestrationError('invalid_argument', NO_OPEN_ITEM_STATUS_REFUSAL)
+    throw new OrchestrationError(
+      'invalid_argument',
+      'No open item to record this status on, so nothing was sent. If the other bot needs to act, use --type question or --type handoff; if it is waiting on your answer, reply to its message with `orca orchestration reply --id <msg>`; to record status on your own item, pass --item <n> or run `orca bot item comment <n> --text "..."`; otherwise there is nothing to send, so tell your owner that, and don\'t make an item to hold it or offer to send it as a message.'
+    )
   }
   throw new OrchestrationError(
     'invalid_argument',

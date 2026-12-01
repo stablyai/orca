@@ -372,7 +372,7 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
     const parent = startSupervisedWorker(state, WORKER_HANDLE, WORKER_PANE, 'Parent task')
     const childTask = db.createTask({ spec: 'Child task' })
     const { dispatch: child } = db.createStartingWorkerDispatch({
-      creator: { kind: 'dispatch', dispatchId: parent.dispatch.id },
+      creator: { kind: 'terminal', handle: WORKER_HANDLE, paneKey: WORKER_PANE },
       maxDepth: 10,
       taskId: childTask.id,
       startOptions: { agent: 'codex' }
@@ -410,30 +410,28 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
     expect(changes).toEqual([{ dispatchId: child.id, change: 'progress' }])
 
     // Federated relay: non-reply status records passively (read=1, progress change); legacy reply with threadId stays unread (read=0).
-    const fedTask = db.createTask({ spec: 'Remote task' })
+    if (!activeRunId) {
+      throw new Error('Expected activeRunId')
+    }
+    const fedTask = db.createTask({ runId: activeRunId, spec: 'Remote task' })
     const { dispatch: fed } = db.createStartingWorkerDispatch({
-      creator: { kind: 'session', orcaSessionId: CREATOR_SESSION },
+      creator: { kind: 'system' },
       maxDepth: 10,
       taskId: fedTask.id,
-      startOptions: { agent: 'codex' }
+      startOptions: { agent: 'codex' },
+      federation: {
+        environmentId: 'env_remote',
+        environmentName: 'remote',
+        peerFingerprint: 'fp_remote',
+        protocolVersion: 3
+      }
     })
-    db.prepareStartingWorkerAuthority({
+    db.reconcileFederatedWorkerStart({
       dispatchId: fed.id,
-      handle: 'term_remote',
-      paneKey: 'tab_remote:dddddddd-dddd-4ddd-8ddd-dddddddddddd',
-      processIncarnation: 'runtime_test:term_remote:1',
+      state: 'ready',
+      stage: 'remote_input_accepted',
       worktreeId: 'repo_1::/tmp/wt-remote',
-      effects: [],
-      setupState: 'not_applicable'
-    })
-    db.markWorkerDispatchReady(fed.id)
-    db.createFederatedDispatch({
-      dispatchId: fed.id,
-      runId: activeRunId,
-      environmentId: 'env_remote',
-      peerFingerprint: 'fp_remote',
-      remoteRuntimeEpoch: 'epoch_1',
-      protocolVersion: 1
+      terminalHandle: 'term_remote'
     })
     changes.length = 0
 
