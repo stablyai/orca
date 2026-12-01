@@ -28592,6 +28592,7 @@
         "describe": "Picture description",
         "button": "Generate",
         "generating": "Generating…",
+        "previewReady": "Generated picture ready: {{description}}",
         "failedFor": "Couldn't generate a picture for {{name}}.",
         "cancel": "Cancel",
         "cancelRunning": "Cancel generating",

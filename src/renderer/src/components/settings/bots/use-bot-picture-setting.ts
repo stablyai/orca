@@ -52,8 +52,8 @@ export function useBotPictureSetting(
   /** What the mascot wears shown; null is nothing. */
   outfit: BotAvatarOutfit | null
   pickOutfit: (outfit: BotAvatarOutfit | null) => void
-  /** A picture starts being taken in (a paste, drop or file): a choice from now. The returned call
-   *  runs once it is read, whichever way. */
+  /** A picture starts being taken in (a paste, drop or file): holds the op open while decoding,
+   *  without claiming ownership until the image actually decodes. */
   beginIntake: () => () => void
   /** How many pictures were uploaded so far (taken in, or a generated one picked), for telling
    *  whether one came after a moment. */
@@ -332,10 +332,7 @@ export function useBotPictureSetting(
     pickColor: look.pickColor,
     outfit: look.outfit,
     pickOutfit: look.pickOutfit,
-    beginIntake: () => {
-      noteBotPictureChoice(key)
-      return beginBotPictureOp(key).end
-    },
+    beginIntake: () => beginBotPictureOp(key).end,
     uploads: () => uploads.current
   }
 }

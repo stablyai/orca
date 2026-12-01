@@ -311,6 +311,28 @@ export const narrowNoAgent = defineFixture({
   interact: (frame) => openGenerate(frame, 'a tiny violet robot gardener', { submit: false })
 })
 
+export const narrowSignedOut = defineFixture({
+  ...narrowOpened,
+  setup: stubGeneration({ agents: [{ agent: 'codex', status: 'signed-out' }] }, 'image'),
+  interact: (frame) => openGenerate(frame, 'a tiny violet robot gardener', { submit: false })
+})
+
+// Stopping a running generation keeps focus inside Generate rather than dropping it to document.body.
+export const generateStopped = defineFixture({
+  width: 420,
+  setup: stubGeneration(READY, 'running'),
+  render: () => <Settings />,
+  interact: async (frame) => {
+    await openGenerate(frame, 'a friendly orange fox astronaut')
+    const stop = document.querySelector<HTMLButtonElement>(
+      'input[aria-label="Picture description"] ~ button[aria-label="Cancel generating"]'
+    )
+    stop?.focus()
+    stop?.click()
+    await settle(200)
+  }
+})
+
 export const narrowResult = defineFixture({
   ...narrowOpened,
   setup: stubGeneration({ agents: [{ agent: 'codex', status: 'ready' }] }, 'image'),

@@ -2,7 +2,6 @@
 // run goes on with it closed and its picture waits for Use; a run still going at Create follows the bot.
 import { useRef, useState } from 'react'
 import { useGenerateFace, type GenerateFace } from './AvatarGenerateFace'
-import { noteBotPictureChoice } from './bot-picture-ops'
 import { useBotAvatarIntakeState, type BotAvatarIntake } from './use-bot-avatar-intake'
 import type { NewBotPicture } from './use-new-bot-picture'
 import type { Bot } from '../../../../shared/bot-types'
@@ -22,15 +21,6 @@ function useNewBotGenerateFace(picture: NewBotPicture, intake: BotAvatarIntake):
   )
 }
 
-/** For an intake's `onTake`: a picture taken in is a choice for the dialog's bot from the moment it
- *  starts being read. */
-function draftPictureTake(pictureKey: string): () => () => void {
-  return () => {
-    noteBotPictureChoice(pictureKey)
-    return () => {}
-  }
-}
-
 /** New bot's picture intake, for pictures pasted, dropped or uploaded in the dialog and the picture
  *  popover alike (none while Create runs, which has taken the picture), and its Generate face, which
  *  takes turns with it. */
@@ -41,7 +31,6 @@ export function useNewBotDialogPicture(
   const intake = useBotAvatarIntakeState({
     onPicture: picture.placeUpload,
     undoable: false,
-    onTake: draftPictureTake(picture.choiceKey),
     disabled: creating
   })
   const face = useNewBotGenerateFace(picture, intake)

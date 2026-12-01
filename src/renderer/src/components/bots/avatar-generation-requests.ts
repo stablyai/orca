@@ -86,7 +86,7 @@ function land(request: Request, made: GeneratedAvatar): void {
   if (request.host) {
     // A picker still showing it offers the picture; it saves only once Use is pressed, as an upload.
     finish(request)
-    request.host.landed(made, true)
+    request.host.landed(made, request.eligible)
     return
   }
   tryApply(request)
@@ -122,7 +122,12 @@ function onPictureEvent(event: BotPictureEvent): void {
     const anchor = request.anchor
     if (event.kind === 'choice') {
       request.eligible = false
-      tryApply(request)
+      // A newer valid choice cancels an in-flight run so running state, late errors and toasts stop.
+      if (request.status === 'running') {
+        cancelRun(request)
+      } else {
+        tryApply(request)
+      }
     } else if (anchor?.waiting && event.kind === 'ack') {
       anchor.acked.add(event.revision)
     } else if (anchor?.waiting && event.kind === 'idle' && request.owner.kind === 'bot') {

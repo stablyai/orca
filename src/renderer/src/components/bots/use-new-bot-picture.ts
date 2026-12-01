@@ -124,10 +124,12 @@ export function useNewBotPicture(
       setValue(next)
     },
     onUpload: (png, after) => {
+      noteBotPictureChoice(choiceKey)
       setUpload({ png, after })
       setValue({ kind: 'custom' })
     },
     placeUpload: (png) => {
+      noteBotPictureChoice(choiceKey)
       setUpload({
         png,
         after: showingUpload && upload ? upload.after : pictureMascotIndex(value, custom)

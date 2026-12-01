@@ -278,12 +278,18 @@ export function BotPicturePicker({
           description={
             onSlot && running
               ? t('bots.avatar.generate.generating', 'Generating…')
-              : showingCustom
-                ? custom.description
-                : t('bots.new.pictureMascot', 'Mascot {{n}} of {{total}}', {
-                    n: mascotIndex + 1,
-                    total: PICKABLE_BOT_MASCOT_IDS.length
-                  })
+              : onSlot && face.made
+                ? t(
+                    'bots.avatar.generate.previewReady',
+                    'Generated picture ready: {{description}}',
+                    { description: face.made.description }
+                  )
+                : showingCustom
+                  ? custom.description
+                  : t('bots.new.pictureMascot', 'Mascot {{n}} of {{total}}', {
+                      n: mascotIndex + 1,
+                      total: PICKABLE_BOT_MASCOT_IDS.length
+                    })
           }
           badge={
             dressable && !dropping ? (

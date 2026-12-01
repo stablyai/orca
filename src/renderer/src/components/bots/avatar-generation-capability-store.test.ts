@@ -91,3 +91,46 @@ it('answers a check asked while another is out with a probe started after it', a
   expect(store.readAvatarCapability()).toEqual([])
   expect(store.readAvatarCapabilityChecking()).toBe(false)
 })
+
+it('passes fresh to bypass main cache when rechecking, including behind a quiet probe', async () => {
+  let cached: AvatarGenerationCapability = NONE
+  let live: AvatarGenerationCapability = NONE
+  const pending: { fresh: boolean; resolve: () => void }[] = []
+  vi.stubGlobal('api', {
+    avatarGeneration: {
+      capability: (options?: { fresh?: boolean }) =>
+        new Promise<AvatarGenerationCapability>((resolve) => {
+          const fresh = options?.fresh === true
+          pending.push({
+            fresh,
+            resolve: () => {
+              if (fresh) {
+                cached = live
+              }
+              resolve(fresh ? live : cached)
+            }
+          })
+        })
+    }
+  })
+
+  // Quiet check caches empty; then codex becomes ready on disk while cache stays stale.
+  store.refreshAvatarCapability()
+  pending[0]?.resolve()
+  await settled()
+  expect(store.readAvatarCapability()).toEqual([])
+
+  live = READY
+  store.refreshAvatarCapability()
+  store.refreshAvatarCapability({ fresh: true })
+
+  pending[1]?.resolve()
+  await settled()
+  expect(store.readAvatarCapability()).toEqual([])
+  expect(store.readAvatarCapabilityChecking()).toBe(true)
+
+  pending[2]?.resolve()
+  await settled()
+  expect(store.readAvatarCapability()).toEqual([{ agent: 'codex', status: 'ready' }])
+  expect(store.readAvatarCapabilityChecking()).toBe(false)
+})

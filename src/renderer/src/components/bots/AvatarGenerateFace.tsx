@@ -1,10 +1,11 @@
 // Generate in the bot picture picker: the one-line description field that takes the colors' place, the
 // lines and Try again / Use under it, and the run's progress or result on the picture slot.
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowUp, Square, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
+import { botRefKey } from '@/lib/bot-hosts'
 import { cn } from '@/lib/class-names'
 import { MAX_AVATAR_DESCRIPTION_CHARS } from '../../../../shared/avatar-generation/avatar-generation-contract'
 import { AgentMenu } from './AvatarGenerateAgentMenu'
@@ -16,6 +17,7 @@ import {
   type FieldNote,
   type GeneratorState
 } from './AvatarGenerateFieldNote'
+import { subscribeBotPictureEvents } from './bot-picture-ops'
 import { BotPictureRowFold, ROW_FOLD_MS } from './BotPictureRowFold'
 import { useAvatarGeneration } from './use-avatar-generation'
 import type { AvatarGenerationOptions, GeneratedAvatar } from './use-avatar-generation'
@@ -43,6 +45,22 @@ export function useGenerateFace(
     },
     onStart,
     options
+  )
+  const target = options.owner?.()
+  const ownerKey =
+    target?.kind === 'bot' ? botRefKey(target.bot) : (target?.key ?? generation.choiceKey)
+  const onExternalChoice = useEffectEvent(() => {
+    setSuperseded(true)
+    generation.clearError()
+  })
+  useEffect(
+    () =>
+      subscribeBotPictureEvents((event) => {
+        if (event.kind === 'choice' && event.key === ownerKey) {
+          onExternalChoice()
+        }
+      }),
+    [ownerKey]
   )
   const made = generation.result && !superseded ? generation.result : null
   const [ownDescription, setOwnDescription] = useState('')
@@ -152,6 +170,11 @@ function DescriptionField({
     // and marks the key handled.
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape' && event.target === ref.current) {
+        if (event.isComposing || event.keyCode === 229) {
+          // Let the IME cancel composition without closing Generate or the surrounding popover.
+          event.stopPropagation()
+          return
+        }
         event.preventDefault()
         latestOnEscape.current()
       }
@@ -203,7 +226,7 @@ function DescriptionField({
         aria-label={t('bots.avatar.generate.describe', 'Picture description')}
         onChange={(event) => face.setDescription(event.currentTarget.value)}
         onKeyDown={(event) => {
-          if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229) {
             event.preventDefault()
             send()
           }

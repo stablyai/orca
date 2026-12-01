@@ -208,7 +208,7 @@ export function GeneratorLine({
   return (
     <p className={cn(LINE, emphasized ? 'bg-muted text-foreground' : 'text-muted-foreground')}>
       {checking ? null : (
-        <span id={id}>
+        <span id={id} className="min-w-0 truncate">
           <Trans
             i18n={i18n}
             defaults={t(

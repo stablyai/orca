@@ -259,7 +259,7 @@ describe('avatar generation requests', () => {
     expect(at.landed).not.toHaveBeenCalled()
   })
 
-  it('lets a dialog place its own picture, unless a newer choice was made there', async () => {
+  it('cancels an in-flight draft run once a newer choice is made, suppressing late results and errors', async () => {
     const land = nextRun()
     const first = startFor({ kind: 'draft', key: 'draft-1' })
     await land(made)
@@ -268,9 +268,20 @@ describe('avatar generation requests', () => {
     const again = nextRun()
     const second = startFor({ kind: 'draft', key: 'draft-1' })
     noteBotPictureChoice('draft-1')
+    expect(avatarRequestPending(second.id)).toBe(false)
+    expect(second.host.ended).toHaveBeenCalledTimes(1)
     await again(made)
-    expect(second.host.landed).toHaveBeenCalledWith(expect.anything(), false)
+    expect(second.host.landed).not.toHaveBeenCalled()
     expect(mocks.uploadBotAvatar).not.toHaveBeenCalled()
+
+    const fail = nextRun()
+    const third = startFor({ kind: 'bot', bot: bot() })
+    noteBotPictureChoice(BOT_KEY)
+    expect(avatarRequestPending(third.id)).toBe(false)
+    await fail({ ok: false, error: 'timed-out', agent: 'codex' })
+    await flush()
+    expect(third.host.failed).not.toHaveBeenCalled()
+    expect(mocks.toastError).not.toHaveBeenCalled()
   })
 
   it('holds a picture made while Create runs, then uploads it once to the bot made', async () => {

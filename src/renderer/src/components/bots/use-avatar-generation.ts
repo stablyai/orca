@@ -95,6 +95,14 @@ export function useAvatarGeneration(
   const agent = pickAvatarAgent(agents, { chosen, remembered })
   const agentReady = avatarAgentReady(agents, agent)
   const [run, setRun] = useState<AvatarGenerationRun>({ kind: 'idle' })
+  // Automatic fallback to another agent (or none, where GeneratorLine takes over) clears a stale no-agent error.
+  if (
+    run.kind === 'error' &&
+    run.failure === 'unavailable' &&
+    (agent === null || agent !== run.agent)
+  ) {
+    setRun({ kind: 'idle' })
+  }
   const [result, setResult] = useState<GeneratedAvatar | null>(null)
   const current = useRef<string | null>(null)
   const lastSaved = useRef<Bot | undefined>(undefined)
@@ -135,13 +143,16 @@ export function useAvatarGeneration(
     let id: string | null = null
     const ours = (): boolean => id !== null && current.current === id
     const host: AvatarRequestHost = {
-      landed: (made) => {
+      landed: (made, apply) => {
         if (!ours()) {
           return
         }
         current.current = null
-        setResult(made)
         setRun({ kind: 'idle' })
+        if (!apply) {
+          return
+        }
+        setResult(made)
         latest.current.onResult(made)
       },
       failed: (failure, failedAgent) => {

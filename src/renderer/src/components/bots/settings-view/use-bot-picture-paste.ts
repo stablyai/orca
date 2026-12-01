@@ -29,7 +29,7 @@ export function useBotPicturePaste(bot: Bot): (event: React.ClipboardEvent) => v
       picture.value.kind === 'custom' && picture.custom
         ? picture.custom.after
         : pictureMascotIndex(picture.value, picture.custom)
-    // A choice as the paste begins, so a picture asked for meanwhile doesn't land on top of it.
+    // Holds the picture op open while decoding; choice is noted once it decodes and uploads.
     const settle = picture.beginIntake()
     void avatarPngFromBlob(image)
       .then(
