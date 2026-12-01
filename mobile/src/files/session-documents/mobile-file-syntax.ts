@@ -102,6 +102,9 @@ export function highlightMobileCode(
   }
 }
 
+const isDeleteKind = (kind: string | undefined): boolean => kind === 'delete' || kind === 'removed'
+const isAddKind = (kind: string | undefined): boolean => kind === 'add' || kind === 'added'
+
 export function highlightMobileDiffLines<TLine extends { text: string; kind?: string }>(
   lines: TLine[],
   language: string
@@ -133,9 +136,9 @@ export function highlightMobileDiffLines<TLine extends { text: string; kind?: st
       line.text.length <= Math.min(MAX_FILE_HIGHLIGHT_CHARS, 8_000)
     ) {
       eligible.push(index)
-      if (line.kind === 'delete') {
+      if (isDeleteKind(line.kind)) {
         hasDelete = true
-      } else if (line.kind === 'add') {
+      } else if (isAddKind(line.kind)) {
         hasAdd = true
       }
     }
@@ -147,7 +150,7 @@ export function highlightMobileDiffLines<TLine extends { text: string; kind?: st
   }
 
   const budget = { segments: 0 }
-  const highlightSide = (indices: number[], applyOnlyKind?: string): void => {
+  const highlightSide = (indices: number[], onlyDeletes = false): void => {
     if (indices.length === 0) {
       return
     }
@@ -157,7 +160,7 @@ export function highlightMobileDiffLines<TLine extends { text: string; kind?: st
     for (let i = 0; i < indices.length; i += 1) {
       const targetIndex = indices[i]!
       const line = lines[targetIndex]!
-      if (applyOnlyKind && line.kind !== applyOnlyKind) {
+      if (onlyDeletes && !isDeleteKind(line.kind)) {
         continue
       }
       const segs = perLine[i]!
@@ -175,10 +178,10 @@ export function highlightMobileDiffLines<TLine extends { text: string; kind?: st
 
   try {
     if (hasDelete && hasAdd) {
-      highlightSide(eligible.filter((i) => lines[i]!.kind !== 'delete'))
+      highlightSide(eligible.filter((i) => !isDeleteKind(lines[i]!.kind)))
       highlightSide(
-        eligible.filter((i) => lines[i]!.kind !== 'add'),
-        'delete'
+        eligible.filter((i) => !isAddKind(lines[i]!.kind)),
+        true
       )
     } else {
       highlightSide(eligible)
