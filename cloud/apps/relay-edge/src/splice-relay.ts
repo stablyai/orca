@@ -16,7 +16,7 @@ import { KEY_PREFIX, NO_DEADLINE, type GuardAttachment, type SocketKind, type St
 
 const ATTACHMENT_FLUSH_INTERVAL_MS = 10_000
 const ATTACHMENT_TRAILING_FLUSH_MS = 1_000
-const ATTACHMENT_FLUSH_BYTES = 64 * 1024
+const ATTACHMENT_FLUSH_BYTES = 512 * 1024
 
 type CachedGuard = {
   attachment: GuardAttachment
