@@ -47,10 +47,7 @@ import { botItemHeldAnswersScope, useBotItemHeldAnswers } from './bot-item-held-
 
 const NO_ASK: BotItemQuestionShape = { body: '', decisions: [] }
 
-type BotItemSendOverride = { index: number; words: string | BotItemHeldAnswer | null }
-
-const asHeldAnswer = (next: string | BotItemHeldAnswer): BotItemHeldAnswer =>
-  typeof next === 'string' ? botItemHeldAnswer(next) : next
+type BotItemSendOverride = { index: number; words: string | null }
 
 const useBotItemReplyTarget = createBotItemReplyTargetHook(
   { useCallback, useLayoutEffect, useRef, useSyncExternalStore },
@@ -67,7 +64,7 @@ export type BotItemQuestionSteps = {
   /** A quick reply: picks it, or swaps it for the line's other pick; picked again, it stays.
    *  `holdOnly`: held without posting, though it fills the last open line (another line is about to
    *  reopen). */
-  pick: (index: number, words: string | BotItemHeldAnswer, holdOnly?: boolean) => void
+  pick: (index: number, words: string, holdOnly?: boolean) => void
   /** Editing a line in the comment box takes it over: its pick goes, and the box answers it. */
   bind: (index: number) => void
   /** The picked line shown open to change: the box answers it, its pick kept until a new answer. */
@@ -162,7 +159,7 @@ export function useBotItemQuestionSteps(
     const index = shape.decisions.findIndex((_, at) => id === `${askId}:${at}`)
     return index === -1 ? null : index
   }
-  const draftingLine = boxEmpty ? null : lineOf(target.line?.id)
+  const draftingLine = boxEmpty || target.hidden ? null : lineOf(target.line?.id)
   const singleIntent = (text: string) =>
     asked
       ? {
@@ -202,36 +199,30 @@ export function useBotItemQuestionSteps(
       return
     }
     const next = picks.map((pick, at) => (at === index ? answer : pick))
-    const drafting = boxEmpty || target.hidden ? null : target.line?.id
     const settled = (at: number): boolean =>
-      (at === index || at !== reopened) &&
-      ((fromBox && at === index) || drafting !== `${askId}:${at}`)
+      (at === index || at !== reopened) && ((fromBox && at === index) || draftingLine !== at)
     if (lines.every((at) => next[at] && settled(at))) {
       post(botItemHeldAnswersComment(shape, next))
     }
   }
-  const pick = useLatestHandler(
-    (index: number, next: string | BotItemHeldAnswer, holdOnly?: boolean) => {
-      if (!lines.includes(index)) {
-        return
-      }
-      if (index === reopened) {
-        setReopenedAt(null)
-      }
-      const words = typeof next === 'string' ? next : next.words
-      if (!words) {
-        if (held[index]) {
-          hold(stored(index, null))
-        }
-        return
-      }
-      const answer = asHeldAnswer(next)
-      // Its pick again on a reopened line keeps it, and settles the line as a new answer would.
-      if (!botItemHeldAnswerIsReply(held[index], answer.words) || index === reopened) {
-        holdOrSend(index, answer, false, holdOnly === true)
-      }
+  const pick = useLatestHandler((index: number, words: string, holdOnly?: boolean) => {
+    if (!lines.includes(index)) {
+      return
     }
-  )
+    if (index === reopened) {
+      setReopenedAt(null)
+    }
+    if (!words) {
+      if (held[index]) {
+        hold(stored(index, null))
+      }
+      return
+    }
+    // Its pick again on a reopened line keeps it, and settles the line as a new answer would.
+    if (!botItemHeldAnswerIsReply(held[index], words) || index === reopened) {
+      holdOrSend(index, botItemHeldAnswer(words), false, holdOnly === true)
+    }
+  })
   const reopen = useLatestHandler((index: number) => {
     setReopenedAt({ askId, index })
     // A draft keeps the line it started on; an empty box names the reopened line, "Replying to" shown.
@@ -254,7 +245,7 @@ export function useBotItemQuestionSteps(
   const sendPicks = useLatestHandler(
     (override?: BotItemSendOverride): 'sent' | 'empty' | 'none' => {
       const apply = override && eligible(override.index) ? override : null
-      const applied = apply?.words ? asHeldAnswer(apply.words) : null
+      const applied = apply?.words ? botItemHeldAnswer(apply.words) : null
       const posting = picks.map((pick, at) => (apply && at === apply.index ? applied : pick))
       if (posting.some(Boolean)) {
         if (reopened !== null) {

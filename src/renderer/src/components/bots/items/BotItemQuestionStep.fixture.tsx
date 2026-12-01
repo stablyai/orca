@@ -114,19 +114,17 @@ function Card({
     shape,
     picks: picks.map((pick, index) => (lines.includes(index) ? pick : null)),
     lines,
-    pick: (index, next) => {
+    pick: (index, words) => {
       setReopened((at) => (at === index ? null : at))
       setPicks((previous) =>
         previous.map((held, at) => {
           if (at !== index) {
             return held
           }
-          const words = typeof next === 'string' ? next : next.words
           if (!words) {
             return null
           }
-          const answer = typeof next === 'string' ? botItemHeldAnswer(next) : next
-          return botItemHeldAnswerIsReply(held, words) ? held : answer
+          return botItemHeldAnswerIsReply(held, words) ? held : botItemHeldAnswer(words)
         })
       )
     },
@@ -137,9 +135,7 @@ function Card({
       const posting = picks.map((pick, at) =>
         override && at === override.index
           ? override.words
-            ? typeof override.words === 'string'
-              ? botItemHeldAnswer(override.words)
-              : override.words
+            ? botItemHeldAnswer(override.words)
             : null
           : pick
       )

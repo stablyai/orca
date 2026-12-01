@@ -686,63 +686,7 @@ it('ignores a stale send override for a line another comment already answered', 
   expect(posted).toEqual([])
 })
 
-it('keeps images and skills when updating or sending a reopened pick-several answer', () => {
-  const uid = 'reopened-multi-attachments'
-  const multiAsk = {
-    questions: [
-      { prompt: HOSTS, multi: true, options: [{ label: 'A' }, { label: 'B' }] },
-      { prompt: GO, options: [{ label: 'Yes' }, { label: 'No' }] }
-    ]
-  }
-  const own: BotItemEvent = { ...asking, data: { text: botItemAskText(multiAsk), ask: multiAsk } }
-  const { hook, posted } = steps(uid, own, {
-    ...item,
-    uid,
-    question: { eventId: 'e2', text: botItemAskText(multiAsk) }
-  })
-  const skill = { name: 'deploy', path: '/skills/deploy/SKILL.md' }
-  const image = '/tmp/screenshot.png'
-  act(() =>
-    hook.result.current.fromBox(`A, my note ${imageReferenceToken(1)}`, [image], 'e2:0', [skill])
-  )
-  act(() => hook.result.current.steps!.reopen(0))
-  const updated = {
-    words: `A, B, my note ${imageReferenceToken(1)}`,
-    images: [image],
-    skills: [skill]
-  }
-  act(() => hook.result.current.steps!.pick(0, updated, true))
-  expect(hook.result.current.steps!.picks[0]).toEqual(updated)
-  expect(posted).toEqual([])
-
-  act(() => hook.result.current.steps!.reopen(0))
-  act(() => {
-    expect(hook.result.current.steps!.send({ index: 0, words: updated })).toBe('sent')
-  })
-  expect(posted).toHaveLength(1)
-  expect(posted[0]).toMatchObject({
-    text: `${HOSTS} → A, B, my note [Image #1]`,
-    paths: [image],
-    skills: [skill],
-    skipped: [1]
-  })
-
-  // Unchecking every row on an attachments-only answer keeps the image mark and skill intact.
-  posted.length = 0
-  const attachmentsOnly = botItemHeldAnswer('', [image], [skill])
-  act(() => hook.result.current.steps!.reopen(0))
-  act(() => {
-    expect(hook.result.current.steps!.send({ index: 0, words: attachmentsOnly })).toBe('sent')
-  })
-  expect(posted[0]).toMatchObject({
-    text: `${HOSTS} → [Image #1]`,
-    paths: [image],
-    skills: [skill],
-    skipped: [1]
-  })
-})
-
-it('does not retarget another line’s occupied draft when bind is called for a different line', () => {
+it('does not retarget another line’s occupied draft when bind is called, unless Replying-to is hidden', () => {
   const uid = 'bind-preserves-other-draft'
   const multiAsk = {
     questions: [
@@ -774,4 +718,11 @@ it('does not retarget another line’s occupied draft when bind is called for a 
   expect(hook.result.current.waitingLine?.id).toBe('e2:1')
   expect(hook.result.current.steps!.picks[0]?.words).toBe('A')
   expect(hook.result.current.steps!.reopened).toBe(0)
+
+  // Hiding Replying-to turns the draft into a plain comment: draftingLine clears and bind(0) is allowed.
+  act(() => hook.result.current.replyMark.hide())
+  expect(hook.result.current.steps!.draftingLine).toBeNull()
+  act(() => hook.result.current.steps!.bind(0))
+  expect(hook.result.current.waitingLine?.id).toBe('e2:0')
+  expect(hook.result.current.steps!.picks[0]).toBeNull()
 })
