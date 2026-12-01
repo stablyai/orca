@@ -1,0 +1,257 @@
+import { createServer } from 'node:http'
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js'
+import { afterEach, describe, expect, it } from 'vitest'
+import { HttpBridge } from './mcp-connect-bridge'
+import type { UpstreamTransport } from './mcp-http-bridge'
+
+const INIT_REQUEST: JSONRPCMessage = {
+  jsonrpc: '2.0',
+  id: 1,
+  method: 'initialize',
+  params: {
+    protocolVersion: '2025-11-25',
+    capabilities: {},
+    clientInfo: { name: 'test', version: '1' }
+  }
+}
+
+function deferred<T = void>(): {
+  promise: Promise<T>
+  resolve: (value: T) => void
+  reject: (error: unknown) => void
+} {
+  let resolve!: (value: T) => void
+  let reject!: (error: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+function readRequestId(raw: string): string | number {
+  const parsed: unknown = JSON.parse(raw)
+  if (typeof parsed === 'object' && parsed !== null && 'id' in parsed) {
+    const id = parsed.id
+    if (typeof id === 'string' || typeof id === 'number') {
+      return id
+    }
+  }
+  throw new Error(`Expected JSON-RPC id in request: ${raw}`)
+}
+
+describe('HttpBridge shutdown invariants', () => {
+  const servers: ReturnType<typeof createServer>[] = []
+
+  afterEach(async () => {
+    await Promise.all(
+      servers.splice(0).map(
+        (server) =>
+          new Promise<void>((resolve) => {
+            server.closeAllConnections?.()
+            server.close(() => resolve())
+          })
+      )
+    )
+  })
+
+  it('bounds terminateSession and aborts a stalled DELETE on shutdown', async () => {
+    const deleteReceived = deferred<void>()
+    const deleteClosed = deferred<void>()
+
+    const server = createServer((req, res) => {
+      if (req.method === 'POST') {
+        const chunks: Buffer[] = []
+        req.on('data', (chunk) => chunks.push(chunk))
+        req.on('end', () => {
+          const id = readRequestId(Buffer.concat(chunks).toString('utf8'))
+          res.writeHead(200, {
+            'content-type': 'application/json',
+            'mcp-session-id': 'test-session'
+          })
+          res.end(
+            JSON.stringify({
+              jsonrpc: '2.0',
+              id,
+              result: {
+                protocolVersion: '2025-11-25',
+                capabilities: {},
+                serverInfo: { name: 'stub', version: '1' }
+              }
+            })
+          )
+        })
+        return
+      }
+      if (req.method === 'DELETE') {
+        deleteReceived.resolve()
+        req.on('close', () => deleteClosed.resolve())
+        // Intentionally stall without responding to simulate an unresponsive upstream.
+        return
+      }
+      res.writeHead(405).end()
+    })
+    servers.push(server)
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const address = server.address()
+    if (!address || typeof address === 'string') {
+      throw new Error('Expected TCP server address')
+    }
+    const url = `http://127.0.0.1:${address.port}/mcp`
+
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+    const initAnswered = deferred<JSONRPCMessage>()
+    clientSide.onmessage = (message) => initAnswered.resolve(message)
+    await clientSide.start()
+
+    const shutdown = deferred<void>()
+    const bridge = new HttpBridge(
+      serverSide,
+      { on: true, url, headers: {} },
+      async () => ({ on: true, url, headers: {} }),
+      undefined,
+      50
+    )
+    const runPromise = bridge.run(shutdown.promise)
+
+    await clientSide.send(INIT_REQUEST)
+    await initAnswered.promise
+
+    shutdown.resolve()
+    await deleteReceived.promise
+    await runPromise
+    await deleteClosed.promise
+    await clientSide.close()
+  })
+
+  it('does not create or install a transport when reopen resolves after shutdown', async () => {
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+    const errors: JSONRPCMessage[] = []
+    clientSide.onmessage = (message) => errors.push(message)
+    await clientSide.start()
+
+    const connectGate = deferred<{ on: true; url: string; headers: Record<string, string> }>()
+    const connectCalled = deferred<void>()
+    let createdCount = 0
+    let firstClosed = 0
+
+    const bridge = new HttpBridge(
+      serverSide,
+      { on: true, url: 'http://127.0.0.1:1/mcp', headers: {} },
+      async () => {
+        connectCalled.resolve()
+        return await connectGate.promise
+      },
+      (): UpstreamTransport => {
+        createdCount += 1
+        return {
+          start: async () => {},
+          send: async () => {
+            throw new StreamableHTTPError(404, 'Session expired')
+          },
+          terminateSession: async () => {},
+          close: async () => {
+            firstClosed += 1
+          },
+          setProtocolVersion: () => {}
+        }
+      },
+      50
+    )
+
+    const shutdown = deferred<void>()
+    const runPromise = bridge.run(shutdown.promise)
+
+    await clientSide.send(INIT_REQUEST)
+    await connectCalled.promise
+
+    shutdown.resolve()
+    await runPromise
+
+    connectGate.resolve({ on: true, url: 'http://127.0.0.1:2/mcp', headers: {} })
+    // A rogue reopen after shutdown would run entirely in microtasks; a zero-delay yield runs after.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(createdCount).toBe(1)
+    expect(firstClosed).toBe(1)
+    await clientSide.close()
+  })
+
+  it('closes an in-flight reopening transport and aborts replayHandshake on shutdown', async () => {
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+    const initAnswered = deferred<JSONRPCMessage>()
+    clientSide.onmessage = (message) => {
+      if ('id' in message && message.id === 1) {
+        initAnswered.resolve(message)
+      }
+    }
+    await clientSide.start()
+
+    const replayStarted = deferred<void>()
+    let secondClosed = 0
+    let createdCount = 0
+
+    const bridge = new HttpBridge(
+      serverSide,
+      { on: true, url: 'http://127.0.0.1:1/mcp', headers: {} },
+      async () => ({ on: true, url: 'http://127.0.0.1:2/mcp', headers: {} }),
+      (): UpstreamTransport => {
+        createdCount += 1
+        if (createdCount === 1) {
+          let calls = 0
+          const first: UpstreamTransport = {
+            start: async () => {},
+            send: async (msg: JSONRPCMessage) => {
+              calls += 1
+              if (calls === 1 && 'id' in msg && msg.id !== undefined) {
+                first.onmessage?.({
+                  jsonrpc: '2.0',
+                  id: msg.id,
+                  result: { protocolVersion: '2025-11-25' }
+                })
+                return
+              }
+              throw new StreamableHTTPError(404, 'Session expired')
+            },
+            terminateSession: async () => {},
+            close: async () => {},
+            setProtocolVersion: () => {}
+          }
+          return first
+        }
+        const second: UpstreamTransport = {
+          start: async () => {},
+          send: async () => {
+            replayStarted.resolve()
+            // Never answer the replayed handshake; shutdown must abort without waiting 30s.
+          },
+          terminateSession: async () => {},
+          close: async () => {
+            secondClosed += 1
+          },
+          setProtocolVersion: () => {}
+        }
+        return second
+      },
+      50
+    )
+
+    const shutdown = deferred<void>()
+    const runPromise = bridge.run(shutdown.promise)
+
+    await clientSide.send(INIT_REQUEST)
+    await initAnswered.promise
+
+    await clientSide.send({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
+    await replayStarted.promise
+
+    shutdown.resolve()
+    await runPromise
+
+    expect(createdCount).toBe(2)
+    expect(secondClosed).toBeGreaterThanOrEqual(1)
+    await clientSide.close()
+  })
+})

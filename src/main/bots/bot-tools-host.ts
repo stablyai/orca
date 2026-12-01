@@ -172,9 +172,8 @@ export async function botToolProblems(
   // Its chats start without them, so each row says why instead of looking ready.
   const off = acpLaunchSpecFor(cli.agent)?.botToolsOff
   if (off) {
-    return Object.fromEntries(
-      own.map((server) => [server.name, { kind: 'failed', detail: `Off: ${off}.` }])
-    )
+    const detail = `Off: ${off}.`
+    return Object.fromEntries(own.map((server) => [server.name, { kind: 'failed', detail }]))
   }
   const scoped = own.filter((server) => !remote || 'url' in server)
   // Codex runs the owner's stdio server of a taken name instead, even for a tool Orca signs in to.
@@ -183,7 +182,8 @@ export async function botToolProblems(
   // whose saved login is lost is known without a check, which would only meet the relay's refusal.
   signal?.throwIfAborted()
   const reader = await readBotToolCredentialsReader(cli.folder, scoped)
-  const lost = lostBotToolLoginProblems(scoped, await lostBotToolLogins(reader, scoped))
+  const lost = lostBotToolLoginProblems(scoped, await lostBotToolLogins(reader, scoped, signal))
+  signal?.throwIfAborted()
   const taken = { ...lost, ...codexTakenToolProblems(scoped, ownerStdioNames) }
   const skipCred = (id: string | undefined) =>
     Boolean(id && (reader.oauth(id) || reader.unreadable(id)))

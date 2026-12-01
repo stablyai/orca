@@ -5557,7 +5557,14 @@
       "openingWorkspace": "Arbeitsbereich wird geöffnet",
       "renderProcessGone": "Der Arbeitsbereich reagiert nicht mehr.",
       "statusUnreadable": "Der Status dieses Hosts konnte nicht gelesen werden. Zurückgehen und den Host erneut öffnen.",
-      "tryAgain": "Erneut versuchen"
+      "tryAgain": "Erneut versuchen",
+      "sameBuildFailed": "Dein Computer liefert noch denselben App-Build aus. Aktualisiere Orca auf deinem Computer oder prüfe die Diagnose.",
+      "generationUnreadableDetail": "Die zwischengespeicherten App-Dateien konnten nicht gelesen werden.",
+      "pageFaultDetail": "Beim Öffnen der App ist ein Fehler aufgetreten.",
+      "documentLoadTimeoutDetail": "Das Laden der App hat zu lange gedauert.",
+      "pageReadyTimeoutDetail": "Die App wurde geladen, konnte aber nicht fertig starten.",
+      "documentLoadFailedDetail": "Die Seite konnte nicht geladen werden.",
+      "diagnostics": "Diagnose"
     },
     "pageRouteUnavailable": {
       "updateTitle": "Orca aktualisieren",
@@ -5565,6 +5572,11 @@
       "updateMessageNoHost": "Diese Ansicht erfordert eine neuere Orca-Version.",
       "serverTitle": "Server nicht erreichbar",
       "serverMessage": "Das Smartphone kann den Server dieses Arbeitsbereichs über {{host}} nicht erreichen."
+    },
+    "iosTooOld": {
+      "update": "Orca benötigt iOS {{version}} oder neuer. Unter Einstellungen > Allgemein > Softwareupdate aktualisieren.",
+      "cannotUpdate": "Orca benötigt iOS {{version}} oder neuer, was auf diesem Gerät nicht installiert werden kann.",
+      "noUpdateOffered": "Wenn kein Update angeboten wird, kann Orca auf diesem Gerät nicht ausgeführt werden."
     }
   },
   "workspace": {
@@ -5840,7 +5852,12 @@
       "botsOffByTeam": "Bots sind von deinem Team ausgeschaltet, daher hat Orca diese Ausführung übersprungen.",
       "botMissing": "Der Bot, als der diese Automatisierung läuft, existiert nicht mehr.",
       "botFolderMissing": "Der Ordner des Bots ist nicht mehr verfügbar.",
-      "botPaused": "{{bot}} ist pausiert, daher hat Orca diesen Lauf übersprungen."
+      "botPaused": "{{bot}} ist pausiert, daher hat Orca diesen Lauf übersprungen.",
+      "earlierRunQueued": "Ein früherer geplanter Lauf wartete noch auf seinen Start, daher hat Orca diesen übersprungen.",
+      "precheckDidNotExit": "Die Vorprüfung wurde nicht innerhalb von {{seconds}} s beendet.",
+      "newWorkspaceDidNotStart": "Der neue Arbeitsbereich und sein Agent sind nicht innerhalb von {{seconds}} s gestartet.",
+      "chatDidNotTakeRun": "Der Chat des Agenten hat diesen Lauf nicht innerhalb von {{seconds}} s angenommen.",
+      "terminalDidNotStart": "Das Terminal des Agenten ist nicht innerhalb von {{seconds}} s gestartet."
     },
     "botTarget": {
       "fieldLabel": "Bot oder Projekt",
@@ -6528,7 +6545,11 @@
           "linked": "{{chat}} hat {{link}} mit {{items}} verknüpft"
         },
         "anotherChat": "Ein anderer Chat",
-        "anotherAgent": "Ein anderer Agent"
+        "anotherAgent": "Ein anderer Agent",
+        "forBotLead": "Für",
+        "forBot": "Für {{name}}",
+        "itemUpdate": "Eintrag-Update",
+        "itemUpdateForBot": "Eintrag-Update, für {{name}}"
       },
       "status": {
         "planned": "Geplant",
@@ -6697,7 +6718,8 @@
         "skipped": "Übersprungen",
         "notNow": "Jetzt nicht",
         "heldImagesLimit": "Deine Antworten gehen als ein Kommentar, der höchstens {{max}} Fotos aufnimmt. Entferne einige und versuche es erneut.",
-        "heldSkillsLimit": "Deine Antworten gehen als ein Kommentar, der höchstens {{max}} Skills aufnimmt. Entferne einige und versuche es erneut."
+        "heldSkillsLimit": "Deine Antworten gehen als ein Kommentar, der höchstens {{max}} Skills aufnimmt. Entferne einige und versuche es erneut.",
+        "heldTextLimit": "Deine Antworten gehen als ein Kommentar, der höchstens {{max}} Zeichen aufnimmt. Kürze eine Antwort und versuche es erneut."
       },
       "wait": {
         "offlineSave": "{{host}} ist offline. Dein Text bleibt erhalten; Sichern geht wieder, sobald er zurück ist.",
