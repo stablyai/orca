@@ -281,7 +281,10 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
             <AgentTypeIcon
               agentType={kind}
               size={badge ? 10 : 12}
-              className={cn('shrink-0', badge ? 'size-2.5' : 'size-3 opacity-65')}
+              className={cn(
+                'shrink-0 grayscale contrast-125',
+                badge ? 'size-2.5' : 'size-3 opacity-85'
+              )}
             />
           </span>
         ))}
