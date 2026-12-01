@@ -1,4 +1,7 @@
 {
+  "usage": {
+    "grokBuild": "Grok Build"
+  },
   "settings": {
     "appearance": {
       "theme": {
@@ -480,6 +483,7 @@
       "antigravitySwitched": "Switched to {{account}}. New chats use it now. Chats running a turn switch at their next message.",
       "antigravitySwitchFailed": "Antigravity account update failed.",
       "pairingInvalidMessage": "Re-pair this phone with your desktop to see its accounts.",
+      "planWindow": "Plan",
       "otherAgents": "Other agents",
       "fableWindow": "Fable",
       "mcpWindow": "MCP",

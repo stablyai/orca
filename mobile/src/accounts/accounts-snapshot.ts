@@ -44,6 +44,8 @@ const ManagedUsageReadingAccountSchema = UsageReadingAccountSchema.extend({
 
 const UsageMetadataSchema = z
   .object({
+    sharedGrokPlan: z.boolean().optional().catch(undefined),
+    isUnifiedBillingUser: z.boolean().optional().catch(undefined),
     readingAccount: UsageReadingAccountSchema.optional().catch(undefined),
     attemptedAccount: UsageReadingAccountSchema.optional().catch(undefined),
     authFailureAccount: ManagedUsageReadingAccountSchema.optional().catch(undefined)
@@ -54,6 +56,7 @@ export const ProviderRateLimitsSchema = z
   .object({
     // Any provider the host polls, so a provider added on desktop decodes here too.
     provider: z.string().min(1),
+    planType: z.string().nullish().catch(undefined),
     session: RateLimitWindowSchema.nullable(),
     weekly: RateLimitWindowSchema.nullable(),
     fableWeekly: RateLimitWindowSchema.nullable().optional(),

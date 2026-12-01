@@ -13,7 +13,10 @@ import {
   isGroupedUsagePool,
   type PoolGroupLabelIndex
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
-import { getUsageWindowSections } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import {
+  isGrokBuildUsage,
+  getUsageWindowSections
+} from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { getWindowSections } from './provider-usage-panel'
 import { USAGE_URGENT_PERCENT } from './usage-health-tone'
 import { formatPoolRosterLabel } from './usage-pool-label'
@@ -74,7 +77,7 @@ export function shortUsageLabel(
   if (section.window === p.fableWeekly) {
     return 'Fable'
   }
-  if (p.provider === 'zcode' && section.window === p.monthly) {
+  if ((p.provider === 'zcode' || isGrokBuildUsage(p)) && section.window === p.monthly) {
     return section.label
   }
   return useRemainingDuration
@@ -120,6 +123,10 @@ export function getUsageHeadlineSection(
   t?: Translate,
   scope: UsageHeadlineScope = 'primary'
 ): UsageSection | null {
+  if (isGrokBuildUsage(p) && p.weekly) {
+    const section = { label: '', window: p.weekly }
+    return { ...section, label: shortUsageLabel(p, section, true, t) }
+  }
   if (p.provider === 'cursor') {
     const primary = headlineSections(p, t, scope).find(
       (section) => section.label === CURSOR_MODELS_BUCKET_NAME

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { runProcess } from '@orca/process-host'
 import { readCursorDesktopProfile } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import { readCursorAuthSession } from './cursor-auth'
+import { cursorSessionLoginEmail } from './cursor-login-email'
 
 vi.mock('@orca/process-host', () => ({ runProcess: vi.fn() }))
 vi.mock('../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn', () => ({
@@ -25,6 +26,53 @@ beforeEach(() => {
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
   vi.restoreAllMocks()
+})
+
+it('returns a CLI email only when its auth id is the token subject', async () => {
+  const configPath = join(dir, 'cli-config.json')
+  const options = {
+    cliAuthPath: join(dir, 'auth.json'),
+    cliConfigPath: configPath,
+    desktopStateDbPath: join(dir, 'state.vscdb')
+  }
+  writeFileSync(join(dir, 'auth.json'), JSON.stringify({ accessToken: jwt }))
+  writeFileSync(
+    configPath,
+    JSON.stringify({
+      authInfo: {
+        email: 'sample@example.invalid',
+        authId: 'synthetic-other',
+        displayName: 'Sample'
+      }
+    })
+  )
+
+  const mismatched = await readCursorAuthSession(options)
+  expect(mismatched).toMatchObject({
+    status: 'ok',
+    session: { email: null, displayName: null, token: { subject: 'auth0|user_1' } }
+  })
+  if (mismatched.status !== 'ok') {
+    return
+  }
+  const planted = { ...mismatched.session, email: 'other@example.invalid' }
+  expect(await cursorSessionLoginEmail(planted, configPath)).toBeNull()
+
+  writeFileSync(
+    configPath,
+    JSON.stringify({
+      authInfo: { email: 'sample@example.invalid', authId: 'auth0|user_1', displayName: 'Sample' }
+    })
+  )
+  expect(await readCursorAuthSession(options)).toMatchObject({
+    status: 'ok',
+    session: {
+      email: 'sample@example.invalid',
+      displayName: 'Sample',
+      token: { subject: 'auth0|user_1' }
+    }
+  })
+  expect(await cursorSessionLoginEmail(planted, configPath)).toBe('sample@example.invalid')
 })
 
 it('reads the cursor-agent token from auth.dpapi when auth.json points to the Windows secret store', async () => {

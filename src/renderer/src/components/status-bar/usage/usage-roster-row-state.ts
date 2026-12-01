@@ -5,7 +5,10 @@ import {
   getOwnerNotSetUpLabel,
   getOwnerNotSetUpNote
 } from '../../../../../shared/agent-usage/status-copy/owner-not-set-up-copy'
-import { getProviderUsageStatusLabel } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
+import {
+  getProviderUsageErrorMessage,
+  getProviderUsageStatusLabel
+} from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
 
 export type UsageRosterRowState = {
   kind: 'usage' | 'loading' | 'sign-in' | 'unavailable' | 'error' | 'empty'
@@ -41,6 +44,9 @@ export function getUsageRosterRowState(
   hasUsage: boolean,
   t: Translate = translate
 ): UsageRosterRowState {
+  if (hasUsage && provider.provider === 'cursor' && provider.status === 'error') {
+    return { kind: 'error', statusLabel: null, detail: getProviderUsageErrorMessage(provider, t) }
+  }
   if (hasUsage) {
     return { kind: 'usage', statusLabel: null }
   }

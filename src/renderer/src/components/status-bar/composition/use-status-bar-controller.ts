@@ -1,3 +1,4 @@
+import { getUsageRoster, useGrokBuildResetClock } from './status-bar-usage-roster'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useFloatingWorkspaceShortcutLabel } from '@/lib/keyboard/with-shortcut-hint'
@@ -23,7 +24,6 @@ import {
   getUsageOwnerHostScope,
   useOwnerUsageRateLimits
 } from '../usage/use-owner-usage-rate-limits'
-import { isOwnerNotSetUpPlaceholder } from '../usage/owner-usage-rate-limits'
 import {
   disableAntigravityUsageMeter,
   enableAntigravityUsageMeter
@@ -37,6 +37,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   // Why: with a remote account owner the agents run there, so its usage is the one to show.
   const ownerUsage = useOwnerUsageRateLimits(localRateLimits)
   const { rateLimits, remoteOwner, refreshRemote } = ownerUsage
+  const grokQuotaClock = useGrokBuildResetClock(rateLimits)
   const remoteOwned = remoteOwner !== null
   const settings = useAppStore((s) => s.settings)
   const refreshRateLimits = useAppStore((s) => s.refreshRateLimits)
@@ -190,21 +191,21 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const showFloatingTerminalToggle =
     floatingTerminalEnabled && floatingTerminalTriggerLocation === 'status-bar'
   // Respect per-item visibility in the roster so its trigger cannot bypass hidden status items.
-  const rosterProviders = [
-    showClaude ? visibleClaude : null,
-    showCodex ? visibleCodex : null,
-    showAntigravity ? visibleAntigravity : null,
-    showOpencodeGo ? visibleOpencodeGo : null,
-    showKimi ? visibleKimi : null,
-    showMiniMax ? visibleMiniMax : null,
-    showGrok ? visibleGrok : null,
-    showCursor ? visibleCursor : null,
-    showZcode ? visibleZcode : null,
-    showMuse ? visibleMuse : null
-  ]
-    .filter((p): p is ProviderRateLimits => p !== null)
-    // Why: the usage row clips from the end, so placeholders give way first.
-    .sort((a, b) => Number(isOwnerNotSetUpPlaceholder(a)) - Number(isOwnerNotSetUpPlaceholder(b)))
+  const rosterProviders = getUsageRoster(
+    [
+      showClaude ? visibleClaude : null,
+      showCodex ? visibleCodex : null,
+      showAntigravity ? visibleAntigravity : null,
+      showOpencodeGo ? visibleOpencodeGo : null,
+      showKimi ? visibleKimi : null,
+      showMiniMax ? visibleMiniMax : null,
+      showGrok ? visibleGrok : null,
+      showCursor ? visibleCursor : null,
+      showZcode ? visibleZcode : null,
+      showMuse ? visibleMuse : null
+    ],
+    grokQuotaClock
+  )
   const hasVisibleUsageMeters = rosterProviders.length > 0
   const anyVisible = hasVisibleUsageMeters || showResourceUsage
   const isEmptyUsageState = isUsageEmptyState(rateLimits, usageSettings)

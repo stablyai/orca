@@ -83,6 +83,10 @@ export type UsageRateLimitMetadata = {
   failureKind?: UsageRateLimitFailureKind
   credentialSource?: string
   authProvenance?: string
+  /** Grok billing explicitly identified this subscription as unified. */
+  isUnifiedBillingUser?: boolean
+  /** The owning host matched this Cursor reading to its Grok subscription. */
+  sharedGrokPlan?: boolean
   lastSuccessfulSource?: UsageRateLimitSource
   /** Unix ms timestamp before which usage refetches should not be attempted (from HTTP Retry-After). */
   retryAtMs?: number

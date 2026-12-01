@@ -1,3 +1,8 @@
+import {
+  fixtureProvider as base,
+  fixtureWindow as win,
+  grokBuildReadings
+} from './usage-health-fixture-data'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -7,10 +12,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { CURSOR_MODELS_BUCKET_NAME } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
-import type {
-  ProviderRateLimits,
-  RateLimitWindow
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { AccountSwitchList } from '../accounts/AccountSwitchList'
@@ -25,7 +27,6 @@ import { UsageDisplayToggle } from './usage-meter'
 import { useAppStore } from '../../../store'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 
-const NOW = Date.now()
 const MIN = 60_000
 const HOUR = 60 * MIN
 const DAY = 24 * HOUR
@@ -40,26 +41,6 @@ const PRESETS = {
   fableOnly: { s5: null, wk: null, fable: 100 },
   fableOnlyLow: { s5: null, wk: null, fable: 40 }
 } satisfies Record<string, Preset>
-
-function win(usedPercent: number, windowMinutes: number, resetsInMs: number): RateLimitWindow {
-  return {
-    usedPercent,
-    windowMinutes,
-    resetsAt: NOW + resetsInMs + 5_000,
-    resetDescription: null
-  }
-}
-
-function base(provider: ProviderRateLimits['provider']): ProviderRateLimits {
-  return {
-    provider,
-    session: null,
-    weekly: null,
-    updatedAt: NOW - 30_000,
-    error: null,
-    status: 'ok'
-  }
-}
 
 function claudeFor(preset: Preset): ProviderRateLimits {
   return {
@@ -171,13 +152,13 @@ function RosterHarness({
 }
 
 function rosterFixture(
-  preset: Preset,
+  preset: Preset | ProviderRateLimits[],
   display: UsagePercentageDisplay,
   mode: StatusBarUsageMode = 'verbose',
   width = 480,
   claudeExtra?: Partial<ProviderRateLimits>
 ) {
-  const providers = roster(preset, claudeExtra)
+  const providers = Array.isArray(preset) ? preset : roster(preset, claudeExtra)
   return defineFixture({
     width,
     store: { usagePercentageDisplay: display, statusBarUsageMode: mode },
@@ -250,6 +231,9 @@ function cardFixture(preset: Preset, display: UsagePercentageDisplay) {
     )
   })
 }
+
+export const grokBuildBefore = rosterFixture(grokBuildReadings(false), 'used')
+export const grokBuildAfter = rosterFixture(grokBuildReadings(true), 'used')
 
 export const rosterHealthyUsed = rosterFixture(PRESETS.healthy, 'used')
 export const rosterHealthyLeft = rosterFixture(PRESETS.healthy, 'remaining')

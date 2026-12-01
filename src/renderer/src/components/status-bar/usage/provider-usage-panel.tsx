@@ -1,3 +1,4 @@
+import { getUsageDisplayName } from '../../../../../shared/agent-usage/status-copy/usage-provider-name'
 import type {
   ProviderRateLimits,
   RateLimitWindow
@@ -14,7 +15,6 @@ import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { Translate } from '@/i18n/use-translate'
 import {
-  getProviderDisplayName,
   getUsageWindowSections,
   type UsageWindowSection
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
@@ -272,7 +272,7 @@ export function ProviderPanel({
     )
   }
 
-  const name = getProviderDisplayName(p.provider)
+  const name = getUsageDisplayName(p, t)
 
   if (p.status === 'unavailable') {
     return (

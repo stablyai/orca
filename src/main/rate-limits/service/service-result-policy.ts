@@ -1,3 +1,4 @@
+import { successfulUsageMetadata } from '../providers/grok-cursor-shared-plan'
 import type {
   RateLimitWindow,
   ProviderRateLimits
@@ -71,11 +72,7 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
     if (fresh.status === 'ok') {
       return {
         ...fresh,
-        usageMetadata: {
-          ...fresh.usageMetadata,
-          lastSuccessfulSource:
-            fresh.usageMetadata?.source ?? fresh.usageMetadata?.lastSuccessfulSource
-        }
+        usageMetadata: successfulUsageMetadata(fresh.usageMetadata)
       }
     }
 

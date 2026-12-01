@@ -2,7 +2,7 @@ import { View } from 'react-native'
 import type { AccountsSnapshot } from './accounts-snapshot'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
-import { getProviderDisplayName } from '../../../src/shared/agent-usage/display/usage-provider-windows'
+import { getUsageDisplayName } from '../../../src/shared/agent-usage/status-copy/usage-provider-name'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { ProviderUsageWindows } from './ProviderUsageWindows'
@@ -95,7 +95,7 @@ export function ProviderAccountSections({
       antigravitySwitchFailedTitle(t)
     )
 
-  const others = getOtherUsageProviders(snapshot)
+  const others = getOtherUsageProviders(snapshot, now)
   return (
     <>
       {accountSwitch.supported
@@ -124,7 +124,7 @@ export function ProviderAccountSections({
             {others.map((limits) => (
               <ListRow
                 key={limits.provider}
-                title={getProviderDisplayName(limits.provider)}
+                title={getUsageDisplayName(limits, t)}
                 leading={<MobileAgentIcon agentId={limits.provider} size={16} />}
                 detail={
                   <>
