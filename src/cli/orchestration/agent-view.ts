@@ -70,6 +70,23 @@ export function printOrchestrationReceipt<TResult extends AgentViewFields>(
   }
 }
 
+/** --full prints the whole record; a failed outcome still reads ok:false and reports its stderr line. */
+export function printFullOrchestrationResult<TResult>(
+  response: RuntimeRpcSuccess<TResult>,
+  json: boolean,
+  text: (result: TResult) => string,
+  failure: OrchestrationFailure | undefined
+): void {
+  if (json && failure && failure.exitCode !== 0) {
+    console.log(JSON.stringify({ ...response, ok: false }, null, 2))
+  } else {
+    printResult(response, json, text)
+  }
+  if (failure) {
+    reportOrchestrationFailure(failure)
+  }
+}
+
 export function reportOrchestrationFailure(failure: OrchestrationFailure): void {
   process.exitCode = failure.exitCode ?? 1
   console.error(formatOrchestrationErrorLine(failure.code, failure.message, failure.level))
