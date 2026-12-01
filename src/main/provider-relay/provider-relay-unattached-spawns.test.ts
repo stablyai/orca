@@ -41,6 +41,10 @@ function daemon(state: {
   pid: number
   listed: () => ProviderRelayInfo[]
   closeFails?: boolean
+  /** An older daemon: its listing names no start. */
+  untagged?: boolean
+  /** The client reconnects to this start while the close is out. */
+  reconnectOnClose?: string
 }) {
   const requests: string[] = []
   const identity = () => ({ pid: state.pid, startedAtMs: 1, launchNonce: state.instance })
@@ -52,10 +56,18 @@ function daemon(state: {
     onDisconnected: () => () => {},
     request: async (type: string) => {
       requests.push(type)
+      if (type === 'relayClose' && state.reconnectOnClose) {
+        state.instance = state.reconnectOnClose
+      }
       if (type === 'relayClose' && state.closeFails) {
         throw new Error('relayClose timed out')
       }
-      return type === 'relayList' ? { relays: state.listed(), daemonInstance: state.instance } : {}
+      if (type !== 'relayList') {
+        return {}
+      }
+      return state.untagged
+        ? { relays: state.listed() }
+        : { relays: state.listed(), daemonInstance: state.instance }
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the channel calls only these members
@@ -135,4 +147,19 @@ it('a failed shared-agent spawn refuses but holds no chat', async () => {
   requests.length = 0
   await settleUnattachedProviderRelaySpawn(CHAT)
   expect(requests).toEqual([])
+})
+
+it('an untagged listing from a start the client reconnected to mid-close proves nothing', async () => {
+  const state = {
+    instance: 'start-a',
+    pid: process.pid,
+    listed: (): ProviderRelayInfo[] => [],
+    untagged: true,
+    reconnectOnClose: 'start-b'
+  }
+  const { channel, identity } = daemon(state)
+  const spawned = { relayId: 'relay-1', pid: 1, daemonInstance: 'start-a' }
+  await expect(
+    endUnattachedProviderRelaySpawn(LAUNCH, channel, spawned, identity())
+  ).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
 })

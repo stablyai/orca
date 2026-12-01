@@ -87,7 +87,9 @@ async function provenEnded(spawn: UnattachedSpawn): Promise<boolean> {
     // A close that fails or times out proves nothing; only the same start's listing does.
     await channel.close(relayId).catch(() => {})
     const listed = await channel.list(undefined, [relayId]).catch(() => null)
-    if (!listed || (listed.daemonInstance ?? instance) !== instance) {
+    // An untagged reply (an older daemon) speaks for whichever start the client reached by then.
+    const listedBy = listed?.daemonInstance ?? channel.client.getDaemonIdentity()?.launchNonce
+    if (!listed || listedBy !== instance) {
       return false
     }
     const info = listed.relays.find((relay) => relay.relayId === relayId)
