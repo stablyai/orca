@@ -1789,6 +1789,8 @@
       "runArchiveTitle": "Executar o script de arquivamento de {{repoName}}?",
       "archiveScriptChangedTitle": "O script de arquivamento de {{repoName}} foi alterado",
       "archiveDescription": "O orca.yaml deste repositório é executado antes que o espaço de trabalho seja excluído. Execute-o apenas se você confiar neste repositório.",
+      "archiveSharedFolderDescription": "Todos os espaços de trabalho deste projeto compartilham a pasta {{folder}}. O script de arquivamento do orca.yaml deste projeto é executado nela antes que o espaço de trabalho seja excluído. Execute-o apenas se você confiar neste projeto.",
+      "archiveSharedFolderUnnamedDescription": "Todos os espaços de trabalho deste projeto compartilham uma pasta. O script de arquivamento do orca.yaml deste projeto é executado nela antes que o espaço de trabalho seja excluído. Execute-o apenas se você confiar neste projeto.",
       "archiveScriptLabel": "Script de arquivamento",
       "newArchiveScriptLabel": "Novo script de arquivamento",
       "runOnce": "Executar uma vez",
@@ -5708,7 +5710,14 @@
       "openingWorkspace": "Abrindo espaço de trabalho",
       "renderProcessGone": "O espaço de trabalho parou de responder.",
       "statusUnreadable": "Não foi possível ler o status deste host. Volte e abra-o novamente.",
-      "tryAgain": "Tentar novamente"
+      "tryAgain": "Tentar novamente",
+      "sameBuildFailed": "Seu computador ainda está fornecendo o mesmo build do app. Atualize o Orca no seu computador ou verifique o diagnóstico.",
+      "generationUnreadableDetail": "Não foi possível ler os arquivos em cache do app.",
+      "pageFaultDetail": "O app encontrou um erro ao abrir.",
+      "documentLoadTimeoutDetail": "O app demorou demais para carregar.",
+      "pageReadyTimeoutDetail": "O app carregou, mas não terminou de iniciar.",
+      "documentLoadFailedDetail": "Não foi possível carregar a página.",
+      "diagnostics": "Diagnóstico"
     },
     "pageRouteUnavailable": {
       "updateTitle": "Atualize o Orca",
@@ -5716,6 +5725,11 @@
       "updateMessageNoHost": "Esta tela precisa de uma versão mais recente do Orca.",
       "serverTitle": "Não foi possível acessar este servidor",
       "serverMessage": "Seu celular não consegue acessar o servidor deste espaço de trabalho via {{host}}."
+    },
+    "iosTooOld": {
+      "update": "O Orca precisa do iOS {{version}} ou mais recente. Atualize-o em Ajustes > Geral > Atualização de Software.",
+      "cannotUpdate": "O Orca precisa do iOS {{version}} ou mais recente, que este dispositivo não pode instalar.",
+      "noUpdateOffered": "Se nenhuma atualização for oferecida, o Orca não poderá ser executado neste dispositivo."
     }
   },
   "workspace": {
@@ -6694,7 +6708,11 @@
           "linked": "{{chat}} vinculou {{link}} a {{items}}"
         },
         "anotherChat": "Outro chat",
-        "anotherAgent": "Outro agente"
+        "anotherAgent": "Outro agente",
+        "forBotLead": "Para",
+        "forBot": "Para {{name}}",
+        "itemUpdate": "Atualização do item",
+        "itemUpdateForBot": "Atualização do item, para {{name}}"
       },
       "status": {
         "planned": "Planejado",

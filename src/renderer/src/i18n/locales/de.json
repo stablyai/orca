@@ -7630,6 +7630,8 @@
           "vmRecipeChangedBody": "<code>orca.yaml</code> wurde seit der letzten Genehmigung geändert. Vor der Ausführung vor der VM-Bereitstellung erneut prüfen.",
           "setupRunBody": "Die <code>orca.yaml</code> dieses Repositorys wird beim Erstellen dieses Arbeitsbereichs auf deinem Rechner ausgeführt. Nur ausführen, wenn du <repo/> vertraust.",
           "archiveRunBody": "Die <code>orca.yaml</code> dieses Repositorys wird beim Entfernen dieses Arbeitsbereichs auf deinem Rechner ausgeführt. Nur ausführen, wenn du <repo/> vertraust.",
+          "archiveSharedFolderRunBody": "Alle Arbeitsbereiche dieses Projekts teilen sich den Ordner <folder/>. Das Archiv-Skript aus der <code>orca.yaml</code> dieses Projekts wird dort ausgeführt, wenn dieser Arbeitsbereich entfernt wird. Nur ausführen, wenn du <repo/> vertraust.",
+          "archiveSharedFolderChangedBody": "<code>orca.yaml</code> wurde seit der letzten Genehmigung geändert. Alle Arbeitsbereiche dieses Projekts teilen sich den Ordner <folder/>, und das Archiv-Skript wird dort ausgeführt, wenn dieser Arbeitsbereich entfernt wird.",
           "issueCommandRunBody": "Die <code>orca.yaml</code> dieses Repositorys wird beim Start dieses Arbeitsbereichs mit einem verknüpften Issue auf deinem Rechner ausgeführt. Nur ausführen, wenn du <repo/> vertraust.",
           "vmRecipeRunBody": "Die <code>orca.yaml</code> dieses Repositorys wird vor der VM-Bereitstellung auf deinem Rechner ausgeführt. Nur ausführen, wenn du <repo/> vertraust.",
           "newSetupScript": "Neues Einrichtungsskript",
@@ -26820,7 +26822,8 @@
   },
   "browserTab": {
     "agentDriving": "Ein Agent verwendet diese Seite",
-    "controlledByHost": "Gesteuert von {{host}}"
+    "controlledByHost": "Gesteuert von {{host}}",
+    "pendingPrompt": "Seite wartet auf eine Antwort"
   },
   "nativeChat": {
     "linkedMessageMissing": "Diese Nachricht wurde nicht gefunden.",
@@ -28781,7 +28784,11 @@
           "linked": "{{chat}} hat {{link}} mit {{items}} verknüpft"
         },
         "anotherChat": "Ein anderer Chat",
-        "anotherAgent": "Ein anderer Agent"
+        "anotherAgent": "Ein anderer Agent",
+        "forBotLead": "Für",
+        "forBot": "Für {{name}}",
+        "itemUpdate": "Eintrag-Update",
+        "itemUpdateForBot": "Eintrag-Update, für {{name}}"
       },
       "chatFallback": "Chat",
       "comment": {

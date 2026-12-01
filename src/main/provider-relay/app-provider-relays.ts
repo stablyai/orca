@@ -1,5 +1,7 @@
 import { connectedRelayClient } from './provider-relay-connected-client'
+import { settleUnansweredSpawn, spawnSettlingUnanswered } from './provider-relay-unanswered-spawn'
 export { dropListedProviderRelay } from './provider-relay-chat-drop'
+import { noteRuntimeReleaseUser } from '../node-runtime/managed-runtime-release-users'
 export {
   keptProviderRelaySpawnToken,
   keptRunningProviderRelayPid,
@@ -306,6 +308,8 @@ async function launchRelayed(
     front,
     client?.getDaemonIdentity()?.launchNonce
   )
+  // An earlier spawn of this chat's that went unanswered is settled before anything starts for it.
+  await settleUnansweredSpawn(client && providerRelayChannel(client), relay.chatKey)
   const spec = client ? providerRelaySpawnSpec(launch, client, installed.appVersion, relay) : null
   if (
     !client ||
@@ -315,21 +319,21 @@ async function launchRelayed(
     return null
   }
   const channel = providerRelayChannel(client)
-  let spawned: Awaited<ReturnType<ProviderRelayChannel['spawn']>>
-  try {
-    const { chatKey, markers, keep } = relay
-    const policy = policyFor(markers)
-    spawned = await channel.spawn(spec, chatKey, policy, markers.agent, keep, front?.kept)
-  } catch {
-    // An unanswered spawn may still have started the agent; the daemon ends it once no one attaches.
-    return null
-  }
+  await relay.beforeSpawn?.()
+  const { chatKey, markers, keep } = relay
+  const spawned = await spawnSettlingUnanswered(channel, chatKey, () =>
+    channel.spawn(spec, chatKey, policyFor(markers), markers.agent, keep, front?.kept)
+  )
   if (!('relayId' in spawned)) {
     return null
   }
   await refuseMovedProviderRelayFront(relay.chatKey, front, spawned.daemonInstance, () =>
     channel.close(spawned.relayId)
   )
+  // A daemon kept from an older build doesn't record, so this one does.
+  if (!spawned.releaseUsersRecorded) {
+    void noteRuntimeReleaseUser([spec.command, ...spec.args], spawned.pid)
+  }
   const child = relayedChild(channel, spawned.relayId, spawned.pid, relay)
   try {
     await child.start(0)

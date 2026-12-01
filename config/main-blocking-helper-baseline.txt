@@ -801,6 +801,7 @@
 1 src/main/network/macos-tailscale-dns-diagnostic.ts
 3 src/main/node-runtime/managed-runtime-installation.ts
 1 src/main/node-runtime/managed-runtime-release-install.ts
+1 src/main/node-runtime/managed-runtime-release-users.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check); read only when a launch runs from a managed release
 1 src/main/node-runtime/managed-runtime-release.ts
 9 src/main/notebook/python-environments.ts
 4 src/main/observability/bundle.ts
@@ -1522,7 +1523,6 @@
 1 src/shared/agent-hook-listener/transport/agent-hook-endpoint-temp-cleanup.ts # openDirectorySync replaces its own opendirSync (sync-fs count dropped by 1); same bounded sweep per endpoint publication
 4 src/shared/agent-hook-listener/transport/agent-hook-spool.ts
 1 src/shared/agent-hook-listener/transport/endpoint-publication.ts
-1 src/shared/agent-launch/installation/local-agent-install-dir-detection.ts
 2 src/shared/agent-launch/plugins/opencode/opencode-installed-plugin.ts
 4 src/shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write.ts
 1 src/shared/agent-launch/plugins/opencode/opencode-startup-prompt-install.ts
@@ -1564,6 +1564,6 @@
 6 src/shared/secure-storage/secure-path-windows-acl.ts
 2 src/shared/secure-storage/windows-security-addon.ts
 3 src/shared/shell/command-resolution/cli-fs-reads.ts # sync runner for CLI lookups; isNativeExecutable moved here from node-cli-command-resolution (16 -> 13) so withCliRuntimeOnPath has an async form
-13 src/shared/shell/command-resolution/node-cli-command-resolution.ts
+10 src/shared/shell/command-resolution/node-cli-command-resolution.ts
 1 src/shared/shell/command-resolution/nvm-version-directories.ts
 1 src/shared/shell/launch/startup-command-staging.ts

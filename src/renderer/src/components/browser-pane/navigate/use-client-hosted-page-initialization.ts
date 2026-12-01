@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, type RefObject } from 'react'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 import { useAppStore } from '@/store'
 import type { BrowserPageInitializationAction } from '../../../../../shared/browser/client-hosting/browser-page-initialization-action'
@@ -18,6 +18,7 @@ export function useClientHostedPageInitialization(
     runtimeEnvironmentId,
     workspaceId,
     worktreeId,
+    isActive,
     onUpdatePageState
   } = props
   const presentation = useAppStore(
@@ -31,6 +32,19 @@ export function useClientHostedPageInitialization(
       loadFailureRef.current = null
     }
   }, [ownedInitialization, loadFailureRef])
+  // Why: restored or newly-opened This-device panes become active without a local focus action.
+  useEffect(() => {
+    if (
+      isActive &&
+      !attachmentError &&
+      !presentation &&
+      placement !== null &&
+      typeof window !== 'undefined' &&
+      window.api?.browser
+    ) {
+      window.api.browser.notifyActiveTabChanged({ browserPageId: browserTab.id }).catch(() => {})
+    }
+  }, [attachmentError, browserTab.id, isActive, placement, presentation])
   const restoredPageUnrecovered = useRestoredClientHostedRecoveryWindow({
     ownedInitialization,
     browserPageId: browserTab.id,
