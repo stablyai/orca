@@ -321,8 +321,8 @@ describe('follow-up custody for retained worker chats', () => {
       .run(dispatchId)
     const origin = automatic ? 'automation-run' : undefined
     Object.assign(hostRef.current!, {
-      currentWork: async () => ({
-        activeTurnOpener: () => ({ body: { kind: 'message', role: 'user', origin } })
+      publishedWork: () => ({
+        activeTurnOpener: { body: { kind: 'message', role: 'user', origin } }
       })
     })
     const continued = resultOf(

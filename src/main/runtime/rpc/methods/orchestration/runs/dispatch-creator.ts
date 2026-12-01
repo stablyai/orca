@@ -15,7 +15,8 @@ import { orchestrationMailNotice } from '../../../../../../shared/agent-session/
 export function resolveDispatchCreator(
   runtime: OrcaRuntimeService,
   callerHandle: string | undefined,
-  callerSession: OrchestrationEntryCaller | undefined
+  callerSession: OrchestrationEntryCaller | undefined,
+  continuation = false
 ): DispatchCreator {
   if (!callerHandle) {
     // No declared caller resolves no parent; retain legacy Run-binding depth zero.
@@ -27,14 +28,12 @@ export function resolveDispatchCreator(
     paneKey: null
   })
   // A chat's workers report where the turn that started them came from.
-  const chatSession = sessionCallerOf(callerSession)
-  const turnSource =
-    chatSession &&
-    runtime
-      .getExternalConversationSeam()
-      ?.conversationTurn(runtimeChatHost(runtime), chatSession.sessionId)
-      ? { turnSource: 'connector' as const }
-      : {}
+  const source = dispatchTurnSource(
+    runtime,
+    sessionCallerOf(callerSession)?.sessionId,
+    continuation
+  )
+  const turnSource = source === undefined ? {} : { turnSource: source }
   if (caller.terminalHandle === null) {
     // A handle-less session: its Orca session id is its whole identity.
     return caller.orcaSessionId
@@ -56,28 +55,38 @@ export function resolveDispatchCreator(
   }
 }
 
-/** An automatic wake may continue a prior report route. Private or unverified turns cannot. */
-export async function workerDispatchCreator(
+function dispatchTurnSource(
   runtime: OrcaRuntimeService,
-  params: { from?: string; retryOf?: string },
-  caller: OrchestrationEntryCaller | undefined,
-  followUp = false
-): Promise<DispatchCreator> {
-  const creator = resolveDispatchCreator(runtime, params.from, caller)
-  if (
-    !(followUp || params.retryOf) ||
-    creator.kind === 'system' ||
-    creator.turnSource === 'connector'
-  ) {
-    return creator
+  sessionId: string | undefined,
+  continuation: boolean
+) {
+  if (!sessionId) {
+    return continuation ? ('orca' as const) : undefined
   }
-  const session = sessionCallerOf(caller)
-  const chat = session && currentChat(runtimeChatHost(runtime))
-  const work = session && (await chat?.currentWork?.(session.sessionId).catch(() => null))
-  const body = work?.activeTurnOpener()?.body
+  const seam = runtime.getExternalConversationSeam()
+  if (!seam && !continuation) {
+    return undefined
+  }
+  const chats = runtimeChatHost(runtime)
+  const opener = currentChat(chats)?.publishedWork?.(sessionId, true)?.activeTurnOpener
+  const source = seam?.conversationTurnSource(chats, sessionId, () => opener)
+  if (source || !continuation) {
+    return source
+  }
+  const body = opener?.body
   const automatic =
     body?.kind === 'message' &&
     body.role === 'user' &&
     (body.origin === 'automation-run' || orchestrationMailNotice(body.from) !== null)
-  return automatic ? creator : { ...creator, turnSource: 'orca' }
+  return automatic ? undefined : ('orca' as const)
+}
+
+/** An automatic wake may continue a prior report route. Private or unverified turns cannot. */
+export function workerDispatchCreator(
+  runtime: OrcaRuntimeService,
+  params: { from?: string; retryOf?: string },
+  caller: OrchestrationEntryCaller | undefined,
+  followUp = false
+): DispatchCreator {
+  return resolveDispatchCreator(runtime, params.from, caller, Boolean(followUp || params.retryOf))
 }

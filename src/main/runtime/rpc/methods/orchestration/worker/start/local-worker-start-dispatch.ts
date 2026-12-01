@@ -14,7 +14,7 @@ import { prepareRetainedWorkerChat } from '../follow-up/worker-follow-up-placeme
 import { assertWorkerFollowUpUnclaimed } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { WorkerEffect } from './placement/worker-placement-topology'
 
-export async function createLocalWorkerStartDispatch(
+export function createLocalWorkerStartDispatch(
   {
     runtime,
     db,
@@ -48,7 +48,7 @@ export async function createLocalWorkerStartDispatch(
     launchReceipt: OrchestrationWorkerLaunchReceipt
   }
 ) {
-  const creator = await workerDispatchCreator(runtime, params, callerSession, Boolean(followUp))
+  const creator = workerDispatchCreator(runtime, params, callerSession, Boolean(followUp))
   const retainedRun = followUp?.retainedChat ? bindRun() : undefined
   if (retainedRun && followUp) {
     qualifyLiveWorkerFollowUp(

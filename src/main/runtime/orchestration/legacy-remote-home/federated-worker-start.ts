@@ -122,7 +122,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
 
   const setupDecision = createsWorktree ? (params.setup ?? 'inherit') : 'not_applicable'
   const creationSetupSource = params.setup ? 'explicit_request' : 'orchestration_default'
-  const creator = await workerDispatchCreator(runtime, params, args.callerSession)
+  const creator = workerDispatchCreator(runtime, params, args.callerSession)
   const runId = args.bindRunId()
   const started = db.createStartingWorkerDispatch({
     creator,

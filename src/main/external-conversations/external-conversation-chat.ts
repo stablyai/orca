@@ -25,6 +25,9 @@ import {
 import type { StructuredAgentTurnHost } from '../runtime/orchestration/turn-delivery/send-agent-turn'
 import { refusalOf } from './external-conversation-chain'
 import { refused, type Delivery } from './external-conversation-types'
+import { conversationTurnKind } from './external-conversation-turn-state'
+import type { ExternalConversationSeamDeps } from './external-conversation-host'
+import type { ChatDeliveries } from './external-conversation-chat-delivery'
 /** The pane key a chat's status row is published under: its conversation's. */
 export { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
 
@@ -132,35 +135,53 @@ export function watchChatNews(
   }
 }
 
-/** Whether mail finishing its conversation's ask (isConversationReport) opened the chat's running turn;
- *  read from its journal, so it holds across watches and restarts. */
-export function runningTurnOpenedByConversationReport(
-  chats: ConversationChatHost | undefined,
-  sessionId: string
-): boolean {
-  const opener = currentChat(chats)?.publishedWork(sessionId)?.activeTurnOpener
-  return opener ? isConversationReport(opener.body) : false
-}
-
 /** Whether a chat's running turn is its conversation's (conversationOwnsTurn): a delivery it took
  *  (`pending`), a continuation claiming the link's requests, or mail finishing its ask. */
-export function chatTurnFacts(
+function chatTurnFacts(
   chats: ConversationChatHost | undefined,
   store: ExternalConversationLinkStore,
-  pending: (sessionId: string) => boolean
+  pending: (sessionId: string) => boolean,
+  openerOf = (id: string) => currentChat(chats)?.publishedWork(id)?.activeTurnOpener
 ) {
   // A continuation answering this link's requests a restart or usage limit cut: durable, unlike a
   // delivery's mark. One claiming another conversation's (the chat moved since) is not this one's.
   const claimed = (sessionId: string): boolean => {
-    const opener = currentChat(chats)?.publishedWork(sessionId)?.activeTurnOpener
+    const opener = openerOf(sessionId)
     const claim = opener?.body.kind === 'message' ? opener.body.connectorClaim : undefined
     const link = claim && findLinkForSession(store, sessionId)?.link
     return !!link && claim.origin.some((stamp) => sameConversation(link, stamp.conversation))
   }
   return {
     delivered: (sessionId: string) => pending(sessionId) || claimed(sessionId),
-    reported: (sessionId: string) => runningTurnOpenedByConversationReport(chats, sessionId)
+    reported: (sessionId: string) => {
+      const opener = openerOf(sessionId)
+      return opener ? isConversationReport(opener.body) : false
+    }
   }
+}
+
+export type ChatTurnOpenerReader = NonNullable<Parameters<typeof chatTurnFacts>[3]>
+
+/** A direct delivery can hold worker status open. A report carries only its answer route. */
+export function linkedChatTurnSource(
+  deps: Pick<ExternalConversationSeamDeps, 'store' | 'slackMirror'>,
+  deliveries: Pick<ChatDeliveries, 'pending'>,
+  chats: ConversationChatHost | undefined,
+  sessionId: string,
+  openerOf?: ChatTurnOpenerReader
+): 'connector' | 'connector-inherited' | undefined {
+  const linked = findLinkForSession(deps.store, sessionId)
+  if (!linked) {
+    return undefined
+  }
+  const facts = chatTurnFacts(chats, deps.store, (id) => deliveries.pending(id), openerOf)
+  const kind = conversationTurnKind(linked.link, facts)
+  if (kind === 'report') {
+    return 'connector-inherited'
+  }
+  return kind === 'delivery' || deps.slackMirror?.()?.turnPosted(sessionId)
+    ? 'connector'
+    : undefined
 }
 
 export function callerFor(link: Pick<ExternalConversationLink, 'sessionId'>): {

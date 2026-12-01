@@ -167,7 +167,7 @@ export async function startRemoteOwnedWorker(
       ? await resolveCrossMachineChildParent(runtime, params.from, ctx.orchestrationCaller)
       : undefined
   const lineage = await forwardedChatLineage(runtime, db, params, ctx.orchestrationCaller, server)
-  const creator = await workerDispatchCreator(runtime, params, ctx.orchestrationCaller)
+  const creator = workerDispatchCreator(runtime, params, ctx.orchestrationCaller)
   const { run } = bindRun()
   // An older CLI sends no request ID; the start still runs, but a retry cannot find it.
   const forward = remoteForwardKey(runtime, ctx, params.from, callerRequestId ?? randomUUID())!

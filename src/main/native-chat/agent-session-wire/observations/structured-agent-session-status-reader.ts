@@ -133,5 +133,11 @@ export function createStructuredAgentSessionStatusReader(
       : null
   }
 
-  return Object.assign(read, { work, workFrame })
+  const cachedWork = (sessionId: string) => {
+    const journal = deps.sessions.get(sessionId)?.journal
+    const captured = journal && capture(sessionId, journal)()
+    const result = journal && captured && projections.currentWorkSql(journal, captured)?.result
+    return result?.kind === 'state' ? result.state : undefined
+  }
+  return Object.assign(read, { work, workFrame, cachedWork })
 }
