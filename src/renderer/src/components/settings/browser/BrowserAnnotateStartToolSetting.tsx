@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
   BROWSER_ANNOTATE_BUTTON_START_SETTINGS,
@@ -21,6 +22,7 @@ export function BrowserAnnotateStartToolSetting({
 }: BrowserAnnotateStartToolSettingProps): React.JSX.Element {
   const t = useTranslate()
   const entry = getBrowserAnnotateStartToolSearchEntry()
+  const labelId = useId()
   const labels: Record<BrowserAnnotateButtonStartSetting, string> = {
     copy: t('settings.browser.annotateStartTool.grab', 'Grab'),
     annotate: t('settings.browser.annotateStartTool.annotate', 'Annotate'),
@@ -36,7 +38,7 @@ export function BrowserAnnotateStartToolSetting({
       className="flex items-start justify-between gap-4 py-3"
     >
       <div className="space-y-0.5">
-        <Label>{entry.title}</Label>
+        <Label id={labelId}>{entry.title}</Label>
         <p className="text-xs text-muted-foreground">{entry.description}</p>
       </div>
       <Select
@@ -49,7 +51,7 @@ export function BrowserAnnotateStartToolSetting({
           })
         }
       >
-        <SelectTrigger size="xs" className="w-36 shrink-0">
+        <SelectTrigger size="xs" className="w-36 shrink-0" aria-labelledby={labelId}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

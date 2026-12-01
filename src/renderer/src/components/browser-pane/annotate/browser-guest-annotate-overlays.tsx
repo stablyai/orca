@@ -34,8 +34,7 @@ import { BrowserAnnotatePaletteNotes } from './palette/browser-annotate-palette-
 import { BrowserAnnotationSendMenuContent } from './delivery/BrowserAnnotationSendMenuContent'
 import { browserAnnotatePaletteHint } from './palette/browser-annotate-palette-hint'
 import type { BrowserAnnotateToolSwitch } from './palette/use-browser-annotate-tool-switch'
-import type { BrowserAnnotateTool } from './palette/browser-annotate-tool-types'
-import { useBrowserAnnotateStartTool } from './palette/use-browser-annotate-start-tool'
+import { useRememberedToolSelect } from './palette/use-browser-annotate-start-tool'
 
 /** Pair guest tools with all their result overlays so every surface that arms a picker can display its result. */
 export function BrowserGuestAnnotateOverlays({
@@ -121,15 +120,7 @@ export function BrowserGuestAnnotateOverlays({
   } = annotationSend
 
   const activeTool = toolSwitch?.activeTool ?? null
-  const selectTool = toolSwitch?.selectTool
-  const { rememberTool } = useBrowserAnnotateStartTool()
-  const selectPaletteTool = useCallback(
-    (tool: BrowserAnnotateTool): void => {
-      rememberTool(tool)
-      selectTool?.(tool)
-    },
-    [rememberTool, selectTool]
-  )
+  const selectPaletteTool = useRememberedToolSelect(toolSwitch?.selectTool)
   const drafts = useBrowserAnnotationDrafts(activeTool !== null)
   if (activeTool !== 'annotate' && notesOpen) {
     setNotesOpen(false)

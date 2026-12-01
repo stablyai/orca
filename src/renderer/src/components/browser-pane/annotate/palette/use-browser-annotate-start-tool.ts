@@ -23,3 +23,17 @@ export function useBrowserAnnotateStartTool(): {
   }, [])
   return { startTool, rememberTool }
 }
+
+/** Wraps a palette tool switch so its picks feed the Last used choice. */
+export function useRememberedToolSelect(
+  selectTool: ((tool: BrowserAnnotateStartTool) => void) | undefined
+): (tool: BrowserAnnotateStartTool) => void {
+  const { rememberTool } = useBrowserAnnotateStartTool()
+  return useCallback(
+    (tool: BrowserAnnotateStartTool): void => {
+      rememberTool(tool)
+      selectTool?.(tool)
+    },
+    [rememberTool, selectTool]
+  )
+}
