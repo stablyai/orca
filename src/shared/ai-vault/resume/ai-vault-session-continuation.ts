@@ -2,6 +2,7 @@ import type { AgentSessionContinuationRequest } from '../../agent-session/conver
 import type { AiVaultSession, AiVaultSessionPreviewMessage } from '../contracts/ai-vault-types'
 import { isAiVaultDatabaseAgent } from '../contracts/ai-vault-session-handoff'
 import { isCursorAcpSessionRow } from '../session-display/cursor-acp-session-path'
+import { isOrcaJournalSessionPath } from '../session-display/orca-journal-session-path'
 
 export function canContinueAiVaultSessionInNewSession(
   session: AiVaultSession,
@@ -69,7 +70,11 @@ function previewTranscript(session: AiVaultContinuationSession): string {
 
 function vaultTranscriptPath(session: Pick<AiVaultSession, 'agent' | 'filePath'>): string | null {
   // These rows name an account-wide database; handing that path over would expose every conversation in it.
-  if (isAiVaultDatabaseAgent(session.agent) || isCursorAcpSessionRow(session)) {
+  if (
+    isAiVaultDatabaseAgent(session.agent) ||
+    isCursorAcpSessionRow(session) ||
+    isOrcaJournalSessionPath(session.filePath)
+  ) {
     return null
   }
   return session.filePath.trim() || null

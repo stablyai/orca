@@ -419,6 +419,8 @@
     "hostStatus": {
       "continuedOutside": "已在此聊天之外继续",
       "continuedOutsideRewound": "已在此聊天之外继续。上方较早的回复已不在此对话的历史记录中",
+      "antigravityOutdated": "您的 Antigravity CLI 版本低于 1.5.15。当此对话进入空闲状态时，后台子代理可能会被停止；已完成的后台命令可能要在您发送下一条消息后才会显示。请运行 \"agy update\"，然后开始新的对话。",
+      "antigravityUpdated": "Antigravity CLI 已更新。开始新对话即可使用新版本。",
       "historyItemTooLarge": "聊天的这一部分过大，无法显示",
       "historyRepaired": "此聊天的部分历史记录无法加载"
     },
@@ -1614,6 +1616,11 @@
       "disableLineWrap": "关闭自动换行",
       "codeLabel": "代码"
     },
+    "markdownCarousel": {
+      "label": "图集",
+      "previous": "上一张图片",
+      "next": "下一张图片"
+    },
     "markdownCallout": {
       "note": "备注",
       "tip": "提示",
@@ -1723,6 +1730,8 @@
       "runArchiveTitle": "运行 {{repoName}} 的归档脚本？",
       "archiveScriptChangedTitle": "{{repoName}} 的归档脚本已更改",
       "archiveDescription": "此仓库的 orca.yaml 会在删除工作区之前运行，请仅在信任此仓库时运行",
+      "archiveSharedFolderDescription": "此项目的所有工作区共享文件夹 {{folder}}。此项目 orca.yaml 中的归档脚本会在删除工作区之前在该文件夹中运行，请仅在信任此项目时运行",
+      "archiveSharedFolderUnnamedDescription": "此项目的所有工作区共享一个文件夹。此项目 orca.yaml 中的归档脚本会在删除工作区之前在该文件夹中运行，请仅在信任此项目时运行",
       "archiveScriptLabel": "归档脚本",
       "newArchiveScriptLabel": "新归档脚本",
       "runOnce": "运行一次",
@@ -5538,14 +5547,21 @@
       "downloadFailed": "无法从此主机下载最新版本的应用",
       "hostProfileUnreadable": "无法在此设备上读取此主机的信息。请重试",
       "isolationUnavailable": "此设备的 WebView 版本过旧，无法安全打开工作区",
-      "isolationUnavailableAndroid": "Orca 需要 Android System WebView 或 Chrome 101 及以上版本。请在 Play 商店中更新，或在“开发者选项 > WebView 实现”中选择较新的版本",
+      "isolationUnavailableAndroid": "Orca 需要 Android System WebView 或 Chrome 99 及以上版本。请在 Play 商店中更新，或在“开发者选项 > WebView 实现”中选择较新的版本",
       "webViewInUse": "此设备使用的是 {{name}} {{version}}",
       "openingWorkspace": "正在打开工作区",
       "renderProcessGone": "工作区已停止响应",
       "statusUnreadable": "无法读取此主机的状态。请返回后重新打开",
       "tryAgain": "重试",
       "downloadingLatestApp": "正在下载最新版本的应用",
-      "downloadProgressFromHost": "来自 {{host}} · {{progress}}"
+      "downloadProgressFromHost": "来自 {{host}} · {{progress}}",
+      "sameBuildFailed": "你的电脑仍在提供相同的应用构建。请在电脑上更新 Orca 或查看诊断信息。",
+      "generationUnreadableDetail": "无法读取已缓存的应用文件。",
+      "pageFaultDetail": "应用打开时发生错误。",
+      "documentLoadTimeoutDetail": "应用加载时间过长。",
+      "pageReadyTimeoutDetail": "应用已加载，但未能完成启动。",
+      "documentLoadFailedDetail": "无法加载页面。",
+      "diagnostics": "诊断"
     },
     "pageRouteUnavailable": {
       "updateTitle": "更新 Orca",
@@ -5553,6 +5569,11 @@
       "updateMessageNoHost": "此页面需要更新版本的 Orca",
       "serverTitle": "无法连接此服务器",
       "serverMessage": "你的手机无法通过 {{host}} 连接到此工作区的服务器"
+    },
+    "iosTooOld": {
+      "update": "Orca 需要 iOS {{version}} 及以上版本。请在“设置 > 通用 > 软件更新”中更新",
+      "cannotUpdate": "Orca 需要 iOS {{version}} 及以上版本，此设备无法安装",
+      "noUpdateOffered": "如果未提示更新，Orca 无法在此设备上运行"
     }
   },
   "workspace": {
@@ -5828,7 +5849,12 @@
       "botsOffByTeam": "你的团队已关闭 Bots，因此 Orca 跳过了此次运行",
       "botMissing": "运行这个自动化的机器人已不存在",
       "botFolderMissing": "机器人的文件夹已不可用",
-      "botPaused": "{{bot}} 已暂停，因此 Orca 跳过了这次运行"
+      "botPaused": "{{bot}} 已暂停，因此 Orca 跳过了这次运行",
+      "earlierRunQueued": "之前的计划运行仍在等待启动，因此 Orca 跳过了这次运行。",
+      "precheckDidNotExit": "预检未在 {{seconds}} 秒内退出。",
+      "newWorkspaceDidNotStart": "新工作区及其代理未在 {{seconds}} 秒内启动。",
+      "chatDidNotTakeRun": "代理的聊天未在 {{seconds}} 秒内接收此运行。",
+      "terminalDidNotStart": "代理的终端未在 {{seconds}} 秒内启动。"
     },
     "botTarget": {
       "fieldLabel": "Bot 或项目",
@@ -6891,7 +6917,11 @@
           "linked": "{{chat}} 将 {{link}} 关联到 {{items}}"
         },
         "anotherChat": "另一个聊天",
-        "anotherAgent": "另一个智能体"
+        "anotherAgent": "另一个智能体",
+        "forBotLead": "致",
+        "forBot": "致 {{name}}",
+        "itemUpdate": "事项更新",
+        "itemUpdateForBot": "事项更新，致 {{name}}"
       },
       "status": {
         "planned": "已计划",
@@ -7073,7 +7103,8 @@
         "skipped": "已跳过",
         "notNow": "暂不",
         "heldImagesLimit": "你的回答会作为一条评论发送，一条评论最多包含 {{max}} 张照片。请移除一些后重试",
-        "heldSkillsLimit": "你的回答会作为一条评论发送，一条评论最多包含 {{max}} 个技能。请移除一些后重试"
+        "heldSkillsLimit": "你的回答会作为一条评论发送，一条评论最多包含 {{max}} 个技能。请移除一些后重试",
+        "heldTextLimit": "你的回答会作为一条评论发送，一条评论最多包含 {{max}} 个字符。请缩短某个回答后重试"
       },
       "write": {
         "unknown": "发送时连接中断，内容可能已经送达。重新连接后请先查看“活动”，再决定是否重新发送",
@@ -7507,6 +7538,7 @@
       "signInMissing": "{{agent}} 未登录",
       "signInHeld": "由 {{agent}} 保管",
       "wontStart": "无法启动",
+      "keyMissing": "找不到已保存的密钥",
       "unconfirmed": "未确认",
       "checkAgain": "重新检查",
       "uses": "用途",
@@ -7674,6 +7706,7 @@
         "rateLimited": "尝试次数过多。请等待一分钟，然后重试",
         "slackUnavailable": "Slack 未响应。请重试",
         "slackRefused": "Slack 拒绝设置该应用",
+        "slackRefusedReason": "Slack 拒绝设置该应用：{{reason}}",
         "unknownBot": "Orca Cloud 尚未识别此 bot。请过一分钟后重试",
         "wrongWorkspace": "此 bot 的 Slack 应用位于另一个工作区。请先将其从 Slack 中移除",
         "notInstalled": "请先将此 bot 添加到 Slack",
@@ -8712,7 +8745,6 @@
     "fromPlugins": "来自插件",
     "inYourAgents": "来自你的智能体",
     "needsSignIn": "需要登录",
-    "wontStart": "无法启动",
     "signIn": "登录",
     "projectsOnly": "仅限 {{projects}}",
     "moreFor": "{{name}} 的更多操作",
@@ -8762,8 +8794,7 @@
     "workspacesCount": "{{count}} 个工作区",
     "workspacesAllButCount": "除 {{count}} 个外的全部",
     "headerMissing": "填写 {{header}} 后才能添加此服务器",
-    "servers": "服务器",
-    "unreadable": "无法打开已保存的登录或密钥。请重新登录。"
+    "servers": "服务器"
   },
   "chats": {
     "delete": {

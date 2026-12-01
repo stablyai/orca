@@ -426,6 +426,8 @@
     "hostStatus": {
       "continuedOutside": "Poursuivi en dehors de ce chat.",
       "continuedOutsideRewound": "Poursuivi en dehors de ce chat. Les réponses précédentes ne font plus partie de l'historique de cette conversation.",
+      "antigravityOutdated": "Votre Antigravity CLI est antérieure à la version 1.5.15. Un sous-agent en arrière-plan peut être arrêté lorsque cette discussion devient inactive, et une commande en arrière-plan terminée peut ne s’afficher qu’après votre prochain message. Exécutez \"agy update\", puis démarrez une nouvelle discussion.",
+      "antigravityUpdated": "Antigravity CLI mise à jour. Démarrez une nouvelle discussion pour utiliser la nouvelle version.",
       "historyItemTooLarge": "Cette partie du chat était trop volumineuse pour être affichée.",
       "historyRepaired": "Une partie de l'historique de ce chat n'a pas pu être chargée."
     },
@@ -1668,6 +1670,11 @@
       "disableLineWrap": "Désactiver le retour à la ligne",
       "codeLabel": "Code"
     },
+    "markdownCarousel": {
+      "label": "Carrousel d’images",
+      "previous": "Image précédente",
+      "next": "Image suivante"
+    },
     "markdownCallout": {
       "note": "Remarque",
       "tip": "Conseil",
@@ -1777,6 +1784,8 @@
       "runArchiveTitle": "Exécuter le script d'archivage de {{repoName}} ?",
       "archiveScriptChangedTitle": "Le script d'archivage de {{repoName}} a changé",
       "archiveDescription": "Le fichier orca.yaml de ce dépôt s'exécute avant la suppression de l'espace de travail. Ne l'exécutez que si vous faites confiance à ce dépôt.",
+      "archiveSharedFolderDescription": "Tous les espaces de travail de ce projet partagent le dossier {{folder}}. Le script d'archivage du fichier orca.yaml de ce projet s'y exécute avant la suppression de l'espace de travail. Ne l'exécutez que si vous faites confiance à ce projet.",
+      "archiveSharedFolderUnnamedDescription": "Tous les espaces de travail de ce projet partagent un même dossier. Le script d'archivage du fichier orca.yaml de ce projet s'y exécute avant la suppression de l'espace de travail. Ne l'exécutez que si vous faites confiance à ce projet.",
       "archiveScriptLabel": "Script d'archivage",
       "newArchiveScriptLabel": "Nouveau script d'archivage",
       "runOnce": "Exécuter une fois",
@@ -5696,12 +5705,19 @@
       "downloadingLatestApp": "Téléchargement de la dernière version",
       "hostProfileUnreadable": "Impossible de lire les informations de cet hôte sur votre appareil. Réessayez.",
       "isolationUnavailable": "La WebView de cet appareil est trop ancienne pour ouvrir l'espace de travail en toute sécurité.",
-      "isolationUnavailableAndroid": "Orca nécessite Android System WebView ou Chrome 101 ou version ultérieure. Mettez-le à jour depuis le Play Store, ou choisissez une version plus récente dans Options pour les développeurs > Implémentation WebView.",
+      "isolationUnavailableAndroid": "Orca nécessite Android System WebView ou Chrome 99 ou version ultérieure. Mettez-le à jour depuis le Play Store, ou choisissez une version plus récente dans Options pour les développeurs > Implémentation WebView.",
       "webViewInUse": "Cet appareil dispose de {{name}} {{version}}.",
       "openingWorkspace": "Ouverture de l'espace de travail",
       "renderProcessGone": "L'espace de travail ne répond plus.",
       "statusUnreadable": "Impossible de lire l'état de cet hôte. Revenez en arrière, puis rouvrez-le.",
-      "tryAgain": "Réessayer"
+      "tryAgain": "Réessayer",
+      "sameBuildFailed": "Votre ordinateur fournit toujours la même version de l’application. Mettez à jour Orca sur votre ordinateur ou consultez le diagnostic.",
+      "generationUnreadableDetail": "Impossible de lire les fichiers en cache de l’application.",
+      "pageFaultDetail": "L’application a rencontré une erreur lors de l’ouverture.",
+      "documentLoadTimeoutDetail": "Le chargement de l’application a pris trop de temps.",
+      "pageReadyTimeoutDetail": "L’application s’est chargée, mais n’a pas terminé son démarrage.",
+      "documentLoadFailedDetail": "Impossible de charger la page.",
+      "diagnostics": "Diagnostic"
     },
     "pageRouteUnavailable": {
       "updateTitle": "Mettre Orca à jour",
@@ -5709,6 +5725,11 @@
       "updateMessageNoHost": "Cet écran nécessite une version plus récente d'Orca.",
       "serverTitle": "Impossible de joindre ce serveur",
       "serverMessage": "Votre téléphone ne parvient pas à joindre le serveur de cet espace de travail via {{host}}."
+    },
+    "iosTooOld": {
+      "update": "Orca nécessite iOS {{version}} ou version ultérieure. Mettez-le à jour dans Réglages > Général > Mise à jour logicielle.",
+      "cannotUpdate": "Orca nécessite iOS {{version}} ou version ultérieure, que cet appareil ne peut pas installer.",
+      "noUpdateOffered": "Si aucune mise à jour n'est proposée, Orca ne peut pas fonctionner sur cet appareil."
     }
   },
   "workspace": {
@@ -5989,7 +6010,12 @@
       "botsOffByTeam": "Les bots sont désactivés par votre équipe ; Orca a donc ignoré cette exécution.",
       "botMissing": "Le bot sous lequel cette automatisation s’exécute n’existe plus.",
       "botFolderMissing": "Le dossier du bot n’est plus disponible.",
-      "botPaused": "{{bot}} est en pause, donc Orca a ignoré cette exécution."
+      "botPaused": "{{bot}} est en pause, donc Orca a ignoré cette exécution.",
+      "earlierRunQueued": "Une exécution planifiée précédente attendait encore de démarrer, Orca a donc ignoré celle-ci.",
+      "precheckDidNotExit": "La vérification préalable ne s'est pas terminée en {{seconds}} s.",
+      "newWorkspaceDidNotStart": "Le nouvel espace de travail et son agent n'ont pas démarré en {{seconds}} s.",
+      "chatDidNotTakeRun": "Le chat de l'agent n'a pas pris cette exécution en {{seconds}} s.",
+      "terminalDidNotStart": "Le terminal de l'agent n'a pas démarré en {{seconds}} s."
     },
     "botTarget": {
       "fieldLabel": "Bot ou projet",
@@ -6687,7 +6713,11 @@
           "linked": "{{chat}} a lié {{link}} à {{items}}"
         },
         "anotherChat": "Un autre chat",
-        "anotherAgent": "Un autre agent"
+        "anotherAgent": "Un autre agent",
+        "forBotLead": "Pour",
+        "forBot": "Pour {{name}}",
+        "itemUpdate": "Mise à jour de l’élément",
+        "itemUpdateForBot": "Mise à jour de l’élément, pour {{name}}"
       },
       "status": {
         "planned": "Planifié",
@@ -6859,7 +6889,8 @@
         "skipped": "Ignorées",
         "notNow": "Pas maintenant",
         "heldImagesLimit": "Vos réponses partent en un seul commentaire, qui accepte au plus {{max}} photos. Retirez-en quelques-unes et réessayez.",
-        "heldSkillsLimit": "Vos réponses partent en un seul commentaire, qui accepte au plus {{max}} skills. Retirez-en quelques-uns et réessayez."
+        "heldSkillsLimit": "Vos réponses partent en un seul commentaire, qui accepte au plus {{max}} skills. Retirez-en quelques-uns et réessayez.",
+        "heldTextLimit": "Vos réponses partent en un seul commentaire, qui accepte au plus {{max}} caractères. Raccourcissez une réponse et réessayez."
       },
       "wait": {
         "offlineSave": "{{host}} est hors ligne. Votre texte est conservé ; Enregistrer fonctionnera de nouveau à son retour.",
@@ -7263,6 +7294,7 @@
       "signInMissing": "{{agent}} n’est pas connecté",
       "signInHeld": "Gérée par {{agent}}",
       "wontStart": "Ne démarre pas",
+      "keyMissing": "La clé enregistrée est manquante",
       "unconfirmed": "Non confirmé",
       "checkAgain": "Revérifier",
       "uses": "Utilise",
@@ -7974,6 +8006,7 @@
         "rateLimited": "Trop de tentatives. Attendez une minute, puis réessayez.",
         "slackUnavailable": "Slack n’a pas répondu. Réessayez.",
         "slackRefused": "Slack a refusé de configurer l’app.",
+        "slackRefusedReason": "Slack a refusé de configurer l’app : {{reason}}",
         "unknownBot": "Orca Cloud n’a pas encore vu ce bot. Réessayez dans une minute.",
         "wrongWorkspace": "L’app Slack de ce bot se trouve dans un autre espace de travail. Retirez-la d’abord de Slack.",
         "notInstalled": "Ajoutez d’abord ce bot à Slack.",
@@ -8485,7 +8518,6 @@
     "fromPlugins": "Issus de plugins",
     "inYourAgents": "Dans vos agents",
     "needsSignIn": "Connexion requise",
-    "wontStart": "Ne démarre pas",
     "signIn": "Se connecter",
     "projectsOnly": "{{projects}} uniquement",
     "moreFor": "Plus d'actions pour {{name}}",
@@ -8535,8 +8567,7 @@
     "workspacesCount": "{{count}} espaces de travail",
     "workspacesAllButCount": "Tous sauf {{count}}",
     "headerMissing": "Renseignez {{header}} pour ajouter ce serveur.",
-    "servers": "Serveurs",
-    "unreadable": "La connexion ou la clé enregistrée ne peut pas être ouverte. Reconnectez-vous."
+    "servers": "Serveurs"
   },
   "hostFolders": {
     "chooseFolderTitle": "Choisir un dossier",

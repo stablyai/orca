@@ -25,7 +25,8 @@ export function visibleGraphChangedWorktrees(
       !prev ||
       prev.ptyId !== leaf.ptyId ||
       prev.connected !== leaf.connected ||
-      prev.paneTitle !== leaf.paneTitle
+      prev.paneTitle !== leaf.paneTitle ||
+      prev.paneTitleAuthoritativeRevision !== leaf.paneTitleAuthoritativeRevision
     ) {
       changed.add(leaf.worktreeId)
     }

@@ -2,6 +2,7 @@
 // downgraded since drives a newer daemon's kept relays with them (hello at that daemon's version).
 import type { ToolRelayFrontKept } from './daemon-tool-relay-front-protocol'
 export const PROVIDER_RELAY_PROTOCOL_VERSION = 63
+export const TOOL_RELAY_FRONT_PROTOCOL_VERSION = 65
 
 export type ProviderRelayCapability =
   | 'providerRelay'
@@ -108,7 +109,8 @@ export type ProviderRelayRequest =
   /** Several relays' acks in one request; `results` answers each in order, `{ error }` for a refused one. */
   | { id: string; type: 'relayAcks'; payload: { acks: ProviderRelayAckPayload[] } }
   | { id: string; type: 'relayClose'; payload: { relayId: string; grace?: 'brief' } }
-  | { id: string; type: 'relayList' }
+  /** `relayIds`, else `chatKeys`, lists only those relays; a daemon from before a filter lists all. */
+  | { id: string; type: 'relayList'; payload?: { relayIds?: string[]; chatKeys?: string[] } }
   | {
       id: string
       type: 'relayDetach'
@@ -150,7 +152,13 @@ export const RELAY_LIST_NAMED_MAX = 1024
  * holds the agent without racing a reconnect's new hello. Older daemons omit it.
  */
 export type ProviderRelaySpawnResult =
-  | { relayId: string; pid: number; daemonInstance?: string }
+  | {
+      relayId: string
+      pid: number
+      daemonInstance?: string
+      /** The daemon recorded the agent as a user of the runtime release it runs; older daemons omit it. */
+      releaseUsersRecorded?: true
+    }
   | { spawnError: { code: string; message: string } }
   | { refused: 'stale-bundle' | 'unavailable' }
 
@@ -339,6 +347,8 @@ export function providerRelayRequirementsMet(
 export type ProviderRelayListResult = {
   relays: ProviderRelayInfo[]
   daemonInstance?: string
+  /** It answers a `chatKeys` list with those chats alone; an older daemon lists every relay. */
+  listsChats?: true
   /** Its relays carry `outputEnded`; an older daemon's exited relays may still be draining. */
   reportsOutputEnded?: true
 }

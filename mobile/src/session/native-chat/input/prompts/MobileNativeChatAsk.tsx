@@ -12,7 +12,6 @@ import type { AgentJournalFreeTextInput } from '../../../../../../src/shared/age
 import {
   askAcceptsEmptyAnswer,
   askConfirmAction,
-  askQuestionShowsPreviews,
   askConfirmLabel,
   askTypedText,
   askUnansweredRequired,
@@ -27,7 +26,6 @@ import type { MobileTextInputHandle } from '../../../../platform/text-input/text
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { MobileNativeChatCardHeaderAction } from './MobileNativeChatCardHeaderAction'
 import { MobileNativeChatQuestionText } from '../../transcript/message-content/MobileNativeChatQuestionText'
-import { useMobileNativeChatAskAutoAdvance } from './use-mobile-native-chat-ask-auto-advance'
 import {
   useMobileNativeChatAskAnswers,
   type MobileNativeChatAskDrafts
@@ -59,8 +57,10 @@ type Props = {
   questionKeys?: readonly string[]
   /** Unsent picks and typed words kept by question key, so a card that closes opens with them. */
   drafts?: MobileNativeChatAskDrafts
-  /** How many lines the answer box opens at and grows to; 3 and 7 by default. */
+  /** How many lines the answer box opens at and grows to; 1 and 4 by default. */
   answerLines?: { min: number; max: number }
+  /** False while the card is hidden/collapsed so a free-text box never steals focus mid-typing. */
+  autoFocus?: boolean
 }
 
 // Sentinel index for the free-text "Other…" row (never a real option index).
@@ -79,7 +79,8 @@ export function MobileNativeChatAsk({
   notice,
   questionKeys,
   drafts,
-  answerLines
+  answerLines,
+  autoFocus = true
 }: Props): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -111,7 +112,6 @@ export function MobileNativeChatAsk({
   const submitting = isLocalPending(operation) || answerPending
   const cancelBusy = busyControl === 'cancel' && isLocalPending(operation)
   const confirmBusy = submitting && !cancelBusy
-  const autoAdvance = useMobileNativeChatAskAutoAdvance(submitting)
   const [shownKeys, setShownKeys] = useState(questionKeys)
   // Counts lines answered elsewhere while on screen: the line that takes over opens as showStep opens it.
   const [stepsGone, setStepsGone] = useState(0)
@@ -127,8 +127,6 @@ export function MobileNativeChatAsk({
         const at = shownKeys.indexOf(key)
         return at === -1 ? fill(qi) : values[at]!
       })
-    // A pending auto-advance holds the old lines' picks.
-    autoAdvance.cancel()
     setShownKeys(questionKeys)
     setSelections(carry(selections, (qi) => [...(seeds[qi]?.picks ?? [])]))
     setOtherText(carry(otherText, (qi) => seeds[qi]?.other ?? ''))
@@ -155,7 +153,7 @@ export function MobileNativeChatAsk({
   const acceptsEmpty = (qi: number): boolean =>
     askAcceptsEmptyAnswer(prompt.questions[qi], freeTextInputs?.[qi])
 
-  // Delay single-select advance to show the choice; Other still needs text.
+  // Tapping an option only selects it on mobile; Next/Send commits so a stray tap never answers.
   const toggle = (qi: number, optIndex: number, multi: boolean, choosing = false): void => {
     // Block same-frame taps before disabled state renders.
     if (isLocalPending(operationRef.current) || answerPending) {
@@ -166,16 +164,10 @@ export function MobileNativeChatAsk({
     if (!multi && cur.includes(optIndex)) {
       return
     }
-    // Preview choices wait for Submit so inspecting alternatives never commits an answer.
-    const keep = optIndex !== OTHER && askQuestionShowsPreviews(prompt.questions[qi])
     const next = selections.map((s, i) =>
       i === qi ? toggleAskOption(cur, optIndex, multi, choosing) : s
     )
     setPicks(qi, next)
-    autoAdvance.cancel()
-    if (!multi && optIndex !== OTHER && !keep) {
-      autoAdvance.schedule(() => void advance(next))
-    }
   }
 
   // Pass the new selection explicitly because setState has not committed it yet.
@@ -223,7 +215,6 @@ export function MobileNativeChatAsk({
   }
 
   const advance = async (sel = selections): Promise<void> => {
-    autoAdvance.cancel()
     const unanswered = askUnansweredRequired(prompt.questions, (i) => isAnswered(i, sel))
     await (isLast && unanswered === -1
       ? submit(sel)
@@ -231,7 +222,6 @@ export function MobileNativeChatAsk({
   }
 
   const cancel = async (control: 'confirm' | 'cancel'): Promise<void> => {
-    autoAdvance.cancel()
     if (!(operationRef.current?.inFlight && isLocalPending(operationRef.current)) && onCancel) {
       const current: NativeChatAnswerOperation = { inFlight: true }
       operationRef.current = current
@@ -249,11 +239,9 @@ export function MobileNativeChatAsk({
     }
   }
 
-  // Folding writes nothing, so a pick waiting to advance must not send from the hidden card.
   const collapse =
     onCollapse &&
     ((): void => {
-      autoAdvance.cancel()
       Keyboard.dismiss()
       onCollapse()
     })
@@ -306,7 +294,6 @@ export function MobileNativeChatAsk({
               ]}
               disabled={submitting}
               onPress={() => {
-                autoAdvance.cancel()
                 showStep(() => i)
               }}
             >
@@ -343,7 +330,6 @@ export function MobileNativeChatAsk({
             description={opt.description}
             preview={opt.preview}
             onPreview={() => {
-              autoAdvance.cancel()
               inputRef.current?.blur()
               Keyboard.dismiss()
               setViewedOption(optIndex)
@@ -378,7 +364,7 @@ export function MobileNativeChatAsk({
           multiline={freeTextInput ? freeTextInput.multiline === true : true}
           lines={answerLines ?? DEFAULT_ANSWER_LINES}
           onSubmitEditing={confirm}
-          autoFocus
+          autoFocus={autoFocus}
         />
       ) : null}
 

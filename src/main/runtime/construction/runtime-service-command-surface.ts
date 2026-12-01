@@ -197,12 +197,12 @@ export function installRuntimeServiceCommandSurface(
     onAccountsChanged: accounts.onChanged.bind(accounts),
     setHostAccountLaunchEnv: accounts.setHostLaunchEnv.bind(accounts),
     restoreHostAccountLaunchEnv: accounts.restoreHostLaunchEnv.bind(accounts),
-    listMobileSpeechModels: (worktreeId) =>
-      speechOwners.loadMobileSpeech().then((speech) => speech.list(worktreeId)),
+    listMobileSpeechModels: (params) =>
+      speechOwners.loadMobileSpeech().then((speech) => speech.list(params)),
     downloadMobileSpeechModel: (modelId) =>
       speechOwners.loadMobileSpeech().then((speech) => speech.download(modelId)),
-    deleteMobileSpeechModel: (modelId) =>
-      speechOwners.loadMobileSpeech().then((speech) => speech.delete(modelId)),
+    deleteMobileSpeechModel: (modelId, locale) =>
+      speechOwners.loadMobileSpeech().then((speech) => speech.delete(modelId, locale)),
     configureMobileDictation: (params) =>
       speechOwners.loadMobileSpeech().then((speech) => speech.configure(params)),
     getOpenAiSpeechKeyStatus: () =>
