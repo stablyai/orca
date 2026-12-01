@@ -53,21 +53,15 @@ async function fetchReleaseFeedTags(): Promise<ReleaseFeedTag[] | null> {
       }
       const body = await res.text()
       const tags: ReleaseFeedTag[] = []
-
       for (const entry of body.matchAll(ENTRY_RE)) {
         const tag = entry[1].match(TAG_HREF_RE)?.[1]
-        if (!tag) {
-          continue
-        }
-        const version = normalizeTagToVersion(tag)
-        if (isValidVersion(version)) {
+        const version = tag ? normalizeTagToVersion(tag) : ''
+        if (tag && isValidVersion(version)) {
           const releasedAt = Date.parse(entry[1].match(ENTRY_UPDATED_RE)?.[1] ?? '')
           tags.push({ tag, version, releasedAt: Number.isNaN(releasedAt) ? null : releasedAt })
         }
       }
-
-      tags.sort((left, right) => compareVersions(right.version, left.version))
-      return tags
+      return tags.sort((left, right) => compareVersions(right.version, left.version))
     } catch {
       return null
     }
@@ -101,6 +95,7 @@ export type FetchNewerReleaseTagOptions = {
   fetchFeedTags?: () => Promise<DatedReleaseTag[] | null>
   fetchOlderTags?: OlderTagsReader
   olderTagsFilter?: OlderTagsFilter
+  isRetired?: () => boolean
 }
 
 type FetchNewerReleaseTagsBaseResult =
@@ -137,10 +132,13 @@ export async function fetchNewerReleaseTagsWithReadiness(
   const readFeedTags = options.fetchFeedTags ?? fetchReleaseFeedTags
   const readOlderTags: OlderTagsReader =
     options.fetchOlderTags ?? ((s, n) => fetchOlderReleaseTags(s, n, options.olderTagsFilter))
-  if (maxTags <= 0) {
+  if (maxTags <= 0 || options.isRetired?.()) {
     return { tags: [], state: 'no-newer' }
   }
   const tags = await readFeedTags()
+  if (options.isRetired?.()) {
+    return { tags: [], state: 'no-newer' }
+  }
   if (!tags) {
     return { tags: [], state: 'unavailable', unavailableReason: 'feed' }
   }
@@ -189,6 +187,9 @@ export async function fetchNewerReleaseTagsWithReadiness(
   const olderTags = settlesDelay(tags)
     ? null
     : await readOlderTags((older) => settlesDelay(mergeReleaseTags(tags, older)), now)
+  if (options.isRetired?.()) {
+    return { tags: [], state: 'no-newer' }
+  }
   const allTags = olderTags ? mergeReleaseTags(tags, olderTags) : tags
   const allCandidates = candidates(allTags)
   const { eligible, releaseDelay } = applyReleaseDelay(
@@ -255,9 +256,7 @@ function mergeReleaseTags(
 ): ReleaseFeedTag[] {
   const byTag = new Map<string, ReleaseFeedTag>()
   for (const entry of [...feedTags, ...olderTags]) {
-    if (!byTag.has(entry.tag)) {
-      byTag.set(entry.tag, entry)
-    }
+    byTag.set(entry.tag, byTag.get(entry.tag) ?? entry)
   }
   return [...byTag.values()].sort((left, right) => compareVersions(right.version, left.version))
 }
@@ -268,6 +267,9 @@ async function resolveNewerReleaseTags(
   maxTags: number,
   options: FetchNewerReleaseTagOptions
 ): Promise<FetchNewerReleaseTagsBaseResult> {
+  if (options.isRetired?.()) {
+    return { tags: [], state: 'no-newer' }
+  }
   const runningProtocol = options.runningDaemonProtocolVersion ?? PROTOCOL_VERSION
   const probeTagReadiness = options.probeTagReadiness ?? getPlatformManifestStatus
   const skipDaemonProtocolHold = options.skipDaemonProtocolHold === true
@@ -285,6 +287,9 @@ async function resolveNewerReleaseTags(
   )
   const probed = await Promise.all(
     probeCandidates.map(async ({ tag, version }) => {
+      if (options.isRetired?.()) {
+        return { tag, version, readiness: 'unavailable' as const, held: false }
+      }
       const manifest = await probeTagReadiness(tag, version)
       const held =
         !skipDaemonProtocolHold &&
@@ -311,9 +316,7 @@ async function resolveNewerReleaseTags(
       return { tags: [], state: 'unavailable', unavailableReason: 'manifest' }
     }
     const lastGoodTag = manifestResults.find(({ readiness }) => readiness === 'ready')?.tag
-    return lastGoodTag
-      ? { tags: [], state: 'not-ready', lastGoodTag }
-      : { tags: [], state: 'not-ready' }
+    return { tags: [], state: 'not-ready', ...(lastGoodTag ? { lastGoodTag } : {}) }
   }
 
   if (primaryIndex > 0) {

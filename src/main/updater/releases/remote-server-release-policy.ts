@@ -97,7 +97,10 @@ export async function resolveRemoteServerReleaseTarget(
     policyContext.emergencyFloor,
     target.currentVersion
   )
-  if (managesUpdates(team) && options?.includePerfPrerelease) {
+  if (
+    (team?.disableUpdates === true && !team.emergency) ||
+    (managesUpdates(team) && options?.includePerfPrerelease)
+  ) {
     return {
       kind: 'refused',
       code: 'teamUpdatePolicy',
@@ -123,6 +126,9 @@ export async function resolveRemoteServerReleaseTarget(
     memberDelayDays,
     memberChannel: policyContext.memberChannel
   }
+  if (deps.isRetired?.()) {
+    return { kind: 'not-available', delayedUpdate: null, policy }
+  }
   const policyEnforced = managesUpdates(team) || selection.delayDays > 0
   const now = deps.now ?? Date.now()
   const probeReadiness = deps.probeTagReadiness ?? probeRemoteServerTagReadiness
@@ -140,10 +146,14 @@ export async function resolveRemoteServerReleaseTarget(
         : {}),
       probeTagReadiness: (tag) => probeReadiness(tag, target),
       skipDaemonProtocolHold: true,
+      ...(deps.isRetired ? { isRetired: deps.isRetired } : {}),
       ...(deps.fetchFeedTags ? { fetchFeedTags: deps.fetchFeedTags } : {}),
       ...(deps.fetchOlderTags ? { fetchOlderTags: deps.fetchOlderTags } : { olderTagsFilter })
     }
   )
+  if (deps.isRetired?.()) {
+    return { kind: 'not-available', delayedUpdate: null, policy }
+  }
 
   const releaseDelay = releaseTagsResult.releaseDelay
   const delayedUpdate = toDelayedUpdate(releaseDelay?.heldRelease, selection.delayDays)
@@ -194,7 +204,10 @@ export async function resolveRemoteServerReleaseTarget(
       ? await deps.fetchLatestStableTag(target)
       : (
           await fetchLatestStableReleaseTag(target.currentVersion, undefined, {
-            probeTagReadiness: (tag) => probeReadiness(tag, target),
+            probeTagReadiness: (tag) =>
+              deps.isRetired?.()
+                ? Promise.resolve({ readiness: 'unavailable', daemonProtocolVersion: null })
+                : probeReadiness(tag, target),
             skipDaemonProtocolHold: true
           })
         ).tag
@@ -248,6 +261,9 @@ export async function revalidateDownloadedRemoteServerUpdate(
   if (isPerfPrereleaseTag(normalizedDownloaded)) {
     return { allowed: false, reason: 'unapproved-version' }
   }
+  if (currentTeam?.disableUpdates === true && !currentTeam.emergency) {
+    return { allowed: false, reason: 'policy-changed' }
+  }
   if (managesUpdates(currentTeam)) {
     if (!selection.includePrerelease && isPrereleaseVersion(normalizedDownloaded)) {
       return { allowed: false, reason: 'policy-changed' }
@@ -268,6 +284,9 @@ export async function revalidateDownloadedRemoteServerUpdate(
   if (selection.delayDays <= 0) {
     return { allowed: true }
   }
+  if (deps.isRetired?.()) {
+    return { allowed: false, reason: 'policy-changed' }
+  }
 
   const now = deps.now ?? Date.now()
   const fetchTags = deps.fetchReleaseTags ?? fetchNewerReleaseTagsWithReadiness
@@ -279,11 +298,15 @@ export async function revalidateDownloadedRemoteServerUpdate(
     now,
     probeTagReadiness: async () => ({ readiness: 'ready', daemonProtocolVersion: null }),
     skipDaemonProtocolHold: true,
+    ...(deps.isRetired ? { isRetired: deps.isRetired } : {}),
     ...(deps.fetchFeedTags ? { fetchFeedTags: deps.fetchFeedTags } : {}),
     ...(deps.fetchOlderTags
       ? { fetchOlderTags: deps.fetchOlderTags }
       : { olderTagsFilter: buildRemoteServerOlderTagsFilter(target) })
   })
+  if (deps.isRetired?.()) {
+    return { allowed: false, reason: 'policy-changed' }
+  }
   const releaseDelay = releaseTagsResult.releaseDelay
   if (!releaseDelay) {
     return { allowed: false, reason: 'unapproved-version' }

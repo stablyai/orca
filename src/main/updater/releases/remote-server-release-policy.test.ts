@@ -3,6 +3,7 @@ import { hasInstallableArtifactForPlatform } from '../../../shared/updater/relea
 import {
   canInstallRemoteServerUpdate,
   resolveRemoteServerReleaseTarget,
+  revalidateDownloadedRemoteServerUpdate,
   type RemoteServerUpdatePolicyContext
 } from './remote-server-release-policy'
 import { resolveElectronPinnedRemoteTarget } from './updater-pinned-remote-target'
@@ -536,5 +537,56 @@ describe('resolveElectronPinnedRemoteTarget', () => {
       targetTag: 'v2.1.0-rc.1',
       approvedTags: ['v2.1.0-rc.1']
     })
+  })
+
+  it('blocks remote checks and downloaded install revalidation when team policy sets disableUpdates with zero delay unless an emergency floor applies', async () => {
+    let feedCalls = 0
+    const disabledContext = {
+      teamPolicy: { orgIds: ['org_a'], disableUpdates: true },
+      emergencyFloor: null,
+      memberChannel: null,
+      getUpdateDelayDays: () => 0
+    }
+    const checkResolution = await resolveRemoteServerReleaseTarget(
+      { currentVersion: '2.0.0', hostPlatform: 'linux', installMode: 'supervised-headless-serve' },
+      undefined,
+      disabledContext,
+      {
+        now: NOW,
+        fetchFeedTags: async () => {
+          feedCalls += 1
+          return [tag('2.1.0', 20)]
+        },
+        probeTagReadiness: READY
+      }
+    )
+    expect(checkResolution).toMatchObject({ kind: 'refused', code: 'teamUpdatePolicy' })
+    expect(feedCalls).toBe(0)
+
+    await expect(
+      revalidateDownloadedRemoteServerUpdate(
+        {
+          currentVersion: '2.0.0',
+          hostPlatform: 'linux',
+          installMode: 'supervised-headless-serve'
+        },
+        '2.1.0',
+        disabledContext,
+        { now: NOW }
+      )
+    ).resolves.toEqual({ allowed: false, reason: 'policy-changed' })
+
+    await expect(
+      revalidateDownloadedRemoteServerUpdate(
+        {
+          currentVersion: '2.0.0',
+          hostPlatform: 'linux',
+          installMode: 'supervised-headless-serve'
+        },
+        '2.1.0',
+        { ...disabledContext, emergencyFloor: '2.1.0' },
+        { now: NOW }
+      )
+    ).resolves.toEqual({ allowed: true })
   })
 })

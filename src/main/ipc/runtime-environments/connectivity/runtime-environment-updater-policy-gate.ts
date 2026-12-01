@@ -120,6 +120,9 @@ export async function enforceRemoteServerUpdaterPolicy({
   if (isRetired?.()) {
     return retiredResponse(method, environment.runtimeId)
   }
+  const policyDeps: RemoteServerReleasePolicyDeps | undefined = isRetired
+    ? { ...deps, isRetired: () => Boolean(isRetired() || deps?.isRetired?.()) }
+    : deps
 
   if (method === 'updater.install') {
     const snapshotResponse = await readUpdaterSnapshot()
@@ -168,7 +171,7 @@ export async function enforceRemoteServerUpdaterPolicy({
         },
         snapshot.status.version,
         policyContext,
-        deps
+        policyDeps
       )
       if (isRetired?.()) {
         return retiredResponse(method, snapshot.runtimeId || environment.runtimeId)
@@ -240,7 +243,7 @@ export async function enforceRemoteServerUpdaterPolicy({
       },
       checkOptions,
       policyContext,
-      deps
+      policyDeps
     )
     if (isRetired?.()) {
       return retiredResponse(method, serverRuntimeId)

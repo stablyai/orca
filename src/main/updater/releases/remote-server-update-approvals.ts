@@ -78,6 +78,7 @@ export type RemoteServerInstallCheckResult =
 
 export type RemoteServerReleasePolicyDeps = {
   now?: number
+  isRetired?: () => boolean
   fetchReleaseTags?: (
     currentVersion: string,
     maxTags: number,
