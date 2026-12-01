@@ -107,6 +107,20 @@
       "keptTitle": "New cards are on",
       "keptBody": "Change it here, under Card style."
     },
+    "defaultBranchHiddenNotice": {
+      "defaultHidden": "Default branch hidden",
+      "show": "show",
+      "dismissAriaLabel": "Got it, keep the default branch hidden",
+      "dismissTooltip": "Got it",
+      "shownTitle": "Showing default branch",
+      "shownBody": "Hide it again here, under Filters.",
+      "hideMenuItem": "Hide Default Branch",
+      "hiddenToast": "Default branch hidden",
+      "hiddenToastDescription": "Show it again from Workspace options, under Filters.",
+      "revealedToast": "Showing default branch",
+      "revealedToastDescription": "Hide it again from Workspace options, under Filters.",
+      "undo": "Undo"
+    },
     "revealFiltered": {
       "title": "Reveal hidden workspace?",
       "description": "The active workspace is hidden in the sidebar. Revealing it will adjust only the filters hiding it.",
@@ -1856,12 +1870,16 @@
       "askNewHomeChat": "Ask before a new Home Chat",
       "askNewHomeChatDescription": "Confirm before New Home Chat replaces the conversation a bot carries.",
       "tidyUp": {
-        "readChats": "read {{count}} chats",
+        "readChats_one": "read {{count}} chat",
+        "readChats_other": "read {{count}} chats",
         "took": "took {{value}} min",
-        "merged": "Merged {{count}} repeated lines",
+        "merged_one": "Merged {{count}} repeated line",
+        "merged_other": "Merged {{count}} repeated lines",
         "replaced": "Marked replaced: {{fact}}",
-        "filed": "Filed {{count}} lines into memory/{{topic}}.md",
-        "moved": "Moved {{count}} old lines to memory/archive.md",
+        "filed_one": "Filed {{count}} line into memory/{{topic}}.md",
+        "filed_other": "Filed {{count}} lines into memory/{{topic}}.md",
+        "moved_one": "Moved {{count}} old line to memory/archive.md",
+        "moved_other": "Moved {{count}} old lines to memory/archive.md",
         "reviewTitleNight": "Last night’s tidy-up",
         "reviewTitle": "Last tidy-up",
         "learned": "Learned from chats",
@@ -1887,7 +1905,8 @@
         "every": "How often",
         "everyDescriptionAwake": "If this computer is asleep then, it runs once it is awake. Only after nights with new chats. Each tidy-up uses your {{agent}} plan, like a short chat.",
         "lastTidied": "Last tidied",
-        "changes": "{{count}} changes",
+        "changes_one": "{{count}} change",
+        "changes_other": "{{count}} changes",
         "review": "Review",
         "never": "Not yet. The first comes after a night with new chats.",
         "whileRunning": "Orca must be running on this computer.",
@@ -14733,7 +14752,8 @@
           "cancel": "Cancel",
           "confirm": "Restart",
           "terminalsUnknown": "Orca couldn’t confirm whether terminals are running on this host, so it didn’t restart Orca’s server.",
-          "terminalsRunning": "{{count}} terminals are still running on this host. Close them, then restart Orca’s server."
+          "terminalsRunning_one": "{{count}} terminal is still running on this host. Close it, then restart Orca’s server.",
+          "terminalsRunning_other": "{{count}} terminals are still running on this host. Close them, then restart Orca’s server."
         },
         "RuntimeRepairDialog": {
           "title": "Re-pair {{name}}",
@@ -23467,8 +23487,6 @@
         "elsewhereRowStatic_other": "{{chat}}, {{count}} workers running",
         "elsewhereSpoken_one": "{{count}} worker running in other chats",
         "elsewhereSpoken_other": "{{count}} workers running in other chats",
-        "moreChats_one": "+{{count}} more chat",
-        "moreChats_other": "+{{count}} more chats",
         "otherChats": "Other chats",
         "untitledChat": "Untitled chat"
       },

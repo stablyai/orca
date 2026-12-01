@@ -115,8 +115,6 @@ overrides:
   '@radix-ui/react-dialog': 1.1.23
   # i18next-cli@1.74.2 pins glob@^13.0.6 (newer 1.83+ breaks localization extraction on BOT_ACCESS_COPY); GHSA-qxr8-q827-836c is fixed in 14.0.6.
   'i18next-cli>glob': ^14.0.6
-  # app-builder-lib and node-gyp still require tar 7.x; GHSA-25mm-r35j-6hgm is fixed in 8.0.0.
-  'tar@>=7.5.22 <8.0.0': ^8.0.2
   # @electron/universal, @eslint/config-array, app-builder-lib, and i18next-cli still require minimatch 9/10; GHSA-c859-jr93-m5j4 is fixed in 11.0.8.
   'minimatch@>=7.4.0 <=11.0.7': ^11.0.9
 

@@ -1586,12 +1586,12 @@
       "noGitHubBots": "GitHub 上還沒有機器人",
       "connectorPeopleCount": "{{count}} 人有權存取",
       "tidyUp": {
-        "readChats": "讀取了 {{count}} 則聊天",
+        "readChats_other": "讀取了 {{count}} 則聊天",
         "took": "耗時 {{value}} 分鐘",
-        "merged": "已合併 {{count}} 行重複內容",
+        "merged_other": "已合併 {{count}} 行重複內容",
         "replaced": "已標記為被取代：{{fact}}",
-        "filed": "已將 {{count}} 行歸入 memory/{{topic}}.md",
-        "moved": "已將 {{count}} 行舊內容移至 memory/archive.md",
+        "filed_other": "已將 {{count}} 行歸入 memory/{{topic}}.md",
+        "moved_other": "已將 {{count}} 行舊內容移至 memory/archive.md",
         "reviewTitleNight": "昨晚的整理",
         "reviewTitle": "上次整理",
         "learned": "從聊天中學到的",
@@ -1617,7 +1617,7 @@
         "every": "頻率",
         "everyDescriptionAwake": "如果這台電腦當時處於睡眠狀態，會在喚醒後執行。只在有新聊天的夜晚之後執行。每次整理都會像一次簡短聊天一樣使用你的 {{agent}} 方案。",
         "lastTidied": "上次整理",
-        "changes": "{{count}} 項變更",
+        "changes_other": "{{count}} 項變更",
         "review": "檢視",
         "never": "尚未整理。第一次會在有新聊天的夜晚之後進行。",
         "whileRunning": "Orca 必須在這台電腦上執行。",
@@ -14371,7 +14371,7 @@
           "cancel": "取消",
           "confirm": "重新啟動",
           "terminalsUnknown": "Orca 無法確認此主機上是否有終端機正在執行，因此未重新啟動 Orca 伺服器。",
-          "terminalsRunning": "此主機上仍有 {{count}} 個終端機正在執行。請先關閉，再重新啟動 Orca 伺服器。"
+          "terminalsRunning_other": "此主機上仍有 {{count}} 個終端機正在執行。請先關閉，再重新啟動 Orca 伺服器。"
         },
         "RuntimeRepairDialog": {
           "title": "重新配對 {{name}}",
@@ -22754,7 +22754,6 @@
         "elsewhereRow_other": "{{chat}}，{{count}} 個工作者正在執行，開啟聊天",
         "elsewhereRowStatic_other": "{{chat}}，{{count}} 個工作者正在執行",
         "elsewhereSpoken_other": "其他聊天中有 {{count}} 個工作者正在執行",
-        "moreChats_other": "還有 {{count}} 個聊天",
         "otherChats": "其他聊天",
         "untitledChat": "未命名聊天"
       },
