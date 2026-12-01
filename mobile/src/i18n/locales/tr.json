@@ -8760,7 +8760,7 @@
     "fromPlugins": "Eklentilerden",
     "inYourAgents": "Ajanlarınızda",
     "needsSignIn": "Oturum açılmalı",
-    "unreadableHttp": "Kayıtlı oturum bilgileri veya anahtar açılamıyor. Yeniden oturum aç veya üstbilgileri aşağıda yeniden gir.",
+    "unreadableHttp": "Kayıtlı oturum bilgileri veya anahtar açılamıyor. Yeniden oturum açın veya üstbilgileri aşağıda yeniden girin.",
     "signIn": "Oturum aç",
     "projectsOnly": "Yalnızca {{projects}}",
     "moreFor": "{{name}} için diğer işlemler",
