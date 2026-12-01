@@ -1730,6 +1730,8 @@
       "runArchiveTitle": "{{repoName}} のアーカイブスクリプトを実行しますか？",
       "archiveScriptChangedTitle": "{{repoName}} のアーカイブスクリプトが変更されました",
       "archiveDescription": "このリポジトリの orca.yaml は、ワークスペースの削除前に実行されます。このリポジトリを信頼できる場合にのみ実行してください。",
+      "archiveSharedFolderDescription": "このプロジェクトのすべてのワークスペースはフォルダー {{folder}} を共有しています。このプロジェクトの orca.yaml のアーカイブスクリプトは、ワークスペースの削除前にそこで実行されます。このプロジェクトを信頼できる場合にのみ実行してください。",
+      "archiveSharedFolderUnnamedDescription": "このプロジェクトのすべてのワークスペースは 1 つのフォルダーを共有しています。このプロジェクトの orca.yaml のアーカイブスクリプトは、ワークスペースの削除前にそこで実行されます。このプロジェクトを信頼できる場合にのみ実行してください。",
       "archiveScriptLabel": "アーカイブスクリプト",
       "newArchiveScriptLabel": "新規アーカイブスクリプト",
       "runOnce": "今回だけ実行",
@@ -3531,9 +3533,6 @@
       "photos": "写真",
       "skills": "スキル",
       "workspaceFile": "ワークスペースファイル"
-    },
-    "nativeChatCardHeaderAction": {
-      "collapse": "折りたたむ"
     },
     "nativeChatCliFork": {
       "continueInTerminal": "ターミナルで続行"
@@ -5540,7 +5539,14 @@
       "openingWorkspace": "ワークスペースを開いています",
       "renderProcessGone": "ワークスペースが応答しなくなりました。",
       "statusUnreadable": "このホストの状態を読み取れませんでした。前の画面に戻り、もう一度開いてください。",
-      "tryAgain": "再試行"
+      "tryAgain": "再試行",
+      "sameBuildFailed": "お使いのコンピュータは同じアプリビルドを配信し続けています。コンピュータ上の Orca をアップデートするか、診断を確認してください。",
+      "generationUnreadableDetail": "キャッシュされたアプリファイルを読み込めませんでした。",
+      "pageFaultDetail": "アプリを開く途中でエラーが発生しました。",
+      "documentLoadTimeoutDetail": "アプリの読み込みに時間がかかりすぎました。",
+      "pageReadyTimeoutDetail": "アプリは読み込まれましたが、起動が完了しませんでした。",
+      "documentLoadFailedDetail": "ページを読み込めませんでした。",
+      "diagnostics": "診断"
     },
     "pageRouteUnavailable": {
       "updateTitle": "Orca を更新",
@@ -5548,6 +5554,11 @@
       "updateMessageNoHost": "この画面を表示するには、Orca を更新する必要があります。",
       "serverTitle": "このサーバーに接続できません",
       "serverMessage": "スマートフォンから {{host}} 経由でこのワークスペースのサーバーに接続できません。"
+    },
+    "iosTooOld": {
+      "update": "Orca には iOS {{version}} 以降が必要です。「設定」>「一般」>「ソフトウェアアップデート」から更新してください。",
+      "cannotUpdate": "Orca には iOS {{version}} 以降が必要ですが、このデバイスにはインストールできません。",
+      "noUpdateOffered": "アップデートが表示されない場合、このデバイスでは Orca を使用できません。"
     }
   },
   "workspace": {
@@ -5821,7 +5832,12 @@
       "botsOffByTeam": "チームによってボットがオフになっているため、Orca はこの実行をスキップしました。",
       "botMissing": "このオートメーションを実行するボットはもう存在しません。",
       "botFolderMissing": "ボットのフォルダーは利用できなくなりました。",
-      "botPaused": "{{bot}} は一時停止中のため、Orca はこの実行をスキップしました。"
+      "botPaused": "{{bot}} は一時停止中のため、Orca はこの実行をスキップしました。",
+      "earlierRunQueued": "以前のスケジュール実行がまだ開始待ちだったため、Orca はこの実行をスキップしました。",
+      "precheckDidNotExit": "事前チェックが {{seconds}} 秒以内に終了しませんでした。",
+      "newWorkspaceDidNotStart": "新しいワークスペースとその Agent が {{seconds}} 秒以内に開始しませんでした。",
+      "chatDidNotTakeRun": "Agent のチャットが {{seconds}} 秒以内にこの実行を受け取りませんでした。",
+      "terminalDidNotStart": "Agent のターミナルが {{seconds}} 秒以内に開始しませんでした。"
     },
     "botTarget": {
       "fieldLabel": "ボットまたはプロジェクト",
@@ -6175,14 +6191,21 @@
       "pairAction": "コンピュータをペアリング",
       "openFailed": "このリンクを開けませんでした",
       "ambiguous": "この bot は{{names}}にあります。使用するコンピュータのOrcaでチャットを開いてください。",
+      "ambiguousUnnamed": "この bot は複数のコンピュータにあります。使用するコンピュータのOrcaでチャットを開いてください。",
       "computer": "お使いのコンピュータ",
       "updateNeeded": "このリンクを開くには、{{names}}のOrcaを更新してください。",
+      "updateNeededUnnamed": "このリンクを開くには、お使いのコンピュータのOrcaを更新してください。",
       "unreachable": "{{names}}に接続できませんでした。いずれかでOrcaが起動していることを確認し、もう一度お試しください。",
+      "unreachableUnnamed": "お使いのコンピュータに接続できませんでした。そのコンピュータでOrcaが起動していることを確認し、もう一度お試しください。",
+      "unreachableUnnamedMany": "お使いのコンピュータに接続できませんでした。いずれかでOrcaが起動していることを確認し、もう一度お試しください。",
       "missing": "ペアリング済みのコンピュータにこの bot がありません。",
       "offline": "{{name}}はオフラインです。オンラインに戻ったらリンクを開き直してください。",
+      "offlineUnnamed": "お使いのコンピュータはオフラインです。オンラインに戻ったらリンクを開き直してください。",
       "chatOpenFailed": "{{name}}でこのチャットを開けませんでした。リンクをもう一度お試しください。",
+      "chatOpenFailedUnnamed": "お使いのコンピュータでこのチャットを開けませんでした。リンクをもう一度お試しください。",
       "unreachableSingle": "{{name}}に接続できませんでした。そのコンピュータでOrcaが起動していることを確認し、もう一度お試しください。",
-      "workspaceDeleted": "このチャットのワークスペースは{{name}}で削除されました。",
+      "workspaceUnavailable": "このチャットのワークスペースは{{name}}で利用できなくなりました。",
+      "workspaceUnavailableUnnamed": "このチャットのワークスペースはお使いのコンピュータで利用できなくなりました。",
       "needsNewerOrca": "このリンクを開くには新しいバージョンが必要です。"
     },
     "activity": {
@@ -6503,7 +6526,11 @@
           "linked": "{{chat}} が {{link}} を {{items}} にリンクしました"
         },
         "anotherChat": "別のチャット",
-        "anotherAgent": "別の Agent"
+        "anotherAgent": "別の Agent",
+        "forBotLead": "担当:",
+        "forBot": "{{name}} 宛て",
+        "itemUpdate": "項目の更新",
+        "itemUpdateForBot": "項目の更新、{{name}} 宛て"
       },
       "status": {
         "planned": "予定",
@@ -6667,9 +6694,9 @@
         "replaced": "Agent が新たな質問をしました。確認してから返信してください。",
         "replacedByNewer": "新しい質問に置き換えられました",
         "skipped": "スキップ済み",
-        "notNow": "後で",
         "heldImagesLimit": "回答は1件のコメントとして送信され、写真は{{max}}枚までです。いくつか削除して、もう一度お試しください。",
-        "heldSkillsLimit": "回答は1件のコメントとして送信され、スキルは{{max}}個までです。いくつか削除して、もう一度お試しください。"
+        "heldSkillsLimit": "回答は1件のコメントとして送信され、スキルは{{max}}個までです。いくつか削除して、もう一度お試しください。",
+        "heldTextLimit": "回答は1件のコメントとして送信され、{{max}}文字までです。回答を短くして、もう一度お試しください。"
       },
       "wait": {
         "offlineSave": "{{host}} はオフラインです。入力した内容は保持され、戻ると保存できるようになります。",
@@ -7069,6 +7096,7 @@
       "signInMissing": "{{agent}} はサインインしていません",
       "signInHeld": "{{agent}} が管理",
       "wontStart": "起動しません",
+      "keyMissing": "保存されたキーがありません",
       "unconfirmed": "未確認",
       "checkAgain": "再確認",
       "uses": "使用",
@@ -7308,7 +7336,6 @@
       "kindAutomation": "オートメーションの実行",
       "kindSide": "サイドチャット",
       "replyingState": "返信中",
-      "showEightMoreWorkers": "さらに 8 件のワーカーを表示",
       "showMoreWorkers_other": "さらに {{count}} 件のワーカーを表示",
       "moreMatches_other": "ほかに {{count}} 件が一致しています。名前をもう少し長く入力すると絞り込めます。",
       "readFailedTitle": "チャットを読み込めませんでした",
@@ -7773,6 +7800,7 @@
         "rateLimited": "試行回数が多すぎます。1 分ほど待ってから、もう一度お試しください。",
         "slackUnavailable": "Slack から応答がありませんでした。もう一度お試しください。",
         "slackRefused": "Slack がアプリのセットアップを拒否しました。",
+        "slackRefusedReason": "Slack がアプリのセットアップを拒否しました: {{reason}}",
         "unknownBot": "Orca Cloud はまだこのボットを認識していません。1 分ほどしてから、もう一度お試しください。",
         "wrongWorkspace": "このボットの Slack アプリは別のワークスペースにあります。先に Slack から削除してください。",
         "notInstalled": "先にこのボットを Slack に追加してください。",
@@ -8276,7 +8304,6 @@
     "fromPlugins": "プラグインから",
     "inYourAgents": "Agent の設定内",
     "needsSignIn": "サインインが必要",
-    "wontStart": "起動しません",
     "signIn": "サインイン",
     "projectsOnly": "{{projects}} のみ",
     "moreFor": "{{name}} のその他の操作",
@@ -8326,8 +8353,7 @@
     "workspacesCount": "{{count}} 件のワークスペース",
     "workspacesAllButCount": "{{count}} 件以外すべて",
     "headerMissing": "このサーバーを追加するには、{{header}} を入力してください。",
-    "servers": "サーバー",
-    "unreadable": "保存されたサインインまたはキーを開けません。もう一度サインインしてください。"
+    "servers": "サーバー"
   },
   "hostFolders": {
     "chooseFolderTitle": "フォルダーを選択",

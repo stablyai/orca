@@ -1,4 +1,5 @@
 import { rendererStatusGraphAccepted } from '../agent-status/renderer-status-publication'
+import { syncedPaneTitleFields } from '@/store/terminals/tabs/presentation/renderer-owned-pane-title'
 import { getEagerPtyBufferHandle } from '@/components/terminal-pane/pty-transport/delivery/pty-dispatcher'
 import { warnTerminalLifecycleAnomaly } from '@/components/terminal-pane/layout/reconciliation/terminal-lifecycle-diagnostics'
 import {
@@ -142,13 +143,15 @@ export async function syncRuntimeGraph(): Promise<void> {
         })
       }
       const paneTitles = state.runtimePaneTitlesByTabId[registeredTab.tabId] ?? {}
+      const paneTitleRevs =
+        state.runtimePaneTitleAuthoritativeRevisionByTabId?.[registeredTab.tabId]
       graph.leaves.push({
         tabId: registeredTab.tabId,
         worktreeId: registeredTab.worktreeId,
         leafId,
         paneRuntimeId: pane.id,
         ptyId,
-        paneTitle: paneTitles[pane.id] ?? null,
+        ...syncedPaneTitleFields(paneTitles, paneTitleRevs, pane.id),
         title: resolveRuntimeTerminalTitle(
           tab,
           generatedTitlesEnabled,
@@ -196,6 +199,7 @@ export async function syncRuntimeGraph(): Promise<void> {
       const savedActiveLeafId = layout?.activeLeafId
       const parkedPaneIdsByPtyId = getParkedTerminalWatcherPaneIdsByPtyId(tab.id)
       const parkedPaneTitles = state.runtimePaneTitlesByTabId[tab.id] ?? {}
+      const parkedPaneTitleRevs = state.runtimePaneTitleAuthoritativeRevisionByTabId?.[tab.id]
       graph.tabs.push({
         tabId: tab.id,
         worktreeId,
@@ -222,7 +226,7 @@ export async function syncRuntimeGraph(): Promise<void> {
           paneRuntimeId: parkedPaneId ?? index + 1,
           ptyId,
           parked: true,
-          paneTitle: (parkedPaneId === undefined ? null : parkedPaneTitles[parkedPaneId]) ?? null,
+          ...syncedPaneTitleFields(parkedPaneTitles, parkedPaneTitleRevs, parkedPaneId),
           title
         })
       })

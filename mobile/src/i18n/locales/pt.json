@@ -1789,6 +1789,8 @@
       "runArchiveTitle": "Executar o script de arquivamento de {{repoName}}?",
       "archiveScriptChangedTitle": "O script de arquivamento de {{repoName}} foi alterado",
       "archiveDescription": "O orca.yaml deste repositório é executado antes que o espaço de trabalho seja excluído. Execute-o apenas se você confiar neste repositório.",
+      "archiveSharedFolderDescription": "Todos os espaços de trabalho deste projeto compartilham a pasta {{folder}}. O script de arquivamento do orca.yaml deste projeto é executado nela antes que o espaço de trabalho seja excluído. Execute-o apenas se você confiar neste projeto.",
+      "archiveSharedFolderUnnamedDescription": "Todos os espaços de trabalho deste projeto compartilham uma pasta. O script de arquivamento do orca.yaml deste projeto é executado nela antes que o espaço de trabalho seja excluído. Execute-o apenas se você confiar neste projeto.",
       "archiveScriptLabel": "Script de arquivamento",
       "newArchiveScriptLabel": "Novo script de arquivamento",
       "runOnce": "Executar uma vez",
@@ -3657,9 +3659,6 @@
       "photos": "Fotos",
       "skills": "Skills",
       "workspaceFile": "Arquivo do espaço de trabalho"
-    },
-    "nativeChatCardHeaderAction": {
-      "collapse": "Recolher"
     },
     "nativeChatCliFork": {
       "continueInTerminal": "Continuar no terminal"
@@ -5708,7 +5707,14 @@
       "openingWorkspace": "Abrindo espaço de trabalho",
       "renderProcessGone": "O espaço de trabalho parou de responder.",
       "statusUnreadable": "Não foi possível ler o status deste host. Volte e abra-o novamente.",
-      "tryAgain": "Tentar novamente"
+      "tryAgain": "Tentar novamente",
+      "sameBuildFailed": "Seu computador ainda está fornecendo o mesmo build do app. Atualize o Orca no seu computador ou verifique o diagnóstico.",
+      "generationUnreadableDetail": "Não foi possível ler os arquivos em cache do app.",
+      "pageFaultDetail": "O app encontrou um erro ao abrir.",
+      "documentLoadTimeoutDetail": "O app demorou demais para carregar.",
+      "pageReadyTimeoutDetail": "O app carregou, mas não terminou de iniciar.",
+      "documentLoadFailedDetail": "Não foi possível carregar a página.",
+      "diagnostics": "Diagnóstico"
     },
     "pageRouteUnavailable": {
       "updateTitle": "Atualize o Orca",
@@ -5716,6 +5722,11 @@
       "updateMessageNoHost": "Esta tela precisa de uma versão mais recente do Orca.",
       "serverTitle": "Não foi possível acessar este servidor",
       "serverMessage": "Seu celular não consegue acessar o servidor deste espaço de trabalho via {{host}}."
+    },
+    "iosTooOld": {
+      "update": "O Orca precisa do iOS {{version}} ou mais recente. Atualize-o em Ajustes > Geral > Atualização de Software.",
+      "cannotUpdate": "O Orca precisa do iOS {{version}} ou mais recente, que este dispositivo não pode instalar.",
+      "noUpdateOffered": "Se nenhuma atualização for oferecida, o Orca não poderá ser executado neste dispositivo."
     }
   },
   "workspace": {
@@ -5996,7 +6007,12 @@
       "botsOffByTeam": "Os bots foram desativados pela sua equipe, então o Orca ignorou esta execução.",
       "botMissing": "O bot com que esta automação é executada não existe mais.",
       "botFolderMissing": "A pasta do bot não está mais disponível.",
-      "botPaused": "{{bot}} está pausado, então o Orca pulou esta execução."
+      "botPaused": "{{bot}} está pausado, então o Orca pulou esta execução.",
+      "earlierRunQueued": "Uma execução agendada anterior ainda aguardava para iniciar, então o Orca pulou esta.",
+      "precheckDidNotExit": "A pré-verificação não terminou em {{seconds}} s.",
+      "newWorkspaceDidNotStart": "O novo espaço de trabalho e seu agente não iniciaram em {{seconds}} s.",
+      "chatDidNotTakeRun": "O chat do agente não recebeu esta execução em {{seconds}} s.",
+      "terminalDidNotStart": "O terminal do agente não iniciou em {{seconds}} s."
     },
     "botTarget": {
       "fieldLabel": "Bot ou projeto",
@@ -6351,14 +6367,21 @@
       "pairAction": "Emparelhar um computador",
       "openFailed": "Não foi possível abrir este link",
       "ambiguous": "Este bot está em {{names}}. Abra a conversa no Orca no computador que você quiser.",
+      "ambiguousUnnamed": "Este bot está em mais de um computador. Abra a conversa no Orca no computador que você quiser.",
       "computer": "seu computador",
       "updateNeeded": "Atualize o Orca em {{names}} para abrir este link.",
+      "updateNeededUnnamed": "Atualize o Orca no seu computador para abrir este link.",
       "unreachable": "Não foi possível conectar a {{names}}. Verifique se o Orca está aberto em um deles e tente novamente.",
+      "unreachableUnnamed": "Não foi possível conectar ao seu computador. Verifique se o Orca está aberto nele e tente novamente.",
+      "unreachableUnnamedMany": "Não foi possível conectar aos seus computadores. Verifique se o Orca está aberto em um deles e tente novamente.",
       "missing": "Nenhum dos seus computadores emparelhados tem este bot.",
       "offline": "{{name}} está offline. Abra o link novamente quando ele se conectar.",
+      "offlineUnnamed": "Seu computador está offline. Abra o link novamente quando ele se conectar.",
       "chatOpenFailed": "{{name}} não conseguiu abrir esta conversa. Tente o link novamente.",
+      "chatOpenFailedUnnamed": "Seu computador não conseguiu abrir esta conversa. Tente o link novamente.",
       "unreachableSingle": "Não foi possível conectar a {{name}}. Verifique se o Orca está aberto nele e tente novamente.",
-      "workspaceDeleted": "O espaço de trabalho desta conversa foi excluído em {{name}}.",
+      "workspaceUnavailable": "O espaço de trabalho desta conversa não está mais disponível em {{name}}.",
+      "workspaceUnavailableUnnamed": "O espaço de trabalho desta conversa não está mais disponível no seu computador.",
       "needsNewerOrca": "Abrir este link requer uma versão mais recente."
     },
     "activity": {
@@ -6694,7 +6717,11 @@
           "linked": "{{chat}} vinculou {{link}} a {{items}}"
         },
         "anotherChat": "Outro chat",
-        "anotherAgent": "Outro agente"
+        "anotherAgent": "Outro agente",
+        "forBotLead": "Para",
+        "forBot": "Para {{name}}",
+        "itemUpdate": "Atualização do item",
+        "itemUpdateForBot": "Atualização do item, para {{name}}"
       },
       "status": {
         "planned": "Planejado",
@@ -6864,9 +6891,9 @@
         "replaced": "O agente fez uma nova pergunta. Leia e responda.",
         "replacedByNewer": "Substituída por uma pergunta mais recente",
         "skipped": "Ignoradas",
-        "notNow": "Agora não",
         "heldImagesLimit": "Suas respostas vão como um único comentário, que aceita até {{max}} fotos. Remova algumas e tente novamente.",
-        "heldSkillsLimit": "Suas respostas vão como um único comentário, que aceita até {{max}} habilidades. Remova algumas e tente novamente."
+        "heldSkillsLimit": "Suas respostas vão como um único comentário, que aceita até {{max}} habilidades. Remova algumas e tente novamente.",
+        "heldTextLimit": "Suas respostas vão como um único comentário, que aceita até {{max}} caracteres. Encurte uma resposta e tente novamente."
       },
       "wait": {
         "offlineSave": "{{host}} está offline. O que você digitou fica guardado; Salvar volta a funcionar quando ele voltar.",
@@ -7270,6 +7297,7 @@
       "signInMissing": "{{agent}} não está conectado",
       "signInHeld": "Gerenciado por {{agent}}",
       "wontStart": "Não inicia",
+      "keyMissing": "A chave salva está faltando",
       "unconfirmed": "Não confirmado",
       "checkAgain": "Verificar novamente",
       "uses": "Usa",
@@ -7510,7 +7538,6 @@
       "kindAutomation": "Execução de automação",
       "kindSide": "Chat paralelo",
       "replyingState": "Respondendo",
-      "showEightMoreWorkers": "Mostrar mais 8 workers",
       "showMoreWorkers_many": "Mostrar mais {{count}} workers",
       "showMoreWorkers_one": "Mostrar mais {{count}} worker",
       "showMoreWorkers_other": "Mostrar mais {{count}} workers",
@@ -7981,6 +8008,7 @@
         "rateLimited": "Muitas tentativas. Aguarde um minuto e tente novamente.",
         "slackUnavailable": "O Slack não respondeu. Tente novamente.",
         "slackRefused": "O Slack se recusou a configurar o app.",
+        "slackRefusedReason": "O Slack se recusou a configurar o app: {{reason}}",
         "unknownBot": "O Orca Cloud ainda não viu este bot. Tente novamente em um minuto.",
         "wrongWorkspace": "O app deste bot no Slack está em outro workspace. Remova-o do Slack primeiro.",
         "notInstalled": "Adicione este bot ao Slack primeiro.",
@@ -8492,7 +8520,6 @@
     "fromPlugins": "De plugins",
     "inYourAgents": "Nos seus agentes",
     "needsSignIn": "Login necessário",
-    "wontStart": "Não inicia",
     "signIn": "Entrar",
     "projectsOnly": "Somente {{projects}}",
     "moreFor": "Mais para {{name}}",
@@ -8542,8 +8569,7 @@
     "workspacesCount": "{{count}} espaços de trabalho",
     "workspacesAllButCount": "Todos, exceto {{count}}",
     "headerMissing": "Preencha {{header}} para adicionar este servidor.",
-    "servers": "Servidores",
-    "unreadable": "O login ou a chave salvos não podem ser abertos. Entre novamente."
+    "servers": "Servidores"
   },
   "hostFolders": {
     "chooseFolderTitle": "Escolher uma pasta",

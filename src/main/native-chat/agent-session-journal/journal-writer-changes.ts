@@ -41,6 +41,7 @@ export type JournalWriterCommit = {
   cursor: AgentJournalCursor
   inputChanged: boolean
   queueRevision?: string
+  queueWaitingCount?: number
   keys: { collection: string; key: unknown; deleted: boolean }[]
   items: (
     | { itemId: string; deleted: true; revision: number }
