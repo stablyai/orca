@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
+import { PLUGIN_GIT_HOST_HANDLERS } from './plugin-host-git-bindings'
 import {
-  PLUGIN_GIT_HOST_HANDLERS,
   projectGitHistoryAnswer,
   projectGitRefsAnswer,
   projectGitStatusAnswer
-} from './plugin-host-git-bindings'
+} from './plugin-host-git-projections'
 import { PLUGIN_GIT_SUBJECT_MAX_LENGTH } from '../../../../shared/plugins/workers/plugin-host-api-git'
 import { PluginHostCallError, UNSCOPED_PLUGIN_HOST_CALL } from './plugin-host-call-scope'
 import type { PluginHostMethodContext } from './plugin-host-method-bind'
@@ -61,6 +61,7 @@ const parentOid = 'b'.repeat(40)
 function editorOpenDiff(answer?: unknown) {
   const runtimeRpc = vi.fn().mockResolvedValue(answer)
   const openDiff = vi.fn(async () => {})
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers under test read only runtimeRpc and renderer from this services bag.
   const services = {
     runtimeRpc,
     renderer: {

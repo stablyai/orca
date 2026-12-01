@@ -4,6 +4,7 @@
  * renderer state changes: nothing here shows, raises or focuses a window.
  */
 
+import type { GitBranchChangeStatus } from '../../git/status/git-status-types'
 import type { PluginDeclarativeNode } from '../declarative/plugin-declarative-catalog'
 import type { PluginShotAct, PluginShotActResult } from './plugin-shot-acts'
 import type { PluginCommandAliasActionId } from '../contributions/plugin-command-actions'
@@ -93,7 +94,8 @@ export type PluginViewRequestBody =
             }
             entry: {
               path: string
-              status: string
+              /** The runtime's change word; the host produced it, not the plugin. */
+              status: GitBranchChangeStatus
               oldPath?: string
               added?: number
               removed?: number
