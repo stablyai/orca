@@ -3,15 +3,13 @@ import type { Dirent } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
 import {
   getHistoryRoot,
-  listWslHistoryRoots,
+  listWslHistoryRootsAsync,
   PENDING_DELETE_DIR_NAME
 } from './terminal-history-paths'
-import {
-  schedulePendingHistoryTreeRemovals,
-  scheduleWorktreeHistoryTreeDeletion
-} from './terminal-history-deletion'
+import { schedulePendingHistoryTreeRemovals } from './terminal-history-deletion'
+import { scheduleWorktreeHistoryTreeDeletionAsync } from './terminal-history-deletion-async'
 import { readHistoryMetaAsync } from './terminal-history'
-import { resolveFishHistoryDir, sweepOrphanedFishHistoryFiles } from './fish-history-session'
+import { resolveFishHistoryDir, sweepOrphanedFishHistoryFilesAsync } from './fish-history-session'
 import { hashWorktreeId } from './terminal-history-id'
 import { forEachWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
@@ -98,7 +96,7 @@ async function gcScanEntry(
 
       result.orphaned++
       // Tombstone before async removal to avoid a recursive walk on the main thread.
-      if (scheduleWorktreeHistoryTreeDeletion(entryPath, root)) {
+      if (await scheduleWorktreeHistoryTreeDeletionAsync(entryPath, root)) {
         result.pruned++
         console.log(`[pty:history:gc] Pruned orphaned history: ${meta.worktreeId}`)
       }
@@ -172,7 +170,7 @@ async function executeHistoryGc(
 
     const wslTotals = { totalDirs: 0, orphaned: 0, pruned: 0 }
     const liveFishHistoryDirs = new Set(main.fishHistoryDirs)
-    for (const distroRoot of listWslHistoryRoots()) {
+    for (const distroRoot of await listWslHistoryRootsAsync()) {
       if (signal.aborted) {
         break
       }
@@ -204,7 +202,7 @@ async function executeHistoryGc(
     for (const dir of liveFishHistoryDirs) {
       fishDirs.add(dir)
     }
-    const fishOrphans = sweepOrphanedFishHistoryFiles(
+    const fishOrphans = await sweepOrphanedFishHistoryFilesAsync(
       new Set([...liveWorktreeIds].map(hashWorktreeId)),
       fishDirs,
       GC_MIN_AGE_MS
@@ -257,7 +255,7 @@ async function pruneGoneWorktreeSessionFolders(
     }
     for (const { root, entryPath } of folders) {
       orphaned++
-      if (scheduleWorktreeHistoryTreeDeletion(entryPath, root)) {
+      if (await scheduleWorktreeHistoryTreeDeletionAsync(entryPath, root)) {
         pruned++
       }
     }

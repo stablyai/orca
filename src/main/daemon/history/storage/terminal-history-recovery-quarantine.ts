@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { access, unlink } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import {
   ensurePrivateDir,
@@ -60,8 +61,32 @@ export function isTerminalHistorySessionDirRecoveryProtected(sessionDir: string)
   )
 }
 
+export async function isTerminalHistorySessionDirRecoveryProtectedAsync(
+  sessionDir: string
+): Promise<boolean> {
+  if (recoveryFrozenSessionDirs.has(resolve(sessionDir))) {
+    return true
+  }
+  return access(join(sessionDir, RECOVERY_PROTECTION_MARKER)).then(
+    () => true,
+    () => false
+  )
+}
+
 export function hasTerminalHistoryRecoveryProtection(basePath: string, sessionId: string): boolean {
   return existsSync(join(basePath, getHistorySessionDirName(sessionId), RECOVERY_PROTECTION_MARKER))
+}
+
+export async function hasTerminalHistoryRecoveryProtectionAsync(
+  basePath: string,
+  sessionId: string
+): Promise<boolean> {
+  return access(
+    join(basePath, getHistorySessionDirName(sessionId), RECOVERY_PROTECTION_MARKER)
+  ).then(
+    () => true,
+    () => false
+  )
 }
 
 export function clearTerminalHistoryRecoveryProtection(dir: string): void {
@@ -70,6 +95,10 @@ export function clearTerminalHistoryRecoveryProtection(dir: string): void {
   } catch {
     // Leave undeletable markers in place so recovery remains blocked.
   }
+}
+
+export async function clearTerminalHistoryRecoveryProtectionAsync(dir: string): Promise<void> {
+  await unlink(join(dir, RECOVERY_PROTECTION_MARKER)).catch(() => {})
 }
 
 export function fingerprintTerminalHistorySession(
