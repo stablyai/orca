@@ -77,7 +77,9 @@ export async function deleteLocalSpeechModel({
         voice: {
           ...currentVoice,
           ...(currentVoice.sttModel === modelId ? { sttModel: '' } : {}),
-          ...(forgetsFile ? { whisperModelFile: undefined } : {})
+          ...(forgetsFile
+            ? { whisperModelFile: undefined, whisperModelFileLanguages: undefined }
+            : {})
         }
       },
       { notifyListeners: true }

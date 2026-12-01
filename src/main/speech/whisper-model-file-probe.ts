@@ -3,7 +3,8 @@ import { basename, dirname } from 'node:path'
 import {
   readWhisperModelFileFormat,
   WHISPER_MODEL_FILE_HEADER_BYTES,
-  type WhisperModelFileFailure
+  type WhisperModelFileFailure,
+  type WhisperModelFileProbe
 } from '../../shared/speech/models/whisper-model-file'
 import type { SttRecognizerModelInfo } from './stt-recognizer'
 import type { SpawnSttWorkerProcess } from './stt-worker-process'
@@ -29,7 +30,7 @@ export async function probeWhisperModelFile({
   speechModulesDir,
   path,
   language
-}: ProbeArgs): Promise<WhisperModelFileFailure | null> {
+}: ProbeArgs): Promise<WhisperModelFileProbe> {
   let header: Uint8Array
   try {
     header = await readFileStart(path, WHISPER_MODEL_FILE_HEADER_BYTES)
@@ -41,10 +42,10 @@ export async function probeWhisperModelFile({
   }
 
   const worker = spawnWorker()
-  let model: SttRecognizerModelInfo | null = null
+  const loaded: { model: SttRecognizerModelInfo | null } = { model: null }
   const onMessage = (message: { type?: string; model?: SttRecognizerModelInfo }): void => {
     if (message?.type === 'ready' && message.model) {
-      model = message.model
+      loaded.model = message.model
     }
   }
   worker.on('message', onMessage)
@@ -64,7 +65,9 @@ export async function probeWhisperModelFile({
     worker.off('message', onMessage)
     void worker.terminate()
   }
-  return whisperModelFileMismatch(model, language)
+  return (
+    whisperModelFileMismatch(loaded.model, language) ?? { languages: loaded.model?.languages ?? [] }
+  )
 }
 
 /** null when the loaded model is a Whisper that transcribes the language. */

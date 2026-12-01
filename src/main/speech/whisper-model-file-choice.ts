@@ -28,14 +28,27 @@ export async function chooseWhisperModelFile(
   const manifest = getCatalogModel(WHISPER_FILE_MODEL_ID)
   const voice = store.getSettings().voice ?? getDefaultVoiceSettings()
   const language = manifest ? engineDictationLanguage(manifest, voice.dictationLanguage) : undefined
-  const failure = await sttService.probeWhisperModelFile(path, language)
-  if (failure) {
-    return { status: 'error', ...failure }
+  const probe = await sttService.probeWhisperModelFile(path, language)
+  if ('reason' in probe) {
+    return { status: 'error', ...probe }
   }
-  // Re-read: settings may have changed during the seconds the load took.
+  // Re-read: settings may have changed during the seconds the load took, the language too.
   const latest = store.getSettings().voice ?? getDefaultVoiceSettings()
+  const latestLanguage = manifest
+    ? engineDictationLanguage(manifest, latest.dictationLanguage)
+    : undefined
+  if (latestLanguage && !probe.languages.includes(latestLanguage)) {
+    return { status: 'error', reason: 'language', language: latestLanguage }
+  }
   store.updateSettings(
-    { voice: { ...latest, whisperModelFile: path, sttModel: WHISPER_FILE_MODEL_ID } },
+    {
+      voice: {
+        ...latest,
+        whisperModelFile: path,
+        whisperModelFileLanguages: [...probe.languages],
+        sttModel: WHISPER_FILE_MODEL_ID
+      }
+    },
     { notifyListeners: true }
   )
   return { status: 'ok', path }

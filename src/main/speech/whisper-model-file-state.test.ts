@@ -68,6 +68,18 @@ describe("the 'whisper-file' model", () => {
     expect(sameSttRecognizerConfig(large!, { ...large! })).toBe(true)
   })
 
+  it('leaves a language the chosen file lacks to auto-detect, as for other models', () => {
+    const manifest = getCatalogModel('whisper-file')!
+    file = '/Models/ggml-small.en.bin'
+    models.whisperModelFileLanguages = () => ['en']
+    expect(localSttRecognizerConfig({ modelManager: models }, manifest, 'ko')).toEqual({
+      modelId: 'whisper-file',
+      language: undefined,
+      modelFile: file
+    })
+    expect(localSttRecognizerConfig({ modelManager: models }, manifest, 'en')?.language).toBe('en')
+  })
+
   it('leaves downloaded models on their own folder', () => {
     file = '/Models/ggml-large-v3-turbo-q8_0.bin'
     const manifest = getCatalogModel('whisper-large-v3-turbo')!

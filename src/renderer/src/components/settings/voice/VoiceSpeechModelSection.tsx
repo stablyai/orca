@@ -19,6 +19,7 @@ import {
   SPEECH_MODEL_WIDE_ONLY,
   VoiceSpeechModelRow
 } from './VoiceSpeechModelRow'
+import { withWhisperModelFileLanguages } from '../../../../../shared/speech/models/whisper-model-file'
 import { VoiceDictationLanguageSetting } from './VoiceDictationLanguageSetting'
 import { VOICE_SETTING_ANCHORS } from './voice-pane-search'
 import { cancelSpeechModelDownload, startSpeechModelDownload } from './speech-model-download'
@@ -56,7 +57,11 @@ export function VoiceSpeechModelSection({
 }: VoiceSpeechModelSectionProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const selectedModel = catalog.find((m) => m.id === voiceSettings.sttModel)
+  const catalogModel = catalog.find((m) => m.id === voiceSettings.sttModel)
+  // The language row then says when the chosen Whisper file lacks the dictation language.
+  const selectedModel =
+    catalogModel &&
+    withWhisperModelFileLanguages(catalogModel, voiceSettings.whisperModelFileLanguages)
   const [chosenTab, setTab] = useState<VoiceSpeechModelTab | null>(null)
   // While a model is recommended, open on the tab that shows it.
   const tab =

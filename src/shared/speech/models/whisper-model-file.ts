@@ -1,3 +1,5 @@
+import type { SpeechModelManifest } from '../speech-types'
+
 /** The catalog row for a Whisper model file the user already has; Orca reads it where it is. */
 export const WHISPER_FILE_MODEL_ID = 'whisper-file'
 
@@ -19,6 +21,26 @@ export type WhisperModelFileFailure =
   | { reason: 'load-failed'; error: string }
   /** Loads, but does not transcribe the dictation language (an English-only model for Korean). */
   | { reason: 'language'; language: string }
+
+/** A load check that passed reports the file's Whisper languages. */
+export type WhisperModelFileProbe = { languages: readonly string[] } | WhisperModelFileFailure
+
+/**
+ * The file model as the chosen file has it, so a dictation language the file lacks falls back to
+ * auto-detect, as it does for every other model.
+ */
+export function withWhisperModelFileLanguages<
+  M extends Pick<SpeechModelManifest, 'id' | 'languages' | 'dictationLanguages'>
+>(manifest: M, languages: readonly string[] | undefined): M {
+  if (manifest.id !== WHISPER_FILE_MODEL_ID || !languages) {
+    return manifest
+  }
+  return {
+    ...manifest,
+    languages,
+    dictationLanguages: manifest.dictationLanguages?.filter((code) => languages.includes(code))
+  }
+}
 
 export type WhisperModelFileChoice =
   | { status: 'canceled' }

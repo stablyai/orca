@@ -42,3 +42,8 @@ export type SttRecognizer = {
   /** Called on a cancel's arrival, ahead of the queue: skip the stream's remaining chunks; the running decode finishes. */
   cancel(streamId: string): void
 }
+
+/** A GGUF, or whisper.cpp's legacy .bin; a picked file keeps whatever case its name has (`ggml-small.BIN`). */
+export function isTranscribeCppModelFile(file: string): boolean {
+  return /\.(gguf|bin)$/i.test(file)
+}

@@ -14,7 +14,7 @@ import type { SpawnSttWorkerProcess } from './stt-worker-process'
 import { prewarmSttModel } from './stt-session-prewarm'
 import { findSpeechEngineModulesDir, LOCAL_SPEECH_UNAVAILABLE_ERROR } from './stt-worker-paths'
 import { probeWhisperModelFile } from './whisper-model-file-probe'
-import type { WhisperModelFileFailure } from '../../shared/speech/models/whisper-model-file'
+import type { WhisperModelFileProbe } from '../../shared/speech/models/whisper-model-file'
 import { startSttDictation } from './stt-session-start'
 import { createSttSessionState, sttEngineUsers, type SttSessionState } from './stt-session-state'
 import {
@@ -128,11 +128,11 @@ export class SttService {
     return prepareSttModelForDeletion(this.state, modelId)
   }
 
-  /** Loads a Whisper file in a throwaway speech process; null when dictation could use it for this language. */
+  /** Loads a Whisper file in a throwaway speech process; its languages when dictation could use it for this language. */
   async probeWhisperModelFile(
     path: string,
     language: string | undefined
-  ): Promise<WhisperModelFileFailure | null> {
+  ): Promise<WhisperModelFileProbe> {
     const speechModulesDir = await findSpeechEngineModulesDir()
     if (!speechModulesDir) {
       return { reason: 'load-failed', error: LOCAL_SPEECH_UNAVAILABLE_ERROR }

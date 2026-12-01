@@ -37,6 +37,8 @@ export class ModelManager extends SpeechModelDownloadTransport {
   private progressCallbacks = new Set<ProgressCallback>()
   /** The 'whisper-file' model's path, read from the Voice setting this host's settings own. */
   whisperModelFile: () => string | undefined = () => undefined
+  /** That file's languages, saved with it when it loaded. */
+  whisperModelFileLanguages: () => readonly string[] | undefined = () => undefined
 
   constructor(
     customModelsDir: string | undefined,

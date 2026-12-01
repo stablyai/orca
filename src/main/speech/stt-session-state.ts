@@ -1,6 +1,9 @@
 import { voiceModelUnloadDelayMs } from '../../shared/speech/models/voice-model-unload'
 import { engineDictationLanguage } from '../../shared/speech/models/dictation-language'
-import { WHISPER_FILE_MODEL_ID } from '../../shared/speech/models/whisper-model-file'
+import {
+  WHISPER_FILE_MODEL_ID,
+  withWhisperModelFileLanguages
+} from '../../shared/speech/models/whisper-model-file'
 import type { SpeechModelManifest } from '../../shared/speech/speech-types'
 import type { ModelManager } from './model-manager'
 import type { OpenAiTranscriptionSession } from './openai-transcription-client'
@@ -94,9 +97,13 @@ export function localSttRecognizerConfig(
   }
   const modelFile =
     manifest.id === WHISPER_FILE_MODEL_ID ? state.modelManager.whisperModelFile() : undefined
+  // A language the chosen file lacks (Korean for an English-only file) is left to auto-detect.
+  const model = modelFile
+    ? withWhisperModelFileLanguages(manifest, state.modelManager.whisperModelFileLanguages())
+    : manifest
   return {
     modelId: manifest.id,
-    language: engineDictationLanguage(manifest, language),
+    language: engineDictationLanguage(model, language),
     ...(modelFile ? { modelFile } : {})
   }
 }

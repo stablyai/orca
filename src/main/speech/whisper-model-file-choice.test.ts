@@ -17,7 +17,7 @@ function store(voice: Partial<VoiceSettings>) {
 describe('chooseWhisperModelFile', () => {
   it('saves and selects the file once the engine loaded it for the dictation language', async () => {
     const settings = store({ sttModel: 'sense-voice-zh-en-ja-ko-yue', dictationLanguage: 'ko' })
-    const probeWhisperModelFile = vi.fn(async () => null)
+    const probeWhisperModelFile = vi.fn(async () => ({ languages: ['en', 'ko'] }))
     await expect(
       chooseWhisperModelFile(settings, { probeWhisperModelFile }, '/Models/ggml-turbo.bin')
     ).resolves.toEqual({ status: 'ok', path: '/Models/ggml-turbo.bin' })
@@ -25,6 +25,7 @@ describe('chooseWhisperModelFile', () => {
     expect(settings.state.voice).toMatchObject({
       sttModel: 'whisper-file',
       whisperModelFile: '/Models/ggml-turbo.bin',
+      whisperModelFileLanguages: ['en', 'ko'],
       dictationLanguage: 'ko'
     })
     expect(settings.updateSettings).toHaveBeenCalledWith(expect.anything(), {
@@ -50,7 +51,7 @@ describe('chooseWhisperModelFile', () => {
 
   it('asks for auto-detect when dictation is on auto', async () => {
     const settings = store({ dictationLanguage: 'auto' })
-    const probeWhisperModelFile = vi.fn(async () => null)
+    const probeWhisperModelFile = vi.fn(async () => ({ languages: ['en'] }))
     await chooseWhisperModelFile(settings, { probeWhisperModelFile }, '/Models/ggml-turbo.bin')
     expect(probeWhisperModelFile).toHaveBeenCalledWith('/Models/ggml-turbo.bin', undefined)
   })
@@ -62,11 +63,28 @@ describe('chooseWhisperModelFile', () => {
       {
         probeWhisperModelFile: async () => {
           settings.state.voice = { ...settings.state.voice, removeFillerWords: true }
-          return null
+          return { languages: ['en', 'ko'] }
         }
       },
       '/Models/ggml-turbo.bin'
     )
     expect(settings.state.voice.removeFillerWords).toBe(true)
+  })
+
+  it('refuses the file when the dictation language changed during the load to one the file lacks', async () => {
+    const settings = store({ sttModel: 'sense-voice-zh-en-ja-ko-yue', dictationLanguage: 'en' })
+    const result = await chooseWhisperModelFile(
+      settings,
+      {
+        probeWhisperModelFile: async () => {
+          settings.state.voice = { ...settings.state.voice, dictationLanguage: 'ko' }
+          return { languages: ['en'] }
+        }
+      },
+      '/Models/ggml-small.en.bin'
+    )
+    expect(result).toEqual({ status: 'error', reason: 'language', language: 'ko' })
+    expect(settings.updateSettings).not.toHaveBeenCalled()
+    expect(settings.state.voice.sttModel).toBe('sense-voice-zh-en-ja-ko-yue')
   })
 })

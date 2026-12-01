@@ -68,7 +68,7 @@ describe('probeWhisperModelFile', () => {
     const path = join(dir, 'ggml-large-v3-turbo-q8_0.bin')
     writeFileSync(path, whisperFileBytes())
     const worker = new FakeSpeechProcess({ model: multilingual })
-    await expect(probe(path, worker, 'ko')).resolves.toBeNull()
+    await expect(probe(path, worker, 'ko')).resolves.toEqual({ languages: ['en', 'ko', 'ja'] })
     expect(worker.posted).toContainEqual(
       expect.objectContaining({
         type: 'init',

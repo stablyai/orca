@@ -27,6 +27,7 @@ describe('deleteLocalSpeechModel', () => {
       {
         sttModel: 'whisper-file',
         whisperModelFile: '/Models/ggml-turbo.bin',
+        whisperModelFileLanguages: ['en', 'ko'],
         dictationLanguage: 'ko'
       },
       'whisper-file'
@@ -35,6 +36,7 @@ describe('deleteLocalSpeechModel', () => {
     expect(modelManager.deleteModel).not.toHaveBeenCalled()
     expect(state.voice.sttModel).toBe('')
     expect(state.voice.whisperModelFile).toBeUndefined()
+    expect(state.voice.whisperModelFileLanguages).toBeUndefined()
     expect(state.voice.dictationLanguage).toBe('ko')
   })
 
