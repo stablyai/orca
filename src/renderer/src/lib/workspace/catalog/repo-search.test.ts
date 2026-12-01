@@ -13,7 +13,7 @@ describe('searchRepos', () => {
   })
 
   it('finds a composed project name from a query pasted decomposed (NFD)', () => {
-    const repo = { ...decomposedRepo('블로그'), displayName: '블로그' }
+    const repo = { ...decomposedRepo('블로그'), displayName: '블로그', path: '/Users/me/블로그' }
     expect(searchRepos([repo], '블로그'.normalize('NFD'))).toEqual([repo])
   })
 

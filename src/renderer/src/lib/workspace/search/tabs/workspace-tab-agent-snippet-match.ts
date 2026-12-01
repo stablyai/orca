@@ -1,4 +1,5 @@
 import {
+  COMBINING_MARK,
   mapNormalizedRange,
   mergeMatchRanges,
   normalizePaletteText,
@@ -22,8 +23,10 @@ export type WorkspaceTabAgentSnippetMatch = {
 
 function coverAllTokens(text: string, tokens: readonly PaletteQueryToken[]): MatchRange[] | null {
   // Use cheap matching before full folding on long agent text rejected by structured matching.
+  // Joining marks force folding too: the query is composed, so decomposed text must be as well.
   const lowered = text.toLowerCase()
-  const folded = lowered.length === text.length ? null : normalizePaletteText(text)
+  const folded =
+    lowered.length !== text.length || COMBINING_MARK.test(text) ? normalizePaletteText(text) : null
   const haystack = folded ? folded.normalized : lowered
   const ranges: MatchRange[] = []
   for (const token of tokens) {

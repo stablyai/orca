@@ -13,13 +13,24 @@ import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import {
   indexOfRepoSearchText,
   searchRepos,
-  toRepoSearchQuery
+  toRepoSearchQuery,
+  type RepoSearchQuery
 } from '@/lib/workspace/catalog/repo-search'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { useTranslate } from '@/i18n/use-translate'
 
+// cmdk calls the filter once per row with the same search; prepare the query once per search string.
+let lastSearch: { search: string; query: RepoSearchQuery } | null = null
+
+function prepareProjectSearch(search: string): RepoSearchQuery {
+  if (lastSearch?.search !== search) {
+    lastSearch = { search, query: toRepoSearchQuery(search.trim()) }
+  }
+  return lastSearch.query
+}
+
 function projectCommandFilter(_value: string, search: string, keywords?: string[]): number {
-  const query = toRepoSearchQuery(search.trim())
+  const query = prepareProjectSearch(search)
   if (!query.lower) {
     return 1
   }

@@ -1,5 +1,9 @@
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
+import {
+  NON_ASCII,
+  composeQuickOpenText
+} from '../../../../../shared/quick-open/quick-open-path-search'
 
 // Path scores must exceed every display-name score; choose an offset above realistic display-name lengths.
 const PATH_SCORE_OFFSET = 1000
@@ -20,8 +24,6 @@ export function isRepoSearchQueryTooLarge(
 
 export type RepoSearchQuery = { lower: string; composed: string | null }
 
-const NON_ASCII = /[\u0080-\u{10ffff}]/u
-
 // Compose after lowercasing; NFC first can leave J + U+030C split. ASCII
 // queries skip the composed fallback, which only helps non-ASCII queries.
 export function toRepoSearchQuery(trimmedQuery: string): RepoSearchQuery {
@@ -37,7 +39,7 @@ export function indexOfRepoSearchText(text: string, query: RepoSearchQuery): num
   const index = lower.indexOf(query.lower)
   return index !== -1 || query.composed === null
     ? index
-    : lower.normalize('NFC').indexOf(query.composed)
+    : composeQuickOpenText(lower).indexOf(query.composed)
 }
 
 function matchScore(repo: Repo, query: RepoSearchQuery): number | null {
