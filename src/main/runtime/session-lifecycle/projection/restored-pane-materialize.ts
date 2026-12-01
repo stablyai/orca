@@ -1,5 +1,6 @@
 // Restore terminal-less saved panes for pending-row activation and workspace wakes; main-owned layouts also handle triggers outside desktop restore.
 
+import { outsideLaunchAbortScope } from '../../../agent-launch/launch-abort-scope'
 import type { OrcaRuntimeWithAgentSessionResumeOwnership as AgentSessionResume } from './agent-session-resume-ownership'
 import type {
   MobileTerminalCommand,
@@ -99,7 +100,9 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
         return { id: started.tab.ptyId, startupCwdFallback: started.startupCwdFallback }
       }
     })
-    return this.restoredPanes.ensureStarted(pane, trigger)
+    // Shared by every caller asking for this pane, so it never inherits one launch's abort.
+    const starter = this.restoredPanes
+    return outsideLaunchAbortScope(() => starter.ensureStarted(pane, trigger))
   }
 
   /** Resume slept agents in their own panes and await every start; tabs closed in the meantime start nothing. */

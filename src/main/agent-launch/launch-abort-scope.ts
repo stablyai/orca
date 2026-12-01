@@ -10,16 +10,27 @@ type LaunchAbortScope = {
   stillWanted: () => boolean
 }
 
-const scope = new AsyncLocalStorage<LaunchAbortScope>()
+const scope = new AsyncLocalStorage<LaunchAbortScope & { settled: boolean }>()
 
-export function runInLaunchAbortScope<T>(launchScope: LaunchAbortScope, launch: () => T): T {
-  return scope.run(launchScope, launch)
+/** The scope ends when the launch settles, so anything long-lived it started that still carries
+ *  the scope (a missed boundary below) stops reading it then. */
+export function runInLaunchAbortScope<T>(
+  launchScope: LaunchAbortScope,
+  launch: () => Promise<T>
+): Promise<T> {
+  const current = { ...launchScope, settled: false }
+  return scope.run(current, launch).finally(() => {
+    current.settled = true
+  })
 }
 
 function ambientSignal(): AbortSignal | undefined {
   const current = scope.getStore()
-  current?.stillWanted()
-  return current?.signal
+  if (!current || current.settled) {
+    return undefined
+  }
+  current.stillWanted()
+  return current.signal
 }
 
 /** The caller's own signal joined with the scope's; undefined when neither exists. */

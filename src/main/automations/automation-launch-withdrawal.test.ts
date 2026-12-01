@@ -24,6 +24,10 @@ import type { AutomationRun } from '../../shared/automations/history/automation-
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { Store } from '../persistence/loading-store/store'
+import { launchAborted } from '../agent-launch/launch-abort-scope'
+import { StructuredAgentSessionDeliveryLoop } from '../native-chat/agent-session-wire/delivery/structured-agent-session-delivery-loop'
+import { StructuredAgentSessionQueuedMessageDrain } from '../native-chat/agent-session-wire/delivery/structured-agent-session-queued-messages'
+import { OrchestrationMailboxNotificationCoordinator } from '../runtime/orchestration/mailbox/notifications/mailbox-notification-coordinator'
 import { deliverStartupFollowupPrompt } from '../runtime/workspaces/startup/runtime-worktree-startup-readiness'
 import { refusedOpeningMessage } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-opening-withdrawal'
 import { resolveWorktreeAddTimeoutMs } from '../git/worktrees/worktree-operation-options'
@@ -599,6 +603,95 @@ describe('a launch step that timed out is withdrawn', () => {
     )
 
     expect(withdrawn).toEqual(['opening-1'])
+    service.stop()
+  })
+
+  it("keeps a chat's delivery, queued drain and mail working for later sends after a run that started them timed out", async () => {
+    const { store, automation } = await storeWith({ launchSetupPatch: { surface: 'chat' } })
+    const later = hold(undefined)
+    // Whether the low points (a send, a prompt write) would refuse work for someone else later on.
+    const refusedLater: Record<string, boolean> = {}
+    const probe = (name: string) =>
+      later.held.then(() => {
+        refusedLater[name] = launchAborted()
+      })
+    // Long-lived per-session work, started by the run's committed send and kept for later turns.
+    vi.spyOn(
+      StructuredAgentSessionDeliveryLoop.prototype as unknown as { run: () => Promise<void> },
+      'run'
+    ).mockImplementation(() => probe('delivery').then(() => new Promise<void>(() => {})))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: wake reads only activityChanged before run, which is replaced above
+    const delivery = new StructuredAgentSessionDeliveryLoop(
+      {} as unknown as ConstructorParameters<typeof StructuredAgentSessionDeliveryLoop>[0]
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: schedule reads only sessions and serialize here
+    const drain = new StructuredAgentSessionQueuedMessageDrain({
+      sessions: new Map([
+        ['s1', { journal: { queuedMessages: { waitingCount: () => 1 }, reopenFloor: () => null } }]
+      ]),
+      serialize: () => probe('drain')
+    } as unknown as ConstructorParameters<typeof StructuredAgentSessionQueuedMessageDrain>[0])
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a run mailbox's arrival reads only waiters and deliverForHandle
+    const mail = new OrchestrationMailboxNotificationCoordinator({
+      getMessageWaiters: () => undefined,
+      deliverForHandle: () => void probe('mail')
+    } as unknown as ConstructorParameters<typeof OrchestrationMailboxNotificationCoordinator>[0])
+    const service = new AutomationService(store, {
+      terminalLauncher: {
+        launch: async () => ({ workspaceId: 'r1::wt1', terminalSessionId: 'unused' }),
+        available: () => true
+      },
+      // The run's prompt is committed, then the launch waits past its limit for the chat to settle.
+      chatDispatcher: async () => {
+        void delivery.wake('s1')
+        drain.schedule('s1')
+        mail.notifyMessageArrived('run:other-agent')
+        void probe('launch')
+        return new Promise(() => {})
+      }
+    })
+
+    await failThenWake(
+      service,
+      store,
+      automation.id,
+      STRUCTURED_AGENT_SESSION_START_WAIT_MS,
+      later.release
+    )
+
+    expect(refusedLater).toEqual({ launch: true, delivery: false, drain: false, mail: false })
+    service.stop()
+  })
+
+  it('stops reading a timed-out launch once it settles, so nothing it started stays refused', async () => {
+    const { store, automation } = await storeWith({ launchSetupPatch: { surface: 'chat' } })
+    const settles = hold(undefined)
+    const later = hold(undefined)
+    const refused: boolean[] = []
+    const service = new AutomationService(store, {
+      terminalLauncher: {
+        launch: async () => ({ workspaceId: 'r1::wt1', terminalSessionId: 'unused' }),
+        available: () => true
+      },
+      chatDispatcher: async () => {
+        // Started inside the launch with no boundary of its own.
+        void later.held.then(() => refused.push(launchAborted()))
+        await settles.held
+        throw new Error('the late launch gave up')
+      }
+    })
+
+    await failThenWake(
+      service,
+      store,
+      automation.id,
+      STRUCTURED_AGENT_SESSION_START_WAIT_MS,
+      settles.release
+    )
+    later.release()
+    await vi.advanceTimersByTimeAsync(1_000)
+
+    expect(refused).toEqual([false])
     service.stop()
   })
 })
