@@ -65,12 +65,12 @@ export function useBrowserAnnotateKeys({
         handleGrabActionShortcut(key)
         return
       }
+      e.preventDefault()
+      e.stopPropagation()
       // Why: a held key would flip tools on every repeat.
       if (e.repeat) {
         return
       }
-      e.preventDefault()
-      e.stopPropagation()
       handleAnnotateToolKey(key)
     }
     addAppKeyListener('keydown', handleKeyDown)

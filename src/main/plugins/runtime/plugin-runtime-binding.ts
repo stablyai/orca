@@ -9,6 +9,8 @@ import { installPluginHookRunner } from '../hooks/plugin-hook-participants'
 import { installPluginOpenedTerminalPruning } from '../workers/host-api/plugin-opened-terminals'
 import { installPluginAutomationOwnershipEnd } from '../contributions/plugin-automation-ownership'
 import { installPluginMcpServerSync } from '../contributions/plugin-mcp-server-sync'
+import { mcpHostListFolder } from '../../mcp-servers/mcp-host-list-folder'
+import { sharedMcpProcesses } from '../../mcp-servers/shared-process/shared-mcp-processes'
 import { installPluginResidentWorkerWarmer } from '../workers/worker-admission/plugin-resident-worker'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { pluginRuntimeRpc } from './plugin-runtime-rpc'
@@ -112,7 +114,10 @@ export function bindPluginRuntime(
   installPluginHookRunner(service, runtime)
   installPluginOpenedTerminalPruning(service)
   installPluginAutomationOwnershipEnd(service, runtime)
-  installPluginMcpServerSync(service, () => runtime.notifyMcpServersChanged())
+  installPluginMcpServerSync(service, () => {
+    runtime.notifyMcpServersChanged()
+    void sharedMcpProcesses.reconcile(mcpHostListFolder()).catch(() => {})
+  })
   installPluginResidentWorkerWarmer(service)
   return delegate
 }
