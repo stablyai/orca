@@ -38,7 +38,7 @@ function callFetch(
 }
 
 describe('executePluginHostCall mutation audit', () => {
-  it('TC-008-4 正常：审计 sink 可用时先记 attempt 再执行，成功后记 ok', async () => {
+  it('TC-016-1 正常：审计 sink 可用时先记 attempt 再执行，成功后记 ok', async () => {
     const runtimeRpc = fakeRuntime()
     const audit = fakeAudit()
 
@@ -65,7 +65,7 @@ describe('executePluginHostCall mutation audit', () => {
     )
   })
 
-  it('TC-008-5 边界：审计 sink 缺失时返回 unavailable，且不调用运行时', async () => {
+  it('TC-016-2 边界：审计 sink 缺失时返回 unavailable，且不调用运行时', async () => {
     const runtimeRpc = fakeRuntime()
 
     const outcome = await callFetch(runtimeRpc)
@@ -78,7 +78,7 @@ describe('executePluginHostCall mutation audit', () => {
     expect(runtimeRpc).not.toHaveBeenCalled()
   })
 
-  it('TC-008-6 异常：attempt 审计写失败时返回 action_failed，且不调用运行时', async () => {
+  it('TC-016-3 异常：attempt 审计写失败时返回 action_failed，且不调用运行时', async () => {
     const runtimeRpc = fakeRuntime()
     const audit = fakeAudit(async () => {
       throw new Error('audit log is read-only')
