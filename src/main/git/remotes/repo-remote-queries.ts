@@ -40,7 +40,9 @@ export async function listRemoteUrls(repoPath: string): Promise<{ name: string; 
       {},
       { family: 'refs', reason: 'remote-probe', cache: 'miss' },
       () =>
-        gitExecFileAsync(['config', '--list'], {
+        // Why --null: a value may contain a newline, and a line-split parser would read the rest
+        // of that value as another key. NUL terminates each record unambiguously.
+        gitExecFileAsync(['config', '--list', '--null'], {
           cwd: repoPath,
           timeout: REMOTE_URL_PROBE_TIMEOUT_MS
         })
@@ -52,13 +54,23 @@ export async function listRemoteUrls(repoPath: string): Promise<{ name: string; 
   return parseConfiguredRemoteUrls(stdout)
 }
 
-/** `remote.<name>.url` lines in the order the config defines them; the last value of a name wins. */
+/**
+ * `remote.<name>.url` records in the order the config defines them; the last value of a name wins.
+ * Records are NUL-terminated, and each is `key\nvalue`, so a newline inside a value stays inside it.
+ */
 function parseConfiguredRemoteUrls(stdout: string): { name: string; url: string }[] {
   const urls = new Map<string, string>()
-  for (const line of stdout.split(/\r?\n/)) {
-    const match = /^remote\.(.+)\.url=(.*)$/.exec(line)
+  for (const record of stdout.split('\0')) {
+    if (record === '') {
+      continue
+    }
+    const newline = record.indexOf('\n')
+    if (newline === -1) {
+      continue
+    }
+    const match = /^remote\.(.+)\.url$/.exec(record.slice(0, newline))
     if (match) {
-      urls.set(match[1], match[2])
+      urls.set(match[1], record.slice(newline + 1))
     }
   }
   return [...urls].map(([name, url]) => ({ name, url: stripCredentialsFromMessage(url.trim()) }))
