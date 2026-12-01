@@ -401,7 +401,8 @@
   --markdown-search-match-active: #fb923c;
   /* Split dividers must clear 3:1 against --card even before hover; --border is too faint. */
   --split-divider: #868690;
-  --split-divider-hover: #71717a;
+  --split-divider-hover: #868690;
+  --split-divider-hover-band-mix: 6%;
   /* `--tab-bar` is set only by themes; keep in sync with PLUGIN_APP_THEME_CSS_FALLBACKS. */
   /* White --card can't be lifted, so light mode recesses inactive tabs to keep the active one lighter.
      Why 8%: 4% left tabs ~2% apart on tinted bars; past 8% muted tab text drops under 4.5:1.
@@ -557,6 +558,7 @@
   /* Brighter than terminal defaults so the always-visible line clears 3:1 on `--card`. */
   --split-divider: #71717a;
   --split-divider-hover: #a1a1aa;
+  --split-divider-hover-band-mix: 14%;
   --tab-contrast-mix: 11%;
   --tab-active: color-mix(
     in srgb,
@@ -1759,7 +1761,11 @@ html.native-shell .app-layout {
 .panel-drag-handle.is-dragging > .panel-drag-handle-band,
 .panel-drag-handle[data-seam-hover] > .panel-drag-handle-band,
 .panel-drag-handle[data-gutter-hover] > .panel-drag-handle-band {
-  background-color: color-mix(in srgb, var(--split-divider-hover) 14%, transparent);
+  background-color: color-mix(
+    in srgb,
+    var(--split-divider-hover) var(--split-divider-hover-band-mix),
+    transparent
+  );
 }
 
 .panel-drag-handle:hover > .panel-drag-handle-band::before,
