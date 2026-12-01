@@ -5,7 +5,9 @@ import type { NativeSettingsProjection } from '../../core-desktop/native-setting
 
 const loadUpdaterService = vi.fn(() => new Promise<never>(() => {}))
 
-vi.mock('electron', () => ({ app: { getVersion: () => '1.0.0', once: vi.fn() } }))
+vi.mock('electron', () => ({
+  app: { getVersion: () => '1.0.0', once: vi.fn(), removeListener: vi.fn() }
+}))
 vi.mock('../../ipc/ui', () => ({ getTrustedUIRendererWindow: () => null }))
 vi.mock('../../startup/diagnostics/startup-diagnostics', () => ({ logStartupMilestone: vi.fn() }))
 vi.mock('../../orca-profiles/cloud-auth/active-team-capabilities', () => ({}))

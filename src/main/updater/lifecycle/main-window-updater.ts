@@ -150,13 +150,11 @@ async function setupAutoUpdaterWithAppProxy(
     import('../releases/updater-emergency-policy'),
     import('../releases/updater-release-policy')
   ])
-  if (mainWindow?.isDestroyed()) {
-    return
-  }
   // Starts synchronously before setupAutoUpdater, so the session request guard holds the first update check until it settles.
   void applyProxyToElectronUpdaterSession(nativeSettings.getSettings())
+  // A window closed meanwhile is dropped; the updater reaches later windows through getMainWindow.
   updaterService.setupAutoUpdater(
-    mainWindow,
+    mainWindow?.isDestroyed() ? null : mainWindow,
     buildUpdaterSetupOptions(
       nativeSettings,
       { applyEmergencyUpdateFloor, getEmergencyUpdateFloor, watchEmergencyUpdateFloor },
@@ -210,8 +208,14 @@ export function scheduleMainWindowAutoUpdaterSetup(
     updaterSetupFallback = null
     updaterSetupAfterPaint = null
   }
+  let quitting = false
+  const onBeforeQuit = (): void => {
+    quitting = true
+    clearSetupTimers()
+  }
   const clearDeferredSetup = (): void => {
     clearSetupTimers()
+    app.removeListener('before-quit', onBeforeQuit)
     if (pendingAutoUpdaterSetup === setupAutoUpdaterDeferred) {
       pendingAutoUpdaterSetup = null
     }
@@ -219,10 +223,6 @@ export function scheduleMainWindowAutoUpdaterSetup(
   const setupAutoUpdaterDeferred = (): Promise<void> => {
     if (updaterSetupPromise) {
       return updaterSetupPromise
-    }
-    if (mainWindow.isDestroyed()) {
-      clearDeferredSetup()
-      return Promise.resolve()
     }
     updaterSetupPromise = setupAutoUpdaterWithAppProxy(mainWindow, nativeSettings, options)
       .then(() => {
@@ -234,6 +234,7 @@ export function scheduleMainWindowAutoUpdaterSetup(
     return updaterSetupPromise
   }
   pendingAutoUpdaterSetup = setupAutoUpdaterDeferred
+  app.once('before-quit', onBeforeQuit)
   mainWindow.once('ready-to-show', () => {
     if (updaterSetupPromise) {
       return
@@ -246,8 +247,16 @@ export function scheduleMainWindowAutoUpdaterSetup(
     }, UPDATER_SETUP_AFTER_PAINT_MS)
     updaterSetupAfterPaint.unref?.()
   })
-  // A closed window (including quit) needs no pending setup timers; an in-flight setup still settles.
-  mainWindow.once('closed', clearSetupTimers)
+  mainWindow.once('closed', () => {
+    clearSetupTimers()
+    // macOS stays alive windowless; set up now rather than lose update checks for the session.
+    // Elsewhere closing the last window quits, before before-quit fires.
+    if (process.platform === 'darwin' && !quitting && !updaterSetupPromise) {
+      void setupAutoUpdaterDeferred().catch((error: unknown) => {
+        console.warn('[updater] setup after window close failed:', error)
+      })
+    }
+  })
   updaterSetupFallback = setTimeout(() => {
     updaterSetupFallback = null
     void setupAutoUpdaterDeferred().catch((error: unknown) => {

@@ -113,6 +113,8 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
 async function startPostHogClient(): Promise<PostHog | null> {
   if (!posthog && postHogStart.isStartDeferred()) {
     await loadPostHogSdk().catch((err: unknown) => {
+      // Terminal for the session: stop holding captures that could never drain.
+      postHogStart.resetStart()
       console.warn('[telemetry] PostHog SDK failed to load:', err)
     })
   }
