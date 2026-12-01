@@ -33,7 +33,7 @@ const SidebarWorkspaceOptionsMenu = React.memo(function SidebarWorkspaceOptionsM
 }: SidebarWorkspaceOptionsMenuProps) {
   const t = useTranslate()
   useUiLanguageRevision()
-  const { hasAnyFilter, activeFilterCount, hasUnavailableProjectFilter } =
+  const { hasAnyFilter, activeFilterCount, showClearProjectFilter } =
     useWorkspaceOptionsFilterBadge()
   const keptHintOpen = useAppStore((s) => s.worktreeCardsIntroKeptHintOpen)
 
@@ -79,7 +79,7 @@ const SidebarWorkspaceOptionsMenu = React.memo(function SidebarWorkspaceOptionsM
       <Suspense fallback={null}>
         <WorkspaceOptionsMenuItems
           preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
-          hasUnavailableProjectFilter={hasUnavailableProjectFilter}
+          showClearProjectFilter={showClearProjectFilter}
         />
       </Suspense>
     </SidebarOptionsPopover>

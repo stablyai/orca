@@ -206,10 +206,8 @@ function useFeedHostListSections({
   )
   // Fall back only after an unreadable feed; before the first read, wait or retain the installed feed to avoid flashing a different list shape.
   const preFeed = feed?.kind === 'reopen'
-  const hiddenProjects = indexHiddenProjects(
-    catalog.repos,
-    preFeed ? LOCAL_EXECUTION_HOST_ID : view.defaultHostId
-  )
+  const catalogHostId = preFeed ? LOCAL_EXECUTION_HOST_ID : view.defaultHostId
+  const hiddenProjects = indexHiddenProjects(catalog.repos, catalogHostId)
   const sections = useMemo(
     () =>
       built

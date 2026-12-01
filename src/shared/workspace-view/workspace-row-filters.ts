@@ -1,6 +1,5 @@
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types'
-import type { HiddenProjects } from '../project/catalog/hidden-projects'
 import {
   WORKSPACE_KINDS,
   WORKSPACE_KIND_SWITCH,
@@ -202,8 +201,8 @@ export function formatActiveFilterBadge(count: number): string {
 export function summarizeActiveWorkspaceFilters(
   filters: WorkspaceRowFilters,
   knownRepoIds: readonly string[],
-  hiddenProjects: HiddenProjects
-): { activeFilterCount: number; hasUnavailableProjectFilter: boolean } {
+  isProjectHidden: (repoId: string) => boolean
+): { activeFilterCount: number; projectFilterCount: number; selectedRepoCount: number } {
   const counted = activeWorkspaceRowFilterKeys(filters).filter(
     (key) =>
       key !== 'filterRepoIds' &&
@@ -211,11 +210,11 @@ export function summarizeActiveWorkspaceFilters(
       (key !== 'alwaysShowDefaultBranchWorkspace' || filters.hideSleepingWorkspaces)
   )
   const selectedRepoCount = knownRepoIds.filter((id) => filters.filterRepoIds.includes(id)).length
-  const hasUnavailableProjectFilter =
-    selectedRepoCount === 0 &&
-    filters.filterRepoIds.some((id) => !hiddenProjects.isProjectHidden(id))
+  const projectFilterCount =
+    selectedRepoCount || Number(filters.filterRepoIds.some((id) => !isProjectHidden(id)))
   return {
-    activeFilterCount: counted.length + selectedRepoCount + Number(hasUnavailableProjectFilter),
-    hasUnavailableProjectFilter
+    activeFilterCount: counted.length + projectFilterCount,
+    projectFilterCount,
+    selectedRepoCount
   }
 }

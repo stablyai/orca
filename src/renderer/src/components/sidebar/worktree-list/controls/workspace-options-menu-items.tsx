@@ -215,10 +215,10 @@ function SectionHeading({ section }: { section: WorkspaceViewSection }): JSX.Ele
 
 export function WorkspaceOptionsMenuItems({
   preserveWorkspaceBoardOpen = false,
-  hasUnavailableProjectFilter
+  showClearProjectFilter
 }: {
   preserveWorkspaceBoardOpen?: boolean
-  hasUnavailableProjectFilter: boolean
+  showClearProjectFilter: boolean
 }): JSX.Element {
   const t = useTranslate()
   const repoCount = useAppStore((s) => s.repos.length)
@@ -241,7 +241,7 @@ export function WorkspaceOptionsMenuItems({
 
   return (
     <>
-      {hasUnavailableProjectFilter && (
+      {showClearProjectFilter && (
         <>
           <DropdownMenuItem onSelect={clearProjectFilter}>
             {t(

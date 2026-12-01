@@ -1,39 +1,49 @@
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
 import { summarizeActiveWorkspaceFilters } from '../../../../../../shared/workspace-view/workspace-row-filters'
-import { getSettingsFocusedExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import {
-  indexHiddenProjects,
-  NO_HIDDEN_PROJECTS,
-  withoutHiddenRepos
-} from '../../../../../../shared/project/catalog/hidden-projects'
+import { isRepoHidden } from '../../../../../../shared/project/catalog/hidden-projects'
 import { selectSidebarFilterState, sidebarWorkspaceRowFilters } from './sidebar-filter-actions'
-
-const EMPTY_REPO_IDS: readonly string[] = []
 
 export function useWorkspaceOptionsFilterBadge(): {
   hasAnyFilter: boolean
   activeFilterCount: number
-  hasUnavailableProjectFilter: boolean
+  showClearProjectFilter: boolean
 } {
   const filterState = useAppStore(selectSidebarFilterState)
   const repos = useAppStore((s) => s.repos)
-  const defaultHostId = useAppStore((s) => getSettingsFocusedExecutionHostId(s.settings))
-  const summary = useMemo(
-    () =>
+  const hasProjectSelection = filterState.filterRepoIds.length > 0
+  const { listedRepoIds, hiddenRepoIds } = useMemo(() => {
+    const listedRepoIds: string[] = []
+    const hiddenRepoIds = new Set<string>()
+    if (hasProjectSelection) {
+      for (const repo of repos) {
+        if (isRepoHidden(repo)) {
+          hiddenRepoIds.add(repo.id)
+        } else {
+          listedRepoIds.push(repo.id)
+        }
+      }
+      if (hiddenRepoIds.size > 0) {
+        // A project ID is fully hidden only when every registration is hidden.
+        for (const id of listedRepoIds) {
+          hiddenRepoIds.delete(id)
+        }
+      }
+    }
+    return { listedRepoIds, hiddenRepoIds }
+  }, [hasProjectSelection, repos])
+  return useMemo(() => {
+    const { activeFilterCount, projectFilterCount, selectedRepoCount } =
       summarizeActiveWorkspaceFilters(
         sidebarWorkspaceRowFilters(filterState),
-        filterState.filterRepoIds.length === 0
-          ? EMPTY_REPO_IDS
-          : withoutHiddenRepos(repos).map((repo) => repo.id),
-        filterState.filterRepoIds.length === 0
-          ? NO_HIDDEN_PROJECTS
-          : indexHiddenProjects(repos, defaultHostId)
-      ),
-    [filterState, repos, defaultHostId]
-  )
-  return {
-    ...summary,
-    hasAnyFilter: summary.activeFilterCount > 0
-  }
+        listedRepoIds,
+        (id) => hiddenRepoIds.has(id)
+      )
+    return {
+      hasAnyFilter: activeFilterCount > 0,
+      activeFilterCount,
+      showClearProjectFilter:
+        projectFilterCount > 0 && (listedRepoIds.length <= 1 || selectedRepoCount === 0)
+    }
+  }, [filterState, listedRepoIds, hiddenRepoIds])
 }
