@@ -9,13 +9,11 @@ export function structuredAgentSessionAttachmentSweepFacts(
   retainedUploadIds?: () => Promise<ReadonlySet<string> | null>
 ): AgentSessionAttachmentSweepFacts {
   const writable = () => !database.readOnly && !database.isClosed
-  const sweep = async (operation: Extract<JournalWriterEffect, { kind: 'sweep' }>['operation']) =>
+  type SweepOperation = Extract<JournalWriterEffect, { kind: 'sweep' }>['operation']
+  const sweep = async (operation: SweepOperation) =>
     writable() ? (await database.effects([{ kind: 'sweep', operation }]))[0] : undefined
   const custody = async (
-    operation: Extract<
-      Extract<JournalWriterEffect, { kind: 'sweep' }>['operation'],
-      { kind: 'candidate' | 'resume' }
-    >
+    operation: Extract<SweepOperation, { kind: 'candidate' | 'resume' }>
   ): Promise<JournalUploadCustody> => {
     const result = await sweep(operation).catch(() => undefined)
     return result === 'protected' || result === 'unclaimed' ? result : 'unknown'
@@ -29,10 +27,10 @@ export function structuredAgentSessionAttachmentSweepFacts(
     },
     candidate: (uploadId, now, mark) => custody({ kind: 'candidate', uploadId, now, mark }),
     resume: (uploadId) => custody({ kind: 'resume', uploadId }),
-    listBeingSwept: async () => {
+    listBeingSwept: async (stopped = () => false) => {
       const uploads: string[] = []
       let after: string | null = null
-      while (writable()) {
+      while (!stopped() && writable()) {
         const page = await database.readers.database({ kind: 'attachment-sweeps', after })
         if (page.kind !== 'attachment-sweeps') {
           throw new Error('journal reader returned no attachment sweeps')
@@ -70,7 +68,7 @@ export function structuredAgentSessionAttachmentSweepFacts(
           break
         }
       }
-      return true
+      return stopped() || writable()
     }
   }
 }

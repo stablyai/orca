@@ -18,19 +18,16 @@ import {
 } from './database/journal-legacy-custody'
 import { JournalCheckpointOwner } from './database/journal-checkpoint-owner'
 import { journalWalWriterRelief } from './database/journal-wal-writer-relief'
-import { JournalSqlBatch, JournalSqlBatchError } from './journal-sql-batch'
+import { JournalSqlBatch } from './journal-sql-batch'
 import { JournalSqlCommand } from './journal-sql-command'
 import {
-  applyJournalSqlWriteRequest,
+  runJournalSqlWriteRequests,
   journalSqlLeavesForksAlone,
-  journalSqlWriteDurability,
-  type JournalSqlCommitResponse,
   type JournalSqlWriteContext,
   type JournalSqlWriteRequest
 } from './journal-sql-write-request'
 import { journalSqlFailure } from './journal-sql-failure'
 import type { JournalSqlRequest, JournalSqlResponse } from './journal-sql-protocol'
-import { assertJournalWritable } from './writing/journal-write-guards'
 import { tryFoldJournalTextTails } from './journal-text-tail'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
 import { JournalSqlQueueClock, journalSqlTimedGate } from './journal-sql-writer-timing'
@@ -78,6 +75,7 @@ async function open(): Promise<void> {
   try {
     mkdirSync(dirname(workerData.filename), { recursive: true })
     const sourcePath = journalDatabasePath(stateDirectory)
+    // Guard against losing a source while initialization reads it. The anchor is captured below.
     const beforeInitialization =
       workerData.filename === journalDomainDatabasePath(stateDirectory)
         ? observeJournalLegacyCustody(sourcePath)
@@ -168,11 +166,16 @@ function reply(response: JournalSqlResponse): void {
   port.postMessage(response)
 }
 
-type TimedResponse = JournalSqlCommitResponse | Extract<JournalSqlResponse, { type: 'failed' }>
 /** Bound ready work before opening a transaction, then yield after its acknowledgements. */
 async function drain(): Promise<void> {
   const head = queue.peek()
-  if (head && head.command.type !== 'close' && parking && !checkpoint!.admits(!!head.urgent)) {
+  if (
+    head &&
+    head.command.type !== 'close' &&
+    !journalSqlLeavesForksAlone(head) &&
+    parking &&
+    !checkpoint!.admits(!!head.urgent)
+  ) {
     // Waiting for WAL room must not hold the writer while a send's urgent write queues behind it.
     await parking.park(!!head.urgent)
     scheduleNextDrain()
@@ -202,7 +205,15 @@ async function drain(): Promise<void> {
           JSON.stringify(operation.destination) ===
             JSON.stringify(legacyDestinationIdentity(workerData.filename)))
     }
-    let { responses, rolledBack } = await runWrites(context, batch, writes, urgent)
+    let { responses, rolledBack } = await runJournalSqlWriteRequests(context, batch, writes, {
+      urgent,
+      readOnly,
+      fault
+    })
+    if (batch.fault) {
+      fault ??= batch.fault
+      discardLegacyCustody()
+    }
     // A whole-transaction failure (a full disk) sends each write back alone, so only its cause fails.
     const runMs = performance.now() - startedAt - gate.ms
     if (rolledBack && writes.length > 1) {
@@ -254,60 +265,6 @@ async function drain(): Promise<void> {
     }
   }
   scheduleNextDrain()
-}
-
-async function runWrites(
-  context: JournalSqlWriteContext,
-  writer: JournalSqlBatch,
-  list: JournalSqlWriteRequest[],
-  urgent: boolean
-): Promise<{ responses: TimedResponse[]; rolledBack: boolean }> {
-  try {
-    if (fault) {
-      throw fault
-    }
-    assertJournalWritable(readOnly, 'database')
-    const result = await writer.run(
-      list,
-      (request) => applyJournalSqlWriteRequest(context, request),
-      journalSqlWriteDurability(list),
-      urgent
-    )
-    if (!list.every(journalSqlLeavesForksAlone)) {
-      forks!.acknowledge()
-    }
-    // All acknowledged commits precede a fault notice; it never retracts a successful COMMIT.
-    return {
-      rolledBack: false,
-      responses: result.outcomes.map((outcome, index) =>
-        outcome.committed
-          ? outcome.value
-          : {
-              type: 'failed',
-              id: list[index]!.id,
-              outcome: 'rolled-back',
-              error: journalSqlFailure(outcome.error)
-            }
-      )
-    }
-  } catch (error) {
-    forks?.rollback()
-    const outcome = error instanceof JournalSqlBatchError ? error.outcome : 'not-dispatched'
-    fault ??= writer.fault
-    if (fault) {
-      discardLegacyCustody()
-    }
-    return {
-      rolledBack: outcome === 'rolled-back',
-      responses: list.map((request) => ({
-        type: 'failed',
-        id: request.id,
-        outcome,
-        fatal: fault !== undefined,
-        error: journalSqlFailure(error)
-      }))
-    }
-  }
 }
 
 function scheduleNextDrain(): void {

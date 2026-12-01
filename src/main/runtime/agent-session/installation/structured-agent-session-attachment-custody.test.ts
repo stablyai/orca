@@ -50,6 +50,7 @@ const ORPHAN = '7c2d9e10-3f4a-4b5c-8d6e-2f1a0b9c8d02'
 const PART = '3e1f0a9b-8c7d-4e6f-a5b4-c3d2e1f0a903'
 const REFUSED = '5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c04'
 const OTHER = '5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c05'
+const RACING = '00000000-0000-0000-0000-000000000001'
 
 const roots: string[] = []
 afterEach(() => {
@@ -81,7 +82,12 @@ function chat(db: Database.Database, sessionId: string): void {
     JSON.stringify(
       encodeAgentSessionRecord(
         agentSessionRecordFixture(
-          agentSessionLeaseFixture({ sessionId, ownerProcess: null, claimStatus: 'released' })
+          agentSessionLeaseFixture({
+            sessionId,
+            ownerProcess: null,
+            reservedSpawnToken: null,
+            claimStatus: 'released'
+          })
         )
       )
     )
@@ -119,6 +125,14 @@ function destination<T>(root: string, read: (db: Database.Database) => T): T {
   } finally {
     db.close()
   }
+}
+
+function refuseLegacyClaim(root: string, uploadId: string): void {
+  destination(root, (db) =>
+    db.exec(`CREATE TRIGGER refuse_legacy_claim BEFORE INSERT ON agent_session_attachment_claims
+      WHEN NEW.upload_id='${uploadId}' AND NEW.claimed_at=1
+      BEGIN SELECT RAISE(ABORT, 'refused'); END`)
+  )
 }
 
 function claims(root: string): string[] {
@@ -459,6 +473,8 @@ it.each(['stored', 'part-only'])(
     const dir = dirname(path)
     const id = basename(dir)
     rmSync(dir, { recursive: true })
+    await launch(root, 0)
+    refuseLegacyClaim(root, id)
     original(root, (db) => {
       chat(db, 'kept')
       claim(db, id, 'kept')
@@ -490,6 +506,8 @@ it('keeps a legacy-claimed folder under an uppercase spelling', async (ctx) => {
     ctx.skip('The upload volume is case-sensitive.')
   }
   renameSync(dirname(path), uppercase)
+  await launch(root, 0)
+  refuseLegacyClaim(root, OWNED)
   original(root, (db) => {
     chat(db, 'kept')
     claim(db, OWNED, 'kept')
@@ -531,9 +549,9 @@ it('rechecks resumed marks after item retention while a migrated goal releases i
   expect(deterministicUpload(store)).toBe(path)
   await store.whenWritten(path)
   age(dirname(path))
-  const racingPath = upload(root, REFUSED)
+  const racingPath = upload(root, RACING)
   upload(root, ORPHAN)
-  mark(root, REFUSED)
+  mark(root, RACING)
 
   const database = await open(root)
   const journal = await SqlAgentSessionJournal.open({
@@ -602,9 +620,9 @@ it('rechecks resumed marks after item retention while a migrated goal releases i
     expect(published).toEqual([ORPHAN])
     expect(marks(root)).toEqual([])
     expect(stored(root, uploadId)).toBe(true)
-    expect(stored(root, REFUSED)).toBe(true)
+    expect(stored(root, RACING)).toBe(true)
     expect(stored(root, ORPHAN)).toBe(false)
-    expect(claims(root)).toEqual([REFUSED])
+    expect(claims(root)).toEqual([RACING])
   } finally {
     allowList.resolve()
     allowRead.resolve()
@@ -628,7 +646,7 @@ it('retains a legacy upload after deleting its whole chat in the current store',
       journalDatabase: database,
       records: await database.installRecords(),
       hostId: 'local',
-      legacyTabIds: [],
+      legacySessionTabIds: [],
       deletedChats: []
     })
     expect(

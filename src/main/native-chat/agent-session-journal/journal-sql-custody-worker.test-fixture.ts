@@ -19,7 +19,7 @@ export function custodyTestWorker(
     `
 const { raceWinner, source, trace } = ${JSON.stringify(options)};
 const fs = require('node:fs');
-function record(event) {
+function traceCustodyTestOperation(event) {
   if (trace) fs.appendFileSync(trace, event + '\\n');
 }
 if (raceWinner) {
@@ -40,11 +40,11 @@ if (source && trace) {
         constructor(path, options) {
           super(path, options);
           this.custodySource = path === source && options.readOnly;
-          if (this.custodySource) record('open');
+          if (this.custodySource) traceCustodyTestOperation('open');
         }
         close() {
           const result = super.close();
-          if (this.custodySource) record('close');
+          if (this.custodySource) traceCustodyTestOperation('close');
           return result;
         }
         prepare(sql) {
@@ -57,7 +57,7 @@ if (source && trace) {
           for (const method of ['get', 'all', 'iterate']) {
             const run = statement[method].bind(statement);
             statement[method] = (...args) => {
-              record(lookup && method === 'get' && !this.isTransaction ? 'seek' : 'walk');
+              traceCustodyTestOperation(lookup && method === 'get' && !this.isTransaction ? 'seek' : 'walk');
               return run(...args);
             };
           }
@@ -66,7 +66,7 @@ if (source && trace) {
       } }
     : builtin(name);
 }
-${bundle.replace(snapshot, `record('fork snapshot'); ${snapshot}`)}
+${bundle.replace(snapshot, `traceCustodyTestOperation('fork snapshot'); ${snapshot}`)}
 `
   )
   return path

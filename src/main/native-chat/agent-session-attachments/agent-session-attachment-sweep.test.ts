@@ -16,6 +16,7 @@ import {
 import { AgentSessionAttachmentStore } from './agent-session-attachment-store'
 import { sweepAgentSessionAttachments } from './agent-session-attachment-sweep'
 
+const NOW = 1_750_000_000_000
 const KEPT = '0b6f8a52-4a3e-4c4e-9a59-1d5d1f2b8c01'
 const ORPHAN = '7c2d9e10-3f4a-4b5c-8d6e-2f1a0b9c8d02'
 
@@ -60,7 +61,7 @@ it.each(['stored', 'part-only', 'resumed'])(
       const facts = structuredAgentSessionAttachmentSweepFacts(database)
       if (shape === 'resumed') {
         expect(await facts.legacyCustodyKnown()).toBe(true)
-        expect(await facts.candidate(KEPT, Date.now(), true)).toBe('unclaimed')
+        expect(await facts.candidate(KEPT, NOW, true)).toBe('unclaimed')
         await facts.endLegacyCustody(false)
       }
       let stopped = false
@@ -79,7 +80,7 @@ it.each(['stored', 'part-only', 'resumed'])(
             return result
           }
         },
-        Date.now(),
+        NOW,
         () => stopped
       )
       expect(await readFile(path, 'utf8')).toBe('bytes')
@@ -93,7 +94,7 @@ it('rejects a required claim after marking and reaps the upload on the next swee
     const path = await upload(store, ORPHAN, 'shot.png')
     const facts = structuredAgentSessionAttachmentSweepFacts(database)
     expect(await facts.legacyCustodyKnown()).toBe(true)
-    expect(await facts.candidate(ORPHAN, Date.now(), true)).toBe('unclaimed')
+    expect(await facts.candidate(ORPHAN, NOW, true)).toBe('unclaimed')
     await expect(
       database.effects([
         {
@@ -102,13 +103,13 @@ it('rejects a required claim after marking and reaps the upload on the next swee
             sessionId: 'chat',
             required: true,
             body: { kind: 'message', role: 'user', blocks: [{ type: 'image-ref', path }] },
-            now: Date.now()
+            now: NOW
           }
         }
       ])
     ).rejects.toThrow('A referenced chat attachment is no longer stored on this host.')
     await facts.endLegacyCustody(false)
-    await sweepAgentSessionAttachments(store, facts)
+    await sweepAgentSessionAttachments(store, facts, NOW)
     expect(await readdir(dirname(dirname(path)))).toEqual([])
     expect(await facts.listBeingSwept()).toEqual([])
   })

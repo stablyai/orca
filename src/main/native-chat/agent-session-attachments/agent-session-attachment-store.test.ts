@@ -60,6 +60,9 @@ vi.mock('node:fs/promises', async (original) => {
       return fs.appendFile(...args)
     },
     rename: async (...args: Parameters<typeof fs.rename>) => {
+      if (dirname(String(args[0])) === fault.unreadable) {
+        throw Object.assign(new Error('rename failed'), { code: 'EIO' })
+      }
       if (fault.hold && String(args[0]).startsWith(fault.hold)) {
         await fault.held
       }
@@ -106,7 +109,6 @@ it('keeps a legacy-claimed image when a write fails and its folder cannot be rea
     db.close()
   }
   fault.unreadable = uploadDir
-  fault.partial = uploadDir
   const failed = store.storeContent(bytes, '.jpg')
   await store.whenWritten(failed)
   expect(await readFile(kept, 'utf8')).toBe('same image bytes')

@@ -18,7 +18,7 @@ export type AgentSessionAttachmentSweepFacts = {
   endLegacyCustody: (unknown: boolean) => void | Promise<void>
   candidate: (uploadId: string, now: number, mark: boolean) => CustodyDecision
   resume: (uploadId: string) => CustodyDecision
-  listBeingSwept: () => string[] | Promise<string[]>
+  listBeingSwept: (stopped?: () => boolean) => string[] | Promise<string[]>
   finishSweep: (uploadId: string) => void | Promise<void>
   pruneClaims: (stopped: () => boolean) => boolean | Promise<boolean>
   /** Item mail uploads have no durable item mail recipient to claim them. */
@@ -79,7 +79,7 @@ export async function sweepAgentSessionAttachments(
       facts.onUploadRemoved?.(uploadDir)
     }
 
-    for (const uploadId of await facts.listBeingSwept()) {
+    for (const uploadId of await facts.listBeingSwept(stopped)) {
       if (stopped()) {
         return { removed }
       }

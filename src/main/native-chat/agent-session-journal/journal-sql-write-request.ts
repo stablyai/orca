@@ -5,13 +5,16 @@ import { applyJournalSqlMaintenance } from './journal-sql-maintenance'
 import type { JournalSqlRequest, JournalSqlResponse } from './journal-sql-protocol'
 import { applyJournalWriterEffect } from './journal-writer-effects'
 import type { JournalLegacyCustody } from './database/journal-legacy-custody'
+import { JournalSqlBatchError, type JournalSqlBatch } from './journal-sql-batch'
+import { journalSqlFailure } from './journal-sql-failure'
+import { assertJournalWritable } from './writing/journal-write-guards'
 
 export type JournalSqlWriteRequest = {
   id: number
   urgent?: true
   command: Exclude<JournalSqlRequest['command'], { type: 'close' } | { type: 'promote' }>
 }
-export type JournalSqlCommitResponse = Extract<
+type JournalSqlCommitResponse = Extract<
   JournalSqlResponse,
   { type: 'committed' | 'effects' | 'maintenance' }
 >
@@ -31,8 +34,8 @@ export type JournalSqlWriteContext = {
   ) => boolean
 }
 
-/** One request inside the writer's open transaction; its fork changes roll back with it. */
-export async function applyJournalSqlWriteRequest(
+/** A writer request's fork changes roll back with its savepoint. */
+async function applyJournalSqlWriteRequest(
   context: JournalSqlWriteContext,
   request: JournalSqlWriteRequest
 ): Promise<JournalSqlCommitResponse> {
@@ -78,7 +81,7 @@ export async function applyJournalSqlWriteRequest(
 }
 
 /** Sweep reads never touch fork stages, so take no fork snapshot. */
-export function journalSqlLeavesForksAlone(request: JournalSqlWriteRequest): boolean {
+export function journalSqlLeavesForksAlone(request: Pick<JournalSqlRequest, 'command'>): boolean {
   const { command } = request
   return (
     command.type === 'effects' &&
@@ -95,7 +98,7 @@ export function journalSqlLeavesForksAlone(request: JournalSqlWriteRequest): boo
 }
 
 /** A durable retirement save or a fork install raises the whole transaction's sync level. */
-export function journalSqlWriteDurability(
+function journalSqlWriteDurability(
   requests: readonly JournalSqlWriteRequest[]
 ): 'normal' | 'full' | 'retirement' {
   if (
@@ -113,4 +116,66 @@ export function journalSqlWriteDurability(
   )
     ? 'full'
     : 'normal'
+}
+
+type WriteResponse = JournalSqlCommitResponse | Extract<JournalSqlResponse, { type: 'failed' }>
+
+export async function runJournalSqlWriteRequests(
+  context: JournalSqlWriteContext,
+  writer: JournalSqlBatch,
+  list: JournalSqlWriteRequest[],
+  state: { urgent: boolean; readOnly: boolean; fault: unknown }
+): Promise<{ responses: WriteResponse[]; rolledBack: boolean }> {
+  const { urgent, readOnly, fault } = state
+  const readOnlyEffects = list.every(journalSqlLeavesForksAlone)
+  try {
+    if (fault) {
+      throw fault
+    }
+    assertJournalWritable(readOnly, 'database')
+    // Custody reads and handle teardown need no destination write lock or WAL room.
+    if (readOnlyEffects) {
+      const responses = []
+      for (const request of list) {
+        responses.push(await applyJournalSqlWriteRequest(context, request))
+      }
+      return { responses, rolledBack: false }
+    }
+    const result = await writer.run(
+      list,
+      (request) => applyJournalSqlWriteRequest(context, request),
+      journalSqlWriteDurability(list),
+      urgent
+    )
+    context.forks.acknowledge()
+    // All acknowledged commits precede a fault notice; it never retracts a successful COMMIT.
+    return {
+      rolledBack: false,
+      responses: result.outcomes.map((outcome, index) =>
+        outcome.committed
+          ? outcome.value
+          : {
+              type: 'failed',
+              id: list[index]!.id,
+              outcome: 'rolled-back',
+              error: journalSqlFailure(outcome.error)
+            }
+      )
+    }
+  } catch (error) {
+    if (!readOnlyEffects) {
+      context.forks.rollback()
+    }
+    const outcome = error instanceof JournalSqlBatchError ? error.outcome : 'not-dispatched'
+    return {
+      rolledBack: outcome === 'rolled-back',
+      responses: list.map((request) => ({
+        type: 'failed',
+        id: request.id,
+        outcome,
+        fatal: (fault ?? writer.fault) !== undefined,
+        error: journalSqlFailure(error)
+      }))
+    }
+  }
 }
