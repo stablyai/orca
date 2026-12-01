@@ -3,7 +3,11 @@
 import { useState, type ReactNode } from 'react'
 import { Text } from 'react-native'
 import { BOT_MCP_APPS } from '../../../../src/shared/bots/bot-mcp-apps'
-import { botToolProblemText, type BotToolProblem } from '../../../../src/shared/bot-tools'
+import {
+  botToolProblemOwnWords,
+  botToolProblemText,
+  type BotToolProblem
+} from '../../../../src/shared/bot-tools'
 import { botToolSignInFace } from '../../../../src/shared/bots/bot-tool-sign-in-face'
 import { LIST_ROW_PADDING, ListGroup, ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -145,7 +149,7 @@ export function MobileBotToolPage(props: {
         : t('bots.tools.unconfirmed', 'Not confirmed')
     const troubleText = botToolProblemText(trouble, t)
     // Orca's own sentence is the whole message: show it in full, with nothing to open.
-    const ownWords = trouble?.reason !== undefined && troubleText !== undefined
+    const ownWords = botToolProblemOwnWords(trouble) && troubleText !== undefined
     if (trouble && readingProblem) {
       return (
         <>

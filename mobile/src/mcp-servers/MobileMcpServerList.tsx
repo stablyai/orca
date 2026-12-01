@@ -3,7 +3,11 @@
 import { useRef, useState } from 'react'
 import { Pressable, type HostInstance } from 'react-native'
 import { ArrowDownToLine, Copy, MoreHorizontal, Plus } from 'lucide-react-native'
-import { botToolProblemText, type BotToolProblem } from '../../../src/shared/bot-tools'
+import {
+  botToolProblemOwnWords,
+  botToolProblemText,
+  type BotToolProblem
+} from '../../../src/shared/bot-tools'
 import { botToolSignInUnreadable } from '../../../src/shared/bot-tool-sign-in'
 import { mcpMoveRemovesFrom } from '../../../src/shared/mcp-servers/mcp-servers'
 import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
@@ -119,7 +123,7 @@ function McpServerRow(props: {
     server.plugin?.name ?? [mcpServerAddress(server, false), where].filter(Boolean).join(' · ')
   const problemText = botToolProblemText(problem, t)
   // Orca's own sentence wraps in full; host text keeps one line.
-  const ownWords = failed && problem?.reason !== undefined && problemText !== undefined
+  const ownWords = failed && botToolProblemOwnWords(problem) && problemText !== undefined
   const failureText =
     problemText?.trim() ||
     (server.transport === 'command'

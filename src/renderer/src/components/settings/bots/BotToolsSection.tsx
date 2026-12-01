@@ -17,6 +17,7 @@ import { botAgentLabel } from '@/components/bots/bot-presentation'
 import { toolsLine } from '@/components/bots/bot-settings-row-states'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
+  botToolProblemOwnWords,
   botToolProblemText,
   type BotInheritedTool,
   type BotOwnTool,
@@ -125,7 +126,7 @@ function OwnToolRow(props: {
         <p
           className={cn(
             'mt-2 text-xs leading-5 text-muted-foreground',
-            other?.reason === undefined && 'font-mono'
+            !botToolProblemOwnWords(other) && 'font-mono'
           )}
         >
           {otherText}
