@@ -1,4 +1,5 @@
 import {
+  type BotEdit,
   type BotStore,
   persistBotStore,
   requireBotStore,
@@ -15,8 +16,7 @@ import { type BotRosterEntry, botRosterFields, soulSpecialty } from '../../share
 import {
   applyBotUpdates,
   type BotCreateParams,
-  type BotDeleteParams,
-  type BotHostUpdates
+  type BotDeleteParams
 } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { proposalSoul } from '../../shared/bots/bot-proposal'
@@ -24,6 +24,7 @@ import { botTemplate } from '../../shared/bots/bot-templates'
 import { templateBotFolderName } from '../../shared/bots/bot-template-view'
 import { botOfferCreation } from './bot-offer-creation'
 import { assertBotOwnsHome, type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
+import { type BotSlackIcons, botSlackIconsOf } from './bot-slack-icon-store'
 import { type BotMemoryRecord, hostBotMemoryRecord } from './bot-memory-record'
 import { stampBotLinkOwners } from '../../shared/bot-link-owners'
 import {
@@ -60,6 +61,8 @@ export type BotControllerDependencies = {
   /** Takes the bot out of every group room, as removing it from each would. */
   leaveBotGroups?: (botId: string) => Promise<void>
   botsRoot: () => string
+  /** App-owned folder for the bots' drawn Slack icons, outside their homes. */
+  slackIconsRoot: () => string
   filesystem: BotHomeFilesystem
   /** The Orca account signed in now, recorded on the links a bot gets. */
   accountUserId?: () => string | null
@@ -73,9 +76,12 @@ export class BotController {
 
   /** Each bot's MEMORY.md as Orca last recorded it: turn ends restore against it, Forget edits it. */
   readonly memory: BotMemoryRecord
+  /** The drawn Slack icons of colored or dressed mascots, kept in Orca's app data. */
+  readonly slackIcons: BotSlackIcons
 
   constructor(private readonly deps: BotControllerDependencies) {
     this.memory = hostBotMemoryRecord(deps.filesystem)
+    this.slackIcons = botSlackIconsOf(this, deps, (work) => this.serialize(work))
   }
 
   /** Off, bots take no conversations or runs, and nothing creates or opens one; their homes stay. */
@@ -212,11 +218,14 @@ export class BotController {
   }
 
   /** A function reads the bot as saved, inside the queue, so a concurrent edit is not lost. */
-  update(botId: string, edit: BotHostUpdates | ((bot: Bot) => BotHostUpdates)): Promise<Bot> {
+  update(botId: string, edit: BotEdit): Promise<Bot> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
       const home = await readBotHomePicture(this.deps, requireStoredBot(store, botId))
       const updates = typeof edit === 'function' ? edit(home.bot) : edit
+      if (updates === null) {
+        return home.bot
+      }
       const pictureChoice = [updates.avatar, updates.avatarColor, updates.avatarOutfit].some(
         (value) => value !== undefined
       )

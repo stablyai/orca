@@ -122,6 +122,9 @@ export class DaemonTerminalAdmission {
         env: payload.env,
         envToDelete: payload.envToDelete,
         command: payload.command,
+        ...(typeof payload.startupNotice === 'string'
+          ? { startupNotice: payload.startupNotice }
+          : {}),
         startupCommandDelivery: payload.startupCommandDelivery,
         ...(attachOnly ? { attachOnly: true } : {}),
         ...(isTuiAgent(payload.launchAgent) ? { launchAgent: payload.launchAgent } : {}),
@@ -195,7 +198,12 @@ export class DaemonTerminalAdmission {
         : {}),
       ...(result.inputClosed ? { inputClosed: true as const } : {}),
       // The gate's count as this spawn left it, so a start can report it with no request of its own.
-      ...(result.isNew ? { hostTerminalUsage: this.options.hostTerminalUsage() } : {})
+      ...(result.isNew
+        ? {
+            hostTerminalUsage: this.options.hostTerminalUsage(),
+            releaseUsersRecorded: true as const
+          }
+        : {})
     }
   }
 

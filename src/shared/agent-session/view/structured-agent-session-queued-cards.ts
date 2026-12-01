@@ -29,6 +29,7 @@ import {
   readAgentMessageSource,
   type AgentMessageSource
 } from '../journal/agent-session-message-source'
+import { normalizeBotItemOwner, type BotItemOwner } from '../../bots/bot-item-owner'
 import { handedOffQueuedMessageIds } from './structured-agent-session-draft-hand-off'
 import { queuedMessageIsWaitingAgentMail } from './structured-agent-session-waiting-agent-mail'
 import {
@@ -69,6 +70,8 @@ export type QueuedMessageCard = {
   /** The typed fact the returned card's submission settled with; read like its `rejection`. */
   returnedRejection?: UnreadAgentSessionFailureFact
   from?: AgentMessageSource
+  /** Owning bot preserved on an edited item-mail card after `from` is removed. */
+  itemOwner?: BotItemOwner
   /** Typed by someone other than the host's owner, on their paired computer. */
   typedByOther?: OtherPersonTypist
 }
@@ -138,25 +141,26 @@ export function projectQueuedMessageCards(
             ? 'queue-paused'
             : 'turn'
     const from = readAgentMessageSource(message.body.from)
+    const rawOwner = message.itemOwner ?? message.body.itemOwner
+    const itemOwner = rawOwner ? normalizeBotItemOwner(rawOwner.botId, rawOwner.name) : null
     const typedByOther = from ? undefined : otherPersonTypistOf(message.body.typedBy)
     // A queued automation run reads as its automation, never as the owner's prompt.
     const run =
       message.body.origin === 'automation-run'
         ? readAutomationRunMessage(message.body.automationRun)
         : undefined
+    const text = queuedMessageCardText(message.body)
     return {
       messageId: message.messageId,
       position: message.position,
-      text: queuedMessageCardText(message.body),
-      ...(run
-        ? { displayText: run.automation.name }
-        : from
-          ? {
-              displayText:
-                agentMessageDisplayText(message.body.blocks, from) ??
-                queuedMessageCardText(message.body)
-            }
-          : {}),
+      text,
+      // Waiting agent mail may go straight to the transcript without rendering a queue card.
+      get displayText() {
+        return (
+          run?.automation.name ??
+          (from ? (agentMessageDisplayText(message.body.blocks, from) ?? text) : undefined)
+        )
+      },
       ...queuedMessageCardImages(message.body),
       state: message.state,
       hold,
@@ -174,6 +178,7 @@ export function projectQueuedMessageCards(
         ? { returnedRejection: message.returnedRejection }
         : {}),
       ...(from ? { from } : {}),
+      ...(itemOwner ? { itemOwner } : {}),
       ...(typedByOther ? { typedByOther } : {})
     }
   })

@@ -89,7 +89,6 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     installCommand: 'curl -fsSL https://mimo.xiaomi.com/install | bash',
     windowsInstallScript: 'https://mimo.xiaomi.com/install.ps1'
   },
-  { agent: 'gemini', loginCommand: ['gemini'], slashCommand: '/auth' },
   {
     agent: 'droid',
     loginCommand: ['droid'],
@@ -121,12 +120,14 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     slashCommand: '/login',
     installCommand: 'npm install -g @tencent-ai/codebuddy-code'
   },
-  // An `agy` login signs in only chats on agy (`system`); chats on Orca's server keep their own.
+  // An `agy` login signs in only chats on agy's own home (`system`); Orca's homes keep their own.
   {
     agent: 'antigravity',
     loginCommand: [],
     systemLoginCommand: ['agy'],
-    loginEnv: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' }
+    loginEnv: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
+    installCommand: 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
+    windowsInstallScript: 'https://antigravity.google/cli/install.ps1'
   }
 ] as const
 
@@ -184,7 +185,12 @@ function claudeSystemSignInCommand(shell: AgentStartupShell): string {
     ].join(' ')
   }
   if (shell === 'cmd') {
-    return 'if defined ORCA_CLAUDE_INJECTED_CONFIG_DIR if "%CLAUDE_CONFIG_DIR%"=="%ORCA_CLAUDE_INJECTED_CONFIG_DIR%" set "CLAUDE_CONFIG_DIR=%ORCA_CLAUDE_USER_CONFIG_DIR%" & set "ORCA_CLAUDE_INJECTED_CONFIG_DIR=" & set "ORCA_CLAUDE_PROFILE_POINTER=" & claude auth login'
+    // Why parentheses: cmd makes every `&` command after an `if` part of its body, and login must always run.
+    return (
+      '(if defined ORCA_CLAUDE_INJECTED_CONFIG_DIR if "%CLAUDE_CONFIG_DIR%"=="%ORCA_CLAUDE_INJECTED_CONFIG_DIR%" ' +
+      '(if defined ORCA_CLAUDE_USER_CONFIG_DIR (set "CLAUDE_CONFIG_DIR=%ORCA_CLAUDE_USER_CONFIG_DIR%") else (set "CLAUDE_CONFIG_DIR="))) ' +
+      '& set "ORCA_CLAUDE_INJECTED_CONFIG_DIR=" & set "ORCA_CLAUDE_PROFILE_POINTER=" & claude auth login'
+    )
   }
   const script =
     'if [ -n "${ORCA_CLAUDE_INJECTED_CONFIG_DIR:-}" ] && [ "${CLAUDE_CONFIG_DIR:-}" = "$ORCA_CLAUDE_INJECTED_CONFIG_DIR" ]; then ' +

@@ -159,7 +159,7 @@ export async function openAgentLaunch(
         : await resolveAgentLaunchModeOnHost(
             runtime,
             preflight,
-            placed.worktreeId,
+            { worktreeId: placed.worktreeId },
             intent.agent,
             vocabulary,
             settlement
@@ -310,7 +310,8 @@ async function createTerminalSurface(
     agent: intent.agent,
     ...(startupPrompt ? { startupPrompt } : {}),
     ...terminalLaunchInputs(intent),
-    viewMode: 'terminal'
+    viewMode: 'terminal',
+    ...(execution.signal ? { signal: execution.signal } : {})
   })
   return {
     outcome: {

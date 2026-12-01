@@ -12,7 +12,6 @@ import { parseGenerationManifest, readWaitingStage } from './generation-manifest
 import { dropKeptAssets, keepingAssets } from './generation-kept-assets'
 import { reusableAssetsOf, reusableAssetsOfHosts } from './generation-reuse'
 import { stagingAssetsOf } from './generation-staging-assets'
-import { deferredAssetsFiller, type DeferredAssetsFiller } from './generation-deferred-assets'
 import type { GenerationFileSystem } from './generation-store-file-system'
 import {
   GENERATIONS_DIRECTORY_NAME,
@@ -66,8 +65,6 @@ export type GenerationStore = {
   // A release once this page may fetch the build for a deferred commit, after any page already fetching it; null when it already waits.
   claimUpdate(hostKey: string, buildId: string): Promise<(() => void) | null>
   abortStagedGeneration(staged: StagedGeneration): Promise<void>
-  // Put the active build's deferred code on disk the first time a page asks for it.
-  fillDeferredAssets: DeferredAssetsFiller
   deleteHostCache(hostKey: string): Promise<void>
   // Best-effort Troubleshoot evidence; must never reject.
   recordUpdateFailure(failure: MobileWebShellUpdateFailure): Promise<void>
@@ -106,7 +103,7 @@ export function createGenerationStore(options: {
 
   async function dropHostTree(hostKey: string): Promise<void> {
     activeMemo.delete(hostKey)
-    deferred.drop(hostKey)
+    deferred.drop(hostKey, true)
     await options.beforeHostFilesDeleted?.(hostKey)
     await fs.delete(hostRoot(hostKey))
   }
@@ -213,7 +210,7 @@ export function createGenerationStore(options: {
     // The stage holds every asset; a kept copy left behind costs only space.
     await dropKeptAssets(fs, hostRoot(staged.hostKey), staged.buildId).catch(() => undefined)
     // Any other stage waiting for this host is older than the build committed now.
-    const waiting = deferred.drop(staged.hostKey)
+    const waiting = deferred.drop(staged.hostKey, true)
     if (waiting !== null && waiting.directory !== staged.directory) {
       await fs.delete(waiting.directory).catch(() => undefined)
     }
@@ -337,9 +334,6 @@ export function createGenerationStore(options: {
     claimUpdate: deferred.claim,
     abortStagedGeneration: (staged) =>
       serialize(() => fs.delete(requireIssuedHandle(staged).directory)),
-    fillDeferredAssets: deferredAssetsFiller(fs, serialize, (hostKey) =>
-      readActive(hostKey, false)
-    ),
     deleteHostCache: (hostKey) => serialize(() => deleteHost(hostKey)),
     recordUpdateFailure: (failure) =>
       serialize(() => recordUpdateFailureIn(fs, failure)).catch(() => undefined),

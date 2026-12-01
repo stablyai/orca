@@ -24,6 +24,8 @@ import {
 export type PhoneBotTools = {
   own: PhoneOwnTool[]
   inherited: { name: string; plugin?: true }[]
+  /** Whether its sessions also take the host's MCP servers; absent from a host without MCP servers. */
+  hostMcpServers?: boolean
 }
 
 type ToolProblems = Readonly<Record<string, BotToolProblem>>
@@ -110,9 +112,11 @@ export function useBotToolsPage(
   const runCheck = useCallback(
     (own: readonly PhoneOwnTool[]) => {
       stopCheck()
-      // An app Orca signs in to has its own state, so only the CLI's URL servers are checked.
+      // Only URL servers whose state isn't already known (sign-in or missing key) are checked.
       const checked =
-        scope === 'all' ? own : own.filter((tool) => isBotAppTool(tool) && tool.remote)
+        scope === 'all'
+          ? own
+          : own.filter((tool) => isBotAppTool(tool) && !tool.signIn && !tool.keyMissing)
       if (!client || checked.length === 0) {
         setProblems({})
         shareTools(hostKey, botId, { problems: {} })
@@ -130,10 +134,10 @@ export function useBotToolsPage(
         )
         .then((response) => botToolProblemsRead.interpret(response).problems)
         .catch(() =>
-          // Orca's own sign-ins aren't checked, so they never read as unconfirmed.
+          // Orca's own sign-ins and missing keys aren't checked, so they never read as unconfirmed.
           Object.fromEntries(
             checked
-              .filter((tool) => !tool.signIn)
+              .filter((tool) => !tool.signIn && !tool.keyMissing)
               .map((tool) => [
                 tool.name,
                 {
@@ -177,7 +181,11 @@ export function useBotToolsPage(
           if (!mounted.current) {
             return
           }
-          const next = { own: read.own ?? [], inherited: read.inherited ?? [] }
+          const next = {
+            own: read.own ?? [],
+            inherited: read.inherited ?? [],
+            ...(read.hostMcpServers === undefined ? {} : { hostMcpServers: read.hostMcpServers })
+          }
           setTools(next)
           shareTools(hostKey, botId, { own: next.own })
           setError(null)

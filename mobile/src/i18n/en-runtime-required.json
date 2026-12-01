@@ -1,4 +1,13 @@
 {
+  "accounts": {
+    "hostSignIn": {
+      "errors": {
+        "noPrompt": "The server's login command didn't show a sign-in link within a minute. Update Orca on the server, then try again.",
+        "ownerSilent": "The device that started this sign-in stopped answering.",
+        "superseded": "An account change on this host stopped the sign-in. Start it again."
+      }
+    }
+  },
   "agentHistory": {
     "interrupted": {
       "count_one": "{{count}} chat was interrupted",
@@ -16,12 +25,6 @@
     }
   },
   "agents": {
-    "desktops": {
-      "agents_one": "{{count}} agent",
-      "agents_other": "{{count}} agents",
-      "needsYou_one": "{{count}} needs you",
-      "needsYou_other": "{{count}} need you"
-    },
     "list": {
       "workers_one": "{{count}} worker",
       "workers_other": "{{count}} workers"
@@ -65,11 +68,6 @@
           "failedToLoadUsage": "Failed to load usage data",
           "failedToParseCliOutput": "Failed to parse CLI output",
           "fetchAborted": "Rate-limit fetch aborted",
-          "geminiCredentialsNotFound": "Gemini CLI credentials not found",
-          "geminiOauthDisabled": "Gemini CLI OAuth is disabled in settings",
-          "geminiProjectIdLoadFailed": "Failed to load Gemini project ID (HTTP {{status}})",
-          "geminiProjectIdMissingInResponse": "Gemini project ID not found in API response",
-          "geminiProjectIdNotFound": "Gemini project ID not found",
           "grokAuthInvalid": "Grok auth file is invalid",
           "grokAuthUnreadable": "Unable to read Grok auth file",
           "grokBillingConfigMissing": "Grok billing response did not include config",
@@ -104,13 +102,11 @@
           "opencodeNoWorkspaceIdShort": "No workspace ID found",
           "ptyTimeout": "PTY timeout",
           "ptyUsageTimeout": "PTY timeout — /usage panel did not render",
-          "quotaFetchFailed": "Quota fetch failed ({{status}})",
           "rpcFailed": "RPC failed",
           "rpcProcessExited": "RPC process exited unexpectedly",
           "rpcTimeout": "RPC timeout",
           "sessionCookieNotConfigured": "Session cookie not configured",
           "signInWithChatgpt": "Sign in with ChatGPT",
-          "tokenRefreshFailed": "Token refresh failed",
           "unknown": "Unknown error",
           "usagePageFetchFailed": "Usage page fetch failed ({{status}})",
           "waitingForClaudeSession": "Waiting for Claude session",
@@ -123,6 +119,12 @@
     }
   },
   "automations": {
+    "mobile": {
+      "catchUpHours_one": "Within {{count}} hour",
+      "catchUpHours_other": "Within {{count}} hours",
+      "catchUpMinutes_one": "Within {{count}} minute",
+      "catchUpMinutes_other": "Within {{count}} minutes"
+    },
     "orphanIssues": {
       "hostReselection": "Edit this automation and reselect its host before running it.",
       "malformed": "Its stored host record is incomplete.",
@@ -143,13 +145,17 @@
       "botPaused": "{{bot}} is paused, so Orca skipped this run.",
       "botsOff": "Bots are turned off in Settings, so Orca skipped this run.",
       "botsOffByTeam": "Bots are turned off by your team, so Orca skipped this run.",
+      "chatDidNotTakeRun": "The agent's chat did not take this run within {{seconds}} s.",
       "destinationChanged": "The automation destination changed before this run could launch.",
+      "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Orca skipped this one.",
       "hooksReviewBlocked": "The agent is waiting for someone to review new or changed hooks (\"Hooks need review\"). Open this run and trust them, or remove them. Scheduled runs keep going and succeed once nothing needs review.",
       "legacyTwinHosts": "This automation was saved before Orca tracked which host it runs on, and its project is on more than one host. Open the automation and pick the host it should run on.",
       "managedHostServer": "Needs migration to {{host}}",
       "missedGraceWindow": "This run was past its missed-run grace window when Orca next checked.",
+      "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",
       "noDispatchHost": "No Orca window was available to launch the automation.",
       "noRunnableHost": "This automation has no host to run on.",
+      "precheckDidNotExit": "Precheck did not exit within {{seconds}} s.",
       "projectPathChanged": "Project path for the selected automation host has changed.",
       "projectSetupMissing": "Project is not set up on the selected automation host anymore.",
       "remoteSchedulingUnavailable": "Remote-server automation scheduling is not available from this Orca client yet. Run this automation on the remote server or update Orca when durable remote scheduling is available.",
@@ -159,6 +165,7 @@
       "targetReplaced": "The automation host was removed and re-registered, so this automation must be re-adopted before it can run.",
       "targetSetupMismatch": "Automation run target no longer matches the selected project host setup.",
       "targetUnavailable": "Automation run target is no longer available.",
+      "terminalDidNotStart": "The agent's terminal did not start within {{seconds}} s.",
       "unevaluableSchedule": "Orca could not evaluate this automation and skipped the occurrence.",
       "watchTimedOut": "Orca stopped watching this run after 6h without a completion signal.",
       "workspaceHostAmbiguous": "The automation workspace spans more than one host, so Orca cannot tell which one to run it on.",
@@ -280,11 +287,15 @@
         "zoom": "Meetings, recordings and transcripts"
       },
       "line": {
+        "airtable": "Query and edit bases, tables and records",
         "atlassian": "Jira issues and Confluence pages",
+        "clickup": "Manage tasks, lists and docs",
         "cloudflare": "Manage Workers, DNS and the rest of an account",
         "context7": "Current docs and examples for code libraries",
         "datadog": "Search logs, metrics and monitors",
         "gitlab": "Read and update issues and merge requests",
+        "granola": "Search meeting notes and transcripts",
+        "intercom": "Search conversations, contacts and articles",
         "neon": "Run SQL and manage Postgres branches",
         "netlify": "Deploy sites and check their builds",
         "notion": "Search, read and edit pages",
@@ -292,7 +303,9 @@
         "sentry": "Look into errors and the events behind them",
         "stripe": "Look up payments, customers and subscriptions",
         "supabase": "Query databases and manage projects",
-        "vercel": "Check deployments and read their logs"
+        "todoist": "Add, sort and complete tasks",
+        "vercel": "Check deployments and read their logs",
+        "zapier": "Run actions in the apps you set up in Zapier"
       }
     },
     "chats": {
@@ -314,6 +327,9 @@
       "commentImageNotStored": "Only pasted or attached images can go on a comment.",
       "commentImagesTooLarge": "These images add up to {{totalMb}} MB. A comment takes up to {{maxMb}} MB.",
       "commentImagesTooMany": "Comments take up to {{max}} images.",
+      "composioKeyCantCreateSessions": "This Composio key can’t create sessions. It needs {{permission}}.",
+      "composioKeyMissingPermission": "This Composio key is missing a permission Orca needs.",
+      "composioKeyNeedsPermission": "This Composio key is missing a permission. It needs {{permission}}.",
       "googleAccountsChanged": "Its Google accounts changed since you opened them. Check them and save again.",
       "groupAttachFailed": "Couldn't attach the files. Try sending again in a moment.",
       "groupAttachmentsUnavailable": "This computer can't take attachments right now. Try sending again in a moment.",
@@ -428,6 +444,10 @@
         "moveFailed_one": "Couldn’t move it: {{why}}",
         "moveFailed_other": "Couldn’t move {{count}} items: {{why}}"
       }
+    },
+    "list": {
+      "showMoreBots_one": "Show {{count}} more bot",
+      "showMoreBots_other": "Show {{count}} more bots"
     },
     "memory": {
       "topicLines_one": "{{count}} line",
@@ -884,8 +904,10 @@
         "removed": "Removed"
       },
       "offer": {
+        "agentUnavailable": "Asks for {{agent}} · {{reason}}. Edit to pick an agent.",
         "askedMany": "Asked to take over {{count}} workspaces",
         "askedOne": "Asked to take over 1 workspace",
+        "asksFor": "Asks for {{agent}}",
         "create": "Create bot",
         "created": "Created",
         "createdAskedMany": "Created · asked to take over {{count}} workspaces",
@@ -898,10 +920,13 @@
         "edit": "Edit",
         "nameTaken": "You already have a bot named {{name}}.",
         "open": "Open",
+        "openBot": "Open {{name}}",
         "origin": "Proposed by {{bot}}",
         "originTemplate": "From {{template}}, proposed by {{bot}}",
         "rename": "Rename",
         "reports": "Reports",
+        "runsOn": "Runs on {{agent}}",
+        "runsOnLike": "Runs on {{agent}}, like {{bot}}",
         "takesOver": "Takes over",
         "takesOverMany": "Takes over {{count}} workspaces",
         "takesOverOne": "Takes over 1 workspace",
@@ -949,11 +974,11 @@
       }
     },
     "notice": {
+      "accountNotMoved": "Couldn't move this chat to {{to}}: {{reason}}",
+      "accountSwitch": "Finishing this turn on {{from}}. Your next message uses {{to}}.",
       "modelFallback": "Claude switched models: {{from}} → {{to}}."
     },
     "queuedMessages": {
-      "moreCount_one": "{{count}} more",
-      "moreCount_other": "{{count}} more",
       "queuedCount_one": "{{count}} queued message",
       "queuedCount_other": "{{count}} queued messages"
     },
@@ -1065,8 +1090,8 @@
         "earlierMessages_other": "{{count}} earlier messages in the thread"
       },
       "turnDiff": {
-        "changedFiles_one": "{{count}} changed file",
-        "changedFiles_other": "{{count}} changed files"
+        "changed_one": "Changed {{count}} file",
+        "changed_other": "Changed {{count}} files"
       },
       "workerDock": {
         "taskCount_one": "{{count}} task",
@@ -1086,6 +1111,12 @@
       "children_other": "{{count}} children"
     }
   },
+  "diagnostics": {
+    "troubleshootView": {
+      "problems_one": "{{count}} problem",
+      "problems_other": "{{count}} problems"
+    }
+  },
   "dictation": {
     "controls": {
       "durationMinutes_one": "{{count}} minute",
@@ -1099,6 +1130,16 @@
       "repairRequired": "Re-pair this phone with the computer to use dictation.",
       "sessionLimit": "Too many devices are dictating on this computer. Try again when one finishes.",
       "sessionLost": "Dictation lost its connection to the computer. Try again."
+    }
+  },
+  "files": {
+    "fileExplorerUpload": {
+      "clashTitleSeveral_one": "{{count}} file is already in {{folder}}",
+      "clashTitleSeveral_other": "{{count}} files are already in {{folder}}",
+      "lost_one": "{{count}} file wasn't uploaded: the phone let go of it. Pick it again.",
+      "lost_other": "{{count}} files weren't uploaded: the phone let go of them. Pick them again.",
+      "uploaded_one": "Uploaded {{count}} file to {{folder}}",
+      "uploaded_other": "Uploaded {{count}} files to {{folder}}"
     }
   },
   "home": {
@@ -1115,6 +1156,12 @@
       }
     }
   },
+  "host": {
+    "updates": {
+      "terminals_one": "{{count}} terminal",
+      "terminals_other": "{{count}} terminals"
+    }
+  },
   "hostScreen": {
     "deleteConfirm": {
       "changes_one": "{{count}} uncommitted change",
@@ -1124,6 +1171,26 @@
       "activeFilters_one": "Workspace options ({{count}} filter active)",
       "activeFilters_other": "Workspace options ({{count}} filters active)"
     }
+  },
+  "mcpServers": {
+    "appliesBusy_one": "Applies to new sessions · {{count}} busy session",
+    "appliesBusy_other": "Applies to new sessions · {{count}} busy sessions",
+    "restartSessions": "Restart {{count}} sessions",
+    "restartSessions_one": "Restart {{count}} session",
+    "restartSessions_other": "Restart {{count}} sessions",
+    "restartSkippedOnly_one": "Couldn’t restart {{count}} session (busy or closed)",
+    "restartSkippedOnly_other": "Couldn’t restart {{count}} sessions (busy or closed)",
+    "restarted": "Restarted {{count}} sessions",
+    "restartedWithSkipped_one": "Restarted {{count}} session · {{skipped}} skipped",
+    "restartedWithSkipped_other": "Restarted {{count}} sessions · {{skipped}} skipped",
+    "restarted_one": "Restarted {{count}} session",
+    "restarted_other": "Restarted {{count}} sessions",
+    "workspacesCount_one": "{{count}} workspace",
+    "workspacesCount_other": "{{count}} workspaces"
+  },
+  "newWorkspace": {
+    "groupProjects_one": "Group · {{count}} project",
+    "groupProjects_other": "Group · {{count}} projects"
   },
   "pullRequest": {
     "commentCard": {
@@ -1224,6 +1291,12 @@
       "stateWorkingCount_one": "{{value0}} working",
       "stateWorkingCount_other": "{{value0}} working"
     },
+    "bulkTabClose": {
+      "confirm_one": "Close {{count}} tab",
+      "confirm_other": "Close {{count}} tabs",
+      "titleOthers_one": "Close {{count}} other tab?",
+      "titleOthers_other": "Close {{count}} other tabs?"
+    },
     "diffReviewScreenModel": {
       "commitFiles_one": "{{count}} file",
       "commitFiles_other": "{{count}} files",
@@ -1254,7 +1327,15 @@
       "images_one": "{{count}} image",
       "images_other": "{{count}} images"
     },
+    "tabBar": {
+      "needYou_one": "{{count}} needs you",
+      "needYou_other": "{{count}} need you"
+    },
     "tabsSheet": {
+      "closeFinishedTitle_one": "Close {{count}} finished tab?",
+      "closeFinishedTitle_other": "Close {{count}} finished tabs?",
+      "closeFinished_one": "Close {{count}} finished tab",
+      "closeFinished_other": "Close {{count}} finished tabs",
       "panes_one": "{{count}} pane",
       "panes_other": "{{count}} panes"
     }
@@ -1282,9 +1363,7 @@
     },
     "changesHeader": {
       "commits_one": "{{count}} commit",
-      "commits_other": "{{count}} commits",
-      "filesNeedDecision_one": "{{count}} file needs a decision before you can finish.",
-      "filesNeedDecision_other": "{{count}} files need a decision before you can finish."
+      "commits_other": "{{count}} commits"
     },
     "commitDetail": {
       "files_one": "{{count}} file",
@@ -1347,16 +1426,12 @@
       "teams_other": "{{count}} teams"
     },
     "filterSheet": {
-      "projectItems_one": "{{count}} item",
-      "projectItems_other": "{{count}} items"
+      "done": "Done",
+      "title": "Filter & display"
     },
     "githubProjectList": {
       "moreFields_one": "+{{count}} field",
       "moreFields_other": "+{{count}} fields"
-    },
-    "itemDetailContent": {
-      "pipelineJobs_one": "{{count}} jobs",
-      "pipelineJobs_other": "{{count}} jobs"
     },
     "pickerProjection": {
       "repos_one": "{{count}} repo",

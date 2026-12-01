@@ -23,6 +23,8 @@ import type { RuntimeNavigationTarget } from '../../../../shared/remote-runtime/
 import type { RuntimeRepoSelector } from '../catalog/runtime-repo-selector'
 
 export type RuntimeManagedWorktreeCreateArgs = {
+  /** Its caller gave up: no startup agent spawns and no startup prompt is sent after this aborts. */
+  signal?: AbortSignal
   /** A create someone asked for (UI, CLI, agent or paired client): its terminals may start a stopped WSL distro. */
   wslUserAct?: true
   repoSelector: RuntimeRepoSelector

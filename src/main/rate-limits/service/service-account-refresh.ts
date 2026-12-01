@@ -1,4 +1,3 @@
-import { consumeCodexRateLimitResetCredit } from '../providers/codex/codex-fetcher'
 import { RateLimitServiceInactiveAccounts } from './service-inactive-accounts'
 import { hasUsageWindows } from './service-result-policy'
 import {
@@ -93,6 +92,11 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     return this.getState()
   }
 
+  async refreshAntigravity(): Promise<RateLimitState> {
+    await this.fetchAntigravityOnly({ force: true })
+    return this.getState()
+  }
+
   invalidateOpenCodeGoCredentialState(options: { apiKeyCleared?: boolean } = {}): void {
     this.opencodeFetchGeneration += 1
     // Store/env keys survive cookie changes; only clearing the saved override hides its presence.
@@ -103,14 +107,6 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     this.updateState({
       ...this.state,
       opencodeGo: this.withFetchingStatus(null, 'opencode-go')
-    })
-  }
-
-  invalidateAntigravityCredentialState(): void {
-    this.antigravityFetchGeneration += 1
-    this.updateState({
-      ...this.state,
-      antigravity: null
     })
   }
 
@@ -193,6 +189,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
       throw new Error(missingWslCodexHome.error ?? 'Codex home unavailable')
     }
     try {
+      const { consumeCodexRateLimitResetCredit } = await import('../providers/codex/codex-fetcher')
       const outcome = await consumeCodexRateLimitResetCredit({
         codexHomePath,
         idempotencyKey: options.idempotencyKey

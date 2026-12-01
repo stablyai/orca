@@ -28,6 +28,7 @@ export type DocumentCodeBlockRenderer = (props: {
   language?: string
   /** Whole-document fence line stays stable while streaming only escapes within lines or appends text. */
   sourceLine?: number
+  fenceClosed?: boolean
 }) => React.JSX.Element
 
 function handleMarkdownAnchorClick(
@@ -270,12 +271,13 @@ function DocumentMarkdownImage({
 
 export function createDocumentCommentMarkdownComponents(
   onLinkClick?: CommentMarkdownLinkClickHandler,
-  renderCodeBlock?: DocumentCodeBlockRenderer
+  renderCodeBlock?: DocumentCodeBlockRenderer,
+  embedMedia = true
 ): Components {
   return {
     p: ({ children }) => <p className="my-2 first:mt-0 last:mb-0">{children}</p>,
     a: ({ href, children }) =>
-      isGitHubUserAttachmentVideoLink(href, children) ? (
+      embedMedia && isGitHubUserAttachmentVideoLink(href, children) ? (
         // GitHub APIs return uploaded videos as links; embed them as GitHub’s renderer does.
         <GitHubUserAttachmentVideo href={href}>{children}</GitHubUserAttachmentVideo>
       ) : (
@@ -294,7 +296,10 @@ export function createDocumentCommentMarkdownComponents(
     pre: ({ node, children }) => (
       <CommentMarkdownDocumentPre
         renderCodeBlock={renderCodeBlock}
-        blockLine={node?.position?.start.line}
+        renderDefaultCarouselImage={(image) => (
+          <DocumentMarkdownImage alt={image.alt} src={image.src} onLinkClick={onLinkClick} />
+        )}
+        node={node}
       >
         {children}
       </CommentMarkdownDocumentPre>

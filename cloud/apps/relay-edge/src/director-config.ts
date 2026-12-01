@@ -6,6 +6,11 @@
 //   DIRECTOR_EDGE_URL              the edge's public origin handed to hosts and phones
 //   DIRECTOR_FRONT_DOOR_URL        optional: the front door origin for the countries below
 //   DIRECTOR_FRONT_DOOR_COUNTRIES  optional, comma-separated ISO codes (default 'CN')
+//   DIRECTOR_TAKE_BACK             optional, '1' only once the legacy director places no host: a
+//                                  host whose row still names another cell is then taken back
+//                                  (director-assign.ts). Anything else: never. Never on while the
+//                                  legacy director can still push: its next move would mint the
+//                                  epoch a take-back used and re-import its own device set.
 // A set but malformed setup leaves the endpoints off and reports why (never thrown).
 import { RELAY_REGIONS, type RelayRegion } from '../../../packages/relay-contract/src/relay-regions'
 import type { Env } from './env'
@@ -16,6 +21,7 @@ export type DirectorConfig = {
   edgeUrl: string
   frontDoorUrl: string | null
   frontDoorCountries: readonly string[]
+  takeBack: boolean
 }
 
 // What the client dialled: a trusted ingress hop's origin, else the Worker's own URL.
@@ -33,23 +39,25 @@ function canonicalHttpsOrigin(value: string | undefined): string | null {
   return url.protocol === 'https:' && url.origin === value ? value : null
 }
 
-export function parseDirectorConfig(env: Pick<Env, 'DIRECTOR_HOSTNAME' | 'DIRECTOR_EDGE_URL' | 'DIRECTOR_FRONT_DOOR_URL' | 'DIRECTOR_FRONT_DOOR_COUNTRIES'>): { config: DirectorConfig | null; problems: string[] } {
+export function parseDirectorConfig(env: Pick<Env, 'DIRECTOR_HOSTNAME' | 'DIRECTOR_EDGE_URL' | 'DIRECTOR_FRONT_DOOR_URL' | 'DIRECTOR_FRONT_DOOR_COUNTRIES' | 'DIRECTOR_TAKE_BACK'>): { config: DirectorConfig | null; problems: string[] } {
   const hostname = env.DIRECTOR_HOSTNAME?.trim().toLowerCase() ?? ''
   if (!hostname) { return { config: null, problems: [] } }
   const edgeUrl = canonicalHttpsOrigin(env.DIRECTOR_EDGE_URL?.trim())
   const frontDoorRaw = env.DIRECTOR_FRONT_DOOR_URL?.trim()
   const frontDoorUrl = frontDoorRaw ? canonicalHttpsOrigin(frontDoorRaw) : null
   const countries = (env.DIRECTOR_FRONT_DOOR_COUNTRIES ?? 'CN').split(',').map((c) => c.trim().toUpperCase()).filter(Boolean)
+  const takeBackRaw = env.DIRECTOR_TAKE_BACK?.trim() ?? ''
   const problems = [
     HOSTNAME.test(hostname) ? '' : 'hostname_invalid',
     edgeUrl ? '' : 'edge_url_invalid',
     frontDoorRaw && !frontDoorUrl ? 'front_door_url_invalid' : '',
     countries.every((c) => COUNTRY.test(c)) ? '' : 'countries_invalid',
+    ['', '0', '1'].includes(takeBackRaw) ? '' : 'take_back_invalid',
     // Handing out the director's own hostname as a cell would loop the client back here.
     [edgeUrl, frontDoorUrl].some((u) => u !== null && new URL(u).hostname === hostname) ? 'cell_url_is_director' : ''
   ].filter(Boolean)
   if (problems.length > 0 || !edgeUrl) { return { config: null, problems } }
-  return { config: { hostname, edgeUrl, frontDoorUrl, frontDoorCountries: countries }, problems: [] }
+  return { config: { hostname, edgeUrl, frontDoorUrl, frontDoorCountries: countries, takeBack: takeBackRaw === '1' }, problems: [] }
 }
 
 // Validated once per isolate, like edgeConfig.

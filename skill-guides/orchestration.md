@@ -81,9 +81,16 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   in any state: a working worker gets it when its current turn ends; a finished
   or closed one gets it as a follow-up Task and reports with `worker_done` (do
   not pass `--on` for a Dispatch follow-up). The receipt says which.
-  If a legacy paired-server attachment refuses `send` with `dispatch_inactive`,
-  start new work there with `worker-start --on <server>` (load
-  `references/placement-and-remote.md` first).
+  If a legacy paired-server attachment refuses `send --to dispatch:<id>` with
+  `dispatch_inactive`, start new work there with `worker-start --on <server>`
+  (load `references/placement-and-remote.md` first).
+- Bots: status never wakes. A bot's `--type status` to another bot or to its
+  own other chat goes on an item, and the other bot reads it there. To answer a
+  bot waiting on you, use `ORCA orchestration reply --id <message_id>`; to make
+  one act, send `--type question` or `--type handoff`. While that bot waits on
+  your answer to its question or handoff (24 hours, or until its item closes),
+  a status to it is refused: reply to it instead. A reply can follow an earlier
+  acceptance, and each reply wakes the asker.
 
 Never:
 
@@ -128,9 +135,13 @@ started, run
 ## Task spec
 
 Make each spec self-contained: the target, the change, constraints, what the
-worker may edit, and the evidence that proves it is done. Say whether a
-non-zero exit means the Task failed or capturing it is the deliverable. Send
-fixes to a worker unless the user gave them to you.
+worker may edit, and the evidence that proves it is done. Say what the
+deliverable is. A failing command or check the worker runs is a result to
+report (succeeded), not a failed Task, unless it keeps the worker from
+finishing. A Task that succeeds unblocks its dependents even when its report
+lists problems; if a later Task should start only on good results, start it
+yourself after reading the report instead of making it depend on this one.
+Send fixes to a worker unless the user gave them to you.
 
 If the user said which machine to use, this one ("here") included, or "Which
 machine" picked it, a new Task's spec ends with a second line, either a line

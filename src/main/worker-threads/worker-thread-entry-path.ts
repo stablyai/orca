@@ -23,6 +23,11 @@ export function resolveWorkerThreadEntryPath(
 // The build's `chunkFileNames` folder; worker entries sit one level up, beside the main entry.
 const SHARED_CHUNK_DIR_NAME = 'chunks'
 
+/** A caller bundled into a shared chunk sees `out/main/chunks` as its `__dirname`. */
+export function resolveMainBundleDir(moduleDir: string): string {
+  return basename(moduleDir) === SHARED_CHUNK_DIR_NAME ? dirname(moduleDir) : moduleDir
+}
+
 export function currentWorkerEntryLayout(moduleDir: string): WorkerEntryLayout {
   return {
     isPackaged: hasAppEnvironment() && getAppEnvironment().isPackaged(),
@@ -30,7 +35,6 @@ export function currentWorkerEntryLayout(moduleDir: string): WorkerEntryLayout {
       'resourcesPath' in process && typeof process.resourcesPath === 'string'
         ? process.resourcesPath
         : undefined,
-    // Why: a caller bundled into a shared chunk sees `out/main/chunks` as its `__dirname`.
-    moduleDir: basename(moduleDir) === SHARED_CHUNK_DIR_NAME ? dirname(moduleDir) : moduleDir
+    moduleDir: resolveMainBundleDir(moduleDir)
   }
 }
