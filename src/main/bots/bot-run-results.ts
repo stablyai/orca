@@ -83,6 +83,7 @@ export type BotRunResult = {
   automation: Pick<Automation, 'id' | 'name' | 'dtstart' | 'bot'>
   run: Pick<AutomationRun, 'id' | 'trigger'>
   bot: Bot
+  /** `runsIn` is the effective destination: 'new' only when the run started a conversation. */
   target: Pick<AutomationBotTarget, 'runsIn' | 'resultsTo' | 'letBotReact'> & {
     /** A run that answers in its event's thread without taking it: its result is posted there. */
     threadPost?: ConversationKey
