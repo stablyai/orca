@@ -28,30 +28,47 @@ export type StructuredMailBatchMember = {
   itemOwner?: BotItemOwner | null
 }
 
-/** Several orchestration messages as one chat message, so they take one turn: each whole, oldest
- *  first. Null when they are better sent one by one: images, a conversation note, or too large. */
-export function structuredMailBatchMessage(input: {
+type StructuredMailBatchContext = {
   db: OrchestrationDb
   mailboxHandle: string
   dispatchId: string | null
-  members: readonly StructuredMailBatchMember[]
   cliCommand: OrchestrationCliCommand
   senderSnapshot: SenderSnapshotResolver
   sessionId?: string
   conversationPlace?: (from: AgentMessageSource) => ChatMailPlace | null
-}): AgentJournalMessageItem | null {
+}
+
+/** A bound chat's note and reply routing depend on every member agreeing on where its answer lands. */
+function sameConversationPlace(
+  input: StructuredMailBatchContext,
+  messages: readonly MessageRow[],
+  from: AgentMessageSource
+): boolean {
+  const { conversationPlace } = input
+  if (!conversationPlace) {
+    return true
+  }
+  const bound = conversationPlace(from) ?? null
+  return messages.every((message) => {
+    const own = conversationPlace(structuredMailSource({ ...input, batch: [message] })) ?? null
+    return own?.place === bound?.place && own?.answersThere === bound?.answersThere
+  })
+}
+
+/** Several orchestration messages as one chat message, so they take one turn: each whole, oldest
+ *  first. Null when they are better sent one by one: images, a conversation note, or too large. */
+export function structuredMailBatchMessage(
+  input: StructuredMailBatchContext & {
+    members: readonly StructuredMailBatchMember[]
+  }
+): AgentJournalMessageItem | null {
   const { members } = input
   if (members.some(({ message }) => botItemMailImageBlocks(message).length > 0)) {
     return null
   }
-  const from = structuredMailSource({ ...input, batch: members.map(({ message }) => message) })
-  // A bound chat's note says where its answer lands: one card only for mail it says the same of.
-  const bound = input.conversationPlace?.(from) ?? null
-  const sameNote = members.every(({ message }) => {
-    const own = input.conversationPlace?.(structuredMailSource({ ...input, batch: [message] }))
-    return own?.place === bound?.place && own?.answersThere === bound?.answersThere
-  })
-  if (!sameNote) {
+  const messages = members.map(({ message }) => message)
+  const from = structuredMailSource({ ...input, batch: messages })
+  if (!sameConversationPlace(input, messages, from)) {
     return null
   }
   let text = `[Orca: ${members.length} messages, oldest first; a later message from the same sender may supersede an earlier one.]`
@@ -98,17 +115,18 @@ export function structuredMailBatchMessage(input: {
 }
 
 /** Several messages already offered whole, whose send is in doubt: one card that names them and says
- *  to read them with `check`, never their content again. */
-export function structuredMailPointerBatchMessage(input: {
-  db: OrchestrationDb
-  mailboxHandle: string
-  dispatchId: string | null
-  members: readonly MessageRow[]
-  cliCommand: OrchestrationCliCommand
-  senderSnapshot: SenderSnapshotResolver
-  sessionId?: string
-}): AgentJournalMessageItem {
+ *  to read them with `check`, never their content again. Null when their conversation routing differs
+ *  or the pointer card exceeds a chat message's size limit. */
+export function structuredMailPointerBatchMessage(
+  input: StructuredMailBatchContext & {
+    members: readonly MessageRow[]
+  }
+): AgentJournalMessageItem | null {
   const { members } = input
+  const from = structuredMailSource({ ...input, batch: [...members] })
+  if (!sameConversationPlace(input, members, from)) {
+    return null
+  }
   const text = formatMessagePointer(
     members.length,
     input.mailboxHandle,
@@ -117,11 +135,15 @@ export function structuredMailPointerBatchMessage(input: {
     undefined,
     members.map((message) => message.id)
   ).trim()
+  const blocks = [{ type: 'text' as const, text }]
+  if (structuredAgentSessionBlocksTooLarge(blocks)) {
+    return null
+  }
   return {
     kind: 'message',
     role: 'user',
-    blocks: [{ type: 'text', text }],
-    from: structuredMailSource({ ...input, batch: [...members] })
+    blocks,
+    from
   }
 }
 
