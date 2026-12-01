@@ -90,7 +90,7 @@ export function useMobileSessionBot(
   const published = useBotItemsPagePublished(
     botItemsPageKey(hostId ?? '', worktreeId, executionHost)
   )
-  const [waiting, setWaiting] = useState<BotPanelOpen | null>(null)
+  const waiting = useRef<BotPanelOpen | null>(null)
   const opener = useRef({
     refreshRouteBot,
     canDockPanel,
@@ -111,15 +111,16 @@ export function useMobileSessionBot(
     } else if (now.published) {
       now.handlePanelTap('items', { at: botItemsPageOpenParam(open) })
     } else {
-      setWaiting(open)
+      waiting.current = open
     }
   }, [])
   useEffect(() => {
-    if (waiting && published) {
-      setWaiting(null)
-      openBotPanel(waiting)
+    const open = waiting.current
+    if (open && published) {
+      waiting.current = null
+      openBotPanel(open)
     }
-  }, [waiting, published, openBotPanel])
+  }, [published, openBotPanel])
   // The page reads the bot's requests as it opens, so the push's request needs no route read.
   const accessId = access && itemsOnPhone ? access.requestId : null
   useEffect(() => {

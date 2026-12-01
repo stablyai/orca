@@ -29,6 +29,14 @@ export function useBotItemsPageLanding<Page extends string>(
     }
   }, [pager.page, settingsAt])
 
+  // Each Settings open starts as it is asked for, before the pager moves to it.
+  const [started, setStarted] = useState<BotPanelOpen | null>(null)
+  if (open !== started) {
+    setStarted(open)
+    if ('settings' in open) {
+      startSettings(open.settings)
+    }
+  }
   const { open: openPage, show: showPage, forget } = pager
   const landed = useRef(false)
   useLayoutEffect(() => {
@@ -37,7 +45,6 @@ export function useBotItemsPageLanding<Page extends string>(
     if ('item' in open) {
       land(`item:${open.item}`)
     } else if ('settings' in open) {
-      startSettings(open.settings)
       land('settings')
     } else if ('automation' in open) {
       land(`automation:${open.automation}`)
