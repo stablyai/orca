@@ -26,7 +26,11 @@ export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promis
     mintedSessionId: ctx.ownsNewIncarnation,
     resumeOnSelectedAccount: Boolean(args.replacesPtyId),
     emptySessionIdSkipsHostEnv: false,
-    wslPassiveRestore: args.wslPassiveRestore === true,
+    wslPassiveRestore:
+      args.wslPassiveRestore === true ||
+      (args.launchAgent === 'codex' &&
+        args.resumeOrigin === 'saved' &&
+        (args.wslHistoryPassiveRestore === true || args.spawnIntent === 'automatic-restore')),
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
     provider: ctx.provider,
     deps: ctx.deps,

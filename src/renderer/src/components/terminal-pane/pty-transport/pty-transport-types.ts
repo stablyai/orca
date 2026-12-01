@@ -190,6 +190,7 @@ export type PtyTransport = {
     resumeSpawnIntent?: RestoreSpawnIntent
     /** A restore no user act asked for: main holds a stopped WSL distro's pane instead of starting it. */
     wslPassiveRestore?: true
+    wslHistoryPassiveRestore?: true
     command?: string
     commandDelivery?: 'renderer' | 'provider'
     env?: Record<string, string>

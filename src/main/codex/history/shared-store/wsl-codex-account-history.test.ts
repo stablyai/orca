@@ -1,7 +1,33 @@
 import { expect, it, vi } from 'vitest'
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import { toWindowsWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { getWslSelectionKey } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
+import { makeRuntimePtySpawnTestDeps } from '../../../ipc/pty/runtime/spawn-preflight-test-deps-fixture'
+import { createRuntimePtySpawnState } from '../../../ipc/pty/runtime/spawn-state'
+import { prepareRuntimePtySpawn } from '../../../ipc/pty/runtime/spawn-preflight'
+import { assertPrivateWslCodexHistoryForRestore } from './wsl-private-codex-history'
 import { WslCodexAccountHistoryLaunches } from './wsl-codex-account-history'
 import type { WslHistoryGuestSession } from './wsl-codex-history-guest'
 import type { WslHistoryRequest, WslHistoryResult } from './wsl-codex-history-protocol'
+
+const { runProcess, spawnProcess, uncProbe, openWslHistorySession } = vi.hoisted(() => ({
+  runProcess: vi.fn(),
+  spawnProcess: vi.fn(),
+  uncProbe: vi.fn(),
+  openWslHistorySession: vi.fn()
+}))
+
+vi.mock('@orca/process-host', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@orca/process-host')>()),
+  runProcess,
+  spawnProcess
+}))
+vi.mock('../../../wsl/filesystem/unc-path-access', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../wsl/filesystem/unc-path-access')>()),
+  wslUncDirectoryExistsAsync: uncProbe
+}))
+vi.mock('./wsl-codex-history-guest', () => ({ openWslHistorySession }))
 
 const launch = {
   distro: 'Ubuntu',
@@ -10,6 +36,31 @@ const launch = {
   launchedHome: '/home/orca/account',
   accountHomes: ['/home/orca/account'],
   shared: true
+}
+
+function privateWslSettings() {
+  const home = toWindowsWslUncPath(launch.launchedHome, launch.distro)
+  return {
+    ...getDefaultSettings(getAppEnvironment().getPath('userData')),
+    codexShareHistoryAcrossAccounts: false,
+    codexManagedAccounts: [
+      {
+        id: 'managed',
+        email: 'fixture@example.invalid',
+        managedHomePath: home,
+        managedHomeRuntime: 'wsl' as const,
+        wslDistro: launch.distro,
+        wslLinuxHomePath: launch.launchedHome,
+        createdAt: 0,
+        updatedAt: 0,
+        lastAuthenticatedAt: 0
+      }
+    ],
+    activeCodexManagedAccountIdsByRuntime: {
+      host: null,
+      wsl: { [getWslSelectionKey(launch.distro)]: 'managed' }
+    }
+  }
 }
 
 function guest(
@@ -91,4 +142,83 @@ it('cancels an import when its source becomes ineligible and retires the drained
   expect(signal.aborted).toBe(true)
   await session.closed
   expect(open).toHaveBeenCalledTimes(1)
+})
+
+it('holds the passive restore before workspace, WSL and guest access until explicit unshare succeeds', async () => {
+  const platform = process.platform
+  const settings = privateWslSettings()
+  const workspaceAdmission = new Error('workspace admission')
+  const restore = () =>
+    prepareRuntimePtySpawn(
+      createRuntimePtySpawnState(
+        {
+          ...makeRuntimePtySpawnTestDeps(),
+          getSettings: () => settings,
+          assertWorkspaceAcceptsNewPty: () => {
+            throw workspaceAdmission
+          }
+        },
+        {
+          rows: 24,
+          cols: 80,
+          cwd: toWindowsWslUncPath('/home/orca/project', launch.distro),
+          shellOverride: 'wsl.exe',
+          resumeOrigin: 'saved',
+          launchAgent: 'codex'
+        }
+      )
+    )
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  try {
+    await expect(restore()).rejects.toThrow('terminal_spawn_deferred:user_resume_required')
+    expect(runProcess).not.toHaveBeenCalled()
+    expect(spawnProcess).not.toHaveBeenCalled()
+    expect(uncProbe).not.toHaveBeenCalled()
+    expect(openWslHistorySession).not.toHaveBeenCalled()
+
+    const privateLaunch = { ...launch, shared: false }
+    const incomplete = guest(() => ({ result: 'incomplete' }))
+    const complete = guest((request) => {
+      if (request.op === 'pass' && request.mode === 'unshare') {
+        return { result: 'unshared' }
+      }
+      return { result: 'pending' }
+    })
+    const history = new WslCodexAccountHistoryLaunches(async () => incomplete)
+    await expect(history.prepareLaunch(privateLaunch, Promise.resolve())).rejects.toThrow(
+      'terminal_spawn_deferred:user_resume_required'
+    )
+    await incomplete.closed
+    await expect(restore()).rejects.toThrow('terminal_spawn_deferred:user_resume_required')
+
+    await new WslCodexAccountHistoryLaunches(async () => complete).prepareLaunch(
+      privateLaunch,
+      Promise.resolve()
+    )
+    await complete.closed
+    await expect(restore()).rejects.toBe(workspaceAdmission)
+
+    settings.codexShareHistoryAcrossAccounts = true
+    const share = guest(() => ({ result: 'incomplete' }))
+    await new WslCodexAccountHistoryLaunches(async () => share).prepareLaunch(
+      launch,
+      Promise.resolve()
+    )
+    await share.closed
+    await expect(restore()).rejects.toBe(workspaceAdmission)
+    settings.codexShareHistoryAcrossAccounts = false
+    await expect(restore()).rejects.toThrow('terminal_spawn_deferred:user_resume_required')
+  } finally {
+    Object.defineProperty(process, 'platform', { value: platform })
+  }
+})
+
+it('leaves a sharing-on restored account eligible before it has any private proof', () => {
+  const settings = { ...privateWslSettings(), codexShareHistoryAcrossAccounts: true }
+  expect(
+    assertPrivateWslCodexHistoryForRestore(settings, {
+      runtime: 'wsl',
+      wslDistro: launch.distro
+    })
+  ).toBeUndefined()
 })

@@ -79,7 +79,12 @@ export function isRestoreSpawnIntent(value: unknown): value is RestoreSpawnInten
   return typeof value === 'string' && RESTORE_SPAWN_INTENTS.some((intent) => intent === value)
 }
 
-export type SpawnDeferralReason = 'paused' | 'live_cap' | 'pressure' | 'deadline'
+export type SpawnDeferralReason =
+  | 'paused'
+  | 'live_cap'
+  | 'pressure'
+  | 'deadline'
+  | 'user_resume_required'
 
 /** Sent only to requests that declared an intent; the fork never started. */
 export const TERMINAL_SPAWN_DEFERRED_CODE = 'terminal_spawn_deferred'
@@ -95,6 +100,7 @@ export function parseTerminalSpawnDeferral(message: string): SpawnDeferralReason
   }
   const reason = message.slice(TERMINAL_SPAWN_DEFERRED_PREFIX.length)
   return reason === 'paused' ||
+    reason === 'user_resume_required' ||
     reason === 'live_cap' ||
     reason === 'pressure' ||
     reason === 'deadline'

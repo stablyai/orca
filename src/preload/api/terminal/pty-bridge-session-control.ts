@@ -70,6 +70,7 @@ export const ptySessionControlApi = {
     placement?: TerminalPanePlacement
     spawnIntent?: SpawnIntent
     wslPassiveRestore?: true
+    wslHistoryPassiveRestore?: true
     agentLaunch?: AgentPaneLaunchRequest
     telemetry?: { agent_kind: AgentKind; launch_source: LaunchSource; request_kind: RequestKind }
   }): Promise<{

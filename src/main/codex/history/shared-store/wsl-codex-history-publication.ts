@@ -1,10 +1,12 @@
-import { opendir, rm, utimes } from 'node:fs/promises'
+import { opendir, readdir, rm, utimes } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { setImmediate as nextIoTurn, setTimeout as delay } from 'node:timers/promises'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { PROVIDER_SUPERVISOR_MAX_STOP_MS } from '../../../provider-process/provider-process-supervisor'
 import { shareCodexAccountHistory, unshareCodexAccountHistory } from './codex-account-history-links'
+import { isSharedDirectoryName } from './codex-account-history-fastpath'
+import { hasExpectedSharedSqliteHome } from './codex-account-sqlite-home-config'
 import { importCodexHistory } from '../import/codex-history-import'
 import { CodexHistoryGuestLock } from './codex-history-guest-lock'
 import { WslCodexHistoryImportLedger } from './wsl-codex-history-import-ledger'
@@ -151,7 +153,10 @@ async function runMetadataPass(
   }
   if (mode === 'unshare') {
     const complete = await unshareCodexAccountHistory({ accountHome: home, storeHome, onWarning })
-    return pendingResult(complete ? 'unshared' : 'incomplete', signal)
+    return pendingResult(
+      complete && (await isPrivateAccountHistory(home)) ? 'unshared' : 'incomplete',
+      signal
+    )
   }
   const result = await shareCodexAccountHistory({
     accountHome: home,
@@ -162,6 +167,19 @@ async function runMetadataPass(
     onWarning
   })
   return pendingResult(result, signal)
+}
+
+async function isPrivateAccountHistory(home: string): Promise<boolean> {
+  // Match unshare's scope, including dangling links that might resolve again on the next import.
+  const entries = await readdir(home, { withFileTypes: true })
+  return (
+    !entries.some(
+      (entry) =>
+        entry.isSymbolicLink() &&
+        isSharedDirectoryName(entry.name) &&
+        !entry.name.endsWith('-locks')
+    ) && (await hasExpectedSharedSqliteHome(home, null))
+  )
 }
 
 export async function importSource(

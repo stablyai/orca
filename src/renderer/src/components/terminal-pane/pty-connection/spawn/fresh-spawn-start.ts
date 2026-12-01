@@ -7,31 +7,24 @@ import { hasWorktreeTeardownStarted } from '@/store/slices/worktrees/teardown/wo
 import { hasPtySerializer } from '../../snapshots/pty-buffer-serializer'
 import { writeTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 
-import { settleSpawnThatLeftPaneUnbound } from './unbound-pane-spawn-recovery'
+import {
+  releaseDeferredCwdFence,
+  settleSpawnThatLeftPaneUnbound
+} from './unbound-pane-spawn-recovery'
 import { STARTUP_CWD_FALLBACK_NOTICE } from '../../../../../../shared/shell/launch/startup-cwd-fallback'
 import { pendingSpawnByPaneKey, pendingSpawnGenerationByPaneKey } from './pending-pane-spawn'
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 import { toProcessExitStartup } from '../startup/process-exit-startup'
 import { runPaneResumeAttempt } from '../startup/in-place-resume-hold'
-import type {
-  PendingStartupCommand,
-  FreshSpawnOptions,
-  ColdRestoreAgentResumeStartup
+import {
+  savedSpawnHistoryIntent,
+  type PendingStartupCommand,
+  type FreshSpawnOptions,
+  type ColdRestoreAgentResumeStartup
 } from '../startup/fresh-spawn-types'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { findTerminalTabForPane } from '../terminal-tab-id'
-
-export function releaseDeferredCwdFence(session: ConnectPanePtySession): void {
-  if (!session.transport.getPtyId()) {
-    session.transport.abandonPreconnectInput?.()
-    try {
-      session.deps.onDeferredCwdSpawnFailed?.()
-    } catch {
-      // Cleanup must not turn a settled spawn into an unhandled rejection.
-    }
-  }
-}
 
 export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
   const startFreshSpawn = (
@@ -111,8 +104,11 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
       ...(coldRestoreOverride ? { launchAgent: coldRestoreOverride.agent } : {}),
       ...(session.shouldDeclareHiddenAtSpawn() ? { initiallyHidden: true } : {}),
       // Why: a restart swaps one live session for one, and main stops the old PTY before admission.
-      resumeSpawnIntent:
-        visibleAtSpawn || session.userRestart ? 'user-resume' : 'automatic-restore',
+      ...savedSpawnHistoryIntent(
+        coldRestoreOverride?.agent,
+        Boolean(session.userRestart || options.explicitWslHistoryResume),
+        visibleAtSpawn
+      ),
       ...(session.userRestart ? { claimReplacedPtyId: session.claimPendingReplacedPtyId } : {}),
       shouldContinue: () =>
         !session.disposed &&

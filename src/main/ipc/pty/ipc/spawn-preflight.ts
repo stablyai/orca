@@ -8,6 +8,7 @@ import {
 } from '../host-env/fresh-spawn-routing'
 import { getProvider } from '../provider/registry'
 import { resolvePtySpawnStartupTarget } from '../host-env/spawn-startup-target'
+import { assertPrivateHistoryForLocalPtyRestore } from '../host-env/spawn-startup-runtime'
 import type { PtyIpcSpawnState } from './spawn-state'
 import { localPtySpawnCwd } from '../host-env/spawn-cwd'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -29,6 +30,34 @@ export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promis
       : null
   if (ctx.preSpawnHiddenMarkId !== null) {
     ctx.deps.transitionSpawnHiddenRendererPtyDeliveryState(ctx.preSpawnHiddenMarkId, true)
+  }
+  if (
+    !args.connectionId &&
+    args.launchAgent === 'codex' &&
+    args.resumeOrigin === 'saved' &&
+    (args.wslHistoryPassiveRestore === true ||
+      args.wslPassiveRestore === true ||
+      args.spawnIntent === 'automatic-restore')
+  ) {
+    const hold = assertPrivateHistoryForLocalPtyRestore(
+      {
+        worktreeId: args.worktreeId,
+        cwd: args.cwd,
+        sessionId: ctx.effectiveSessionId,
+        shellOverride: args.shellOverride,
+        plannedPty: ctx.paneAgentLaunch?.launchRuntime?.pty,
+        projectRuntimeSource: { kind: 'sent', projectRuntime: args.projectRuntime },
+        resolveStartupCwd: (id, cwd) =>
+          ctx.deps.resolvePtySpawnStartupCwd(id, cwd, undefined, args.connectionId),
+        preAdopted:
+          args.attachOnlyView === true ||
+          Boolean(args.sessionId && ctx.provider.hasPty?.(args.sessionId))
+      },
+      ctx.deps.getSettings?.()
+    )
+    if (hold) {
+      await hold
+    }
   }
   if (!ctx.earlyStablePaneOwner) {
     const admission = ctx.deps.assertWorkspaceAcceptsNewPty(

@@ -3650,6 +3650,15 @@ export function createRemoteRuntimePtyTransport(
         )
       }
 
+      if (options.wslHistoryPassiveRestore && !options.sessionId) {
+        await window.api.runtimeEnvironments.assertPrivateCodexHistoryForRestore?.(
+          createEnvironmentId
+        )
+        if (destroyed || lifecycleEpoch !== connectLifecycleEpoch) {
+          return
+        }
+      }
+
       // Why: every path below subscribes after its host RPCs; opening the stream alongside saves a round trip.
       releasePrewarmedStream =
         currentPaneRevision() === getRuntimeEnvironmentRevision(createEnvironmentId)
@@ -3674,7 +3683,9 @@ export function createRemoteRuntimePtyTransport(
       const launchAgentToSend = options.launchAgent ?? launchAgent
       const restoreSpawnIntent = resumeProviderSessionToSend ? options.resumeSpawnIntent : undefined
       const wslPassiveRestore =
-        options.wslPassiveRestore === true || options.resumeSpawnIntent === 'automatic-restore'
+        options.wslPassiveRestore === true ||
+        options.wslHistoryPassiveRestore === true ||
+        options.resumeSpawnIntent === 'automatic-restore'
       // Why only for a restore: an extra await would reorder every plain create against destroy.
       const spawnIntentParams = restoreSpawnIntent
         ? await remoteRestoreSpawnIntentParams(createEnvironmentId, restoreSpawnIntent)

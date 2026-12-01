@@ -19,6 +19,7 @@ import { runAsWslLaunchUserAct } from '../discovery/wsl-background-exec-gate'
 export type WslAccountTarget = { runtime: 'wsl'; wslDistro: string }
 
 export type WslOrcadAccountEnvDependencies = {
+  assertPassiveCodexHistory?: (target: WslAccountTarget) => Promise<void> | undefined
   /** `ClaudeRuntimeAuthService.prepareForClaudeLaunch`: waits for a first account setup. */
   prepareClaudeLaunch(target: WslAccountTarget): Promise<ClaudeRuntimeAuthPreparation>
   /** The pointer-only env a non-Claude pane gets, so a typed `claude` still follows the account. */
@@ -190,6 +191,19 @@ export async function withWslOrcadAccountEnv(
   const plan = distro && dependencies && isRecord(params) ? envPatchPlan(call.method, params) : null
   if (!plan || !distro || !dependencies || !isRecord(params)) {
     return { ok: true, params }
+  }
+  if (
+    plan.agent === 'codex' &&
+    (call.wslPassiveRestore || params.spawnIntent === 'automatic-restore')
+  ) {
+    try {
+      const hold = dependencies.assertPassiveCodexHistory?.(distroTarget(distro))
+      if (hold) {
+        await hold
+      }
+    } catch (error) {
+      return { ok: false, message: errorMessage(error) }
+    }
   }
   if (plan.capability) {
     const verdict = await call.hostSupports(plan.capability)

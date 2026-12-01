@@ -18,6 +18,7 @@ export const RUNTIME_ENVIRONMENT_HANDLER_CHANNELS = [
   'runtimeEnvironments:takeRestoredPortForwardMoves',
   'runtimeEnvironments:getStatus',
   'runtimeEnvironments:getStatusSnapshots',
+  'runtimeEnvironments:assertPrivateCodexHistoryForRestore',
   'runtimeEnvironments:call',
   'runtimeEnvironments:subscribe',
   'runtimeEnvironments:unsubscribe',

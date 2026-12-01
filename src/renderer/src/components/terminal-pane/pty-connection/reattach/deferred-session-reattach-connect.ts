@@ -21,10 +21,7 @@ import { holdInPlaceResumeUntilSettled } from '../startup/in-place-resume-hold'
 import { mainStartsPane, startMainPaneOnFirstView } from '../spawn/main-starts-pane'
 import { attachResumeCheck } from '../spawn/main-pane-resume-banner'
 
-import {
-  awaitAgentStatusStartupSnapshot,
-  isAgentStatusStartupSnapshotReady
-} from '@/hooks/ipc-events/agent-status/agent-status-startup-snapshot'
+import { whenRestoredSessionCanReattach } from './deferred-session-reattach-readiness'
 
 const PANE_OWNER_UNVERIFIED_ERROR = 'terminal_pane_owner_unverified'
 const PANE_OWNER_CHANGED_ERROR = 'terminal_pane_owner_changed'
@@ -37,39 +34,13 @@ export function startDeferredSessionReattach(
   deferredReattachSessionId: string,
   options: ReattachOptions = {}
 ): void {
-  void prepareDeferredSessionReattach(session, deferredReattachSessionId, options).catch(
-    (error: unknown) => {
-      if (!session.disposed) {
-        session.reportError(error instanceof Error ? error.message : String(error))
-      }
+  void whenRestoredSessionCanReattach(session, () => {
+    void connectDeferredSessionReattach(session, deferredReattachSessionId, options)
+  }).catch((error: unknown) => {
+    if (!session.disposed) {
+      session.reportError(error instanceof Error ? error.message : String(error))
     }
-  )
-}
-
-async function prepareDeferredSessionReattach(
-  session: ConnectPanePtySession,
-  deferredReattachSessionId: string,
-  options: ReattachOptions
-): Promise<void> {
-  const generation = session.transportStreamGeneration
-  let waitedForSnapshot = false
-  if (
-    !session.runtimeEnvironmentId &&
-    !session.buildColdRestoreAgentResumeStartup() &&
-    !isAgentStatusStartupSnapshotReady()
-  ) {
-    waitedForSnapshot = true
-    await awaitAgentStatusStartupSnapshot()
-  }
-  if (
-    session.disposed ||
-    generation !== session.transportStreamGeneration ||
-    (waitedForSnapshot &&
-      session.deps.paneTransportsRef.current.get(session.pane.id) !== session.transport)
-  ) {
-    return
-  }
-  void connectDeferredSessionReattach(session, deferredReattachSessionId, options)
+  })
 }
 
 /** Resolves to what the reattach did, which a held pane's release reports. */
@@ -134,6 +105,7 @@ function connectDeferredSessionReattach(
   )
   session.beginReattachLiveDataDeferral(outputCallbacks.generation)
   session.transportConnectInFlightSince = Date.now()
+  session.pendingSpawnDeferral = null
   const reattachPromise = session.transport.connect({
     url: '',
     cols: session.cols,
@@ -152,6 +124,9 @@ function connectDeferredSessionReattach(
     ...(coldRestoreStartup?.agent ? { launchAgent: coldRestoreStartup.agent } : {}),
     ...(session.shouldDeclareHiddenAtSpawn() ? { initiallyHidden: true } : {}),
     ...(attachOnlyView ? { attachOnlyView: true as const } : {}),
+    ...(coldRestoreStartup?.agent === 'codex' && !options.userAct
+      ? { wslHistoryPassiveRestore: true as const }
+      : {}),
     ...wslRestoreStartArgs(session, options.userAct === true),
     callbacks: outputCallbacks.callbacks
   })
@@ -168,7 +143,7 @@ function connectDeferredSessionReattach(
     }
   }
   const startFreshInstead = (): Promise<HeldPaneReopenOutcome> =>
-    reopenPaneAfterMissingReattach(session, coldRestoreStartup, resumedAgent)
+    reopenPaneAfterMissingReattach(session, coldRestoreStartup, resumedAgent, options.userAct)
 
   void Promise.resolve(reattachPromise)
     .catch(() => null)
@@ -179,6 +154,27 @@ function connectDeferredSessionReattach(
     .then(async (result): Promise<HeldPaneReopenOutcome> => {
       if (!isCurrentReattach()) {
         await abandonPendingSerializer()
+        return NOT_REOPENED
+      }
+      if (!result && session.pendingSpawnDeferral === 'user_resume_required') {
+        session.pendingSpawnDeferral = null
+        await abandonPendingSerializer()
+        if (isCurrentReattach()) {
+          session.enterSpawnDeferredSleep(
+            'user_resume_required',
+            coldRestoreStartup,
+            {},
+            session.deps.isVisibleRef.current === true,
+            async () =>
+              (
+                await connectDeferredSessionReattach(session, deferredReattachSessionId, {
+                  userAct: true
+                })
+              ).reopened
+                ? session.transport.getPtyId()
+                : null
+          )
+        }
         return NOT_REOPENED
       }
       if (!result && (heldByNewerDaemon || heldForStoppedDistro)) {

@@ -12,6 +12,12 @@ import {
 } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { holdPaneForStoppedWslDistro } from '../../session-restore/wsl-distro/wsl-distro-stopped-hold-state'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { readTerminalSpawnDeferral } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
+import {
+  clearPaneSpawnDeferral,
+  getPaneSpawnDeferral,
+  setPaneSpawnDeferral
+} from '../../session-restore/spawn-deferral/pane-spawn-deferral-registry'
 
 type PaneStartWait = { connects: Set<() => void>; failed: Set<() => void> }
 
@@ -115,7 +121,8 @@ export function showPaneStartFailure(
 ): void {
   // Main publishes the code; an RPC refusal carries the sentence instead.
   const hold = reason ? (findWslDistroHoldInText(reason)?.hold ?? null) : null
-  if (hold && !session.disposed && !session.runtimeEnvironmentId) {
+  const resumeRequired = readTerminalSpawnDeferral(reason) === 'user_resume_required'
+  if ((hold || resumeRequired) && !session.disposed && !session.runtimeEnvironmentId) {
     // Main held background work on a stopped (or unchecked) distro: the card's Start asks main to start it.
     const state = useAppStore.getState()
     const pane = {
@@ -124,11 +131,11 @@ export function showPaneStartFailure(
       leafId: session.pane.leafId
     }
     heldCards.get(session)?.()
-    const forget = holdPaneForStoppedWslDistro(session.cacheKey, {
-      ...hold,
-      release: () =>
-        callRuntimeRpc({ kind: 'local' }, 'layout.startWslHeldPanes', { panes: [pane] })
-    })
+    const resume = () =>
+      callRuntimeRpc({ kind: 'local' }, 'layout.startWslHeldPanes', { panes: [pane] })
+    const forget = hold
+      ? holdPaneForStoppedWslDistro(session.cacheKey, { ...hold, release: resume })
+      : holdForExplicitResume(session.cacheKey, resume)
     heldCards.set(session, forget)
     session.waitTeardowns.push(forget)
     return
@@ -141,5 +148,21 @@ export function showPaneStartFailure(
         ? wslDistroHoldUserMessage(hold)
         : `The terminal could not start: ${reason ?? 'unknown error'}`
     )
+  }
+}
+
+function holdForExplicitResume(paneKey: string, resume: () => Promise<unknown>): () => void {
+  const deferral = {
+    reason: 'user_resume_required' as const,
+    resume: () =>
+      void resume().catch((error: unknown) => {
+        console.warn('[terminal] explicit resume did not start', error)
+      })
+  }
+  setPaneSpawnDeferral(paneKey, deferral)
+  return () => {
+    if (getPaneSpawnDeferral(paneKey) === deferral) {
+      clearPaneSpawnDeferral(paneKey)
+    }
   }
 }

@@ -65,6 +65,7 @@ export type PtySpawnIpcArgs = {
   spawnIntent?: unknown
   // Only `true` counts: a window restore no user act asked for.
   wslPassiveRestore?: unknown
+  wslHistoryPassiveRestore?: unknown
   // Validate untyped launch input through AgentLaunch.safeParse.
   agentLaunch?: unknown
   // Main validates renderer telemetry; retain unknown input types at the IPC boundary.

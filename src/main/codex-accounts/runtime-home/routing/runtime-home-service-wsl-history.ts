@@ -2,6 +2,7 @@ import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accou
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { resolveWslCodexSessionSourceHome } from '../../../codex/history/rollouts/codex-session-source-home'
 import { LazyWslCodexAccountHistoryLaunches } from '../../../codex/history/shared-store/lazy-wsl-codex-account-history'
+import { assertPrivateWslCodexHistoryForRestore } from '../../../codex/history/shared-store/wsl-private-codex-history'
 import { wslUserActSettlement } from '../../../wsl/discovery/wsl-user-act-scope'
 import { CodexRuntimeHomeSync } from '../runtime-home-service-sync'
 import { isCodexHistorySharedAcrossAccounts } from './codex-history-sharing'
@@ -35,11 +36,11 @@ export abstract class CodexRuntimeHomeWslHistory extends CodexRuntimeHomeSync {
     const storeHome = distro
       ? this.getWslSystemCodexHomePath({ runtime: 'wsl', wslDistro: distro }, { probeHome: false })
       : null
+    const settings = this.store.getSettings()
     if (!distro || !storeHome) {
-      return Promise.resolve()
+      return assertPrivateWslCodexHistoryForRestore(settings, target) ?? Promise.resolve()
     }
     const linuxPathOf = (home: string): string => parseWslUncPath(home)?.linuxPath ?? home
-    const settings = this.store.getSettings()
     const accountHomes = settings.codexManagedAccounts
       .flatMap((account) => this.getWslLaunchCodexHomePath(account, distro) ?? [])
       .map(linuxPathOf)

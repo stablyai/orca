@@ -32,15 +32,22 @@ export function registerWorktreeSleepHandlers(
     context.runtime.noteWorkspaceReopened(worktreeId)
   )
   // Main resumes the session before the renderer attaches its spawn.
-  ipc.handle('worktrees:resumeSleptPane', (_event, pane: unknown, automatic: unknown) => {
-    if (!isRestoredPane(pane)) {
-      throw new Error('invalid_pane')
+  ipc.handle(
+    'worktrees:resumeSleptPane',
+    (_event, pane: unknown, automatic: unknown, wslUserAct: unknown) => {
+      if (!isRestoredPane(pane)) {
+        throw new Error('invalid_pane')
+      }
+      if (automatic !== undefined && typeof automatic !== 'boolean') {
+        throw new Error('invalid_automatic')
+      }
+      return context.runtime.resumeSleptPane(
+        pane,
+        automatic,
+        wslUserAct === true ? true : undefined
+      )
     }
-    if (automatic !== undefined && typeof automatic !== 'boolean') {
-      throw new Error('invalid_automatic')
-    }
-    return context.runtime.resumeSleptPane(pane, automatic)
-  })
+  )
   ipc.handle(
     'worktrees:retireStrandedSleepRecord',
     (_event, args: { worktreeId?: unknown; paneKey?: unknown } | undefined) => {

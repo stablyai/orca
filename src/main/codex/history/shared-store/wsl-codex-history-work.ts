@@ -15,6 +15,44 @@ export type DistroHistoryWork = {
   healing?: AbortController
 }
 
+export type LaunchSession = {
+  controller: AbortController
+  ready: Promise<WslHistoryGuestSession>
+  session?: WslHistoryGuestSession
+}
+
+export type DistroLaunchWork = DistroHistoryWork & {
+  liveSession: LaunchSession | null
+  retiring?: Promise<void>
+  passes: number
+  launches: number
+}
+
+export function createDistroLaunchWork(
+  target: WslHistoryStore,
+  retiring: Promise<void> | undefined
+): DistroLaunchWork {
+  return {
+    target,
+    liveSession: null,
+    retiring,
+    passes: 0,
+    launches: 0,
+    pending: new Set(),
+    recover: true,
+    allowHeal: false
+  }
+}
+
+export function deferHistoryWork(work: DistroHistoryWork): void {
+  work.recover = true
+  work.allowHeal = false
+  work.pending.clear()
+  delete work.requested
+  work.importing?.controller.abort()
+  work.healing?.abort()
+}
+
 export function recordPending(work: DistroHistoryWork, output: WslHistoryResult): void {
   work.recover = output.pendingIncomplete === true
   for (const name of output.pending ?? []) {

@@ -5,10 +5,17 @@ import { CodexHistoryPassRequests } from './codex-history-pass-queue'
 import { openWslHistorySession, type WslHistoryGuestSession } from './wsl-codex-history-guest'
 import { WSL_HISTORY_BUSY, type WslHistoryStore } from './wsl-codex-history-protocol'
 import {
+  createWslPrivateHistoryEvidence,
+  awaitPrivateHistoryProof
+} from './wsl-private-codex-history'
+import {
   recordPending,
   startHistoryHeal,
   startHistoryImport,
-  type DistroHistoryWork,
+  createDistroLaunchWork,
+  deferHistoryWork,
+  type DistroLaunchWork,
+  type LaunchSession,
   type WslCodexHistoryImportTarget
 } from './wsl-codex-history-work'
 
@@ -22,26 +29,16 @@ export type WslHistoryLaunch = WslHistoryStore & {
 
 const IMPORT_INTERVAL_MS = 10 * 60_000
 
-type LaunchSession = {
-  controller: AbortController
-  ready: Promise<WslHistoryGuestSession>
-  session?: WslHistoryGuestSession
-}
-
-type DistroLaunchWork = DistroHistoryWork & {
-  liveSession: LaunchSession | null
-  retiring?: Promise<void>
-  passes: number
-  launches: number
-}
-
 /** The launched account takes priority. Copying and indexing stay off the launch path. */
 export class WslCodexAccountHistoryLaunches {
   private readonly requests = new CodexHistoryPassRequests()
   private readonly settled = new Map<string, boolean>()
   private readonly distros = new Map<string, DistroLaunchWork>()
 
-  constructor(private readonly openSession = openWslHistorySession) {}
+  constructor(
+    private readonly openSession = openWslHistorySession,
+    private readonly privateEvidence = createWslPrivateHistoryEvidence()
+  ) {}
 
   async prepareLaunch(
     target: WslHistoryLaunch,
@@ -52,10 +49,12 @@ export class WslCodexAccountHistoryLaunches {
     }
     const distro = target.distro.toLowerCase()
     const work = this.getWork(distro, target)
-    if (!work.liveSession && !launchSettled) {
+    if (!launchSettled && (!work.liveSession || !target.shared)) {
       return
     }
     const homes = [...new Set(target.accountHomes)]
+    const launchedManaged = homes.includes(target.launchedHome)
+    const verifyPrivate = launchSettled !== null && !target.shared && launchedManaged
     const source = target.shared ? target.sourceHome : null
     if (source) {
       this.requestImport(work, { ...work.target, sourceHome: source })
@@ -69,7 +68,7 @@ export class WslCodexAccountHistoryLaunches {
     work.allowHeal = true
     const opened =
       work.liveSession ??
-      (hasPass || work.requested || work.recover || work.pending.size > 0
+      (verifyPrivate || hasPass || work.requested || work.recover || work.pending.size > 0
         ? this.connect(work)
         : null)
     if (!opened) {
@@ -82,8 +81,8 @@ export class WslCodexAccountHistoryLaunches {
         this.pump(work)
       })
     }
-    const foreground = homes.includes(target.launchedHome)
-      ? this.queuePass(work, opened, target, target.launchedHome, true)
+    const foreground = launchedManaged
+      ? this.queuePass(work, opened, target, target.launchedHome, true, verifyPrivate)
       : undefined
     for (const home of homes) {
       if (home !== target.launchedHome) {
@@ -94,7 +93,12 @@ export class WslCodexAccountHistoryLaunches {
     }
     this.pump(work)
     // Pin runtime preparation to the user act, even when the system account has no pass.
-    await Promise.all([opened.ready.catch(() => {}), foreground])
+    await Promise.all([
+      opened.ready.catch(() => {}),
+      foreground && verifyPrivate
+        ? awaitPrivateHistoryProof(foreground, this.privateEvidence, target)
+        : foreground
+    ])
   }
 
   cancelImports(isCurrent?: (target: WslCodexHistoryImportTarget) => boolean): void {
@@ -138,16 +142,7 @@ export class WslCodexAccountHistoryLaunches {
       work = undefined
     }
     if (!work) {
-      work = {
-        target: { distro, storeHome },
-        liveSession: null,
-        retiring,
-        passes: 0,
-        launches: 0,
-        pending: new Set(),
-        recover: true,
-        allowHeal: false
-      }
+      work = createDistroLaunchWork({ distro, storeHome }, retiring)
       this.distros.set(key, work)
     }
     return work
@@ -191,16 +186,7 @@ export class WslCodexAccountHistoryLaunches {
     }
     work.liveSession = null
     work.retiring = opened.session?.retired
-    this.defer(work)
-  }
-
-  private defer(work: DistroLaunchWork): void {
-    work.recover = true
-    work.allowHeal = false
-    work.pending.clear()
-    delete work.requested
-    work.importing?.controller.abort()
-    work.healing?.abort()
+    deferHistoryWork(work)
   }
 
   private requestImport(work: DistroLaunchWork, target: WslCodexHistoryImportTarget): void {
@@ -227,14 +213,19 @@ export class WslCodexAccountHistoryLaunches {
     opened: LaunchSession,
     target: WslHistoryLaunch,
     accountHome: string,
-    forLaunch: boolean
+    forLaunch: boolean,
+    verifyPrivate = false
   ): Promise<void> {
     const distro = target.distro.toLowerCase()
     const key = this.accountKey(distro, accountHome)
     work.passes += 1
     return this.requests
       .request({ queue: distro, home: key, shared: target.shared, forLaunch }, async () => {
-        if (isHostShuttingDown() || this.settled.get(key) === target.shared) {
+        if (
+          isHostShuttingDown() ||
+          (this.settled.get(key) === target.shared &&
+            (!verifyPrivate || (await this.privateEvidence.has(distro, accountHome))))
+        ) {
           return
         }
         const session = await opened.ready.catch(() => null)
@@ -251,6 +242,9 @@ export class WslCodexAccountHistoryLaunches {
         }
         work.healing?.abort()
         try {
+          if (target.shared) {
+            await this.privateEvidence.invalidate(distro, accountHome)
+          }
           const output = await session.request(
             {
               op: 'pass',
@@ -264,6 +258,9 @@ export class WslCodexAccountHistoryLaunches {
             return
           }
           if (output.result === (target.shared ? 'shared' : 'unshared')) {
+            if (verifyPrivate) {
+              await this.privateEvidence.record(distro, accountHome)
+            }
             this.settled.set(key, target.shared)
           }
           recordPending(work, output)

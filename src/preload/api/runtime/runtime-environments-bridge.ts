@@ -29,6 +29,8 @@ import { runtimePortForwardsApi } from './runtime-port-forwards-api'
 import { getWslHostsApi } from '../wsl/wsl-hosts-api'
 
 export const runtimeEnvironmentsApi = {
+  assertPrivateCodexHistoryForRestore: (selector: string): Promise<void> =>
+    ipcRenderer.invoke('runtimeEnvironments:assertPrivateCodexHistoryForRestore', selector),
   desktopCreatedChatIds: (): Promise<string[]> =>
     ipcRenderer.invoke('runtimeEnvironments:desktopCreatedChatIds'),
   getStatusSnapshots: (): Promise<RuntimeHostStatusSnapshot[]> =>

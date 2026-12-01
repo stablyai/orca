@@ -181,8 +181,8 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
   }
 
   /** The window opened a slept pane; main resumes it and the window attaches. */
-  resumeSleptPane(pane: RestoredPane, automatic?: boolean): Promise<boolean> {
-    return this.workspaceSleep.resumePane(pane, automatic)
+  resumeSleptPane(pane: RestoredPane, automatic?: boolean, wslUserAct?: true): Promise<boolean> {
+    return this.workspaceSleep.resumePane(pane, automatic, wslUserAct)
   }
 
   /** The window reopened a slept agent whose tab is gone in a fresh tab; this record is spent. */

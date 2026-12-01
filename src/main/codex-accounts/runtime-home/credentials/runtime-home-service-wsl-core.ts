@@ -5,7 +5,7 @@ import {
   codexAuthMatchesManagedAccount,
   codexAuthMatchesSystemDefaultIdentity
 } from '../../credentials/codex-auth-identity'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { getWslManagedHomeIdentity } from '../../account-management/runtime-selection'
 import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import type { CodexReadBackMatch } from '../runtime-home-service-types'
 import type { WslCodexAuthRead } from '../wsl/wsl-codex-auth-batch-reader'
@@ -29,16 +29,7 @@ export abstract class CodexRuntimeHomeWslCore extends CodexRuntimeHomeAuthProven
   protected getWslManagedHomeIdentity(
     account: CodexManagedAccount | null
   ): { distro: string; linuxHomePath: string } | null {
-    if (!account) {
-      return null
-    }
-    const distro = account.wslDistro?.trim()
-    const linuxHomePath = account.wslLinuxHomePath?.trim()
-    if (account.managedHomeRuntime === 'wsl' && distro && linuxHomePath?.startsWith('/')) {
-      return { distro, linuxHomePath }
-    }
-    const legacyHome = parseWslUncPath(account.managedHomePath)
-    return legacyHome ? { distro: legacyHome.distro, linuxHomePath: legacyHome.linuxPath } : null
+    return getWslManagedHomeIdentity(account)
   }
 
   protected findManagedAccountForRuntimeAuth(

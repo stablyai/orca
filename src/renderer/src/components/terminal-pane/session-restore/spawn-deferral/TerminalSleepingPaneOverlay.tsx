@@ -4,8 +4,13 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { SpawnDeferralReason } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
 
-function sleepingReasonDetail(reason: SpawnDeferralReason, t: Translate = translate): string {
+function sleepingReasonDetail(
+  reason: SpawnDeferralReason,
+  t: Translate = translate
+): string | null {
   switch (reason) {
+    case 'user_resume_required':
+      return null
     case 'paused':
       return t(
         'auto.components.terminal.pane.TerminalSleepingPaneOverlay.pausedDetail',
@@ -41,6 +46,7 @@ export function TerminalSleepingPaneOverlay({
   onResumeAutomaticRestores?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const detail = sleepingReasonDetail(reason, t)
   return (
     <div
       className="absolute inset-0 z-40 flex cursor-pointer items-center justify-center bg-background/70 p-4"
@@ -62,7 +68,7 @@ export function TerminalSleepingPaneOverlay({
                 'Sleeping — click to resume'
               )}
             </div>
-            <div className="text-xs text-muted-foreground">{sleepingReasonDetail(reason, t)}</div>
+            {detail && <div className="text-xs text-muted-foreground">{detail}</div>}
           </div>
         </div>
         <div className="flex justify-end gap-2">

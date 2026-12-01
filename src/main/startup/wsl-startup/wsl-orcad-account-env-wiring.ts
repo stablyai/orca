@@ -5,6 +5,7 @@ import { getSelectedCodexAccountIdForTarget } from '../../codex-accounts/account
 import type { Store } from '../../persistence/loading-store/store'
 import { installWslOrcadAccountEnvDependencies } from '../../wsl/orcad/wsl-orcad-account-env'
 import { isWslUserActFor } from '../../wsl/discovery/wsl-user-act-scope'
+import { assertPrivateWslCodexHistoryForRestore } from '../../codex/history/shared-store/wsl-private-codex-history'
 import {
   WSL_ORCAD_ACCOUNT_NOT_APPLIED_CHANNEL,
   type WslOrcadAccountNotAppliedEvent
@@ -40,6 +41,8 @@ function broadcastAccountNotApplied(distro: string): void {
 
 export function installWslOrcadAccountShim(store: Pick<Store, 'getSettings'>): void {
   installWslOrcadAccountEnvDependencies({
+    assertPassiveCodexHistory: (target) =>
+      assertPrivateWslCodexHistoryForRestore(store.getSettings(), target),
     prepareClaudeLaunch: (target) => {
       const auth = state.core.claudeRuntimeAuth
       if (!auth) {

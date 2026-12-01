@@ -1,4 +1,5 @@
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type {
   CodexManagedAccount,
   CodexManagedAccountRuntimeSelection
@@ -117,4 +118,19 @@ export function getCodexSelectionTargetForAccount(
     return { runtime: 'wsl', wslDistro: account.wslDistro ?? null }
   }
   return { runtime: 'host' }
+}
+
+export function getWslManagedHomeIdentity(
+  account: CodexManagedAccount | null
+): { distro: string; linuxHomePath: string } | null {
+  if (!account) {
+    return null
+  }
+  const distro = account.wslDistro?.trim()
+  const linuxHomePath = account.wslLinuxHomePath?.trim()
+  if (account.managedHomeRuntime === 'wsl' && distro && linuxHomePath?.startsWith('/')) {
+    return { distro, linuxHomePath }
+  }
+  const legacyHome = parseWslUncPath(account.managedHomePath)
+  return legacyHome ? { distro: legacyHome.distro, linuxHomePath: legacyHome.linuxPath } : null
 }

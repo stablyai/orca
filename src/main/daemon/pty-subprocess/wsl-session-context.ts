@@ -31,6 +31,7 @@ export function resolveWslSessionContext(args: {
   sessionId?: string
   shellOverride?: string
   terminalWindowsWslDistro?: string | null
+  discoverDefault?: false
 }): WslSessionContext | undefined {
   if (process.platform !== 'win32') {
     return undefined
@@ -43,7 +44,9 @@ export function resolveWslSessionContext(args: {
     (args.sessionId ? getWslContextFromSessionId(args.sessionId) : undefined) ??
     (isWslShellName(args.shellOverride)
       ? (getWslContextFromPreferredDistro(args.terminalWindowsWslDistro) ??
-        getWslContextFromPreferredDistro(getDefaultWslDistro()))
+        (args.discoverDefault === false
+          ? undefined
+          : getWslContextFromPreferredDistro(getDefaultWslDistro())))
       : undefined)
   )
 }

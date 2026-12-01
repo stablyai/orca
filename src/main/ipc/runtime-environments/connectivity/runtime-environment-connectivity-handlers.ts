@@ -35,6 +35,7 @@ import { getRuntimeEnvironmentStatus } from '../status/runtime-environment-statu
 import { noteRuntimeEnvironmentConnectRequested } from '../pairing/runtime-environment-pairing-refusal-registry'
 import { publicRuntimeEnvironmentWithHostKey } from '../catalog/runtime-environment-host-key'
 import { withWslOrcadAccountEnv } from '../../../wsl/orcad/wsl-orcad-account-env'
+import { assertPrivateWslCodexHistoryForRestore } from '../../../codex/history/shared-store/wsl-private-codex-history'
 import { clearSshCredentialDeclinedForEnvironment } from '../../../ssh/authentication/ssh-credential-decline'
 import {
   disconnectManagedHostOfEnvironmentForUser,
@@ -64,6 +65,22 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
   )
   ipcMain.handle('runtimeEnvironments:getStatusSnapshots', () =>
     getRuntimeEnvironmentStatusSnapshots()
+  )
+  ipcMain.handle(
+    'runtimeEnvironments:assertPrivateCodexHistoryForRestore',
+    async (_event, selector: string) => {
+      const settings = store.getSettings()
+      if (process.platform !== 'win32' || settings.codexShareHistoryAcrossAccounts !== false) {
+        return
+      }
+      const { orcadDeployment } = await resolveEnvironment(getUserDataPath(), selector)
+      if (orcadDeployment?.kind === 'wsl') {
+        await assertPrivateWslCodexHistoryForRestore(settings, {
+          runtime: 'wsl',
+          wslDistro: orcadDeployment.distro
+        })
+      }
+    }
   )
   ipcMain.handle('runtimeEnvironments:list', async () => {
     const environments = (await listEnvironments(getUserDataPath())).filter(
