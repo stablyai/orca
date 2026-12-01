@@ -19,6 +19,7 @@ import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-t
 import { RemoteBrowserPagePane } from '../stream-remote/remote-browser-page-pane'
 import { ClientHostedBrowserPagePane } from './client-hosted/ClientHostedBrowserPagePane'
 import { BrowserPagePane } from './browser-page-pane'
+import { BrowserPoppedOutPlaceholder } from '../popout/BrowserPoppedOutPlaceholder'
 import { WorkspaceDocPagePane } from '../workspace-doc/workspace-doc-page-pane'
 import { DeferredBrowserContent } from './DeferredBrowserContent'
 import { isBrowserPagePanePaintable } from '../host-guest/retention/browser-page-paintability'
@@ -80,6 +81,7 @@ export default function BrowserPane({
   )
   const mountAdmissions = useBrowserPageMountAdmissions(localBrowserPageIds)
   const managedProfileStatus = useManagedBrowserProfileStatus(browserTab.sessionProfileId)
+  const poppedOutPageIds = useAppStore((s) => s.browserPoppedOutPageIds)
   const pageDriver = useBrowserDriverForPage(activeBrowserPageId)
   // Why: a runtime-backed page is streamed, never locally driven, so its driver must read idle.
   const activeBrowserDriver = runtimeEnvironmentActive ? IDLE_BROWSER_DRIVER : pageDriver
@@ -190,7 +192,12 @@ export default function BrowserPane({
                     hasRemoteViewer: remotelyViewedPageIds.has(page.id)
                   })}
                 >
-                  {page.docLocation ? (
+                  {poppedOutPageIds[page.id] ? (
+                    <BrowserPoppedOutPlaceholder
+                      pageId={page.id}
+                      isActive={isActive && page.id === activeBrowserPage?.id}
+                    />
+                  ) : page.docLocation ? (
                     <WorkspaceDocPagePane
                       page={page}
                       isActive={isActive && page.id === activeBrowserPage?.id}

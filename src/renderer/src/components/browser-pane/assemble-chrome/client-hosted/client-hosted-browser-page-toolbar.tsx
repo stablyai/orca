@@ -178,6 +178,7 @@ export function ClientHostedBrowserPageToolbar({
             onHardReload: () => reload.runReloadTrigger('hard-reload'),
             onOpenDevTools: () => void window.api.browser.openDevTools({ browserPageId }),
             onOpenExternal,
+            onOpenInSeparateWindow: null,
             deviceMoveItem: (
               <BrowserPageDeviceMoveItem
                 target={{

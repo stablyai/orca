@@ -88,20 +88,15 @@ function isAdmissibleExtensionPageAttach(profileId: string | null, src: string):
 
 export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): void {
   installNativeChatVisualGuestTheme(mainWindow)
-  installPrivilegedWindowNavigationPolicy(mainWindow.webContents)
-  // Why: plugin panels are frames of this renderer; same IP-handling fence as doc preview guests.
-  mainWindow.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
-  // Why here and on every fresh shell document: the renderer holds the only record of which
-  // preview owns which grant, and a reload throws that record away. Grants it can no longer
-  // release would stay live read authorities for the rest of the process.
+  // Why: the renderer holds the only record of which preview owns which grant, and a reload throws
+  // that record away. Grants it can no longer release would stay live read authorities for the rest of the process.
   revokeAllDocPreviewGrants()
   mainWindow.webContents.on('did-start-navigation', (details) => {
     if (details.isMainFrame && !details.isSameDocument) {
       revokeAllDocPreviewGrants()
     }
   })
-  // These WebContents own every preview and its failure sink; destruction leaves no readers.
-  const mainWebContentsId = mainWindow.webContents.id
+  // Process-global: every browser guest, including a popout's, is associated by this one hook.
   const associateCreatedGuest = (_event: Electron.Event, guest: Electron.WebContents): void => {
     // Each browser subsystem watches a page's lifetime, so a restore alone passes Node's default 10.
     if (guest.getType() === 'webview') {
@@ -113,26 +108,41 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
   app.on('web-contents-created', associateCreatedGuest)
   mainWindow.webContents.on('destroyed', () => {
     app.off('web-contents-created', associateCreatedGuest)
-    closeBrowserMemoryRenderer(mainWebContentsId)
     setDocPreviewFailureSink(null)
     revokeAllDocPreviewGrants()
   })
+  installWebviewHostSecurity(mainWindow, { browserPagesOnly: false })
+}
+
+/** Hardening shared by every window that hosts `<webview>` guests; `browserPagesOnly` refuses non-browser guests. */
+export function installWebviewHostSecurity(
+  hostWindow: BrowserWindow,
+  { browserPagesOnly }: { browserPagesOnly: boolean }
+): void {
+  const hostWebContents = hostWindow.webContents
+  installPrivilegedWindowNavigationPolicy(hostWebContents)
+  // Why: plugin panels are frames of this renderer; same IP-handling fence as doc preview guests.
+  hostWebContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
+  const hostWebContentsId = hostWebContents.id
+  hostWebContents.on('destroyed', () => {
+    closeBrowserMemoryRenderer(hostWebContentsId)
+  })
   // Install containment before any plugin/chat srcdoc frame is created.
-  registerHostFrameNavigationGuard(mainWindow.webContents)
+  registerHostFrameNavigationGuard(hostWebContents)
 
   const mainBundleDir = resolveMainBundleDir(__dirname)
   const browserGuestPreload = join(mainBundleDir, 'browser-guest-preload.js')
   // Only previews get this pinned editor-link preload; never accept renderer preload values or expose it to browsing guests.
   const docPreviewLinkPreload = join(mainBundleDir, 'doc-preview-link-preload.js')
   const pluginFrameGuestPreload = join(mainBundleDir, 'plugin-frame-guest-preload.js')
-  mainWindow.webContents.on('will-attach-webview', (event, webPreferences, params) => {
+  hostWebContents.on('will-attach-webview', (event, webPreferences, params) => {
     const src = typeof params.src === 'string' ? params.src : ''
     let attachArgument: string | null = null
     const normalizedSrc = normalizeBrowserNavigationUrl(src)
     const partition = typeof webPreferences.partition === 'string' ? webPreferences.partition : ''
     // Plugin partitions are their own rule: never a browser guest, never another plugin's origin.
     if (isPluginFramePartition(partition)) {
-      if (!admitPluginFrameAttach(partition, src)) {
+      if (browserPagesOnly || !admitPluginFrameAttach(partition, src)) {
         event.preventDefault()
         return
       }
@@ -148,30 +158,30 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     const isLocalSshPartition = isLocalSshBrowserPartition(partition)
     if (isBrowserPageAttachMarker(src)) {
       try {
-        attachArgument = admitBrowserPageAttach(src, mainWindow.webContents.id, partition)
+        attachArgument = admitBrowserPageAttach(src, hostWebContentsId, partition)
       } catch {
         event.preventDefault()
         return
       }
     }
-    const isDocPreviewAttach = isAdmissibleDocPreviewAttach(partition, src)
+    const isDocPreviewAttach = !browserPagesOnly && isAdmissibleDocPreviewAttach(partition, src)
     // SSH and This-device pages run their local profile's extensions in their own session.
     const extensionProfileId =
       profileId ??
       (isRoutePartition || isLocalSshPartition
         ? linkBrowserExtensionsToRouteSession(session.fromPartition(partition))
         : null)
-    const isExtensionPageAttach = isAdmissibleExtensionPageAttach(
-      isRoutePartition ? null : extensionProfileId,
-      src
-    )
+    const isExtensionPageAttach =
+      !browserPagesOnly &&
+      isAdmissibleExtensionPageAttach(isRoutePartition ? null : extensionProfileId, src)
     // Why a main-minted marker: main must know a panel guest before it loads, and picks its page.
     let isSidePanelAttach = false
     if (isBrowserExtensionSidePanelAttachMarker(src)) {
       if (
+        browserPagesOnly ||
         !extensionProfileId ||
         !isBrowserExtensionSupportEnabled() ||
-        !admitBrowserExtensionSidePanelAttach(src, mainWindow.webContents.id, partition)
+        !admitBrowserExtensionSidePanelAttach(src, hostWebContentsId, partition)
       ) {
         event.preventDefault()
         return
@@ -221,24 +231,24 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     // A profile starts its extensions with its first tab, not at launch.
     if (extensionProfileId) {
       browserSessionRegistry.attachExtensions(extensionProfileId)
-      holdWebviewFirstLoadForExtensions(mainWindow.webContents, extensionProfileId, params)
+      holdWebviewFirstLoadForExtensions(hostWebContents, extensionProfileId, params)
     }
   })
 
-  mainWindow.webContents.on('did-attach-webview', (_event, guest) => {
-    if (attachPluginFrameGuest(guest, mainWindow.webContents)) {
+  hostWebContents.on('did-attach-webview', (_event, guest) => {
+    if (!browserPagesOnly && attachPluginFrameGuest(guest, hostWebContents)) {
       return
     }
     // Side panels keep the action popup's own link and navigation policy, not a tab's.
-    if (startBrowserExtensionSidePanelGuest(guest)) {
+    if (!browserPagesOnly && startBrowserExtensionSidePanelGuest(guest)) {
       return
     }
-    if (isDocPreviewSession(guest.session)) {
+    if (!browserPagesOnly && isDocPreviewSession(guest.session)) {
       // workspace-doc guests cannot use browser routing/popups/auth identity; attach this live host as their read-failure sink.
-      setDocPreviewFailureSink(mainWindow.webContents)
+      setDocPreviewFailureSink(hostWebContents)
       browserManager.attachGuestPolicies(guest, null, {
         profile: 'workspace-doc',
-        host: mainWindow.webContents
+        host: hostWebContents
       })
       return
     }

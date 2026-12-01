@@ -39,6 +39,8 @@ import {
 } from '@/lib/browser/history/browser-page-conversion-history'
 import '@/lib/browser/documents/file-preview'
 import { convertBrowserPageToWorkspaceDoc } from '@/lib/browser/documents/file-preview-page-conversion'
+import { useSshWorkspaceBrowsesThroughHost } from './profile-routing/use-ssh-workspace-browser-route'
+import { getOpenInSeparateWindowAction } from '../popout/browser-page-popout-control'
 import type {
   BrowserChromeElementTools,
   BrowserChromeNoteActions
@@ -125,6 +127,8 @@ export function BrowserPageToolbar({
   onOpenExternal: (() => void) | null
 }): React.JSX.Element {
   const siteDisplaySource = useLocalBrowserPageSiteDisplaySource(browserPageId)
+  // An SSH-routed page's verified partition comes from a gate the popout does not run.
+  const sshRoutedWorkspace = useSshWorkspaceBrowsesThroughHost(worktreeId)
   const applyViewportPreset = (nextId: BrowserViewportPresetId | null): void =>
     applyBrowserViewportPreset(browserPageId, nextId)
   const localHtmlFilePath = getShareableBrowserArtifactFile(currentBrowserUrl)?.filePath ?? null
@@ -264,7 +268,10 @@ export function BrowserPageToolbar({
             onFind: onOpenFind,
             onHardReload: () => runReloadTrigger('hard-reload'),
             onOpenDevTools: () => void window.api.browser.openDevTools({ browserPageId }),
-            onOpenExternal
+            onOpenExternal,
+            onOpenInSeparateWindow: sshRoutedWorkspace
+              ? null
+              : getOpenInSeparateWindowAction(browserPageId)
           }}
           extensionsSub={
             extensionToolbar ? (

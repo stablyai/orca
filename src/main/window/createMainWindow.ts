@@ -19,6 +19,7 @@ import { clearTrustedUIRendererWebContentsId, setTrustedUIRendererWebContentsId 
 import { flushUnsavedCloudSessions } from '../orca-profiles/cloud-session/profile-cloud-session-owner'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { closeDashboardPopout } from './dashboard-popout-window'
+import { closeAllBrowserPagePopouts } from './browser-page-popout-window'
 import { closeWorkspaceSpaceWindow } from './workspace-space-window'
 import { installMainWindowCloseLifecycle } from './main-window/main-window-close-lifecycle'
 import type {
@@ -223,6 +224,12 @@ export function createMainWindow(
     nativeSettings
   })
   installMainWindowWebviewSecurity(mainWindow)
+  // A reloaded renderer forgets which pages it handed off, so their popouts would fight its tabs.
+  mainWindow.webContents.on('did-start-navigation', (details) => {
+    if (details.isMainFrame && !details.isSameDocument) {
+      closeAllBrowserPagePopouts()
+    }
+  })
   installNativeUnloadCoordinator(mainWindow, opts?.onBeforeReload)
   const activity = installMainWindowActivityRelay(mainWindow)
   if (pumpHiddenFrames) {
@@ -251,6 +258,7 @@ export function createMainWindow(
     // Why: macOS keeps Orca running with no renderer to keep the count current.
     setUnreadDockBadgeCount(0)
     closeDashboardPopout()
+    closeAllBrowserPagePopouts()
     closeWorkspaceSpaceWindow()
     state.clearInitialRevealFallbackTimer()
     closeLifecycle.dispose()

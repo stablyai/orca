@@ -30,6 +30,7 @@ import {
 import { mainProcessState as state } from '../main-process-state'
 import { quitTeardownStartGate } from '../quit/quit-teardown-start-gate'
 import { getDashboardPopoutWindow } from '../../window/dashboard-popout-window'
+import { isBrowserPagePopoutWindow } from '../../window/browser-page-popout-window'
 import { getWorkspaceSpaceWindow } from '../../window/workspace-space-window'
 import { markUserQuitWindowClose } from '../../window/main-window/user-quit-window-close'
 import { isBlockingInstallDirAclRepairInFlight } from '../windows-install-permissions/windows-install-dir-acl-recovery'
@@ -296,7 +297,9 @@ function resolveMenuTargetRenderer(targetWindow?: BrowserWindow | null): WebCont
   const invokingWindow = targetWindow && !targetWindow.isDestroyed() ? targetWindow : undefined
   const isCompanion =
     invokingWindow &&
-    (invokingWindow === getDashboardPopoutWindow() || invokingWindow === getWorkspaceSpaceWindow())
+    (invokingWindow === getDashboardPopoutWindow() ||
+      invokingWindow === getWorkspaceSpaceWindow() ||
+      isBrowserPagePopoutWindow(invokingWindow))
   if (invokingWindow && !isCompanion && !isNativeBrowserPopupWindow(invokingWindow)) {
     return invokingWindow.webContents
   }

@@ -186,7 +186,8 @@ function Toolbar({
               onFind: noop,
               onHardReload: noop,
               onOpenDevTools: noop,
-              onOpenExternal: noop
+              onOpenExternal: noop,
+              onOpenInSeparateWindow: noop
             }}
             extensionsSub={null}
             viewportPresetId={null}

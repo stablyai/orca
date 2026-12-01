@@ -3,6 +3,7 @@ import {
   ExternalLink,
   History,
   Monitor,
+  AppWindow,
   RotateCcw,
   Search,
   Settings,
@@ -57,6 +58,8 @@ export type BrowserToolbarPageActions = {
   onOpenDevTools: (() => void) | null
   /** Null when the page has no address another browser could open. */
   onOpenExternal: (() => void) | null
+  /** Null hides the item where the page cannot move to its own window. */
+  onOpenInSeparateWindow: (() => void) | null
   /** "Open on this computer" / "Open on {host}" for a server's page; absent on local pages. */
   deviceMoveItem?: React.ReactNode
 }
@@ -210,6 +213,12 @@ export function BrowserToolbarMenuDropdown({
             </DropdownMenuItem>
           ) : null}
           {pageActions.deviceMoveItem}
+          {pageActions.onOpenInSeparateWindow ? (
+            <DropdownMenuItem onSelect={pageActions.onOpenInSeparateWindow}>
+              <AppWindow className="size-3.5" />
+              {t('browser.popout.openInWindow', 'Open in separate window')}
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuItem
             disabled={!pageActions.onOpenExternal}
             onSelect={() => pageActions.onOpenExternal?.()}

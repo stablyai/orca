@@ -513,6 +513,13 @@
     "managedProfile": {
       "createFailed": "Couldn't create this workspace's browser profile. Close this tab and open a new one to try again."
     },
+    "popout": {
+      "openInWindow": "Open in separate window",
+      "errorDescription": "Retry to remount it, or close the window to return the page to its tab.",
+      "errorTitle": "This browser window hit an error.",
+      "placeholderTitle": "This page is open in a separate window",
+      "return": "Return"
+    },
     "extensions": {
       "menu": "Extensions",
       "open": "Open",
@@ -27434,6 +27441,7 @@
     },
     "dialog": {
       "spaceTitle": "Orca Space Beta",
+      "browserPopoutTitle": "Orca Browser",
       "dashboardTitle": "Orca Agent Dashboard",
       "importCookies": "Import Cookies",
       "cookieFiles": "Cookie Files",

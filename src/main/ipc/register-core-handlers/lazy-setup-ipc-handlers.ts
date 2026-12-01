@@ -58,6 +58,14 @@ export const DASHBOARD_POPOUT_IPC_CHANNELS = [
   'dashboardPopout:ackAgent'
 ] as const
 
+export const BROWSER_PAGE_POPOUT_IPC_CHANNELS = [
+  'browserPopout:open',
+  'browserPopout:close',
+  'browserPopout:publishState',
+  'browserPopout:requestState',
+  'browserPopout:sendIntent'
+] as const
+
 export function registerLazySetupIpcHandlers(
   store: Store,
   codexAccounts: CodexAccountService,
@@ -91,5 +99,9 @@ export function registerLazySetupIpcHandlers(
   registerLazyIpcHandleGroup(DASHBOARD_POPOUT_IPC_CHANNELS, async (ipc) => {
     const { registerDashboardPopoutHandlers } = await import('../dashboard/dashboard-popout')
     registerDashboardPopoutHandlers(store, keybindings, ipc)
+  })
+  registerLazyIpcHandleGroup(BROWSER_PAGE_POPOUT_IPC_CHANNELS, async (ipc) => {
+    const { registerBrowserPagePopoutHandlers } = await import('../browser/browser-page-popout-ipc')
+    registerBrowserPagePopoutHandlers(store, keybindings, ipc)
   })
 }

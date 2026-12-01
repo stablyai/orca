@@ -19,10 +19,11 @@ export function installNativeChatVisualGuestTheme(window: BrowserWindow): void {
   const guests = new Map<number, WebContents>()
   const watched = new WeakSet<WebContents>()
   const publish = (event: IpcMainEvent, value: NativeChatVisualTheme): void => {
+    // Another window (a browser popout) also sends this synchronously; an unanswered one blocks its renderer.
+    event.returnValue = null
     if (event.sender !== window.webContents) {
       return
     }
-    event.returnValue = null
     if (event.senderFrame !== event.sender.mainFrame) {
       return
     }

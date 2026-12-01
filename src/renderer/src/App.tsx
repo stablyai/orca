@@ -42,6 +42,7 @@ import { usePersistedUIWriter } from './app-shell/storage/use-persisted-ui-write
 import { useRuntimeGraphSync } from './runtime/sync-runtime-graph/use-runtime-graph-sync'
 import { useWindowVisibilityEffects } from './app-shell/chrome/use-window-visibility-effects'
 import { SpaceWindowStatePublisher } from './components/workspace-space/SpaceWindowStatePublisher'
+import { BrowserPopoutCoordinator } from './components/browser-pane/popout/BrowserPopoutCoordinator'
 import { PlainSshTerminalPanels } from './components/plain-ssh-terminal/PlainSshTerminalPanels'
 import { PluginShotReplayMount } from './components/plugins/view/PluginShotReplayMount'
 import { AddToChatPointMenuHost } from './components/native-chat/selection-quotes/AddToChatPointMenuHost'
@@ -121,6 +122,7 @@ function App(): React.JSX.Element {
               <UnreadDockBadgeSync floatingTerminalOpen={floatingWorkspace.open} />
             )}
             <SpaceWindowStatePublisher />
+            <BrowserPopoutCoordinator />
             <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
             <AppRootSurfaces
               floatingWorkspace={floatingWorkspace}
