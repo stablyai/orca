@@ -4,7 +4,7 @@ import {
   LIST_LEADING_SLOT,
   LIST_ROW_PADDING
 } from '../components/list/ListGroup'
-import { spacing } from '../theme/mobile-theme'
+import { radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 
 export const stylesSheet = themedStyleSheet((colors) => ({
@@ -68,6 +68,84 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   detail: {
     color: colors.textSecondary,
     fontSize: 13
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginTop: 1
+  },
+  metaText: {
+    flexShrink: 1,
+    minWidth: 0,
+    color: colors.textMuted,
+    fontSize: typography.metaSize,
+    lineHeight: 16,
+    fontVariant: ['tabular-nums']
+  },
+  currentBadge: {
+    flexShrink: 1,
+    backgroundColor: colors.bgRaised,
+    borderRadius: radii.pill,
+    paddingHorizontal: 6,
+    paddingVertical: 1
+  },
+  currentBadgeText: {
+    color: colors.accentBlue,
+    fontSize: 11,
+    fontWeight: '600'
+  },
+  // A round play button beside the text, so it never crowds the lines.
+  resumeButton: {
+    alignSelf: 'center',
+    width: 34,
+    height: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radii.pill,
+    backgroundColor: colors.bgRaised
+  },
+  resumeButtonPressed: {
+    opacity: 0.7
+  },
+  resumeButtonDisabled: {
+    opacity: 0.45
+  },
+  cardActionGroup: {
+    marginLeft: 'auto',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8
+  },
+  stopButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.bgRaised,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle
+  },
+  preview: {
+    marginTop: spacing.md,
+    paddingTop: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.borderSubtle,
+    gap: spacing.sm
+  },
+  previewTurn: {
+    gap: 2
+  },
+  previewRole: {
+    color: colors.textMuted,
+    fontSize: typography.metaSize,
+    fontWeight: '600'
+  },
+  previewText: {
+    color: colors.textSecondary,
+    fontSize: 13,
+    lineHeight: 17
   },
   here: {
     fontWeight: '500'
