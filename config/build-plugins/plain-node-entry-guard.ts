@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process'
 import { isBuiltin } from 'node:module'
 import { join } from 'node:path'
 import type { Plugin, Rollup } from 'vite'
-import { CLI_MAIN_ENTRY_NAMES } from '../../src/shared/build-entries/cli-main-entry-names'
+import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
 
 type NormalizedInputOptions = Rollup.NormalizedInputOptions
 type NormalizedOutputOptions = Rollup.NormalizedOutputOptions

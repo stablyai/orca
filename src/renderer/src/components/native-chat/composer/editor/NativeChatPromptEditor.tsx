@@ -4,7 +4,7 @@ import {
   nativeChatDraftPositions,
   hasUnsavedNativeChatComposerDraftChange
 } from '../../drafts/native-chat-composer-draft-memory'
-import { createPromptTextPositionTracking } from './native-chat-prompt-text-position'
+import { useNativeChatPromptOpeningState } from './use-native-chat-prompt-opening-state'
 import { resolveNativeChatPastedText } from '../../paste/native-chat-composer-pasted-text-references'
 import { NativeChatPastedTextScopeProvider } from './native-chat-pasted-text-state'
 import {
@@ -16,7 +16,7 @@ import { subscribeToNativeChatComposerDraft } from '../../drafts/native-chat-com
 import { closeHistory } from '@tiptap/pm/history'
 import { Slice } from '@tiptap/pm/model'
 import { TextSelection } from '@tiptap/pm/state'
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { shallow } from 'zustand/shallow'
 import { EditorContent } from '@tiptap/react'
 import {
@@ -79,11 +79,14 @@ function NativePromptEditor({
   className,
   ...events
 }: NativeChatPromptEditorProps): React.JSX.Element {
-  const textPositions = useMemo(() => createPromptTextPositionTracking(), [])
-  const adopted = useRef(readNativeChatDraftSnapshot(scopeKey, initialValue))
-  const [initialContent] = useState(() =>
-    openingPromptContent(adopted.current?.document, initialValue)
+  const { textPositions, snapshot, initialContent } = useNativeChatPromptOpeningState(
+    scopeKey,
+    initialValue
   )
+  const adopted = useRef(snapshot)
+  useLayoutEffect(() => {
+    adopted.current = snapshot
+  }, [snapshot])
   const spellcheck = useAppStore((s) => s.settings?.nativeChatComposerSpellcheck !== false)
   const claimSelection = () => {
     selection.claim()

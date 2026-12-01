@@ -1,6 +1,6 @@
 import { resolve } from 'node:path'
 import { ORCAD_LOCAL_SERVE_SELECTION_ENTRY } from '../../src/shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
-import { CLI_MAIN_ENTRY_NAMES } from '../../src/shared/build-entries/cli-main-entry-names'
+import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
 
 /** Main-build Rollup inputs: output file name (without .js) to its source entry. */
 export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
@@ -63,6 +63,9 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   'usage-scan-worker-entry': resolve('src/main/usage/scan-worker/usage-scan-worker-entry.ts'),
   'codex-history-disk-usage-worker-entry': resolve(
     'src/main/codex/history/disk-usage/codex-history-disk-usage-worker-entry.ts'
+  ),
+  'codex-account-copies-worker-entry': resolve(
+    'src/main/codex/history/shared-store/codex-account-copies-worker-entry.ts'
   ),
   'codex-rollout-history-references-worker-entry': resolve(
     'src/main/codex/history/cleanup/codex-rollout-history-references-worker-entry.ts'

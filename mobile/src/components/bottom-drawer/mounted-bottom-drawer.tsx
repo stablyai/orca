@@ -35,7 +35,7 @@ import {
 } from '../../platform/keyboard/keyboard-occlusion'
 import { hostOs } from '../../platform/host-os'
 import { hideDrawer, showDrawer, useBottomDrawerDrag } from './use-bottom-drawer-drag'
-import { useDrawerReducedMotion } from './bottom-drawer-constants'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useThemedStyles } from '../../theme/themed-styles'
 
 // The grabber row above the content: its padding plus the 5 pt bar.
@@ -78,7 +78,7 @@ export function MountedBottomDrawer({
   const t = useMobileTranslation()
   const progress = useSharedValue(0)
   const fade = useSharedValue(0)
-  const reducedMotion = useDrawerReducedMotion()
+  const reducedMotion = useReduceMotion()
   const motion = useMemo(() => ({ progress, fade, reducedMotion }), [progress, fade, reducedMotion])
   const keyboardOffset = useSharedValue(0)
   const scrollOffsetY = useSharedValue(0)

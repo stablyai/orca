@@ -305,10 +305,12 @@ async function tryClickWithKnownOverlayRetry(page, locator, timeoutMs) {
 export async function dismissOverlays(page, rounds = 3) {
   for (let i = 0; i < rounds; i++) {
     const acted = await dismissKnownOverlays(page)
-    await page.keyboard.press('Escape').catch(() => {})
     if (!acted) {
       return
     }
+    // Only press Escape when an overlay was actually dismissed; sending Escape to a focused
+    // PowerShell terminal prefixes the next keystroke as Alt+<key> (swallowing 'p' in powershell.exe).
+    await page.keyboard.press('Escape').catch(() => {})
     await page.waitForTimeout(400)
   }
 }

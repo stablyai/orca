@@ -203,6 +203,7 @@ export function AutomationRunsBar(props: {
   return (
     <>
       <BottomSearchBar
+        grouped
         value={filters.query}
         onChangeText={filters.setQuery}
         placeholder={t('automations.mobile.searchRuns', 'Search runs')}

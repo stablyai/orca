@@ -1,4 +1,6 @@
 import { RateLimitServiceFullCycleApplication } from './service-full-cycle-application'
+import { hasKnownProvenanceChange } from './service-result-policy'
+import { localAccountRuntimeTargetKey } from '../../../shared/agent-accounts/local-account-runtime'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFullCycleApplication {
@@ -218,10 +220,12 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     }
     const generation = this.antigravityFetchGeneration
     const target = this.antigravityFetchTarget
-    const previousState = this.state
+    const targetKey = localAccountRuntimeTargetKey(target)
+    const previousAntigravity = this.state.antigravity
+    this.antigravityFetchStartedAt = Date.now()
     this.updateState({
-      ...previousState,
-      antigravity: this.withFetchingStatus(previousState.antigravity, 'antigravity')
+      ...this.state,
+      antigravity: this.withFetchingStatus(previousAntigravity, 'antigravity')
     })
 
     const antigravity = await import('../providers/antigravity/antigravity-usage-fetcher')
@@ -229,12 +233,13 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
         if (
           signal.aborted ||
           !this.isAntigravityUsageEnabled() ||
-          generation !== this.antigravityFetchGeneration
+          generation !== this.antigravityFetchGeneration ||
+          localAccountRuntimeTargetKey(this.antigravityFetchTarget) !== targetKey
         ) {
           return null
         }
         return fetchAntigravityRateLimits({
-          signal: this.antigravityUsageFetchSignal(signal),
+          signal,
           target,
           networkProxySettings: this.networkProxySettingsResolver?.()
         })
@@ -245,21 +250,25 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
         weekly: null,
         updatedAt: Date.now(),
         error: err instanceof Error ? err.message : 'Unknown error',
-        status: 'error'
+        status: 'error',
+        usageMetadata: { authProvenance: targetKey }
       }))
 
     if (
       !antigravity ||
       signal.aborted ||
       !this.isAntigravityUsageEnabled() ||
-      generation !== this.antigravityFetchGeneration
+      generation !== this.antigravityFetchGeneration ||
+      localAccountRuntimeTargetKey(this.antigravityFetchTarget) !== targetKey
     ) {
       return
     }
     this.trackActiveFailureStreak('antigravity', antigravity)
     this.updateState({
       ...this.state,
-      antigravity: this.applyStalePolicy(antigravity, previousState.antigravity)
+      antigravity: hasKnownProvenanceChange(previousAntigravity, antigravity)
+        ? antigravity
+        : this.applyStalePolicy(antigravity, previousAntigravity)
     })
   }
 }

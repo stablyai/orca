@@ -37,20 +37,21 @@ function childHasExited(child: Pick<ChildProcess, 'exitCode' | 'signalCode'>): b
 }
 
 function liveWorkerRootPid(root?: StoppedChild): number | null {
-  return root instanceof WorkerThreadChildProcess &&
-    !root.closed &&
-    !childHasExited(root) &&
-    root.pid
-    ? root.pid
-    : null
+  const live = root instanceof WorkerThreadChildProcess && !root.closed && !childHasExited(root)
+  return live ? root.pid || null : null
 }
 
-function killFallbackRoot(root: StoppedChild): void {
-  if (root.kill()) {
+function admitTreeKillPid(pid: number, site = 'git-command-tree-kill'): boolean {
+  return admitSelfInitiatedTreeKill({ pid, site, scope: 'win-taskkill-tree' })
+}
+
+function killFallbackRoot(root: StoppedChild, pidOffLimits = false): void {
+  if (root.kill() || pidOffLimits) {
     return
   }
   const pid = liveWorkerRootPid(root)
-  if (pid) {
+  // A dead worker reports no exit, so this pid may be gone or reused; raw-kill only an occupied, admitted one.
+  if (pid && !processIsGone(pid) && admitTreeKillPid(pid, 'git-command-tree-kill-fallback')) {
     try {
       process.kill(pid)
     } catch {
@@ -91,9 +92,7 @@ export function killAbandonedWorkerChildTree(
   if (started) {
     return started.settled
   }
-  if (
-    !admitSelfInitiatedTreeKill({ pid, site: 'git-command-tree-kill', scope: 'win-taskkill-tree' })
-  ) {
+  if (!admitTreeKillPid(pid)) {
     return Promise.resolve(false)
   }
   const kill = batchTaskkill([pid], canSpawnOnWorkerThread())
@@ -184,12 +183,7 @@ function startTreeKill(child: StoppedChild): TreeKillHandle {
     return killOnceWorkerReportsPid(child)
   }
   // Windows may reuse the pid after exit while inherited pipes still delay close; a refused walk still permits handle kill.
-  if (
-    !pid ||
-    process.platform !== 'win32' ||
-    childHasExited(child) ||
-    !admitSelfInitiatedTreeKill({ pid, site: 'git-command-tree-kill', scope: 'win-taskkill-tree' })
-  ) {
+  if (!pid || process.platform !== 'win32' || childHasExited(child) || !admitTreeKillPid(pid)) {
     child.kill()
     return settledTreeKill(false)
   }
@@ -203,11 +197,12 @@ function runTaskkill(pids: number[], onWorker: boolean, root?: StoppedChild): Tr
   const wait = Promise.withResolvers<void>()
   const settled = Promise.withResolvers<boolean>()
   const handle: TreeKillHandle = { wait: wait.promise, settled: settled.promise }
+  let rootPidOffLimits = false
   const prove = (ended: boolean): void => {
     wait.resolve()
     settled.resolve(ended)
     if (!ended && root) {
-      killFallbackRoot(root)
+      killFallbackRoot(root, rootPidOffLimits)
     }
   }
   const taskkill = windowsSystem32Binary('taskkill.exe')
@@ -261,11 +256,19 @@ function runTaskkill(pids: number[], onWorker: boolean, root?: StoppedChild): Tr
     if (onWorker && isAbandonedWorkerChildError(error) && walking) {
       // Rerun from main if taskkill never started, or if its worker-owned root is still alive so the surviving tree can still be ended.
       const liveRootPid = liveWorkerRootPid(root)
-      if (!killer.pid || (liveRootPid !== null && !processIsGone(liveRootPid))) {
+      // A worker root proven gone ends the walk: its pid may be reused, so neither the rerun nor the fallback may signal it.
+      const rootGone = liveRootPid !== null && processIsGone(liveRootPid)
+      if (
+        !rootGone &&
+        (!killer.pid || liveRootPid !== null) &&
+        // The walk's admission is up to its deadline old; a since-reused root pid could now be own Chromium.
+        (liveRootPid === null || admitTreeKillPid(liveRootPid))
+      ) {
         stopWalking()
         void batchTaskkill(pids, false).then(prove)
         return
       }
+      rootPidOffLimits = liveRootPid !== null
     }
     finish(false)
   })

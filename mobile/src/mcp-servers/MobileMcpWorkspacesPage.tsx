@@ -5,6 +5,7 @@ import { Folder } from 'lucide-react-native'
 import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { triggerSelection } from '../platform/haptics/haptics'
 import { SettingsSection } from '../settings/settings-screen-frame'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { PhoneMcpServer, PhoneMcpWorkspaces } from './mcp-server-operations'
@@ -84,9 +85,13 @@ export function MobileMcpWorkspacesPage(props: {
                 selected={on}
                 accessibilityRole="checkbox"
                 disabled={!props.online}
-                onPress={() =>
+                onPress={() => {
+                  // ListRow ticks a pick; unticking a checkbox is a toggle too.
+                  if (on) {
+                    triggerSelection()
+                  }
                   choose(toggleMcpWorkspace(chosen, workspace.key), all ? undefined : chosen)
-                }
+                }}
               />
             )
           })}
