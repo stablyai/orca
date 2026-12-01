@@ -27,6 +27,9 @@ describe('probeBlockCloning', () => {
     vi.advanceTimersByTime(4 * 60_000)
     await expect(probeBlockCloning(host, dir)).resolves.toBe('not-cloning')
     expect(host.copyCalls).toHaveLength(2)
+    vi.advanceTimersByTime(60_000)
+    await expect(probeBlockCloning(host, dir)).resolves.toBe('not-cloning')
+    expect(host.copyCalls).toHaveLength(4)
   })
 
   it('shares one probe between checks of the same volume', async () => {
