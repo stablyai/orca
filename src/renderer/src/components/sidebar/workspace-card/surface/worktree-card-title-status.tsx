@@ -215,9 +215,15 @@ export function WorktreeCardTitleStatusProvider({
   // the same dot even when the line is visible, or expanding hides where the unread came from.
   const unread =
     sleepingMail || titleRowUnread({ lines: signals.allSignals, collapsedLineage, workspaceUnread })
-  const ownWorktreeStatus = useWorktreeActivityStatus(worktree.id)
+  // When agent statuses are shown, working/monitoring is attributed directly to each agent mark
+  // (or expanded row) and collapsed children roll up on their toggle chip; only roll up to the
+  // title row when no agent/child status surface is visible.
+  const rollUpOwnLiveWork = showStatus && (!showInlineAgentList || signals.rootCount === 0)
+  const rollUpChildLiveWork =
+    showStatus && (!showInlineAgentList || card.settings?.worktreeCardDetailsRow === false)
+  const ownWorktreeStatus = useWorktreeActivityStatus(worktree.id, rollUpOwnLiveWork)
   const collapsedChildStatuses = useWorktreeActivityStatuses(
-    showStatus && lineageCollapsed
+    rollUpChildLiveWork && lineageCollapsed
       ? (card.lineageChildWorktreeIds ?? EMPTY_WORKTREE_IDS)
       : EMPTY_WORKTREE_IDS
   )
@@ -233,12 +239,6 @@ export function WorktreeCardTitleStatusProvider({
       childMonitoring = true
     }
   }
-  // When agent statuses are shown, working/monitoring is attributed directly to each agent mark
-  // (or expanded row) and collapsed children roll up on their toggle chip; only roll up to the
-  // title row when no agent/child status surface is visible.
-  const rollUpOwnLiveWork = showStatus && (!showInlineAgentList || signals.rootCount === 0)
-  const rollUpChildLiveWork =
-    showStatus && (!showInlineAgentList || card.settings?.worktreeCardDetailsRow === false)
   const liveWork: TitleStatus['liveWork'] =
     (rollUpOwnLiveWork &&
       (ownWorktreeStatus === 'working' ||

@@ -68,30 +68,27 @@ function moreUrgentBadge(a: MarkBadgeKind, b: MarkBadgeKind): MarkBadgeKind {
   return MARK_BADGE_PRIORITY[a] <= MARK_BADGE_PRIORITY[b] ? a : b
 }
 
-function AgentMarkCornerBadge({
+function AgentMarkStatusRing({
   badge
 }: {
   badge: Exclude<MarkBadgeKind, null>
 }): React.JSX.Element {
+  if (badge === 'working') {
+    return (
+      <AgentWorkingSpinner className="pointer-events-none absolute inset-0 size-full border-[1.5px] border-agent-working/25 border-t-agent-working" />
+    )
+  }
   return (
     <span
       aria-hidden="true"
       data-agent-mark-badge={badge}
-      className="pointer-events-none absolute -right-0.5 -bottom-0.5 inline-flex size-2 items-center justify-center rounded-full bg-worktree-sidebar"
-    >
-      {badge === 'working' ? (
-        <AgentWorkingSpinner className="size-1.5 border-[1.25px]" />
-      ) : (
-        <span
-          className={cn(
-            'block size-1.5 rounded-full',
-            badge === 'monitoring' && 'bg-agent-working animate-pulse',
-            badge === 'needs' && 'bg-agent-working',
-            badge === 'failed' && 'bg-destructive'
-          )}
-        />
+      className={cn(
+        'pointer-events-none absolute inset-0 rounded-full border-[1.5px]',
+        badge === 'monitoring' && 'border-dashed border-agent-working/75 animate-pulse',
+        badge === 'needs' && 'border-agent-working bg-agent-working/10',
+        badge === 'failed' && 'border-destructive bg-destructive/10'
       )}
-    </span>
+    />
   )
 }
 
@@ -271,18 +268,21 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
       onKeyDown={handleKeyDown}
       className="group/agent-stack first:-ml-1.5"
     >
-      <span className="inline-flex items-center gap-1">
+      <span className="inline-flex items-center gap-0.5">
         {marks.map(({ kind, badge }) => (
           <span
             key={kind}
-            className="relative inline-flex size-3.5 shrink-0 items-center justify-center"
+            className={cn(
+              'relative inline-flex shrink-0 items-center justify-center',
+              badge ? 'size-4' : 'size-3.5'
+            )}
           >
+            {badge ? <AgentMarkStatusRing badge={badge} /> : null}
             <AgentTypeIcon
               agentType={kind}
-              size={12}
-              className={cn('size-3 shrink-0', badge === null && 'opacity-65')}
+              size={badge ? 10 : 12}
+              className={cn('shrink-0', badge ? 'size-2.5' : 'size-3 opacity-65')}
             />
-            {badge ? <AgentMarkCornerBadge badge={badge} /> : null}
           </span>
         ))}
       </span>
