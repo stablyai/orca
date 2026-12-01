@@ -126,6 +126,8 @@ it('names each recorded worker with its own state and describes what tells it ap
   }
   expect(description('Ask, waiting')).toBe('Asked Planning a question · Started in Planning')
   expect(description('Busy, running')).toBe('Started in Planning')
+  // Named unconfirmed, it is never described as idle.
+  expect(description('Lost, unconfirmed')).toBe('Started in Planning')
 })
 
 it('keeps a running worker named the same while its time ticks', () => {
@@ -171,6 +173,38 @@ it('names a bot chat tree worker with its state and describes its chat and branc
   expect(button('Needs, needs you')).toBeTruthy()
   expect(button('Asks, waiting')).toBeTruthy()
   expect(button('Waits, waiting')).toBeTruthy()
-  expect(description('Gone, unconfirmed')).toBe('Planning · feat/login')
+  // What its meta line says stays in the description; ticking time never does.
+  expect(description('Gone, unconfirmed')).toBe('Status unknown · Planning · feat/login')
+  expect(description('Asks, waiting')).toBe('Asking Scout · feat/login')
+  expect(description('Waits, waiting')).toBe('Waiting on its background task · feat/login')
   expect(description('Needs, needs you')).toBe('feat/login')
+})
+
+/** The Chats tab: its gear shows above the rows only offline, outside the fieldset that disables them. */
+function ChatsTab({ offline }: { offline: boolean }): React.JSX.Element {
+  return (
+    <div data-bot-chats-panel="">
+      {offline ? (
+        <button type="button" data-bot-panel-gear="">
+          Settings
+        </button>
+      ) : null}
+      <fieldset disabled={offline}>
+        <BotChatTreeWorkerRow
+          bot={bot}
+          chat="Planning"
+          showChat
+          worker={treeWorker('Busy', 'running', { dispatchId: 'd1' })}
+        />
+      </fieldset>
+    </div>
+  )
+}
+
+it("moves a searched worker row's focus to the Chats tab's gear when its host goes offline", async () => {
+  const view = render(<ChatsTab offline={false} />)
+  act(() => button('Busy, running').focus())
+  view.rerender(<ChatsTab offline />)
+  await act(async () => {})
+  expect(document.activeElement).toBe(button('Settings'))
 })

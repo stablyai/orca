@@ -1,9 +1,9 @@
 // A focused right-panel row that leaves its list (capped out, a refresh cleared its trouble while folded,
-// re-keyed by a re-pair, a wait cancelled) hands focus to its place instead of dropping it to the page,
-// in the order a deleted row's does: the same row (on the same control) if it came back under its key or
-// a new one with its name in its place, else the next row, else the previous, else the section's own action (New automation), else its fold header.
+// deleted, a wait cancelled) hands focus to its place instead of dropping it to the page: the same row (on
+// the same control) if it came back under its key, else the next row, else the previous, else the section's
+// own action (New automation), else its fold header. The key is the row's identity (an automation's id), so
+// an unrelated row never inherits the control, even under the same title.
 import { createContext, useCallback, useContext, useLayoutEffect, useRef } from 'react'
-import { userInputCount } from './keyboard-navigation-focus'
 import {
   controlsOf,
   focusElement as focus,
@@ -31,8 +31,8 @@ function rowsOf(section: Element): Map<string, HTMLElement> {
 }
 
 /**
- * The row's control that owns focus: one inside it, or the trigger of its menu that has focus (the
- * menu is portalled out of the row, and closes with it).
+ * The row's control that owns focus: one inside it, or the trigger of its own menu that has focus, open or
+ * still animating closed (the menu is portalled out of the row, and is labelled by its trigger).
  */
 function focusedControl(row: HTMLElement): HTMLElement | null {
   const active = row.ownerDocument.activeElement
@@ -42,26 +42,13 @@ function focusedControl(row: HTMLElement): HTMLElement | null {
   if (row.contains(active)) {
     return active.closest<HTMLElement>('button') ?? (active instanceof HTMLElement ? active : null)
   }
-  const menu = active.closest('[role="menu"]')
-  if (!menu) {
-    return null
-  }
-  const trigger = menu.id
-    ? row.querySelector<HTMLElement>(
-        `[aria-expanded="true"][aria-controls="${CSS.escape(menu.id)}"]`
-      )
-    : null
-  if (trigger) {
-    return trigger
-  }
-  // Its right-click menu: the row is the trigger; the name is where that menu returns focus.
-  return row.dataset.state === 'open' ? (controlsOf(row)[0] ?? null) : null
+  const trigger = active.closest('[role="menu"]')?.getAttribute('aria-labelledby')
+  return trigger ? row.querySelector<HTMLElement>(`[id="${CSS.escape(trigger)}"]`) : null
 }
 
 function focusInPlace(
   section: HTMLElement,
   key: string,
-  name: string | undefined,
   order: readonly string[],
   control: Control,
   action: (() => boolean) | null,
@@ -78,18 +65,6 @@ function focusInPlace(
     return
   }
   const at = order.indexOf(key)
-  // Re-keyed (a re-pair): a new row with the same name now stands in its place; it is the same row, so
-  // it gets the same control. A new row with another name is only a neighbour.
-  const inPlace = [...rows.entries()][at]
-  if (
-    inPlace &&
-    !order.includes(inPlace[0]) &&
-    name !== undefined &&
-    inPlace[1].dataset.botRowName === name &&
-    focusRow(inPlace[1], control)
-  ) {
-    return
-  }
   const after = order.slice(at + 1)
   const before = order.slice(0, Math.max(0, at)).toReversed()
   for (const neighbour of [...after, ...before]) {
@@ -113,30 +88,24 @@ function focusInPlace(
 }
 
 /**
- * The row's ref and focus handlers. `owned` lets another owner of focus go first (a pending delete places
- * focus when its outcome lands): this only steps in if focus is still lost a frame later and the user
- * has not pressed a key or the pointer since, as when the row left some other way first. Focus outside
- * the leaving row and its menus is never moved, and nothing moves focus into another section or panel.
- * `name` tells a re-keyed row (same name in its place) from an unrelated one.
+ * The row's ref and focus handlers. Only focus inside the leaving row or its own menu moves; focus the user
+ * or code had already taken elsewhere (even to the page) stays, and nothing moves focus into another
+ * section or panel.
  *
  * A row that stays mounted keeps its focus too (`useRowFocusKeeper`): through a replaced or disabled
  * control, and offline.
  */
-export function useBotPanelRowLeaveFocus(
-  rowKey: string | undefined,
-  owned: boolean,
-  name?: string
-): {
+export function useBotPanelRowLeaveFocus(rowKey: string | undefined): {
   ref: (node: HTMLElement | null) => void
   onFocus: (event: React.FocusEvent) => void
   onBlur: (event: React.FocusEvent) => void
 } {
   const action = useContext(BotPanelRowLeaveAction)
   const node = useRef<HTMLElement | null>(null)
-  const latest = useRef({ rowKey, owned, action, name })
+  const latest = useRef({ rowKey, action })
   const keeper = useRowFocusKeeper()
   useLayoutEffect(() => {
-    latest.current = { rowKey, owned, action, name }
+    latest.current = { rowKey, action }
   })
   useLayoutEffect(() => {
     const rowNode = node
@@ -144,7 +113,7 @@ export function useBotPanelRowLeaveFocus(
     // Layout cleanups run before React removes the row, so its focus and its neighbours are still there.
     return () => {
       const row = rowNode.current
-      const { rowKey: key, owned, action: sectionAction, name: rowName } = props.current
+      const { rowKey: key, action: sectionAction } = props.current
       if (!row || !key) {
         return
       }
@@ -158,22 +127,12 @@ export function useBotPanelRowLeaveFocus(
       const control = { label: labelOf(focused), index: controlsOf(row).indexOf(focused) }
       const panel = section.closest('[data-bot-home-panel]')
       // After the commit: a handoff in the same commit, or focus the user moved, wins.
-      const place = (): void => {
+      queueMicrotask(() => {
         const active = doc.activeElement
         if (!active || active === doc.body) {
-          focusInPlace(section, key, rowName, order, control, sectionAction, panel)
+          focusInPlace(section, key, order, control, sectionAction, panel)
         }
-      }
-      if (owned) {
-        const asked = userInputCount()
-        requestAnimationFrame(() => {
-          if (userInputCount() === asked) {
-            place()
-          }
-        })
-      } else {
-        queueMicrotask(place)
-      }
+      })
     }
   }, [])
   const keeperRef = keeper.ref

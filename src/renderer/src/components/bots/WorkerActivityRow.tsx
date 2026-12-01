@@ -131,15 +131,16 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
   const rowTitle = props.title || t('bots.activity.worker', 'Worker')
   // Ticking elapsed time stays out of the name, so it holds still while the worker runs.
   const rowLabel = `${rowTitle}, ${props.stateLabel ?? workerStateWord(t, look, props.running)}`
-  const counting = Boolean(
-    worker && look && sessionWorkerIsRunning(worker) && look.group === 'working'
-  )
+  // Its resting words when they say why it rests; a bare "Idle" would contradict a name like "unconfirmed".
+  const restingReason =
+    look &&
+    worker &&
+    sessionWorkerIsRunning(worker) &&
+    (look.asksCoordinator || (look.waitsOnBackground && look.group === 'idle'))
   const description =
     props.description ??
     [
-      look && worker && sessionWorkerIsRunning(worker) && !counting
-        ? sessionWorkerRestingLabel(look, props.coordinator)
-        : null,
+      restingReason ? sessionWorkerRestingLabel(look, props.coordinator) : null,
       progressNote ? `${progressNote} ${progressAge}` : null,
       where
     ]

@@ -113,8 +113,7 @@ export function BotPanelRow({
   next = null,
   actions,
   actionsShown = false,
-  contextMenu,
-  leaveFocusOwned = false
+  contextMenu
 }: {
   /** Names the row for focus that moves to it after another leaves. */
   rowKey?: string
@@ -137,13 +136,11 @@ export function BotPanelRow({
   next?: { at: number; now: number } | null
   /** Its right-click menu; none without. */
   contextMenu?: readonly BotRowMenuItem[]
-  /** True while another owner places focus when it leaves, such as a pending delete; the row only steps
-   *  in if focus is still lost a frame later. */
-  leaveFocusOwned?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const descriptionId = useId()
   const nameId = useId()
+  const titleId = useId()
   const label = [
     title,
     state,
@@ -157,7 +154,7 @@ export function BotPanelRow({
     ref: rowFocusRef,
     onFocus: onRowFocus,
     onBlur: onRowBlur
-  } = useBotPanelRowLeaveFocus(rowKey, leaveFocusOwned, title)
+  } = useBotPanelRowLeaveFocus(rowKey)
   const keyboardTitle = useRef<HTMLButtonElement | null>(null)
   const restoreOnEscape = useRef(false)
   const hasContextMenu = Boolean(contextMenu?.length)
@@ -193,7 +190,6 @@ export function BotPanelRow({
       onFocus={onRowFocus}
       onBlur={onRowBlur}
       data-bot-panel-row={rowKey}
-      data-bot-row-name={title}
       className={cn(
         'group/item relative flex min-w-0 items-center gap-2 rounded-sm px-2 py-1 hover:bg-accent has-[:focus-visible]:bg-accent has-[[data-bot-row-actions]:focus-within]:bg-accent has-[[data-state=open]]:bg-accent',
         hasContextMenu &&
@@ -207,6 +203,7 @@ export function BotPanelRow({
       </span>
       <BotRowHoverCard card={card ? <BotRowCardBody card={card} /> : null}>
         <button
+          id={titleId}
           type="button"
           aria-label={label === title ? undefined : label}
           aria-describedby={card ? descriptionId : undefined}
@@ -280,6 +277,8 @@ export function BotPanelRow({
       </ContextMenuTrigger>
       <ContextMenuContent
         className="w-52"
+        // Ties the menu to its row, for focus when the row leaves while the menu is open or closing.
+        aria-labelledby={titleId}
         onEscapeKeyDown={() => {
           restoreOnEscape.current = keyboardTitle.current !== null
         }}

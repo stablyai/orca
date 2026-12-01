@@ -150,6 +150,8 @@ function BotChatsTab({ bot }: { bot: Bot }): React.JSX.Element {
     <BotUsageLimitStopsContext.Provider value={stopIndex}>
       <div
         tabIndex={-1}
+        // Where a worker row that the offline fieldset disabled finds the gear above.
+        data-bot-chats-panel=""
         className="@container scrollbar-sleek flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pt-2.5 pb-3 outline-none"
       >
         {/* Outside the fieldset, so its settings open offline too and say what's unavailable. */}

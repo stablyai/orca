@@ -1,6 +1,9 @@
 // Where focus goes when an automation's Delete confirm closes without deleting: the row that asked, or
 // its place, whichever can take focus now (the row may be gone, or disabled by the offline fieldset).
-import { focusElement, focusPanelControl, usable } from './row-focus-keeper'
+import { focusElement, focusPanelControl, type VisibleFocusOptions } from './row-focus-keeper'
+
+// Focus put back after a dialog shows its ring even when a pointer closed the dialog.
+const VISIBLE: VisibleFocusOptions = { focusVisible: true }
 
 /** The row's ⋯, then its other controls, then its neighbours' (next first) as `order` had them. */
 export function focusRowOrNeighbour(
@@ -20,21 +23,12 @@ export function focusRowOrNeighbour(
       ...(rowOf(neighbour)?.querySelectorAll<HTMLElement>('button') ?? [])
     ])
   ]
-  const focusVisible: FocusOptions & { focusVisible?: boolean } = { focusVisible: true }
-  for (const control of candidates) {
-    if (usable(control)) {
-      control.focus(focusVisible)
-      if (control.ownerDocument.activeElement === control) {
-        return true
-      }
-    }
-  }
-  return false
+  return candidates.some((control) => focusElement(control, VISIBLE))
 }
 
 /** The section's fold header, else the panel's gear, else the panel itself. */
 export function focusSectionOrPanel(section: HTMLElement | null, panel: HTMLElement | null): void {
-  if (focusElement(section?.querySelector('button[aria-expanded]'))) {
+  if (focusElement(section?.querySelector('button[aria-expanded]'), VISIBLE)) {
     return
   }
   if (!(section && focusPanelControl(section))) {

@@ -1,7 +1,8 @@
 // Automations in a bot's Activity panel: Tidy memory, Look around, automations and waits, failed first,
 // then running, then soonest; paused ones last. Five automations show, then "All N automations", which
 // opens the Automations page filtered to this bot. Folded, the rows
-// in trouble stay listed under the header. An automation's Delete confirms here and keeps focus near it.
+// in trouble stay listed under the header. An automation's Delete confirms here; its closing confirm puts
+// focus back near the row, and the row hands its own focus on when it goes (`useBotPanelRowLeaveFocus`).
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { ChevronRight, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -36,17 +37,12 @@ import {
   type NormalAutomationCardRow
 } from './bot-automation-row-membership'
 import { botReadAuthorityKey, type BotReadAuthority } from './bot-read-authority'
-import type { BotAutomationDeletion } from './use-bot-automation-delete'
-import type { BotActivityWithAuthority } from './use-bot-activity'
-import {
-  useBotAutomationDeleteFocus,
-  type BotAutomationFocusIntent
-} from './use-bot-automation-delete-focus'
+import type { BotAutomationDeleteIntent, BotAutomationDeletion } from './use-bot-automation-delete'
 import { BotPanelRowLeaveAction } from './use-bot-panel-row-leave-focus'
-import { focusAtPage, focusElement, usable } from './row-focus-keeper'
+import { focusElement } from './row-focus-keeper'
 import { focusRowOrNeighbour, focusSectionOrPanel } from './bot-upcoming-dialog-focus'
 
-type DeleteTarget = Omit<BotAutomationFocusIntent, 'admittedAsTrouble' | 'saved'>
+type DeleteTarget = Omit<BotAutomationDeleteIntent, 'admittedAsTrouble'> & { rowKey: string }
 
 function overrideOwner(route: {
   generation: symbol
@@ -123,63 +119,22 @@ export function BotUpcomingSection({
       botAutomationMembershipState(card, membershipAtCommit.current, t, enabled)
     )
   }
-  const troubleCleared = (
-    intent: BotAutomationFocusIntent,
-    cards: readonly BotAutomationCardRow[]
-  ): boolean => {
-    const card = cards.find((row) => row.key === intent.rowKey)
-    return card?.kind === 'automation' && !hasTrouble(card, intent.saved, overrideOwner(intent))
-  }
-  const { section, newButton, newShown, setNewShown, follow, onCloseAutoFocus } =
-    useBotAutomationDeleteFocus({
-      deletion,
-      open: fold.open,
-      panelFallback,
-      troubleCleared: (intent) => troubleCleared(intent, rows)
-    })
+  const section = useRef<HTMLElement | null>(null)
+  const newButton = useRef<HTMLButtonElement | null>(null)
   const focusSectionFallback = (): void =>
     focusSectionOrPanel(section.current, panelFallback.current)
-  // After its last row leaves, focus goes to New automation, as after deleting the last one. The row
-  // calls this after the commit that removed it, which may also have folded the section or taken the
-  // bot offline: it reads that commit's state, not the render the row last saw.
-  const focusNewWhenShown = useRef(false)
-  const leaveState = useRef({ open: fold.open, offline: deletion.offline, newShown })
+  // After its last row leaves, focus goes to New automation, unless folded or offline. The row calls this
+  // after the commit that removed it, which may also have folded the section or taken the bot offline: it
+  // reads that commit's state, not the render the row last saw.
+  const leaveState = useRef({ open: fold.open, offline: deletion.offline })
   useLayoutEffect(() => {
-    leaveState.current = { open: fold.open, offline: deletion.offline, newShown }
+    leaveState.current = { open: fold.open, offline: deletion.offline }
   })
-  const focusNewAfterLeave = useCallback((): boolean => {
-    const { open, offline, newShown: shown } = leaveState.current
-    const button = newButton.current
-    if (!open || offline || !usable(button)) {
-      return false
-    }
-    if (shown) {
-      return focusElement(button)
-    }
-    focusNewWhenShown.current = true
-    setNewShown(true)
-    return true
-  }, [newButton, setNewShown])
-  // The reveal lands only while it is still current: unfolded, online, and focus still on the page. Any
-  // of those changing first hides New again; focus nobody else took goes to the fold header, then the panel.
-  useLayoutEffect(() => {
-    if (!focusNewWhenShown.current) {
-      return
-    }
-    focusNewWhenShown.current = false
-    if (!newShown) {
-      return
-    }
-    const atPage = focusAtPage(document)
-    if (atPage && fold.open && !deletion.offline && focusElement(newButton.current)) {
-      return
-    }
-    setNewShown(false)
-    if (atPage) {
-      focusSectionFallback()
-    }
-  })
-  const admit = (route: DeleteTarget, dialog?: number): boolean => {
+  const focusNew = useCallback((): boolean => {
+    const { open, offline } = leaveState.current
+    return open && !offline && focusElement(newButton.current)
+  }, [])
+  const admit = (route: DeleteTarget): boolean => {
     const current = deletion.currentReadFor(route)
     const card =
       current &&
@@ -190,26 +145,10 @@ export function BotUpcomingSection({
     // The route's authority is the current read's, so this is the owner its row shows saves for.
     const owner = overrideOwner(route)
     const saved = ownedOverride(savedByRow.current.get(route.rowKey) ?? null, owner)
-    const intent: BotAutomationFocusIntent = {
-      ...route,
-      saved,
-      admittedAsTrouble: hasTrouble(card, saved, owner)
-    }
-    const admission = deletion.admit(
-      intent,
-      intent.admittedAsTrouble
-        ? (activity: BotActivityWithAuthority['activity']) =>
-            troubleCleared(intent, botAutomationCardRows(bot, activity, now))
-        : undefined
-    )
-    if (!admission) {
-      return false
-    }
-    follow(intent, admission, dialog)
-    return true
+    return Boolean(deletion.admit({ ...route, admittedAsTrouble: hasTrouble(card, saved, owner) }))
   }
 
-  /** The row whose Delete opened the confirm, for focus when it closes without deleting. */
+  /** The row whose Delete opened the confirm, for focus when the confirm closes. */
   const dialogRow = useRef<string | null>(null)
   /** The section's rows when that Delete asked, for its neighbours if the row is gone when it closes. */
   const dialogOrder = useRef<string[]>([])
@@ -238,22 +177,20 @@ export function BotUpcomingSection({
     }
   }
 
-  // A confirm closed without deleting (Cancel, Escape) returns focus to the row that asked, on its ⋯
-  // (or its name); the menu that opened the dialog is gone, so the dialog has nothing else to return to.
+  // A closing confirm (Delete, Cancel, Escape) returns focus to the row that asked, on its ⋯ (or its
+  // name), else its place; the menu that opened the dialog is gone, so Radix has nothing to return to.
   const closeDialogFocus = (event: Event): void => {
-    onCloseAutoFocus(dialogId, event)
     const order = dialogOrder.current
     const key = dialogRow.current
     dialogRow.current = null
-    if (event.defaultPrevented || !key) {
+    if (!key) {
       return
     }
-    // The menu that opened the dialog is gone, so Radix has nothing usable to return to.
     event.preventDefault()
     if (section.current && focusRowOrNeighbour(section.current, key, order)) {
       return
     }
-    if (!focusNewAfterLeave()) {
+    if (!focusNew()) {
       focusSectionFallback()
     }
   }
@@ -261,7 +198,7 @@ export function BotUpcomingSection({
     if (!target) {
       return
     }
-    if (!admit(target, dialogId)) {
+    if (!admit(target)) {
       if (deletion.membership(target) !== 'listed') {
         setTarget(null)
       }
@@ -316,13 +253,12 @@ export function BotUpcomingSection({
     />
   )
   return (
-    <BotPanelRowLeaveAction value={focusNewAfterLeave}>
+    <BotPanelRowLeaveAction value={focusNew}>
       <BotPanelSection
         ref={section}
         title={t('bots.automations.title', 'Automations')}
         fold={fold}
         folded={foldedRows.map((row) => item(row, true))}
-        actionsShown={newShown}
         actions={
           // Icon-only, like the Bots header's "+": the tooltip and accessible name carry the label.
           <Tooltip>
@@ -332,7 +268,6 @@ export function BotUpcomingSection({
                 variant="ghost"
                 size="icon-xs"
                 aria-label={newLabel}
-                onBlur={() => setNewShown(false)}
                 onClick={() =>
                   void openBotHomeTab(bot, {
                     draft: t('bots.automations.newDraft', 'Set up an automation that ')

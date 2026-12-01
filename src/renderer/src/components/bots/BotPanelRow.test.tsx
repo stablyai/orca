@@ -34,8 +34,7 @@ function Row({
   pauseLabel = 'Pause',
   pauseDisabled = false,
   pinFirst = false,
-  pauseSlot,
-  leaveFocusOwned
+  pauseSlot
 }: {
   name: string
   rowKey?: string
@@ -45,7 +44,6 @@ function Row({
   pinFirst?: boolean
   /** Remounts Pause's slot with a new button when it changes, as a swap of action type does. */
   pauseSlot?: string
-  leaveFocusOwned?: boolean
 }): React.JSX.Element {
   return (
     <BotPanelRow
@@ -54,7 +52,6 @@ function Row({
       title={name}
       card={{ state: null, facts: [{ text: `${name} runs daily` }] }}
       onOpen={vi.fn()}
-      leaveFocusOwned={leaveFocusOwned}
       contextMenu={[{ icon: null, label: `Delete ${name}`, onSelect: vi.fn() }]}
       actions={
         <>
@@ -82,7 +79,6 @@ function Row({
 
 function List({
   rows,
-  pendingDelete = null,
   section = true,
   leaveAction = null,
   open = true,
@@ -94,8 +90,9 @@ function List({
     pauseLabel?: string
     pinFirst?: boolean
     pauseSlot?: string
+    /** A React key other than its identity: the same row remounting, as a move between lists does. */
+    mountKey?: string
   }[]
-  pendingDelete?: string | null
   section?: boolean
   leaveAction?: (() => boolean) | null
   open?: boolean
@@ -114,13 +111,12 @@ function List({
               <BotPanelSection title="Automations" fold={{ open, onOpenChange: vi.fn() }}>
                 {rows.map((row) => (
                   <Row
-                    key={row.key}
+                    key={row.mountKey ?? row.key}
                     rowKey={row.key}
                     name={row.name}
                     pauseLabel={row.pauseLabel}
                     pinFirst={row.pinFirst}
                     pauseSlot={row.pauseSlot}
-                    leaveFocusOwned={row.name === pendingDelete}
                   />
                 ))}
               </BotPanelSection>
@@ -231,38 +227,6 @@ it('moves focus to the section header when the only row leaves', async () => {
   expect(document.activeElement?.getAttribute('aria-expanded')).toBe('true')
 })
 
-it('keeps focus on a row that comes back under a new key', async () => {
-  const view = render(<List rows={rowsOf('A', 'B', 'C')} />)
-  act(() => title('B').focus())
-  view.rerender(
-    <List
-      rows={[
-        { key: 'A', name: 'A' },
-        { key: 'B-repaired', name: 'B' },
-        { key: 'C', name: 'C' }
-      ]}
-    />
-  )
-  await act(async () => {})
-  expect(document.activeElement).toBe(title('B'))
-})
-
-it('keeps the same control by its place when the re-keyed row renamed it', async () => {
-  const view = render(<List rows={rowsOf('A', 'B', 'C')} />)
-  act(() => screen.getByRole('button', { name: 'Pause B' }).focus())
-  view.rerender(
-    <List
-      rows={[
-        { key: 'A', name: 'A' },
-        { key: 'B-repaired', name: 'B', pauseLabel: 'Resume' },
-        { key: 'C', name: 'C' }
-      ]}
-    />
-  )
-  await act(async () => {})
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Resume B' }))
-})
-
 it('moves focus to the fold header, folded, when the section folds away its focused row', async () => {
   const view = render(<List rows={rowsOf('A')} />)
   act(() => title('A').focus())
@@ -286,36 +250,6 @@ it('never moves focus that is outside the leaving row', async () => {
   view.rerender(<List rows={rowsOf('A', 'C')} />)
   await act(async () => {})
   expect(document.activeElement).toBe(outside)
-})
-
-const nextFrame = (): Promise<void> =>
-  act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
-
-it('lets the delete flow place focus first while a delete is pending', async () => {
-  const view = render(<List rows={rowsOf('A', 'B', 'C')} pendingDelete="B" />)
-  act(() => title('B').focus())
-  view.rerender(<List rows={rowsOf('A', 'C')} pendingDelete="B" />)
-  // The delete flow hands focus off after the commit (here: to the previous row); its choice stands.
-  act(() => title('A').focus())
-  await nextFrame()
-  expect(document.activeElement).toBe(title('A'))
-})
-
-it('still places focus when a pending-delete row leaves and nothing else does', async () => {
-  const view = render(<List rows={rowsOf('A', 'B', 'C')} pendingDelete="B" />)
-  act(() => title('B').focus())
-  view.rerender(<List rows={rowsOf('A', 'C')} pendingDelete="B" />)
-  await nextFrame()
-  expect(document.activeElement).toBe(title('C'))
-})
-
-it('drops the pending-delete fallback once the user presses a key', async () => {
-  const view = render(<List rows={rowsOf('A', 'B', 'C')} pendingDelete="B" />)
-  act(() => title('B').focus())
-  view.rerender(<List rows={rowsOf('A', 'C')} pendingDelete="B" />)
-  fireEvent.keyDown(document.body, { key: 'x' })
-  await nextFrame()
-  expect(document.activeElement).toBe(document.body)
 })
 
 it('does not take focus back when a press moved it to the page', async () => {
@@ -453,7 +387,7 @@ it('puts focus back on the same control of a row that comes back', async () => {
     <List
       rows={[
         { key: 'A', name: 'A' },
-        { key: 'B-repaired', name: 'B' }
+        { key: 'B', name: 'B', mountKey: 'B-remounted' }
       ]}
     />
   )
@@ -476,6 +410,53 @@ it('moves focus on when a row leaves while its More menu has focus', async () =>
   expect(document.activeElement).toBe(title('C'))
 })
 
+// Focus stays in a menu through its exit animation (a delete without a confirm can land in it), while
+// Radix already marks its trigger closed: `aria-expanded="false"`, no `aria-controls`, and a context
+// menu's row `data-state="closed"`. happy-dom runs no animations, so the menu is put in that state.
+function markClosing(row: HTMLElement): void {
+  for (const trigger of row.querySelectorAll('[aria-expanded="true"]')) {
+    trigger.setAttribute('aria-expanded', 'false')
+    trigger.removeAttribute('aria-controls')
+  }
+  if (row.dataset.state === 'open') {
+    row.dataset.state = 'closed'
+  }
+}
+
+// By key: an open modal menu hides the rest of the page from role queries.
+const rowOf = (key: string): HTMLElement =>
+  document.querySelector<HTMLElement>(`[data-bot-panel-row="${key}"]`)!
+
+for (const [menu, open] of [
+  [
+    'More',
+    (name: string) => {
+      const more = rowOf(name).querySelector<HTMLElement>('button[data-bot-row-more]')!
+      act(() => more.focus())
+      fireEvent.keyDown(more, { key: 'Enter' })
+    }
+  ],
+  [
+    'Shift+F10',
+    (name: string) => {
+      const titleButton = rowOf(name).querySelector<HTMLElement>('button')!
+      act(() => titleButton.focus())
+      fireEvent.keyDown(titleButton, { key: 'F10', shiftKey: true })
+    }
+  ]
+] as const) {
+  it(`moves focus on when a row leaves while its ${menu} menu is still closing`, async () => {
+    const view = render(<List rows={rowsOf('A', 'B', 'C')} />)
+    open('B')
+    const item = await screen.findByRole('menuitem', { name: /B/ })
+    act(() => item.focus())
+    markClosing(rowOf('B'))
+    view.rerender(<List rows={rowsOf('A', 'C')} />)
+    await act(async () => {})
+    expect(document.activeElement).toBe(title('C'))
+  })
+}
+
 it('falls back to the panel gear when the whole section goes', async () => {
   const view = render(<List rows={rowsOf('A')} />)
   act(() => title('A').focus())
@@ -486,22 +467,31 @@ it('falls back to the panel gear when the whole section goes', async () => {
 
 const pauseOf = (name: string): HTMLElement => screen.getByRole('button', { name: `Pause ${name}` })
 
-it("treats an unrelated new row in a leaving row's place as a neighbour, not the same row", async () => {
+it("never hands a leaving row's control to an unrelated row with the same title", async () => {
   const view = render(<List rows={rowsOf('A', 'B', 'C')} />)
   act(() => pauseOf('B').focus())
-  view.rerender(<List rows={rowsOf('A', 'X', 'C')} />)
+  // Another automation also named B takes its place; only the key (its id) names the same row.
+  view.rerender(
+    <List
+      rows={[
+        { key: 'A', name: 'A' },
+        { key: 'B-other', name: 'B' },
+        { key: 'C', name: 'C' }
+      ]}
+    />
+  )
   await act(async () => {})
   expect(document.activeElement).toBe(title('C'))
 })
 
-it("keeps a re-keyed row's named control when the controls ahead of it change", async () => {
+it("keeps a remounted row's named control when the controls ahead of it change", async () => {
   const view = render(<List rows={rowsOf('A', 'B', 'C')} />)
   act(() => pauseOf('B').focus())
   view.rerender(
     <List
       rows={[
         { key: 'A', name: 'A' },
-        { key: 'B-repaired', name: 'B', pinFirst: true },
+        { key: 'B', name: 'B', pinFirst: true, mountKey: 'B-remounted' },
         { key: 'C', name: 'C' }
       ]}
     />

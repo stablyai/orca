@@ -240,8 +240,6 @@ function AutomationRow({
             ]
       }}
       onOpen={open}
-      // A pending delete places focus itself when the row goes.
-      leaveFocusOwned={pending}
       contextMenu={deleteItem ? [deleteItem] : undefined}
       actions={
         <>

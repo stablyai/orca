@@ -67,6 +67,30 @@ function noteLabel(t: Translate, note: BotChatTreeWorker['note']): string | null
   }
 }
 
+/** Its meta line when it says something other than ticking time, so the row's description keeps it. */
+function staticMeta(
+  t: Translate,
+  bot: Bot,
+  worker: BotChatTreeWorker,
+  host: string | null
+): string | null {
+  if (worker.state === 'unreachable') {
+    return host
+      ? t('bots.chats.cantReachHost', "Can't reach {{host}}", { host })
+      : t('bots.chats.statusUnknown', 'Status unknown')
+  }
+  if (worker.state === 'needs-you') {
+    return t('bots.chats.needsYou', 'Needs you')
+  }
+  if (worker.waitsOnBackground) {
+    return t('bots.activity.waitsOnBackground', 'Waiting on its background task')
+  }
+  if (worker.state === 'asking-bot') {
+    return t('bots.chats.askingBot', 'Asking {{name}}', { name: bot.name })
+  }
+  return null
+}
+
 function Meta({
   bot,
   worker,
@@ -78,32 +102,19 @@ function Meta({
   host: string | null
 }): React.JSX.Element {
   const t = useTranslate()
-  if (worker.state === 'unreachable') {
-    return (
-      <>
-        {host
-          ? t('bots.chats.cantReachHost', "Can't reach {{host}}", { host })
-          : t('bots.chats.statusUnknown', 'Status unknown')}
-      </>
-    )
-  }
+  const text = staticMeta(t, bot, worker, host)
   if (worker.state === 'needs-you') {
-    return <span className="text-agent-question-text">{t('bots.chats.needsYou', 'Needs you')}</span>
+    return <span className="text-agent-question-text">{text}</span>
   }
-  if (worker.waitsOnBackground) {
-    return <>{t('bots.activity.waitsOnBackground', 'Waiting on its background task')}</>
-  }
-  if (worker.state === 'asking-bot') {
+  if (worker.state === 'asking-bot' && !worker.waitsOnBackground) {
     return (
       <>
-        <span className="@max-[240px]:hidden">
-          {t('bots.chats.askingBot', 'Asking {{name}}', { name: bot.name })}
-        </span>
+        <span className="@max-[240px]:hidden">{text}</span>
         <span className="hidden @max-[240px]:inline">{t('bots.chats.asking', 'Asking')}</span>
       </>
     )
   }
-  return <Elapsed worker={worker} />
+  return text === null ? <Elapsed worker={worker} /> : <>{text}</>
 }
 
 /** The state the row is named with, as its glyph shows it. */
@@ -206,6 +217,17 @@ export function BotChatTreeWorkerRow({
   const stop = found && worker.state !== 'needs-you' ? found : null
   const onOpen = botChatTreeWorkerOpen(bot, worker)
   const running = botChatTreeWorkerRunning(worker)
+  // What its meta says (never the ticking time), then line 2; "needs you" is already in its name.
+  const description = [
+    stop
+      ? usageLimitStopMeta(t, stop)
+      : worker.state === 'needs-you'
+        ? null
+        : staticMeta(t, bot, worker, host),
+    line2
+  ]
+    .filter(Boolean)
+    .join(' · ')
   return (
     <WorkerActivityRow
       dispatchId={dispatchId ?? ''}
@@ -232,7 +254,7 @@ export function BotChatTreeWorkerRow({
       }
       meta={stop ? usageLimitStopMeta(t, stop) : <Meta bot={bot} worker={worker} host={host} />}
       stateLabel={treeWorkerStateWord(t, worker, Boolean(stop))}
-      description={line2}
+      description={description}
       detail={
         showChat ? (
           <span className="block truncate text-2xs text-muted-foreground">{line2}</span>

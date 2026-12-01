@@ -16,7 +16,8 @@ import {
 
 /** The panel's settings gear: outside the offline fieldset, so it is usable when nothing else is. */
 export const PANEL_CONTROL = '[data-bot-panel-gear]'
-const PANEL = '[data-bot-home-panel]'
+/** The surface that owns a row and its gear: the Activity panel, or the Chats tab. */
+const PANEL = '[data-bot-home-panel], [data-bot-chats-panel]'
 
 /** Which of the row's controls had focus: its name, then its place among them. */
 export type RowControl = { label: string | null; index: number }
@@ -39,11 +40,16 @@ export function usable(element: Element | null | undefined): element is HTMLElem
   )
 }
 
-export function focusElement(element: Element | null | undefined): boolean {
+export type VisibleFocusOptions = FocusOptions & { focusVisible?: boolean }
+
+export function focusElement(
+  element: Element | null | undefined,
+  options?: VisibleFocusOptions
+): boolean {
   if (!usable(element)) {
     return false
   }
-  element.focus()
+  element.focus(options)
   return element.ownerDocument.activeElement === element
 }
 

@@ -109,6 +109,9 @@ function Panel(visit: Visit): React.JSX.Element {
           />
         </fieldset>
         <button type="button">Elsewhere</button>
+        <div role="dialog" aria-label="Another dialog">
+          <button type="button">In another dialog</button>
+        </div>
       </div>
     </TooltipProvider>
   )
@@ -176,19 +179,18 @@ it('returns focus from a cancelled confirm to the row that asked (control)', asy
   expect(document.activeElement).toBe(moreOf('Beta'))
 })
 
-it('hides New again when focus went elsewhere before its reveal after the last row left', async () => {
+it('leaves New hidden when newer focus moved elsewhere and blurred after the last row left', async () => {
   const view = render(<Panel names={[['a', 'Alpha']]} />)
   act(() => titleOf('Alpha').focus())
   view.rerender(<Panel names={[]} />)
   const elsewhere = screen.getByRole('button', { name: 'Elsewhere' })
   await act(async () => {
-    // The row's handoff runs first and asks for New; the user's focus lands before New shows.
+    // The user's focus lands, then leaves to the page, before anything else renders.
     await Promise.resolve()
     elsewhere.focus()
+    elsewhere.blur()
   })
-  expect(document.activeElement).toBe(elsewhere)
-  const newButton = screen.getByRole('button', { name: 'New automation' })
-  expect(newButton.closest('.visible')).toBeNull()
+  expect(document.activeElement).toBe(document.body)
 })
 
 it('moves focus to New when the last row leaves and nothing else moved it (control)', async () => {
@@ -232,6 +234,44 @@ it('keeps a settled delete from taking focus back after code moved focus elsewhe
   await act(async () => settle('hidden'))
   await act(async () => {})
   expect(document.activeElement).toBe(document.body)
+})
+
+it('keeps a settled delete from taking focus back after a direct blur of its still-listed row', async () => {
+  const view = render(<Panel names={ABC} />)
+  await deleteWithoutConfirm('Beta')
+  view.rerender(<Panel names={ABC} pending={['b']} />)
+  // A screen reader or code blurs the row's control: focus goes straight to the page.
+  act(() => moreOf('Beta').blur())
+  view.rerender(<Panel names={[ABC[0], ABC[2]]} />)
+  await act(async () => settle('hidden'))
+  await act(async () => {})
+  expect(document.activeElement).toBe(document.body)
+})
+
+it('keeps a settled delete from taking focus back after an unrelated dialog had it', async () => {
+  const view = render(<Panel names={ABC} />)
+  await deleteWithoutConfirm('Beta')
+  view.rerender(<Panel names={ABC} pending={['b']} />)
+  const other = screen.getByRole('button', { name: 'In another dialog' })
+  act(() => other.focus())
+  act(() => other.blur())
+  view.rerender(<Panel names={[ABC[0], ABC[2]]} />)
+  await act(async () => settle('hidden'))
+  await act(async () => {})
+  expect(document.activeElement).toBe(document.body)
+})
+
+it("returns a confirmed delete to its row's ⋯ as Cancel does, then to the next row when it goes", async () => {
+  const view = render(<Panel names={ABC} />)
+  await askToDelete('Beta')
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await settleTimers()
+  view.rerender(<Panel names={ABC} pending={['b']} />)
+  expect(document.activeElement).toBe(moreOf('Beta'))
+  view.rerender(<Panel names={[ABC[0], ABC[2]]} />)
+  await act(async () => settle('hidden'))
+  await act(async () => {})
+  expect(document.activeElement).toBe(titleOf('Gamma'))
 })
 
 it("hands a settled delete's focus to the next row when the user stayed on it (control)", async () => {
