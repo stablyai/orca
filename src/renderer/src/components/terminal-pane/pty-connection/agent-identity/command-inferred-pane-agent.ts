@@ -5,7 +5,6 @@ import {
   readLiveRuntimePaneTitle,
   readLiveTerminalTabTitle
 } from '@/store/keyed-subscriptions/live-tab-title-store'
-import { readLivePaneForegroundAgent } from '@/store/keyed-subscriptions/pane-foreground-agent-store'
 import { isFreshNonDoneAgentStatus } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
 import type {
   AgentStatusEntry,
@@ -50,9 +49,8 @@ export function installCommandInferredPaneAgent(session: ConnectPanePtySession):
       state.agentLaunchConfigByPaneKey[session.cacheKey]?.identity.agentType
     // TUI input may spell an agent command; confirmed process or pane launch ownership outranks typed inference.
     const hasStrongerAgentOwnership =
-      Boolean(
-        readLivePaneForegroundAgent(state.paneForegroundAgentByPaneKey, session.cacheKey)?.agent
-      ) || isTuiAgent(registeredLaunchAgent)
+      Boolean(state.paneForegroundAgentByPaneKey[session.cacheKey]?.agent) ||
+      isTuiAgent(registeredLaunchAgent)
     const nextAgent = hasStrongerAgentOwnership ? null : candidateAgent
     session.commandInferredPaneAgent = nextAgent
     session.commandInferredPaneAgentGeneration += 1

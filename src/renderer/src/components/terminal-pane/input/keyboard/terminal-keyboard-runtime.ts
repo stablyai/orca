@@ -27,10 +27,6 @@ import {
 import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
 import { useAppStore } from '@/store/index'
 import { readLiveRuntimePaneTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
-import {
-  readLivePaneForegroundAgent,
-  withLivePaneForegroundAgents
-} from '@/store/keyed-subscriptions/pane-foreground-agent-store'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { resolveWindowsShiftEnterEncodingForPane } from './terminal-windows-shift-enter'
@@ -161,7 +157,7 @@ export function createTerminalKeyboardRuntime(options: RuntimeOptions) {
     }
     const state = useAppStore.getState()
     return resolveWindowsShiftEnterEncodingForPane(
-      withLivePaneForegroundAgents(state),
+      state,
       makePaneKey(tabId, pane.leafId),
       isLocalWindowsConptyPane()
         ? readLiveRuntimePaneTitle(state.runtimePaneTitlesByTabId, tabId, pane.id)
@@ -195,7 +191,7 @@ export function createTerminalKeyboardRuntime(options: RuntimeOptions) {
     }
     const state = useAppStore.getState()
     return hasCtrlEnterCsiUAuthorityForPane(
-      withLivePaneForegroundAgents(state),
+      state,
       makePaneKey(tabId, pane.leafId),
       isLocalWindowsConptyPane()
         ? readLiveRuntimePaneTitle(state.runtimePaneTitlesByTabId, tabId, pane.id)
@@ -209,7 +205,7 @@ export function createTerminalKeyboardRuntime(options: RuntimeOptions) {
     }
     const state = useAppStore.getState()
     const paneKey = makePaneKey(tabId, pane.leafId)
-    const foreground = readLivePaneForegroundAgent(state.paneForegroundAgentByPaneKey, paneKey)
+    const foreground = state.paneForegroundAgentByPaneKey[paneKey]
     if (foreground?.agent && !foreground.shellForeground) {
       return false
     }

@@ -23,7 +23,6 @@ import {
   resolveCodexPaneSelectionLane
 } from '../codex-pane-selection-lane'
 import type { AppState } from '@/store/types'
-import { readLivePaneForegroundAgent } from '@/store/keyed-subscriptions/pane-foreground-agent-store'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 
@@ -88,7 +87,7 @@ function hasRowlessClaudeEvidence(
   paneKey: string,
   launchAgent: string | undefined
 ): boolean {
-  const foreground = readLivePaneForegroundAgent(state.paneForegroundAgentByPaneKey, paneKey)
+  const foreground = state.paneForegroundAgentByPaneKey[paneKey]
   return (
     !foreground?.shellForeground && (isClaudeAgent(foreground?.agent) || isClaudeAgent(launchAgent))
   )
@@ -130,7 +129,7 @@ export function* localClaudePanes(
         const providerSession =
           normalizeAgentProviderSession(entry?.providerSession) ??
           normalizeAgentProviderSession(saved)
-        const foreground = readLivePaneForegroundAgent(state.paneForegroundAgentByPaneKey, paneKey)
+        const foreground = state.paneForegroundAgentByPaneKey[paneKey]
         yield {
           ptyId,
           worktreeId,
@@ -163,14 +162,14 @@ export async function isClaudeRunning(
   // Why: a Windows host cannot see processes inside WSL, so the guest's hooks and shell marks decide.
   if (isWslLane(pane.laneKey)) {
     const paneKey = makePaneKey(pane.tabId, pane.leafId)
-    const foreground = readLivePaneForegroundAgent(state.paneForegroundAgentByPaneKey, paneKey)
-    if (foreground?.shellForeground) {
+    if (state.paneForegroundAgentByPaneKey[paneKey]?.shellForeground) {
       return false
     }
     const live = state.agentStatusByPaneKey.get(paneKey)
     if (live?.agentType === 'claude' && live.restoredUnconfirmed !== true) {
       return true
     }
+    const foreground = state.paneForegroundAgentByPaneKey[paneKey]
     return foreground?.agentEvidence === 'process-read' && isClaudeAgent(foreground.agent)
       ? true
       : 'unchecked'

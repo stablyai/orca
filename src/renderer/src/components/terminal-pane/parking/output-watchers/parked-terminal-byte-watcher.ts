@@ -5,7 +5,6 @@ import { resolveTerminalNotificationOwner } from '@/attention/notification-subje
 import type { NotificationWorkspaceOwner } from '../../../../../../shared/notifications/notification-source'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { useAppStore } from '@/store/index'
-import { readLivePaneForegroundAgent } from '@/store/keyed-subscriptions/pane-foreground-agent-store'
 import { createTerminalGitHubPRLinkDetector } from '../../../../../../shared/terminal/links/terminal-github-pr-link-detector'
 import {
   AGENT_TASK_COMPLETE_NOTIFICATION_GRACE_MS,
@@ -185,10 +184,7 @@ export function startParkedTerminalByteWatcher(
         pendingBellNotification = false
         clearBellNotificationTimer()
         const evidence = (): 'identified' | 'ambiguous' | null => {
-          const foreground = readLivePaneForegroundAgent(
-            useAppStore.getState().paneForegroundAgentByPaneKey,
-            paneKey
-          )?.agent
+          const foreground = useAppStore.getState().paneForegroundAgentByPaneKey[paneKey]?.agent
           return hookLaneTitleTurnEndEvidence(paneKey, ptyId, title, foreground ?? null)
         }
         const dispatchIdleCompletion = (): void => {

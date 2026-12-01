@@ -1,7 +1,8 @@
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import {
   useLiveRuntimePaneTitles,
-  useLiveTabLabel
+  useLiveTabLabel,
+  useLiveTerminalTabTitle
 } from '@/store/keyed-subscriptions/use-keyed-store-hooks'
 import { getAgentRowConversationName } from '../../../../../shared/agent-status/presentation/agent-row-conversation-name'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
@@ -71,6 +72,11 @@ export function useAgentRowConversationNaming(agent: DashboardAgentRow): {
     baselinePaneTitles
   )
   const liveStructuredTabLabel = useLiveTabLabel(structuredTab?.id, structuredTab?.label ?? '')
+  const baseTab = liveTab ?? agent.tab
+  const liveTerminalTitle = useLiveTerminalTabTitle(
+    cannotOwnTabName ? null : agent.tab.id,
+    baseTab.title
+  )
   // Select this split pane’s primitive title so sibling focus/title changes cannot rename or re-render its row.
   const paneLiveTitle = useAppStateValue((s) =>
     cannotOwnTabName
@@ -97,8 +103,10 @@ export function useAgentRowConversationNaming(agent: DashboardAgentRow): {
     return { name: structuredName, forked: chatNaming.forkSourceId !== null }
   }
   // Why: attributed rows can arrive before their tab metadata.
+  const effectiveTab =
+    liveTerminalTitle !== baseTab.title ? { ...baseTab, title: liveTerminalTitle } : baseTab
   const name = getAgentRowConversationName(
-    liveTab ?? agent.tab,
+    effectiveTab,
     agent.agentType,
     generatedTitlesEnabled,
     paneLiveTitle,

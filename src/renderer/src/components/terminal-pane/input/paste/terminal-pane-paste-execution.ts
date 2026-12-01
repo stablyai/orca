@@ -1,6 +1,5 @@
 import { recordRecentTerminalImage } from '../recent-terminal-images'
 import { useAppStore } from '../../../../store/index'
-import { readLivePaneForegroundAgentRecord } from '@/store/keyed-subscriptions/pane-foreground-agent-store'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
@@ -131,9 +130,7 @@ export function createTerminalPanePasteExecution(
         transport: paneTransportsRef.current.get(pane.id) ?? null
       }),
       agentStatusByPaneKey: state.agentStatusByPaneKey,
-      paneForegroundAgentByPaneKey: readLivePaneForegroundAgentRecord(
-        state.paneForegroundAgentByPaneKey
-      ),
+      paneForegroundAgentByPaneKey: state.paneForegroundAgentByPaneKey,
       tabId,
       leafId: pane.leafId
     })

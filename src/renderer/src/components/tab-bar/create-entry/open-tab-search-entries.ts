@@ -20,7 +20,6 @@ import {
 import { getPaletteOwnershipWorktreeIds } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import type { StructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import type { Translate } from '@/i18n/use-translate'
-import { readLivePaneForegroundAgentRecord } from '@/store/keyed-subscriptions/pane-foreground-agent-store'
 
 export type OpenTabSearchEntries = {
   workspaceTabs: readonly SearchableWorkspaceTab[]
@@ -165,9 +164,7 @@ export function selectOpenTabSearchEntryState(
 export function selectOpenTabSearchAgentState(state: AppState): OpenTabSearchAgentState {
   return {
     agentStatusByPaneKey: state.agentStatusByPaneKey,
-    paneForegroundAgentByPaneKey: readLivePaneForegroundAgentRecord(
-      state.paneForegroundAgentByPaneKey
-    ),
+    paneForegroundAgentByPaneKey: state.paneForegroundAgentByPaneKey,
     sleepingAgentSessionsByPaneKey: state.sleepingAgentSessionsByPaneKey,
     terminalLayoutsByTabId: state.terminalLayoutsByTabId
   }

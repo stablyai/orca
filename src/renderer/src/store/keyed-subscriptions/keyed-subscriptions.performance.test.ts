@@ -3,7 +3,6 @@ import { create } from 'zustand'
 import type { AppState } from '../types'
 import { createTerminalSlice } from '../terminals/create-terminal-slice'
 import { createTabsSlice } from '../slices/tabs/create-tabs-slice'
-import { createPaneForegroundAgentSlice } from '../slices/agent-status/pane-authority/pane-foreground-agent'
 import { replaceTabBuckets } from '../record-transitions/keyed-record-transitions'
 import {
   liveTabTitleStoreFor,
@@ -11,10 +10,6 @@ import {
   readLiveTabLabel,
   readLiveTerminalTabTitle
 } from './live-tab-title-store'
-import {
-  paneForegroundAgentStoreFor,
-  readLivePaneForegroundAgent
-} from './pane-foreground-agent-store'
 import {
   readKeyedTerminalInputAt,
   terminalInputActivityStoreFor
@@ -35,8 +30,7 @@ function createKeyedTestStore() {
         settings: null,
         agentStatusByPaneKey: new Map() as unknown as AppState['agentStatusByPaneKey'],
         ...createTerminalSlice(set, get, api),
-        ...createTabsSlice(set, get, api),
-        ...createPaneForegroundAgentSlice(set, get, api)
+        ...createTabsSlice(set, get, api)
       }) as AppState
   )
 }
@@ -266,11 +260,10 @@ describe('keyed store subscriptions N/10N scaling', () => {
   )
 
   it.each([20, 200])(
-    'keeps recordTerminalInput and plain-shell setPaneForegroundAgent keyed with 0 global broadcasts at N=%i',
+    'keeps recordTerminalInput keyed with 0 global broadcasts at N=%i',
     (count) => {
       const store = createKeyedTestStore()
       seedFleet(store, count)
-      const foregroundStore = paneForegroundAgentStoreFor(store)
       const inputStore = terminalInputActivityStoreFor(store)
 
       let globalStoreWakeups = 0
@@ -278,17 +271,17 @@ describe('keyed store subscriptions N/10N scaling', () => {
         globalStoreWakeups += 1
       })
 
-      let targetFgWakeups = 0
-      let otherFgWakeups = 0
+      let targetWakeups = 0
+      let otherWakeups = 0
       const unsubs: (() => void)[] = []
       for (let i = 0; i < count; i += 1) {
         const paneKey = `tab-${i}:leaf-1`
         unsubs.push(
-          foregroundStore.entries.subscribeKey(paneKey, () => {
+          inputStore.subscribeKey(paneKey, () => {
             if (i === 0) {
-              targetFgWakeups += 1
+              targetWakeups += 1
             } else {
-              otherFgWakeups += 1
+              otherWakeups += 1
             }
           })
         )
@@ -296,16 +289,10 @@ describe('keyed store subscriptions N/10N scaling', () => {
 
       store.getState().recordTerminalInput('tab-0:leaf-1', 1000)
       store.getState().recordTerminalInput('tab-0:leaf-1', 1200)
-      store
-        .getState()
-        .setPaneForegroundAgent('tab-0:leaf-1', { agent: null, shellForeground: true })
-      store
-        .getState()
-        .setPaneForegroundAgent('tab-0:leaf-1', { agent: null, shellForeground: false })
 
       expect(globalStoreWakeups).toBe(0)
-      expect(targetFgWakeups).toBe(2)
-      expect(otherFgWakeups).toBe(0)
+      expect(targetWakeups).toBe(2)
+      expect(otherWakeups).toBe(0)
       expect(
         readKeyedTerminalInputAt(
           store.getState().lastTerminalInputAtByPaneKey,
@@ -313,46 +300,12 @@ describe('keyed store subscriptions N/10N scaling', () => {
           store
         )
       ).toBe(1200)
-      expect(
-        readLivePaneForegroundAgent(
-          store.getState().paneForegroundAgentByPaneKey,
-          'tab-0:leaf-1',
-          store
-        )
-      ).toEqual({ agent: null, shellForeground: false })
-
-      // Control: a real agent appearance still broadcasts to Zustand.
-      store.getState().setPaneForegroundAgent('tab-0:leaf-1', {
-        agent: 'claude',
-        agentEvidence: 'process-read',
-        routingTrusted: true,
-        shellForeground: false
-      })
-      expect(globalStoreWakeups).toBe(1)
-      expect(store.getState().paneForegroundAgentByPaneKey['tab-0:leaf-1']?.agent).toBe('claude')
-
-      // Routing-only reconfirmation churn stays keyed (0 global broadcasts).
-      store.getState().setPaneForegroundAgent('tab-0:leaf-1', {
-        agent: 'claude',
-        agentEvidence: 'process-read',
-        routingRevoked: true,
-        routingConfirmationPending: true,
-        shellForeground: false
-      })
-      expect(globalStoreWakeups).toBe(1)
-      expect(
-        readLivePaneForegroundAgent(
-          store.getState().paneForegroundAgentByPaneKey,
-          'tab-0:leaf-1',
-          store
-        )?.routingConfirmationPending
-      ).toBe(true)
 
       for (const unsub of unsubs) {
         unsub()
       }
       unsubGlobal()
-      expect(foregroundStore.entries.totalKeyListenerCount()).toBe(0)
+      expect(inputStore.totalKeyListenerCount()).toBe(0)
       expect(inputStore.size).toBe(1)
     }
   )
@@ -361,7 +314,6 @@ describe('keyed store subscriptions N/10N scaling', () => {
     const store = createKeyedTestStore()
     const titles = liveTabTitleStoreFor(store)
     const inputStore = terminalInputActivityStoreFor(store)
-    const foregroundStore = paneForegroundAgentStoreFor(store)
 
     for (let cycle = 0; cycle < 20; cycle += 1) {
       const tabId = `tab-cycle-${cycle}`
@@ -380,7 +332,6 @@ describe('keyed store subscriptions N/10N scaling', () => {
         .getState()
         .setRuntimePaneTitle(tabId, 1, '⠙ Claude Code — step 2', { alsoTabTitle: true })
       store.getState().recordTerminalInput(paneKey, 5000 + cycle)
-      store.getState().setPaneForegroundAgent(paneKey, { agent: null, shellForeground: true })
       unsub()
 
       store.setState((s) => ({
@@ -395,8 +346,6 @@ describe('keyed store subscriptions N/10N scaling', () => {
     expect(titles.tabLabels.size).toBe(0)
     expect(titles.terminalTitles.totalKeyListenerCount()).toBe(0)
     expect(inputStore.size).toBe(0)
-    expect(foregroundStore.entries.size).toBe(0)
-    expect(foregroundStore.tabVersions.size).toBe(0)
   })
 
   it('preserves untouched live titles, labels, and input stamps across unannotated updates and clears stale overrides on matching commits', () => {

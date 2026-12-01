@@ -3,7 +3,6 @@ import { agentTypeToIconAgent } from '../../../../../../shared/agent-status/pres
 import { dismissRetainedProgramResult } from '@/lib/program-status/result-retention'
 import { isRetainedProgramResult } from '../../../../../../shared/program-status/program-status-row'
 import { useAppStore } from '@/store/index'
-import { readLivePaneForegroundAgent } from '@/store/keyed-subscriptions/pane-foreground-agent-store'
 import {
   isLocalNativeWindowsConpty,
   resolveWindowsShellOverride
@@ -59,9 +58,7 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
     const registeredLaunchAgent =
       state.agentLaunchConfigByPaneKey[session.cacheKey]?.identity?.agentType
     return (
-      Boolean(
-        readLivePaneForegroundAgent(state.paneForegroundAgentByPaneKey, session.cacheKey)?.agent
-      ) ||
+      Boolean(state.paneForegroundAgentByPaneKey[session.cacheKey]?.agent) ||
       session.paneHasLiveHookAgentIcon(state) ||
       isTuiAgent(registeredLaunchAgent)
     )
@@ -154,11 +151,7 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
     isRemotePtyId: isRemoteExecutionHostPtyId,
     getExpectedIncarnationId: () => session.remotePtyIncarnationId ?? null,
     publish: (entry) => useAppStore.getState().setPaneForegroundAgent(session.cacheKey, entry),
-    getPublishedEntry: () =>
-      readLivePaneForegroundAgent(
-        useAppStore.getState().paneForegroundAgentByPaneKey,
-        session.cacheKey
-      ),
+    getPublishedEntry: () => useAppStore.getState().paneForegroundAgentByPaneKey[session.cacheKey],
     // Why lazy: the completion coordinator is installed after this tracker.
     onAgentProcessRead: (process) =>
       session.agentCompletionCoordinator?.observeForegroundAgentProcess(process),
@@ -172,10 +165,7 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
       if (outcome !== 'inconclusive') {
         return
       }
-      const foreground = readLivePaneForegroundAgent(
-        useAppStore.getState().paneForegroundAgentByPaneKey,
-        session.cacheKey
-      )
+      const foreground = useAppStore.getState().paneForegroundAgentByPaneKey[session.cacheKey]
       if (foreground?.routingConfirmationPending !== true) {
         return
       }
@@ -233,10 +223,7 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
       return
     }
     const state = useAppStore.getState()
-    const foreground = readLivePaneForegroundAgent(
-      state.paneForegroundAgentByPaneKey,
-      session.cacheKey
-    )
+    const foreground = state.paneForegroundAgentByPaneKey[session.cacheKey]
     // Reattached display identity lacks routing authority; only fresh evidence can suppress confirmation.
     if (foreground?.agent && foreground.routingTrusted === true) {
       return
@@ -257,10 +244,7 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
     session.paneForegroundAgentTracker.onCommandStarted(agent)
   }
   session.requestKnownWindowsShiftEnterReconfirmation = () => {
-    const foreground = readLivePaneForegroundAgent(
-      useAppStore.getState().paneForegroundAgentByPaneKey,
-      session.cacheKey
-    )
+    const foreground = useAppStore.getState().paneForegroundAgentByPaneKey[session.cacheKey]
     // Revoke display-only reattach/launch hints on input or exit evidence until provider confirmation restores routing authority.
     if (
       !foreground?.agent ||

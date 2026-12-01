@@ -1,8 +1,6 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { useAppViewExternalStore } from '../retained-views/app-state-view'
-import type { PaneForegroundAgentEntry } from '../slices/agent-status/pane-authority/pane-foreground-agent'
 import { getAppLiveTabTitleStore, readLiveRuntimePaneTitlesRecord } from './live-tab-title-store'
-import { getAppPaneForegroundAgentStore } from './pane-foreground-agent-store'
 import type { AppState } from '../types'
 
 const subscribeNothing = (): (() => void) => () => {}
@@ -80,58 +78,5 @@ export function useLiveRuntimePaneTitlesRecord(
     () => (enabled ? readLiveRuntimePaneTitlesRecord(baseline) : baseline),
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- version invalidates merged pane titles while enabled.
     [baseline, enabled, version]
-  )
-}
-
-export function useLivePaneForegroundAgent(
-  paneKey: string | null | undefined,
-  baselineEntry?: PaneForegroundAgentEntry
-): PaneForegroundAgentEntry | undefined {
-  const store = getAppPaneForegroundAgentStore()
-  const subscribe = useCallback(
-    (listener: () => void) =>
-      store && paneKey ? store.entries.subscribeKey(paneKey, listener) : subscribeNothing(),
-    [store, paneKey]
-  )
-  return useAppViewExternalStore(
-    subscribe,
-    () => {
-      if (!paneKey) {
-        return undefined
-      }
-      if (store?.entries.has(paneKey)) {
-        return store.entries.get(paneKey) ?? undefined
-      }
-      return baselineEntry
-    },
-    () => (paneKey ? baselineEntry : undefined)
-  )
-}
-
-export function useLivePaneForegroundAgentTabVersion(tabId: string | null | undefined): number {
-  const store = getAppPaneForegroundAgentStore()
-  const subscribe = useCallback(
-    (listener: () => void) =>
-      store && tabId ? store.subscribeTabVersion(tabId, listener) : subscribeNothing(),
-    [store, tabId]
-  )
-  return useAppViewExternalStore(
-    subscribe,
-    () => (store && tabId ? store.getTabVersion(tabId) : 0),
-    () => 0
-  )
-}
-
-export function useLivePaneForegroundAgentsVersion(enabled = true): number {
-  const store = getAppPaneForegroundAgentStore()
-  const subscribe = useCallback(
-    (listener: () => void) =>
-      enabled && store ? store.entries.subscribeAny(() => listener()) : subscribeNothing(),
-    [store, enabled]
-  )
-  return useSyncExternalStore(
-    subscribe,
-    () => (enabled && store ? store.getVersion() : 0),
-    () => 0
   )
 }

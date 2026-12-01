@@ -4,10 +4,6 @@ import {
   liveTabTitleStoreFor,
   readLiveRuntimePaneTitlesRecord
 } from '@/store/keyed-subscriptions/live-tab-title-store'
-import {
-  paneForegroundAgentStoreFor,
-  readLivePaneForegroundAgentRecord
-} from '@/store/keyed-subscriptions/pane-foreground-agent-store'
 import type { AppState } from '@/store/types'
 import {
   readRuntimeStatuses,
@@ -95,13 +91,6 @@ export function watchSnapshotInputs(onChanged: () => void): () => void {
       onChanged()
     }
   })
-  const stopLiveForeground = paneForegroundAgentStoreFor(useAppStore).entries.subscribeAny(
-    (_keys, source) => {
-      if (source === 'live') {
-        onChanged()
-      }
-    }
-  )
   const unsubscribeStore = subscribeAppStoreWithStatuses(
     (state, previousState, statuses, previousStatuses) => {
       // Why: unrelated high-frequency store writes must not rebuild a cross-worktree snapshot.
@@ -113,7 +102,6 @@ export function watchSnapshotInputs(onChanged: () => void): () => void {
   return () => {
     stopNames()
     stopLiveTitles()
-    stopLiveForeground()
     unsubscribeStore()
   }
 }
@@ -159,9 +147,6 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
         {
           ...state,
           runtimePaneTitlesByTabId: readLiveRuntimePaneTitlesRecord(state.runtimePaneTitlesByTabId),
-          paneForegroundAgentByPaneKey: readLivePaneForegroundAgentRecord(
-            state.paneForegroundAgentByPaneKey
-          ),
           runtimeStatusByEnvironmentId: readRuntimeStatuses(),
           chatNames: getStructuredChatTabNames()
         },

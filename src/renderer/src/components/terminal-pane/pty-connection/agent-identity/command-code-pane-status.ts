@@ -1,7 +1,6 @@
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { useAppStore } from '@/store'
 import { readLiveRuntimePaneTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
-import { readLivePaneForegroundAgent } from '@/store/keyed-subscriptions/pane-foreground-agent-store'
 import {
   cancelCommandCodeDoneSettle,
   openCommandCodeDoneSettle,
@@ -19,10 +18,7 @@ export function bindCommandCodeOutputStatus(session: ConnectPanePtySession): voi
     if (hostOwnsCommandCodeStatus(state.agentStatusByPaneKey.get(session.cacheKey))) {
       return false
     }
-    const foreground = readLivePaneForegroundAgent(
-      state.paneForegroundAgentByPaneKey,
-      session.cacheKey
-    )
+    const foreground = state.paneForegroundAgentByPaneKey[session.cacheKey]
     return canCommandCodeOutputOwnPane({
       foregroundAgent: foreground?.agent,
       shellForeground: foreground?.shellForeground,

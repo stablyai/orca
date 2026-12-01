@@ -2,11 +2,7 @@ import { useMemo, useRef } from 'react'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store/index'
 import { readLiveRuntimePaneTitlesRecord } from '@/store/keyed-subscriptions/live-tab-title-store'
-import { readLivePaneForegroundAgentRecord } from '@/store/keyed-subscriptions/pane-foreground-agent-store'
-import {
-  useLivePaneForegroundAgentsVersion,
-  useLiveTabTitlesVersion
-} from '@/store/keyed-subscriptions/use-keyed-store-hooks'
+import { useLiveTabTitlesVersion } from '@/store/keyed-subscriptions/use-keyed-store-hooks'
 import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import type { DashboardSnapshot } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import { buildDashboardSnapshot } from './build-dashboard-snapshot'
@@ -59,12 +55,7 @@ export function useLiveDashboardSnapshot(): DashboardSnapshot {
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
   const runtimeEnvironmentCatalogHydrated = useAppStore((s) => s.runtimeEnvironmentCatalogHydrated)
   const removedRuntimeEnvironmentIds = useAppStore((s) => s.removedRuntimeEnvironmentIds)
-  const liveForegroundVersion = useLivePaneForegroundAgentsVersion()
-  const baselinePaneForegroundAgentByPaneKey = useAppStore((s) => s.paneForegroundAgentByPaneKey)
-  const paneForegroundAgentByPaneKey = useMemo(() => {
-    void liveForegroundVersion
-    return readLivePaneForegroundAgentRecord(baselinePaneForegroundAgentByPaneKey)
-  }, [baselinePaneForegroundAgentByPaneKey, liveForegroundVersion])
+  const paneForegroundAgentByPaneKey = useAppStore((s) => s.paneForegroundAgentByPaneKey)
   // Freshness can change buckets without map writes; the epoch invalidates stale-decay memos.
   const agentStatusEpoch = useAppStore((s) => s.agentStatusEpoch)
   const chatNames = useStructuredChatTabNames()

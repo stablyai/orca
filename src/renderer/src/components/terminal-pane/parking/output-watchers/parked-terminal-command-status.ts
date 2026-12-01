@@ -16,7 +16,6 @@ import {
 import { isRetainedProgramResult } from '../../../../../../shared/program-status/program-status-row'
 import { useAppStore } from '@/store/index'
 import { readLiveRuntimePaneTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
-import { readLivePaneForegroundAgent } from '@/store/keyed-subscriptions/pane-foreground-agent-store'
 import {
   cancelCommandCodeDoneSettle,
   openCommandCodeDoneSettle,
@@ -87,7 +86,7 @@ export function createParkedTerminalCommandStatusPolicy(options: {
     if (hostOwnsCommandCodeStatus(state.agentStatusByPaneKey.get(paneKey))) {
       return false
     }
-    const foreground = readLivePaneForegroundAgent(state.paneForegroundAgentByPaneKey, paneKey)
+    const foreground = state.paneForegroundAgentByPaneKey[paneKey]
     const paneOwnerAgent = resolveParkedPaneOwnerAgent(worktreeId, tabId, paneKey) ?? null
     return canCommandCodeOutputOwnPane({
       foregroundAgent: foreground?.agent,
@@ -172,10 +171,7 @@ export function createParkedTerminalCommandStatusPolicy(options: {
 
   // Confirm nested-shell 133;D once before retiring identity; mounted panes own the retry ladder.
   const retireForegroundAgentUnlessConfirmed = async (): Promise<void> => {
-    const entry = readLivePaneForegroundAgent(
-      useAppStore.getState().paneForegroundAgentByPaneKey,
-      paneKey
-    )
+    const entry = useAppStore.getState().paneForegroundAgentByPaneKey[paneKey]
     if (!entry?.agent) {
       return
     }
@@ -190,10 +186,7 @@ export function createParkedTerminalCommandStatusPolicy(options: {
       }
     }
     const state = useAppStore.getState()
-    if (
-      disposed ||
-      readLivePaneForegroundAgent(state.paneForegroundAgentByPaneKey, paneKey) !== entry
-    ) {
+    if (disposed || state.paneForegroundAgentByPaneKey[paneKey] !== entry) {
       return
     }
     if (processName === null || isShellProcess(processName)) {

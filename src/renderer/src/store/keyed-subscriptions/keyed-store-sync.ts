@@ -3,10 +3,6 @@ import { readRecordChanges } from '../record-transitions/keyed-record-change-rea
 import { changedRecordKeys } from './keyed-entity-store'
 import { bindAppLiveTabTitleStore, liveTabTitleStoreFor } from './live-tab-title-store'
 import {
-  bindAppPaneForegroundAgentStore,
-  paneForegroundAgentStoreFor
-} from './pane-foreground-agent-store'
-import {
   bindAppTerminalInputActivityStore,
   terminalInputActivityStoreFor
 } from './terminal-input-activity-store'
@@ -32,7 +28,6 @@ export function ensureKeyedStoreSync(store: SubscribableStore): void {
   }
   syncedStoreOwners.add(key)
   const titles = liveTabTitleStoreFor(store)
-  const foreground = paneForegroundAgentStoreFor(store)
   const inputActivity = terminalInputActivityStoreFor(store)
   store.subscribe((next, previous) => {
     if (
@@ -61,9 +56,9 @@ export function ensureKeyedStoreSync(store: SubscribableStore): void {
           }
         )
       }
-      // Also retire input-activity and foreground-agent overrides for any closed terminal tab.
+      // Also retire input-activity overrides for any closed terminal tab.
       if (
-        (inputActivity.size > 0 || foreground.entries.size > 0) &&
+        inputActivity.size > 0 &&
         previous.tabsByWorktree &&
         next.tabsByWorktree &&
         next.tabsByWorktree !== previous.tabsByWorktree
@@ -73,32 +68,17 @@ export function ensureKeyedStoreSync(store: SubscribableStore): void {
           next.tabsByWorktree
         )
         if (removedPrefixes.length > 0) {
-          if (inputActivity.size > 0) {
-            const staleInputKeys: string[] = []
-            for (const paneKey of inputActivity.keys()) {
-              if (removedPrefixes.some((prefix) => paneKey.startsWith(prefix))) {
-                staleInputKeys.push(paneKey)
-              }
-            }
-            if (staleInputKeys.length > 0) {
-              inputActivity.deleteKeys(staleInputKeys)
+          const staleInputKeys: string[] = []
+          for (const paneKey of inputActivity.keys()) {
+            if (removedPrefixes.some((prefix) => paneKey.startsWith(prefix))) {
+              staleInputKeys.push(paneKey)
             }
           }
-          if (foreground.entries.size > 0 && next.paneForegroundAgentByPaneKey) {
-            foreground.clearByTabPrefixes(removedPrefixes, next.paneForegroundAgentByPaneKey)
+          if (staleInputKeys.length > 0) {
+            inputActivity.deleteKeys(staleInputKeys)
           }
         }
       }
-    }
-    if (
-      previous.paneForegroundAgentByPaneKey &&
-      next.paneForegroundAgentByPaneKey &&
-      next.paneForegroundAgentByPaneKey !== previous.paneForegroundAgentByPaneKey
-    ) {
-      foreground.syncFromStateTransition(
-        previous.paneForegroundAgentByPaneKey,
-        next.paneForegroundAgentByPaneKey
-      )
     }
     if (
       inputActivity.size > 0 &&
@@ -162,7 +142,6 @@ function collectRemovedTabPrefixes(
 
 export function bindAppKeyedStores(store: SubscribableStore): void {
   bindAppLiveTabTitleStore(store)
-  bindAppPaneForegroundAgentStore(store)
   bindAppTerminalInputActivityStore(store)
   ensureKeyedStoreSync(store)
 }

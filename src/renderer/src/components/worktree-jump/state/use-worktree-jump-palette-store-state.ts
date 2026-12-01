@@ -4,7 +4,6 @@ import { useShallow } from 'zustand/react/shallow'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store/index'
 import { readLiveRuntimePaneTitlesRecord } from '@/store/keyed-subscriptions/live-tab-title-store'
-import { readLivePaneForegroundAgentRecord } from '@/store/keyed-subscriptions/pane-foreground-agent-store'
 import type { AppState } from '@/store/types'
 import { usePluginCommands } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { usePluginNewFiles } from '@/store/plugins/file-creation/plugin-new-files'
@@ -168,16 +167,7 @@ export function useWorktreeJumpPaletteStoreState({
   const sleepingAgentSessionsByPaneKey = useAppStore(
     (state) => state.sleepingAgentSessionsByPaneKey
   )
-  const baselinePaneForegroundAgentByPaneKey = useAppStore(
-    (state) => state.paneForegroundAgentByPaneKey
-  )
-  const paneForegroundAgentByPaneKey = useMemo(
-    () =>
-      paletteStatusInputsActive
-        ? readLivePaneForegroundAgentRecord(baselinePaneForegroundAgentByPaneKey)
-        : baselinePaneForegroundAgentByPaneKey,
-    [paletteStatusInputsActive, baselinePaneForegroundAgentByPaneKey]
-  )
+  const paneForegroundAgentByPaneKey = useAppStore((state) => state.paneForegroundAgentByPaneKey)
   const settings = useAppStore((state) => state.settings)
   const worktreeVisibilityDefaultsByHost = useAppStore(
     (state) => state.worktreeVisibilityDefaultsByHost

@@ -1,10 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useAppStore } from '../../../store/index'
-import { readLivePaneForegroundAgentRecord } from '../../../store/keyed-subscriptions/pane-foreground-agent-store'
-import {
-  useLivePaneForegroundAgentTabVersion,
-  useLiveRuntimePaneTitles
-} from '../../../store/keyed-subscriptions/use-keyed-store-hooks'
+import { useLiveRuntimePaneTitles } from '../../../store/keyed-subscriptions/use-keyed-store-hooks'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { getPaneForegroundAgentsByTabId } from '@/components/sidebar/workspace-card/activity/worktree-card-status-inputs'
 import {
@@ -101,21 +97,17 @@ export function useTerminalTabActivity(
     () => ({ [tab.id]: livePaneTitles as Record<number, string> }),
     [tab.id, livePaneTitles]
   )
-  const liveForegroundVersion = useLivePaneForegroundAgentTabVersion(tab.id)
-  const activityStatus = useAppStore((s) => {
-    void liveForegroundVersion
-    return selectActivityStatus({
+  const activityStatus = useAppStore((s) =>
+    selectActivityStatus({
       tab,
       agentStatusByPaneKey: s.agentStatusByPaneKey,
       agentStatusEpoch: s.agentStatusEpoch,
       runtimePaneTitlesByTabId: singleTabPaneTitles,
       ptyIdsByTabId: s.ptyIdsByTabId,
       terminalLayout: s.terminalLayoutsByTabId?.[tab.id],
-      paneForegroundAgentByPaneKey: readLivePaneForegroundAgentRecord(
-        s.paneForegroundAgentByPaneKey
-      )
+      paneForegroundAgentByPaneKey: s.paneForegroundAgentByPaneKey
     })
-  })
+  )
   const programProgress = useAppStore((s) =>
     resolveTerminalTabProgramProgress({
       tabId: tab.id,
