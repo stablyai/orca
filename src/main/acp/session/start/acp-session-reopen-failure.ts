@@ -3,8 +3,19 @@ import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { AgentSessionStartFailure } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentSessionProviderHandleLink } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { agentSessionProviderHandleKey } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import {
+  nothingExchangedOn,
+  savedItemRecorded,
+  type SavedProviderTurnReads
+} from '../../../native-chat/agent-session-journal/journal-provider-turn-saved'
 import type { ProviderTimelineEvent } from '../../../native-chat/agent-session-timeline/provider-timeline-event'
+import { createLegacyProviderTimelineIdentityScheme } from '../../../native-chat/agent-session-timeline/provider-timeline-identity'
 import {
   AcpAgentError,
   AcpAuthRequiredError,
@@ -172,6 +183,66 @@ export async function acpListedSessionFolder(
 
 export function acpSessionNotRestoredItem(lostKey: string): string {
   return `session-not-restored:${lostKey}`
+}
+
+const ACP_POISONED_SESSION_ITEM = 'poisoned-session'
+
+export function acpPoisonedSessionItemId(
+  agent: AgentType,
+  sessionId: string,
+  providerSessionId: string
+): string {
+  const identity = createLegacyProviderTimelineIdentityScheme({ agent, sessionId }).item({
+    namespace: providerSessionId,
+    key: { source: 'provider', value: ACP_POISONED_SESSION_ITEM },
+    family: 'item',
+    thread: providerSessionId
+  })
+  return agentJournalItemKey(identity)
+}
+
+export function acpPoisonedSessionRow(providerSessionId: string): ProviderTimelineEvent {
+  return {
+    type: 'item.update',
+    item: ACP_POISONED_SESSION_ITEM,
+    body: { kind: 'status', text: '', presentation: 'poisoned-session' },
+    join: { thread: providerSessionId, scope: AGENT_JOURNAL_THREAD_SCOPE }
+  }
+}
+
+export async function resolveAcpLaunchResume(input: {
+  agent: AgentType
+  sessionId: string
+  dialect: AcpDialect
+  providerHandleChain: readonly AgentSessionProviderHandleLink[]
+  savedSession: SavedProviderTurnReads
+}): Promise<AcpStructuredLaunch['resume']> {
+  const head = agentSessionProviderHandleChainHead(input.providerHandleChain)
+  if (!head) {
+    return null
+  }
+  const poisoned =
+    input.dialect.replacesPoisonedSession &&
+    (await savedItemRecorded(
+      input.savedSession,
+      input.sessionId,
+      acpPoisonedSessionItemId(input.agent, input.sessionId, head.handle.nativeId)
+    ))
+  return {
+    sessionId: head.handle.nativeId,
+    key: agentSessionProviderHandleKey(head.handle),
+    cursor: head.handle.resumeCursor,
+    ...(poisoned ? { poisoned: true } : {}),
+    mayBeUnsaved: async () =>
+      head.origin === 'created' &&
+      (await nothingExchangedOn(input.savedSession, input.sessionId, head.handle.nativeId)),
+    lossKeys: input.providerHandleChain.flatMap(({ replaces }) =>
+      replaces &&
+      (replaces.reason === 'restore-failed' || acpIsBackendReplacementReason(replaces.reason))
+        ? [replaces]
+        : []
+    )
+  }
 }
 
 export function acpIsBackendReplacementReason(reason: string | undefined): boolean {

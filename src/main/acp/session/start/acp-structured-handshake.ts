@@ -126,7 +126,7 @@ export async function initializeAcpStructuredSession(
     }
     options.adoptSession(accepted.response, accepted.kind === 'new' ? 'new' : 'loaded')
   }
-  if (resume && input.poisoned?.has(resume.sessionId)) {
+  if (resume && (resume.poisoned || input.poisoned?.has(resume.sessionId))) {
     deps.logger?.warn(ACP_REOPEN_FAILED, {
       scope: 'acp-restore-failed',
       error: 'poisoned',

@@ -19,6 +19,16 @@ import { AcpStructuredLane } from '../../journal/acp-structured-lane'
 import type { AcpStructuredChild } from '../children/acp-structured-child'
 import type { AcpStructuredSession } from '../acp-structured-session-contract'
 import { applyAcpMessageOptions } from '../../turns/acp-message-execution-options'
+import { AcpStructuredChildren } from '../children/acp-structured-child-lifecycle'
+import { acpPoisonedSessionItemId } from './acp-session-reopen-failure'
+import {
+  closeTestAgentSessionDatabase,
+  openTestAgentSessionDatabase
+} from '../../../runtime/agent-session/records/agent-session-record-store-test-harness'
+import { AgentSessionJournal } from '../../../native-chat/agent-session-journal/journal-store'
+import { savedItemRecorded } from '../../../native-chat/agent-session-journal/journal-provider-turn-saved'
+import { createDeferredStructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
+import { providerTimelineSink } from '../../../native-chat/agent-session-timeline/provider-timeline-plan'
 
 const folders: string[] = []
 afterEach(async () => {
@@ -153,6 +163,7 @@ describe('a Cursor chat open', () => {
 async function openAntigravityChat(
   input: {
     poisoned?: boolean
+    durablePoisoned?: boolean
     returnOldId?: boolean
     modelOffered?: boolean
     currentModelId?: string
@@ -212,6 +223,7 @@ async function openAntigravityChat(
         sessionId: nativeId,
         key: 'earlier-key',
         cursor: input.cursor ?? '{"v":1,"auth":"agy-login","model":"gemini-4-carbon"}',
+        ...(input.durablePoisoned ? { poisoned: true } : {}),
         mayBeUnsaved: async () => false,
         lossKeys: input.lossKeys ?? []
       }
@@ -268,8 +280,11 @@ async function openAntigravityChat(
 }
 
 describe('an Antigravity chat open', () => {
-  it('abandons a resume whose catalog lost the recorded model and binds the next prompt to one replacement', async () => {
-    const { link, frames } = await openAntigravityChat()
+  it('abandons a resume whose catalog lost the recorded model even when currentModelId is offered', async () => {
+    const { link, frames } = await openAntigravityChat({
+      cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-carbon-medium"}',
+      currentModelId: 'gemini-4-neon-high'
+    })
     expect(frames.map(({ method }) => method)).toEqual([
       'initialize',
       'session/resume',
@@ -284,6 +299,105 @@ describe('an Antigravity chat open', () => {
       },
       replaces: { key: 'earlier-key', reason: 'backend-changed' }
     })
+  })
+
+  it('persists poisoned provider session state across an AcpStructuredChildren restart', async () => {
+    const stateDirectory = await mkdtemp(join(tmpdir(), 'orca-poisoned-restart-'))
+    folders.push(stateDirectory)
+    const sessionId = 'chat-poison-restart'
+    const nativeId = 'earlier-session'
+    const database = await openTestAgentSessionDatabase(stateDirectory)
+    try {
+      const journal = await AgentSessionJournal.open({
+        database,
+        identity: {
+          sessionId,
+          workspaceId: 'ws-1',
+          hostId: 'local',
+          agent: 'antigravity',
+          providerHandle: { transport: 'acp', agent: 'antigravity', nativeId }
+        }
+      })
+      try {
+        const events = createDeferredStructuredAgentSessionEventSink({
+          sessionId,
+          logger: { warn: () => {}, error: () => {} }
+        })
+        events.bind({ journal, fence: 1, publish: () => {} })
+        const lane = new AcpStructuredLane({
+          sink: providerTimelineSink(events.sink)!,
+          sessionId,
+          providerSessionId: nativeId,
+          agent: 'antigravity',
+          agentName: 'Antigravity',
+          generation: 'generation-1',
+          dialect: ANTIGRAVITY_LAUNCH_SPEC.dialect,
+          logger: { warn: () => {}, error: () => {} },
+          onFailed: () => {},
+          onInputAccepted: () => {}
+        })
+        const children = new AcpStructuredChildren(
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: connectionLost only reads spec and stopGraceMs from deps.
+          { spec: ANTIGRAVITY_LAUNCH_SPEC, stopGraceMs: 10 } as unknown as ConstructorParameters<
+            typeof AcpStructuredChildren
+          >[0]
+        )
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: connectionLost only reads these session fields.
+        const session = {
+          sessionId,
+          fence: 1,
+          acquisitionGeneration: 'generation-1',
+          spec: ANTIGRAVITY_LAUNCH_SPEC,
+          resumed: true,
+          ended: false,
+          closeRequested: false,
+          journalClosed: null,
+          failureClose: null,
+          lane,
+          prompts: { clear: () => {} },
+          turns: { steerCancel: { clear: () => {} }, end: () => {}, heldSends: new Set<string>() },
+          connection: { close: async () => true, stderrTail: () => '' },
+          dispose: () => {}
+        } as unknown as AcpStructuredSession
+        children.sessions.set(sessionId, session)
+        children.connectionLost(
+          session,
+          new AcpAgentError(-32603, 'INVALID_ARGUMENT (code 400): Corrupted thought signature')
+        )
+        await children.closeAll([])
+        await events.drained()
+
+        // Fresh AcpStructuredChildren simulates an Orca restart with empty in-memory poison map.
+        const freshChildren = new AcpStructuredChildren(
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the empty in-memory poison map is checked after restart.
+          { spec: ANTIGRAVITY_LAUNCH_SPEC } as unknown as ConstructorParameters<
+            typeof AcpStructuredChildren
+          >[0]
+        )
+        expect(freshChildren.isPoisonedSession(nativeId)).toBe(false)
+        const durablePoisoned = await savedItemRecorded(
+          {
+            hasProviderTurn: async () => true,
+            hasRecordedItem: (_id, itemId) => journal.reads.hasRecordedItem(itemId)
+          },
+          sessionId,
+          acpPoisonedSessionItemId('antigravity', sessionId, nativeId)
+        )
+        expect(durablePoisoned).toBe(true)
+
+        const reopened = await openAntigravityChat({ durablePoisoned })
+        expect(reopened.link?.replaces?.reason).toBe('poisoned')
+        expect(reopened.frames.map(({ method }) => method)).toEqual([
+          'initialize',
+          'session/new',
+          'session/prompt'
+        ])
+      } finally {
+        await journal.close()
+      }
+    } finally {
+      await closeTestAgentSessionDatabase(stateDirectory)
+    }
   })
 
   it('retires a resumed corrupted conversation without retiring its fresh replacement on the same failure', async () => {

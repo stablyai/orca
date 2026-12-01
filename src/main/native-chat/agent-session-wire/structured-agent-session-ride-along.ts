@@ -89,7 +89,7 @@ export function structuredAgentSessionRideAlong(
         record &&
         link &&
         scope.kind === 'thread' &&
-        agentSessionSendDeliversStoppedHistory(submission, body)
+        sendDeliversReplacementCatchUp(submission, body)
       ) {
         replacementTarget = {
           linkId: link.linkId,
@@ -176,6 +176,19 @@ export function structuredAgentSessionRideAlong(
       )
     }
   }
+}
+
+function sendDeliversReplacementCatchUp(
+  submission: AgentJournalSubmission,
+  body: AgentJournalMessageItem
+): boolean {
+  if (isPromptCommand(body)) {
+    return false
+  }
+  return (
+    (body.role === 'user' && body.from !== undefined) ||
+    agentSessionSendDeliversStoppedHistory(submission, body)
+  )
 }
 
 function prepend(body: AgentJournalMessageItem, text: string): AgentJournalMessageItem {

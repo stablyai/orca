@@ -13,6 +13,10 @@ import { journalContextEpoch } from './context-epochs/journal-context-epoch'
 import type { SqliteBindings, SqliteRow } from '../../sqlite/sqlite-statement'
 import { hydrateJournalStoredItem, readJournalStoredItem } from './journal-stored-output-rows'
 import { hasJournalStoredOutput, journalStoredRowRestoredBytes } from './journal-stored-output'
+import {
+  readAllContinuationSubmissions,
+  readSelectedItemSubmissions
+} from './journal-sql-continuation-submissions'
 
 const PAGE = 256
 // Rows under this size carry their whole text; a larger tool output or patch streams in byte chunks.
@@ -59,11 +63,10 @@ export function journalDomainContextHead(
   }
 }
 
-/** Where the next export page starts: the chat's sends, then items in visible order. */
-type JournalContinuationFrom = { part: 'items' | 'sends'; after: SqliteBindings }
-
-type JournalContinuationPage = Omit<JournalContinuationContext, 'cursor'> & {
-  next: JournalContinuationFrom | null
+type JournalContinuationItemsPage = {
+  items: AgentJournalRenderItem[]
+  continued: JournalContinuedPayload[]
+  next: SqliteBindings | null
 }
 
 export type JournalContinuationRead =
@@ -89,7 +92,7 @@ export function readJournalDomainContinuation(
 
 /**
  * An explicit export, one reader snapshot answered in one reply, so the reply limit bounds the
- * whole context; a large tool output or patch counts only as its excerpt.
+ * transcript items; a large tool output or patch counts only as its excerpt.
  */
 function readJournalDomainContinuationContext(
   db: Database.Database,
@@ -97,7 +100,6 @@ function readJournalDomainContinuationContext(
   boundary?: JournalContinuationBoundary
 ): JournalContinuationContext {
   const items: AgentJournalRenderItem[] = []
-  const submissions: JournalContinuationContext['submissions'][number][] = []
   const continued: JournalContinuedPayload[] = []
   // One snapshot: the head and clear boundary hold for every page.
   const cursor = journalDomainContextHead(db, target)
@@ -109,28 +111,36 @@ function readJournalDomainContinuationContext(
   )
   const budget =
     boundary?.maxReplyBytes !== undefined ? { remainingBytes: boundary.maxReplyBytes } : undefined
-  const read = (from?: JournalContinuationFrom) => {
-    const prior = from?.part === 'items' ? items.length : submissions.length
-    return readJournalDomainContinuationPage(db, target, clear, boundary, from, budget, prior)
-  }
-  for (let page = read(); ; page = read(page.next)) {
+  for (let after: SqliteBindings = []; ;) {
+    const page = readJournalDomainContinuationItemsPage(
+      db,
+      target,
+      clear,
+      boundary,
+      after,
+      budget,
+      items.length
+    )
     for (const part of page.continued) {
       continued.push({ ...part, index: part.index + items.length })
     }
     items.push(...page.items)
-    submissions.push(...page.submissions)
     if (!page.next) {
-      if (budget) {
-        items.reverse()
-        submissions.reverse()
-        continued.reverse()
-        for (const part of continued) {
-          part.index = items.length - 1 - part.index
-        }
-      }
-      return { cursor, items, submissions, continued }
+      break
+    }
+    after = page.next
+  }
+  if (budget) {
+    items.reverse()
+    continued.reverse()
+    for (const part of continued) {
+      part.index = items.length - 1 - part.index
     }
   }
+  const submissions = boundary
+    ? readSelectedItemSubmissions(db, target, clear, boundary, items)
+    : readAllContinuationSubmissions(db, target, clear)
+  return { cursor, items, submissions, continued }
 }
 
 function consumeReplyBudget(
@@ -145,52 +155,18 @@ function consumeReplyBudget(
   return fits
 }
 
-/** One query page of an export: the chat's sends first so retained items keep their delivery state. */
-function readJournalDomainContinuationPage(
+function readJournalDomainContinuationItemsPage(
   db: Database.Database,
   target: { sessionId: string; epoch: string },
   clear: number,
   boundary: JournalContinuationBoundary | undefined,
-  from: JournalContinuationFrom = { part: 'sends', after: [] },
+  after: SqliteBindings,
   budget?: { remainingBytes: number },
   prior = 0
-): JournalContinuationPage {
+): JournalContinuationItemsPage {
   const prefix = [target.sessionId, target.epoch] as const
   const continued: JournalContinuedPayload[] = []
-  const page = { items: [], submissions: [], continued, next: null }
-  const { after } = from
   const [cmp, dir] = budget ? ['<', 'DESC'] : ['>', 'ASC']
-  if (from.part === 'sends') {
-    const rows = db
-      .prepare(`SELECT payload_json, submitted_at, ordinal, message_id
-      FROM journal_submission_attempts INDEXED BY journal_submission_order
-      WHERE session_id=? AND epoch=? AND current=1
-        ${clear > 0 ? 'AND accepted_sequence>?' : ''}
-        ${boundary ? 'AND dispatch_fence<? AND message_id<>?' : ''}
-        ${after.length ? `AND (submitted_at, ordinal, message_id)${cmp}(?, ?, ?)` : ''}
-      ORDER BY submitted_at ${dir}, ordinal ${dir}, message_id ${dir} LIMIT ?`)
-      .all(
-        ...prefix,
-        ...(clear > 0 ? [clear] : []),
-        ...(boundary ? [boundary.beforeFence, boundary.excludeSubmission] : []),
-        ...after,
-        PAGE
-      )
-    const submissions: JournalContinuationContext['submissions'][number][] = []
-    let budgeted = false
-    for (const row of rows) {
-      const json = String(row.payload_json)
-      if (
-        !consumeReplyBudget(budget, Buffer.byteLength(json, 'utf8'), prior + submissions.length > 0)
-      ) {
-        budgeted = true
-        break
-      }
-      submissions.push(JSON.parse(json))
-    }
-    const next = budgeted ? [] : nextPage(rows, ['submitted_at', 'ordinal', 'message_id'])
-    return { ...page, submissions, next: { part: next.length ? 'sends' : 'items', after: next } }
-  }
   const boundaryParams = boundary
     ? [boundary.beforeFence, agentJournalSubmissionKey(boundary.excludeSubmission)]
     : []
@@ -228,7 +204,7 @@ function readJournalDomainContinuationPage(
   }
   const tail = !budgeted && count === PAGE ? last : undefined
   const next: SqliteBindings = tail ? [tail.sequence, tail.sequence_index, tail.ordinal] : []
-  return { ...page, items, next: next.length ? { part: 'items', after: next } : null }
+  return { items, continued, next: next.length ? next : null }
 }
 
 function continuedPayload(item: AgentJournalRenderItem, field: 'output' | 'patch') {
@@ -329,10 +305,4 @@ function storedSpillBytes(
   )
   const payload = hasJournalStoredOutput(item) ? undefined : continuedPayload(item, spill.field)
   return payload ? Buffer.from(payload.head, 'utf8') : null
-}
-
-/** The keyset after a full page; empty once a short page proves nothing follows. */
-function nextPage(rows: readonly SqliteRow[], columns: readonly string[]): SqliteBindings {
-  const last = rows.at(-1)
-  return last && rows.length === PAGE ? columns.map((column) => last[column]) : []
 }

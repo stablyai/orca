@@ -29,14 +29,25 @@ function authRoute({ antigravityChatAuth }: Parameters<AcpConversationBackend['r
     : 'agy-login'
 }
 
+function modelSelectOption(response: Parameters<AcpConversationBackend['record']>[1]) {
+  const option = response.configOptions?.find(({ category }) => category === 'model')
+  return option?.type === 'select' ? option : undefined
+}
+
+function modelSelectOptionIds(option: ReturnType<typeof modelSelectOption>): string[] {
+  if (!option) {
+    return []
+  }
+  return option.options.flatMap((entry) =>
+    'options' in entry ? entry.options.map(({ value }) => value) : [entry.value]
+  )
+}
+
 export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
   record: (launch, response, cursor) => {
     const recorded = readAgyConversationBackend(cursor)
-    const option = response.configOptions?.find(({ category }) => category === 'model')
-    const model =
-      response.models?.currentModelId ||
-      (option?.type === 'select' ? option.currentValue : undefined) ||
-      recorded?.model
+    const option = modelSelectOption(response)
+    const model = response.models?.currentModelId || option?.currentValue || recorded?.model
     return JSON.stringify({
       v: 1,
       auth: recorded?.auth ?? authRoute(launch),
@@ -47,13 +58,25 @@ export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
     const recorded = readAgyConversationBackend(cursor)
     return recorded !== undefined && recorded.auth !== authRoute(launch)
   },
-  movedAfterResume: (cursor, { models }) => {
-    const model = models?.currentModelId || readAgyConversationBackend(cursor)?.model
+  movedAfterResume: (cursor, response) => {
+    const recorded = readAgyConversationBackend(cursor)
+    const { models } = response
+    if (models && models.availableModels.length > 0) {
+      const offered = new Set(models.availableModels.map(({ modelId }) => modelId))
+      return Boolean(
+        (recorded?.model && !offered.has(recorded.model)) ||
+        (models.currentModelId && !offered.has(models.currentModelId))
+      )
+    }
+    const option = modelSelectOption(response)
+    const ids = modelSelectOptionIds(option)
+    if (ids.length === 0) {
+      return false
+    }
+    const offered = new Set(ids)
     return Boolean(
-      model &&
-      models &&
-      models.availableModels.length > 0 &&
-      !models.availableModels.some(({ modelId }) => modelId === model)
+      (recorded?.model && !offered.has(recorded.model)) ||
+      (option?.currentValue && !offered.has(option.currentValue))
     )
   }
 }

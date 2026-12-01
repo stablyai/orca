@@ -42,20 +42,24 @@ export async function readReplacementCatchUp(
     return null
   }
   const clientMessageId = `history-catch-up:${input.linkId}`
-  const receipt = await journal.reads.itemBody(agentJournalSubmissionKey(clientMessageId))
-  if (input.signal?.aborted) {
-    return null
-  }
-  if (receipt?.kind === 'status' && 'readWith' in receipt && typeof receipt.readWith === 'string') {
-    const previous = await journal.reads.submission(receipt.readWith)
+  try {
+    const receipt = await journal.reads.itemBody(agentJournalSubmissionKey(clientMessageId))
     if (input.signal?.aborted) {
       return null
     }
-    if (!previous || !refusedBeforeWrite(previous)) {
-      return null
+    if (
+      receipt?.kind === 'status' &&
+      'readWith' in receipt &&
+      typeof receipt.readWith === 'string'
+    ) {
+      const previous = await journal.reads.submission(receipt.readWith)
+      if (input.signal?.aborted) {
+        return null
+      }
+      if (!previous || !refusedBeforeWrite(previous)) {
+        return null
+      }
     }
-  }
-  try {
     const context = await journal.reads.continuationContext({
       beforeFence: input.beforeFence,
       excludeSubmission: input.submissionId,
@@ -74,7 +78,7 @@ export async function readReplacementCatchUp(
       signal: input.signal
     })
     if (snapshot.status !== 'current') {
-      return { clientMessageId, text: null }
+      return null
     }
     return {
       clientMessageId,
@@ -90,7 +94,7 @@ export async function readReplacementCatchUp(
       )
     }
   } catch {
-    return input.signal?.aborted ? null : { clientMessageId, text: null }
+    return null
   }
 }
 

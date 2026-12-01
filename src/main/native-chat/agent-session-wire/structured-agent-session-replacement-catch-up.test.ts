@@ -134,7 +134,7 @@ it('carries the earlier journal once for a replacement, including after it has b
       const delivered = await claim('later', later, 3)
       expect(delivered.outgoing(later)).toEqual(later)
 
-      // A failed export still records its receipt once the turn is taken so later sends don't repeat it.
+      // A failed export must not write a receipt; once the reader recovers, the next send delivers catch-up.
       const brokenLink: AgentSessionProviderHandleLink = {
         ...replacement,
         linkId: 'replacement-broken',
@@ -142,20 +142,24 @@ it('carries the earlier journal once for a replacement, including after it has b
       }
       record.providerHandleChain = [...record.providerHandleChain, brokenLink]
       let reads = 0
+      const realContinuationContext = journal.reads.continuationContext.bind(journal.reads)
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ride-along uses only reads, stateDirectory, and appendItem.
-      const failingJournal = {
+      const flakyJournal = {
         stateDirectory: journal.stateDirectory,
         appendItem: journal.appendItem.bind(journal),
         reads: {
           ...journal.reads,
-          continuationContext: async () => {
+          continuationContext: async (boundary?: Parameters<typeof realContinuationContext>[0]) => {
             reads += 1
-            throw new Error('journal reader reply exceeded 64 MiB')
+            if (reads === 1) {
+              throw new Error('journal reader worker exited')
+            }
+            return realContinuationContext(boundary)
           }
         }
       } as unknown as AgentSessionJournal
       const firstFail = structuredAgentSessionRideAlong(
-        { sessionId, journal: failingJournal, record: () => record },
+        { sessionId, journal: flakyJournal, record: () => record },
         submission('fail-1'),
         later
       )
@@ -164,13 +168,63 @@ it('carries the earlier journal once for a replacement, including after it has b
       expect(firstFail.outgoing(later)).toEqual(later)
       await firstFail.taken(4)
       const secondTry = structuredAgentSessionRideAlong(
-        { sessionId, journal: failingJournal, record: () => record },
+        { sessionId, journal: flakyJournal, record: () => record },
         submission('fail-2'),
         later
       )
       await secondTry.claim(4, scope)
       await secondTry.prepareCatchUp()
-      expect(reads).toBe(1)
+      expect(messageWords(secondTry.outgoing(later))).toContain('[user] Earlier saved message')
+      expect(reads).toBe(2)
+      await secondTry.taken(4)
+      const thirdTry = structuredAgentSessionRideAlong(
+        { sessionId, journal: flakyJournal, record: () => record },
+        submission('fail-3'),
+        later
+      )
+      await thirdTry.claim(4, scope)
+      await thirdTry.prepareCatchUp()
+      expect(thirdTry.outgoing(later)).toEqual(later)
+      expect(reads).toBe(2)
+
+      // Agent-sender turns (body.from) also carry replacement catch-up once and record the receipt.
+      const agentTurnLink: AgentSessionProviderHandleLink = {
+        ...replacement,
+        linkId: 'replacement-agent-from',
+        mintedAtFence: 5
+      }
+      record.providerHandleChain = [...record.providerHandleChain, agentTurnLink]
+      const agentFromBody: AgentJournalMessageItem = {
+        kind: 'message',
+        role: 'user',
+        from: { kind: 'agent', senders: [], orchestration: null },
+        blocks: [{ type: 'text', text: 'Automation finished with status ok' }]
+      }
+      const agentSub: AgentJournalSubmission = {
+        ...submission('agent-from-1'),
+        fence: 5,
+        source: { kind: 'agent' }
+      }
+      const agentRide = structuredAgentSessionRideAlong(
+        { sessionId, journal, record: () => record },
+        agentSub,
+        agentFromBody
+      )
+      await agentRide.claim(5, scope)
+      await agentRide.prepareCatchUp()
+      const deliveredAgent = agentRide.outgoing(agentFromBody)
+      expect(deliveredAgent.from).toEqual(agentFromBody.from)
+      expect(messageWords(deliveredAgent)).toContain('[user] Earlier saved message')
+      expect(messageWords(deliveredAgent)).toContain('Automation finished with status ok')
+      await agentRide.taken(5)
+      const agentRideAgain = structuredAgentSessionRideAlong(
+        { sessionId, journal, record: () => record },
+        { ...agentSub, clientMessageId: 'agent-from-2' },
+        agentFromBody
+      )
+      await agentRideAgain.claim(5, scope)
+      await agentRideAgain.prepareCatchUp()
+      expect(agentRideAgain.outgoing(agentFromBody)).toEqual(agentFromBody)
     } finally {
       await journal.close()
     }

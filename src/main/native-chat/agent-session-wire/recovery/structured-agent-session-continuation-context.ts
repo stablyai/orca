@@ -108,7 +108,8 @@ export async function writeContinuationContext({
   }
   if (allowExcerpt && maxSnapshotBytes !== undefined) {
     const estimatedBytes = continued
-      ? context.continued.reduce((sum, part) => sum + part.bytes, 0)
+      ? Buffer.byteLength(formatted.join('\n\n'), 'utf8') +
+        context.continued.reduce((sum, part) => sum + part.bytes, 0)
       : Buffer.byteLength(text, 'utf8')
     if (estimatedBytes > maxSnapshotBytes) {
       return { status: 'current', capturedText }
