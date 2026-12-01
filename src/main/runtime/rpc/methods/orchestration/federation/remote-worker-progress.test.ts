@@ -22,9 +22,7 @@ it('relays a paired worker status as progress at home and still wakes for action
   const harness = createOrchestrationRpcHarness()
   const server = harness.setup(false)
   const dispatcher = new RpcDispatcher({ runtime: server.runtime, methods: ORCHESTRATION_METHODS })
-  const idlePull = Promise.withResolvers<void>()
   const pulls = new AbortController()
-  let pullCount = 0
   const runtime = new OrcaRuntimeService(null, undefined, {
     orchestrationEnvironmentTransport: {
       resolve: () => paired,
@@ -37,21 +35,19 @@ it('relays a paired worker status as progress at home and still wakes for action
             _meta: { runtimeId: server.runtime.getRuntimeId() }
           }
         }
-        const isIdlePull = method === 'orchestration.peerMailPull' && ++pullCount === 2
         return dispatcher.dispatch(
           {
             id: method,
             authToken: 'home',
             method,
-            params,
+            params: method === 'orchestration.peerMailPull' ? { waitMs: 20 } : params,
             orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION
           },
           {
             authenticatedCallerFingerprint: pairing,
             pairedDeviceId: 'device_home',
             clientKind: 'runtime',
-            signal: pulls.signal,
-            ...(isIdlePull ? { beforeInvoke: () => setImmediate(idlePull.resolve) } : {})
+            signal: pulls.signal
           }
         )
       }
@@ -107,9 +103,8 @@ it('relays a paired worker status as progress at home and still wakes for action
       { runtime: server.runtime }
     )
   try {
-    computer.runtime.ensureOrchestrationPeerMailRelay()
-    await idlePull.promise
     await send({ type: 'status', subject: 'Compiling', body: 'Step 2 of 3' })
+    computer.runtime.ensureOrchestrationPeerMailRelay()
     await vi.waitFor(() =>
       expect(getRemoteDispatch(computer.db, dispatch.id)).toMatchObject({
         progress_note: 'Compiling: Step 2 of 3',

@@ -1,7 +1,6 @@
 import { OrchestrationError } from '../../orchestration-error'
 import type { DispatchContextRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
-import { notifyPeerMailQueued } from '../../federation/peer-mail/peer-mail-waiters'
 
 /** Update progress_note/progress_updated_at on an active dispatch inside an existing transaction. */
 export function updateDispatchProgressNoteInTransaction(
@@ -38,9 +37,6 @@ export function recordWorkerProgress(
       'dispatch_not_found',
       `Dispatch ${params.dispatchId} was not found.`
     )
-  }
-  if (this.getPeerRun(reloaded.run_id)?.state === 'open') {
-    notifyPeerMailQueued(this.db)
   }
   return reloaded
 }
