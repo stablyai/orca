@@ -17,9 +17,8 @@ import { WORKTREE_TRASH_SIBLING_PATTERN } from './worktree-trash-rename'
 import {
   applyPinnedIdentities,
   createPinnedDirectoryIdentities,
-  makeVerifiedStep,
   normalizeSweepPath,
-  readRealDirectoryIdentity,
+  readVerifiedDirectoryStep,
   recordPinnedIdentity,
   resolvePinnedDirectoryStates,
   verifyDirectoryChain,
@@ -73,8 +72,7 @@ export async function sweepStaleWorktreeTrash(
     if (signal?.aborted) {
       break
     }
-    const verifiedChain = await verifyDirectoryChain(candidate.chain, pinnedIdentities)
-    if (!verifiedChain || signal?.aborted) {
+    if (!(await verifyDirectoryChain(candidate.chain, pinnedIdentities)) || signal?.aborted) {
       continue
     }
     let entries: string[]
@@ -92,17 +90,14 @@ export async function sweepStaleWorktreeTrash(
         continue
       }
       const entryPath = join(candidate.trashRoot, entry)
-      const entryChain = [...verifiedChain, { path: entryPath, skipAliasScan: true }]
+      const entryChain = [...candidate.chain, { path: entryPath }]
       let verified = false
       try {
         await removeHostTree(entryPath, {
           signal,
           beforeAttempt: async () => {
-            // Re-verify on every attempt so Windows transient-lock retries and post-prepass alias replacements cannot slip through.
-            verified =
-              (await verifyDirectoryChain(entryChain, pinnedIdentities, {
-                checkAllAliases: true
-              })) !== null
+            // Re-verify on every attempt so Windows transient-lock retries and ancestor swaps cannot slip through.
+            verified = await verifyDirectoryChain(entryChain, pinnedIdentities)
             return verified
           }
         })
@@ -122,8 +117,7 @@ export async function sweepStaleWorktreeTrash(
     if (
       !signal?.aborted &&
       removedFromCandidate === entries.length &&
-      (await verifyDirectoryChain(verifiedChain, pinnedIdentities, { checkAllAliases: true })) !==
-        null &&
+      (await verifyDirectoryChain(candidate.chain, pinnedIdentities)) &&
       !signal?.aborted
     ) {
       await rmdir(toHostRemovalPath(candidate.trashRoot)).catch(() => {})
@@ -156,15 +150,15 @@ async function collectLegacyTrashRoots(
       if (seenRootKeys.has(resolved)) {
         continue
       }
-      const identity = await readRealDirectoryIdentity(resolved)
-      if (identity === null) {
+      const step = await readVerifiedDirectoryStep(resolved)
+      if (!step) {
         continue
       }
       seenRootKeys.add(resolved)
-      recordPinnedIdentity(pinnedIdentities, resolved, identity)
+      recordPinnedIdentity(pinnedIdentities, step)
       normalizedRoots.push({
         path: resolved,
-        verifiedChain: [makeVerifiedStep(resolved, identity)]
+        verifiedChain: [step]
       })
       continue
     }
@@ -172,7 +166,7 @@ async function collectLegacyTrashRoots(
       continue
     }
     for (const step of input.verifiedChain) {
-      recordPinnedIdentity(pinnedIdentities, step.path, step.identity)
+      recordPinnedIdentity(pinnedIdentities, step)
     }
     const resolved = normalizeSweepPath(input.path)
     if (seenRootKeys.has(resolved)) {
@@ -205,7 +199,7 @@ async function collectLegacyTrashRoots(
       continue
     }
     const directTrashRoot = join(root.path, WORKTREE_TRASH_DIR_NAME)
-    addCandidate(directTrashRoot, [...rootChain, { path: directTrashRoot, skipAliasScan: true }])
+    addCandidate(directTrashRoot, [...rootChain, { path: directTrashRoot }])
 
     let entries
     try {
@@ -232,7 +226,7 @@ async function collectLegacyTrashRoots(
       addCandidate(containerTrashRoot, [
         ...rootChain,
         { path: containerPath },
-        { path: containerTrashRoot, skipAliasScan: true }
+        { path: containerTrashRoot }
       ])
     }
   }
@@ -247,7 +241,7 @@ export async function collectWorktreeTrashSweepRoots(
 ): Promise<WorktreeTrashSweepRoot[]> {
   const { signal } = options
   const rootsByPath = new Map<string, WorktreeTrashSweepRoot>()
-  const workspaceRootIdentities = new Map<string, string | null>()
+  const workspaceRootSteps = new Map<string, VerifiedDirectoryStep | null>()
 
   for (const repo of repos) {
     if (signal?.aborted) {
@@ -263,15 +257,14 @@ export async function collectWorktreeTrashSweepRoots(
         continue
       }
       const workspaceKey = normalizeSweepPath(workspaceRoot)
-      let workspaceIdentity = workspaceRootIdentities.get(workspaceKey)
-      if (workspaceIdentity === undefined) {
-        workspaceIdentity = await readRealDirectoryIdentity(workspaceKey)
-        workspaceRootIdentities.set(workspaceKey, workspaceIdentity)
+      let workspaceStep = workspaceRootSteps.get(workspaceKey)
+      if (workspaceStep === undefined) {
+        workspaceStep = await readVerifiedDirectoryStep(workspaceKey)
+        workspaceRootSteps.set(workspaceKey, workspaceStep)
       }
-      if (workspaceIdentity === null) {
+      if (!workspaceStep) {
         continue
       }
-      const workspaceStep = makeVerifiedStep(workspaceKey, workspaceIdentity)
       if (!rootsByPath.has(workspaceKey)) {
         rootsByPath.set(workspaceKey, { path: workspaceKey, verifiedChain: [workspaceStep] })
       }
@@ -288,11 +281,11 @@ export async function collectWorktreeTrashSweepRoots(
       if (rootsByPath.has(repoKey)) {
         continue
       }
-      const repoRootIdentity = await readRealDirectoryIdentity(repoRoot)
-      if (repoRootIdentity !== null) {
+      const repoStep = await readVerifiedDirectoryStep(repoKey)
+      if (repoStep) {
         rootsByPath.set(repoKey, {
-          path: repoRoot,
-          verifiedChain: [workspaceStep, makeVerifiedStep(repoRoot, repoRootIdentity)]
+          path: repoKey,
+          verifiedChain: [workspaceStep, repoStep]
         })
       }
     } catch {
