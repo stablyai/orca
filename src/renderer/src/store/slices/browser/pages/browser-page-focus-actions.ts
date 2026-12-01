@@ -55,7 +55,8 @@ export function createBrowserPageFocusActions(
           get(),
           worktreeId,
           browserPageId,
-          focusedPage?.browserRuntimeEnvironmentId
+          focusedPage?.browserRuntimeEnvironmentId,
+          { surfaced: surfacePane }
         ) &&
         typeof window !== 'undefined' &&
         window.api?.browser

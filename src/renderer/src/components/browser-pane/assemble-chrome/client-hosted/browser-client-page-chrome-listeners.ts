@@ -53,6 +53,7 @@ export function bindBrowserClientPageChromeListeners(
           faviconDocumentUrlByGuest.set(webview, documentUrl)
         }
         updatePageState(browserPageId, { faviconUrl: icon })
+        publishFavicon(icon)
       }
     )
   }

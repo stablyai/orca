@@ -144,7 +144,8 @@ export function createBrowserTabFocusActions(
           get(),
           workspace.worktreeId,
           workspace.activePageId,
-          activePage?.browserRuntimeEnvironmentId
+          activePage?.browserRuntimeEnvironmentId,
+          { scopeWorktreeId: targetWorktreeId ?? workspace.worktreeId }
         ) &&
         typeof window !== 'undefined' &&
         window.api?.browser

@@ -20,7 +20,7 @@ export async function createClientHostedTabBesideBrowserPage(args: {
   activate: boolean
   placementPreference?: 'auto' | 'client'
   onOpened?: (pageId: string) => void
-}): Promise<{ browserPageId: string }> {
+}): Promise<{ browserPageId: string; worktreeId: string }> {
   const store = useAppStore.getState()
   const sourcePage = findPage(store.browserPagesByWorkspace, args.sourcePageId)
   const handle = store.remoteBrowserPageHandlesByPageId?.[args.sourcePageId]
@@ -63,7 +63,7 @@ export async function createClientHostedTabBesideBrowserPage(args: {
   if (!created || !materializedPageId) {
     throw new Error('Could not open the browser tab on this device.')
   }
-  return { browserPageId: materializedPageId }
+  return { browserPageId: materializedPageId, worktreeId }
 }
 
 export function openClientHostedUrlBesideBrowserPage(args: {

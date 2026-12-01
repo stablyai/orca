@@ -60,8 +60,10 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
           activate: data.activate === true,
           placementPreference: 'client'
         }).then(
-          ({ browserPageId }) =>
-            window.api.ui.replyTabCreate({ requestId: data.requestId, browserPageId }),
+          ({ browserPageId, worktreeId }) => {
+            acquireBrowserAutomationBootstrapLease(worktreeId, browserPageId)
+            window.api.ui.replyTabCreate({ requestId: data.requestId, browserPageId })
+          },
           (err: unknown) =>
             window.api.ui.replyTabCreate({
               requestId: data.requestId,

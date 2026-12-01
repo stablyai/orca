@@ -5,6 +5,9 @@ import type { RuntimeBrowserCommandHost } from '../commands/browser-command-cont
 import type { BrowserTabSplitDirection } from '../../../../shared/browser/workspaces/browser-tab-split-direction'
 import type { BrowserTabCreateRequest } from '../../../../shared/browser/workspaces/browser-tab-create-request'
 
+// Covers placement probe (15s) + browser.tabCreate (15s) + snapshot refresh (15s) + materialization (8s).
+const CLIENT_HOSTED_TAB_CREATE_TIMEOUT_MS = 60_000
+
 export async function createBrowserTabInRenderer(
   host: Pick<RuntimeBrowserCommandHost, 'getAuthoritativeWindowId'>,
   url: string,
@@ -42,7 +45,7 @@ export async function createBrowserTabInRenderer(
     channel: 'browser:requestTabCreate',
     replyChannel: 'browser:tabCreateReply',
     payload: request,
-    timeoutMs: clientHostedSourcePageId ? 25_000 : 10_000,
+    timeoutMs: clientHostedSourcePageId ? CLIENT_HOSTED_TAB_CREATE_TIMEOUT_MS : 10_000,
     timeoutMessage: 'Tab creation timed out'
   })
   if (reply.error) {

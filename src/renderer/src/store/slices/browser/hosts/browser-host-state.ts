@@ -116,10 +116,18 @@ export function isDesktopActiveTrackedBrowserPage(
   state: AppState,
   worktreeId: string,
   browserPageId: string,
-  browserRuntimeEnvironmentId: string | null | undefined
+  browserRuntimeEnvironmentId: string | null | undefined,
+  options?: { surfaced?: boolean; scopeWorktreeId?: string }
 ): boolean {
   if (isLocalBrowserPageOwner(state, worktreeId, browserRuntimeEnvironmentId)) {
     return true
+  }
+  // Client-hosted pages have no local per-worktree bridge; only a surfaced active-worktree page is globally active.
+  if (
+    options?.surfaced === false ||
+    (options?.scopeWorktreeId ?? worktreeId) !== state.activeWorktreeId
+  ) {
+    return false
   }
   const handle = state.remoteBrowserPageHandlesByPageId[browserPageId]
   return Boolean(handle && isClientHostedBrowserPageHandle(handle))
