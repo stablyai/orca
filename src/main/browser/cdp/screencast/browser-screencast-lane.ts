@@ -29,6 +29,7 @@ type BrowserScreencastLaneDeps = {
   enqueue: (work: () => Promise<void>) => Promise<void>
   readZoomFactor: () => number
   applyDeviceMetricsOverride: () => Promise<void>
+  invalidateDeviceMetrics?: () => void
   runExclusiveCapture: (capture: () => Promise<void>) => Promise<void>
   observeGuestViewSize: (metadata: BrowserScreencastFrameMetadata) => boolean
   sendPageCommand: GuestSessionCdpSender
@@ -119,8 +120,14 @@ export function createBrowserScreencastLane(
       )
       framePacer.queueFrame(frame)
     },
+    isDuplicateRawLiveFrame: framePacer.isDuplicateRawLiveFrame,
     ackScreencastFrame: framePacer.ackFrame,
-    scheduleNavigationFrameCapture: snapshotCapture.scheduleNavigationFrameCapture,
+    scheduleNavigationFrameCapture: (reason) => {
+      if (reason === 'viewport-recovery') {
+        deps.invalidateDeviceMetrics?.()
+      }
+      snapshotCapture.scheduleNavigationFrameCapture(reason)
+    },
     clearNavigationCaptureTimer: snapshotCapture.clearNavigationCaptureTimer,
     bumpSnapshotGeneration: snapshotCapture.bumpGeneration,
     observeGuestViewSize: deps.observeGuestViewSize
@@ -134,6 +141,7 @@ export function createBrowserScreencastLane(
     motionQuality.dispose()
     snapshotCapture.clearNavigationCaptureTimer()
     framePacer.clearPending()
+    framePacer.invalidateRawDuplicateCache()
     deps.onStopped()
   }
 
@@ -192,6 +200,7 @@ export function createBrowserScreencastLane(
     },
     setViewport: (viewport) => {
       Object.assign(options, viewport)
+      framePacer.invalidateRawDuplicateCache()
     },
     getSeq: framePacer.getSeq,
     isStopped: () => isClosed() || stopping,

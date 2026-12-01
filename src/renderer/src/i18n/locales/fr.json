@@ -3047,6 +3047,7 @@
           "grokAuthUnreadable": "Impossible de lire le fichier d'authentification Grok",
           "grokBillingConfigMissing": "La réponse de facturation Grok ne contenait pas de configuration",
           "grokBillingUsageMissing": "La réponse de facturation Grok ne contenait pas l'utilisation des crédits",
+          "grokBuild2UsageUnsupported": "L'utilisation de Grok n'est pas encore disponible pour les connexions Grok Build 2.0",
           "grokNotSignedIn": "Non connecté à Grok — exécutez grok login",
           "grokSignInExpired": "La connexion Grok a expiré — exécutez grok sur l'ordinateur où tourne Orca ; connectez-vous si on vous le demande. Aucun message de chat n'est nécessaire.",
           "grokUsageFailedHttp": "Échec de la requête d'utilisation Grok (HTTP {{status}})",
@@ -5585,7 +5586,6 @@
             "omniboxPlaceholderWithHistory": "Recherchez les onglets ouverts, l’historique, les fichiers, les URL, les agents…"
           },
           "TabBarQuickCommandsButton": {
-            "a2c7a33831": "Commande",
             "20bbd75896": "Aucune commande",
             "196593b6a9": "Supprimer {{value0}}",
             "15529ede69": "Modifier {{value0}}",
@@ -5597,7 +5597,13 @@
             "53b17a4b1b": "Impossible de copier",
             "a9a564b7e7": "Copier {{value0}}",
             "69a1441a21": "Rien à copier",
-            "192a4616a5": "Actions de la commande rapide"
+            "192a4616a5": "Actions de la commande rapide",
+            "b82e237a4b": "Plus de commandes rapides",
+            "85482c57bc": "Exécuter la commande rapide",
+            "b775303755": "Exécuter la commande rapide : {{value0}}",
+            "37e1bb90ce": "Exécuter : {{value0}}",
+            "77ac113df0": "Démarrer {{value0}} : {{value1}}",
+            "7b1c9d6ae1": "Exécution"
           },
           "shell": {
             "icons": {
@@ -27828,7 +27834,8 @@
       "precheckDidNotExit": "La vérification préalable ne s'est pas terminée en {{seconds}} s.",
       "newWorkspaceDidNotStart": "Le nouvel espace de travail et son agent n'ont pas démarré en {{seconds}} s.",
       "chatDidNotTakeRun": "Le chat de l'agent n'a pas pris cette exécution en {{seconds}} s.",
-      "terminalDidNotStart": "Le terminal de l'agent n'a pas démarré en {{seconds}} s."
+      "terminalDidNotStart": "Le terminal de l'agent n'a pas démarré en {{seconds}} s.",
+      "runCancelled": "Annulée avant qu’Orca ne la voie se terminer."
     },
     "extraAgentArgs": {
       "errors": {

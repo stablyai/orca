@@ -271,19 +271,12 @@ export async function activateBackendRuntime(
   registerCleanup(() => rpc.stop())
   await timed('rpc', () => rpc.start())
   worktreeRemovalLifetime.resume(() => runtime.finishInterruptedWorktreeRemovals())
-  void Promise.all([
-    import('../workspaces/removal/worktree-trash'),
-    import('../workspaces/removal/worktree-removal-table')
-  ])
-    .then(
-      ([
-        { collectWorktreeTrashSweepRoots, sweepStaleWorktreeTrash },
-        { tryClaimWorktreeTrashPath }
-      ]) =>
-        sweepStaleWorktreeTrash(
-          collectWorktreeTrashSweepRoots(profileStore.getRepos(), profileStore.getSettings()),
-          { tryClaim: tryClaimWorktreeTrashPath, signal: worktreeRemovalLifetime.signal }
-        )
+  void import('../workspaces/removal/worktree-trash')
+    .then(({ collectWorktreeTrashSweepRoots, sweepStaleWorktreeTrash }) =>
+      sweepStaleWorktreeTrash(
+        collectWorktreeTrashSweepRoots(profileStore.getRepos(), profileStore.getSettings()),
+        { signal: worktreeRemovalLifetime.signal }
+      )
     )
     .catch((error) => {
       console.warn('[worktrees] Failed to sweep leftover worktree directories:', error)

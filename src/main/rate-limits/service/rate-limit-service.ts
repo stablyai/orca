@@ -124,22 +124,25 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   }
 
   reconcileProviderUsage(options: { triggerRefresh?: boolean } = {}): boolean {
-    const { nextState, stateChanged, reEnabled } = this.providerUsageGate.reconcileState(
-      this.state,
-      this.usageViewers > 0,
-      (provider) => {
+    const { nextState, stateChanged, reEnabled, configuredOnlyChanged } =
+      this.providerUsageGate.reconcileState(this.state, this.usageViewers > 0, (provider) => {
         this.activeFailureStreakByProvider[provider] = 0
-      }
-    )
+      })
 
     if (stateChanged) {
       this.updateState(nextState)
     }
-    if (options.triggerRefresh !== false && reEnabled && this.shouldBackgroundPoll()) {
+    if (
+      options.triggerRefresh !== false &&
+      (reEnabled || configuredOnlyChanged) &&
+      this.shouldBackgroundPoll()
+    ) {
       if (this.isFetching) {
-        if (this.getActiveWindowRefreshPlan(Date.now()).kind !== 'none') {
+        if (configuredOnlyChanged || this.getActiveWindowRefreshPlan(Date.now()).kind !== 'none') {
           this.fullFetchQueued ??= { force: false }
         }
+      } else if (configuredOnlyChanged) {
+        void this.fetchAll().catch(() => {})
       } else {
         void this.refreshIfWatched()
       }
