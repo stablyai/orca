@@ -5,8 +5,14 @@ import type { PersistedState } from '../../../../shared/orca-profiles/persisted-
 import { DEFAULT_EXPERIMENTAL_SETTINGS } from '../../../../shared/settings/default-experimental-settings'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 
+export const NEW_PROFILE_LINK_SEED = {
+  httpLinkClickBehavior: 'open',
+  openLinksInAppPreferencePrompted: false
+} as const satisfies Partial<GlobalSettings>
+
 /** What the first load would seed for a new profile; writers that run before it must seed the same. */
 export const NEW_PROFILE_COHORT_SEEDS = {
+  ...NEW_PROFILE_LINK_SEED,
   tabSwitchKeybindingSeed: 'done',
   searchKeybindingSeed: 'done',
   nonMacSearchKeybindingSeed: 'done',

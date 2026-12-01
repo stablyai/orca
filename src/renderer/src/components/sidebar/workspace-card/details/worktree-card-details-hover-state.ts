@@ -3,6 +3,15 @@ import { useCallback, useRef, useState } from 'react'
 type WorktreeCardDetailMenu = 'issue' | 'review' | 'link-actions'
 
 export function useWorktreeCardDetailsHoverControl() {
+  const invokerRef = useRef<HTMLAnchorElement | null>(null)
+  const registerInvoker = useCallback((invoker: HTMLAnchorElement | null) => {
+    invokerRef.current = invoker
+  }, [])
+  const focusInvoker = useCallback(() => {
+    if (invokerRef.current?.isConnected) {
+      invokerRef.current.focus({ preventScroll: true })
+    }
+  }, [])
   const [open, setOpen] = useState(false)
   const [contextMenuOpen, setContextMenuOpenState] = useState(false)
   const contextMenuOpenRef = useRef(false)
@@ -102,6 +111,9 @@ export function useWorktreeCardDetailsHoverControl() {
   }, [])
 
   return {
+    registerInvoker,
+    getInvoker: () => invokerRef.current,
+    focusInvoker,
     hoverOpen: open || Boolean(openMenu),
     contextMenuOpen,
     setContextMenuOpen,

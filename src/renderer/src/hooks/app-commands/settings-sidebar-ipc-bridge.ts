@@ -13,6 +13,11 @@ import { showWorkspaceListThen } from '../../components/app-rail/app-rail-naviga
 import { openPluginInstallLink } from '../../store/plugins/navigation/plugin-preview-request'
 import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import {
+  noteIncomingLinkPatch,
+  noteLinkFieldsArrived
+} from '@/lib/links/preferences/link-preference-operation'
+import { linkFieldsOf } from '@/lib/links/preferences/link-preference-publication'
 
 function getShortcutPlatform(): NodeJS.Platform {
   if (navigator.userAgent.includes('Mac')) {
@@ -131,6 +136,7 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
       if (!store.settings) {
         return
       }
+      noteIncomingLinkPatch(updates, store.settings)
       const { worktreeVisibilityDefaults, ...activeOwnerUpdates } = updates
       const settingsUpdates = store.settings.activeRuntimeEnvironmentId
         ? activeOwnerUpdates
@@ -153,6 +159,7 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
             }
           : {})
       })
+      noteLinkFieldsArrived(linkFieldsOf(useAppStore.getState().settings))
       if ('providerAccountOrder' in updates) {
         emitProviderAccountOrderChanged(LOCAL_EXECUTION_HOST_ID)
       }

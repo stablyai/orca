@@ -3,7 +3,7 @@ import type { HttpLinkActionDestinations as TerminalHttpLinkActionDestinations }
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { useAppStore } from '@/store/index'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
-import { httpLinkActionDestinationsFor } from '@/lib/browser/navigation/http-link-destinations'
+import { terminalPaneHttpLinkDestinations } from '../links/http/terminal-pane-http-link-destinations'
 import '@/lib/browser/workspace/workspace-browser-tab-open'
 import { canOpenRemoteLinkInWorkspaceBrowser } from '@/lib/browser/workspace/workspace-browser-route-eligibility'
 import { resolvePaneWslDistro } from '../host-state/terminal-pane-wsl-distro'
@@ -14,7 +14,7 @@ import {
 } from '../links/http/terminal-http-link-source-owner'
 import {
   getTerminalFileOpenHint,
-  getTerminalUrlOpenHint,
+  getTerminalUrlLinkHint,
   terminalUrlOpenHintOptionsFor
 } from '../links/terminal-link-open-hints'
 import type { LinkHandlerDeps } from '../links/files/terminal-link-handlers'
@@ -27,7 +27,7 @@ import type { TerminalPaneLifecycleRefs } from './use-terminal-pane-lifecycle-re
 import { fitAndFocusPanes, fitPanes } from '../viewport/mounted-pane-fit'
 import { registerRuntimeTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import { applyTerminalAppearance } from '../appearance/terminal-appearance'
-import { terminalLinkClickBehaviorFor } from '../links/gestures/terminal-link-click-behavior'
+import { createTerminalPaneLinkActionContext } from './terminal-pane-link-action-context'
 import { createTerminalPanePtyDeps } from './terminal-pane-pty-deps'
 import type { DeferredSplitPaneHandoffHandle } from '../layout/split/deferred-split-pane-handoff'
 import { prepareTerminalPaneScrollback } from './terminal-pane-mount-scrollback'
@@ -51,7 +51,7 @@ export type TerminalPaneMountPreparation = {
   unregisterRuntimeTab: () => void
   fileOpenLinkHint: string
   getPaneLinkCwd: (paneId: number) => string
-  getUrlOpenLinkHint: (paneId: number) => string
+  getUrlOpenLinkHint: (paneId: number, url?: string) => string
   getHttpLinkSourceOwnerForPane: (
     paneId: number
   ) => ReturnType<typeof resolveTerminalHttpLinkSourceOwner>
@@ -60,7 +60,7 @@ export type TerminalPaneMountPreparation = {
     paneId: number,
     url?: string
   ) => TerminalHttpLinkActionDestinations
-  getLinkActionContext: (paneId: number) => TerminalLinkActionContext | null
+  getLinkActionContext: (paneId: number, forHttp?: boolean) => TerminalLinkActionContext | null
   linkDeps: LinkHandlerDeps
   queueResizeAll: (focusActive: boolean) => void
   cancelResizeAll: () => void
@@ -118,41 +118,20 @@ export function prepareTerminalPaneMount(
       deps.worktreeId,
       getHttpLinkSourceOwnerForPane(paneId)
     )
-  const getHttpLinkActionDestinations = (
-    paneId: number,
-    url?: string
-  ): TerminalHttpLinkActionDestinations =>
-    httpLinkActionDestinationsFor(
+  const getHttpLinkActionDestinations = (paneId: number, url?: string) =>
+    terminalPaneHttpLinkDestinations(
       deps.settingsRef.current,
-      getHttpLinkSourceOwnerForPane(paneId),
+      paneTransports.get(paneId),
       canOpenOwnedBrowserForPane(paneId),
       url,
       deps.worktreeId
     )
-  const getLinkActionContext = (paneId: number): TerminalLinkActionContext | null => {
-    const plainClickBehavior = terminalLinkClickBehaviorFor(deps.settingsRef.current)
-    const middleClickBehavior = deps.settingsRef.current?.terminalUrlMiddleClickBehavior ?? 'open'
-    if (plainClickBehavior === 'none' && middleClickBehavior === 'none') {
-      return null
-    }
-    const pane = deps.managerRef.current?.getPanes().find((candidate) => candidate.id === paneId)
-    const pointerGesture = refs.linkPointerGesturesRef.current.get(paneId)
-    const suppression =
-      refs.httpLinkClickFallbackDisposablesRef.current.get(paneId)?.ptyMouseSuppression
-    if (!pane || !pointerGesture || !suppression) {
-      return null
-    }
-    return {
-      paneId,
-      pointerGesture,
-      claimPtyMouse: suppression.claimAction,
-      request: deps.requestTerminalLinkAction,
-      focusTerminal: () => pane.terminal.focus(),
-      plainClickBehavior,
-      middleClickBehavior,
-      sourceOwner: getHttpLinkSourceOwnerForPane(paneId)
-    }
-  }
+  const getLinkActionContext = createTerminalPaneLinkActionContext(
+    deps,
+    refs,
+    getHttpLinkSourceOwnerForPane,
+    getHttpLinkActionDestinations
+  )
   const pathExistsCache: TerminalPathExistsCache = new Map()
   const linkDeps: LinkHandlerDeps = {
     worktreeId: deps.worktreeId,
@@ -231,15 +210,16 @@ export function prepareTerminalPaneMount(
     getTabWideAgentHintLeafId: deps.getTabWideAgentHintLeafId
   })
   const fileOpenLinkHint = getTerminalFileOpenHint()
-  const getUrlOpenLinkHint = (paneId: number): string =>
-    getTerminalUrlOpenHint({
-      ...terminalUrlOpenHintOptionsFor(
+  const getUrlOpenLinkHint = (paneId: number, url?: string): string =>
+    getTerminalUrlLinkHint(
+      deps.settingsRef.current,
+      terminalUrlOpenHintOptionsFor(
         deps.settingsRef.current,
         getHttpLinkSourceOwnerForPane(paneId),
         canOpenOwnedBrowserForPane(paneId)
       ),
-      showActions: terminalLinkClickBehaviorFor(deps.settingsRef.current) === 'actions'
-    })
+      url !== undefined ? getHttpLinkActionDestinations(paneId, url) : undefined
+    )
   return {
     container,
     expandedStyleSnapshots,

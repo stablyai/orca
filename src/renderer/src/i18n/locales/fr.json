@@ -877,6 +877,10 @@
           "performance": "performances"
         }
       },
+      "links": {
+        "heading": "Liens",
+        "headingDescription": "Où s’ouvrent les liens web sur lesquels vous cliquez dans Orca."
+      },
       "sessionHost": {
         "sshDetail": "Les pages de cet hôte SSH s’ouvrent sur cet ordinateur."
       }
@@ -20140,25 +20144,6 @@
           "createFailed": "Impossible de créer un worktree dans {{repo}}."
         }
       },
-      "link": {
-        "routing": {
-          "preference": {
-            "dialog": {
-              "keep": {
-                "orca": {
-                  "button": "Garder Orca"
-                }
-              },
-              "orca": {
-                "button": "Ouvrir dans Orca"
-              },
-              "system": {
-                "button": "Utiliser le navigateur système"
-              }
-            }
-          }
-        }
-      },
       "task": {
         "project": {
           "source": {
@@ -24310,6 +24295,24 @@
         "serverDescription": "Thèmes de terminal utilisés par {{host}} pour les téléphones et terminaux sans interface.",
         "serverLoadFailed": "Impossible de charger les thèmes de terminal depuis {{host}}.",
         "retry": "Réessayer"
+      },
+      "browser": {
+        "openLinks": {
+          "orcaBrowser": "Navigateur Orca",
+          "systemBrowser": "Navigateur système",
+          "ask": "Demander à chaque fois",
+          "openDirectlyIn": "Ouvrir directement dans",
+          "openDirectlyInDescription": "{{modifier}}-clic et le premier choix quand Orca demande.",
+          "title": "Ouvrir les liens",
+          "description": "Liens dans le chat, les terminaux et les boutons. Les liens localhost de cet ordinateur s’ouvrent dans le navigateur Orca.",
+          "search": {
+            "ask": "demander",
+            "system": "navigateur système"
+          }
+        },
+        "terminalLinkClicks": {
+          "plainClickDescription": "Pour les chemins de fichiers dans le terminal. Les liens web suivent « Ouvrir les liens » sauf si les clics sont laissés à l’application du terminal."
+        }
       }
     },
     "agentChildRow": {
@@ -24605,14 +24608,20 @@
       }
     },
     "link": {
-      "routing": {
-        "preference": {
-          "dialog": {
-            "keepInOrcaTitle": "Continuer à ouvrir les liens du terminal dans Orca ?",
-            "openInOrcaTitle": "Ouvrir les liens du terminal dans Orca ?",
-            "shortcutSummary": "{{shortcut}}-clic ouvre votre navigateur système une fois. Modifiez cela dans les Réglages."
-          }
-        }
+      "actions": {
+        "linkSettings": "Réglages des liens",
+        "rememberChoice": "Toujours ouvrir les liens ainsi"
+      },
+      "preferences": {
+        "savedOrca": "Les liens s’ouvriront dans le navigateur Orca",
+        "savedSystem": "Les liens s’ouvriront dans votre navigateur système",
+        "saveFailed": "Impossible d’enregistrer votre choix.",
+        "saveUnknown": "Impossible de confirmer l’enregistrement de votre choix.",
+        "settings": "Réglages"
+      },
+      "discovery": {
+        "title": "Ouvrir les liens dans",
+        "helper": "Modifiable à tout moment dans les paramètres."
       }
     },
     "shared": {

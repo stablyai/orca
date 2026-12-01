@@ -10,6 +10,7 @@ export function ActivityThreadHoverCardRoot({
   closeDelay,
   enabled = true,
   trigger,
+  triggerRef,
   children
 }: {
   open: boolean
@@ -19,6 +20,7 @@ export function ActivityThreadHoverCardRoot({
   closeDelay?: number
   enabled?: boolean
   trigger: React.ReactElement
+  triggerRef?: React.Ref<HTMLAnchorElement>
   children: React.ReactNode
 }): React.JSX.Element {
   const intent = useActivityThreadHoverCardIntent({
@@ -33,6 +35,7 @@ export function ActivityThreadHoverCardRoot({
     <HoverCard open={open} onOpenChange={intent.onOpenChange} openDelay={0} closeDelay={closeDelay}>
       <HoverCardTrigger
         asChild
+        ref={triggerRef}
         data-hover-card-resting={intent.resting ? '' : undefined}
         {...intent.triggerHandlers}
       >

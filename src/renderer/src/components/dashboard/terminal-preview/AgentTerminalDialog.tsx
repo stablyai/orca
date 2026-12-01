@@ -83,6 +83,7 @@ function AgentTerminalFrame({
                   worktreeId: card.worktreeId,
                   executionHostId: card.executionHostId,
                   tabId: card.tabId,
+                  leafId: card.leafId,
                   ptyId: card.ptyId
                 }
               : undefined

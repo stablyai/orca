@@ -7,6 +7,11 @@ import {
   hydrateOwnerWorktreeVisibilityDefaults,
   type WorktreeVisibilityDefaultsByHost
 } from './worktree-visibility-owner-settings'
+import { hydrateOwnerWorktreeVisibilityDefaults } from './worktree-visibility-owner-settings'
+import {
+  applyArrivedLinkFields,
+  withCurrentLinkFields
+} from '@/lib/links/preferences/link-preference-publication'
 
 export type SettingsStateSetter = Parameters<StateCreator<AppState, [], []>>[0]
 type SettingsStateGetter = Parameters<StateCreator<AppState, [], []>>[1]
@@ -92,6 +97,7 @@ export async function fetchSettingsWithOwnerHydration(args: {
   let ownerHydrationStarted = false
   try {
     const localSettings = (await window.api.settings.get()) as GlobalSettings
+    applyArrivedLinkFields(args.set, localSettings)
     if (!shouldPublishSettings()) {
       return
     }
@@ -128,7 +134,7 @@ export function startOwnerWorktreeVisibilityDefaultsHydration(args: {
 }): Promise<void> {
   if (args.deferPublication) {
     args.set((state) => ({
-      settings: args.settings,
+      settings: withCurrentLinkFields(args.settings, state.settings),
       worktreeVisibilityDefaultsByHost: args.settings.worktreeVisibilityDefaults
         ? {
             ...state.worktreeVisibilityDefaultsByHost,
@@ -147,7 +153,7 @@ export function startOwnerWorktreeVisibilityDefaultsHydration(args: {
       args.set((state) => ({
         settings:
           state.settings === settingsAtHydrationStart
-            ? hydrated.settings
+            ? withCurrentLinkFields(hydrated.settings, state.settings)
             : mergeOwnerDefaultsIntoCurrentSettings(state.settings, hydrated.settings),
         worktreeVisibilityDefaultsByHost: mergeHydratedOwnerDefaults(
           state.worktreeVisibilityDefaultsByHost,

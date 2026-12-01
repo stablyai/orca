@@ -10,6 +10,10 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import type { WorktreeVisibilityDefaults } from '../../../../../shared/repository/repo-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { AppState } from '../../types'
+import {
+  applyArrivedLinkFields,
+  withCurrentLinkFields
+} from '@/lib/links/preferences/link-preference-publication'
 import type { SettingsStateSetter } from './settings-owner-hydration-publication'
 
 function writeRuntimeWorktreeVisibilityDefaults(
@@ -93,6 +97,9 @@ export async function persistVisibilityAwareSettings(args: {
       Object.keys(localUpdates).length > 0
         ? await writeLocalSettings(localUpdates)
         : currentSettings
+    if (Object.keys(localUpdates).length > 0) {
+      applyArrivedLinkFields(set, localSettings)
+    }
     let nextSettings = localSettings
     if (target.environmentId === supportedRuntimeEnvironmentId) {
       let result: { settings: Partial<GlobalSettings> }
@@ -112,7 +119,10 @@ export async function persistVisibilityAwareSettings(args: {
             return {
               settings:
                 stillFocused && defaults
-                  ? { ...localSettings, worktreeVisibilityDefaults: defaults }
+                  ? withCurrentLinkFields(
+                      { ...localSettings, worktreeVisibilityDefaults: defaults },
+                      state.settings
+                    )
                   : state.settings
             }
           })
@@ -135,7 +145,9 @@ export async function persistVisibilityAwareSettings(args: {
       const stillFocused =
         currentTarget.kind === 'environment' && currentTarget.environmentId === target.environmentId
       return {
-        settings: stillFocused ? nextSettings : state.settings,
+        settings: stillFocused
+          ? withCurrentLinkFields(nextSettings, state.settings)
+          : state.settings,
         worktreeVisibilityDefaultsByHost:
           target.environmentId === supportedRuntimeEnvironmentId &&
           nextSettings?.worktreeVisibilityDefaults
@@ -150,6 +162,7 @@ export async function persistVisibilityAwareSettings(args: {
     return
   }
   const nextSettings = await writeLocalSettings(normalizedUpdates)
+  applyArrivedLinkFields(set, nextSettings)
   onAcknowledged?.(nextSettings)
   if (!shouldPublish()) {
     return

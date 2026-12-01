@@ -68,6 +68,8 @@ export function AgentTerminalPreview({
   const containerRef = useRef<HTMLDivElement>(null)
   const terminalRef = useRef<Terminal | null>(null)
   const [linkRequest, setLinkRequest] = useState<LinkActionRequest | null>(null)
+  const discovery = linkRequest?.discovery
+  useLayoutEffect(() => discovery?.dispose, [discovery])
   const linkSourceRef = useRef(linkSource)
   const browserForegroundRef = useRef(onBrowserForeground)
   const settings = useAppStore((state) => state.settings)
@@ -140,6 +142,8 @@ export function AgentTerminalPreview({
         getSource: () => linkSourceRef.current,
         onForegroundOpen: () => browserForegroundRef.current,
         request: setLinkRequest,
+        close: (dismissed) =>
+          setLinkRequest((current) => closeLinkActionRequest(current, dismissed)),
         sendInput,
         defaultHandlers: linkDefaults
       })

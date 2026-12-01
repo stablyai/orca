@@ -1,7 +1,4 @@
-import type {
-  HttpLinkActionDestinations as TerminalHttpLinkActionDestinations,
-  HttpLinkRoutingPreferenceRequester as TerminalLinkRoutingPreferenceRequester
-} from '@/lib/browser/navigation/http-link-destinations'
+import type { HttpLinkActionDestinations as TerminalHttpLinkActionDestinations } from '@/lib/browser/navigation/http-link-destinations'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
@@ -12,7 +9,8 @@ import type { TerminalLinkActionContext } from './terminal-link-action-request'
 import {
   type LinkHandlerDeps,
   createFilePathLinkProvider,
-  installFilePathLinkClickFallback
+  installFilePathLinkClickFallback,
+  terminalFileFallbackWins
 } from './files/terminal-link-handlers'
 import { createTerminalHandleLinkProvider } from './handles/terminal-handle-links'
 import { installTerminalLinkifierClickPriming } from './gestures/terminal-linkifier-click-priming'
@@ -50,15 +48,14 @@ type PaneLinkContext = {
   >
   linkDeps: LinkHandlerDeps
   fileOpenLinkHint: string
-  requestOpenLinksInAppPreference: TerminalLinkRoutingPreferenceRequester
   getHttpLinkSourceOwnerForPane: (paneId: number) => HttpLinkSourceOwner
   getHttpLinkActionDestinations: (
     paneId: number,
     url?: string
   ) => TerminalHttpLinkActionDestinations
-  getLinkActionContext: (paneId: number) => TerminalLinkActionContext | null
+  getLinkActionContext: (paneId: number, forHttp?: boolean) => TerminalLinkActionContext | null
   getPaneLinkCwd: (paneId: number) => string
-  getUrlOpenLinkHint: (paneId: number) => string
+  getUrlOpenLinkHint: (paneId: number, url?: string) => string
   onShowSessionRestoredBanner: (paneId: number) => void
   ptyStartup: Parameters<typeof seedStartupSessionRestoredBanner>[0]
 }
@@ -71,7 +68,6 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
     refs,
     linkDeps,
     fileOpenLinkHint,
-    requestOpenLinksInAppPreference,
     getHttpLinkSourceOwnerForPane,
     getHttpLinkActionDestinations,
     getLinkActionContext,
@@ -113,9 +109,10 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
     pane.id,
     installHttpLinkClickFallback(pane.terminal, {
       ...linkDeps,
+      fileFallbackWins: (event) =>
+        terminalFileFallbackWins(pane.id, pane.terminal, event, linkDeps),
       getSourceOwner: () => getHttpLinkSourceOwnerForPane(pane.id),
-      requestOpenLinksInAppPreference,
-      getLinkActionContext: () => getLinkActionContext(pane.id),
+      getLinkActionContext: () => getLinkActionContext(pane.id, true),
       getActionDestinations: (url) => getHttpLinkActionDestinations(pane.id, url)
     })
   )
@@ -188,8 +185,7 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
         startupCwd: getPaneLinkCwd(pane.id),
         runtimeEnvironmentId: linkDeps.getRuntimeEnvironmentIdForPane?.(pane.id) ?? null,
         sourceOwner: getHttpLinkSourceOwnerForPane(pane.id),
-        requestOpenLinksInAppPreference,
-        linkActionContext: getLinkActionContext(pane.id),
+        linkActionContext: getLinkActionContext(pane.id, true),
         actionDestinations: getHttpLinkActionDestinations(pane.id, text)
       })
       if (handled) {
@@ -199,7 +195,7 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
     hover: (_event, text) => {
       oscTooltipHoverToken += 1
       const hoverToken = oscTooltipHoverToken
-      const hint = getUrlOpenLinkHint(pane.id)
+      const hint = getUrlOpenLinkHint(pane.id, text)
       pane.linkTooltip.textContent = `${text} (${hint})`
       pane.linkTooltip.style.display = ''
       void formatTerminalUrlTooltip(text, hint, getHttpLinkSourceOwnerForPane(pane.id)).then(

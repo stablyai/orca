@@ -1,3 +1,4 @@
+import { NEW_PROFILE_LINK_SEED } from '../../persistence/loading-store/profile-loading/new-profile-cohort-seeds'
 import type {
   TransferOrcaProfileProjectArgs,
   TransferOrcaProfileProjectResult
@@ -106,6 +107,9 @@ export function transferOrcaProfileProject(
     includeSessions: args.mode === 'move'
   })
   const targetAfterState = applyPayloadToTarget(targetState, payload)
+  if (targetSnapshot.revision === 0) {
+    targetAfterState.settings = { ...targetAfterState.settings, ...NEW_PROFILE_LINK_SEED }
+  }
   const sourceAfterState =
     args.mode === 'move' ? removeSourceRepo(sourceState, sourceRepo.id) : undefined
   if (targetSnapshot.documents === undefined || targetSnapshot.revision === undefined) {

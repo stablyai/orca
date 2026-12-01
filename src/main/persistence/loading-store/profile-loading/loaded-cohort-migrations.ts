@@ -17,6 +17,7 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 import {
   isTelemetryOnlyProfile,
   NEW_PROFILE_COHORT_SEEDS,
+  NEW_PROFILE_LINK_SEED,
   NEW_PROFILE_WORKTREE_CARD_NOTICES,
   ONE_SHOT_MIGRATION_MARKERS
 } from './new-profile-cohort-seeds'
@@ -29,6 +30,9 @@ export class LoadedCohortMigrationOperations {
   /** Freezes each rollout's new-or-existing cohort on first load, before a save makes a fresh install look existing. */
   migrateCohortSeeds(state: PersistedState, fileExistedOnLoad: boolean): PersistedState {
     const existingProfile = fileExistedOnLoad && !isTelemetryOnlyProfile(state)
+    state = mapLinkOpenMode(state, existingProfile, () => {
+      this.runtime.loadNeedsSave = true
+    })
     for (const key of [
       'tabSwitchKeybindingSeed',
       'searchKeybindingSeed',
@@ -320,6 +324,31 @@ export class LoadedCohortMigrationOperations {
         }
       }
     }
+  }
+}
+
+/** A stored mode wins; otherwise new profiles get the seed and existing ones keep today's terminal behavior. */
+function mapLinkOpenMode(
+  state: PersistedState,
+  existingProfile: boolean,
+  markSave: () => void
+): PersistedState {
+  const saved: Record<string, unknown> = isRecord(state.settings) ? state.settings : {}
+  if (saved.httpLinkClickBehavior === 'ask' || saved.httpLinkClickBehavior === 'open') {
+    return state
+  }
+  markSave()
+  if (!existingProfile) {
+    return { ...state, settings: { ...state.settings, ...NEW_PROFILE_LINK_SEED } }
+  }
+  // Mirrors terminalLinkClickBehaviorFor on raw fields: only the Actions popover meant "ask".
+  const asks =
+    saved.terminalLinkClickBehavior !== 'open' &&
+    saved.terminalLinkClickBehavior !== 'none' &&
+    saved.terminalLinkActionPopoverEnabled !== false
+  return {
+    ...state,
+    settings: { ...state.settings, httpLinkClickBehavior: asks ? 'ask' : 'open' }
   }
 }
 

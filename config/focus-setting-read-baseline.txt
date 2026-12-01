@@ -199,7 +199,7 @@
 1 src/renderer/src/hooks/useEditorExternalWatch.ts
 1 src/renderer/src/hooks/useIpcEvents.ts
 1 src/renderer/src/lib/agent-session/resume/history/launch-ai-vault-session.ts
-6 src/renderer/src/lib/browser/navigation/http-link-destinations.ts
+4 src/renderer/src/lib/browser/navigation/http-link-destinations.ts
 1 src/renderer/src/lib/browser/navigation/http-link-localhost-route.ts # extracted from http-link-routing.ts
 1 src/renderer/src/lib/browser/navigation/http-link-routing.ts
 2 src/renderer/src/lib/browser/workspace/workspace-browser-tab-open.ts

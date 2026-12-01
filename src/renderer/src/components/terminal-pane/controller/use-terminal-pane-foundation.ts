@@ -99,6 +99,8 @@ export function useTerminalPaneFoundation(props: TerminalPaneProps) {
   const [paneLayoutRevision, setPaneLayoutRevision] = useState(0)
   const [terminalLinkActionRequest, setTerminalLinkActionRequest] =
     useState<TerminalLinkActionRequest | null>(null)
+  const discovery = terminalLinkActionRequest?.discovery
+  useLayoutEffect(() => discovery?.dispose, [discovery])
   const requestTerminalLinkAction = useCallback((request: TerminalLinkActionRequest) => {
     setTerminalLinkActionRequest(request)
   }, [])

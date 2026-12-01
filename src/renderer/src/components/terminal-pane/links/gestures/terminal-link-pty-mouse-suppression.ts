@@ -23,7 +23,8 @@ export function installTerminalLinkPtyMouseSuppression(
   terminal: Terminal,
   shouldSuppressMouseEvent: (event: MouseEvent) => boolean,
   shouldDeferPlainMouseEvent: (event: MouseEvent) => boolean = () => false,
-  shouldContinueDeferring: (event: MouseEvent) => boolean = () => true
+  shouldContinueDeferring: (event: MouseEvent) => boolean = () => true,
+  shouldDeferDirectMouseEvent: (event: MouseEvent) => boolean = () => false
 ): TerminalLinkPtyMouseSuppression {
   const terminalElement = terminal.element
   const ownerDocument = terminalElement?.ownerDocument
@@ -74,11 +75,12 @@ export function installTerminalLinkPtyMouseSuppression(
     capturesPtyInput = true
   }
   const handleMouseDown = (event: MouseEvent): void => {
+    finishDeferredInput()
     if (
-      (isTerminalLinkActionActivation(event) || isTerminalMiddleClickActivation(event)) &&
-      shouldDeferPlainMouseEvent(event)
+      ((isTerminalLinkActionActivation(event) || isTerminalMiddleClickActivation(event)) &&
+        shouldDeferPlainMouseEvent(event)) ||
+      (isTerminalLinkDirectActivation(event) && shouldDeferDirectMouseEvent(event))
     ) {
-      finishDeferredInput()
       deferredPtyInput = []
       addDeferredListeners()
       captureCurrentMouseEvent()
@@ -131,7 +133,8 @@ export function installTerminalLinkPtyMouseSuppression(
     ownerWindow?.addEventListener('mousedown', releaseCurrentMouseEvent)
     ownerWindow?.addEventListener('mousemove', releaseCurrentMouseEvent)
     ownerWindow?.addEventListener('mouseup', releaseCurrentMouseEvent)
-    ownerWindow?.addEventListener('mouseup', queueDeferredInputFallback)
+    // The winning file handler can stop mouseup before it reaches the window.
+    ownerDocument?.addEventListener('mouseup', queueDeferredInputFallback, CAPTURE_LISTENER_OPTIONS)
     ownerWindow?.addEventListener('click', queueDeferredInputFallback)
     ownerWindow?.addEventListener('blur', handleBlur)
   }
@@ -155,7 +158,11 @@ export function installTerminalLinkPtyMouseSuppression(
     ownerWindow?.removeEventListener('mousedown', releaseCurrentMouseEvent)
     ownerWindow?.removeEventListener('mousemove', releaseCurrentMouseEvent)
     ownerWindow?.removeEventListener('mouseup', releaseCurrentMouseEvent)
-    ownerWindow?.removeEventListener('mouseup', queueDeferredInputFallback)
+    ownerDocument?.removeEventListener(
+      'mouseup',
+      queueDeferredInputFallback,
+      CAPTURE_LISTENER_OPTIONS
+    )
     ownerWindow?.removeEventListener('click', queueDeferredInputFallback)
     ownerWindow?.removeEventListener('blur', handleBlur)
   }
@@ -164,7 +171,7 @@ export function installTerminalLinkPtyMouseSuppression(
   terminalElement?.addEventListener('mouseup', queueRestore, CAPTURE_LISTENER_OPTIONS)
   return {
     claimAction: () => {
-      if (deferredPtyInput === null) {
+      if (deferredPtyInput === null || actionClaimed) {
         return false
       }
       actionClaimed = true
