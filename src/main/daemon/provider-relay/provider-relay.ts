@@ -238,7 +238,7 @@ export class ProviderRelay {
 
   /**
    * After a close ends the agent, drains any paused unread stdout to the attached client and waits
-   * for `relayExit` delivery. Returns false only if a replay is still delivering exit to the client.
+   * for `relayExit` delivery. Returns false if delivery is still pending so the host keeps the relay.
    */
   async drainExitForClose(waitMs = RELAY_CLOSE_DRAIN_WAIT_MS): Promise<boolean> {
     const ready = (): boolean =>
@@ -250,7 +250,7 @@ export class ProviderRelay {
       return true
     }
     this.drainingClose = true
-    return this.stdoutPipe.drainForClose(ready, () => this.stdoutEnded, waitMs)
+    return this.stdoutPipe.drainForClose(ready, waitMs)
   }
 
   info(): ProviderRelayInfo {

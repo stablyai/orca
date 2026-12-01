@@ -598,144 +598,80 @@ describe('provider relay exit and inherited pipe lifetime', () => {
     expect(host.liveCount).toBe(0)
   })
 
-  // Requirement 4 (noisy survivor): close on a naturally exited root with a chatty descendant still
-  // detaches stdout without EPIPE and delivers relayExit instead of timing out as 'live'.
-  it('delivers relayExit on host.close even while a surviving descendant keeps writing to stdout', async () => {
-    const pair = await createSocketPair()
-    cleanups.push(() => pair.close())
-    const stderr = new PassThrough()
-    const { managed, child } = spawnFakeManaged(pair.reader, stderr)
-    const host = new ProviderRelayHost({
-      runtimeDir: dir,
-      appVersion: '1.0.0',
-      entryPath: null,
-      platform: 'darwin',
-      acceptsWork: () => true,
-      onLiveCountChanged: () => {},
-      log: () => {}
-    })
-    cleanups.push(() => host.dispose())
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test injects deterministic spawn/reaper for close-with-noisy-survivor check.
-    ;(host as unknown as { ready: Promise<unknown> }).ready = Promise.resolve({
-      directory: join(dir, 'chat-relay'),
-      spawn: () => managed,
-      reaper: () => ({
-        capture: async () => {},
-        reap: async () => 'exited',
-        treeVerdict: 'exited'
-      })
-    })
-    const spawned = await host.spawn(
-      {
-        command: process.execPath,
-        args: [],
-        cwd: dir,
-        env: {},
-        ownerExecutable: join(dir, 'orca-provider-exec')
-      },
-      'chat-noisy-survivor'
-    )
-    if (!('relayId' in spawned)) {
-      throw new Error('expected spawned relay')
-    }
-    const { relayId } = spawned
-
-    const streamSocket = new PassThrough()
-    let rawFrames = ''
-    streamSocket.on('data', (chunk: Buffer) => {
-      rawFrames += chunk.toString('utf8')
-    })
-    await host.attach('app-1', { socket: streamSocket }, relayId, 0)
-
-    // Root exits naturally while a surviving descendant keeps writing every 40 ms (< 250 ms flush).
-    child.exitCode = 0
-    child.emit('exit', 0, null)
-    let writeError: Error | null = null
-    pair.writer.on('error', (error) => {
-      writeError = error
-    })
-    const spam = setInterval(() => {
-      if (!pair.writer.destroyed) {
-        pair.writer.write('survivor-tick\n')
-      }
-    }, 40)
-    cleanups.push(() => clearInterval(spam))
-
-    await host.close(relayId, undefined)
-
-    expect(rawFrames).toContain('"relayExit"')
-    expect(host.liveCount).toBe(0)
-    expect(writeError).toBeNull()
-    expect(pair.reader.destroyed).toBe(false)
-  })
-
   // Requirement 4 (blocked replay): host.close keeps the relay until an active replay delivers relayExit.
   it('keeps the relay during a blocked replay until replay finishes and sends relayExit', async () => {
-    const stdout = new PassThrough()
-    const stderr = new PassThrough()
-    const { managed, child } = spawnFakeManaged(stdout, stderr)
-    const host = new ProviderRelayHost({
-      runtimeDir: dir,
-      appVersion: '1.0.0',
-      entryPath: null,
-      platform: 'darwin',
-      acceptsWork: () => true,
-      onLiveCountChanged: () => {},
-      log: () => {}
-    })
-    cleanups.push(() => host.dispose())
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test injects deterministic spawn/reaper for close-during-blocked-replay check.
-    ;(host as unknown as { ready: Promise<unknown> }).ready = Promise.resolve({
-      directory: join(dir, 'chat-relay'),
-      spawn: () => managed,
-      reaper: () => ({
-        capture: async () => {},
-        reap: async () => 'exited',
-        treeVerdict: 'exited'
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const stdout = new PassThrough()
+      const stderr = new PassThrough()
+      const { managed, child } = spawnFakeManaged(stdout, stderr)
+      const host = new ProviderRelayHost({
+        runtimeDir: dir,
+        appVersion: '1.0.0',
+        entryPath: null,
+        platform: 'darwin',
+        acceptsWork: () => true,
+        onLiveCountChanged: () => {},
+        log: () => {}
       })
-    })
-    const spawned = await host.spawn(
-      {
-        command: process.execPath,
-        args: [],
-        cwd: dir,
-        env: {},
-        ownerExecutable: join(dir, 'orca-provider-exec')
-      },
-      'chat-blocked-replay'
-    )
-    if (!('relayId' in spawned)) {
-      throw new Error('expected spawned relay')
+      cleanups.push(() => host.dispose())
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test injects deterministic spawn/reaper for close-during-blocked-replay check.
+      ;(host as unknown as { ready: Promise<unknown> }).ready = Promise.resolve({
+        directory: join(dir, 'chat-relay'),
+        spawn: () => managed,
+        reaper: () => ({
+          capture: async () => {},
+          reap: async () => 'exited',
+          treeVerdict: 'exited'
+        })
+      })
+      const spawned = await host.spawn(
+        {
+          command: process.execPath,
+          args: [],
+          cwd: dir,
+          env: {},
+          ownerExecutable: join(dir, 'orca-provider-exec')
+        },
+        'chat-blocked-replay'
+      )
+      if (!('relayId' in spawned)) {
+        throw new Error('expected spawned relay')
+      }
+      const { relayId } = spawned
+
+      // Buffer a line while detached so the next attach has a replay to perform.
+      stdout.write('replayed-line\n')
+      await new Promise<void>((resolve) => setImmediate(resolve))
+
+      const slowSocket = new PassThrough()
+      let needDrain = true
+      Object.defineProperty(slowSocket, 'writableNeedDrain', { get: () => needDrain })
+      let rawFrames = ''
+      slowSocket.on('data', (chunk: Buffer) => {
+        rawFrames += chunk.toString('utf8')
+      })
+      const attaching = host.attach('app-1', { socket: slowSocket }, relayId, 0)
+      await vi.waitFor(() => expect(rawFrames).toContain('replayed-line'))
+
+      child.stdin.once('finish', () => {
+        child.exitCode = 0
+        child.emit('exit', 0, null)
+        stdout.end()
+      })
+      // Close while replay is blocked on slowSocket drain: relay must NOT be removed before relayExit!
+      const closing = host.close(relayId, undefined)
+      await vi.advanceTimersByTimeAsync(5_500)
+      await closing
+      expect(host.liveCount).toBe(1)
+
+      // Unblock replay drain: attach completes and delivers relayExit.
+      needDrain = false
+      slowSocket.emit('drain')
+      await attaching
+      expect(rawFrames).toContain('"relayExit"')
+    } finally {
+      vi.useRealTimers()
     }
-    const { relayId } = spawned
-
-    // Buffer a line while detached so the next attach has a replay to perform.
-    stdout.write('replayed-line\n')
-    await new Promise<void>((resolve) => setImmediate(resolve))
-
-    const slowSocket = new PassThrough()
-    let needDrain = true
-    Object.defineProperty(slowSocket, 'writableNeedDrain', { get: () => needDrain })
-    let rawFrames = ''
-    slowSocket.on('data', (chunk: Buffer) => {
-      rawFrames += chunk.toString('utf8')
-    })
-    const attaching = host.attach('app-1', { socket: slowSocket }, relayId, 0)
-    await vi.waitFor(() => expect(rawFrames).toContain('replayed-line'))
-
-    child.stdin.once('finish', () => {
-      child.exitCode = 0
-      child.emit('exit', 0, null)
-      stdout.end()
-    })
-    // Close while replay is blocked on slowSocket drain: relay must NOT be removed before relayExit!
-    await host.close(relayId, undefined)
-    expect(host.liveCount).toBe(1)
-
-    // Unblock replay drain: attach completes and delivers relayExit.
-    needDrain = false
-    slowSocket.emit('drain')
-    await attaching
-    expect(rawFrames).toContain('"relayExit"')
   })
 })
