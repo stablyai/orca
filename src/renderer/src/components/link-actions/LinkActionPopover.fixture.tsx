@@ -24,30 +24,44 @@ const worktree: Worktree = {
   lastActivityAt: 1
 }
 
-export const fileDiff = defineFixture({
-  width: 480,
-  store: {
-    repos: [{ id: 'repo', path: '/repo', displayName: 'repo', badgeColor: '', addedAt: 1 }],
-    worktreesByRepo: { repo: [worktree] }
-  },
-  render: () => (
-    <div className="h-72 bg-background">
-      <LinkActionPopover
-        request={{
-          anchorX: 24,
-          anchorY: 260,
-          restoreFocus: () => {},
-          ...buildFileLinkActions(
-            '/repo/quota_test.go',
-            null,
-            null,
-            { worktreeId: worktree.id, worktreePath: worktree.path, omitOpenInNewTab: true },
-            { kind: 'local' }
-          )
-        }}
-        onClose={() => {}}
-        onOpenSettings={null}
-      />
-    </div>
-  )
-})
+function fileLinkFixture(filePath: string, pathKind: 'file' | 'directory' | 'missing') {
+  return defineFixture({
+    width: 480,
+    setup: () => {
+      window.api.fs.stat = async () => {
+        if (pathKind === 'missing') {
+          throw new Error('ENOENT: no such file or directory')
+        }
+        return { size: 0, isDirectory: pathKind === 'directory', mtime: 1 }
+      }
+    },
+    store: {
+      repos: [{ id: 'repo', path: '/repo', displayName: 'repo', badgeColor: '', addedAt: 1 }],
+      worktreesByRepo: { repo: [worktree] }
+    },
+    render: () => (
+      <div className="h-72 bg-background">
+        <LinkActionPopover
+          request={{
+            anchorX: 24,
+            anchorY: 260,
+            restoreFocus: () => {},
+            ...buildFileLinkActions(
+              filePath,
+              null,
+              null,
+              { worktreeId: worktree.id, worktreePath: worktree.path, omitOpenInNewTab: true },
+              { kind: 'local' }
+            )
+          }}
+          onClose={() => {}}
+          onOpenSettings={null}
+        />
+      </div>
+    )
+  })
+}
+
+export const fileDiff = fileLinkFixture('/repo/quota_test.go', 'file')
+export const directory = fileLinkFixture('/repo/src', 'directory')
+export const deletedFile = fileLinkFixture('/repo/deleted.go', 'missing')

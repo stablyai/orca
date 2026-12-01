@@ -198,7 +198,7 @@ export function buildFileLinkActions(
   const openDiff =
     !worktreeRoot && !looksLikeFolder ? fileLinkDiffAction(mappedPath, fileContext, deps) : null
   const diffRow = openDiff
-    ? { label: t('fileLinks.openInDiffViewer', 'Open in diff viewer'), run: openDiff }
+    ? { label: t('fileLinks.openInDiffViewer', 'Open in diff viewer'), ...openDiff }
     : null
   const secondaryActions = [diffRow, downloadRow, openInGroupRow, revealRow].filter(
     (row) => row !== null

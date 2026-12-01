@@ -7,6 +7,11 @@ import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-st
 import { getRuntimeGitBranchCompare } from '@/runtime/source-control/git/runtime-git-diff-client'
 import { getRuntimeRepoBaseRefDefault } from '@/runtime/source-control/references/runtime-repo-client'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import {
+  isMissingRuntimePathError,
+  statRuntimePath
+} from '@/runtime/files/metadata/runtime-file-metadata-client'
+import type { LinkAction } from '@/components/link-actions/link-action-request'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { terminalFileSourceHost } from './terminal-worktree-path-link'
 import type { TerminalFileContext } from '../../host-files/terminal-file-path-mapping'
@@ -16,7 +21,7 @@ export function fileLinkDiffAction(
   filePath: string,
   context: TerminalFileContext,
   deps: TerminalFileLinkActionDeps
-): (() => Promise<void>) | null {
+): Pick<LinkAction, 'run' | 'isAvailable'> | null {
   if (!context.sourceHostResolved) {
     return null
   }
@@ -30,14 +35,22 @@ export function fileLinkDiffAction(
   if (!worktree || !relativePath) {
     return null
   }
-  return async () => {
+  const gitContext = { ...context, worktreePath: worktree.path }
+  const isAvailable = async (): Promise<boolean> => {
+    try {
+      return !(await statRuntimePath(gitContext, filePath)).isDirectory
+    } catch (error) {
+      // Deleted files can still have working-tree or branch diffs.
+      return isMissingRuntimePathError(error)
+    }
+  }
+  const run = async (): Promise<void> => {
     const isCurrentRequest = beginLinkOpenRequest()
     const options = {
       executionHostId,
       runtimeEnvironmentId: runtimeTargetEnvironmentId(context.target),
       preview: false
     }
-    const gitContext = { ...context, worktreePath: worktree.path }
     try {
       // Read Git rather than stat: deleted files still have a diff.
       const status = await getRuntimeGitStatus(gitContext, { includeLineStats: false })
@@ -101,4 +114,5 @@ export function fileLinkDiffAction(
       })
     }
   }
+  return { run, isAvailable }
 }
