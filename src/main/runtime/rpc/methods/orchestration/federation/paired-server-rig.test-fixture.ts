@@ -70,6 +70,8 @@ function freshState(): RigState {
     refused: 0,
     capable: true,
     connected: true,
+    removed: false,
+    refusing: undefined,
     pulls: []
   }
 }
