@@ -1,5 +1,6 @@
 import { app } from 'electron'
 import { translateMain } from '../../i18n/main-i18n'
+import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
 import type { UpdateCheckOptions, UpdateStatus } from '../../../shared/updater/update-status-types'
 import type {
   RemoteServerUpdateInstallOptions,
@@ -70,7 +71,9 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
     this.assertRemoteServerUpdateAvailable()
     this.assertRemoteUpdaterIdle()
     this.checkForUpdatesFromMenu(options)
-    return this.getRemoteServerUpdaterSnapshot(runtimeId)
+    const snapshot = this.getRemoteServerUpdaterSnapshot(runtimeId)
+    const targetTag = options?.targetTag?.trim()
+    return targetTag ? { ...snapshot, pinnedVersion: normalizeTagToVersion(targetTag) } : snapshot
   }
 
   protected downloadRemoteServerUpdate(runtimeId: string): RemoteServerUpdaterSnapshot {

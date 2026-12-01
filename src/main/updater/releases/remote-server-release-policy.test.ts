@@ -44,8 +44,7 @@ describe('applyClientUpdatePolicyToStatus', () => {
     for (const teamPolicy of [
       { orgIds: ['org'], updateDelayDays: 7 },
       { orgIds: ['org'], minimumVersion: '2.1.0' },
-      { orgIds: ['org'], updateChannel: 'stable' as const },
-      { orgIds: ['org'], disableUpdates: true }
+      { orgIds: ['org'], updateChannel: 'stable' as const }
     ]) {
       const result = applyClientUpdatePolicyToStatus(olderHost, {
         teamPolicy,
@@ -59,6 +58,18 @@ describe('applyClientUpdatePolicyToStatus', () => {
         reason: 'pinned-update-unsupported'
       })
     }
+
+    const disabledOlder = applyClientUpdatePolicyToStatus(olderHost, {
+      teamPolicy: { orgIds: ['org'], disableUpdates: true },
+      emergencyFloor: null,
+      memberChannel: null,
+      getUpdateDelayDays: () => 0
+    })
+    expect(disabledOlder.remoteUpdateSupport).toEqual({
+      installMode: 'interactive',
+      automatic: false,
+      reason: 'updates-disabled-by-policy'
+    })
   })
 
   it('leaves older hosts unchanged when no team policy is active', () => {
@@ -193,6 +204,23 @@ describe('resolveRemoteServerReleaseTarget', () => {
     )
     expect(seenRequiredAsset).toBe('orca-server-sha256sums.txt')
     expect(result).toEqual({ kind: 'target', targetTag: 'v2.1.0', delayedUpdate: null })
+  })
+
+  it('honors desktop memberChannel=rc for stable servers without an explicit prerelease option', async () => {
+    let seenIncludePrerelease: boolean | undefined
+    const result = await resolveRemoteServerReleaseTarget(
+      { currentVersion: '2.0.0', hostPlatform: 'linux', installMode: 'interactive' },
+      {},
+      { emergencyFloor: null, memberChannel: 'rc', getUpdateDelayDays: () => 0 },
+      {
+        fetchReleaseTags: async (_cur, _max, opts) => {
+          seenIncludePrerelease = opts?.includePrerelease
+          return { tags: ['v2.1.0-rc.1'], state: 'ready' }
+        }
+      }
+    )
+    expect(seenIncludePrerelease).toBe(true)
+    expect(result).toEqual({ kind: 'target', targetTag: 'v2.1.0-rc.1', delayedUpdate: null })
   })
 })
 

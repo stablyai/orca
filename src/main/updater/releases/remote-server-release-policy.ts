@@ -7,6 +7,7 @@ import { normalizeUpdateDelayDays, updateDelayDaysToMs } from '../../../shared/u
 import type { DelayedUpdate, UpdateCheckOptions } from '../../../shared/updater/update-status-types'
 import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { REMOTE_SERVER_UPDATE_PINNED_CAPABILITY } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
+import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import type { UpdateCheckVariant } from '../lifecycle/updater-types'
@@ -106,6 +107,12 @@ export function applyClientUpdatePolicyToStatus(
   if (!managesUpdates(effectiveTeam)) {
     return status
   }
+  if (isTeamUpdatesDisabled(effectiveTeam, currentVersion || undefined)) {
+    return {
+      ...status,
+      remoteUpdateSupport: { ...support, automatic: false, reason: 'updates-disabled-by-policy' }
+    }
+  }
   const supportsPinned = status.capabilities?.includes(REMOTE_SERVER_UPDATE_PINNED_CAPABILITY)
   if (!supportsPinned) {
     return {
@@ -113,13 +120,37 @@ export function applyClientUpdatePolicyToStatus(
       remoteUpdateSupport: { ...support, automatic: false, reason: 'pinned-update-unsupported' }
     }
   }
-  if (isTeamUpdatesDisabled(effectiveTeam, currentVersion || undefined)) {
-    return {
-      ...status,
-      remoteUpdateSupport: { ...support, automatic: false, reason: 'updates-disabled-by-policy' }
-    }
-  }
   return status
+}
+
+export function gateStatusResponseWithClientPolicy(
+  response: RuntimeRpcResponse<RuntimeStatus>,
+  settingsReader: RemoteServerPolicySettingsReader | null | undefined
+): RuntimeRpcResponse<RuntimeStatus> {
+  if (!response.ok) {
+    return response
+  }
+  const gated = applyClientUpdatePolicyToStatus(
+    response.result,
+    readDesktopRemoteServerPolicyContext(settingsReader)
+  )
+  return gated === response.result ? response : { ...response, result: gated }
+}
+
+export function rewriteStatusResultWithClientPolicy(
+  result: Record<string, unknown>,
+  settingsReader: RemoteServerPolicySettingsReader | null | undefined
+): boolean {
+  const gated = applyClientUpdatePolicyToStatus(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: applyClientUpdatePolicyToStatus reads only remoteUpdateSupport, appVersion, and capabilities defensively.
+    result as unknown as RuntimeStatus,
+    readDesktopRemoteServerPolicyContext(settingsReader)
+  )
+  if (gated.remoteUpdateSupport === result.remoteUpdateSupport) {
+    return false
+  }
+  result.remoteUpdateSupport = gated.remoteUpdateSupport
+  return true
 }
 
 /** Stateless client check on updater.install: enforces disableUpdates and team version constraints. */
@@ -182,7 +213,7 @@ export async function resolveRemoteServerReleaseTarget(
     team: effectiveTeam,
     variant,
     version: currentVersion,
-    includePrerelease: Boolean(options.includePrerelease),
+    includePrerelease: Boolean(options.includePrerelease) || variant === 'prerelease',
     memberChannel: policyContext.memberChannel,
     ignoreDelay: Boolean(options.ignoreUpdateDelay),
     getUpdateDelayDays: policyContext.getUpdateDelayDays

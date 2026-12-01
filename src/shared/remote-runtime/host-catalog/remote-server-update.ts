@@ -32,6 +32,8 @@ export type RemoteServerUpdaterSnapshot = {
   runtimeId: string
   support: RemoteServerUpdateSupport
   status: UpdateStatus
+  /** Exact version pinned by updater.check({ targetTag }); callers verify download/install stay on it. */
+  pinnedVersion?: string
 }
 
 export type RemoteServerUpdateInstallResult = {

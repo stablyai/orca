@@ -3,9 +3,13 @@ import {
   REMOTE_SERVER_UPDATE_CAPABILITY,
   REMOTE_SERVER_UPDATE_PINNED_CAPABILITY
 } from '../../../../shared/remote-runtime/host-catalog/remote-server-update'
+import { downloadRemoteServerUpdate } from '../../../../shared/remote-runtime/host-updates/remote-server-update-stages'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { enforceRelayedUpdaterFrame } from '../../../runtime/mobile-desktop-relay/mobile-desktop-relay-hosts'
+import { RelayedPhoneReplies } from '../../../runtime/mobile-desktop-relay/relayed-phone-frames'
+import { RUNTIME_PASSTHROUGH_CODES } from '../../../runtime/rpc/runtime-passthrough-codes'
 import { UpdaterRemoteStatus } from '../../../updater/lifecycle/updater-remote-status'
+import { applyClientUpdatePolicyToStatus } from '../../../updater/releases/remote-server-release-policy'
 import { enforceRemoteServerUpdaterPolicy } from './remote-server-updater-policy-gate'
 
 vi.mock('electron', () => ({
@@ -73,13 +77,13 @@ class TestHostUpdater extends UpdaterRemoteStatus {
 }
 
 describe('enforceRemoteServerUpdaterPolicy', () => {
-  it('pins updater.check to the policy-resolved targetTag and overwrites caller-supplied targetTag', async () => {
+  it('pins updater.check to the policy-resolved targetTag and strips overridden caller flags', async () => {
     const decision = await enforceRemoteServerUpdaterPolicy({
       method: 'updater.check',
-      params: { targetTag: 'v9.9.9' },
+      params: { targetTag: 'v9.9.9', includePrerelease: true, includePerfPrerelease: true },
       runtimeId: 'rt_host',
       getPolicyContext: () => ({
-        teamPolicy: { orgIds: ['org'], updateDelayDays: 7 },
+        teamPolicy: { orgIds: ['org'], updateChannel: 'stable', updateDelayDays: 7 },
         emergencyFloor: null,
         memberChannel: null,
         getUpdateDelayDays: () => 0
@@ -124,8 +128,8 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
     expect(legacy).toEqual({ kind: 'forward', params: { includePrerelease: true } })
   })
 
-  it('enforces disableUpdates on both updater.check and updater.install', async () => {
-    for (const method of ['updater.check', 'updater.install'] as const) {
+  it('enforces disableUpdates on updater.check, updater.download, and updater.install', async () => {
+    for (const method of ['updater.check', 'updater.download', 'updater.install'] as const) {
       const decision = await enforceRemoteServerUpdaterPolicy({
         method,
         params: method === 'updater.install' ? { expectedVersion: '2.1.0' } : {},
@@ -174,6 +178,90 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
       runtimeId: 'rt_host'
     })
     expect(matchingHost.restarted).toBe(true)
+    expect(RUNTIME_PASSTHROUGH_CODES.has('remote_update_version_mismatch')).toBe(true)
+  })
+
+  it('downloadRemoteServerUpdate refuses when another client swaps the version during check or download polling', async () => {
+    const support = {
+      installMode: 'interactive' as const,
+      automatic: true,
+      reason: 'available' as const
+    }
+    const baseEntry = {
+      environmentId: 'env_1',
+      name: 'Server',
+      phase: 'available' as const,
+      currentVersion: '2.0.0',
+      targetVersion: '2.1.0',
+      progress: null,
+      runtimeId: 'rt_host',
+      liveTabCount: 0,
+      liveLeafCount: 0,
+      support,
+      error: null
+    }
+    const swappedDuringDownload = await downloadRemoteServerUpdate(
+      baseEntry,
+      {
+        getRuntimeStatus: async () => hostStatus(),
+        getUpdaterStatus: async () => ({
+          appVersion: '2.0.0',
+          runtimeId: 'rt_host',
+          support,
+          status: { state: 'downloaded', version: '2.2.0' }
+        }),
+        check: async () => ({
+          appVersion: '2.0.0',
+          runtimeId: 'rt_host',
+          support,
+          pinnedVersion: '2.1.0',
+          status: { state: 'available', version: '2.1.0', changelog: null }
+        }),
+        download: async () => ({
+          appVersion: '2.0.0',
+          runtimeId: 'rt_host',
+          support,
+          status: { state: 'downloading', version: '2.1.0', percent: 10 }
+        }),
+        install: async () => {
+          throw new Error('should not install')
+        },
+        wait: async () => {}
+      },
+      () => {}
+    )
+    expect(swappedDuringDownload.phase).toBe('failed')
+    expect(swappedDuringDownload.error).toBe('remote_update_version_mismatch')
+
+    const swappedDuringCheck = await downloadRemoteServerUpdate(
+      baseEntry,
+      {
+        getRuntimeStatus: async () => hostStatus(),
+        getUpdaterStatus: async () => ({
+          appVersion: '2.0.0',
+          runtimeId: 'rt_host',
+          support,
+          status: { state: 'available', version: '2.2.0', changelog: null }
+        }),
+        check: async () => ({
+          appVersion: '2.0.0',
+          runtimeId: 'rt_host',
+          support,
+          pinnedVersion: '2.1.0',
+          status: { state: 'checking', userInitiated: true }
+        }),
+        download: async () => {
+          throw new Error('should not download')
+        },
+        install: async () => {
+          throw new Error('should not install')
+        },
+        wait: async () => {}
+      },
+      () => {}
+    )
+    expect(swappedDuringCheck.phase).toBe('failed')
+    expect(swappedDuringCheck.error).toBe('remote_update_version_mismatch')
   })
 })
 
@@ -252,6 +340,36 @@ describe('enforceRelayedUpdaterFrame', () => {
       id: 'req_2',
       ok: false,
       error: { code: 'remote_update_policy_blocked' }
+    })
+
+    // Relayed status.get replies downgrade older hosts to manual when team policy is active.
+    const relayedReplies = new RelayedPhoneReplies(() => 1)
+    relayedReplies.noteForwarded('req_status', {
+      rewriteStatusResult: (result) => {
+        const gated = applyClientUpdatePolicyToStatus(result as unknown as RuntimeStatus, {
+          teamPolicy: { orgIds: ['org'], updateDelayDays: 7 },
+          emergencyFloor: null,
+          memberChannel: null,
+          getUpdateDelayDays: () => 0
+        })
+        if (gated.remoteUpdateSupport === result.remoteUpdateSupport) {
+          return false
+        }
+        result.remoteUpdateSupport = gated.remoteUpdateSupport
+        return true
+      }
+    })
+    const rewritten = relayedReplies.text(
+      JSON.stringify({
+        id: 'req_status',
+        ok: true,
+        result: hostStatus({ capabilities: [REMOTE_SERVER_UPDATE_CAPABILITY] })
+      })
+    )
+    expect(JSON.parse(rewritten!).result.remoteUpdateSupport).toEqual({
+      installMode: 'interactive',
+      automatic: false,
+      reason: 'pinned-update-unsupported'
     })
   })
 })

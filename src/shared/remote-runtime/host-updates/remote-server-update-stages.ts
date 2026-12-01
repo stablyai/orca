@@ -70,6 +70,7 @@ export async function downloadRemoteServerUpdate(
   }
   try {
     let from = options.from
+    let pinnedVersion: string | null = null
     const resumable =
       from?.status.state === 'available' ||
       from?.status.state === 'downloading' ||
@@ -89,6 +90,9 @@ export async function downloadRemoteServerUpdate(
       if (first.status.state === 'error') {
         throw new RemoteServerUpdaterStatusError(first.status)
       }
+      pinnedVersion =
+        first.pinnedVersion?.trim() ||
+        (first.status.state === 'available' ? first.status.version : null)
       from =
         first.status.state === 'available' || first.status.state === 'not-available'
           ? first
@@ -122,6 +126,9 @@ export async function downloadRemoteServerUpdate(
       if (from.status.state !== 'available') {
         throw new Error('remote_update_status_unavailable')
       }
+      if (pinnedVersion && from.status.version !== pinnedVersion) {
+        throw new Error('remote_update_version_mismatch')
+      }
     }
     const offered = from.status
     if (offered.state === 'downloaded') {
@@ -130,10 +137,14 @@ export async function downloadRemoteServerUpdate(
     if (offered.state !== 'available' && offered.state !== 'downloading') {
       throw new Error('remote_update_status_unavailable')
     }
+    const expectedVersion = pinnedVersion ?? offered.version
+    if (offered.version !== expectedVersion) {
+      throw new Error('remote_update_version_mismatch')
+    }
     next = {
       ...next,
       phase: 'downloading',
-      targetVersion: offered.version,
+      targetVersion: expectedVersion,
       progress: offered.state === 'downloading' ? offered.percent : 0
     }
     onProgress(next)
@@ -156,10 +167,13 @@ export async function downloadRemoteServerUpdate(
     if (downloaded.status.state !== 'downloaded') {
       throw new Error('remote_update_download_incomplete')
     }
+    if (downloaded.status.version !== expectedVersion) {
+      throw new Error('remote_update_version_mismatch')
+    }
     return {
       ...next,
       phase: 'downloaded',
-      targetVersion: downloaded.status.version,
+      targetVersion: expectedVersion,
       progress: null
     }
   } catch (error) {

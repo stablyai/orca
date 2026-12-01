@@ -105,7 +105,9 @@ export class MobileDesktopRelay {
       browserScreencast:
         request.method === 'status.get'
           ? () => Boolean(this.options.hosts.browserHostClientId?.(environmentId))
-          : undefined
+          : undefined,
+      rewriteStatusResult:
+        request.method === 'status.get' ? this.options.hosts.rewriteRelayedStatus : undefined
     })
     link.opened.then(
       async ({ socket, hostToken, host }) => {
@@ -123,6 +125,7 @@ export class MobileDesktopRelay {
         try {
           if (request.method === 'status.get') {
             await this.options.prepareBrowserHost?.(host)
+            await this.options.hosts.prepareRelayedStatus?.()
           }
           const gated = await enforceRelayedUpdaterFrame(
             this.options.hosts,

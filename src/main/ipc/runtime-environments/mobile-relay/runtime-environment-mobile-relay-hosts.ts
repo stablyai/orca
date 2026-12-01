@@ -40,7 +40,15 @@ import { watchRuntimeEnvironmentChanges } from './watch-runtime-environment-chan
 import { getRuntimeEnvironmentRegistryRoot } from '../catalog/runtime-environment-registry-root'
 import { recipeVmServerState } from '../managed-orcad/runtime-environment-recipe-vm-wake'
 import { RECIPE_VM_PHONE_OPEN_HOLD_MS } from '../../../../shared/remote-runtime/recipe-vm-wake'
+import { getActiveTeamCapabilities } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import type { RemoteServerPolicySettingsReader } from '../../../updater/releases/remote-server-release-policy'
+
+let rewriteStatusResultFn:
+  | ((
+      result: Record<string, unknown>,
+      settingsReader: RemoteServerPolicySettingsReader | null | undefined
+    ) => boolean)
+  | null = null
 
 const retirementListeners = new Set<(environmentId: string) => void>()
 
@@ -196,6 +204,17 @@ export function createRuntimeEnvironmentMobileRelayHosts(
         signal
       })
     },
+    prepareRelayedStatus: async () => {
+      if (getActiveTeamCapabilities()?.teamPolicy !== undefined && !rewriteStatusResultFn) {
+        rewriteStatusResultFn = (
+          await import('../../../updater/releases/remote-server-release-policy')
+        ).rewriteStatusResultWithClientPolicy
+      }
+    },
+    rewriteRelayedStatus: (result) =>
+      getActiveTeamCapabilities()?.teamPolicy !== undefined && rewriteStatusResultFn !== null
+        ? rewriteStatusResultFn(result, getSettingsReader?.())
+        : false,
     serverStateForOpening: async (environmentId) =>
       await recipeVmServerState(userDataPath, environmentId),
     userDisconnects: runtimeEnvironmentManualDisconnectCount,

@@ -15,12 +15,12 @@ import {
 } from '../../../../shared/updater/updater-failure-copy'
 import type { UpdateStatus } from '../../../../shared/updater/update-status-types'
 import { isValidVersion } from '../../../updater/releases/updater-fallback'
+import { isPerfPrereleaseTag } from '../../../updater/releases/updater-prerelease-feed'
 import {
   isTeamUpdatesDisabled,
   managesUpdates
 } from '../../../updater/releases/updater-release-policy'
 import {
-  applyClientUpdatePolicyToStatus,
   effectiveTeamPolicyForServer,
   readDesktopRemoteServerPolicyContext,
   resolveRemoteServerReleaseTarget,
@@ -32,7 +32,10 @@ import {
 import { getRuntimeEnvironmentStatusSnapshots } from '../connections/runtime-environment-request-connections'
 import { callRuntimeEnvironment } from '../requests/runtime-environment-transport-routing'
 
-export type RemoteServerUpdaterPolicyMethod = 'updater.check' | 'updater.install'
+export type RemoteServerUpdaterPolicyMethod =
+  | 'updater.check'
+  | 'updater.download'
+  | 'updater.install'
 
 export type RemoteServerUpdaterPolicyDecision =
   | { kind: 'forward'; params: unknown }
@@ -102,15 +105,14 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
         runtimeId
       )
     }
-    if (managesUpdates(policyContext.teamPolicy)) {
-      return fail(
-        method,
-        'remote_update_policy_blocked',
-        'Could not verify server update policy support.',
-        runtimeId
-      )
-    }
-    return { kind: 'forward', params: options.params }
+    return managesUpdates(policyContext.teamPolicy)
+      ? fail(
+          method,
+          'remote_update_policy_blocked',
+          'Could not verify server update policy support.',
+          runtimeId
+        )
+      : { kind: 'forward', params: options.params }
   }
 
   const currentVersion = hostStatus.appVersion?.trim() ?? ''
@@ -137,6 +139,10 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
           hostRuntimeId
         )
       : { kind: 'forward', params: options.params }
+  }
+
+  if (method === 'updater.download') {
+    return { kind: 'forward', params: options.params }
   }
 
   if (method === 'updater.install') {
@@ -223,22 +229,39 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
         userInitiated: true
       })
     case 'target':
-      return { kind: 'forward', params: { ...parsed.data, targetTag: resolved.targetTag } }
+      return {
+        kind: 'forward',
+        params: {
+          targetTag: resolved.targetTag,
+          ...(isPerfPrereleaseTag(resolved.targetTag) ? { includePerfPrerelease: true } : {})
+        }
+      }
   }
 }
 
-export function gateStatusResponseWithClientPolicy(
-  response: RuntimeRpcResponse<RuntimeStatus>,
+export function gateDesktopUpdaterCall(
+  userDataPath: string,
+  environment: { id: string; runtimeId: string | null },
+  args: {
+    method: RemoteServerUpdaterPolicyMethod
+    params?: unknown
+    expectedEnvironmentPairingRevision?: number
+    expectedEnvironmentRuntimeId?: string
+    wake?: boolean
+  },
   settingsReader: RemoteServerPolicySettingsReader | null | undefined
-): RuntimeRpcResponse<RuntimeStatus> {
-  if (!response.ok) {
-    return response
-  }
-  const gated = applyClientUpdatePolicyToStatus(
-    response.result,
-    readDesktopRemoteServerPolicyContext(settingsReader)
-  )
-  return gated === response.result ? response : { ...response, result: gated }
+): Promise<RemoteServerUpdaterPolicyDecision> {
+  return dispatchRemoteServerUpdaterPolicy({
+    userDataPath,
+    environmentId: environment.id,
+    runtimeId: environment.runtimeId,
+    expectedPairingRevision: args.expectedEnvironmentPairingRevision,
+    expectedRuntimeId: args.expectedEnvironmentRuntimeId,
+    method: args.method,
+    params: args.params,
+    settingsReader,
+    wake: args.wake === true
+  })
 }
 
 export async function dispatchRemoteServerUpdaterPolicy(options: {

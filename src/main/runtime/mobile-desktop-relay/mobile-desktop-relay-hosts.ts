@@ -67,16 +67,20 @@ export type MobileDesktopRelayHosts = {
     params: unknown,
     options?: MobileDesktopRelayCallOptions
   ) => Promise<RuntimeRpcResponse<unknown>>
-  /** Enforces the desktop's client-held update policy on relayed updater.check / updater.install calls. */
+  /** Enforces the desktop's client-held update policy on relayed updater.check / download / install calls. */
   enforceUpdaterPolicy?: (options: {
     host: MobileDesktopRelayHost
-    method: 'updater.check' | 'updater.install'
+    method: 'updater.check' | 'updater.download' | 'updater.install'
     params: unknown
     signal?: AbortSignal
   }) => Promise<
     | { kind: 'forward'; params: unknown }
     | { kind: 'respond'; response: RuntimeRpcResponse<unknown> }
   >
+  /** Loads lazy policy rewriting before sending status.get when team policy is active. */
+  prepareRelayedStatus?: () => Promise<void>
+  /** Applies desktop team update policy to relayed status.get replies (e.g. manual downgrade for older hosts). */
+  rewriteRelayedStatus?: (result: Record<string, unknown>) => boolean
   /** Whether this desktop renders the page itself as a client-placed page of that server. */
   hostsBrowserPage: (environmentId: string, browserPageId: string) => boolean
   /** Active desktop browser host, used only after the delegated phone is admitted on the server. */
@@ -128,7 +132,9 @@ export async function enforceRelayedUpdaterFrame(
   isCurrent: () => boolean
 ): Promise<string | null> {
   if (
-    (request.method !== 'updater.check' && request.method !== 'updater.install') ||
+    (request.method !== 'updater.check' &&
+      request.method !== 'updater.download' &&
+      request.method !== 'updater.install') ||
     !hosts.enforceUpdaterPolicy
   ) {
     return frame

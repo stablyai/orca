@@ -178,7 +178,7 @@ function registerPassiveStatusHandler(
         getActiveTeamCapabilities()?.teamPolicy !== undefined
       ) {
         const { gateStatusResponseWithClientPolicy } =
-          await import('./remote-server-updater-policy-gate')
+          await import('../../../updater/releases/remote-server-release-policy')
         return gateStatusResponseWithClientPolicy(response, settingsReader)
       }
       return response
@@ -222,20 +222,18 @@ function registerPassiveCallHandler(
         return wslMoveUndoSpawnFencedResponse(environment, args.method)
       }
       let callParams = args.params
-      if (args.method === 'updater.check' || args.method === 'updater.install') {
-        const { dispatchRemoteServerUpdaterPolicy } =
-          await import('./remote-server-updater-policy-gate')
-        const decision = await dispatchRemoteServerUpdaterPolicy({
-          userDataPath: getUserDataPath(),
-          environmentId: environment.id,
-          runtimeId: environment.runtimeId,
-          expectedPairingRevision: args.expectedEnvironmentPairingRevision,
-          expectedRuntimeId: args.expectedEnvironmentRuntimeId,
-          method: args.method,
-          params: args.params,
-          settingsReader,
-          wake: args.wake === true
-        })
+      if (
+        args.method === 'updater.check' ||
+        args.method === 'updater.download' ||
+        args.method === 'updater.install'
+      ) {
+        const { gateDesktopUpdaterCall } = await import('./remote-server-updater-policy-gate')
+        const decision = await gateDesktopUpdaterCall(
+          getUserDataPath(),
+          environment,
+          { ...args, method: args.method },
+          settingsReader
+        )
         if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
           return manuallyDisconnectedResponse(environment)
         }

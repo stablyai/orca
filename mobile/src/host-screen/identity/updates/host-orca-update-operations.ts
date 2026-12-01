@@ -73,7 +73,9 @@ const SupportSchema = z
     reason:
       support.reason === 'available' ||
       support.reason === 'manual-service-update-required' ||
-      support.reason === 'unpackaged-build'
+      support.reason === 'unpackaged-build' ||
+      support.reason === 'pinned-update-unsupported' ||
+      support.reason === 'updates-disabled-by-policy'
         ? support.reason
         : 'updater-unavailable'
   }))
@@ -83,7 +85,8 @@ const SnapshotSchema = z
     appVersion: z.string(),
     runtimeId: z.string(),
     support: SupportSchema,
-    status: StatusSchema
+    status: StatusSchema,
+    pinnedVersion: z.string().optional().catch(undefined)
   })
   .transform((snapshot): RemoteServerUpdaterSnapshot => snapshot)
 
