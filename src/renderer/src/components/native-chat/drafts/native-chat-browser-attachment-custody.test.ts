@@ -16,14 +16,21 @@ import {
   stageNativeChatDraftFile,
   type NativeChatStagedInput
 } from './native-chat-draft-attachment-staging'
-import { readNativeChatComposerDraft } from './native-chat-composer-draft-store'
+import {
+  readNativeChatComposerDraft,
+  updateNativeChatComposerDraft
+} from './native-chat-composer-draft-store'
+import { deleteNativeChatComposerDraft } from './native-chat-composer-draft-removal'
 import { structuredAgentSessionDraftScopeKey } from './native-chat-draft-scope'
 import { clearNativeChatComposerDraftsForTests } from './native-chat-draft-reset'
 import {
   resetStructuredAgentSessionSendsForTests,
   sendStructuredAgentSessionMessage
 } from '../session/structured/delivery/structured-agent-session-message-sender'
-import { getStructuredAgentSessionPendingSends } from '../session/structured/delivery/structured-agent-session-pending-sends'
+import {
+  getStructuredAgentSessionPendingSends,
+  getStructuredAgentSessionSendNotice
+} from '../session/structured/delivery/structured-agent-session-pending-sends'
 
 vi.mock('@/store', async () => {
   const { create } = await import('zustand')
@@ -107,8 +114,11 @@ function pairedChat(
   options: {
     upload?: (paths: string[]) => Promise<AgentSessionAttachmentPathUploadResult>
     hostUp?: boolean
+    /** The host's own answer to its status call, when the test holds it. */
+    status?: () => Promise<unknown>
   } = {}
-): { secondHostCall: Promise<void> } {
+): { firstHostCall: Promise<void>; secondHostCall: Promise<void> } {
+  const firstHostCall = Promise.withResolvers<void>()
   const secondHostCall = Promise.withResolvers<void>()
   let hostCalls = 0
   const upload =
@@ -125,8 +135,14 @@ function pairedChat(
     runtimeEnvironments: {
       call: async () => {
         hostCalls += 1
+        if (hostCalls === 1) {
+          firstHostCall.resolve()
+        }
         if (hostCalls === 2) {
           secondHostCall.resolve()
+        }
+        if (options.status) {
+          return options.status()
         }
         if (options.hostUp === false) {
           throw new Error('host unreachable')
@@ -161,7 +177,20 @@ function pairedChat(
       ]
     }
   })
-  return { secondHostCall: secondHostCall.promise }
+  return { firstHostCall: firstHostCall.promise, secondHostCall: secondHostCall.promise }
+}
+
+/** Runs every promise continuation already queued, with no timer and no real wait. */
+async function drainMicrotasks(): Promise<void> {
+  for (let hop = 0; hop < 64; hop += 1) {
+    await Promise.resolve()
+  }
+}
+
+const browserToken = (length: number, quoted: boolean): string => {
+  const prefix = 'orca-browser-file:boundary/'
+  // The whole reference counts: "@" and, when quoted, both quotes.
+  return prefix + 'x'.repeat(length - prefix.length - (quoted ? 3 : 1))
 }
 
 it('never lets a browser token leave, across restoration, ownership loss and callers that skip prepare', async () => {
@@ -216,8 +245,8 @@ it('finds every unreadable file in one Send, ahead of host failures, sharing in-
   await firstUpload.promise
   const second = attempt(scope, input)
   await host.secondHostCall
-  // Let the second attempt reach the in-flight upload before it answers.
-  await new Promise((resolve) => setTimeout(resolve, 0))
+  // Let the second attempt reach the in-flight upload before it answers: microtasks only, no clock.
+  await drainMicrotasks()
   answer.resolve({
     uploaded: [{ sourcePath: healthy, path: '/paired/attachments/healthy.png' }],
     skipped: [],
@@ -290,3 +319,51 @@ it('keeps custody through moves, cancels on a whole-draft release, and keeps a d
   await endedQuietly(inRemoval)
   expect(hasNativeChatStagedFiles(scope)).toBe(false)
 })
+
+it.each([8192, 8193])(
+  'gives back, never sends, a browser reference of %i characters, quoted or not',
+  async (length) => {
+    const bare = browserToken(length, false)
+    const quoted = browserToken(length, true)
+    // No prepare at all: only the outbound guard stands between these and the host.
+    const sent = sendStructuredAgentSessionMessage({
+      sessionId: SESSION,
+      target: { kind: 'environment', environmentId: 'paired' },
+      text: `see @${bare} and @"${quoted}"`
+    })
+    expect(await sent?.outcome).toBe('returned')
+    expect(getStructuredAgentSessionPendingSends(SESSION)).toEqual([])
+  }
+)
+
+it.each(['refuses', 'is too old'])(
+  'ends quietly, giving nothing back, when the draft is removed while the host %s',
+  async (host) => {
+    const file = heldFile('draft.png')
+    stageNativeChatDraftFile(scope, file)
+    const text = 'about to be removed'
+    updateNativeChatComposerDraft(scope, { text, images: [{ id: 'd', path: file }] }, 'immediate')
+    const status = Promise.withResolvers<unknown>()
+    const paired = pairedChat({ status: () => status.promise })
+    const sent = sendStructuredAgentSessionMessage({
+      sessionId: SESSION,
+      target: { kind: 'environment', environmentId: 'paired' },
+      text,
+      attachments: [{ path: file, previewUri: '' }],
+      prepareAttachments: (input, active) =>
+        captureNativeChatStagedInput(scope, input).prepare(input, session, active)
+    })
+    // The send holds its reservation while the host prepares; the person deletes the whole draft then.
+    await paired.firstHostCall
+    deleteNativeChatComposerDraft(scope)
+    if (host === 'refuses') {
+      status.reject(new Error('host unreachable'))
+    } else {
+      status.resolve({ ok: true, result: { capabilities: [], runtimeId: 'paired-runtime' } })
+    }
+    expect(await sent?.outcome).toBe('dropped')
+    expect(readNativeChatComposerDraft(scope).text).toBe('')
+    expect(readNativeChatComposerDraft(scope).images).toEqual([])
+    expect(getStructuredAgentSessionSendNotice(SESSION)).toBeNull()
+  }
+)

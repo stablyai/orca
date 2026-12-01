@@ -2,7 +2,10 @@ import { translate } from '../../../../i18n/i18n'
 import type { Translate } from '../../../../i18n/use-translate'
 import { NATIVE_FILE_DROP_MAX_PATHS } from '../../../../../../shared/file-import/native-file-drop'
 import { isNativeChatPastedImagePath } from '../../../../../../shared/native-chat/attachments/native-chat-image-label'
-import { browserAttachmentTokenName } from '../../../../lib/files/drop/browser-attachment-files'
+import {
+  browserAttachmentTokenName,
+  browserAttachmentTokensIn
+} from '../../../../lib/files/drop/browser-attachment-files'
 import { nativeChatPastedImagesNotKeptReason } from '../chips/native-chat-image-reattach'
 import { nativeChatNoticeNamingFile } from '../../composer/controls/native-chat-notice-file-names'
 
@@ -20,11 +23,28 @@ export function nativeChatAttachmentOwnerChangedNotice(): string {
   )
 }
 
-export function nativeChatAttachmentUnreadableNotice(): string {
-  return translate(
+export function nativeChatAttachmentUnreadableNotice(t: Translate = translate): string {
+  return t(
     'components.native-chat.composer.attachmentUnreadable',
     "Couldn't read the dropped files."
   )
+}
+
+/**
+ * A chat-session command never passes the upload step, so one carrying an image or naming a browser file
+ * is refused with the remove-only line, however readable the file: attaching it again meets the same refusal.
+ */
+export function nativeChatCommandAttachmentsRefusal(
+  command: { text: string; attachments: readonly { path: string }[] },
+  t: Translate = translate
+): string | null {
+  return command.attachments.length > 0 ||
+    browserAttachmentTokensIn({ text: command.text }).references.length > 0
+    ? t(
+        'components.native-chat.composer.commandAttachmentsUnsupported',
+        'Remove attachments before using a chat-session command.'
+      )
+    : null
 }
 
 /**
@@ -39,14 +59,14 @@ export function nativeChatUnreadableAttachmentsNotice(
 ): string {
   const references = dead.references.map(browserAttachmentTokenName)
   if (references.length === 1) {
-    const file = references[0]
     return nativeChatNoticeNamingFile(
-      t(
-        'components.native-chat.composer.removeFileAndAttachAgain',
-        'Remove {{file}} and attach again.',
-        { file }
-      ),
-      file
+      (file) =>
+        t(
+          'components.native-chat.composer.removeFileAndAttachAgain',
+          'Remove {{file}} and attach again.',
+          { file }
+        ),
+      references[0]
     )
   }
   if (references.length > 1) {
@@ -59,7 +79,10 @@ export function nativeChatUnreadableAttachmentsNotice(
   const names = dead.images.map(browserAttachmentTokenName)
   const files = names.filter((name) => !isNativeChatPastedImagePath(name))
   if (files.length === 1) {
-    return nativeChatNoticeNamingFile(nativeChatAttachFailedNotice(files), files[0])
+    return nativeChatNoticeNamingFile(
+      (file) => nativeChatAttachFailedNotice([file], '', t),
+      files[0]
+    )
   }
   if (files.length > 1) {
     return t(
@@ -70,22 +93,24 @@ export function nativeChatUnreadableAttachmentsNotice(
   }
   return names.length > 0
     ? nativeChatPastedImagesNotKeptReason(names.length, t)
-    : nativeChatAttachmentUnreadableNotice()
+    : nativeChatAttachmentUnreadableNotice(t)
 }
 
 /** Name every failed attachment and include their common cause when available. */
-export function nativeChatAttachFailedNotice(names: readonly string[], cause = ''): string {
+export function nativeChatAttachFailedNotice(
+  names: readonly string[],
+  cause = '',
+  t: Translate = translate
+): string {
   const files = names.join(', ')
   const reason = cause.trim().replace(/[^.!?。！？]$/u, '$&.')
   return reason
-    ? translate(
+    ? t(
         'components.native-chat.composer.attachFailedBecause',
         "Couldn't attach {{files}}. {{reason}}",
         { files, reason }
       )
-    : translate('components.native-chat.composer.attachFailed', "Couldn't attach {{files}}.", {
-        files
-      })
+    : t('components.native-chat.composer.attachFailed', "Couldn't attach {{files}}.", { files })
 }
 
 export function nativeChatTooManyAttachmentsNotice(): string {

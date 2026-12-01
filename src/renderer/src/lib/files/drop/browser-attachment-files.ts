@@ -1,5 +1,5 @@
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { nativeChatTextAttachmentParts } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+import { nativeChatTextReferences } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 
 // Browser Files lack paths; use claim tokens ending in the filename so path-based chips still display basename correctly.
 const TOKEN_PREFIX = 'orca-browser-file:'
@@ -16,18 +16,22 @@ export function browserAttachmentTokenName(token: string): string {
   return token.slice(token.indexOf('/', TOKEN_PREFIX.length) + 1)
 }
 
-/** Tokens a submission carries, by position: image chips from attachments, references from text (quoted or not). */
+/**
+ * Tokens a submission carries, by position: image chips from attachments, references from text (quoted or
+ * not). A reference too long to read as a file path still counts: one is never let through as plain text.
+ */
 export function browserAttachmentTokensIn(input: {
   text: string
   attachments?: readonly { path: string }[]
 }): { images: string[]; references: string[] } {
   const images = (input.attachments ?? []).map(({ path }) => path).filter(isBrowserAttachmentToken)
-  const references = nativeChatTextAttachmentParts(
-    input.text,
-    true,
-    isBrowserAttachmentToken
-  ).flatMap((part) => (part.path ? [part.path] : []))
-  return { images: [...new Set(images)], references: [...new Set(references)] }
+  const references = new Set<string>()
+  for (const { path } of nativeChatTextReferences(input.text)) {
+    if (isBrowserAttachmentToken(path)) {
+      references.add(path)
+    }
+  }
+  return { images: [...new Set(images)], references: [...references] }
 }
 
 /** Tokens left in an outgoing body: image-ref paths and text references. Empty for every valid send. */

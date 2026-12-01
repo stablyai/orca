@@ -221,14 +221,15 @@ export function captureNativeChatStagedInput(scope: string, input?: NativeChatSt
     ): Promise<T> => {
       const { images, references } = browserAttachmentTokensIn(input)
       const tokens = [...new Set([...images, ...references])]
-      const { assertCurrent, refuse } = browserTokenAttempt(
+      const { settled, refuse } = browserTokenAttempt(
         () => (files ? currentFiles(files) : undefined),
         tokens,
         active
       )
       if (tokens.length > 0) {
-        const dead = await findDeadBrowserTokens(tokens, files ? currentFiles(files) : undefined)
-        assertCurrent()
+        const dead = await settled(
+          findDeadBrowserTokens(tokens, files ? currentFiles(files) : undefined)
+        )
         if (!session.runtimeEnvironmentId) {
           // Only a paired server can take browser bytes; no token may leave as text.
           tokens.forEach((t) => dead.add(t))
@@ -245,9 +246,10 @@ export function captureNativeChatStagedInput(scope: string, input?: NativeChatSt
         return input
       }
       const { prepareNativeChatSessionAttachmentUpload, uploadNativeChatSessionAttachmentPaths } =
-        await import('../attachments/uploads/native-chat-session-attachment-upload')
-      const { resolveNativeChatRuntimeSessionAttachmentOwner } =
-        await import('../attachments/uploads/native-chat-attachment-owner')
+        await settled(import('../attachments/uploads/native-chat-session-attachment-upload'))
+      const { resolveNativeChatRuntimeSessionAttachmentOwner } = await settled(
+        import('../attachments/uploads/native-chat-attachment-owner')
+      )
       const owner = resolveNativeChatRuntimeSessionAttachmentOwner({
         sessionId: session.sessionId,
         runtimeEnvironmentId: session.runtimeEnvironmentId
@@ -255,11 +257,10 @@ export function captureNativeChatStagedInput(scope: string, input?: NativeChatSt
       if (owner.kind !== 'runtime-session') {
         throw new Error('The chat attachment host is unavailable.')
       }
-      const prepared = await prepareNativeChatSessionAttachmentUpload(owner)
+      const prepared = await settled(prepareNativeChatSessionAttachmentUpload(owner))
       if (!prepared.ok) {
         throw new Error(prepared.notice)
       }
-      assertCurrent()
       const ownerFiles = currentFiles(files)
       const key = JSON.stringify(prepared.target)
       const uploads = ownerFiles.uploads.get(key) ?? new Map<string, Promise<string>>()
@@ -291,8 +292,7 @@ export function captureNativeChatStagedInput(scope: string, input?: NativeChatSt
           })
         }
       }
-      const { uploaded, unreadable, hostFailure } = await settleStagedUploads(pending)
-      assertCurrent()
+      const { uploaded, unreadable, hostFailure } = await settled(settleStagedUploads(pending))
       if (unreadable.size > 0) {
         refuse(unreadable)
       }

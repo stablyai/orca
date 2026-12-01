@@ -213,28 +213,34 @@ export function hasStagedStructuredLaunchPrompt(sessionId: string): boolean {
 export function handBackStagedLaunchPrompt(
   prompt: StagedStructuredLaunchPrompt,
   /** Browser attachments this renderer could not read: their chips come back marked. */
-  unreadablePaths?: ReadonlySet<string>
+  unreadablePaths?: ReadonlySet<string>,
+  /** Why it came back. One notice says it, and also that the text wasn't saved when it couldn't be. */
+  notice?: string
 ): boolean {
-  if (prompt.callerKeepsText) {
-    return false
+  let returned = false
+  let saved = true
+  if (!prompt.callerKeepsText) {
+    try {
+      returned = handBackStructuredAgentSessionMessage(
+        prompt.sessionId,
+        `launch-${prompt.sessionId}`,
+        structuredAgentSessionSendBody(prompt.text, prompt.attachments ?? [], prompt.skills),
+        undefined,
+        undefined,
+        unreadablePaths
+      )
+    } catch (error) {
+      console.error(
+        '[native-chat-send] a launch message could not be put back in the composer',
+        error
+      )
+      saved = false
+    }
   }
-  try {
-    return handBackStructuredAgentSessionMessage(
-      prompt.sessionId,
-      `launch-${prompt.sessionId}`,
-      structuredAgentSessionSendBody(prompt.text, prompt.attachments ?? [], prompt.skills),
-      undefined,
-      undefined,
-      unreadablePaths
-    )
-  } catch (error) {
-    console.error(
-      '[native-chat-send] a launch message could not be put back in the composer',
-      error
-    )
-    publishStructuredAgentSessionSends(prompt.sessionId, {
-      notice: agentSessionWriteNoticeText(['messageNotSaved'])
-    })
-    return false
+  const notSaved = saved ? '' : agentSessionWriteNoticeText(['messageNotSaved'])
+  const text = [notice, notSaved].filter(Boolean).join(' ')
+  if (text) {
+    publishStructuredAgentSessionSends(prompt.sessionId, { notice: text })
   }
+  return returned
 }

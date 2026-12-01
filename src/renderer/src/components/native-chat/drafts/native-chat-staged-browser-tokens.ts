@@ -24,25 +24,36 @@ class StagedUploadUnreadable extends Error {
 type StagedTokenOwner = { paths: ReadonlySet<string>; unreadable: Set<string>; revoked?: true }
 
 /**
- * One prepare attempt's custody checks. `assertCurrent` ends the attempt quietly once it was stopped or
- * dropped, or its whole draft was released (a chip removal is not: the attempt's lease keeps that file).
+ * One prepare attempt's custody checks. Every wait goes through `settled`, which ends the attempt quietly
+ * once it was stopped or dropped, or its whole draft was released (a chip removal is not: the attempt's
+ * lease keeps that file), whatever the wait answered, so a failure never hands back a removed draft.
  * `refuse` marks the dead tokens still staged, so they stay dead until they leave staging, then throws.
  */
 export function browserTokenAttempt(
   owner: () => StagedTokenOwner | undefined,
   tokens: readonly string[],
   active: () => boolean
-): { assertCurrent: () => void; refuse: (unreadable: ReadonlySet<string>) => never } {
+): {
+  settled: <V>(wait: Promise<V>) => Promise<V>
+  refuse: (unreadable: ReadonlySet<string>) => never
+} {
   const atStart = owner()
   const stagedAtStart = tokens.filter((token) => atStart?.paths.has(token))
+  const assertCurrent = (): void => {
+    const current = owner()
+    if (
+      !active() ||
+      (current && (current.revoked || stagedAtStart.some((token) => !current.paths.has(token))))
+    ) {
+      throw new NativeChatSendAttemptSuperseded()
+    }
+  }
   return {
-    assertCurrent: () => {
-      const current = owner()
-      if (
-        !active() ||
-        (current && (current.revoked || stagedAtStart.some((token) => !current.paths.has(token))))
-      ) {
-        throw new NativeChatSendAttemptSuperseded()
+    settled: async (wait) => {
+      try {
+        return await wait
+      } finally {
+        assertCurrent()
       }
     },
     refuse: (unreadable) => {

@@ -3,7 +3,6 @@ import { StructuredAgentSessionCreateRefusalError } from './structured-agent-ses
 import { agentSessionThrownFailure } from '../../../../../shared/agent-session/failures/agent-session-write-failure'
 import { sendStructuredAgentSessionMessage } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
 import { noteStructuredAgentSessionFence } from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-attempt'
-import { publishStructuredAgentSessionSends } from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   unstageStructuredLaunchPrompt,
@@ -90,14 +89,15 @@ function sendStagedPrompt(
         unstageStructuredLaunchPrompt(prompt)
         const unreadable =
           error instanceof NativeChatUnreadableStagedFiles ? error.tokens : undefined
-        const inComposer = handBackStagedLaunchPrompt(prompt, unreadable)
-        publishStructuredAgentSessionSends(prompt.sessionId, {
-          notice: unreadable
+        const inComposer = handBackStagedLaunchPrompt(
+          prompt,
+          unreadable,
+          unreadable
             ? unreadableLaunchNotice(prompt, unreadable)
             : error instanceof Error
               ? error.message
               : String(error)
-        })
+        )
         return { delivered: false, inComposer, failureNotified: true }
       }
     }

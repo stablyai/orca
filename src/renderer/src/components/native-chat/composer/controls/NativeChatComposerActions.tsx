@@ -114,6 +114,14 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   })
   // Like Enter, a typed draft sends while the agent works; Esc still stops.
   const stops = isWorking && !hasDraft
+  const sendReason = stops ? null : (sendBlockedReason ?? null)
+  const { ref: sendRef, pressed: sendPressed } = useNativeChatSendFocusReturn({
+    // Stop in Send's place means the send went through: nothing to return focus for.
+    disabled: sendDisabled && !stops,
+    held: sendDisabled && sendReason !== null,
+    hasDraft,
+    focusDraftEnd: focusComposerAtEnd
+  })
   const handleCriticalAction = (event: React.MouseEvent<HTMLButtonElement>): void => {
     // Ignore a double-click’s second press after Send becomes Stop so it cannot cancel the newly started turn.
     if (event.detail > 1) {
@@ -122,15 +130,10 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
     if (stops) {
       onStop?.()
     } else {
+      sendPressed(event.currentTarget)
       onSend()
     }
   }
-  const sendReason = stops ? null : (sendBlockedReason ?? null)
-  const sendRef = useNativeChatSendFocusReturn(
-    sendDisabled,
-    sendDisabled && sendReason !== null,
-    focusComposerAtEnd
-  )
   const sendHint =
     sendReason ??
     (!stops && alternateSend

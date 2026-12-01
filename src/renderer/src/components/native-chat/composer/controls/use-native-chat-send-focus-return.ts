@@ -1,33 +1,52 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 
 /**
- * Send that had focus as it disabled (a keyboard press hands the draft off) and comes back held by the
- * failed send gives focus to the draft, caret at the end, where the fix is. By then the browser has moved
- * focus to <body>, and Send is re-created inside its hold tooltip. Focus moved elsewhere meanwhile stays.
+ * A Send pressed from the keyboard that disables with focus on it (the browser then moves focus to <body>)
+ * and whose draft comes back held by the failed send gives focus to the draft, caret at the end, where the
+ * fix is. Only that press arms it: Send usable again (typed, or Stop), or a hold with no draft back (a host
+ * hold), disarms it, and focus moved elsewhere meanwhile stays where it is.
  */
-export function useNativeChatSendFocusReturn(
-  disabled: boolean,
-  held: boolean,
+export function useNativeChatSendFocusReturn(state: {
+  disabled: boolean
+  held: boolean
+  hasDraft: boolean
   focusDraftEnd: (() => void) | undefined
-): RefObject<HTMLButtonElement | null> {
+}): { ref: RefObject<HTMLButtonElement | null>; pressed: (button: HTMLElement) => void } {
+  const { disabled, held, hasDraft, focusDraftEnd } = state
   const ref = useRef<HTMLButtonElement>(null)
-  const hadFocus = useRef(false)
+  // 'pressed': Send pressed while it had focus; 'disabled': that press then disabled it, focus still on it.
+  const claim = useRef<'pressed' | 'disabled' | null>(null)
   // In layout, before the browser's focus fixup takes focus off the disabled button.
   useLayoutEffect(() => {
     const button = ref.current
-    hadFocus.current = disabled && button !== null && button.ownerDocument.activeElement === button
+    claim.current =
+      disabled &&
+      claim.current === 'pressed' &&
+      button !== null &&
+      button.ownerDocument.activeElement === button
+        ? 'disabled'
+        : null
   }, [disabled])
   // After layout, so the editor already holds the returned draft.
   useEffect(() => {
-    const button = ref.current
-    if (!held || !hadFocus.current || !button) {
+    if (!held || claim.current !== 'disabled') {
       return
     }
-    hadFocus.current = false
-    const active = button.ownerDocument.activeElement
-    if (active === null || active === button.ownerDocument.body || active === button) {
+    claim.current = null
+    const button = ref.current
+    const active = button?.ownerDocument.activeElement
+    if (
+      hasDraft &&
+      button &&
+      (active === null || active === button.ownerDocument.body || active === button)
+    ) {
       focusDraftEnd?.()
     }
-  }, [held, focusDraftEnd])
-  return ref
+  }, [held, hasDraft, focusDraftEnd])
+  return {
+    ref,
+    pressed: (button) => {
+      claim.current = button.ownerDocument.activeElement === button ? 'pressed' : null
+    }
+  }
 }

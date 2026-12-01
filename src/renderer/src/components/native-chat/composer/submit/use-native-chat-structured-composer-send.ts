@@ -27,7 +27,7 @@ import type { NativeChatComposerSendIntent } from './native-chat-composer-send-i
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 import type { NativeChatComposerImageAttachment } from '../../attachments/chips/native-chat-image-attachment'
 import { nativeChatAttachImagesAgainReason } from '../../attachments/chips/native-chat-image-reattach'
-import { nativeChatUnreadableAttachmentsNotice } from '../../attachments/intake/native-chat-attachment-notices'
+import { nativeChatCommandAttachmentsRefusal } from '../../attachments/intake/native-chat-attachment-notices'
 import { browserAttachmentTokensIn } from '@/lib/files/drop/browser-attachment-files'
 import { nativeChatNoticeFromError } from '../controls/native-chat-composer-notice'
 import { agentSessionWriteNoticeText } from '../../messages/notices/agent-session-write-notice-text'
@@ -110,21 +110,11 @@ export function useNativeChatStructuredComposerSend({
         structuredTransport.onError(attachAgain)
         return false
       }
-      if (attachments.length > 0 && hostCommand) {
-        structuredTransport.onError(
-          translate(
-            'components.native-chat.composer.commandAttachmentsUnsupported',
-            'Remove attachments before using a chat-session command.'
-          )
-        )
-        return false
-      }
-      // Commands never pass the upload step, so one naming a browser file would send its token as text.
-      const commandTokens = hostCommand ? browserAttachmentTokensIn({ text }).references : []
-      if (commandTokens.length > 0) {
-        structuredTransport.onError(
-          nativeChatUnreadableAttachmentsNotice({ images: [], references: commandTokens })
-        )
+      const commandRefusal = hostCommand
+        ? nativeChatCommandAttachmentsRefusal({ text, attachments })
+        : null
+      if (commandRefusal) {
+        structuredTransport.onError(commandRefusal)
         return false
       }
       // A conversation command reveals at the press, not after its round trip; options move nothing.
