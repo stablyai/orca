@@ -23,12 +23,35 @@ export const PROSE_HTTP_URL_SOURCE = String.raw`https?:\/\/(?:${IPV6_HTTP_HOST_S
 const PROSE_URL_TERMINATOR = new RegExp(PROSE_URL_TERMINATOR_SOURCE, 'u')
 const PROSE_URL_END = new RegExp(
   String.raw`\s|${PROSE_URL_TERMINATOR_SOURCE}|${ASCII_CLOSER_BEFORE_NON_ASCII_SOURCE}`,
-  'u'
+  'gu'
 )
-const PROSE_URL_TERMINATOR_RUN = new RegExp(
-  `((?:${PROSE_URL_TERMINATOR_SOURCE}|${ASCII_CLOSER_BEFORE_NON_ASCII_SOURCE})+)`,
-  'u'
+const PROSE_URL_BREAK = new RegExp(
+  `${PROSE_URL_TERMINATOR_SOURCE}|${ASCII_CLOSER_BEFORE_NON_ASCII_SOURCE}`,
+  'gu'
 )
+const URL_START = /https?:\/\/|www\./gi
+
+// A regex cannot count, so `/wiki/Foo_(bar)・baz` keeps its `)` only after counting the url's own parens.
+function closesParenInUrl(text: string, index: number): boolean {
+  if (text[index] !== ')') {
+    return false
+  }
+  let wordStart = index
+  while (wordStart > 0 && !/\s/u.test(text[wordStart - 1])) {
+    wordStart--
+  }
+  const word = text.slice(wordStart, index)
+  let start = 0
+  URL_START.lastIndex = 0
+  for (let match = URL_START.exec(word); match; match = URL_START.exec(word)) {
+    start = match.index
+  }
+  let depth = 0
+  for (let i = start; i < word.length; i++) {
+    depth += word[i] === '(' ? 1 : word[i] === ')' ? -1 : 0
+  }
+  return depth > 0
+}
 
 export function isProseUrlTerminator(char: string): boolean {
   return PROSE_URL_TERMINATOR.test(char)
@@ -36,10 +59,39 @@ export function isProseUrlTerminator(char: string): boolean {
 
 /** Index of the first whitespace or terminator, where a url starting the text ends, or -1. */
 export function findProseUrlEnd(text: string): number {
-  return text.search(PROSE_URL_END)
+  PROSE_URL_END.lastIndex = 0
+  for (let match = PROSE_URL_END.exec(text); match; match = PROSE_URL_END.exec(text)) {
+    if (!closesParenInUrl(text, match.index)) {
+      return match.index
+    }
+  }
+  return -1
 }
 
 /** The text cut around each run of terminators; odd entries are the runs. */
 export function splitAtProseUrlTerminators(text: string): string[] {
-  return text.split(PROSE_URL_TERMINATOR_RUN)
+  const pieces: string[] = []
+  let pieceStart = 0
+  let runStart = -1
+  let runEnd = -1
+  PROSE_URL_BREAK.lastIndex = 0
+  for (let match = PROSE_URL_BREAK.exec(text); match; match = PROSE_URL_BREAK.exec(text)) {
+    if (closesParenInUrl(text, match.index)) {
+      continue
+    }
+    if (match.index !== runEnd) {
+      if (runStart >= 0) {
+        pieces.push(text.slice(pieceStart, runStart), text.slice(runStart, runEnd))
+        pieceStart = runEnd
+      }
+      runStart = match.index
+    }
+    runEnd = match.index + match[0].length
+  }
+  if (runStart >= 0) {
+    pieces.push(text.slice(pieceStart, runStart), text.slice(runStart, runEnd))
+    pieceStart = runEnd
+  }
+  pieces.push(text.slice(pieceStart))
+  return pieces
 }
