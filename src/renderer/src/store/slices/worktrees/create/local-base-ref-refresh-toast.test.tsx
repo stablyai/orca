@@ -325,9 +325,7 @@ describe('local base ref refresh toast', () => {
       expect(screen.queryAllByTitle('main restored')).toHaveLength(1)
       expect(isLocalOnlyCardPinned(targetFor(repoId))).toBe(pinned)
       // The details open on the in-place undoing -> restored switch; a clean restore has none and no chevron.
-      expect(screen.queryAllByTitle('Check git status on main before committing.')).toHaveLength(
-        pinned ? 1 : 0
-      )
+      expect(screen.queryAllByText('Check git status first.')).toHaveLength(pinned ? 1 : 0)
       expect(
         screen.queryByRole('button', { name: 'main restored' })?.getAttribute('aria-expanded')
       ).toBe(pinned ? 'true' : undefined)

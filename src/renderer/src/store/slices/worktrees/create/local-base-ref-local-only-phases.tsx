@@ -1,6 +1,6 @@
 import {
   checkAgainLabel,
-  checkedOutAfterFormat,
+  checkedOutAfterLine,
   failureReason,
   localOnlyReason,
   matchesRemoteLine,
@@ -28,7 +28,6 @@ import {
   branchTitle,
   NameLedLine,
   LocalBaseRefCardDetailText,
-  TextAroundName,
   TruncatedLine,
   type LocalBaseRefCardAction,
   type LocalBaseRefCardTone
@@ -71,24 +70,6 @@ export const UNDO_RETRY_REASONS: ReadonlySet<LocalBaseBranchSyncFailure['reason'
 /** A write the post-write probe could not call clean: its card pins, stays up and opens its details. */
 export function hasCheckedOutWarning(phase: Phase): boolean {
   return (phase.kind === 'synced' || phase.kind === 'restored') && phase.checkedOutAfter
-}
-
-/** One line at every width: only the branch name shortens, in the middle. */
-function CheckedOutAfterLine({
-  branch,
-  className = ''
-}: {
-  branch: string
-  className?: string
-}): React.JSX.Element {
-  return (
-    <p
-      className={`flex min-w-0 items-baseline overflow-hidden text-popover-foreground/80 ${className}`}
-      title={checkedOutAfterFormat(branch)}
-    >
-      <TextAroundName format={checkedOutAfterFormat} name={branch} />
-    </p>
-  )
 }
 
 export type PhaseCard = {
@@ -158,7 +139,9 @@ export function phaseCard(
             <p className="mt-1 text-popover-foreground/80">
               {matchesRemoteLine(branch, ctx.remoteBranch)}
             </p>
-            {hasCheckedOutWarning(phase) ? <CheckedOutAfterLine branch={branch} /> : null}
+            {hasCheckedOutWarning(phase) ? (
+              <p className="text-popover-foreground/80">{checkedOutAfterLine()}</p>
+            ) : null}
           </>
         )
       }
@@ -170,7 +153,7 @@ export function phaseCard(
         reason: backupLine(stayOnBackupFormat, branch, phase.backupBranch),
         reasonText: stayOnBackupFormat(phase.backupBranch),
         ...(phase.checkedOutAfter
-          ? { details: <CheckedOutAfterLine branch={branch} className="mt-1" /> }
+          ? { details: <p className="mt-1 text-popover-foreground/80">{checkedOutAfterLine()}</p> }
           : {})
       }
     }

@@ -187,12 +187,10 @@ export function matchesRemoteLine(branch: string, remoteBranch: string): string 
   )
 }
 
-/** "Check git status on {{branch}} before committing.", with the branch name left to the caller. */
-export function checkedOutAfterFormat(slot: string): string {
+export function checkedOutAfterLine(): string {
   return translate(
     'auto.store.slices.worktrees.localBaseRefSyncedCheckedOutAfter',
-    'Check git status on {{value0}} before committing.',
-    { value0: slot }
+    'Check git status first.'
   )
 }
 

@@ -402,6 +402,7 @@ describe('a checkout that claims the branch between the in-use check and the wri
     expect(result).toEqual({ status: 'synced', backupBranch: 'main-backup', checkedOutAfter: true })
     expect(fixture.git(['symbolic-ref', 'HEAD'])).toBe('refs/heads/main')
     expect(tipOf(fixture, 'main')).toBe(fixture.remoteOid)
+    expect(tipOf(fixture, 'main-backup')).toBe(fixture.localOid)
   })
 
   it('flags a Sync whose probe after the write failed', async () => {
@@ -435,6 +436,34 @@ describe('a checkout that claims the branch between the in-use check and the wri
       checkedOutAfter: true
     })
     expect(fixture.git(['symbolic-ref', 'HEAD'])).toBe('refs/heads/main')
+    expect(tipOf(fixture, 'main')).toBe(fixture.localOid)
+    expect(tipOf(fixture, 'main-backup')).toBe(fixture.localOid)
+  })
+
+  it('flags an Undo, and a reconciled Sync, whose probe ran out of time', async () => {
+    const fixture = await createDivergedRepo()
+    const git = realGit(fixture)
+    const timedOut: LocalBaseBranchGit = {
+      ...git,
+      readBranchUseAfterWrite: () => Promise.resolve(undefined)
+    }
+    await syncLocalBaseBranchToRemote(git, fixture.repoPath, request(fixture))
+
+    expect(
+      await reconcileUncertainSync(timedOut, fixture.repoPath, request(fixture), 'main-backup')
+    ).toEqual({ status: 'synced', backupBranch: 'main-backup', checkedOutAfter: true })
+
+    const result = await undoLocalBaseBranchSync(timedOut, fixture.repoPath, {
+      ...request(fixture),
+      backupBranch: 'main-backup'
+    })
+
+    expect(result).toEqual({
+      status: 'restored',
+      backupBranch: 'main-backup',
+      checkedOutAfter: true
+    })
+    expect(fixture.git(['symbolic-ref', 'HEAD'])).toBe('refs/heads/develop')
     expect(tipOf(fixture, 'main')).toBe(fixture.localOid)
     expect(tipOf(fixture, 'main-backup')).toBe(fixture.localOid)
   })

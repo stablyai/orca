@@ -34,6 +34,8 @@ export const LOCAL_BASE_REF_REFRESH_WAIT_MS = 30_000
 // The admitted pre-write check takes well under a second at thousands of worktrees.
 export const PRE_WRITE_CHECK_TIMEOUT_MS = 15_000
 
+type BranchUseAfterWrite = Awaited<ReturnType<LocalBaseBranchGit['readBranchUseAfterWrite']>>
+
 // Serialize per branch to avoid ref-lock races; coalesce only matching targets.
 const runPerLocalBaseBranch = createCoalescingKeyedRunner<LocalBaseBranchFastForwardOutcome>()
 
@@ -155,13 +157,19 @@ export function localBaseBranchGit(
     )
     return parseWorktreeList(translateWslOutputPaths(stdout, repoPath, routed(repoPath)))
   }
-  const commonDirOf = async (repoPath: string) => {
-    const { stdout } = await runGit(['rev-parse', '--git-common-dir'], execOptions(repoPath))
+  // Per checkout path, the repository this operation already resolved.
+  const knownCommonDirs = new Map<string, string>()
+  const commonDirOf = async (repoPath: string, signal?: AbortSignal) => {
+    const { stdout } = await runGit(['rev-parse', '--git-common-dir'], {
+      ...execOptions(repoPath),
+      ...(signal ? { signal } : {})
+    })
     // Only strip the line ending: a path may end in spaces.
     const raw = stdout.replace(/\r?\n$/, '')
     const path = isAbsolute(raw)
       ? translateWslOutputPath(raw, repoPath, routed(repoPath))
       : join(repoPath, raw)
+    knownCommonDirs.set(repoPath, path)
     return { raw, path }
   }
   // core.bare as the common dir reads it (a linked checkout's config could claim bare and hide the primary); unset, Git infers bare only for the git dir itself.
@@ -240,15 +248,30 @@ export function localBaseBranchGit(
           ? { reserved: false, ownerPath: owner.path }
           : shared
     },
-    // Bounded like the pre-write check, under its own key: a stalled disk answers "could not tell" without holding the result.
-    readBranchUseAfterWrite: (repoPath, fullRef) =>
-      checkWithDeadline<Awaited<ReturnType<LocalBaseBranchGit['readBranchUse']>> | undefined>(
-        `after-write\0${options.wslDistro ?? ''}\0${normalizeRuntimePathForComparison(repoPath)}`,
+    // Bounded like the pre-write check, under its own key per repository, so every checkout of a
+    // stalled disk answers "could not tell" at once instead of holding its result.
+    readBranchUseAfterWrite: async (repoPath, fullRef) => {
+      const distro = options.wslDistro ?? ''
+      // Sync and Undo resolved the repository before the write; a reconcile looks it up, bounded too.
+      const commonDir =
+        knownCommonDirs.get(repoPath) ??
+        (await checkWithDeadline<string | undefined>(
+          `after-write-lookup\0${distro}\0${normalizeRuntimePathForComparison(repoPath)}`,
+          PRE_WRITE_CHECK_TIMEOUT_MS,
+          undefined,
+          async (_stop, signal) => (await commonDirOf(repoPath, signal)).path
+        ))
+      if (commonDir === undefined) {
+        return undefined
+      }
+      return checkWithDeadline<BranchUseAfterWrite>(
+        `after-write\0${distro}\0${normalizeRuntimePathForComparison(commonDir)}`,
         PRE_WRITE_CHECK_TIMEOUT_MS,
         undefined,
         (_stop, signal) =>
           localBaseBranchGit(options, admission, signal).readBranchUse(repoPath, fullRef, true)
-      ),
+      )
+    },
     updateRefUnlessInUse: async (repoPath, fullRef, args, stdin) => {
       const commonDir = await commonDirOf(repoPath)
       // The inspection just ran; resolve before admission, as the recheck below must not run Git in the slot.
