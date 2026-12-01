@@ -132,7 +132,12 @@ export function crashCutResumeMarker(input: {
   }
   const claudeQuestionInterrupted =
     isAgentSessionProviderHandleInNamespace(head.handle, CLAUDE_STRUCTURED_HANDLE_NAMESPACE) &&
-    prompts.some(({ kind }) => kind === 'question')
+    settled.some(
+      (item) =>
+        inTurn(item, turnItem.itemId) &&
+        item.body.kind === 'question' &&
+        item.body.resolution.state === 'cancelled'
+    )
   return {
     sessionId: input.sessionId,
     work: { kind: 'turn', id: turn.turnId },

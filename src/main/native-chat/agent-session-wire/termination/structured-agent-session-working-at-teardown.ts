@@ -240,7 +240,12 @@ export async function structuredAgentSessionWorkingAtStop(input: {
   const prompts = pendingPrompts(current.items, scope)
   const claudeQuestionInterrupted =
     isAgentSessionProviderHandleInNamespace(head.handle, CLAUDE_STRUCTURED_HANDLE_NAMESPACE) &&
-    prompts.some(({ kind }) => kind === 'question')
+    current.items.some(
+      (item) =>
+        item.body.kind === 'question' &&
+        item.body.resolution.state === 'pending' &&
+        scope.isCurrentItem(item.itemId)
+    )
   const activity: AgentSessionRestartActivity = {
     // Keep lead state separate from child tasks so the resume dialog can distinguish them.
     state: status.mainAgent.state,

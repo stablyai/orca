@@ -34,15 +34,15 @@ function question(state: 'cancelled' | 'resolved'): AgentJournalRenderItem {
 
 function continuationAfterCrash(
   provider: 'claude' | 'codex',
-  asked: AgentJournalRenderItem
+  ...prompts: AgentJournalRenderItem[]
 ): string | null {
   const offer = crashCutResumeMarker({
     sessionId: SESSION,
     cut: {
-      cursor: { epoch: 'epoch-1', sequence: 3 },
+      cursor: { epoch: 'epoch-1', sequence: prompts.length + 1 },
       turn,
       movedOn: false,
-      recovered: [turn, asked]
+      recovered: [turn, ...prompts]
     },
     record: provider === 'claude' ? claudeRecord(null) : record(),
     crashedRuntime: 'last-run',
@@ -63,5 +63,27 @@ it('keeps the plain continuation for Codex and for questions answered before the
   )
   expect(continuationAfterCrash('claude', question('resolved'))).toBe(
     AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE
+  )
+})
+
+it('keeps the Claude question guidance after four cancelled approvals fill the display list', () => {
+  const asked = question('cancelled')
+  const approvals = Array.from({ length: 4 }, (_, index): AgentJournalRenderItem => ({
+    itemId: `approval:${index}`,
+    revision: 2,
+    body: {
+      kind: 'approval',
+      title: 'Approve action?',
+      detail: null,
+      options: [{ id: 'allow', label: 'Allow' }],
+      resolution: { state: 'cancelled', selectedOptionId: null, resolvedBy: null, resolvedAt: NOW }
+    },
+    turnScope: { kind: 'turn', turnItemId: turn.itemId },
+    sequence: index + 2,
+    observedAt: NOW,
+    recoveredAt: NOW
+  }))
+  expect(continuationAfterCrash('claude', ...approvals, { ...asked, sequence: 6 })).toContain(
+    'Treat the question as unanswered'
   )
 })
