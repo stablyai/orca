@@ -27,7 +27,6 @@ import {
 import type { HostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { foldOccurrence, touchAutomation } from './automation-run-occurrence-folding'
-import type { AutomationRunMutation } from '../loading-store/automation-state/automation-run-lookup'
 import {
   normalizeAutomationPrecheckResult,
   normalizeAutomationRunOutputSnapshot,
@@ -39,7 +38,7 @@ import {
 export type AutomationRunOperations = {
   state: PersistedState
   flush: () => void
-  recordAutomationRunsMutation?: (mutation?: AutomationRunMutation) => void
+  recordAutomationRunsMutation?: (runs: readonly AutomationRun[]) => void
   recordManualRun: () => void
   getWorkspaceDisplayName: (workspaceId: string | null | undefined) => string | null
 }
@@ -98,9 +97,8 @@ export function createAutomationRun(
   // Chosen ahead when something must name the run before it exists.
   id: string = randomUUID()
 ): AutomationRun {
-  const before = operations.state.automationRuns ?? []
   // An event run is keyed by its source event; others by their occurrence.
-  const existing = before.find(
+  const existing = (operations.state.automationRuns ?? []).find(
     (run) =>
       run.automationId === automation.id &&
       (trigger === 'event'
@@ -113,7 +111,7 @@ export function createAutomationRun(
   const now = Date.now()
   // Retention prunes history, so derive the next ordinal from the newest survivor rather than count.
   const runNumber = nextAutomationRunNumber(
-    before.filter((run) => run.automationId === automation.id)
+    (operations.state.automationRuns ?? []).filter((run) => run.automationId === automation.id)
   )
   const run: AutomationRun = {
     id,
@@ -153,8 +151,11 @@ export function createAutomationRun(
         }
       : {})
   }
-  operations.state.automationRuns = pruneAutomationRuns([...before, run])
-  operations.recordAutomationRunsMutation?.({ kind: 'append', before, run })
+  operations.state.automationRuns = pruneAutomationRuns([
+    ...(operations.state.automationRuns ?? []),
+    run
+  ])
+  operations.recordAutomationRunsMutation?.(operations.state.automationRuns ?? [])
   if (trigger === 'manual') {
     operations.recordManualRun()
   }
@@ -208,13 +209,14 @@ export function updateAutomationRun(
   operations: AutomationRunOperations,
   result: AutomationDispatchResult
 ): AutomationRun {
-  const before = operations.state.automationRuns ?? []
-  const index = before.findIndex((entry) => entry.id === result.runId)
+  const index = (operations.state.automationRuns ?? []).findIndex(
+    (entry) => entry.id === result.runId
+  )
   if (index === -1) {
     throw new Error('Automation run not found.')
   }
   const now = Date.now()
-  const previous = before[index]
+  const previous = operations.state.automationRuns[index]
   // A final run never reopens, and a cancelled one stays cancelled: a launch, watcher or bot completion
   // that answers after the cancel must not revive or relabel it.
   if (
@@ -283,8 +285,10 @@ export function updateAutomationRun(
     return markAutomationRunResultIgnored(previous)
   }
   // Replace the array to invalidate identity-keyed list projections.
-  operations.state.automationRuns = before.map((run) => (run.id === result.runId ? updated : run))
-  operations.recordAutomationRunsMutation?.({ kind: 'update', before, run: updated })
+  operations.state.automationRuns = operations.state.automationRuns.map((run) =>
+    run.id === result.runId ? updated : run
+  )
+  operations.recordAutomationRunsMutation?.(operations.state.automationRuns)
   if (!isFinalAutomationRunStatus(current.status) && isFinalAutomationRunStatus(updated.status)) {
     // Final runs stop pinning workspace metadata (#17775).
     invalidateLocalWorktreeMetadataPruneInputs()
@@ -306,7 +310,7 @@ export function snapshotAutomationRunWorkspaceDisplayName(
   // Folder UUIDs are globally unique even when the run's project host differs.
   const hostScoped = parseWorkspaceKey(target.id)?.type !== 'folder'
   let updatedCount = 0
-  const runs = (operations.state.automationRuns ?? []).map((run) => {
+  operations.state.automationRuns = (operations.state.automationRuns ?? []).map((run) => {
     if (
       run.workspaceId !== target.id ||
       // Match same-ID runs by host when their context provides proof.
@@ -319,8 +323,7 @@ export function snapshotAutomationRunWorkspaceDisplayName(
     return { ...run, workspaceDisplayName: normalizedDisplayName }
   })
   if (updatedCount > 0) {
-    operations.state.automationRuns = runs
-    operations.recordAutomationRunsMutation?.()
+    operations.recordAutomationRunsMutation?.(operations.state.automationRuns ?? [])
     operations.flush()
   }
   return updatedCount

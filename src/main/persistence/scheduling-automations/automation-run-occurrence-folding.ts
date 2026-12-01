@@ -56,9 +56,10 @@ export function foldOccurrence(
   }
   const updated = event ? withFoldedEvent(counted, event) : counted
   // Replace the array to invalidate identity-keyed list projections.
-  const before = operations.state.automationRuns
-  operations.state.automationRuns = before.map((entry) => (entry.id === run.id ? updated : entry))
-  operations.recordAutomationRunsMutation?.({ kind: 'update', before, run: updated })
+  operations.state.automationRuns = operations.state.automationRuns.map((entry) =>
+    entry.id === run.id ? updated : entry
+  )
+  operations.recordAutomationRunsMutation?.(operations.state.automationRuns)
   touchAutomation(operations.state, run.automationId, Date.now())
   operations.flush()
   return updated

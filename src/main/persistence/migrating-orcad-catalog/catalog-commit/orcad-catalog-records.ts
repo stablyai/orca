@@ -91,15 +91,12 @@ export function prepareOrcadMigrationCatalog(
 
 export function applyPreparedOrcadMigrationCatalog(
   prepared: PreparedOrcadMigrationCatalog,
-  { state, automationRunLookup }: Pick<StoreRuntimeState, 'state' | 'automationRunLookup'>,
+  state: StoreRuntimeState['state'],
   repos: RepoLifecycleOperations
 ): void {
   state.projectGroups.push(...prepared.newProjectGroups)
   state.repos.push(...prepared.newRepositories)
   state.folderWorkspaces.push(...prepared.newFolderWorkspaces)
-  if (prepared.dormantState.automationState.newRuns.length > 0) {
-    automationRunLookup.invalidate()
-  }
   applyPreparedOrcadMigrationDormantState(prepared.dormantState, state)
   if (prepared.newRepositories.length > 0) {
     syncProjectHostSetupCompatibilityState(repos)

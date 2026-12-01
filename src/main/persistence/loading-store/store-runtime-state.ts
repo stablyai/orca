@@ -34,7 +34,6 @@ import type {
 } from '../scheduling-automations/automation-owner-projection'
 import type { ProfileStatePersistenceAuthority } from './profile-writing/profile-state-authority'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import { AutomationRunLookup } from './automation-state/automation-run-lookup'
 import { resolveNewPaneShellPath } from '../migrating-orcad-catalog/terminal-history/orcad-shell-history-installer'
 import { OrcadTerminalRestoreHintStore } from '../migrating-orcad-catalog/terminal-history/orcad-terminal-restore-hint-store'
 
@@ -64,7 +63,6 @@ export class StoreRuntimeState {
   readonly paneShellPath: (defaultShell: string | undefined) => string
   readonly deferredShellHistoryWorktreeIds = new Set<string>()
   automationListProjectionCache: AutomationListProjectionCache | null = null
-  readonly automationRunLookup = new AutomationRunLookup(this)
   activeViewPreference!: ActiveViewPreference
   readonly terminalScrollbackSnapshotStorage: TerminalScrollbackSnapshotStorage
   readonly orcadMigrationBlobRoot: string
