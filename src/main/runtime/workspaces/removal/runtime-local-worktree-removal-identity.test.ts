@@ -539,9 +539,7 @@ it('keeps a failed rollback and rescue .orca-trash-* folder intact across restar
       await writeFile(join(to, '.git'), 'gitdir: /unrelated/other-worktree\n')
       return
     }
-    const err = new Error('EACCES: simulated rollback/rescue failure') as NodeJS.ErrnoException
-    err.code = 'EACCES'
-    throw err
+    throw Object.assign(new Error('EACCES: simulated rollback/rescue failure'), { code: 'EACCES' })
   }
 
   try {
