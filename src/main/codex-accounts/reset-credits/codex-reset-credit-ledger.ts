@@ -185,13 +185,20 @@ export class CodexResetCreditLedger {
 
   // Removed accounts cannot validate retries; discard orphan attempts so they cannot block target resets.
   discardForRemovedAccount(accountId: string): Promise<void> {
-    return this.serializeMutation(() => this.discardAccountAttempts(accountId))
+    return this.serializeMutation(() =>
+      this.discardAttempts(
+        [...this.attemptsByKey].filter(
+          ([, attempt]) => attempt.expectedScope.accountId === accountId
+        )
+      )
+    )
   }
 
-  private async discardAccountAttempts(accountId: string): Promise<void> {
-    const staleAttempts = [...this.attemptsByKey].filter(
-      ([, attempt]) => attempt.expectedScope.accountId === accountId
-    )
+  discardBeforeProvider(idempotencyKey: string, attempt: CodexResetCreditAttempt): Promise<void> {
+    return this.serializeMutation(() => this.discardAttempts([[idempotencyKey, attempt]]))
+  }
+
+  private async discardAttempts(staleAttempts: [string, CodexResetCreditAttempt][]): Promise<void> {
     if (staleAttempts.length === 0) {
       return
     }

@@ -228,8 +228,21 @@ export class CodexResetCreditCoordinator {
         if (isFresh) {
           await this.ledger.markProviderPending(idempotencyKey, attempt)
         }
-        if (automaticExpiresAt !== undefined && automaticExpiresAt <= Date.now()) {
-          throw new Error('The automatic Codex reset expired before it could be sent.')
+        if (
+          automaticExpiresAt !== undefined &&
+          !this.canDispatchAutomaticReset(expectedScope, automaticExpiresAt)
+        ) {
+          if (isFresh) {
+            await this.ledger.discardBeforeProvider(idempotencyKey, attempt)
+          }
+          return {
+            status: 'rejectedBeforeProvider',
+            retryDisposition: 'discardAttempt',
+            reason: 'offerUnavailable',
+            scope: expectedScope,
+            codex: await this.dependencies.getSnapshot(),
+            rateLimits: validation.rateLimits
+          }
         }
         const { outcome, state } =
           await this.dependencies.rateLimits.consumeCodexRateLimitResetCredit({
@@ -261,6 +274,23 @@ export class CodexResetCreditCoordinator {
       }
     )
     return promise
+  }
+
+  private canDispatchAutomaticReset(
+    scope: CodexResetCreditExpectedScope,
+    expiresAt: number
+  ): boolean {
+    const settings = this.dependencies.store.getSettings()
+    return (
+      expiresAt > Date.now() &&
+      getSelectedCodexAccountIdForTarget(settings, scope.target) === scope.accountId &&
+      settings.codexManagedAccounts.some(
+        (account) =>
+          account.id === scope.accountId &&
+          account.updatedAt === scope.accountRevision &&
+          account.autoUseExpiringReset === true
+      )
+    )
   }
 
   private async validateScope(

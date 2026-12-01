@@ -178,3 +178,30 @@ it('leaves an unresolved manual attempt protected but lets a later offer replace
   )
   expect(persisted.attempts.map((attempt) => attempt.idempotencyKey)).toEqual([nextKey])
 })
+
+it('removes the exact pending reservation when an automatic attempt stops before contacting Codex', async () => {
+  const harness = setup()
+  harness.refresh.mockResolvedValue(reading(NOW + 60_000))
+  await harness.check()
+  const sent = harness.consume.mock.calls.at(0)
+  if (!sent) {
+    throw new Error('Expected an automatic reset request')
+  }
+  const [key, scope] = sent
+  let persisted = parseCodexResetCreditAttemptLedger({ version: 1, attempts: [] })
+  const ledger = new CodexResetCreditLedger({
+    getCodexResetCreditAttemptLedger: () => persisted,
+    replaceCodexResetCreditAttemptLedgerAndFlush: async (next) => {
+      persisted = parseCodexResetCreditAttemptLedger(next)
+    }
+  })
+
+  const attempt = ledger.createFresh(key, scope)
+  await ledger.markProviderPending(key, attempt)
+  expect(ledger.getPendingForAccount(scope.target, ACCOUNT)?.idempotencyKey).toBe(key)
+
+  await ledger.discardBeforeProvider(key, attempt)
+  expect(ledger.getPendingForAccount(scope.target, ACCOUNT)).toBeNull()
+  expect(ledger.get(key)).toBeUndefined()
+  expect(persisted.attempts).toEqual([])
+})
