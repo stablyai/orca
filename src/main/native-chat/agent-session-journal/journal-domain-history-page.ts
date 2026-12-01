@@ -1,4 +1,5 @@
 import { boundedFrameItem } from '../agent-session-wire/publication/history/agent-session-bounded-frame-item'
+import { settleJournalLazyOutputs } from './journal-stored-output'
 import {
   agentJournalItemForWire,
   CLIENT_HISTORY_READER
@@ -144,6 +145,7 @@ export function readJournalDomainHistoryFrame(
           latestTurnItem(db, head)?.sequence ?? -1
         )
       : undefined
+    settleJournalLazyOutputs([result, answered, acceptedUnopened])
     db.exec('COMMIT')
     return {
       result,

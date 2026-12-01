@@ -33,6 +33,7 @@ export type ResolvedBrowserPageWebContents = {
 export type RuntimeBrowserCommandHost = {
   getRuntimeId(): string
   getAgentBrowserBridge(): AgentBrowserBridge | null
+  ensureAgentBrowserBridge?(): Promise<AgentBrowserBridge | null>
   resolveWorkspaceSelector(selector: string): Promise<{
     id: string
     repoId?: string
@@ -72,6 +73,12 @@ export type RuntimeBrowserCommandHost = {
   /** Persist/start only when no host window exists; hasStartable reads saved tabs either way. */
   serveBrowserTabs?: Pick<
     ServeBrowserTabs,
-    'opened' | 'start' | 'hasStartable' | 'savedWorktreeOf' | 'profileChanged'
+    | 'opened'
+    | 'start'
+    | 'hasStartable'
+    | 'savedWorktreeOf'
+    | 'profileChanged'
+    | 'pagesInProfile'
+    | 'savedProfileIds'
   >
 }

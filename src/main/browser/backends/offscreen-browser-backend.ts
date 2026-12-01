@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
+import { redactBrowserHistorySnapshot } from '../../../shared/browser/navigation/browser-history-redaction'
+import { redactBrowserMetadata } from '../../../shared/browser/browser-metadata-redaction'
+import { redactKagiSessionToken } from '../../../shared/browser/navigation/browser-url'
 import { BrowserWindow } from 'electron'
 import '../../../shared/orca-profiles/constants'
-import { ORCA_BROWSER_PARTITION } from '../../../shared/browser/browser-session-partition'
 import { ORCA_BROWSER_GUEST_WEB_PREFERENCES } from '../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
 import { mapSettledWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import type { BrowserBackend, BrowserBackendCreateTab } from '../browser-backend'
@@ -71,12 +73,17 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     const profile = params.profileId
       ? browserSessionRegistry.getProfile(params.profileId)
       : browserSessionRegistry.getDefaultProfile()
-    const partition = profile?.partition ?? ORCA_BROWSER_PARTITION
-    if (profile) {
-      // A server page starts its profile's extensions, as a desktop tab does.
-      browserSessionRegistry.attachExtensions(profile.id)
+    // A deleted profile must not fall back to Default's cookie jar, as on desktop.
+    if (!profile) {
+      throw new BrowserError(
+        'invalid_argument',
+        `Browser profile ${params.profileId} was not found`
+      )
     }
-    const extensionsReady = profile ? whenBrowserExtensionsStartFor(profile.id) : null
+    const { partition } = profile
+    // A server page starts its profile's extensions, as a desktop tab does.
+    browserSessionRegistry.attachExtensions(profile.id)
+    const extensionsReady = whenBrowserExtensionsStartFor(profile.id)
 
     const win = new BrowserWindow({
       show: false,
@@ -112,7 +119,7 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     const registered = this.browserManager.registerOffscreenGuest({
       browserPageId,
       worktreeId: params.worktreeId,
-      sessionProfileId: profile?.id ?? null,
+      sessionProfileId: profile.id,
       webContentsId: win.webContents.id
     })
     if (!registered) {
@@ -142,12 +149,14 @@ export class OffscreenBrowserBackend implements BrowserBackend {
         if (this.windowsByPageId.get(browserPageId) !== win) {
           return
         }
-        onPageNavigated({
-          worktreeId,
-          pageId: browserPageId,
-          url: win.webContents.getURL(),
-          title: win.webContents.getTitle()
-        })
+        onPageNavigated(
+          redactBrowserMetadata({
+            worktreeId,
+            pageId: browserPageId,
+            url: win.webContents.getURL(),
+            title: win.webContents.getTitle()
+          })
+        )
       }
       // Persist at navigation milestones, avoiding writes for every dynamic title update.
       win.webContents.on('did-navigate-in-page', report)
@@ -177,12 +186,18 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     const loaded = extensionsReady
       ? loadPageWhenReady(win.webContents, extensionsReady, load)
       : load()
-    void loaded.catch((error) => {
-      console.warn(
-        '[offscreen-browser] page load failed:',
-        error instanceof Error ? error.message : String(error)
-      )
-    })
+    void loaded
+      .catch((error) => {
+        console.warn(
+          '[offscreen-browser] page load failed:',
+          error instanceof Error ? error.message : String(error)
+        )
+      })
+      .finally(() => {
+        // Only a first load still held for extensions needs the submitted address; once it
+        // settles, keep no bearer token in main for the life of the window.
+        requestedUrlByWindow.set(win, redactKagiSessionToken(params.url))
+      })
 
     return { browserPageId }
   }
@@ -265,7 +280,7 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     const history = win.webContents.navigationHistory
     this.freedPages.set(browserPageId, {
       worktreeId,
-      entries: history.getAllEntries(),
+      entries: redactBrowserHistorySnapshot(history.getAllEntries()),
       index: history.getActiveIndex()
     })
     // Downloads outlive the page, as they do when its renderer dies.
@@ -290,6 +305,13 @@ export class OffscreenBrowserBackend implements BrowserBackend {
         win.destroy()
       }
     }
+  }
+
+  /** Running pages in this profile. */
+  pageIdsInProfile(profileId: string): string[] {
+    return [...this.windowsByPageId.keys()].filter(
+      (pageId) => this.browserManager.getSessionProfileIdForTab(pageId) === profileId
+    )
   }
 
   ownsTab(browserPageId: string): boolean {

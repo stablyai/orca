@@ -1,6 +1,11 @@
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
+import {
+  NO_ACTIVITY_STAMPS,
+  selectActivityStampsFor,
+  selectWorkspaceLastActivityAt
+} from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { useWorktreeActivityStatuses } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-statuses'
 import { useBotWorkerWorkspaceStatuses } from './use-bot-worker-statuses'
@@ -17,12 +22,14 @@ import type { BotSidebarEntry } from '../../../../shared/bots/bot-sidebar-entrie
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 
-/** Each home's own status and its workers' (their root workspaces), in `homes` order. */
-export function useBotHomeWorkers(homes: readonly FolderWorkspace[]): {
+export type BotHomeWorkersEntry = {
   own: WorktreeStatus
   workers: Worktree[]
   workerStatuses: WorktreeStatus[]
-}[] {
+}
+
+/** Each home's own status and its workers' (their root workspaces), in `homes` order. */
+export function useBotHomeWorkers(homes: readonly FolderWorkspace[]): BotHomeWorkersEntry[] {
   const childrenByParent = useAppStoreWithHostStatuses(selectSidebarChildrenByParentIdentity)
   const workersByHome = useMemo(
     () =>
@@ -40,22 +47,36 @@ export function useBotHomeWorkers(homes: readonly FolderWorkspace[]): {
   )
   const own = useWorktreeActivityStatuses(homeIds)
   const workerStatuses = useBotWorkerWorkspaceStatuses(workerIds)
-  return homes.map((home, index) => ({
-    own: own.get(folderWorkspaceKey(home.id)) ?? 'inactive',
-    workers: workersByHome[index]!,
-    workerStatuses: workersByHome[index]!.map(
-      (worker) => workerStatuses.get(worker.id) ?? 'inactive'
-    )
-  }))
+  return useMemo(
+    () =>
+      homes.map((home, index) => ({
+        own: own.get(folderWorkspaceKey(home.id)) ?? 'inactive',
+        workers: workersByHome[index]!,
+        workerStatuses: workersByHome[index]!.map(
+          (worker) => workerStatuses.get(worker.id) ?? 'inactive'
+        )
+      })),
+    [homes, workersByHome, own, workerStatuses]
+  )
 }
 
 type Entry = BotSidebarEntry<Bot, BotGroup, FolderWorkspace>
 
 /** The Bots section's entries as Bot options list them, held still while the pointer is on the list. */
-export function useBotSidebarArrangement(entries: readonly Entry[]): Entry[] {
+export function useBotSidebarArrangement(
+  entries: readonly Entry[],
+  homeWorkers: readonly BotHomeWorkersEntry[]
+): Entry[] {
   const view = useAppStore((s) => s.botSidebarView)
-  const homes = useMemo(() => entries.map((entry) => entry.home), [entries])
-  const homeWorkers = useBotHomeWorkers(homes)
+  // Why gated: Manual and Name order read no activity, so stamps must not rerank them.
+  const readsActivity = view.sortBy !== 'manual' && view.sortBy !== 'name'
+  const worktreeActivityStamps = useAppStore((s) =>
+    readsActivity ? s.worktreeActivityStamps : NO_ACTIVITY_STAMPS
+  )
+  const folderActivityStamps = useAppStore((s) =>
+    readsActivity ? s.folderActivityStamps : NO_ACTIVITY_STAMPS
+  )
+  const activityStamps = { worktreeActivityStamps, folderActivityStamps }
   const ranked = arrangeBotSidebarEntries(
     entries.map((entry, index) => ({ ...entry, index })),
     view,
@@ -64,9 +85,18 @@ export function useBotSidebarArrangement(entries: readonly Entry[]): Entry[] {
       return {
         needsYou: [own, ...workerStatuses].some(botStatusNeedsAttention),
         activityAt: Math.max(
-          entry.home.lastActivityAt,
+          selectWorkspaceLastActivityAt(
+            folderActivityStamps,
+            entry.home,
+            getFolderWorkspaceHostIdentity(entry.home)
+          ),
           entry.kind === 'group' ? (entry.group.latest?.at ?? 0) : 0,
-          ...workers.map((worker) => worker.lastActivityAt)
+          ...workers.map((worker) =>
+            selectWorkspaceLastActivityAt(
+              selectActivityStampsFor(activityStamps, worker.id),
+              worker
+            )
+          )
         )
       }
     }

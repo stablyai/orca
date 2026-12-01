@@ -1,5 +1,5 @@
 import type { KeyboardEvent, RefObject } from 'react'
-import { useDeferredValue, useId, useMemo, useState } from 'react'
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Server } from 'lucide-react'
 import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
 import type {
@@ -28,6 +28,8 @@ import {
   SETTINGS_SEARCH_RESULT_LIMIT,
   type SettingsSearchResult
 } from './settings-search-results'
+import { WorkspaceCleanupNavProgress } from '../../workspace-cleanup/removal/run/WorkspaceCleanupNavProgress'
+import { scrollActiveSettingsNavItemIntoView } from './settings-navigation-foundations'
 import { SettingsSearchField, SettingsSearchResultsList } from './SettingsSidebarSearch'
 
 type NavSection = {
@@ -139,6 +141,7 @@ export function SettingsSidebar({
   const t = useTranslate()
   const searchQuery = useAppStore((state) => state.settingsSearchInputQuery)
   const setSearchQuery = useAppStore((state) => state.setSettingsSearchQuery)
+  const navScrollRef = useRef<HTMLDivElement>(null)
   const listboxId = useId()
   // Ranking follows the deferred query so a large catalog never blocks typing.
   const deferredSearchQuery = useDeferredValue(searchQuery)
@@ -206,6 +209,16 @@ export function SettingsSidebar({
   // Hiding the app-sidebar prompt must not remove Settings’ stable checklist entry.
   const showSetupGuideTopRow =
     setupGuideProgress.ready && setupGuideProgress.doneCount < setupGuideProgress.total
+  useEffect(() => {
+    if (isSearching) {
+      return
+    }
+    scrollActiveSettingsNavItemIntoView(navScrollRef.current)
+    const frameId = requestAnimationFrame(() =>
+      scrollActiveSettingsNavItemIntoView(navScrollRef.current)
+    )
+    return () => cancelAnimationFrame(frameId)
+  }, [activeSectionId, isSearching, showSetupGuideTopRow, repoSections.length])
   const navItemClassName = (isActive: boolean): string =>
     cn(
       'flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-[13px] outline-none transition-colors duration-150 focus-visible:ring-[3px] focus-visible:ring-worktree-sidebar-ring/50',
@@ -284,7 +297,10 @@ export function SettingsSidebar({
 
       {/* Not rendered while searching so typing never re-renders every project row. */}
       {isSearching ? null : (
-        <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-3 py-4">
+        <div
+          ref={navScrollRef}
+          className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-3 py-4"
+        >
           <div className="space-y-5">
             {generalGroups.map((group) => (
               <div key={group.id} className="space-y-2">
@@ -315,6 +331,9 @@ export function SettingsSidebar({
                             <Icon className="size-4 shrink-0" />
                           )}
                           <span className="truncate">{section.title}</span>
+                          {section.id === 'workspace-cleanup' ? (
+                            <WorkspaceCleanupNavProgress />
+                          ) : null}
                           {isVisibleInstallStatus(section.installStatus) ? (
                             <span className={installStatusClassName}>
                               {installStatusLabel(section.installStatus)}

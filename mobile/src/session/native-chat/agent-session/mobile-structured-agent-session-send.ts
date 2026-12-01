@@ -16,6 +16,7 @@ import {
 } from './mobile-structured-agent-session-rpc'
 import { mobileStructuredSendDelivery } from '../composer/delivery/mobile-structured-send-delivery'
 import type { MobileNativeChatSendErrorReporter } from '../composer/delivery/use-mobile-native-chat-send-error'
+import { translate } from '../../../i18n/mobile-i18n'
 
 export async function sendMobileStructuredAgentSessionMessage(input: {
   client: RpcClient
@@ -37,6 +38,8 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   clientMessageId: string
   onError: MobileNativeChatSendErrorReporter
   onAccepted?: (cursor: AgentJournalCursor | undefined) => void
+  /** The chat's computer's shared update line, for a refusal only an update fixes. */
+  hostUpdate?: string
 }): Promise<MobileNativeChatSendOutcome> {
   const timeoutMs = timeoutForDeadline(input.deadline)
   if (timeoutMs === null) {
@@ -46,7 +49,9 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   const body = structuredAgentSessionSendBody(input.text, input.attachments, input.skills)
   // The host refuses it unexplained, so say why here and keep the draft.
   if (structuredAgentSessionBlocksTooLarge(body.blocks)) {
-    input.onError(mobileAgentSessionWriteNoticeText(AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS))
+    input.onError(
+      mobileAgentSessionWriteNoticeText(AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS, translate)
+    )
     return 'rejected'
   }
   // Use one operation id per Send action so separate taps cannot replay each other.
@@ -66,7 +71,8 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
         : {})
     },
     clientOperationId: input.clientMessageId,
-    timeoutMs
+    timeoutMs,
+    ...(input.hostUpdate ? { hostUpdate: input.hostUpdate } : {})
   })
   const outcome = mobileStructuredSendDelivery(result)
   if (outcome.error !== null) {

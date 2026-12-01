@@ -1,4 +1,5 @@
 import { canShowRightSidebarForView } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
+import { tryFocusActiveBrowserAddressBar } from '@/components/browser-pane/assemble-chrome/address-bar/focus-active-browser-address-bar'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
 import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/components/floating-terminal/workspace/floating-workspace-open-intent'
@@ -6,6 +7,7 @@ import { subscribeToUnpairedDeviceAuthNotification } from '../../components/mobi
 import { translate } from '@/i18n/i18n'
 import { toast } from 'sonner'
 import { useAppStore } from '../../store/index'
+import { showWorkspaceListThen } from '../../components/app-rail/app-rail-navigation'
 import { openPluginInstallLink } from '../../store/plugins/navigation/plugin-preview-request'
 
 function getShortcutPlatform(): NodeJS.Platform {
@@ -158,13 +160,20 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
 
   unsubs.push(
     window.api.ui.onToggleLeftSidebar(() => {
-      runBuiltInOrReplacement('sidebar.left.toggle', () => useAppStore.getState().toggleSidebar())
+      runBuiltInOrReplacement('sidebar.left.toggle', () => {
+        if (!showWorkspaceListThen(useAppStore)) {
+          useAppStore.getState().toggleSidebar()
+        }
+      })
     })
   )
 
   unsubs.push(
-    window.api.ui.onToggleRightSidebar(() => {
+    window.api.ui.onToggleRightSidebar((options) => {
       const store = useAppStore.getState()
+      if (options?.preferBrowserAddressBar && tryFocusActiveBrowserAddressBar(store)) {
+        return
+      }
       if (!canShowRightSidebarForView(store.activeView)) {
         return
       }

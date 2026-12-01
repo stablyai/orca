@@ -10,6 +10,7 @@ import type {
 import { botItemStatusName } from './bot-item-status-name'
 import { botAct, type BotAct } from './bot-item-note-acts'
 import type { BotItemCommentImage } from './bot-items'
+import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 
 type Translate = (key: string, fallback: string, values?: Record<string, unknown>) => string
 
@@ -36,7 +37,7 @@ const ITEM_TEXT_MAX = 240
 
 function short(text: string): string {
   const line = text.replace(/\s+/g, ' ').trim()
-  return line.length > ITEM_TEXT_MAX ? `${line.slice(0, ITEM_TEXT_MAX - 1)}…` : line
+  return line.length > ITEM_TEXT_MAX ? `${sliceAtCodeUnitLimit(line, ITEM_TEXT_MAX - 1)}…` : line
 }
 
 function byItem(entries: readonly BotItemNoteEntry[]): BotItemNoteEntry[][] {

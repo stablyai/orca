@@ -91,7 +91,11 @@ export const needsFixing = defineFixture({
     stubGoogle({
       ...host,
       accounts: [
-        { ...work, status: 'reconnect' },
+        {
+          ...work,
+          status: 'reconnect',
+          googleError: 'reauth related error (invalid_rapt) (invalid_grant, invalid_rapt)'
+        },
         {
           ...personal,
           services: [
@@ -109,5 +113,12 @@ export const needsFixing = defineFixture({
 export const oldHost = defineFixture({
   width: 720,
   setup: () => stubGoogle({ ...host, accounts: [work], defaultAccount: undefined }),
+  render: () => <Settings />
+})
+
+// Several accounts and a saved default this host can't read: none marked, Set as default on each.
+export const unreadableDefault = defineFixture({
+  width: 720,
+  setup: () => stubGoogle({ ...host, defaultAccount: null }),
   render: () => <Settings />
 })

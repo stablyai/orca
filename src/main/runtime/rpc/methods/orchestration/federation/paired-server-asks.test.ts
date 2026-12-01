@@ -12,7 +12,10 @@ import { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrchestrationEnvironmentTransport } from '../../../../orchestration/federation/environment-transport'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
-import { listeningClients } from '../../../../orchestration/federation/client-asks/client-ask-listeners'
+import {
+  connectedClientRosters,
+  listeningClients
+} from '../../../../orchestration/federation/client-asks/client-ask-listeners'
 import {
   allowServer,
   holdPairedServerAsk,
@@ -39,7 +42,14 @@ import { ORCHESTRATION_REPLY_METHOD } from '../messaging/reply-method'
 import { PAIRED_SERVER_ASKS_METHODS } from '../../paired-server-asks/paired-server-asks-methods'
 import { makeTestBot } from '../../../../../bots/bot.test-fixture'
 import type * as RecipientRouting from '../messaging/recipient-routing'
-import { DOCS_CHAT, RANGER_THREAD, withChat } from '../messaging/bot-recipient.test-fixture'
+import {
+  DOCS_CHAT,
+  journals,
+  RANGER_THREAD,
+  withChat
+} from '../messaging/bot-recipient.test-fixture'
+import { DANA_ASKER, DANA_OPENER, runningTurnItems } from './sending-bot-turn.test-fixture'
+import { turnActsForOwner } from '../../../../../bots/bot-request-asker'
 
 vi.mock(
   '../../../../orchestration/federation/relay/federation-relay-scheduler',
@@ -306,6 +316,34 @@ describe('agents on a paired server messaging an agent on this computer', () => 
     expect(awaiting(sent.message.id)).toBeNull()
   })
 
+  it('delivers an approved card to the agent it showed, even after its name went to another', async () => {
+    await introduce()
+    const sent = await ask({ to: 'bot:Docs' })
+    await vi.waitFor(async () => expect(await cards()).toHaveLength(1))
+    vi.mocked(computer.runtime.bots.list).mockReturnValue([
+      makeTestBot({ id: 'docs', name: 'Manuals' }),
+      makeTestBot({ id: 'other', name: 'Docs' })
+    ])
+
+    await call('pairedServerAsks.decide', { messageId: sent.message.id, decision: 'once' })
+    await vi.waitFor(() => expect(computer.db.getUnreadMessages(DOCS_HOME)).toHaveLength(1))
+    expect(withChat.mock.calls.map(([botId]) => botId)).toEqual(['docs'])
+  })
+
+  it('declines an approved card whose agent was removed, never one named like its id', async () => {
+    await introduce()
+    const sent = await ask()
+    await vi.waitFor(async () => expect(await cards()).toHaveLength(1))
+    vi.mocked(computer.runtime.bots.list).mockReturnValue([
+      makeTestBot({ id: 'other', name: 'docs' })
+    ])
+
+    await call('pairedServerAsks.decide', { messageId: sent.message.id, decision: 'once' })
+    await vi.waitFor(() => expect(server.db.getUnreadMessages(ASKER)).toHaveLength(1))
+    expect(server.db.getUnreadMessages(ASKER)[0]!.body).toBe("Declined on Alice's Mac.")
+    expect(withChat).not.toHaveBeenCalled()
+  })
+
   it('hands the asker a follow-up reply straight to the agent, with no card', async () => {
     await introduce()
     const sent = await ask()
@@ -353,6 +391,45 @@ describe('agents on a paired server messaging an agent on this computer', () => 
 
     await vi.waitFor(() => expect(computer.db.getUnreadMessages(DOCS_HOME)).toHaveLength(2))
     expect(await cards()).toEqual([])
+  })
+
+  it("names this computer and only the agents it always lets the server ask, for the server's bot list", async () => {
+    vi.mocked(computer.runtime.bots.list).mockReturnValue([
+      makeTestBot({ id: 'docs', name: 'Docs' }),
+      makeTestBot({ id: 'notes', name: 'Notes' }),
+      makeTestBot({ id: 'quiet', name: 'Quiet', paused: true })
+    ])
+    await call('pairedServerAsks.allow', { environmentId: 'env_s', botId: 'docs' })
+    await call('pairedServerAsks.allow', { environmentId: 'env_s', botId: 'quiet' })
+    await listening()
+
+    // Notes was never allowed, and Quiet is paused: an ask to either would not be taken.
+    const listed = {
+      name: "Alice's Mac",
+      onClient: 'install_a',
+      bots: [{ id: 'docs', name: 'Docs' }]
+    }
+    await vi.waitFor(() => expect(connectedClientRosters(server.runtime)).toEqual([listed]))
+
+    // Removed: the next pull stops naming it.
+    await call('pairedServerAsks.disallow', { botId: 'docs', serverKey: 'fingerprint_s' })
+    await vi.waitFor(() => expect(connectedClientRosters(server.runtime)[0]?.bots).toEqual([]))
+  })
+
+  it("holds a teammate's turn on the server to the teammate on this computer", async () => {
+    journals[RANGER_THREAD] = runningTurnItems(DANA_OPENER)
+    try {
+      await call('pairedServerAsks.allow', { environmentId: 'env_s', botId: 'docs' })
+      await listening()
+      const sent = await ask()
+
+      await vi.waitFor(() => expect(computer.db.getUnreadMessages(DOCS_HOME)).toHaveLength(1))
+      const record = JSON.parse(computer.db.getBotRequest(sent.message.id)!.record)
+      expect(record.askers).toEqual([{ kind: 'owner' }, DANA_ASKER])
+      expect(turnActsForOwner({ askers: record.askers })).toBe(false)
+    } finally {
+      delete journals[RANGER_THREAD]
+    }
   })
 
   it("names the sender by this computer's name for the server, in the request and its header", async () => {
@@ -412,7 +489,7 @@ describe('agents on a paired server messaging an agent on this computer', () => 
 
     await vi.waitFor(() => expect(computer.db.getUnreadMessages(DOCS_HOME)).toHaveLength(2))
     expect(await call('pairedServerAsks.allowances', { botId: 'docs' })).toEqual({
-      servers: [{ serverKey: 'fingerprint_s', environmentId: 'env_s' }]
+      servers: [{ serverKey: 'fingerprint_s', environmentId: 'env_s', serverName: 'Build Box' }]
     })
   })
 
@@ -674,7 +751,7 @@ describe('agents on a paired server messaging an agent on this computer', () => 
     await listening()
     // An ask straight to Docs's chat address, which nothing lets in.
     await importItem({
-      conversationId: 'c_victim',
+      conversationId: 'peerconv_000000000001',
       messageId: 'm_victim',
       kind: 'client_ask',
       payload: {
@@ -685,10 +762,10 @@ describe('agents on a paired server messaging an agent on this computer', () => 
         rootSession: ASKER
       }
     })
-    expect(declined('c_victim', 'm_victim')).toBe(true)
+    expect(declined('peerconv_000000000001', 'm_victim')).toBe(true)
 
     await importItem({
-      conversationId: 'c_victim',
+      conversationId: 'peerconv_000000000001',
       messageId: 'forged_after_decline',
       kind: 'client_reply',
       payload: {
@@ -722,10 +799,10 @@ describe('agents on a paired server messaging an agent on this computer', () => 
     }
 
     await importItem(
-      { conversationId: 'c_x', messageId: 'm_x', kind: 'client_ask', payload },
+      { conversationId: 'peerconv_000000000002', messageId: 'm_x', kind: 'client_ask', payload },
       impostor
     )
-    expect(declined('c_x', 'm_x')).toBe(true)
+    expect(declined('peerconv_000000000002', 'm_x')).toBe(true)
 
     settleRemovedPairedServer(computer.runtime, computer.db, 'env_s', 'Build Box')
     expect(isServerAllowed(computer.db, 'fingerprint_s', 'docs')).toBe(false)
@@ -768,7 +845,7 @@ describe('agents on a paired server messaging an agent on this computer', () => 
     await call('pairedServerAsks.allow', { environmentId: 'env_s', botId: 'docs' })
     await listening()
     await importItem({
-      conversationId: 'c_plain',
+      conversationId: 'peerconv_000000000003',
       messageId: 'm_plain',
       kind: 'client_ask',
       payload: {

@@ -107,6 +107,7 @@ export default function NewWorkspaceComposerCard(
   const projectDescriptionId = React.useId()
   const [sparseEditing, setSparseEditing] = React.useState(false)
   const [addRemoteHostMode, setAddRemoteHostMode] = React.useState<AddRemoteHostMode | null>(null)
+  const [addWslDistro, setAddWslDistro] = React.useState<string>()
   const remoteHostDialogOpenRef = React.useRef(false)
   const handleRemoteHostModeChange = React.useCallback(
     (nextMode: AddRemoteHostMode | null): void => {
@@ -250,10 +251,10 @@ export default function NewWorkspaceComposerCard(
           )
           return
         }
-        const response = await window.api.runtimeEnvironments.getStatus({
+        // Why: only an explicit connect lifts the sign-in gate, so a password host can prompt.
+        const response = await window.api.runtimeEnvironments.connect({
           selector: action.environmentId,
-          timeoutMs: 15_000,
-          force: true
+          timeoutMs: 15_000
         })
         unwrapRuntimeRpcResult<RuntimeStatus>(response)
         await useAppStore.getState().readRuntimeHostStatusSnapshots()
@@ -328,6 +329,10 @@ export default function NewWorkspaceComposerCard(
           handleProjectHostSetupChange={(setupId) => onProjectHostSetupChange?.(setupId)}
           handleAddSshHost={() => handleRemoteHostModeChange('ssh')}
           handleAddRemoteServer={() => handleRemoteHostModeChange('server')}
+          handleAddWslDistro={(distro) => {
+            setAddWslDistro(distro)
+            handleRemoteHostModeChange('wsl')
+          }}
           handleConnectRunTargetHost={handleConnectRunTargetHost}
           handleSetLocation={handleSetLocation}
           sshStatusLabel={sshStatusLabel}
@@ -364,7 +369,11 @@ export default function NewWorkspaceComposerCard(
           />
         </div>
       ) : null}
-      <AddRemoteHostDialog mode={addRemoteHostMode} onOpenChange={handleRemoteHostModeChange} />
+      <AddRemoteHostDialog
+        mode={addRemoteHostMode}
+        onOpenChange={handleRemoteHostModeChange}
+        wslDistro={addWslDistro}
+      />
       {setLocationDialogMounted ? (
         <React.Suspense fallback={null}>
           <SetProjectLocationDialog

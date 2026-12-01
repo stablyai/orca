@@ -1,13 +1,24 @@
 import { RuntimePtyExitWorkerObservation } from './pty-exit-worker-observation'
 import type { TerminalModelWait } from '../../../agent-hooks/server/server-model-wait'
 import {
-  claudeModelWaitLastSeen,
+  claudeCompactingOnScreen,
   claudeReplyScreen,
   claudeToolRunsOnScreen,
   claudeTurnDoneOnScreen
 } from '../wait/claude-model-wait-screen'
-import { reportWorkerModelWait } from '../../orchestration/workers/turn-stops/worker-model-wait-report'
-import type { WorkerTurnStopDispatch } from '../../orchestration/workers/turn-stops/worker-turn-stop-report'
+import { readClaudeToolReturnWithoutRequest } from '../../../claude/transcripts/claude-tool-return-without-request'
+import {
+  reportWorkerModelWait,
+  WORKER_MODEL_WAIT_MS
+} from '../../orchestration/workers/turn-stops/worker-model-wait-report'
+import {
+  clearWorkerModelWaitStall,
+  readWorkerModelWaitStall
+} from '../../orchestration/workers/turn-stops/worker-model-wait-stalls'
+import {
+  workerTurnStopDispatchId,
+  type WorkerTurnStopDispatch
+} from '../../orchestration/workers/turn-stops/worker-turn-stop-report'
 
 // Claude draws a streaming reply a line at a time: a slow stream (rig: about 3 tokens a second)
 // drew no new line within 4 s, so the second look waits long enough for one.
@@ -31,37 +42,80 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
     }
     const [first, middle, after] = looks
     // An unreadable screen (a pending hydration) proves nothing either way: look again next time.
-    if (!first || !middle || !after || (grew(first, middle) && grew(middle, after))) {
+    if (!first || !middle || !after) {
+      return true
+    }
+    if (grew(first, middle) && grew(middle, after)) {
+      this.clearObservedTerminalStall(handle, paneKey, wait)
       return true
     }
     // A hook during the look (a tool call that just arrived) restarted the stopwatch, and a turn
     // Claude shows as done waits on nothing.
-    if (!wait.stillWaiting() || claudeTurnDoneOnScreen(after)) {
+    if (!wait.stillWaiting()) {
       return true
     }
-    if (wait.toolMaybeOpen && claudeToolRunsOnScreen(after)) {
-      wait.toolSeenRunning()
+    if (claudeTurnDoneOnScreen(after) || (wait.toolMaybeOpen && claudeToolRunsOnScreen(after))) {
+      this.clearObservedTerminalStall(handle, paneKey, wait)
       return true
     }
-    // Re-read: the Dispatch may have settled while the screen was read.
-    const db = this._orchestrationDb
-    const target = this.modelWaitTarget(handle, paneKey)
-    if (db && target) {
-      const lastSeen = claudeModelWaitLastSeen(after)
-      reportWorkerModelWait(
-        db,
-        target,
-        {
-          from: handle,
-          kind: 'waiting',
-          stretchKey: `${wait.turnKey}:${wait.since}`,
-          waitedMs: Date.now() - wait.since,
-          ...(lastSeen ? { lastSeen } : {})
-        },
-        this.workerTurnStopReportDeps
-      )
+    const toolReturnedAt = await toolReturnWithoutRequest(wait, after)
+    // A hook during the read restarted the stopwatch: this stretch is over.
+    if (wait.stillWaiting()) {
+      const target = this.modelWaitTarget(handle, paneKey)
+      if (!target) {
+        return true
+      }
+      const dispatchId = workerTurnStopDispatchId(target)
+      const recordStall = readWorkerModelWaitStall(dispatchId) === undefined
+      this.reportTerminalModelWait(handle, target, wait, toolReturnedAt, recordStall)
     }
     return true
+  }
+
+  private clearObservedTerminalStall(
+    handle: string,
+    paneKey: string,
+    wait: TerminalModelWait
+  ): void {
+    wait.toolSeenRunning()
+    const target = this.modelWaitTarget(handle, paneKey)
+    if (target) {
+      clearWorkerModelWaitStall(workerTurnStopDispatchId(target))
+    }
+  }
+
+  private reportTerminalModelWait(
+    handle: string,
+    target: WorkerTurnStopDispatch,
+    wait: TerminalModelWait,
+    toolReturnedAt: number | null,
+    recordStall: boolean
+  ): void {
+    // Re-read: the Dispatch may have settled while the screen and transcript were read.
+    const db = this._orchestrationDb
+    if (!db) {
+      return
+    }
+    // No screen text goes into the mail: any line picked from it can be the worker's own output.
+    reportWorkerModelWait(
+      db,
+      target,
+      {
+        from: handle,
+        kind: 'waiting',
+        stretchKey: `${wait.turnKey}:${wait.since}`,
+        waitedMs: Date.now() - wait.since,
+        ...(toolReturnedAt !== null ? { toolReturnedAt } : {}),
+        ...(recordStall
+          ? {
+              onStallRecorded: (clear: () => void) => {
+                wait.onCleared?.(clear)
+              }
+            }
+          : {})
+      },
+      this.workerTurnStopReportDeps
+    )
   }
 
   /** The pane's open Dispatch, local or at its Run home; a start still deciding reports itself. */
@@ -79,6 +133,23 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
   }
 }
 
+/** When the last tool returned, only if the transcript shows no request since, for the whole wait. */
+async function toolReturnWithoutRequest(
+  wait: TerminalModelWait,
+  screen: readonly string[]
+): Promise<number | null> {
+  if (!wait.transcriptPath || claudeCompactingOnScreen(screen) || !wait.firstTranscriptLook()) {
+    return null
+  }
+  return readClaudeToolReturnWithoutRequest({
+    transcriptPath: wait.transcriptPath,
+    quietMs: WORKER_MODEL_WAIT_MS,
+    stillWanted: wait.stillWaiting
+  })
+}
+
 function grew(before: readonly string[], after: readonly string[]): boolean {
-  return claudeReplyScreen(before) !== claudeReplyScreen(after)
+  return (
+    claudeReplyScreen(before).replace(/\s+/g, '') !== claudeReplyScreen(after).replace(/\s+/g, '')
+  )
 }

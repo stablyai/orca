@@ -1,10 +1,7 @@
 import React, { useEffect, useId } from 'react'
-import { openBotSettings } from './bot-settings-open'
-import { ChevronDown, Copy, Pause, Play, Server, Settings, Trash2 } from 'lucide-react'
-import { toast } from 'sonner'
-import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
+import { ChevronDown, Server } from 'lucide-react'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotHome, updateBot } from '@/lib/bot-catalog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
@@ -20,13 +17,13 @@ import {
 import { BotAvatar } from './BotAvatar'
 import { FOLD_TOGGLE_CLASS } from './BotChatRowControls'
 import { botRowLineAge, BotRowLineView } from './BotRowActivityLine'
+import { BotRowMenuFooter, BotRowMenuItems } from './BotRowContextMenu'
 import { BotSidebarRow } from './BotSidebarRow'
 import { revealBotHome } from './BotHoverNeedsYou'
 import { BotHoverDetails, useBotRowDetails } from './BotHoverDetails'
-import { usageLimitStopTip } from './BotUsageLimitMark'
+import { usageLimitStopBadgeTip } from './BotUsageLimitMark'
 import { BotUpNextCount } from './BotUpNextCount'
 import { revealBotUpNext } from './bot-up-next-reveal'
-import { useDeleteBot } from './use-delete-bot'
 import { setBotPurpose } from './bot-purpose-cache'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 
@@ -46,6 +43,8 @@ type BotRowProps = {
   fold?: BotRowFold | null
   /** The Bots section's reorder: this row is where a drag starts. */
   dragHandle?: boolean
+  beginRename?: boolean
+  onBeginRenameConsumed?: () => void
 }
 
 export function BotRow({
@@ -54,9 +53,12 @@ export function BotRow({
   isActive,
   onOpen,
   fold = null,
-  dragHandle = false
+  dragHandle = false,
+  beginRename = false,
+  onBeginRenameConsumed
 }: BotRowProps): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const details = useBotRowDetails(bot, home)
   const { workspaceId, status, hostLabel, offline, description, line, limit, now } = details
   const isUnread = home.isUnread && !offline
@@ -76,10 +78,6 @@ export function BotRow({
       openBotFromSidebar(bot, onOpen)
     }
   }
-  const run = (work: Promise<unknown>): void => {
-    work.catch((error: unknown) => toast.error(botErrorMessage(error)))
-  }
-  const handleDelete = useDeleteBot(bot)
   return (
     <BotSidebarRow
       avatar={<BotAvatar bot={bot} className="size-8 rounded-md text-sm" />}
@@ -87,13 +85,16 @@ export function BotRow({
       workspaceId={workspaceId}
       hostId={bot.hostId}
       status={offline ? null : status}
-      stopTip={!offline && limit ? usageLimitStopTip(t, limit.stop) : null}
+      // The badge alone says it: its tip names the limit and when it resumes.
+      stopTip={!offline && limit ? usageLimitStopBadgeTip(t, limit.stop, now, intlLocale) : null}
       isUnread={isUnread}
       isActive={isActive}
       expanded={fold ? !fold.folded : undefined}
       dimmed={bot.paused || offline}
       actionsDisabled={offline}
       dragHandle={dragHandle}
+      beginRename={beginRename}
+      onBeginRenameConsumed={onBeginRenameConsumed}
       onOpen={open}
       onRename={async (name) => {
         try {
@@ -105,10 +106,9 @@ export function BotRow({
       age={age}
       line={
         // Time by the name, Up next count under it; both end where the fold strip starts.
-        line || limit || description || fold || upNextNew > 0 || hostPill || offline ? (
+        line || description || fold || upNextNew > 0 || hostPill || offline ? (
           <BotRowLineView
             line={line}
-            limit={offline ? null : limit}
             fallback={description}
             unread={isUnread}
             now={now}
@@ -138,46 +138,16 @@ export function BotRow({
           />
         ) : null
       }
-      hoverDetails={() => (
+      hoverDetails={(keyboardFocus) => (
         <BotHoverDetails
           bot={bot}
           details={details}
+          showHostOnFocus={keyboardFocus}
           onOpenHome={() => openBotHomePanelFromSidebar(bot, onOpen)}
         />
       )}
-      menuItems={
-        <>
-          <ContextMenuItem onSelect={() => openBotSettings(bot.id)}>
-            <Settings className="size-3.5" />
-            {t('bots.row.settings', 'Bot settings…')}
-          </ContextMenuItem>
-          <ContextMenuItem
-            disabled={offline}
-            onSelect={() => run(updateBot(bot, { paused: !bot.paused }))}
-          >
-            {bot.paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
-            {bot.paused ? t('bots.row.resume', 'Resume bot') : t('bots.row.pause', 'Pause bot')}
-          </ContextMenuItem>
-          <ContextMenuSeparator />
-          <ContextMenuItem onSelect={() => window.api.ui.writeClipboardText(home.folderPath)}>
-            <Copy className="size-3.5" />
-            {t('bots.row.copyPath', 'Copy Path')}
-          </ContextMenuItem>
-        </>
-      }
-      menuFooter={
-        <>
-          <ContextMenuSeparator />
-          <ContextMenuItem
-            variant="destructive"
-            disabled={offline}
-            onSelect={() => void handleDelete()}
-          >
-            <Trash2 className="size-3.5" />
-            {t('bots.row.delete', 'Delete bot')}
-          </ContextMenuItem>
-        </>
-      }
+      menuItems={<BotRowMenuItems bot={bot} home={home} offline={offline} />}
+      menuFooter={<BotRowMenuFooter bot={bot} offline={offline} />}
     />
   )
 }

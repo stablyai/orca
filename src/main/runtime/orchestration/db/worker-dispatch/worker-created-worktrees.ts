@@ -33,6 +33,14 @@ type WorkerTerminalRow = {
   release_state: WorkerTerminalReleaseState
 }
 
+export const WORKER_DISPATCH_WORKTREE_EXPR = `COALESCE(worktree_id, CASE WHEN json_valid(start_options)
+  THEN json_extract(start_options, '$.resolvedWorktreeId') END)`
+
+export const WORKER_DISPATCH_WORKTREE_INDEX_SQL = `
+  CREATE INDEX IF NOT EXISTS idx_worker_dispatches_worktree
+    ON worker_dispatches((${WORKER_DISPATCH_WORKTREE_EXPR}))
+    WHERE (${WORKER_DISPATCH_WORKTREE_EXPR}) IS NOT NULL`
+
 /** Workspaces a worker start created, keyed by worktree id. Reused workspaces are never listed. */
 export function listWorkerCreatedWorktrees(
   db: OrchestrationDb
@@ -42,12 +50,10 @@ export function listWorkerCreatedWorktrees(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects exactly these columns.
   const rows = db.db
     .prepare(
-      `SELECT * FROM (
-         SELECT dispatch_id, state, effects, agent_terminal_handle AS terminal_handle,
-                COALESCE(worktree_id, CASE WHEN json_valid(start_options)
-                  THEN json_extract(start_options, '$.resolvedWorktreeId') END) AS worktree_id
-           FROM worker_dispatches
-       ) WHERE worktree_id IS NOT NULL
+      `SELECT dispatch_id, state, effects, agent_terminal_handle AS terminal_handle,
+              ${WORKER_DISPATCH_WORKTREE_EXPR} AS worktree_id
+         FROM worker_dispatches
+        WHERE (${WORKER_DISPATCH_WORKTREE_EXPR}) IS NOT NULL
        UNION ALL
        SELECT dispatch_id, state, effects, terminal_handle, worktree_id
          FROM remote_dispatch_attachments WHERE worktree_id IS NOT NULL`
@@ -58,7 +64,7 @@ export function listWorkerCreatedWorktrees(
   for (const row of rows) {
     const use = uses.get(row.worktree_id) ?? { startedAt: null, held: false }
     const startedAt = terminals.startedAtByOrigin.get(row.dispatch_id)
-    if (startedAt !== undefined && createdWorktree(row.effects, row.worktree_id)) {
+    if (startedAt !== undefined && workerEffectsCreatedWorktree(row.effects, row.worktree_id)) {
       use.startedAt = Math.max(use.startedAt ?? 0, startedAt)
     }
     // A terminal row speaks for its owner; a dispatch whose terminal moved on, or never existed, holds nothing once settled.
@@ -126,7 +132,8 @@ function readWorkerTerminals(db: OrchestrationDb): {
   return terminals
 }
 
-function createdWorktree(effectsJson: string, worktreeId: string): boolean {
+/** Whether a worker start's recorded effects created this workspace. */
+export function workerEffectsCreatedWorktree(effectsJson: string, worktreeId: string): boolean {
   try {
     const effects: unknown = JSON.parse(effectsJson)
     return (

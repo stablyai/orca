@@ -29,7 +29,8 @@ export function setSessionSearchService(next: SessionSearchService | null): void
 export async function searchSessionService(
   raw: unknown,
   transport: SessionSearchTransport,
-  freshnessTimeoutMs = 5_000
+  freshnessTimeoutMs = 5_000,
+  options?: { redact?: boolean }
 ): Promise<AiVaultSearchResponse> {
   const parsed = AiVaultSearchRequestSchema.parse(raw)
   const current = service
@@ -53,8 +54,9 @@ export async function searchSessionService(
           supportsJcodeHistory
         }
   )
+  // Always name the agents: an index built before an agent was removed (Gemini CLI) still holds its hits.
   const compatibleRequest =
-    compatibleAgents.length === 0 || compatibleAgents.length === agents.length
+    compatibleAgents.length === 0
       ? request
       : {
           ...request,
@@ -80,13 +82,14 @@ export async function searchSessionService(
   if (result.kind !== 'results') {
     return result
   }
+  const shouldRedact = options?.redact !== false
   const { debug, ...fields } = result
   return {
     ...fields,
     ...(compatibleAgents.length === 0 ? { page: { cursor: null, hasMore: false } } : {}),
     hits: result.hits
       .filter((hit) => compatibleAgents.includes(hit.agent))
-      .map((hit) => redactForTransport(hit, transport)),
+      .map((hit) => (shouldRedact ? redactForTransport(hit, transport) : hit)),
     truncated: { ...result.truncated, freshness: result.truncated.freshness || freshness },
     ...(request.debug && debug ? { debug } : {})
   }
