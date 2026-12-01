@@ -4,6 +4,7 @@ import {
   type AutomationRunStatus
 } from '../../../shared/automations/history/automation-run'
 import { automationRunRecency } from '../../../shared/automations/history/automation-session-reuse'
+import { hasAutomationReceiptCloseout } from '../../../shared/automations/history/automation-run-closeout'
 
 export const RUN_TERMINAL_GRACE_MS = 10 * 60_000
 export const RUN_TERMINALS_KEPT_PER_AUTOMATION = 3
@@ -66,22 +67,29 @@ export function createRunTerminalRetention(deps: RunTerminalRetentionDeps): RunT
     let releasedCount = 0
     let kept = 0
     const ownedPaneKeys = new Set<string>()
-    const runs = deps
-      .listRuns()
+    const history = deps.listRuns().filter((run) => run.automationId === automationId)
+    const runs = history
       .filter(
         (run): run is PanedRun =>
-          run.automationId === automationId &&
           Boolean(run.terminalPaneKey) &&
           // Slept panes must remain resumable after their PTY is released.
           Boolean(run.terminalPtyId) &&
           !STARTING.has(run.status)
       )
       .toSorted((a, b) => automationRunRecency(b) - automationRunRecency(a))
+    const receiptPanes = new Set(
+      history.filter(hasAutomationReceiptCloseout).map((run) => run.terminalPaneKey)
+    )
     for (const run of runs) {
       if (!firstSeenAt.has(run.id)) {
         firstSeenAt.set(run.id, now())
       }
       try {
+        // Receipt-owned resources never fall back to receipt-blind cleanup, including drain.
+        if (receiptPanes.has(run.terminalPaneKey)) {
+          ownedPaneKeys.add(run.terminalPaneKey)
+          continue
+        }
         if (!deps.runTerminalAlive(run)) {
           if (isFinalAutomationRunStatus(run.status)) {
             // A slept pane stays resumable from its keys; a closed one leaves nothing to open.

@@ -1,4 +1,5 @@
 import { isFinalAutomationRunStatus, type AutomationRun } from './automation-run'
+import { hasAutomationReceiptCloseout } from './automation-run-closeout'
 
 export const MAX_AUTOMATION_RUNS_PER_AUTOMATION = 100
 
@@ -9,7 +10,9 @@ export function pruneAutomationRuns(
 ): AutomationRun[] {
   const kept = new Set<string>()
   // Evict only final runs; delayed dispatched completion still needs its row.
-  const finalRuns = runs.filter((run) => isFinalAutomationRunStatus(run.status))
+  const finalRuns = runs.filter(
+    (run) => isFinalAutomationRunStatus(run.status) && !hasAutomationReceiptCloseout(run)
+  )
   for (const automationRuns of Map.groupBy(finalRuns, (run) => run.automationId).values()) {
     // Order by append createdAt then scheduledFor for stable same-millisecond eviction.
     if (automationRuns.length > maxPerAutomation) {
@@ -22,7 +25,12 @@ export function pruneAutomationRuns(
   }
 
   // Survivors keep their original append order — callers index by position.
-  return runs.filter((run) => kept.has(run.id) || !isFinalAutomationRunStatus(run.status))
+  return runs.filter(
+    (run) =>
+      kept.has(run.id) ||
+      !isFinalAutomationRunStatus(run.status) ||
+      hasAutomationReceiptCloseout(run)
+  )
 }
 
 /** Number legacy runs before pruning. Continue above retained maximums, never append positions: pre-runNumber downgrades can append blanks after pruned 101+ survivors and would reissue titles. */

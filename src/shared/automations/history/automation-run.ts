@@ -2,6 +2,7 @@ import type { SetupTrustMismatch } from '../../worktree/create-types'
 import type { TaskSourceContext, WorkspaceRunContext } from '../../work-items/task-source-context'
 import type { AutomationRunEvent } from '../../automation-event-triggers'
 import type { AutomationTriggeredBy } from '../../bots/bot-acts-for'
+import type { AutomationRunCloseout } from './automation-run-closeout'
 
 export type AutomationRunStatus =
   | 'pending'
@@ -113,6 +114,8 @@ export type AutomationPrecheckResult = {
 export type AutomationRun = {
   id: string
   automationId: string
+  /** Reserved for trusted native launch/receipt writes; no public opt-in exists yet. */
+  closeout?: AutomationRunCloseout
   runContext?: WorkspaceRunContext | null
   sourceContext?: TaskSourceContext | null
   title: string
@@ -186,6 +189,8 @@ export type AutomationRunsPage = {
 
 export type AutomationDispatchResult = Pick<AutomationRun, 'handledInTurn'> & {
   runId: string
+  /** In-process evidence only; never part of automation RPC params. */
+  closeout?: AutomationRunCloseout
   sessionKind?: 'terminal' | 'chat'
   chatSessionId?: string | null
   status: AutomationRunStatus

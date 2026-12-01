@@ -3,6 +3,7 @@ import type {
   AutomationRun
 } from '../../../shared/automations/history/automation-run'
 import { automationRunRecency } from '../../../shared/automations/history/automation-session-reuse'
+import { hasAutomationReceiptCloseout } from '../../../shared/automations/history/automation-run-closeout'
 import type { Store } from '../../persistence/loading-store/store'
 import { runOwnHandle, type RunOwnHandleRuntime } from '../launch/automation-terminal-launch'
 import {
@@ -38,13 +39,17 @@ export async function closeEarlierHookReviewRunTerminals(
   latest: AutomationRun
 ): Promise<void> {
   const { runtime } = deps
-  const stale = deps.store
-    .listAutomationRuns(latest.automationId)
-    .filter(
-      (run) =>
-        run.error === AGENT_HOOKS_REVIEW_BLOCKED_ERROR &&
-        automationRunRecency(run) < automationRunRecency(latest)
-    )
+  const runs = deps.store.listAutomationRuns(latest.automationId)
+  const receiptPanes = new Set(
+    runs.filter(hasAutomationReceiptCloseout).map((run) => run.terminalPaneKey)
+  )
+  const stale = runs.filter(
+    (run) =>
+      !hasAutomationReceiptCloseout(run) &&
+      !receiptPanes.has(run.terminalPaneKey) &&
+      run.error === AGENT_HOOKS_REVIEW_BLOCKED_ERROR &&
+      automationRunRecency(run) < automationRunRecency(latest)
+  )
   for (const run of stale) {
     // Leave a pane that now holds another process, may have been used, or moved past the prompt.
     const handle = runOwnHandle(runtime, run)

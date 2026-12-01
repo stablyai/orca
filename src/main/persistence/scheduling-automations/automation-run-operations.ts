@@ -27,7 +27,7 @@ import {
   normalizeAutomationRunOutputSnapshot,
   normalizeAutomationRunTerminalPaneKey,
   normalizeAutomationRunTerminalPtyId,
-  normalizeAutomationRunWorkspaceDisplayName
+  normalizeAutomationRunWorkspaceDisplayName as normalizeRunDisplayName
 } from './automation-context-migration'
 
 import {
@@ -226,11 +226,10 @@ export function updateAutomationRun(
   const previous = operations.state.automationRuns[index]
   const { errorCode: _code, errorParams: _params, ...current } = previous
   const workspaceId = result.workspaceId ?? current.workspaceId
-  const workspaceDisplayName = Object.hasOwn(result, 'workspaceDisplayName')
-    ? normalizeAutomationRunWorkspaceDisplayName(result.workspaceDisplayName ?? null)
-    : null
+  const displayName = normalizeRunDisplayName(result.workspaceDisplayName ?? null)
   const updated: AutomationRun = {
     ...current,
+    ...(result.closeout ? { closeout: structuredClone(result.closeout) } : {}),
     status: result.status,
     sessionKind: result.sessionKind ?? current.sessionKind,
     chatSessionId: Object.hasOwn(result, 'chatSessionId')
@@ -238,8 +237,8 @@ export function updateAutomationRun(
       : current.chatSessionId,
     workspaceId,
     workspaceDisplayName:
-      workspaceDisplayName ??
-      normalizeAutomationRunWorkspaceDisplayName(current.workspaceDisplayName ?? null) ??
+      displayName ??
+      normalizeRunDisplayName(current.workspaceDisplayName ?? null) ??
       operations.getWorkspaceDisplayName(workspaceId),
     terminalSessionId: Object.hasOwn(result, 'terminalSessionId')
       ? (result.terminalSessionId ?? null)
@@ -293,7 +292,7 @@ export function snapshotAutomationRunWorkspaceDisplayName(
   target: HostWorktreeTarget,
   displayName: string
 ): number {
-  const normalizedDisplayName = normalizeAutomationRunWorkspaceDisplayName(displayName)
+  const normalizedDisplayName = normalizeRunDisplayName(displayName)
   if (!normalizedDisplayName) {
     return 0
   }
