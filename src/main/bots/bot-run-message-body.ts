@@ -29,24 +29,29 @@ export function assertBotRunWanted(run: Pick<BotRunFields, 'beforeDelivery'> | u
   }
 }
 
-/** Tells the run its prompt was admitted, with the send its turn is found by. */
-export function botRunAdmitted(
-  run: Pick<BotRunFields, 'admitted'> | undefined,
+/** An automation run's send asks `stillWanted` again as the chat's journal admits it, and tells the
+ *  run once it did, with the send its turn is found by. Other sends add neither. */
+export function botRunAdmission(
+  run: Pick<BotRunFields, 'beforeDelivery' | 'admitted'> | undefined,
+  stillWanted: () => void,
   sessionId: string,
   clientMessageId: string,
   body: Parameters<typeof agentSessionSendBodyFingerprint>[1]
-): { admitted?: () => void } {
+): { admitting?: () => void; admitted?: () => void } {
   const admitted = run?.admitted
-  return admitted
-    ? {
-        admitted: () =>
-          admitted({
-            sessionId,
-            clientMessageId,
-            fingerprint: agentSessionSendBodyFingerprint(sessionId, body)
-          })
-      }
-    : {}
+  return {
+    ...(run?.beforeDelivery ? { admitting: stillWanted } : {}),
+    ...(admitted
+      ? {
+          admitted: () =>
+            admitted({
+              sessionId,
+              clientMessageId,
+              fingerprint: agentSessionSendBodyFingerprint(sessionId, body)
+            })
+        }
+      : {})
+  }
 }
 
 /** A message to a bot's session, as native chat sends it. */

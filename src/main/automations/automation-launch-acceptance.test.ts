@@ -15,6 +15,8 @@ import { TERMINAL_AGENT_START_LIMIT_MS } from './dispatch/automation-launch-step
 import { resolveWorktreeAddTimeoutMs } from '../git/worktrees/worktree-operation-options'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { BotGroupRuntime } from '../bots/bot-group-runtime'
+import type { BotGroupMessage } from '../../shared/bots/bot-group'
 import {
   agentIdentityDispatcher,
   bot,
@@ -30,6 +32,22 @@ vi.mock('electron', () => ({
     encryptString: (plaintext: string) => Buffer.from(`encrypted:${plaintext}`, 'utf-8'),
     decryptString: (ciphertext: Buffer) => ciphertext.toString('utf-8').slice('encrypted:'.length)
   }
+}))
+// A group room run's one turn, the member session the automation names.
+vi.mock('../bots/bot-group-turn-reservation', () => ({
+  reserveGroupTurns: async (
+    ...[, , , , botIds]: [unknown, unknown, unknown, unknown, string[]]
+  ) => ({
+    turns: [
+      {
+        sessionId: 'bot-group-member-1',
+        botId: botIds[0],
+        botName: 'Reviewer',
+        operationId: 'group-turn-1'
+      }
+    ],
+    contexts: []
+  })
 }))
 // The terminal test runs the runtime wiring with its runtime-only parts stubbed.
 vi.mock('./bot-automation-service-wiring', () => ({
@@ -106,6 +124,103 @@ async function reusedChatService() {
   return { store, automation, service }
 }
 
+const LIMIT = STRUCTURED_AGENT_SESSION_START_WAIT_MS
+const ROOM = 'bot-group-member-1'
+type SendSettled = 'accepted' | 'rejected'
+
+/** An idle chat's host: admits a send once `journal` frees, in the host's order, then settles it as
+ *  `settled` says once its agent starts or fails to. */
+function idleChatHost(journal: Promise<unknown>, settled: Promise<SendSettled>) {
+  const committed: string[] = []
+  const submission = (clientMessageId: string, dispatchState: SendSettled | 'pending') => ({
+    clientMessageId,
+    dispatchState,
+    ...(dispatchState === 'rejected' ? { reason: 'The agent could not start.' } : {})
+  })
+  return {
+    committed,
+    deps: {
+      store: {
+        getConversation: () => ({ provider: bot.agent, sessionId: 'home-chat' }),
+        requireWritableRecord: () => ({ lease: { runtimeFence: 1 } })
+      }
+    },
+    journalReads: async () => ({ operationSent: async () => false }),
+    send: async (
+      _caller: unknown,
+      params: {
+        envelope: { clientOperationId: string }
+        beforeRun?: () => void
+        admitting?: () => void
+        admitted?: () => void
+      }
+    ) => {
+      params.beforeRun?.()
+      await journal
+      params.admitting?.()
+      committed.push('prompt')
+      params.admitted?.()
+      const id = params.envelope.clientOperationId
+      return { ok: true, value: { clientMessageId: id, submission: submission(id, 'pending') } }
+    },
+    waitForSendSettlement: async (_sessionId: string, id: string) => ({
+      ok: true,
+      value: { clientMessageId: id, submission: submission(id, await settled) }
+    })
+  }
+}
+
+function chatsOn(host: unknown) {
+  return botChatSessions({
+    bots: { list: () => [bot], setChatSession: async () => bot },
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the Chat send reads only getConversation, requireWritableRecord, send and waitForSendSettlement
+    host: async () => host as BotChatHost,
+    createChat: async () => {},
+    showTab: async () => {},
+    closeChat: async () => ({ stopped: true }),
+    dropUnreadMail: async () => {}
+  })
+}
+
+function unusedChats() {
+  return chatsOn(null)
+}
+
+async function identityChatRun(host: ReturnType<typeof idleChatHost>) {
+  const { store, automation } = await storeWith({
+    bot: { botId: bot.id, runsIn: 'chat', resultsTo: 'chat' }
+  })
+  const { dispatcher, results } = agentIdentityDispatcher(chatsOn(host))
+  const service = new AutomationService(store, { botDispatcher: dispatcher })
+  return { service, store, automation, results }
+}
+
+/** A room with the bot as its one member, whose run post is the only line. */
+function groupRoom(): BotGroupRuntime {
+  let posted: BotGroupMessage | null = null
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a group room run reads only these
+  return {
+    queues: new Map(),
+    deliveries: new Set(),
+    changed: () => {},
+    runtime: {
+      bots: { list: () => [bot], enabled: () => true },
+      ensureStructuredAgentSessionHost: async () => {}
+    },
+    store: {
+      memberOf: () => ({ member: { botId: bot.id }, group: { id: 'room-1' }, threadId: null }),
+      room: () => ({ members: [{ sessionId: ROOM }] }),
+      get: () => ({ name: 'Room' }),
+      append: (message: BotGroupMessage) => (posted = { ...message, sequence: 1 }),
+      setLatest: () => {},
+      pendingContext: () => '',
+      message: () => posted,
+      update: () => {},
+      delivered: () => {}
+    }
+  } as unknown as BotGroupRuntime
+}
+
 describe('a launch counts as taken once its agent has the prompt', () => {
   beforeEach(() => {
     testState.dir = mkdtempSync(join(tmpdir(), 'orca-automations-acceptance-test-'))
@@ -160,63 +275,77 @@ describe('a launch counts as taken once its agent has the prompt', () => {
   })
 
   it("counts an agent's Chat run as taken once admitted, though its agent starts after the limit", async () => {
-    const { store, automation } = await storeWith({
-      bot: { botId: bot.id, runsIn: 'chat', resultsTo: 'chat' }
-    })
-    const started = hold(undefined)
-    const host = {
-      deps: {
-        store: {
-          getConversation: () => ({ provider: bot.agent, sessionId: 'home-chat' }),
-          requireWritableRecord: () => ({ lease: { runtimeFence: 1 } })
-        }
-      },
-      send: async (
-        _caller: unknown,
-        params: {
-          envelope: { clientOperationId: string }
-          beforeRun?: () => void
-          admitting?: () => void
-          admitted?: () => void
-        }
-      ) => {
-        params.beforeRun?.()
-        params.admitting?.()
-        params.admitted?.()
-        const clientMessageId = params.envelope.clientOperationId
-        return {
-          ok: true,
-          value: { clientMessageId, submission: { clientMessageId, dispatchState: 'pending' } }
-        }
-      },
-      // The idle Chat's agent starts after the run's limit.
-      waitForSendSettlement: async () => {
-        await started.held
-        return { ok: true, value: undefined }
-      }
-    }
-    const chats = botChatSessions({
-      bots: { list: () => [bot], setChatSession: async () => bot },
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the Chat send reads only getConversation, requireWritableRecord, send and waitForSendSettlement
-      host: async () => host as unknown as BotChatHost,
-      createChat: async () => {},
-      showTab: async () => {},
-      closeChat: async () => ({ stopped: true }),
-      dropUnreadMail: async () => {}
-    })
-    const { dispatcher, results } = agentIdentityDispatcher(chats)
-    const service = new AutomationService(store, { botDispatcher: dispatcher })
-
-    const run = await failThenWake(
-      service,
-      store,
-      automation.id,
-      STRUCTURED_AGENT_SESSION_START_WAIT_MS,
-      started.release
+    const started = hold<SendSettled>('accepted')
+    const { service, store, automation, results } = await identityChatRun(
+      idleChatHost(Promise.resolve(), started.held)
     )
+
+    const run = await failThenWake(service, store, automation.id, LIMIT, started.release)
 
     expect(run).toMatchObject({ status: 'completed', chatSessionId: 'home-chat' })
     expect(results.couldNotStart).not.toHaveBeenCalled()
+    expect(results.deliver).toHaveBeenCalledTimes(1)
+    service.stop()
+  })
+
+  it("never admits an agent's Chat prompt once its limit ran out while the journal was busy", async () => {
+    const journal = hold(undefined)
+    const host = idleChatHost(journal.held, Promise.resolve('accepted'))
+    const { service, store, automation } = await identityChatRun(host)
+
+    const failed = await failThenWake(service, store, automation.id, LIMIT, journal.release)
+
+    expect(failed).toMatchObject({ status: 'dispatch_failed', errorCode: 'chatDidNotTakeRun' })
+    expect(host.committed).toEqual([])
+    service.stop()
+  })
+
+  it("ends an agent's Chat run once when its agent fails to start after the limit", async () => {
+    const started = hold<SendSettled>('rejected')
+    const { service, store, automation, results } = await identityChatRun(
+      idleChatHost(Promise.resolve(), started.held)
+    )
+
+    await failThenWake(service, store, automation.id, LIMIT, started.release)
+
+    // The run took the launch at its limit, so its turn watch alone reports the refusal.
+    expect(results.deliver).toHaveBeenCalledTimes(1)
+    expect(results.couldNotStart).not.toHaveBeenCalled()
+    service.stop()
+  })
+
+  it("ends an agent's Chat run once when its agent fails to start inside the limit", async () => {
+    const { service, store, automation, results } = await identityChatRun(
+      idleChatHost(Promise.resolve(), Promise.resolve('rejected'))
+    )
+
+    const started = await service.runNow(automation.id)
+    await vi.advanceTimersByTimeAsync(5_000)
+
+    const run = store.listAutomationRuns(automation.id).find((entry) => entry.id === started.id)
+    expect(run?.status).toBe('dispatch_failed')
+    expect(results.couldNotStart).toHaveBeenCalledTimes(1)
+    expect(results.deliver).not.toHaveBeenCalled()
+    service.stop()
+  })
+
+  it('counts a group room run as taken once admitted, though its agent starts after the limit', async () => {
+    const started = hold<SendSettled>('accepted')
+    const host = idleChatHost(Promise.resolve(), started.held)
+    setStructuredAgentSessionHost(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a group turn reads only journalReads, deps.store, send and waitForSendSettlement
+      host as unknown as Parameters<typeof setStructuredAgentSessionHost>[0]
+    )
+    const { store, automation } = await storeWith({
+      bot: { botId: bot.id, runsIn: 'chat', chat: { sessionId: ROOM }, resultsTo: 'chat' }
+    })
+    const { dispatcher, results } = agentIdentityDispatcher(unusedChats(), groupRoom())
+    const service = new AutomationService(store, { botDispatcher: dispatcher })
+
+    const run = await failThenWake(service, store, automation.id, LIMIT, started.release)
+
+    expect(run).toMatchObject({ status: 'completed' })
+    expect(host.committed).toEqual(['prompt'])
     expect(results.deliver).toHaveBeenCalledTimes(1)
     service.stop()
   })

@@ -35,7 +35,7 @@ import type { TookOverNotice } from '../../shared/native-chat/took-over-notice'
 import {
   assertBotRunWanted,
   botMessageBody,
-  botRunAdmitted,
+  botRunAdmission,
   type BotRunFields
 } from './bot-run-message-body'
 import { botStartOptions } from './bot-start-options'
@@ -164,7 +164,7 @@ export function botChatSessions(deps: BotChatDependencies) {
         delivery: 'queue',
         // Asked again once a mutation queued ahead of it lets the send run.
         ...(run?.beforeDelivery ? { beforeRun: () => assertBotRunWanted(run) } : {}),
-        ...botRunAdmitted(run, sessionId, operationId, body)
+        ...botRunAdmission(run, () => assertBotRunWanted(run), sessionId, operationId, body)
       }
     })
     return { sessionId, outcome, fingerprint: agentSessionSendBodyFingerprint(sessionId, body) }

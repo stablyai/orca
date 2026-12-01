@@ -177,6 +177,9 @@ export function createBotAutomationDispatcher(
       saved === 'thread' ? await threadRoute(threads, run, runsIn) : { kind: 'take' }
     // Built once: the chat's admission may hand it to the run before the send returns.
     let launch: AutomationLaunch | undefined
+    // The run took the launch's completion, so its turn watch alone reports how the run ends.
+    let handedOff = false
+    let completion: AutomationLaunch['completion']
     const launchFor = (send: BotRunSend): AutomationLaunch => {
       if (launch) {
         return launch
@@ -205,7 +208,15 @@ export function createBotAutomationDispatcher(
         workspaceDisplayName: target.bot.name,
         terminalSessionId: null,
         chatSessionId: send.sessionId,
-        completion: turns
+        // Started once the run takes it, so a send refused after admission ends the run one way.
+        get completion() {
+          handedOff = true
+          completion ??= watch()
+          return completion
+        }
+      }
+      const watch = () =>
+        turns
           .next(send)
           .then((ended) => {
             // A run that timed out before its prompt landed has already failed; nothing posts for it.
@@ -235,7 +246,6 @@ export function createBotAutomationDispatcher(
               void sessions.release(send.sessionId)
             }
           })
-      }
       return launch
     }
     const fields: BotRunFields = {
@@ -280,6 +290,10 @@ export function createBotAutomationDispatcher(
                   }
                 })
     } catch (error) {
+      // The run already took this launch: its turn watch reports the refused send.
+      if (handedOff) {
+        throw error
+      }
       turns.dispose()
       // A withdrawn run already failed and its owner already heard; its chat gets no card.
       if (!gate.open()) {

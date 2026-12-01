@@ -19,7 +19,7 @@ import {
 import { hasAttachmentStoreReference } from './bot-attachment-images'
 import { admitBotGroupMessageAttachments, botGroupMessageSummary } from './bot-group-attachments'
 import { requireStructuredHost } from './bot-chat-session'
-import { assertBotRunWanted, botRunAdmitted, type BotRunFields } from './bot-run-message-body'
+import { assertBotRunWanted, botRunAdmission, type BotRunFields } from './bot-run-message-body'
 import { requireGroupBots } from './bot-group-membership'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { settleDeadGroupMailTurns } from './bot-group-dead-mail-turns'
@@ -265,7 +265,7 @@ export async function deliverTurn(
         delivery: 'queue',
         personsMessage: true,
         beforeRun,
-        ...botRunAdmitted(run, turn.sessionId, turn.operationId, body)
+        ...botRunAdmission(run, beforeRun, turn.sessionId, turn.operationId, body)
       }
     })
     if (outcome.kind === 'refused') {
