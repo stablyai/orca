@@ -112,22 +112,27 @@ export function getSystemDefaultProviderUsage(
   const limits = readingFor(null)
   const target =
     provider === 'claude' ? snapshot.rateLimits.claudeTarget : snapshot.rateLimits.codexTarget
+  const active = getActiveProviderRateLimits(snapshot, provider)
+  // Older Claude hosts name the native login even when a saved account shares it.
+  const legacyActive =
+    provider === 'claude' &&
+    target.runtime === 'host' &&
+    active?.usageMetadata?.authProvenance === 'system'
+      ? unstampedUsage(active)
+      : null
   if (activeAccountId === null) {
-    const active = getActiveProviderRateLimits(snapshot, provider)
-    // Older Claude hosts identify their native System default login by its auth provenance.
-    const legacy =
-      provider === 'claude' &&
-      target.runtime === 'host' &&
-      active?.usageMetadata?.authProvenance === 'system'
-        ? unstampedUsage(active)
-        : null
-    return { limits: limits ?? legacy, isFetching: active?.status === 'fetching' }
+    return { limits: limits ?? legacyActive, isFetching: active?.status === 'fetching' }
   }
   // The reserved entry identifies the native System default login even on older hosts.
   const usageId = hostSystemDefaultUsageId(provider, target)
   const entry = usageId ? getInactiveProviderUsage(snapshot, provider, usageId) : null
+  const legacyCached = unstampedUsage(entry?.rateLimits)
+  const legacy =
+    legacyActive && (!legacyCached || legacyActive.updatedAt >= legacyCached.updatedAt)
+      ? legacyActive
+      : legacyCached
   return {
-    limits: limits ?? unstampedUsage(entry?.rateLimits),
+    limits: limits ?? legacy,
     isFetching: entry?.isFetching === true
   }
 }
