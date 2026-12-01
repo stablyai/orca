@@ -84,7 +84,10 @@ export function wireStructuredAgentSessionQueuedMessages(
         mailJoinsTurn:
           !record ||
           (ctx.deps.adapter.steeringMode?.(sessionId) ??
-            ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue'
+            ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue',
+        ...(record?.providerSwitchedAt
+          ? { ignoreCardOptionsBefore: record.providerSwitchedAt }
+          : {})
       }
     },
     submissionReceipt: (sessionId) => context().deps.store.submissionReceipt(sessionId),

@@ -194,27 +194,13 @@ function hostExecutionKey(summary: AgentSessionStatusSummary | undefined): strin
   if (!summary) {
     return ''
   }
-  return [
-    summary.hostExecutionPhase ?? '',
-    summary.stopping ? '1' : '0',
+  return JSON.stringify([
+    summary.hostExecutionPhase ?? null,
+    summary.stopping ? 1 : 0,
     structuredAgentSessionOptionStamp(summary),
-    summary.agent ?? '',
-    pendingSwitchKey(summary.pendingProviderSwitch)
-  ].join('\u0001')
-}
-
-function parsePendingSwitch(key: string): AgentSessionPendingProviderSwitchSummary | null {
-  if (!key) {
-    return null
-  }
-  const [agent, model, effort, fastMode, serviceTier] = key.split('\u0000')
-  return {
-    agent,
-    ...(model ? { model } : {}),
-    ...(effort ? { effort } : {}),
-    ...(fastMode ? { fastMode } : {}),
-    ...(serviceTier ? { serviceTier } : {})
-  }
+    summary.agent ?? null,
+    summary.pendingProviderSwitch ?? null
+  ])
 }
 
 /** One feed subscription per chat covering startup phase, stopping, options, active agent and pending switch. */
@@ -238,13 +224,19 @@ export function useStructuredAgentSessionHostExecution(
     if (!key) {
       return { phase: null, stopping: false, optionStamp: '', agent: null, pendingSwitch: null }
     }
-    const [phaseRaw, stoppingRaw, optionStamp, agentRaw, pendingRaw] = key.split('\u0001')
+    const [phaseRaw, stoppingRaw, optionStamp, agentRaw, pendingSwitch] = JSON.parse(key) as [
+      string | null,
+      number,
+      string,
+      string | null,
+      AgentSessionPendingProviderSwitchSummary | null
+    ]
     return {
       phase: phaseRaw === 'starting' || phaseRaw === 'ready' ? phaseRaw : null,
-      stopping: stoppingRaw === '1',
+      stopping: stoppingRaw === 1,
       optionStamp: optionStamp ?? '',
       agent: agentRaw || null,
-      pendingSwitch: parsePendingSwitch(pendingRaw ?? '')
+      pendingSwitch: pendingSwitch ?? null
     }
   }, [key])
 }

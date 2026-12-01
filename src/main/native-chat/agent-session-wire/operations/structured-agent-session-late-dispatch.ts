@@ -4,6 +4,8 @@ import type { AgentJournalDispatchRejection } from '../../../../shared/agent-ses
 import type { JournalLateDispatchInput } from '../../agent-session-journal/journal-store-contracts'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
+import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { isPromptCommand } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import { whileStructuredAgentSessionHandingOver } from '../delivery/structured-agent-session-handing-over'
 
 /** Never resend unknown outcomes. Explicit unrun proof requeues cards; direct sends retain refusal. */
@@ -70,10 +72,16 @@ export async function settleStructuredAgentSessionLateDispatch(
           settlement.state === 'accepted' &&
           context.deps.store.getRecord(input.sessionId)?.providerHandoff
         ) {
-          await context.deps.store.updateRecord(input.sessionId, {
-            kind: 'clear-provider-handoff',
-            now: context.now()
-          })
+          // Only ordinary messages carry provider handoff text; slash commands must leave it intact.
+          const body = await session.journal.reads.itemBody(
+            agentJournalSubmissionKey(input.clientMessageId)
+          )
+          if (body?.kind === 'message' && !body.command && !isPromptCommand(body)) {
+            await context.deps.store.updateRecord(input.sessionId, {
+              kind: 'clear-provider-handoff',
+              now: context.now()
+            })
+          }
         }
       }
     )

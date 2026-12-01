@@ -1,11 +1,15 @@
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import {
+  agentSessionAccountHomesEqual,
+  type AgentSessionAccountHome
+} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   decodePersistedAgentSessionProviderHandleChain,
   type StructuredAgentId
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type {
+  AgentSessionJournalPosition,
   AgentSessionPendingProviderSwitch,
   AgentSessionProviderHandoff
 } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
@@ -19,7 +23,46 @@ export type AgentSessionProviderSwitchCommit = {
   handoff?: AgentSessionProviderHandoff
   /** Restore the original provider's native handle chain when switching back before sending. */
   restorePrevious?: boolean
+  /** Operation ID for the fresh provider context boundary minted on a non-restore switch. */
+  switchBoundaryOperationId?: string
+  /** Journal cursor at commit time; cards queued earlier drop outgoing-provider options. */
+  switchedAtPosition?: AgentSessionJournalPosition
   now: number
+}
+
+/** True when a prior switch handoff has not been superseded by an intervening `/clear` (e.g. on an older build). */
+export function isProviderHandoffBoundaryIntact(
+  record: Pick<AgentSessionRecord, 'providerContextBoundary' | 'providerHandoff'>
+): boolean {
+  const handoff = record.providerHandoff
+  if (!handoff) {
+    return false
+  }
+  const boundary = record.providerContextBoundary
+  if (handoff.switchBoundaryOperationId) {
+    return boundary?.operationId === handoff.switchBoundaryOperationId
+  }
+  return !(boundary && boundary.clearedAt > handoff.switchedAt)
+}
+
+export function canRestorePreviousProviderHandleChain(
+  record: Pick<AgentSessionRecord, 'providerContextBoundary' | 'providerHandoff'>,
+  targetProvider: StructuredAgentId,
+  targetAccountHome: AgentSessionAccountHome
+): boolean {
+  const handoff = record.providerHandoff
+  if (
+    !handoff ||
+    handoff.fromProvider !== targetProvider ||
+    handoff.previousHandleChain === undefined ||
+    !isProviderHandoffBoundaryIntact(record)
+  ) {
+    return false
+  }
+  return (
+    !handoff.previousAccountHome ||
+    agentSessionAccountHomesEqual(handoff.previousAccountHome, targetAccountHome)
+  )
 }
 
 export function stageAgentSessionPendingProviderSwitch(
@@ -66,13 +109,23 @@ export function commitAgentSessionProviderSwitch(
   } = withoutAgentSessionInstructionsKey(record)
   const cleanOptions =
     commit.options && Object.keys(commit.options).length > 0 ? { ...commit.options } : undefined
-  if (commit.restorePrevious && previousHandoff?.fromProvider === commit.provider) {
+  const switchedAtField = commit.switchedAtPosition
+    ? { providerSwitchedAt: commit.switchedAtPosition }
+    : record.providerSwitchedAt
+      ? { providerSwitchedAt: record.providerSwitchedAt }
+      : {}
+  if (
+    commit.restorePrevious &&
+    previousHandoff &&
+    canRestorePreviousProviderHandleChain(record, commit.provider, commit.accountHome)
+  ) {
     const restoredChain = previousHandoff.previousHandleChain
       ? (decodePersistedAgentSessionProviderHandleChain(previousHandoff.previousHandleChain) ?? [])
       : []
     const restoredBoundary = previousHandoff.previousContextBoundary
     return {
       ...kept,
+      ...switchedAtField,
       provider: commit.provider,
       accountHome: commit.accountHome,
       providerHandleChain: restoredChain,
@@ -85,12 +138,13 @@ export function commitAgentSessionProviderSwitch(
   }
   // Fresh boundary so switching back to a deterministic-ID provider (e.g. Claude) never collides.
   const nextBoundary = {
-    operationId: `switch:${commit.now}:${commit.provider}`,
+    operationId: commit.switchBoundaryOperationId ?? `switch:${commit.now}:${commit.provider}`,
     afterFence: record.lease.runtimeFence,
     clearedAt: commit.now
   }
   return {
     ...kept,
+    ...switchedAtField,
     provider: commit.provider,
     accountHome: commit.accountHome,
     providerHandleChain: [],

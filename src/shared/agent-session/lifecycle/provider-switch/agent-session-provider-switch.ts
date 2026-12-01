@@ -28,6 +28,11 @@ export type AgentSessionPendingProviderSwitch = {
   requestedAt: number
 }
 
+export type AgentSessionJournalPosition = {
+  epoch: string
+  sequence: number
+}
+
 /** Records that this chat switched harnesses with prior history, so the next ordinary turn carries
  *  budgeted conversation context into the new harness until accepted. */
 export type AgentSessionProviderHandoff = {
@@ -41,6 +46,10 @@ export type AgentSessionProviderHandoff = {
    *  before sending restores the native session without losing context or colliding. */
   previousHandleChain?: PersistedAgentSessionProviderHandleLink[]
   previousContextBoundary?: AgentSessionProviderContextBoundary
+  /** Account home associated with `previousHandleChain`; prevents restoring onto a different account. */
+  previousAccountHome?: AgentSessionAccountHome
+  /** Operation ID of the `providerContextBoundary` minted by this switch; mismatch proves a newer `/clear`. */
+  switchBoundaryOperationId?: string
   contextRequired: true
 }
 
@@ -65,6 +74,8 @@ export type AgentSessionProviderSwitchFields = {
   pendingProviderSwitch?: AgentSessionPendingProviderSwitch
   /** Pending conversation context handoff after switching harnesses with prior history. */
   providerHandoff?: AgentSessionProviderHandoff
+  /** Journal cursor at the most recent provider switch commit; cards queued earlier drop stale options. */
+  providerSwitchedAt?: AgentSessionJournalPosition
 }
 
 export type AgentSessionSwitchProviderResult = {
@@ -112,6 +123,39 @@ export function isAgentSessionPendingProviderSwitch(
   )
 }
 
+export function isAgentSessionJournalPosition(
+  value: unknown
+): value is AgentSessionJournalPosition {
+  if (typeof value !== 'object' || value === null) {
+    return false
+  }
+  const position = value as Partial<AgentSessionJournalPosition>
+  return (
+    typeof position.epoch === 'string' &&
+    position.epoch.length > 0 &&
+    position.epoch.length <= MAX_DIVIDER_ID_LENGTH &&
+    typeof position.sequence === 'number' &&
+    Number.isSafeInteger(position.sequence) &&
+    position.sequence >= 0
+  )
+}
+
+/** True when a queued card was created before the most recent committed harness switch. */
+export function queuedCardOptionsSupersededByProviderSwitch(
+  queuedAt: AgentSessionJournalPosition | null | undefined,
+  providerSwitchedAt: AgentSessionJournalPosition | undefined
+): boolean {
+  if (!providerSwitchedAt) {
+    return false
+  }
+  if (!queuedAt) {
+    return true
+  }
+  return (
+    queuedAt.epoch !== providerSwitchedAt.epoch || queuedAt.sequence < providerSwitchedAt.sequence
+  )
+}
+
 export function isAgentSessionProviderHandoff(
   value: unknown
 ): value is AgentSessionProviderHandoff {
@@ -131,7 +175,13 @@ export function isAgentSessionProviderHandoff(
     (handoff.previousHandleChain === undefined ||
       decodePersistedAgentSessionProviderHandleChain(handoff.previousHandleChain) !== null) &&
     (handoff.previousContextBoundary === undefined ||
-      isAgentSessionProviderContextBoundary(handoff.previousContextBoundary))
+      isAgentSessionProviderContextBoundary(handoff.previousContextBoundary)) &&
+    (handoff.previousAccountHome === undefined ||
+      isAgentSessionAccountHome(handoff.previousAccountHome)) &&
+    (handoff.switchBoundaryOperationId === undefined ||
+      (typeof handoff.switchBoundaryOperationId === 'string' &&
+        handoff.switchBoundaryOperationId.length > 0 &&
+        handoff.switchBoundaryOperationId.length <= MAX_DIVIDER_ID_LENGTH))
   )
 }
 
@@ -172,11 +222,15 @@ export function agentSessionPendingProviderSwitchEqual(
 export function hasValidOptionalProviderSwitchFields(record: {
   pendingProviderSwitch?: unknown
   providerHandoff?: unknown
+  providerSwitchedAt?: unknown
 }): boolean {
   return (
     (record.pendingProviderSwitch === undefined ||
       isAgentSessionPendingProviderSwitch(record.pendingProviderSwitch)) &&
-    (record.providerHandoff === undefined || isAgentSessionProviderHandoff(record.providerHandoff))
+    (record.providerHandoff === undefined ||
+      isAgentSessionProviderHandoff(record.providerHandoff)) &&
+    (record.providerSwitchedAt === undefined ||
+      isAgentSessionJournalPosition(record.providerSwitchedAt))
   )
 }
 

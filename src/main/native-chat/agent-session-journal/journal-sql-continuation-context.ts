@@ -161,6 +161,11 @@ function readJournalDomainContinuationItemsPage(
   const boundaryParams = boundary
     ? [boundary.beforeFence, agentJournalSubmissionKey(boundary.excludeSubmission)]
     : []
+  const kindFilter = boundary?.messagesOnly
+    ? "AND json_extract(payload_json, '$.body.kind')='message' AND json_extract(payload_json, '$.body.role') IN ('user','assistant')"
+    : boundary?.excludeStatus
+      ? "AND json_extract(payload_json, '$.body.kind')<>'status' AND COALESCE(json_extract(payload_json, '$.body.role'), '')<>'reasoning'"
+      : ''
   const rows = db
     .prepare(`SELECT ${budget ? EXPORT_BOUNDED_PAYLOAD : EXPORT_PAYLOAD} AS payload_json,
       ${budget ? ITEM_CLIPPED_SQL : '0'} AS clipped,
@@ -168,6 +173,7 @@ function readJournalDomainContinuationItemsPage(
     FROM journal_items INDEXED BY journal_items_visible_position
     WHERE session_id=? AND epoch=? AND hidden=0 AND sequence>?
       ${boundary ? 'AND owner_fence<? AND item_id<>?' : ''}
+      ${kindFilter}
       ${after.length ? `AND (sequence, sequence_index, ordinal)${cmp}(?, ?, ?)` : ''}
     ORDER BY sequence ${dir}, sequence_index ${dir}, ordinal ${dir} LIMIT ?`)
     .iterate(...prefix, clear, ...boundaryParams, ...after, PAGE)

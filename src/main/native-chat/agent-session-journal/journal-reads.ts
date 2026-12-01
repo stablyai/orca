@@ -79,6 +79,10 @@ export type JournalContinuationBoundary = {
   excludeSubmission: string
   /** Keep the newest items within this UTF-8 byte budget so large chats stay under the reader reply limit. */
   maxReplyBytes?: number
+  /** Return only user/assistant message rows, skipping status/tool/reasoning items at SQL time. */
+  messagesOnly?: true
+  /** Skip status and reasoning rows so diagnostic tails cannot crowd out conversation history. */
+  excludeStatus?: true
 }
 
 export type JournalContinuationSpill = Omit<JournalContinuedPayload, 'index' | 'bytes'> & {

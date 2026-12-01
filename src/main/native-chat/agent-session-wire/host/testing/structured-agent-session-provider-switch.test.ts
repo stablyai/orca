@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import {
+  canRestorePreviousProviderHandleChain,
+  commitAgentSessionProviderSwitch
+} from '../../../../runtime/agent-session/records/agent-session-record-provider-switch'
 import { SwitchProviderParams } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import {
   createQueuedMessageTestRig,
@@ -31,7 +35,8 @@ async function switchHarness(
   current: QueuedMessageTestRig,
   agent: 'claude' | 'codex',
   options?: Record<string, string>,
-  clientOperationId = hostTestOperationId()
+  clientOperationId = hostTestOperationId(),
+  accountHomeOverride?: { variable: string; path: string }
 ) {
   const fence = currentFence(current)
   const fields = { agent, ...(options && Object.keys(options).length > 0 ? { options } : {}) }
@@ -46,7 +51,7 @@ async function switchHarness(
   return current.host.mutations.switchProvider(QUEUED_RIG_CALLER, {
     envelope: env,
     agent,
-    accountHome: agent === 'claude' ? claudeHome : codexHome,
+    accountHome: accountHomeOverride ?? (agent === 'claude' ? claudeHome : codexHome),
     ...(options ? { options } : {})
   })
 }
@@ -529,5 +534,162 @@ describe('in-chat harness switching', () => {
       replayed: true
     })
     expect(current.store.getRecord(SESSION)?.pendingProviderSwitch?.provider).toBe('codex')
+  })
+
+  it('drops outgoing-provider options from messages queued BEFORE staging a switch', async () => {
+    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    rig = current
+
+    const runningId = await current.workingSend()
+    // Queue a follow-up with Claude options BEFORE staging the switch to Codex.
+    const dispatchBefore = current.dispatch.mock.calls.length
+    const queuedBeforeSwitch = current.send('Queued before switching', 'queue-if-active', {
+      fence: currentFence(current),
+      carried: { model: 'claude-opus-4-8', effort: 'max' }
+    })
+    expect(await queuedBeforeSwitch.result).toMatchObject({ ok: true })
+    expect(
+      await switchHarness(current, 'codex', { model: 'gpt-6.2-sol', effort: 'high' })
+    ).toMatchObject({ ok: true, value: { agent: 'codex', applied: 'pending' } })
+
+    await current.settleAccepted(runningId, 'turn-pre-queue')
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1))
+
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+    expect(current.dispatch.mock.calls[dispatchBefore]![0].executionOptions?.model).not.toBe(
+      'claude-opus-4-8'
+    )
+    expect(current.dispatch.mock.calls[dispatchBefore]![0].executionOptions?.effort).not.toBe('max')
+  })
+
+  it('detects conversation history and hands it off even when large status rows fill the journal tail', async () => {
+    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    rig = current
+
+    const firstId = await current.workingSend()
+    await appendAssistantReply(current, 'claude', 'Critical context before status storm.', 'turn-1')
+    await current.settleAccepted(firstId, 'one')
+    // Append >20 KiB of status rows after the conversation turn.
+    for (let i = 0; i < 24; i++) {
+      current
+        .providerEvents()
+        .appendItem(
+          { provider: 'claude', sessionId: THREAD, uuid: `status-noise-${i}` },
+          { kind: 'status', text: `status detail ${i}: ${'x'.repeat(1_200)}` },
+          { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+        )
+    }
+    await current.host.flushStreamedEvents(SESSION)
+    await waitForIdleLoop(current)
+
+    expect(await switchHarness(current, 'codex')).toMatchObject({
+      ok: true,
+      value: { agent: 'codex', applied: 'immediate' }
+    })
+    expect(current.store.getRecord(SESSION)?.providerHandoff?.contextRequired).toBe(true)
+
+    const dispatchBefore = current.dispatch.mock.calls.length
+    const next = current.send('Continue after status storm', undefined, {
+      fence: currentFence(current)
+    })
+    expect(await next.result).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1))
+    expect(dispatchedText(current.dispatch.mock.calls[dispatchBefore]!)).toContain(
+      'Critical context before status storm.'
+    )
+  })
+
+  it('keeps providerHandoff intact when a slash command is accepted before the first ordinary turn', async () => {
+    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    rig = current
+
+    const firstId = await current.workingSend()
+    await appendAssistantReply(current, 'claude', 'Context that must survive /review.', 'turn-1')
+    await current.settleAccepted(firstId, 'one')
+    await waitForIdleLoop(current)
+
+    expect(await switchHarness(current, 'codex')).toMatchObject({ ok: true })
+    const dispatchBefore = current.dispatch.mock.calls.length
+    const slash = current.send('/review', undefined, { fence: currentFence(current) })
+    expect(await slash.result).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1))
+    expect(dispatchedText(current.dispatch.mock.calls[dispatchBefore]!)).toBe('/review')
+
+    await current.settleAccepted(slash.id, 'slash-review')
+    expect(current.store.getRecord(SESSION)?.providerHandoff?.contextRequired).toBe(true)
+    await waitForIdleLoop(current)
+
+    const followUp = current.send('Now summarize our earlier plan', undefined, {
+      fence: currentFence(current)
+    })
+    expect(await followUp.result).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 2))
+    expect(dispatchedText(current.dispatch.mock.calls[dispatchBefore + 1]!)).toContain(
+      'Context that must survive /review.'
+    )
+  })
+
+  it('does not resurrect pre-clear native handles after a simulated downgrade /clear and switch back', async () => {
+    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    rig = current
+
+    const firstId = await current.workingSend()
+    await appendAssistantReply(current, 'claude', 'Before downgrade clear.', 'turn-1')
+    await current.settleAccepted(firstId, 'one')
+    await waitForIdleLoop(current)
+
+    expect(await switchHarness(current, 'codex')).toMatchObject({ ok: true })
+    const afterSwitch = current.store.getRecord(SESSION)!
+    expect(afterSwitch.providerHandoff?.previousHandleChain?.length).toBeGreaterThan(0)
+
+    // Simulate an older build executing /clear: replaces providerContextBoundary while leaving unknown providerHandoff.
+    const downgradedAfterClear = {
+      ...afterSwitch,
+      providerContextBoundary: {
+        operationId: 'clear-from-older-build',
+        afterFence: afterSwitch.lease.runtimeFence,
+        clearedAt: afterSwitch.updatedAt + 100
+      }
+    }
+
+    // Switching back to Claude must NOT restore the pre-clear handle chain or erase the clear boundary.
+    expect(canRestorePreviousProviderHandleChain(downgradedAfterClear, 'claude', claudeHome)).toBe(
+      false
+    )
+    const afterReturn = commitAgentSessionProviderSwitch(downgradedAfterClear, {
+      provider: 'claude',
+      accountHome: claudeHome,
+      restorePrevious: true,
+      now: afterSwitch.updatedAt + 200
+    })
+    expect(afterReturn.provider).toBe('claude')
+    expect(afterReturn.providerHandleChain).toEqual([])
+    expect(afterReturn.providerContextBoundary?.operationId).toMatch(/^switch:/)
+  })
+
+  it('does not restore an earlier account handle chain when switching back under a different account home', async () => {
+    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    rig = current
+
+    const firstId = await current.workingSend()
+    await appendAssistantReply(current, 'claude', 'Account A conversation.', 'turn-1')
+    await current.settleAccepted(firstId, 'one')
+    await waitForIdleLoop(current)
+
+    expect(await switchHarness(current, 'codex')).toMatchObject({ ok: true })
+    expect(current.store.getRecord(SESSION)?.providerHandoff?.previousAccountHome).toEqual(
+      claudeHome
+    )
+
+    // Switching back to Claude under a DIFFERENT account home must start fresh instead of binding Account A's handle.
+    const claudeAccountB = { variable: 'CLAUDE_CONFIG_DIR', path: '/private-fixture/claude-b' }
+    expect(
+      await switchHarness(current, 'claude', undefined, hostTestOperationId(), claudeAccountB)
+    ).toMatchObject({ ok: true })
+    const afterReturn = current.store.getRecord(SESSION)!
+    expect(afterReturn.provider).toBe('claude')
+    expect(afterReturn.accountHome).toEqual(claudeAccountB)
+    expect(afterReturn.providerHandleChain).toEqual([])
+    expect(afterReturn.providerHandoff?.contextRequired).toBe(true)
   })
 })

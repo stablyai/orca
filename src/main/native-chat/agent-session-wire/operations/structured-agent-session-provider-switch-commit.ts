@@ -1,16 +1,10 @@
 // Commit a staged or immediate in-chat harness switch once the outgoing harness owes no work.
 
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import {
-  AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION,
-  type AgentSessionProviderHandoff
-} from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import {
-  encodePersistedAgentSessionProviderHandleChain,
-  type StructuredAgentId
-} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
   attachParamsForRecord,
   resettleOpenStructuredAgentSessionConversation
@@ -24,6 +18,11 @@ import { readHostStructuredAgentSessionWork } from '../observations/structured-a
 import { structuredAgentSessionChildOwesWork } from '../recovery/structured-agent-session-outgrown-child'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
 import {
+  canRestorePreviousProviderHandleChain,
+  isProviderHandoffBoundaryIntact
+} from '../../../runtime/agent-session/records/agent-session-record-provider-switch'
+import {
+  buildProviderSwitchHandoff,
   hasConversationHistorySinceClear,
   providerDisplayName
 } from './structured-agent-session-provider-handoff'
@@ -111,39 +110,34 @@ export async function commitProviderSwitchOnRecord(
     session.journal,
     record.lease.runtimeFence
   )
-  const previousHandoff = record.providerHandoff
+  const previousHandoff = isProviderHandoffBoundaryIntact(record)
+    ? record.providerHandoff
+    : undefined
   const fromProvider = previousHandoff?.fromProvider ?? record.provider
-  const restorePrevious =
-    previousHandoff?.fromProvider === target.provider &&
-    previousHandoff.previousHandleChain !== undefined
+  const restorePrevious = canRestorePreviousProviderHandleChain(
+    record,
+    target.provider,
+    target.accountHome
+  )
   const hadDividerId = previousHandoff?.dividerItemId
   const dividerItemId =
     hasHistory && fromProvider !== target.provider
       ? (hadDividerId ?? `harness-switch:${session.journal.cursor().sequence}`)
       : undefined
-  const preservedHandleChain =
-    previousHandoff?.previousHandleChain ??
-    (record.providerHandleChain.length > 0
-      ? encodePersistedAgentSessionProviderHandleChain(record.providerHandleChain)
-      : undefined)
-  const preservedContextBoundary =
-    previousHandoff?.previousHandleChain !== undefined
-      ? previousHandoff.previousContextBoundary
-      : record.providerContextBoundary
-  const handoff: AgentSessionProviderHandoff | undefined =
+  const switchBoundaryOperationId = `switch:${now}:${target.provider}`
+  const handoff =
     hasHistory && !restorePrevious
-      ? {
+      ? buildProviderSwitchHandoff({
+          record,
+          previousHandoff,
           fromProvider,
-          toProvider: target.provider,
-          switchedAt: now,
-          ...(dividerItemId ? { dividerItemId } : {}),
-          ...(preservedHandleChain ? { previousHandleChain: preservedHandleChain } : {}),
-          ...(preservedContextBoundary
-            ? { previousContextBoundary: preservedContextBoundary }
-            : {}),
-          contextRequired: true
-        }
+          targetProvider: target.provider,
+          dividerItemId,
+          switchBoundaryOperationId,
+          now
+        })
       : undefined
+  const switchedAtPosition = session.journal.cursor()
   const updated = await context.deps.store.updateRecord(sessionId, {
     kind: 'commit-provider-switch',
     commit: {
@@ -152,7 +146,8 @@ export async function commitProviderSwitchOnRecord(
       options: target.options,
       permissionMode: target.permissionMode,
       handoff,
-      ...(restorePrevious ? { restorePrevious: true } : {}),
+      ...(restorePrevious ? { restorePrevious: true } : { switchBoundaryOperationId }),
+      switchedAtPosition,
       now
     }
   })
