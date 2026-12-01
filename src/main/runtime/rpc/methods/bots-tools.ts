@@ -12,10 +12,9 @@ import {
   BotToolProblems
 } from '../../../../shared/rpc-contract/bots-tools-params'
 import { botHomeFolder } from '../../../bots/bot-home'
-import { forgetBotToolCredentials } from '../../../bots/bot-tool-credentials'
+import { forgetBotToolCredentialsAsync } from '../../../bots/bot-tool-credentials-async'
 import { revokeBotToolSignIns } from '../../../bots/tool-oauth/bot-tool-oauth-revoke'
 import { botOwnTool, readBotToolServers } from '../../../bots/bot-tools-file'
-import { isMcpServersFeatureEnabled } from '../../../mcp-servers/mcp-servers-feature'
 import {
   addSortedBotTool,
   BOT_TOOL_SIGN_IN_NEEDS_UPDATE,
@@ -67,6 +66,7 @@ export async function botToolsHome(runtime: OrcaRuntimeService, bot: Bot): Promi
     folder: botHomeFolder(bot),
     signInFolder: botToolSignInFolder(bot.id),
     hostMcpServers: bot.hostMcpServers === true,
+    hostRevocationGeneration: botToolRelay.hostRevocationGeneration(bot.id),
     otherBotFolders: runtime.bots
       .list()
       .filter((other) => other.id !== bot.id && other.agent === agent)
@@ -144,7 +144,7 @@ export async function forgetDeletedBotTools(runtime: OrcaRuntimeService, bot: Bo
     .catch((error: unknown) =>
       console.warn("[bots] a deleted bot's kept tool grant could not be removed:", error)
     )
-  revokeBotToolSignIns(forgetBotToolCredentials(botHomeFolder(bot)))
+  revokeBotToolSignIns(await forgetBotToolCredentialsAsync(botHomeFolder(bot)))
 }
 
 /** A pasted URL, or the command line that starts a server; its name from the URL or package. */
@@ -161,9 +161,7 @@ export const BOT_TOOLS_METHODS = [
     handler: async (params, context) => {
       const bot = targetBot(params, context)
       const tools = await listBotTools(await botToolsHome(context.runtime, bot))
-      return isMcpServersFeatureEnabled()
-        ? { ...tools, hostMcpServers: bot.hostMcpServers === true }
-        : tools
+      return { ...tools, hostMcpServers: bot.hostMcpServers === true }
     }
   }),
   defineMethod({

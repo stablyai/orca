@@ -2,7 +2,7 @@
 // can mail now, joined to the Activity panel's rows by id), and whether a picked chat may be sent.
 import { useCallback, useMemo, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { formatShortTimeAgo } from '@/lib/time-format/short-time-ago'
+import { formatShortTimeAgo } from '../../../../shared/time-format/short-time-ago'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'

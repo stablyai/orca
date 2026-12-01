@@ -16,6 +16,11 @@ import {
 } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { recentStamp } from '../../../../../../shared/sidebar-list/sorting/stamp-order'
 import {
+  selectActivityStampsFor,
+  selectWorkspaceLastActivityAt,
+  type WorkspaceActivityStampSlots
+} from '@/store/slices/worktrees/session/workspace-activity-stamps'
+import {
   buildResourceSessionBindingIndex,
   type ResourceSessionBindingInputs
 } from '../workspace-attribution/resource-session-bindings'
@@ -60,6 +65,7 @@ export function buildResourcePtyRows(args: {
   repos: readonly Repo[]
   projectGroups: readonly ProjectGroup[]
   runtimePaneTitlesByTabId: Record<string, Record<number, string>>
+  activityStamps: WorkspaceActivityStampSlots
 }): ResourcePtyRow[] {
   const repoById = new Map(args.repos.map((repo) => [repo.id, repo]))
   const localRepos = new Map(
@@ -168,7 +174,14 @@ export function buildResourcePtyRows(args: {
       identity: ptySessionIdentity(session),
       label,
       sortName: tab?.customTitle?.trim() || tab?.defaultTitle?.trim() || session.id,
-      lastActivityAt: recentStamp(workspace ?? {}),
+      lastActivityAt: workspace
+        ? recentStamp({
+            lastActivityAt: selectWorkspaceLastActivityAt(
+              selectActivityStampsFor(args.activityStamps, workspace.id),
+              workspace
+            )
+          })
+        : 0,
       workspace: workspaceName,
       workspaceId: workspace?.id ?? null,
       projectId: project ? (workspace?.repoId ?? '') : '',

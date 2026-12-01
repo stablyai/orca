@@ -34,10 +34,7 @@ import { MobileNativeChatComposerField } from '../../session/native-chat/compose
 import { MobileNativeChatComposerMic } from '../../session/native-chat/composer/dictation/MobileNativeChatComposerMic'
 import { MobileNativeChatDictationLeading } from '../../session/native-chat/composer/dictation/MobileNativeChatDictationLeading'
 import { useMobileNativeChatComposerDictation } from '../../session/native-chat/composer/dictation/use-mobile-native-chat-composer-dictation'
-import {
-  blurMobileNativeChatTextDestination,
-  focusMobileNativeChatTextDestination
-} from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
+import { useMobileComposerFocus } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { pressedStyle, radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -182,20 +179,13 @@ export function MobileBotItemCommentBox({
   })
   const placeCaret = menu.placeCaret
   const scope = `bot-item-comment:${uid}`
-  useEffect(() => () => blurMobileNativeChatTextDestination(scope), [scope])
+  const { fieldFocusProps } = useMobileComposerFocus(scope)
   const dictation = useMobileNativeChatComposerDictation({
     draftScopeKey: scope,
     value: text,
     insertDictation,
     placeCaret
   })
-  // The mic makes this box the dictation's target before it starts, as focusing it does.
-  const target = (run: (() => void) | undefined) =>
-    run &&
-    (() => {
-      focusMobileNativeChatTextDestination(scope)
-      run()
-    })
   const photos = useBotDraftImages({
     client,
     draftKey: uid,
@@ -204,16 +194,13 @@ export function MobileBotItemCommentBox({
     showToast
   })
   const micActive = mic?.micActive ?? false
+  const micLive = micActive || Boolean(mic?.micStarting || mic?.micProcessing)
   const displayedText = menu.display.text
-  const forceOpen =
-    photos.images.length > 0 || micActive || Boolean(mic?.micStarting || mic?.micProcessing)
+  const forceOpen = photos.images.length > 0 || micLive
   const open = isCommentBoxExpanded({ forceOpen, text: displayedText, ...compactMeasure })
   // Send waits for every photo's upload, as on the desktop.
   const canSend =
-    online &&
-    (text.trim().length > 0 || photos.images.length > 0) &&
-    !photos.uploading &&
-    !micActive
+    online && (text.trim().length > 0 || photos.images.length > 0) && !photos.uploading && !micLive
   const send = () => {
     if (canSend) {
       let skills: BotItemCommentSkill[]
@@ -308,7 +295,7 @@ export function MobileBotItemCommentBox({
             dictationPreview={shownDictationPreview(dictation.preview)}
             maxHeight={MESSAGE_MAX_HEIGHT}
             onChangeText={menu.onFieldChange}
-            onFocus={() => focusMobileNativeChatTextDestination(scope)}
+            {...fieldFocusProps}
             // Controlled only transiently right after an autocomplete insert.
             selection={menu.pendingSelection ?? undefined}
             onSelectionChange={(event) => {
@@ -355,8 +342,7 @@ export function MobileBotItemCommentBox({
               <MobileBotItemCommentBoxSlot>
                 <MobileNativeChatComposerMic
                   {...mic}
-                  onMicPress={target(mic.onMicPress)}
-                  onMicPressIn={target(mic.onMicPressIn)}
+                  targetScope={scope}
                   cancelRef={cancelRef}
                   disabled={!online}
                 />

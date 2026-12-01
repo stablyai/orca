@@ -90,7 +90,13 @@ export function BotItemQuestionLines({
   if (waiting && several && steps && actions) {
     return (
       <div data-bot-item-question="waiting" className={spacing}>
-        <BotItemQuestionStep shape={shape} answered={answered} steps={steps} actions={actions} />
+        <BotItemQuestionStep
+          key={steps.askId}
+          shape={shape}
+          answered={answered}
+          steps={steps}
+          actions={actions}
+        />
       </div>
     )
   }
@@ -155,8 +161,10 @@ export function BotItemQuestionLines({
               </div>
               {open && actions ? (
                 <BotItemQuickReplyRows
+                  key={askId}
                   question={decision.question}
                   quickReplies={decision.replies}
+                  multi={decision.multi === true}
                   onPick={(reply, edit) => {
                     const text = botItemQuickReplyText(shape, decision, reply)
                     if (edit) {
@@ -165,7 +173,8 @@ export function BotItemQuestionLines({
                       actions.send(text)
                     }
                   }}
-                  onAnswerInBox={() => actions.type()}
+                  onSendChecked={actions.send}
+                  onAnswerInBox={(checked) => actions.type(checked || undefined)}
                 />
               ) : null}
             </div>
