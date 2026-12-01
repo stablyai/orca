@@ -1,6 +1,7 @@
 import { readObservedFileSync as readFileSync } from '../../../filesystem/file-content-observation'
 
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isBlankFileContent } from '../../../../shared/file-content/blank-file-content'
 import type { HooksConfig } from './hook-config-schema'
 
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -11,11 +12,6 @@ export type HooksJsonSnapshot = {
   /** null when the file does not exist, could not be read, or holds nothing but whitespace or NUL bytes. */
   raw: string | null
   config: HooksConfig | null
-}
-
-/** A hard crash can leave a just-replaced file at its new size holding only NUL bytes; no user data is in it. */
-export function isBlankFileContent(raw: string): boolean {
-  return /^[\s\0]*$/.test(raw)
 }
 
 export function parseHooksJsonText(raw: string): HooksConfig | null {
