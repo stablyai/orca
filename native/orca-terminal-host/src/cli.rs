@@ -28,36 +28,31 @@ impl DaemonArgs {
 
         let mut i = 0;
         while i < argv.len() {
-            match argv[i].as_str() {
-                "--socket" if i + 1 < argv.len() => {
-                    socket_path = argv[i + 1].clone();
-                    i += 2;
-                }
-                "--token" if i + 1 < argv.len() => {
-                    token_path = argv[i + 1].clone();
-                    i += 2;
-                }
-                "--pid-record" if i + 1 < argv.len() => {
-                    pid_path = Some(argv[i + 1].clone());
-                    i += 2;
-                }
-                "--launch-nonce" if i + 1 < argv.len() => {
-                    launch_nonce = Some(argv[i + 1].clone());
-                    i += 2;
-                }
-                "--entry-path" if i + 1 < argv.len() => {
-                    entry_path = Some(argv[i + 1].clone());
-                    i += 2;
-                }
-                "--app-version" if i + 1 < argv.len() => {
-                    app_version = Some(argv[i + 1].clone());
-                    i += 2;
-                }
-                "--spawner-exec-path" if i + 1 < argv.len() => {
-                    spawner_exec_path = Some(argv[i + 1].clone());
-                    i += 2;
-                }
-                "--log-file" | "--spawn-admission" if i + 1 < argv.len() => {
+            let flag = argv[i].as_str();
+            match flag {
+                "--socket"
+                | "--token"
+                | "--pid-record"
+                | "--launch-nonce"
+                | "--entry-path"
+                | "--app-version"
+                | "--spawner-exec-path"
+                | "--log-file"
+                | "--spawn-admission" => {
+                    if i + 1 >= argv.len() {
+                        return Err(format!("Missing value for {flag}"));
+                    }
+                    let val = argv[i + 1].clone();
+                    match flag {
+                        "--socket" => socket_path = val,
+                        "--token" => token_path = val,
+                        "--pid-record" => pid_path = Some(val),
+                        "--launch-nonce" => launch_nonce = Some(val),
+                        "--entry-path" => entry_path = Some(val),
+                        "--app-version" => app_version = Some(val),
+                        "--spawner-exec-path" => spawner_exec_path = Some(val),
+                        _ => {}
+                    }
                     i += 2;
                 }
                 "--login-session-watch" | "--fresh-daemon-scope" => {

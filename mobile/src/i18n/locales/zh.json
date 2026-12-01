@@ -5855,7 +5855,12 @@
       "botsOffByTeam": "你的团队已关闭 Bots，因此 Orca 跳过了此次运行",
       "botMissing": "运行这个自动化的机器人已不存在",
       "botFolderMissing": "机器人的文件夹已不可用",
-      "botPaused": "{{bot}} 已暂停，因此 Orca 跳过了这次运行"
+      "botPaused": "{{bot}} 已暂停，因此 Orca 跳过了这次运行",
+      "earlierRunQueued": "之前的计划运行仍在等待启动，因此 Orca 跳过了这次运行。",
+      "precheckDidNotExit": "预检未在 {{seconds}} 秒内退出。",
+      "newWorkspaceDidNotStart": "新工作区及其代理未在 {{seconds}} 秒内启动。",
+      "chatDidNotTakeRun": "代理的聊天未在 {{seconds}} 秒内接收此运行。",
+      "terminalDidNotStart": "代理的终端未在 {{seconds}} 秒内启动。"
     },
     "botTarget": {
       "fieldLabel": "Bot 或项目",
@@ -6131,14 +6136,21 @@
       "pairAction": "配对电脑",
       "openFailed": "无法打开此链接",
       "ambiguous": "此 bot 位于 {{names}}。请在你想用的电脑上通过 Orca 打开聊天",
+      "ambiguousUnnamed": "此 bot 位于多台电脑上。请在你想用的电脑上通过 Orca 打开聊天",
       "computer": "你的电脑",
       "updateNeeded": "请更新 {{names}} 上的 Orca 以打开此链接",
+      "updateNeededUnnamed": "请更新你电脑上的 Orca 以打开此链接",
       "unreachable": "无法连接到 {{names}}。请确认其中一台电脑正在运行 Orca，然后重试",
+      "unreachableUnnamed": "无法连接到你的电脑。请确认该电脑正在运行 Orca，然后重试",
+      "unreachableUnnamedMany": "无法连接到你的电脑。请确认其中一台电脑正在运行 Orca，然后重试",
       "missing": "你配对的电脑上都没有此 bot",
       "offline": "{{name}} 已离线。请在它重新上线后再次打开链接",
+      "offlineUnnamed": "你的电脑已离线。请在它重新上线后再次打开链接",
       "chatOpenFailed": "{{name}} 无法打开此聊天。请重试此链接",
+      "chatOpenFailedUnnamed": "你的电脑无法打开此聊天。请重试此链接",
       "unreachableSingle": "无法连接到 {{name}}。请确认该电脑正在运行 Orca，然后重试",
-      "workspaceDeleted": "此聊天的工作区已在 {{name}} 上被删除",
+      "workspaceUnavailable": "此聊天的工作区在 {{name}} 上已不可用",
+      "workspaceUnavailableUnnamed": "此聊天的工作区在你的电脑上已不可用",
       "needsNewerOrca": "打开此链接需要更新的版本。"
     },
     "activity": {
@@ -6918,7 +6930,11 @@
           "linked": "{{chat}} 将 {{link}} 关联到 {{items}}"
         },
         "anotherChat": "另一个聊天",
-        "anotherAgent": "另一个智能体"
+        "anotherAgent": "另一个智能体",
+        "forBotLead": "致",
+        "forBot": "致 {{name}}",
+        "itemUpdate": "事项更新",
+        "itemUpdateForBot": "事项更新，致 {{name}}"
       },
       "status": {
         "planned": "已计划",
@@ -7100,7 +7116,8 @@
         "skipped": "已跳过",
         "notNow": "暂不",
         "heldImagesLimit": "你的回答会作为一条评论发送，一条评论最多包含 {{max}} 张照片。请移除一些后重试",
-        "heldSkillsLimit": "你的回答会作为一条评论发送，一条评论最多包含 {{max}} 个技能。请移除一些后重试"
+        "heldSkillsLimit": "你的回答会作为一条评论发送，一条评论最多包含 {{max}} 个技能。请移除一些后重试",
+        "heldTextLimit": "你的回答会作为一条评论发送，一条评论最多包含 {{max}} 个字符。请缩短某个回答后重试"
       },
       "write": {
         "unknown": "发送时连接中断，内容可能已经送达。重新连接后请先查看“活动”，再决定是否重新发送",

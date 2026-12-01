@@ -2,7 +2,6 @@ import { closeRemoteRuntimeSocket } from '../remote-runtime-socket-close'
 import { throwIfSignalAborted, abortSignalReason } from '../../concurrency/abort-signal-reason'
 import { randomUUID } from 'node:crypto'
 import WebSocket from 'ws'
-import { createEnvProxiedWebSocket } from '../../network/websocket/env-proxy-websocket-agent'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
 import {
   formatRemoteRuntimeCloseMessage,
@@ -209,7 +208,7 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
       options?.connectTimeoutMs
     )
     try {
-      ws = createEnvProxiedWebSocket(connection.endpoint, connectOptions)
+      ws = new WebSocket(connection.endpoint, connectOptions)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       fail(new RemoteRuntimeClientError('invalid_argument', `Invalid remote endpoint: ${message}`))

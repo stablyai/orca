@@ -107,3 +107,48 @@ export function newBotAgent(
     BOT_NEW_AGENT_PRIORITY.find((agent) => choices.includes(agent))
   )
 }
+
+/** Whether New bot on this host can make a bot on `agent` (it is among `choices`), and why not as its
+ *  agent row says, or `off` when it is installed but turned off in Agent settings; checking while the
+ *  menu learns the host. */
+export function botAgentAvailability(
+  agent: BotAgent,
+  model: BotAgentMenuModel,
+  choices: readonly BotAgent[]
+):
+  | { kind: 'checking' }
+  | { kind: 'ready' }
+  | { kind: 'unavailable'; reason: ChatUnavailableReason | 'off' } {
+  if (model.state === 'loading') {
+    return { kind: 'checking' }
+  }
+  if (choices.includes(agent)) {
+    return { kind: 'ready' }
+  }
+  const off =
+    !model.rows.some((row) => row.agent === agent) &&
+    (model.detection.detectedIds?.includes(agent) ?? false)
+  return {
+    kind: 'unavailable',
+    reason: off ? 'off' : (botAgentOnHost(agent, model).unavailable ?? 'not-installed')
+  }
+}
+
+/** Each bot agent that can't run here as it is now, and why: New bot's reason, or `not-installed`
+ *  for one it only offers to install first. */
+export function botAgentsNotRunnable(
+  model: BotAgentMenuModel
+): Partial<Record<BotAgent, ChatUnavailableReason | 'off'>> {
+  if (model.state === 'loading') {
+    return {}
+  }
+  const runnable = botAgentChoices(model, undefined, true)
+  const unavailable: Partial<Record<BotAgent, ChatUnavailableReason | 'off'>> = {}
+  for (const agent of BOT_AGENTS) {
+    if (!runnable.includes(agent)) {
+      const check = botAgentAvailability(agent, model, runnable)
+      unavailable[agent] = check.kind === 'unavailable' ? check.reason : 'not-installed'
+    }
+  }
+  return unavailable
+}
