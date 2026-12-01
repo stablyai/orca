@@ -21,6 +21,10 @@ libc = "0.2"
 [target.'cfg(windows)'.dependencies]
 interprocess = "2"
 
+[patch.crates-io]
+# crates.io portable-pty 0.9.0 archive SHA-256: b4a596a2b3d2752d94f51fac2d4a96737b8705dddd311a32b9af47211f08671e
+portable-pty = { path = "vendor/portable-pty" }
+
 [profile.release]
 opt-level = "z"
 lto = true

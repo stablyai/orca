@@ -210,6 +210,10 @@ const commonExtraResources = [
     to: 'bin',
     filter: ['orca-terminal-host', 'orca-terminal-host.exe']
   },
+  {
+    from: 'native/orca-terminal-host/vendor/portable-pty/LICENSE.md',
+    to: 'licenses/portable-pty/LICENSE.md'
+  },
   relayExtraResource,
   orcadTemplateExtraResource,
   orcadTemplateNodeModulesExtraResource,

@@ -43,6 +43,15 @@ const FINGERPRINT_FILES = [
   'native/orca-terminal-host/src/protocol.rs',
   'native/orca-terminal-host/src/server.rs',
   'native/orca-terminal-host/src/session.rs',
+  'native/orca-terminal-host/vendor/portable-pty/Cargo.toml',
+  'native/orca-terminal-host/vendor/portable-pty/src/cmdbuilder.rs',
+  'native/orca-terminal-host/vendor/portable-pty/src/lib.rs',
+  'native/orca-terminal-host/vendor/portable-pty/src/serial.rs',
+  'native/orca-terminal-host/vendor/portable-pty/src/unix.rs',
+  'native/orca-terminal-host/vendor/portable-pty/src/win/conpty.rs',
+  'native/orca-terminal-host/vendor/portable-pty/src/win/mod.rs',
+  'native/orca-terminal-host/vendor/portable-pty/src/win/procthreadattr.rs',
+  'native/orca-terminal-host/vendor/portable-pty/src/win/psuedocon.rs',
   'config/scripts/native-build/build-orca-terminal-host.mjs'
 ]
 

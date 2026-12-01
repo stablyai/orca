@@ -6,6 +6,7 @@
   "trailingComma": "none",
   "ignorePatterns": [
     "cloud/**",
+    "native/orca-terminal-host/vendor/portable-pty/**",
     "resources/licenses/**",
     "resources/plugins/launch/*/**",
     ".github/actions/cloud-sql-rollout-lease/**",

@@ -60,6 +60,11 @@ jobs:
             rust-native-${{ runner.os }}-${{ runner.arch }}-
       - name: Run Clippy and Rust tests
         run: node config/scripts/native-build/rust-clippy.mjs --require-toolchain --test
+      # The host tests include the ConPTY integration test. Cargo skips dependency unit tests.
+      - name: Run portable-pty Windows command line unit test
+        if: runner.os == 'Windows'
+        working-directory: native/orca-terminal-host
+        run: cargo test --locked --manifest-path vendor/portable-pty/Cargo.toml --target-dir target --lib
       - name: Build release orca-sidecar binary
         run: node config/scripts/native-build/build-orca-sidecar.mjs
       - name: Build release orca-terminal-host binary

@@ -18,6 +18,8 @@
 /config/patches/*.patch -text
 # CRLF patches fail pnpm parsing on Windows.
 /mobile/patches/*.patch -text
+# Preserve the checksum-pinned crate's bytes on every checkout.
+/native/orca-terminal-host/vendor/portable-pty/** -text
 # Review xterm-src/ instead of generated bundle hunks.
 /config/patches/@xterm__xterm@*.patch -diff
 /config/patches/xterm-src/*.patch text eol=lf
