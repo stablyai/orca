@@ -237,6 +237,6 @@ function certificateProceedFailureText(
 const stylesSheet = themedStyleSheet((colors) => ({
   page: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: colors.bgBase
+    backgroundColor: colors.chatCanvas
   }
 }))
