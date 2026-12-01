@@ -1,3 +1,4 @@
+import type { ActivityStamps } from './session/workspace-activity-stamps'
 import type {
   WorktreeFetchOptions,
   DirectSshWorktreeFetchOptions
@@ -61,6 +62,7 @@ import type {
 
 import type { WorktreeRefreshAllOptions } from './listing/worktree-refresh-options'
 import type { WorktreeRefreshResult } from './listing/worktree-refresh-result'
+import type { WorktreeCatalogAuthority } from './listing/worktree-slice-types'
 
 import type { WorktreePurgeTargets } from './teardown/worktree-purge-target'
 
@@ -76,6 +78,8 @@ export type WorktreeSlice = {
   detectedWorktreesByRepo: Record<string, DetectedWorktreeListResult>
   /** Newest catalog version applied per repo and host; an older publication is never applied. */
   worktreeCatalogVersionByRepoHost: Record<string, WorktreeCatalogVersion>
+  /** Host-qualified evidence from admitted Git listings, including empty results. */
+  worktreeCatalogAuthorityByRepoHost: Partial<Record<string, WorktreeCatalogAuthority>>
   worktreeLineageById: Readonly<Record<string, WorktreeLineage>>
   workspaceLineageByChildKey: Readonly<Record<WorkspaceKey, WorkspaceLineage>>
   /** Each store's saved cross-store parents as it keeps them, by lineage store key (OWN_LINEAGE_STORE_KEY or a paired environment id). */
@@ -106,6 +110,10 @@ export type WorktreeSlice = {
   /** Persisted user-visit recency for empty-query Cmd+J; mark only through user activation, never background/raw setActiveWorktree (cmd-j-empty-query-ordering.md). */
   /** New host-qualified rows use `${host}|${worktreeId}`; legacy bare ids remain readable. */
   lastVisitedAtByWorktreeId: Record<string, number>
+  /** Live worktree activity stamps; read through selectWorkspaceLastActivityAt, which falls back to the record. */
+  worktreeActivityStamps: ActivityStamps
+  /** Live folder activity stamps, apart so a folder stamp leaves worktree-only readers alone. */
+  folderActivityStamps: ActivityStamps
   /** One-shot authoritative purge after every repo detection succeeds and the union is nonempty; retire stale persisted tab keys only then (design §4.4). Session-only. */
   hasHydratedWorktreePurge: boolean
   /** Startup owns the initial all-host refresh; sidebar repo-change refreshes stay gated until it finishes. */
@@ -128,13 +136,27 @@ export type WorktreeSlice = {
   /** `executionHostId` names the clicked row's host, so a same-id twin elsewhere is never the target. */
   updateWorktreeLineage: (
     worktreeId: string,
-    args: { parentWorktreeId?: string; noParent?: boolean; executionHostId?: ExecutionHostId }
+    args: {
+      parentWorktreeId?: string
+      noParent?: boolean
+      executionHostId?: ExecutionHostId
+      /** Apply only while the current parent is this workspace key; a newer move stands. */
+      ifParentWorkspace?: string
+    }
   ) => Promise<void>
   assignWorktreeParent: (
     worktreeId: string,
-    args: { parentWorktreeId: string; executionHostId?: ExecutionHostId }
+    args: {
+      parentWorktreeId: string
+      executionHostId?: ExecutionHostId
+      ifParentWorkspace?: string
+    }
   ) => Promise<void>
-  assignCrossStoreWorktreeParent: (children: readonly Worktree[], parent: Worktree) => Promise<void>
+  assignCrossStoreWorktreeParent: (
+    children: readonly Worktree[],
+    parent: Worktree,
+    options?: { ifParentWorkspace?: string }
+  ) => Promise<void>
   createWorktree: (
     repoId: string,
     name: string,

@@ -6,12 +6,12 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceProvide
   protected async fetchAll(options?: { force?: boolean }): Promise<void> {
     if (this.isFetching) {
       if (options?.force) {
-        this.fullFetchQueued = true
+        this.fullFetchQueued = { force: true }
         return this.waitForFetchIdle()
       }
       return
     }
-    // Only user-forced refreshes bypass Retry-After; queued reruns are forced.
+    // Only user-forced refreshes bypass Retry-After.
     return this.runFetchQueue((signal) =>
       this.runFetchAllCycle(signal, { force: options?.force ?? false })
     )
@@ -52,6 +52,19 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceProvide
     return this.runFetchQueue((signal) => this.runFetchGrokOnlyCycle(signal))
   }
 
+  protected async fetchAntigravityOnly(options?: { force?: boolean }): Promise<void> {
+    if (this.isFetching) {
+      if (options?.force) {
+        this.antigravityOnlyFetchQueued = true
+        return this.waitForFetchIdle()
+      }
+      return
+    }
+    return this.runFetchQueue((signal) =>
+      this.runFetchAntigravityOnlyCycle(signal, { force: options?.force ?? false })
+    )
+  }
+
   private async runFetchQueue(first: FetchCycle): Promise<void> {
     this.isFetching = true
     try {
@@ -72,8 +85,9 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceProvide
 
   private takeQueuedFetchCycle(): FetchCycle | null {
     if (this.fullFetchQueued) {
-      this.fullFetchQueued = false
-      return (signal) => this.runFetchAllCycle(signal, { force: true })
+      const options = this.fullFetchQueued
+      this.fullFetchQueued = null
+      return (signal) => this.runFetchAllCycle(signal, options)
     }
     if (this.codexOnlyFetchQueued) {
       this.codexOnlyFetchQueued = false
@@ -86,6 +100,10 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceProvide
     if (this.grokOnlyFetchQueued) {
       this.grokOnlyFetchQueued = false
       return (signal) => this.runFetchGrokOnlyCycle(signal)
+    }
+    if (this.antigravityOnlyFetchQueued) {
+      this.antigravityOnlyFetchQueued = false
+      return (signal) => this.runFetchAntigravityOnlyCycle(signal, { force: true })
     }
     return null
   }

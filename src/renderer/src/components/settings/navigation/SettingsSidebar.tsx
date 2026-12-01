@@ -1,5 +1,5 @@
 import type { KeyboardEvent, RefObject } from 'react'
-import { useDeferredValue, useId, useMemo, useState } from 'react'
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Server } from 'lucide-react'
 import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
 import type {
@@ -21,11 +21,15 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-sidebar-appearance'
 import { useAppStore } from '@/store/index'
+import { BotAvatar } from '../../bots/BotAvatar'
+import type { Bot } from '../../../../../shared/bot-types'
 import {
   rankSettingsSearchResults,
   SETTINGS_SEARCH_RESULT_LIMIT,
   type SettingsSearchResult
 } from './settings-search-results'
+import { WorkspaceCleanupNavProgress } from '../../workspace-cleanup/removal/run/WorkspaceCleanupNavProgress'
+import { scrollActiveSettingsNavItemIntoView } from './settings-navigation-foundations'
 import { SettingsSearchField, SettingsSearchResultsList } from './SettingsSidebarSearch'
 
 type NavSection = {
@@ -34,6 +38,7 @@ type NavSection = {
   icon: SettingsNavIcon
   badge?: string
   installStatus?: SettingsNavInstallStatus
+  bot?: Pick<Bot, 'id' | 'name' | 'avatar' | 'hostId'>
 }
 
 type NavGroup = {
@@ -136,6 +141,7 @@ export function SettingsSidebar({
   const t = useTranslate()
   const searchQuery = useAppStore((state) => state.settingsSearchInputQuery)
   const setSearchQuery = useAppStore((state) => state.setSettingsSearchQuery)
+  const navScrollRef = useRef<HTMLDivElement>(null)
   const listboxId = useId()
   // Ranking follows the deferred query so a large catalog never blocks typing.
   const deferredSearchQuery = useDeferredValue(searchQuery)
@@ -203,6 +209,16 @@ export function SettingsSidebar({
   // Hiding the app-sidebar prompt must not remove Settings’ stable checklist entry.
   const showSetupGuideTopRow =
     setupGuideProgress.ready && setupGuideProgress.doneCount < setupGuideProgress.total
+  useEffect(() => {
+    if (isSearching) {
+      return
+    }
+    scrollActiveSettingsNavItemIntoView(navScrollRef.current)
+    const frameId = requestAnimationFrame(() =>
+      scrollActiveSettingsNavItemIntoView(navScrollRef.current)
+    )
+    return () => cancelAnimationFrame(frameId)
+  }, [activeSectionId, isSearching, showSetupGuideTopRow, repoSections.length])
   const navItemClassName = (isActive: boolean): string =>
     cn(
       'flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-[13px] outline-none transition-colors duration-150 focus-visible:ring-[3px] focus-visible:ring-worktree-sidebar-ring/50',
@@ -230,7 +246,7 @@ export function SettingsSidebar({
       style={leftSidebarStyle}
     >
       {/* Same 48px height as SettingsHeader so both bottom borders meet in one line. */}
-      <div className="box-border flex h-12 shrink-0 items-center border-b border-worktree-sidebar-border px-3">
+      <div className="box-border flex h-12 shrink-0 items-center border-b border-worktree-sidebar-divider px-3">
         <Button
           variant="ghost"
           size="sm"
@@ -270,7 +286,7 @@ export function SettingsSidebar({
       ) : null}
 
       {!isSearching && showSetupGuideTopRow ? (
-        <div className="border-b border-worktree-sidebar-border px-3 py-3">
+        <div className="border-b border-worktree-sidebar-divider px-3 py-3">
           <SettingsSetupGuideNavRow
             progress={setupGuideProgress}
             setupActive={setupActive}
@@ -281,7 +297,10 @@ export function SettingsSidebar({
 
       {/* Not rendered while searching so typing never re-renders every project row. */}
       {isSearching ? null : (
-        <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-3 py-4">
+        <div
+          ref={navScrollRef}
+          className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-3 py-4"
+        >
           <div className="space-y-5">
             {generalGroups.map((group) => (
               <div key={group.id} className="space-y-2">
@@ -303,8 +322,18 @@ export function SettingsSidebar({
                           onClick={() => onSelectSection(section.id)}
                           className={navItemClassName(isActive)}
                         >
-                          <Icon className="size-4 shrink-0" />
+                          {section.bot ? (
+                            <BotAvatar
+                              bot={section.bot}
+                              className="size-4 rounded-[4px] text-3xs"
+                            />
+                          ) : (
+                            <Icon className="size-4 shrink-0" />
+                          )}
                           <span className="truncate">{section.title}</span>
+                          {section.id === 'workspace-cleanup' ? (
+                            <WorkspaceCleanupNavProgress />
+                          ) : null}
                           {isVisibleInstallStatus(section.installStatus) ? (
                             <span className={installStatusClassName}>
                               {installStatusLabel(section.installStatus)}

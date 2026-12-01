@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useHostUpdateToast } from '../../host-update-notice/HostUpdateNotice'
 import { Pressable, Text, View, type StyleProp, type TextStyle } from 'react-native'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -7,15 +8,15 @@ import {
   useLaunchedAgentOpener,
   type LaunchedAgentOpens
 } from '../../session/agent-launch/launched-agent-opener'
-import { colors, spacing, typography, pressedStyle } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
-
+import { spacing, typography, pressedStyle } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 type Props = {
   availability: MobileAgentLaunchAvailability
   /** The confirmation that the agent started with its prompt. */
   success: string | null
   error: string | null
+  /** A launch found the computer's Orca too old to start an agent from a phone. */
+  hostUpdate?: boolean
   /** The host's note on a launch that went ahead; secondary text, not an error. */
   warning: string | null
   /** The prompt of an agent that started without it, offered for the user to paste in. */
@@ -30,31 +31,31 @@ export function AgentLaunchNotice({
   availability,
   success,
   error,
+  hostUpdate = false,
   warning,
   undeliveredPrompt,
   opens = null,
   errorStyle
 }: Props) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const clipboard = useClipboardWriter()
   const openAgent = useLaunchedAgentOpener(opens)
+  // Too old to start an agent from a phone: the shared update line, with its Update link.
+  const update = useHostUpdateToast()
+  const needsUpdate = availability === 'update-required' || hostUpdate
   const [copyState, setCopyState] = useState<{
     prompt: string
     status: 'copied' | 'failed'
   } | null>(null)
-  const availabilityMessage =
-    availability === 'update-required'
+  const availabilityMessage = needsUpdate
+    ? update.message
+    : availability === 'unverified'
       ? t(
-          'components.agentLaunchNotice.updateRequired',
-          'Update Orca on your computer to start an agent from your phone.'
+          'components.agentLaunchNotice.statusUnreadable',
+          "Could not read this host's status. Retrying…"
         )
-      : availability === 'unverified'
-        ? t(
-            'components.agentLaunchNotice.statusUnreadable',
-            "Could not read this host's status. Retrying…"
-          )
-        : null
+      : null
   const message = availabilityMessage ?? error
   const note = availabilityMessage ? null : warning
   const confirmation = message ? null : success
@@ -72,6 +73,17 @@ export function AgentLaunchNotice({
       {confirmation ? <Text style={styles.successText}>{confirmation}</Text> : null}
       {message ? <Text style={errorStyle}>{message}</Text> : null}
       {note ? <Text style={styles.warningText}>{note}</Text> : null}
+      {needsUpdate && update.action ? (
+        <View style={styles.controls}>
+          <Pressable
+            style={({ pressed }) => [styles.control, pressed && pressedStyle]}
+            onPress={update.action.onPress}
+            accessibilityRole="button"
+          >
+            <Text style={styles.linkText}>{update.action.label}</Text>
+          </Pressable>
+        </View>
+      ) : null}
       {undeliveredPrompt || (opens && openAgent) ? (
         <View style={styles.controls}>
           {undeliveredPrompt ? (
@@ -104,7 +116,7 @@ export function AgentLaunchNotice({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   notice: {
     gap: spacing.xs
   },

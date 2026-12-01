@@ -8,8 +8,10 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import { isAgentStatusHooksEnabled } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { awaitExplicitAgentPluginGuestReadiness } from '../../../agent-hooks/wsl-relay/wsl-agent-plugin-readiness'
-import { ensureCodexStateDbBackfillRecoveryStarted } from '../../../codex/history/index/codex-state-db-backfill-recovery'
+import {
+  awaitWslAgentPluginGuestReadiness,
+  loadWslHookRelayManager
+} from '../../../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
 import type { CodexSessionResumePreparation } from '../../../codex/history/resume/codex-session-resume-home'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import { isSafePtySessionId } from '../../../daemon/sessions/pty-session-id'
@@ -18,6 +20,7 @@ import { stampWslOrchestrationCompatibilityHost } from '../../../pty/shell-start
 import { getRuntimeSourceStamp } from '../../../runtime/hosts/platform-probe/host-descriptor'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { buildPtyHostEnv } from './assembly'
+import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { runAsWslLaunchUserAct } from '../../../wsl/discovery/wsl-background-exec-gate'
 import {
@@ -177,6 +180,8 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     selectedCodexHomePath &&
     !(await blockedWslDistroForPath(selectedCodexHomePath))
   ) {
+    const { ensureCodexStateDbBackfillRecoveryStarted } =
+      await import('../../../codex/history/index/codex-state-db-backfill-recovery')
     await ensureCodexStateDbBackfillRecoveryStarted(selectedCodexHomePath)
   }
   args.mark?.('codex_home')
@@ -227,7 +232,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       launchAgent: args.launchAgent,
       launchCommand
     })
-    await awaitExplicitAgentPluginGuestReadiness({
+    await awaitWslAgentPluginGuestReadiness({
       settings: ptySettings,
       isWsl,
       distro: wslDistro,
@@ -241,21 +246,29 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       launchAgent: args.launchAgent,
       launchCommand
     })
+    const agentStatusHooksEnabled = isAgentStatusHooksEnabled(ptySettings)
+    const [agentsOnPath, wslHookRelay] = await Promise.all([
+      agentStatusHooksEnabled
+        ? detectBareShellPluginAgentsOnPath(ptySettings)
+        : Promise.resolve(undefined),
+      isWsl && agentStatusHooksEnabled ? loadWslHookRelayManager() : Promise.resolve(null)
+    ])
     buildPtyHostEnv(sessionId, env, {
       isPackaged: getAppEnvironment().isPackaged(),
       resourcesPath: process.resourcesPath,
       userDataPath: getAppEnvironment().getPath('userData'),
       selectedCodexHomePath,
       skipCodexHomeEnv,
+      wslHookRelay,
       stripInheritedOrcaCodexHome: hostEnv.stripInheritedOrcaCodexHome,
       launchCommand,
       launchAgent: isTuiAgent(args.launchAgent) ? args.launchAgent : undefined,
       shellPath: args.shellOverride,
       isWsl,
       wslDistro,
-      agentStatusHooksEnabled: isAgentStatusHooksEnabled(ptySettings),
+      agentStatusHooksEnabled,
+      agentsOnPath,
       claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
-      terminalInlineImages: ptySettings?.terminalInlineImages,
       disabledTuiAgents: ptySettings?.disabledTuiAgents,
       networkProxySettings: ptySettings,
       routeBrowserOpensToClient: deps.runtime?.shouldRelayTerminalBrowserOpens?.(),

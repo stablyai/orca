@@ -1,10 +1,5 @@
 import type { OrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
-import {
-  getProjectHostSetupSelectionKey,
-  type NeedsSetupProjectHostOption,
-  type ProjectHostSetupOption,
-  type ReadyProjectHostSetupOption
-} from '@/lib/workspace/creation/project-host-setup-options'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { boundHostList } from '@/components/host-picker/bounded-host-list'
@@ -12,14 +7,31 @@ import { boundHostList } from '@/components/host-picker/bounded-host-list'
 export type EphemeralVmRecipeOption = NonNullable<OrcaHooks['environmentRecipes']>[number]
 
 export const RUN_TARGET_ADD_HOST_KEY = 'add-host'
+export const RUN_TARGET_MANAGE_HOSTS_KEY = 'manage-hosts'
 export const RUN_TARGET_RECIPES_KEY = 'per-workspace-env'
 
-/** A row in the run-target list. Hosts commit; the last two open a submenu. */
+export type RunTargetHostOption = {
+  id: string
+  hostId: ExecutionHostId
+  label: string
+  detail: string
+  description?: string
+  searchText?: string
+  available: boolean
+  /** Holds the host's position while a connection changes its availability. */
+  group?: 'ready' | 'unavailable'
+  icon?: React.ReactNode
+  trailing?: (select: () => void) => React.ReactNode
+  onSelect?: () => void
+  keepOpen?: boolean
+}
+
+/** A row in the run-target list. Hosts commit; the last two open a submenu or settings. */
 export type RunTargetRowModel =
-  | { key: string; kind: 'ready'; option: ReadyProjectHostSetupOption }
-  | { key: string; kind: 'needs-setup'; option: NeedsSetupProjectHostOption }
+  | { key: string; kind: 'host'; option: RunTargetHostOption }
   | { key: typeof RUN_TARGET_RECIPES_KEY; kind: 'recipes' }
   | { key: typeof RUN_TARGET_ADD_HOST_KEY; kind: 'add-host' }
+  | { key: typeof RUN_TARGET_MANAGE_HOSTS_KEY; kind: 'manage-hosts' }
 
 export function getEphemeralVmLabel(t: Translate = translate): string {
   return t('auto.components.NewWorkspaceComposerCard.ephemeralVm', 'Per-Workspace Environment')
@@ -54,46 +66,33 @@ function matches(haystack: string, query: string): boolean {
 
 /** Show ready hosts first; bound and rank unready hosts, which may include every configured SSH host. */
 function buildHostRows(
-  hostOptions: readonly ProjectHostSetupOption[],
+  hostOptions: readonly RunTargetHostOption[],
   query: string
 ): { rows: RunTargetRowModel[]; hiddenHostCount: number } {
-  const hostMatches = (option: ProjectHostSetupOption): boolean =>
+  const hostMatches = (option: RunTargetHostOption): boolean =>
     query === '' ||
     matches(option.label, query) ||
     matches(option.detail, query) ||
-    (option.kind === 'ready' && matches(option.path, query))
+    matches(option.searchText ?? option.description ?? '', query)
 
-  const ready = hostOptions.filter(
-    (option): option is ReadyProjectHostSetupOption =>
-      option.kind === 'ready' && hostMatches(option)
-  )
+  const isReadyGroup = (option: RunTargetHostOption): boolean =>
+    option.group ? option.group === 'ready' : option.available
+  const ready = hostOptions.filter((option) => isReadyGroup(option) && hostMatches(option))
   const needsSetup = boundHostList(
     hostOptions
-      .filter(
-        (option): option is NeedsSetupProjectHostOption =>
-          option.kind === 'needs-setup' && hostMatches(option)
-      )
+      .filter((option) => !isReadyGroup(option) && hostMatches(option))
       .map((option) => ({
-        id: getProjectHostSetupSelectionKey(option),
+        id: option.id,
         label: option.label,
-        searchText: option.detail,
+        searchText: `${option.detail}\n${option.searchText ?? option.description ?? ''}`,
         option
       })),
     // Why the query again: ranks an exact name first so typing it always reaches the host.
     { query }
   )
-  const rows: RunTargetRowModel[] = [
-    ...ready.map((option) => ({
-      key: `host:${getProjectHostSetupSelectionKey(option)}`,
-      kind: 'ready' as const,
-      option
-    })),
-    ...needsSetup.shown.map(({ id, option }) => ({
-      key: `needs:${id}`,
-      kind: 'needs-setup' as const,
-      option
-    }))
-  ]
+  const rows: RunTargetRowModel[] = [...ready, ...needsSetup.shown.map(({ option }) => option)].map(
+    (option) => ({ key: `host:${option.id}`, kind: 'host', option })
+  )
   return { rows, hiddenHostCount: needsSetup.hiddenCount }
 }
 
@@ -111,13 +110,20 @@ function matchRecipes(
   )
 }
 
-function buildSubmenuRows(hasRecipes: boolean, hasAddHost: boolean): RunTargetRowModel[] {
+function buildSubmenuRows(
+  hasRecipes: boolean,
+  hasAddHost: boolean,
+  hasManageHosts: boolean
+): RunTargetRowModel[] {
   const rows: RunTargetRowModel[] = []
   if (hasRecipes) {
     rows.push({ key: RUN_TARGET_RECIPES_KEY, kind: 'recipes' })
   }
   if (hasAddHost) {
     rows.push({ key: RUN_TARGET_ADD_HOST_KEY, kind: 'add-host' })
+  }
+  if (hasManageHosts) {
+    rows.push({ key: RUN_TARGET_MANAGE_HOSTS_KEY, kind: 'manage-hosts' })
   }
   return rows
 }
@@ -128,12 +134,14 @@ export function buildRunTargetRows(
     hostOptions,
     recipes,
     query,
-    hasAddHost
+    hasAddHost,
+    hasManageHosts = false
   }: {
-    hostOptions: readonly ProjectHostSetupOption[]
+    hostOptions: readonly RunTargetHostOption[]
     recipes: readonly EphemeralVmRecipeOption[]
     query: string
     hasAddHost: boolean
+    hasManageHosts?: boolean
   },
   t?: Translate
 ): {
@@ -147,7 +155,7 @@ export function buildRunTargetRows(
   const hostRows = buildHostRows(hostOptions, trimmed)
   const rows: RunTargetRowModel[] = [
     ...hostRows.rows,
-    ...buildSubmenuRows(matchedRecipes.length > 0, hasAddHost)
+    ...buildSubmenuRows(matchedRecipes.length > 0, hasAddHost, hasManageHosts)
   ]
   return { rows, matchedRecipes, hiddenHostCount: hostRows.hiddenHostCount }
 }

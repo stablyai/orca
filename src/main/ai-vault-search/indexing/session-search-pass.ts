@@ -97,6 +97,10 @@ export async function runSessionSearchPass(
       })
       outOfTime = read.outOfTime
       left = read.left
+      // Rows retired as outranked copies are not deleted sources.
+      for (const path of read.retired) {
+        rows.delete(path)
+      }
     } catch (error) {
       if (!signal?.aborted) {
         throw error
@@ -120,13 +124,17 @@ export async function runSessionSearchPass(
           enumeratedContainers: args.full
             ? sessionSearchEnumeratedContainers(
                 swept.candidates.flatMap(physicalSessionCandidates),
-                issues
+                issues,
+                args.roots.orcaJournalDbPath ? [args.roots.orcaJournalDbPath] : undefined
               )
             : undefined,
           emptiedRoots: previousRootsWithFiles
             ? sessionSearchEmptiedRoots(previousRootsWithFiles, rootsWithFiles)
             : new Set(),
           listings: args.listings,
+          retiredFileRoots: swept.discoveries.flatMap((discovery) =>
+            discovery.agent === 'hermes' ? [discovery.rootDir] : (discovery.aliasRootDirs ?? [])
+          ),
           directoryLimit: RETIREMENT_DIRECTORIES_PER_PASS,
           signal
         })

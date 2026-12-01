@@ -1,6 +1,7 @@
 import type Database from '../../sqlite/sync-database'
 import { storageCapacityErrorCode } from '../../../shared/errors/storage-capacity-error'
 import { isSqliteDriverError } from '../../sqlite/sqlite-read-failure'
+import { settleJournalLazyOutputs } from './journal-stored-output'
 
 export type JournalSqlBatchOutcome<Value> =
   | { committed: true; value: Value }
@@ -38,7 +39,10 @@ export class JournalSqlBatch {
 
   constructor(
     private readonly db: Database.Database,
-    private readonly checkpoint?: { beforeWrite(): Promise<void>; afterCommit(): void }
+    private readonly checkpoint?: {
+      beforeWrite(urgent?: boolean): Promise<void>
+      afterCommit(): void
+    }
   ) {}
 
   get fault(): unknown {
@@ -49,7 +53,8 @@ export class JournalSqlBatch {
   async run<Command, Value>(
     commands: readonly Command[],
     apply: (command: Command) => Value | Promise<Value>,
-    durability: 'normal' | 'full' = 'normal'
+    durability: 'normal' | 'full' | 'retirement' = 'normal',
+    urgent = false
   ): Promise<JournalSqlBatchResult<Value>> {
     if (this.failure) {
       throw new JournalSqlBatchError('not-dispatched', this.failure)
@@ -59,13 +64,24 @@ export class JournalSqlBatch {
       return { outcomes }
     }
     const drain = commands.slice()
+    const pragmas =
+      durability === 'retirement'
+        ? ['synchronous', 'busy_timeout', 'fullfsync', 'checkpoint_fullfsync'].map(
+            (name) => [name, this.db.pragma(name, { simple: true })] as const
+          )
+        : []
     let began = false
     let committing = false
     let failed: JournalSqlBatchError | undefined
     try {
-      await this.checkpoint?.beforeWrite()
+      await this.checkpoint?.beforeWrite(urgent)
       if (durability !== 'normal') {
         this.db.pragma('synchronous=FULL')
+        if (durability === 'retirement') {
+          this.db.pragma('busy_timeout=0')
+          this.db.pragma('fullfsync=ON')
+          this.db.pragma('checkpoint_fullfsync=ON')
+        }
       }
       this.db.exec('BEGIN IMMEDIATE')
       began = true
@@ -73,6 +89,8 @@ export class JournalSqlBatch {
         this.db.exec('SAVEPOINT journal_command')
         try {
           const value = await apply(command)
+          // Restored from this command's state: a later write in the batch may bump its revision.
+          settleJournalLazyOutputs(value)
           this.db.exec('RELEASE journal_command')
           outcomes.push({ committed: true, value })
         } catch (error) {
@@ -111,7 +129,13 @@ export class JournalSqlBatch {
     } finally {
       if (durability !== 'normal' && !this.db.isTransaction) {
         try {
-          this.db.pragma('synchronous=NORMAL')
+          if (durability === 'retirement') {
+            for (const [name, value] of pragmas) {
+              this.db.pragma(`${name}=${Number(value)}`)
+            }
+          } else {
+            this.db.pragma('synchronous=NORMAL')
+          }
         } catch (cause) {
           failed ??= new JournalSqlBatchError('indeterminate', cause)
           this.failure = failed

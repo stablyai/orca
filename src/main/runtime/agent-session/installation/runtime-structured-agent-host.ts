@@ -1,3 +1,4 @@
+import { agyUsageLimitAccounts } from '../../../antigravity/agy-usage-limit-accounts'
 import { ensureStructuredAgentModelCatalogOwner } from '../model-catalog/structured-agent-model-catalog-wiring'
 import type { StructuredAgentModelCatalogDeps } from './structured-agent-runtime-registration-types'
 import { resolveStructuredCodexAccountKind } from '../environment/structured-agent-account-home'
@@ -7,9 +8,10 @@ import { resolveStructuredAgentCommand } from '../../../native-chat/agent-launch
 import { structuredAgentConfiguredArgs } from '../../../native-chat/agent-launch/structured-agent-configured-args'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import { resolveTuiAgentLaunchEnv } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import {
+  structuredAgentLaunchEnv,
+  type StructuredAgentLaunchEnvSettings
+} from '../environment/structured-agent-launch-env'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { RuntimeWorkspaceCatalog } from '../../workspaces/catalog/workspace-catalog'
 import type { OrcaRuntimeWithRefreshPtyWorktreeRecordsFromController } from '../../terminal/lifecycle/pty-worktree-refresh'
@@ -25,17 +27,26 @@ import {
 } from '../environment/structured-agent-shell-environment'
 import { usageLimitAccountSources } from './usage-limit-account-usage'
 
+/** agy's saved accounts and sign-in methods share one home, so a hold reads which one starts now. */
+function withSavedAccounts(
+  sources: ReturnType<typeof usageLimitAccountSources>,
+  readAntigravityChatAuth: () => unknown
+) {
+  const { witness, ...accounts } = agyUsageLimitAccounts(readAntigravityChatAuth)
+  return {
+    ...sources,
+    ...accounts,
+    accountWitness: (provider: string) => sources.accountWitness(provider) + witness(provider)
+  }
+}
+
 export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTuiIdleVisibleReadProbe {
   /** Apply the host-owning desktop's account overlay to configured agent environment. */
   protected structuredAgentLaunchEnv(
     agent: StructuredAgentId,
-    settings: Pick<GlobalSettings, 'agentDefaultEnv'>
+    settings: Partial<StructuredAgentLaunchEnvSettings>
   ) {
-    return overlayEnvironmentVariables(
-      overlayEnvironmentVariables({}, resolveTuiAgentLaunchEnv(agent, settings), process.platform),
-      this.accounts.hostLaunchEnvFor(agent),
-      process.platform
-    )
+    return structuredAgentLaunchEnv(agent, settings, this.accounts.hostLaunchEnvFor(agent))
   }
 
   protected structuredAgentCatalogDependencies(): StructuredAgentModelCatalogDeps {
@@ -80,14 +91,17 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         this.requireStore().getSettings().nativeChatAutoContinueAfterUsageLimit === true,
       subscribe: (changed) => this.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
       isWorkspaceAsleep: (workspaceId) => this.isWorktreeTerminalSleepHeld(workspaceId),
-      ...usageLimitAccountSources({
-        rateLimits: () => this.accounts.usageRateLimits(),
-        settings: () => this.requireStore().getSettings(),
-        // The last capture: this runs every sweep pass and must not start a login shell.
-        shellEnvironment: () => hostShellEnvironment(true),
-        shellEnvironmentRevision: hostShellEnvironmentRevision,
-        claudeLaunchEnv: (settings) => this.structuredAgentLaunchEnv('claude', settings)
-      })
+      ...withSavedAccounts(
+        usageLimitAccountSources({
+          rateLimits: () => this.accounts.usageRateLimits(),
+          settings: () => this.requireStore().getSettings(),
+          // The last capture: this runs every sweep pass and must not start a login shell.
+          shellEnvironment: () => hostShellEnvironment(true),
+          shellEnvironmentRevision: hostShellEnvironmentRevision,
+          claudeLaunchEnv: (settings) => this.structuredAgentLaunchEnv('claude', settings)
+        }),
+        () => this.requireStore().getSettings().antigravityChatAuth
+      )
     }
   }
 

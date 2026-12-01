@@ -1,7 +1,10 @@
 import { useMemo, useState } from 'react'
-import { Check, ChevronRight, ChevronsUpDown, Loader2, Plus } from 'lucide-react'
+import { Check, ChevronRight, ChevronsUpDown, Loader2, Plus, Settings } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Command, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
+import { FilePathCursorTooltip } from '@/components/file-actions/file-path-cursor-tooltip'
+import { COMBOBOX_MENU_ROW } from '@/components/new-workspace/type-ahead/type-ahead-combobox-styles'
+import { openManageHostsSettings } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import { useBoundedHostRows } from '../../../host-picker/use-bounded-host-rows'
 import { HostListOverflowNote } from '../../../host-picker/HostListOverflowNote'
 import { searchHostsLabel } from '../../../host-picker/host-picker-copy'
@@ -15,11 +18,11 @@ import {
   shouldShowHostScopeControls
 } from '../../worktree-list/controls/sidebar-host-options'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { translateExecutionHostDetail } from '../../execution-host-label'
-
-import { describeRuntimeCompatBlock } from '@/runtime/hosts/display/runtime-host-copy'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { canConnectAddRepoHost, canSelectAddRepoHost } from './add-repo-host-availability'
+import { getAddRepoHostStatusDetail } from './add-repo-host-status-detail'
+
+export { getAddRepoHostStatusDetail }
 
 type AddRepoHostSelectorProps = {
   hosts: SidebarHostOption[]
@@ -36,18 +39,6 @@ type AddRepoHostSelectorProps = {
   wslHostsPausedNote?: string
   /** Opens Experimental → WSL distros as hosts, for a WSL host listed while that is off. */
   onOpenWslHostsSetting?: () => void
-}
-
-export function getAddRepoHostStatusDetail(host: SidebarHostOption, t?: Translate): string {
-  // A disabled WSL feature is not a disconnected-host failure.
-  if (host.wslUnavailable) {
-    return translateExecutionHostDetail(host.detail)
-  }
-  if (host.compatibility?.kind === 'blocked') {
-    return describeRuntimeCompatBlock(host.compatibility, t)
-  }
-  const detail = host.failureReason ?? translateExecutionHostDetail(host.detail)
-  return `${getSidebarHostHealthLabel(host.health, host.blockedReason, t, host.vmState)}${detail ? ` - ${detail}` : ''}`
 }
 
 export function AddRepoHostSelector({
@@ -69,6 +60,17 @@ export function AddRepoHostSelector({
     () => hosts.map((host) => ({ ...host, searchText: sidebarHostDisplayLabel(host, t) })),
     [hosts, t]
   )
+  const ambiguousHostLabels = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const host of searchableHosts) {
+      counts.set(host.searchText, (counts.get(host.searchText) ?? 0) + 1)
+    }
+    return new Set(
+      searchableHosts
+        .filter((host) => (counts.get(host.searchText) ?? 0) > 1)
+        .map((host) => host.searchText)
+    )
+  }, [searchableHosts])
   const rows = useBoundedHostRows(searchableHosts, new Set(selectedHostId ? [selectedHostId] : []))
   const showHostSetupActions = Boolean(onAddSshHost || onAddRemoteServer || onAddWslHost)
   if (!shouldShowHostScopeControls(hosts) && !showHostSetupActions) {
@@ -124,205 +126,251 @@ export function AddRepoHostSelector({
               />
             ) : null}
             <CommandList>
-              {/* Why hidden while searching: Enter must pick the matching host, not open setup. */}
-              {showHostSetupActions && rows.query === '' ? (
-                <Popover open={addHostOpen} onOpenChange={setAddHostOpen}>
-                  <PopoverTrigger asChild>
-                    <CommandItem
-                      value="Add remote host SSH host Orca server"
-                      onSelect={() => setAddHostOpen(true)}
-                      className="items-start gap-2 px-3 py-2 text-xs text-muted-foreground data-[state=open]:bg-accent data-[state=open]:text-accent-foreground"
-                    >
-                      <Plus className="mt-0.5 size-3 shrink-0" />
-                      <span className="min-w-0 flex-1">
-                        <span className="flex min-w-0 items-center gap-2">
-                          <span className="truncate font-medium">
-                            {t(
-                              'auto.components.sidebar.AddRepoHostSelector.addRemoteHost',
-                              'Add remote host'
-                            )}
-                          </span>
-                        </span>
-                        <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
-                          {onAddWslHost
-                            ? t(
-                                'auto.components.sidebar.AddRepoHostSelector.addRemoteHostDetailWithWsl',
-                                'SSH host, Orca server, or WSL distro'
-                              )
-                            : t(
-                                'auto.components.sidebar.AddRepoHostSelector.addRemoteHostDetail',
-                                'SSH host or Orca server'
+              <div className="p-1">
+                {/* Why hidden while searching: Enter must pick the matching host, not open setup. */}
+                {showHostSetupActions && rows.query === '' ? (
+                  <Popover open={addHostOpen} onOpenChange={setAddHostOpen}>
+                    <PopoverTrigger asChild>
+                      <CommandItem
+                        value="Add remote host SSH host Orca server"
+                        density="flush"
+                        onSelect={() => setAddHostOpen(true)}
+                      >
+                        <FilePathCursorTooltip
+                          path={
+                            onAddWslHost
+                              ? t(
+                                  'auto.components.sidebar.AddRepoHostSelector.addRemoteHostDetailWithWsl',
+                                  'SSH host, Orca server, or WSL distro'
+                                )
+                              : t(
+                                  'auto.components.sidebar.AddRepoHostSelector.addRemoteHostDetail',
+                                  'SSH host or Orca server'
+                                )
+                          }
+                        >
+                          <div className={cn(COMBOBOX_MENU_ROW, 'w-full text-muted-foreground')}>
+                            <Plus className="size-3.5 shrink-0" />
+                            <span className="min-w-0 flex-1 truncate">
+                              {t(
+                                'auto.components.sidebar.AddRepoHostSelector.addRemoteHost',
+                                'Add remote host'
                               )}
-                        </span>
-                      </span>
-                      <ChevronRight className="mt-0.5 size-3.5 shrink-0" />
-                    </CommandItem>
-                  </PopoverTrigger>
-                  <PopoverContent align="start" side="right" className="w-72 p-1" sideOffset={8}>
-                    {onAddSshHost ? (
-                      <button
-                        type="button"
-                        className="flex w-full flex-col rounded-sm px-2.5 py-2 text-left hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                        onClick={() => {
-                          setAddHostOpen(false)
-                          onOpenChange(false)
-                          onAddSshHost()
-                        }}
-                      >
-                        <span className="text-xs font-medium">
-                          {t(
-                            'auto.components.sidebar.AddRepoHostSelector.addSshHost',
-                            'Add SSH host'
-                          )}
-                        </span>
-                        <span className="mt-0.5 text-[11px] text-muted-foreground">
-                          {t(
+                            </span>
+                            <ChevronRight className="size-3.5 shrink-0" />
+                          </div>
+                        </FilePathCursorTooltip>
+                      </CommandItem>
+                    </PopoverTrigger>
+                    <PopoverContent align="start" side="right" className="w-72 p-1" sideOffset={8}>
+                      {onAddSshHost ? (
+                        <FilePathCursorTooltip
+                          path={t(
                             'auto.components.sidebar.AddRepoHostSelector.addSshHostDetail',
-                            'Use an existing machine over SSH.'
+                            'Connect to a machine over SSH.'
                           )}
-                        </span>
-                      </button>
-                    ) : null}
-                    {onAddRemoteServer ? (
-                      <button
-                        type="button"
-                        className="flex w-full flex-col rounded-sm px-2.5 py-2 text-left hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                        onClick={() => {
-                          setAddHostOpen(false)
-                          onOpenChange(false)
-                          onAddRemoteServer()
-                        }}
-                      >
-                        <span className="text-xs font-medium">
-                          {t(
-                            'auto.components.sidebar.AddRepoHostSelector.addRemoteServer',
-                            'Add remote server'
-                          )}
-                        </span>
-                        <span className="mt-0.5 text-[11px] text-muted-foreground">
-                          {t(
+                        >
+                          <button
+                            type="button"
+                            className={cn(
+                              COMBOBOX_MENU_ROW,
+                              'w-full text-left hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'
+                            )}
+                            onClick={() => {
+                              setAddHostOpen(false)
+                              onOpenChange(false)
+                              onAddSshHost()
+                            }}
+                          >
+                            <span className="truncate">
+                              {t(
+                                'auto.components.sidebar.AddRepoHostSelector.addSshHost',
+                                'Add SSH host'
+                              )}
+                            </span>
+                          </button>
+                        </FilePathCursorTooltip>
+                      ) : null}
+                      {onAddRemoteServer ? (
+                        <FilePathCursorTooltip
+                          path={t(
                             'auto.components.sidebar.AddRepoHostSelector.addRemoteServerDetail',
-                            'Pair with Orca running on another computer.'
+                            'Orca on another computer, no SSH needed.'
                           )}
-                        </span>
-                      </button>
-                    ) : null}
-                    {!onAddWslHost && wslHostsPausedNote ? (
-                      <p className="px-2.5 py-2 text-2xs text-muted-foreground">
-                        {wslHostsPausedNote}
-                      </p>
-                    ) : null}
-                    {onAddWslHost ? (
-                      <button
-                        type="button"
-                        className="flex w-full flex-col rounded-sm px-2.5 py-2 text-left hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                        onClick={() => {
-                          setAddHostOpen(false)
-                          onOpenChange(false)
-                          onAddWslHost()
-                        }}
-                      >
-                        <span className="text-xs font-medium">
-                          {t(
-                            'auto.components.sidebar.AddRepoHostSelector.addWslHost',
-                            'Add WSL distro'
-                          )}
-                        </span>
-                        <span className="mt-0.5 text-[11px] text-muted-foreground">
-                          {t(
+                        >
+                          <button
+                            type="button"
+                            className={cn(
+                              COMBOBOX_MENU_ROW,
+                              'w-full text-left hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'
+                            )}
+                            onClick={() => {
+                              setAddHostOpen(false)
+                              onOpenChange(false)
+                              onAddRemoteServer()
+                            }}
+                          >
+                            <span className="truncate">
+                              {t(
+                                'auto.components.sidebar.AddRepoHostSelector.addRemoteServer',
+                                'Add remote server'
+                              )}
+                            </span>
+                          </button>
+                        </FilePathCursorTooltip>
+                      ) : null}
+                      {!onAddWslHost && wslHostsPausedNote ? (
+                        <p className="px-2.5 py-1.5 text-2xs text-muted-foreground">
+                          {wslHostsPausedNote}
+                        </p>
+                      ) : null}
+                      {onAddWslHost ? (
+                        <FilePathCursorTooltip
+                          path={t(
                             'auto.components.sidebar.AddRepoHostSelector.addWslHostDetail',
                             'Run an Orca server inside a WSL 2 distro. Experimental.'
                           )}
-                        </span>
-                      </button>
-                    ) : null}
-                  </PopoverContent>
-                </Popover>
-              ) : null}
-              {rows.shown.map((host) => {
-                const selected = host.id === selectedHostId
-                const disabled = !canSelectAddRepoHost(host)
-                const canConnectHost = canConnectAddRepoHost(host)
-                const canTurnOn =
-                  host.wslUnavailable === 'turned-off' && onOpenWslHostsSetting !== undefined
-                const canConnect = canConnectHost || canTurnOn
-                const isConnecting = host.health === 'connecting'
-                return (
+                        >
+                          <button
+                            type="button"
+                            className={cn(
+                              COMBOBOX_MENU_ROW,
+                              'w-full text-left hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'
+                            )}
+                            onClick={() => {
+                              setAddHostOpen(false)
+                              onOpenChange(false)
+                              onAddWslHost()
+                            }}
+                          >
+                            <span className="truncate">
+                              {t(
+                                'auto.components.sidebar.AddRepoHostSelector.addWslHost',
+                                'Add WSL distro'
+                              )}
+                            </span>
+                          </button>
+                        </FilePathCursorTooltip>
+                      ) : null}
+                    </PopoverContent>
+                  </Popover>
+                ) : null}
+                {showHostSetupActions && rows.query === '' ? (
                   <CommandItem
-                    key={host.id}
-                    value={`${sidebarHostDisplayLabel(host, t)} ${host.detail}`}
-                    disabled={disabled && !canConnect}
-                    aria-disabled={disabled}
+                    value="Manage hosts"
+                    density="flush"
                     onSelect={() => {
-                      if (disabled) {
-                        return
-                      }
-                      onSelectHost(host.id)
                       onOpenChange(false)
+                      openManageHostsSettings()
                     }}
-                    className={cn(
-                      'items-start gap-2 px-3 py-2 text-xs',
-                      disabled && !canConnect && 'cursor-not-allowed opacity-55'
-                    )}
                   >
-                    <Check
-                      className={cn(
-                        'mt-0.5 size-3 text-muted-foreground',
-                        selected ? 'opacity-70' : 'opacity-0'
-                      )}
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span className="flex min-w-0 items-center gap-2">
-                        <span className="truncate font-medium">
-                          {sidebarHostDisplayLabel(host, t)}
-                        </span>
+                    <div className={cn(COMBOBOX_MENU_ROW, 'w-full text-muted-foreground')}>
+                      <Settings className="size-3.5 shrink-0" />
+                      <span className="min-w-0 flex-1 truncate">
+                        {t('auto.components.NewWorkspaceComposerCard.manageHosts', 'Manage hosts')}
                       </span>
-                      <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
-                        <span className="min-w-0 flex-1 truncate" title={host.failureReason}>
-                          {getAddRepoHostStatusDetail(host, t)}
-                        </span>
-                      </span>
-                    </span>
-                    {canConnectHost ? (
-                      <Button
-                        type="button"
-                        variant="link"
-                        size="xs"
-                        className="ml-2 h-auto w-[5.75rem] shrink-0 justify-end gap-1 self-center px-0 py-0 text-[11px] font-normal text-muted-foreground hover:text-foreground hover:no-underline"
-                        disabled={isConnecting}
-                        onClick={(event) => {
-                          event.preventDefault()
-                          event.stopPropagation()
-                          onConnectHost?.(host.id)
-                        }}
-                      >
-                        {isConnecting ? <Loader2 className="size-3 animate-spin" /> : null}
-                        {isConnecting
-                          ? t(
-                              'auto.components.sidebar.AddRepoHostSelector.connecting',
-                              'Connecting'
-                            )
-                          : t('auto.components.sidebar.AddRepoHostSelector.connect', 'Connect')}
-                      </Button>
-                    ) : canTurnOn ? (
-                      <Button
-                        type="button"
-                        variant="link"
-                        size="xs"
-                        className="ml-2 self-center"
-                        onClick={(event) => {
-                          event.preventDefault()
-                          event.stopPropagation()
-                          onOpenChange(false)
-                          onOpenWslHostsSetting()
-                        }}
-                      >
-                        {t('auto.components.sidebar.AddRepoHostSelector.turnOnWslHosts', 'Turn on')}
-                      </Button>
-                    ) : null}
+                    </div>
                   </CommandItem>
-                )
-              })}
+                ) : null}
+                {rows.shown.map((host) => {
+                  const selected = host.id === selectedHostId
+                  const disabled = !canSelectAddRepoHost(host)
+                  const canConnectHost = canConnectAddRepoHost(host)
+                  const canTurnOn =
+                    host.wslUnavailable === 'turned-off' && onOpenWslHostsSetting !== undefined
+                  const canConnect = canConnectHost || canTurnOn
+                  const isConnecting = host.health === 'connecting'
+                  const hostLabel = sidebarHostDisplayLabel(host, t)
+                  const statusDetail = getAddRepoHostStatusDetail(host, t)
+                  const tooltipText = host.failureReason || statusDetail
+                  const showDetail = Boolean(statusDetail) && ambiguousHostLabels.has(hostLabel)
+                  const rowContent = (
+                    <div className={cn(COMBOBOX_MENU_ROW, 'w-full', showDetail && 'items-start')}>
+                      <Check
+                        className={cn(
+                          'size-3.5 shrink-0 text-muted-foreground',
+                          showDetail && 'mt-0.5',
+                          selected ? 'opacity-70' : 'opacity-0'
+                        )}
+                      />
+                      {showDetail ? (
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate">{hostLabel}</span>
+                          <span className="block truncate text-[11px] leading-[15px] text-muted-foreground">
+                            {statusDetail}
+                          </span>
+                        </span>
+                      ) : (
+                        <span className="min-w-0 flex-1 truncate">{hostLabel}</span>
+                      )}
+                      {canConnectHost ? (
+                        <Button
+                          type="button"
+                          variant="link-muted"
+                          size="xs-compact"
+                          className="ml-2 -my-[2px] shrink-0 self-center"
+                          disabled={isConnecting}
+                          onClick={(event) => {
+                            event.preventDefault()
+                            event.stopPropagation()
+                            onConnectHost?.(host.id)
+                          }}
+                        >
+                          {isConnecting ? <Loader2 className="size-3 animate-spin" /> : null}
+                          {isConnecting
+                            ? t(
+                                'auto.components.sidebar.AddRepoHostSelector.connecting',
+                                'Connecting'
+                              )
+                            : t('auto.components.sidebar.AddRepoHostSelector.connect', 'Connect')}
+                        </Button>
+                      ) : canTurnOn ? (
+                        <Button
+                          type="button"
+                          variant="link"
+                          size="xs-compact"
+                          className="ml-2 -my-[2px] shrink-0 self-center"
+                          onClick={(event) => {
+                            event.preventDefault()
+                            event.stopPropagation()
+                            onOpenChange(false)
+                            onOpenWslHostsSetting()
+                          }}
+                        >
+                          {t(
+                            'auto.components.sidebar.AddRepoHostSelector.turnOnWslHosts',
+                            'Turn on'
+                          )}
+                        </Button>
+                      ) : null}
+                    </div>
+                  )
+                  return (
+                    <CommandItem
+                      key={host.id}
+                      value={`${hostLabel} ${host.detail}`}
+                      density="flush"
+                      disabled={disabled && !canConnect}
+                      aria-disabled={disabled}
+                      onSelect={() => {
+                        if (disabled) {
+                          return
+                        }
+                        onSelectHost(host.id)
+                        onOpenChange(false)
+                      }}
+                    >
+                      {tooltipText ? (
+                        <FilePathCursorTooltip path={tooltipText}>
+                          {rowContent}
+                        </FilePathCursorTooltip>
+                      ) : (
+                        rowContent
+                      )}
+                    </CommandItem>
+                  )
+                })}
+              </div>
             </CommandList>
             <HostListOverflowNote hiddenCount={rows.hiddenCount} />
           </Command>

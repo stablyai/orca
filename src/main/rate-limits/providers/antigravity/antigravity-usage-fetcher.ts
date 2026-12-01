@@ -15,11 +15,13 @@ import {
   parseCliVersion
 } from '../../../../shared/app-lifecycle/identity/app-version'
 import { resolveCommandOnLocalPath } from '../../../ipc/command-path/command-path-resolver'
+import { withConfiguredProxyEnv } from '../../../network/configured-proxy-child-env'
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
 import type {
   ProviderRateLimits,
   UsageRateLimitFailureKind
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
 import {
   ANTIGRAVITY_MIN_USAGE_VERSION,
   ANTIGRAVITY_PROBE_ENV,
@@ -57,11 +59,6 @@ const UNSUPPORTED_USAGE_COMMAND_REASON =
 // Unsupported /usage spends quota; latch each runtime for the process lifetime.
 const unsupportedUsageRuntimes = new Set<string>()
 
-/** Clears the unsupported latch. Tests only — a live process has no way back. */
-export function resetAntigravityUsageSupportForTests(): void {
-  unsupportedUsageRuntimes.clear()
-}
-
 export type AntigravityUsageDependencies = {
   /** Injected so tests exercise the classification without spawning agy. */
   runCommand?: typeof runProcess
@@ -75,6 +72,7 @@ export type FetchAntigravityRateLimitsOptions = AntigravityUsageDependencies & {
   signal?: AbortSignal
   /** A WSL target reads the agy installed and signed in inside that distro. */
   target?: LocalAccountRuntimeTarget
+  networkProxySettings?: NetworkProxySettings
 }
 
 type AgyResult = Pick<ProcessResult, 'code' | 'stdout' | 'stderr' | 'timedOut'> & {
@@ -167,9 +165,10 @@ async function readAntigravityUsage(
     )
 
   let run: AgyRun
+  const wslDistro = wsl?.wslDistro
   if (wsl) {
-    // Background quota polling must not start stopped distros.
-    if (!(await isWslDistroRunningForBackgroundWork(wsl.wslDistro))) {
+    // Background quota polling must not start stopped distros; run only in the distro gated here.
+    if (!wslDistro || !(await isWslDistroRunningForBackgroundWork(wslDistro))) {
       return unavailable(
         `Antigravity usage is not available while ${wslLabel} is not running.`,
         'cli-unavailable',
@@ -178,7 +177,7 @@ async function readAntigravityUsage(
     }
     run = (args, timeoutMs) =>
       runWslProcess({
-        distro: wsl.wslDistro ?? undefined,
+        distro: wslDistro,
         loginPath: 'preferred',
         program: command,
         args,
@@ -188,21 +187,25 @@ async function readAntigravityUsage(
         signal: options.signal
       })
   } else {
-    const resolve = options.resolveCommand ?? resolveCommandOnLocalPath
     const platform = options.platform ?? process.platform
     const resolveEnvironment = options.resolveEnvironment ?? (() => hostShellEnvironment())
     // Why the env agent launches use: agy lives on the login-shell or saved Windows PATH, not Electron's.
     const env = { ...(await resolveEnvironment()), ...ANTIGRAVITY_PROBE_ENV }
-    const program = await resolve(command, { platform, env })
+    const program = await (options.resolveCommand ?? resolveCommandOnLocalPath)(command, {
+      platform,
+      env
+    })
     if (!program) {
       return notFound()
     }
+    // agy is a Go CLI that reads only proxy env vars; WSL runs keep the guest's own proxy env.
+    const probeEnv = withConfiguredProxyEnv(env, options.networkProxySettings) ?? env
     const runCommand = options.runCommand ?? runProcess
     run = (args, timeoutMs) =>
       runCommand({
         program,
         args,
-        env,
+        env: probeEnv,
         timeoutMs,
         maxOutputBytes: ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES,
         signal: options.signal
@@ -258,18 +261,17 @@ async function readAntigravityUsage(
       }
     }
   }
+  // Check valid reading before model-turn evidence (even on timeout) so a billed turn latches unsupported immediately.
+  if (!reading && stdoutShowsModelTurn(result.stdout)) {
+    unsupportedUsageRuntimes.add(runtimeKey)
+    return unavailable(UNSUPPORTED_USAGE_COMMAND_REASON, 'usage-unavailable', now())
+  }
   if (result.timedOut) {
     return failed(
       'Antigravity usage is not available. The Antigravity CLI did not answer in time.',
       'usage-unavailable',
       now()
     )
-  }
-
-  // Check valid reading before model-turn evidence so successful quota response cannot falsely latch unsupported.
-  if (!reading && stdoutShowsModelTurn(result.stdout)) {
-    unsupportedUsageRuntimes.add(runtimeKey)
-    return unavailable(UNSUPPORTED_USAGE_COMMAND_REASON, 'usage-unavailable', now())
   }
   if (!reading) {
     const failure = classifyAntigravityUsageFailure(`${result.stdout}\n${result.stderr}`)

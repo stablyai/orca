@@ -1,5 +1,12 @@
 import { accessSync, constants, readFileSync, readdirSync, statSync } from 'node:fs'
 import { access, readdir, readFile, stat } from 'node:fs/promises'
+import {
+  hasNativeExecutableMagic,
+  isNativeExecutable,
+  NATIVE_EXECUTABLE_HEAD_BYTES,
+  readFileHead
+} from '../launch/cli-runtime-pairing-inputs'
+import { isRunnableWindowsAppExecutionAlias } from './windows-app-execution-alias'
 
 /** One filesystem read a CLI lookup needs; lookups yield these so sync and async callers share one walk. */
 export type CliFsRead =
@@ -8,9 +15,12 @@ export type CliFsRead =
   | { kind: 'file'; path: string }
   /** Subdirectory names, else null. */
   | { kind: 'dirs'; path: string }
+  /** Whether the file is a compiled binary rather than a script. */
+  | { kind: 'native'; path: string }
 export type CliFsReadResult = boolean | string | string[] | null
 export type CliFsReads<T> = Generator<CliFsRead, T, CliFsReadResult>
 
+/** Skips the WindowsApps alias fallback on purpose to avoid sync I/O, so sync resolvers keep walking PATH and may pick a later binary than async ones. */
 export function isRunnableCommand(platform: NodeJS.Platform, candidate: string): boolean {
   try {
     if (!statSync(candidate).isFile()) {
@@ -27,7 +37,7 @@ export function isRunnableCommand(platform: NodeJS.Platform, candidate: string):
   }
 }
 
-async function isRunnableCommandAsync(
+export async function isRunnableCommandAsync(
   platform: NodeJS.Platform,
   candidate: string
 ): Promise<boolean> {
@@ -39,8 +49,8 @@ async function isRunnableCommandAsync(
       await access(candidate, constants.X_OK)
     }
     return true
-  } catch {
-    return false
+  } catch (error) {
+    return platform === 'win32' ? isRunnableWindowsAppExecutionAlias(candidate, error) : false
   }
 }
 
@@ -55,10 +65,16 @@ function readSync(read: CliFsRead): CliFsReadResult {
         return readdirSync(read.path, { withFileTypes: true })
           .filter((entry) => entry.isDirectory())
           .map((entry) => entry.name)
+      case 'native':
+        return isNativeExecutable(read.path)
     }
   } catch {
     return null
   }
+}
+
+async function isNativeExecutableAsync(path: string): Promise<boolean> {
+  return hasNativeExecutableMagic(await readFileHead(path, NATIVE_EXECUTABLE_HEAD_BYTES))
 }
 
 async function readAsync(read: CliFsRead): Promise<CliFsReadResult> {
@@ -72,6 +88,8 @@ async function readAsync(read: CliFsRead): Promise<CliFsReadResult> {
         return (await readdir(read.path, { withFileTypes: true }))
           .filter((entry) => entry.isDirectory())
           .map((entry) => entry.name)
+      case 'native':
+        return await isNativeExecutableAsync(read.path)
     }
   } catch {
     return null

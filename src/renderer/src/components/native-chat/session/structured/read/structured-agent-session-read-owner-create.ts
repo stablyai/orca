@@ -1,4 +1,4 @@
-import { createStructuredAgentSessionReadHydrate } from './structured-agent-session-read-hydrate'
+import { createReadOwnerTransport } from './structured-agent-session-read-owner-transport'
 import type { AgentProviderSessionMetadata } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import {
@@ -7,8 +7,9 @@ import {
   type StructuredAgentSessionAction
 } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { startStructuredAgentSessionReadTransport } from './structured-agent-session-read-transport'
+import { withDocumentSavesOnly } from './document-viewer-visibility'
 import { createStructuredAgentSessionPRLinkObserver } from './structured-agent-session-pr-link-observer'
+import { createReadOwnerCommandCredit } from './structured-agent-session-read-owner-command-credit'
 
 import { createStructuredAgentSessionReadActivity } from './structured-agent-session-read-activity'
 import { createStructuredAgentSessionOlderPageLoader } from './structured-agent-session-older-page-loader'
@@ -35,9 +36,6 @@ export function createReadOwner(
     initialHistoryAutoLoad: true,
     current: false
   }
-  let stopActiveRun: (() => void) | null = null
-  const retiredHistoryRead = (): boolean => true
-  let captureActiveHistoryReadGuard = (): (() => boolean) => retiredHistoryRead
   const activations = new Map<symbol, StructuredAgentSessionReadEffects>()
   const listeners = new Set<() => void>()
   const commandListeners = new Set<() => void>()
@@ -45,7 +43,8 @@ export function createReadOwner(
   let disposed = false
   const activity = createStructuredAgentSessionReadActivity(
     () => !disposed,
-    () => snapshot.state
+    () => snapshot.state,
+    () => deleteIfUnused()
   )
   const observePRLinks = target
     ? createStructuredAgentSessionPRLinkObserver(sessionId, target)
@@ -86,6 +85,7 @@ export function createReadOwner(
       setSnapshot({ ...snapshot, current: false })
     }
   }
+  const commandCredit = createReadOwnerCommandCredit(markStale)
   const setProviderSession = (providerSession: AgentProviderSessionMetadata | undefined): void => {
     if (!agentProviderSessionsEqual(undefined, snapshot.providerSession, providerSession)) {
       setSnapshot({ ...snapshot, providerSession })
@@ -117,64 +117,37 @@ export function createReadOwner(
     })
   }
   const trimHistory = (): void => {
-    if (disposed) {
-      return
-    }
-    if (snapshot.initialHistoryAutoLoad) {
+    // trimUnusedHistory does nothing once disposed.
+    if (!disposed && snapshot.initialHistoryAutoLoad) {
       setSnapshot({ ...snapshot, initialHistoryAutoLoad: false })
     }
     trimUnusedHistory()
   }
-  const hydrate = createStructuredAgentSessionReadHydrate({
-    target,
-    sessionId,
-    getState: () => snapshot.state,
+  const transport = createReadOwnerTransport(target, sessionId, {
+    getSnapshot: () => snapshot,
+    getReplyText: () => replyText,
     apply,
-    setProviderSession
+    setProviderSession,
+    commandListeners,
+    observePRLinks,
+    commandCredit,
+    invalidateOlderPages
   })
 
-  const start = (effects: StructuredAgentSessionReadEffects): void => {
-    if (!target) {
-      return
+  // Tool-step and prompt readers share the read but draw no reply text, so they take no live text.
+  const replyTextListeners = new Set<() => void>()
+  const replyTextShown = (): boolean =>
+    [...activations.values()].some((effects) => effects.showsReplyText === true)
+  const replyText = withDocumentSavesOnly(sessionId, {
+    shown: replyTextShown,
+    subscribe: (changed: () => void) => {
+      replyTextListeners.add(changed)
+      return () => replyTextListeners.delete(changed)
     }
-    if (snapshot.state.epoch === null) {
-      apply({ type: 'loading' })
-    }
-    const transport = startStructuredAgentSessionReadTransport({
-      subscribeRetryNow: effects.subscribeRetryNow,
-      applyRequests: apply,
-      applyEvent: (event, options) => {
-        const lostCommands =
-          snapshot.state.commands != null && 'commands' in event && event.commands === null
-        apply({ type: 'event', event, ...options })
-        if (
-          event.type !== 'end' &&
-          (event.commandsChanged || options?.opensSubscription || lostCommands)
-        ) {
-          commandListeners.forEach((listener) => listener())
-        }
-        observePRLinks(event, effects.getState)
-      },
-      applyError: (message, refusal) => {
-        // After loading, transport failures retain history while retrying; host refusals are explicit answers to show.
-        if (snapshot.state.epoch !== null && refusal === undefined) {
-          return
-        }
-        apply({ type: 'error', message, refusal })
-      },
-      getCursor: () => snapshot.state.cursor,
-      onContactLost: markStale,
-      onHistoryReadInvalidated: invalidateOlderPages,
-      hydrate: snapshot.state.epoch === null ? hydrate : undefined,
-      sessionId,
-      target
-    })
-    captureActiveHistoryReadGuard = transport.captureHistoryReadGuard
-    stopActiveRun = () => {
-      captureActiveHistoryReadGuard = () => retiredHistoryRead
-      transport.dispose()
-      stopActiveRun = null
-      markStale()
+  })
+  const noteReaders = (before: boolean): void => {
+    if (replyTextShown() !== before) {
+      replyTextListeners.forEach((changed) => changed())
     }
   }
 
@@ -224,14 +197,18 @@ export function createReadOwner(
       // Remounts and StrictMode re-run setup on an owner whose cleanup just forgot it.
       adoptStructuredReadOwner(key, owner)
       const token = Symbol(sessionId)
+      const before = replyTextShown()
       activations.set(token, effects)
       if (activations.size === 1) {
-        start(effects)
+        transport.start(effects)
       }
+      noteReaders(before)
       return () => {
+        const wasShown = replyTextShown()
         activations.delete(token)
+        noteReaders(wasShown)
         if (activations.size === 0) {
-          stopActiveRun?.()
+          transport.stop()
           deleteIfUnused()
         }
       }
@@ -241,8 +218,8 @@ export function createReadOwner(
       if (!effects) {
         return
       }
-      stopActiveRun?.()
-      start(effects)
+      transport.stop()
+      transport.start(effects)
     },
     dispose: () => {
       disposed = true
@@ -251,7 +228,7 @@ export function createReadOwner(
       activations.clear()
       listeners.clear()
       commandListeners.clear()
-      stopActiveRun?.()
+      transport.stop()
     },
     getSnapshot: () => snapshot,
     trimHistory,
@@ -265,6 +242,7 @@ export function createReadOwner(
       }
     },
     subscribeCommandsChanged: (listener) => subscribeTo(commandListeners, listener),
+    commandDetails: commandCredit.reader,
     loadOlder: createStructuredAgentSessionOlderPageLoader({
       target,
       sessionId,
@@ -272,7 +250,7 @@ export function createReadOwner(
       setSnapshot,
       apply,
       captureHistoryReadGuard: () => {
-        const stopped = captureActiveHistoryReadGuard()
+        const stopped = transport.captureHistoryReadGuard()
         const generation = snapshot.olderHistoryGeneration
         return () => stopped() || generation !== snapshot.olderHistoryGeneration
       }

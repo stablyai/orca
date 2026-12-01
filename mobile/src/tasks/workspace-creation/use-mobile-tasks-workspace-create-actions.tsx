@@ -1,4 +1,8 @@
-import { hostNewWorktreeSessionRoute } from '../../host-new-worktree-session-route'
+import {
+  createdWorkspaceWarning,
+  hostNewWorktreeSessionRoute,
+  type CreatedWorkspaceWarning
+} from '../../host-new-worktree-session-route'
 import { workspaceRouteHref } from '../../navigation/workspace-execution-host'
 import { taskRepoServer } from '../repositories/task-repo-host-routing'
 import { settingsRead } from '../../settings/mobile-settings-read-operations'
@@ -10,6 +14,7 @@ import {
   pickWorkspaceAgent
 } from '../../new-workspace/creation/workspace-agent-selection'
 import { buildTaskWorkspaceCreateParams } from '../../new-workspace/creation/workspace-create-params'
+import { getUsableLinearBranchName } from '../../../../src/shared/new-workspace/workspace-source'
 import {
   createMayRunSetup,
   resolveCreateSetupApproval,
@@ -228,7 +233,12 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
             workspaceName: workspaceNameOverride,
             note: comment,
             baseBranch: baseBranchOverride,
-            branchNameOverride,
+            // As desktop: Linear's suggested branch unless a picked base named the workspace.
+            branchNameOverride:
+              branchNameOverride ??
+              (item.provider === 'linear'
+                ? getUsableLinearBranchName(item.source.branchName)
+                : undefined),
             sparseCheckout: sparseCheckoutOverride,
             nameIsAutoManaged
           })
@@ -272,7 +282,7 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
         setActionItem(null)
         setWorkspaceCreateDraft(null)
         setSetupPrompt(null)
-        const open = (notice?: string) => {
+        const open = (notice?: CreatedWorkspaceWarning) => {
           // Use the shared route builder so special characters in host ids are encoded for bridge validation.
           router.push(
             workspaceRouteHref(
@@ -280,7 +290,7 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
                 hostId,
                 result.worktree.id,
                 result.worktree.displayName ?? item.title,
-                [result.warning, notice].filter(Boolean).join(' ') || undefined
+                createdWorkspaceWarning(result.warning, notice)
               ),
               taskRepoServer(targetRepo)
             )
@@ -324,7 +334,7 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
       workspaceLastAutoName
     ]
   )
-  return Object.assign(model, { createWorkspace })
+  return { ...model, createWorkspace }
 }
 
 export type WorkspaceCreateActionsModel = ReturnType<typeof useMobileTasksWorkspaceCreateActions>

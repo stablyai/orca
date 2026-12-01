@@ -9,6 +9,8 @@ import { recordHostDescriptorFromStatus } from '../../host-descriptors/host-desc
 import { readConnectionStatusProbe, startRuntimeStatusProbe } from './runtime-status-probe'
 
 export type HostStatusGates = {
+  /** The paired host this gate belongs to; absent when scoped to a non-paired server client. */
+  hostId?: string
   hostCapabilities: string[]
   floatingWorkspaceEnabled: boolean
   desktopAppVersion: string | null
@@ -20,7 +22,13 @@ export type HostStatusGates = {
   statusReadable: boolean
   /** The host's store identity, which cross-store parent records name; absent when unknown. */
   hostInstallationId?: string
+  /** The executing host's OS; absent when unknown. */
+  hostPlatform?: NodeJS.Platform
+  /** Whether and how the host updates itself; absent from hosts that predate it. */
+  hostUpdateSupport?: HostUpdateSupport
 }
+
+export type HostUpdateSupport = NonNullable<HostStatusReply['remoteUpdateSupport']>
 
 // statusPending is not stored: pending-ness belongs to the live connection, not to the answer.
 type LoadedHostStatusGates = Omit<HostStatusGates, 'statusPending'> & {
@@ -68,7 +76,9 @@ export function hostStatusGatesFromStatus(
     statusReadable: true,
     ...(status.hostDescriptor?.installationId
       ? { hostInstallationId: status.hostDescriptor.installationId }
-      : {})
+      : {}),
+    ...(status.hostPlatform ? { hostPlatform: status.hostPlatform } : {}),
+    ...(status.remoteUpdateSupport ? { hostUpdateSupport: status.remoteUpdateSupport } : {})
   }
 }
 
@@ -124,17 +134,23 @@ export function useHostStatusGates(args: {
   }, [client, connState, hostId])
 
   const probed = readProbedGates(client, connState)
-  if (probed) {
-    return probed
+  const probedWithHost = useMemo(
+    () => (probed && hostId ? { ...probed, hostId } : probed),
+    [probed, hostId]
+  )
+  if (probedWithHost) {
+    return probedWithHost
   }
+  const withHost = (gates: HostStatusGates): HostStatusGates =>
+    hostId ? { ...gates, hostId } : gates
   // Why: effects run after render, so key loaded gates by host and client to fail closed during route reuse.
   const proven = loaded && loaded.hostId === hostId && loaded.client === client ? loaded : null
   // The seed stands only for the connection the shell proved it on; after a drop the page reads again.
   if (!proven && seeded && !unverified && connState === 'connected' && client !== null) {
-    return { ...seeded, statusPending: false }
+    return withHost({ ...seeded, statusPending: false })
   }
   if (!proven) {
-    return {
+    return withHost({
       hostCapabilities: EMPTY_HOST_CAPABILITIES,
       floatingWorkspaceEnabled: false,
       desktopAppVersion: null,
@@ -142,9 +158,9 @@ export function useHostStatusGates(args: {
       hostProtocolWindow: EMPTY_HOST_PROTOCOL_WINDOW,
       statusPending: connState === 'connected' && client !== null,
       statusReadable: false
-    }
+    })
   }
-  return {
+  return withHost({
     hostCapabilities: proven.hostCapabilities,
     floatingWorkspaceEnabled: proven.floatingWorkspaceEnabled,
     desktopAppVersion: proven.desktopAppVersion,
@@ -152,8 +168,10 @@ export function useHostStatusGates(args: {
     hostProtocolWindow: proven.hostProtocolWindow,
     statusReadable: proven.statusReadable,
     statusPending: connState === 'connected' && unverified,
-    ...(proven.hostInstallationId ? { hostInstallationId: proven.hostInstallationId } : {})
-  }
+    ...(proven.hostInstallationId ? { hostInstallationId: proven.hostInstallationId } : {}),
+    ...(proven.hostPlatform ? { hostPlatform: proven.hostPlatform } : {}),
+    ...(proven.hostUpdateSupport ? { hostUpdateSupport: proven.hostUpdateSupport } : {})
+  })
 }
 
 // Settle closed on first failure while the owned probe keeps retrying; return its stop function to React.

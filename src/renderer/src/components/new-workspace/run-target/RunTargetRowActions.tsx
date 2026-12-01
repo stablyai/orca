@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
-import { HostRowIcon } from '../../host-row-icon'
+import { HostRowIcon } from '../../host-picker/host-row-icon'
 
 /** Glyph for a host that can't run yet: connecting, broken, or merely dormant. */
 export function NeedsSetupHostIcon({
@@ -36,10 +36,10 @@ export function ConnectHostButton({
   return (
     <Button
       type="button"
-      variant="ghost"
-      size="xs"
+      variant="ghost-muted"
+      size="xs-compact"
       disabled={connecting}
-      className="ml-1 shrink-0 gap-1 self-center text-muted-foreground/70 hover:text-foreground"
+      className="ml-1 -my-[2px] shrink-0 self-center"
       onMouseDown={(event) => {
         event.preventDefault()
         event.stopPropagation()
@@ -78,8 +78,8 @@ export function SetLocationButton({
         <Button
           type="button"
           variant="outline"
-          size="xs"
-          className="ml-auto shrink-0 self-center"
+          size="xs-compact"
+          className="ml-auto -my-[2px] shrink-0 self-center"
           aria-label={t(
             'auto.components.NewWorkspaceComposerCard.setLocationOnHost',
             'Set project location on {{host}}',

@@ -15,6 +15,7 @@ import {
 } from '../../components/feature-tips/feature-tip-telemetry'
 import { useAppStore } from '../../store/index'
 import { isWebClientLocation } from '../platform/web-client-location'
+import { useBotsEnabled, useHasBot } from '../../lib/bot-catalog'
 import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
 
 export type OnboardingGate = ReturnType<typeof useOnboardingAndFeatureTips>
@@ -35,6 +36,8 @@ export function useOnboardingAndFeatureTips() {
   const featureInteractions = useAppStore((s) => s.featureInteractions)
   const chatUiLaunchTipVariant = useAppStore((s) => s.chatUiLaunchTipVariant)
   const contextualToursAutoEligible = useAppStore((s) => s.contextualToursAutoEligible)
+  const botsEnabled = useBotsEnabled()
+  const hasBot = useHasBot(botsEnabled && !isWebClientLocation())
   const actions = useAppStore(
     useShallow((s) => ({
       openModal: s.openModal,
@@ -122,6 +125,7 @@ export function useOnboardingAndFeatureTips() {
     const featureTipsDecision = getFeatureTipsAppOpenDecision({
       activeModal,
       cliInstalled: featureTipCliInstalled,
+      hasBot,
       featureTipsSeenIds,
       featureInteractions,
       chatUiLaunchTipVariant,
@@ -130,7 +134,8 @@ export function useOnboardingAndFeatureTips() {
       promptedThisSession: promptedThisSessionRef.current,
       settings,
       suppressedByOnboardingThisSession: suppressedByOnboardingThisSessionRef.current,
-      webClient: isWebClientLocation()
+      webClient: isWebClientLocation(),
+      botsEnabled
     })
 
     if (featureTipsDecision.kind === 'suppress-for-onboarding') {
@@ -174,10 +179,12 @@ export function useOnboardingAndFeatureTips() {
   }, [
     activeModal,
     actions,
+    botsEnabled,
     chatUiLaunchTipVariant,
     featureTipCliInstalled,
     featureInteractions,
     featureTipsSeenIds,
+    hasBot,
     onboarding,
     persistedUIReady,
     settings

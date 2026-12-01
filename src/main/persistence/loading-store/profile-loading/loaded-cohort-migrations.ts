@@ -8,6 +8,11 @@ import { carriedChatUiLaunchSettings } from '../../../../shared/native-chat/sett
 import { savedChatUiWithTerminalDefaultView } from '../../applying-settings/terminal-settings-migrations'
 
 import type { StoreRuntimeState } from '../store-runtime-state'
+import {
+  isTelemetryOnlyProfile,
+  NEW_PROFILE_COHORT_SEEDS,
+  NEW_PROFILE_WORKTREE_CARD_NOTICES
+} from './new-profile-cohort-seeds'
 
 type LoadedCohortMigrationOperationsRuntime = Pick<StoreRuntimeState, 'loadNeedsSave'>
 
@@ -16,13 +21,7 @@ export class LoadedCohortMigrationOperations {
 
   /** Freezes each rollout's new-or-existing cohort on first load, before a save makes a fresh install look existing. */
   migrateCohortSeeds(state: PersistedState, fileExistedOnLoad: boolean): PersistedState {
-    // Secondary profiles start with only the install's telemetry consent, before their first load.
-    const telemetryOnly =
-      Object.keys(state).length === 1 &&
-      isRecord(state.settings) &&
-      Object.keys(state.settings).length === 1 &&
-      isRecord(state.settings.telemetry)
-    const existingProfile = fileExistedOnLoad && !telemetryOnly
+    const existingProfile = fileExistedOnLoad && !isTelemetryOnlyProfile(state)
     for (const key of [
       'tabSwitchKeybindingSeed',
       'searchKeybindingSeed',
@@ -38,8 +37,20 @@ export class LoadedCohortMigrationOperations {
         ...state,
         settings: {
           ...state.settings,
-          [key]: existing === 'pending' || existingProfile ? 'legacy' : 'done'
+          [key]:
+            existing === 'pending' || existingProfile ? 'legacy' : NEW_PROFILE_COHORT_SEEDS[key]
         }
+      }
+    }
+    // Not defaults: a writer that spreads defaults into saved settings would turn existing profiles off.
+    for (const key of [
+      'floatingWorkspaceInSettings',
+      'nativeChatMarkNewMessages',
+      'nativeChatComposerDetails'
+    ] as const) {
+      if (typeof state.settings?.[key] !== 'boolean') {
+        this.runtime.loadNeedsSave = true
+        state = { ...state, settings: { ...state.settings, [key]: existingProfile } }
       }
     }
     if (state.settings?.claudeCodeThemeSyncOffer === undefined) {
@@ -49,8 +60,8 @@ export class LoadedCohortMigrationOperations {
         ...state,
         settings: {
           ...state.settings,
-          claudeCodeThemeSync: false,
-          claudeCodeThemeSyncOffer: 'pending'
+          claudeCodeThemeSync: NEW_PROFILE_COHORT_SEEDS.claudeCodeThemeSync,
+          claudeCodeThemeSyncOffer: NEW_PROFILE_COHORT_SEEDS.claudeCodeThemeSyncOffer
         }
       }
     }
@@ -116,6 +127,88 @@ export class LoadedCohortMigrationOperations {
     }
     this.runtime.loadNeedsSave = true
     return { ...state, settings: { ...state.settings, nativeChatResumeWorkOnRestart: false } }
+  }
+
+  /** New cards are the default for new profiles; profiles saved before without a choice keep Classic. */
+  seedWorktreeCardStyle(state: PersistedState, savedProfile: unknown): PersistedState {
+    if (!isRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
+      // Why: a new profile starts on the new cards, so there is nothing to try or announce.
+      this.runtime.loadNeedsSave = true
+      return {
+        ...state,
+        ui: { ...state.ui, ...NEW_PROFILE_WORKTREE_CARD_NOTICES }
+      }
+    }
+    const saved = isRecord(savedProfile.settings) ? savedProfile.settings : undefined
+    if (typeof saved?.experimentalNewWorktreeCardStyle === 'boolean') {
+      return state
+    }
+    this.runtime.loadNeedsSave = true
+    return { ...state, settings: { ...state.settings, experimentalNewWorktreeCardStyle: false } }
+  }
+
+  /** App rail starts off for new profiles; profiles saved before without a choice also stay off. */
+  keepAppRailOffForExistingProfiles(state: PersistedState, savedProfile: unknown): PersistedState {
+    if (!isRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
+      return state
+    }
+    const saved = isRecord(savedProfile.settings) ? savedProfile.settings : undefined
+    if (typeof saved?.experimentalAppRail === 'boolean') {
+      return state
+    }
+    this.runtime.loadNeedsSave = true
+    return { ...state, settings: { ...state.settings, experimentalAppRail: false } }
+  }
+
+  /** The sidebar Mobile item starts hidden for new profiles; profiles saved before without a choice keep it shown. */
+  keepMobileButtonForExistingProfiles(
+    state: PersistedState,
+    savedProfile: unknown
+  ): PersistedState {
+    if (!isRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
+      return state
+    }
+    const saved = isRecord(savedProfile.settings) ? savedProfile.settings : undefined
+    if (typeof saved?.showMobileButton === 'boolean') {
+      return state
+    }
+    this.runtime.loadNeedsSave = true
+    return { ...state, settings: { ...state.settings, showMobileButton: true } }
+  }
+
+  /** Orca chats follow a deleted workspace on new profiles; saved ones keep the older combined switch's choice. */
+  seedDeleteOrcaChatsWithWorkspace(state: PersistedState, savedProfile: unknown): PersistedState {
+    const saved =
+      isRecord(savedProfile) && isRecord(savedProfile.settings) ? savedProfile.settings : undefined
+    const combined = saved?.deleteChatHistoryWithWorkspace === true
+    if (typeof saved?.deleteOrcaChatsWithWorkspace === 'boolean') {
+      const both =
+        saved.deleteOrcaChatsWithWorkspace && saved.deleteAgentTranscriptsWithWorkspace === true
+      // A combined switch that no longer says "both on" was changed by an older build since.
+      if (combined === both) {
+        return state
+      }
+      this.runtime.loadNeedsSave = true
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          deleteOrcaChatsWithWorkspace: combined,
+          deleteAgentTranscriptsWithWorkspace: combined
+        }
+      }
+    }
+    const fresh = !isRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)
+    this.runtime.loadNeedsSave = true
+    return {
+      ...state,
+      settings: {
+        ...state.settings,
+        deleteOrcaChatsWithWorkspace: fresh || combined,
+        deleteAgentTranscriptsWithWorkspace: combined,
+        deleteChatHistoryWithWorkspace: combined
+      }
+    }
   }
 
   migrateTelemetry(state: PersistedState, fileExistedOnLoad: boolean): PersistedState {

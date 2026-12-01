@@ -5,6 +5,11 @@ import type {
 import type { AgentStatusEntry } from '../../../agent-status/contracts/agent-status-types'
 import type { NativeChatMessage } from '../../../native-chat/native-chat-types'
 import { agentMessageTranscriptText } from './agent-message-display-text'
+import {
+  pairedLabelParts,
+  selfNamedSenderName,
+  senderAddressName
+} from '../../../orchestration/mailbox/sender-address-name'
 
 export function agentMessageIsCompact(
   message: Pick<NativeChatMessage, 'agentStart' | 'from'>
@@ -68,19 +73,57 @@ export function agentMessageHeading(
   return 'generic'
 }
 
-export function agentMessageSenderLabel(facts: {
+/** A follow-up or a hand-off names who received it; every other heading names who sent it. */
+export function agentMessageHeadingNamesRecipient(heading: AgentMessageHeading): boolean {
+  return heading === 'followed-up-worker' || heading === 'handed-off'
+}
+
+/** A candidate name that names someone; a blank one names no one. */
+const nonBlank = (name: string | null | undefined): string | null => (name?.trim() ? name : null)
+
+/** The name the card saved for a sender, when it names someone; a blank one names no one. */
+export function agentMessageSavedName(
+  sender: Pick<AgentMessageSender, 'name'> | undefined
+): string | null {
+  return nonBlank(sender?.name)
+}
+
+/** A sender that named itself with `--from` (a script, a CLI tool), not one of Orca's agents: it
+ *  has no agent mark, so it draws a command mark instead of an unknown one. A label with a space
+ *  before its computer (a bot group's) is no address. */
+export function agentMessageSenderIsSelfNamed(
+  sender: Pick<AgentMessageSender, 'party'> | undefined
+): boolean {
+  const own = sender ? pairedLabelParts(sender.party.address).own : ''
+  return !/\s/.test(own) && selfNamedSenderName(own) !== null
+}
+
+/** The card's saved name for a sender, else what its mail address calls it. */
+export function agentMessageShownName(
+  sender: Pick<AgentMessageSender, 'name' | 'party'> | undefined
+): string | null {
+  return agentMessageSavedName(sender) ?? (sender ? senderAddressName(sender.party.address) : null)
+}
+
+export function resolveAgentMessageSenderName(facts: {
   localChat: boolean
+  /** The bot whose home the sender's chat is in; it names every chat there. */
+  botName?: string | null
   customLabel?: string | null
   conversationName?: string | null
   snapshotName?: string | null
   tabLabel?: string | null
-  fallback: string
-}): string {
+  /** The sender's mail address, which names it when nothing else does. */
+  address: string
+}): string | null {
   return (
-    (facts.localChat && (facts.customLabel?.trim() || facts.conversationName)) ||
-    facts.snapshotName ||
-    facts.tabLabel?.trim() ||
-    facts.fallback
+    (facts.localChat &&
+      (nonBlank(facts.botName) ||
+        nonBlank(facts.customLabel?.trim()) ||
+        nonBlank(facts.conversationName))) ||
+    nonBlank(facts.snapshotName) ||
+    nonBlank(facts.tabLabel?.trim()) ||
+    senderAddressName(facts.address)
   )
 }
 
@@ -124,4 +167,14 @@ export function agentMessageSenderView(
 
 export function agentMessageCanCopy(text: string): boolean {
   return text.length > 0
+}
+
+/** The id Steer and Delete act on while the host still holds this agent message as a queued card;
+ *  a handed-off one (its send recorded) is past them. */
+export function agentMessageWaitingQueuedId(
+  message: Pick<NativeChatMessage, 'queued' | 'queuedMessageId' | 'deliveryState'>
+): string | null {
+  return message.queued && message.deliveryState === undefined
+    ? (message.queuedMessageId ?? null)
+    : null
 }

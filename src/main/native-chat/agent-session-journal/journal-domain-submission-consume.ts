@@ -31,6 +31,10 @@ type JournalDomainQueueSelection = {
   /** Manual sends pass edit holds; automatic delivery waits behind them. */
   automatic: boolean
   mail?: JournalMailCustody
+  /** Only other agents' mail may join a turn that has not taken in earlier mail yet. */
+  mailOnly?: boolean
+  /** False keeps mail out of a running turn, as for a person's card queued without steering. */
+  mailJoinsTurn?: boolean
 }
 
 export type JournalDomainQueuePick =
@@ -49,7 +53,7 @@ export function nextJournalDomainQueueCard(
   let pastUnavailableMail = false
   for (;;) {
     const rows = db
-      .prepare(`SELECT card.message_id,card.revision,card.state,card.position,card.payload_json,
+      .prepare(`SELECT card.message_id,card.revision,card.state,card.position,card.payload_json,card.item_owner_json,
       EXISTS(SELECT 1 FROM journal_edit_leases AS lease
         WHERE lease.session_id=card.session_id AND lease.epoch=card.epoch
           AND lease.message_id=card.message_id AND lease.card_revision=card.revision
@@ -102,8 +106,13 @@ export function nextJournalDomainQueueCard(
         continue
       }
       const mail = orchestrationMailNotice(card.body.from)
-      if (steer && (card.body.command || (!mail && card.deliveryMode !== 'steer'))) {
+      const joins = card.deliveryMode === 'steer' || (mail && selection.mailJoinsTurn !== false)
+      if (steer && (card.body.command || !joins)) {
         continue
+      }
+      if (selection.mailOnly && !mail) {
+        // A person's card that could go now holds every later card until earlier mail is taken in.
+        return { kind: 'selected', card: null }
       }
       if (pastUnavailableMail && mail) {
         continue

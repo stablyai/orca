@@ -27,6 +27,8 @@ export type PrAiTriageLaunchNotice = {
   undeliveredPrompt: string | null
   /** The pane the launched agent runs in, for the notice's link to it. */
   opens: LaunchedAgentOpens | null
+  /** Nothing started: the computer's Orca is too old to start an agent from a phone. */
+  hostUpdate?: boolean
 }
 
 type StoredLaunchNotice = PrAiTriageLaunchNotice | { kind: 'waitingForDesktop' | 'launchFailed' }
@@ -106,6 +108,7 @@ export function useMobilePrAiTriage(input: Input) {
         setNotice(key, {
           success: notice.success,
           error: notice.error,
+          hostUpdate: notice.hostUpdate,
           warning: notice.warning,
           undeliveredPrompt: notice.undeliveredPrompt,
           opens: notice.opens
@@ -139,7 +142,7 @@ export function useMobilePrAiTriage(input: Input) {
         ...NO_LAUNCH_NOTICE,
         error:
           notice.kind === 'waitingForDesktop'
-            ? t('session.usePrAiTriage.waitingForDesktop', 'Waiting for desktop…')
+            ? t('common.waitingForHost', 'Waiting for host…')
             : t('session.usePrAiTriage.launchFailed', 'Failed to launch agent')
       }
     },

@@ -86,6 +86,21 @@ export function splitWorktreeIdForFilesystem(worktreeId: string): ParsedWorktree
   }
 }
 
+/** A folder project's workspace: its id ends in a workspace-instance suffix on the project's folder. */
+export function isFolderWorkspaceInstanceId(worktreeId: string): boolean {
+  return FOLDER_WORKSPACE_INSTANCE_SUFFIX.test(worktreeId)
+}
+
+/** Folder-project workspaces on one directory differ only by instance suffix; they share the repo and cwd. */
+export function worktreeIdsShareCheckout(left: string, right: string): boolean {
+  return worktreeIdsEqual(checkoutWorktreeId(left), checkoutWorktreeId(right))
+}
+
+function checkoutWorktreeId(worktreeId: string): string {
+  const parsed = splitWorktreeIdForFilesystem(worktreeId)
+  return parsed ? composeWorktreeId(parsed.repoId, parsed.worktreePath) : worktreeId
+}
+
 export function getWorktreePathBasenameFromId(worktreeId: string): string | null {
   const parsed = splitWorktreeIdForFilesystem(worktreeId)
   const normalizedPath = parsed?.worktreePath.trim().replace(/[\\/]+$/g, '') ?? ''

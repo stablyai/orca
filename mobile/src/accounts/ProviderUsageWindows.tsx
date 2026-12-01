@@ -16,7 +16,7 @@ import type { ProviderRateLimits } from './accounts-snapshot'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 
 const SESSION_WINDOW_MINUTES = 300
 const EMPTY_SECTIONS: UsageWindowSection[] = [
@@ -71,12 +71,13 @@ export function ProviderUsageWindows({
   /** Account rows keep empty session/weekly bars so a not-yet-read account still shows its windows. */
   showEmptyWindows?: boolean
 }) {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const buckets = limits?.buckets ?? []
   const sections = (limits ? getUsageWindowSections(limits) : EMPTY_SECTIONS).filter(
     (section) => showEmptyWindows || section.window !== null
   )
-  // Pool names can repeat when agy leaves a window unnamed, so count each name's occurrences.
+  // Pool names can repeat when a provider leaves a window unnamed, so count each name's occurrences.
   const seen = new Map<string, number>()
   return (
     <View style={styles.windows}>
@@ -103,7 +104,7 @@ export function ProviderUsageWindows({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet(() => ({
   windows: {
     flexDirection: 'row',
     flexWrap: 'wrap',

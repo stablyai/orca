@@ -14,17 +14,33 @@ import type {
   RateLimitWindow
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
+  isSameClaudeUsageReset,
   isSameClaudeUsageWindow,
   isStaleClaudeUsageWindow,
   mapClaudeUsageWindow
 } from '../providers/claude/claude-usage-window'
 import { claudeOAuthUsageDisabledResult } from '../providers/claude/claude-usage-result'
+import {
+  ClaudeLiveUsageSessionReports,
+  type ClaudeLiveUsageWindowKind
+} from '../providers/claude/claude-live-usage-session-reports'
 import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-profile-paths'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 
 export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchTargets {
+  private readonly claudeSessionReports = new ClaudeLiveUsageSessionReports()
+
   protected isClaudeOAuthUsageEnabled(): boolean {
     return this.claudeOAuthUsageEnabledResolver?.() ?? true
+  }
+
+  // Off by default until the user explicitly opts in past the Antigravity risk disclaimer.
+  protected isAntigravityUsageEnabled(): boolean {
+    return this.antigravityUsageEnabledResolver?.() ?? false
+  }
+
+  protected antigravityUsageFetchSignal(signal: AbortSignal): AbortSignal {
+    return AbortSignal.any([signal, this.antigravityUsageAbortController.signal])
   }
 
   protected claudeUsageFetchSignal(signal: AbortSignal): AbortSignal {
@@ -81,7 +97,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
     )
   }
 
-  // Claude's Retry-After and agy's sign-in hold bind automated checks; user refreshes may pass.
+  // Claude's Retry-After and Antigravity's interactive sign-in hold bind automated checks; user refreshes may pass.
   protected shouldSkipAutomatedFetch(
     provider: ActiveRateLimitProvider,
     limits: ProviderRateLimits | null
@@ -158,20 +174,55 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
     }
     const previous = this.state.claude
     const now = Date.now()
+    const configDir = snapshot.configDir
+    // Pair paneKey with sessionId so a conversation resumed in two panes cannot interleave into a fake reset.
+    const reporterKey = event.sessionId
+      ? event.paneKey
+        ? JSON.stringify([event.paneKey, event.sessionId])
+        : event.sessionId
+      : null
+    const sessionReports = this.claudeSessionReports
     // An idle session's older snapshot must not roll back newer account usage.
     const keepIfNewer = (
+      kind: ClaudeLiveUsageWindowKind,
       incoming: RateLimitWindow | null,
       current: RateLimitWindow | null | undefined
     ): RateLimitWindow | null => {
-      if (!incoming || isStaleClaudeUsageWindow(current, incoming, now)) {
+      if (!incoming) {
+        return null
+      }
+      const reset = sessionReports.recordReset(reporterKey, configDir, kind, incoming, now)
+      if (
+        current &&
+        sessionReports.isUnchanged(reporterKey, configDir, kind, incoming) &&
+        !isSameClaudeUsageWindow(current, incoming) &&
+        sessionReports.isResetWindow(configDir, kind, incoming, now)
+      ) {
+        return null
+      }
+      if (
+        isStaleClaudeUsageWindow(current, incoming, now) &&
+        !(reset && isSameClaudeUsageReset(current?.resetsAt ?? null, incoming.resetsAt))
+      ) {
         return null
       }
       return isSameClaudeUsageWindow(current ?? null, incoming) ? (current ?? null) : incoming
     }
     const incomingSession = mapClaudeUsageWindow(event.fiveHour ?? undefined, 300)
     const incomingWeekly = mapClaudeUsageWindow(event.sevenDay ?? undefined, 10080)
-    const freshSession = keepIfNewer(incomingSession, previous?.session)
-    const freshWeekly = keepIfNewer(incomingWeekly, previous?.weekly)
+    const freshSession = keepIfNewer('session', incomingSession, previous?.session)
+    const freshWeekly = keepIfNewer('weekly', incomingWeekly, previous?.weekly)
+    if (reporterKey !== null) {
+      sessionReports.remember(
+        reporterKey,
+        configDir,
+        {
+          session: incomingSession,
+          weekly: incomingWeekly
+        },
+        now
+      )
+    }
     if (!freshSession && !freshWeekly) {
       return
     }

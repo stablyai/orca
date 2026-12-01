@@ -22,14 +22,18 @@ import {
   decodeStructuredAgentSessionOptionValue,
   encodeStructuredAgentSessionOptionValue
 } from '../../../agent-session/options/selection/structured-agent-session-option-codec'
+import { ANTIGRAVITY_LEVEL_SUFFIX } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
+import { confirmsListedEffortAtSend } from '../../../agent-session/options/model-catalog/agent-model-catalog-ownership'
 
 export function resolveNativeChatSessionOptionDefaults(
   persisted: PersistedNativeChatSessionOptions | null | undefined,
-  agent: AgentType
+  agent: AgentType,
+  modelOverride?: string
 ): Record<string, SessionOptionValue> | undefined {
   const entry = persisted?.[agent]
   // Preserve CLI-configured defaults until the user explicitly selects a model that authorizes launch flags.
-  const modelId = typeof entry?.model === 'string' && entry.model.trim() ? entry.model : undefined
+  const candidate = modelOverride ?? entry?.model
+  const modelId = typeof candidate === 'string' && candidate.trim() ? candidate : undefined
   if (!modelId) {
     return undefined
   }
@@ -37,7 +41,11 @@ export function resolveNativeChatSessionOptionDefaults(
   const storedValues = entry?.valuesByModel?.[modelId]
   if (storedValues && typeof storedValues === 'object') {
     for (const [id, value] of Object.entries(storedValues)) {
-      if (sessionOptionValueIsValid(value)) {
+      // A send may refuse a saved level for this agent, so each chat picks its own.
+      if (
+        sessionOptionValueIsValid(value) &&
+        !(id === 'effort' && confirmsListedEffortAtSend(agent))
+      ) {
         values[id] = value
       }
     }
@@ -150,6 +158,67 @@ export function structuredLaunchSeedOptions(
   return permissionMode
     ? { ...selection, [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permissionMode }
     : selection
+}
+
+/** What a new chat seeds when picked onto `requested.model`: that model's saved `valuesByModel`
+ *  entry and any Settings > Agents defaults that apply to it, with explicit overrides on top. */
+export function structuredLaunchModelSeedOptions(
+  settings: Parameters<typeof structuredLaunchSeedOptions>[0],
+  agent: AgentType,
+  requested: Readonly<Record<string, string>> & { model: string }
+): Record<string, string> {
+  // A leveled Antigravity id names its effort, so saved or default effort must not override it (#45701).
+  if (agent === 'antigravity' && ANTIGRAVITY_LEVEL_SUFFIX.test(requested.model)) {
+    return { ...requested }
+  }
+  const remembered = narrowStructuredLaunchSeedOptions(
+    resolveNativeChatSessionOptionDefaults(
+      settings?.nativeChatSessionOptions,
+      agent,
+      requested.model
+    )
+  )
+  const agentDefaults = isTuiAgent(agent) ? settings?.agentLaunchChoices?.[agent] : undefined
+  const defaults =
+    agentDefaults && (agentDefaults.model === undefined || agentDefaults.model === requested.model)
+      ? agentDefaults
+      : undefined
+  const choices = isTuiAgent(agent)
+    ? resolveAgentChoiceLayers({
+        agent,
+        argumentOwner: 'defaults',
+        defaults,
+        remembered: {
+          model: remembered?.model,
+          options: Object.fromEntries(
+            Object.entries(remembered ?? {}).filter(([key]) => key !== 'model')
+          )
+        },
+        explicit: {
+          model: requested.model,
+          options: Object.fromEntries(Object.entries(requested).filter(([key]) => key !== 'model'))
+        }
+      })
+    : undefined
+  const selection = choices
+    ? parseStructuredLaunchSeedOptions({ ...choices.options, model: choices.model })
+    : { ...remembered, ...requested }
+  return selection ?? { ...requested }
+}
+
+/** The owner's explicit new-chat choice for `agent` (Settings > Agents), without the selection
+ *  remembered from their last chat pick or the permission default. Unattended work starts on this, so
+ *  a model the owner happened to pick in some chat never decides what a background run uses. */
+export function explicitStructuredLaunchSeedOptions(
+  settings: Parameters<typeof structuredLaunchSeedOptions>[0],
+  agent: AgentType
+): Record<string, string> | undefined {
+  const { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: _permission, ...seed } =
+    structuredLaunchSeedOptions(
+      settings ? { ...settings, nativeChatSessionOptions: undefined } : settings,
+      agent
+    ) ?? {}
+  return Object.keys(seed).length > 0 ? seed : undefined
 }
 
 /** Apply settled picks in one pass for surfaces replacing the whole record, so later picks cannot drop earlier ones. */
