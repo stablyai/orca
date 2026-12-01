@@ -262,6 +262,21 @@ export const getAccountsZcodePlanSearchEntries = createLocalizedCatalog(() => [
   }
 ])
 
+export const getAccountsKimiSearchEntries = createLocalizedCatalog(() => [
+  {
+    targetSectionId: 'accounts-kimi',
+    title: translate('agentCliUpdate.kimiProduct', 'Kimi Code'),
+    keywords: [
+      ...translateSearchKeyword('auto.components.settings.appearance.search.40e5c3c285', 'kimi'),
+      ...translateSearchKeyword(
+        'auto.components.settings.appearance.search.35565867cb',
+        'moonshot'
+      ),
+      ...translateSearchKeyword('auto.components.settings.accounts.search.06662af91e', 'account')
+    ]
+  }
+])
+
 export const getAccountsPaneSearchEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   ...getAccountsLocationSearchEntries(),
   ...getAccountsClaudeSearchEntries(),
@@ -270,6 +285,7 @@ export const getAccountsPaneSearchEntries = createLocalizedCatalog((): SettingsS
   ...getAccountsMiniMaxSearchEntries(),
   ...getAccountsGrokSearchEntries(),
   ...getAccountsAntigravitySearchEntries(),
+  ...getAccountsKimiSearchEntries(),
   ...getAccountsCursorSearchEntries(),
   ...getAccountsZcodePlanSearchEntries()
 ])

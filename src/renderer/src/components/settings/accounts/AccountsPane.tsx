@@ -24,6 +24,7 @@ import {
   getAccountsCursorSearchEntries,
   getAccountsGrokSearchEntries,
   getAccountsAntigravitySearchEntries,
+  getAccountsKimiSearchEntries,
   getAccountsLocationSearchEntries,
   getAccountsMiniMaxSearchEntries,
   getAccountsOpencodeSearchEntries,
@@ -64,7 +65,7 @@ import { renderCodexAccountsSection } from './codex/accounts-pane-codex-section'
 import { renderOpenCodeAccountsSection } from './providers/accounts-pane-opencode-section'
 import { MiniMaxAccountsSection } from './usage/MiniMaxAccountsSection'
 import { useUsageHostSettings } from './usage/use-usage-host-settings'
-import { ManagedDataAccountsSection } from './providers/ManagedDataAccountsSection'
+import { renderManagedDataAccountsSection } from './providers/ManagedDataAccountsSection'
 import { renderAccountsRemovalDialogs } from './accounts-pane-removal-dialogs'
 
 export function AccountsPane({
@@ -375,22 +376,22 @@ export function AccountsPane({
         ownerPlatform={accountOwnerPlatform}
       />
     ) : null,
+    accountRuntime.runtime === 'host' &&
+    matchesSettingsSearch(searchQuery, getAccountsKimiSearchEntries())
+      ? renderManagedDataAccountsSection('kimi', accountOwner, accountOwnerKey)
+      : null,
     readsOwnerGrokCursor && matchesSettingsSearch(searchQuery, getAccountsGrokSearchEntries()) ? (
       <GrokAccountsSection key="grok" />
     ) : null,
-    managedDataShown ? (
-      <ManagedDataAccountsSection key={accountOwnerKey} provider="opencode" target={accountOwner} />
-    ) : null,
+    managedDataShown
+      ? renderManagedDataAccountsSection('opencode', accountOwner, accountOwnerKey)
+      : null,
     matchesSettingsSearch(searchQuery, getAccountsOpencodeSearchEntries())
       ? renderOpenCodeAccountsSection(model, t)
       : null,
-    managedDataShown ? (
-      <ManagedDataAccountsSection
-        key={`devin:${accountOwnerKey}`}
-        provider="devin"
-        target={accountOwner}
-      />
-    ) : null,
+    managedDataShown
+      ? renderManagedDataAccountsSection('devin', accountOwner, accountOwnerKey)
+      : null,
     matchesSettingsSearch(searchQuery, getAccountsMiniMaxSearchEntries()) ? (
       <MiniMaxAccountsSection
         key={`minimax:${accountOwnerKey}`}

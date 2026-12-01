@@ -25,11 +25,14 @@ import {
   CLAUDE_SIGN_IN_RUNTIME_CAPABILITY
 } from '../../shared/remote-runtime/protocol/account-runtime-capabilities'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type {
-  ClaudeAccountSignIn,
-  ClaudeRateLimitAccountsState,
-  CodexRateLimitAccountsState,
-  ManagedDataAccountsState
+import {
+  isManagedDataAccountProvider,
+  MANAGED_DATA_ACCOUNT_NAMES,
+  MANAGED_DATA_ACCOUNT_PROVIDERS,
+  type ClaudeAccountSignIn,
+  type ClaudeRateLimitAccountsState,
+  type CodexRateLimitAccountsState,
+  type ManagedDataAccountsSnapshot
 } from '../../shared/agent-accounts/managed-account-types'
 import {
   type InteractiveLoginSession,
@@ -55,9 +58,7 @@ import {
 } from './account-selection'
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 
-type AccountsListSnapshot = {
-  opencode?: ManagedDataAccountsState
-  devin?: ManagedDataAccountsState
+type AccountsListSnapshot = ManagedDataAccountsSnapshot & {
   claude: ClaudeRateLimitAccountsState
   codex: CodexRateLimitAccountsState
   antigravity?: AntigravityAccountState
@@ -250,19 +251,19 @@ export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
     if (agentFlag !== undefined && typeof agentFlag !== 'string') {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Missing a value for --agent. Use `--agent claude`, `--agent codex`, `--agent opencode`, or `--agent devin`.'
+        'Missing a value for --agent. Use --agent claude|codex|opencode|devin|kimi.'
       )
     }
     const agent = agentFlag ?? 'claude'
-    if (agent !== 'claude' && agent !== 'codex' && agent !== 'opencode' && agent !== 'devin') {
+    if (agent !== 'claude' && agent !== 'codex' && !isManagedDataAccountProvider(agent)) {
       throw new RuntimeClientError(
         'invalid_argument',
-        `Unsupported --agent "${agent}". Use "claude", "codex", "opencode", or "devin".`
+        `Unsupported --agent "${agent}". Use --agent claude|codex|opencode|devin|kimi.`
       )
     }
     rejectAccountRemoteSelectionFlags(ctx, 'orca account add')
     rejectOpenCodeLoginFlagsForAgent(ctx, agent)
-    if (agent === 'opencode' || agent === 'devin') {
+    if (isManagedDataAccountProvider(agent)) {
       await addDataAccount(ctx, agent, runAgentLoginInTerminal)
       return
     }
@@ -292,8 +293,10 @@ export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
       [
         formatAccountsBlock('Claude', snapshot.claude),
         formatAccountsBlock('Codex', snapshot.codex),
-        ...(snapshot.opencode ? [formatDataAccounts('OpenCode', snapshot.opencode)] : []),
-        ...(snapshot.devin ? [formatDataAccounts('Devin', snapshot.devin)] : []),
+        ...MANAGED_DATA_ACCOUNT_PROVIDERS.flatMap((provider) => {
+          const state = snapshot[provider]
+          return state ? [formatDataAccounts(MANAGED_DATA_ACCOUNT_NAMES[provider], state)] : []
+        }),
         ...(snapshot.antigravity ? [formatAntigravityAccounts(snapshot.antigravity)] : [])
       ].join('\n\n')
     )
