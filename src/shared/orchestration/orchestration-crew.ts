@@ -72,15 +72,6 @@ export const WorkerApprovalsFrame = lazyZodSchema(() =>
     // One approval per frame: a frame stays small whatever the count.
     z.object({ type: z.literal('approval'), entry: WorkerApprovalEntry }),
     z.object({ type: z.literal('complete') }),
-    z.object({
-      type: z.literal('delta'),
-      status: z.enum(['ok', 'unknown']),
-      order: z.object({
-        managedBy: z.array(z.string()),
-        managing: z.array(z.string()),
-        talkingWith: z.array(z.string())
-      })
-    }),
     z.object({ type: z.literal('end') })
   ])
 )

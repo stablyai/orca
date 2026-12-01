@@ -168,28 +168,11 @@ export class RuntimeOrchestrationSenderNames {
     }
   }
 
-  /** Names each crew row as its sender card would, by the Dispatch the row shows. */
+  /** Names each worker approval row as its sender card would, reading only that worker's pane status. */
   captureCrewInputs() {
     const generatedTitlesEnabled = readGeneratedTitlesEnabled(this.deps.getStore())
     const db = this.deps.getDb()
     const tabs = captureMirroredTabs((id) => this.deps.getWorkspaceSession(id))
-    const statuses = new Map<string, SenderHookRow[]>()
-    const allStatuses = this.deps.getAgentStatusSnapshot?.()
-    for (const row of allStatuses ?? []) {
-      const rows = statuses.get(row.paneKey) ?? []
-      rows.push({
-        paneKey: row.paneKey,
-        worktreeId: row.worktreeId,
-        agentType: row.agentType,
-        providerSession: row.providerSession
-          ? { key: row.providerSession.key, id: row.providerSession.id }
-          : row.providerSession,
-        receivedAt: row.receivedAt,
-        connectionId: row.connectionId,
-        launchToken: row.launchToken
-      })
-      statuses.set(row.paneKey, rows)
-    }
     const terminals = new Map<string, TerminalSenderNaming | null>()
     return (
       party: AgentMessageSender['party'],
@@ -209,7 +192,7 @@ export class RuntimeOrchestrationSenderNames {
               handle,
               tabs.session,
               tabs.terminalTab,
-              allStatuses ? (pane) => statuses.get(pane) ?? [] : this.statusRowsForPane,
+              this.statusRowsForPane,
               readPane,
               tabs.layout
             )

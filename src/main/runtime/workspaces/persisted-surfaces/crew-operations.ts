@@ -11,6 +11,7 @@ export type RuntimeCrewReadModelHost = {
   runtimeId: string
   orchestrationDbChanges: Pick<CrewChanges, 'subscribe'>
   orchestrationSenderNames: Pick<RuntimeOrchestrationSenderNames, 'captureCrewInputs'>
+  isLiveTerminalHandle: (handle: string) => boolean
 }
 
 export abstract class OrcaRuntimeWithCrewOperations extends OrcaRuntimeWithWebhookOperations {
@@ -106,7 +107,8 @@ export abstract class OrcaRuntimeWithCrewOperations extends OrcaRuntimeWithWebho
       getOrchestrationDb: () => this._orchestrationDb,
       runtimeId: this.runtimeId,
       orchestrationDbChanges: this.orchestrationDbChanges,
-      orchestrationSenderNames: this.orchestrationSenderNames
+      orchestrationSenderNames: this.orchestrationSenderNames,
+      isLiveTerminalHandle: (handle) => this.getTerminalWorktreeIdForHandle(handle) !== null
     }
   }
 }

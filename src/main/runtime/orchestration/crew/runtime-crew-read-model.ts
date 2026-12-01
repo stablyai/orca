@@ -64,14 +64,17 @@ function buildApprovalEntries(
     const rawOrcaSessionId = dispatch?.assignee_orca_session_id ?? null
     const orcaSessionId =
       rawOrcaSessionId && isOrcaSessionId(rawOrcaSessionId) ? rawOrcaSessionId : null
-    const terminalHandle = dispatch?.assignee_handle ?? (orcaSessionId ? null : fallbackHandle)
-    const paneKey = dispatch?.assignee_pane_key ?? null
+    const rawHandle = dispatch?.assignee_handle ?? (orcaSessionId ? null : fallbackHandle)
+    const liveTerminalHandle =
+      !dispatch?.host_label && rawHandle?.startsWith('term_') && host.isLiveTerminalHandle(rawHandle)
+        ? rawHandle
+        : null
     const live = orcaSessionId ? runningSession(orcaSessionId) : null
     const partyAddress = orcaSessionId
       ? formatOrcaSessionAddress(orcaSessionId)
-      : (terminalHandle ?? `dispatch:${dispatchId}`)
+      : (liveTerminalHandle ?? `dispatch:${dispatchId}`)
     const resolvedName = name(
-      { orcaSessionId, terminalHandle, paneKey },
+      { address: partyAddress, orcaSessionId, terminalHandle: liveTerminalHandle },
       dispatch ? { dispatchId: dispatch.id, taskTitle: title } : undefined,
       records
     )
@@ -97,8 +100,8 @@ function buildApprovalEntries(
         sessionId: live.sessionId,
         worktreeId: live.record.location.workspaceId
       }
-    } else if (terminalHandle) {
-      worker.openTarget = { kind: 'terminal', handle: terminalHandle }
+    } else if (liveTerminalHandle) {
+      worker.openTarget = { kind: 'terminal', handle: liveTerminalHandle }
     } else if (dispatch && !dispatch.host_label) {
       worker.openTarget = { kind: 'dispatch', address: `dispatch:${dispatch.id}` }
     }
