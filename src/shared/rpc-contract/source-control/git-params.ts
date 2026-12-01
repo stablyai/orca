@@ -157,19 +157,21 @@ export const GitForkSync = lazyZodSchema(() =>
   })
 )
 
-// Lowercase only: the host compares these to `rev-parse` output.
-const LocalBaseBranchOid = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
-
-export const GitLocalBaseBranchSync = lazyZodSchema(() =>
+export const GitLocalBaseBranchSyncOperation = lazyZodSchema(() =>
   WorktreeSelector.extend({
-    localBranch: z.string().min(1).max(1024),
-    localOid: LocalBaseBranchOid,
-    remoteOid: LocalBaseBranchOid
+    repoId: z.string().min(1).max(512),
+    // Client-chosen: names one Sync so its status and Undo can only follow that write.
+    operationId: z.string().regex(/^[A-Za-z0-9-]{16,64}$/)
   })
 )
 
-export const GitLocalBaseBranchUndoSync = lazyZodSchema(() =>
-  GitLocalBaseBranchSync.extend({ backupBranch: z.string().min(1).max(1100) })
+export const GitLocalBaseBranchSync = lazyZodSchema(() =>
+  GitLocalBaseBranchSyncOperation.extend({
+    localBranch: z.string().min(1).max(1024),
+    // Lowercase only: the host compares these to `rev-parse` output, and refuses all-zero ids.
+    localOid: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
+    remoteOid: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
+  })
 )
 
 export const GitContinueRebase = lazyZodSchema(() =>

@@ -2734,7 +2734,16 @@
           "localBaseRefUndoFailed": "Couldn't undo the {{value0}} sync",
           "localBaseRefUndoChanged": "{{value0}} moved since the sync.",
           "localBaseRefUndoFailedKept": "Your commits are still on {{value0}}.",
-          "localBaseRefUndoBackupKept": "{{value0}} restored. {{value1}} was kept because it changed."
+          "localBaseRefSyncedCheckedOutAfter": "{{value0}} was checked out as it synced. That checkout’s files were not changed.",
+          "localBaseRefRestored": "{{value0}} restored",
+          "localBaseRefRestoredKept": "Your commits stay on {{value0}}",
+          "localBaseRefSyncUncertainTitle": "Couldn't confirm the {{value0}} sync",
+          "localBaseRefSyncUncertainNamed": "If it went through, your commits are on {{value0}}.",
+          "localBaseRefSyncUncertain": "If it went through, your commits are on a new branch named {{value0}}-backup.",
+          "localBaseRefUndoUncertain": "Orca couldn’t confirm whether {{value0}} was restored.",
+          "localBaseRefSyncUnverifiable": "Orca couldn’t confirm {{value0}} is free.",
+          "localBaseRefSyncNotEligible": "Local {{value0}} no longer qualifies for Sync.",
+          "localBaseRefUndoUnavailable": "Undo is no longer available."
         },
         "repos": {
           "2975400634": "Update Orca server to open non-Git folders on this runtime.",

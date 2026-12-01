@@ -1,6 +1,7 @@
 import { GIT_STATUS_METHODS } from './git-status-methods'
 import { GIT_COMMIT_ACTION_METHODS } from './git-commit-action-methods'
 import { defineMethod } from '../../../core'
+import { GIT_LOCAL_BASE_BRANCH_SYNC_METHODS } from './git-local-base-branch-sync-methods'
 import { GIT_COMMIT_MESSAGE_GENERATION_METHODS } from './git-commit-message-generation-methods'
 import { GIT_BRANCH_METHODS } from './git-branch-methods'
 import { GIT_DIFF_METHODS } from './git-diff-methods'
@@ -17,8 +18,6 @@ import {
   GitFilePath,
   GitResolveConflict,
   GitForkSync,
-  GitLocalBaseBranchSync,
-  GitLocalBaseBranchUndoSync,
   GitHistory,
   GitRefs,
   GitPush,
@@ -31,6 +30,7 @@ import {
 
 export const GIT_METHODS = [
   ...GIT_STATUS_METHODS,
+  ...GIT_LOCAL_BASE_BRANCH_SYNC_METHODS,
   defineMethod({
     name: 'git.checkIgnored',
     permission: 'workspace',
@@ -158,25 +158,6 @@ export const GIT_METHODS = [
     params: GitForkSync,
     handler: async (params, { runtime }) =>
       runtime.syncRuntimeGitForkDefaultBranch(params.worktree, params.expectedUpstream)
-  }),
-  defineMethod({
-    name: 'git.syncLocalBaseBranch',
-    permission: 'workspace',
-    params: GitLocalBaseBranchSync,
-    handler: async ({ worktree, localBranch, localOid, remoteOid }, { runtime }) =>
-      runtime.syncRuntimeLocalBaseBranch(worktree, { localBranch, localOid, remoteOid })
-  }),
-  defineMethod({
-    name: 'git.undoLocalBaseBranchSync',
-    permission: 'workspace',
-    params: GitLocalBaseBranchUndoSync,
-    handler: async ({ worktree, localBranch, localOid, remoteOid, backupBranch }, { runtime }) =>
-      runtime.undoRuntimeLocalBaseBranchSync(worktree, {
-        localBranch,
-        localOid,
-        remoteOid,
-        backupBranch
-      })
   }),
   defineMethod({
     name: 'git.pull',

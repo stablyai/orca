@@ -11,10 +11,11 @@ import {
   TruncatedLine
 } from './local-base-ref-not-updated-card'
 import {
-  notUpdatedTitle,
+  isLocalOnlyCardPinned,
   shortRemoteBranch,
   showLocalOnlyCommitsToast
 } from './local-base-ref-local-only-toast'
+import { notUpdatedTitle } from './local-base-ref-local-only-copy'
 import {
   dismissLocalBaseRefToast,
   isLocalBaseRefToastShowing,
@@ -254,8 +255,13 @@ export function showLocalBaseRefRefreshToast(
   }
 
   const worktreeName = createdWorktree ? resolveWorktreeDisplayName(createdWorktree).trim() : ''
-  // Why: one toast per repo and branch because creates toward one target share a run, so its result is one fact, not one per create.
-  const target = `local-base-ref-refresh-failed:${createdWorktree?.repoId ?? 'unknown'}:${result.localBranch}`
+  // Why: one toast per host, repo and branch because creates toward one target share a run, so its result is one fact, not one per create.
+  const host = runtimeTarget?.kind === 'environment' ? runtimeTarget.environmentId : 'local'
+  const target = `local-base-ref-refresh-failed:${host}:${createdWorktree?.repoId ?? 'unknown'}:${result.localBranch}`
+  // A card running Sync or Undo, or reporting the branch it made, stays until the user closes it.
+  if (isLocalOnlyCardPinned(target)) {
+    return
+  }
   if (
     result.status === 'skipped_not_fast_forward' &&
     result.localOnly &&
@@ -265,6 +271,7 @@ export function showLocalBaseRefRefreshToast(
   ) {
     showLocalOnlyCommitsToast({
       target,
+      repoId: createdWorktree.repoId,
       localBranch: result.localBranch,
       remoteBranch: shortRemoteBranch(result),
       localOnly: result.localOnly,

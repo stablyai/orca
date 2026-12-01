@@ -14,8 +14,13 @@ export type LocalBaseBranchGit = {
   exec: (args: string[], cwd: string) => Promise<{ stdout: string }>
   /** Whether a rebase or bisect reserves the branch (its worktree shows a detached HEAD), else the path of the worktree that has it checked out, as this host reports it; `sharedCheckout` when no one checkout of the branch itself can be fast-forwarded (several share it, or one has the branch it aliases). `occupancyOnly` callers only need to know it is checked out. */
   readBranchUse: (repo: string, ref: string, occupancyOnly?: boolean) => Promise<BranchUse>
-  /** Runs `update-ref args` unless the branch is in use, rechecked once admitted, just before Git starts; false when skipped. */
-  updateRefUnlessInUse: (repoPath: string, fullRef: string, args: string[]) => Promise<boolean>
+  /** Runs `update-ref args` unless the branch is in use, rechecked once admitted, just before Git starts; false when skipped. `stdin` feeds `update-ref --stdin`. */
+  updateRefUnlessInUse: (
+    repoPath: string,
+    fullRef: string,
+    args: string[],
+    stdin?: string
+  ) => Promise<boolean>
 }
 
 export type LocalBaseBranchRefs = {
@@ -136,7 +141,8 @@ export async function inspectLocalBaseBranch(
   if (await isHistoryCutByShallowClone(git, repoPath, localOid, remoteOid)) {
     return { status: 'skipped_not_fast_forward', shallowHistory: true }
   }
-  return counts.status === 'ok' && counts.ahead > 0
+  // Only a repo Git reports as complete gets a count: a failed shallow probe must not read as "not shallow".
+  return counts.status === 'ok' && counts.ahead > 0 && (await isProvenCompleteRepo(git, repoPath))
     ? {
         status: 'skipped_not_fast_forward',
         localOnly: { commits: counts.ahead, localOid, remoteOid }
@@ -255,6 +261,19 @@ export async function revParseCommit(
     throw new Error(`${ref} did not resolve to a commit`)
   }
   return oid
+}
+
+/** True only when Git answers that the repository is not shallow. */
+export async function isProvenCompleteRepo(
+  git: LocalBaseBranchGit,
+  repoPath: string
+): Promise<boolean> {
+  try {
+    const { stdout } = await git.exec(['rev-parse', '--is-shallow-repository'], repoPath)
+    return stdout.trim() === 'false'
+  } catch {
+    return false
+  }
 }
 
 // Shallow boundaries make older commits look ahead; require a missing merge base to distinguish that from divergence.

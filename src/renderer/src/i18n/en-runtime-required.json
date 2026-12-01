@@ -1468,6 +1468,18 @@
       "githubCheckDetailsTimeout": {
         "timedOut": "Timed out loading check details."
       }
+    },
+    "store": {
+      "slices": {
+        "worktrees": {
+          "localBaseRefLocalOnlyCommits_one": "{{count}} commit only on local {{value0}}.",
+          "localBaseRefLocalOnlyCommits_other": "{{count}} commits only on local {{value0}}.",
+          "localBaseRefSyncTooltip_one": "Move {{count}} commit to a new branch, then match {{value0}}",
+          "localBaseRefSyncTooltip_other": "Move {{count}} commits to a new branch, then match {{value0}}",
+          "localBaseRefSyncedMoved_one": "Your {{count}} commit moved to new branch {{value0}}",
+          "localBaseRefSyncedMoved_other": "Your {{count}} commits moved to new branch {{value0}}"
+        }
+      }
     }
   },
   "automations": {
@@ -3723,11 +3735,6 @@
         "previewOpenFailed": "could not open review file",
         "sendingDisabled": "sending diagnostics is disabled",
         "sendingNotConfigured": "sending diagnostics is not configured for this build"
-      }
-    },
-    "general": {
-      "about": {
-        "title": "Orca Updates"
       }
     },
     "mcp": {

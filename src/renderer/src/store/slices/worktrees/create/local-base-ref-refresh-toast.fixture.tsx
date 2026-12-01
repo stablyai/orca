@@ -196,13 +196,22 @@ const localOnly = (localBranch: string, commits: number): LocalBaseRefRefreshRes
 })
 const MID_BRANCH = 'release/2026-q4-hotfixes'
 
-// Stands in for the host's Git: answers Sync with `result`, or never, to hold the Syncing state.
-const answerSync = (result?: unknown) => (): void => {
-  const api = window.api as unknown as { runtime: { call: (args: unknown) => Promise<unknown> } }
-  api.runtime.call = () =>
-    result === undefined
+// Stands in for the host's Git: answers Sync with `result` (or never, to hold the Syncing state) and Undo with `undo`.
+const answerSync = (result?: unknown, undo?: unknown) => (): void => {
+  const api = window.api as unknown as {
+    runtime: { call: (args: { method: string }) => Promise<unknown> }
+  }
+  api.runtime.call = ({ method }) => {
+    const answer = method === 'git.undoLocalBaseBranchSync' ? undo : result
+    return answer === undefined
       ? new Promise(() => {})
-      : Promise.resolve({ id: 'fixture', ok: true, result, _meta: { runtimeId: 'fixture' } })
+      : Promise.resolve({
+          id: 'fixture',
+          ok: true,
+          result: answer,
+          _meta: { runtimeId: 'fixture' }
+        })
+  }
 }
 
 const clickButton =
@@ -217,12 +226,12 @@ const clickButton =
     await then?.(frame)
   }
 
-const synced = (backupBranch: string) => ({ ok: true, backupBranch })
+const synced = (backupBranch: string) => ({ status: 'synced', backupBranch })
 const syncFailed = {
-  ok: false,
+  status: 'failed',
   reason: 'error',
-  message:
-    "error: cannot lock ref 'refs/heads/main': is at 3333333333333333333333333333333333333333 but expected 1111111111111111111111111111111111111111"
+  gitOutput:
+    "fatal: cannot lock ref 'refs/heads/main': Unable to create '.git/refs/heads/main.lock': File exists."
 }
 
 export const localOnlyRest = defineFixture({
@@ -305,4 +314,25 @@ export const localOnlyVeryLongNarrowSynced = defineFixture({
   setup: answerSync(synced(`${LONG_BRANCH}-backup`)),
   render: () => <ToastFrame result={localOnly(LONG_BRANCH, 12)} width={240} />,
   interact: clickButton('Sync')
+})
+export const localOnlyRestored = defineFixture({
+  width: 448,
+  setup: answerSync(synced('main-backup'), { status: 'restored', backupBranch: 'main-backup' }),
+  render: () => <ToastFrame result={localOnly('main', 2)} width={416} />,
+  interact: clickButton('Sync', clickButton('Undo'))
+})
+export const localOnlySyncUncertain = defineFixture({
+  width: 448,
+  setup: answerSync({ status: 'uncertain', backupBranch: 'main-backup' }),
+  render: () => <ToastFrame result={localOnly('main', 2)} width={416} />,
+  interact: clickButton('Sync')
+})
+export const localOnlyNarrowRestored = defineFixture({
+  width: 272,
+  setup: answerSync(synced(`${MID_BRANCH}-backup`), {
+    status: 'restored',
+    backupBranch: `${MID_BRANCH}-backup`
+  }),
+  render: () => <ToastFrame result={localOnly(MID_BRANCH, 2)} width={240} />,
+  interact: clickButton('Sync', clickButton('Undo'))
 })

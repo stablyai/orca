@@ -1,0 +1,136 @@
+import { execFileSync } from 'node:child_process'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  readLocalBaseBranchSyncStatus,
+  syncLocalBaseBranch,
+  undoLocalBaseBranchSyncOnHost
+} from './local-base-branch-sync-commands'
+
+// Real Git through the production runner: the stdin transaction, the post-admission recheck and the receipts.
+
+const roots: string[] = []
+
+afterEach(async () => {
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
+})
+
+function git(cwd: string, args: string[]): string {
+  return execFileSync('git', args, {
+    cwd,
+    encoding: 'utf8',
+    stdio: ['pipe', 'pipe', 'pipe']
+  }).trim()
+}
+
+/** `main` has one commit origin/main lacks and is checked out nowhere. */
+async function createRepo(): Promise<{ repoPath: string; localOid: string; remoteOid: string }> {
+  const root = await mkdtemp(join(tmpdir(), 'orca-local-base-sync-host-'))
+  roots.push(root)
+  const repoPath = join(root, 'repo')
+  execFileSync('git', ['init', '--quiet', repoPath])
+  git(repoPath, ['symbolic-ref', 'HEAD', 'refs/heads/main'])
+  git(repoPath, ['config', 'user.email', 'test@example.com'])
+  git(repoPath, ['config', 'user.name', 'Test User'])
+  git(repoPath, ['config', 'commit.gpgsign', 'false'])
+  await writeFile(join(repoPath, 'version.txt'), 'one\n')
+  git(repoPath, ['add', 'version.txt'])
+  git(repoPath, ['commit', '--quiet', '-m', 'one'])
+  const base = git(repoPath, ['rev-parse', 'HEAD'])
+  git(repoPath, ['commit', '--quiet', '--allow-empty', '-m', 'local'])
+  const localOid = git(repoPath, ['rev-parse', 'HEAD'])
+  git(repoPath, ['checkout', '--quiet', '-b', 'develop', base])
+  const tree = git(repoPath, ['rev-parse', `${base}^{tree}`])
+  const remoteOid = git(repoPath, ['commit-tree', tree, '-p', base, '-m', 'upstream'])
+  git(repoPath, ['update-ref', 'refs/remotes/origin/main', remoteOid])
+  return { repoPath, localOid, remoteOid }
+}
+
+const operation = (repoPath: string, operationId: string, callerId = 'desktop-renderer') => ({
+  repoPath,
+  operationId,
+  callerId
+})
+
+describe('local base branch Sync on the host', () => {
+  it('moves the branch in one transaction and undoes it once, for the caller that started it', async () => {
+    const { repoPath, localOid, remoteOid } = await createRepo()
+    const request = { localBranch: 'main', localOid, remoteOid }
+    const id = 'op-aaaaaaaaaaaaaaaa'
+
+    expect(await syncLocalBaseBranch(operation(repoPath, id), request)).toEqual({
+      status: 'synced',
+      backupBranch: 'main-backup'
+    })
+    expect(git(repoPath, ['rev-parse', 'main'])).toBe(remoteOid)
+    expect(git(repoPath, ['rev-parse', 'main-backup'])).toBe(localOid)
+
+    // The same id never writes twice; another caller learns nothing and cannot undo.
+    expect(await syncLocalBaseBranch(operation(repoPath, id), request)).toMatchObject({
+      status: 'synced'
+    })
+    expect(await readLocalBaseBranchSyncStatus(operation(repoPath, id, 'other-client'))).toEqual({
+      status: 'unknown'
+    })
+    expect(await undoLocalBaseBranchSyncOnHost(operation(repoPath, id, 'other-client'))).toEqual({
+      status: 'failed',
+      reason: 'not_eligible'
+    })
+    expect(git(repoPath, ['rev-parse', 'main'])).toBe(remoteOid)
+
+    expect(await undoLocalBaseBranchSyncOnHost(operation(repoPath, id))).toEqual({
+      status: 'restored',
+      backupBranch: 'main-backup'
+    })
+    expect(git(repoPath, ['rev-parse', 'main'])).toBe(localOid)
+    expect(git(repoPath, ['rev-parse', 'main-backup'])).toBe(localOid)
+
+    // Undo is single-use, even after the branch is back where Sync found it.
+    git(repoPath, ['update-ref', 'refs/heads/main', remoteOid, localOid])
+    expect(await undoLocalBaseBranchSyncOnHost(operation(repoPath, id))).toEqual({
+      status: 'failed',
+      reason: 'not_eligible'
+    })
+    expect(git(repoPath, ['rev-parse', 'main'])).toBe(remoteOid)
+  })
+
+  it('answers an operation only on the repository it ran in', async () => {
+    const first = await createRepo()
+    const second = await createRepo()
+    const id = 'op-bbbbbbbbbbbbbbbb'
+    await syncLocalBaseBranch(operation(first.repoPath, id), {
+      localBranch: 'main',
+      localOid: first.localOid,
+      remoteOid: first.remoteOid
+    })
+
+    expect(await readLocalBaseBranchSyncStatus(operation(second.repoPath, id))).toEqual({
+      status: 'unknown'
+    })
+    expect(await undoLocalBaseBranchSyncOnHost(operation(second.repoPath, id))).toEqual({
+      status: 'failed',
+      reason: 'not_eligible'
+    })
+    expect(await readLocalBaseBranchSyncStatus(operation(first.repoPath, id))).toMatchObject({
+      status: 'synced'
+    })
+  })
+
+  it('writes nothing when the branch is checked out', async () => {
+    const { repoPath, localOid, remoteOid } = await createRepo()
+    git(repoPath, ['checkout', '--quiet', 'main'])
+
+    expect(
+      await syncLocalBaseBranch(operation(repoPath, 'op-cccccccccccccccc'), {
+        localBranch: 'main',
+        localOid,
+        remoteOid
+      })
+    ).toEqual({ status: 'failed', reason: 'checked_out' })
+    expect(git(repoPath, ['rev-parse', 'main'])).toBe(localOid)
+    expect(git(repoPath, ['branch', '--list', 'main-backup'])).toBe('')
+    expect(git(repoPath, ['status', '--porcelain'])).toBe('')
+  })
+})
