@@ -33,6 +33,14 @@ export async function selectAntigravityAccount(
   // Undefined until agy's login is written; then the selection it replaced, which agy already
   // running in a terminal still holds (read in the same serialized step).
   const switched: { previous?: string | null } = {}
+  const invalidateRateLimits = (): void => {
+    if (switched.previous !== undefined) {
+      runtime.getUsageRateLimits?.()?.invalidateAntigravityCredentialState({
+        runtime: target.runtime,
+        wslDistro: target.wslDistro ?? null
+      })
+    }
+  }
   // New chats use the account at once; running ones move at their next send (the selection
   // noted by the host's vault drives that).
   const state = await service
@@ -44,8 +52,10 @@ export async function selectAntigravityAccount(
       if (target.runtime === 'host' && switched.previous !== undefined) {
         forgetAgyLogin(runtime)
       }
+      invalidateRateLimits()
       throw error
     })
+  invalidateRateLimits()
   if (target.runtime === 'host') {
     // agy's login now verifiably holds it: chats a failed move held back follow at their next send.
     AGY_HOST_SELECTION.prepared({ key: accountId, target: accountId })

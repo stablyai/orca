@@ -32,6 +32,7 @@ export function StatusBarVisibilityMenu({
 }): React.JSX.Element {
   const t = useTranslate()
   const {
+    antigravityAvailable,
     antigravityUsageEnabled,
     detectedAgentIds,
     handleDisableAntigravityUsage,
@@ -89,7 +90,7 @@ export function StatusBarVisibilityMenu({
             {t('auto.components.status.bar.StatusBar.c0909c686e', 'Codex Usage')}
           </DropdownMenuCheckboxItem>
         )}
-        {isStatusBarItemAvailable('antigravity', detectedAgentIds) && (
+        {antigravityAvailable && (
           <DropdownMenuCheckboxItem
             checked={isAntigravityStatusBarToggleChecked(antigravityToggleState)}
             onCheckedChange={() => {

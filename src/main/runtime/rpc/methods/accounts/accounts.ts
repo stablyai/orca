@@ -72,6 +72,9 @@ async function refreshExplicitProviderUsage(
       return
     case 'zcode':
       await rateLimits.refreshZcode()
+      return
+    case 'antigravity':
+      await rateLimits.refreshAntigravity()
   }
 }
 

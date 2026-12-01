@@ -190,6 +190,7 @@ export class RuntimeAccountController {
     const { rateLimits } = this.requireServices()
     await Promise.allSettled([
       rateLimits.refresh(),
+      rateLimits.refreshAntigravity(),
       rateLimits.fetchInactiveClaudeAccountsOnOpen(),
       rateLimits.fetchInactiveCodexAccountsOnOpen()
     ])
@@ -199,6 +200,7 @@ export class RuntimeAccountController {
     const { rateLimits } = this.requireServices()
     await Promise.allSettled([
       rateLimits.refreshIfStale(),
+      rateLimits.refreshAntigravityIfStale(),
       rateLimits.fetchInactiveClaudeAccountsOnOpen(),
       rateLimits.fetchInactiveCodexAccountsOnOpen()
     ])

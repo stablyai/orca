@@ -14,6 +14,7 @@ export type RateLimitSlice = {
   refreshCursorRateLimits: () => Promise<void>
   refreshOpenCodeGoRateLimits: () => Promise<void>
   refreshZcodeRateLimits: () => Promise<void>
+  refreshAntigravityRateLimits: () => Promise<void>
   refreshClaudeRateLimitsForTarget: (target: RateLimitRuntimeTarget) => Promise<void>
   refreshCodexRateLimitsForTarget: (target: RateLimitRuntimeTarget) => Promise<void>
   consumeCodexRateLimitResetCredit: () => Promise<void>
@@ -76,6 +77,15 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
       set({ rateLimits: state })
     } catch (error) {
       console.error('Failed to refresh ZCode usage:', error)
+    }
+  },
+
+  refreshAntigravityRateLimits: async () => {
+    try {
+      const state = await window.api.rateLimits.refreshAntigravity()
+      set({ rateLimits: state })
+    } catch (error) {
+      console.error('Failed to refresh Antigravity usage:', error)
     }
   },
 

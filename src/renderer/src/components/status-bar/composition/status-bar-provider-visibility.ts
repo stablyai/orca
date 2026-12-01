@@ -206,6 +206,21 @@ export function isAntigravityStatusBarToggleChecked({
   return (remoteOwned || antigravityUsageEnabled) && itemVisible
 }
 
+/** Keep Antigravity available when its CLI is detected, local opt-in is on, or host usage data arrived. */
+export function isAntigravityStatusBarAvailable({
+  cliAvailable,
+  remoteOwned,
+  antigravityUsageEnabled,
+  antigravity
+}: {
+  cliAvailable: boolean
+  remoteOwned: boolean
+  antigravityUsageEnabled: boolean
+  antigravity?: ProviderRateLimits | null
+}): boolean {
+  return cliAvailable || (!remoteOwned && antigravityUsageEnabled) || isProviderConfigured(antigravity)
+}
+
 // Remote visibility toggles never mutate local polling; hiding locally also stops local polling.
 export function getAntigravityStatusBarToggleAction({
   remoteOwned,

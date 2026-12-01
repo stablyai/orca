@@ -58,6 +58,8 @@ export function AntigravityAccountsSection({
   const runningSessionsPolicy = useAppStore(
     (s) => s.settings?.antigravityAccountSwitchRunningSessions
   )
+  const antigravityUsageEnabled = useAppStore((s) => s.settings?.antigravityUsageEnabled === true)
+  const refreshAntigravityRateLimits = useAppStore((s) => s.refreshAntigravityRateLimits)
   const updateSettings = useAppStore((s) => s.updateSettings)
   const [state, setState] = useState<AntigravityAccountState | null>(null)
   const [error, setError] = useState<AntigravityAccountError | null>(null)
@@ -260,7 +262,12 @@ export function AntigravityAccountsSection({
                 size="icon-xs"
                 aria-label={t('accounts.antigravity.refresh', 'Refresh accounts')}
                 disabled={busy}
-                onClick={() => void run('List')}
+                onClick={() => {
+                  void run('List')
+                  if (owner.kind === 'local' && runtime === 'host' && antigravityUsageEnabled) {
+                    void refreshAntigravityRateLimits()
+                  }
+                }}
               >
                 {busy ? (
                   <Loader2 className="animate-spin text-muted-foreground" />
