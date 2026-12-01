@@ -12,6 +12,8 @@ export type TabReference = {
   /** Page id accepted by `orca tab` `--page` (the remote page id for paired-server tabs). */
   browserPageId?: string | null
   filePath?: string | null
+  /** Terminal entity id (`parentTabId` in `session.tabs.listAll`) when it differs from `unifiedTabId`. */
+  terminalTabId?: string | null
   /** Orca session id for native chat tabs, needed when reopened tab ids do not embed it. */
   orcaSessionId?: string | null
 }
@@ -46,6 +48,13 @@ export function formatTabReference(reference: TabReference): string {
   }
   if (reference.kind === 'chat' && reference.orcaSessionId) {
     lines.push(`orcaSessionId: ${reference.orcaSessionId}`)
+  }
+  if (
+    reference.kind === 'terminal' &&
+    reference.terminalTabId &&
+    reference.terminalTabId !== reference.unifiedTabId
+  ) {
+    lines.push(`terminalTabId: ${reference.terminalTabId}`)
   }
   return lines.join('\n')
 }

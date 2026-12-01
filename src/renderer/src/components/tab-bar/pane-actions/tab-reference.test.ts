@@ -49,10 +49,28 @@ describe('formatTabReference', () => {
         unifiedTabId: 'agent-chat-tab-v1-1',
         kind: 'chat',
         orcaSessionId: 'sess-42',
+        terminalTabId: 'term-entity-1',
         browserPageId: 'page-9',
         filePath: '/repo/a.ts'
       })
     ).toBe('orcaTabId: agent-chat-tab-v1-1\ntabKind: chat\norcaSessionId: sess-42')
+  })
+
+  it('adds terminalTabId only when a terminal entity id differs from unifiedTabId', () => {
+    expect(
+      formatTabReference({
+        unifiedTabId: 'unified-1',
+        kind: 'terminal',
+        terminalTabId: 'entity-1'
+      })
+    ).toBe('orcaTabId: unified-1\ntabKind: terminal\nterminalTabId: entity-1')
+    expect(
+      formatTabReference({
+        unifiedTabId: 'same-1',
+        kind: 'terminal',
+        terminalTabId: 'same-1'
+      })
+    ).toBe('orcaTabId: same-1\ntabKind: terminal')
   })
 })
 

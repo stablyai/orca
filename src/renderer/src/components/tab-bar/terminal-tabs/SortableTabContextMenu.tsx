@@ -222,6 +222,7 @@ export function SortableTabContextMenu({
         reference={{
           unifiedTabId,
           kind: nativeChat ? 'chat' : 'terminal',
+          terminalTabId: nativeChat ? null : tab.id,
           orcaSessionId: nativeChat?.sessionId ?? null
         }}
       />

@@ -103,6 +103,14 @@ async function callUnlessMissing<T>(client: RuntimeClient, method: string, param
   }
 }
 
+function copiedTerminalTabId(value: string): string | null {
+  const explicit = copiedField(value, 'terminalTabId')
+  if (explicit) {
+    return TAB_ID_RE.test(explicit) ? explicit.toLowerCase() : explicit
+  }
+  return copiedTabId(value)
+}
+
 /** Maps a copied terminal tab id to its terminal handle; handles and other values pass through. */
 export async function resolveTerminalReference(
   client: RuntimeClient,
@@ -110,7 +118,7 @@ export async function resolveTerminalReference(
   /** The flag the caller read the value from, so recovery steps name the flag to retry with. */
   flag: '--terminal' | '--to' = '--terminal'
 ): Promise<string> {
-  const tabId = copiedTabId(terminal)
+  const tabId = copiedTerminalTabId(terminal)
   if (!tabId) {
     return terminal
   }

@@ -113,6 +113,12 @@ describe('resolveTerminalReference', () => {
     })
   })
 
+  it('prefers terminalTabId over orcaTabId when a unified tab id differs from parentTabId', async () => {
+    const { client } = clientReturning(inventory)
+    const block = `orcaTabId: 99999999-9999-4999-8999-999999999999\ntabKind: terminal\nterminalTabId: ${TERMINAL_TAB.toUpperCase()}`
+    await expect(resolveTerminalReference(client, block)).resolves.toBe('term_one')
+  })
+
   it('passes through on older hosts lacking session.tabs.listAll and surfaces other errors', async () => {
     await expect(
       resolveTerminalReference(clientFailing('method_not_found'), TERMINAL_TAB)
