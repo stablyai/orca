@@ -134,7 +134,7 @@ export async function warmSessionShellStartupEnvVarsAsync(
   }
   const shell = shellOverride ?? sessionEnv?.SHELL ?? process.env.SHELL
   const configHome = sessionEnv?.XDG_CONFIG_HOME ?? process.env.XDG_CONFIG_HOME
-  const { cache, parseAssignedValue } = _shellStartupEnvInternals
+  const { cache } = _shellStartupEnvInternals
 
   const missing: { name: string; cacheKey: string }[] = []
   for (const name of names) {
@@ -156,9 +156,17 @@ export async function warmSessionShellStartupEnvVarsAsync(
 
   const snapshot = await readStartupFilesSnapshotAsync(home, shell, configHome)
   for (const { name, cacheKey } of missing) {
+    if (cache.has(cacheKey)) {
+      continue
+    }
     let lastMatch: string | undefined
     for (const content of snapshot.contents) {
-      const match = parseAssignedValue(content, name, home, snapshot.syntax)
+      const match = _shellStartupEnvInternals.parseAssignedValue(
+        content,
+        name,
+        home,
+        snapshot.syntax
+      )
       if (match !== undefined) {
         lastMatch = match
       }

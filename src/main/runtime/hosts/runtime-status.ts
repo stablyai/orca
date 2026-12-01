@@ -74,7 +74,7 @@ import {
 } from '../../../shared/remote-runtime/protocol/runtime-capability-degradation'
 import { MOBILE_WEB_BUNDLE_CAPABILITY } from '../../../shared/mobile-web-bundle/mobile-web-bundle-capability'
 import {
-  hasCachedValidBundledMobileWebBundle,
+  hasValidBundledMobileWebBundle,
   loadBundledMobileWebBundle
 } from '../rpc/methods/mobile-delivery/bundled-mobile-web-bundle'
 import { runtimeTerminalDegradation } from '../terminal/launch/native-terminal-availability'
@@ -140,7 +140,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
     const hasRecipeVmWaker = Boolean(getRecipeVmWaker())
     const desktopBrowserBridge = isDesktopBrowserBridgeHostEnabled()
     const olderUnreadHost = process.env.ORCA_E2E_OLDER_UNREAD_HOST === '1'
-    const mobileWebBundle = hasCachedValidBundledMobileWebBundle()
+    const mobileWebBundle = hasValidBundledMobileWebBundle()
 
     const capabilitiesMask =
       (hasRenderer ? 1 : 0) |

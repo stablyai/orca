@@ -98,24 +98,23 @@ export async function loadBundledMobileWebBundle(): Promise<BundledMobileWebBund
   return load
 }
 
-/** Non-blocking capability check for IPC status: reads cache and schedules async reprobe on miss. */
-export function hasCachedValidBundledMobileWebBundle(): boolean {
+/** Ensure capability cache is populated asynchronously before sync getStatus() reads it. */
+export async function ensureBundledMobileWebBundleCheckedAsync(): Promise<void> {
   if (!hasAppEnvironment()) {
-    return false
+    return
   }
   const appPath = getAppEnvironment().getAppPath()
   if (validatedRoot?.appPath === appPath) {
-    return true
+    return
   }
   const now = Date.now()
   if (
     missingBundleCheck?.appPath === appPath &&
     now - missingBundleCheck.checkedAt < MISSING_BUNDLE_REPROBE_MS
   ) {
-    return false
+    return
   }
-  void loadBundledMobileWebBundle().catch(() => {})
-  return false
+  await loadBundledMobileWebBundle()
 }
 
 /** Synchronous check for capability advertisement: only advertise when manifest.json parses and validates. */

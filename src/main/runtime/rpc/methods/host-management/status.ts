@@ -4,6 +4,7 @@ import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-d
 import { StatusGetParams } from '../../../../../shared/rpc-contract/host-management/status-params'
 import { readHostMachineWithin } from '../../../hosts/platform-probe/runtime-host-machine'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../../../hosts/platform-probe/runtime-machine-name'
+import { ensureBundledMobileWebBundleCheckedAsync } from '../mobile-delivery/bundled-mobile-web-bundle'
 
 export const STATUS_METHODS = [
   defineMethod({
@@ -19,7 +20,8 @@ export const STATUS_METHODS = [
       // Hardware shares that bound; a slow first probe omits hostMachine until a later read.
       const [, hostMachine] = await Promise.all([
         runtime.machineNameReady(),
-        readHostMachineWithin(MACHINE_NAME_PUBLISH_WAIT_MS)
+        readHostMachineWithin(MACHINE_NAME_PUBLISH_WAIT_MS),
+        ensureBundledMobileWebBundleCheckedAsync()
       ])
       const snapshot = await getRemoteServerUpdaterSnapshot(runtime.getRuntimeId())
       const hostDescriptor = getPublishedHostDescriptor(runtime.getRuntimeId())

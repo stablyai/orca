@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  hasCachedValidBundledMobileWebBundle,
+  ensureBundledMobileWebBundleCheckedAsync,
   hasValidBundledMobileWebBundle,
   loadBundledMobileWebBundle
 } from './bundled-mobile-web-bundle'
@@ -92,24 +92,24 @@ describe('hasValidBundledMobileWebBundle', () => {
     }
   })
 
-  it('non-blocking cached check schedules async reprobe after TTL and picks up a newly built bundle', async () => {
+  it('async status precheck validates cold and post-TTL bundles before sync status reads them', async () => {
     vi.useFakeTimers()
     try {
       vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
-      expect(await loadBundledMobileWebBundle()).toBeNull()
-      expect(hasCachedValidBundledMobileWebBundle()).toBe(false)
+      await ensureBundledMobileWebBundleCheckedAsync()
+      expect(hasValidBundledMobileWebBundle()).toBe(false)
 
       const bundleRoot = join(scratch, 'out', 'mobile-web')
       mkdirSync(bundleRoot, { recursive: true })
       writeSyntheticMobileWebBundle(bundleRoot, 3)
-      // Inside TTL: stays false without reprobing.
-      expect(hasCachedValidBundledMobileWebBundle()).toBe(false)
+      // Inside TTL: skips reprobing.
+      await ensureBundledMobileWebBundleCheckedAsync()
+      expect(hasValidBundledMobileWebBundle()).toBe(false)
 
-      // Past TTL: schedules async load and flips true once resolved.
+      // Past TTL: awaits async validation so getStatus() immediately advertises the valid bundle.
       vi.advanceTimersByTime(5_000)
-      expect(hasCachedValidBundledMobileWebBundle()).toBe(false)
-      expect(await loadBundledMobileWebBundle()).not.toBeNull()
-      expect(hasCachedValidBundledMobileWebBundle()).toBe(true)
+      await ensureBundledMobileWebBundleCheckedAsync()
+      expect(hasValidBundledMobileWebBundle()).toBe(true)
     } finally {
       vi.useRealTimers()
     }

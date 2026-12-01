@@ -253,7 +253,15 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
         : Promise.resolve(undefined),
       isWsl && agentStatusHooksEnabled ? loadWslHookRelayManager() : Promise.resolve(null)
     ])
-    await warmPtyHostEnvStartupCache(env, args.shellOverride)
+    await warmPtyHostEnvStartupCache(env, {
+      launchAgent: isTuiAgent(args.launchAgent) ? args.launchAgent : undefined,
+      launchCommand,
+      agentStatusHooksEnabled,
+      disabledTuiAgents: ptySettings?.disabledTuiAgents,
+      isWsl,
+      shellPath: args.shellOverride,
+      agentsOnPath
+    })
     buildPtyHostEnv(sessionId, env, {
       isPackaged: getAppEnvironment().isPackaged(),
       resourcesPath: process.resourcesPath,
