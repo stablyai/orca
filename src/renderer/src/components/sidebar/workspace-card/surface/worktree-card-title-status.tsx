@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useMemo } from 'react'
+import { Activity } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
@@ -323,8 +324,12 @@ export function WorktreeCardTitleStatus({
               <AgentWorkingSpinner className="size-2.5 border-[1.5px]" />
             </span>
           ) : showActivity && status.liveWork === 'monitoring' ? (
-            <span className="inline-flex h-4 shrink-0 items-center whitespace-nowrap rounded-sm bg-worktree-sidebar-accent px-1.5 text-3xs leading-none font-medium text-muted-foreground">
-              {t('sidebar.cardSlot.monitoring', 'Monitoring')}
+            <span
+              title={t('sidebar.cardSlot.monitoring', 'Monitoring')}
+              aria-hidden="true"
+              className="inline-flex size-3.5 shrink-0 items-center justify-center"
+            >
+              <Activity className="size-3 text-agent-working" aria-hidden="true" />
             </span>
           ) : null}
         </>
