@@ -357,13 +357,18 @@ describe('a launch counts as taken once its agent has the prompt', () => {
       setupDecision: 'run',
       setupTrustHash: 'approved'
     })
+    let lookingUp = false
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a new-workspace launch and its setup lookup read only these
     const runtime = {
       createManagedWorktree: async () => ({
         worktree: { id: 'r1::wt2', displayName: 'wt2' },
         startupTerminal: { handle: 'terminal-1', paneKey: 'tab-1:1' }
       }),
-      showManagedWorktree: () => new Promise(() => {}),
+      // The setup lookup after the agent terminal started outlives the launch's limit.
+      showManagedWorktree: () => {
+        lookingUp = true
+        return new Promise(() => {})
+      },
       canOpenRunTerminals: () => true,
       openedAgentSessionRecordStore: () => null,
       setAutomationService: () => {},
@@ -375,14 +380,12 @@ describe('a launch counts as taken once its agent has the prompt', () => {
       allowRemoteHostScheduling: false
     })
 
-    const run = await failThenWake(
-      service,
-      store,
-      automation.id,
-      resolveWorktreeAddTimeoutMs() + TERMINAL_AGENT_START_LIMIT_MS,
-      () => {}
-    )
+    const started = await service.runNow(automation.id)
+    // The launch modules load lazily, outside fake time: the limit runs out only once it is looking up.
+    await vi.waitFor(() => expect(lookingUp).toBe(true))
+    await vi.advanceTimersByTimeAsync(resolveWorktreeAddTimeoutMs() + TERMINAL_AGENT_START_LIMIT_MS)
 
+    const run = store.listAutomationRuns(automation.id).find((entry) => entry.id === started.id)
     expect(run).toMatchObject({ status: 'dispatched', workspaceId: 'r1::wt2' })
     service.stop()
   })

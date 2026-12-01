@@ -1,13 +1,14 @@
 // What the launch withdrawal and acceptance tests share: an automation store, holds, and an agent identity's dispatcher.
 import { createStore } from '../persistence/persistence-test-harness'
-import { expect, vi } from 'vitest'
+import { expect, vi, type Mock } from 'vitest'
 import type { AutomationService } from './automation-service'
 import { createBotAutomationDispatcher } from './bot-automation-launch'
 import { botAutomationSessions } from '../bots/bot-automation-sessions'
 import type { botChatSessions } from '../bots/bot-chat-session'
 import { sendBotGroupAutomationRun } from '../bots/bot-group-automation-run'
 import type { BotGroupRuntime } from '../bots/bot-group-runtime'
-import type { BotTurnEnd } from '../bots/bot-run-turn-watch'
+import type { BotTurnEnd, BotTurnWatch } from '../bots/bot-run-turn-watch'
+import type { AutomationBotLauncher } from './launch/automation-launch'
 import { makeTestBot } from '../bots/bot.test-fixture'
 import type { AutomationCreateInput } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
@@ -33,7 +34,7 @@ export const AGENT_HOME: FolderWorkspace = {
 export const TURN_ENDED: BotTurnEnd = { outcome: 'success', message: 'Done' }
 
 export async function storeWith(input: Partial<AutomationCreateInput> = {}) {
-  const store = await createStore()
+  const store = createStore()
   store.addRepo({ id: 'r1', path: '/repo', displayName: 'test', badgeColor: '#fff', addedAt: 1 })
   const automation = store.createAutomation({
     name: 'Every half hour',
@@ -82,7 +83,14 @@ export function agentIdentityDispatcher(
   chats: ReturnType<typeof botChatSessions>,
   groups?: BotGroupRuntime,
   nameSession: () => Promise<void> = async () => {}
-) {
+): {
+  dispatcher: AutomationBotLauncher
+  results: {
+    watch: () => Promise<BotTurnWatch>
+    deliver: Mock<() => Promise<{ status: 'completed' }>>
+    couldNotStart: Mock<() => void>
+  }
+} {
   const sessions = {
     ...botAutomationSessions({
       chats,
@@ -99,7 +107,7 @@ export function agentIdentityDispatcher(
     release: async () => {}
   }
   const results = {
-    watch: async () => ({ next: async () => TURN_ENDED, dispose: () => {} }),
+    watch: async (): Promise<BotTurnWatch> => ({ next: async () => TURN_ENDED, dispose: () => {} }),
     deliver: vi.fn(async () => ({ status: 'completed' as const })),
     couldNotStart: vi.fn()
   }
