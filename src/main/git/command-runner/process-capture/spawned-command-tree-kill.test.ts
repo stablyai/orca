@@ -634,7 +634,8 @@ it('keeps an abandoned writer fenced while a child of its original root still ru
     pid: 9_102,
     ppid: occupantPid,
     name: 'git.exe',
-    creationTimeMs: BOUND_ROOT_CREATED_MS + 5
+    // Whole-millisecond times: started in the millisecond the pid was reused, it may still be the root's.
+    creationTimeMs: REUSED_PID_CREATED_MS
   }
   rows = [occupantRow(occupantPid), occupantChild, originalChild]
   await vi.advanceTimersByTimeAsync(120_000)

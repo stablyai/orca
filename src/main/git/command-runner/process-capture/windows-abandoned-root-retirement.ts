@@ -27,13 +27,13 @@ export async function abandonedRootHasEnded(
     return false
   }
   // Children keep the dead root's pid as ppid (Git's real git.exe under its cmd shim may still be writing);
-  // only those started while the bound root held the pid are its own. Undated ones, or any after a clock step back, may be.
+  // only those started while the bound root held the pid are its own. Undated, same-millisecond and post-clock-step ones may be.
   const clockStepped = replacedAtMs < boundCreationTimeMs
   return !rows.some(
     (row) =>
       row.ppid === pid &&
       (row.creationTimeMs === undefined ||
         clockStepped ||
-        (row.creationTimeMs >= boundCreationTimeMs && row.creationTimeMs < replacedAtMs))
+        (row.creationTimeMs >= boundCreationTimeMs && row.creationTimeMs <= replacedAtMs))
   )
 }
