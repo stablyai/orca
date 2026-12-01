@@ -8,6 +8,10 @@ import { createRootDispatch } from '../../orchestration/db/root-dispatch-test-fi
 import { stopReportId } from '../../orchestration/workers/turn-stops/worker-turn-stop-report'
 import { parseRelayedMessage } from '../../orchestration/legacy-remote-home/federation-sync-message'
 import type { TerminalModelWait } from '../../../agent-hooks/server/server-model-wait'
+import {
+  readWorkerModelWaitStall,
+  workerModelWaitStallCount
+} from '../../orchestration/workers/turn-stops/worker-model-wait-stalls'
 import { RuntimeTerminalWorkerModelWait } from './terminal-worker-model-wait'
 
 const HANDLE = 'term_worker'
@@ -239,4 +243,127 @@ describe('a terminal Claude worker waiting on its model', () => {
       expect(localMailCount(db)).toBe(0)
     })
   }
+})
+
+it('keeps a stalled pane recorded across narrow/wide resizes and repeated status reads with one escalation', async () => {
+  db = new OrchestrationDb(':memory:')
+  const { runId, dispatchId } = localRoute(db)
+  const wideScreen = [
+    '⏺ Reading the config file carefully',
+    '✻ Waiting for API response · will retry in 3m 32s · check your network',
+    '─'.repeat(80),
+    '❯',
+    '─'.repeat(80),
+    FOOTER
+  ]
+  // Split at 55 columns so both the spinner and the footer ("esc to interrupt") wrap across lines.
+  const narrowScreen = [
+    '⏺ Reading the config file carefully',
+    '✻ Waiting for API response · will retry in 3m 32s ·',
+    'check your network',
+    '─'.repeat(55),
+    '❯',
+    '─'.repeat(55),
+    FOOTER.slice(0, 55),
+    FOOTER.slice(55)
+  ]
+  let activeScreen: readonly string[] = wideScreen
+  let screenReads = 0
+  let toolSeenCalls = 0
+  const watcher = Object.assign(observer(db, wideScreen), {
+    readLiveTerminalScreenLines: () => {
+      screenReads += 1
+      return [...activeScreen]
+    }
+  })
+  const wait = {
+    ...stalledStretch(),
+    toolSeenRunning: () => {
+      toolSeenCalls += 1
+    }
+  }
+  await observeStalledStretch(watcher, wait)
+  const initialStall = readWorkerModelWaitStall(dispatchId)
+  expect(initialStall).toBeDefined()
+  expect(screenReads).toBe(3)
+  expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toHaveLength(1)
+
+  // Narrowing, widening, and reading status repeatedly performs zero screen reads and never clears or resets the wait.
+  activeScreen = narrowScreen
+  for (let i = 0; i < 5; i++) {
+    expect(readWorkerModelWaitStall(dispatchId)).toEqual(initialStall)
+  }
+  activeScreen = wideScreen
+  for (let i = 0; i < 5; i++) {
+    expect(readWorkerModelWaitStall(dispatchId)).toEqual(initialStall)
+  }
+  expect(screenReads).toBe(3)
+  expect(toolSeenCalls).toBe(0)
+
+  // Event-side rechecks across narrow and wide widths keep the same stall and send no duplicate escalation.
+  activeScreen = narrowScreen
+  await observeStalledStretch(watcher, wait)
+  activeScreen = wideScreen
+  await observeStalledStretch(watcher, wait)
+  expect(readWorkerModelWaitStall(dispatchId)).toEqual(initialStall)
+  expect(toolSeenCalls).toBe(0)
+  expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toHaveLength(1)
+})
+
+it('clears a terminal Claude stall only on owner teardown or event-side observer activity', async () => {
+  db = new OrchestrationDb(':memory:')
+  const { dispatchId } = localRoute(db)
+  let screen = ['⏺ Reading the config', '✻ Zigzagging… (12m 0s)', '❯', FOOTER]
+  let clearOwner: (() => void) | undefined
+  let resetCount = 0
+  const watcher = Object.assign(observer(db, screen), {
+    readLiveTerminalScreenLines: () => [...screen]
+  })
+  const wait = {
+    ...stalledStretch(),
+    toolSeenRunning: () => {
+      resetCount += 1
+    },
+    onCleared: (clear: () => void) => {
+      clearOwner = clear
+    }
+  }
+
+  // 1. Owner teardown (hook / turn end / pane retirement) clears immediately without a status read.
+  const baseline = workerModelWaitStallCount()
+  await observeStalledStretch(watcher, wait)
+  expect(workerModelWaitStallCount()).toBe(baseline + 1)
+  clearOwner?.()
+  expect(workerModelWaitStallCount()).toBe(baseline)
+  expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
+
+  // 2. Resumed streaming reply observed across two growing looks clears the stall and resets the clock.
+  await observeStalledStretch(watcher, wait)
+  expect(readWorkerModelWaitStall(dispatchId)).toBeDefined()
+  let look = 0
+  const streamingWatcher = Object.assign(observer(db, screen), {
+    readLiveTerminalScreenLines: () => {
+      look += 1
+      return [
+        '⏺ Reading the config',
+        ...(look >= 2 ? ['⏺ First streamed line'] : []),
+        ...(look >= 3 ? ['⏺ Second streamed line'] : []),
+        '✻ Zigzagging… (12m 30s)',
+        '❯',
+        FOOTER
+      ]
+    }
+  })
+  await observeStalledStretch(streamingWatcher, wait)
+  expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
+  expect(resetCount).toBe(1)
+
+  // 3. A periodic recheck seeing the turn done after a missed Stop hook clears the stall.
+  screen = ['⏺ Reading the config', '✻ Zigzagging… (12m 0s)', '❯', FOOTER]
+  await observeStalledStretch(watcher, wait)
+  expect(readWorkerModelWaitStall(dispatchId)).toBeDefined()
+  screen = ['⏺ Reading the config', '✻ Cooked for 12m 10s · done 1:31 AM', '❯', FOOTER]
+  await observeStalledStretch(watcher, wait)
+  expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
+  expect(resetCount).toBe(2)
 })

@@ -25,7 +25,7 @@ import {
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useMcpServers, useStableMcpTarget } from './use-mcp-servers'
 import { useMcpHostPlatform, useMcpServerAgents } from './mcp-server-agents'
-import { useMcpHostWorkspaces, useMcpHostWorkspacesLoading } from './use-mcp-host-workspaces'
+import { useMcpHostWorkspaces, useMcpHostWorkspacesCatalog } from './use-mcp-host-workspaces'
 import {
   mcpServerLine,
   mcpServerNeedsSignIn,
@@ -196,7 +196,11 @@ export function McpServerPage({
   const { list, problems, error, checkingProblems, reload, checkProblems } = useMcpServers(target)
   const agents = useMcpServerAgents(target)
   const workspaces = useMcpHostWorkspaces(target)
-  const workspacesLoading = useMcpHostWorkspacesLoading(target)
+  const workspacesCatalog = useMcpHostWorkspacesCatalog(target)
+  const retryPage = (): void => {
+    reload()
+    workspacesCatalog.retry()
+  }
   const platform = useMcpHostPlatform(target)
   const [signingIn, setSigningIn] = useState<McpSignInServer | null>(null)
   const [checkedConnection, setCheckedConnection] = useState(false)
@@ -222,7 +226,7 @@ export function McpServerPage({
           <>
             <p className="text-sm text-destructive">{error}</p>
             <div className="flex items-center gap-2">
-              <Button variant="outline" size="sm" onClick={reload}>
+              <Button variant="outline" size="sm" onClick={retryPage}>
                 <RefreshCw />
                 {t('settings.mcpServers.retry', 'Retry')}
               </Button>
@@ -288,7 +292,7 @@ export function McpServerPage({
           role="alert"
         >
           <p className="min-w-0 flex-1 text-sm text-destructive">{error}</p>
-          <Button variant="outline" size="sm" onClick={reload}>
+          <Button variant="outline" size="sm" onClick={retryPage}>
             <RefreshCw />
             {t('settings.mcpServers.retry', 'Retry')}
           </Button>
@@ -351,7 +355,9 @@ export function McpServerPage({
         target={target}
         server={server}
         workspaces={workspaces}
-        loading={workspacesLoading}
+        loading={workspacesCatalog.loading}
+        retrying={workspacesCatalog.retrying}
+        onRetry={workspacesCatalog.canRetry ? workspacesCatalog.retry : undefined}
       />
       {plugin ? null : (
         <div>

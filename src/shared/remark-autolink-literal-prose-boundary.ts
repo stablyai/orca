@@ -101,7 +101,9 @@ export function remarkAutolinkLiteralProseBoundary(
         return piece ? parseInline(piece) : []
       })
       emphasizeCutUrl(children, split, pieces[0], source, literal.start)
-      children.push(...split)
+      for (const part of split) {
+        children.push(part)
+      }
     }
     node.children = children
   }
