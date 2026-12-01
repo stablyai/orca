@@ -165,6 +165,7 @@ afterEach(() => {
   unregisterBrowserGuestActivity('hidden')
   unregisterBrowserGuestActivity('shown')
   unregisterBrowserGuestActivity('split-browser')
+  unregisterBrowserGuestActivity('unrelated')
   clearHeldBrowserPagePrompts()
   useAppStore.setState(initialStoreSnapshot)
 })
@@ -353,5 +354,123 @@ describe('BrowserPagePrompts', () => {
     sendClosed('request-hidden')
     expect(hasHeldBrowserPagePrompt('hidden')).toBe(false)
     expect(hasHeldWorktreeBrowserPrompt('wt-new')).toBe(false)
+  })
+
+  it('ignores unrelated guest activity and unrelated store updates without scanning browserTabsByWorktree', () => {
+    seedBrowserWorktree({
+      worktreeId: 'wt-hidden',
+      workspaceId: 'ws-hidden',
+      pageId: 'hidden',
+      groupId: 'g-hidden',
+      focusedGroupId: 'g-hidden'
+    })
+    seedBrowserWorktree({
+      worktreeId: 'wt-split',
+      workspaceId: 'ws-split',
+      pageId: 'split-browser',
+      groupId: 'g-browser',
+      focusedGroupId: 'g-terminal',
+      extraGroupId: 'g-terminal'
+    })
+    seedBrowserWorktree({
+      worktreeId: 'wt-unrelated',
+      workspaceId: 'ws-unrelated',
+      pageId: 'unrelated',
+      groupId: 'g-unrelated',
+      focusedGroupId: 'g-unrelated'
+    })
+    showPage('hidden', false)
+    showPage('split-browser', true)
+    const { sendRequest } = mountPromptHarness()
+
+    sendRequest(confirmFrom('hidden'))
+    sendRequest(confirmFrom('split-browser'))
+    expect(hasHeldBrowserPagePrompt('hidden')).toBe(true)
+    expect(hasHeldBrowserPagePrompt('split-browser')).toBe(true)
+
+    let catalogScans = 0
+    let unrelatedReads = 0
+    const wrapBrowserTabs = (
+      source: ReturnType<typeof useAppStore.getState>['browserTabsByWorktree']
+    ) => {
+      const tracked = { ...source }
+      const unrelatedTabs = source['wt-unrelated']
+      Object.defineProperty(tracked, 'wt-unrelated', {
+        enumerable: true,
+        configurable: true,
+        get() {
+          unrelatedReads += 1
+          return unrelatedTabs
+        }
+      })
+      return new Proxy(tracked, {
+        ownKeys(target) {
+          catalogScans += 1
+          return Reflect.ownKeys(target)
+        }
+      })
+    }
+
+    let plainTabs = { ...useAppStore.getState().browserTabsByWorktree }
+    act(() => {
+      useAppStore.setState({
+        browserTabsByWorktree: wrapBrowserTabs(plainTabs)
+      })
+    })
+    catalogScans = 0
+    unrelatedReads = 0
+
+    // Unrelated guest lifecycle and visibility churn must not reconcile pending prompts.
+    act(() => {
+      showPage('unrelated', true)
+      setBrowserGuestVisible('unrelated', false)
+    })
+    expect(catalogScans).toBe(0)
+    expect(unrelatedReads).toBe(0)
+
+    // Unrelated worktree split/tab/browser updates must not scan all worktrees.
+    act(() => {
+      const current = useAppStore.getState()
+      plainTabs = {
+        ...plainTabs,
+        'wt-unrelated': (plainTabs['wt-unrelated'] ?? []).map((tab) => ({
+          ...tab,
+          title: 'Updated'
+        }))
+      }
+      useAppStore.setState({
+        activeGroupIdByWorktree: {
+          ...current.activeGroupIdByWorktree,
+          'wt-unrelated': 'g-other'
+        },
+        groupsByWorktree: {
+          ...current.groupsByWorktree,
+          'wt-unrelated': [...(current.groupsByWorktree['wt-unrelated'] ?? [])]
+        },
+        unifiedTabsByWorktree: {
+          ...current.unifiedTabsByWorktree,
+          'wt-unrelated': [...(current.unifiedTabsByWorktree['wt-unrelated'] ?? [])]
+        },
+        browserTabsByWorktree: wrapBrowserTabs(plainTabs)
+      })
+    })
+    expect(catalogScans).toBe(0)
+    expect(unrelatedReads).toBe(0)
+
+    // Same-worktree sibling tab metadata updates must verify ownership locally without a full scan.
+    act(() => {
+      plainTabs = {
+        ...plainTabs,
+        'wt-hidden': (plainTabs['wt-hidden'] ?? []).map((tab) => ({
+          ...tab,
+          title: 'Still Owned'
+        }))
+      }
+      useAppStore.setState({
+        browserTabsByWorktree: wrapBrowserTabs(plainTabs)
+      })
+    })
+    expect(catalogScans).toBe(0)
+    expect(unrelatedReads).toBe(0)
   })
 })
