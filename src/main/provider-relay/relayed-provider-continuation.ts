@@ -44,6 +44,14 @@ export type ProviderRelayItemContinuation = {
 /** With no work open, a moved item this many lines quiet has ended. */
 const MOVED_QUIET_LINES = 256
 
+export const EMPTY_CONTINUATION_SIZES = {
+  moved: 0,
+  started: 0,
+  whole: 0,
+  continuedInPlace: 0,
+  endedMoved: 0
+} as const
+
 /**
  * The items open at an attach that replays from `cutThrough`: each one first seen past that point
  * without its start is re-keyed `relay:<relayId>:<first seq>` for the rest of its life. The first
@@ -60,6 +68,8 @@ export class RelayedProviderContinuation {
   private readonly awaited: Set<string>
   /** Named items whose lines through `savedThrough` are already in the journal (preserved across held cuts). */
   private savedKeys: ReadonlySet<string> | null
+  /** Preserves whether an attach carried the overflow cut marker even after a local held cut widens `cutKeys`. */
+  private overflowCut: boolean
 
   constructor(
     private readonly hook: ProviderRelayItemContinuation,
@@ -72,6 +82,7 @@ export class RelayedProviderContinuation {
     private savedThrough = 0
   ) {
     this.savedKeys = cutKeys
+    this.overflowCut = cutKeys?.has(RELAY_CUT_KEYS_OVERFLOW) === true
     const awaits = (key: string) => key !== RELAY_CUT_KEYS_OVERFLOW && (hook.awaits?.(key) ?? true)
     const resumable = open !== null || hook.mayResume?.() === true
     this.awaited = new Set(resumable ? [...(cutKeys ?? [])].filter(awaits) : [])
@@ -112,6 +123,7 @@ export class RelayedProviderContinuation {
     for (const key of attach.awaited) {
       this.awaited.add(key)
     }
+    this.overflowCut ||= attach.overflowCut
     if (attach.open) {
       this.open ??= new Set()
       for (const key of attach.open) {
@@ -120,35 +132,63 @@ export class RelayedProviderContinuation {
     }
   }
 
-  /** Extends this continuation across another held-output cut while retiring items completed or restarted in the dropped prefix. */
-  extendCut(through: number, droppedLines?: readonly string[]): void {
+  /**
+   * Extends this continuation across another held-output cut while preserving unfinished attach
+   * state and returning finishing lines for active moved items whose completion was dropped.
+   */
+  extendCut(through: number, droppedLines?: readonly string[]): string[] {
     this.cutThrough = Math.max(this.cutThrough, through)
     this.replayThrough = Math.max(this.replayThrough, through)
-    this.open = null
     this.cutKeys = null
-    this.awaited.clear()
     this.endedMoved.clear()
     this.sinceMoved = 0
     this.pruned = false
+    const retirements: string[] = []
     if (!droppedLines) {
       this.started.clear()
-      return
+      return retirements
     }
-    if (this.moved.size === 0 && this.continuedInPlace.size === 0 && this.started.size === 0) {
-      return
+    const hasTrackedState = (): boolean =>
+      this.moved.size > 0 ||
+      this.continuedInPlace.size > 0 ||
+      this.started.size > 0 ||
+      this.awaited.size > 0 ||
+      this.endedMoved.size > 0 ||
+      (this.open?.size ?? 0) > 0
+    if (!hasTrackedState()) {
+      return retirements
     }
     for (const line of droppedLines) {
-      if (this.moved.size === 0 && this.continuedInPlace.size === 0 && this.started.size === 0) {
+      if (!hasTrackedState()) {
         break
       }
-      const item = this.hook.item(line)
-      if (item && (item.end || item.start)) {
-        this.started.delete(item.key)
-        this.moved.delete(item.key)
-        this.whole.delete(item.key)
-        this.continuedInPlace.delete(item.key)
+      if (this.open?.size) {
+        const settled = this.hook.settles?.(line)
+        if (settled) {
+          this.open.delete(settled)
+        }
       }
+      const item = this.hook.item(line)
+      if (!item || (!item.end && !item.start)) {
+        continue
+      }
+      if (item.end && !item.start) {
+        const tag = this.moved.get(item.key)
+        if (tag !== undefined) {
+          retirements.push(...(this.hook.finish?.(line, tag) ?? [this.hook.rekey(line, tag)]))
+          this.endedMoved.add(item.key)
+        }
+      }
+      if (item.start) {
+        this.endedMoved.delete(item.key)
+      }
+      this.awaited.delete(item.key)
+      this.started.delete(item.key)
+      this.moved.delete(item.key)
+      this.whole.delete(item.key)
+      this.continuedInPlace.delete(item.key)
     }
+    return retirements
   }
 
   private lastSeq = 0
@@ -184,7 +224,9 @@ export class RelayedProviderContinuation {
       this.open === null && this.sinceMoved >= MOVED_QUIET_LINES && !this.hook.mayResume?.()
     const settled = (this.moved.size === this.whole.size || quiet) && this.awaited.size === 0
     // Past what a cut names, an unnamed item may resume later, until its open work ends.
-    const unnamed = this.open !== null && this.cutKeys?.has(RELAY_CUT_KEYS_OVERFLOW) === true
+    const unnamed =
+      this.open !== null &&
+      (this.overflowCut || this.cutKeys?.has(RELAY_CUT_KEYS_OVERFLOW) === true)
     const openEnded = this.open !== null && this.open.size === 0 && !this.hook.mayResume?.()
     return (settled && !unnamed) || openEnded
   }

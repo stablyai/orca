@@ -12,7 +12,10 @@ import {
 } from './relayed-provider-ack-queue'
 import { RelayedProviderDeliveredRequests } from './relayed-provider-delivered-requests'
 import { RelayedProviderKeptLines, relayHandOffWaitMs } from './relayed-provider-kept-lines'
-import type { RelayedProviderContinuation } from './relayed-provider-continuation'
+import {
+  EMPTY_CONTINUATION_SIZES,
+  type RelayedProviderContinuation
+} from './relayed-provider-continuation'
 import { startHeldReplayPump, type ReplayPumpHandle } from './relayed-provider-replay-pump'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 
@@ -146,10 +149,13 @@ export class RelayedProviderOutput {
     through: number,
     dropped?: readonly string[]
   ): void {
-    if (this.continuation) {
-      this.continuation.extendCut(through, dropped)
-    } else {
+    if (!this.continuation) {
       this.continuation = create()
+      return
+    }
+    const retirements = this.continuation.extendCut(through, dropped)
+    if (retirements.length > 0) {
+      this.held?.holdRetirements(through, retirements)
     }
   }
 
@@ -157,14 +163,7 @@ export class RelayedProviderOutput {
   continuationMappings = (): number => this.continuation?.activeMovedCount ?? 0
 
   /** Active continuation collection sizes currently retained across cuts. */
-  continuationCollectionSizes = () =>
-    this.continuation?.collectionSizes ?? {
-      moved: 0,
-      started: 0,
-      whole: 0,
-      continuedInPlace: 0,
-      endedMoved: 0
-    }
+  continuationCollectionSizes = () => this.continuation?.collectionSizes ?? EMPTY_CONTINUATION_SIZES
 
   /** Everything through `seq` (all handed on) was released, acked and given up by the daemon. */
   ackedThrough = (seq = this.pushedSeq): boolean =>
@@ -202,7 +201,7 @@ export class RelayedProviderOutput {
       stdout: this.options.stdout,
       held: () => this.held,
       stopped: () => this.stopped || this.frozen,
-      push: (entry) => this.push(entry.seq, entry.line),
+      push: (entry) => this.push(entry.seq, entry.line, entry.retirementSeq),
       onProgress: this.options.onReplayProgress,
       onStalled: this.options.onReplayStalled,
       onFinish: (complete) => {
@@ -292,7 +291,7 @@ export class RelayedProviderOutput {
     }
   }
 
-  private push(seq: number | null, given: string | null): boolean {
+  private push(seq: number | null, given: string | null, retirementSeq?: number): boolean {
     if (this.stopped || this.stdoutClosed()) {
       return false
     }
@@ -323,6 +322,8 @@ export class RelayedProviderOutput {
       if (line !== null) {
         this.options.ackFloor?.observe(seq, line)
       }
+    } else if (line && retirementSeq !== undefined) {
+      this.options.ackFloor?.observe(retirementSeq, line)
     }
     if (seq !== null && seq > this.pushedSeq) {
       this.pushedSeq = seq

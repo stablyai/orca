@@ -3,8 +3,13 @@ const HELD_MAX_CHARS = 64 * 1024 * 1024
 /** Bounds retained entry objects when lines are tiny or blank. */
 const HELD_MAX_ENTRIES = 131_072
 
-/** `seq` null is a held request (with `pendingSeq`); `line` '' only advances the cursor. */
-export type HeldOutputLine = { seq: number | null; line: string; pendingSeq?: number }
+/** `seq` null is a held request (with `pendingSeq`) or continuation retirement (with `retirementSeq`); `line` '' only advances the cursor. */
+export type HeldOutputLine = {
+  seq: number | null
+  line: string
+  pendingSeq?: number
+  retirementSeq?: number
+}
 
 /**
  * A reopen that never finishes can't grow main's memory for good: past the cap the oldest held
@@ -85,6 +90,23 @@ export class RelayedProviderHeldOutput {
   holdRequest(pendingSeq: number, line: string): void {
     this.pending.add(pendingSeq)
     this.lines.push({ seq: null, line, pendingSeq })
+  }
+
+  /** Queues continuation retirement lines ahead of held data so they survive later cuts and respect backpressure. */
+  holdRetirements(through: number, lines: readonly string[]): void {
+    if (lines.length === 0) {
+      return
+    }
+    let insertAt = this.releasedTo
+    while (insertAt < this.lines.length && this.lines[insertAt]?.seq === null) {
+      insertAt += 1
+    }
+    const entries: HeldOutputLine[] = lines.map((line) => ({
+      seq: null,
+      line,
+      retirementSeq: through
+    }))
+    this.lines.splice(insertAt, 0, ...entries)
   }
 
   /** A line, or (`line` '') only the cursor; past the cap the oldest goes, returning the cut seq and dropped lines. */
