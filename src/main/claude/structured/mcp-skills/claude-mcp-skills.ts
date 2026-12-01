@@ -110,13 +110,18 @@ export class ClaudeMcpSkills {
   }
 
   private async read(sources: ClaudeMcpSkillsSources): Promise<boolean> {
-    const [statuses, settings] = await Promise.all([sources.status(), sources.settings()])
+    const [status, settings] = await Promise.allSettled([sources.status(), sources.settings()])
     const rows: AgentSessionSlashCommand[] = []
     const offers = new Map<string, Offer>()
     // A failed read keeps the last answer, so it can't turn skills an admin turned off back on.
-    this.allowed = skillsAllowed(settings) ?? this.allowed
-    if (this.allowed === true) {
-      const servers = statuses.filter((row) => SERVER_NAME.test(row.name))
+    this.allowed =
+      (settings.status === 'fulfilled' ? skillsAllowed(settings.value) : undefined) ?? this.allowed
+    // Turned off applies even when the servers can't be read; otherwise that failure keeps the list.
+    if (this.allowed === true && status.status === 'rejected') {
+      throw status.reason
+    }
+    if (this.allowed === true && status.status === 'fulfilled') {
+      const servers = status.value.filter((row) => SERVER_NAME.test(row.name))
       const listings = await Promise.all(
         servers.map(async (row) => {
           const server = row.status === 'connected' ? skillsServerOf(row, sources.cwd) : null

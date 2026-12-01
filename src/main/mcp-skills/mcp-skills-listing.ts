@@ -23,6 +23,7 @@ export type McpSkillsListing =
   | { status: 'none' }
   | { status: 'unauthorized' }
 
+const JSON_RPC_INTERNAL_ERROR = -32603
 const MAX_PAGES = 20
 const MAX_SKILLS_PER_SERVER = 512
 const DEFAULT_TTL_MS = 5 * 60_000
@@ -50,8 +51,13 @@ async function listSkills(
     discovered = await connection.request('server/discover', {}, signal)
   } catch (error) {
     // A JSON-RPC error to `server/discover` means a server older than the protocol skills need,
-    // which won't grow one soon. No answer at all may be a slow start, so that is a failure.
-    if (error instanceof McpSkillsRequestError && error.code !== null) {
+    // which won't grow one soon; older servers answer an unknown method with various codes. An
+    // internal error or no answer at all may pass, so those are failures.
+    if (
+      error instanceof McpSkillsRequestError &&
+      error.code !== null &&
+      error.code !== JSON_RPC_INTERNAL_ERROR
+    ) {
       return { listing: { status: 'none' }, ttlMs: MAX_TTL_MS }
     }
     throw error
