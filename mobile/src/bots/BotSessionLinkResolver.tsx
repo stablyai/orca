@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router'
 import { NewWorkspaceLoadingDrawer } from '../new-workspace/NewWorkspaceLoadingDrawer'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { getUiIntlLocale } from '../i18n/ui-intl-locale'
-import { useBotLinkHostAnswers } from './use-bot-link-host-answers'
+import type { BotLinkHostAnswers } from './use-bot-link-host-answers'
 import type { BotSessionLinkTarget } from './bot-link-target'
 import {
   abortWhenNotPending,
@@ -37,17 +37,19 @@ import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-ad
 export function BotSessionLinkResolver({
   link,
   target,
+  gate,
   onDone,
   onFallBack
 }: {
   /** The pending entry this resolver serves; its work stops once that entry is no longer pending. */
   link: PendingBotLink
   target: BotSessionLinkTarget
+  gate: BotLinkHostAnswers
   onDone: () => void
   /** A thread link (no session) that several or no computers answer goes on as the plain bot link. */
   onFallBack: () => void
 }) {
-  const { hosts, answers, computers, clientFor, failed } = useBotLinkHostAnswers()
+  const { hosts, answers, computers, clientFor, failed } = gate
   const openSession = useOpenMobileSession()
   const router = useRouter()
   const t = useMobileTranslation()
