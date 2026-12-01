@@ -228,22 +228,6 @@ mod unix_tests {
 
         let mut collected = String::new();
         let mut prev_seq = 0u64;
-        let daemon_pid = daemon.0.id();
-        let watchdog_done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let wd_flag = watchdog_done.clone();
-        thread::spawn(move || {
-            for _ in 0..200 {
-                if wd_flag.load(std::sync::atomic::Ordering::Acquire) {
-                    return;
-                }
-                thread::sleep(Duration::from_millis(100));
-            }
-            let _ = Command::new("taskkill")
-                .args(["/F", "/PID", &daemon_pid.to_string()])
-                .status();
-            panic!("windows_named_pipe_conpty_and_binary_v1_stream_no_deadlock timed out after 20s");
-        });
-
         let deadline = Instant::now() + Duration::from_secs(5);
         while Instant::now() < deadline && !collected.contains("ORCA_RUST_OK") {
             let (kind, meta, data) = read_binary_frame(&mut stream_s);
@@ -351,7 +335,30 @@ mod unix_tests {
         assert!(pending["payload"]["drainedRecords"].is_array());
         assert!(pending["payload"]["snapshot"].is_object());
 
-        // 7. Fenced kill: wrong incarnation -> refused/replaced; right incarnation -> ended; repeat -> already_exited
+        // 7. Fenced kill: missing inc -> unsupported; attached + requireUnattached -> attached;
+        //    wrong incarnation -> refused/replaced; detach + right incarnation -> ended; repeat -> already_exited
+        send_json(
+            &mut ctrl_w,
+            &json!({ "id": "7z", "type": "kill", "payload": { "sessionId": "s1", "requireUnattached": true } }),
+        );
+        let unsupported = read_json_line(&mut ctrl_r);
+        assert_eq!(unsupported["payload"]["outcome"], "refused");
+        assert_eq!(unsupported["payload"]["reason"], "unsupported");
+
+        send_json(
+            &mut ctrl_w,
+            &json!({ "id": "7y", "type": "kill", "payload": { "sessionId": "s1", "expectedIncarnationId": inc_id, "requireUnattached": true } }),
+        );
+        let attached = read_json_line(&mut ctrl_r);
+        assert_eq!(attached["payload"]["outcome"], "refused");
+        assert_eq!(attached["payload"]["reason"], "attached");
+
+        send_json(
+            &mut ctrl_w,
+            &json!({ "id": "7x", "type": "detach", "payload": { "sessionId": "s1" } }),
+        );
+        assert_eq!(read_json_line(&mut ctrl_r)["ok"], true);
+
         send_json(
             &mut ctrl_w,
             &json!({ "id": "7a", "type": "kill", "payload": { "sessionId": "s1", "expectedIncarnationId": "wrong-inc" } }),
@@ -362,7 +369,7 @@ mod unix_tests {
 
         send_json(
             &mut ctrl_w,
-            &json!({ "id": "7b", "type": "kill", "payload": { "sessionId": "s1", "expectedIncarnationId": inc_id } }),
+            &json!({ "id": "7b", "type": "kill", "payload": { "sessionId": "s1", "expectedIncarnationId": inc_id, "requireUnattached": true } }),
         );
         assert_eq!(read_json_line(&mut ctrl_r)["payload"]["outcome"], "ended");
 
