@@ -1359,7 +1359,7 @@
 3 src/main/startup/plugin-startup/main-process-plugins.ts
 2 src/main/startup/profile-startup/desktop-profile-instance-lock.ts
 5 src/main/startup/profile-startup/profile-state-recovery-preflight.ts
-9 src/main/startup/profile-startup/runtime-owner-lock.ts # one-shot startup owner lock, process identity check, and exit cleanup
+11 src/main/startup/profile-startup/runtime-owner-lock.ts # one-shot startup owner lock, process identity check, and exit cleanup
 2 src/main/startup/profile-startup/single-instance-lock.ts
 12 src/main/startup/pty-startup/main-process-pty-startup.ts
 1 src/main/startup/quit/main-process-quit.ts # superseded-session unlink on a rare memory-only sign-in or rotation stays ordered with the sync saves, sign-out and quit flush (#44285)

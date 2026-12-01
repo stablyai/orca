@@ -305,10 +305,11 @@ export async function acquireRuntimeOwnerLock(
     recordPath,
     record,
     release: () => {
-      if (released) return
-      released = true
-      process.off('exit', onProcessExit)
-      cleanupOwnedLock(record.nonce)
+      if (!released) {
+        released = true
+        process.off('exit', onProcessExit)
+        cleanupOwnedLock(record.nonce)
+      }
     }
   }
   const onProcessExit = (): void => lock.release()
