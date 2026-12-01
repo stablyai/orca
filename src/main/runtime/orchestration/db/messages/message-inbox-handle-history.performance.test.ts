@@ -1,3 +1,4 @@
+import type { SQLInputValue } from 'node:sqlite'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
 
@@ -31,15 +32,15 @@ describe('getAllMessagesForHandle performance contract', () => {
       })
     }
 
-    const capturePrepared = <T>(fn: () => T): { result: T; sql: string; args: unknown[] } => {
+    const capturePrepared = <T>(fn: () => T): { result: T; sql: string; args: SQLInputValue[] } => {
       let capturedSql = ''
-      let capturedArgs: unknown[] = []
+      let capturedArgs: SQLInputValue[] = []
       const realPrepare = db.db.prepare.bind(db.db)
       const spy = vi.spyOn(db.db, 'prepare').mockImplementation((sql: string) => {
         capturedSql = sql
         const stmt = realPrepare(sql)
         const realAll = stmt.all.bind(stmt)
-        vi.spyOn(stmt, 'all').mockImplementation((...args: unknown[]) => {
+        vi.spyOn(stmt, 'all').mockImplementation((...args: SQLInputValue[]) => {
           capturedArgs = args
           return realAll(...args)
         })
