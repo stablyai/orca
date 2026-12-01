@@ -15,12 +15,15 @@ export async function loadAgentListView(): Promise<AgentListView> {
       return DEFAULT_AGENT_LIST_VIEW
     }
     const groupBy = 'groupBy' in parsed ? parsed.groupBy : undefined
+    const showSleeping = 'showSleeping' in parsed ? parsed.showSleeping : undefined
     const showWorkers = 'showWorkers' in parsed ? parsed.showWorkers : undefined
     const unreadOnly = 'unreadOnly' in parsed ? parsed.unreadOnly : undefined
     return {
       groupBy:
         AGENT_LIST_GROUP_BY_CHOICES.find((choice) => choice === groupBy) ??
         DEFAULT_AGENT_LIST_VIEW.groupBy,
+      showSleeping:
+        typeof showSleeping === 'boolean' ? showSleeping : DEFAULT_AGENT_LIST_VIEW.showSleeping,
       showWorkers:
         typeof showWorkers === 'boolean' ? showWorkers : DEFAULT_AGENT_LIST_VIEW.showWorkers,
       unreadOnly: typeof unreadOnly === 'boolean' ? unreadOnly : DEFAULT_AGENT_LIST_VIEW.unreadOnly

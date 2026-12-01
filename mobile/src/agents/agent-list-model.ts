@@ -27,12 +27,14 @@ export type AgentListGroupBy = (typeof AGENT_LIST_GROUP_BY_CHOICES)[number]
 
 export type AgentListView = Readonly<{
   groupBy: AgentListGroupBy
+  showSleeping: boolean
   showWorkers: boolean
   unreadOnly: boolean
 }>
 
 export const DEFAULT_AGENT_LIST_VIEW: AgentListView = {
   groupBy: 'status',
+  showSleeping: true,
   showWorkers: true,
   unreadOnly: false
 }
@@ -95,7 +97,7 @@ export function buildAgentList(
   const { view } = options
   const hosts = input.hosts
     .filter((host) => options.hostFilter === null || host.id === options.hostFilter)
-    .map((host) => hostAgents(input, host.id))
+    .map((host) => hostAgents(input, host.id, !view.showSleeping))
   // With no desktop read this session, an empty list says nothing about running agents.
   const anyLive = hosts.some((host) => host.live)
   const nameDesktop = input.hosts.length > 1 && options.hostFilter === null

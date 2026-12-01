@@ -27,6 +27,7 @@ type FilterProps = {
 function agentsFilterCount(view: AgentListView): number {
   return [
     view.groupBy !== DEFAULT_AGENT_LIST_VIEW.groupBy,
+    view.showSleeping !== DEFAULT_AGENT_LIST_VIEW.showSleeping,
     view.unreadOnly !== DEFAULT_AGENT_LIST_VIEW.unreadOnly,
     view.showWorkers !== DEFAULT_AGENT_LIST_VIEW.showWorkers
   ].filter(Boolean).length
@@ -128,6 +129,11 @@ function AgentsFilterSheet({
       </ListGroup>
       <SectionHeader title={t('agents.filterSheet.show', 'Show')} />
       <ListGroup>
+        <SwitchRow
+          label={t('hostScreen.workspaceOptionsSheet.showSleeping', 'Sleeping')}
+          value={view.showSleeping}
+          onChange={(showSleeping) => onViewChange({ ...view, showSleeping })}
+        />
         <SwitchRow
           label={t('agents.options.unreadOnly', 'Unread only')}
           value={view.unreadOnly}
