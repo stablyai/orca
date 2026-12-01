@@ -35,6 +35,7 @@ import {
 } from '../../db/worker-presence/worker-presence-store'
 import { resolveTerminalWorkerDispatch } from './terminal-worker-dispatch'
 import { terminalRequestError } from './terminal-request-error'
+import { endsWorkerAttempt, settleFailedWorkerTurn } from './worker-turn-failure-settlement'
 export { resolveTerminalWorkerDispatch }
 
 export type TerminalWorkerTurnStopsDeps = WorkerTurnStopReportDeps & {
@@ -173,6 +174,19 @@ export class TerminalWorkerTurnStops {
     }
     // A failed turn already reported while its children ran is the same failure once they settle.
     const reportedFence = reportedFailedLeadFence(resolved.db, resolved.target, stop.row, reason)
+    const turnKey = reportedFence ?? `${incarnation}:${stop.row.stateStartedAt}`
+    if (
+      requestError &&
+      endsWorkerAttempt(requestError) &&
+      settleFailedWorkerTurn(
+        resolved.db,
+        resolved.target,
+        { from: resolved.handle, turnKey, requestError },
+        this.deps
+      )
+    ) {
+      return
+    }
     const sent = observeWorker(
       resolved.db,
       resolved.target,

@@ -215,23 +215,21 @@ async function startWorker({
   const reportExit = () => current.host.handleAdapterEvent(exit)
   const endTimeline = () =>
     timeline.apply([{ type: 'session.ended', verdict: { state: 'interrupted', completedAt: NOW } }])
-  const finishAtUsageLimit = async (
+  const finishAtUsageLimit = (
     turn = 'work',
     usageLimit: { resetsAt?: number } = { resetsAt: NOW + 60_000 }
+  ) => finishOnFailure(agentSessionFailureFact('usageLimitReached', { usageLimit }), turn)
+  const finishOnFailure = async (
+    fact: ReturnType<typeof agentSessionFailureFact>,
+    turn = 'work'
   ) => {
     timeline.apply([
       ...(turn === 'work' ? [] : [{ type: 'turn.open' as const, turn, at: NOW }]),
       {
         type: 'item.open',
-        item: `usage-limit-${turn}`,
+        item: `failure-${turn}`,
         join: { turn },
-        body: {
-          kind: 'status',
-          ...agentSessionFailureWords(
-            agentSessionFailureFact('usageLimitReached', { usageLimit }),
-            { surface: 'row' }
-          )
-        }
+        body: { kind: 'status', ...agentSessionFailureWords(fact, { surface: 'row' }) }
       },
       {
         type: 'turn.end',
@@ -294,6 +292,7 @@ async function startWorker({
     project,
     endTimeline,
     finishAtUsageLimit,
+    finishOnFailure,
     writePartialReply,
     readReports,
     reportExit,
@@ -308,6 +307,18 @@ async function startWorker({
     mailWorker
   }
 }
+
+it('settles the attempt as failed and tells its coordinator when a turn ends on an unrecoverable provider failure', async () => {
+  const worker = await startWorker()
+  await worker.finishOnFailure(agentSessionFailureFact('providerResponseFailed'))
+
+  expect(await worker.readReports()).toMatchObject([
+    { dispatchId: worker.dispatch.id, failureKind: 'providerResponseFailed', outcome: 'failed' }
+  ])
+  expect(worker.database.getDispatchContextById(worker.dispatch.id)?.status).toBe('failed')
+  expect(worker.database.getWorkerDispatch(worker.dispatch.id)?.state).toBe('failed')
+  expect(worker.database.getTask(worker.task.id)?.status).toBe('failed')
+})
 
 it('reports the same interrupted request once and offers in-place resume after the adapter settles it first', async () => {
   const worker = await startWorker()

@@ -7,6 +7,7 @@ import type {
   DispatchContextRow,
   RemoteDispatchAttachmentRow
 } from '../../db/orchestration-records'
+import { relayWorkerMail } from './worker-relay-mail'
 import { escalateWorkerFailure } from '../reports/worker-failure-escalation'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 import type { WorkerApprovalPayload } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
@@ -278,31 +279,6 @@ function relayWorkerReport(
     coordinatorApprovals: deps.coordinatorApprovals?.() === true
   })
   return relayWorkerMail(db, attachment, { id, from: stop.from, subject, body, payload })
-}
-
-/** Queues worker mail for its Run home, which imports it into the coordinator's Run and wakes it. */
-export function relayWorkerMail(
-  db: OrchestrationDb,
-  attachment: Pick<RemoteDispatchAttachmentRow, 'dispatch_id' | 'task_id'>,
-  mail: WorkerReportMail & { from: string; body: string; notice?: true }
-): true {
-  db.enqueueFederationRelay({
-    dispatchId: attachment.dispatch_id,
-    direction: 'to_home',
-    kind: 'escalation',
-    messageId: mail.id,
-    payload: JSON.stringify({
-      from: mail.from,
-      subject: mail.subject,
-      body: mail.body,
-      type: mail.notice ? 'status' : 'escalation',
-      priority: mail.notice ? 'normal' : 'high',
-      threadId: null,
-      // Relayed payloads travel as strings, as a worker's own `send` relays them.
-      payload: JSON.stringify({ taskId: attachment.task_id, ...mail.payload })
-    })
-  })
-  return true
 }
 
 const FAILED_LEAD_FENCE_PREFIX = 'failed-lead:'

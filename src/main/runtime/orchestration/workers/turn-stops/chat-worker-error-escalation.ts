@@ -14,7 +14,14 @@ import type { DispatchContextRow } from '../../db/orchestration-records'
 import { observeWorker } from './worker-presence-report'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { redactFailure } from './worker-turn-stop-wording'
-import { presenceReportId, type WorkerTurnStopReportDeps } from './worker-turn-stop-report'
+import {
+  presenceReportId,
+  workerTurnStopDispatchId,
+  type WorkerRequestError,
+  type WorkerTurnStopDispatch,
+  type WorkerTurnStopReportDeps
+} from './worker-turn-stop-report'
+import { endsWorkerAttempt, settleFailedWorkerTurn } from './worker-turn-failure-settlement'
 import { readChatWorkerUsageLimit } from './chat-worker-usage-limit-read'
 import { parsePayload } from './chat-worker-usage-limit-stall-report'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
@@ -40,6 +47,18 @@ export function chatWorkerDispatches(sessionId: string, db: OrchestrationDb): Ch
     found.push({ dispatch, from: worker.handle })
   }
   return found
+}
+
+/** A paired server's structured worker: its Dispatch lives at the Run home, held here as an attachment. */
+function chatWorkerRemoteAttachment(
+  sessionId: string,
+  db: OrchestrationDb
+): { target: WorkerTurnStopDispatch; worker: string } | null {
+  const worker = resolveStructuredWorkerIdentityForSession(sessionId, db)
+  const attachment = worker?.paneKey && db.findActiveRemoteAttachmentForPane(worker.paneKey)
+  return worker && attachment
+    ? { target: { kind: 'remote', attachment }, worker: worker.handle }
+    : null
 }
 
 /** The id builds before the presence table gave a failed request's report. */
@@ -133,12 +152,17 @@ export async function escalateChatWorkerError(
   try {
     const db = deps.getDb()
     const targets = db ? chatWorkerDispatches(request.sessionId, db) : []
-    if (!db || targets.length === 0) {
+    const remote =
+      db && targets.length === 0 ? chatWorkerRemoteAttachment(request.sessionId, db) : null
+    if (!db || (targets.length === 0 && !remote)) {
       return
     }
     // What the worker did next is the newer fact: a retry it started meanwhile is not stopped.
     const seen = new Map(
-      targets.map(({ dispatch }) => [dispatch.id, readWorkerPresence(db, dispatch.id)?.generation])
+      [
+        ...targets.map(({ dispatch }) => dispatch.id),
+        ...(remote ? [workerTurnStopDispatchId(remote.target)] : [])
+      ].map((id) => [id, readWorkerPresence(db, id)?.generation])
     )
     const error = await readChatRequestError(request).catch((error: unknown) => {
       if (error instanceof AgentSessionJournalError && error.code === 'journal_closed') {
@@ -160,6 +184,47 @@ export async function escalateChatWorkerError(
       kind === 'usageLimitReached' && request.kind === 'turn'
         ? await readChatWorkerUsageLimit(request.sessionId, request.id)
         : null
+    const requestError: WorkerRequestError = {
+      text,
+      ...(detail ? { detail } : {}),
+      ...(kind ? { kind } : {}),
+      ...(limit ? { usageLimit: limit } : {}),
+      facts: {
+        sessionId: request.sessionId,
+        agent: request.agent,
+        turnOutcome: request.outcome,
+        requestId: request.id,
+        ...(kind ? { failureKind: kind } : {}),
+        error: text,
+        ...(detail ? { detail } : {}),
+        ...(limit?.resetsAt !== undefined
+          ? { resetsAt: new Date(limit.resetsAt).toISOString() }
+          : {}),
+        ...(limit?.continuesAt !== undefined
+          ? { continuesAt: new Date(limit.continuesAt).toISOString() }
+          : {}),
+        ...(limit?.continues ? { orcaContinues: true } : {})
+      }
+    }
+    // The turn ended on a failure its provider's own retries could not recover: the attempt is over.
+    const turnFailure =
+      request.kind === 'turn' && request.outcome === 'failure' && endsWorkerAttempt(requestError)
+        ? { turnKey: `${request.sessionId}:${request.id}`, requestError }
+        : null
+    if (remote) {
+      // Read again after the journal read: the worker may have reported, or been stopped, meanwhile.
+      const current = chatWorkerRemoteAttachment(request.sessionId, db)
+      const dispatchId = workerTurnStopDispatchId(remote.target)
+      if (
+        turnFailure &&
+        current &&
+        workerTurnStopDispatchId(current.target) === dispatchId &&
+        !movedOnSince(db, dispatchId, seen.get(dispatchId))
+      ) {
+        settleFailedWorkerTurn(db, current.target, { ...turnFailure, from: current.worker }, deps)
+      }
+      return
+    }
     // A worker an earlier Orca started that can't come back after the restart: nothing runs it, and each
     // mail would only fail the same restart again, so the Dispatch fails once and its Task can start
     // again. Unknown liveness is no proof, and a worker of this Orca, or a chat assigned a Task directly
@@ -213,6 +278,17 @@ export async function escalateChatWorkerError(
         )
         continue
       }
+      if (
+        turnFailure &&
+        settleFailedWorkerTurn(
+          db,
+          { kind: 'local', dispatch: current },
+          { ...turnFailure, from },
+          deps
+        )
+      ) {
+        continue
+      }
       observeWorker(
         db,
         { kind: 'local', dispatch },
@@ -226,33 +302,7 @@ export async function escalateChatWorkerError(
           ...(limit?.continues && lastReportWasUsageLimit(db, dispatch, from)
             ? { unreported: true as const }
             : {}),
-          rest: {
-            from,
-            reason: 'errored',
-            lastOutput: undefined,
-            requestError: {
-              text,
-              ...(detail ? { detail } : {}),
-              ...(kind ? { kind } : {}),
-              ...(limit ? { usageLimit: limit } : {}),
-              facts: {
-                sessionId: request.sessionId,
-                agent: request.agent,
-                turnOutcome: request.outcome,
-                requestId: request.id,
-                ...(kind ? { failureKind: kind } : {}),
-                error: text,
-                ...(detail ? { detail } : {}),
-                ...(limit?.resetsAt !== undefined
-                  ? { resetsAt: new Date(limit.resetsAt).toISOString() }
-                  : {}),
-                ...(limit?.continuesAt !== undefined
-                  ? { continuesAt: new Date(limit.continuesAt).toISOString() }
-                  : {}),
-                ...(limit?.continues ? { orcaContinues: true } : {})
-              }
-            }
-          }
+          rest: { from, reason: 'errored', lastOutput: undefined, requestError }
         },
         deps
       )
