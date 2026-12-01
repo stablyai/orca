@@ -140,14 +140,16 @@ export function ZcodeUsageSection({
           ) : null}
         </ListGroup>
       </View>
-      <ConfirmModal
-        visible={confirmation !== null}
-        title={confirmation?.title ?? ''}
-        message={confirmation?.message}
-        confirmLabel={confirmation?.confirmLabel ?? t('accounts.zcode.confirmReset', 'Use reset')}
-        onConfirm={acceptReset}
-        onCancel={cancelReset}
-      />
+      {confirmation !== null ? (
+        <ConfirmModal
+          visible
+          title={confirmation.title}
+          message={confirmation.message}
+          confirmLabel={confirmation.confirmLabel ?? t('accounts.zcode.confirmReset', 'Use reset')}
+          onConfirm={acceptReset}
+          onCancel={cancelReset}
+        />
+      ) : null}
     </>
   )
 }
