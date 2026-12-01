@@ -11,6 +11,54 @@ import type {
   BrowserScreencastOptions,
   BrowserScreencastViewport
 } from './browser-screencast-stream-types'
+import type { BrowserScreencastLaneController } from './browser-screencast-lane'
+
+/** Coalesces viewport re-emulation bursts to latest-wins (1 in-flight + at most 1 queued). */
+export function createBrowserScreencastReemulateScheduler(deps: {
+  enqueue: (work: () => Promise<void>) => Promise<void>
+  isInactive: () => boolean
+  invalidateDeviceMetrics: () => void
+  applyDeviceMetrics: () => Promise<void>
+  getActiveLanes: () => BrowserScreencastLaneController[]
+}): () => Promise<void> {
+  let queuedReemulate: Promise<void> | null = null
+  let epoch = 0
+  return (): Promise<void> => {
+    epoch += 1
+    if (queuedReemulate) {
+      return queuedReemulate
+    }
+    const queued = deps.enqueue(async () => {
+      if (queuedReemulate === queued) {
+        queuedReemulate = null
+      }
+      if (deps.isInactive()) {
+        return
+      }
+      const runEpoch = epoch
+      // Viewer-initiated viewport updates always re-assert metrics in case another writer changed them.
+      deps.invalidateDeviceMetrics()
+      // Apply metrics outside snapshot capture's catch so CDP failures propagate to the caller.
+      await deps.applyDeviceMetrics()
+      if (deps.isInactive() || runEpoch !== epoch) {
+        return
+      }
+      const [first, ...rest] = deps.getActiveLanes()
+      if (!first) {
+        return
+      }
+      await first.reemulate()
+      if (deps.isInactive() || runEpoch !== epoch) {
+        return
+      }
+      for (const lane of rest) {
+        void lane.reemulate().catch(() => {})
+      }
+    })
+    queuedReemulate = queued
+    return queued
+  }
+}
 
 export type BrowserScreencastEmulatedViewport = {
   /** A viewer asked for this viewport; the guest view limit may shrink what is emulated. */

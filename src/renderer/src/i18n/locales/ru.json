@@ -986,7 +986,7 @@
         "gitBlameKeywordAuthor": "автор",
         "gitBlameKeywordCommit": "коммит",
         "gitBlameToggleDescription": "Показывать автора и давность строки под курсором. Нажмите, чтобы открыть коммит.",
-        "antigravityToggleDescription": "Отключено по умолчанию. Официально не поддерживается Antigravity; включайте на свое усмотрение."
+        "antigravityToggleDescription": "Показывать использование подписки Antigravity для активного рабочего пространства."
       },
       "menuBarIcon": {
         "description": "Держать значок Orca и индикатор активности в строке меню macOS.",
@@ -1697,12 +1697,24 @@
       "connectorOnlyYou": "Только вы",
       "memorySource": "Из {{source}}",
       "tidyUp": {
-        "readChats": "прочитано чатов: {{count}}",
+        "readChats_one": "прочитан {{count}} чат",
+        "readChats_few": "прочитано {{count}} чата",
+        "readChats_many": "прочитано {{count}} чатов",
+        "readChats_other": "прочитано {{count}} чата",
         "took": "заняло {{value}} мин",
-        "merged": "Объединено повторяющихся строк: {{count}}",
+        "merged_one": "Объединена {{count}} повторяющаяся строка",
+        "merged_few": "Объединены {{count}} повторяющиеся строки",
+        "merged_many": "Объединено {{count}} повторяющихся строк",
+        "merged_other": "Объединено {{count}} повторяющейся строки",
         "replaced": "Помечено как заменённое: {{fact}}",
-        "filed": "Строк перенесено в memory/{{topic}}.md: {{count}}",
-        "moved": "Старых строк перенесено в memory/archive.md: {{count}}",
+        "filed_one": "{{count}} строка перенесена в memory/{{topic}}.md",
+        "filed_few": "{{count}} строки перенесены в memory/{{topic}}.md",
+        "filed_many": "{{count}} строк перенесено в memory/{{topic}}.md",
+        "filed_other": "{{count}} строки перенесено в memory/{{topic}}.md",
+        "moved_one": "{{count}} старая строка перенесена в memory/archive.md",
+        "moved_few": "{{count}} старые строки перенесены в memory/archive.md",
+        "moved_many": "{{count}} старых строк перенесено в memory/archive.md",
+        "moved_other": "{{count}} старой строки перенесено в memory/archive.md",
         "reviewTitleNight": "Уборка прошлой ночью",
         "reviewTitle": "Последняя уборка",
         "learned": "Узнано из чатов",
@@ -1728,7 +1740,10 @@
         "every": "Как часто",
         "everyDescriptionAwake": "Если в это время компьютер спит, уборка запустится, как только он выйдет из сна. Только после ночей с новыми чатами. Каждая уборка расходует ваш тариф {{agent}}, как короткий чат.",
         "lastTidied": "Последняя уборка",
-        "changes": "Изменений: {{count}}",
+        "changes_one": "{{count}} изменение",
+        "changes_few": "{{count}} изменения",
+        "changes_many": "{{count}} изменений",
+        "changes_other": "{{count}} изменения",
         "review": "Просмотреть",
         "never": "Пока нет. Первая будет после ночи с новыми чатами.",
         "whileRunning": "Orca должна быть запущена на этом компьютере.",
@@ -6810,10 +6825,6 @@
           "UsageDisplayToggle": {
             "showRemaining": "Показать оставшийся лимит",
             "showUsed": "Показать использованный лимит"
-          },
-          "AntigravityUsageNoticeRow": {
-            "aboutAria": "Об использовании Antigravity",
-            "whyOptIn": "Проверка использования отключена по умолчанию. Antigravity в Orca продолжает работать как обычно и без этого."
           }
         }
       },
@@ -11878,7 +11889,7 @@
             "e8d2710689": "Использование Muse",
             "aff6e6afdf": "Шрифт IDE",
             "ba1f9d39a6": "Использование Antigravity",
-            "antigravityUsageDescription": "Показывать использование Antigravity в строке состояния (отключено по умолчанию, опционально).",
+            "antigravityUsageDescription": "Показывать использование подписки Antigravity в строке состояния.",
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google"
           }
@@ -14905,7 +14916,10 @@
           "cancel": "Отмена",
           "confirm": "Перезапустить",
           "terminalsUnknown": "Orca не удалось определить, работают ли терминалы на этом сервере, поэтому сервер Orca не был перезапущен.",
-          "terminalsRunning": "На этом сервере ещё работают терминалы: {{count}}. Закройте их, затем перезапустите сервер Orca."
+          "terminalsRunning_one": "На этом сервере ещё работает {{count}} терминал. Закройте его, затем перезапустите сервер Orca.",
+          "terminalsRunning_few": "На этом сервере ещё работают {{count}} терминала. Закройте их, затем перезапустите сервер Orca.",
+          "terminalsRunning_many": "На этом сервере ещё работают {{count}} терминалов. Закройте их, затем перезапустите сервер Orca.",
+          "terminalsRunning_other": "На этом сервере ещё работают терминалы: {{count}}. Закройте их, затем перезапустите сервер Orca."
         },
         "RuntimeRepairDialog": {
           "title": "Повторное сопряжение с {{name}}",
@@ -23798,10 +23812,6 @@
         "elsewhereSpoken_few": "В других чатах выполняется {{count}} исполнителя",
         "elsewhereSpoken_many": "В других чатах выполняется {{count}} исполнителей",
         "elsewhereSpoken_other": "В других чатах выполняется {{count}} исполнителя",
-        "moreChats_one": "Ещё {{count}} чат",
-        "moreChats_few": "Ещё {{count}} чата",
-        "moreChats_many": "Ещё {{count}} чатов",
-        "moreChats_other": "Ещё {{count}} чата",
         "otherChats": "Другие чаты",
         "untitledChat": "Чат без названия"
       },
@@ -26617,10 +26627,6 @@
         "bodyFreshCount_many": "{{count}} из них начнут новые разговоры, поскольку Orca не знает, в каких разговорах они были.",
         "body_few": "{{count}} сессии Antigravity всё ещё работают с прежней учётной записью ({{previous}}). После перезапуска каждый разговор продолжится с выбранной учётной записью ({{next}}). Занятые сессии прерывают текущую работу и перезапускаются сразу.",
         "body_many": "{{count}} сессий Antigravity всё ещё работают с прежней учётной записью ({{previous}}). После перезапуска каждый разговор продолжится с выбранной учётной записью ({{next}}). Занятые сессии прерывают текущую работу и перезапускаются сразу."
-      },
-      "usageMeter": {
-        "title": "Показывать использование Antigravity",
-        "description": "Официально не поддерживается Antigravity. Включайте на свое усмотрение."
       }
     },
     "claude": {
@@ -32109,25 +32115,5 @@
     "itemNeedsYou": "Ждёт вас",
     "accessContextExpires": "Запрос доступа · {{source}} · Истекает через {{left}}",
     "toDo": "К действию"
-  },
-  "antigravity": {
-    "usage": {
-      "toast": {
-        "enabledTitle": "Использование Antigravity включено",
-        "enabledDescription": "Вы можете отключить это в любой момент в меню использования.",
-        "disabledTitle": "Использование Antigravity отключено",
-        "disabledDescription": "Antigravity в Orca продолжает работать как обычно."
-      },
-      "disclaimer": {
-        "title": "Показывать использование Antigravity на этом устройстве?",
-        "body": "Проверка использования Antigravity из сторонних приложений официально не поддерживается, поэтому по умолчанию она отключена. Включение сохраняет этот выбор на этом устройстве и проверяет аккаунт agy, в который выполнен вход здесь; удаленные хосты сохраняют собственные настройки.",
-        "reassure": "Antigravity в Orca продолжает работать как обычно и без этого.",
-        "cancel": "Отмена",
-        "confirm": "Включить"
-      },
-      "submenuNote": "Официально не поддерживается. Включено на ваше усмотрение.",
-      "turnOff": "Отключить использование",
-      "turnOnAction": "Включить…"
-    }
   }
 }

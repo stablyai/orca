@@ -28,6 +28,17 @@ export function capJournalToolOutputEdges(
   return `${clampUtf8TextPrefix(prefix, half)}${marker}${clampUtf8TextTail(suffix, half).text}`
 }
 
+/** The cut copy this cap keeps of a whole output, byte-identical to a saved cut row's text. */
+export function capToolOutputText(
+  text: string,
+  byteLength = Buffer.byteLength(text, 'utf8')
+): string {
+  if (isUtf8ByteLengthWithinLimit(text, JOURNAL_TOOL_OUTPUT_CAP_BYTES)) {
+    return text
+  }
+  return capJournalToolOutputEdges(text, text, byteLength)
+}
+
 /**
  * The saved row keeps an output's first and last bytes; the middle is gone for good, as in a
  * terminal's scrollback. An output a previous revision already saved whole is never cut later.
@@ -54,7 +65,7 @@ export function capJournalToolOutput<T extends AgentJournalRenderItem>(
   ) {
     return item
   }
-  const head = capJournalToolOutputEdges(output.head, output.head, output.byteLength)
+  const head = capToolOutputText(output.head, output.byteLength)
   return { ...item, body: { ...body, output: { ...output, head, truncated: true } } }
 }
 

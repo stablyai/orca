@@ -7,8 +7,11 @@ import type { PipedProcessSpawner } from '@orca/process-host/process-spec'
 import { spawnProcess } from '@orca/process-host'
 import { createRequire } from 'node:module'
 import { access, constants } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
-import { currentWorkerEntryLayout } from '../../worker-threads/worker-thread-entry-path'
+import { dirname, join } from 'node:path'
+import {
+  currentWorkerEntryLayout,
+  resolveDevCheckoutRoot
+} from '../../worker-threads/worker-thread-entry-path'
 
 export async function journalLegacyFileLockPath(): Promise<string> {
   const name = process.platform === 'win32' ? 'journal-file-lock.exe' : 'journal-file-lock'
@@ -22,7 +25,9 @@ export async function journalLegacyFileLockPath(): Promise<string> {
     await access(staged)
     return staged
   } catch {
-    return resolve('native/journal-file-lock/.build', name)
+    // Never resolve relative to process.cwd(): a cloned repo could plant native/journal-file-lock/.build there.
+    const checkoutRoot = resolveDevCheckoutRoot(layout)
+    return checkoutRoot ? join(checkoutRoot, 'native/journal-file-lock/.build', name) : staged
   }
 }
 
