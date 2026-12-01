@@ -16,7 +16,8 @@ import {
   agentMessageHeading,
   agentMessagePrimarySender,
   agentMessageCanCopy,
-  agentMessageSenderCanOpen
+  agentMessageSenderCanOpen,
+  agentMessageHeadingNamesRecipient
 } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
 import {
   foldedMailCard,
