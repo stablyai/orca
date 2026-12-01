@@ -35,7 +35,10 @@ export async function launchAutomationChatAgent(
   request: AutomationChatLaunchRequest
 ): Promise<AutomationChatAgentLaunch> {
   try {
-    return await enrichAutomationRunTarget(runtime, await launchChat(runtime, request))
+    const accepted = await launchChat(runtime, request)
+    // Display lookups after this never fail a run whose prompt the agent took.
+    request.gate.accept({ ...accepted })
+    return await enrichAutomationRunTarget(runtime, accepted)
   } catch (error) {
     // A disabled agent refuses before anything starts, so its own words say what to change.
     if (

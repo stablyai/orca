@@ -1,6 +1,8 @@
 // Every automation launch path receives one gate and asks it right before it starts an agent, sends a
 // prompt, or delivers results, so a run that already failed (a launch step timed out) never acts late.
 
+import type { AutomationLaunch } from './automation-launch'
+
 const WITHDRAWN = 'This run had already failed to start, so Orca withdrew it.'
 
 export class AutomationLaunchWithdrawnError extends Error {
@@ -17,13 +19,17 @@ export type AutomationLaunchGate = {
   open(): boolean
   /** Throws AutomationLaunchWithdrawnError when the gate is closed. */
   check(): void
+  /** The agent took the prompt: a step limit that runs out after this records this launch instead
+   *  of failing the run, so optional lookups after acceptance never decide its outcome. */
+  accept(launch: AutomationLaunch): void
 }
 
 /** `stillWaiting` is read synchronously; a throw counts as no longer waiting. */
 export function createAutomationLaunchGate(
   stillWaiting: () => boolean
-): AutomationLaunchGate & { withdraw(): void } {
+): AutomationLaunchGate & { withdraw(): void; accepted(): AutomationLaunch | null } {
   const controller = new AbortController()
+  let accepted: AutomationLaunch | null = null
   const withdraw = (): void => {
     if (!controller.signal.aborted) {
       controller.abort(new AutomationLaunchWithdrawnError())
@@ -52,6 +58,10 @@ export function createAutomationLaunchGate(
         throw new AutomationLaunchWithdrawnError()
       }
     },
-    withdraw
+    withdraw,
+    accept: (launch) => {
+      accepted ??= launch
+    },
+    accepted: () => accepted
   }
 }

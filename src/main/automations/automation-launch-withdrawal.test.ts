@@ -142,14 +142,15 @@ async function failThenWake(
 
 function agentIdentityDispatcher(
   chats: ReturnType<typeof botChatSessions>,
-  groups?: BotGroupRuntime
+  groups?: BotGroupRuntime,
+  nameSession: () => Promise<void> = async () => {}
 ) {
   const sessions = {
     ...botAutomationSessions({
       chats,
       chatTakingMail: async () => null,
       startSession: async () => 'unused',
-      nameSession: async () => {},
+      nameSession,
       sendToGroupRoom: (owner, sessionId, text, run) => {
         if (!groups) {
           throw new Error('no group rooms here')
@@ -721,5 +722,85 @@ describe('a launch step that timed out is withdrawn', () => {
     await vi.advanceTimersByTimeAsync(1_000)
 
     expect(launchAgentTerminal).not.toHaveBeenCalled()
+  })
+
+  it('never fails a run whose new conversation took the prompt while its rename is slow', async () => {
+    const { store, automation } = await storeWith({
+      bot: { botId: bot.id, runsIn: 'new', resultsTo: 'chat' }
+    })
+    const { dispatcher } = agentIdentityDispatcher(
+      botChatSessions({
+        bots: { list: () => [bot], setChatSession: async () => bot },
+        host: () => new Promise(() => {}),
+        createChat: async () => {},
+        showTab: async () => {},
+        closeChat: async () => ({ stopped: true }),
+        dropUnreadMail: async () => {}
+      }),
+      undefined,
+      () => new Promise(() => {})
+    )
+    const service = new AutomationService(store, { botDispatcher: dispatcher })
+
+    const started = await service.runNow(automation.id)
+    await vi.advanceTimersByTimeAsync(STRUCTURED_AGENT_SESSION_START_WAIT_MS + 1_000)
+
+    const run = store.listAutomationRuns(automation.id).find((entry) => entry.id === started.id)
+    expect(run).toMatchObject({ status: 'completed', chatSessionId: 'unused' })
+    service.stop()
+  })
+
+  it('records a reused chat that took the prompt as dispatched when opening its tab is slow', async () => {
+    const { store, automation } = await storeWith({
+      launchSetupPatch: { surface: 'chat' },
+      reuseSession: true
+    })
+    const previous: AutomationRun = {
+      ...store.createAutomationRun(automation, Date.parse('2026-11-30T09:00:00Z'), 'scheduled'),
+      sessionKind: 'chat',
+      chatSessionId: 'chat-1'
+    }
+    const send = vi.fn(async () => ({ ok: true }))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: chat reuse calls only send and revealSession on the host
+    const reuseHost = {
+      send,
+      revealSession: () => new Promise(() => {})
+    } as unknown as Parameters<typeof setStructuredAgentSessionHost>[0]
+    setStructuredAgentSessionHost(reuseHost)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: chat reuse reads only these before its send
+    const runtime = {
+      openAgentSessionRecordStore: async () => ({
+        readOnly: false,
+        selectWritableRecord: () => ({ kind: 'writable' }),
+        isSessionUnreadable: () => false,
+        getConversation: () => ({
+          provider: 'claude',
+          location: { workspaceId: 'r1::wt1' },
+          currentFence: 1
+        })
+      }),
+      ensureStructuredAgentSessionHost: async () => {}
+    } as unknown as OrcaRuntimeService
+    const service = new AutomationService(store, {
+      terminalLauncher: {
+        launch: async () => ({ workspaceId: 'r1::wt1', terminalSessionId: 'unused' }),
+        available: () => true
+      },
+      chatDispatcher: (request) =>
+        launchAutomationChatAgent(runtime, { ...request, runs: [previous] })
+    })
+
+    const run = await failThenWake(
+      service,
+      store,
+      automation.id,
+      STRUCTURED_AGENT_SESSION_START_WAIT_MS,
+      () => {}
+    )
+
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(run).toMatchObject({ status: 'dispatched', chatSessionId: 'chat-1' })
+    setStructuredAgentSessionHost(null)
+    service.stop()
   })
 })

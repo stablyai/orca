@@ -202,6 +202,10 @@ async function install(
       logger
     })
   )
+  // An attempt given up on while the record store opened must not register a catalog owner.
+  if (attempt.abandoned) {
+    throw new Error(INSTALL_ABANDONED)
+  }
   const catalogOwner = await ensureStructuredAgentModelCatalogOwner(deps)
   try {
     // Without the Arguments source there is nothing to fill from; missing modes run Ask.

@@ -93,8 +93,8 @@ export function botAutomationSessions(
         named,
         ...(beforeFirstMessage || beforeDelivery ? [{ beforeFirstMessage, beforeDelivery }] : [])
       )
-      // The prompt is already in: a failed rename must not disown the run's session.
-      await deps.nameSession(sessionId, title).catch((error: unknown) => {
+      // The prompt is already in: a failed or slow rename must not disown the run's session.
+      void deps.nameSession(sessionId, title).catch((error: unknown) => {
         console.warn('[bots] could not name an automation conversation', error)
       })
       return {

@@ -92,6 +92,7 @@ export async function reuseAutomationChat(
         }
       )
       if (sent.ok) {
+        gate.accept({ ...target })
         await openReusedAutomationChat(runtime, host, id)
         return target
       }

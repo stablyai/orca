@@ -40,8 +40,12 @@ vi.mock('../runtime/agent-session/records/agent-session-record-store-slot', asyn
     return new Promise((resolve) => (recordStoreOpens.finish = () => resolve({ store: {} })))
   }
 }))
+const catalogOwners = vi.hoisted(() => ({ created: 0 }))
 vi.mock('../runtime/agent-session/model-catalog/structured-agent-model-catalog-wiring', () => ({
-  ensureStructuredAgentModelCatalogOwner: async () => ({}),
+  ensureStructuredAgentModelCatalogOwner: async () => {
+    catalogOwners.created += 1
+    return {}
+  },
   stopStructuredAgentModelCatalogOwner: async () => {}
 }))
 vi.mock('../native-chat/conversation-files/native-chat-scratch-folder-migration', () => ({
@@ -452,5 +456,7 @@ describe('a run that never launches', () => {
     recordStoreOpens.finish()
     await vi.advanceTimersByTimeAsync(1_000)
     expect(installOnJournal).toHaveBeenCalledTimes(1)
+    // Only the fresh install made a catalog owner; the abandoned one stopped before it.
+    expect(catalogOwners.created).toBe(1)
   })
 })

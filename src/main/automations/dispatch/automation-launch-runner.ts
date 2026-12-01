@@ -108,26 +108,31 @@ export async function runAutomationLaunch<Target extends RunTarget>(
   } catch (error) {
     // Its own limit, or a wait inside it on one (the chat host install), ran out.
     const expired = error instanceof AwakeDeadlineError
-    if (expired) {
-      gate.withdraw()
+    // The agent already took the prompt; only optional lookups after that were slow.
+    const accepted = expired ? gate.accepted() : null
+    if (!accepted) {
+      if (expired) {
+        gate.withdraw()
+      }
+      const refusal =
+        error instanceof AutomationDispatchRefusedError
+          ? error.failure
+          : heldForStoppedWslDistro(error)
+      const failed = ctx.transition({
+        status: refusal ? 'skipped_unavailable' : 'dispatch_failed',
+        workspaceId: automation.workspaceId,
+        ...(error instanceof AutomationRunLaunchError ? error.target : {}),
+        // A partial start produced the agent's terminal or session before failing, so it
+        // counts as launched at the dispatch-start time.
+        ...(error instanceof AutomationRunLaunchError && openedAgent(error.target)
+          ? { launchedAt: dispatchedAt }
+          : {}),
+        ...(automation.surface === 'chat' ? { dispatchedAt, precheckResult } : {}),
+        ...(refusal ?? (expired ? handOff.failure : { error: describeDispatchError(error) }))
+      })
+      return expired ? timedOut(ctx, failed) : failed.run
     }
-    const refusal =
-      error instanceof AutomationDispatchRefusedError
-        ? error.failure
-        : heldForStoppedWslDistro(error)
-    const failed = ctx.transition({
-      status: refusal ? 'skipped_unavailable' : 'dispatch_failed',
-      workspaceId: automation.workspaceId,
-      ...(error instanceof AutomationRunLaunchError ? error.target : {}),
-      // A partial start produced the agent's terminal or session before failing, so it
-      // counts as launched at the dispatch-start time.
-      ...(error instanceof AutomationRunLaunchError && openedAgent(error.target)
-        ? { launchedAt: dispatchedAt }
-        : {}),
-      ...(automation.surface === 'chat' ? { dispatchedAt, precheckResult } : {}),
-      ...(refusal ?? (expired ? handOff.failure : { error: describeDispatchError(error) }))
-    })
-    return expired ? timedOut(ctx, failed) : failed.run
+    launch = accepted
   }
   const launchRunTarget = launchRunTargetOf(launch)
   if (launch.delivery) {
