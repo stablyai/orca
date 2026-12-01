@@ -36,6 +36,7 @@ type TabGroupBodyState = {
   activeTabId: string | null
   activeTabEntityId: string | null
   activeTabContentType: TabContentType | null
+  activeTabIsStructured: boolean
   showsSplitLanding: boolean
 }
 
@@ -80,17 +81,26 @@ export function createTabGroupBodyStateSelector(): (
     const activeTabId = activeTab?.id ?? null
     const activeTabEntityId = activeTab?.entityId ?? null
     const activeTabContentType = activeTab?.contentType ?? null
+    const activeTabIsStructured =
+      activeTab !== undefined && (isStructuredTab(activeTab) || activeTab.contentType === 'room')
     const showsSplitLanding = isSplitLandingGroup(state, worktreeId, group)
     if (
       last &&
       last.activeTabId === activeTabId &&
       last.activeTabEntityId === activeTabEntityId &&
       last.activeTabContentType === activeTabContentType &&
+      last.activeTabIsStructured === activeTabIsStructured &&
       last.showsSplitLanding === showsSplitLanding
     ) {
       return last
     }
-    last = { activeTabId, activeTabEntityId, activeTabContentType, showsSplitLanding }
+    last = {
+      activeTabId,
+      activeTabEntityId,
+      activeTabContentType,
+      activeTabIsStructured,
+      showsSplitLanding
+    }
     return last
   }
 }
@@ -130,9 +140,13 @@ export default function TabGroupPanel({
   hoveredTabInsertion?: HoveredTabInsertion | null
 }): React.JSX.Element {
   const [selectBodyState] = useState(createTabGroupBodyStateSelector)
-  const { activeTabId, activeTabEntityId, activeTabContentType, showsSplitLanding } = useAppStore(
-    (state) => selectBodyState(state, worktreeId, groupId)
-  )
+  const {
+    activeTabId,
+    activeTabEntityId,
+    activeTabContentType,
+    activeTabIsStructured,
+    showsSplitLanding
+  } = useAppStore((state) => selectBodyState(state, worktreeId, groupId))
   // Keep the strip mounted only while visible or while its quick-command dialog is open.
   const quickCommandEditorOpen = useIsQuickCommandEditorOpen(worktreeId)
   const mountAttachedStrip = tabStrip === 'attached' && (isVisible || quickCommandEditorOpen)
@@ -198,9 +212,6 @@ export default function TabGroupPanel({
     hasSplitGroups && !isFocused && !backdropActive
       ? { opacity: UNFOCUSED_SPLIT_GROUP_OPACITY }
       : undefined
-  const activeTabIsStructured =
-    activeTabContentType !== null &&
-    (isStructuredTab({ contentType: activeTabContentType }) || activeTabContentType === 'room')
 
   return (
     <div

@@ -441,6 +441,7 @@ describe('TabBar lazy create-menu and hidden tab-bar isolation', () => {
       activeTabId: tabId,
       activeTabEntityId: terminalId,
       activeTabContentType: 'terminal',
+      activeTabIsStructured: false,
       showsSplitLanding: false
     })
     groupsFindSpy.mockClear()
@@ -465,6 +466,44 @@ describe('TabBar lazy create-menu and hidden tab-bar isolation', () => {
     expect(groupsFindSpy).toHaveBeenCalledTimes(0)
     expect(tabsFindSpy).toHaveBeenCalledTimes(0)
 
+    // Structured agent-session tabs preserve activeTabIsStructured from the full tab record.
+    const chatTabId = 'unified-chat-1'
+    const chatTab: Tab = {
+      id: chatTabId,
+      entityId: 'session-1',
+      contentType: 'agent-session',
+      agentSessionAgent: 'claude',
+      worktreeId: worktree.id,
+      groupId,
+      label: 'Claude',
+      customLabel: null,
+      color: null,
+      sortOrder: 1,
+      createdAt: 2
+    }
+    const structured = selector(
+      {
+        ...initialState,
+        groupsByWorktree: {
+          ...initialState.groupsByWorktree,
+          [worktree.id]: [{ ...groups[0], activeTabId: chatTabId, tabOrder: [tabId, chatTabId] }]
+        },
+        unifiedTabsByWorktree: {
+          ...initialState.unifiedTabsByWorktree,
+          [worktree.id]: [...unifiedTabs, chatTab]
+        }
+      },
+      worktree.id,
+      groupId
+    )
+    expect(structured).toEqual({
+      activeTabId: chatTabId,
+      activeTabEntityId: 'session-1',
+      activeTabContentType: 'agent-session',
+      activeTabIsStructured: true,
+      showsSplitLanding: false
+    })
+
     // Structural changes in the watched workspace still recompute immediately.
     const nextGroups = [{ ...groups[0], activeTabId: null, tabOrder: [] }]
     const emptied = selector(
@@ -480,6 +519,7 @@ describe('TabBar lazy create-menu and hidden tab-bar isolation', () => {
       activeTabId: null,
       activeTabEntityId: null,
       activeTabContentType: null,
+      activeTabIsStructured: false,
       showsSplitLanding: true
     })
   })
