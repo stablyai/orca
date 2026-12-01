@@ -198,14 +198,14 @@ function keptRequestParam(lines: readonly string[], method: string, key: string)
   return params && typeof params[key] === 'string' ? params[key] : null
 }
 
-/** The session a kept reopen's request named: kept at its answer's seq. None kept (a daemon or
- *  build that didn't keep it) leaves the chat's own resume ID. */
+/** The session a kept reopen's request named: kept at `-seq` (or `seq` on an older daemon) of its
+ *  answer. None kept (a daemon or build that didn't keep it) leaves the chat's own resume ID. */
 function keptReopenSession(
   start: { method: string; seq: number },
   reopens: readonly { seq: number; method: string; sessionId: string | null }[]
 ): { sessionId?: string } {
   const request = reopens.findLast(
-    (entry) => entry.method === start.method && entry.seq === start.seq
+    (entry) => entry.method === start.method && Math.abs(entry.seq) === start.seq
   )
   return request ? { sessionId: request.sessionId ?? '' } : {}
 }
