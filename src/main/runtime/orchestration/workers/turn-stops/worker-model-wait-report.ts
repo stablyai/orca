@@ -25,8 +25,6 @@ export type WorkerModelWaitNotice = {
   waitedMs?: number
   /** Claude's transcript shows no model request since its last tool returned, at this time. */
   toolReturnedAt?: number
-  /** False once output resumed or the turn ended; worker-show reads the stall only while true. */
-  stillWaiting?: () => boolean
   /** Receives a disposer that removes this recorded stall when its owning watch clears or ends. */
   onStallRecorded?: (clear: () => void) => void
 }
@@ -52,16 +50,15 @@ export function reportWorkerModelWait(
   ) {
     return false
   }
-  if (notice.kind === 'waiting' && notice.stillWaiting) {
+  if (notice.kind === 'waiting' && notice.onStallRecorded) {
     const since = notice.toolReturnedAt ?? Date.now() - (notice.waitedMs ?? WORKER_MODEL_WAIT_MS)
     const clear = recordWorkerModelWaitStall(
       dispatchId,
       notice.toolReturnedAt === undefined
         ? { since }
-        : { since, toolReturnedAt: notice.toolReturnedAt },
-      notice.stillWaiting
+        : { since, toolReturnedAt: notice.toolReturnedAt }
     )
-    notice.onStallRecorded?.(clear)
+    notice.onStallRecorded(clear)
   }
   const id = stopReportId(dispatchId, `model-${notice.kind}:${notice.stretchKey}`)
   const subject =

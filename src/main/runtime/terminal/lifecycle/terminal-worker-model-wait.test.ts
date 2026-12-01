@@ -245,156 +245,125 @@ describe('a terminal Claude worker waiting on its model', () => {
   }
 })
 
-it('shows a terminal Claude stall in worker status until its reply area changes', async () => {
+it('keeps a stalled pane recorded across narrow/wide resizes and repeated status reads with one escalation', async () => {
   db = new OrchestrationDb(':memory:')
-  const { dispatchId } = localRoute(db)
-  const screen = ['⏺ Reading the config', '✻ Zigzagging… (12m 0s)', '❯', FOOTER]
-  const watcher = observer(db, screen)
-  await observeStalledStretch(watcher, stalledStretch())
-  expect(readWorkerModelWaitStall(dispatchId)).toBeDefined()
-
-  // The spinner's clock moving is not output.
-  screen[1] = '✻ Zigzagging… (12m 30s)'
-  expect(readWorkerModelWaitStall(dispatchId)).toBeDefined()
-
-  // A reply streaming again sends no hook; the screen alone ends the stall.
-  screen.splice(1, 0, '⏺ The config sets the port to 8080')
-  expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
-})
-
-it('skips terminal screen reads when PTY output is unchanged and clears on owner teardown', async () => {
-  db = new OrchestrationDb(':memory:')
-  const { dispatchId } = localRoute(db)
-  const screen = ['⏺ Reading the config', '✻ Zigzagging… (12m 0s)', '❯', FOOTER]
-  let screenReads = 0
-  let waiting = true
-  let clearOwner: (() => void) | undefined
-  const headlessState = {
-    outputSequence: 42,
-    emulator: { getAppliedSize: () => ({ cols: 120, rows: 40 }) }
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub only sets fields read by observeWorkerModelWait.
-  const watcher = Object.assign(observer(db, screen), {
-    headlessTerminals: new Map([['pty-1', headlessState]]),
-    readLiveTerminalScreenLines: () => {
-      screenReads += 1
-      return [...screen]
-    }
-  }) as RuntimeTerminalWorkerModelWait
-  const baseline = workerModelWaitStallCount()
-  await observeStalledStretch(watcher, {
-    ...stalledStretch(),
-    stillWaiting: () => waiting,
-    onCleared: (clear) => {
-      clearOwner = clear
-    }
-  })
-  expect(screenReads).toBe(3)
-  expect(workerModelWaitStallCount()).toBe(baseline + 1)
-
-  // Repeated reads with unchanged PTY output perform zero additional screen projections.
-  for (let i = 0; i < 100; i++) {
-    expect(readWorkerModelWaitStall(dispatchId)).toBeDefined()
-  }
-  expect(screenReads).toBe(3)
-
-  // A spinner tick bumps outputSequence once, re-checks once, and caches the new sequence.
-  headlessState.outputSequence = 43
-  screen[1] = '✻ Zigzagging… (12m 30s)'
-  expect(readWorkerModelWaitStall(dispatchId)).toBeDefined()
-  expect(readWorkerModelWaitStall(dispatchId)).toBeDefined()
-  expect(screenReads).toBe(4)
-
-  // Hook invalidation skips screen reads completely.
-  waiting = false
-  expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
-  expect(screenReads).toBe(4)
-
-  // Owner teardown removes the stall entry immediately without a subsequent read.
-  waiting = true
-  await observeStalledStretch(watcher, {
-    ...stalledStretch(),
-    stillWaiting: () => waiting,
-    onCleared: (clear) => {
-      clearOwner = clear
-    }
-  })
-  expect(workerModelWaitStallCount()).toBe(baseline + 1)
-  clearOwner?.()
-  expect(workerModelWaitStallCount()).toBe(baseline)
-})
-
-it('preserves a Claude stall across pane resize reflow and clears it when reply output resumes', async () => {
-  db = new OrchestrationDb(':memory:')
-  const { dispatchId } = localRoute(db)
-  const screen = [
+  const { runId, dispatchId } = localRoute(db)
+  const wideScreen = [
     '⏺ Reading the config file carefully',
-    '✻ Zigzagging… (12m 0s)',
+    '✻ Waiting for API response · will retry in 3m 32s · check your network',
     '─'.repeat(80),
     '❯',
     '─'.repeat(80),
     FOOTER
   ]
-  let cols = 120
-  let rows = 40
-  const headlessState = {
-    outputSequence: 10,
-    emulator: { getAppliedSize: () => ({ cols, rows }) }
+  // Split at 55 columns so both the spinner and the footer ("esc to interrupt") wrap across lines.
+  const narrowScreen = [
+    '⏺ Reading the config file carefully',
+    '✻ Waiting for API response · will retry in 3m 32s ·',
+    'check your network',
+    '─'.repeat(55),
+    '❯',
+    '─'.repeat(55),
+    FOOTER.slice(0, 55),
+    FOOTER.slice(55)
+  ]
+  let activeScreen: readonly string[] = wideScreen
+  let screenReads = 0
+  let toolSeenCalls = 0
+  const watcher = Object.assign(observer(db, wideScreen), {
+    readLiveTerminalScreenLines: () => {
+      screenReads += 1
+      return [...activeScreen]
+    }
+  })
+  const wait = {
+    ...stalledStretch(),
+    toolSeenRunning: () => {
+      toolSeenCalls += 1
+    }
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub only sets fields read by observeWorkerModelWait.
-  const watcher = Object.assign(observer(db, screen), {
-    headlessTerminals: new Map([['pty-1', headlessState]])
-  }) as RuntimeTerminalWorkerModelWait
-  await observeStalledStretch(watcher, stalledStretch())
-  expect(readWorkerModelWaitStall(dispatchId)).toBeDefined()
+  await observeStalledStretch(watcher, wait)
+  const initialStall = readWorkerModelWaitStall(dispatchId)
+  expect(initialStall).toBeDefined()
+  expect(screenReads).toBe(3)
+  expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toHaveLength(1)
 
-  // Narrowing the pane hard-wraps an identifier and shrinks horizontal composer rules without new output.
-  cols = 24
-  headlessState.outputSequence = 11
-  screen.splice(0, 1, '⏺ Reading the con', 'fig file carefully')
-  screen[3] = '─'.repeat(24)
-  screen[5] = '─'.repeat(24)
-  expect(readWorkerModelWaitStall(dispatchId)).toBeDefined()
+  // Narrowing, widening, and reading status repeatedly performs zero screen reads and never clears or resets the wait.
+  activeScreen = narrowScreen
+  for (let i = 0; i < 5; i++) {
+    expect(readWorkerModelWaitStall(dispatchId)).toEqual(initialStall)
+  }
+  activeScreen = wideScreen
+  for (let i = 0; i < 5; i++) {
+    expect(readWorkerModelWaitStall(dispatchId)).toEqual(initialStall)
+  }
+  expect(screenReads).toBe(3)
+  expect(toolSeenCalls).toBe(0)
 
-  // Growing the pane taller reveals an older line at the top without new model output.
-  rows = 50
-  headlessState.outputSequence = 12
-  screen.unshift('⏺ Earlier tool summary')
-  expect(readWorkerModelWaitStall(dispatchId)).toBeDefined()
-
-  // New reply text clears the stall immediately.
-  headlessState.outputSequence = 13
-  screen.splice(3, 0, '⏺ Port is 8080')
-  expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
+  // Event-side rechecks across narrow and wide widths keep the same stall and send no duplicate escalation.
+  activeScreen = narrowScreen
+  await observeStalledStretch(watcher, wait)
+  activeScreen = wideScreen
+  await observeStalledStretch(watcher, wait)
+  expect(readWorkerModelWaitStall(dispatchId)).toEqual(initialStall)
+  expect(toolSeenCalls).toBe(0)
+  expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toHaveLength(1)
 })
 
-it('clears a terminal Claude stall when the screen shows the turn done after a missed Stop hook', async () => {
+it('clears a terminal Claude stall only on owner teardown or event-side observer activity', async () => {
   db = new OrchestrationDb(':memory:')
   const { dispatchId } = localRoute(db)
-  const screen = ['⏺ Reading the config', '✻ Zigzagging… (12m 0s)', '❯', FOOTER]
-  const watcher = observer(db, screen)
+  let screen = ['⏺ Reading the config', '✻ Zigzagging… (12m 0s)', '❯', FOOTER]
+  let clearOwner: (() => void) | undefined
   let resetCount = 0
+  const watcher = Object.assign(observer(db, screen), {
+    readLiveTerminalScreenLines: () => [...screen]
+  })
   const wait = {
     ...stalledStretch(),
     toolSeenRunning: () => {
       resetCount += 1
+    },
+    onCleared: (clear: () => void) => {
+      clearOwner = clear
     }
   }
+
+  // 1. Owner teardown (hook / turn end / pane retirement) clears immediately without a status read.
+  const baseline = workerModelWaitStallCount()
+  await observeStalledStretch(watcher, wait)
+  expect(workerModelWaitStallCount()).toBe(baseline + 1)
+  clearOwner?.()
+  expect(workerModelWaitStallCount()).toBe(baseline)
+  expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
+
+  // 2. Resumed streaming reply observed across two growing looks clears the stall and resets the clock.
   await observeStalledStretch(watcher, wait)
   expect(readWorkerModelWaitStall(dispatchId)).toBeDefined()
-
-  // Turn ends without adding reply text and the Stop hook is missed; status read clears the stall.
-  screen[1] = '✻ Cooked for 12m 5s · done 1:31 AM'
+  let look = 0
+  const streamingWatcher = Object.assign(observer(db, screen), {
+    readLiveTerminalScreenLines: () => {
+      look += 1
+      return [
+        '⏺ Reading the config',
+        ...(look >= 2 ? ['⏺ First streamed line'] : []),
+        ...(look >= 3 ? ['⏺ Second streamed line'] : []),
+        '✻ Zigzagging… (12m 30s)',
+        '❯',
+        FOOTER
+      ]
+    }
+  })
+  await observeStalledStretch(streamingWatcher, wait)
   expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
   expect(resetCount).toBe(1)
 
-  // A periodic recheck seeing the done screen also clears an already-recorded stall.
-  screen[1] = '✻ Zigzagging… (12m 0s)'
+  // 3. A periodic recheck seeing the turn done after a missed Stop hook clears the stall.
+  screen = ['⏺ Reading the config', '✻ Zigzagging… (12m 0s)', '❯', FOOTER]
   await observeStalledStretch(watcher, wait)
   expect(readWorkerModelWaitStall(dispatchId)).toBeDefined()
-  const baseline = workerModelWaitStallCount()
-  screen[1] = '✻ Cooked for 12m 10s · done 1:31 AM'
+  screen = ['⏺ Reading the config', '✻ Cooked for 12m 10s · done 1:31 AM', '❯', FOOTER]
   await observeStalledStretch(watcher, wait)
-  expect(workerModelWaitStallCount()).toBe(baseline - 1)
+  expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
   expect(resetCount).toBe(2)
 })

@@ -253,17 +253,12 @@ export class ChatWorkerModelWait {
       this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS - waited)
       return
     }
-    const { activityAt } = watch
     this.clearWatchStalls(watch)
     this.report(sessionId, {
       kind: 'waiting',
       stretchKey: `${watch.turnKey}:${watch.activityAt}`,
       waitedMs: waited,
       ...(watch.lastRetry ? { lastSeen: watch.lastRetry } : {}),
-      stillWaiting: () =>
-        this.watches.get(sessionId) === watch &&
-        watch.activityAt === activityAt &&
-        watch.paused.size === 0,
       onStallRecorded: (clear) => {
         watch.clearStalls.add(clear)
       }

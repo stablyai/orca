@@ -17,31 +17,73 @@ const RECEIVED_TOKENS_RE = /\u2193\s*([\d.,]+k?)\s*tokens/u
 // Full-width horizontal divider rules (above and below Claude's composer) change length on resize.
 const RULE_ONLY_RE = /^\s*[\u2500-\u257F]+\s*$/u
 
+// Claude's composer prompt sits above the footer chrome; everything from it downward is not reply text.
+const COMPOSER_PROMPT_RE = /^\s*\u276F(?:\s|$)/u
+
+// A new Claude output block (reply bullet, tool sub-row, spinner, divider, or prompt) ends a wrapped spinner.
+const BLOCK_START_RE =
+  /^\s*(?:\u23FA|\u23BF|\u276F|[\u00B7\u2722\u2733\u2736\u273B\u273D*\u2726]\s+\S|[\u2500-\u257F]+\s*$)/u
+
+/** Lines above Claude's composer prompt, dropping wrapped composer and footer chrome at any width. */
+function linesAboveComposer(lines: readonly string[]): readonly string[] {
+  const promptIndex = lines.findLastIndex((line) => COMPOSER_PROMPT_RE.test(line))
+  return promptIndex !== -1 ? lines.slice(0, promptIndex) : lines
+}
+
 /** The screen without what moves when no reply does; the spinner keeps only its received tokens. */
 export function claudeReplyScreen(lines: readonly string[]): string {
-  return lines
-    .flatMap((line) => {
-      if (SPINNER_LINE_RE.test(line)) {
-        const tokens = RECEIVED_TOKENS_RE.exec(line)?.[1]
-        return tokens ? [`\u2193 ${tokens}`] : []
+  const body = linesAboveComposer(lines)
+  const kept: string[] = []
+  let i = 0
+  while (i < body.length) {
+    const line = body[i]
+    if (SPINNER_LINE_RE.test(line)) {
+      const block = [line.trim()]
+      i += 1
+      while (i < body.length && body[i].trim() !== '' && !BLOCK_START_RE.test(body[i])) {
+        block.push(body[i].trim())
+        i += 1
       }
-      return FOOTER_RE.test(line) ||
-        TOOL_RUNNING_RE.test(line) ||
-        RETRY_COUNTDOWN_RE.test(line) ||
-        RULE_ONLY_RE.test(line)
-        ? []
-        : [line.trimEnd()]
-    })
-    .join('\n')
+      const tokens = RECEIVED_TOKENS_RE.exec(block.join(' '))?.[1]
+      if (tokens) {
+        kept.push(`\u2193 ${tokens}`)
+      }
+      continue
+    }
+    if (FOOTER_RE.test(line)) {
+      // Without a composer prompt on screen, also drop wrapped continuation lines of the footer.
+      i += 1
+      while (i < body.length && body[i].trim() !== '' && !BLOCK_START_RE.test(body[i])) {
+        i += 1
+      }
+      continue
+    }
+    if (!TOOL_RUNNING_RE.test(line) && !RETRY_COUNTDOWN_RE.test(line) && !RULE_ONLY_RE.test(line)) {
+      kept.push(line.trimEnd())
+    }
+    i += 1
+  }
+  return kept.join('\n')
 }
 
 // The line Claude leaves when a turn ends ("✻ Cooked for 8m 52s · done 1:31 AM").
 const TURN_DONE_RE = /\u00B7\s+done\b/u
 
-/** Claude's last status line says its turn is over: nothing is waiting on the model. */
+/** Claude's last status line (including wrapped continuation rows) says its turn is over. */
 export function claudeTurnDoneOnScreen(lines: readonly string[]): boolean {
-  const status = lines.findLast((line) => SPINNER_LINE_RE.test(line))
-  return status !== undefined && TURN_DONE_RE.test(status)
+  const body = linesAboveComposer(lines)
+  const start = body.findLastIndex((line) => SPINNER_LINE_RE.test(line))
+  if (start === -1) {
+    return false
+  }
+  const block = [body[start].trim()]
+  for (let i = start + 1; i < body.length; i++) {
+    if (body[i].trim() === '' || BLOCK_START_RE.test(body[i])) {
+      break
+    }
+    block.push(body[i].trim())
+  }
+  return TURN_DONE_RE.test(block.join(' '))
 }
 
 /** Claude compacting: its request writes no `api-request` row, so the transcript cannot tell. */
@@ -52,16 +94,4 @@ export function claudeCompactingOnScreen(lines: readonly string[]): boolean {
 
 export function claudeToolRunsOnScreen(lines: readonly string[]): boolean {
   return lines.some((line) => TOOL_RUNNING_RE.test(line))
-}
-
-/** True when no new reply text appeared; strips whitespace so hard-wrapped reflow stays equal. */
-export function replyScreenUnchanged(before: string, after: string, resized: boolean): boolean {
-  const prev = before.replace(/\s+/g, '')
-  const next = after.replace(/\s+/g, '')
-  if (prev === next) {
-    return true
-  }
-  return (
-    resized && prev.length > 0 && next.length > 0 && (prev.endsWith(next) || next.endsWith(prev))
-  )
 }

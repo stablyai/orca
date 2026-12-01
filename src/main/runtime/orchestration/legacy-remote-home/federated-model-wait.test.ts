@@ -19,11 +19,7 @@ afterEach(() => {
 describe('paired-host federated modelWait projection', () => {
   it('carries execution-host modelWait into the home fleet projection and clears it on exit or recovery', () => {
     const since = Date.parse('2026-11-29T19:00:00.000Z')
-    const dispose = recordWorkerModelWaitStall(
-      DISPATCH_ID,
-      { since, toolReturnedAt: since },
-      () => true
-    )
+    const dispose = recordWorkerModelWaitStall(DISPATCH_ID, { since, toolReturnedAt: since })
 
     const durable: FleetDurableWorker = {
       dispatchId: DISPATCH_ID,
