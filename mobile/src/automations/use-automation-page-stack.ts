@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useOptionPager } from '../components/bottom-drawer/BottomDrawer'
 import { useBackClaim } from '../navigation/use-back-claim'
 import type { MobileAutomationRow, MobileAutomationRun } from './automation-reply-schema'
@@ -21,10 +21,6 @@ export function useAutomationPageStack(onDetailOpen: () => void) {
   // Live view and version, updated on navigation start so late replies cannot mutate a left page.
   const view = useRef<StackView>('list')
   const version = useRef(0)
-  const pagers = useRef({ pager, runPager })
-  useLayoutEffect(() => {
-    pagers.current = { pager, runPager }
-  }, [pager, runPager])
 
   function openDetail(selected: MobileAutomationRow, slide = true) {
     const outerIsDetail = view.current === 'detail' || view.current === 'run-over-detail'
@@ -32,7 +28,7 @@ export function useAutomationPageStack(onDetailOpen: () => void) {
     view.current = 'detail'
     setOpened(selected)
     setOpenedRun(null)
-    pagers.current.runPager.forget()
+    runPager.forget()
     setDetailCovered(false)
     // The one runs read follows the automation now, so the list under it shows the tab that doesn't use it.
     onDetailOpen()
@@ -41,9 +37,9 @@ export function useAutomationPageStack(onDetailOpen: () => void) {
     }
     setListCovered(true)
     if (slide) {
-      pagers.current.pager.open('detail')
+      pager.open('detail')
     } else {
-      pagers.current.pager.show('detail')
+      pager.show('detail')
     }
   }
   function closeDetail() {
@@ -53,28 +49,24 @@ export function useAutomationPageStack(onDetailOpen: () => void) {
     const closingAt = ++version.current
     view.current = 'list'
     setListCovered(false)
-    pagers.current.pager.closeThen(() => {
+    pager.closeThen(() => {
       if (version.current !== closingAt) {
         return
       }
       setOpened(null)
       setOpenedRun(null)
-      setDetailCovered(false)
-      pagers.current.runPager.forget()
+      runPager.forget()
     })
   }
   function openRun(run: MobileAutomationRun, scope: AutomationRunScope) {
-    version.current++
-    setOpenedRun({ run, scope })
-    if (view.current === 'detail' || view.current === 'run-over-detail') {
-      view.current = 'run-over-detail'
-      setDetailCovered(true)
-      pagers.current.runPager.open('run')
-    } else {
-      view.current = 'run-over-list'
-      setListCovered(true)
-      pagers.current.pager.open('run')
+    if (view.current !== 'list') {
+      return
     }
+    version.current++
+    view.current = 'run-over-list'
+    setOpenedRun({ run, scope })
+    setListCovered(true)
+    pager.open('run')
   }
   function detailVisit(): number | null {
     return view.current === 'detail' ? version.current : null
@@ -91,7 +83,7 @@ export function useAutomationPageStack(onDetailOpen: () => void) {
     view.current = 'run-over-detail'
     setOpenedRun({ run, scope })
     setDetailCovered(true)
-    pagers.current.runPager.open('run')
+    runPager.open('run')
     return true
   }
   function closeRun() {
@@ -107,7 +99,7 @@ export function useAutomationPageStack(onDetailOpen: () => void) {
       view.current = 'detail'
       setDetailCovered(false)
     }
-    ;(overList ? pagers.current.pager : pagers.current.runPager).closeThen(() => {
+    ;(overList ? pager : runPager).closeThen(() => {
       if (version.current === closingAt) {
         setOpenedRun(null)
       }

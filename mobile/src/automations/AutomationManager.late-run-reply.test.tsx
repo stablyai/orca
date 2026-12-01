@@ -6,7 +6,7 @@ import { createFakeRpcClient } from '../mobile-web-shell/test-support/bridge-hos
 import type { MobileAutomation, MobileAutomationRun } from './automation-reply-schema'
 import { AutomationManager } from './AutomationManager'
 
-const pendingTimings: Array<(finished: boolean) => void> = []
+const pendingTimings: ((finished: boolean) => void)[] = []
 let deferCloseTimings = false
 
 vi.mock('react-native', () => {
@@ -23,12 +23,8 @@ vi.mock('react-native', () => {
       addEventListener: () => ({ remove: () => {} })
     },
     ActivityIndicator: 'ActivityIndicator',
-    Appearance: { getColorScheme: () => 'dark', addChangeListener: () => ({ remove() {} }) },
     AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
-    findNodeHandle: () => null,
     Keyboard: { addListener: () => ({ remove: () => {} }) },
-    Modal: ({ visible, children }: { visible?: boolean; children?: ReactNode }) =>
-      visible ? React.createElement('Modal', null, children) : null,
     Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios },
     Pressable,
     ScrollView: 'ScrollView',
@@ -37,34 +33,21 @@ vi.mock('react-native', () => {
       hairlineWidth: 1,
       absoluteFill: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }
     },
-    Switch: 'Switch',
     Text: 'Text',
     TextInput: 'TextInput',
-    View: 'View',
-    useColorScheme: () => 'dark'
+    View: 'View'
   }
 })
 
 vi.mock('react-native-gesture-handler', () => ({
   Gesture: { Pan: () => ({}) },
   GestureDetector: ({ children }: { children?: ReactNode }) => children,
-  GestureHandlerRootView: 'GestureHandlerRootView',
   ScrollView: 'ScrollView'
-}))
-vi.mock('react-native-svg', () => ({
-  default: 'Svg',
-  Defs: 'Defs',
-  G: 'G',
-  LinearGradient: 'LinearGradient',
-  Path: 'Path',
-  Rect: 'Rect',
-  Stop: 'Stop'
 }))
 
 vi.mock('react-native-reanimated', () => ({
   default: { View: 'AnimatedView' },
   Easing: { bezier: () => (t: number) => t },
-  ReduceMotion: { Never: 'never' },
   runOnJS: (fn: (...args: unknown[]) => unknown) => fn,
   useAnimatedStyle: () => ({}),
   useSharedValue: (value: number) => ({ value }),
@@ -81,48 +64,23 @@ vi.mock('react-native-reanimated', () => ({
 }))
 
 vi.mock('react-native-safe-area-context', () => ({
-  SafeAreaView: 'SafeAreaView',
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 })
 }))
 
 vi.mock('expo-router', () => ({ useFocusEffect: () => {}, useRouter: () => ({}) }))
-vi.mock('expo-localization', () => ({ getLocales: () => [], useLocales: () => [] }))
-vi.mock('expo-constants', () => ({ default: {} }))
 vi.mock('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 0,
   getItemAsync: () => Promise.resolve(null),
   setItemAsync: () => Promise.resolve(),
   deleteItemAsync: () => Promise.resolve()
 }))
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: { getItem: () => Promise.resolve(null), setItem: () => Promise.resolve() }
-}))
-vi.mock('expo-haptics', () => ({
-  impactAsync: () => Promise.resolve(),
-  notificationAsync: () => Promise.resolve(),
-  selectionAsync: () => Promise.resolve(),
-  ImpactFeedbackStyle: { Light: 'light', Medium: 'medium', Heavy: 'heavy' },
-  NotificationFeedbackType: { Success: 'success', Warning: 'warning', Error: 'error' }
-}))
 vi.mock(
   'lucide-react-native',
   () => new Proxy({}, { get: (_, name) => String(name), has: () => true })
 )
 
-const fallbackT = (_key: string, fallback: string) => fallback
-vi.mock('../i18n/use-mobile-translation', () => ({
-  useMobileTranslation: () => fallbackT,
-  useMobileUiLocale: () => 'en'
-}))
 vi.mock('../navigation/use-back-claim', () => ({ useBackClaim: () => {} }))
-vi.mock('../navigation/route-handoff', () => ({
-  useRouteHandoff: () => ({ push: vi.fn(), back: vi.fn(), replace: vi.fn() })
-}))
-vi.mock('../platform/clipboard/clipboard', () => ({
-  useClipboardWriter: () => ({ writeText: () => Promise.resolve() })
-}))
 vi.mock('./AutomationEditorSheet', () => ({ AutomationEditorSheet: () => null }))
-vi.mock('../components/hook-trust/OrcaHookTrustDrawer', () => ({ OrcaHookTrustDrawer: () => null }))
 
 function makeAutomation(id: string, name: string): MobileAutomation {
   return {
@@ -203,7 +161,7 @@ describe('AutomationManager late Run now reply', () => {
 
   async function mountManager() {
     const client = createFakeRpcClient({ getLastConnectedAt: () => 1, getGeneration: () => 1 })
-    const runsScopes: Array<string | undefined> = []
+    const runsScopes: (string | undefined)[] = []
     let pendingRunNow: { resolve: (run: MobileAutomationRun) => void } | null = null
 
     const originalSend = client.sendRequest
@@ -221,25 +179,6 @@ describe('AutomationManager late Run now reply', () => {
       }
       if (method === 'status.get') {
         return Promise.resolve(reply('status', { capabilities: [] }))
-      }
-      if (method === 'project.list') {
-        return Promise.resolve(reply('projects', { projects: [] }))
-      }
-      if (method === 'projectHostSetup.list') {
-        return Promise.resolve(reply('setups', { setups: [] }))
-      }
-      if (method === 'ssh.listTargetSummaries') {
-        return Promise.resolve(reply('ssh', { targets: [] }))
-      }
-      if (method === 'worktree.list') {
-        return Promise.resolve(
-          reply('worktrees', {
-            worktrees: [],
-            totalCount: 0,
-            truncated: false,
-            hostScope: { hostIds: [], omittedHostIds: [] }
-          })
-        )
       }
       if (method === 'automation.runs') {
         const record = typeof params === 'object' && params !== null ? params : {}
@@ -310,7 +249,7 @@ describe('AutomationManager late Run now reply', () => {
       )
       expect(target.length, `expected pressable for "${label}"`).toBeGreaterThan(0)
       await act(async () => {
-        target[target.length - 1]!.props.onPress()
+        target.at(-1)!.props.onPress()
       })
       await act(async () => {
         await flushMicrotasks()
@@ -325,7 +264,7 @@ describe('AutomationManager late Run now reply', () => {
       )
       expect(pressables.length, `expected pressable containing "${label}"`).toBeGreaterThan(0)
       await act(async () => {
-        pressables[pressables.length - 1]!.props.onPress()
+        pressables.at(-1)!.props.onPress()
       })
       await act(async () => {
         await flushMicrotasks()
