@@ -17,6 +17,8 @@ import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fi
 import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
 import { acpStructuredAgentDefinition } from './acp-structured-agent-definitions'
 import { AcpStructuredSessionAdapter } from './acp-structured-session-adapter'
+import { ChatDeliveries } from '../../external-conversations/external-conversation-chat-delivery'
+import type { ConversationChat } from '../../external-conversations/external-conversation-chat'
 
 const MAIL: AgentMessageSource = {
   kind: 'agent',
@@ -462,6 +464,31 @@ describe('ACP orchestration mail steering', () => {
       ])
     })
     expect(chat.agentsList).toHaveLength(1)
+  })
+})
+
+describe('ACP connector follow-ups', () => {
+  it('holds a Slack follow-up for the running turn’s end when the agent can only cancel it', async () => {
+    const chat = await openChat(undefined, 'cursor', { dialect: ANTIGRAVITY_ACP_DIALECT })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real host is what runtimeChatHost hands the seam.
+    const host = chat.rig.host as unknown as ConversationChat
+    const chats = { current: () => host, ensure: async () => host, onChanged: () => () => {} }
+    const key = { source: 'slack' as const, externalId: 'T1:C1:1.2:UBOT' }
+    const linked = { worktreeId: 'home', sessionId: HOST_TEST_SESSION, agent: 'cursor' as const }
+    const follow = 'One more thing.'
+    expect(
+      await new ChatDeliveries(vi.fn()).deliver(chats, key, linked, {
+        text: follow,
+        deliveryId: 'd-follow',
+        signal: new AbortController().signal
+      })
+    ).toEqual({ outcome: 'accepted' })
+
+    await chat.finish()
+    const next = await chat.request(PROMPT, 1)
+    expect(JSON.stringify(next.params)).toContain(follow)
+    chat.agent.reply(next, { stopReason: 'end_turn' })
+    expect(chat.methods()).toEqual([PROMPT, PROMPT])
   })
 })
 
