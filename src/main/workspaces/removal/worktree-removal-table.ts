@@ -173,10 +173,7 @@ function flushWorktreeRemovalJournal(directory: string): Promise<void> {
             return batchIds.map(journalOperationForId)
           },
           undefined,
-          {
-            liveCount: liveJournalRecordCount,
-            records: () => journalRecords()
-          }
+          { liveCount: liveJournalRecordCount, records: journalRecords }
         )
 
   const promise = run()
@@ -238,10 +235,7 @@ export function recordWorktreeRemoval(record: WorktreeRemovalRecord): Promise<vo
       recordedWorktreeRemovals.add(record)
       failedWorktreeRemovals.delete(record.worktreeId)
     },
-    {
-      liveCount: liveJournalRecordCount,
-      records: () => journalRecords()
-    }
+    { liveCount: liveJournalRecordCount, records: journalRecords, requireHealthy: true }
   )
 }
 

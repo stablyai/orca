@@ -11,6 +11,7 @@ import {
 import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
 import {
   WORKTREE_REMOVAL_RECORDS_VERSION,
+  countCompleteJournalLines,
   encodeWorktreeRemovalJournalOperations,
   isRecordValue,
   parseJournalId,
@@ -31,12 +32,16 @@ export const WORKTREE_REMOVAL_JOURNAL_COMPACT_MIN_ENTRIES = 64
 export type WorktreeRemovalJournalCompaction = {
   liveCount: () => number
   records: () => WorktreeRemovalRecord[]
+  /** Reject new admissions before appending when compaction debt cannot be cleared. */
+  requireHealthy?: boolean
 }
 
 type JournalState = {
-  journalId: string | undefined
+  journalId: string
   entryCount: number
   fileExists: boolean
+  compactionFailed: boolean
+  nextCompactEntryCount: number
 }
 
 const journalStates = new Map<string, JournalState>()
@@ -86,14 +91,37 @@ async function readJournalBytes(directory: string): Promise<Buffer | null> {
   }
 }
 
-function countCompleteLines(bytes: Buffer, end: number): number {
-  let count = 0
-  for (let i = 0; i < end; i += 1) {
-    if (bytes[i] === 0x0a) {
-      count += 1
-    }
+function shouldCompactJournal(entryCount: number, liveRecordCount: number): boolean {
+  return entryCount >= WORKTREE_REMOVAL_JOURNAL_COMPACT_MIN_ENTRIES && entryCount >= liveRecordCount
+}
+
+async function writeCompactedSnapshot(
+  directory: string,
+  removals: WorktreeRemovalRecord[]
+): Promise<JournalState> {
+  const nextJournalId = randomUUID()
+  await writeSidecarSnapshot(worktreeRemovalRecordsFile(directory), {
+    version: WORKTREE_REMOVAL_RECORDS_VERSION,
+    journalId: nextJournalId,
+    removals
+  } satisfies PersistedWorktreeRemovalRecords)
+  // Snapshot publication already advanced the on-disk generation; update cache before best-effort journal removal.
+  const state: JournalState = {
+    journalId: nextJournalId,
+    entryCount: 0,
+    fileExists: true,
+    compactionFailed: false,
+    nextCompactEntryCount: WORKTREE_REMOVAL_JOURNAL_COMPACT_MIN_ENTRIES
   }
-  return count
+  journalStates.set(directory, state)
+  try {
+    await rm(worktreeRemovalJournalFile(directory), { force: true })
+    await syncDirectory(directory)
+    state.fileExists = false
+  } catch (error: unknown) {
+    console.warn('[worktrees] failed to remove compacted worktree removal journal', error)
+  }
+  return state
 }
 
 async function ensureJournalState(directory: string): Promise<JournalState> {
@@ -102,6 +130,10 @@ async function ensureJournalState(directory: string): Promise<JournalState> {
     return existing
   }
   const snapshot = await readSnapshotState(directory)
+  // Always establish a snapshot generation before accepting incremental writes so older builds invalidate stale journals.
+  if (snapshot.journalId === undefined) {
+    return writeCompactedSnapshot(directory, snapshot.removals)
+  }
   const journalFile = worktreeRemovalJournalFile(directory)
   const bytes = await readJournalBytes(directory)
   let entryCount = 0
@@ -119,38 +151,17 @@ async function ensureJournalState(directory: string): Promise<JournalState> {
         await handle.close()
       }
     }
-    entryCount = countCompleteLines(bytes, completeSize)
+    entryCount = countCompleteJournalLines(bytes, completeSize)
   }
   const state: JournalState = {
     journalId: snapshot.journalId,
     entryCount,
-    fileExists
+    fileExists,
+    compactionFailed: false,
+    nextCompactEntryCount: WORKTREE_REMOVAL_JOURNAL_COMPACT_MIN_ENTRIES
   }
   journalStates.set(directory, state)
   return state
-}
-
-function shouldCompactJournal(entryCount: number, liveRecordCount: number): boolean {
-  return entryCount >= WORKTREE_REMOVAL_JOURNAL_COMPACT_MIN_ENTRIES && entryCount >= liveRecordCount
-}
-
-async function writeCompactedSnapshot(
-  directory: string,
-  removals: WorktreeRemovalRecord[]
-): Promise<void> {
-  const nextJournalId = randomUUID()
-  await writeSidecarSnapshot(worktreeRemovalRecordsFile(directory), {
-    version: WORKTREE_REMOVAL_RECORDS_VERSION,
-    journalId: nextJournalId,
-    removals
-  } satisfies PersistedWorktreeRemovalRecords)
-  await rm(worktreeRemovalJournalFile(directory), { force: true })
-  await syncDirectory(directory)
-  journalStates.set(directory, {
-    journalId: nextJournalId,
-    entryCount: 0,
-    fileExists: false
-  })
 }
 
 export async function readWorktreeRemovalRecords(
@@ -160,6 +171,9 @@ export async function readWorktreeRemovalRecords(
   const records = new Map<string, WorktreeRemovalRecord>()
   for (const record of snapshot.removals) {
     records.set(record.worktreeId, record)
+  }
+  if (snapshot.journalId === undefined) {
+    return [...records.values()]
   }
   let bytes: Buffer | null
   try {
@@ -205,14 +219,30 @@ export function appendWorktreeRemovalJournal(
     if (operations === null || operations.length === 0) {
       return
     }
-    const state = await ensureJournalState(directory)
+    let state = await ensureJournalState(directory)
+    if (
+      compaction?.requireHealthy &&
+      (state.compactionFailed || shouldCompactJournal(state.entryCount, compaction.liveCount()))
+    ) {
+      state = await writeCompactedSnapshot(directory, compaction.records())
+    }
     const payload = encodeWorktreeRemovalJournalOperations(operations, state.journalId)
     const journalFile = worktreeRemovalJournalFile(directory)
     try {
       const handle = await open(journalFile, 'a')
+      let previousSize = 0
+      let startedWrite = false
       try {
+        previousSize = (await handle.stat()).size
+        startedWrite = true
         await handle.writeFile(payload, 'utf-8')
         await handle.sync()
+      } catch (error) {
+        if (startedWrite) {
+          await handle.truncate(previousSize).catch(() => {})
+          await handle.sync().catch(() => {})
+        }
+        throw error
       } finally {
         await handle.close()
       }
@@ -227,11 +257,20 @@ export function appendWorktreeRemovalJournal(
       throw error
     }
     committed?.()
-    if (compaction && shouldCompactJournal(state.entryCount, compaction.liveCount())) {
-      try {
-        await writeCompactedSnapshot(directory, compaction.records())
-      } catch (error: unknown) {
-        console.warn('[worktrees] failed to compact worktree removal journal', error)
+    if (compaction) {
+      const liveCount = compaction.liveCount()
+      if (
+        state.entryCount >= state.nextCompactEntryCount &&
+        shouldCompactJournal(state.entryCount, liveCount)
+      ) {
+        try {
+          await writeCompactedSnapshot(directory, compaction.records())
+        } catch (error: unknown) {
+          state.compactionFailed = true
+          state.nextCompactEntryCount =
+            state.entryCount + Math.max(WORKTREE_REMOVAL_JOURNAL_COMPACT_MIN_ENTRIES, liveCount)
+          console.warn('[worktrees] failed to compact worktree removal journal', error)
+        }
       }
     }
   })
@@ -263,12 +302,17 @@ export function closeWorktreeRemovalJournal(
   return withSidecarSnapshotQueue(file, async () => {
     const state = journalStates.get(directory)
     journalStates.delete(directory)
-    if (state && state.entryCount > 0) {
+    const hasUncompactedJournal =
+      state !== undefined
+        ? state.entryCount > 0 || state.fileExists
+        : (await readJournalBytes(directory).catch(() => null)) !== null
+    if (hasUncompactedJournal) {
       try {
         await writeCompactedSnapshot(directory, records())
       } catch (error: unknown) {
         console.warn('[worktrees] failed to compact worktree removal journal on close', error)
       }
+      journalStates.delete(directory)
     }
   })
 }

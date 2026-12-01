@@ -96,6 +96,9 @@ export function parseWorktreeRemovalJournalEntry(
   line: string,
   expectedJournalId: string | undefined
 ): WorktreeRemovalJournalOperation | null {
+  if (expectedJournalId === undefined) {
+    return null
+  }
   let parsed: unknown
   try {
     parsed = JSON.parse(line)
@@ -120,16 +123,26 @@ export function parseWorktreeRemovalJournalEntry(
 
 export function encodeWorktreeRemovalJournalOperations(
   operations: readonly WorktreeRemovalJournalOperation[],
-  journalId: string | undefined
+  journalId: string
 ): string {
   return operations
     .map(
       (operation) =>
-        `${JSON.stringify(
-          journalId === undefined
-            ? { version: WORKTREE_REMOVAL_RECORDS_VERSION, ...operation }
-            : { version: WORKTREE_REMOVAL_RECORDS_VERSION, journalId, ...operation }
-        )}\n`
+        `${JSON.stringify({
+          version: WORKTREE_REMOVAL_RECORDS_VERSION,
+          journalId,
+          ...operation
+        })}\n`
     )
     .join('')
+}
+
+export function countCompleteJournalLines(bytes: Buffer, end: number): number {
+  let count = 0
+  for (let i = 0; i < end; i += 1) {
+    if (bytes[i] === 0x0a) {
+      count += 1
+    }
+  }
+  return count
 }

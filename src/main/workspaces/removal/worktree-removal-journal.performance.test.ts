@@ -2,7 +2,8 @@ import { existsSync } from 'node:fs'
 import { mkdtemp, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as sidecarSnapshot from '../../filesystem/sidecar-snapshot-file'
 import {
   WORKTREE_REMOVAL_JOURNAL_COMPACT_MIN_ENTRIES,
   readWorktreeRemovalRecords,
@@ -16,6 +17,8 @@ import {
   closeWorktreeRemovalRecords,
   failedWorktreeRemovals,
   pendingWorktreeRemovals,
+  persistWorktreeRemovalRecords,
+  recordWorktreeRemoval,
   recordWorktreeTrashPath,
   recordedWorktreeRemovals,
   setWorktreeRemovalRecordsDirectory
@@ -39,6 +42,7 @@ describe('worktree removal journal perf contract', () => {
   const createdDirs: string[] = []
 
   afterEach(async () => {
+    vi.restoreAllMocks()
     await closeWorktreeRemovalRecords()
     pendingWorktreeRemovals.clear()
     failedWorktreeRemovals.clear()
@@ -124,5 +128,58 @@ describe('worktree removal journal perf contract', () => {
     const loaded = await readWorktreeRemovalRecords(dir)
     expect(loaded).toHaveLength(1)
     expect(loaded[0]?.trashPath).toBe(lastTrashPath)
+  })
+
+  it('bounds journal growth and compaction retries across N=750 and 10N=7500 when snapshot publication fails', async () => {
+    const verifyFailureBound = async (count: number): Promise<void> => {
+      const dir = await mkdtemp(join(tmpdir(), `orca-removal-journal-fail-${count}-`))
+      createdDirs.push(dir)
+      pendingWorktreeRemovals.clear()
+      failedWorktreeRemovals.clear()
+
+      const records: WorktreeRemovalRecord[] = []
+      for (let i = 0; i < count; i += 1) {
+        const record = makeRecord(i)
+        record.failure = { message: 'locked', failedAt: 100 }
+        records.push(record)
+        failedWorktreeRemovals.set(record.worktreeId, record)
+      }
+      await writeWorktreeRemovalRecords(dir, () => records)
+      setWorktreeRemovalRecordsDirectory(dir)
+
+      const writeSpy = vi
+        .spyOn(sidecarSnapshot, 'writeSidecarSnapshot')
+        .mockRejectedValue(Object.assign(new Error('EACCES'), { code: 'EACCES' }))
+
+      // Push N updates through the table to hit the compaction threshold while snapshot publication is denied.
+      await persistWorktreeRemovalRecords(records.map((record) => record.worktreeId))
+      expect(writeSpy).toHaveBeenCalledTimes(1)
+      const journalSizeAfterFailure = (await stat(worktreeRemovalJournalFile(dir))).size
+
+      // New admissions must be rejected before appending while compaction is blocked.
+      for (let i = 0; i < 3; i += 1) {
+        const extra = makeRecord(count + i)
+        await expect(recordWorktreeRemoval(extra)).rejects.toThrow('EACCES')
+      }
+      expect((await stat(worktreeRemovalJournalFile(dir))).size).toBe(journalSizeAfterFailure)
+
+      // In-flight settlement updates still persist incrementally without retrying a full snapshot on every call.
+      const callsBeforeSettlement = writeSpy.mock.calls.length
+      failedWorktreeRemovals.delete(records[0]!.worktreeId)
+      await persistWorktreeRemovalRecords([records[0]!.worktreeId])
+      expect(writeSpy.mock.calls.length).toBe(callsBeforeSettlement)
+
+      // Restoring snapshot publication lets the next admission compact and heal cleanly.
+      writeSpy.mockRestore()
+      const healed = makeRecord(count + 10)
+      pendingWorktreeRemovals.set(healed.worktreeId, healed)
+      await recordWorktreeRemoval(healed)
+      expect(await readWorktreeRemovalRecords(dir)).toHaveLength(count)
+
+      setWorktreeRemovalRecordsDirectory(null)
+    }
+
+    await verifyFailureBound(750)
+    await verifyFailureBound(7500)
   })
 })
