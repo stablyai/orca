@@ -7638,13 +7638,16 @@
             "ref": {
               "suggestion": {
                 "toast": {
-                  "670864ab52": "로컬 {{value0}}을(를) 최신 상태로 유지",
                   "84c62e4d7f": "{{value0}}을(를) 켤 수 없습니다.",
                   "442552c656": "설정을 열고 다시 시도하세요.",
-                  "34a03a6565": "{{value0}} 최신 상태로 유지",
-                  "4a18052018": "로컬 {{value0}}이(가) {{value1}}보다 뒤처져 있습니다",
-                  "staleLocalBranch_one": "새 워크트리는 최신 상태이지만 로컬 {{branch}}이(가) {{count}}개 커밋 뒤처져 있어, AI Diff가 오래된 기록과 비교할 수 있습니다. Orca가 자동으로 최신 상태를 유지하게 하세요. 언제든 <settings>설정 › {{setting}}</settings>에서 변경할 수 있습니다",
-                  "staleLocalBranch_other": "새 워크트리는 최신 상태이지만 로컬 {{branch}} 브랜치가 커밋 {{count}}개 뒤처져 있어 AI diff에 오래된 기록이 사용될 수 있습니다. Orca가 이 브랜치를 자동으로 최신 상태로 유지하도록 설정하세요. <settings>설정 › {{setting}}</settings>에서 언제든 변경할 수 있습니다"
+                  "dismiss": "닫기",
+                  "confirmedTitle": "자동 동기화가 켜졌습니다",
+                  "confirmedBody": "워크스페이스를 만들 때 Orca가 {{branch}}을(를) 업데이트합니다. <settings>설정</settings>",
+                  "promptTitle": "{{branch}}을(를) 최신 상태로 유지할까요?",
+                  "promptBody_one": "로컬 {{branch}}이(가) <count>{{count}}개 커밋 뒤처져 있습니다</count>. Orca가 동기화하여 AI diff를 정확하게 유지할 수 있습니다.",
+                  "promptBody_other": "로컬 {{branch}}이(가) <count>{{count}}개 커밋 뒤처져 있습니다</count>. Orca가 동기화하여 AI diff를 정확하게 유지할 수 있습니다.",
+                  "notNow": "나중에",
+                  "keepUpToDate": "최신 상태로 유지"
                 }
               }
             }
@@ -15623,8 +15626,8 @@
               },
               "content": {
                 "status": {
-                  "3f425c239c": "이 브랜치에는 변경 사항이 없습니다.",
-                  "640f6fdb36": "이 워크스페이스에는 변경 사항이 없으며 이 브랜치에는 {{value0}}보다 앞선 변경 사항이 없습니다.",
+                  "3f425c239c": "변경 사항 없음",
+                  "640f6fdb36": "{{value0}}보다 앞선 변경 없음",
                   "8deb86bbec": "기준 브랜치",
                   "978eba351e": "검색 텍스트가 너무 큽니다.",
                   "0bce43409f": "더 짧은 파일 필터를 사용하세요.",
@@ -20509,6 +20512,8 @@
       },
       "agentSurface": {
         "chat": {
+          "shortLabel": "채팅",
+          "shortDescription": "형식이 적용된 메시지와 변경 사항",
           "label": "채팅 UI",
           "description": "에이전트가 렌더링된 메시지와 Diff로 채팅에서 응답합니다.",
           "recommended": "권장",
@@ -20516,6 +20521,7 @@
           "noneDetected": "감지된 에이전트 중 채팅 UI에서 작동하는 에이전트가 없습니다."
         },
         "terminal": {
+          "shortDescription": "각 에이전트의 CLI",
           "label": "터미널",
           "description": "각 에이전트의 CLI를 제공되는 그대로 사용합니다. 모든 CLI 에이전트와 함께 작동합니다."
         },

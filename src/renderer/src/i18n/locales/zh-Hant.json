@@ -7272,12 +7272,15 @@
             "ref": {
               "suggestion": {
                 "toast": {
-                  "670864ab52": "使本機 {{value0}} 保持最新",
                   "84c62e4d7f": "無法開啟 {{value0}}",
                   "442552c656": "開啟設定並重試。",
-                  "34a03a6565": "保持 {{value0}} 最新",
-                  "4a18052018": "本機 {{value0}} 落後於 {{value1}}",
-                  "staleLocalBranch_other": "新工作樹已是最新狀態，但本機分支 {{branch}} 落後 {{count}} 個提交，因此 AI 差異比較可能會依據過時的歷史記錄。讓 Orca 自動更新此分支。隨時可在<settings>設定 › {{setting}}</settings>中變更此設定"
+                  "dismiss": "關閉",
+                  "confirmedTitle": "自動同步已開啟",
+                  "confirmedBody": "建立工作區時，Orca 會更新 {{branch}}。<settings>設定</settings>",
+                  "promptTitle": "保持 {{branch}} 最新？",
+                  "promptBody_other": "本機 {{branch}} 落後 <count>{{count}} 個提交</count>。Orca 可以自動同步，讓 AI 差異比較保持準確。",
+                  "notNow": "暫時不要",
+                  "keepUpToDate": "保持最新"
                 }
               }
             }
@@ -16219,8 +16222,8 @@
               },
               "content": {
                 "status": {
-                  "3f425c239c": "該分支沒有任何變化",
-                  "640f6fdb36": "該工作區是乾淨的，且該分支沒有領先 {{value0}} 的變更",
+                  "3f425c239c": "沒有變更",
+                  "640f6fdb36": "沒有領先於 {{value0}} 的變更",
                   "8deb86bbec": "基底",
                   "978eba351e": "搜尋文字過長",
                   "0bce43409f": "請縮短檔案篩選文字。",
@@ -21014,6 +21017,8 @@
       },
       "agentSurface": {
         "chat": {
+          "shortLabel": "聊天",
+          "shortDescription": "格式化訊息與差異",
           "label": "聊天介面",
           "description": "代理程式在聊天中回覆，並呈現格式化的訊息和差異。",
           "recommended": "推薦",
@@ -21021,6 +21026,7 @@
           "noneDetected": "偵測到的代理程式都無法在聊天介面中使用。"
         },
         "terminal": {
+          "shortDescription": "各個代理程式的 CLI",
           "label": "終端機",
           "description": "各代理程式自己的 CLI，與原版完全相同。支援所有 CLI 代理程式。"
         },

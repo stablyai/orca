@@ -7526,12 +7526,15 @@
             "ref": {
               "suggestion": {
                 "toast": {
-                  "670864ab52": "使本地 {{value0}} 保持最新",
                   "84c62e4d7f": "无法开启 {{value0}}",
                   "442552c656": "打开设置并重试",
-                  "34a03a6565": "保持 {{value0}} 最新",
-                  "4a18052018": "本地 {{value0}} 落后于 {{value1}}",
-                  "staleLocalBranch_other": "新工作树已是最新状态，但本地分支 {{branch}} 落后 {{count}} 个提交，因此 AI 差异比较可能会基于过时的历史记录。让 Orca 自动更新此分支。你可以随时在<settings>设置 › {{setting}}</settings>中更改此设置"
+                  "dismiss": "关闭",
+                  "confirmedTitle": "自动同步已开启",
+                  "confirmedBody": "创建工作区时，Orca 会更新 {{branch}}。<settings>设置</settings>",
+                  "promptTitle": "保持 {{branch}} 最新？",
+                  "promptBody_other": "本地 {{branch}} 落后 <count>{{count}} 个提交</count>。Orca 可以自动同步，让 AI 差异对比保持准确。",
+                  "notNow": "暂不",
+                  "keepUpToDate": "保持最新"
                 }
               }
             }
@@ -15505,8 +15508,8 @@
               },
               "content": {
                 "status": {
-                  "3f425c239c": "此分支没有更改",
-                  "640f6fdb36": "此工作区是干净的，此分支相对于 {{value0}} 没有更改",
+                  "3f425c239c": "没有更改",
+                  "640f6fdb36": "没有领先于 {{value0}} 的更改",
                   "8deb86bbec": "基础",
                   "978eba351e": "搜索文本过大",
                   "0bce43409f": "使用较短的文件筛选器",
@@ -22598,6 +22601,8 @@
       },
       "agentSurface": {
         "chat": {
+          "shortLabel": "聊天",
+          "shortDescription": "格式化消息与差异",
           "label": "聊天界面",
           "description": "智能体在聊天中回复，消息和差异会渲染显示",
           "recommended": "推荐",
@@ -22605,6 +22610,7 @@
           "noneDetected": "已检测的智能体都不支持聊天界面"
         },
         "terminal": {
+          "shortDescription": "各智能体自己的 CLI",
           "label": "终端",
           "description": "使用各智能体原生的 CLI，与官方发布版本完全一致，支持所有 CLI 智能体"
         },

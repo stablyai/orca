@@ -7528,12 +7528,15 @@
             "ref": {
               "suggestion": {
                 "toast": {
-                  "670864ab52": "ローカル {{value0}} を最新の状態に保つ",
                   "84c62e4d7f": "{{value0}} をオンにできませんでした",
                   "442552c656": "設定を開いてもう一度お試しください。",
-                  "34a03a6565": "{{value0}} を最新の状態に保つ",
-                  "4a18052018": "ローカル {{value0}} は {{value1}} より遅れています",
-                  "staleLocalBranch_other": "新規ワークツリーは最新ですが、ローカルの {{branch}} は {{count}} コミット遅れているため、AI の差分比較に古い履歴が使われる可能性があります。Orca にこのブランチの自動更新を任せられます。<settings>設定 › {{setting}}</settings>でいつでも変更できます"
+                  "dismiss": "閉じる",
+                  "confirmedTitle": "自動同期がオンになりました",
+                  "confirmedBody": "ワークスペース作成時に Orca が {{branch}} を更新します。<settings>設定</settings>",
+                  "promptTitle": "{{branch}} を最新に保ちますか？",
+                  "promptBody_other": "ローカルの {{branch}} は <count>{{count}} コミット遅れています</count>。Orca が同期して AI の差分比較を正確に保てます。",
+                  "notNow": "今はしない",
+                  "keepUpToDate": "最新に保つ"
                 }
               }
             }
@@ -15483,8 +15486,8 @@
               },
               "content": {
                 "status": {
-                  "3f425c239c": "このブランチには変更はありません",
-                  "640f6fdb36": "このワークスペースはクリーンであり、このブランチには {{value0}} より前の変更はありません",
+                  "3f425c239c": "変更なし",
+                  "640f6fdb36": "{{value0}} より先の変更なし",
                   "8deb86bbec": "ベース",
                   "978eba351e": "検索テキストが大きすぎます",
                   "0bce43409f": "より短いファイルフィルターを使用してください。",
@@ -20295,6 +20298,8 @@
       },
       "agentSurface": {
         "chat": {
+          "shortLabel": "チャット",
+          "shortDescription": "整形されたメッセージと差分",
           "label": "チャット UI",
           "description": "Agent がチャットで返信し、メッセージや差分がレンダリングされて表示されます。",
           "recommended": "おすすめ",
@@ -20302,6 +20307,7 @@
           "noneDetected": "検出された Agent はいずれもチャット UI に対応していません。"
         },
         "terminal": {
+          "shortDescription": "各 Agent 専用の CLI",
           "label": "ターミナル",
           "description": "各 Agent 独自の CLI を、提供されているそのままの形で使用します。すべての CLI Agent で使えます。"
         },

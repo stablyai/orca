@@ -201,6 +201,7 @@ export function WorkerDockRoster(props: {
   })
   const hover = useWorkerDockHoverIntent({
     root,
+    shown,
     expanded: props.expanded,
     onOpen: () => {
       // A delayed open that outlived the dock's content has nothing to open.
@@ -302,8 +303,8 @@ export function WorkerDockRoster(props: {
             total={named.total}
             expanded={props.expanded}
             listId={id}
-            onToggle={() => {
-              hover.press()
+            onToggle={(by) => {
+              hover.press(by)
               // Opening under a pointer already on the dock holds the order at once; closing keeps
               // it until the rows are gone.
               if (!props.expanded) {
