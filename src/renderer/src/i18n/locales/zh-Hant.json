@@ -17690,7 +17690,9 @@
                 "e7a0d1897e": "主畫面",
                 "6bd8dff42a": "旋轉",
                 "81b3571a07": "連線",
-                "868c0f2938": "處理中…"
+                "868c0f2938": "處理中…",
+                "statusConnected": "已連線",
+                "statusNotConnected": "未連線"
               }
             },
             "screen": {
