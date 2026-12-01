@@ -17,6 +17,8 @@ export class PiRpcBackgroundWork {
   private probe: { nonce: string; settle: (answer: AgentSessionIdleConfirmation) => void } | null =
     null
   private outstanding: Promise<AgentSessionIdleConfirmation> | null = null
+  /** The bridge's latest answer; null before any probe. */
+  private lastAnswer: AgentSessionIdleConfirmation | null = null
 
   /** A null folder means Orca launched this child without the bridge: unprotected, as before. */
   constructor(private readonly directory: string | null) {}
@@ -46,6 +48,26 @@ export class PiRpcBackgroundWork {
     return true
   }
 
+  /** A kept agent's latest bridge line, from an earlier app: its instance answers probes still. */
+  restore(frame: JsonlRpcRecord): void {
+    if (frame.method !== 'setStatus' || frame.statusKey !== PI_BACKGROUND_WORK_STATUS_KEY) {
+      return
+    }
+    const [kind, instance, , state] =
+      typeof frame.statusText === 'string' ? frame.statusText.split(':') : []
+    this.instance = (kind === 'ready' || kind === 'answer') && instance ? instance : null
+    // Its last answer stands until the next probe: a quit's hand-off still says work is held.
+    if (kind === 'answer' && (state === 'idle' || state === 'active')) {
+      this.lastAnswer = state === 'idle' ? 'idle' : 'busy'
+    }
+  }
+
+  /** Until a probe confirms idleness, a live bridge holds work so a kept agent's daemon won't
+   *  idle-stop it mid background work during quit hand-off. */
+  get heldWork(): boolean {
+    return this.instance !== null && (this.outstanding !== null || this.lastAnswer !== 'idle')
+  }
+
   /** Only a fresh answer from the current instance proves idleness; silence never does. */
   confirmIdle(): Promise<AgentSessionIdleConfirmation> {
     if (!this.directory) {
@@ -54,9 +76,11 @@ export class PiRpcBackgroundWork {
     if (!this.instance) {
       return Promise.resolve('unknown')
     }
-    this.outstanding ??= this.ask(this.directory, this.instance).finally(() => {
-      this.outstanding = null
-    })
+    this.outstanding ??= this.ask(this.directory, this.instance)
+      .then((answer) => (this.lastAnswer = answer))
+      .finally(() => {
+        this.outstanding = null
+      })
     return this.outstanding
   }
 
@@ -83,12 +107,13 @@ export class PiRpcBackgroundWork {
         }
       }
     })
+    // The bridge only reads complete requests, so stage under another suffix and rename.
+    const staged = `${request}.${randomUUID()}.tmp`
     try {
-      // The bridge only reads complete requests, so stage under another suffix and rename.
-      const staged = `${request}.${randomUUID()}.tmp`
       await writeFile(staged, '')
       await rename(staged, request)
     } catch {
+      await rm(staged, { force: true }).catch(() => {})
       this.probe?.settle('unknown')
     }
     const answer = await answered

@@ -38,10 +38,12 @@ export type RelayedProviderChildOptions = {
   /** Acks wait for it; false (streamed text not saved yet) skips the ack unless `force` saved it. */
   durable?: (force: boolean) => Promise<boolean>
   /** Holds output until `releaseOutput()`, except the lines this lets through (answers to new requests). */
-  passWhileHeld?: (line: string) => boolean
+  passWhileHeld?: (line: string, seq: number | null) => boolean
   ackFloor?: ProviderRelayAckFloor
   /** Re-keys items a cap-cut replay starts inside, so they never overwrite their saved rows. */
   continuation?: ProviderRelayItemContinuation
+  /** Longer lines reach the reader cut short, as its framer drops them (see the channel's sink). */
+  maxLineChars?: number
 }
 
 /**
@@ -77,8 +79,9 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
   /** The cursor this child last attached from. */
   attachedFrom = 0
   private state: RelayState = 'attaching'
-  /** An end that came while output was held; it runs once the output is released. */
-  private parkedEnd: { exit: ProviderRelayExit; lost: boolean } | null = null
+  /** An end that came while output was held (`ended-while-held`); it runs once output is released.
+   *  Read-only outside. */
+  parkedEnd: { exit: ProviderRelayExit; lost: boolean } | null = null
   private exitStatus: ProviderRelayExit | null = null
   private unbind: (() => void) | null = null
   private readonly output: RelayedProviderOutput
@@ -100,6 +103,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
       scheduleAck: (run) => options.channel.scheduleAck(run),
       ...(options.durable ? { durable: options.durable } : {}),
       ...(options.passWhileHeld ? { passWhileHeld: options.passWhileHeld } : {}),
+      ...(options.maxLineChars ? { maxLineChars: options.maxLineChars } : {}),
       ...(options.ackFloor ? { ackFloor: options.ackFloor } : {}),
       onHeldCut: (through) =>
         options.continuation &&
@@ -154,8 +158,9 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     this.output.restartAt((this.attachedFrom = fromSeq))
     this.unbind = this.options.channel.bind(this.relayId, {
       line: (event, seq, line) => this.output.line(event, seq, line),
+      maxLineChars: this.options.maxLineChars,
       ackWanted: (seq) => void this.output.settle(true, seq),
-      exit: (exit) => this.onExit(exit),
+      exit: (exit) => this.end(exit, false),
       disconnected: () => void this.reattach()
     })
     try {
@@ -323,10 +328,6 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     this.unbind = null
   }
 
-  private onExit(exit: ProviderRelayExit): void {
-    this.end(exit, false)
-  }
-
   private end(exit: ProviderRelayExit, lost: boolean): void {
     if (this.state === 'exited' || this.state === 'detached') {
       return
@@ -334,6 +335,8 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     // Output held for a reattach waits for its chat: the end comes after it, never before the chat exists.
     if (this.output.holding) {
       this.parkedEnd ??= { exit, lost }
+      // A consumer still opening can give up now rather than wait on an agent that is gone.
+      this.emit('ended-while-held')
       return
     }
     this.state = 'exited'

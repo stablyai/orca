@@ -15,6 +15,11 @@ import {
 import { settleOversizedJsonlRecord, type JsonlRpcRequestOptions } from './peer-oversized-record'
 import { settleJsonlRpcReply, type JsonlRpcPendingRequest } from './peer-reply'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { jsonlRpcIdScope, jsonlRpcOptionalRequestId, jsonlRpcRequestId } from './peer-request-ids'
+import {
+  countedRelayRecords,
+  type ProviderRelayRecordTaking
+} from '../provider-relay/relayed-provider-consumption'
 
 const recordSchema = lazyZodSchema(() => z.looseObject({ type: z.string() }))
 
@@ -39,24 +44,26 @@ export type JsonlRpcPeerHandlers = {
 
 /** Transport only: a dialect owns turns, dialogs, and session handles. */
 export class JsonlRpcPeer {
-  private readonly limits: Required<JsonlRpcPeerOptions>
+  private readonly limits: ReturnType<typeof resolveJsonlRpcPeerOptions>
   private readonly pending = new Map<string, JsonlRpcPendingRequest>()
   private readonly writer: ProviderStdioWriteQueue
   private readonly framer: ReturnType<typeof createIncrementalNdjsonFramer>
   private nextId = 0
   private nextOptionalId = 0
+  private readonly idScope: string
   private terminalError?: Error
   private inputEndError?: Error
   private readonly outputEnd: ProviderOutputEnd
   private readingPaused = false
 
   constructor(
-    private readonly input: Readable,
+    private readonly input: Readable & { relayRecords?: ProviderRelayRecordTaking },
     output: Writable,
     private readonly handlers: JsonlRpcPeerHandlers = {},
     options: JsonlRpcPeerOptions = {}
   ) {
     this.limits = resolveJsonlRpcPeerOptions(options)
+    this.idScope = options.idScope ?? jsonlRpcIdScope()
     this.writer = new ProviderStdioWriteQueue(
       output,
       this.limits.maxQueuedWriteBytes,
@@ -66,11 +73,14 @@ export class JsonlRpcPeer {
         closed: () => new Error('JSON-lines RPC output is not writable')
       }
     )
-    this.framer = createIncrementalNdjsonFramer(
+    // A relayed agent's lines are acked only once dispatched, so a crash replays any still unread.
+    const counted = countedRelayRecords(
+      input,
       (record) => this.dispatch(record),
       (rejected) => {
         if (rejected.kind === 'line-too-long') {
           settleOversizedJsonlRecord(rejected, {
+            idScope: this.idScope,
             highestOptionalAssigned: this.nextOptionalId,
             maxLineBytes: this.limits.maxLineBytes,
             pendingCommand: (id) => this.pending.get(id)?.command,
@@ -84,7 +94,11 @@ export class JsonlRpcPeer {
         } else {
           this.diagnose('Ignored non-JSON agent output')
         }
-      },
+      }
+    )
+    this.framer = createIncrementalNdjsonFramer(
+      (record, line) => counted.onRecord(record, line),
+      counted.onRejected,
       {
         maxLineBytes: this.limits.maxLineBytes,
         shouldPause: () => this.readingPaused || this.closed
@@ -161,8 +175,8 @@ export class JsonlRpcPeer {
     }
     const id =
       options.oversizedReply === 'reject'
-        ? `orca-optional-${++this.nextOptionalId}`
-        : `orca-${++this.nextId}`
+        ? jsonlRpcOptionalRequestId(this.idScope, ++this.nextOptionalId)
+        : jsonlRpcRequestId(this.idScope, ++this.nextId)
     const controller = new AbortController()
     return new Promise((resolve, reject) => {
       const timer =

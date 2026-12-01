@@ -40,6 +40,7 @@ type DaemonClientConnectionOptions = {
     providerRelay?: true
     providerRelayKeep?: true
     providerRelayAcks?: true
+    providerRelayDialogs?: true
     /** Advertised as `toolRelayFront`; its `tool-relay` connections are spliced into it. */
     toolRelayFront?: DaemonToolRelayFront
   }
@@ -185,6 +186,7 @@ export class DaemonClientConnections {
                 ...(identity.providerRelayKeep ? { providerRelayKeep: true } : {}),
                 ...(identity.providerRelayAcks ? { providerRelayAcks: true } : {}),
                 ...(identity.toolRelayFront ? { toolRelayFront: true } : {}),
+                ...(identity.providerRelayDialogs ? { providerRelayDialogs: true } : {}),
                 pid: process.pid,
                 startedAtMs: identity.startedAtMs,
                 launchNonce: identity.launchNonce,

@@ -218,6 +218,11 @@ export type ProviderRelayKeepSpec = {
   answers: string[]
   /** Substrings; the latest agent line containing each is kept. */
   lines: string[]
+  /** How far into a line `lines` are looked for (at most 64 Ki characters, the default). */
+  linesWithin?: number
+  /** The agent's own reader limit (bytes): a longer line is not rebuilt or spooled, only a short
+   *  stand-in with its type and head, which the app drops as its reader would the line. */
+  maxLineBytes?: number
   /** Client request `method`s still awaiting an answer are listed on attach, and count as work. */
   outstanding: string[]
   /** Client request `method`s whose latest accepted request is kept (its answer says nothing). */
@@ -227,7 +232,17 @@ export type ProviderRelayKeepSpec = {
   replies?: Record<string, unknown>
   /** The app's own note on this launch (opaque, short), handed back on each attach. */
   note?: string
+  /** Only sent to a daemon advertising `providerRelayDialogs`: the agent asks in this envelope
+   *  instead of JSON-RPC, so only these lines are held. */
+  dialogs?: ProviderRelayDialogSpec
 }
+
+/**
+ * Agent requests outside JSON-RPC (Pi's extension UI): a line whose top-level `type` is `request`
+ * and `method` one of `methods` is held under its `id` until a client line of type `answer` names
+ * that id. Other lines of that type (status and notices) answer nothing and are never held.
+ */
+export type ProviderRelayDialogSpec = { request: string; answer: string; methods: string[] }
 
 /** A kept line's seq and the name it was kept under (`a:<method>`, `q:<method>` or `l:<marker>`). */
 export type ProviderRelayKeptLine = { seq: number; name: string }

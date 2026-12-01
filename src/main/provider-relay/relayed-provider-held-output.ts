@@ -1,5 +1,8 @@
 /** Output held while a chat reopens stays under this; past it the oldest half is let go. */
 const HELD_MAX_CHARS = 64 * 1024 * 1024
+/** Each held line also costs this, so empty lines can't grow the queue without bound. */
+const HELD_LINE_COST = 64
+const HANDED_ON_COMPACT_AT = 1024
 
 /** `seq` null is a held request; `line` '' only advances the cursor. */
 export type HeldOutputLine = { seq: number | null; line: string }
@@ -12,7 +15,9 @@ export type HeldOutputLine = { seq: number | null; line: string }
 export function cutHeldOutput(
   held: readonly HeldOutputLine[],
   chars: number,
-  max = HELD_MAX_CHARS
+  max = HELD_MAX_CHARS,
+  /** What each line costs besides its text, as `chars` counted it. */
+  lineCost = 0
 ): { held: HeldOutputLine[]; chars: number; through: number } | null {
   if (chars <= max) {
     return null
@@ -27,7 +32,7 @@ export function cutHeldOutput(
       kept.push(entry)
       continue
     }
-    left -= entry.line.length
+    left -= entry.line.length + lineCost
     through = entry.seq
   }
   return through === null
@@ -37,6 +42,16 @@ export function cutHeldOutput(
 
 /** Output held until the chat is ready, handed on in order by `next()`. */
 export class RelayedProviderHeldOutput {
+  /** The cap grows by the agent's longest line, so no single line it may write is cut on its own. */
+  constructor(private readonly max = HELD_MAX_CHARS) {}
+
+  /** Held output for a relay that holds any (`passWhileHeld`); null if not. */
+  static of(relay: { passWhileHeld?: unknown; maxLineChars?: number }) {
+    return relay.passWhileHeld
+      ? new RelayedProviderHeldOutput(HELD_MAX_CHARS + (relay.maxLineChars ?? 0))
+      : null
+  }
+
   private lines: HeldOutputLine[] = []
   private releasedTo = 0
   private chars = 0
@@ -51,8 +66,8 @@ export class RelayedProviderHeldOutput {
   /** A line, or (`line` '') only the cursor; past the cap the oldest goes, through the seq returned. */
   hold(seq: number | null, line: string, mayCut: boolean): number | null {
     this.lines.push({ seq, line })
-    this.chars += line.length
-    const cut = mayCut ? cutHeldOutput(this.lines, this.chars) : null
+    this.chars += line.length + HELD_LINE_COST
+    const cut = mayCut ? cutHeldOutput(this.lines, this.chars, this.max, HELD_LINE_COST) : null
     if (cut) {
       this.lines = cut.held
       this.chars = cut.chars
@@ -61,7 +76,16 @@ export class RelayedProviderHeldOutput {
   }
 
   next(): HeldOutputLine | undefined {
-    return this.lines[this.releasedTo++]
+    const entry = this.lines[this.releasedTo++]
+    if (entry && entry.seq !== null) {
+      this.chars -= entry.line.length + HELD_LINE_COST
+    }
+    // Lines handed on go as a release runs, so one that output keeps feeding holds only the unread.
+    if (this.releasedTo >= HANDED_ON_COMPACT_AT && this.releasedTo * 2 >= this.lines.length) {
+      this.lines = this.lines.slice(this.releasedTo)
+      this.releasedTo = 0
+    }
+    return entry
   }
 
   get more(): boolean {

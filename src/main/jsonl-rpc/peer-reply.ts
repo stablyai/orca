@@ -31,7 +31,7 @@ export type JsonlRpcPendingRequest = {
 
 /** Settles the outstanding call a record answers; false when the record is no reply to one. */
 export function settleJsonlRpcReply(
-  record: { type: string; id?: unknown },
+  record: { type: string; id?: unknown; command?: unknown },
   pending: Map<string, JsonlRpcPendingRequest>,
   rejectPending: (id: string, error: Error) => void
 ): boolean {
@@ -50,7 +50,8 @@ export function settleJsonlRpcReply(
   }
   const waiting = pending.get(record.id)
   if (!waiting) {
-    return true
+    // A prompt's acknowledgement is the dialect's to match (it sends prompts itself, not as calls).
+    return record.command !== 'prompt'
   }
   const response = responseSchema.safeParse(record)
   if (!response.success || response.data.command !== waiting.command) {

@@ -54,6 +54,7 @@ export class ProviderRelay {
     const stdout = options.managed.child.stdout
     this.input = new ProviderRelayInput(options.managed.child.stdin)
     this.pending.toAgent = (line) => this.attachment === null && this.input.writeLine(line)
+    this.pending.onDialogExpired = () => this.updateReading()
     this.spool = new ProviderRelaySpool({
       path: options.spoolPath,
       deliver: (record) => this.deliver(record),
@@ -76,6 +77,7 @@ export class ProviderRelay {
         this.updateReading()
       },
       ...(options.lineSpillBytes ? { spillBytes: options.lineSpillBytes } : {}),
+      cutBytes: () => this.pending.kept.maxLineBytes,
       onLargeLine: (bytes) =>
         options.log?.('relay-large-line', { relayId: options.relayId, bytes }),
       onFailed: (reason) => this.fail(reason)
@@ -227,8 +229,9 @@ export class ProviderRelay {
     this.input.write(data, (error) => {
       if (!error && answered.length > 0) {
         this.pending.releaseAnswered(answered)
-        this.updateReading()
       }
+      // An app's write reads the table again: asks that expired meanwhile may have freed it.
+      this.updateReading()
     })
   }
 
@@ -310,8 +313,7 @@ export class ProviderRelay {
     const paused = this.spoolPaused || this.readerBusy || (this.live && this.pending.full)
     if (paused !== this.readingPaused) {
       this.readingPaused = paused
-      const { stdout } = this.options.managed.child
-      void (paused ? stdout.pause() : stdout.resume())
+      this.options.managed.child.stdout[paused ? 'pause' : 'resume']()
     }
   }
 

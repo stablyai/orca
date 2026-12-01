@@ -6,36 +6,15 @@ import type {
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { JsonlRpcRecord } from '../../jsonl-rpc/peer'
-import type { JsonlRpcRequestOptions } from '../../jsonl-rpc/peer-oversized-record'
-import type { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
 import { PiRpcCompaction } from './rpc-compaction'
 import { PiRpcContextUsage } from './rpc-context-usage'
 import { PiRpcMessages, piRpcSkippedEventNotice } from './rpc-messages'
 import { PiRpcPromptDelivery, piRpcFailureFact } from './prompts/rpc-prompt-delivery'
 import { PiRpcIdleCheck } from './rpc-idle-check'
 import { piRpcRetryActivity } from './rpc-retry-activity'
-import { type PiRpcState, piRpcMessageSchema, piRpcSkippedEvent } from './rpc-protocol'
-
-export type PiRpcTurnDeps = {
-  lane: JsonlRpcTimelineLane
-  generation: string
-  send: (frame: JsonlRpcRecord) => Promise<void>
-  request: (
-    command: string,
-    params?: Record<string, unknown>,
-    options?: JsonlRpcRequestOptions
-  ) => Promise<unknown>
-  settled: (id: string, outcome: AgentSessionDispatchOutcome) => void
-  /** Pi took this send, before it opens a turn for it; while one runs, it steers it into that turn.
-   *  `opener`: the send that starts a run from idle, which joined no turn. */
-  accepting?: (id: string, opener: boolean) => void
-  idle: () => void
-  /** Called after the timeline accepts the turn end. */
-  turnEnded?: () => void
-  failed: (error: Error) => void
-  diagnostic?: (error: unknown) => void
-  prepareStateObservation?: () => (state: PiRpcState) => void
-}
+import { piRpcMessageSchema, piRpcSkippedEvent } from './rpc-protocol'
+import type { PiRpcTurnDeps } from './rpc-turn-deps'
+import { PiRpcUsageRefresh } from './rpc-usage-refresh'
 
 /** Prompt replies can be idless and arrive after dialogs; they have no elapsed-time deadline. */
 export class PiRpcTurns {
@@ -48,13 +27,22 @@ export class PiRpcTurns {
   private active?: string
   private settling = false
   readonly compaction = new PiRpcCompaction(this.context)
+  private readonly usage = new PiRpcUsageRefresh(
+    () => this.deps.request('get_session_stats'),
+    (value) => !this.ended && this.deps.lane.apply(this.context.stats(value, Date.now())),
+    (error) => this.deps.diagnostic?.(error)
+  )
   private stopped = false
   private ended = false
   private failure?: AgentSessionFailureFact
   private opening = false
 
   constructor(private readonly deps: PiRpcTurnDeps) {
-    this.messages = new PiRpcMessages(deps.generation, this.context)
+    this.messages = new PiRpcMessages(
+      deps.messageScope ?? deps.generation,
+      this.context,
+      deps.replays === true
+    )
     this.idleCheck = new PiRpcIdleCheck({
       request: () => deps.request('get_state'),
       prepareObservation: deps.prepareStateObservation,
@@ -69,6 +57,8 @@ export class PiRpcTurns {
     this.delivery = new PiRpcPromptDelivery({
       send: (frame) =>
         deps.send({ ...frame, streamingBehavior: this.working ? 'steer' : 'followUp' }),
+      ...(deps.replyScope === undefined ? {} : { replyScope: deps.replyScope }),
+      ...(deps.replayed ? { replayed: deps.replayed } : {}),
       settled: deps.settled,
       failed: deps.failed,
       accepted: (id, at) => {
@@ -171,7 +161,7 @@ export class PiRpcTurns {
         this.deps.lane.apply(this.messages.tool(frame))
         return
       case 'turn_end':
-        this.refreshUsage()
+        this.usage.refresh()
         break
       case 'agent_end':
         // This can precede automatic retry or detached compaction.
@@ -190,7 +180,7 @@ export class PiRpcTurns {
         if (frame.willRetry === true) {
           this.failure = undefined
         }
-        this.refreshUsage()
+        this.usage.refresh()
         if (this.settling) {
           this.probe()
         }
@@ -239,6 +229,23 @@ export class PiRpcTurns {
     this.revision++
   }
 
+  /** A kept agent's: prompts an earlier app sent that Pi still held when this app attached. */
+  heldEarlierPrompts(count: number): void {
+    this.delivery.heldEarlier(count)
+  }
+
+  /** A kept agent's latest assistant message start, from before its replay. */
+  keptMessageStart(frame: unknown): void {
+    this.messages.keptStart(frame)
+  }
+
+  /** A run an earlier app left open, kept running under the daemon: its replay carries it on. */
+  adopt(turn: string, at: number): void {
+    if (!this.active && !this.ended) {
+      this.open(at, turn)
+    }
+  }
+
   commandCompleted(): void {
     this.settling = true
     this.probe()
@@ -262,11 +269,11 @@ export class PiRpcTurns {
   }
 
   private awaitingRunTrigger = false
-  private open(at: number): void {
+  private open(at: number, adopted?: string): void {
     if (this.active) {
       return
     }
-    this.active = `run:${this.deps.generation}:${++this.turn}`
+    this.active = adopted ?? `run:${this.deps.generation}:${++this.turn}`
     this.failure = undefined
     this.stopped = false
     this.deps.lane.apply([{ type: 'turn.open', turn: this.active, at }])
@@ -308,16 +315,6 @@ export class PiRpcTurns {
     this.deps.turnEnded?.()
   }
 
-  private refreshUsage(): void {
-    void this.deps
-      .request('get_session_stats')
-      .then((value) => {
-        if (!this.ended) {
-          this.deps.lane.apply(this.context.stats(value, Date.now()))
-        }
-      })
-      .catch((error: unknown) => this.deps.diagnostic?.(error))
-  }
   private touch(): void {
     this.revision++
     this.settling = false

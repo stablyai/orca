@@ -167,7 +167,7 @@ function relayedChild(
   relayId: string,
   pid: number,
   launch: ProviderRelayLaunch,
-  passWhileHeld?: (line: string) => boolean
+  passWhileHeld?: (line: string, seq: number | null) => boolean
 ): RelayedProviderChild {
   const carried = new ProviderRelayCarriedWork(launch.markers.markers)
   const child = new RelayedProviderChild({
@@ -179,7 +179,8 @@ function relayedChild(
     durable: launch.durable ?? ((force) => providerRelayChatDurable(launch.chatKey, force)),
     ackFloor: carried.withFloor(launch.markers.ackFloor?.()),
     ...(launch.markers.continuation ? { continuation: launch.markers.continuation } : {}),
-    ...(passWhileHeld ? { passWhileHeld } : {})
+    ...(passWhileHeld ? { passWhileHeld } : {}),
+    maxLineChars: launch.maxLineChars
   })
   carriedFor.set(child, carried)
   return child
@@ -312,11 +313,10 @@ async function launchRelayed(
   // An agent given one daemon start's tool front never runs under another start.
   await refuseMovedProviderRelayFront(chatKey, front, client?.getDaemonIdentity()?.launchNonce)
   const spec = client ? providerRelaySpawnSpec(launch, client, installed.appVersion, relay) : null
-  if (
-    !client ||
-    !spec ||
-    !(await daemonReadsFolder(client, spec.cwd, relay.servesManyFolders === true))
-  ) {
+  if (!client || !spec) {
+    return null
+  }
+  if (!(await daemonReadsFolder(client, spec.cwd, relay.servesManyFolders === true))) {
     return null
   }
   const channel = providerRelayChannel(client)
@@ -339,6 +339,10 @@ async function launchRelayed(
     await child.start(0)
   } catch {
     void channel.close(spawned.relayId).catch(() => {})
+    // Its close isn't proven yet: a caller that must not start a second agent fails instead.
+    if (relay.uncertainSpawnFails) {
+      throw new KeptProviderRelayUnreachableError(relay.chatKey)
+    }
     return null
   }
   track(relay.chatKey, child, relay.markers)

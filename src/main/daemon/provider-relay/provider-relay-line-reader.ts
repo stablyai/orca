@@ -1,6 +1,7 @@
 import { readFile, truncate, unlink, writeFile } from 'node:fs/promises'
 import { waitAtMost } from './provider-relay-bounded-wait'
 import type { ProviderRelayFailure } from '../protocol/daemon-provider-relay-protocol'
+import { ProviderRelayLineCap, type ProviderRelayCutLine } from './provider-relay-line-cap'
 
 const NEWLINE = 0x0a
 /** Past this, an unfinished line moves to disk; real JSONL lines stay far below it. */
@@ -21,6 +22,8 @@ type LineReaderOptions = {
   /** Test seam; defaults to RELAY_LINE_MAX_BYTES. */
   maxLineBytes?: number
   onLargeLine?: (bytes: number) => void
+  /** The agent's own reader limit, read at the first output: longer lines reach it as a stand-in. */
+  cutBytes?: () => number | null
   /**
    * A line was too large, or could not be read back, decoded or recorded. Skipping it would leave
    * the chat waiting on a message that never comes, so the reader stops and the owner ends the agent.
@@ -45,7 +48,7 @@ export class ProviderRelayLineReader {
   private partialBytes = 0
   private spilled = false
   private spillBroken = false
-  private queue: (Buffer | null)[] = []
+  private queue: (Buffer | ProviderRelayCutLine | null)[] = []
   private draining = false
   private drainDone: Promise<void> = Promise.resolve()
   /** Bytes known to be whole in the spill file; a torn append past this is ignored. */
@@ -54,6 +57,7 @@ export class ProviderRelayLineReader {
   private ended: (() => void) | null = null
   private readonly spillBytes: number
   private readonly maxLineBytes: number
+  private cap?: ProviderRelayLineCap | null
 
   constructor(private readonly options: LineReaderOptions) {
     this.spillBytes = options.spillBytes ?? RELAY_LINE_SPILL_BYTES
@@ -64,18 +68,38 @@ export class ProviderRelayLineReader {
     if (this.disposed) {
       return
     }
-    if (this.spilled || this.draining) {
-      this.queue.push(chunk)
-      void this.drain()
-      return
+    if (this.cap === undefined) {
+      const cut = this.options.cutBytes?.() ?? null
+      this.cap = cut === null ? null : new ProviderRelayLineCap(Math.min(cut, this.maxLineBytes))
     }
-    this.split(chunk)
+    for (const piece of this.cap ? this.cap.split(chunk) : [chunk]) {
+      this.take(piece)
+    }
+  }
+
+  private take(piece: Buffer | ProviderRelayCutLine): void {
+    if (this.spilled || this.draining) {
+      this.queue.push(piece)
+      void this.drain()
+    } else if (Buffer.isBuffer(piece)) {
+      this.split(piece)
+    } else {
+      this.partial = []
+      this.partialBytes = 0
+      if (piece.standIn) {
+        this.deliver(piece.standIn)
+      }
+    }
   }
 
   /** Resolves once the last line, spilled or not, has been delivered. */
   end(): Promise<void> {
     if (this.disposed) {
       return Promise.resolve()
+    }
+    const cut = this.cap?.finish()
+    if (cut) {
+      this.take(cut)
     }
     if (!this.spilled && !this.draining) {
       this.flushMemory()
@@ -195,6 +219,13 @@ export class ProviderRelayLineReader {
           this.ended?.()
           continue
         }
+        if (!Buffer.isBuffer(chunk)) {
+          await this.dropLine()
+          if (chunk.standIn) {
+            this.deliver(chunk.standIn)
+          }
+          continue
+        }
         if (!this.spilled) {
           this.split(chunk)
           await this.spillMemory()
@@ -300,6 +331,18 @@ export class ProviderRelayLineReader {
       this.options.onLargeLine?.(whole.length)
     }
     this.deliver(whole)
+  }
+
+  /** The line being read was cut: what of it was spilled or held goes. */
+  private async dropLine(): Promise<void> {
+    if (this.spilledBytes > 0) {
+      this.spilledBytes = 0
+      await unlink(this.options.spillPath).catch(() => {})
+    }
+    this.partial = []
+    this.partialBytes = 0
+    this.spilled = false
+    this.spillBroken = false
   }
 
   private async readSpill(): Promise<Buffer | null> {

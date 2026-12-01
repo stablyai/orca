@@ -38,6 +38,9 @@ function createPiRpcAdapter(context: StructuredAgentAdapterContext): StructuredA
         : {})
     }),
     onLifecycle: context.deliverLifecycle,
+    keptWork: async (sessionId) => ({
+      turnId: (await context.host()?.currentWork(sessionId))?.activeTurn()?.turnId ?? null
+    }),
     onChildWorkEvidence: (sessionId, evidence, producer) =>
       context.host()?.publishChildWorkEvidence(sessionId, evidence, producer),
     onSettled: ({ sessionId, clientMessageId, outcome }) => {

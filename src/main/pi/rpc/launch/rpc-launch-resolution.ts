@@ -1,15 +1,16 @@
 import { readPiSessionHeader, samePiDirectory } from './pi-session-header'
+import { piConversationFiles } from './pi-conversation-files'
 export { readPiSessionHeader, samePiDirectory } from './pi-session-header'
 import { isAbsolute } from 'node:path'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import {
   agentSessionProviderHandleChainHead,
-  type AgentSessionProviderHandleChain,
   type AgentSessionProviderHandleLink
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { agentSessionProviderHandleKey } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { resolveCliCommand } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { piRelaySpawns } from '../relay/pi-relay-launch'
 import { hasReachedAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
 import {
   checkAgentCliVersion,
@@ -58,6 +59,8 @@ export type PiRpcResolvedLaunch = PiRpcLaunchOptions & {
   lineage?: readonly string[]
   /** Pi shrinks every image it is sent, including ones queued mid-turn. */
   shrinksImages?: true
+  /** A token this app's tool relay issued for this run ends with it, so the agent does too. */
+  appBoundGrants?: true
 }
 export type PiRpcLaunchPartDeps = {
   resolveCommand?: typeof resolveCliCommand
@@ -214,7 +217,11 @@ export function piRpcLaunchPart(
       : undefined
     const tools = piToolLimit(basis.readOnly, launchVersion)
     // Pi registers each server beside its own; a host-list server named like one of them stays out.
-    const botTools = await deliverHostMcpServersBesideConfig(basis, 'pi', { env, cwd })
+    const botTools = await deliverHostMcpServersBesideConfig(basis, 'pi', {
+      env,
+      cwd,
+      relays: await piRelaySpawns()
+    })
     const botServers = piBotToolsConfig(botTools)
     // Chat loads extensions from its agent dir, so subagent rows need the current status extension there.
     if (deps.managedExtensionsEnabled?.()) {
@@ -258,6 +265,7 @@ export function piRpcLaunchPart(
               }
             }
           : {}),
+        ...(botTools.appBound ? { appBoundGrants: true as const } : {}),
         ...(launchVersion.status === 'ready' &&
         hasReachedAppVersion(launchVersion.version, PI_SHRINKS_EVERY_IMAGE_VERSION)
           ? { shrinksImages: true as const }
@@ -266,21 +274,6 @@ export function piRpcLaunchPart(
       ...withPiVisualsEnv(withSessionMcpToolsEnv(withoutPiCallerEnv(env), botTools), visuals)
     }
   }
-}
-
-/** Follow resumes and directory forks to the original session; forks preserve entry IDs. */
-function piConversationFiles(chain: AgentSessionProviderHandleChain): string[] {
-  const files: string[] = []
-  for (const link of chain.toReversed()) {
-    if (link.handle.transport !== 'jsonl-rpc' || link.handle.agent !== 'pi') {
-      break
-    }
-    files.push(link.handle.nativeId)
-    if (link.origin !== 'resumed' && link.origin !== 'forked') {
-      break
-    }
-  }
-  return files
 }
 
 export function piRpcProviderLink(

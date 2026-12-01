@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { readdir, rm } from 'node:fs/promises'
+import { readdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { writePiExtensionFile } from '../launch/pi-extension-file'
@@ -25,7 +25,7 @@ export async function ensurePiBackgroundWorkBridge(
     directory ??= join(getAppEnvironment().getPath('userData'), 'pi-native-chat')
     const path = await writePiExtensionFile(directory, PI_BACKGROUND_WORK_BRIDGE_FILE, source)
     const probes = join(directory, 'probes')
-    await reclaimAbandonedProbeFolders(probes)
+    void reclaimAbandonedProbeFolders(probes).catch(() => {})
     return { extension: path, directory: join(probes, `${process.pid}-${randomUUID()}`) }
   } catch (error) {
     onFailed(error)
@@ -33,20 +33,38 @@ export async function ensurePiBackgroundWorkBridge(
   }
 }
 
+/** A kept agent's folder, owned by no app run: the terminal daemon ends such agents within a day. */
+export const PI_KEPT_PROBE_FOLDER_PREFIX = 'relay-'
+const KEPT_PROBE_FOLDER_MAX_AGE_MS = 8 * 24 * 60 * 60 * 1000
+/** Folders are reclaimed once per app run: only an earlier run leaves any. */
+let reclaimed = false
+
 /** A folder outlives its child only when Orca crashed; its owner's process proves it abandoned. */
 async function reclaimAbandonedProbeFolders(probes: string): Promise<void> {
-  const names = await readdir(probes).catch(() => [])
-  await Promise.all(
-    names.map(async (name) => {
-      const owner = Number(name.split('-')[0])
-      if (
-        !Number.isInteger(owner) ||
-        owner === process.pid ||
-        inspectProcessLiveness(owner).status !== 'exited'
-      ) {
-        return
+  if (reclaimed) {
+    return
+  }
+  reclaimed = true
+  // One folder at a time, so a large backlog never floods the file system queue at launch.
+  for (const name of await readdir(probes).catch(() => [])) {
+    const folder = join(probes, name)
+    if (name.startsWith(PI_KEPT_PROBE_FOLDER_PREFIX)) {
+      const modified = await stat(folder).then(
+        (info) => info.mtimeMs,
+        () => null
+      )
+      if (modified !== null && Date.now() - modified > KEPT_PROBE_FOLDER_MAX_AGE_MS) {
+        await rm(folder, { recursive: true, force: true }).catch(() => {})
       }
-      await rm(join(probes, name), { recursive: true, force: true }).catch(() => {})
-    })
-  )
+      continue
+    }
+    const owner = Number(name.split('-')[0])
+    if (
+      Number.isInteger(owner) &&
+      owner !== process.pid &&
+      inspectProcessLiveness(owner).status === 'exited'
+    ) {
+      await rm(folder, { recursive: true, force: true }).catch(() => {})
+    }
+  }
 }

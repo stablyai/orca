@@ -11,9 +11,21 @@ import {
   type HistoryCatchUpJournalView
 } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
+import {
+  notePiRunRow,
+  piInterruptedRun,
+  type PiInterruptedRun
+} from './rpc-history-interrupted-run'
 
 /** Pi entries through entry are accounted for through this journal epoch/sequence; encoded in the Pi resume cursor. */
 export type PiHistoryClaim = { entry: string; epoch: string; sequence: number }
+
+/** Pi resume cursor: the last claimed Pi entry/journal position, plus the relayed process that
+ *  completed its initial history reconciliation (so reattachment skips catch-up only with proof). */
+export type PiHistoryResumeState = {
+  claim: PiHistoryClaim | null
+  reconciledProcess: string | null
+}
 
 const claimSchema = lazyZodSchema(() =>
   z.object({
@@ -23,20 +35,37 @@ const claimSchema = lazyZodSchema(() =>
   })
 )
 
-export function encodePiHistoryClaim(claim: PiHistoryClaim): string {
-  return JSON.stringify(claim)
+const reconciledProcessSchema = lazyZodSchema(() =>
+  z.object({
+    process: z.string().min(1)
+  })
+)
+
+export function encodePiHistoryResumeState(state: PiHistoryResumeState): string | undefined {
+  if (!state.claim && !state.reconciledProcess) {
+    return undefined
+  }
+  return JSON.stringify({
+    ...state.claim,
+    ...(state.reconciledProcess ? { process: state.reconciledProcess } : {})
+  })
 }
 
-/** Unknown or unreadable cursors provide no history claim. */
-export function decodePiHistoryClaim(value: string | undefined): PiHistoryClaim | null {
+/** Unknown or unreadable cursors provide no history claim or process proof. */
+export function decodePiHistoryResumeState(value: string | undefined): PiHistoryResumeState {
   if (value === undefined) {
-    return null
+    return { claim: null, reconciledProcess: null }
   }
   try {
-    const parsed = claimSchema.safeParse(JSON.parse(value))
-    return parsed.success ? parsed.data : null
+    const raw: unknown = JSON.parse(value)
+    const claim = claimSchema.safeParse(raw)
+    const process = reconciledProcessSchema.safeParse(raw)
+    return {
+      claim: claim.success ? claim.data : null,
+      reconciledProcess: process.success ? process.data.process : null
+    }
   } catch {
-    return null
+    return { claim: null, reconciledProcess: null }
   }
 }
 
@@ -49,11 +78,15 @@ export type PiHistoryJournalView = {
   accounted: ReadonlySet<string>
   /** Newest chat turn or accepted prompt, including prompts whose turn row never landed. */
   ownWorkSequence: number
+  /** The chat's own work after the claim it was read for, when it named one (`run.after`). */
+  run: PiInterruptedRun | null
 }
 
 export async function readPiHistoryJournalView(
   journal: StructuredAgentSessionHistoryJournal,
-  lineage: ReadonlySet<string>
+  lineage: ReadonlySet<string>,
+  /** The chat's session, and the journal sequence its claim reaches (0 without one). */
+  since?: { chatSessionId: string; after: number }
 ): Promise<PiHistoryJournalView & HistoryCatchUpJournalView> {
   return captureHistoryCatchUpView(journal, async () => {
     const [cursor, hasRows, accepted] = await Promise.all([
@@ -67,15 +100,17 @@ export async function readPiHistoryJournalView(
         .map((send) => agentJournalSubmissionKey(send.clientMessageId))
     )
     const accounted = new Set<string>()
+    const run = since ? piInterruptedRun(since.after) : null
     // A prompt accepted before its turn row landed still counts from its acceptance.
     let ownWorkSequence = accepted.latestReceiptSequence
     await journal.reads.visitItems(
       {
         kinds: ['message', 'tool-call', 'diff', 'approval', 'question', 'status', 'turn'],
-        // Only ids, kinds and turn facts are read here, never output text.
+        // Only ids, kinds and turn facts are read here, never output text; a run's tool rows
+        // take their whole output from Pi's entries.
         outputs: 'preview'
       },
-      (itemId, sequence, body) => {
+      (itemId, sequence, body, attribution) => {
         const identity = parseAgentJournalItemKey(itemId)
         if (
           identity?.provider === 'legacy' &&
@@ -85,15 +120,30 @@ export async function readPiHistoryJournalView(
           accounted.add(identity.recordId)
           return
         }
-        if (
-          body.kind === 'turn' ||
-          (identity?.provider === 'orca' && body.kind === 'message' && !queued.has(itemId))
-        ) {
+        const own = identity?.provider === 'orca' && body.kind === 'message' && !queued.has(itemId)
+        if (body.kind === 'turn' || own) {
           ownWorkSequence = Math.max(ownWorkSequence, sequence)
+        }
+        if (run && since) {
+          const prompt = own && body.kind === 'message' && body.role === 'user'
+          notePiRunRow(
+            run,
+            since.chatSessionId,
+            { identity, sequence, body },
+            attribution.turnScope,
+            prompt
+          )
         }
       }
     )
-    return { epoch: cursor.epoch, sequence: cursor.sequence, hasRows, accounted, ownWorkSequence }
+    return {
+      epoch: cursor.epoch,
+      sequence: cursor.sequence,
+      hasRows,
+      accounted,
+      ownWorkSequence,
+      run
+    }
   })
 }
 
@@ -115,6 +165,8 @@ export function samePiHistoryJournalView(
     a.physicalCursor?.sequence === b.physicalCursor?.sequence &&
     a.hasRows === b.hasRows &&
     a.ownWorkSequence === b.ownWorkSequence &&
+    a.run?.turns === b.run?.turns &&
+    a.run?.rows.size === b.run?.rows.size &&
     a.accounted.size === b.accounted.size &&
     [...a.accounted].every((id) => b.accounted.has(id))
   )

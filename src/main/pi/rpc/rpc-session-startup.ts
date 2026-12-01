@@ -21,7 +21,10 @@ import { piRpcStateSchema, type PiRpcState } from './rpc-protocol'
 import type { PiRpcConnection, PiRpcSessionDeps } from './rpc-session'
 import { catchUpPiSession } from './history/rpc-history-catch-up'
 import type { PiHistoryAnchor } from './history/rpc-history-capture'
-import { decodePiHistoryClaim, encodePiHistoryClaim } from './history/rpc-history-journal-view'
+import {
+  decodePiHistoryResumeState,
+  encodePiHistoryResumeState
+} from './history/rpc-history-journal-view'
 
 export class PiRpcSessionStartup {
   commands?: AgentSessionSlashCommand[]
@@ -42,7 +45,9 @@ export class PiRpcSessionStartup {
 
   async run(
     launch: PiRpcResolvedLaunch,
-    signal: AbortSignal
+    signal: AbortSignal,
+    /** A relayed agent: reattachment skips catch-up only with proof that this process reconciled. */
+    relay?: { relayed: { reattached: boolean }; processGeneration: string }
   ): Promise<StructuredAgentSessionProviderOpenResult> {
     const answer = await this.wait(
       this.connection.request('get_state', {}, { timeoutMs: null }),
@@ -63,23 +68,37 @@ export class PiRpcSessionStartup {
     this.setState(state)
     // Replacement sessions cannot inherit the prior conversation's history claim.
     const continued = launch.sessionFile !== undefined || launch.forkFile !== undefined
-    const history = await this.wait(
-      catchUpPiSession({
-        connection: this.connection,
-        sessionId: this.input.identity.sessionId,
-        sessionFile: state.sessionFile,
-        lineage: new Set([...(launch.lineage ?? []), state.sessionFile]),
-        claim: continued ? decodePiHistoryClaim(launch.previous?.handle.resumeCursor) : null,
-        sink: this.input.events,
-        signal,
-        assertCurrent: () => this.assertLive(signal),
-        logger: this.deps.logger
-      }),
-      signal
-    )
+    const previous = continued
+      ? decodePiHistoryResumeState(launch.previous?.handle.resumeCursor)
+      : { claim: null, reconciledProcess: null }
+    const claim = previous.claim
+    const processGeneration = relay?.processGeneration ?? null
+    const reconciled =
+      relay?.relayed.reattached === true &&
+      processGeneration !== null &&
+      previous.reconciledProcess === processGeneration
+    const history = reconciled
+      ? { claim, current: true }
+      : await this.wait(
+          catchUpPiSession({
+            connection: this.connection,
+            sessionId: this.input.identity.sessionId,
+            sessionFile: state.sessionFile,
+            lineage: new Set([...(launch.lineage ?? []), state.sessionFile]),
+            claim,
+            sink: this.input.events,
+            signal,
+            assertCurrent: () => this.assertLive(signal),
+            logger: this.deps.logger
+          }),
+          signal
+        )
     this.assertLive(signal)
     if (history.current) {
-      this.historyAnchor = { entry: history.claim?.entry ?? null }
+      this.historyAnchor = {
+        entry: history.claim?.entry ?? null,
+        ...(processGeneration ? { process: processGeneration } : {})
+      }
     }
     const current: AgentSessionOptionsResult['current'] = {
       model: state.model ? piModelOptionId(state.model.provider, state.model.id) : '',
@@ -87,9 +106,11 @@ export class PiRpcSessionStartup {
     }
     this.assertLive(signal)
     current.confirmed = [...(current.model ? ['model'] : []), ...(current.effort ? ['effort'] : [])]
-    const claimed = history.claim
-      ? { ...link, handle: { ...link.handle, resumeCursor: encodePiHistoryClaim(history.claim) } }
-      : link
+    const resumeCursor = encodePiHistoryResumeState({
+      claim: history.claim,
+      reconciledProcess: history.current ? processGeneration : null
+    })
+    const claimed = resumeCursor ? { ...link, handle: { ...link.handle, resumeCursor } } : link
     return { link: claimed, reportedOptions: current }
   }
 

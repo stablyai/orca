@@ -1,5 +1,6 @@
 import type { Readable } from 'node:stream'
 import type { NdjsonRejectedRecord } from '../../shared/json-stream/main-process-ndjson-framer'
+import { readProviderRelayCutLine } from '../daemon/provider-relay/provider-relay-line-cap'
 
 /** Lines handed on before any reader claimed them; past this, acks follow what was handed on. */
 const MAX_UNCLAIMED_LINES = 4_096
@@ -38,8 +39,14 @@ export function countedRelayRecords(
   records.claim()
   return {
     onRecord: (record, line, lines = 1) => {
+      // The daemon's stand-in for a line past this reader's limit: dropped as the framer would.
+      const cut = readProviderRelayCutLine(record)
       try {
-        onRecord(record, line)
+        if (cut) {
+          onRejected({ kind: 'line-too-long', ...cut })
+        } else {
+          onRecord(record, line)
+        }
       } finally {
         for (let taken = 0; taken < lines; taken++) {
           records.taken()

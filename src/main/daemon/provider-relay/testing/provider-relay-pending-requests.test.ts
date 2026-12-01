@@ -412,6 +412,50 @@ describe('provider relay kept lines', () => {
     agent(pending, 2, configUpdate('x'.repeat(1024 * 1024 + 1)))
     expect(pending.kept.records()).toEqual([])
   })
+  it("holds only an agent's own dialogs in its envelope, never its notices, until answered or timed out", () => {
+    vi.useFakeTimers({ now: 1_000 })
+    const pending = new ProviderRelayPendingRequests()
+    pending.kept.configure({
+      answers: [],
+      lines: [],
+      outstanding: [],
+      dialogs: {
+        request: 'extension_ui_request',
+        answer: 'extension_ui_response',
+        methods: ['confirm']
+      }
+    })
+    const ask = (seq: number, id: string, method: string, spelled?: string): void =>
+      pending.observeAgentLine({
+        seq,
+        line: spelled ?? JSON.stringify({ type: 'extension_ui_request', id, method, title: 't' })
+      })
+    for (let seq = 1; seq <= 300; seq++) {
+      ask(seq, `status-${seq}`, 'setStatus')
+    }
+    ask(301, 'd1', 'confirm')
+    // A key spelled with an escape reads as JSON.parse reads it.
+    ask(302, 'd2', '', '{"type":"extension_ui_request","id":"d2","m\\u0065thod":"confirm"}')
+    expect(pending.records().map((record) => record.seq)).toEqual([301, 302])
+    expect(pending.full).toBe(false)
+    // Neither a JSON-RPC answer nor a reply to a notice releases a dialog; its own answer does.
+    client(pending, { id: 'd1', result: {} })
+    client(pending, { type: 'extension_ui_response', id: 'status-1', cancelled: true })
+    expect(pending.records().map((record) => record.seq)).toEqual([301, 302])
+    client(pending, { type: 'extension_ui_response', id: 'd1', confirmed: true })
+    expect(pending.records().map((record) => record.seq)).toEqual([302])
+    expect(pending.answered.replayed({ seq: 301, line: '{}' }).line).toBe('')
+    // The agent drops an ask it timed out without a word; the daemon lets it go then, not sooner.
+    const timed = { type: 'extension_ui_request', id: 'd3', method: 'confirm', timeout: 1_000 }
+    pending.observeAgentLine({ seq: 303, line: JSON.stringify(timed) })
+    vi.setSystemTime(1_999)
+    expect(pending.records().map((record) => record.seq)).toEqual([302, 303])
+    vi.setSystemTime(2_000)
+    expect(pending.records().map((record) => record.seq)).toEqual([302])
+    expect(pending.answered.replayed({ seq: 303, line: '{}' }).line).toBe('')
+    vi.useRealTimers()
+  })
+
   it('answers a housekeeping request itself only while no app is attached, and never replays it', () => {
     const pending = new ProviderRelayPendingRequests()
     const replies = { 'craft/drainMidTurnQueue': { messages: [], hasQueuedPrompt: false } }

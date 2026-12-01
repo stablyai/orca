@@ -8,6 +8,7 @@ import { decodePiSessionEntryLine } from '../../../native-chat/agent-session-jou
 import '../../../native-chat/agent-session-journal/writing/journal-row-builders'
 import { journalLifecycleItemMutation } from '../../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
 import type { AgentSessionJournalReads } from '../../../native-chat/agent-session-journal/journal-reads'
+import { piRunReplacements, type PiInterruptedRun } from './rpc-history-interrupted-run'
 import {
   continuedOutsideNotice,
   continuedOutsideRecordId,
@@ -99,6 +100,9 @@ export async function createPiHistoryImportPlan(input: {
   rewound: boolean
   divider: boolean
   check: () => void
+  /** The chat's interrupted run: its own prompts are skipped, and what it showed live is
+   *  written over whole; only what came from elsewhere after it gets a divider. */
+  run?: PiInterruptedRun
 }): Promise<HistoryCatchUpPlan | null> {
   const batch = createHistoryCatchUpBatch()
   const saved = new Set(
@@ -113,6 +117,9 @@ export async function createPiHistoryImportPlan(input: {
       .map((entry) => entry.key)
   )
   const entryIds: string[] = []
+  let prompts = input.run?.prompts ?? 0
+  let outside = !input.run
+  let divided = !input.divider
   for (const entry of input.path) {
     input.check()
     const identity = piHistoryEntryIdentity(input.sessionFile, entry.id)
@@ -123,8 +130,23 @@ export async function createPiHistoryImportPlan(input: {
     if (!message) {
       continue
     }
+    if (!outside && input.run) {
+      if (message.role === 'user' && prompts > 0) {
+        prompts -= 1
+        continue
+      }
+      outside = message.role === 'user'
+      const replaced = outside ? null : piRunReplacements(entry, message, input.run, identity)
+      if (replaced) {
+        replaced.forEach((row) => batch.push(row))
+        entryIds.push(entry.id)
+        continue
+      }
+    }
     const body = legacyItemBody(message)
-    if (entryIds.length === 0 && input.divider) {
+    // The run's own output it never showed takes no divider: it is the chat's own turn.
+    if (!divided && outside) {
+      divided = true
       batch.push(
         journalLifecycleItemMutation(
           { turnScope: AGENT_JOURNAL_THREAD_SCOPE },

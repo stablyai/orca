@@ -140,11 +140,7 @@ export class ProviderRelayWorkReader {
     })
   }
 
-  private mayMatch(line: string): boolean {
-    const scanned = scannedName(line)
-    if (scanned === null) {
-      return false
-    }
+  private mayMatch(line: string, scanned: string | undefined): boolean {
     // Only a line its name can match is searched for values or escapes; others cost one scan.
     let hides: boolean | undefined
     return this.needles.some(
@@ -169,7 +165,16 @@ export class ProviderRelayWorkReader {
   }
 
   read(line: string): ProviderRelayWorkChange[] {
-    if (!this.mayMatch(line)) {
+    const scanned = scannedName(line)
+    if (scanned === null) {
+      return []
+    }
+    // A name only keyless, unconditional markers use decides the line: its payload is never parsed.
+    const named = typeof scanned === 'string' ? this.markers.filter((m) => m.name === scanned) : []
+    if (named.length > 0 && named.every(isNameOnly)) {
+      return named.map((m) => ({ group: m.group, effect: m.effect, key: '' }))
+    }
+    if (!this.mayMatch(line, scanned)) {
       return []
     }
     let value: unknown
@@ -209,6 +214,12 @@ export class ProviderRelayWorkReader {
     }
     return changes
   }
+}
+
+function isNameOnly(
+  marker: ProviderRelayWorkMarker
+): marker is ProviderRelayWorkMarker & { effect: 'start' | 'end' } {
+  return marker.effect !== 'roster' && marker.key.length === 0 && (marker.when ?? []).length === 0
 }
 
 function holds(value: unknown, test: { path: string[]; is: string; not?: true }): boolean {

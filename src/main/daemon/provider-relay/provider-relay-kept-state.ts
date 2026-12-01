@@ -1,4 +1,5 @@
 import type {
+  ProviderRelayDialogSpec,
   ProviderRelayKeepSpec,
   ProviderRelayKeptLine,
   ProviderRelayOutstandingRequest,
@@ -58,6 +59,16 @@ export class ProviderRelayKeptState {
   configure(spec: unknown): void {
     this.spec = readProviderRelayKeepSpec(spec)
     this.markerPrefix = commonPrefix(this.spec?.lines ?? [])
+  }
+
+  /** The agent's own reader limit: a longer line reaches the app as a stand-in. */
+  get maxLineBytes(): number | null {
+    return this.spec?.maxLineBytes ?? null
+  }
+
+  /** The agent's own request envelope, when it isn't JSON-RPC. */
+  get dialogs(): ProviderRelayDialogSpec | null {
+    return this.spec?.dialogs ?? null
   }
 
   /** The quoted methods the spec answers itself; a held line naming none needs no parse. */
@@ -136,7 +147,8 @@ export class ProviderRelayKeptState {
       return
     }
     const { line } = record
-    const head = line.length > MARKER_SCAN_CHARS ? line.slice(0, MARKER_SCAN_CHARS) : line
+    const within = Math.min(this.spec.linesWithin ?? MARKER_SCAN_CHARS, MARKER_SCAN_CHARS)
+    const head = line.length > within ? line.slice(0, within) : line
     const { lines } = this.spec
     const prefix = this.markerPrefix
     if (!prefix) {

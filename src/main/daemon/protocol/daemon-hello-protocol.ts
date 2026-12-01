@@ -27,6 +27,8 @@ export type DaemonEndpointIdentity = {
   providerRelayAcks?: true
   /** Holds a loopback tool relay front for the agents it keeps (`toolRelayFrontOpen`). */
   toolRelayFront?: true
+  /** Honors a keep spec's `dialogs`, so an agent asking outside JSON-RPC (Pi) can be relayed. */
+  providerRelayDialogs?: true
 }
 
 export type HelloResponse = {

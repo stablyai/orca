@@ -21,6 +21,8 @@ import type { AgentSessionProviderHandleLink } from '../../../shared/agent-sessi
 import { PiRpcSessionStartup } from './rpc-session-startup'
 import { PiHistoryCapture } from './history/rpc-history-capture'
 import { closeFailedPiSession } from './rpc-failure-cleanup'
+import { piRelayedTurnDeps, type PiRelayedRun } from './relay/pi-relay-launch'
+import { carryOnKeptPi } from './relay/pi-relay-kept-turn'
 
 export type { PiRpcConnection, PiRpcSessionDeps } from './rpc-session-contracts'
 
@@ -66,9 +68,17 @@ export class PiRpcSession {
     private readonly deps: PiRpcSessionDeps,
     private readonly resolvedLaunch: PiRpcResolvedLaunch,
     /** A new Pi session starts on its config's model; a resumed or forked one keeps its own. */
-    readonly resolvesConfig = false
+    readonly resolvesConfig = false,
+    /** Pi under the terminal daemon, maybe kept running from before this app started. */
+    readonly relayed: PiRelayedRun | null = null
   ) {
     void this.startupFailure.promise.catch(() => {})
+    const child = relayed?.relayed.child
+    const gone = () => this.startupFailure.reject(new Error('Pi exited while its chat reconnected'))
+    if (child?.parkedEnd) {
+      gone()
+    }
+    child?.once('ended-while-held', gone)
     const sink = input.events && providerTimelineSink(input.events)
     if (!sink) {
       throw new Error('Pi structured chat requires the shared timeline sink')
@@ -78,6 +88,8 @@ export class PiRpcSession {
       sessionId: input.identity.sessionId,
       agent: 'pi',
       generation,
+      // A kept agent's dialogs are the same requests whichever app shows them.
+      ...(relayed ? { requestGeneration: relayed.processGeneration } : {}),
       namespace: input.identity.sessionId,
       ...this.reading.control('lane'),
       onFailed: (reason) => this.fail(new Error(reason)),
@@ -87,6 +99,7 @@ export class PiRpcSession {
     this.turns = new PiRpcTurns({
       lane: this.lane,
       generation,
+      ...(relayed ? piRelayedTurnDeps(relayed) : {}),
       send: (frame) => this.connection.send(frame),
       request: (command, params, options) => this.connection.request(command, params, options),
       prepareStateObservation: () =>
@@ -96,7 +109,13 @@ export class PiRpcSession {
       settled: (id, outcome) => this.settle(id, outcome),
       accepting: (id, opener) => this.joinedTurns.accepting(id, opener),
       idle: () => this.dialogs.cancelAll(),
-      turnEnded: () => this.history.turnEnded(),
+      turnEnded: () => {
+        this.history.turnEnded()
+        // A quit's hand-off can't ask the bridge, so it hands on what the last turn's end found.
+        if (relayed) {
+          void this.dialogs.backgroundWork.confirmIdle()
+        }
+      },
       failed: (error) => this.fail(error),
       diagnostic: (error) =>
         deps.logger.warn('Pi context usage could not be read', {
@@ -110,13 +129,14 @@ export class PiRpcSession {
       this.lane,
       (frame) => this.connection.send(frame),
       (error) => this.fail(error),
-      resolvedLaunch.backgroundWork?.directory ?? null,
+      relayed ? relayed.backgroundDirectory : (resolvedLaunch.backgroundWork?.directory ?? null),
       (evidence) => deps.onChildWorkEvidence?.(input.identity.sessionId, evidence, input.events)
     )
     this.connection = (
       deps.openConnection ?? ((spec, handlers) => new JsonlRpcAgentConnection(spec, handlers))
     )(launch, {
-      peer: PI_RPC_PEER_OPTIONS,
+      peer: relayed ? { ...PI_RPC_PEER_OPTIONS, idScope: relayed.idScope } : PI_RPC_PEER_OPTIONS,
+      ...(relayed ? { process: relayed.relayed.managed } : {}),
       onRecord: (frame) =>
         frame.type === 'extension_ui_request'
           ? this.dialogs.receive(frame)
@@ -145,6 +165,10 @@ export class PiRpcSession {
       (state) => {
         this.lane.apply(this.turns.context.setModel(state.model ?? undefined, Date.now()))
         this.optionObservations.seed(state)
+        // A kept agent's queued prompts are an earlier app's: their echoes take none of this app's.
+        if (this.relayed?.relayed.reattached) {
+          this.turns.heldEarlierPrompts(state.pendingMessageCount ?? 0)
+        }
       },
       () => this.failure,
       this.startupFailure.promise,
@@ -168,7 +192,7 @@ export class PiRpcSession {
   async open(signal: AbortSignal): Promise<StructuredAgentSessionProviderOpenResult> {
     this.startup.assertLive(signal)
     const result = await withStructuredHistoryInvocation(this, signal, (current) =>
-      this.startup.run(this.resolvedLaunch, current)
+      this.startup.run(this.resolvedLaunch, current, this.relayed ?? undefined)
     )
     this.startup.assertLive(signal)
     // Startup replies stay readable; journal pressure paces only later output.
@@ -180,6 +204,9 @@ export class PiRpcSession {
     this.openedLink = result.link ?? null
     this.history.start(this.startup.historyAnchor)
     this.startup.reportAfterOpen(this.generation, result.reportedOptions)
+    if (this.relayed) {
+      await carryOnKeptPi(this, this.relayed, this.deps)
+    }
     return result
   }
 
@@ -191,7 +218,10 @@ export class PiRpcSession {
   async close(requested = true): ReturnType<PiRpcConnection['close']> {
     this.historyCatchUp?.abort()
     this.requestedClose ||= requested
-    this.dialogs.cancelAll()
+    // An agent handed to the daemon at quit keeps its dialogs for the next app to show.
+    if (!this.relayed?.relayed.child.handedOff) {
+      this.dialogs.cancelAll()
+    }
     const result = await this.connection.close()
     if (result.killDelivered && result.root !== 'exited') {
       await this.exit(new Error('Pi writer killed'))

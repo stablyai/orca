@@ -5,6 +5,7 @@ import {
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentSessionDispatchOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import { isJsonlRpcIdInScope, jsonlRpcSendId } from '../../../jsonl-rpc/peer-request-ids'
 import type { JsonlRpcRecord } from '../../../jsonl-rpc/peer'
 import { piRpcPromptReplySchema } from '../rpc-protocol'
 import { PI_RPC_PEER_OPTIONS } from './rpc-prompt'
@@ -28,6 +29,10 @@ type DeliveryDeps = {
   failed: (error: Error) => void
   beforeWrite?: () => void
   refused?: () => void
+  /** A kept agent's: this app's prompt id scope, since another app's replies may replay. */
+  replyScope?: string
+  /** A kept agent's: the line being read is from its replay, so an earlier app's. */
+  replayed?: () => boolean
 }
 
 const MISSING_KEY_PREFIX = 'No API key found for '
@@ -90,7 +95,15 @@ export class PiRpcPromptDelivery {
   private readonly pending = new Set<Submission>()
   private heldBytes = 0
   private ended = false
+  /** Pi echoed one of this app's ids: an idless reply is then never one of ours. */
+  private echoes = false
+  private sent = 0
+  private earlier = 0
   constructor(private readonly deps: DeliveryDeps) {}
+  /** A kept agent's: prompts an earlier app sent that Pi still held when this app attached. */
+  heldEarlier(count: number): void {
+    this.earlier = count
+  }
   get holdsDispatch(): boolean {
     return this.waiting.length > 0 || this.retries.size > 0
   }
@@ -128,7 +141,7 @@ export class PiRpcPromptDelivery {
       this.deps.beforeWrite?.()
       this.acknowledgements.push(submission)
       this.waiting.push(submission)
-      await this.deps.send(frame)
+      await this.deps.send(this.identified(frame))
       return { state: 'admitted' }
     } catch {
       this.remove(submission)
@@ -137,7 +150,16 @@ export class PiRpcPromptDelivery {
     }
   }
 
+  /** A kept agent's prompts an earlier app sent are taken first: one replayed, or one Pi still held
+   *  when this app attached (`earlier`), takes none of this app's sends. */
   consumeNext(): boolean {
+    if (this.deps.replayed?.()) {
+      return false
+    }
+    if (this.earlier > 0) {
+      this.earlier -= 1
+      return false
+    }
     const submission = this.waiting[0]
     if (!submission) {
       return false
@@ -146,7 +168,30 @@ export class PiRpcPromptDelivery {
     return true
   }
 
+  /** An earlier app's acknowledgement, replayed by the agent the daemon kept for this chat. */
+  private foreign(frame: JsonlRpcRecord): boolean {
+    const scope = this.deps.replyScope
+    if (scope === undefined) {
+      return false
+    }
+    if (frame.id !== undefined) {
+      const owned = isJsonlRpcIdInScope(scope, frame.id)
+      this.echoes ||= owned
+      return !owned
+    }
+    return this.echoes || this.acknowledgements.length === 0
+  }
+
+  /** A kept agent's prompts carry this app's ids, so its replies are told from another app's. */
+  private identified(frame: JsonlRpcRecord): JsonlRpcRecord {
+    const scope = this.deps.replyScope
+    return scope === undefined ? frame : { ...frame, id: jsonlRpcSendId(scope, ++this.sent) }
+  }
+
   reply(frame: JsonlRpcRecord): void {
+    if (this.foreign(frame)) {
+      return
+    }
     const reply = piRpcPromptReplySchema.parse(frame)
     const submission = this.acknowledgements.shift()
     if (!submission) {
@@ -176,7 +221,7 @@ export class PiRpcPromptDelivery {
           this.acknowledgements.push(submission)
           this.waiting.push(submission)
           void this.deps
-            .send(frame)
+            .send(this.identified(frame))
             .catch((error: unknown) =>
               this.deps.failed(error instanceof Error ? error : new Error(String(error)))
             )

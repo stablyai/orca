@@ -76,4 +76,32 @@ describe('provider relay work markers on streamed ACP output', () => {
       parse.mockRestore()
     }
   })
+
+  it('settles a keyless turn end without parsing its message bodies', () => {
+    const turnEnd: ProviderRelayWorkMarker = {
+      group: 'turn',
+      name: 'agent_end',
+      effect: 'end',
+      key: []
+    }
+    for (const [agents, bytes] of [
+      [10, 1024],
+      [100, 1024],
+      [10, 1024 * 1024]
+    ]) {
+      const end = JSON.stringify({
+        type: 'agent_end',
+        messages: [{ role: 'assistant', content: [{ type: 'text', text: 'x'.repeat(bytes) }] }]
+      })
+      const parse = vi.spyOn(JSON, 'parse')
+      for (let at = 0; at < agents; at += 1) {
+        const carried = new ProviderRelayCarriedWork([turnEnd])
+        carried.take({ turn: [['']] })
+        carried.observe(end)
+        expect(carried.merge({})).toEqual({})
+      }
+      expect(parse.mock.calls.filter(([text]) => text === end)).toHaveLength(0)
+      parse.mockRestore()
+    }
+  })
 })

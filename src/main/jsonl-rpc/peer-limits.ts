@@ -5,11 +5,13 @@ export type JsonlRpcPeerOptions = {
   maxQueuedWriteBytes?: number
   maxPendingRequests?: number
   requestTimeoutMs?: number
+  /** Scopes the peer's request ids (`peer-request-ids.ts`); random when absent. */
+  idScope?: string
 }
 
 export function resolveJsonlRpcPeerOptions(
   options: JsonlRpcPeerOptions = {}
-): Required<JsonlRpcPeerOptions> {
+): Required<Omit<JsonlRpcPeerOptions, 'idScope'>> {
   return {
     maxLineBytes: positiveInteger(options.maxLineBytes, 8 * 1024 * 1024),
     maxQueuedWriteBytes: positiveInteger(options.maxQueuedWriteBytes, 32 * 1024 * 1024),

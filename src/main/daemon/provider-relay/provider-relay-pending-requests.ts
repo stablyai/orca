@@ -5,6 +5,8 @@ import {
 } from '../../../shared/json-stream/json-rpc-record-prefix'
 import type { ProviderRelayRecord } from '../protocol/daemon-provider-relay-protocol'
 import { ProviderRelayKeptState } from './provider-relay-kept-state'
+import { ProviderRelayDialogAsks, rpcId } from './provider-relay-dialog-asks'
+import { mayCarryKey, mayHideKey } from './provider-relay-line-keys'
 import {
   isObject,
   parseObject,
@@ -24,12 +26,6 @@ const NON_SPACE = /\S/
 /** Envelope fields read before the scan gives up and the substring gate decides. */
 const ENVELOPE_MAX_FIELDS = 32
 
-function rpcId(value: unknown): string | null {
-  return typeof value === 'number' || typeof value === 'string'
-    ? `j:${JSON.stringify(value)}`
-    : null
-}
-
 /** Past these the agent's output pauses until answers come in; a held request is never dropped. */
 const MAX_PENDING_REQUESTS = 256
 const MAX_PENDING_CHARS = 8 * 1024 * 1024
@@ -41,18 +37,6 @@ const ROUTING_KEYS = new Set(['id', 'method', 'type', 'request_id', 'result', 'e
 
 /** A client line longer than this is forwarded but not classified, so it can't grow without bound. */
 const MAX_CLIENT_LINE_CHARS = 256 * 1024 * 1024
-/** JSON may spell a key or method with escapes (`"m\u0065thod"`, `\u002f`); such lines take the slow path. */
-const ESCAPED_LETTER = /\\u00[2-7][0-9a-fA-F]/
-
-export function mayHideKey(line: string): boolean {
-  return line.includes('\\u00') && ESCAPED_LETTER.test(line)
-}
-
-/** A client line without these substrings can't be a request, a cancel or an answer. */
-function mayCarryKey(line: string): boolean {
-  return line.includes('"id"') || line.includes('control_') || mayHideKey(line)
-}
-
 /** A held request and the record it was when its answer was seen. */
 type AnsweredRequest = { key: string; record: ProviderRelayRecord }
 
@@ -91,9 +75,19 @@ export class ProviderRelayPendingRequests {
     this.answered = new ProviderRelayAnsweredRequests(ackedSeq)
   }
 
+  /** Expired dialog asks go first, so neither a reader nor the idle stop waits on them. */
   get size(): number {
+    this.dialogAsks.prune()
     return this.pending.size
   }
+
+  private readonly dialogAsks = new ProviderRelayDialogAsks(
+    this.pending,
+    (key) => this.release(key),
+    () => this.onDialogExpired()
+  )
+  /** A held ask timed out: the relay reads its table again, since it may have freed it. */
+  onDialogExpired: () => void = () => {}
 
   private readonly starts = new ProviderRelayStartApprovals()
 
@@ -108,7 +102,7 @@ export class ProviderRelayPendingRequests {
 
   /** Insertion order is seq order: a re-sent id is removed before it is added again. */
   records(): ProviderRelayRecord[] {
-    return [...this.pending.values()]
+    return this.size > 0 ? [...this.pending.values()] : []
   }
 
   clear(): void {
@@ -116,6 +110,7 @@ export class ProviderRelayPendingRequests {
     this.pending.clear()
     this.writing.clear()
     this.starts.clear()
+    this.dialogAsks.clear()
     this.pendingChars = 0
   }
 
@@ -129,7 +124,7 @@ export class ProviderRelayPendingRequests {
   private hold(key: string, record: ProviderRelayRecord, method?: string, params?: unknown): void {
     // Re-sent under its id: an answer once being written (maybe failed) is not this one's.
     this.writing.delete(key)
-    this.release(key)
+    this.release(key, true)
     this.pending.set(key, record)
     this.pendingChars += record.line.length
     if (method !== undefined) {
@@ -140,12 +135,15 @@ export class ProviderRelayPendingRequests {
   /** The agent is owed this many answers that it should wait for before saying more. */
   get full(): boolean {
     return (
-      this.pending.size >= MAX_PENDING_REQUESTS ||
-      this.pendingChars + this.kept.chars >= MAX_PENDING_CHARS
+      this.size >= MAX_PENDING_REQUESTS || this.pendingChars + this.kept.chars >= MAX_PENDING_CHARS
     )
   }
 
-  private release(key: string): void {
+  /** `keepDeadline`: the ask is held again under its id, with the deadline it was just given. */
+  private release(key: string, keepDeadline = false): void {
+    if (!keepDeadline) {
+      this.dialogAsks.forget(key)
+    }
     const held = this.pending.get(key)
     if (held) {
       this.pending.delete(key)
@@ -170,6 +168,10 @@ export class ProviderRelayPendingRequests {
       return
     }
     const { method, type } = message
+    // In a dialog envelope only the named asks are held, as requests; its notices answer nothing.
+    if (this.kept.dialogs && !this.dialogAsks.admit(this.kept.dialogs, message)) {
+      return
+    }
     if (method === RESOLVED_METHOD) {
       const key = isObject(message.params) ? rpcId(message.params.requestId) : null
       if (key) {
@@ -236,6 +238,9 @@ export class ProviderRelayPendingRequests {
       properties.find((property) => property.key === key)
     const method = field('method')?.value
     const type = field('type')?.value
+    if (this.kept.dialogs && typeof method === 'string') {
+      return ProviderRelayDialogAsks.asks(this.kept.dialogs, type, method, field('id'))
+    }
     if (typeof method === 'string') {
       return method === RESOLVED_METHOD || field('id') !== undefined
     }
@@ -250,6 +255,9 @@ export class ProviderRelayPendingRequests {
   }
 
   private mayClassifyBySubstring(line: string): boolean {
+    if (this.kept.dialogs) {
+      return ProviderRelayDialogAsks.mayAsk(this.kept.dialogs, line)
+    }
     const maybeRequest =
       line.includes('"method"') &&
       (line.includes('"id"') ||
@@ -329,12 +337,15 @@ export class ProviderRelayPendingRequests {
   }
 
   private observeClientLine(line: string): string | null {
-    if (!mayCarryKey(line)) {
+    if (!mayCarryKey(line) || !ProviderRelayDialogAsks.mayAnswer(this.kept.dialogs, line)) {
       return null
     }
     const message = parseObject(line)
     if (!message) {
       return null
+    }
+    if (this.kept.dialogs) {
+      return message.type === this.kept.dialogs.answer ? rpcId(message.id) : null
     }
     if (typeof message.method === 'string') {
       if (typeof message.id === 'number' && Number.isSafeInteger(message.id)) {

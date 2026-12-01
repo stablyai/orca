@@ -27,6 +27,14 @@ export type ProviderRelaySink = {
   ackWanted: (seq: number) => void
   /** The stream to the daemon dropped; the daemon detached this relay. */
   disconnected: () => void
+  /** Longer lines arrive cut to this plus one character: the reader drops them whole anyway. */
+  maxLineChars?: number
+}
+
+/** What of `piece` still fits a line already `chars` long, under the sink's cap plus one. */
+function fitted(piece: string, chars: number, max = Number.POSITIVE_INFINITY): string {
+  const room = max + 1 - chars
+  return room <= 0 ? '' : piece.length > room ? piece.slice(0, room) : piece
 }
 
 type ChannelEvent = ProviderRelayDataEvent | ProviderRelayAckWantedEvent | ProviderRelayExitEvent
@@ -49,7 +57,7 @@ function isRelayEvent(raw: unknown): raw is ChannelEvent {
 export class ProviderRelayChannel {
   private readonly sinks = new Map<string, ProviderRelaySink>()
   /** Pieces of one long line, joined until the piece without `more`. */
-  private readonly partial = new Map<string, { seq: number; pieces: string[] }>()
+  private readonly partial = new Map<string, { seq: number; pieces: string[]; chars: number }>()
   private stopEvents: (() => void) | null = null
   private stopDisconnects: (() => void) | null = null
   /** The client forgets its daemon's identity on disconnect, before telling us; a reattach compares against this. */
@@ -248,18 +256,22 @@ export class ProviderRelayChannel {
     }
     const { seq, line, more } = event.payload
     const held = this.partial.get(event.sessionId)
+    const max = sink.maxLineChars
     if (more) {
       if (held && held.seq === seq) {
-        held.pieces.push(line)
+        const piece = fitted(line, held.chars, max)
+        held.pieces.push(piece)
+        held.chars += piece.length
       } else {
-        this.partial.set(event.sessionId, { seq, pieces: [line] })
+        const piece = fitted(line, 0, max)
+        this.partial.set(event.sessionId, { seq, pieces: [piece], chars: piece.length })
       }
       return
     }
     if (held) {
       this.partial.delete(event.sessionId)
       if (held.seq === seq) {
-        sink.line(event.event, seq, held.pieces.join('') + line)
+        sink.line(event.event, seq, held.pieces.join('') + fitted(line, held.chars, max))
         return
       }
     }

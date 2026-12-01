@@ -3,7 +3,7 @@ import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { readPiEntries } from './rpc-history-catch-up'
 import { piBranchInTree, piBranchSince } from './rpc-history-import'
-import { encodePiHistoryClaim } from './rpc-history-journal-view'
+import { encodePiHistoryResumeState } from './rpc-history-journal-view'
 import type { PiRpcConnection, PiRpcSession } from '../rpc-session'
 
 export type PiHistoryResumePointWrite = {
@@ -13,7 +13,7 @@ export type PiHistoryResumePointWrite = {
 }
 
 /** Last entry reconciled with the journal; null means the session has no entries yet. */
-export type PiHistoryAnchor = { entry: string | null }
+export type PiHistoryAnchor = { entry: string | null; process?: string }
 
 export type PiHistoryCaptureDeps = {
   /** Persist the reconciled Pi leaf and journal cursor in the open handle. */
@@ -62,13 +62,17 @@ export class PiHistoryCapture {
     const activity = deps.activity()
     this.queue = this.queue
       .then(() => this.capture(deps, anchor, activity))
-      .catch((error: unknown) =>
+      .catch((error: unknown) => {
+        // A history too large to read stays too large: asking again each turn only re-reads it.
+        if (error instanceof Error && error.name === 'JsonlRpcReplyTooLargeError') {
+          this.anchor = this.anchor === anchor ? undefined : this.anchor
+        }
         deps.logger.warn('Pi turn was not recorded for catch-up', {
           scope: 'pi-history-capture',
           sessionId: deps.sessionId,
           error
         })
-      )
+      })
   }
 
   private async capture(
@@ -98,17 +102,17 @@ export class PiHistoryCapture {
     }
     const entry = answer.leafId
     // The persisted claim governs future opens; this anchor only bounds the next read.
-    this.anchor = { entry }
+    this.anchor = { entry, ...(anchor.process ? { process: anchor.process } : {}) }
+    const resumeCursor = encodePiHistoryResumeState({
+      claim: { entry, epoch: through.epoch, sequence: through.sequence },
+      reconciledProcess: anchor.process ?? null
+    })
     await deps.persist?.({
       sessionId: deps.sessionId,
       fence: deps.fence,
       handle: {
         ...handle,
-        resumeCursor: encodePiHistoryClaim({
-          entry,
-          epoch: through.epoch,
-          sequence: through.sequence
-        })
+        ...(resumeCursor ? { resumeCursor } : {})
       }
     })
   }
