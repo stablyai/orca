@@ -140,7 +140,10 @@ export async function enforceRelayedUpdaterFrame(
   host: MobileDesktopRelayHost,
   request: { id: string; method: string },
   frame: string,
-  link: Pick<RelayLink, 'abortController' | 'replies'>,
+  link: {
+    abortController: RelayLink['abortController']
+    replies: Pick<RelayLink['replies'], 'text'>
+  },
   phone: Pick<RelayedPhone, 'reply'>,
   isCurrent: () => boolean
 ): Promise<string | null> {
@@ -156,7 +159,11 @@ export async function enforceRelayedUpdaterFrame(
   ) {
     return frame
   }
-  const parsed = JSON.parse(frame) as Record<string, unknown>
+  const parsedValue: unknown = JSON.parse(frame)
+  if (!parsedValue || typeof parsedValue !== 'object' || Array.isArray(parsedValue)) {
+    return frame
+  }
+  const parsed: Record<string, unknown> = { ...parsedValue }
   const decision = await hosts.enforceUpdaterPolicy({
     host,
     method: request.method,

@@ -5,6 +5,7 @@ import {
 } from '../../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { downloadRemoteServerUpdate } from '../../../../shared/remote-runtime/host-updates/remote-server-update-stages'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { MobileDesktopRelayHost } from '../../../runtime/mobile-desktop-relay/mobile-desktop-relay-hosts'
 import { enforceRelayedUpdaterFrame } from '../../../runtime/mobile-desktop-relay/mobile-desktop-relay-hosts'
 import { RelayedPhoneReplies } from '../../../runtime/mobile-desktop-relay/relayed-phone-frames'
 import { RUNTIME_PASSTHROUGH_CODES } from '../../../runtime/rpc/runtime-passthrough-codes'
@@ -15,8 +16,13 @@ import {
 } from '../../../updater/releases/remote-server-release-policy'
 import { enforceRemoteServerUpdaterPolicy } from './remote-server-updater-policy-gate'
 
+const FIXED_NOW = Date.UTC(2026, 11, 1)
+
 vi.mock('electron', () => ({
   app: { isPackaged: true, getVersion: () => '2.0.0' }
+}))
+vi.mock('../../../updater/linux-package/linux-update-package-type', () => ({
+  getLinuxPackageType: () => 'non-root'
 }))
 
 function hostStatus(overrides: Partial<RuntimeStatus> = {}): RuntimeStatus {
@@ -163,7 +169,7 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
       tags: ['v2.1.0'],
       state: 'ready' as const,
       releaseDelay: {
-        heldRelease: { tag: 'v2.2.0', version: '2.2.0', releasedAt: Date.now() - 3_600_000 },
+        heldRelease: { tag: 'v2.2.0', version: '2.2.0', releasedAt: FIXED_NOW - 3_600_000 },
         isTagOldEnough: (tag: string) => tag === 'v2.1.0'
       }
     })
@@ -384,7 +390,7 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
       state: 'downloaded',
       version: '2.2.0',
       requiredByTeam: true,
-      teamRestart: { deadlineAt: Date.now() + 60_000, phase: 'ready' }
+      teamRestart: { deadlineAt: FIXED_NOW + 60_000, phase: 'ready' }
     })
     expect(teamRestartHost.runCheck('v2.1.0')).toMatchObject({
       pinnedVersion: '2.1.0',
@@ -400,9 +406,18 @@ describe('enforceRelayedUpdaterFrame', () => {
     const link = {
       abortController: new AbortController(),
       replies: { text: (raw: string) => raw }
-    } as never
+    }
     const phone = { reply: (frame: string) => replies.push(frame) }
-    const host = { environmentId: 'env_1', fence: '1\0rt_host', pairing: {} as never }
+    const host: MobileDesktopRelayHost = {
+      environmentId: 'env_1',
+      fence: '1\0rt_host',
+      pairing: {
+        v: 2,
+        endpoint: 'ws://127.0.0.1:6769',
+        deviceToken: 'tok_1',
+        publicKeyB64: 'pub_1'
+      }
+    }
 
     const forwarded = await enforceRelayedUpdaterFrame(
       {
@@ -473,9 +488,10 @@ describe('enforceRelayedUpdaterFrame', () => {
 
     // Relayed status.get replies downgrade older hosts to manual when team policy is active.
     const relayedReplies = new RelayedPhoneReplies(() => 1)
+    const olderHost = hostStatus({ capabilities: [REMOTE_SERVER_UPDATE_CAPABILITY] })
     relayedReplies.noteForwarded('req_status', {
       rewriteStatusResult: (result) => {
-        const gated = applyClientUpdatePolicyToStatus(result as unknown as RuntimeStatus, {
+        const gated = applyClientUpdatePolicyToStatus(olderHost, {
           teamPolicy: { orgIds: ['org'], updateDelayDays: 7 },
           emergencyFloor: null,
           memberChannel: null,
@@ -492,7 +508,7 @@ describe('enforceRelayedUpdaterFrame', () => {
       JSON.stringify({
         id: 'req_status',
         ok: true,
-        result: hostStatus({ capabilities: [REMOTE_SERVER_UPDATE_CAPABILITY] })
+        result: olderHost
       })
     )
     expect(JSON.parse(rewritten!).result.remoteUpdateSupport).toEqual({

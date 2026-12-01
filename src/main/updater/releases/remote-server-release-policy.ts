@@ -1,6 +1,4 @@
 import {
-  getVersionChannel,
-  hasDedicatedReleaseRepo,
   isReleaseChannel,
   normalizeTagToVersion,
   type ReleaseChannel
@@ -16,14 +14,13 @@ import type { UpdateCheckVariant } from '../lifecycle/updater-types'
 import { getEmergencyUpdateFloor } from './updater-emergency-policy'
 import { compareVersions, isValidVersion } from './updater-fallback'
 import { fetchLatestStableReleaseTag } from './updater-latest-stable-release'
-import { fetchNewerReleaseTagsWithReadiness, isPerfPrereleaseTag } from './updater-prerelease-feed'
+import { fetchNewerReleaseTagsWithReadiness } from './updater-prerelease-feed'
 import { toDelayedUpdate } from './updater-release-delay'
 import {
   applyEmergencyUpdateFloor,
   isTeamUpdatesDisabled,
   managesUpdates,
   releaseSelectionPolicy,
-  requiredMinimumVersion,
   type TeamUpdatePolicy
 } from './updater-release-policy'
 import {
@@ -107,6 +104,22 @@ export function effectiveTeamPolicyForServer(
   )
 }
 
+function manualReasonForClientPolicy(
+  currentVersion: string,
+  supportsPinned: boolean,
+  policyContext: RemoteServerPolicyContext
+): 'updates-disabled-by-policy' | 'pinned-update-unsupported' | null {
+  const effectiveTeam = effectiveTeamPolicyForServer(policyContext, currentVersion)
+  if (!managesUpdates(effectiveTeam)) {
+    return null
+  }
+  return isTeamUpdatesDisabled(effectiveTeam)
+    ? 'updates-disabled-by-policy'
+    : supportsPinned
+      ? null
+      : 'pinned-update-unsupported'
+}
+
 /** Downgrades automatic support to manual when team policy is active on an unpinnable or disabled host. */
 export function applyClientUpdatePolicyToStatus(
   status: RuntimeStatus,
@@ -116,25 +129,14 @@ export function applyClientUpdatePolicyToStatus(
   if (!support?.automatic) {
     return status
   }
-  const currentVersion = status.appVersion?.trim() ?? ''
-  const effectiveTeam = effectiveTeamPolicyForServer(policyContext, currentVersion)
-  if (!managesUpdates(effectiveTeam)) {
-    return status
-  }
-  if (isTeamUpdatesDisabled(effectiveTeam)) {
-    return {
-      ...status,
-      remoteUpdateSupport: { ...support, automatic: false, reason: 'updates-disabled-by-policy' }
-    }
-  }
-  const supportsPinned = status.capabilities?.includes(REMOTE_SERVER_UPDATE_PINNED_CAPABILITY)
-  if (!supportsPinned) {
-    return {
-      ...status,
-      remoteUpdateSupport: { ...support, automatic: false, reason: 'pinned-update-unsupported' }
-    }
-  }
-  return status
+  const reason = manualReasonForClientPolicy(
+    status.appVersion?.trim() ?? '',
+    status.capabilities?.includes(REMOTE_SERVER_UPDATE_PINNED_CAPABILITY) === true,
+    policyContext
+  )
+  return reason
+    ? { ...status, remoteUpdateSupport: { ...support, automatic: false, reason } }
+    : status
 }
 
 export function gateStatusResponseWithClientPolicy(
@@ -166,58 +168,28 @@ export function rewriteStatusResultWithClientPolicy(result: Record<string, unkno
 export function rewriteUpdaterStatusResultWithClientPolicy(
   result: Record<string, unknown>
 ): boolean {
-  const support = result.support as RuntimeStatus['remoteUpdateSupport'] | undefined
-  if (!support?.automatic) {
+  const rawSupport = result.support
+  if (
+    !rawSupport ||
+    typeof rawSupport !== 'object' ||
+    Array.isArray(rawSupport) ||
+    !('automatic' in rawSupport) ||
+    rawSupport.automatic !== true
+  ) {
     return false
   }
-  const gated = applyClientUpdatePolicyToStatus(
-    {
-      appVersion: typeof result.appVersion === 'string' ? result.appVersion : undefined,
-      capabilities:
-        result.pinnedVersionSupported === true ? [REMOTE_SERVER_UPDATE_PINNED_CAPABILITY] : [],
-      remoteUpdateSupport: support
-    } as RuntimeStatus,
+  const reason = manualReasonForClientPolicy(
+    typeof result.appVersion === 'string' ? result.appVersion.trim() : '',
+    result.pinnedVersionSupported === true,
     readTeamRemoteServerPolicyContext()
   )
-  if (gated.remoteUpdateSupport === support) {
-    return false
+  if (reason) {
+    result.support = { ...rawSupport, automatic: false, reason }
   }
-  result.support = gated.remoteUpdateSupport
-  return true
+  return reason !== null
 }
 
-/** Stateless client check on updater.install: enforces disableUpdates and team version constraints. */
-export function validatePinnedInstallPolicy(
-  currentVersion: string,
-  expectedVersion: string | undefined,
-  policyContext: RemoteServerPolicyContext
-): 'allow' | 'disabled' | 'policy-blocked' {
-  const effectiveTeam = effectiveTeamPolicyForServer(policyContext, currentVersion)
-  if (isTeamUpdatesDisabled(effectiveTeam)) {
-    return 'disabled'
-  }
-  if (!managesUpdates(effectiveTeam)) {
-    return 'allow'
-  }
-  const expected = expectedVersion?.trim()
-  if (!expected || !isValidVersion(expected)) {
-    return 'policy-blocked'
-  }
-  if (isValidVersion(currentVersion) && compareVersions(expected, currentVersion) <= 0) {
-    return 'policy-blocked'
-  }
-  const channel = getVersionChannel(expected)
-  if (
-    !channel ||
-    hasDedicatedReleaseRepo(channel) ||
-    isPerfPrereleaseTag(expected) ||
-    (effectiveTeam?.updateChannel === 'stable' && channel !== 'stable')
-  ) {
-    return 'policy-blocked'
-  }
-  const minimum = requiredMinimumVersion(effectiveTeam, currentVersion)
-  return minimum && compareVersions(expected, minimum) < 0 ? 'policy-blocked' : 'allow'
-}
+export { validatePinnedInstallPolicy } from './updater-pinned-remote-target'
 
 export async function resolveRemoteServerReleaseTarget(
   target: RemoteServerTargetInfo,

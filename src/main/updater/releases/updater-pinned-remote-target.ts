@@ -1,4 +1,9 @@
-import { normalizeTagToVersion, type ReleaseChannel } from '../../../shared/updater/release-channel'
+import {
+  getVersionChannel,
+  hasDedicatedReleaseRepo,
+  normalizeTagToVersion,
+  type ReleaseChannel
+} from '../../../shared/updater/release-channel'
 import { updateDelayDaysToMs } from '../../../shared/updater/update-delay'
 import type { DelayedUpdate } from '../../../shared/updater/update-status-types'
 import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
@@ -8,8 +13,11 @@ import { compareVersions, isPrereleaseVersion, isValidVersion } from './updater-
 import { fetchNewerReleaseTagsWithReadiness, isPerfPrereleaseTag } from './updater-prerelease-feed'
 import { fetchOlderReleaseTags, isReleaseOldEnough, toDelayedUpdate } from './updater-release-delay'
 import {
+  applyEmergencyUpdateFloor,
+  isTeamUpdatesDisabled,
   managesUpdates,
   releaseSelectionPolicy,
+  requiredMinimumVersion,
   type TeamUpdatePolicy
 } from './updater-release-policy'
 import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
@@ -27,6 +35,43 @@ export type HostPinnedTargetResult =
   | { kind: 'not-ready'; channel: UpdateCheckVariant }
   | { kind: 'unavailable' }
   | { kind: 'daemon-protocol-held'; tag: string }
+
+/** Stateless client check on updater.install: enforces disableUpdates and team version constraints. */
+export function validatePinnedInstallPolicy(
+  currentVersion: string,
+  expectedVersion: string | undefined,
+  policyContext: { teamPolicy?: TeamUpdatePolicy; emergencyFloor: string | null }
+): 'allow' | 'disabled' | 'policy-blocked' {
+  const effectiveTeam = applyEmergencyUpdateFloor(
+    policyContext.teamPolicy,
+    policyContext.emergencyFloor,
+    currentVersion
+  )
+  if (isTeamUpdatesDisabled(effectiveTeam)) {
+    return 'disabled'
+  }
+  if (!managesUpdates(effectiveTeam)) {
+    return 'allow'
+  }
+  const expected = expectedVersion?.trim()
+  if (!expected || !isValidVersion(expected)) {
+    return 'policy-blocked'
+  }
+  if (isValidVersion(currentVersion) && compareVersions(expected, currentVersion) <= 0) {
+    return 'policy-blocked'
+  }
+  const channel = getVersionChannel(expected)
+  if (
+    !channel ||
+    hasDedicatedReleaseRepo(channel) ||
+    isPerfPrereleaseTag(expected) ||
+    (effectiveTeam?.updateChannel === 'stable' && channel !== 'stable')
+  ) {
+    return 'policy-blocked'
+  }
+  const minimum = requiredMinimumVersion(effectiveTeam, currentVersion)
+  return minimum && compareVersions(expected, minimum) < 0 ? 'policy-blocked' : 'allow'
+}
 
 /** Verifies an already-downloaded version still clears the active team release delay before install. */
 export async function isPinnedInstallAllowedByDelay(options: {

@@ -309,6 +309,7 @@ export async function dispatchRemoteServerUpdaterPolicy(options: {
           wake: options.wake === true
         }
       )
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status.get returns a RuntimeStatus result when response.ok is true.
       return response.ok ? (response.result as RuntimeStatus) : null
     }
   })
