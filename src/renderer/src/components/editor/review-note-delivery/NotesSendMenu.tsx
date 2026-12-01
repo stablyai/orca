@@ -148,12 +148,16 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
     : []
   // A delivered revision held back from Send is not this scope's to send: it neither shows the
   // button nor counts as Sending…, which only an actual in-flight send of these notes shows.
-  const requestedExisting = owner
-    ? requestedNotes.filter((note) => !isDeliveredNoteSuppressed(diffCommentSendKey(owner, note)))
-        .length
-    : 0
-  const requestedInFlight =
-    !!owner && requestedNotes.some((note) => isNoteInFlight(diffCommentSendKey(owner, note)))
+  const requestedExisting = recomputeOn([inFlightVersion], () =>
+    owner
+      ? requestedNotes.filter((note) => !isDeliveredNoteSuppressed(diffCommentSendKey(owner, note)))
+          .length
+      : 0
+  )
+  const requestedInFlight = recomputeOn(
+    [inFlightVersion],
+    () => !!owner && requestedNotes.some((note) => isNoteInFlight(diffCommentSendKey(owner, note)))
+  )
   const primaryScope = batchTrigger
     ? requestedScope && requestedScope.notes.length > 0
       ? requestedScope
