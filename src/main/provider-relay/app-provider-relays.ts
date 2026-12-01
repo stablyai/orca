@@ -1,6 +1,6 @@
 import { connectedRelayClient } from './provider-relay-connected-client'
 import {
-  noteUnsettledSpawn,
+  settleFailedInitialAttach,
   settleUnansweredSpawn,
   spawnSettlingUnanswered
 } from './provider-relay-unanswered-spawn'
@@ -336,20 +336,7 @@ async function launchRelayed(
   try {
     await child.start(0)
   } catch {
-    channel.release(spawned.relayId)
-    const closed = await channel.close(spawned.relayId).then(
-      () => true,
-      () => false
-    )
-    if (!closed) {
-      noteUnsettledSpawn(
-        chatKey,
-        spawned.daemonInstance ?? channel.client.getDaemonIdentity()?.launchNonce ?? null,
-        spawned.relayId
-      )
-    }
-    // Never fall back to a direct spawn after the daemon already spawned this chat's agent.
-    throw new KeptProviderRelayUnreachableError(chatKey)
+    return await settleFailedInitialAttach(channel, chatKey, spawned.relayId, spawned.daemonInstance)
   }
   track(relay.chatKey, child, relay.markers)
   noteProviderRelayRunPlacement(relay.chatKey, client, spawned.relayId, spawned.daemonInstance)

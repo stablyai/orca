@@ -253,12 +253,11 @@ export class ProviderRelayHost {
   /** A closed chat wants nothing more from its agent, so the ended relay goes with its spool. */
   async close(relayId: unknown, grace: unknown, unclaimed = false): Promise<void> {
     const relay = this.requireRelay(relayId)
-    if (unclaimed && !relay.unclaimed) {
-      return
-    }
-    await relay.close(grace === 'brief' ? 'brief' : undefined)
-    if (!relay.live) {
-      this.remove(relay)
+    if (!unclaimed || relay.unclaimed) {
+      await relay.close(grace === 'brief' ? 'brief' : undefined)
+      if (!relay.live) {
+        this.remove(relay)
+      }
     }
   }
 
@@ -312,10 +311,6 @@ export class ProviderRelayHost {
     return relay
   }
 
-  private registered(relay: ProviderRelay): boolean {
-    return this.relays.get(relay.relayId) === relay
-  }
-
   private removeIfFinished(relay: ProviderRelay): void {
     if (relay.finished) {
       this.remove(relay)
@@ -325,7 +320,7 @@ export class ProviderRelayHost {
   private remove(relay: ProviderRelay): void {
     this.retention.clear(relay)
     this.toolRelayFront?.forgetKept(relay.relayId)
-    if (this.registered(relay)) {
+    if (this.relays.get(relay.relayId) === relay) {
       this.byChat.removeFrom(this.relays, relay)
       void relay.dispose()
       this.options.onLiveCountChanged()
@@ -335,7 +330,7 @@ export class ProviderRelayHost {
   private expireWhenAbandoned(relay: ProviderRelay): void {
     // A late stdout end on an already removed relay must not pin it with a timer.
     // Attached or not: a client that stops acking can't keep an ended agent's output forever.
-    if (this.registered(relay)) {
+    if (this.relays.get(relay.relayId) === relay) {
       this.retention.schedule(relay)
     }
   }

@@ -29,10 +29,7 @@ const unresolved = new Map<string, UnresolvedSpawn>()
 /** Orphans whose close is under way. */
 const closing = new Set<string>()
 
-function sameDaemonInstance(
-  expected: string | null,
-  observed: string | null | undefined
-): boolean {
+function sameDaemonInstance(expected: string | null, observed: string | null | undefined): boolean {
   return expected === null || observed === undefined || observed === null || observed === expected
 }
 
@@ -120,22 +117,31 @@ function spawnMayHaveStarted(error: unknown): boolean {
   )
 }
 
-/** Records a spawned relay whose initial attach and close both failed, so retries refuse and close it. */
-export function noteUnsettledSpawn(
+/** Closes a spawned relay whose initial attach failed; if close fails, holds the chat until settled. */
+export async function settleFailedInitialAttach(
+  channel: ProviderRelayChannel,
   chatKey: string,
-  daemonInstance: string | null,
-  relayId: string
-): void {
-  const now = Date.now()
-  pruneExpired(now)
-  unresolved.delete(chatKey)
-  unresolved.set(chatKey, {
-    until: now + UNANSWERED_SPAWN_ENDED_MS,
-    listed: false,
-    daemonInstance,
-    startedAtMs: now,
-    relayId
-  })
+  relayId: string,
+  daemonInstance?: string
+): Promise<never> {
+  channel.release(relayId)
+  const closed = await channel.close(relayId).then(
+    () => true,
+    () => false
+  )
+  if (!closed) {
+    const now = Date.now()
+    pruneExpired(now)
+    unresolved.delete(chatKey)
+    unresolved.set(chatKey, {
+      until: now + UNANSWERED_SPAWN_ENDED_MS,
+      listed: false,
+      daemonInstance: daemonInstance ?? channel.client.getDaemonIdentity()?.launchNonce ?? null,
+      startedAtMs: now,
+      relayId
+    })
+  }
+  throw new KeptProviderRelayUnreachableError(chatKey)
 }
 
 /** A spawn whose reply is lost refuses the chat's starts until its window ends; see `settle`. */

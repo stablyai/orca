@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import {
   DaemonConnectionLostError,
@@ -11,7 +11,15 @@ import {
   type ProviderRelayLaunch
 } from './app-provider-relays'
 
+const NOW = 1_700_000_000_000
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(NOW)
+})
+
 afterEach(() => {
+  vi.useRealTimers()
   installProviderRelayRoute(null)
 })
 
@@ -46,7 +54,7 @@ it('refuses reattach-only launches after an unanswered spawn', async () => {
               chatKey,
               agent: markers.agent,
               pid: 42,
-              spawnedAtMs: Date.now(),
+              spawnedAtMs: NOW,
               attached: false,
               exit: null,
               nextSeq: 0,
@@ -196,7 +204,7 @@ it('binds unanswered-spawn settlement to daemon generation and spawn attempt tim
   const run = (only?: 'reattach') =>
     launchRelayedProviderProcess(launch, { chatKey, markers, ...(only ? { only } : {}) })
 
-  const beforeAttemptMs = Date.now() - 10_000
+  const beforeAttemptMs = NOW - 10_000
   await expect(run()).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
 
   // A different daemon generation must not have its relays closed for the earlier daemon's spawn.
@@ -208,7 +216,7 @@ it('binds unanswered-spawn settlement to daemon generation and spawn attempt tim
       chatKey,
       agent: markers.agent,
       pid: 55,
-      spawnedAtMs: Date.now(),
+      spawnedAtMs: NOW,
       attached: false,
       exit: null,
       nextSeq: 0,
@@ -240,7 +248,7 @@ it('binds unanswered-spawn settlement to daemon generation and spawn attempt tim
       chatKey,
       agent: markers.agent,
       pid: 41,
-      spawnedAtMs: Date.now(),
+      spawnedAtMs: NOW,
       attached: false,
       exit: null,
       nextSeq: 0,
@@ -290,7 +298,7 @@ it('refuses launch instead of returning null when initial attach fails after rel
               chatKey,
               agent: markers.agent,
               pid: 77,
-              spawnedAtMs: Date.now(),
+              spawnedAtMs: NOW,
               attached: false,
               exit: null,
               nextSeq: 0,
@@ -313,9 +321,9 @@ it('refuses launch instead of returning null when initial attach fails after rel
   })
 
   // Failed initial attach must refuse (never return null for a direct fallback).
-  await expect(
-    launchRelayedProviderProcess(launch, { chatKey, markers })
-  ).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
+  await expect(launchRelayedProviderProcess(launch, { chatKey, markers })).rejects.toBeInstanceOf(
+    KeptProviderRelayUnreachableError
+  )
 
   // Because close failed, the next retry is refused and closes the exact spawned relay once reachable.
   failClose = false
