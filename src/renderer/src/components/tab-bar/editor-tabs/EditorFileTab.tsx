@@ -16,6 +16,7 @@ import { useWorktreeById } from '@/store/workspaces/selection/use-selected-workt
 import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { resolveReviewRepository } from '@/lib/source-control/review/review-owner'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import { useAppStore } from '@/store/index'
 import { STATUS_COLORS } from '../../../lib/source-control/paths/git-path-decoration'
 import { STATUS_LABELS } from '../../../../../shared/git/status/git-status-labels'
 import { getUntitledFileRoot } from '@/components/editor/panel/untitled-rename/untitled-file-rename-path'
