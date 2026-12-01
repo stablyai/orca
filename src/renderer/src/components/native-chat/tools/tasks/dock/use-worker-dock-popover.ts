@@ -7,7 +7,8 @@ export const WORKER_DOCK_OPEN_DELAY = 150
 export const WORKER_DOCK_CLOSE_DELAY = 240
 // Matches the panel's exit animation (duration-150).
 const EXIT_MS = 150
-// A row's dialog or menu is portalled out of the dock, so leaving the dock to use it must not close it.
+// A row's dialog or menu is portalled out of the dock, so a keyboard user moving into it keeps the
+// panel. Pointer leave ignores it: any page dialog (a tour card) matches and would pin the panel.
 const KEEPS_OPEN = '[role="dialog"],[role="alertdialog"],[role="menu"]'
 
 /** A dialog or menu open in this pane, or portalled outside every pane; one in another pane's
@@ -39,14 +40,15 @@ export function useWorkerDockPresence(open: boolean): boolean {
   return open || leaving
 }
 
-/** How the panel opened: a mouse resting on the pill, a pointer press on it (pinned until dismissed),
- *  or a key on it (kept while focus stays in the dock). */
+/** How the panel opened: a mouse resting on the pill (closes once the pointer is off the pill and
+ *  panel, whatever happened meanwhile), a pointer press on it (pinned until dismissed), or a key on
+ *  it (kept while focus is in the dock or a row's dialog). */
 type WorkerDockOpener = 'hover' | 'press' | 'key'
 
 /** Hover intent over the pill and its panel, one zone (the panel bridges the gap to the pill), and
- *  the one owner of when the panel closes by itself: a mouse resting on the pill opens it; once the
- *  pointer is off the zone, focus is out of it and no row dialog is open, it closes after a beat. A
- *  press on the pill pins what it opens until dismissed. */
+ *  the one owner of when the panel closes by itself: a mouse resting on the pill opens it, and
+ *  leaving the zone closes it after a beat. A press on the pill pins what it opens until dismissed;
+ *  a key's stays while focus is in the dock. */
 export function useWorkerDockHoverIntent({
   root,
   expanded,
@@ -83,21 +85,18 @@ export function useWorkerDockHoverIntent({
     if (!element || pointerInside.current) {
       return
     }
-    // A row's dialog or menu, portalled outside the dock, closes without any dock event: look again.
-    if (heldOpen(element)) {
-      timer.current = setTimeout(settle, WORKER_DOCK_CLOSE_DELAY)
-      return
+    if (opener.current === 'key') {
+      // A row's dialog closes without any dock event: look again.
+      if (heldOpen(element)) {
+        timer.current = setTimeout(settle, WORKER_DOCK_CLOSE_DELAY)
+        return
+      }
+      if (element.contains(document.activeElement)) {
+        return
+      }
     }
-    // A keyboard user anywhere in the dock keeps it; over a hover-opened panel, only one inside it
-    // (a mouse press focuses the pill and rows without showing focus).
-    const focused =
-      opener.current === 'key'
-        ? element.contains(document.activeElement)
-        : element.querySelector(':focus-visible:not([data-worker-dock-pill])') !== null
-    if (!focused) {
-      opener.current = null
-      onClose()
-    }
+    opener.current = null
+    onClose()
   })
   // Each time something that holds the panel lets go, it closes a beat later unless another holds.
   const recheck = () => {
@@ -161,9 +160,9 @@ export function useWorkerDockHoverIntent({
       pointerInside.current = false
       recheck()
     },
-    /** Focus moved into, within or out of the dock. */
+    /** Focus moved into, within or out of the dock: a keyboard-opened panel closes once it is out. */
     focusMoved() {
-      if (!pointerInside.current) {
+      if (opener.current === 'key' && !pointerInside.current) {
         recheck()
       }
     },
