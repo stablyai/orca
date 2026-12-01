@@ -57,6 +57,18 @@ describe('listRemoteUrls', () => {
     await expect(listRemoteUrls(repoPath)).resolves.toEqual([])
   })
 
+  it('TC-007-2 keeps a non-alphabetical config order', async () => {
+    const repoPath = await createRepo()
+    // Zeta is defined first; `git remote` would sort it after alpha and hide the difference.
+    git(repoPath, ['remote', 'add', 'zeta', 'https://example.com/zeta.git'])
+    git(repoPath, ['remote', 'add', 'alpha', 'https://example.com/alpha.git'])
+
+    await expect(listRemoteUrls(repoPath)).resolves.toEqual([
+      { name: 'zeta', url: 'https://example.com/zeta.git' },
+      { name: 'alpha', url: 'https://example.com/alpha.git' }
+    ])
+  })
+
   it('TC-007-3 refuses a repository whose remote names cannot be read', async () => {
     const missing = join(tmpdir(), `orca-missing-repo-${process.pid}-${Date.now()}`)
 

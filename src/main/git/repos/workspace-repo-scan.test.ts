@@ -89,4 +89,33 @@ describe('scanWorkspaceRepos', () => {
 
     expect(linked).toMatchObject({ branch: 'feature', head: 'a'.repeat(40) })
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'TC-005-7 边界：单个仓库元数据读不了时只丢它自己的分支头，其余仓库照常返回',
+    async () => {
+      const root = await makeRoot()
+      await makeRepo(join(root, 'readable'), 'main', 'b'.repeat(40))
+      const broken = join(root, 'broken')
+      await mkdir(broken, { recursive: true })
+      // A `.git` file that exists but cannot be read: `stat` says file, `readFile` says EACCES.
+      await writeFile(join(broken, '.git'), `gitdir: ${join(broken, 'nowhere')}\n`, { mode: 0o000 })
+
+      const repos = await scanWorkspaceRepos(root)
+
+      expect(repos.map((repo) => repo.relPath).sort()).toEqual(['broken', 'readable'])
+      expect(repos.find((repo) => repo.relPath === 'broken')).toMatchObject({
+        branch: null,
+        head: null
+      })
+    }
+  )
+
+  it('TC-005-8 正常：根仓库的名字取目录名而不是整条路径', async () => {
+    const root = await makeRoot()
+    await makeRepo(root, 'main', 'b'.repeat(40))
+
+    const [rootRepo] = await scanWorkspaceRepos(root)
+
+    expect(rootRepo?.name).toBe(root.split(/[/\\]/).pop())
+  })
 })
