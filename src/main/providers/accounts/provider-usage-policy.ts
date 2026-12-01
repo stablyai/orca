@@ -35,6 +35,7 @@ export function resolveProviderUsagePolicy(
   switch (provider) {
     case 'claude':
       return isTuiAgentEnabled('claude', disabled) ||
+        isTuiAgentEnabled('claude-agent-teams', disabled) ||
         (usageSurfaceShown && settings.claudeManagedAccounts.length > 0)
         ? 'enabled'
         : 'disabled'

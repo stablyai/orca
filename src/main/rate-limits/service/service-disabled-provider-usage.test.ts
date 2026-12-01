@@ -197,6 +197,7 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
     wirePolicy(service, {
       disabledTuiAgents: [
         'claude',
+        'claude-agent-teams',
         'codex',
         'grok',
         'cursor',
@@ -358,7 +359,7 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
   it('preserves MiniMax and managed Claude/Codex accounts for paired viewers and stops on disconnect', async () => {
     const service = new RateLimitService()
     const policyState: PolicyHarnessState = {
-      disabledTuiAgents: ['claude', 'codex'],
+      disabledTuiAgents: ['claude', 'claude-agent-teams', 'codex'],
       statusBarVisible: false,
       claudeManagedAccounts: [{ id: 'claude-1' }],
       codexManagedAccounts: [{ id: 'codex-1' }]
@@ -474,7 +475,7 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
       // Disable Claude while auth preparation is still awaiting: fetcher must never start.
       const pendingRefresh = service.refresh()
       await vi.advanceTimersByTimeAsync(0)
-      policyState.disabledTuiAgents = ['claude']
+      policyState.disabledTuiAgents = ['claude', 'claude-agent-teams']
       service.reconcileProviderUsage()
       authGate.resolve({ envPatch: {}, provenance: 'system', configDir: '/claude' })
       const refreshed = await pendingRefresh
@@ -493,7 +494,7 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
       ])
       const pendingInactive = service.fetchInactiveCodexAccountsOnOpen()
       const inactiveSignal = await inactiveStarted.promise
-      policyState.disabledTuiAgents = ['claude', 'codex']
+      policyState.disabledTuiAgents = ['claude', 'claude-agent-teams', 'codex']
       service.reconcileProviderUsage()
       expect(inactiveSignal?.aborted).toBe(true)
       inactiveHold.resolve(okReading('codex', 40))
@@ -506,7 +507,7 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
   it('queues a follow-up refresh when a provider is re-enabled mid-cycle and preserves visible desktop Cursor/managed accounts', async () => {
     const service = new RateLimitService()
     const policyState: PolicyHarnessState = {
-      disabledTuiAgents: ['claude', 'cursor'],
+      disabledTuiAgents: ['claude', 'claude-agent-teams', 'cursor'],
       statusBarVisible: true,
       statusBarItems: [...DEFAULT_STATUS_BAR_ITEMS],
       claudeManagedAccounts: [],
@@ -579,7 +580,14 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
       expect(fetchKimiRateLimits).not.toHaveBeenCalled()
 
       // Disabling Claude preserves its suspended Retry-After deadline and readable snapshot for native-chat recovery.
-      policyState.disabledTuiAgents = ['claude', 'codex', 'opencode', 'opencode2', 'zcode']
+      policyState.disabledTuiAgents = [
+        'claude',
+        'claude-agent-teams',
+        'codex',
+        'opencode',
+        'opencode2',
+        'zcode'
+      ]
       service.reconcileProviderUsage()
       expect(service.requestUsageReading('claude')).toBe(false)
       expect(service.usageReading('claude')?.session?.usedPercent).toBe(100)
@@ -664,7 +672,7 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
         () => ({ claude: null, codex: null })
       )
       await vi.advanceTimersByTimeAsync(0)
-      policyState.disabledTuiAgents = ['claude']
+      policyState.disabledTuiAgents = ['claude', 'claude-agent-teams']
       service.reconcileProviderUsage()
       prepGate.resolve({ envPatch: {}, provenance: 'system', configDir: '/claude' })
       expect(await targetRead).toEqual({ claude: { accountId: null, reading: null } })
@@ -731,6 +739,30 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
       authGate2.resolve({ envPatch: {}, provenance: 'system', configDir: '/claude' })
       await cycle2
       expect(fetchOpenCodeGoUsage).not.toHaveBeenCalled()
+    } finally {
+      service.stop()
+    }
+  })
+
+  it('keeps Claude usage enabled while claude-agent-teams is enabled and disables it only when both are disabled', async () => {
+    const service = new RateLimitService()
+    const policyState: PolicyHarnessState = {
+      disabledTuiAgents: ['claude'],
+      statusBarVisible: false
+    }
+    wirePolicy(service, policyState)
+
+    try {
+      const enabledByTeams = await service.refreshIfStale()
+      expect(enabledByTeams.claude?.session?.usedPercent).toBe(11)
+      expect(fetchActiveClaudeRateLimits).toHaveBeenCalledTimes(1)
+
+      vi.mocked(fetchActiveClaudeRateLimits).mockClear()
+      policyState.disabledTuiAgents = ['claude', 'claude-agent-teams']
+      service.reconcileProviderUsage()
+      const bothDisabled = await service.refresh()
+      expect(bothDisabled.claude?.status).toBe('unavailable')
+      expect(fetchActiveClaudeRateLimits).not.toHaveBeenCalled()
     } finally {
       service.stop()
     }
