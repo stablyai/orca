@@ -21,9 +21,12 @@ const BASE64_DECODE_TABLE = new Int8Array(128).fill(-1)
   }
 }
 
-function decodeNodeCanonicalBase64(value: string): Uint8Array | null {
+export function decodeNodeCanonicalBase64(
+  value: string,
+  maxEncodedCharacters?: number
+): Uint8Array | null {
   const len = value.length
-  if ((len & 3) !== 0) {
+  if ((maxEncodedCharacters !== undefined && len > maxEncodedCharacters) || (len & 3) !== 0) {
     return null
   }
   if (len === 0) {

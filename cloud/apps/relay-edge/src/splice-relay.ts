@@ -15,17 +15,20 @@ import { parseConnId } from './splice-slot'
 import { KEY_PREFIX, NO_DEADLINE, type GuardAttachment, type SocketKind, type State } from './splice-state'
 
 const ATTACHMENT_FLUSH_INTERVAL_MS = 10_000
+const ATTACHMENT_TRAILING_FLUSH_MS = 1_000
 const ATTACHMENT_FLUSH_BYTES = 64 * 1024
 
 type CachedGuard = {
   attachment: GuardAttachment
   dirtyBytes: number
   lastFlushAt: number
+  flushTimer: ReturnType<typeof setTimeout> | null
 }
 
 export class SpliceRelay extends DurableObject<Env> {
   // In-memory hot-path caches avoid per-frame DO storage reads and attachment serialization between hibernation wakes.
-  private readonly stateCache = new Map<string, State | null>()
+  // Cache hits only so closed splices and unauthenticated probes cannot grow stateCache.
+  private readonly stateCache = new Map<string, State>()
   private readonly guardCache = new WeakMap<WebSocket, CachedGuard>()
 
   async fetch(request: Request): Promise<Response> {
@@ -215,6 +218,8 @@ export class SpliceRelay extends DurableObject<Env> {
       now - fromEntry.lastFlushAt >= ATTACHMENT_FLUSH_INTERVAL_MS
     ) {
       this.flushGuard(from, fromEntry, now)
+    } else {
+      this.scheduleTrailingFlush(from, fromEntry)
     }
     const budget = Number(this.env.SPLICE_SILENT_BYTES_MAX ?? '0')
     if (budget > 0) {
@@ -234,6 +239,8 @@ export class SpliceRelay extends DurableObject<Env> {
         now - peerEntry.lastFlushAt >= ATTACHMENT_FLUSH_INTERVAL_MS
       ) {
         this.flushGuard(peer, peerEntry, now)
+      } else {
+        this.scheduleTrailingFlush(peer, peerEntry)
       }
       if (g.silentBytes > budget) {
         for (const ws of this.ctx.getWebSockets(connId)) { this.close(ws, RELAY_CLOSE_CODE.LIMIT_EXCEEDED, 'splice flood') }
@@ -257,8 +264,13 @@ export class SpliceRelay extends DurableObject<Env> {
     // [bytes to host, frames to host, bytes to phone, frames to phone], from cached or hydrated attachments.
     const sent = (k: SocketKind) => {
       const peer = k === id.kind ? ws : this.socket(id.connId, k)
+      const cached = peer ? this.guardCache.get(peer) : undefined
+      if (cached?.flushTimer !== null && cached?.flushTimer !== undefined) {
+        clearTimeout(cached.flushTimer)
+        cached.flushTimer = null
+      }
       const g = peer
-        ? (this.guardCache.get(peer)?.attachment ?? (peer.deserializeAttachment() as GuardAttachment | undefined))
+        ? (cached?.attachment ?? (peer.deserializeAttachment() as GuardAttachment | undefined))
         : undefined
       return [g?.sentBytes ?? 0, g?.sentFrames ?? 0]
     }
@@ -314,15 +326,36 @@ export class SpliceRelay extends DurableObject<Env> {
           windowStart: now
         },
         dirtyBytes: 0,
-        lastFlushAt: now
+        lastFlushAt: now,
+        flushTimer: null
       }
       this.guardCache.set(ws, entry)
     }
     return entry
   }
 
+  private scheduleTrailingFlush(ws: WebSocket, entry: CachedGuard): void {
+    if (entry.flushTimer !== null) {
+      return
+    }
+    entry.flushTimer = setTimeout(() => {
+      entry.flushTimer = null
+      if (entry.dirtyBytes > 0) {
+        this.flushGuard(ws, entry, Date.now())
+      }
+    }, ATTACHMENT_TRAILING_FLUSH_MS)
+  }
+
   private flushGuard(ws: WebSocket, entry: CachedGuard, now: number): void {
-    ws.serializeAttachment(entry.attachment)
+    if (entry.flushTimer !== null) {
+      clearTimeout(entry.flushTimer)
+      entry.flushTimer = null
+    }
+    try {
+      ws.serializeAttachment(entry.attachment)
+    } catch {
+      // Socket already closed before trailing flush ran.
+    }
     entry.dirtyBytes = 0
     entry.lastFlushAt = now
   }
@@ -330,10 +363,12 @@ export class SpliceRelay extends DurableObject<Env> {
   private async state(connId: string): Promise<State | undefined> {
     const cached = this.stateCache.get(connId)
     if (cached !== undefined) {
-      return cached ?? undefined
+      return cached
     }
     const loaded = await this.ctx.storage.get<State>(KEY_PREFIX + connId)
-    this.stateCache.set(connId, loaded ?? null)
+    if (loaded !== undefined) {
+      this.stateCache.set(connId, loaded)
+    }
     return loaded
   }
 

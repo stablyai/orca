@@ -12,17 +12,10 @@ import {
 } from '../../../../../shared/remote-runtime/e2ee/mobile-e2ee-v2-framing'
 import { deriveSharedKey } from '../../../../../shared/remote-runtime/e2ee/node/e2ee-crypto'
 import { deriveMobileE2EEV2KeySchedule } from '../../../../../shared/remote-runtime/e2ee/node/mobile-e2ee-v2-node-key-schedule'
+import { decodeNodeCanonicalBase64 } from '../../../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import { REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
 
 const TEXT_DECODER = new TextDecoder()
-
-const BASE64_DECODE_TABLE = new Int8Array(128).fill(-1)
-{
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
-  for (let index = 0; index < alphabet.length; index++) {
-    BASE64_DECODE_TABLE[alphabet.charCodeAt(index)] = index
-  }
-}
 
 const MOBILE_E2EE_V2_FRAME_OVERHEAD_BYTES = 82
 export const MAX_MOBILE_E2EE_V2_TEXT_FRAME_BASE64_CHARACTERS =
@@ -155,27 +148,5 @@ function hasExpectedContext(
 }
 
 function decodeCanonicalBase64(value: string, maxEncodedCharacters: number): Uint8Array | null {
-  const len = value.length
-  if (len > maxEncodedCharacters || (len & 3) !== 0) {
-    return null
-  }
-  if (len === 0) {
-    return new Uint8Array(0)
-  }
-  const padding = value.charCodeAt(len - 1) === 61 ? (value.charCodeAt(len - 2) === 61 ? 2 : 1) : 0
-  const dataLen = len - padding
-  for (let index = 0; index < dataLen; index++) {
-    const code = value.charCodeAt(index)
-    if (code >= 128 || BASE64_DECODE_TABLE[code]! < 0) {
-      return null
-    }
-  }
-  if (padding > 0) {
-    const lastSextet = BASE64_DECODE_TABLE[value.charCodeAt(dataLen - 1)]!
-    if ((lastSextet & (padding === 2 ? 0x0f : 0x03)) !== 0) {
-      return null
-    }
-  }
-  const bytes = Buffer.from(value, 'base64')
-  return bytes.byteLength === (len >> 2) * 3 - padding ? bytes : null
+  return decodeNodeCanonicalBase64(value, maxEncodedCharacters)
 }

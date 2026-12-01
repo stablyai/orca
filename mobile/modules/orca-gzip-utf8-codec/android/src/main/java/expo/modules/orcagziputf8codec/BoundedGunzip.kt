@@ -35,6 +35,9 @@ fun gunzipBounded(input: ByteArray, outputLimit: Int): ByteArray {
         } else {
           val extra = inflater.inflate(overflowProbe, 0, 1)
           if (extra > 0) {
+            if (outputLimit == 0) {
+              return ByteArray(0)
+            }
             // Exceeded expectedLimit: return a buffer of length outputLimit to signal overflow to caller.
             return ByteArray(outputLimit).also {
               System.arraycopy(output, 0, it, 0, produced)
