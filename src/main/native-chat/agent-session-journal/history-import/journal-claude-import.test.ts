@@ -460,7 +460,7 @@ it('removes redundant copies on settlement and preserves unproved crash leftover
 it('keeps the full oversized newest item and still refuses an oversized raw record', async () => {
   const journal = await openAdoptedJournal()
   const blocks = 621_372
-  const content = new Array<string>(blocks - 1).fill('x')
+  const content = Array.from({ length: blocks - 1 }, () => 'x')
   content.push('xx')
   const raw = JSON.stringify({
     type: 'assistant',
