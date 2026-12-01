@@ -12,6 +12,18 @@ import type { SessionConfigOption, SessionModelState } from '../generated/acp-pr
 
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 
+export function acpCurrentModelValue(
+  dialect: AcpDialect,
+  modelOption: SelectOption | null,
+  models: SessionModelState | null
+): string | undefined {
+  const raw = modelOption?.currentValue ?? models?.currentModelId
+  if (!raw || dialect.invalidOptionValue?.('model', raw)) {
+    return undefined
+  }
+  return dialect.reportedModelId?.(raw, () => acpListedModels(modelOption, models)) ?? raw
+}
+
 /** Native choices never establish an unobserved model's capability or configured default. */
 export function acpModelMenuModels(input: {
   dialect: Pick<AcpDialect, 'modelEfforts' | 'familyEfforts'>

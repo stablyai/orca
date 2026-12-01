@@ -1,6 +1,7 @@
 import { acpEffortOption, acpSelectChoices, acpWithCurrentMode } from './acp-select-choices'
 import {
   acpChatModel,
+  acpCurrentModelValue,
   acpModelMenuModels,
   resolveAcpOptionWrite,
   withFastModeOption,
@@ -331,8 +332,7 @@ export class AcpStructuredOptions {
   modeConfigId = (): string => this.select('mode')?.id ?? 'mode'
 
   private currentModelValue(modelOption = this.select('model')): string | undefined {
-    const raw = (modelOption?.currentValue ?? this.models?.currentModelId) || undefined
-    return raw && !this.dialect.invalidOptionValue?.('model', raw) ? raw : undefined
+    return acpCurrentModelValue(this.dialect, modelOption, this.models)
   }
 
   // Only the running values, so config notifications don't project the whole catalog again.

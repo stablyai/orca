@@ -137,7 +137,11 @@ export function structuredLaunchSeedOptions(
     | undefined,
   agent: AgentType
 ): Record<string, string> | undefined {
-  const remembered = resolveStructuredLaunchSeedOptions(settings?.nativeChatSessionOptions, agent)
+  // A CodeBuddy chat starts with its configured model unless the user sets a launch default.
+  const remembered =
+    agent === 'codebuddy'
+      ? undefined
+      : resolveStructuredLaunchSeedOptions(settings?.nativeChatSessionOptions, agent)
   const choices = isTuiAgent(agent)
     ? resolveAgentChoiceLayers({
         agent,

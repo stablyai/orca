@@ -44,6 +44,7 @@ import {
 import { AcpAgentExitedError } from '../transport/acp-errors'
 import { signedOutAsUnavailable } from './acp-listing-signed-out'
 import { acpListingSessionDiscard } from './acp-listing-session-discard'
+import { acpListingSessionLaunch } from './acp-listing-session-launch'
 import { sealSharedToolProcessChild } from '../../runtime/agent-session/environment/structured-session-child-env'
 import { usesModelSpecificAcpEfforts } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 
@@ -109,7 +110,6 @@ export function createAcpModelCatalogProbe(
         selectedModels?: readonly string[],
         publish?: AgentModelCatalogProgress
       ) => {
-        const options = { signal, operation: runOperation, selectedModels }
         const operation = runOperation
         assertStructuredAgentResolutionCurrent(operation)
         const release = await checkAcpLaunchVersion(
@@ -126,7 +126,7 @@ export function createAcpModelCatalogProbe(
         if (listing === null) {
           throw new Error(`${spec.agent} at ${command} lists its models only through its chats`)
         }
-        const gate = enterAcpListingGate(spec.launchGate, options.signal)
+        const gate = enterAcpListingGate(spec.launchGate, signal)
         let models: AgentSessionModelOption[]
         let attemptedModels: string[] | undefined
         try {
@@ -148,7 +148,7 @@ export function createAcpModelCatalogProbe(
           // OMP records every model switch as account usage; starting on the picked model records none.
           const launchedModel =
             spec.launchesWithModel && usesModelSpecificAcpEfforts(spec.agent)
-              ? options?.selectedModels?.[0]
+              ? selectedModels?.[0]
               : undefined
           if (listing.kind === 'command') {
             const stdout = await (deps.runListing ?? runAgentModelCatalogListing)(
@@ -164,12 +164,11 @@ export function createAcpModelCatalogProbe(
             models = listing.parse(stdout)
           } else if (listing.kind === 'session') {
             // Remove disposable session storage after the process closes.
-            const folderArgs = listing.sessionFolderArgs
             // Without a chat's folder, the account's models list in an empty private one.
             const inPrivateFolder = listing.inPrivateFolder || !workspace
             const listInSession = async (model: string | undefined) => {
               const folder =
-                folderArgs || inPrivateFolder
+                listing.sessionFolderArgs || inPrivateFolder
                   ? await acpRunFolder(join(deps.dataDirectory, 'acp-listing-sessions', spec.agent))
                   : null
               const sessionCwd = inPrivateFolder && folder ? folder.path : workspace
@@ -177,11 +176,18 @@ export function createAcpModelCatalogProbe(
               let listingProcess: ProviderAcquisitionConnection | undefined
               try {
                 assertStructuredAgentResolutionCurrent(operation)
-                const args = [
-                  ...prefixArgs,
-                  ...spec.args({ fullAccess: false, pluginDirs: [], model }),
-                  ...(folderArgs && folder ? folderArgs(folder.path) : [])
-                ]
+                const sessionLaunch = await acpListingSessionLaunch({
+                  spec,
+                  listing,
+                  launch,
+                  prefixArgs,
+                  sessionCwd,
+                  storage: folder?.path,
+                  model,
+                  signal: gate.signal,
+                  runListing: deps.runListing
+                })
+                assertStructuredAgentResolutionCurrent(operation)
                 return await runAgentModelCatalogSession<
                   AcpModelCatalogSessionConnection,
                   Awaited<ReturnType<typeof readSessionModels>>
@@ -189,7 +195,7 @@ export function createAcpModelCatalogProbe(
                   () =>
                     (listingProcess = gate.retain(
                       (deps.connectSession ?? createAcpAgentConnection)(
-                        { ...launch, args },
+                        sessionLaunch,
                         connectionOptions
                       )
                     )),
@@ -200,7 +206,7 @@ export function createAcpModelCatalogProbe(
                       connection,
                       sessionCwd,
                       operation,
-                      options?.selectedModels,
+                      selectedModels,
                       model,
                       spec.dialect.effortChangesModel ? ready : undefined,
                       (result) =>

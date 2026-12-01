@@ -36,7 +36,8 @@ const CODEBUDDY_ACCOUNT: AcpAccountBinding = {
 export const CODEBUDDY_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'codebuddy',
   command: 'codebuddy',
-  args: () => ['--acp'],
+  args: ({ model }) => ['--acp', ...(model ? ['--model', model] : [])],
+  launchesWithModel: true,
   env: {},
   dialect: CODEBUDDY_ACP_DIALECT,
   loginCommand: agentSessionSetupFor('codebuddy')?.loginCommand ?? [],
@@ -54,10 +55,36 @@ export const CODEBUDDY_LAUNCH_SPEC: AcpLaunchSpec = {
       'full-access': 'fullAccess'
     }
   },
-  // Only a session lists models, and CodeBuddy cannot delete a listing session.
   modelDiscovery: {
-    kind: 'unavailable',
-    reason: 'CodeBuddy lists its models only inside a session it cannot delete'
+    kind: 'session',
+    listingNamesConfiguredModel: true,
+    listsOnDemand: true,
+    startsInChatFolder: true,
+    ephemeralSession: {
+      // An empty source list prevents SessionStart hooks from user and project settings.
+      args: ['--no-session-persistence', '--strict-mcp-config', '--setting-sources', ','],
+      minimumVersion: '2.125.5',
+      env: { CODEBUDDY_DISABLE_PRODUCT_CACHE: '1' },
+      configuredModel: async (env, runAgent) => {
+        if (env.CODEBUDDY_MODEL) {
+          return env.CODEBUDDY_MODEL
+        }
+        const lines = (await runAgent(['config', 'get', 'model'])).trim().split(/\r?\n/u)
+        const [model] = lines
+        return model && lines.every((line) => line === model) ? model : undefined
+      }
+    }
+  },
+  modelConfigFiles: ({ env, homePath, directory }) => {
+    const account = env.CODEBUDDY_CONFIG_DIR ?? join(homePath, '.codebuddy')
+    const project = join(directory, '.codebuddy')
+    return [
+      join(account, 'models.json'),
+      join(account, 'settings.json'),
+      join(project, 'models.json'),
+      join(project, 'settings.json'),
+      join(project, 'settings.local.json')
+    ]
   },
   instructions: deliverCodeBuddyInstructions,
   instructionsInWorkspace: true,

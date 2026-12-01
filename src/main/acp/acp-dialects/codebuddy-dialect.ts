@@ -75,6 +75,16 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
 
 export const CODEBUDDY_ACP_DIALECT: AcpDialect = {
   normalizeToolUpdate,
+  reportedModelId: (value, listed) => {
+    if (value.startsWith('custom-local:')) {
+      return value
+    }
+    const rows = listed()
+    const custom = `custom-local:${value}`
+    return !rows.some((row) => row.id === value) && rows.some((row) => row.id === custom)
+      ? custom
+      : value
+  },
   // Titles carry the call's input (`` `ls` ``); the tool itself is in `_meta`.
   toolName: (update) => toolMetaSchema.safeParse(update).data?._meta['codebuddy.ai/toolName'],
   skillDescription: (command) =>
