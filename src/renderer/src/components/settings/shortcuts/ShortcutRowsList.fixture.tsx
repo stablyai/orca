@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { defineFixture, type ComponentFixture } from '../../../component-fixtures/component-fixture'
 import { i18n, setRendererUiLanguage } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -35,20 +35,29 @@ const LOCALE_DASHBOARD_OFF: Record<'fr' | 'ja', string> = {
   ja: 'ダッシュボードはオフ'
 }
 
+const MAX_COMMIT_POLL_FRAMES = 12
 const NOOP = (): void => {}
 const EMPTY_ERRORS: Partial<Record<KeybindingActionId, string>> = {}
 const EMPTY_DISABLE_MEMORY: Partial<Record<KeybindingActionId, string[]>> = {}
 
-function applyFixtureUserAgent(platform: NodeJS.Platform): void {
-  const userAgent = platform === 'darwin' ? PLATFORM_USER_AGENTS.darwin : PLATFORM_USER_AGENTS.win32
-  Object.defineProperty(navigator, 'userAgent', {
-    value: userAgent,
-    configurable: true
-  })
-}
+let activeInteractController: AbortController | null = null
 
-function restoreFixtureUserAgent(): void {
-  Reflect.deleteProperty(navigator, 'userAgent')
+function waitForAnimationFrame(signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve()
+      return
+    }
+    const rafId = requestAnimationFrame(() => resolve())
+    signal.addEventListener(
+      'abort',
+      () => {
+        cancelAnimationFrame(rafId)
+        resolve()
+      },
+      { once: true }
+    )
+  })
 }
 
 function ensureDashboardOffTranslation(locale: 'en' | 'fr' | 'ja'): void {
@@ -96,9 +105,10 @@ function buildGroups(options: {
         ...extraDefs.map((item, index) => ({
           item: localizeKeybindingDefinition(item),
           groupTitle: options.groupTitle,
+          // Include a second long chord on row 2 so narrow fixtures cover ShortcutBindingSubRow wrapping and 4-icon controls.
           effective:
             index === 1
-              ? ['Mod+Alt+Shift+C']
+              ? ['Mod+Alt+Shift+K', 'Mod+Alt+Shift+C']
               : (item.defaultBindings[options.platform === 'darwin' ? 'darwin' : 'win32'] ?? [
                   'Mod+K'
                 ]),
@@ -123,12 +133,27 @@ function ShortcutRowsFixtureView({
   errors: Partial<Record<KeybindingActionId, string>>
 }): React.JSX.Element {
   const t = useTranslate()
+  const [appliedPlatform, setAppliedPlatform] = useState<NodeJS.Platform | null>(null)
 
   useEffect(() => {
+    const previousDescriptor = Object.getOwnPropertyDescriptor(navigator, 'userAgent')
+    const userAgent =
+      platform === 'darwin' ? PLATFORM_USER_AGENTS.darwin : PLATFORM_USER_AGENTS.win32
+    Object.defineProperty(navigator, 'userAgent', {
+      value: userAgent,
+      configurable: true
+    })
+    setAppliedPlatform(platform)
+
     return () => {
-      restoreFixtureUserAgent()
+      activeInteractController?.abort()
+      if (previousDescriptor) {
+        Object.defineProperty(navigator, 'userAgent', previousDescriptor)
+      } else {
+        Reflect.deleteProperty(navigator, 'userAgent')
+      }
     }
-  }, [])
+  }, [platform])
 
   useEffect(() => {
     if (locale !== 'en' && i18n.language === locale) {
@@ -150,24 +175,26 @@ function ShortcutRowsFixtureView({
   return (
     <div className="settings-view-shell bg-background text-foreground">
       <div className={rowCount === 'twenty' ? 'flex h-[320px] flex-col' : undefined}>
-        <ShortcutRowsList
-          className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto pr-1 scrollbar-sleek"
-          groups={groups}
-          platform={platform}
-          errors={errors}
-          disableMemory={EMPTY_DISABLE_MEMORY}
-          recordingActionId={null}
-          recordingBindingIndex={null}
-          onStartRecordingAt={NOOP}
-          onAppendBinding={NOOP}
-          onCancelRecording={NOOP}
-          onCapture={NOOP}
-          onClearError={NOOP}
-          onRemoveBindingAt={NOOP}
-          onResetAction={NOOP}
-          onDisableAction={NOOP}
-          onEnableAction={NOOP}
-        />
+        {appliedPlatform === platform ? (
+          <ShortcutRowsList
+            className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto pr-1 scrollbar-sleek"
+            groups={groups}
+            platform={platform}
+            errors={errors}
+            disableMemory={EMPTY_DISABLE_MEMORY}
+            recordingActionId={null}
+            recordingBindingIndex={null}
+            onStartRecordingAt={NOOP}
+            onAppendBinding={NOOP}
+            onCancelRecording={NOOP}
+            onCapture={NOOP}
+            onClearError={NOOP}
+            onRemoveBindingAt={NOOP}
+            onResetAction={NOOP}
+            onDisableAction={NOOP}
+            onEnableAction={NOOP}
+          />
+        ) : null}
       </div>
     </div>
   )
@@ -184,15 +211,54 @@ function shortcutListFixture(options: {
   return defineFixture({
     width: options.rowWidth + CARD_AND_LIST_CHROME_PX + FRAME_PADDING_PX,
     store: { settings: { ...getDefaultSettings('/tmp'), uiLanguage: options.locale } },
-    setup: () => {
-      applyFixtureUserAgent(options.platform)
-    },
     interact: async (frame) => {
-      await setRendererUiLanguage(options.locale)
-      ensureDashboardOffTranslation(options.locale)
-      if (options.focusReset) {
-        const resetBtn = frame.querySelector<HTMLButtonElement>('button[aria-describedby]')
-        resetBtn?.focus()
+      activeInteractController?.abort()
+      const controller = new AbortController()
+      activeInteractController = controller
+      const { signal } = controller
+      const isCancelled = (): boolean => signal.aborted || !frame.isConnected
+
+      try {
+        await setRendererUiLanguage(options.locale)
+        if (isCancelled()) {
+          return
+        }
+        ensureDashboardOffTranslation(options.locale)
+
+        // Wait for React to commit the localized SettingsGroup remount and paint before focusing Reset.
+        const expectedStatusText =
+          options.locale === 'en' ? 'Dashboard is off' : LOCALE_DASHBOARD_OFF[options.locale]
+        for (let frameCount = 0; frameCount < MAX_COMMIT_POLL_FRAMES; frameCount += 1) {
+          if (isCancelled()) {
+            return
+          }
+          const hasLocalizedStatus = frame.textContent?.includes(expectedStatusText) ?? false
+          const resetBtn = frame.querySelector<HTMLButtonElement>('button[aria-describedby]')
+          if (hasLocalizedStatus && resetBtn?.isConnected) {
+            break
+          }
+          await waitForAnimationFrame(signal)
+        }
+
+        await waitForAnimationFrame(signal)
+        if (isCancelled()) {
+          return
+        }
+        await waitForAnimationFrame(signal)
+        if (isCancelled()) {
+          return
+        }
+
+        if (options.focusReset) {
+          const resetBtn = frame.querySelector<HTMLButtonElement>('button[aria-describedby]')
+          if (resetBtn?.isConnected) {
+            resetBtn.focus()
+          }
+        }
+      } finally {
+        if (activeInteractController === controller) {
+          activeInteractController = null
+        }
       }
     },
     render: () => (
