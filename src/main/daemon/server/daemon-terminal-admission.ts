@@ -198,7 +198,12 @@ export class DaemonTerminalAdmission {
         : {}),
       ...(result.inputClosed ? { inputClosed: true as const } : {}),
       // The gate's count as this spawn left it, so a start can report it with no request of its own.
-      ...(result.isNew ? { hostTerminalUsage: this.options.hostTerminalUsage() } : {})
+      ...(result.isNew
+        ? {
+            hostTerminalUsage: this.options.hostTerminalUsage(),
+            releaseUsersRecorded: true as const
+          }
+        : {})
     }
   }
 

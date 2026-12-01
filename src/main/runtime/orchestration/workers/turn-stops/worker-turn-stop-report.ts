@@ -69,7 +69,7 @@ export type WorkerTurnStop = {
   requestError?: WorkerRequestError
   /** For `background-wait`: when the turn ended, what its background tasks run, and the pane whose
    *  row showed it (absent on a paired server's relayed copy). */
-  backgroundWait?: AgentBackgroundWait & { paneKey?: string; chat?: true }
+  backgroundWait?: AgentBackgroundWait & { paneKey?: string; chat?: true; fallbackPending?: true }
 }
 
 /** What the report of a rest, as opposed to a worker gone, carries. */
@@ -118,6 +118,10 @@ export type WorkerTurnStopReportDeps = {
   chatWaitsOnBackground?: (sessionId: string) => boolean
   /** A person stopped this chat's background work at or after `since`. */
   backgroundStopRequestedSince?: (sessionId: string, since: number) => boolean
+  /** Subscribe to live background-stop requests so pending fallback wakes settle durably at once. */
+  onBackgroundStopRequested?: (listener: (sessionId: string) => void) => () => void
+  /** Binds the runtime's pending-fallback check into `chatWaitsOnBackground`. */
+  bindPendingFallback?: (hasPendingFallback: (paneKey: string) => boolean) => void
   /** A chat worker's usage limit Orca promised to continue: its coordinator hears again if it never does. */
   usageLimitStall?: UsageLimitStallTimers
 }
@@ -313,20 +317,18 @@ export function isFailedLeadTurnFence(fence: string | null): fence is string {
   return fence?.startsWith(FAILED_LEAD_FENCE_PREFIX) === true
 }
 
+function shortHash(parts: unknown[]): string {
+  return createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 24)
+}
+
 /** A stable message id: writing the same report twice is a no-op. */
 export function stopReportId(dispatchId: string, stopKey: string): string {
-  return `msg_stop_${createHash('sha256')
-    .update(JSON.stringify([dispatchId, stopKey]))
-    .digest('hex')
-    .slice(0, 24)}`
+  return `msg_stop_${shortHash([dispatchId, stopKey])}`
 }
 
 /** One stable id per rest: writing it twice, here or at a Run home, is a no-op. */
 export function presenceReportId(dispatchId: string, generation: number): string {
-  return `msg_rest_${createHash('sha256')
-    .update(JSON.stringify([dispatchId, generation]))
-    .digest('hex')
-    .slice(0, 24)}`
+  return `msg_rest_${shortHash([dispatchId, generation])}`
 }
 
 /** Approvals open and close on their own, so each keeps one report whatever the worker does meanwhile. */
