@@ -88,6 +88,7 @@ export const orcaCloudTeamPolicySchema = lazyZodSchema(() =>
     updateChannel: z.enum(['stable', 'rc']).optional(),
     updateDelayDays: z.number().int().min(0).max(90).optional(),
     minimumVersion: z.string().max(64).refine(isValidAppVersion).optional(),
+    disableUpdates: z.boolean().optional(),
     forceUpdates: z.boolean().optional(),
     forceUpdateDelayDays: z.number().int().min(0).max(30).optional(),
     forceUsesMemberDelay: z.boolean().optional(),
