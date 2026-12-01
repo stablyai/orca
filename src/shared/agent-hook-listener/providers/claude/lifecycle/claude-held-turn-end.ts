@@ -3,6 +3,7 @@ import {
   isAgentStatusHeldOpenByChildWork
 } from '../../../../agent-status/lifecycle/agent-lead-status-fold'
 import type { HookListenerState } from '../../../listener-state'
+import type { AgentHookEventPayload } from '../../../listener-event'
 import type { ClaudeLeadTurnState } from '../../../main-agent-turn-state'
 import {
   claudePaneHasRunningChildWork,
@@ -107,6 +108,7 @@ export function claudeLeadTurnStart(
     isTaskWakeup: boolean
     opensTurn: boolean
     isWaitingInducing: boolean
+    committedStatusByPaneKey?: ReadonlyMap<string, AgentHookEventPayload>
   },
   previousLead: ClaudeLeadTurnState | undefined
 ): Pick<ClaudeLeadTurnState, 'turnOrigin' | 'turnCompletedAt'> & { stateStartedAt?: number } {
@@ -136,7 +138,7 @@ export function claudeLeadTurnStart(
       ? previousLead.unclassifiedTurnCompletedAt
       : undefined
   // A done row stored for this end means desktop and phone already saw its all-clear.
-  const row = state.lastStatusByPaneKey.get(paneKey)
+  const row = (event.committedStatusByPaneKey ?? state.lastStatusByPaneKey).get(paneKey)
   const alreadyTold =
     row?.payload.state === 'done' && row.payload.mainAgent?.stateStartedAt === own?.stateStartedAt
   // A held end whose work all ended before this start was never announced, whatever order its events came in.

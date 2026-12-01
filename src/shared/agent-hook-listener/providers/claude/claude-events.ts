@@ -2,7 +2,6 @@ import type { ParsedAgentStatusPayload } from '../../../agent-status/contracts/a
 import { isAskUserQuestionTool } from '../../../agent-status/lifecycle/agent-question-answered-intent'
 import { readClaudeBackgroundAgentTasks } from './background-tasks/claude-background-task-inventory'
 import {
-  claudeRosterHasRestoredSnapshotSubagent,
   claudeRosterHasRuntimeWorkingSubagent,
   foldClaudeBackgroundTasksIntoRoster,
   isClaudeChildTurnEndEvent,
@@ -26,7 +25,7 @@ import {
 } from './lifecycle/claude-roster-state'
 import {
   resolveClaudePaneStatus,
-  claudeRowHasUnlistedLiveWork
+  markClaudeRestoredSnapshotChildrenUnconfirmed
 } from './lifecycle/claude-pane-hold-evidence'
 import { buildClaudeStatusPayload } from './lifecycle/claude-status-build'
 import {
@@ -55,7 +54,8 @@ export function normalizeClaudeEvent(
   promptText: string,
   paneKey: string,
   hookPayload: Record<string, unknown>,
-  opensTurn = false
+  opensTurn = false,
+  committedStatusByPaneKey?: HookListenerState['lastStatusByPaneKey']
 ): ParsedAgentStatusPayload | null {
   const eventAgentId = readString(hookPayload, 'agent_id')
   if (
@@ -298,24 +298,16 @@ export function normalizeClaudeEvent(
         isWaitingInducing,
         isTurnBoundary,
         resolvedStatus,
-        outcome
+        outcome,
+        committedStatusByPaneKey
       },
       previousLead
     ),
     model: leadModel
   })
 
-  const effectiveRoster = state.claudeSubagentRosterByPaneKey.get(paneKey)
-  if (
-    isTurnBoundary &&
-    eventAgentId === undefined &&
-    resolvedStatus.stateName === 'working' &&
-    claudeRosterHasRestoredSnapshotSubagent(effectiveRoster) &&
-    !claudeRosterHasRuntimeWorkingSubagent(effectiveRoster) &&
-    !claudeRowHasUnlistedLiveWork(state, paneKey)
-  ) {
-    // Legacy/partial Stop confirms lead only; snapshot children remain unconfirmed.
-    state.claudeUnconfirmedRestoredStatusPaneKeys.add(paneKey)
+  if (isTurnBoundary && eventAgentId === undefined && resolvedStatus.stateName === 'working') {
+    markClaudeRestoredSnapshotChildrenUnconfirmed(state, paneKey)
   }
 
   if (isManualCompactCompletion && effectiveState !== 'done') {

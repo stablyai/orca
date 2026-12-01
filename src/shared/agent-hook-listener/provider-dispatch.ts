@@ -69,6 +69,8 @@ export function normalizeProviderEvent(input: {
   isReplay?: boolean
   /** First-record transcript classification from readPaneSessionContext for Antigravity hooks. */
   antigravityTranscriptOrigin?: AntigravityTranscriptOrigin
+  /** Rows the host committed; a relay's provider view lags them. */
+  committedStatusByPaneKey?: ReadonlyMap<string, AgentHookEventPayload>
 }): ProviderDispatchResult {
   const { state, source, promptText, paneKey, hookPayload, envelope, extractedPrompt } = input
   // Ephemeral side chats share the pane but must not replace its recorded main turn.
@@ -106,7 +108,8 @@ export function normalizeProviderEvent(input: {
         promptText,
         paneKey,
         hookPayload,
-        input.opensTurn
+        input.opensTurn,
+        input.committedStatusByPaneKey
       )
       break
     case 'codex':

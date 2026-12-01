@@ -244,7 +244,8 @@ export function normalizeHookPayload(
     envelope: record,
     extractedPrompt,
     previousOpenCodeMainAgent: options.previousOpenCodeMainAgent,
-    antigravityTranscriptOrigin
+    antigravityTranscriptOrigin,
+    committedStatusByPaneKey: options.bindingStatusByPaneKey
   })
   const providerSessionOnly =
     (source === 'pi' || source === 'prime-agent' || source === 'jcode') &&

@@ -9,6 +9,7 @@ import type { AgentHookEventPayload } from '../listener-event'
 import { makePaneKey } from '../../workspace-layout/stable-pane-id'
 import { AGENT_STATUS_2A_CURRENT_PRODUCER_MODE } from '../../agent-status/transport/agent-status-legacy-adapter'
 import { ClaudeOwedNotificationExpiryTimers } from '../providers/claude/background-tasks/claude-owed-notification-expiry-timers'
+import { RelayProviderHookNormalization } from '../../../wsl-guest/agent-hooks/status/agent-hook-provider-normalization'
 
 const PANE_KEY = makePaneKey('claude-held-end', '33333333-3333-4333-8333-333333333333')
 const EARLIER = '3e8f5a21-9c4d-4b7e-a610-d52c8f1b9e04'
@@ -26,8 +27,13 @@ const notified = (id: string) =>
   `<task-notification>\n<task-id>${id}</task-id>\n<status>completed</status>`
 
 // Claude runs Orca's prompt hook without waiting, so a turn's prompt event can arrive after its Stop.
-describe('a held person end whose running shell ends before the next turn', () => {
+// A WSL/SSH relay folds Claude events in a provider view whose rows lag the ones it committed.
+describe.each([
+  ['on the desktop', false],
+  ['on a relay host', true]
+])('a held person end whose running shell ends before the next turn %s', (_host, relayed) => {
   let state: HookListenerState
+  let relay: RelayProviderHookNormalization
   let published: AgentHookEventPayload[] = []
   let timers: ClaudeOwedNotificationExpiryTimers
 
@@ -45,12 +51,11 @@ describe('a held person end whose running shell ends before the next turn', () =
 
   function told(payload: Record<string, unknown>): AgentHookEventPayload['payload'] | undefined {
     vi.advanceTimersByTime(10)
-    const row = normalizeHookPayload(
-      state,
-      'claude',
-      { paneKey: PANE_KEY, payload: { session_id: 'session-a', ...payload } },
-      'production',
-      { isReplay: false }
+    const body = { paneKey: PANE_KEY, payload: { session_id: 'session-a', ...payload } }
+    const row = (
+      relayed
+        ? relay.normalize(state, 'claude', body, 'production')
+        : normalizeHookPayload(state, 'claude', body, 'production', { isReplay: false })
     )?.payload
     if (row) {
       store({ paneKey: PANE_KEY, connectionId: null, payload: row })
@@ -109,6 +114,7 @@ describe('a held person end whose running shell ends before the next turn', () =
   beforeEach(() => {
     vi.useFakeTimers()
     state = createHookListenerState()
+    relay = new RelayProviderHookNormalization()
     published = []
     timers = new ClaudeOwedNotificationExpiryTimers(state)
     return () => {
