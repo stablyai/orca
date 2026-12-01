@@ -367,11 +367,42 @@ describe('orchestration.send --interrupt (chat workers)', () => {
       )
     ).rejects.toMatchObject({
       code: 'unsupported_capability',
-      message: 'interrupt is not supported for this agent; the message was not sent'
+      message: "interrupt isn't supported for this agent yet; the message was not sent"
     })
 
     expect(db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)).toHaveLength(0)
     expect(notifySpy).not.toHaveBeenCalled()
+  })
+
+  it('refuses an ACP chat worker before any effect and saves no message', async () => {
+    rig = await createQueuedMessageTestRig({ supportsTurnInterrupt: false })
+    setStructuredAgentSessionHost(rig.host)
+    vi.spyOn(rig.host.mutations, 'supportsTurnInterrupt').mockReturnValue(false)
+    const { db, runtime, ctx } = harness.setup()
+    const notifySpy = vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+    const task = db.createTask({ spec: 'antigravity acp worker task' })
+    const dispatch = createRootDispatch(db, task.id, CHAT_ASSIGNEE)
+
+    await expect(
+      harness.call(
+        'orchestration.send',
+        {
+          from: 'term_coord',
+          to: `dispatch:${dispatch.id}`,
+          subject: 'Pivot ACP',
+          body: 'Should not be saved.',
+          interrupt: true
+        },
+        ctx
+      )
+    ).rejects.toMatchObject({
+      code: 'unsupported_capability',
+      message: "interrupt isn't supported for this agent yet; the message was not sent"
+    })
+
+    expect(db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)).toHaveLength(0)
+    expect(notifySpy).not.toHaveBeenCalled()
+    expect(rig.interruptTurn).not.toHaveBeenCalled()
   })
 
   it('bounds concurrent --interrupt sends on one active turn to a single interruptTurn call', async () => {
@@ -414,7 +445,9 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     await eventually(() => expect(rig!.interruptTurn).toHaveBeenCalledTimes(1))
     releaseInterrupt?.()
 
-    // Sequential --interrupt sends to the same unchanged turn after acknowledgment must not repeat interruptTurn.
+    // Sequential --interrupt sends to the same unchanged turn after acknowledgment must not repeat interruptTurn
+    // and must keep per-interrupt session checks O(1) without scanning unrelated sessions.
+    const hasSessionSpy = vi.spyOn(rig.host, 'hasSession')
     rig.interruptTurn.mockImplementation(async ({ turnId }) => ({ cancelled: true, turnId }))
     for (let index = 0; index < 10; index += 1) {
       await harness.call(
@@ -431,6 +464,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
       await new Promise<void>((resolve) => setImmediate(resolve))
     }
     expect(rig.interruptTurn).toHaveBeenCalledTimes(1)
+    expect(hasSessionSpy).toHaveBeenCalledTimes(10)
   })
 
   it('refuses a cold-startup chat worker when no structured host is installed and provider cannot be verified', async () => {
@@ -454,10 +488,73 @@ describe('orchestration.send --interrupt (chat workers)', () => {
       )
     ).rejects.toMatchObject({
       code: 'unsupported_capability',
-      message: 'interrupt is not supported for this agent; the message was not sent'
+      message: "interrupt isn't supported for this agent yet; the message was not sent"
     })
     expect(db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)).toHaveLength(0)
     expect(notifySpy).not.toHaveBeenCalled()
+  })
+
+  it('uses published activeTurn.turnId so a successive turn is not suppressed while an earlier interrupt is pending', async () => {
+    rig = await createQueuedMessageTestRig({ restartable: true })
+    setStructuredAgentSessionHost(rig.host)
+    const { db, runtime, ctx } = harness.setup()
+    vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+
+    const task = db.createTask({ spec: 'successive turns task' })
+    const dispatch = createRootDispatch(db, task.id, CHAT_ASSIGNEE)
+    const working = await rig.workingSend()
+    await rig.settleAccepted(working, 'working')
+    await providerTurn(rig, working, 'running')
+    await eventually(() =>
+      expect(rig!.host.readStatusSummary(HOST_TEST_SESSION)?.status).toBe('working')
+    )
+
+    let activeTurn = 'turn-A'
+    vi.spyOn(rig.host, 'publishedWork').mockImplementation(
+      () =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies only activeTurn.turnId read by interruptRunningChatWorkerTurnAndNudge.
+        ({ activeTurn: { turnId: activeTurn } }) as ReturnType<
+          QueuedMessageTestRig['host']['publishedWork']
+        >
+    )
+    const firstInterrupt = Promise.withResolvers<{ cancelled: boolean; turnId?: string }>()
+    rig.interruptTurn
+      .mockImplementationOnce(() => firstInterrupt.promise)
+      .mockImplementationOnce(async ({ turnId }) => ({ cancelled: true, turnId }))
+
+    await harness.call(
+      'orchestration.send',
+      {
+        from: 'term_coord',
+        to: `dispatch:${dispatch.id}`,
+        subject: 'Interrupt A',
+        body: 'Stop A',
+        interrupt: true
+      },
+      ctx
+    )
+    await eventually(() =>
+      expect(rig!.interruptTurn).toHaveBeenCalledWith(expect.objectContaining({ turnId: 'turn-A' }))
+    )
+
+    // Turn B begins before Turn A's interrupt promise resolves; Turn B must not be deduplicated against Turn A.
+    activeTurn = 'turn-B'
+    await harness.call(
+      'orchestration.send',
+      {
+        from: 'term_coord',
+        to: `dispatch:${dispatch.id}`,
+        subject: 'Interrupt B',
+        body: 'Stop B',
+        interrupt: true
+      },
+      ctx
+    )
+    await eventually(() =>
+      expect(rig!.interruptTurn).toHaveBeenCalledWith(expect.objectContaining({ turnId: 'turn-B' }))
+    )
+    expect(rig.interruptTurn).toHaveBeenCalledTimes(2)
+    firstInterrupt.resolve({ cancelled: true, turnId: 'turn-A' })
   })
 
   it('rejects --interrupt when --to is omitted or targets a run or bot', () => {

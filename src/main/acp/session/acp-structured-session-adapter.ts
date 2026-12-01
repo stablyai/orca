@@ -204,9 +204,6 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     return { cancelled: true }
   }
 
-  interruptTurn: NonNullable<SessionAdapter['interruptTurn']> = (input) =>
-    stop.interruptAcpStructuredTurn(this.children.sessions.get(input.sessionId), input)
-
   private readonly graceMs = (): number => this.deps.stopGraceMs ?? ACP_STOP_GRACE_MS
 
   private readonly live = (sessionId: string): AcpStructuredSession => {

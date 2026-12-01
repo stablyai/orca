@@ -49,6 +49,7 @@ export class RuntimeOrchestrationFederation {
   private readonly warnings = new Set<string>()
   private relayGeneration = 0
   private stopVerifiedWatch: (() => void) | null = null
+  private stopRemovedWatch: (() => void) | null = null
   /** Worker server -> runtime incarnation that last proved the orchestration contract. */
   private readonly contractVerifiedRuntimeIds = new Map<string, string>()
   private readonly verifiedInterruptSupport = new Map<string, boolean>()
@@ -59,15 +60,7 @@ export class RuntimeOrchestrationFederation {
   ) {}
 
   resetForDatabaseChange(): void {
-    this.relayGeneration += 1
-    this.unwatchVerifiedEnvironments()
-    this.relays.clear()
-    this.acknowledgmentRecovery.reset()
-    clearFederationAckCheckpoints(this.runtime)
-    this.syncs.clear()
-    this.warnings.clear()
-    this.contractVerifiedRuntimeIds.clear()
-    this.verifiedInterruptSupport.clear()
+    this.resetRelayState()
   }
 
   async resolveWorkerServer(selector: string): Promise<OrchestrationWorkerServer> {
@@ -141,6 +134,8 @@ export class RuntimeOrchestrationFederation {
     timeoutMs: number | undefined,
     internal: OrchestrationEnvironmentCallOptions | undefined
   ): Promise<{ runtimeId: string; supportsSendInterrupt: boolean }> {
+    this.stopRemovedWatch ??=
+      transport.onEnvironmentRemoved?.((id) => this.forgetEnvironment(id)) ?? null
     const generation = this.relayGeneration
     const statusResponse = await transport.call(
       selector,
@@ -299,14 +294,18 @@ export class RuntimeOrchestrationFederation {
     }
   }
 
-  private unwatchVerifiedEnvironments(): void {
-    this.stopVerifiedWatch?.()
-    this.stopVerifiedWatch = null
+  private forgetEnvironment(environmentId: string): void {
+    this.relayGeneration += 1
+    this.contractVerifiedRuntimeIds.delete(environmentId)
+    this.verifiedInterruptSupport.delete(environmentId)
   }
 
-  stopRelay(): void {
+  private resetRelayState(): void {
     this.relayGeneration += 1
-    this.unwatchVerifiedEnvironments()
+    this.stopVerifiedWatch?.()
+    this.stopVerifiedWatch = null
+    this.stopRemovedWatch?.()
+    this.stopRemovedWatch = null
     this.relays.clear()
     this.acknowledgmentRecovery.reset()
     this.warnings.clear()
@@ -314,5 +313,9 @@ export class RuntimeOrchestrationFederation {
     this.contractVerifiedRuntimeIds.clear()
     this.verifiedInterruptSupport.clear()
     clearFederationAckCheckpoints(this.runtime)
+  }
+
+  stopRelay(): void {
+    this.resetRelayState()
   }
 }

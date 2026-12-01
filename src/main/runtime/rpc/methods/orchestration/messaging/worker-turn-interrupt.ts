@@ -9,9 +9,12 @@ import { resolveStructuredWorkerIdentity } from '../../../../orchestration/termi
 import { chatAssigneeSessionId } from '../../../../orchestration/workers/lifecycle/chat-assignee'
 
 type SessionHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
+const MAX_ACKNOWLEDGED_SESSIONS = 256
 const inFlightChatTurnInterrupts = new Set<string>()
-/** Per-host map bounded by live sessions: remembers an acknowledged turn interrupt until the turn ends or changes. */
+/** Per-host bounded O(1) map remembering an acknowledged turn interrupt until the turn ends or changes. */
 const acknowledgedChatTurnInterruptsByHost = new WeakMap<SessionHost, Map<string, string>>()
+
+const SUPPORTED_TURN_INTERRUPT_PROVIDERS = new Set(['claude', 'codex'])
 
 function acknowledgedTurnsForHost(host: SessionHost): Map<string, string> {
   let map = acknowledgedChatTurnInterruptsByHost.get(host)
@@ -22,7 +25,20 @@ function acknowledgedTurnsForHost(host: SessionHost): Map<string, string> {
   return map
 }
 
-const UNSUPPORTED_TURN_INTERRUPT_PROVIDERS = new Set(['pi'])
+function recordAcknowledgedTurn(
+  acknowledged: Map<string, string>,
+  sessionId: string,
+  turnId: string
+): void {
+  acknowledged.delete(sessionId)
+  acknowledged.set(sessionId, turnId)
+  if (acknowledged.size > MAX_ACKNOWLEDGED_SESSIONS) {
+    const oldest = acknowledged.keys().next().value
+    if (oldest !== undefined) {
+      acknowledged.delete(oldest)
+    }
+  }
+}
 
 function supportsTurnInterruptForSession(sessionId: string): boolean {
   const host = getStructuredAgentSessionHost()
@@ -30,7 +46,7 @@ function supportsTurnInterruptForSession(sessionId: string): boolean {
     return host.mutations.supportsTurnInterrupt(sessionId)
   }
   const provider = readAgentSessionRecordStore()?.getRecord(sessionId)?.provider
-  return provider !== undefined && !UNSUPPORTED_TURN_INTERRUPT_PROVIDERS.has(provider)
+  return provider !== undefined && SUPPORTED_TURN_INTERRUPT_PROVIDERS.has(provider)
 }
 
 /** Refuse terminal workers and unsupported chat agents before saving or waking anything. */
@@ -57,7 +73,7 @@ export function assertInterruptDispatchSupported(db: OrchestrationDb, dispatchId
   if (sessionId && !supportsTurnInterruptForSession(sessionId)) {
     throw new OrchestrationError(
       'unsupported_capability',
-      'interrupt is not supported for this agent; the message was not sent',
+      "interrupt isn't supported for this agent yet; the message was not sent",
       { effectsApplied: false }
     )
   }
@@ -90,10 +106,12 @@ export function interruptRunningChatWorkerTurnAndNudge(
     return
   }
   const acknowledged = acknowledgedTurnsForHost(host)
-  const publishedTurnId = host.publishedWork(sessionId)?.activeTurnId ?? undefined
-  const key = `${sessionId}:${publishedTurnId ?? 'active'}`
+  const publishedTurnId = host.publishedWork(sessionId)?.activeTurn?.turnId ?? undefined
+  const activeKey = `${sessionId}:active`
+  const key = publishedTurnId !== undefined ? `${sessionId}:${publishedTurnId}` : activeKey
   if (
     inFlightChatTurnInterrupts.has(key) ||
+    inFlightChatTurnInterrupts.has(activeKey) ||
     (publishedTurnId !== undefined && acknowledged.get(sessionId) === publishedTurnId)
   ) {
     return
@@ -104,13 +122,7 @@ export function interruptRunningChatWorkerTurnAndNudge(
     .then(
       (outcome) => {
         if (outcome.cancelled && outcome.turnId) {
-          acknowledged.set(sessionId, outcome.turnId)
-          // Prune evicted sessions so the map stays bounded by live sessions.
-          for (const tracked of acknowledged.keys()) {
-            if (!host.hasSession(tracked)) {
-              acknowledged.delete(tracked)
-            }
-          }
+          recordAcknowledgedTurn(acknowledged, sessionId, outcome.turnId)
         }
         if (!outcome.cancelled || !chatStatusInTurn(host.readStatusSummary(sessionId)?.status)) {
           acknowledged.delete(sessionId)

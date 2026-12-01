@@ -1,9 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+  ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY
+} from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { closeRemoteRunLink, openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { adoptRemoteAttempt } from '../../db/remote-owned/remote-placements'
-import type { OrchestrationWorkerServer } from '../environment-transport'
+import type {
+  OrchestrationEnvironmentTransport,
+  OrchestrationWorkerServer
+} from '../environment-transport'
 import { sendOnVerifiedFederationRuntime } from '../federation-send-interrupt-capability'
+import { RuntimeOrchestrationFederation } from '../runtime-orchestration-federation'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { eraseRpcMethods, type RpcContext } from '../../../rpc/core'
 import { ORCHESTRATION_SEND_METHODS } from '../../../rpc/methods/orchestration/messaging/send-methods'
@@ -210,5 +218,65 @@ describe('remote-owned orchestration.send --interrupt', () => {
     expect(result).toMatchObject({ ok: true, result: { message: { id: 'msg_rechecked' } } })
     expect(verify).toHaveBeenCalledTimes(2)
     expect(send).toHaveBeenNthCalledWith(2, 'rt_2')
+  })
+
+  it('clears cached host verification and interrupt support immediately on host removal without waiting for a failed relay', async () => {
+    const removedListeners = new Set<(id: string) => void>()
+    let statusCalls = 0
+    const transport: OrchestrationEnvironmentTransport = {
+      resolve: () => SERVER,
+      onEnvironmentRemoved: (listener) => {
+        removedListeners.add(listener)
+        return () => removedListeners.delete(listener)
+      },
+      call: vi.fn(async (_selector, method) => {
+        if (method === 'status.get') {
+          statusCalls += 1
+          return {
+            id: `status_${statusCalls}`,
+            ok: true as const,
+            result: {
+              capabilities: [
+                ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+                ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY
+              ]
+            },
+            _meta: { runtimeId: `rt_${statusCalls}` }
+          }
+        }
+        return {
+          id: 'send_1',
+          ok: true as const,
+          result: { message: { id: 'msg_1' } },
+          _meta: { runtimeId: `rt_${statusCalls}` }
+        }
+      })
+    }
+    const federation = new RuntimeOrchestrationFederation(runtime, transport)
+
+    try {
+      // First call probes status.get once and caches both runtimeId and interrupt support.
+      await federation.callWorkerServer('env_peer', 'orchestration.send', {
+        to: 'dispatch:ctx_1',
+        subject: 'First',
+        interrupt: true
+      })
+      expect(statusCalls).toBe(1)
+
+      // Removing the paired host clears its cache immediately even with no relay active.
+      for (const listener of removedListeners) {
+        listener('env_peer')
+      }
+
+      // A subsequent call must re-probe status.get rather than reusing the removed host's cache.
+      await federation.callWorkerServer('env_peer', 'orchestration.send', {
+        to: 'dispatch:ctx_1',
+        subject: 'After re-add',
+        interrupt: true
+      })
+      expect(statusCalls).toBe(2)
+    } finally {
+      federation.stopRelay()
+    }
   })
 })

@@ -42,30 +42,6 @@ export function interruptAcpTurn(session: AcpStoppableSession): void {
   session.lane.agentTurn.end('cancelled')
 }
 
-export async function interruptAcpStructuredTurn(
-  session: AcpStructuredChild | undefined,
-  input: Parameters<NonNullable<StructuredAgentSessionAdapter['interruptTurn']>>[0]
-): ReturnType<NonNullable<StructuredAgentSessionAdapter['interruptTurn']>> {
-  if (
-    !session ||
-    !isAcpReadySession(session) ||
-    session.ended ||
-    session.journalClosed !== null ||
-    session.fence !== input.fence ||
-    session.lane.openTurnId !== input.turnId ||
-    (!session.turns.running && session.lane.agentTurn.endUnasked())
-  ) {
-    return { cancelled: false, refusal: { turnNotRunning: true } }
-  }
-  try {
-    // Send ACP session/cancel directly without withdrawing pending user prompts or arming recycle timers.
-    await session.connection.cancel()
-    return { cancelled: true, turnId: input.turnId }
-  } catch {
-    return { cancelled: false }
-  }
-}
-
 /** Wait for turn completion or grace expiry using the Date.now clock. */
 export async function awaitAcpTurnEnd(
   session: AcpStoppableSession,
