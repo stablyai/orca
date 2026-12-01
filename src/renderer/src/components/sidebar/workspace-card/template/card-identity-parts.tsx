@@ -81,7 +81,12 @@ function CardTitle({
       }
     />
   )
-  if (!groupedByProject || !isPinnedToProject(card.worktree, pinDefaultBranch)) {
+  // Why: a sidebar pin takes precedence, so its project pin stays hidden until it leaves the sidebar.
+  if (
+    !groupedByProject ||
+    card.worktree.isPinned ||
+    !isPinnedToProject(card.worktree, pinDefaultBranch)
+  ) {
     return title
   }
   return (

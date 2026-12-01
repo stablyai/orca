@@ -192,7 +192,7 @@ export function WorktreeContextMenuPopup({
                     )
                   : t('auto.components.sidebar.WorktreeContextMenu.pinToSidebar', 'Pin to Sidebar')}
               </DropdownMenuItem>
-              {folderWorkspaceId || defaultBranchPinnedBySetting ? null : (
+              {folderWorkspaceId || worktree.isPinned || defaultBranchPinnedBySetting ? null : (
                 <DropdownMenuItem onSelect={handleTogglePinInProject} disabled={isDeleting}>
                   {worktree.isPinnedInProject ? (
                     <PinOff className="size-3.5" />

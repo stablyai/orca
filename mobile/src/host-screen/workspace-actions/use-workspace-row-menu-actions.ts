@@ -169,7 +169,8 @@ export function useWorkspaceRowMenuActions(args: {
         close()
       }
     },
-    ...(defaultBranchPinnedBySetting
+    // A sidebar pin takes precedence; the project pin is kept but not offered until it leaves the sidebar.
+    ...(pinned || defaultBranchPinnedBySetting
       ? []
       : [
           {

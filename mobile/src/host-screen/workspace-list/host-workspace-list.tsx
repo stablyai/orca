@@ -236,7 +236,9 @@ export function HostWorkspaceList({
               onToggleLineage={toggleWorktreeLineage}
               unsavedName={unsavedRename(renameDrafts, hostId, item)}
               pinnedToProject={
-                groupBy === 'repo' && isPinnedToProject(item, pinDefaultBranchToProject)
+                groupBy === 'repo' &&
+                !isWorktreePinned(item, pinnedIds) &&
+                isPinnedToProject(item, pinDefaultBranchToProject)
               }
               pairedHostId={hostId ?? null}
               // worktree.set resolves git worktrees only, so a folder workspace offers no swipe.
