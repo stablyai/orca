@@ -25,6 +25,7 @@ import type {
 import type { MobileDisplayMode } from '../terminal/session/mobile-terminal-model'
 import type { TerminalRecord as Terminal } from '../terminal/session/inventory/mobile-terminal-records'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
+import type { MobileSessionHeaderMenuTarget } from './mobile-header-menu-target'
 import type { MobileSessionFoundationModel } from './use-mobile-session-foundation'
 
 export function useMobileSessionScreenState(scope: MobileSessionFoundationModel) {
@@ -70,7 +71,8 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
   )
   const [showCreateTabDrawer, setShowCreateTabDrawer] = useState(false)
   const [showQuickCommands, setShowQuickCommands] = useState(false)
-  const [showHeaderMoreActions, setShowHeaderMoreActions] = useState(false)
+  const [headerMoreActionsTarget, setHeaderMoreActionsTarget] =
+    useState<MobileSessionHeaderMenuTarget | null>(null)
   const [showTerminalLayout, setShowTerminalLayout] = useState(false)
   const [discardMarkdownTarget, setDiscardMarkdownTarget] = useState<Extract<
     MobileSessionTab,
@@ -161,8 +163,8 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
     setShowCreateTabDrawer,
     showQuickCommands,
     setShowQuickCommands,
-    showHeaderMoreActions,
-    setShowHeaderMoreActions,
+    headerMoreActionsTarget,
+    setHeaderMoreActionsTarget,
     showTerminalLayout,
     setShowTerminalLayout,
     discardMarkdownTarget,
