@@ -4,6 +4,8 @@ import { toHostRemovalPath } from '../../filesystem/host-tree-removal'
 import { stripWin32LongPathPrefix } from '../../../shared/file-access/windows-path-access'
 import { getPathOps } from './worktree-removal-home-guard'
 
+const SHORT_NAME_BASENAME_PATTERN = /~[0-9]+(?:\.|$)/
+
 export type VerifiedDirectoryStep = {
   path: string
   /** `dev:ino` observed when this directory was admitted. */
@@ -24,12 +26,19 @@ export type PinnedDirectoryIdentities = {
   exact: Map<string, string | null>
   /** OS-canonical paths indexed by symmetric NFC+case fold for O(1) alias lookup (case, Unicode, 8.3 short names, `\\?\`). */
   byCanonicalFold: Map<string, Map<string, string | null>>
+  /** Pinned paths whose own basename is a Windows 8.3 short name (e.g. `APPLIC~1`), grouped by folded parent canonical path. */
+  shortLeafByParentFold: Map<string, Map<string, string | null>>
   /** Current inodes observed at pinned paths whose identity changed or conflicted; O(1) alias rejection. */
   revokedIdentities: Set<string>
 }
 
 export function createPinnedDirectoryIdentities(): PinnedDirectoryIdentities {
-  return { exact: new Map(), byCanonicalFold: new Map(), revokedIdentities: new Set() }
+  return {
+    exact: new Map(),
+    byCanonicalFold: new Map(),
+    shortLeafByParentFold: new Map(),
+    revokedIdentities: new Set()
+  }
 }
 
 export function normalizeSweepPath(targetPath: string): string {
@@ -112,6 +121,17 @@ export function recordPinnedIdentity(
   const nextCanonical =
     existingCanonical === undefined || existingCanonical === step.identity ? step.identity : null
   bucket.set(canonical, nextCanonical)
+
+  if (SHORT_NAME_BASENAME_PATTERN.test(getPathOps(key).basename(key))) {
+    const parentCanonical = getPathOps(canonical).dirname(canonical)
+    const parentFold = foldCanonicalPath(parentCanonical)
+    let shortBucket = pins.shortLeafByParentFold.get(parentFold)
+    if (!shortBucket) {
+      shortBucket = new Map()
+      pins.shortLeafByParentFold.set(parentFold, shortBucket)
+    }
+    shortBucket.set(key, next)
+  }
 }
 
 /** Probe each pinned path once in O(R) to record revoked inodes for O(1) alias checks. */
@@ -160,57 +180,77 @@ async function hasConflictingCanonicalPin(
 ): Promise<boolean> {
   const normalizedCanonical = normalizeSweepPath(canonicalPath)
   const bucket = pins.byCanonicalFold.get(foldCanonicalPath(normalizedCanonical))
-  if (!bucket) {
-    return false
-  }
-  for (const [pinnedCanonical, pinnedIdentity] of bucket) {
-    if (pinnedCanonical === normalizedCanonical) {
-      if (pinnedIdentity === null || (pinnedIdentity && identity !== pinnedIdentity)) {
+  if (bucket) {
+    // Exact canonical hit is O(1) and avoids scanning distinct case-sensitive siblings in the same folded bucket.
+    const exactCanonical = bucket.get(normalizedCanonical)
+    if (exactCanonical !== undefined) {
+      if (exactCanonical === null || (exactCanonical && identity !== exactCanonical)) {
         return true
       }
-      continue
+    } else {
+      for (const [pinnedCanonical, pinnedIdentity] of bucket) {
+        const aliasCurrent = await readRealDirectoryIdentity(pinnedCanonical)
+        if (aliasCurrent === identity && (pinnedIdentity === null || identity !== pinnedIdentity)) {
+          return true
+        }
+      }
     }
-    const aliasCurrent = await readRealDirectoryIdentity(pinnedCanonical)
-    if (aliasCurrent === identity && (pinnedIdentity === null || identity !== pinnedIdentity)) {
-      return true
+  }
+  if (pins.shortLeafByParentFold.size > 0) {
+    const parentFold = foldCanonicalPath(
+      getPathOps(normalizedCanonical).dirname(normalizedCanonical)
+    )
+    const shortLeaves = pins.shortLeafByParentFold.get(parentFold)
+    if (shortLeaves) {
+      for (const [pinnedShortPath, pinnedIdentity] of shortLeaves) {
+        const aliasCurrent = await readRealDirectoryIdentity(pinnedShortPath)
+        if (aliasCurrent === identity && (pinnedIdentity === null || identity !== pinnedIdentity)) {
+          return true
+        }
+      }
     }
   }
   return false
 }
 
-/** Re-verify every directory component from the admitted root down to the target right before touching it, in O(1) per step. */
+/** Re-verify every directory component from the admitted root down to the target, returning the chain with observed `dev:ino` bound for retry safety. */
 export async function verifyDirectoryChain(
   steps: readonly VerifiedDirectoryStep[],
   pins?: PinnedDirectoryIdentities
-): Promise<boolean> {
+): Promise<VerifiedDirectoryStep[] | null> {
   if (steps.length === 0) {
-    return false
+    return null
   }
+  const bound: VerifiedDirectoryStep[] = []
   for (const step of steps) {
     const current = await readVerifiedDirectoryStep(step.path)
     if (!current) {
-      return false
+      return null
     }
     const identity = current.identity ?? ''
     if (step.identity && identity !== step.identity) {
-      return false
+      return null
     }
-    if (!pins) {
-      continue
+    if (pins) {
+      const exactPin = pins.exact.get(current.path)
+      if (exactPin === null || (exactPin && identity !== exactPin)) {
+        return null
+      }
+      if (identity && pins.revokedIdentities.has(identity)) {
+        return null
+      }
+      if (
+        current.canonicalPath &&
+        (await hasConflictingCanonicalPin(current.canonicalPath, identity, pins))
+      ) {
+        return null
+      }
     }
-    const exactPin = pins.exact.get(current.path)
-    if (exactPin === null || (exactPin && identity !== exactPin)) {
-      return false
-    }
-    if (identity && pins.revokedIdentities.has(identity)) {
-      return false
-    }
-    if (
-      current.canonicalPath &&
-      (await hasConflictingCanonicalPin(current.canonicalPath, identity, pins))
-    ) {
-      return false
-    }
+    bound.push({
+      path: step.path,
+      ...(identity ? { identity } : {}),
+      ...(current.canonicalPath ? { canonicalPath: current.canonicalPath } : {})
+    })
   }
-  return true
+  return bound
 }

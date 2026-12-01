@@ -72,7 +72,8 @@ export async function sweepStaleWorktreeTrash(
     if (signal?.aborted) {
       break
     }
-    if (!(await verifyDirectoryChain(candidate.chain, pinnedIdentities)) || signal?.aborted) {
+    const verifiedTrashChain = await verifyDirectoryChain(candidate.chain, pinnedIdentities)
+    if (!verifiedTrashChain || signal?.aborted) {
       continue
     }
     let entries: string[]
@@ -90,15 +91,24 @@ export async function sweepStaleWorktreeTrash(
         continue
       }
       const entryPath = join(candidate.trashRoot, entry)
-      const entryChain = [...candidate.chain, { path: entryPath }]
+      let pinnedEntryChain: VerifiedDirectoryStep[] | null = null
       let verified = false
       try {
         await removeHostTree(entryPath, {
           signal,
           beforeAttempt: async () => {
-            // Re-verify on every attempt so Windows transient-lock retries and ancestor swaps cannot slip through.
-            verified = await verifyDirectoryChain(entryChain, pinnedIdentities)
-            return verified
+            // Pin observed `dev:ino` for trash root and entry on attempt 0 so Windows retries reject replacements.
+            const nextChain = await verifyDirectoryChain(
+              pinnedEntryChain ?? [...verifiedTrashChain, { path: entryPath }],
+              pinnedIdentities
+            )
+            if (!nextChain) {
+              verified = false
+              return false
+            }
+            pinnedEntryChain ??= nextChain
+            verified = true
+            return true
           }
         })
         if (verified) {
@@ -117,7 +127,7 @@ export async function sweepStaleWorktreeTrash(
     if (
       !signal?.aborted &&
       removedFromCandidate === entries.length &&
-      (await verifyDirectoryChain(candidate.chain, pinnedIdentities)) &&
+      (await verifyDirectoryChain(verifiedTrashChain, pinnedIdentities)) !== null &&
       !signal?.aborted
     ) {
       await rmdir(toHostRemovalPath(candidate.trashRoot)).catch(() => {})
@@ -195,7 +205,7 @@ async function collectLegacyTrashRoots(
       break
     }
     const rootChain = applyPinnedIdentities(root.verifiedChain, pinnedIdentities)
-    if (!rootChain || !(await verifyDirectoryChain(rootChain, pinnedIdentities))) {
+    if (!rootChain || (await verifyDirectoryChain(rootChain, pinnedIdentities)) === null) {
       continue
     }
     const directTrashRoot = join(root.path, WORKTREE_TRASH_DIR_NAME)
