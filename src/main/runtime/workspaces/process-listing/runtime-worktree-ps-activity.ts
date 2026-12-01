@@ -109,10 +109,7 @@ export function applyRuntimeWorktreePsTerminalActivity(args: {
     }
     mergeWorktreeSummaryStatus(summary, leafStatus)
     if (summary.preview.length === 0 || (leaf.lastOutputAt ?? -1) >= (previousLastOutputAt ?? -1)) {
-      const leafPreview = readTerminalTailPreview(leaf)
-      if (leafPreview) {
-        summary.preview = leafPreview
-      }
+      summary.preview = readTerminalTailPreview(leaf) || summary.preview
     }
   }
   for (const pty of args.ptysById.values()) {
@@ -172,10 +169,7 @@ export function applyRuntimeWorktreePsTerminalActivity(args: {
     }
     mergeWorktreeSummaryStatus(summary, ptyStatus)
     if (summary.preview.length === 0 || (pty.lastOutputAt ?? -1) >= (previousLastOutputAt ?? -1)) {
-      const ptyPreview = readTerminalTailPreview(pty)
-      if (ptyPreview) {
-        summary.preview = ptyPreview
-      }
+      summary.preview = readTerminalTailPreview(pty) || summary.preview
     }
   }
   return titleEvidence
@@ -210,6 +204,8 @@ export function applyRuntimeWorktreePsSessionActivity(args: {
   paneOf: PtyPaneOf
   /** Non-minting: a listing must not issue handles, only recognise the ones already bound. */
   getTerminalHandlesForPty: (ptyId: string) => readonly string[]
+  /** A chat this host slept does not keep its workspace awake; unknown chats still do. */
+  readChatStatus?: Parameters<typeof getWorkspaceSessionTabActivityIds>[1]
   getSummary: RuntimeWorktreePsSummaryLookup
 }): {
   mirroredWorktreeIdByTabId: Map<string, string>
@@ -249,7 +245,7 @@ export function applyRuntimeWorktreePsSessionActivity(args: {
         summary.hasHostSidebarActivity = true
       }
     }
-    for (const worktreeId of getWorkspaceSessionTabActivityIds(session)) {
+    for (const worktreeId of getWorkspaceSessionTabActivityIds(session, args.readChatStatus)) {
       const summary = getSummary(worktreeId)
       if (summary) {
         summary.hasHostSidebarActivity = true

@@ -5872,7 +5872,12 @@
       "botsOffByTeam": "팀에서 봇을 꺼 두어 Orca가 이 실행을 건너뛰었습니다.",
       "botMissing": "이 자동화를 실행하는 봇이 더 이상 존재하지 않습니다.",
       "botFolderMissing": "봇의 폴더를 더 이상 사용할 수 없습니다.",
-      "botPaused": "{{bot}}이(가) 일시 중지되어 Orca가 이 실행을 건너뛰었습니다."
+      "botPaused": "{{bot}}이(가) 일시 중지되어 Orca가 이 실행을 건너뛰었습니다.",
+      "earlierRunQueued": "이전 예약 실행이 아직 시작을 기다리고 있어 Orca가 이 실행을 건너뛰었습니다.",
+      "precheckDidNotExit": "사전 검사가 {{seconds}}초 안에 끝나지 않았습니다.",
+      "newWorkspaceDidNotStart": "새 워크스페이스와 에이전트가 {{seconds}}초 안에 시작되지 않았습니다.",
+      "chatDidNotTakeRun": "에이전트의 채팅이 {{seconds}}초 안에 이 실행을 받지 않았습니다.",
+      "terminalDidNotStart": "에이전트의 터미널이 {{seconds}}초 안에 시작되지 않았습니다."
     },
     "botTarget": {
       "fieldLabel": "봇 또는 프로젝트",
@@ -6335,14 +6340,21 @@
       "pairAction": "컴퓨터 페어링",
       "openFailed": "이 링크를 열 수 없습니다",
       "ambiguous": "이 bot은 {{names}}에 있습니다. 원하는 컴퓨터의 Orca에서 채팅을 여세요.",
+      "ambiguousUnnamed": "이 bot은 여러 컴퓨터에 있습니다. 원하는 컴퓨터의 Orca에서 채팅을 여세요.",
       "computer": "사용자의 컴퓨터",
       "updateNeeded": "이 링크를 열려면 {{names}}에서 Orca를 업데이트하세요.",
+      "updateNeededUnnamed": "이 링크를 열려면 사용자의 컴퓨터에서 Orca를 업데이트하세요.",
       "unreachable": "{{names}}에 연결할 수 없습니다. 컴퓨터 중 하나에서 Orca가 실행 중인지 확인한 다음 다시 시도하세요.",
+      "unreachableUnnamed": "사용자의 컴퓨터에 연결할 수 없습니다. 해당 컴퓨터에서 Orca가 실행 중인지 확인한 다음 다시 시도하세요.",
+      "unreachableUnnamedMany": "사용자의 컴퓨터에 연결할 수 없습니다. 컴퓨터 중 하나에서 Orca가 실행 중인지 확인한 다음 다시 시도하세요.",
       "missing": "페어링된 컴퓨터에 이 bot이 없습니다.",
       "offline": "{{name}}이(가) 오프라인입니다. 다시 연결되면 링크를 다시 여세요.",
+      "offlineUnnamed": "사용자의 컴퓨터가 오프라인입니다. 다시 연결되면 링크를 다시 여세요.",
       "chatOpenFailed": "{{name}}에서 이 채팅을 열 수 없습니다. 링크를 다시 시도하세요.",
+      "chatOpenFailedUnnamed": "사용자의 컴퓨터에서 이 채팅을 열 수 없습니다. 링크를 다시 시도하세요.",
       "unreachableSingle": "{{name}}에 연결할 수 없습니다. 해당 컴퓨터에서 Orca가 실행 중인지 확인한 다음 다시 시도하세요.",
-      "workspaceDeleted": "이 채팅의 작업 공간이 {{name}}에서 삭제되었습니다.",
+      "workspaceUnavailable": "이 채팅의 작업 공간을 {{name}}에서 더 이상 사용할 수 없습니다.",
+      "workspaceUnavailableUnnamed": "이 채팅의 작업 공간을 사용자의 컴퓨터에서 더 이상 사용할 수 없습니다.",
       "needsNewerOrca": "이 링크를 열려면 더 최신 버전이 필요합니다."
     },
     "activity": {
@@ -7424,7 +7436,11 @@
           "linked": "{{chat}} · {{link}} 연결함: {{items}}"
         },
         "anotherChat": "다른 채팅",
-        "anotherAgent": "다른 에이전트"
+        "anotherAgent": "다른 에이전트",
+        "forBotLead": "대상:",
+        "forBot": "{{name}} 대상",
+        "itemUpdate": "항목 업데이트",
+        "itemUpdateForBot": "항목 업데이트, {{name}} 대상"
       },
       "status": {
         "planned": "예정",
@@ -7626,7 +7642,8 @@
         "skipped": "건너뜀",
         "notNow": "나중에",
         "heldImagesLimit": "답변은 댓글 하나로 보내지며, 사진은 최대 {{max}}장까지 담을 수 있어요. 일부를 빼고 다시 시도해 주세요.",
-        "heldSkillsLimit": "답변은 댓글 하나로 보내지며, 스킬은 최대 {{max}}개까지 담을 수 있어요. 일부를 빼고 다시 시도해 주세요."
+        "heldSkillsLimit": "답변은 댓글 하나로 보내지며, 스킬은 최대 {{max}}개까지 담을 수 있어요. 일부를 빼고 다시 시도해 주세요.",
+        "heldTextLimit": "답변은 댓글 하나로 보내지며, 최대 {{max}}자까지 담을 수 있어요. 답변을 줄이고 다시 시도해 주세요."
       }
     },
     "needs": {
@@ -8265,7 +8282,6 @@
       "kindAutomation": "자동화 실행",
       "kindSide": "사이드 채팅",
       "replyingState": "답변 중",
-      "showEightMoreWorkers": "워커 8개 더 보기",
       "showMoreWorkers_one": "워커 {{count}}개 더 보기",
       "showMoreWorkers_other": "워커 {{count}}개 더 보기",
       "moreMatches_one": "{{count}}개 더 일치합니다. 범위를 좁히려면 이름을 더 입력해 검색하세요.",

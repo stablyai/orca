@@ -9,6 +9,7 @@ import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../src/shared/worktree/rem
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { triggerError, triggerMediumImpact } from '../platform/haptics/haptics'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { botAvatarUpload, botDelete, botUpdate } from './bot-sheet-operations'
 import { MobileBotSettingsOffline } from './MobileBotSettingsOffline'
@@ -186,12 +187,15 @@ export function MobileBotSettingsTab(props: {
 
   const deleteBot = async (client: RpcClient) => {
     setSaving(true)
+    // The destructive confirm press is also the send's start: one buzz, the confirm kind.
+    triggerMediumImpact()
     try {
       botDelete.interpret(
         await botDelete.request(client, { botId: bot.id }, { failWhenDisconnected: true })
       )
       props.home.onDeleted()
     } catch (error) {
+      triggerError()
       props.showToast(
         isHostNotConnectedError(error)
           ? errorMessage(error)
