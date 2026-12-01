@@ -6,6 +6,10 @@ import {
 } from './daemon-protocol-version'
 
 export function supportsDaemonFencedTermination(protocol: number, requireIdle?: true): boolean {
+  // Windows shells can hold unobservable in-process work (e.g. thread jobs) and lack an atomic job idle fence.
+  if (requireIdle && process.platform === 'win32') {
+    return false
+  }
   return (
     protocol >=
     (requireIdle ? IDLE_FENCED_TERMINATION_PROTOCOL_VERSION : FENCED_TERMINATION_PROTOCOL_VERSION)

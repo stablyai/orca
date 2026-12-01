@@ -136,13 +136,14 @@ function historyWindow(
   return [...headers]
 }
 
-/** Newest whole groups whose stored sizes fit; a lone first group over budget is oversized. */
+/** Newest whole groups whose stored sizes fit; a lone first group over `maxItemBytes` is oversized. */
 export function admitJournalDomainHistoryGroups(
   window: readonly JournalDomainHistoryHeader[],
   budgetBytes: number,
   db: Database.Database,
   target: { sessionId: string; epoch: string },
-  forms: Map<string, HistoryItemForm>
+  forms: Map<string, HistoryItemForm>,
+  maxItemBytes = budgetBytes
 ): { groups: JournalDomainHistoryHeader[][]; oversized: boolean } {
   const groups: JournalDomainHistoryHeader[][] = []
   let total = 0
@@ -173,8 +174,11 @@ export function admitJournalDomainHistoryGroups(
     }
     groups.push(group)
     total += bytes
-    if (bytes > budgetBytes) {
+    if (bytes > maxItemBytes) {
       return { groups, oversized: true }
+    }
+    if (bytes > budgetBytes) {
+      break
     }
   }
   return { groups, oversized: false }
