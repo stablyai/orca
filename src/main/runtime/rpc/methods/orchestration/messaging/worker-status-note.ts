@@ -88,20 +88,23 @@ export function isWorkerOwnCoordinatorTarget(
  *  without inserting mail or waking the coordinator. Returns null for any other send. */
 export function recordWorkerStatusNoteIfOwnCoordinator(args: {
   db: OrchestrationDb
-  dispatch: DispatchContextRow | undefined
+  dispatchId: string | undefined
   from: string
   senderPaneKey: string | undefined
   to: string
-  type: string | undefined
-  subject: string
-  body: string | undefined
+  params: { type?: string; subject: string; body?: string; payload?: string }
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
   withSendWarnings: <T extends object>(receipt: T) => T & { warnings?: SendRecipientWarning[] }
 }): WorkerStatusNoteReceipt | null {
-  const { db, dispatch, from, senderPaneKey, to, type, subject, body } = args
-  if ((type ?? 'status') !== 'status') {
+  const { db, dispatchId, from, senderPaneKey, to, params } = args
+  if ((params.type ?? 'status') !== 'status') {
     return null
   }
+  const byId = dispatchId ? db.getDispatchContextById(dispatchId) : undefined
+  const dispatch =
+    byId && isDispatchAssignee(byId, from, senderPaneKey)
+      ? byId
+      : db.getActiveDispatchForIdentity(from, senderPaneKey)
   if (!dispatch || dispatch.status !== 'dispatched') {
     return null
   }
@@ -111,7 +114,7 @@ export function recordWorkerStatusNoteIfOwnCoordinator(args: {
   if (!isWorkerOwnCoordinatorTarget(db, dispatch, to)) {
     return null
   }
-  const note = formatWorkerStatusNote(subject, body)
+  const note = formatWorkerStatusNote(params.subject, params.body)
   const updated = db.recordWorkerProgress({ dispatchId: dispatch.id, note })
   const progressUpdatedAt =
     exposeUtcTimestamp(updated.progress_updated_at) ?? updated.progress_updated_at ?? undefined

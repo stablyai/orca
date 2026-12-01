@@ -41,7 +41,6 @@ import {
   passHeldWorkerMail,
   settledDispatchId
 } from './settled-worker-follow-through'
-import { recordWorkerStatusNoteIfOwnCoordinator } from './worker-status-note'
 
 export const ORCHESTRATION_SEND_METHODS = [
   defineOrchestrationMethod({
@@ -196,25 +195,6 @@ export const ORCHESTRATION_SEND_METHODS = [
         sendWarnings.length > 0 ? { ...receipt, warnings: sendWarnings } : receipt
 
       if (!isGroupAddress(to)) {
-        const activeWorkerDispatch = finished
-          ? undefined
-          : (routing.dispatch ??
-            db.getActiveDispatchForIdentity(sender.address, sender.paneKey ?? undefined))
-        const workerStatusNote = recordWorkerStatusNoteIfOwnCoordinator({
-          db,
-          dispatch: activeWorkerDispatch,
-          from,
-          senderPaneKey,
-          to,
-          type: params.type,
-          subject: params.subject,
-          body: params.body,
-          recordMutationReceipt,
-          withSendWarnings
-        })
-        if (workerStatusNote) {
-          return workerStatusNote
-        }
         let addressedDispatchId = to.startsWith('dispatch:')
           ? to.slice('dispatch:'.length)
           : undefined

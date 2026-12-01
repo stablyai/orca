@@ -24,6 +24,7 @@ import {
   workerReportRefusal,
   type WorkerReportRefusal
 } from '../../../../orchestration/workers/reports/worker-report-admission'
+import { recordWorkerStatusNoteIfOwnCoordinator } from './worker-status-note'
 import type { z } from 'zod'
 
 type SendParamsInput = z.infer<typeof SendParams>
@@ -63,6 +64,19 @@ export function sendPointToPointMessage(args: {
   } = args
   revalidateLegacyCoordinator?.()
   const messageType = (params.type ?? 'status') as MessageType
+  const workerStatusNote = recordWorkerStatusNoteIfOwnCoordinator({
+    db,
+    dispatchId,
+    from,
+    senderPaneKey,
+    to,
+    params,
+    recordMutationReceipt,
+    withSendWarnings
+  })
+  if (workerStatusNote) {
+    return workerStatusNote
+  }
   const processIncarnation = isDispatchMutationMessageType(messageType)
     ? resolveProcessIncarnation()
     : undefined

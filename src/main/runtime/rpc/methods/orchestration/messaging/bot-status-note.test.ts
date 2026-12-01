@@ -138,7 +138,12 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
           params: { subject: 'FYI', body: 'remote status', type: 'status' },
           from: 'M4Air:Devex',
           to: 'bot:Docs',
-          sender: { address: 'M4Air:Devex', terminalHandle: null, paneKey: null, orcaSessionId: null },
+          sender: {
+            address: 'M4Air:Devex',
+            terminalHandle: null,
+            paneKey: null,
+            orcaSessionId: null
+          },
           routing: { run: undefined },
           messageId: 'msg_remote_status_1',
           pairedSender: { computer: 'M4Air', botName: 'Devex' }

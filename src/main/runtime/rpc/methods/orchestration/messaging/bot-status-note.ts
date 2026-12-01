@@ -149,7 +149,8 @@ export async function statusNoteInstead(
     }
     const text = `Status from ${pairedBotName} for ${target.name}: ${mail.params.subject}${mail.params.body?.trim() ? `\n\n${mail.params.body}` : ''}`
     await store.orcaComment(item.uid, text, 'bot-status')
-    const owner = runtime.bots.list().find((entry) => entry.id === item.ownerBotId)?.name ?? 'its bot'
+    const owner =
+      runtime.bots.list().find((entry) => entry.id === item.ownerBotId)?.name ?? 'its bot'
     const n = item.number
     const receipt: BotStatusNoteReceipt = {
       recorded: { item: n, bot: owner },

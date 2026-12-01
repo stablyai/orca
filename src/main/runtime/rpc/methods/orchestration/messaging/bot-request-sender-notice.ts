@@ -60,22 +60,15 @@ export function tellSender(
   }
   // A handoff the recipient read and ended its turn on is still its job; record the outcome
   // passively on the sender's card/room instead of waking the sender with mail.
-  if (
+  const passiveHandoffEnded =
     why === 'ended' &&
     record.purpose === 'handoff' &&
     (Boolean(record.group) || answeredOnCard(record))
-  ) {
-    runLifecycleWriteTransaction(db.db, 'bot_request_passive_outcome', () => {
-      settled()
-      db.recordBotRequestOutcome(request.id, outcome)
-    })
-    return true
-  }
   const body = botRequestUnansweredText(record, why, reason)
-  if (tellPeerSender(runtime, db, request, outcome, body, settled)) {
+  if (!passiveHandoffEnded && tellPeerSender(runtime, db, request, outcome, body, settled)) {
     return true
   }
-  const sender = reachableSender(runtime, db, request)
+  const sender = passiveHandoffEnded ? 'gone' : reachableSender(runtime, db, request)
   if (sender === 'unverified') {
     return false
   }
