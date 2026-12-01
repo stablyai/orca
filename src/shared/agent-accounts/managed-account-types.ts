@@ -28,7 +28,16 @@ export type CodexManagedAccount = {
   createdAt: number
   updatedAt: number
   lastAuthenticatedAt: number
+  autoUseExpiringReset?: boolean
 }
+
+export type CodexExpiringResetStatus =
+  | 'reset'
+  | 'nothingToReset'
+  | 'noCredit'
+  | 'alreadyRedeemed'
+  | 'retrying'
+  | 'offerChanged'
 
 export type CodexManagedAccountSummary = {
   id: string
@@ -43,6 +52,8 @@ export type CodexManagedAccountSummary = {
   createdAt: number
   updatedAt: number
   lastAuthenticatedAt: number
+  autoUseExpiringReset?: boolean
+  expiringResetStatus?: CodexExpiringResetStatus
 }
 
 /** Read-only identity of real ~/.codex for system-default (activeAccountId:null) display/attribution; this path never writes it. */

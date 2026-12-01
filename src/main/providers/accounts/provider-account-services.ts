@@ -233,5 +233,18 @@ export function createProviderAccountServices(
   )
   // Every host runs the poll timer; ticks fetch only while a window or remote reader watches.
   rateLimits.start({ fetchImmediately: false })
+  const checkExpiringReset = (): Promise<void> => codexAccounts.checkExpiringResetCredit()
+  const syncCodexAutoReset = (): void => {
+    const enabled = store
+      .getSettings()
+      .codexManagedAccounts.some((account) => account.autoUseExpiringReset)
+    rateLimits.setCodexAutoResetPoller(enabled ? checkExpiringReset : null)
+  }
+  store.onSettingsChanged((updates) => {
+    if ('codexManagedAccounts' in updates) {
+      syncCodexAutoReset()
+    }
+  })
+  syncCodexAutoReset()
   return { rateLimits, codexRuntimeHome, codexAccounts, claudeRuntimeAuth, claudeAccounts }
 }

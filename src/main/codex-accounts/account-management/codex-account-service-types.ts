@@ -78,6 +78,7 @@ export function toCodexManagedAccountSummary(
     workspaceAccountId: account.workspaceAccountId ?? null,
     createdAt: account.createdAt,
     updatedAt: account.updatedAt,
-    lastAuthenticatedAt: account.lastAuthenticatedAt
+    lastAuthenticatedAt: account.lastAuthenticatedAt,
+    autoUseExpiringReset: account.autoUseExpiringReset === true
   }
 }

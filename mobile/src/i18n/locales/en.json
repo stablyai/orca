@@ -485,7 +485,12 @@
       "mcpWindow": "MCP",
       "signedOut": "Signed out",
       "signIn": "Sign in",
-      "addAccount": "Add account"
+      "addAccount": "Add account",
+      "autoUseExpiringReset": "Use expiring free resets automatically",
+      "autoUseExpiringResetDescription": "Uses a free reset in its last 30 minutes while this account is active.",
+      "autoResetOfferChanged": "The free reset is no longer available.",
+      "autoResetUnconfirmed": "The last automatic attempt could not be verified.",
+      "autoResetChangeFailed": "Could not change the reset setting"
     },
     "claude": {
       "usageSignInLabel": "Sign in again",

@@ -1,9 +1,8 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useState, useCallback } from 'react'
 import { View, ScrollView, ActivityIndicator } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { ChevronLeft, RefreshCw } from 'lucide-react-native'
-import { loadHosts, peekHosts } from '../host-catalog/host-store'
 import { useForceReconnect, useHostClient } from '../transport/connection/host-client-hooks'
 import { useHostConnectionInputs } from '../transport/connection/client-context-connection-metrics'
 import { classifyConnection, isConnectionOutage } from '../transport/connection/connection-health'
@@ -12,7 +11,7 @@ import {
   useHostOfflineBanner
 } from '../components/host-connection/HostOfflineBanner'
 import { useRefreshHint } from '../query/refresh-hint'
-import { MobileAccountsLoadState } from './MobileAccountsLoadState'
+import { MobileAccountsLoadState, useAccountsHostName } from './MobileAccountsLoadState'
 import { spacing } from '../theme/mobile-theme'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -33,6 +32,7 @@ import {
   getCodexResetCreditSummary
 } from './usage/codex-reset-credit'
 import { CodexResetCreditAction } from './usage/CodexResetCreditAction'
+import { CodexExpiringResetSetting } from './usage/CodexExpiringResetSetting'
 import { UsageStatusNote } from './usage/UsageStatusNote'
 import { useCodexResetCreditAction } from './usage/use-codex-reset-credit-action'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
@@ -69,11 +69,7 @@ export function MobileAccountsScreen() {
   const { client, state: connState } = useHostClient(hostId)
   const forceReconnect = useForceReconnect()
   const connectionInputs = useHostConnectionInputs(hostId)
-  // Seed from the last host read so the subtitle is there on the first frame.
-  const [hostName, setHostName] = useState(
-    () => peekHosts()?.find((host) => host.id === hostId)?.name ?? ''
-  )
-  const [hostError, setHostError] = useState<string | null>(null)
+  const { hostName, hostError } = useAccountsHostName(hostId)
   const [busyAccountId, setBusyAccountId] = useState<string | null>(null)
   const [clockEnabled, setClockEnabled] = useState(false)
   const [notice, setNotice] = useState<AccountsNotice | null>(null)
@@ -85,12 +81,12 @@ export function MobileAccountsScreen() {
     connState,
     lastConnectedAt: connectionInputs.lastConnectedAt
   })
-  const { snapshot, live, refreshing, acceptSnapshot } = accounts
+  const { snapshot, live, refreshing, acceptSnapshot, refresh: refreshAccounts } = accounts
   const [providerAccountsReload, setProviderAccountsReload] = useState(0)
   const refresh = useCallback(async () => {
     setProviderAccountsReload((value) => value + 1)
-    await accounts.refresh()
-  }, [accounts.refresh])
+    await refreshAccounts()
+  }, [refreshAccounts])
   const error = accounts.error ?? hostError
   // Stored accounts stay up while connecting or offline; re-pair and a failed read on a live connection say so instead.
   const showsAccounts =
@@ -143,27 +139,6 @@ export function MobileAccountsScreen() {
   // Why: snapshot pushes only arrive when the desktop's rate-limit poll completes.
   const now = useNow(60_000, clockEnabled)
 
-  useEffect(() => {
-    if (!hostId) {
-      return
-    }
-    let stale = false
-    void loadHosts().then((hosts) => {
-      if (stale) {
-        return
-      }
-      const host = hosts.find((h) => h.id === hostId)
-      if (!host) {
-        setHostError(t('accounts.screen.hostNotFound', 'Host not found'))
-        return
-      }
-      setHostName(host.name)
-    })
-    return () => {
-      stale = true
-    }
-  }, [hostId, t])
-
   const selectAccount = useCallback(
     async (provider: ProviderKey, accountId: string | null) => {
       if (!client) {
@@ -210,6 +185,10 @@ export function MobileAccountsScreen() {
       provider === 'codex' && snapshot.codex.activeAccountIdsByRuntime
         ? getActiveCodexAccountIdForRateLimitTarget(snapshot)
         : state.activeAccountId
+    const activeResetAccount =
+      provider === 'codex'
+        ? snapshot.codex.accounts.find((account) => account.id === activeAccountId)
+        : undefined
     const activeUsage = getActiveProviderRateLimits(snapshot, provider)
     const systemDefaultUsage = getSystemDefaultProviderUsage(snapshot, provider, activeAccountId)
     const resetCredit =
@@ -303,6 +282,13 @@ export function MobileAccountsScreen() {
             )
           })}
           {signIn.addRow(provider, state.accounts)}
+          <CodexExpiringResetSetting
+            account={activeResetAccount}
+            client={client}
+            disabled={switchBlocked || connState !== 'connected'}
+            refresh={refresh}
+            onError={setNotice}
+          />
           {resetCredit && codexResetSupported && resetScope && connState === 'connected' ? (
             <CodexResetCreditAction
               key="codex-reset"

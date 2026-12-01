@@ -23,7 +23,7 @@ import { normalizeCodexAccountSelectionTarget } from '../../../shared/agent-acco
 
 export type CodexResetCreditScopeValidation =
   | { kind: 'settledReplay' }
-  | { kind: 'providerMutation'; requireCurrentOffer: boolean }
+  | { kind: 'providerMutation'; requireCurrentOffer: boolean; automaticExpiresAt?: number }
 
 export class CodexResetCreditScopeRejection extends Error {
   constructor(
@@ -89,6 +89,22 @@ export async function validateCodexResetCreditScope(
       rateLimitState,
       'The selected Codex account belongs to a different runtime.'
     )
+  }
+  if (validation.kind === 'providerMutation' && validation.automaticExpiresAt !== undefined) {
+    const deadline = validation.automaticExpiresAt
+    if (
+      account.autoUseExpiringReset !== true ||
+      deadline <= Date.now() ||
+      rateLimitState.codex?.status !== 'ok' ||
+      rateLimitState.codex.usageMetadata?.readingAccount?.accountId !== expectedScope.accountId ||
+      rateLimitState.codex.rateLimitResetCredits?.nextExpiresAt !== deadline
+    ) {
+      throw new CodexResetCreditScopeRejection(
+        'offerUnavailable',
+        rateLimitState,
+        'The automatic Codex reset is disabled, expired, or no longer available.'
+      )
+    }
   }
   if (validation.kind === 'providerMutation' && validation.requireCurrentOffer) {
     const currentScope = buildCodexResetCreditExpectedScope({
