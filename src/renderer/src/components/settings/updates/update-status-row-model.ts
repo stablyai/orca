@@ -77,6 +77,9 @@ const SECONDARY_CHECK_PRIMARIES = new Set<UpdateStatusActionKind>([
   'quit'
 ])
 
+/** Actions that only start a check, which a team that turned updates off forbids. */
+const TEAM_OFF_CHECKS = new Set<UpdateStatusActionKind>(['check', 'retry-check', 'skip-delay'])
+
 /** One status line and one primary action per updater state; the About status row renders exactly this. */
 export function getUpdateStatusRowModel(
   status: UpdateStatus,
@@ -85,7 +88,7 @@ export function getUpdateStatusRowModel(
   const model = getPrimaryModel(status, ctx)
   const teamOff = ctx.updatesDisabledByTeam === true
   const primary =
-    teamOff && (model.action.kind === 'check' || model.action.kind === 'retry-check')
+    teamOff && TEAM_OFF_CHECKS.has(model.action.kind)
       ? { ...model, action: { ...model.action, disabled: true } }
       : model
   const showSecondary = SECONDARY_CHECK_PRIMARIES.has(primary.action.kind) && !primary.action.busy

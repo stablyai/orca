@@ -1579,7 +1579,7 @@
         "checkForUpdates": "アップデートを確認"
       },
       "channel": {
-        "unknownVersion": "Orca {{version}} はリリースビルドではないため、ここではチャネルを変更できません。",
+        "unknownVersion": "Orca {{version}} はリリースビルドではないため、ここではチャンネルを変更できません。",
         "running": "実行中",
         "title": "チャンネル",
         "switch": "切り替え",

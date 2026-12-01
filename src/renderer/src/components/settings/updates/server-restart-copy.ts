@@ -6,6 +6,7 @@ export const UPDATING_PHASES = new Set<RemoteServerUpdateEntry['phase']>([
   'queued',
   'checking-update',
   'downloading',
+  'downloaded',
   'restarting'
 ])
 

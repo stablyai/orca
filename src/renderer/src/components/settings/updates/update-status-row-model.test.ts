@@ -31,6 +31,22 @@ describe('getUpdateStatusRowModel', () => {
     )
     expect(ready.action).toEqual({ kind: 'restart', busy: false, disabled: false })
     expect(ready.secondaryCheck).toEqual({ disabled: true })
+    // A held release survives the team turning updates off; skipping its delay is a check too.
+    const held = getUpdateStatusRowModel(
+      {
+        state: 'not-available',
+        delayedUpdate: {
+          version: '9.9.9',
+          releasedAt: '2026-11-20T12:00:00Z',
+          availableAt: '2026-11-27T12:00:00Z',
+          delayDays: 7
+        }
+      },
+      { ...ctx, ...off }
+    )
+    expect(held.line.kind).toBe('held')
+    expect(held.action.disabled).toBe(true)
+    expect(held.secondaryCheck).toEqual({ disabled: true })
   })
 
   // The About row has one button; each updater state must map to exactly one action.

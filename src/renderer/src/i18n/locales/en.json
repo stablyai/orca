@@ -2131,9 +2131,7 @@
       "modeNotifyDescription": "Checks in the background and notifies you when an update is ready.",
       "modeAutoDescription": "Downloads eligible updates and restarts to install them automatically.",
       "teamDisabled": "Disabled by your team",
-      "teamRequired": "Required by your team",
-      "teamRequiredDescription": "Your team requires eligible Orca updates to be installed.",
-      "idleTeamDisabled": "Updates are disabled by your team."
+      "teamRequired": "Required by your team"
     },
     "cloudConsole": {
       "manageInBrowser": "Manage in browser",

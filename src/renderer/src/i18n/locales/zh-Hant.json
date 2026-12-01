@@ -2295,7 +2295,7 @@
         "checkForUpdates": "檢查更新"
       },
       "channel": {
-        "unknownVersion": "Orca {{version}} 不是正式發行版本，因此無法在此變更其通道。",
+        "unknownVersion": "Orca {{version}} 不是正式發行版本，因此無法在此變更其管道。",
         "running": "執行中",
         "title": "管道",
         "switch": "切換",

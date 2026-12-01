@@ -348,6 +348,7 @@ function UpdateStatusAction({
           title={skipHint}
           // The narrow label is just "Check", so the description says what it checks.
           aria-description={skipHint}
+          disabled={disabled}
           onClick={() => runUpdateCheck({ ignoreUpdateDelay: true })}
         >
           {/* "Skip delay" crowds the version on the 256px card; it only checks, so it says Check there. */}

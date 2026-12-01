@@ -9,7 +9,7 @@ import {
   narrow,
   server,
   stubApi
-} from './general-update-settings-fixture-kit'
+} from './general-update-settings-test-fixtures'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const LONG_ERROR = [
@@ -275,14 +275,17 @@ export const serversSamePrefixNarrow = narrow(
   )
 )
 
-/** What the chosen update mode does, shown when the label is hovered. */
+/** What the chosen update mode does, opened by keyboard focus on the selected mode. */
 export const automaticUpdatesTooltip = about(
   { state: 'not-available' },
   {
     interact: async (frame) => {
-      Array.from(frame.querySelectorAll<HTMLElement>('span'))
-        .find((span) => span.textContent === 'Update behavior')
-        ?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))
+      // A Tab press first, as a keyboard user would: the tooltip only opens for keyboard focus.
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+      const mode = frame.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')
+      mode?.focus()
+      // A headless page without window focus moves focus silently; announce it as the browser would.
+      mode?.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
       await wait(700)
     }
   }

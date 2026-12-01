@@ -46,14 +46,8 @@ export function AutomaticUpdatesSetting(): React.JSX.Element {
       .finally(() => setSaving(false))
   }
 
-  const activeDescription = teamDisabled
-    ? t('settings.automaticUpdates.idleTeamDisabled', 'Updates are disabled by your team.')
-    : teamForced
-      ? t(
-          'settings.automaticUpdates.teamRequiredDescription',
-          'Your team requires eligible Orca updates to be installed.'
-        )
-      : getAutomaticUpdateModeDescription(mode, t)
+  const modeDescription = getAutomaticUpdateModeDescription(mode, t)
+  const locked = teamDisabled || teamForced
 
   return (
     <SearchableSetting
@@ -61,18 +55,23 @@ export function AutomaticUpdatesSetting(): React.JSX.Element {
       description={description}
       keywords={['update', 'automatic', 'behavior', 'disable', 'off', 'manual', 'check', 'install']}
     >
-      {/* What the chosen mode does is a tooltip on the label, so the row stays one line; screen
-          readers get it as the control's description. */}
+      {/* What the chosen mode does is a tooltip, so the row stays one line: hovering the label or
+          the control opens it, and so does keyboard focus on a mode. Screen readers get it as the
+          control's description. A team-locked row has no tooltip; its team line explains it. */}
       <SettingsRow
         label={
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span id={labelId}>{title}</span>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4} className="max-w-xs">
-              {activeDescription}
-            </TooltipContent>
-          </Tooltip>
+          locked ? (
+            <span id={labelId}>{title}</span>
+          ) : (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span id={labelId}>{title}</span>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={4} className="max-w-xs">
+                {modeDescription}
+              </TooltipContent>
+            </Tooltip>
+          )
         }
         control={
           teamDisabled ? (
@@ -84,24 +83,37 @@ export function AutomaticUpdatesSetting(): React.JSX.Element {
               {t('settings.automaticUpdates.teamRequired', 'Required by your team')}
             </span>
           ) : (
-            <SettingsSegmentedControl
-              value={mode}
-              onChange={selectMode}
-              ariaLabelledBy={labelId}
-              ariaDescribedBy={descriptionId}
-              size="sm"
-              options={AUTOMATIC_UPDATE_MODES.map((option) => ({
-                value: option,
-                label: getAutomaticUpdateModeLabel(option, t),
-                disabled: !settingsLoaded || saving
-              }))}
-            />
+            <Tooltip>
+              {/* A wrapper is the trigger: focus on any mode bubbles to it, and the tooltip's
+                  data-state can't replace the control's own. */}
+              <TooltipTrigger asChild>
+                <span className="inline-flex">
+                  <SettingsSegmentedControl
+                    value={mode}
+                    onChange={selectMode}
+                    ariaLabelledBy={labelId}
+                    ariaDescribedBy={descriptionId}
+                    size="sm"
+                    options={AUTOMATIC_UPDATE_MODES.map((option) => ({
+                      value: option,
+                      label: getAutomaticUpdateModeLabel(option, t),
+                      disabled: !settingsLoaded || saving
+                    }))}
+                  />
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={4} className="max-w-xs">
+                {modeDescription}
+              </TooltipContent>
+            </Tooltip>
           )
         }
       />
-      <span id={descriptionId} className="sr-only">
-        {activeDescription}
-      </span>
+      {locked ? null : (
+        <span id={descriptionId} className="sr-only">
+          {modeDescription}
+        </span>
+      )}
     </SearchableSetting>
   )
 }
