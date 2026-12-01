@@ -15,6 +15,8 @@ import {
 import { withDurableRuntimeStore } from '../../runtime/construction/test-context/runtime-durable-store-fixture'
 import { terminalMcpPanes } from './terminal-mcp-panes'
 import * as terminalMcpLaunch from './terminal-mcp-launch'
+import * as hostReadableTranscriptPath from '../../native-chat/transcript-discovery/host-readable-transcript-path'
+import { CODEX_ASYNC_QUESTION_TOOL } from '../../../shared/native-chat/input/questions/codex-async-question-input'
 
 const WORKSPACE = 'folder:ws'
 const TAB = 'tab-1'
@@ -78,12 +80,20 @@ afterEach(() => {
 })
 
 class TestRuntime extends OrcaRuntimeService {
-  setPtyLaunchMeta(ptyId: string, agent: 'claude' | 'codex', isWsl: boolean): void {
+  setPtyLaunchMeta(
+    ptyId: string,
+    agent: 'claude' | 'codex',
+    isWsl: boolean,
+    wslDistro?: string | null
+  ): void {
     const pty = this.ptysById.get(ptyId)
     if (pty) {
       pty.launchAgent = agent
       if (isWsl) {
         this.terminalIdentity.setPtyIsWsl(pty, true)
+      }
+      if (wslDistro) {
+        this.terminalIdentity.setPtyWslDistro(pty, wslDistro)
       }
     }
   }
@@ -100,6 +110,7 @@ function setupRuntime(args: {
     tabId?: string
     agent?: 'claude' | 'codex'
     isWsl?: boolean
+    wslDistro?: string | null
     savedPtyId?: string
     terminalHandle?: string
     rows?: AgentStatusIpcPayload[]
@@ -166,7 +177,12 @@ function setupRuntime(args: {
       leafId: spec.leafId,
       ...(spec.terminalHandle ? { terminalHandle: spec.terminalHandle } : {})
     })
-    runtime.setPtyLaunchMeta(spec.ptyId, spec.agent ?? 'claude', Boolean(spec.isWsl))
+    runtime.setPtyLaunchMeta(
+      spec.ptyId,
+      spec.agent ?? 'claude',
+      Boolean(spec.isWsl),
+      spec.wslDistro
+    )
     terminalMcpPanes.record(spec.ptyId, {
       agent: spec.agent ?? 'claude',
       workspaceKey: WORKSPACE,
@@ -186,7 +202,7 @@ function setupRuntime(args: {
 }
 
 describe('stale MCP terminal counting and restart safety', () => {
-  it('excludes busy panes (working, blocked, active background commands, live subagents) from restartable and counts busy', async () => {
+  it('excludes busy panes (working, blocked, waiting, async-question, active background commands, live subagents) from restartable and counts busy', async () => {
     const transcriptDir = tempDir('mcp-stale-transcripts-')
     const makeTranscript = (name: string): string => {
       const path = join(transcriptDir, `${name}.jsonl`)
@@ -210,7 +226,7 @@ describe('stale MCP terminal counting and restart safety', () => {
           ]
         },
         {
-          ptyId: 'pty-idle-waiting',
+          ptyId: 'pty-waiting-prompt',
           leafId: '11111111-1111-4111-8111-111111111102',
           rows: [
             makeRow(`${TAB}:11111111-1111-4111-8111-111111111102`, {
@@ -219,6 +235,23 @@ describe('stale MCP terminal counting and restart safety', () => {
                 key: 'session_id',
                 id: 's-wait',
                 transcriptPath: makeTranscript('wait')
+              }
+            })
+          ]
+        },
+        {
+          ptyId: 'pty-codex-async-question',
+          leafId: '11111111-1111-4111-8111-111111111107',
+          agent: 'codex',
+          rows: [
+            makeRow(`${TAB}:11111111-1111-4111-8111-111111111107`, {
+              agentType: 'codex',
+              state: 'waiting',
+              toolName: CODEX_ASYNC_QUESTION_TOOL,
+              providerSession: {
+                key: 'session_id',
+                id: 's-codex-q',
+                transcriptPath: makeTranscript('codex-q')
               }
             })
           ]
@@ -285,9 +318,9 @@ describe('stale MCP terminal counting and restart safety', () => {
     })
     try {
       expect(await runtime.countMcpStaleTerminals()).toEqual({
-        count: 6,
-        restartable: 2,
-        busy: 4
+        count: 7,
+        restartable: 1,
+        busy: 6
       })
     } finally {
       cleanup()
@@ -360,21 +393,87 @@ describe('stale MCP terminal counting and restart safety', () => {
     }
   })
 
-  it('skips host fs.access for WSL Linux guest transcript paths so idle WSL terminals are restartable', async () => {
+  it('verifies WSL guest transcript accessibility pinned to the original distro and refuses missing or unproven WSL panes', async () => {
+    const existingGuestPath = '/home/alice/.claude/projects/ws/wsl-session-exists.jsonl'
+    const missingGuestPath = '/home/alice/.claude/projects/ws/wsl-session-missing.jsonl'
+    const inaccessibleGuestPath = '/home/alice/.claude/projects/ws/wsl-session-stopped.jsonl'
+    vi.spyOn(hostReadableTranscriptPath, 'toHostReadableTranscriptPath').mockImplementation(
+      async (transcriptPath, deps) => {
+        if (deps?.wslDistro !== 'Ubuntu') {
+          return null
+        }
+        if (transcriptPath === existingGuestPath) {
+          return '\\\\wsl.localhost\\Ubuntu\\home\\alice\\.claude\\projects\\ws\\wsl-session-exists.jsonl'
+        }
+        if (transcriptPath === inaccessibleGuestPath) {
+          throw new Error('WSL_DISTRO_STOPPED')
+        }
+        return null
+      }
+    )
+
     const { runtime, cleanup } = setupRuntime({
       panes: [
         {
-          ptyId: 'pty-wsl-claude',
+          ptyId: 'pty-wsl-accessible',
           leafId: '33333333-3333-4333-8333-333333333301',
           isWsl: true,
+          wslDistro: 'Ubuntu',
           rows: [
             makeRow(`${TAB}:33333333-3333-4333-8333-333333333301`, {
               state: 'done',
               providerSession: {
                 key: 'session_id',
-                id: 'wsl-session-1',
-                transcriptPath:
-                  '/home/linux-only-nonexistent/.claude/projects/ws/wsl-session-1.jsonl'
+                id: 'wsl-session-exists',
+                transcriptPath: existingGuestPath
+              }
+            })
+          ]
+        },
+        {
+          ptyId: 'pty-wsl-missing-transcript',
+          leafId: '33333333-3333-4333-8333-333333333302',
+          isWsl: true,
+          wslDistro: 'Ubuntu',
+          rows: [
+            makeRow(`${TAB}:33333333-3333-4333-8333-333333333302`, {
+              state: 'done',
+              sessionBoundary: true,
+              providerSession: {
+                key: 'session_id',
+                id: 'wsl-session-missing',
+                transcriptPath: missingGuestPath
+              }
+            })
+          ]
+        },
+        {
+          ptyId: 'pty-wsl-unknown-distro',
+          leafId: '33333333-3333-4333-8333-333333333303',
+          isWsl: true,
+          rows: [
+            makeRow(`${TAB}:33333333-3333-4333-8333-333333333303`, {
+              state: 'done',
+              providerSession: {
+                key: 'session_id',
+                id: 'wsl-session-unknown-distro',
+                transcriptPath: existingGuestPath
+              }
+            })
+          ]
+        },
+        {
+          ptyId: 'pty-wsl-stopped-distro',
+          leafId: '33333333-3333-4333-8333-333333333304',
+          isWsl: true,
+          wslDistro: 'Ubuntu',
+          rows: [
+            makeRow(`${TAB}:33333333-3333-4333-8333-333333333304`, {
+              state: 'done',
+              providerSession: {
+                key: 'session_id',
+                id: 'wsl-session-stopped',
+                transcriptPath: inaccessibleGuestPath
               }
             })
           ]
@@ -383,7 +482,7 @@ describe('stale MCP terminal counting and restart safety', () => {
     })
     try {
       expect(await runtime.countMcpStaleTerminals()).toEqual({
-        count: 1,
+        count: 4,
         restartable: 1,
         busy: 0
       })

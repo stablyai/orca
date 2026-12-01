@@ -1,4 +1,5 @@
 import { access } from 'node:fs/promises'
+import { toHostReadableTranscriptPath } from '../../../native-chat/transcript-discovery/host-readable-transcript-path'
 import { OrcaRuntimeWithAntigravityRunningPaneAccountMove } from './antigravity-running-pane-account-move'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import {
@@ -29,18 +30,38 @@ type StaleTerminal = {
   restartable: boolean
 }
 
+const BUSY_AGENT_STATES = new Set(['working', 'blocked', 'waiting'])
+
 function isBusyAgentStatusRow(row: AgentStatusIpcPayload): boolean {
   if (row.providerSessionOnly || row.restoredUnconfirmed) {
     return false
   }
   return (
-    row.state === 'working' ||
-    row.state === 'blocked' ||
-    row.mainAgent?.state === 'working' ||
-    row.mainAgent?.state === 'blocked' ||
+    BUSY_AGENT_STATES.has(row.state) ||
+    (row.mainAgent !== undefined && BUSY_AGENT_STATES.has(row.mainAgent.state)) ||
     (row.backgroundCommands?.length ?? 0) > 0 ||
     row.subagents?.some((subagent) => subagent.state !== 'idle') === true ||
     row.claudeTaskWakeupPending !== undefined
+  )
+}
+
+async function isTranscriptAccessible(
+  transcriptPath: string,
+  wslDistro: string | null,
+  isWsl: boolean
+): Promise<boolean> {
+  if (isWsl) {
+    // Refuse WSL panes whose original distro is unknown or whose guest transcript is unreachable.
+    if (!wslDistro) {
+      return false
+    }
+    return toHostReadableTranscriptPath(transcriptPath, { wslDistro })
+      .then((hostPath) => hostPath !== null)
+      .catch(() => false)
+  }
+  return access(transcriptPath).then(
+    () => true,
+    () => false
   )
 }
 
@@ -103,7 +124,7 @@ export abstract class OrcaRuntimeWithMcpStaleTerminals extends OrcaRuntimeWithAn
             return null
           }
           const agent = mcpTerminalAgent(pty, pane)
-          const session = agent ? await this.mcpTerminalSession(pty, agent) : null
+          const session = agent ? await this.mcpTerminalSession(pty, agent, pane.wsl) : null
           const busy = this.isMcpTerminalBusy(pty)
           return { pty, pane, session, busy }
         })
@@ -208,7 +229,8 @@ export abstract class OrcaRuntimeWithMcpStaleTerminals extends OrcaRuntimeWithAn
 
   private async mcpTerminalSession(
     pty: RuntimePtyWorktreeRecord,
-    agent: TuiAgent | null
+    agent: TuiAgent | null,
+    paneWsl: boolean
   ): Promise<StaleTerminal['session']> {
     const recorded = this.paneOfPty(pty).paneKey
     if (!agent || !isResumableTuiAgent(agent) || !recorded) {
@@ -234,14 +256,14 @@ export abstract class OrcaRuntimeWithMcpStaleTerminals extends OrcaRuntimeWithAn
       return null
     }
     // A conversation with no message yet has no transcript, and a resume of it finds nothing.
-    // WSL transcript paths are Linux guest paths, so checking them with Windows fs.access fails ENOENT.
     const { transcriptPath } = providerSession
+    const wslDistro = (this.wslDistroByPtyId.get(pty.ptyId) ?? pty.wslDistro)?.trim() || null
     if (
       transcriptPath &&
-      !pty.isWsl &&
-      !(await access(transcriptPath).then(
-        () => true,
-        () => false
+      !(await isTranscriptAccessible(
+        transcriptPath,
+        wslDistro,
+        Boolean(pty.isWsl || wslDistro || paneWsl)
       ))
     ) {
       return null
@@ -290,7 +312,7 @@ export abstract class OrcaRuntimeWithMcpStaleTerminals extends OrcaRuntimeWithAn
             ) {
               return false
             }
-            const live = await this.mcpTerminalSession(current, agent)
+            const live = await this.mcpTerminalSession(current, agent, pane.wsl)
             // An unreadable list gives no replacement config, so the agent keeps running as it is.
             const { currentTerminalMcpFingerprints } =
               await import('../../../mcp-servers/terminal/terminal-mcp-launch')
