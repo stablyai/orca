@@ -29468,6 +29468,7 @@
       },
       "thisComputer": "此电脑",
       "pageUnrouted": "无法连接到 {{host}}，因此无法在其浏览器中打开此页面。请重新连接 {{host}}，然后重试",
+      "createBotToConnect": "请在 {{host}} 上创建 bot 以连接此项。",
       "botWorkspaceUnavailable": "此智能体的工作区目前在这里不可用，因此无法在其中打开该页面",
       "signIn": {
         "waitingFirst": "请在 Orca 中 {{host}} 的浏览器里，登录 {{host}} 应使用的 Orca 账户。请确认页面显示 {{code}}",

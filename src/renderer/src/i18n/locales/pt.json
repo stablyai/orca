@@ -30320,6 +30320,7 @@
       },
       "thisComputer": "este computador",
       "pageUnrouted": "Não é possível acessar {{host}} para abrir esta página no navegador dele. Reconecte {{host}} e tente de novo.",
+      "createBotToConnect": "Crie um bot em {{host}} para conectar isso.",
       "notice": {
         "notReachingHost": "O Slack, o Linear e o GitHub não estão conseguindo acessar os bots em {{host}}.",
         "notReaching": "O Slack, o Linear e o GitHub não estão conseguindo acessar {{name}}.",

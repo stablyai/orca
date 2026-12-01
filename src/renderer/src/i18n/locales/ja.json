@@ -29982,6 +29982,7 @@
       },
       "thisComputer": "このコンピュータ",
       "pageUnrouted": "{{host}} に接続できないため、そのブラウザでこのページを開けません。{{host}} に再接続してから、もう一度お試しください。",
+      "createBotToConnect": "接続するには {{host}} でボットを作成してください。",
       "botWorkspaceUnavailable": "この Agent のワークスペースは現在ここで利用できないため、そこでページを開けません。",
       "signIn": {
         "waitingFirst": "{{host}} で使用する Orca アカウントで、{{host}} 用の Orca ブラウザからサインインしてください。ページに {{code}} が表示されていることを確認してください。",
