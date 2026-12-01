@@ -63,6 +63,15 @@ describe('syncClaudeProfileSettings', () => {
     expect(read(profile)).toEqual({ env: { A: '1', B: '2' } })
   })
 
+  it('keeps account keys when an empty ~/.claude object gains its first key', () => {
+    write(base, { env: {} })
+    sync()
+    write(profile, { env: { ACCOUNT_ONLY: '1' } })
+    write(base, { env: { BASE: '1' } })
+    sync()
+    expect(read(profile)).toEqual({ env: { ACCOUNT_ONLY: '1', BASE: '1' } })
+  })
+
   it('holds policy keys to ~/.claude even after the account changed them', () => {
     write(base, { enableArtifact: false, permissions: { deny: ['Artifact'] } })
     sync()

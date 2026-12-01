@@ -44,7 +44,13 @@ export class ClaudeProfileSettingsPropagation {
   /** Run an account job in the setup worker with the current homes and hook options. */
   async runJob(job: ClaudeProfileJobRequest): Promise<ClaudeProfileSetupReport> {
     await this.ready
-    return this.args.runSetup({ ...job, ...(await this.jobBase()) })
+    this.watchDefaultHome()
+    const report = await this.args.runSetup({ ...job, ...(await this.jobBase()) })
+    if (job.kind === 'setup') {
+      // A save between setup's copy and its marker was skipped by the last full sync.
+      this.syncedStamp = null
+    }
+    return report
   }
 
   private defaultHome(): string {

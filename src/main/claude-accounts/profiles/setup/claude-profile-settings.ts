@@ -182,11 +182,13 @@ function readLastSync(record: SettingsObject, defaults: SettingsObject): LastSyn
     const present = new Set(settingsLeaves(defaults).map(({ path }) => pathKey(path)))
     return {
       unchanged: (path, value) => leaves[pathKey(path)] === digestValue(value),
+      // A recorded empty object that gained keys is still there, so not removed.
       removedPaths: Object.keys(leaves)
         .filter((key) => !present.has(key))
         .flatMap((key) => {
           const path: unknown = JSON.parse(key)
-          return Array.isArray(path) && path.length > 0 ? [path.map(String)] : []
+          const parts = Array.isArray(path) ? path.map(String) : []
+          return parts.length > 0 && readAt(defaults, parts) === undefined ? [parts] : []
         }),
       ruleEntries: (path) => {
         const entries = lists[pathKey(path)]

@@ -122,14 +122,15 @@ async function applyToConfigDir(
     if (!isReplaceableTheme(settings.theme)) {
       return
     }
-    // Under the lock, so another Orca's restore cannot leave its look in the file Orca now selects.
-    replaced.push(...(await writeThemeFile(configDir, theme)))
-    // The record lands first: a crash between the two writes must still leave a way back.
-    await save({
-      owner,
-      previousTheme: typeof settings.theme === 'string' ? settings.theme : null
-    })
+    // Taken before the record is saved, so a lock that cannot be had leaves no record behind.
     await withSettingsWriteLock(configDir, owner, async () => {
+      // Under the lock, so another Orca's restore cannot leave its look in the file Orca now selects.
+      replaced.push(...(await writeThemeFile(configDir, theme)))
+      // The record lands first: a crash between the two writes must still leave a way back.
+      await save({
+        owner,
+        previousTheme: typeof settings.theme === 'string' ? settings.theme : null
+      })
       // Reread after the last await: Claude Code or the hook installer may have saved meanwhile.
       const current = readHooksJson(settingsPath)
       if (!current || current.theme !== settings.theme) {

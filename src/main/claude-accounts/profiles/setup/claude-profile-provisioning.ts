@@ -234,7 +234,10 @@ export async function provisionClaudeProfile(args: {
         : copyClaudeProfileFile(source, target)
     })
   }
-  await removeCopiedBackups(defaultHome, args.profileHome).catch((error: unknown) => {
+  // Under the lock: Orca's JSON writer rotates settings.json.bak while it saves.
+  await withClaudeProfileSettingsLock(args.profileHome, () =>
+    removeCopiedBackups(defaultHome, args.profileHome)
+  ).catch((error: unknown) => {
     warnClaudeProfile(report, 'profile', error)
   })
   await runClaudeProfileSurface(report, 'settings.json', () =>
