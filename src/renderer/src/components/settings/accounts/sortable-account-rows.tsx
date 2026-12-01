@@ -1,4 +1,4 @@
-import { useRef, useState, type RefObject } from 'react'
+import { useState } from 'react'
 import { closestCenter, DndContext, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
 import {
   arrayMove,
@@ -35,7 +35,6 @@ export function SortableAccountRows<T extends { id: string }>({
   t: Translate
 }): React.JSX.Element {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
-  const dragStarted = useRef(false)
   const ids = accounts.map(({ id }) => id)
   const move = (from: number, to: number): void => {
     if (!reorder.saving && from >= 0 && to >= 0 && from !== to && to < ids.length) {
@@ -46,9 +45,6 @@ export function SortableAccountRows<T extends { id: string }>({
     <DndContext
       sensors={sensors}
       collisionDetection={closestCenter}
-      onDragStart={() => {
-        dragStarted.current = true
-      }}
       onDragEnd={({ active, over }) => {
         if (over) {
           move(ids.indexOf(String(active.id)), ids.indexOf(String(over.id)))
@@ -62,7 +58,6 @@ export function SortableAccountRows<T extends { id: string }>({
             id={account.id}
             label={reorder.label(account)}
             saving={reorder.saving ?? false}
-            dragStarted={dragStarted}
             moveUp={index > 0 ? () => move(index, index - 1) : undefined}
             moveDown={index < ids.length - 1 ? () => move(index, index + 1) : undefined}
             render={(handle) => renderAccount(account, handle)}
@@ -78,7 +73,6 @@ function SortableAccountRow({
   id,
   label,
   saving,
-  dragStarted,
   moveUp,
   moveDown,
   render,
@@ -87,7 +81,6 @@ function SortableAccountRow({
   id: string
   label: string
   saving: boolean
-  dragStarted: RefObject<boolean>
   moveUp?: () => void
   moveDown?: () => void
   render: (handle: React.ReactNode) => React.ReactNode
@@ -114,16 +107,12 @@ function SortableAccountRow({
               aria-disabled={saving || undefined}
               aria-label={t('accounts.order.handle', 'Reorder {{account}}', { account: label })}
               onPointerDown={(event) => {
-                if (event.isPrimary && event.button === 0) {
-                  dragStarted.current = false
-                }
                 listeners?.onPointerDown?.(event)
                 // Radix usually opens on pointer down, which would interrupt the drag.
                 event.preventDefault()
               }}
-              onClick={(event) => {
-                // Escape can cancel the drag before its held pointer is released.
-                if (!saving && (!dragStarted.current || event.detail === 0)) {
+              onClick={() => {
+                if (!saving) {
                   setMenuOpen(true)
                 }
               }}
