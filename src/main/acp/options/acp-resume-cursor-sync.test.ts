@@ -160,7 +160,9 @@ describe('mid-session ACP resumeCursor sync', () => {
         translator: { providerSessionId: string }
         openTurnId: string | null
         whenTurnLeaves: () => Promise<void>
+        apply: () => void
         flush: () => void
+        dispose: () => void
       }
       prompts: { clear: () => void }
       turns: {
@@ -191,7 +193,9 @@ describe('mid-session ACP resumeCursor sync', () => {
         translator: { providerSessionId: 'native-drain' },
         openTurnId: null,
         whenTurnLeaves: async () => {},
-        flush: () => {}
+        apply: () => {},
+        flush: () => {},
+        dispose: () => {}
       },
       prompts: { clear: () => {} },
       turns: {
