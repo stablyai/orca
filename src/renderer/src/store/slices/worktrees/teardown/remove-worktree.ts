@@ -26,7 +26,7 @@ import {
   isLockedWorktreeRemovalError
 } from '../../../../../../shared/worktree/removal/removal'
 import '../../../../../../shared/git/branches/preserved-branch-cleanup'
-import { getWorktreeDeleteStateKey, keepReplacementCheckout } from './worktree-delete-state'
+import { getWorktreeDeleteStateKey, keepReplaced } from './worktree-delete-state'
 import { pruneHostedReviewLinkMutationGenerations } from '../metadata/hosted-review-link-mutation'
 import { rememberAuthoritativelyRemovedWorktrees } from '../listing/authoritative-worktree-removal-memory'
 import { rememberPreservedBranchCleanup } from './preserved-branch-cleanup-target'
@@ -169,8 +169,9 @@ export function createRemoveWorktree(
       }
 
       const targetHostId = requiredExecutionHostId ?? hostId
+      const ver = removalResult?.catalogVersion
       if (removalResult?.replacementCheckoutAtPath) {
-        return keepReplacementCheckout(set, get, worktreeId, deleteStateKey, targetHostId)
+        return keepReplaced(set, get, worktreeId, deleteStateKey, targetHostId, ver)
       }
 
       retireRemovedWorktreeCommitDrafts(worktreeId, targetHostId)

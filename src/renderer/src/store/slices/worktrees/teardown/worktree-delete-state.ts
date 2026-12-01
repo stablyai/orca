@@ -3,8 +3,10 @@ import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import type { WorktreeCatalogVersion } from '../../../../../../shared/worktree/catalog/catalog-version'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { findKnownWorktreeById } from '../listing/detected-worktree-meta'
+import { appliedWorktreeCatalogVersionPatch } from '../listing/worktree-catalog-version-state'
 
 type DeleteStateKeyState = Parameters<typeof findKnownWorktreeById>[0]
 
@@ -149,23 +151,33 @@ export function createClearWorktreeDeleteState(
   }
 }
 
-/** Clear deleting state and force-refresh the repo catalog when a replacement checkout occupies the path. */
-export function keepReplacementCheckout(
+/** Clear deleting state, fence older catalog listings, and force-refresh when a replacement checkout occupies the path. */
+export function keepReplaced(
   set: WorktreeSliceSet,
   get: WorktreeSliceGet,
   worktreeId: string,
   deleteStateKey: string,
-  refreshHostId: ExecutionHostId | undefined
+  refreshHostId: ExecutionHostId | undefined,
+  catalogVersion?: WorktreeCatalogVersion
 ): { ok: true; replacementCheckoutAtPath: true } {
+  const repoId = getRepoIdFromWorktreeId(worktreeId)
   set((s) => {
-    if (!s.deleteStateByWorktreeId[deleteStateKey]) {
+    const versionPatch =
+      refreshHostId && catalogVersion
+        ? appliedWorktreeCatalogVersionPatch(s, repoId, refreshHostId, catalogVersion)
+        : {}
+    const hasDeleteState = Boolean(s.deleteStateByWorktreeId[deleteStateKey])
+    if (!hasDeleteState && !versionPatch.worktreeCatalogVersionByRepoHost) {
       return s
+    }
+    if (!hasDeleteState) {
+      return versionPatch
     }
     const next = { ...s.deleteStateByWorktreeId }
     delete next[deleteStateKey]
-    return { deleteStateByWorktreeId: next }
+    return { ...versionPatch, deleteStateByWorktreeId: next }
   })
-  void get().fetchWorktrees(getRepoIdFromWorktreeId(worktreeId), {
+  void get().fetchWorktrees(repoId, {
     ...(refreshHostId ? { executionHostId: refreshHostId } : {}),
     forceFresh: true
   })

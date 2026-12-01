@@ -121,6 +121,9 @@ export function DeleteNestedWorktreesDialog({
             return
           }
           dismissToast()
+          if (result.replacementCheckoutAtPath) {
+            return
+          }
           onDeleted?.()
         } catch (failure) {
           setPlan(null)

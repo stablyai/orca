@@ -6,6 +6,7 @@ import {
   loadSessionCommitDrafts,
   saveSessionCommitDrafts
 } from '@/lib/source-control/drafts/source-control-commit-draft-session'
+import { isStaleWorktreeCatalogPublication } from '../listing/worktree-catalog-version-state'
 
 const REPO_ID = 'repo-1'
 const WORKTREE_PATH = '/tmp/repo-1-feature'
@@ -95,7 +96,8 @@ describe('removeWorktree replacement checkout outcome', () => {
 
   it('skips teardown and refreshes worktrees when a replacement checkout occupies the path, while normal success tears down', async () => {
     const replacement = setupWorktreeRemovalStore(async () => ({
-      replacementCheckoutAtPath: true
+      replacementCheckoutAtPath: true,
+      catalogVersion: { epoch: 'host-1', sequence: 5 }
     }))
 
     const replacementResult = await replacement.store
@@ -106,6 +108,12 @@ describe('removeWorktree replacement checkout outcome', () => {
     expect(replacement.store.getState().worktreesByRepo[REPO_ID]).toHaveLength(1)
     expect(replacement.store.getState().tabsByWorktree[WORKTREE_ID]).toHaveLength(1)
     expect(replacement.store.getState().deleteStateByWorktreeId).toEqual({})
+    expect(
+      isStaleWorktreeCatalogPublication(replacement.store.getState(), REPO_ID, 'local', {
+        epoch: 'host-1',
+        sequence: 4
+      })
+    ).toBe(true)
     expect(loadSessionCommitDrafts()[WORKTREE_ID]).toBe('wip commit draft')
     expect(replacement.deleteManagedBrowserSessionProfile).not.toHaveBeenCalled()
     expect(replacement.shutdownWorktreeBrowsers).not.toHaveBeenCalled()

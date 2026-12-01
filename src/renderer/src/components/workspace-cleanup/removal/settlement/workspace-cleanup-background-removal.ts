@@ -234,7 +234,7 @@ export function startWorkspaceCleanupBackgroundRemoval({
                 removedIdentities.push(...(lateResult.removedIdentities ?? []))
                 preservedBranches.push(...(lateResult.preservedBranches ?? []))
                 reportFailures(lateResult.failures)
-                if (lateResult.failures.length === 0) {
+                if (lateResult.failures.length === 0 && lateResult.removedIds.length > 0) {
                   removeArrayEntry(failedCandidates, candidate)
                   notifyWorkspaceCleanupRowObserver(onRowRemoved, candidate)
                 }
@@ -249,7 +249,7 @@ export function startWorkspaceCleanupBackgroundRemoval({
           removedIdentities.push(...(result.removedIdentities ?? []))
           preservedBranches.push(...(result.preservedBranches ?? []))
           reportFailures(result.failures)
-          if (result.failures.length > 0) {
+          if (result.failures.length > 0 || result.removedIds.length === 0) {
             failedCandidates.push(candidate)
           } else {
             notifyWorkspaceCleanupRowObserver(onRowRemoved, candidate)
