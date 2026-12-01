@@ -107,6 +107,17 @@ describe('hostSessionMentions', () => {
     expect(keys(mentions)).toEqual(['host-terminal:term_dev'])
   })
 
+  it("leaves out a terminal chat view's own terminal by its pane before its PTY attaches", () => {
+    const mentions = hostSessionMentions(
+      lists([], [terminal('term_own', 'pty-own'), terminal('term_dev', 'pty-dev')]),
+      // A terminal's chat view keys its pane by the terminal's tab and leaf.
+      { paneKey: 'tab-term_own:leaf', ptyId: null },
+      new Set()
+    )
+
+    expect(keys(mentions)).toEqual(['host-terminal:term_dev'])
+  })
+
   it("leaves out the crew's chats and terminals, also when mail reaches them by dispatch", () => {
     const crew = crewAgentMentions(
       {

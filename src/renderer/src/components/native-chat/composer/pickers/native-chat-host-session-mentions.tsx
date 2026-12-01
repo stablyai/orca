@@ -121,7 +121,9 @@ export function hostSessionMentions(
     if (
       terminal.orphaned ||
       listed.has(terminal.handle) ||
-      (ownPty && (terminal.ptyId === ownPty || terminal.handle === ownPty))
+      (ownPty && (terminal.ptyId === ownPty || terminal.handle === ownPty)) ||
+      // A terminal's chat view keys its pane by the terminal's tab and leaf, also before its PTY attaches.
+      `${terminal.tabId}:${terminal.leafId}` === self.paneKey
     ) {
       return []
     }
