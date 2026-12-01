@@ -57,6 +57,12 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
     )
   })
 
+  it('drops a marker that ends an earlier part of the reply', () => {
+    expect(botReply([say('Part one. NO_REPLY'), say('Part two.')])).toEqual(
+      answered('Part one.\n\nPart two.')
+    )
+  })
+
   it.each([
     ['the marker alone', [say('NO_REPLY')]],
     ['the marker twice', [say('NO_REPLY'), say('NO_REPLY')]],

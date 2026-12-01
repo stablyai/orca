@@ -50,7 +50,8 @@ export function structuredAgentSessionTurnReply(
         if (!answered && quietOnly(said)) {
           quiet ||= said
         } else if (!answered) {
-          answer.push(said.trim())
+          // An earlier part's marker goes here; the last part's is the reader's, by its quiet rule.
+          answer.push((answer.length === 0 ? said : (addressedBotWords(said) ?? said)).trim())
         }
       }
     }
