@@ -74,6 +74,48 @@ function dispatchedText(call: Parameters<QueuedMessageTestRig['dispatch']>): str
 }
 
 describe('in-chat harness switching recovery & boundary guards', () => {
+  it('preserves the new handoff when an already-accepted pre-switch receipt repeats', async () => {
+    const current = await createQueuedMessageTestRig({ agent: 'codex', restartable: true })
+    rig = current
+
+    const firstId = await current.workingSend()
+    const contextText = 'The earlier Codex turn left this context.'
+    current
+      .providerEvents()
+      .appendItem(
+        { provider: 'codex', threadId: THREAD, turnId: 'turn-old', ordinal: 1 },
+        { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: contextText }] },
+        { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+    await current.host.flushStreamedEvents(SESSION)
+    const receipt = {
+      sessionId: SESSION,
+      clientMessageId: firstId,
+      providerIdentity: {
+        provider: 'codex' as const,
+        threadId: THREAD,
+        turnId: 'turn-old',
+        ordinal: 0
+      }
+    }
+    await current.host.settleLateDispatch(receipt)
+    await waitForIdleLoop(current)
+
+    expect(await switchHarness(current, 'claude')).toMatchObject({
+      ok: true,
+      value: { applied: 'immediate' }
+    })
+    await current.host.settleLateDispatch(receipt)
+
+    const dispatchBefore = current.dispatch.mock.calls.length
+    const message = current.send('Continue the prior work', undefined, {
+      fence: currentFence(current)
+    })
+    expect(await message.result).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1))
+    expect(dispatchedText(current.dispatch.mock.calls[dispatchBefore]!)).toContain(contextText)
+  })
+
   it('rejects a delayed setOption carrying the pre-switch fence and drops stale pre-switch send options even without optionsAgent', async () => {
     const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
     rig = current

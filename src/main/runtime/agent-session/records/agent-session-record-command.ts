@@ -105,7 +105,7 @@ export type AgentSessionRecordCommand =
   | { kind: 'stage-provider-switch'; pending: AgentSessionPendingProviderSwitch; now: number }
   | { kind: 'clear-pending-provider-switch'; now: number }
   | { kind: 'commit-provider-switch'; commit: AgentSessionProviderSwitchCommit }
-  | { kind: 'clear-provider-handoff'; now: number }
+  | { kind: 'clear-provider-handoff'; now: number; expectedSwitchFence?: number | null }
 
 export type AgentSessionRecordCommandResult<C extends AgentSessionRecordCommand> = C extends {
   kind: 'user-name'
@@ -240,7 +240,11 @@ export function applyAgentSessionRecordCommand(
       next = commitAgentSessionProviderSwitch(record, command.commit)
       break
     case 'clear-provider-handoff':
-      next = clearAgentSessionProviderHandoff(record, command.now)
+      next =
+        command.expectedSwitchFence === undefined ||
+        command.expectedSwitchFence === (record.providerSwitchedAtFence ?? null)
+          ? clearAgentSessionProviderHandoff(record, command.now)
+          : record
       break
     case 'exit-observed':
       next =

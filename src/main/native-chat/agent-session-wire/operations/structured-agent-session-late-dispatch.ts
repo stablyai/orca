@@ -67,21 +67,27 @@ export async function settleStructuredAgentSessionLateDispatch(
       async () => {
         // Earlier provider facts take their writer position before this receipt.
         context.sealEventSink(input.sessionId)
-        await session.journal.settleLateDispatch(settlement)
+        const handover = await session.journal.settleLateDispatch(settlement)
+        const record = context.deps.store.getRecord(input.sessionId)
+        const switchedAt = record?.providerSwitchedAt
         if (
-          settlement.state === 'accepted' &&
-          context.deps.store.getRecord(input.sessionId)?.providerHandoff
+          !handover ||
+          !record?.providerHandoff ||
+          (switchedAt &&
+            (handover.epoch !== switchedAt.epoch || handover.sequence <= switchedAt.sequence))
         ) {
-          // Only ordinary messages carry provider handoff text; slash commands must leave it intact.
-          const body = await session.journal.reads.itemBody(
-            agentJournalSubmissionKey(input.clientMessageId)
-          )
-          if (body?.kind === 'message' && !body.command && !isPromptCommand(body)) {
-            await context.deps.store.updateRecord(input.sessionId, {
-              kind: 'clear-provider-handoff',
-              now: context.now()
-            })
-          }
+          return
+        }
+        // Only ordinary messages carry provider handoff text.
+        const body = await session.journal.reads.itemBody(
+          agentJournalSubmissionKey(input.clientMessageId)
+        )
+        if (body?.kind === 'message' && !body.command && !isPromptCommand(body)) {
+          await context.deps.store.updateRecord(input.sessionId, {
+            kind: 'clear-provider-handoff',
+            expectedSwitchFence: record.providerSwitchedAtFence ?? null,
+            now: context.now()
+          })
         }
       }
     )
