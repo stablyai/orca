@@ -64,7 +64,8 @@ function mergeWrapperEligibilityEnv(
   envToDelete: readonly string[] | undefined
 ): Record<string, string> {
   const deleted = envToDelete?.length ? new Set(envToDelete) : null
-  return new Proxy({} as Record<string, string>, {
+  const target: Record<string, string> = {}
+  return new Proxy(target, {
     get(_target, prop) {
       if (typeof prop !== 'string' || deleted?.has(prop)) {
         return undefined

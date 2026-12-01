@@ -9,10 +9,7 @@ import {
   buildDaemonShellReadyWrapperFiles,
   getShellWrapperContractPath
 } from './daemon-shell-ready-wrapper-fileset'
-import {
-  mayUseAppShellWrapperTree,
-  validateAppShellWrapperRoot
-} from './app-shell-wrapper-tree'
+import { mayUseAppShellWrapperTree, validateAppShellWrapperRoot } from './app-shell-wrapper-tree'
 import { getShellLaunchConfig } from './shell-ready'
 
 // Guards #52880: the daemon checks the app's wrapper tree in createOrAttach for every terminal.
