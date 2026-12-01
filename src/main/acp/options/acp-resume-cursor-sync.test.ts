@@ -156,8 +156,20 @@ describe('mid-session ACP resumeCursor sync', () => {
       acquisitionGeneration: string
       spec: typeof ANTIGRAVITY_LAUNCH_SPEC
       options: AcpStructuredOptions
-      lane: { translator: { providerSessionId: string }; flush: () => void }
-      turns: { steerCancel: { clear: () => void }; running: boolean }
+      lane: {
+        translator: { providerSessionId: string }
+        openTurnId: string | null
+        whenTurnLeaves: () => Promise<void>
+        flush: () => void
+      }
+      prompts: { clear: () => void }
+      turns: {
+        steerCancel: { clear: () => void }
+        running: boolean
+        whenIdle: () => Promise<void>
+        end: () => void
+        heldSends: Set<string>
+      }
       connection: { close: () => Promise<boolean>; stderrTail: () => string }
       ended: boolean
       closeRequested: boolean
@@ -177,9 +189,18 @@ describe('mid-session ACP resumeCursor sync', () => {
       options,
       lane: {
         translator: { providerSessionId: 'native-drain' },
+        openTurnId: null,
+        whenTurnLeaves: async () => {},
         flush: () => {}
       },
-      turns: { steerCancel: { clear: () => {} }, running: false },
+      prompts: { clear: () => {} },
+      turns: {
+        steerCancel: { clear: () => {} },
+        running: false,
+        whenIdle: async () => {},
+        end: () => {},
+        heldSends: new Set<string>()
+      },
       connection: { close: async () => true, stderrTail: () => '' },
       ended: false,
       closeRequested: false,
