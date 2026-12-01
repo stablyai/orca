@@ -1,6 +1,5 @@
-import { readPiSessionHeader, samePiDirectory } from './pi-session-header'
+import { piResumeFiles } from './pi-resume-files'
 import { isAbsolute } from 'node:path'
-import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import {
   agentSessionProviderHandleChainHead,
   type AgentSessionProviderHandleChain,
@@ -8,7 +7,6 @@ import {
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { agentSessionProviderHandleKey } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { pendingAgentSessionRewindFork } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { resolveCliCommand } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { hasReachedAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
 import {
@@ -27,7 +25,6 @@ import {
 } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { isWindowsProcessStartTimeAvailable } from '../../../windows/windows-process-table'
-import { sessionIdFromFileName } from '../../../ai-vault/parsing/session-scanner-accumulator'
 import {
   withPiVisualsEnv,
   piToolLimit,
@@ -160,41 +157,7 @@ export function piRpcLaunchPart(
       resolveWorkingDirectory: () => cwd
     })
     const previous = agentSessionProviderHandleChainHead(record.providerHandleChain)
-    let sessionFile: string | undefined
-    let forkFile: string | undefined
-    let replacement: PiRpcResolvedLaunch['replacement']
-    if (previous) {
-      if (
-        previous.handle.transport !== 'jsonl-rpc' ||
-        previous.handle.agent !== 'pi' ||
-        !isAbsolute(previous.handle.nativeId)
-      ) {
-        throw new Error('Pi resume handle is not a host session file')
-      }
-      // A saved rewind continues in its fork, even before the chat records the fork as its head.
-      const fork = pendingAgentSessionRewindFork(record.rewind, previous.handle.nativeId)
-      const source = fork?.sessionId ?? previous.handle.nativeId
-      const header = await readPiSessionHeader(source)
-      if (
-        !fork &&
-        previous.origin === 'adopted' &&
-        (!header ||
-          header.id !== sessionIdFromFileName(source) ||
-          !(await samePiDirectory(header.cwd, cwd)))
-      ) {
-        throw agentSessionRefusalError('agent_session_identity_required', {
-          reason: 'transcriptNotFound'
-        })
-      }
-      if (header === null && !fork) {
-        replacement = previous.origin === 'created' ? 'unsaved' : 'restore-failed'
-      } else if (header === null || (await samePiDirectory(header.cwd, cwd))) {
-        // Pi saves a fork that keeps no messages with its next answer; resume starts it at that path.
-        sessionFile = source
-      } else {
-        forkFile = source
-      }
-    }
+    const { sessionFile, forkFile, replacement } = await piResumeFiles(record, cwd)
     // Recheck each launch because the PATH binary may have changed.
     const launchVersion = await checkPiRpcVersion(
       { command, prefixArgs, cwd, env },

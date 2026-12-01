@@ -75,6 +75,24 @@ describe('Pi rewind fork', () => {
     expect(child.connection.request).toHaveBeenCalledWith('fork', { entryId: 'u2' })
   })
 
+  it('marks no kept history when the fork keeps no answer, since Pi saves that fork only later', async () => {
+    const child = piChild()
+    const forked = await forkPiRpcSessionForRewind(child, {
+      sessionId: SOURCE,
+      prompts: ['first', 'second', 'third']
+    })
+    expect(forked).toEqual({
+      ok: true,
+      fork: {
+        sessionId: FORK,
+        sourceSessionId: SOURCE,
+        materialized: true,
+        replacesSessionId: SOURCE
+      }
+    })
+    expect(child.connection.request).toHaveBeenCalledWith('fork', { entryId: 'u1' })
+  })
+
   it("refuses without forking when Pi's branch does not end with the chat's prompts", async () => {
     for (const prompts of [['first', 'third'], ['zero', 'first', 'second', 'third'], []]) {
       const child = piChild()

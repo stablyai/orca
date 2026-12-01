@@ -22,6 +22,11 @@ const userEntrySchema = z.looseObject({
   })
 })
 
+const answerEntrySchema = z.looseObject({
+  type: z.literal('message'),
+  message: z.looseObject({ role: z.literal('assistant') })
+})
+
 /** Prompt text of a user entry, its text parts joined as Orca joins a prompt's text blocks. */
 export function piUserEntryText(entry: PiSessionEntry): string | null {
   const parsed = userEntrySchema.safeParse(entry)
@@ -45,7 +50,10 @@ type PiRewindFork =
 async function readPiRewindTarget(
   connection: Pick<PiRpcConnection, 'request'>,
   target: { sessionId: string; prompts: readonly string[] }
-): Promise<{ ok: true; entry: PiSessionEntry } | { ok: false; reason: AgentSessionRewindReason }> {
+): Promise<
+  | { ok: true; entry: PiSessionEntry; keepsAnswer: boolean }
+  | { ok: false; reason: AgentSessionRewindReason }
+> {
   const state = piRpcStateSchema.parse(await connection.request('get_state', {}))
   if (state.sessionFile !== target.sessionId) {
     return { ok: false, reason: 'proof-mismatch' }
@@ -63,11 +71,19 @@ async function readPiRewindTarget(
   })
   const removed = prompts.slice(prompts.length - target.prompts.length)
   const entry = removed[0]?.entry
-  return entry &&
-    removed.length === target.prompts.length &&
-    removed.every(({ text }, index) => text === target.prompts[index])
-    ? { ok: true, entry }
-    : { ok: false, reason: 'proof-mismatch' }
+  if (
+    !entry ||
+    removed.length !== target.prompts.length ||
+    !removed.every(({ text }, index) => text === target.prompts[index])
+  ) {
+    return { ok: false, reason: 'proof-mismatch' }
+  }
+  const kept = branch.path.slice(0, branch.path.indexOf(entry))
+  return {
+    ok: true,
+    entry,
+    keepsAnswer: kept.some((item) => answerEntrySchema.safeParse(item).success)
+  }
 }
 
 /** Restart from the recorded conversation rather than keep a child on an unrecorded fork. */
@@ -118,7 +134,8 @@ export async function forkPiRpcSessionForRewind(
       fork: {
         sessionId: forked.sessionFile,
         sourceSessionId: target.sessionId,
-        ...(first.parentId === null ? {} : { throughEntryId: first.parentId }),
+        // Pi writes a fork at once only when it keeps an answer; only then is a missing file lost history.
+        ...(read.keepsAnswer && first.parentId !== null ? { throughEntryId: first.parentId } : {}),
         // Pi writes the fork itself; one that keeps no messages is saved with its next answer.
         materialized: true,
         replacesSessionId: target.sessionId
