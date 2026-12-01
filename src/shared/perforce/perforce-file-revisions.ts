@@ -44,7 +44,11 @@ export async function getPerforceDiff(cwd: string, rawFilePath: string): Promise
     : currentPerforceSettings().compareAgainst === 'head'
       ? '#head'
       : '#have'
-  const printed = await runP4(['print', '-q', `${escapeP4FileArg(filePath)}${revision}`], { cwd })
+  // Why complete: a clipped revision would diff as a false change against the working file.
+  const printed = await runP4(['print', '-q', `${escapeP4FileArg(filePath)}${revision}`], {
+    cwd,
+    requireCompleteOutput: true
+  })
   // Why: a file with no have revision (new, or not in the depot) diffs against empty; any other
   // failure (login, connection, timeout) must not show the whole file as added.
   if (printed.code !== 0 && !NO_REVISION.test(printed.stderr)) {
