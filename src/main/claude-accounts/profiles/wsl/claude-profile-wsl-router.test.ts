@@ -1,0 +1,134 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ClaudeProfileRouterSettings } from '../routing/claude-profile-router'
+import { ClaudeWslProfileRouter } from './claude-profile-wsl-router'
+
+const { getWslHomeAsync, readClaudeFolderLoginAsync, lstat } = vi.hoisted(() => ({
+  getWslHomeAsync: vi.fn(),
+  readClaudeFolderLoginAsync: vi.fn(),
+  lstat: vi.fn()
+}))
+
+vi.mock('node:fs/promises', () => ({
+  lstat,
+  readFile: vi.fn()
+}))
+
+vi.mock('../../../wsl/discovery/distro-catalog', () => ({
+  getWslHomeAsync,
+  listRunningWslDistrosAsync: vi.fn(async () => [])
+}))
+
+vi.mock('../../sign-in/claude-account-folder', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../sign-in/claude-account-folder')>()
+  return {
+    ...actual,
+    readClaudeFolderLoginAsync
+  }
+})
+
+const SAVED_ACCOUNT = {
+  id: 'acct-1',
+  email: 'alice@example.com',
+  accountUuid: 'uuid-alice',
+  organizationUuid: 'org-1',
+  authMethod: 'subscription-oauth' as const,
+  managedAuthRuntime: 'wsl' as const,
+  wslDistro: 'Ubuntu',
+  createdAt: 1,
+  updatedAt: 1,
+  lastAuthenticatedAt: 1
+}
+
+function makeRouter(
+  settings: Pick<
+    ClaudeProfileRouterSettings,
+    'claudeManagedAccounts' | 'activeClaudeManagedAccountId' | 'activeClaudeManagedAccountIdsByRuntime'
+  >
+) {
+  return new ClaudeWslProfileRouter({
+    getSettings: () => ({
+      ...settings,
+      agentStatusHooksEnabled: false,
+      disabledTuiAgents: []
+    }),
+    dataRoot: '/tmp/orca-data'
+  })
+}
+
+describe('ClaudeWslProfileRouter readingAccount attribution', () => {
+  beforeEach(() => {
+    getWslHomeAsync.mockReset().mockResolvedValue('\\\\wsl.localhost\\Ubuntu\\home\\alice')
+    readClaudeFolderLoginAsync.mockReset()
+    lstat.mockReset().mockResolvedValue({ isDirectory: () => true })
+  })
+
+  it('stamps the selected saved account id when reusing a verified matching System default login', async () => {
+    readClaudeFolderLoginAsync.mockImplementation(async (statePath: string) =>
+      statePath.endsWith('\\home\\alice\\.claude.json')
+        ? { email: 'alice@example.com', accountUuid: 'uuid-alice', organizationUuid: 'org-1' }
+        : null
+    )
+    const router = makeRouter({
+      claudeManagedAccounts: [SAVED_ACCOUNT],
+      activeClaudeManagedAccountId: null,
+      activeClaudeManagedAccountIdsByRuntime: { host: null, wsl: { ubuntu: 'acct-1' } }
+    })
+
+    const active = await router.preparation('Ubuntu')
+    expect(active.envPatch.CLAUDE_CONFIG_DIR).toBeUndefined()
+    expect(active.readingAccount).toEqual({
+      accountId: 'acct-1',
+      runtime: 'wsl',
+      wslDistro: 'Ubuntu'
+    })
+
+    const inactive = await router.accountUsagePreparation('Ubuntu', 'acct-1')
+    expect(inactive.readingAccount).toEqual({
+      accountId: 'acct-1',
+      runtime: 'wsl',
+      wslDistro: 'Ubuntu'
+    })
+  })
+
+  it('keeps System default readingAccount null when no saved account is selected', async () => {
+    readClaudeFolderLoginAsync.mockResolvedValue({
+      email: 'other@example.com',
+      accountUuid: 'uuid-other',
+      organizationUuid: 'org-2'
+    })
+    const router = makeRouter({
+      claudeManagedAccounts: [SAVED_ACCOUNT],
+      activeClaudeManagedAccountId: null,
+      activeClaudeManagedAccountIdsByRuntime: { host: null, wsl: { ubuntu: null } }
+    })
+
+    const prep = await router.preparation('Ubuntu')
+    expect(prep.envPatch.CLAUDE_CONFIG_DIR).toBeUndefined()
+    expect(prep.readingAccount).toEqual({
+      accountId: null,
+      runtime: 'wsl',
+      wslDistro: 'Ubuntu'
+    })
+  })
+
+  it('routes to the saved profile folder when the guest System default belongs to a different login', async () => {
+    readClaudeFolderLoginAsync.mockImplementation(async (statePath: string) =>
+      statePath.endsWith('\\home\\alice\\.claude.json')
+        ? { email: 'other@example.com', accountUuid: 'uuid-other', organizationUuid: 'org-2' }
+        : null
+    )
+    const router = makeRouter({
+      claudeManagedAccounts: [SAVED_ACCOUNT],
+      activeClaudeManagedAccountId: null,
+      activeClaudeManagedAccountIdsByRuntime: { host: null, wsl: { ubuntu: 'acct-1' } }
+    })
+
+    const prep = await router.preparation('Ubuntu')
+    expect(prep.envPatch.CLAUDE_CONFIG_DIR).toBeTruthy()
+    expect(prep.readingAccount).toEqual({
+      accountId: 'acct-1',
+      runtime: 'wsl',
+      wslDistro: 'Ubuntu'
+    })
+  })
+})
