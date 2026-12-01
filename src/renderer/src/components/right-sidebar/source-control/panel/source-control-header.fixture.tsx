@@ -158,7 +158,11 @@ function Panel(scenario: Scenario) {
     model
   } as unknown as SourceControlPanelReadyProps
   const content = (
-    <div className="flex flex-col bg-sidebar text-foreground">
+    <div
+      className={
+        isFolderCard ? 'flex flex-col text-foreground' : 'flex flex-col bg-sidebar text-foreground'
+      }
+    >
       <SourceControlHeaderToolbar
         {...filter}
         headControl={

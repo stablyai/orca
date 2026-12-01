@@ -43,9 +43,9 @@ export function formatHostedReviewHeaderLabel(
   return `${label} · ${t('browser.newTab.state.open', 'Open')}`
 }
 
-// Transparent 2px offset + foreground/70 clears >=3:1 on both sidebar and embedded card surfaces without a mismatched ring-offset fill.
+// Transparent 2px offset + foreground/70 clears >=3:1 on both sidebar and embedded card surfaces without a mismatched ring-offset fill; focus-visible:outline-solid restores outline-style over outline-none in Tailwind v4.
 const HOSTED_REVIEW_LINK_CLASS =
-  'group inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent p-0 text-left text-[11.5px] font-medium leading-none text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground/70'
+  'group inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent p-0 text-left text-[11.5px] font-medium leading-none text-foreground outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-foreground/70'
 
 export function HostedReviewHeaderLink({
   review,
