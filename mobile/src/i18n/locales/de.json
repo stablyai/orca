@@ -1293,7 +1293,7 @@
       "always": "{{server}} immer zulassen",
       "deny": "Ablehnen",
       "thisServer": "diesen Server",
-      "serverAccess": "Agenten auf {{server}} erlauben, Bots auf diesem Computer Nachrichten zu senden?",
+      "serverAccess": "Agenten auf {{server}} erlauben, Bots hier Nachrichten zu senden?",
       "allow": "Erlauben",
       "notNow": "Nicht jetzt"
     },

@@ -17,11 +17,9 @@ function serverLabel(card: PairedServerAskCard, t: Translate): string {
 
 /** The host's one prompt per server, without any of the server's words. */
 export function pairedServerAccessTitle(card: PairedServerAskCard, t: Translate): string {
-  return t(
-    'chat.pairedServerAsk.serverAccess',
-    'Let agents on {{server}} message bots on this computer?',
-    { server: serverLabel(card, t) }
-  )
+  return t('chat.pairedServerAsk.serverAccess', 'Let agents on {{server}} message bots here?', {
+    server: serverLabel(card, t)
+  })
 }
 
 /** A newer host's one prompt per server answers for the server; an older host's card (no `kind`)

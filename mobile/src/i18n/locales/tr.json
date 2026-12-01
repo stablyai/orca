@@ -1350,7 +1350,7 @@
       "always": "{{server}} için her zaman izin ver",
       "deny": "Reddet",
       "thisServer": "bu sunucu",
-      "serverAccess": "{{server}} üzerindeki ajanların bu bilgisayardaki botlara mesaj göndermesine izin verilsin mi?",
+      "serverAccess": "{{server}} üzerindeki ajanların buradaki botlara mesaj göndermesine izin verilsin mi?",
       "allow": "İzin ver",
       "notNow": "Şimdi değil"
     }

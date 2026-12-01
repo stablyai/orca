@@ -4469,7 +4469,7 @@
       "always": "Always allow {{server}}",
       "deny": "Deny",
       "thisServer": "this server",
-      "serverAccess": "Let agents on {{server}} message bots on this computer?",
+      "serverAccess": "Let agents on {{server}} message bots here?",
       "allow": "Allow",
       "notNow": "Not now"
     }

@@ -25,7 +25,7 @@ function promptFromWire(card: Record<string, unknown>) {
 describe('pairedServerAskPrompt across host versions', () => {
   it('answers a newer host per server and shows none of the server text', () => {
     const prompt = promptFromWire({ ...wireCard, kind: 'server_access' })
-    expect(prompt.title).toBe('Let agents on dev-linux message bots on this computer?')
+    expect(prompt.title).toBe('Let agents on dev-linux message bots here?')
     expect(prompt.description).toBeUndefined()
     expect(prompt.options.map(({ label, send }) => [label, send])).toEqual([
       ['Allow', 'allow'],

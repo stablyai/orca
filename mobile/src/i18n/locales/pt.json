@@ -1334,7 +1334,7 @@
       "always": "Sempre permitir {{server}}",
       "deny": "Negar",
       "thisServer": "este servidor",
-      "serverAccess": "Permitir que agentes em {{server}} enviem mensagens para bots neste computador?",
+      "serverAccess": "Permitir que agentes em {{server}} enviem mensagens para os bots daqui?",
       "allow": "Permitir",
       "notNow": "Agora não"
     },

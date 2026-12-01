@@ -1289,7 +1289,7 @@
       "always": "{{server}} を常に許可",
       "deny": "拒否",
       "thisServer": "このサーバー",
-      "serverAccess": "{{server}} の Agent がこのコンピュータのボットにメッセージを送ることを許可しますか？",
+      "serverAccess": "{{server}} の Agent がここのボットにメッセージを送ることを許可しますか？",
       "allow": "許可",
       "notNow": "今はしない"
     },
