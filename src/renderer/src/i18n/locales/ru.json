@@ -23955,7 +23955,10 @@
         "reviewChanges_many": "Проверить {{count}} изменений",
         "reviewChanges_other": "Проверить {{count}} изменения"
       },
-      "tookOver": "Взял на себя {{workspace}}"
+      "tookOver": "Взял на себя {{workspace}}",
+      "voice": {
+        "beta": "Бета"
+      }
     },
     "tab": {
       "bar": {
@@ -25438,6 +25441,16 @@
         "sendNotesToAgent_other": "Отправить агенту {{count}} заметки",
         "sentNotesStillListed": "Заметки отправлены, но остались в списке.",
         "removeSentNotes": "Убрать"
+      }
+    },
+    "stats": {
+      "codexVoiceUsage": {
+        "title": "Голосовой режим",
+        "minutes": "мин",
+        "today": "Голос сегодня",
+        "last7Days": "Голос за 7 дней",
+        "limitLeft": "Остаток лимита Codex (5 ч / неделя)",
+        "note": "Codex не сообщает остаток голосовых минут. Время голоса считается на этом устройстве и расходует тот же лимит Codex."
       }
     }
   },

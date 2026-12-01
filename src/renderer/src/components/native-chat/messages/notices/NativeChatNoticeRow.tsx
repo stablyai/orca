@@ -1,4 +1,6 @@
 import { useContext } from 'react'
+import { nativeChatVoiceTranscriptSpeaker } from '../../../../../../shared/native-chat/native-chat-voice-transcript'
+import { NativeChatVoiceTranscriptLine } from '../../voice/NativeChatVoiceTranscriptLine'
 import { NativeChatGoalCheckNotice } from './NativeChatGoalCheckNotice'
 import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
 import { BotTidyUpLine } from '@/components/bots/BotTidyUpLine'
@@ -100,6 +102,10 @@ export function NativeChatNoticeRow({
     return (
       <NativeChatPullRequestEventLine block={block} messageId={messageId} timestamp={timestamp} />
     )
+  }
+  const voiceSpeaker = nativeChatVoiceTranscriptSpeaker(block.presentation)
+  if (voiceSpeaker) {
+    return <NativeChatVoiceTranscriptLine speaker={voiceSpeaker} text={block.text} />
   }
   const look = nativeChatNoticeLook(block)
   if (look.kind === 'forked-from') {

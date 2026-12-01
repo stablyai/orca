@@ -12,6 +12,7 @@ import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifec
 import type { StructuredAgentSessionAdmitFreshInput } from '../delivery/structured-agent-session-input-admission'
 import type { AiVaultConversationCopy } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { StructuredAgentSessionAdapterControls } from './structured-agent-session-adapter-account'
+import type { StructuredAgentSessionVoiceAdapter } from './structured-agent-session-voice-adapter'
 import type {
   AgentSessionRewindFork,
   AgentSessionRewindSupport
@@ -187,7 +188,7 @@ export type StructuredAgentSessionSetOptionInput = {
   signal?: AbortSignal
 }
 
-type AdapterControls = StructuredAgentSessionAdapterControls
+type AdapterControls = StructuredAgentSessionAdapterControls & StructuredAgentSessionVoiceAdapter
 
 export type StructuredAgentSessionAdapter = AdapterControls & {
   readAccountUsage?(record: AgentSessionRecord, signal: AbortSignal): Promise<CodexAccountUsageRead>

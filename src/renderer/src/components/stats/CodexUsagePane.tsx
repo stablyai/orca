@@ -8,6 +8,7 @@ import type {
 import { useAppStore } from '../../store'
 import { ClaudeUsageLoadingState } from './ClaudeUsageLoadingState'
 import { CodexUsageDetails } from './CodexUsageDetails'
+import { CodexVoiceUsageCard } from './CodexVoiceUsageCard'
 import { ShareUsageButton } from './ShareUsageButton'
 import { StatCard } from './StatCard'
 import { UsageFilterRadioGroup, UsageTrackingPaneShell } from './UsageTrackingPaneShell'
@@ -47,6 +48,15 @@ const RANGE_LABELS: Record<CodexUsageRange, string> = {
 }
 
 export function CodexUsagePane(): React.JSX.Element {
+  return (
+    <div className="space-y-4">
+      <CodexVoiceUsageCard />
+      <CodexTokenUsagePane />
+    </div>
+  )
+}
+
+function CodexTokenUsagePane(): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const scanState = useAppStore((state) => state.codexUsageScanState)
