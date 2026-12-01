@@ -70,7 +70,9 @@ export function UsageAccountGroup(props: {
             <Text style={styles.showAllLabel} numberOfLines={1}>
               {t('home.usage.showAll', 'Show all')}
             </Text>
-            <ChevronRight size={16} color={colors.textMuted} />
+            <View style={styles.showAllChevron}>
+              <ChevronRight size={16} color={colors.textMuted} />
+            </View>
           </Pressable>
         </>
       ) : null}

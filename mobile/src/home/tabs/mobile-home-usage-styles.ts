@@ -60,5 +60,7 @@ export const mobileHomeUsageStylesSheet = themedStyleSheet((colors) => ({
     marginBottom: spacing.xs
   },
   emptyBody: { fontSize: 15, lineHeight: 20, color: colors.textSecondary, textAlign: 'center' },
-  showAllLabel: { flex: 1, fontSize: 16, color: colors.accentBlue }
+  showAllLabel: { flex: 1, fontSize: 16, color: colors.accentBlue },
+  // The chevron's stroke ends about 5 pt inside its 16 pt box; pull it out so it ends where the % column does.
+  showAllChevron: { marginRight: -5 }
 }))
