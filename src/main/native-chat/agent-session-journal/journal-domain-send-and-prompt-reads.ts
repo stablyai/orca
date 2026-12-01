@@ -6,7 +6,11 @@ import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal
 import { journalDomainContextHead } from './journal-sql-continuation-context'
 import { journalDomainQueueRow } from './journal-domain-queue-rows'
 import { sendHeads, type Send } from './journal-operation-window-sends'
-import { SEND_QUEUED_CARD_SQL } from './database/journal-submission-window-indexes'
+import {
+  OPENER_TURN_ROW_SQL,
+  SEND_QUEUED_CARD_SQL,
+  SETTLED_SEND_STATE_SQL
+} from './database/journal-submission-window-indexes'
 import { readJournalDomainSourceItems } from './journal-domain-source-items'
 import type { JournalSqlScope } from './journal-sql-scope'
 import { JOURNAL_ENDED_TURN_COUNTS } from './database/journal-ended-turn-counts'
@@ -134,9 +138,9 @@ export function readJournalDomainOperationSent(
   )
 }
 
-/** Earliest visible sequence of any accepted send in `operationIds` strictly before `beforeSequence`
- *  (and above the latest `/clear` floor), found by index without scanning the conversation or
- *  walking shared-card attribution families. */
+/** Earliest visible sequence of any accepted or rejected send in `operationIds` strictly before
+ *  `beforeSequence` (and above the latest `/clear` floor), found by index without scanning the
+ *  conversation or walking shared-card attribution families. */
 export function readJournalDomainEarliestAcceptedOperationSequence(
   scope: JournalSqlScope,
   operationIds: readonly string[],
@@ -171,7 +175,7 @@ export function readJournalDomainEarliestAcceptedOperationSequence(
   const matchedIds = new Set<string>()
   for (const send of sendHeads(
     scope,
-    "AND dispatch_state='accepted' AND message_id IN (SELECT value FROM json_each(?))",
+    `AND ${SETTLED_SEND_STATE_SQL} AND message_id IN (SELECT value FROM json_each(?))`,
     [JSON.stringify([...directIds])],
     'journal_submission_head'
   )) {
@@ -187,9 +191,9 @@ export function readJournalDomainEarliestAcceptedOperationSequence(
     }
     for (const send of sendHeads(
       scope,
-      `AND dispatch_state='accepted' AND ${SEND_QUEUED_CARD_SQL}=?`,
+      `AND ${SETTLED_SEND_STATE_SQL} AND ${SEND_QUEUED_CARD_SQL}=?`,
       [operationId],
-      'journal_submission_queued_card',
+      'journal_submission_queued_card_settled',
       1
     )) {
       byMessageId.set(send.messageId, send)
@@ -206,16 +210,28 @@ export function readJournalDomainEarliestAcceptedOperationSequence(
     }
   }
   const openerStmt = scope.db
-    .prepare(`SELECT MIN(sequence) AS sequence FROM journal_items INDEXED BY journal_items_opener
-    WHERE session_id=? AND epoch=? AND hidden=0 AND opener_item_id=? AND root=1 AND turn_id IS NOT NULL
-    AND sequence>? AND sequence<?`)
+    .prepare(`SELECT sequence FROM journal_items INDEXED BY journal_items_opener_sequence
+    WHERE session_id=? AND epoch=? AND opener_item_id=? AND ${OPENER_TURN_ROW_SQL}
+    AND sequence>? AND sequence<?
+    ORDER BY sequence ASC LIMIT 1`)
   const probedKeys = new Set<string>()
   for (const send of byMessageId.values()) {
     for (const position of send.positions) {
       note(position)
     }
+    if (
+      send.dispatchState === 'rejected' &&
+      send.submittedSequence !== null &&
+      send.submittedSequence >= floor &&
+      send.submittedSequence < beforeSequence
+    ) {
+      note(Math.max(send.submittedSequence, floor + 1))
+    }
     if (earliest === floor + 1) {
       return earliest
+    }
+    if (send.dispatchState !== 'accepted') {
+      continue
     }
     const upper = earliest ?? beforeSequence
     const keys = [

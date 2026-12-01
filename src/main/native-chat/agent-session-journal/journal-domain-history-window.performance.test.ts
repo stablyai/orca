@@ -12,7 +12,12 @@ import { readJournalDomainHistoryPage } from './journal-domain-history-page'
 import { readJournalDomainOutline } from './journal-domain-outline'
 import { readJournalDomainEarliestAcceptedOperationSequence } from './journal-domain-send-and-prompt-reads'
 import { JournalSqlScope } from './journal-sql-scope'
-import { OUTLINE_SOURCE_ROW_SQL } from './database/journal-submission-window-indexes'
+import {
+  OPENER_TURN_ROW_SQL,
+  OUTLINE_SOURCE_ROW_SQL,
+  SEND_QUEUED_CARD_SQL,
+  SETTLED_SEND_STATE_SQL
+} from './database/journal-submission-window-indexes'
 import { codexTurnLifecycleIdentity } from '../../codex/structured/journal/codex-structured-journal-translation-turns'
 import { codexProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -337,6 +342,94 @@ describe('bounded initial history window, outline index, and indexed earlier-ope
       expect(queuedLarge.earliest).toBe(1)
       expect(queuedLarge.examined).toBe(queuedSmall.examined)
       expect(queuedLarge.examined).toBeLessThanOrEqual(4)
+    } finally {
+      small.close()
+      large.close()
+    }
+  })
+
+  it('includes rejected ops and uses covering/partial indexes for unsettled queued cards and duplicate openers at N and 10N', () => {
+    const buildAdverse = (n: number): Database => {
+      const db = buildToolHeavyJournal(n, 0)
+      // Mark op-0 as rejected at submitted_sequence=1 (with no turn/opener rows).
+      db.prepare(
+        `UPDATE journal_submission_attempts
+         SET dispatch_state='rejected', submitted_sequence=1,
+             payload_json=json_remove(json_set(payload_json, '$.dispatchState', 'rejected', '$.reason', 'Rate limit'), '$.providerItemId')
+         WHERE session_id='chat' AND epoch='epoch' AND current=1 AND message_id='op-0'`
+      ).run()
+      db.prepare(
+        `DELETE FROM journal_items WHERE session_id='chat' AND epoch='epoch' AND sequence<=3`
+      ).run()
+      // Create N unsettled (withdrawn) sends sharing queuedMessageId='unsettled-card'.
+      db.prepare(
+        `UPDATE journal_submission_attempts
+         SET dispatch_state='withdrawn',
+             payload_json=json_set(payload_json, '$.dispatchState', 'withdrawn', '$.queuedMessageId', 'unsettled-card')
+         WHERE session_id='chat' AND epoch='epoch' AND current=1 AND message_id!='op-0' AND message_id!='op-1'`
+      ).run()
+      // Point all remaining root turn rows above sequence=200 at the same opener_item_id.
+      db.prepare(
+        `UPDATE journal_items SET opener_item_id='submission:op-1'
+         WHERE session_id='chat' AND epoch='epoch' AND ${OPENER_TURN_ROW_SQL} AND sequence>20`
+      ).run()
+      return db
+    }
+    const small = buildAdverse(100)
+    const large = buildAdverse(1000)
+    try {
+      const queuedPlan = large
+        .prepare(
+          `EXPLAIN QUERY PLAN SELECT message_id FROM journal_submission_attempts
+           INDEXED BY journal_submission_queued_card_settled
+           WHERE session_id=? AND epoch=? AND current=1 AND ${SETTLED_SEND_STATE_SQL}
+           AND ${SEND_QUEUED_CARD_SQL}=? LIMIT 1`
+        )
+        .all('chat', 'epoch', 'unsettled-card')
+        .map((row) => String(row.detail))
+      expect(
+        queuedPlan.some((line) => line.includes('journal_submission_queued_card_settled'))
+      ).toBe(true)
+
+      const openerPlan = large
+        .prepare(
+          `EXPLAIN QUERY PLAN SELECT sequence FROM journal_items
+           INDEXED BY journal_items_opener_sequence
+           WHERE session_id=? AND epoch=? AND opener_item_id=? AND ${OPENER_TURN_ROW_SQL}
+           AND sequence>? AND sequence<? ORDER BY sequence ASC LIMIT 1`
+        )
+        .all('chat', 'epoch', 'submission:op-1', 0, 20)
+        .map((row) => String(row.detail))
+      expect(openerPlan.some((line) => line.includes('journal_items_opener_sequence'))).toBe(true)
+      expect(openerPlan.some((line) => line.includes('USE TEMP B-TREE'))).toBe(false)
+
+      // Rejected op at submitted_sequence=1 is recovered when tail starts at 26.
+      expect(
+        readJournalDomainEarliestAcceptedOperationSequence(
+          new JournalSqlScope(large, 'chat', 'epoch'),
+          ['op-0'],
+          26
+        )
+      ).toBe(1)
+
+      // Unsettled shared queued-card family: 0 examined rows at both N=100 and N=1000.
+      const unsettledSmall = new JournalSqlScope(small, 'chat', 'epoch')
+      const unsettledLarge = new JournalSqlScope(large, 'chat', 'epoch')
+      expect(
+        readJournalDomainEarliestAcceptedOperationSequence(unsettledSmall, ['unsettled-card'], 50)
+      ).toBeNull()
+      expect(
+        readJournalDomainEarliestAcceptedOperationSequence(unsettledLarge, ['unsettled-card'], 50)
+      ).toBeNull()
+      expect(unsettledLarge.work.rows).toBe(unsettledSmall.work.rows)
+      expect(unsettledLarge.work.rows).toBe(0)
+
+      // Duplicate out-of-range opener rows: constant examined rows at N=100 and N=1000.
+      const openerSmall = new JournalSqlScope(small, 'chat', 'epoch')
+      const openerLarge = new JournalSqlScope(large, 'chat', 'epoch')
+      readJournalDomainEarliestAcceptedOperationSequence(openerSmall, ['op-1'], 4)
+      readJournalDomainEarliestAcceptedOperationSequence(openerLarge, ['op-1'], 4)
+      expect(openerLarge.work.rows).toBe(openerSmall.work.rows)
     } finally {
       small.close()
       large.close()

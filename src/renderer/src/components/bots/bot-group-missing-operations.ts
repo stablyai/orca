@@ -4,7 +4,6 @@ import type {
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { structuredAgentTurnAnchors } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { MAX_EARLIER_OPERATIONS_QUERY } from '../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-send-recorded-params'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
@@ -22,6 +21,7 @@ export type BotGroupHistoryPagingOptions = {
   olderHistoryGeneration: number
   journalItems: readonly AgentJournalRenderItem[]
   submissions: readonly AgentJournalSubmission[]
+  turnAnchors: ReadonlyMap<string, string>
   holdsQueuedMessage: (operationId: string) => boolean
   loadOlder: () => Promise<NativeChatOlderPageResult>
   retainHistory: () => () => void
@@ -31,15 +31,11 @@ export type BotGroupHistoryPagingOptions = {
 export type BotGroupMissingOperations = {
   missingKey: string
   admittedOnPage: boolean
-  missingPrecedesLoaded: boolean
-  hasTurnRows: boolean
 }
 
 export const EMPTY_BOT_GROUP_MISSING_OPERATIONS: BotGroupMissingOperations = {
   missingKey: '',
-  admittedOnPage: false,
-  missingPrecedesLoaded: false,
-  hasTurnRows: false
+  admittedOnPage: false
 }
 
 export type BotGroupPagingTracker = {
@@ -84,6 +80,7 @@ export function classifyMissingBotGroupOperations(
   operationIds: readonly string[],
   journalItems: readonly AgentJournalRenderItem[],
   submissions: readonly AgentJournalSubmission[],
+  turnAnchors: ReadonlyMap<string, string>,
   holdsQueuedMessage: (operationId: string) => boolean,
   oldestSequence: number | null
 ): BotGroupMissingOperations {
@@ -91,7 +88,7 @@ export function classifyMissingBotGroupOperations(
     return EMPTY_BOT_GROUP_MISSING_OPERATIONS
   }
   const openedTurnByAnchor = new Map<string, string>()
-  for (const [turnId, anchor] of structuredAgentTurnAnchors(journalItems, submissions)) {
+  for (const [turnId, anchor] of turnAnchors) {
     openedTurnByAnchor.set(anchor, turnId)
   }
   const submissionById = new Map<string, AgentJournalSubmission>()
@@ -103,8 +100,12 @@ export function classifyMissingBotGroupOperations(
   }
   const itemById = new Map<string, AgentJournalRenderItem>()
   const loadedTurnIds = new Set<string>()
+  let clearFloor = 0
   for (const item of journalItems) {
     itemById.set(item.itemId, item)
+    if (item.body.kind === 'status' && item.body.contextClear !== undefined) {
+      clearFloor = Math.max(clearFloor, item.sequence)
+    }
     if (readAgentJournalTurn(item.body) !== null) {
       loadedTurnIds.add(item.itemId)
       if (item.turnScope?.kind === 'turn') {
@@ -112,9 +113,7 @@ export function classifyMissingBotGroupOperations(
       }
     }
   }
-  const hasTurnRows = loadedTurnIds.size > 0
-  let lastLoadedIndex = -1
-  const candidates: { id: string; index: number }[] = []
+  const candidates: string[] = []
   const seen = new Set<string>()
   let admittedOnPage = false
   for (let index = 0; index < operationIds.length; index += 1) {
@@ -129,7 +128,6 @@ export function classifyMissingBotGroupOperations(
       (providerId ? openedTurnByAnchor.get(providerId) : undefined) ??
       submission?.answeredInTurn?.turnItemId
     if (turnId !== undefined && loadedTurnIds.has(turnId)) {
-      lastLoadedIndex = index
       continue
     }
     if (seen.has(id) || holdsQueuedMessage(id)) {
@@ -139,19 +137,21 @@ export function classifyMissingBotGroupOperations(
       continue
     }
     seen.add(id)
-    candidates.push({ id, index })
+    candidates.push(id)
     if (submission?.dispatchState === 'accepted') {
       const openerSeq = prompt?.sequence
-      if (openerSeq === undefined || (oldestSequence !== null && openerSeq <= oldestSequence)) {
+      const aboveClear = clearFloor === 0 || (openerSeq !== undefined && openerSeq > clearFloor)
+      if (
+        aboveClear &&
+        (openerSeq === undefined || (oldestSequence !== null && openerSeq <= oldestSequence))
+      ) {
         admittedOnPage = true
       }
     }
   }
   return {
-    missingKey: candidates.map((entry) => entry.id).join('\n'),
-    admittedOnPage,
-    missingPrecedesLoaded: candidates.some((entry) => entry.index < lastLoadedIndex),
-    hasTurnRows
+    missingKey: candidates.join('\n'),
+    admittedOnPage
   }
 }
 

@@ -13,6 +13,8 @@ import type {
   AgentSessionSubscribeEvent
 } from '../../../../shared/agent-session/agent-session-wire'
 import { AGENT_SESSION_INITIAL_HISTORY_LIMIT } from '../../../../shared/agent-session/agent-session-wire'
+import { botGroupRoomOrder } from '../../../../shared/bots/bot-group-room-order'
+import * as turnMembership from '../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 const mocks = vi.hoisted(() => ({
@@ -115,74 +117,107 @@ function isHistoryRequest(value: unknown): value is AgentSessionHistoryRequest {
   return typeof value === 'object' && value !== null && 'sessionId' in value && 'direction' in value
 }
 
-function installSyntheticServer(sessionId: string, journal: SyntheticJournal) {
-  let subscriberCallback: ((event: AgentSessionSubscribeEvent) => void) | null = null
-  const pageFor = (
-    slice: AgentJournalRenderItem[],
-    direction: 'tail' | 'before',
-    hasOlder: boolean
-  ): AgentSessionHistoryPage => {
-    const ids = new Set(slice.map((item) => item.itemId))
-    const head = journal.items.at(-1)!
-    const oldest = slice[0]
-    const newest = slice.at(-1)
-    return {
-      sessionId,
-      epoch: EPOCH,
-      fence: 1,
-      direction,
-      items: slice,
-      removedItemIds: [],
-      submissions: journal.submissions.filter(
-        (sub) =>
-          ids.has(agentJournalSubmissionKey(sub.clientMessageId)) ||
-          (typeof sub.providerItemId === 'string' && ids.has(sub.providerItemId))
-      ),
-      window: {
-        oldest: oldest ? { epoch: EPOCH, sequence: oldest.sequence } : null,
-        newest: newest ? { epoch: EPOCH, sequence: newest.sequence } : null,
-        nextCursor: oldest
-          ? { epoch: EPOCH, sequence: oldest.sequence }
-          : { epoch: EPOCH, sequence: 0 }
-      },
-      liveCursor: { epoch: EPOCH, sequence: head.sequence },
-      hasOlder,
-      hasNewer: direction === 'before',
-      latestTurn: null,
-      working: false
-    }
-  }
+type SessionServerEntry = {
+  journal: SyntheticJournal
+  legacyHost: boolean
+  failBeforeOnCalls: Set<number>
+  beforeCount: number
+  historyRequests: AgentSessionHistoryRequest[]
+  subscriberCallback: ((event: AgentSessionSubscribeEvent) => void) | null
+}
 
+const sessionRegistry = new Map<string, SessionServerEntry>()
+
+function installSessionRouter(): void {
   mocks.subscribe.mockImplementation(
     async (
       _target: RuntimeClientTarget,
-      _params: unknown,
+      params: unknown,
       onEvent: (event: AgentSessionSubscribeEvent) => void
     ) => {
-      subscriberCallback = onEvent
-      const head = journal.items.at(-1)!
-      queueMicrotask(() => {
-        onEvent({
-          type: 'batch',
-          sessionId,
-          batch: {
-            cursor: { epoch: EPOCH, sequence: head.sequence },
-            items: [],
-            removedItemIds: [],
-            submissions: []
-          },
-          fence: 1,
-          working: false,
-          latestTurn: null
+      const sessionId =
+        typeof params === 'object' && params !== null && 'sessionId' in params
+          ? String(params.sessionId)
+          : ''
+      const entry = sessionRegistry.get(sessionId)
+      if (entry) {
+        entry.subscriberCallback = onEvent
+        const head = entry.journal.items.at(-1)!
+        queueMicrotask(() => {
+          onEvent({
+            type: 'batch',
+            sessionId,
+            batch: {
+              cursor: { epoch: EPOCH, sequence: head.sequence },
+              items: [],
+              removedItemIds: [],
+              submissions: []
+            },
+            fence: 1,
+            working: false,
+            latestTurn: null
+          })
         })
-      })
+      }
       return { unsubscribe: () => {} }
     }
   )
 
   mocks.call.mockImplementation(
     async (_target: RuntimeClientTarget, method: string, params: unknown) => {
+      const sessionId =
+        typeof params === 'object' && params !== null && 'sessionId' in params
+          ? String(params.sessionId)
+          : ''
+      const entry = sessionRegistry.get(sessionId)
+      if (!entry) {
+        return {}
+      }
+      const { journal } = entry
+      const pageFor = (
+        slice: AgentJournalRenderItem[],
+        direction: 'tail' | 'before',
+        hasOlder: boolean
+      ): AgentSessionHistoryPage => {
+        const ids = new Set(slice.map((item) => item.itemId))
+        const head = journal.items.at(-1)!
+        const oldest = slice[0]
+        const newest = slice.at(-1)
+        const minSeq = oldest?.sequence ?? 0
+        const maxSeq = newest?.sequence ?? 0
+        return {
+          sessionId,
+          epoch: EPOCH,
+          fence: 1,
+          direction,
+          items: slice,
+          removedItemIds: [],
+          submissions: journal.submissions.filter(
+            (sub) =>
+              ids.has(agentJournalSubmissionKey(sub.clientMessageId)) ||
+              (typeof sub.providerItemId === 'string' && ids.has(sub.providerItemId)) ||
+              (sub.dispatchState === 'rejected' &&
+                sub.submittedSequence !== undefined &&
+                sub.submittedSequence >= minSeq &&
+                sub.submittedSequence <= maxSeq)
+          ),
+          window: {
+            oldest: oldest ? { epoch: EPOCH, sequence: oldest.sequence } : null,
+            newest: newest ? { epoch: EPOCH, sequence: newest.sequence } : null,
+            nextCursor: oldest
+              ? { epoch: EPOCH, sequence: oldest.sequence }
+              : { epoch: EPOCH, sequence: 0 }
+          },
+          liveCursor: { epoch: EPOCH, sequence: head.sequence },
+          hasOlder,
+          hasNewer: direction === 'before',
+          latestTurn: null,
+          working: false
+        }
+      }
+
       if (method === 'agentSession.history' && isHistoryRequest(params)) {
+        entry.historyRequests.push(params)
         const limit = params.limit ?? AGENT_SESSION_INITIAL_HISTORY_LIMIT
         if (params.direction === 'tail') {
           const slice = journal.items.slice(-limit)
@@ -191,6 +226,10 @@ function installSyntheticServer(sessionId: string, journal: SyntheticJournal) {
             page: pageFor(slice, 'tail', slice[0]!.sequence > 1)
           }
           return res
+        }
+        entry.beforeCount += 1
+        if (entry.failBeforeOnCalls.has(entry.beforeCount)) {
+          throw new Error('transient before failure')
         }
         const beforeSeq = params.cursor?.sequence ?? 0
         const slice = journal.items.filter((item) => item.sequence < beforeSeq).slice(-limit)
@@ -201,12 +240,51 @@ function installSyntheticServer(sessionId: string, journal: SyntheticJournal) {
         return res
       }
       if (method === 'agentSession.earlierOperations') {
+        if (entry.legacyHost) {
+          throw Object.assign(new Error('Unknown method: agentSession.earlierOperations'), {
+            code: 'method_not_found'
+          })
+        }
         const beforeSeq =
           typeof params === 'object' && params !== null && 'beforeSequence' in params
             ? Number(params.beforeSequence)
             : 0
-        const first = journal.items.find((item) => item.sequence < beforeSeq)
-        return { earliestSequence: first ? first.sequence : null }
+        const opIds =
+          typeof params === 'object' &&
+          params !== null &&
+          'operationIds' in params &&
+          Array.isArray(params.operationIds)
+            ? params.operationIds.map(String)
+            : []
+        let earliest: number | null = null
+        for (const opId of opIds) {
+          const sub = journal.submissions.find(
+            (s) => s.clientMessageId === opId || s.queuedMessageId === opId
+          )
+          if (!sub || (sub.dispatchState !== 'accepted' && sub.dispatchState !== 'rejected')) {
+            continue
+          }
+          if (
+            sub.dispatchState === 'rejected' &&
+            sub.submittedSequence !== undefined &&
+            sub.submittedSequence < beforeSeq
+          ) {
+            const seq = Math.max(sub.submittedSequence, 1)
+            earliest = earliest === null ? seq : Math.min(earliest, seq)
+          }
+          const promptKey = agentJournalSubmissionKey(sub.clientMessageId)
+          for (const item of journal.items) {
+            if (
+              (item.itemId === promptKey ||
+                item.itemId === sub.providerItemId ||
+                (item.body.kind === 'turn' && item.body.userItemId === promptKey)) &&
+              item.sequence < beforeSeq
+            ) {
+              earliest = earliest === null ? item.sequence : Math.min(earliest, item.sequence)
+            }
+          }
+        }
+        return { earliestSequence: earliest }
       }
       if (method === 'agentSession.options') {
         return { options: {}, capabilities: {} }
@@ -214,9 +292,25 @@ function installSyntheticServer(sessionId: string, journal: SyntheticJournal) {
       return {}
     }
   )
+}
 
+function registerSyntheticSession(
+  sessionId: string,
+  journal: SyntheticJournal,
+  options: { legacyHost?: boolean; failBeforeOnCalls?: number[] } = {}
+) {
+  const entry: SessionServerEntry = {
+    journal,
+    legacyHost: options.legacyHost ?? false,
+    failBeforeOnCalls: new Set(options.failBeforeOnCalls ?? []),
+    beforeCount: 0,
+    historyRequests: [],
+    subscriberCallback: null
+  }
+  sessionRegistry.set(sessionId, entry)
   return {
-    emitEvent: (event: AgentSessionSubscribeEvent) => subscriberCallback?.(event)
+    historyRequests: entry.historyRequests,
+    emitEvent: (event: AgentSessionSubscribeEvent) => entry.subscriberCallback?.(event)
   }
 }
 
@@ -225,24 +319,28 @@ function NormalChatReader({ sessionId, visible }: { sessionId: string; visible: 
   return null
 }
 
-describe('bot-group missing-operation gating and single-turn lifecycle recovery', () => {
+describe('bot-group missing-operation gating, rejected ops, and room-order legacy fallback', () => {
   beforeEach(() => {
     mocks.call.mockReset()
     mocks.subscribe.mockReset()
+    sessionRegistry.clear()
+    installSessionRouter()
     resetStructuredAgentSessionReadOwnersForTests()
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     cleanup()
     resetStructuredAgentSessionReadOwnersForTests()
   })
 
-  it('does zero missing-operation classification when hidden or when hasOlder is false', async () => {
+  it('does zero classification when hidden or complete, and calls structuredAgentTurnAnchors once per update', async () => {
     const classifySpy = vi.spyOn(missingOps, 'classifyMissingBotGroupOperations')
+    const anchorsSpy = vi.spyOn(turnMembership, 'structuredAgentTurnAnchors')
     try {
       const hiddenSessionId = 'bot-group-member-hidden-skip'
       const journal100 = buildTurnJournal(4, 25)
-      const hiddenServer = installSyntheticServer(hiddenSessionId, journal100)
+      const hiddenServer = registerSyntheticSession(hiddenSessionId, journal100)
       const hiddenBox: { current: BotGroupSession | null } = { current: null }
       const hiddenTurn = {
         sessionId: hiddenSessionId,
@@ -295,10 +393,9 @@ describe('bot-group missing-operation gating and single-turn lifecycle recovery'
       })
       expect(classifySpy).toHaveBeenCalledTimes(0)
 
-      // Visible reader whose entire history fits in the initial window (hasOlder === false).
       const smallSessionId = 'bot-group-member-complete-skip'
       const journal50 = buildTurnJournal(2, 25)
-      installSyntheticServer(smallSessionId, journal50)
+      registerSyntheticSession(smallSessionId, journal50)
       const smallBox: { current: BotGroupSession | null } = { current: null }
       render(
         <BotGroupSessionReader
@@ -316,7 +413,9 @@ describe('bot-group missing-operation gating and single-turn lifecycle recovery'
       })
       expect(classifySpy).toHaveBeenCalledTimes(0)
 
-      // Control: making the 100-row reader visible classifies and recovers turn 1.
+      // Control: making hiddenSessionId visible recovers op-1 from journal100 (routed by sessionId)
+      // and never runs a duplicate structuredAgentTurnAnchors call inside classifyMissingBotGroupOperations.
+      anchorsSpy.mockClear()
       hiddenView.rerender(
         <>
           <NormalChatReader sessionId={hiddenSessionId} visible />
@@ -331,18 +430,22 @@ describe('bot-group missing-operation gating and single-turn lifecycle recovery'
         </>
       )
       await waitFor(() => {
+        expect(hiddenBox.current?.journalItems.length).toBe(103)
         expect(hiddenBox.current?.groupTurnItems('op-1').length).toBe(25)
       })
       expect(classifySpy.mock.calls.length).toBeGreaterThan(0)
+      // Only 1 anchor computation on the older-page update (shared between indexer and classifier).
+      expect(anchorsSpy.mock.calls.length).toBeLessThanOrEqual(2)
     } finally {
       classifySpy.mockRestore()
+      anchorsSpy.mockRestore()
     }
   })
 
   it('pages back the lifecycle row of a 76-row single turn so it does not stay in Starting state', async () => {
     const sessionId = 'bot-group-member-76-row-single-turn'
     const journal = buildTurnJournal(1, 76)
-    installSyntheticServer(sessionId, journal)
+    registerSyntheticSession(sessionId, journal)
     const box: { current: BotGroupSession | null } = { current: null }
     render(
       <BotGroupSessionReader
@@ -362,5 +465,123 @@ describe('bot-group missing-operation gating and single-turn lifecycle recovery'
           .some((item) => item.body.kind === 'turn' && item.body.state === 'completed')
       ).toBe(true)
     })
+  })
+
+  it('recovers a rejected bot-group operation from older history instead of showing Starting', async () => {
+    const sessionId = 'bot-group-member-rejected-older-op'
+    const journal = buildTurnJournal(4, 25)
+    journal.submissions[0] = {
+      ...journal.submissions[0]!,
+      dispatchState: 'rejected',
+      providerItemId: null,
+      reason: 'Quota exceeded',
+      submittedSequence: 1
+    }
+    registerSyntheticSession(sessionId, journal)
+    const box: { current: BotGroupSession | null } = { current: null }
+    render(
+      <BotGroupSessionReader
+        target={TARGET}
+        turn={{ sessionId, agent: 'codex', operationIds: journal.operationIds }}
+        visible
+        report={(_id, session) => {
+          box.current = session
+        }}
+      />
+    )
+    await waitFor(() => {
+      const rejected = box.current?.submissions.find((sub) => sub.clientMessageId === 'op-1')
+      expect(rejected?.dispatchState).toBe('rejected')
+      expect(rejected?.reason).toBe('Quota exceeded')
+    })
+  })
+
+  it('recovers older turns on a legacy host even when room reading order places a newer reply first', async () => {
+    const sessionId = 'bot-group-member-legacy-room-order'
+    const journal = buildTurnJournal(4, 25)
+    registerSyntheticSession(sessionId, journal, { legacyHost: true })
+    // Root A -> Root B (older op-1) -> reply to A (newer op-4): botGroupRoomOrder yields [op-4, op-1].
+    const ordered = botGroupRoomOrder([
+      { id: 'msg-a', sequence: 1, op: null },
+      { id: 'msg-b', sequence: 2, op: 'op-1' },
+      { id: 'msg-a-reply', sequence: 3, rootRequestId: 'msg-a', rootSequence: 1, op: 'op-4' }
+    ])
+    const operationIds = ordered.flatMap((line) => (line.op ? [line.op] : []))
+    expect(operationIds).toEqual(['op-4', 'op-1'])
+
+    const box: { current: BotGroupSession | null } = { current: null }
+    render(
+      <BotGroupSessionReader
+        target={TARGET}
+        turn={{ sessionId, agent: 'codex', operationIds }}
+        visible
+        report={(_id, session) => {
+          box.current = session
+        }}
+      />
+    )
+    await waitFor(() => {
+      expect(box.current?.journalItems.length).toBe(100)
+      expect(box.current?.groupTurnItems('op-1').length).toBe(25)
+    })
+  })
+
+  it('does not set admittedOnPage for accepted operations before a /clear floor and retries failed legacy pages without burning budget', async () => {
+    const clearItem: AgentJournalRenderItem = {
+      itemId: 'clear-row',
+      revision: 1,
+      sequence: 50,
+      observedAt: 50_000,
+      body: {
+        kind: 'status',
+        text: 'Cleared',
+        contextClear: { operationId: 'clear-op', afterFence: 1, clearedAt: 50_000 }
+      }
+    }
+    const preClearSub: AgentJournalSubmission = {
+      clientMessageId: 'pre-clear-op',
+      fence: 1,
+      payloadFingerprint: 'fp-clear',
+      dispatchState: 'accepted',
+      providerItemId: null,
+      reason: null,
+      submittedAt: 10_000,
+      resolvedAt: 10_001
+    }
+    const classified = missingOps.classifyMissingBotGroupOperations(
+      ['pre-clear-op'],
+      [clearItem],
+      [preClearSub],
+      new Map(),
+      () => false,
+      50
+    )
+    expect(classified.admittedOnPage).toBe(false)
+
+    // 900-row journal on legacy host: 4th fallback page fails once then succeeds on retry.
+    vi.useFakeTimers()
+    const sessionId = 'bot-group-member-legacy-retry-budget'
+    const journal = buildTurnJournal(36, 25)
+    const server = registerSyntheticSession(sessionId, journal, {
+      legacyHost: true,
+      failBeforeOnCalls: [4]
+    })
+    const box: { current: BotGroupSession | null } = { current: null }
+    render(
+      <BotGroupSessionReader
+        target={TARGET}
+        turn={{ sessionId, agent: 'codex', operationIds: journal.operationIds }}
+        visible
+        report={(_id, session) => {
+          box.current = session
+        }}
+      />
+    )
+    for (let step = 0; step < 20; step += 1) {
+      await vi.advanceTimersByTimeAsync(500)
+    }
+    // 3 successful pages + 1 failed 4th attempt + 1 retried 4th page that succeeds = 5 before calls.
+    expect(server.historyRequests.filter((req) => req.direction === 'before')).toHaveLength(5)
+    expect(box.current?.journalItems.length).toBe(875)
   })
 })

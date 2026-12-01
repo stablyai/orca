@@ -28,6 +28,7 @@ export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptio
     olderHistoryGeneration,
     journalItems,
     submissions,
+    turnAnchors,
     holdsQueuedMessage,
     loadOlder,
     retainHistory,
@@ -60,6 +61,7 @@ export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptio
       operationIds,
       journalItems,
       submissions,
+      turnAnchors,
       holdsQueuedMessage,
       oldestSequence
     )
@@ -71,6 +73,7 @@ export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptio
     operationIds,
     journalItems,
     submissions,
+    turnAnchors,
     holdsQueuedMessage
   ])
   const missingIds = useMemo(
@@ -174,7 +177,7 @@ export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptio
       })
     }
 
-    const runLoadOlder = (): void => {
+    const runLoadOlder = (legacyFallback = false): void => {
       paging.inFlight = true
       void loadOlder().then(
         (result) => {
@@ -184,6 +187,9 @@ export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptio
           paging.inFlight = false
           if (result === 'applied') {
             paging.failedAttempts = 0
+            if (legacyFallback) {
+              paging.legacyPages += 1
+            }
             setPagingTick((tick) => tick + 1)
             return
           }
@@ -209,12 +215,8 @@ export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptio
 
     const startedMissingKey = missingState.missingKey
     const tryLegacyFallback = (): void => {
-      if (
-        (missingState.missingPrecedesLoaded || !missingState.hasTurnRows) &&
-        paging.legacyPages < BOT_GROUP_LEGACY_FALLBACK_PAGES
-      ) {
-        paging.legacyPages += 1
-        runLoadOlder()
+      if (paging.legacyPages < BOT_GROUP_LEGACY_FALLBACK_PAGES) {
+        runLoadOlder(true)
       } else if (missingKeyRef.current !== startedMissingKey) {
         setPagingTick((tick) => tick + 1)
       } else {
@@ -286,8 +288,6 @@ export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptio
     missingIds,
     missingState.missingKey,
     missingState.admittedOnPage,
-    missingState.missingPrecedesLoaded,
-    missingState.hasTurnRows,
     target,
     sessionId,
     pagingTick
