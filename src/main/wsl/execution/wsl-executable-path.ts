@@ -19,6 +19,7 @@ export function resolveWslExecutablePath(): string {
   return cached
 }
 
+/** Same checked System32 path, with the fs probe off the event loop. */
 export async function resolveWslExecutablePathAsync(): Promise<string> {
   if (cached === undefined) {
     const absolute = systemWslExecutablePath()

@@ -84,8 +84,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   resolveSessionToolServers?: (
     record: AgentSessionRecord,
     launchDirectory: string,
-    relays: boolean,
-    spawnToken?: string
+    relays: boolean
   ) => Promise<SessionMcpTools>
   /** See `StructuredAgentLaunchSources.resolveLinkedSkills`. */
   resolveSessionLinkedSkills?: (record: AgentSessionRecord) => Promise<LinkedSkills>

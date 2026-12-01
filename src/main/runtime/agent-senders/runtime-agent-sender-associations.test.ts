@@ -15,6 +15,10 @@ import { createMobileSessionTabsDelivery } from '../session-tabs/publication/mob
 import { MobileSessionSnapshotsByWorktree } from '../session-tabs/publication/mobile-session-snapshots-by-worktree'
 import { TerminalIdentitySource } from '../terminal/identity/terminal-identity-source'
 import { readIssuedTerminalHandles } from '../terminal/identity/terminal-issued-handle-reader'
+import {
+  EMPTY_TAIL_LINE_RING,
+  EMPTY_TRANSCRIPT_LINE_RING
+} from '../terminal/output/tail/terminal-line-ring'
 import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
@@ -92,15 +96,15 @@ function createPtyRecord(
     title: null,
     titleUpdatedAt: null,
     lastOutputAt: null,
-    tailBuffer: [],
-    tailTranscriptBuffer: [],
+    tailBuffer: EMPTY_TAIL_LINE_RING,
+    tailTranscriptBuffer: EMPTY_TRANSCRIPT_LINE_RING,
     tailTranscriptChars: 0,
     tailPartialLine: '',
     tailPendingAnsi: '',
     tailRedrawCursor: null,
     tailTruncated: false,
     tailLinesTotal: 0,
-    preview: '',
+    tailPreview: null,
     waitBlockedAt: null
   }
 }
@@ -126,15 +130,15 @@ function createLeafRecord(
     lastOutputAt: null,
     lastExitCode: null,
     lastExitCause: null,
-    tailBuffer: [],
-    tailTranscriptBuffer: [],
+    tailBuffer: EMPTY_TAIL_LINE_RING,
+    tailTranscriptBuffer: EMPTY_TRANSCRIPT_LINE_RING,
     tailTranscriptChars: 0,
     tailPartialLine: '',
     tailPendingAnsi: '',
     tailRedrawCursor: null,
     tailTruncated: false,
     tailLinesTotal: 0,
-    preview: '',
+    tailPreview: null,
     waitBlockedAt: null,
     lastAgentStatus: null,
     lastAgentStatusObservedLive: false,

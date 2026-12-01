@@ -515,7 +515,6 @@
       "defaultOpensAsChat": "聊天",
       "defaultOpensAsCli": "CLI",
       "save": "保存",
-      "clearDefault": "清除默认代理",
       "customArgsBadge": "自定义",
       "rowPermissions": "权限",
       "permissionsDescription": "代理在不询问你的情况下可以做多少事，使用自定义启动参数的代理会保留其参数",
@@ -588,7 +587,6 @@
       "choiceChipRemove": "移除 {{flag}}",
       "choiceChipTooltip": "由 {{choice}} 添加，移除后使用默认值",
       "agentActions": "{{agent}} 操作",
-      "defaultAutoBadge": "默认 · 自动",
       "newAgentsTitle": "新智能体",
       "defaultSurfaceServerDescription": "{{host}} 自行启动的智能体（例如通过其 CLI 或编排工作者启动）所用的默认设置。你从这台电脑打开的智能体遵循“这台电脑”的选择",
       "hideAgentDetails": "隐藏 {{agent}} 详情",
@@ -1032,21 +1030,11 @@
     "updateDelay": {
       "description": "新版本发布后，Orca 会等待所选天数再提供更新",
       "none": "无",
-      "availableSoon": "{{relative}}向你提供",
-      "availableOn": "{{date}}（{{relative}}）向你提供",
-      "clearedTitle": "Orca {{version}} 已就绪",
-      "heldTitle": "Orca {{version}} 暂缓提供",
-      "released": "发布于 {{released}}",
-      "progress": "距离 Orca {{version}} 可用的剩余时间",
       "skipDelayOnceHint": "立即检查此版本，你的延迟设置保持不变",
-      "upToDateWithHeld": "已是最新版本，更新的版本将暂缓至 {{date}} 提供",
-      "heldReleaseReady": "有更新的版本可用，检查更新即可获取",
       "keywordDelay": "延迟",
       "keywordCooldown": "冷却",
       "keywordSecurity": "安全",
       "1b4d825e0e": "更新延迟",
-      "ab7e864374": "关于更新延迟",
-      "ee1d96f74a": "跳过本次延迟",
       "teamManaged": "由你的团队设置"
     },
     "breadcrumb": {
@@ -1359,7 +1347,6 @@
     "automaticUpdates": {
       "title": "自动更新",
       "description": "在支持此功能的桌面安装中，Orca 会在定期检查时下载符合条件的更新，并自动重启以完成安装",
-      "info": "关于自动更新",
       "saveFailed": "无法保存自动更新设置"
     },
     "cloudConsole": {
@@ -1530,6 +1517,75 @@
     "navigation": {
       "accounts": {
         "description": "可以选择为 Claude、Codex、Antigravity、OpenCode Go、MiniMax 和 Grok 配置账户切换和用量"
+      }
+    },
+    "about": {
+      "star": {
+        "starred": "已加星标"
+      },
+      "servers": {
+        "readyCount": "{{value0}} 个就绪",
+        "updateAll": "全部更新",
+        "title": "服务器",
+        "otherCount": "其他 {{value0}} 个",
+        "confirmOne": "重启 {{name}}？",
+        "confirmMany": "重启 {{count}} 台服务器？",
+        "liveMayDrop": "活动会话可能会中断。",
+        "sessionsMayDrop": "会话可能中断",
+        "restartCount": "重启 {{count}} 台？",
+        "restartOne": "重启？",
+        "updateOne": "更新 {{name}}",
+        "retryOne": "重试 {{name}}",
+        "updatingCount": "{{value0}} 个更新中",
+        "failedCount": "{{value0}} 个失败",
+        "failed": "失败",
+        "retryAll": "全部重试",
+        "manualHelp": "手动更新 {{name}}",
+        "updateAllNarrow": "全部更新",
+        "retryAllNarrow": "全部重试"
+      },
+      "status": {
+        "browserBlockGuidance": "结束浏览器进程（PID {{pids}}）后重试。其服务器会继续运行。",
+        "browserBlockGuidanceMany": "结束浏览器进程（PID {{pids}}）后重试。这些服务器会继续运行。",
+        "blocked": "已阻止",
+        "heldNarrow": "{{version}} {{date}}起",
+        "notes": "说明",
+        "checking": "正在检查…",
+        "upToDate": "已是最新",
+        "heldUntil": "{{version}} 暂缓至 {{date}}",
+        "available": "{{version}} 可用",
+        "latestForMac": "此 Mac 的最新版本",
+        "ready": "{{version}} 已就绪",
+        "installing": "正在安装 {{version}}…",
+        "installOnQuit": "退出以安装",
+        "installBlocked": "安装被阻止",
+        "updateFailed": "更新失败",
+        "checkFailed": "检查失败",
+        "failed": "失败",
+        "hideDetails": "隐藏详情",
+        "showDetails": "显示详情",
+        "hide": "隐藏",
+        "details": "详情",
+        "copyDetails": "复制详情",
+        "copied": "已复制",
+        "copyFailed": "无法复制详情。",
+        "downloadingPercent": "正在下载 {{percent}}"
+      },
+      "action": {
+        "checkHeldNow": "立即检查 {{version}}。你的延迟设置保持不变。",
+        "check": "检查",
+        "update": "更新",
+        "retry": "重试",
+        "skipDelay": "跳过延迟",
+        "restart": "重启",
+        "checkForUpdates": "检查更新"
+      },
+      "channel": {
+        "unknownVersion": "Orca {{version}} 不是正式发布版本，因此无法在此更改其渠道。",
+        "running": "运行中",
+        "title": "渠道",
+        "switch": "切换",
+        "unvetted": "未经验证的版本可能无法运行；允许降级到旧版。"
       }
     }
   },
@@ -3902,7 +3958,6 @@
         "f58b5c57a6": "新的：",
         "ec8fe71cfc": "更新",
         "44324ef542": "发行说明",
-        "fdd4a364fa": "会话不会被中断",
         "05ad78a6d1": "Orca v{{value0}} 已准备就绪",
         "318d3b4bc7": "关闭更新",
         "9abc59f814": "可用更新",
@@ -3950,7 +4005,6 @@
           "statusDownloaded": "更新已准备就绪，可安装",
           "statusError": "更新错误"
         },
-        "b3b02a9d84": "重试",
         "2d6c3703a9": "更新期间，你的终端会话和大多数聊天不会中断。"
       },
       "WorktreeJumpPalette": {
@@ -4936,7 +4990,9 @@
           "TabGroupPanel": {
             "814fb04c43": "正在加载编辑器...",
             "9acaf92093": "窗格操作",
-            "closePaneColumn": "关闭拆分窗格"
+            "closePaneColumn": "关闭拆分窗格",
+            "addCommand": "添加命令…",
+            "addCommandOnHost": "在 {{value0}} 上添加命令…"
           },
           "AiVaultSessionDropLayer": {
             "dropOntoTerminalPane": "拖放到终端面板以恢复此会话",
@@ -5061,17 +5117,9 @@
           "TabBarQuickCommandsButton": {
             "a2c7a33831": "命令",
             "20bbd75896": "无命令",
-            "b82e237a4b": "更快捷的命令",
-            "85482c57bc": "运行快捷命令",
-            "b775303755": "运行快捷命令：{{value0}}",
             "196593b6a9": "删除 {{value0}}",
             "15529ede69": "编辑 {{value0}}",
-            "1d411fb6a5": "为此仓库保存快捷命令",
-            "8f1e971966": "添加快捷命令",
             "3220e2da27": "该快捷命令将从你保存的列表中删除",
-            "37e1bb90ce": "运行：{{value0}}",
-            "77ac113df0": "开始 {{value0}}: {{value1}}",
-            "7b1c9d6ae1": "执行",
             "be8f0ff166": "删除",
             "f3a8c2d1e7": "搜索快捷命令...",
             "b4e7f9a2c1": "没有匹配的命令",
@@ -5139,10 +5187,6 @@
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "未读的代理完成"
-          },
-          "TabBarQuickCommandAddActions": {
-            "45a2f36d51": "命令",
-            "b856c833ae": "{{value0}} 上的命令"
           },
           "TabBarQuickCommandHostLoadStatus": {
             "82e294f3ca": "主机不可用",
@@ -7835,11 +7879,6 @@
         "RepoScanUnavailableIndicator": {
           "title": "{{value0}} 的工作树扫描失败",
           "retry": "重试扫描",
-          "retained": "在扫描成功前，将保留现有工作树，点击重试",
-          "xcodeLicense": "必须先接受 Apple 开发者工具许可协议，Git 才能运行",
-          "developerTools": "Apple 命令行开发者工具缺失或不可用",
-          "architectureMismatch": "某个 Git 相关可执行文件的 CPU 架构与此执行主机不兼容，因此无法运行，请安装适用于该主机架构的 Git 和相关工具",
-          "copyDiagnostics": "复制诊断信息",
           "wslStoppedTitle": "WSL 发行版 {{value0}} 已停止",
           "wslUnverifiableTitle": "无法确认 WSL 发行版 {{value0}} 正在运行",
           "wslRetained": "正在显示 Orca 已知的工作树。Orca 检测到该发行版运行后会刷新",
@@ -8287,8 +8326,6 @@
           "0d9e293a02": "刷新",
           "c9b33eb5c0": "刷新中…",
           "13647f9f80": "重新读取 shell PATH 并重新检测已安装的代理",
-          "24e032fa34": "默认",
-          "5f986a9b92": "设置为默认值",
           "cfb3f35775": "参数",
           "6f99bf5dd0": "无默认参数",
           "8fbe1f37c1": "环境",
@@ -8785,32 +8822,14 @@
           "confirm_running_work_close": "关闭活动聊天或终端前确认"
         },
         "GeneralSupportSection": {
-          "af7d9f4396": "感谢你的支持！",
           "6922c1fa2b": "点击 Orca Star 支持项目",
-          "511782265b": "通过 GitHub star 支持该项目",
-          "55a87e5fd1": "支持 Orca",
-          "964acc6bb4": "加星标",
-          "397719bee5": "正在Star…",
-          "cb65c75b11": "正在打开...",
-          "f2d4f877b2": "打开 GitHub"
+          "964acc6bb4": "加星标"
         },
         "GeneralUpdateSettingsSection": {
-          "8a52ca1d02": "发行说明",
           "02dc082e70": "无法开始更新下载",
           "ceb579abaf": "检查应用程序更新并安装较新的 Orca 版本",
-          "bd79d412f0": "更新检查失败，{{value0}}",
-          "b9ad70c30d": "更新错误，{{value0}}",
-          "f40d88390d": "你使用的是最新版本",
-          "31fd7150cf": "正在检查更新…",
-          "d69a09b672": "启动时会自动检查更新",
           "6d27bd46e3": "检查更新",
-          "downloadUpdate": "下载更新",
-          "restartToUpdate": "重启并更新",
-          "versionAvailable": "版本 {{version}} 已可用",
-          "externallyManagedVersionAvailable": "版本 {{version}} 已可用。Orca 无法自行安装此版本，请通过系统软件包管理器更新",
-          "versionReadyToInstall": "版本 {{version}} 已准备就绪，可以安装",
-          "versionInstalling": "正在安装版本 {{version}}",
-          "downloadingVersion": "正在下载版本 {{version}}（{{percent}}%）…"
+          "externallyManagedVersionAvailable": "版本 {{version}} 已可用。Orca 无法自行安装此版本，请通过系统软件包管理器更新"
         },
         "GeneralWorkspaceSettingsSection": {
           "3d538a98f7": "从工作区的“打开方式”菜单中选择可用的应用程序",
@@ -12659,15 +12678,12 @@
         },
         "GeneralRemoteServerUpdates": {
           "serverCount": "{{value0}} 台已配对服务器",
-          "availableCount": "{{value0}} 个可更新",
           "currentCount": "{{value0}} 个已是最新",
           "manualCount": "{{value0}} 台需手动更新",
           "offlineCount": "{{value0}} 台离线",
           "description": "从此客户端检查和更新已配对的 Orca 服务器",
-          "updating": "正在更新服务器…",
           "serverCountOne": "1 台已配对服务器",
           "fdd271abf0": "远程 Orca 服务器",
-          "e4e5937469": "检查更新",
           "newerCount": "{{value0}} 台服务器的版本比此应用更新"
         },
         "RemoteServerUpdateDialog": {
@@ -12686,7 +12702,8 @@
           "liveTabs": "{{value0}} 个活动标签页",
           "livePaneOne": "1 个活动窗格",
           "livePanes": "{{value0}} 个活动窗格",
-          "dca6780b3a": "更新远程 Orca 服务器"
+          "dca6780b3a": "更新远程 Orca 服务器",
+          "refreshFailed": "无法检查已配对的服务器。"
         },
         "RemoteServerUpdateStatus": {
           "checking": "检查中…",
@@ -13130,32 +13147,18 @@
         },
         "ReleaseChannelSection": {
           "switchFailed": "无法切换到此版本",
-          "title": "更新渠道",
-          "description": "可更换更新渠道或切换到已发布的版本，包括旧版。未经验证的版本可能无法运行",
-          "devOnly": "仅供开发",
-          "adhocWarning": "Windows 版未签名。发布者可能停止维护，请留一个稳定版备用",
           "loadingBuilds": "正在加载版本…",
           "noBuilds": "未找到版本",
           "refresh": "刷新版本列表",
-          "cacheHint": "版本列表会缓存 5 分钟。刷新列表可查看是否有新版本",
-          "switchTo": "切换到此版本",
-          "alreadyRunning": "当前正在运行此版本",
           "willSwitch": "{{value0}} → {{value1}}",
           "webUnavailable": "只能在桌面应用中切换版本",
-          "devChannelUnsupportedAria": "{{value0}}（仅限 {{value1}}）",
-          "devChannelUnsupported": "“{{value0}}”渠道仅适用于 {{value1}}。Linux 仍可使用{{stable}}或 {{rc}}",
           "downloadInstaller": "下载安装程序",
           "manualInstallHint": "“{{value0}}”渠道的 Windows 版本未签名，应用内更新无法将其安装到已签名的版本上。请运行一次下载的安装程序，Windows 会提示发布者未知。此后可以在这里切换版本，包括切回{{stable}}",
           "stableLabel": "稳定版",
-          "stableDescription": "面向日常使用的稳定版本",
           "rcLabel": "RC",
-          "rcDescription": "稳定版发布前提供的候选版本",
           "hourlyLabel": "每小时版",
-          "hourlyDescription": "每小时从 main 分支打包一次",
           "adhocLabel": "分支版",
-          "adhocDescription": "从分支单独打包，可试用尚未合并的改动",
-          "devChannelPlatforms": "macOS 和 Windows",
-          "scheduledWarning": "发布前不要求通过测试。Windows 版未签名。请留一个稳定版备用"
+          "devChannelPlatforms": "macOS 和 Windows"
         },
         "TerminalTccAttributionNotice": {
           "body": "终端守护进程由已卸载的 Orca 启动，macOS 无法正确归因权限，重启守护进程可修复(运行中会话会关闭)",
@@ -28620,7 +28623,6 @@
       "moreMatches_other": "还有 {{count}} 个匹配项。输入更完整的名称以缩小范围",
       "searchFailed": "无法搜索此 bot 的聊天",
       "searchRetry": "重试",
-      "showEightMoreWorkers": "再显示 8 个工作者",
       "showMoreWorkers_one": "再显示 {{count}} 个工作者",
       "showMoreWorkers_other": "再显示 {{count}} 个工作者",
       "runningCount": "{{count}} 个运行中",
@@ -30234,7 +30236,7 @@
       "newBot": "新建 bot",
       "startFromScratch": "从空白开始",
       "emptyCardTitle": "你的 AI 队友",
-      "emptyTemplates": "模板",
+      "emptySkip": "跳过",
       "expand": "展开 Bots",
       "collapse": "折叠 Bots",
       "summary": "{{action}}，{{total}} 个 bot，{{attention}} 个需要你，{{unread}} 个未读，{{working}} 个工作中",
@@ -31231,8 +31233,8 @@
         "disabledDescription": "Antigravity 在 Orca 中仍可正常使用。"
       },
       "disclaimer": {
-        "title": "显示 Antigravity 用量？",
-        "body": "官方不支持从外部应用查询 Antigravity 用量，因此该功能默认关闭。如您不介意再开启。",
+        "title": "在此设备上显示 Antigravity 用量？",
+        "body": "官方不支持从外部应用查询 Antigravity 用量，因此该功能默认关闭。开启后会将此选择保存在此设备上，并检查此处登录的 agy 账号；远程主机各自保留自己的设置。",
         "reassure": "关闭时，Antigravity 在 Orca 中仍可正常使用。",
         "cancel": "取消",
         "confirm": "开启"

@@ -309,6 +309,7 @@ export function useHostWorktreeCatalog(args: {
   }, [client, hostId, queryClient])
 
   const [refreshing, setRefreshing] = useState(false)
+  const [refreshGeneration, setRefreshGeneration] = useState(0)
   const onRefresh = useCallback(async () => {
     if (!hostId || connState !== 'connected') {
       // Pull-to-refresh on a down host redials it now and restarts backoff; a dial in flight is left alone.
@@ -318,6 +319,7 @@ export function useHostWorktreeCatalog(args: {
       return
     }
     setRefreshing(true)
+    setRefreshGeneration((count) => count + 1)
     try {
       await queryClient.refetchQueries({
         queryKey: hostScopeKey(hostId),
@@ -332,6 +334,7 @@ export function useHostWorktreeCatalog(args: {
   return {
     fetchWorktrees,
     onRefresh,
+    refreshGeneration,
     refreshing,
     // The other host-list reads follow the catalog's visibility.
     subscribed,

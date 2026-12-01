@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as gitBash from '../../pty/shell-startup/git-bash'
 import { BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY } from '../../../shared/browser/runtime/browser-runtime-capabilities'
 import { DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../shared/mcp-servers/mcp-servers'
@@ -15,7 +16,12 @@ const savedEnv = {
   ORCA_E2E_DISABLE_RUNTIME_SHARED_CONTROL: process.env.ORCA_E2E_DISABLE_RUNTIME_SHARED_CONTROL
 }
 
+const originalPlatform = process.platform
+
 afterEach(() => {
+  Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true })
+  gitBash.setGitBashAvailabilityCacheForTests(null)
+  vi.restoreAllMocks()
   setRuntimeBrowserCommandsFactory(null)
   installOrcaServerSignIn(null)
   installGoogleConnect(null)
@@ -78,5 +84,20 @@ describe('OrcaRuntimeWithGetStatus capability cache', () => {
     installGoogleConnect(() => Promise.reject(new Error('unused')))
     expect(runtime.getStatus().capabilities).toContain(GOOGLE_CONNECT_RUNTIME_CAPABILITY)
     assertMatchesFresh()
+  })
+
+  it('reports powershell.exe and gitBashAvailable=false on Windows when saved git-bash is missing', () => {
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    gitBash.setGitBashAvailabilityCacheForTests(false)
+    const store = {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: getStatus() only reads terminalWindowsShell and floatingTerminalEnabled from getSettings().
+      getSettings: () => ({ terminalWindowsShell: 'git-bash' }) as never
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: getStatus() only calls store.getSettings() on the injected RuntimeStore.
+    const runtime = new OrcaRuntimeService(store as never)
+
+    const status = runtime.getStatus()
+    expect(status.terminalWindowsShell).toBe('powershell.exe')
+    expect(status.gitBashAvailable).toBe(false)
   })
 })

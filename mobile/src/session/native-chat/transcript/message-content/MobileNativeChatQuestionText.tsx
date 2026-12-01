@@ -1,7 +1,7 @@
 import type { ComponentProps } from 'react'
 import { View, type StyleProp, type ViewStyle } from 'react-native'
 import { stylesSheet } from '../../../../components/markdown/mobile-markdown-styles'
-import { typography } from '../../../../theme/mobile-theme'
+import { type, typography } from '../../../../theme/mobile-theme'
 import { MobileNativeChatMarkdown } from './MobileNativeChatMarkdown'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
@@ -13,7 +13,7 @@ type Props = Pick<
 > & {
   /** The surface's text size; the markdown scales its own sizes to match. */
   fontSize?: number
-  /** The question heads its card: larger and strong. */
+  /** The question heads its card: the card's 15/20 title, strong. */
   title?: boolean
   /** False keeps Markdown images as links instead of auto-loading remote URLs. */
   renderImages?: boolean
@@ -31,14 +31,21 @@ export function MobileNativeChatQuestionText({
   rangeSelectable
 }: Props): React.JSX.Element {
   const markdownStyles = useThemedStyles(stylesSheet)
-  const size = title ? typography.bodySize + 1 : fontSize
+  const { paragraph } = markdownStyles
+  const size = title ? type.rowTitle.fontSize : fontSize
   return (
     <View style={style}>
       <MobileNativeChatMarkdown
         content={content}
         rangeSelectable={rangeSelectable}
         tone={title ? 'strong' : tone}
-        textScale={size / markdownStyles.paragraph.fontSize}
+        textScale={size / paragraph.fontSize}
+        // The prose's leading scaled to the title's own line height.
+        lineSpacing={
+          title
+            ? type.rowTitle.lineHeight / ((paragraph.lineHeight * size) / paragraph.fontSize)
+            : undefined
+        }
         renderImage={renderImages ? undefined : NO_MARKDOWN_IMAGES}
       />
     </View>

@@ -26,6 +26,8 @@ use std::time::{Duration, Instant};
 
 const COALESCE_WINDOW_MS: u64 = 50;
 const DEFAULT_MAX_EVENTS_PER_BATCH: usize = 5000;
+/// Bounds overflow channel draining to one channel capacity so a busy producer cannot starve Overflow delivery.
+const MAX_OVERFLOW_DRAIN_ITEMS: usize = 8_192;
 #[cfg(target_os = "macos")]
 const MAX_TRACKED_CREATED_PATHS: usize = 16_384;
 
@@ -736,8 +738,12 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
             flush_at = None;
             #[cfg(target_os = "linux")]
             {
-                // Drain stale queued items to relieve channel pressure while preserving watch recovery and fatal signals.
-                while let Ok(queued) = rx.try_recv() {
+                // Drain at most one channel capacity of stale items so a live producer cannot
+                // starve Overflow notification, while preserving watch recovery and fatal signals.
+                for _ in 0..MAX_OVERFLOW_DRAIN_ITEMS {
+                    let Ok(queued) = rx.try_recv() else {
+                        break;
+                    };
                     match queued {
                         BatchItem::CrawlNewDir(dir) => linux_state.defer_crawl_dir(dir),
                         BatchItem::Overflow => linux_state.request_full_rescan(),
@@ -757,16 +763,15 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
                         BatchItem::Event(_) => {}
                     }
                 }
-                if let Err(message) = linux_state.recover_deferred_watches(&filter, &stop) {
-                    stop.store(true, Ordering::Release);
-                    emitter.emit(&WatcherToHostMessage::WatchError { id, message });
-                    return;
-                }
             }
             #[cfg(not(target_os = "linux"))]
             {
-                // Drain stale queued events after an overflow while preserving fatal signals and shallow-parent watches.
-                while let Ok(queued) = rx.try_recv() {
+                // Drain at most one channel capacity of stale queued events after an overflow
+                // while preserving fatal signals and shallow-parent watch registrations.
+                for _ in 0..MAX_OVERFLOW_DRAIN_ITEMS {
+                    let Ok(queued) = rx.try_recv() else {
+                        break;
+                    };
                     match queued {
                         BatchItem::WatchShallowParent(dir) => {
                             if let Ok(mut guard) = watcher.lock() {
@@ -797,10 +802,18 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
                     }
                 }
             }
+            // Notify the host immediately BEFORE any Linux watch-tree recovery walk so overflow
+            // reconciliation is never delayed behind an O(D+F) rescan.
             if let Some(c) = &canary {
                 c.note_native_delivery();
             }
             emitter.emit(&WatcherToHostMessage::Overflow { id });
+            #[cfg(target_os = "linux")]
+            if let Err(message) = linux_state.recover_deferred_watches(&filter, &stop) {
+                stop.store(true, Ordering::Release);
+                emitter.emit(&WatcherToHostMessage::WatchError { id, message });
+                return;
+            }
         }
         // Check deadline BEFORE recv_timeout so continuous writes can never starve a flush.
         if let Some(deadline) = flush_at {

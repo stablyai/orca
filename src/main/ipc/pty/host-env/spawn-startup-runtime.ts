@@ -71,7 +71,8 @@ export function resolveStartupRuntime(
     | 'shellOverride'
     | 'getSettings'
   >,
-  resolveOptions: typeof resolveLocalPtyOptions
+  resolveOptions: typeof resolveLocalPtyOptions,
+  options?: Parameters<typeof resolveLocalPtyOptions>[4]
 ) {
   const source = args.projectRuntimeSource
   // A live pane and a quoted launch already own their runtime; only a fresh plain start derives it.
@@ -102,7 +103,8 @@ export function resolveStartupRuntime(
               source.connectionId
             ),
       args.shellOverride,
-      process.env.COMSPEC || 'powershell.exe'
+      process.env.COMSPEC || 'powershell.exe',
+      options
     )
   return { workspace, terminalRuntimeOptions }
 }

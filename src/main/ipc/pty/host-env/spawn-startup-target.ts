@@ -17,6 +17,11 @@ import {
 } from '../../../daemon/providers/wsl/daemon-wsl-passive-restore-hold'
 import { msysDrivePathToWindows } from '../../../../shared/file-access/cross-platform-path'
 import { wslUncDirectoryExistsAsync } from '../../../wsl/filesystem/unc-path-access'
+import {
+  resolveAvailableWindowsTerminalShell,
+  WINDOWS_GIT_BASH_SHELL
+} from '../../../../shared/shell/launch/windows-terminal-shell'
+import { isGitBashAvailableAsync } from '../../../pty/shell-startup/git-bash'
 import { getCodexSelectionTargetForPty } from './codex-home'
 import { resolveStartupRuntime, type PtySpawnStartupArgs } from './spawn-startup-runtime'
 import { probeLocalStartupCwdDirectory } from './startup-cwd-directory-exists'
@@ -40,7 +45,19 @@ export type PtySpawnStartupTarget = {
 export async function resolvePtySpawnStartupTarget(
   args: PtySpawnStartupArgs
 ): Promise<PtySpawnStartupTarget> {
-  const { workspace, terminalRuntimeOptions } = resolveStartupRuntime(args, resolveLocalPtyOptions)
+  const rawShellCandidate =
+    args.plannedPty?.shellOverride ??
+    args.shellOverride ??
+    args.getSettings?.()?.terminalWindowsShell
+  const gitBashAvailable =
+    process.platform === 'win32' && rawShellCandidate?.trim() === WINDOWS_GIT_BASH_SHELL
+      ? await isGitBashAvailableAsync()
+      : undefined
+  const { workspace, terminalRuntimeOptions: resolvedRuntime } = resolveStartupRuntime(
+    args,
+    resolveLocalPtyOptions,
+    { gitBashAvailable }
+  )
   const startupArgs = workspace
     ? {
         ...args,
@@ -51,6 +68,14 @@ export async function resolvePtySpawnStartupTarget(
         ) => resolveTerminalStartupCwd(workspace.path, cwd, fallback)
       }
     : args
+  const plannedShellOverride = args.plannedPty
+    ? (resolveAvailableWindowsTerminalShell(args.plannedPty.shellOverride, gitBashAvailable) ??
+      undefined)
+    : undefined
+  const terminalRuntimeOptions =
+    args.plannedPty && plannedShellOverride !== args.plannedPty.shellOverride
+      ? { ...resolvedRuntime, shellOverride: plannedShellOverride }
+      : resolvedRuntime
   const heldWslDistro =
     args.wslStartHold && !args.preAdopted
       ? resolveWslSessionContext({
