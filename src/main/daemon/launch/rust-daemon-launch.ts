@@ -24,9 +24,18 @@ function rustDaemonCandidates(): string[] {
     'resourcesPath' in process && typeof process.resourcesPath === 'string'
       ? process.resourcesPath
       : null
+  const execDir = dirname(process.execPath)
+  const scriptArg = process.argv[1]
+  const scriptDir =
+    scriptArg && !scriptArg.startsWith('/$bunfs/') && !/^[A-Za-z]:\\~BUN\\/.test(scriptArg)
+      ? dirname(resolve(scriptArg))
+      : null
   return [
     ...(process.env.ORCA_TERMINAL_HOST_BIN ? [process.env.ORCA_TERMINAL_HOST_BIN] : []),
     ...(resourcesPath ? [join(resourcesPath, 'bin', binName)] : []),
+    ...(scriptDir ? [join(scriptDir, 'bin', binName), join(scriptDir, binName)] : []),
+    join(execDir, 'bin', binName),
+    join(execDir, binName),
     resolve(process.cwd(), 'native', 'orca-terminal-host', '.build', process.arch, binName),
     resolve(process.cwd(), 'native', 'orca-terminal-host', 'target', 'release', binName)
   ]
@@ -93,7 +102,7 @@ export async function resolveRustDaemonBinary(): Promise<string | null> {
   for (const candidate of rustDaemonCandidates()) {
     try {
       await access(candidate, mode)
-      if (isPackagedElectronWin32()) {
+      if (process.platform === 'win32' && isPackagedElectronWin32()) {
         const relocated = await relocatePackagedWindowsRustBinary(candidate)
         if (!relocated) {
           trackRustNativeDaemonLaunch({

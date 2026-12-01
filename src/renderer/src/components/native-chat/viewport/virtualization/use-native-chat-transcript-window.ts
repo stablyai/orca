@@ -190,6 +190,8 @@ export function useNativeChatTranscriptWindow({
     finishReaderTakeover,
     programmaticScrollMarks,
     holdJumpDrawnAbove: setJumpDrawnAbovePx,
+    itemKeys,
+    isVisible,
     transcriptKey
   })
   useNativeChatFallbackAnchor({
