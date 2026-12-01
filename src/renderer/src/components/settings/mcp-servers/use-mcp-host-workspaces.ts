@@ -93,10 +93,11 @@ export function useMcpHostWorkspacesCatalog(
   const removed = (flags & READY_REMOVED) !== 0
   const loading = flags !== CATALOGS_READY
 
-  const [retryingState, setRetryingState] = useState<{ hostId: ExecutionHostId; active: boolean }>({
-    hostId,
-    active: false
-  })
+  const [attempt, setAttempt] = useState<{
+    hostId: ExecutionHostId
+    active: boolean
+    settled: boolean
+  }>({ hostId, active: false, settled: false })
   const mountedRef = useRef(true)
   const requestIdRef = useRef(0)
   const activeRequestRef = useRef<{ hostId: ExecutionHostId; id: number } | null>(null)
@@ -109,41 +110,50 @@ export function useMcpHostWorkspacesCatalog(
     }
   }, [])
 
-  const refreshMissing = useCallback(() => {
-    if (activeRequestRef.current?.hostId === hostId) {
-      return
-    }
-    const store = useAppStore.getState()
-    const currentFlags = selectMcpHostCatalogFlags(store, hostId)
-    if ((currentFlags & READY_REMOVED) !== 0 || currentFlags === CATALOGS_READY) {
-      return
-    }
-    const tasks: Promise<unknown>[] = []
-    if ((currentFlags & READY_REPOS) === 0) {
-      tasks.push(
-        environmentId === null
-          ? store.fetchRepos({ runtimeEnvironmentId: null })
-          : store.fetchRuntimeEnvironmentRepos(environmentId)
-      )
-    }
-    if ((currentFlags & READY_FOLDERS) === 0) {
-      tasks.push(store.fetchFolderWorkspaces({ runtimeEnvironmentId: environmentId }))
-    }
-    if (tasks.length === 0) {
-      return
-    }
-    const id = ++requestIdRef.current
-    activeRequestRef.current = { hostId, id }
-    setRetryingState({ hostId, active: true })
-    void Promise.allSettled(tasks).finally(() => {
-      if (activeRequestRef.current?.id === id) {
-        activeRequestRef.current = null
-        if (mountedRef.current) {
-          setRetryingState({ hostId, active: false })
-        }
+  const refreshMissing = useCallback(
+    (manual: boolean) => {
+      if (activeRequestRef.current?.hostId === hostId) {
+        return
       }
-    })
-  }, [environmentId, hostId])
+      const store = useAppStore.getState()
+      const currentFlags = selectMcpHostCatalogFlags(store, hostId)
+      if ((currentFlags & READY_REMOVED) !== 0 || currentFlags === CATALOGS_READY) {
+        return
+      }
+      const tasks: Promise<unknown>[] = []
+      if ((currentFlags & READY_REPOS) === 0) {
+        tasks.push(
+          environmentId === null
+            ? store.fetchRepos({ runtimeEnvironmentId: null })
+            : store.fetchRuntimeEnvironmentRepos(environmentId)
+        )
+      }
+      if ((currentFlags & READY_FOLDERS) === 0) {
+        tasks.push(store.fetchFolderWorkspaces({ runtimeEnvironmentId: environmentId }))
+      }
+      if (tasks.length === 0) {
+        return
+      }
+      const id = ++requestIdRef.current
+      activeRequestRef.current = { hostId, id }
+      // Why: Retry stays hidden through the first load and shows only once an attempt has finished.
+      setAttempt((previous) => ({
+        hostId,
+        active: true,
+        settled: manual && previous.hostId === hostId && previous.settled
+      }))
+      void Promise.allSettled(tasks).finally(() => {
+        if (activeRequestRef.current?.id === id) {
+          activeRequestRef.current = null
+          if (mountedRef.current) {
+            setAttempt({ hostId, active: false, settled: true })
+          }
+        }
+      })
+    },
+    [environmentId, hostId]
+  )
+  const retry = useCallback(() => refreshMissing(true), [refreshMissing])
 
   useEffect(() => {
     if (activeRequestRef.current && activeRequestRef.current.hostId !== hostId) {
@@ -157,14 +167,14 @@ export function useMcpHostWorkspacesCatalog(
       return
     }
     attemptedHostRef.current = hostId
-    refreshMissing()
+    refreshMissing(false)
   }, [hostId, loading, refreshMissing, removed])
 
-  const retrying = retryingState.hostId === hostId && retryingState.active
+  const current = attempt.hostId === hostId
   return {
     loading,
-    retrying,
-    canRetry: loading && !removed,
-    retry: refreshMissing
+    retrying: current && attempt.active,
+    canRetry: loading && !removed && current && attempt.settled,
+    retry
   }
 }

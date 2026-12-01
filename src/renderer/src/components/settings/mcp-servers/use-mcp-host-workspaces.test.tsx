@@ -173,6 +173,7 @@ describe('useMcpHostWorkspacesLoading', () => {
     // Page entry retries the missing folder catalog once without looping if it fails again.
     localFolders.mockRejectedValueOnce(new Error('folders still failing'))
     const { result } = renderHook(() => useMcpHostWorkspacesCatalog({ kind: 'local' }))
+    expect(result.current.canRetry).toBe(false)
     await waitFor(() => {
       expect(localFolders).toHaveBeenCalledTimes(1)
       expect(result.current.retrying).toBe(false)
