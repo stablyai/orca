@@ -9064,7 +9064,9 @@
       "blocked": "Blocked",
       "failed": "Failed",
       "cancelled": "Cancelled",
-      "unknown": "Updating"
+      "unknown": "Updating",
+      "takenOver": "Taken over",
+      "takenOverFooter": "A task here was taken over. Open its workspace in the Orca app on your computer."
     },
     "bot": {
       "draft": "Draft",
