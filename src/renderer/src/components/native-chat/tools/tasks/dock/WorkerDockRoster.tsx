@@ -401,7 +401,7 @@ export function WorkerDockRoster(props: {
                 ) : null}
                 <WorkerDockElsewhereRows
                   entries={elsewhere.entries}
-                  separate={itemCounts.commands > 0}
+                  divided={itemCounts.commands > 0}
                   onOpen={(entry, opener) => props.onOpenElsewhere?.(entry, opener)}
                 />
               </div>

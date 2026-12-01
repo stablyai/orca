@@ -2,6 +2,7 @@ use crate::protocol::DaemonPidRecord;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::Path;
+use uuid::Uuid;
 
 #[derive(Debug)]
 pub enum EndpointError {
@@ -16,27 +17,41 @@ impl From<io::Error> for EndpointError {
 }
 
 #[cfg(unix)]
-pub use unix_impl::{DaemonListener, DaemonStream, DaemonWriteHalf};
+pub use unix_impl::{DaemonListener, DaemonStream, DaemonStreamCloser, DaemonWriteHalf};
 #[cfg(windows)]
-pub use win_impl::{DaemonListener, DaemonStream, DaemonWriteHalf};
+pub use win_impl::{DaemonListener, DaemonStream, DaemonStreamCloser, DaemonWriteHalf};
 
 pub fn write_secret_file(path: &Path, contents: &[u8]) -> io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    let tmp = path.with_extension(format!("tmp.{}", std::process::id()));
+    let nonce = &Uuid::new_v4().simple().to_string()[..8];
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("daemon");
+    let tmp = path.with_file_name(format!(".{file_name}.tmp.{}.{nonce}", std::process::id()));
     let mut opts = OpenOptions::new();
-    opts.write(true).create(true).truncate(true);
+    opts.write(true).create_new(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
         opts.mode(0o600);
     }
-    let mut f = opts.open(&tmp)?;
-    f.write_all(contents)?;
-    f.sync_all()?;
-    drop(f);
-    fs::rename(&tmp, path)?;
+    let write_res = (|| -> io::Result<()> {
+        let mut f = opts.open(&tmp)?;
+        f.write_all(contents)?;
+        f.sync_all()?;
+        Ok(())
+    })();
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    if let Err(err) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
     Ok(())
 }
 
@@ -50,13 +65,30 @@ pub fn write_pid_record(path: &Path, record: &DaemonPidRecord) -> io::Result<()>
 mod unix_impl {
     use super::*;
     use std::io::Read;
+    use std::os::fd::AsRawFd;
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::path::PathBuf;
-    use uuid::Uuid;
 
     pub struct DaemonReadHalf(UnixStream);
     pub struct DaemonWriteHalf(UnixStream);
+    pub struct DaemonStreamCloser(UnixStream);
+
+    impl DaemonStreamCloser {
+        pub fn close(&self) {
+            let _ = self.0.shutdown(std::net::Shutdown::Both);
+        }
+    }
+
+    impl DaemonWriteHalf {
+        pub fn try_clone_closer(&self) -> io::Result<DaemonStreamCloser> {
+            Ok(DaemonStreamCloser(self.0.try_clone()?))
+        }
+
+        pub fn set_write_timeout(&self, dur: Option<std::time::Duration>) -> io::Result<()> {
+            self.0.set_write_timeout(dur)
+        }
+    }
 
     impl Read for DaemonReadHalf {
         fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
@@ -94,8 +126,12 @@ mod unix_impl {
             let parent = canonical.parent().ok_or_else(|| {
                 io::Error::new(io::ErrorKind::InvalidInput, "socket path has no parent")
             })?;
+            let existed = parent.exists();
             fs::create_dir_all(parent)?;
-            let _ = fs::set_permissions(parent, fs::Permissions::from_mode(0o700));
+            // Only tighten permissions on directories we newly created; never chmod shared dirs like /tmp.
+            if !existed {
+                let _ = fs::set_permissions(parent, fs::Permissions::from_mode(0o700));
+            }
 
             let short_id = &Uuid::new_v4().simple().to_string()[..10];
             let private_path = parent.join(format!(".p{short_id}"));
@@ -117,38 +153,42 @@ mod unix_impl {
                 }
 
                 let Ok(before) = fs::symlink_metadata(&canonical) else {
-                    // Disappeared between hard_link and stat; retry hard_link.
                     continue;
                 };
-                match UnixStream::connect(&canonical) {
-                    Ok(_) => {
+                match probe_dead_unix_socket(&canonical) {
+                    ProbeResult::Alive => {
                         let _ = fs::remove_file(&private_path);
                         return Err(EndpointError::Occupied);
                     }
-                    Err(err)
-                        if matches!(
-                            err.kind(),
-                            io::ErrorKind::ConnectionRefused | io::ErrorKind::NotFound
-                        ) =>
-                    {
-                        let Ok(after) = fs::symlink_metadata(&canonical) else {
-                            continue;
-                        };
-                        if before.dev() != after.dev() || before.ino() != after.ino() {
-                            // Another daemon replaced the socket while we probed; re-probe.
-                            continue;
-                        }
-                        if let Err(rename_err) = fs::rename(&private_path, &canonical) {
-                            let _ = fs::remove_file(&private_path);
-                            return Err(EndpointError::Io(rename_err));
-                        }
-                        return Self::verify_ownership(listener, canonical, &own_meta);
-                    }
-                    Err(err) => {
+                    ProbeResult::Error(err) => {
                         let _ = fs::remove_file(&private_path);
                         return Err(EndpointError::Io(err));
                     }
+                    ProbeResult::Dead => {}
                 }
+                let Ok(after) = fs::symlink_metadata(&canonical) else {
+                    continue;
+                };
+                if before.dev() != after.dev() || before.ino() != after.ino() {
+                    continue;
+                }
+                // Re-probe with the same strict error classification to guard against recycled inodes.
+                match probe_dead_unix_socket(&canonical) {
+                    ProbeResult::Alive => {
+                        let _ = fs::remove_file(&private_path);
+                        return Err(EndpointError::Occupied);
+                    }
+                    ProbeResult::Error(err) => {
+                        let _ = fs::remove_file(&private_path);
+                        return Err(EndpointError::Io(err));
+                    }
+                    ProbeResult::Dead => {}
+                }
+                if let Err(rename_err) = fs::rename(&private_path, &canonical) {
+                    let _ = fs::remove_file(&private_path);
+                    return Err(EndpointError::Io(rename_err));
+                }
+                return Self::verify_ownership(listener, canonical, &own_meta);
             }
 
             let _ = fs::remove_file(&private_path);
@@ -174,11 +214,51 @@ mod unix_impl {
             self.listener.set_nonblocking(nonblocking)
         }
 
+        /// Waits up to `timeout_ms` for an incoming connection using poll(2) (zero busy-spin).
+        pub fn wait_readable(&self, timeout_ms: i32) -> io::Result<bool> {
+            let mut pfd = libc::pollfd {
+                fd: self.listener.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            };
+            // SAFETY: pfd is a valid 1-element pollfd for the live listener fd.
+            let rc = unsafe { libc::poll(&mut pfd, 1, timeout_ms) };
+            if rc < 0 {
+                let err = io::Error::last_os_error();
+                if err.kind() == io::ErrorKind::Interrupted {
+                    return Ok(false);
+                }
+                return Err(err);
+            }
+            Ok(rc > 0 && (pfd.revents & libc::POLLIN) != 0)
+        }
+
         pub fn accept(&self) -> io::Result<DaemonStream> {
             let (stream, _) = self.listener.accept()?;
             // On macOS/BSD, accepted sockets inherit O_NONBLOCK from the listener.
             stream.set_nonblocking(false)?;
             Ok(DaemonStream(stream))
+        }
+    }
+
+    enum ProbeResult {
+        Alive,
+        Dead,
+        Error(io::Error),
+    }
+
+    fn probe_dead_unix_socket(path: &Path) -> ProbeResult {
+        match UnixStream::connect(path) {
+            Ok(_) => ProbeResult::Alive,
+            Err(err)
+                if matches!(
+                    err.kind(),
+                    io::ErrorKind::ConnectionRefused | io::ErrorKind::NotFound
+                ) =>
+            {
+                ProbeResult::Dead
+            }
+            Err(err) => ProbeResult::Error(err),
         }
     }
 }
@@ -192,10 +272,28 @@ mod win_impl {
     };
     use std::io::Read;
     use std::sync::Arc;
+    use std::thread;
+    use std::time::Duration;
 
-    // interprocess::local_socket::Stream implements Read/Write on &Stream safely and concurrently.
+    // On Windows, control sockets read+write in lockstep (request -> response), while stream
+    // sockets only write after the hello handshake — so ReadFile and WriteFile never overlap.
     pub struct DaemonReadHalf(Arc<Stream>);
     pub struct DaemonWriteHalf(Arc<Stream>);
+    pub struct DaemonStreamCloser;
+
+    impl DaemonStreamCloser {
+        pub fn close(&self) {}
+    }
+
+    impl DaemonWriteHalf {
+        pub fn try_clone_closer(&self) -> io::Result<DaemonStreamCloser> {
+            Ok(DaemonStreamCloser)
+        }
+
+        pub fn set_write_timeout(&self, _dur: Option<std::time::Duration>) -> io::Result<()> {
+            Ok(())
+        }
+    }
 
     impl Read for DaemonReadHalf {
         fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
@@ -233,7 +331,9 @@ mod win_impl {
             let listener = ListenerOptions::new().name(name).create_sync().map_err(|err| {
                 if matches!(
                     err.kind(),
-                    io::ErrorKind::AddrInUse | io::ErrorKind::AlreadyExists
+                    io::ErrorKind::AddrInUse
+                        | io::ErrorKind::AlreadyExists
+                        | io::ErrorKind::PermissionDenied
                 ) {
                     EndpointError::Occupied
                 } else {
@@ -250,6 +350,11 @@ mod win_impl {
                 ListenerNonblockingMode::Neither
             };
             self.listener.set_nonblocking(mode)
+        }
+
+        pub fn wait_readable(&self, timeout_ms: i32) -> io::Result<bool> {
+            thread::sleep(Duration::from_millis(timeout_ms.clamp(10, 50) as u64));
+            Ok(true)
         }
 
         pub fn accept(&self) -> io::Result<DaemonStream> {

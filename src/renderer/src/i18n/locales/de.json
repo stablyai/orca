@@ -929,7 +929,8 @@
         "gitBlameKeywordBlame": "blame",
         "gitBlameKeywordAuthor": "Autor",
         "gitBlameKeywordCommit": "Commit",
-        "gitBlameToggleDescription": "Autor und Alter der Zeile am Cursor anzeigen. Klicke darauf, um den Commit zu öffnen."
+        "gitBlameToggleDescription": "Autor und Alter der Zeile am Cursor anzeigen. Klicke darauf, um den Commit zu öffnen.",
+        "antigravityToggleDescription": "Standardmäßig deaktiviert. Von Antigravity nicht offiziell unterstützt; Aktivierung nach eigenem Ermessen."
       },
       "menuBarIcon": {
         "description": "Eine Orca-Verknüpfung und eine Aktivitätsanzeige in der macOS-Menüleiste anzeigen.",
@@ -6118,7 +6119,8 @@
             "staleCodexSessions_one": "{{count}} Codex-Sitzung verwendet noch das alte Konto.",
             "staleCodexSessions_other": "{{count}} Codex-Sitzungen verwenden noch das alte Konto.",
             "windowWeeks": "{{value0}} Wo.",
-            "museUsageMenu": "Muse-Nutzung"
+            "museUsageMenu": "Muse-Nutzung",
+            "antigravityUsageMenu": "Antigravity-Nutzung"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Konto verbinden",
@@ -6550,9 +6552,8 @@
             "showUsed": "Verbrauchte Nutzung anzeigen"
           },
           "AntigravityUsageNoticeRow": {
-            "notShownCompact": "Nicht angezeigt",
-            "notShown": "Nicht angezeigt, gemäß Googles Vorgaben",
-            "why": "Um Googles Vorgaben zu folgen, liest Orca das aktuelle Kontingent von Antigravity nicht aus. Wenn es aufgebraucht ist, erhältst du trotzdem einen Hinweis."
+            "aboutAria": "Über die Antigravity-Nutzung",
+            "whyOptIn": "Standardmäßig deaktiviert. Antigravity funktioniert in Orca auch ohne diese Option normal."
           }
         }
       },
@@ -10442,9 +10443,6 @@
           "repair": "Erneut koppeln…",
           "serverAccessRevoked": "Zugriff widerrufen",
           "pairedTwice": "Derselbe Server wie {{value0}}, zweimal gekoppelt. Einen Eintrag entfernen, damit seine Projekte bearbeitet werden können.",
-          "removeDefaultServerDescription": "Dieser Server ist der Standard-Host für neue Projekte. Vor dem Entfernen unter „Neue Projekte öffnen auf“ einen anderen auswählen. Bestehende Host-Sitzungen bleiben unverändert.",
-          "connectedNewProjectsHint": "Mit {{value0}} verbunden. Um dort standardmäßig neue Projekte zu erstellen, diesen Host unter „Neue Projekte öffnen auf“ auswählen.",
-          "removeDefaultServerBlocked": "Dieser Server ist der Standard-Host für neue Projekte. Vor dem Entfernen unter „Neue Projekte öffnen auf“ einen anderen auswählen.",
           "serverReplaced": "{{value0}} ist nicht der Orca-Server, mit dem dieser Computer gekoppelt wurde: Orca verbindet sich als ein anderer SSH-Benutzer mit dem Host oder dessen Server wurde neu installiert. Öffne hier das Menü ⋯ und wähle „Vergessen…“. Verbinde dann den SSH-Host, um ihn mit seinem aktuellen Server zu koppeln.",
           "6f303a89a3": "Server wechseln",
           "4ae8a4a381": "Server entfernen"
@@ -11476,7 +11474,11 @@
             "c29089716e": "Kimi-Nutzung",
             "96e32c1118": "MiniMax-Nutzung",
             "e8d2710689": "Muse-Nutzung",
-            "aff6e6afdf": "IDE-Schriftart"
+            "aff6e6afdf": "IDE-Schriftart",
+            "ba1f9d39a6": "Antigravity-Nutzung",
+            "antigravityUsageDescription": "Antigravity-Nutzung in der Statusleiste anzeigen (standardmäßig aus, optional).",
+            "antigravityKeyword": "antigravity",
+            "51b0ccd6a2": "google"
           }
         },
         "auto": {
@@ -13118,9 +13120,7 @@
         "providerAccountScope": {
           "remoteServer": "Entfernter Server: {{value0}}",
           "remoteServerRateLimit": "Das API-Kontingent für {{value0}} wird über die CLI auf diesem entfernten Server abgerufen. Um das Kontingent eines anderen Hosts anzuzeigen, diesen im Menü „Host“ oben in den Einstellungen auswählen.",
-          "localRateLimit": "Das API-Kontingent für {{value0}} wird über die CLI auf diesem Desktop-Client abgerufen. Um das Kontingent eines Servers anzuzeigen, diesen im Menü „Host“ oben in den Einstellungen auswählen.",
-          "remoteServerCredentialsNewProjects": "Zugangsdaten und Kontoprüfungen für diesen Anbieter werden von diesem entfernten Server verwaltet. Für einen anderen Host die Option Einstellungen > Entfernte Orca-Server > Neue Projekte öffnen auf ändern.",
-          "localCredentialsNewProjects": "Zugangsdaten und Kontoprüfungen für diesen Anbieter werden von diesem Desktop-Client verwaltet. Für einen Server die Option Einstellungen > Entfernte Orca-Server > Neue Projekte öffnen auf ändern."
+          "localRateLimit": "Das API-Kontingent für {{value0}} wird über die CLI auf diesem Desktop-Client abgerufen. Um das Kontingent eines Servers anzuzeigen, diesen im Menü „Host“ oben in den Einstellungen auswählen."
         },
         "settingOwnership": {
           "clientDefault": "Client-Standard",
@@ -13549,8 +13549,7 @@
           "headlessServeHelp": "Remote-Updates sind aus: Dieser Server führt orca serve ohne Update-Supervisor aus und kann sich daher nicht selbst in einer neuen Version neu starten. Aktualisiere Orca auf dem Server und starte dann den Dienst neu.",
           "systemPackageHelp": "Remote-Updates sind aus: Orca wurde auf diesem Server über ein Systempaket oder einen anderen Installer installiert, der es auch aktualisieren muss. Aktualisiere es auf demselben Weg, zum Beispiel mit apt oder dnf bei einem .deb- oder .rpm-Paket.",
           "devBuildHelp": "Remote-Updates sind aus: Dieser Server führt einen Entwicklungs-Build aus. Aktualisiere ihn über seinen Quellcode-Checkout.",
-          "legacyHelp": "Remote-Updates sind für diesen Server nicht verfügbar. Orca auf dem Server-Host aktualisieren.",
-          "managedOverSshHelp": "Dieser Desktop aktualisiert diesen Server über SSH. In dessen Zeile unter „Entfernte Orca-Server“ auf „Aktualisieren“ klicken."
+          "legacyHelp": "Remote-Updates sind für diesen Server nicht verfügbar. Orca auf dem Server-Host aktualisieren."
         },
         "BrowserLinkRoutingSetting": {
           "description": "http(s)-Links aus ganz Orca im integrierten Browser von Orca öffnen. Anmeldeseiten und {{shortcut}} verwenden immer den Systembrowser.",
@@ -14313,7 +14312,6 @@
             "stopIncomplete": "Nicht abgeschlossen: Orca konnte nicht bestätigen, dass der aktuelle Server beendet wurde, und hat das Update daher nicht gestartet. Vor einem erneuten Versuch orcad.log im Installationsordner des Servers unter ~/.orca-remote auf dem Host prüfen.",
             "rollbackStopIncomplete": "Nicht abgeschlossen: Orca konnte nicht bestätigen, dass der aktuelle Server beendet wurde, und hat daher nicht zurückgesetzt. Vor einem erneuten Versuch orcad.log im Installationsordner des Servers unter ~/.orca-remote auf dem Host prüfen.",
             "failed": "Orca konnte diesen Vorgang auf dem Server nicht abschließen. Erneut versuchen.",
-            "defaultServer": "Nicht abgeschlossen: Dieser Server ist der Standard-Host für neue Projekte. Vor dem Stoppen unter „Neue Projekte öffnen auf“ einen anderen Host auswählen.",
             "wslMoveRunning": "Nicht abgeschlossen: Ein Projekt wird auf diesen Server verschoben. Orca aktualisiert ihn, sobald der Vorgang abgeschlossen ist.",
             "recoveryRequired": "Nicht abgeschlossen: Ein unterbrochenes Update oder ein unterbrochener Stopp blockiert diesen Host. „Wiederherstellen“ oder „Stoppen abbrechen“ verwenden, falls Orca dies anbietet, und dann erneut versuchen.",
             "snapshotSpace": "Nicht abgeschlossen: Auf diesem Host ist kein Platz für die Kopie, die Orca vor dem Update anlegt. Speicherplatz auf dem Host freigeben und dann erneut versuchen.",
@@ -14621,19 +14619,14 @@
           "sshTunnelChip": "SSH-Tunnel",
           "sshDialogTitle": "{{name}} über SSH verbinden",
           "sshDialogDescription": "Diese Option verwenden, wenn der Server nicht direkt erreichbar ist. Orca öffnet einen Tunnel über einen SSH-Host.",
-          "defaultHostLabel": "Neue Projekte öffnen auf",
           "thisComputer": "Dieser Computer",
-          "defaultHostHelp": "Bestehende Projekte bleiben an ihrem bisherigen Speicherort.",
-          "defaultHostWebHelp": "Dieser Browser öffnet neue Projekte auf dem ausgewählten Server.",
           "updateAll": "Alle aktualisieren",
           "updatesCount_other": "{{count}} Aktualisierungen verfügbar",
-          "shareRowHint": "Einem anderen Orca die Verbindung hierher ermöglichen.",
           "manageShare": "Verwalten",
           "share": "Teilen",
           "serversCaption": "Server",
           "updatesCount_one": "{{count}} Aktualisierungen verfügbar",
           "addServer": "Server hinzufügen",
-          "moreWaysToAdd": "Weitere Möglichkeiten zum Hinzufügen eines Servers",
           "pasteAccessLink": "Zugriffslink einfügen",
           "checkForUpdates": "Nach Updates suchen",
           "movePaused": "Verschieben pausiert",
@@ -14646,9 +14639,7 @@
           "loopbackTip": "Eine 127.0.0.1-Adresse funktioniert nur über einen SSH-Tunnel.",
           "lastSeen": "Zuletzt gesehen {{when}}",
           "retry": "Erneut versuchen",
-          "pasteAccessLinkHelp": "Mit Orca koppeln, das bereits auf einem anderen Rechner läuft.",
           "cloudVm": "Cloud-VM",
-          "cloudVmHelp": "Wird für jeden Arbeitsbereich aus einem Umgebungsrezept erstellt.",
           "addDescriptionShort": "Den Zugriffslink aus „Diesen Computer freigeben“ auf dem anderen Rechner einfügen.",
           "installHostPlaceholder": "Einen SSH-Host ohne Orca auswählen",
           "oneActiveLink": "1 aktiver Link",
@@ -14657,11 +14648,9 @@
           "shownAs": "Anderen als {{name}} angezeigt",
           "editName": "Bearbeiten",
           "close": "Schließen",
-          "noSavedServers": "Keine gespeicherten Server",
           "hideError": "Fehler ausblenden",
           "showError": "Fehler anzeigen",
           "neverConnected": "Noch nie verbunden",
-          "defaultHostEmptyLine": "Neue Projekte werden auf diesem Computer geöffnet, bis ein Server hinzugefügt wird.",
           "installNamePlaceholder": "Wie der SSH-Host",
           "setUpDone": "Orca ist auf {{name}} eingerichtet.",
           "settingUpInBackground": "Orca wird im Hintergrund auf {{name}} eingerichtet. Sobald die Einrichtung abgeschlossen ist, erscheint der Server in der Liste.",
@@ -15218,7 +15207,7 @@
             "reset": "Zeit bis zum Zurücksetzen, z. B. 3h 15m",
             "resetAt": "Uhrzeit des Zurücksetzens, z. B. 20:50",
             "optional": "entfällt, wenn ein Platzhalter darin leer ist",
-            "namedUsagePools": "benannte Nutzungskontingente, z. B. Cursor-Tarifkontingente"
+            "namedUsagePools": "benannte Nutzungspools, z. B. Antigravity- und Cursor-Tarifpools"
           }
         },
         "RepositoryRemoveProjectSection": {
@@ -18074,7 +18063,6 @@
           "resolveConflictGuidance": "Vor dem erneuten Öffnen den Konflikt in Git lösen oder eine Seite wiederherstellen."
         },
         "EditorPanelHeader": {
-          "fb8331694e": "Vorschau seitlich öffnen",
           "4157f3cbf3": "Markdown-Vorschau öffnen",
           "269ce4842b": "Relativen Pfad kopieren",
           "7c08a1f990": "Pfad kopieren",
@@ -25791,6 +25779,10 @@
         "unsavedLogin": "agy (frühere Anmeldung)",
         "freshRestarts_one": "{{count}} beginnt ein neues Gespräch, weil Orca nicht weiß, in welchem sie war.",
         "freshRestarts_other": "{{count}} beginnen neue Gespräche, weil Orca nicht weiß, in welchen sie waren."
+      },
+      "usageMeter": {
+        "title": "Antigravity-Nutzung anzeigen",
+        "description": "Von Antigravity nicht offiziell unterstützt. Aktivierung nach eigenem Ermessen."
       }
     },
     "claude": {
@@ -27391,7 +27383,12 @@
       "botsOffByTeam": "Bots sind vom Team ausgeschaltet, daher hat Orca diese Ausführung übersprungen.",
       "botMissing": "Der Bot, als der diese Automatisierung läuft, existiert nicht mehr.",
       "botFolderMissing": "Der Ordner des Bots ist nicht mehr verfügbar.",
-      "botPaused": "{{bot}} ist pausiert, daher hat Orca diesen Lauf übersprungen."
+      "botPaused": "{{bot}} ist pausiert, daher hat Orca diesen Lauf übersprungen.",
+      "earlierRunQueued": "Ein früherer geplanter Lauf wartete noch auf seinen Start, daher hat Orca diesen übersprungen.",
+      "precheckDidNotExit": "Die Vorprüfung wurde nicht innerhalb von {{seconds}} s beendet.",
+      "newWorkspaceDidNotStart": "Der neue Arbeitsbereich und sein Agent sind nicht innerhalb von {{seconds}} s gestartet.",
+      "chatDidNotTakeRun": "Der Chat des Agenten hat diesen Lauf nicht innerhalb von {{seconds}} s angenommen.",
+      "terminalDidNotStart": "Das Terminal des Agenten ist nicht innerhalb von {{seconds}} s gestartet."
     },
     "extraAgentArgs": {
       "errors": {
@@ -28775,7 +28772,11 @@
           "linked": "{{chat}} hat {{link}} mit {{items}} verknüpft"
         },
         "anotherChat": "Ein anderer Chat",
-        "anotherAgent": "Ein anderer Agent"
+        "anotherAgent": "Ein anderer Agent",
+        "forBotLead": "Für",
+        "forBot": "Für {{name}}",
+        "itemUpdate": "Eintrag-Update",
+        "itemUpdateForBot": "Eintrag-Update, für {{name}}"
       },
       "chatFallback": "Chat",
       "comment": {
@@ -28898,6 +28899,7 @@
         "changeAnswer": "{{question}}: {{answer}}. Antwort ändern",
         "heldImagesLimit": "Deine Antworten gehen als ein Kommentar, der höchstens {{max}} Bilder aufnimmt. Sende zuerst die bisher gehaltenen Antworten oder entferne einige.",
         "heldSkillsLimit": "Deine Antworten gehen als ein Kommentar, der höchstens {{max}} Skills aufnimmt. Sende zuerst die bisher gehaltenen Antworten oder entferne einige.",
+        "heldTextLimit": "Deine Antworten gehen als ein Kommentar, der höchstens {{max}} Zeichen aufnimmt. Kürze eine Antwort und versuche es erneut.",
         "suggested": "Vorgeschlagen"
       },
       "readMoreClosedFailed": "Weitere geschlossene Einträge konnten nicht gelesen werden",
@@ -31146,5 +31148,25 @@
     "itemNeedsYou": "Braucht dich",
     "accessContextExpires": "Zugriffsanfrage · {{source}} · Läuft ab in {{left}}",
     "toDo": "Offen"
+  },
+  "antigravity": {
+    "usage": {
+      "toast": {
+        "enabledTitle": "Antigravity-Nutzung aktiviert",
+        "enabledDescription": "Jederzeit über das Nutzungsmenü deaktivierbar.",
+        "disabledTitle": "Antigravity-Nutzung deaktiviert",
+        "disabledDescription": "Antigravity funktioniert in Orca weiterhin normal."
+      },
+      "disclaimer": {
+        "title": "Antigravity-Nutzung anzeigen?",
+        "body": "Das Abfragen der Antigravity-Nutzung aus externen Apps wird nicht offiziell unterstützt und ist daher standardmäßig deaktiviert. Aktivieren Sie es nur, wenn Sie damit einverstanden sind.",
+        "reassure": "Antigravity funktioniert in Orca auch ohne diese Option normal.",
+        "cancel": "Abbrechen",
+        "confirm": "Aktivieren"
+      },
+      "submenuNote": "Nicht offiziell unterstützt. Nach eigenem Ermessen aktiviert.",
+      "turnOff": "Nutzung ausschalten",
+      "turnOnAction": "Aktivieren…"
+    }
   }
 }

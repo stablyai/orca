@@ -41,6 +41,7 @@ type ProjectComboboxProps = {
 
 const ADD_PROJECT_KEY = 'add-project'
 const MANAGE_PROJECTS_KEY = 'manage-projects'
+const NON_DEFAULT_PROJECT_KEYS: ReadonlySet<string> = new Set([MANAGE_PROJECTS_KEY])
 const ROOT_ATTRIBUTE = 'data-project-combobox-root'
 
 function preventInsideControlDismiss(event: {
@@ -100,7 +101,7 @@ export default function ProjectCombobox({
     inputRef,
     listId,
     setListNode
-  } = useTypeAheadCombobox(deriveRowKeys)
+  } = useTypeAheadCombobox(deriveRowKeys, { nonDefaultKeys: NON_DEFAULT_PROJECT_KEYS })
 
   const close = useCallback((): void => {
     setCascadeOpen(false)

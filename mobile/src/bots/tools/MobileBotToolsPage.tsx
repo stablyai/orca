@@ -107,12 +107,14 @@ export function MobileBotToolsPage(props: {
   online: boolean
   onBack: () => void
   showToast: (message: string, durationMs?: number) => void
+  /** The route's reads: the host's notices read the tools again (a lost sign-in found). */
+  reads?: number
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const mcpServersRelayed = useRouteRelaysCapability(MCP_SERVERS_RUNTIME_CAPABILITY)
   const banner = <MobileBotSettingsOffline hostName={props.hostName} client={props.client} />
-  const page = useBotToolsPage(props.client, props.bot.id)
+  const page = useBotToolsPage(props.client, props.bot.id, 'all', props.reads)
   const [opened, setOpened] = useState<Opened | null>(null)
   const [adding, setAdding] = useState(false)
   useBackClaim(() => {
