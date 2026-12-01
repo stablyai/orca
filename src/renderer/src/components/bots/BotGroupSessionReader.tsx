@@ -38,12 +38,13 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
       ),
     [indexJournal, controller.journalItems, controller.submissions, turn.operationIds]
   )
-  const { readCurrent, hasOlder, loadingOlder, loadOlder } = controller
+  const { readCurrent, hasOlder, loadingOlder, loadOlder, stoppedOlderPage } = controller
   useEffect(() => {
     if (
       readCurrent &&
       hasOlder &&
       !loadingOlder &&
+      !stoppedOlderPage &&
       // Page only for a turn the session admitted; queued or refused ones have no older rows to find.
       turn.operationIds.some(
         (id) =>
@@ -60,6 +61,7 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     readCurrent,
     hasOlder,
     loadingOlder,
+    stoppedOlderPage,
     loadOlder,
     turn.operationIds,
     groupTurnItems,

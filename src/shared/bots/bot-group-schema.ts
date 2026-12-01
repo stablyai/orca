@@ -50,8 +50,11 @@ const BotGroupTurnSchema = lazyZodSchema(() =>
     /** The finished reply, saved when the turn ended; null when it ended without one. Absent while
      *  the turn runs, and on turns saved before replies were. */
     reply: z.string().nullable().optional(),
+    replyAt: z.number().optional(),
+    replyMessageId: z.string().optional(),
     /** Its answer to another member's request: sent as mail, so its own chat shows only the call. */
     answer: z.string().optional(),
+    answerAt: z.number().optional(),
     /** The members its reply named, saved as their hand-offs were reserved: a replay wakes none. */
     handedOff: z.array(z.string()).optional(),
     /** The members it sent peer requests to: its @mentions of them wake no second turn. */
@@ -79,6 +82,9 @@ export const BotGroupRemoteAskSchema = lazyZodSchema(() =>
         z.object({
           kind: z.literal('answer'),
           text: z.string(),
+          messageId: z.string().optional(),
+          receivedAt: z.number().nullable().optional(),
+          receivedSequence: z.number().optional(),
           /** Shortened here; the whole answer is in this computer's mail. */
           truncated: z.literal(true).optional()
         }),

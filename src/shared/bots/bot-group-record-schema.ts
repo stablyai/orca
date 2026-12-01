@@ -100,6 +100,29 @@ export const BotGroupLatestSchema = lazyZodSchema(() =>
   })
 )
 
+const BotGroupReplyPreviewSchema = lazyZodSchema(() => {
+  const base = BotGroupLatestSchema.pick({ text: true }).extend({
+    at: z.number().nullable(),
+    botId: z.string(),
+    messageId: z.string(),
+    sequence: z.number().int().positive()
+  })
+  return z.union([
+    base.extend({
+      source: z.literal('turn').optional(),
+      operationId: z.string(),
+      replyMessageId: z.string().optional()
+    }),
+    base.extend({
+      source: z.literal('mail'),
+      environmentId: z.string(),
+      requestId: z.string(),
+      receivedSequence: z.number().optional(),
+      replyMessageId: z.string().optional()
+    })
+  ])
+})
+
 export const BotGroupSchema = lazyZodSchema(() =>
   z.object({
     id: z.string().min(1),
@@ -121,7 +144,8 @@ export const BotGroupSchema = lazyZodSchema(() =>
     /** Listed beside the record, never in it: its place in the sidebar, set by a drag. */
     sidebarOrder: z.number().int().nonnegative().optional(),
     /** Listed beside the record, never in it. Older hosts list neither. */
-    latest: BotGroupLatestSchema.optional()
+    latest: BotGroupLatestSchema.optional(),
+    replyPreviews: z.array(BotGroupReplyPreviewSchema).optional()
   })
 )
 
@@ -142,7 +166,8 @@ export const LegacyBotGroupSchema = lazyZodSchema(() =>
     folder: true,
     folderWorkspaceId: true,
     sidebarOrder: true,
-    latest: true
+    latest: true,
+    replyPreviews: true
   }).extend({ anchorSessionId: z.string().min(1) })
 )
 

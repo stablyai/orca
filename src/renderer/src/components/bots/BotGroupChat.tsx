@@ -44,6 +44,7 @@ import {
   writeNativeChatDraftCache
 } from '../native-chat/drafts/native-chat-draft-views'
 import type { NativeChatComposerHandle } from '../native-chat/composer/native-chat-composer-types'
+import { useBotGroupReplyJump, useBotGroupReplyReveal } from './bot-group-reply-reveal'
 
 const EMPTY_MESSAGES: BotGroupMessage[] = []
 
@@ -78,6 +79,7 @@ export function BotGroupChat({
   const bots = useBots()
 
   const [error, setError] = useState<string | null>(null)
+  const replyReveal = useBotGroupReplyReveal(tabId)
   const [sessions, setSessions] = useState<ReadonlyMap<string, BotGroupSession>>(() => new Map())
   const report = useCallback(
     (sessionId: string, session: BotGroupSession | null) =>
@@ -92,12 +94,8 @@ export function BotGroupChat({
       }),
     []
   )
-  const { data, apply, loadEarlier } = useBotGroupTranscript(
-    place?.group,
-    threadId,
-    isVisible,
-    setError
-  )
+  const transcript = useBotGroupTranscript(place?.group, threadId, isVisible, setError, replyReveal)
+  const { data, apply, loadEarlier } = transcript
   const group = data?.group ?? found
   const fileContexts = useBotGroupFileContexts(bots, group, tabId)
   const roomContext = (group && fileContexts.get(group.id)) ?? null
@@ -185,6 +183,16 @@ export function BotGroupChat({
     isWorking: working,
     isVisible
   })
+  const { missingReply, clearMissingReply, revealReplyId, revealOperationId } =
+    useBotGroupReplyJump({
+      tabId,
+      replyReveal,
+      transcript,
+      follow,
+      sessions,
+      error,
+      visible: isVisible && isFocusedGroup
+    })
   const roomLinkContext = roomContext?.fileLinkContext ?? null
   const linkContextFor = useBotGroupLinkContextFor(fileContexts, roomLinkContext)
   const surface = useNativeChatSurface({
@@ -318,7 +326,7 @@ export function BotGroupChat({
                   </div>
                 ) : (
                   messages.map((message) => (
-                    <div key={message.id} className="space-y-5">
+                    <div key={message.id} data-group-post={message.id} className="space-y-5">
                       {ownerRows.has(message.id) ? (
                         <MessageRow
                           message={ownerRows.get(message.id)!}
@@ -341,6 +349,9 @@ export function BotGroupChat({
                           roomLinks={roomLinks}
                           roomRows={rows}
                           session={sessions.get(turn.sessionId)}
+                          revealReplyId={
+                            turn.operationId === revealOperationId ? revealReplyId : undefined
+                          }
                           onStop={stop}
                           onReply={reply}
                           scrollMessageToTop={follow.scrollMessageToTop}
@@ -369,7 +380,20 @@ export function BotGroupChat({
           isWorking={working}
           canSend={Boolean(group)}
           onStop={() => stop()}
-          notices={error ? [{ key: 'bot-group-error', kind: 'error', text: error }] : []}
+          notices={[
+            ...(error ? [{ key: 'bot-group-error', kind: 'error' as const, text: error }] : []),
+            ...(missingReply
+              ? [
+                  {
+                    key: 'bot-group-reply-missing',
+                    kind: 'host' as const,
+                    tone: 'warning' as const,
+                    text: t('bots.groups.replyUnavailable', 'That reply could not be found.'),
+                    onDismiss: clearMissingReply
+                  }
+                ]
+              : [])
+          ]}
         />
       </NativeChatSurface>
     </NativeChatPaneFileDropSurface>

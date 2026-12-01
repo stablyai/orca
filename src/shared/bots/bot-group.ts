@@ -9,6 +9,7 @@ import { remoteAnswerLines, remoteMemberAsked } from './bot-group-remote-context
 import type { BotGroup, BotGroupMember, BotGroupMessage } from './bot-group-schema'
 
 export {
+  BotGroupList,
   BotGroupCreate,
   BotGroupRead,
   BotGroupUpdate,
@@ -19,6 +20,8 @@ export {
   BotGroupRenameThread,
   BotGroupDelete
 } from './bot-group-command-schemas'
+
+export { botGroupCompletedReply, botGroupCompletedText } from './bot-group-completed-reply'
 
 export {
   BotGroupReplyMode,
@@ -225,30 +228,6 @@ export function botGroupTurnItems(
   workerDispatchIds: readonly string[] = []
 ): AgentJournalRenderItem[] {
   return indexBotGroupJournal(snapshot)(operationId, workerDispatchIds)
-}
-
-export function botGroupCompletedText(items: readonly AgentJournalRenderItem[]): string | null {
-  return botGroupCompletedReply(items)?.text ?? null
-}
-
-/** A turn's finished reply (`text` cut for room history, `full` whole) and when it finished; null
- *  until it completes with text. */
-export function botGroupCompletedReply(
-  items: readonly AgentJournalRenderItem[]
-): { text: string; full: string; completedAt: number | undefined } | null {
-  const turn = items.find((item) => item.body.kind === 'turn')
-  if (turn?.body.kind !== 'turn' || turn.body.state !== 'completed') {
-    return null
-  }
-  const completedAt = turn.body.completedAt
-  const full = items
-    .flatMap((item) =>
-      item.body.kind === 'message' && item.body.role === 'assistant'
-        ? item.body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
-        : []
-    )
-    .join('\n')
-  return full ? { text: full.slice(-16_000), full, completedAt } : null
 }
 
 /** What a member has not seen: posts and replies since it was last asked (all, if new), newest kept

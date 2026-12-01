@@ -3,6 +3,7 @@ import {
   oldestStructuredAgentSessionCursor,
   type StructuredAgentSessionAction
 } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
+import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { StructuredAgentSessionReadSnapshot } from './structured-agent-session-read-owner-contract'
 import type { NativeChatOlderPageResult } from '../../../viewport/history/native-chat-pagination'
 import { readStructuredAgentSessionOlderPage } from './structured-agent-session-older-page-read'
@@ -36,28 +37,43 @@ export function createStructuredAgentSessionOlderPageLoader({
     if (shouldStop()) {
       return Promise.resolve('superseded')
     }
-    if (!oldestStructuredAgentSessionCursor(getSnapshot().state) || !getSnapshot().state.hasOlder) {
+    const snapshot = getSnapshot()
+    if (!snapshot.state.hasOlder) {
       return Promise.resolve('exhausted')
     }
-    setSnapshot({ ...getSnapshot(), loadingOlder: true })
+    const generation = snapshot.olderHistoryGeneration
+    if (!oldestStructuredAgentSessionCursor(snapshot.state)) {
+      setSnapshot({ ...snapshot, stoppedOlderPage: { cursor: null, generation } })
+      return Promise.resolve('exhausted')
+    }
+    let cursor: AgentJournalCursor | null = null
+    setSnapshot({ ...snapshot, loadingOlder: true })
     const promise = readStructuredAgentSessionOlderPage({
       target,
       sessionId,
       getState: () => getSnapshot().state,
       apply,
-      shouldStop
+      shouldStop,
+      onReadCursor: (requested) => {
+        cursor = requested
+      }
     })
     const page = { shouldStop, promise }
     olderPage = page
-    void page.promise.finally(() => {
+    void page.promise.then((result) => {
       if (olderPage !== page) {
         return
       }
       olderPage = null
       if (!shouldStop()) {
-        if (getSnapshot().loadingOlder) {
-          setSnapshot({ ...getSnapshot(), loadingOlder: false })
-        }
+        setSnapshot({
+          ...getSnapshot(),
+          loadingOlder: false,
+          stoppedOlderPage:
+            result === 'failed' || result === 'unchanged' || result === 'exhausted'
+              ? { cursor, generation }
+              : undefined
+        })
       }
     })
     return page.promise

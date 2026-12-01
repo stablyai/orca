@@ -1,3 +1,4 @@
+import { oldestStructuredAgentSessionCursor } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { useAppStore } from '@/store'
 import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-chat-pane-lifetime'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
@@ -76,10 +77,19 @@ export function useStructuredAgentSessionRead(args: {
     })
   }, [isViewed, observationKey, owner, sessionId, snapshot.state.cursor, target])
 
+  const stoppedPage = snapshot.stoppedOlderPage
+  const oldest = stoppedPage ? oldestStructuredAgentSessionCursor(snapshot.state) : null
+  const stoppedOlderPage =
+    stoppedPage?.generation === snapshot.olderHistoryGeneration &&
+    stoppedPage.cursor?.sequence === oldest?.sequence &&
+    stoppedPage.cursor?.epoch === oldest?.epoch
+      ? stoppedPage
+      : undefined
   return {
     state: snapshot.state,
     readCurrent: snapshot.current,
     loadingOlder: snapshot.loadingOlder,
+    stoppedOlderPage,
     olderHistoryGeneration: snapshot.olderHistoryGeneration,
     initialHistoryAutoLoad: snapshot.initialHistoryAutoLoad,
     loadOlder: owner.loadOlder,

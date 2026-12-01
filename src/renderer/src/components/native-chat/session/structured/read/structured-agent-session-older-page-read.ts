@@ -9,6 +9,7 @@ import {
 } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
+import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { NativeChatOlderPageResult } from '../../../viewport/history/native-chat-pagination'
 
 /** Bounded so a busy stream cannot turn one scroll-to-top into an endless read chain. */
@@ -20,8 +21,9 @@ export async function readStructuredAgentSessionOlderPage(args: {
   getState: () => StructuredAgentSessionState
   apply: (action: StructuredAgentSessionAction) => void
   shouldStop: () => boolean
+  onReadCursor: (cursor: AgentJournalCursor) => void
 }): Promise<NativeChatOlderPageResult> {
-  const { target, sessionId, getState, apply, shouldStop } = args
+  const { target, sessionId, getState, apply, shouldStop, onReadCursor } = args
   try {
     // Head trimming can invalidate the page anchor; retry from a fresh anchor rather than leave a gap.
     for (let attempt = 0; attempt < OLDER_PAGE_ANCHOR_ATTEMPTS; attempt += 1) {
@@ -32,6 +34,7 @@ export async function readStructuredAgentSessionOlderPage(args: {
       if (!cursor) {
         return 'exhausted'
       }
+      onReadCursor(cursor)
       const result = await callStructuredAgentSession<AgentSessionHistoryResult>(
         target,
         'agentSession.history',
