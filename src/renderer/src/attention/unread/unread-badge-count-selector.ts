@@ -11,10 +11,14 @@ import {
   countUnreadParentsKeptByChildren,
   countUnreadWorktreesInBucket,
   NOT_OWNED_ELSEWHERE,
-  sameBucketLineageVisibility,
-  sameOwnedElsewhere,
   type BucketUnread
 } from './unread-badge-count'
+import {
+  isLineageMetadataInvalidated,
+  sameBucketLineageVisibility,
+  sameCreatorProvenance,
+  sameOwnedElsewhere
+} from './unread-badge-lineage-invalidation'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import {
   selectFolderWorkspaces,
@@ -40,10 +44,7 @@ function sameBadgeFolder(previous: FolderWorkspace, next: FolderWorkspace): bool
       previous.projectGroupId === next.projectGroupId &&
       previous.executionHostId === next.executionHostId &&
       previous.connectionId === next.connectionId &&
-      previous.creatorProvenance?.kind === next.creatorProvenance?.kind &&
-      (previous.creatorProvenance?.kind !== 'paired-device' ||
-        (next.creatorProvenance?.kind === 'paired-device' &&
-          previous.creatorProvenance.deviceId === next.creatorProvenance.deviceId)))
+      sameCreatorProvenance(previous.creatorProvenance, next.creatorProvenance))
   )
 }
 
@@ -112,14 +113,14 @@ export function createUnreadBadgeCountSelector(): (state: AppState) => number {
       previous === undefined ||
       reposStale ||
       selectWorktreesByRepo(previous) !== selectWorktreesByRepo(state)
+    const previousFolders = previous ? selectFolderWorkspaces(previous) : undefined
+    const nextFolders = selectFolderWorkspaces(state)
     const foldersStale = previous === undefined || scopeStale || !sameFolderInputs(previous, state)
+    const trackLineageGraph = cachedChildrenByParent !== null
     const lineageMetaStale =
+      trackLineageGraph &&
       previous !== undefined &&
-      (previous.worktreeLineageById !== state.worktreeLineageById ||
-        previous.crossStoreLineageByStoreKey !== state.crossStoreLineageByStoreKey ||
-        previous.workspaceLineageByChildKey !== state.workspaceLineageByChildKey ||
-        previous.ownLineageInstallationId !== state.ownLineageInstallationId ||
-        previous.removedRuntimeEnvironmentIds !== state.removedRuntimeEnvironmentIds)
+      isLineageMetadataInvalidated(previous, state, previousFolders, nextFolders)
     let lineageGraphStale = reposStale || lineageMetaStale
     let changedOwnedElsewhereRepos: string[] | null = null
     let scope: WorktreeCountScope | null = null
@@ -139,7 +140,6 @@ export function createUnreadBadgeCountSelector(): (state: AppState) => number {
             ? readRecordChanges(buckets, selectWorktreesByRepo(previous))
             : null
         if (changes?.kind === 'addressed') {
-          const trackLineageGraph = cachedChildrenByParent !== null
           // Why addressed: an unread flip touches only its changed repo keys without walking every repo bucket.
           for (const repoId of changes.keys) {
             const prior = bucketCounts.get(repoId)
@@ -231,7 +231,7 @@ export function createUnreadBadgeCountSelector(): (state: AppState) => number {
       }
       if (foldersStale) {
         folderCount = countUnreadFolderRows({
-          folders: selectFolderWorkspaces(state),
+          folders: nextFolders,
           projectGroups: state.projectGroups,
           visibleHostIds: scopeOf().visibleHostIds,
           defaultHostId: scopeOf().defaultHostId,
