@@ -1,12 +1,15 @@
 import type { BrowserWindow } from 'electron'
-import { mainProcessState as state } from '../main-process-state'
-import { getDashboardPopoutWindow } from '../../window/dashboard-popout-window'
-import { getWorkspaceSpaceWindow } from '../../window/workspace-space-window'
+
+const profileWindows = new Set<BrowserWindow>()
+
+export function registerProfileUIWindow(window: BrowserWindow): void {
+  profileWindows.add(window)
+  window.once('closed', () => profileWindows.delete(window))
+}
 
 /** Browser guests, extension windows and utility renderers are not profile UI documents. */
 export function getProfileUIWindows(): BrowserWindow[] {
-  return [state.mainWindow, getDashboardPopoutWindow(), getWorkspaceSpaceWindow()].filter(
-    (window): window is BrowserWindow =>
-      window !== null && !window.isDestroyed() && !window.webContents.isDestroyed()
+  return [...profileWindows].filter(
+    (window) => !window.isDestroyed() && !window.webContents.isDestroyed()
   )
 }

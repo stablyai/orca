@@ -24,7 +24,7 @@ vi.mock('electron', async () => {
     setTitle = vi.fn()
   }
   return {
-    app: { isPackaged: true, on: vi.fn(), removeListener: vi.fn() },
+    app: { isPackaged: true, getAppPath: () => '/app', on: vi.fn(), removeListener: vi.fn() },
     BrowserWindow: FakeBrowserWindow,
     nativeTheme: { shouldUseDarkColors: false }
   }

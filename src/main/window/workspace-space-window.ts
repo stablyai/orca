@@ -12,6 +12,7 @@ import type { UIZoomDirection } from '../../shared/app-lifecycle/windows/ui-zoom
 import type { KeybindingOverrides } from '../../shared/keybindings/types'
 import { installCompanionWindowZoom, zoomCompanionWindow } from './companion-window-zoom'
 import { wslHostsWindowArguments } from '../wsl/host-lifecycle/wsl-host-gate'
+import { registerProfileUIWindow } from '../startup/profile-startup/profile-ui-windows'
 
 let spaceWindow: BrowserWindow | null = null
 
@@ -64,7 +65,10 @@ export function createOrFocusWorkspaceSpaceWindow(
     autoHideMenuBar: true,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#0a0a0a' : '#ffffff',
     webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
+      preload: join(
+        app.getAppPath(),
+        app.isPackaged ? 'out/preload/index.js' : '../preload/index.js'
+      ),
       sandbox: true,
       partition: 'orca-workspace-space-window',
       webviewTag: false,
@@ -72,6 +76,7 @@ export function createOrFocusWorkspaceSpaceWindow(
     }
   })
   spaceWindow = window
+  registerProfileUIWindow(window)
   installPrivilegedWindowNavigationPolicy(window.webContents)
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) =>
     callback(false)
@@ -114,7 +119,9 @@ export function createOrFocusWorkspaceSpaceWindow(
   if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
     void window.loadURL(`${process.env.ELECTRON_RENDERER_URL}/space.html`)
   } else {
-    void window.loadFile(join(__dirname, '../renderer/space.html'))
+    void window.loadFile(
+      join(app.getAppPath(), app.isPackaged ? 'out/renderer/space.html' : '../renderer/space.html')
+    )
   }
   return window
 }

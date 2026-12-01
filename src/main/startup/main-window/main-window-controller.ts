@@ -28,6 +28,7 @@ import {
   installMainWindowAgentStatusListeners
 } from './main-window-agent-status'
 import { mainProcessState as state } from '../main-process-state'
+import { registerProfileUIWindow } from '../profile-startup/profile-ui-windows'
 import {
   clearExpectedRendererReload,
   markExpectedRendererReload,
@@ -175,6 +176,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
       recordDurableCrashBreadcrumb(`renderer_recovery_reload_${status}`, outcome)
     }
   })
+  registerProfileUIWindow(window)
   recordCrashBreadcrumb('main_window_created')
   logStartupMilestone('window-created')
   const createTray = createSystemTrayDeferred(window, () => logStartupMilestone('tray-created'))

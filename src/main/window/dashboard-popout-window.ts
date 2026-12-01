@@ -14,6 +14,7 @@ import type { KeybindingOverrides } from '../../shared/keybindings/types'
 import { installCompanionWindowZoom, zoomCompanionWindow } from './companion-window-zoom'
 import { wslHostsWindowArguments } from '../wsl/host-lifecycle/wsl-host-gate'
 import { isMacAppPasteInput } from './editing/mac-app-paste-input'
+import { registerProfileUIWindow } from '../startup/profile-startup/profile-ui-windows'
 
 const MIN_WIDTH = 480
 const MIN_HEIGHT = 360
@@ -69,7 +70,12 @@ function loadDashboardPopout(window: BrowserWindow): void {
   if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
     void window.loadURL(`${process.env.ELECTRON_RENDERER_URL}/popout.html`)
   } else {
-    void window.loadFile(join(__dirname, '../renderer/popout.html'))
+    void window.loadFile(
+      join(
+        app.getAppPath(),
+        app.isPackaged ? 'out/renderer/popout.html' : '../renderer/popout.html'
+      )
+    )
   }
 }
 
@@ -128,7 +134,10 @@ export function createOrFocusDashboardPopout(
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#0a0a0a' : '#ffffff',
     // Use native movable/closable chrome on every platform; the popout renders no custom titlebar.
     webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
+      preload: join(
+        app.getAppPath(),
+        app.isPackaged ? 'out/preload/index.js' : '../preload/index.js'
+      ),
       sandbox: true,
       // Chromium shares zoom by origin; isolate the session to keep popout zoom local.
       partition: DASHBOARD_POPOUT_PARTITION,
@@ -137,6 +146,7 @@ export function createOrFocusDashboardPopout(
       ...(wslArguments.length > 0 ? { additionalArguments: wslArguments } : {})
     }
   })
+  registerProfileUIWindow(window)
   installPrivilegedWindowNavigationPolicy(window.webContents)
   // Isolated sessions do not inherit the main session's deny-by-default permission policy.
   window.webContents.session.setPermissionRequestHandler((_webContents, _permission, callback) =>
