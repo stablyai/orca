@@ -88,11 +88,11 @@ export async function hasUsageLimitWaitForWorktree(args: {
       return true
     }
     const summary = host.readStatusSummary?.(sessionId)
-    // Honor the full recovery scheduled state rather than the shorter UI countdown cutoff.
+    // Honor the full recovery scheduled state (including awaiting-room holds suppressed in UI summaries).
     if (summary?.usageLimitContinue?.state === 'scheduled') {
       return true
     }
-    if (summary === undefined && readCold) {
+    if (summary?.usageLimitContinue === undefined && readCold) {
       try {
         const persisted = await readCold(sessionId)
         if (args.signal?.aborted) {

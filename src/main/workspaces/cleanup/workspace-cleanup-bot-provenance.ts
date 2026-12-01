@@ -271,6 +271,8 @@ export function selectBotPRBackfillIds(args: {
   ) => boolean
   localFolderKeyOf: (summary: RuntimeWorktreePsSummary) => string | null
   siblingsOf: (summary: RuntimeWorktreePsSummary) => readonly string[]
+  /** False during targeted single-worktree/folder removal rechecks so they never disturb the fleet cursor. */
+  advanceCursor?: boolean
 }): string[] {
   const now = Date.now()
   const eligible: string[] = []
@@ -301,21 +303,17 @@ export function selectBotPRBackfillIds(args: {
     eligible.push(summary.worktreeId)
   }
   if (eligible.length === 0) {
-    botPRBackfillCursorByStore.delete(args.store)
     return []
   }
   eligible.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
-  const cursor = botPRBackfillCursorByStore.get(args.store)
-  let start = 0
-  if (cursor !== undefined) {
-    const nextIdx = eligible.findIndex((id) => id > cursor)
-    start = nextIdx === -1 ? 0 : nextIdx
-  }
+  const advanceCursor = args.advanceCursor !== false
+  const cursor = advanceCursor ? botPRBackfillCursorByStore.get(args.store) : undefined
+  const nextIdx = cursor === undefined ? 0 : eligible.findIndex((id) => id > cursor)
+  const start = nextIdx === -1 ? 0 : nextIdx
   const limit = Math.min(BOT_PR_BACKFILL_BATCH_LIMIT, eligible.length)
-  const selected: string[] = []
-  for (let i = 0; i < limit; i++) {
-    selected.push(eligible[(start + i) % eligible.length]!)
+  const selected = Array.from({ length: limit }, (_, i) => eligible[(start + i) % eligible.length]!)
+  if (advanceCursor) {
+    botPRBackfillCursorByStore.set(args.store, selected.at(-1)!)
   }
-  botPRBackfillCursorByStore.set(args.store, selected.at(-1)!)
   return selected
 }

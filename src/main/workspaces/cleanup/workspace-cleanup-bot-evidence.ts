@@ -72,6 +72,17 @@ const EMPTY_BOT_INDEX: WorkspaceCleanupBotIndex = {
   evaluate: async () => ({ isBotWorkspace: false, reasons: [], blockers: [] })
 }
 
+const NON_BOT_CLASSIFICATION: DedicatedBotClassification = {
+  isBotWorkspace: false,
+  isBotWorker: false,
+  dedicatedBotAutomationFinished: false,
+  crossHost: false
+}
+const FAIL_CLOSED_BOT_CLASSIFICATION: DedicatedBotClassification = {
+  ...NON_BOT_CLASSIFICATION,
+  isBotWorkspace: true
+}
+
 /** Collects bot worktree provenance and safety holds once per cleanup evaluation/recheck, scoped to bot-placed `summaries`. */
 export async function collectWorkspaceCleanupBotIndex(args: {
   store: RuntimeStore
@@ -125,24 +136,28 @@ export async function collectWorkspaceCleanupBotIndex(args: {
   )
 
   const classifiedById = new Map(
-    summaries.map((summary) => [
-      summary.worktreeId,
-      wasUnnestedDuringScan(summary.worktreeId, preScanLineage, workspaceLineageByChildKey)
-        ? {
-            isBotWorkspace: false,
-            isBotWorker: false,
-            dedicatedBotAutomationFinished: false,
-            crossHost: false
-          }
-        : classifyDedicatedBotWorktree({
-            summary,
-            store,
-            orchestration,
-            workspaceLineageByChildKey,
-            automationsById,
-            automationRunsById
-          })
-    ])
+    summaries.map((summary) => {
+      if (wasUnnestedDuringScan(summary.worktreeId, preScanLineage, workspaceLineageByChildKey)) {
+        return [summary.worktreeId, NON_BOT_CLASSIFICATION]
+      }
+      const classified = classifyDedicatedBotWorktree({
+        summary,
+        store,
+        orchestration,
+        workspaceLineageByChildKey,
+        automationsById,
+        automationRunsById
+      })
+      // When orchestration DB is unreadable, fail closed on bot-placed checkouts so general rules cannot delete them.
+      if (
+        !classified.isBotWorkspace &&
+        orchestration.readFailed &&
+        scopedWorktreeIds.has(summary.worktreeId)
+      ) {
+        return [summary.worktreeId, FAIL_CLOSED_BOT_CLASSIFICATION]
+      }
+      return [summary.worktreeId, classified]
+    })
   )
   const anyBotCandidates = [...classifiedById.values()].some((c) => c.isBotWorkspace)
   let botItemsReadFailed = false
@@ -244,12 +259,15 @@ export async function collectWorkspaceCleanupBotIndex(args: {
         return { isBotWorkspace: false, reasons: [], blockers: [] }
       }
       const blockers = preGitBlockers(summary, classified, merge)
+      // Skip cold session reads for pinned or already-held worktrees since they are unconditionally kept.
       if (
-        await hasUsageLimitWaitForWorktree({
+        !summary.isPinned &&
+        blockers.length === 0 &&
+        (await hasUsageLimitWaitForWorktree({
           summary,
           dispatchSessions: orchestration.sessionsByWorktree.get(summary.worktreeId),
           signal
-        })
+        }))
       ) {
         blockers.push('usage-limit-waiting')
       }
@@ -291,27 +309,4 @@ export async function collectWorkspaceCleanupBotIndex(args: {
       }
     }
   }
-}
-
-export async function recheckScannedBotCleanupIndex(args: {
-  store: RuntimeStore
-  runtime: OrcaRuntimeService
-  summaries: readonly RuntimeWorktreePsSummary[]
-  repos: ReadonlyMap<string, Repo>
-  scannedBotIds: ReadonlySet<string>
-  preScanLineage: Readonly<Record<string, WorkspaceLineage | undefined>>
-  signal?: AbortSignal
-}): Promise<WorkspaceCleanupBotIndex | null> {
-  if (args.scannedBotIds.size === 0 || args.signal?.aborted) {
-    return null
-  }
-  return collectWorkspaceCleanupBotIndex({
-    store: args.store,
-    runtime: args.runtime,
-    summaries: args.summaries.filter((s) => args.scannedBotIds.has(s.worktreeId)),
-    repos: args.repos,
-    loadBotItems: true,
-    preScanLineage: args.preScanLineage,
-    signal: args.signal
-  })
 }

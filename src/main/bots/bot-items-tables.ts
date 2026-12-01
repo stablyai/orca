@@ -133,7 +133,7 @@ export class BotItemsTables {
          WHERE uid = ?`
       )
       .run(id, now, now, Number(actor.kind !== 'owner'), id, uid)
-    if (mail && closedFileItemGainedFirstOwedMail(this.db, uid)) {
+    if (mail && closedFileItemGainedFirstOwedMail(this.db, uid, id)) {
       this.cleanupFileLinkVersion += 1
     }
     return id

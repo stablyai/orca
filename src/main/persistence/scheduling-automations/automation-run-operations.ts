@@ -47,31 +47,41 @@ function normalizedNewestFirst(runs: readonly AutomationRun[]): AutomationRun[] 
     .sort(compareAutomationRunsNewestFirst)
 }
 
-function sortedAutomationRuns(state: PersistedState, automationId?: string): AutomationRun[] {
-  const runs = state.automationRuns ?? []
-  return normalizedNewestFirst(
-    automationId ? runs.filter((run) => run.automationId === automationId) : runs
-  )
+const runsByAutomationCache = new WeakMap<readonly AutomationRun[], Map<string, AutomationRun[]>>()
+
+function indexRunsByAutomation(runs: readonly AutomationRun[]): Map<string, AutomationRun[]> {
+  let indexed = runsByAutomationCache.get(runs)
+  if (!indexed) {
+    indexed = Map.groupBy(runs, (run) => run.automationId)
+    runsByAutomationCache.set(runs, indexed)
+  }
+  return indexed
 }
 
 export function listAutomationRuns(state: PersistedState, automationId?: string): AutomationRun[] {
-  return sortedAutomationRuns(state, automationId)
+  const runs = state.automationRuns ?? []
+  return normalizedNewestFirst(
+    automationId ? (indexRunsByAutomation(runs).get(automationId) ?? []) : runs
+  )
 }
 
-/** Each named automation's runs, newest first, from one pass over the run history. */
+/** Each named automation's runs, newest first, backed by a WeakMap index per immutable run array. */
 export function listAutomationRunsByAutomation(
   state: PersistedState,
   automationIds: readonly string[]
 ): Map<string, AutomationRun[]> {
-  const wanted = new Set(automationIds)
-  if (wanted.size === 0) {
-    return new Map()
+  const result = new Map<string, AutomationRun[]>()
+  if (automationIds.length === 0) {
+    return result
   }
-  const grouped = Map.groupBy(
-    (state.automationRuns ?? []).filter((run) => wanted.has(run.automationId)),
-    (run) => run.automationId
-  )
-  return new Map([...grouped].map(([id, runs]) => [id, normalizedNewestFirst(runs)]))
+  const indexed = indexRunsByAutomation(state.automationRuns ?? [])
+  for (const id of new Set(automationIds)) {
+    const runs = indexed.get(id)
+    if (runs?.length) {
+      result.set(id, normalizedNewestFirst(runs))
+    }
+  }
+  return result
 }
 
 export function listAutomationRunsPage(
@@ -80,7 +90,7 @@ export function listAutomationRunsPage(
   limit = 100,
   cursor?: string
 ): AutomationRunsPage {
-  return paginateAutomationRuns(sortedAutomationRuns(state, automationId), limit, cursor)
+  return paginateAutomationRuns(listAutomationRuns(state, automationId), limit, cursor)
 }
 
 export function createAutomationRun(

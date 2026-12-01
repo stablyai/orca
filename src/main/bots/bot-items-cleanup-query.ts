@@ -29,7 +29,7 @@ export type BotItemCleanupRefFilter = {
   worktreePaths?: readonly string[]
 }
 
-const SPARSE_LINK_PROBE_LIMIT = 64
+const SPARSE_LINK_PROBE_LIMIT = 256
 
 function hydrateRows(rows: readonly SqliteRow[]): BotItemCleanupRef[] {
   const byUid = new Map<
@@ -67,7 +67,8 @@ function collectActiveUidsForLinkBranch(
   db: SyncDatabase,
   uids: Set<string>,
   probeSql: string,
-  denseSql: string,
+  denseOpenSql: string,
+  denseLinkSql: string,
   paramJson: string
 ): void {
   const probe = db.prepare(`${probeSql} LIMIT ?`).all(paramJson, SPARSE_LINK_PROBE_LIMIT)
@@ -91,7 +92,12 @@ function collectActiveUidsForLinkBranch(
     }
     return
   }
-  for (const row of db.prepare(denseSql).all(paramJson)) {
+  // When >=256 historical links match, prefer open_or_owed if active items are sparse (<256), else filter links in SQL so closed UIDs never cross to JS.
+  const openProbe = db
+    .prepare(`SELECT uid FROM items WHERE status NOT IN ('done', 'canceled') LIMIT ?`)
+    .all(SPARSE_LINK_PROBE_LIMIT)
+  const sql = openProbe.length < SPARSE_LINK_PROBE_LIMIT ? denseOpenSql : denseLinkSql
+  for (const row of db.prepare(sql).all(paramJson)) {
     uids.add(text(row, 'item_uid'))
   }
 }
@@ -115,6 +121,10 @@ function collectTargetedCandidateUids(
     UNION
     SELECT item_uid AS uid FROM item_events WHERE mail = 'owed'
   )`
+  const activeLinkPredicate = `(
+    EXISTS (SELECT 1 FROM items i WHERE i.uid = item_links.item_uid AND i.status NOT IN ('done', 'canceled'))
+    OR EXISTS (SELECT 1 FROM item_events e WHERE e.item_uid = item_links.item_uid AND e.mail = 'owed')
+  )`
   if (filter.dispatchRefs?.length) {
     collectActiveUidsForLinkBranch(
       db,
@@ -122,6 +132,7 @@ function collectTargetedCandidateUids(
       `SELECT item_uid FROM item_links WHERE kind = 'dispatch' AND ref IN (SELECT value FROM json_each(?))`,
       `${openOrOwedCte} SELECT l.item_uid FROM open_or_owed o CROSS JOIN item_links l
         WHERE l.item_uid = o.uid AND l.kind = 'dispatch' AND l.ref IN (SELECT value FROM json_each(?))`,
+      `SELECT item_uid FROM item_links WHERE kind = 'dispatch' AND ref IN (SELECT value FROM json_each(?)) AND ${activeLinkPredicate}`,
       JSON.stringify(filter.dispatchRefs)
     )
   }
@@ -132,6 +143,7 @@ function collectTargetedCandidateUids(
       `SELECT item_uid FROM item_links WHERE kind = 'automation' AND ref IN (SELECT value FROM json_each(?))`,
       `${openOrOwedCte} SELECT l.item_uid FROM open_or_owed o CROSS JOIN item_links l
         WHERE l.item_uid = o.uid AND l.kind = 'automation' AND l.ref IN (SELECT value FROM json_each(?))`,
+      `SELECT item_uid FROM item_links WHERE kind = 'automation' AND ref IN (SELECT value FROM json_each(?)) AND ${activeLinkPredicate}`,
       JSON.stringify(filter.automationRefs)
     )
   }
@@ -147,6 +159,8 @@ function collectTargetedCandidateUids(
       `${openOrOwedCte} SELECT l.item_uid FROM open_or_owed o CROSS JOIN item_links l
         WHERE l.item_uid = o.uid AND l.kind IN ('pr', 'url')
           AND (${BOT_ITEM_LINK_PR_NUMBER_SQL}) IN (SELECT value FROM json_each(?))`,
+      `SELECT item_uid FROM item_links ${indexedBy}
+        WHERE kind IN ('pr', 'url') AND (${BOT_ITEM_LINK_PR_NUMBER_SQL}) IN (SELECT value FROM json_each(?)) AND ${activeLinkPredicate}`,
       JSON.stringify(filter.prNumbers)
     )
   }
@@ -157,6 +171,7 @@ function collectTargetedCandidateUids(
       `SELECT item_uid FROM item_links WHERE kind = 'url' AND ref COLLATE NOCASE IN (SELECT value FROM json_each(?))`,
       `${openOrOwedCte} SELECT l.item_uid FROM open_or_owed o CROSS JOIN item_links l
         WHERE l.item_uid = o.uid AND l.kind = 'url' AND l.ref COLLATE NOCASE IN (SELECT value FROM json_each(?))`,
+      `SELECT item_uid FROM item_links WHERE kind = 'url' AND ref COLLATE NOCASE IN (SELECT value FROM json_each(?)) AND ${activeLinkPredicate}`,
       JSON.stringify(filter.urlRefs)
     )
   }

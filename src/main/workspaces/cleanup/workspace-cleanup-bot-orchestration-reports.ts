@@ -146,13 +146,28 @@ export function collectOrchestrationPendingQuestionsAndReports(args: {
   if (orchestrationTableExists(db, 'messages')) {
     const hasProvenance = orchestrationTableExists(db, 'message_dispatch_provenance')
     const fromHandlesJson = JSON.stringify([...dispatchesByFromHandle.keys()])
-    // Drive from unread report messages via idx_messages_unread_reports + PK provenance(message_id) so read history is never scanned.
-    const sql = hasProvenance
+    // Dual-probe (<256 unread reports): drive from unread reports when sparse (skips 100k read history) or from provenance when dense (skips 100k unrelated unread reports).
+    const unreadReportProbe = hasProvenance
+      ? db.db
+          .prepare(
+            `SELECT 1 FROM messages WHERE read = 0 AND type IN ${REPORT_MESSAGE_TYPES_SQL} LIMIT 256`
+          )
+          .all()
+      : []
+    const driveFromUnread = unreadReportProbe.length < 256
+    const provenanceBranch = driveFromUnread
       ? `SELECT m.from_handle, p.dispatch_id AS provenance_dispatch_id
            FROM messages m
            CROSS JOIN message_dispatch_provenance p ON p.message_id = m.id
           WHERE m.read = 0 AND m.type IN ${REPORT_MESSAGE_TYPES_SQL}
-            AND p.dispatch_id IN (SELECT value FROM json_each(?))
+            AND p.dispatch_id IN (SELECT value FROM json_each(?))`
+      : `SELECT m.from_handle, p.dispatch_id AS provenance_dispatch_id
+           FROM message_dispatch_provenance p
+           CROSS JOIN messages m ON m.id = p.message_id
+          WHERE p.dispatch_id IN (SELECT value FROM json_each(?))
+            AND m.read = 0 AND m.type IN ${REPORT_MESSAGE_TYPES_SQL}`
+    const sql = hasProvenance
+      ? `${provenanceBranch}
          UNION
          SELECT m.from_handle, NULL AS provenance_dispatch_id
            FROM messages m

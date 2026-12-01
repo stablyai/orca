@@ -122,7 +122,8 @@ export class StructuredAgentSessionUsageLimitContinue {
 
   readState = (
     id: string,
-    read: HostUsageLimitCut | null
+    read: HostUsageLimitCut | null,
+    includeSuppressed = false
   ): AgentSessionStatusSummary['usageLimitContinue'] => {
     const cut = read && this.holds.withSwitchReset(id, read)
     // A cut Orca can never continue shows only the manual actions, whatever the setting.
@@ -130,9 +131,8 @@ export class StructuredAgentSessionUsageLimitContinue {
       return undefined
     }
     const hold = this.holds.verdict(id, cut, this.deps.now())
-    const cancel = this.deps.host.store.getRecord(id)?.usageLimitContinueCancel
     const attempt = this.attempts.get(id)
-    const state = cancelsCut(cancel, cut)
+    const state = cancelsCut(this.deps.host.store.getRecord(id)?.usageLimitContinueCancel, cut)
       ? 'cancelled'
       : cut.chain >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT ||
           (attempt?.identity === attemptIdentity(cut) &&
@@ -141,17 +141,17 @@ export class StructuredAgentSessionUsageLimitContinue {
         : this.eligible(id, cut)
           ? 'scheduled'
           : 'off'
-    // An unknown reset has no time to promise, yet fresh room still releases it: say nothing.
-    // A relaunch's stand-in reset is no reset at all, so it never reads as "can continue now".
-    if (hold.awaitingRoom || (hold.unknownReset && state === 'scheduled')) {
+    // An unknown reset has no time to promise, yet fresh room still releases it: say nothing in UI.
+    // Cleanup holds pass includeSuppressed=true so awaiting-room/unknown-reset continuations stay protected.
+    if (!includeSuppressed && (hold.awaitingRoom || (hold.unknownReset && state === 'scheduled'))) {
       return undefined
     }
     return publishedUsageLimitContinue(cut, hold, state)
   }
 
-  /** Reads usage-limit continue state for any session, including cold/unattached saved journals. */
+  /** Reads usage-limit continue state for cleanup holds, including cold journals and awaiting-room holds. */
   readColdState = async (id: string): Promise<AgentSessionStatusSummary['usageLimitContinue']> =>
-    this.readState(id, await this.cold.read(id, true))
+    this.readState(id, await this.cold.read(id, true), true)
 
   /** See usageLimitCutDisposition; the cut read as the journal stands now. */
   disposition = async (id: string, turnItemId: string): Promise<UsageLimitCutDisposition> => {

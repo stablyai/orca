@@ -12,21 +12,27 @@ export type BotItemFileLinkCache = {
 
 const FILE_LINK_BRANCH_LIMIT = 256
 
-/** True only when a closed file-linked item just gained its first owed-mail event (changes file-cache membership). */
-export function closedFileItemGainedFirstOwedMail(db: SyncDatabase, uid: string): boolean {
+/** True only when a closed file-linked item just gained its first owed-mail event (O(1) seek via idx_item_events_mail_owed_item). */
+export function closedFileItemGainedFirstOwedMail(
+  db: SyncDatabase,
+  uid: string,
+  newEventId: number
+): boolean {
   const row = db
     .prepare(
       `SELECT 1 FROM items i
         WHERE i.uid = ? AND i.status IN ('done', 'canceled')
           AND EXISTS (SELECT 1 FROM item_links l WHERE l.item_uid = i.uid AND l.kind = 'file')
-          AND (SELECT COUNT(*) FROM item_events e WHERE e.item_uid = i.uid AND e.mail = 'owed') = 1
+          AND NOT EXISTS (
+            SELECT 1 FROM item_events e WHERE e.item_uid = i.uid AND e.mail = 'owed' AND e.id != ?
+          )
         LIMIT 1`
     )
-    .get(uid)
+    .get(uid, newEventId)
   return row !== undefined
 }
 
-/** True only when flipping status between open and closed on a file-linked item changes file-cache membership. */
+/** True only when flipping status between open and closed on a file-linked item with no owed mail changes file-cache membership. */
 export function statusFlipAffectsFileCache(
   db: SyncDatabase,
   uid: string,
@@ -37,6 +43,7 @@ export function statusFlipAffectsFileCache(
       `SELECT i.status FROM items i
         WHERE i.uid = ?
           AND EXISTS (SELECT 1 FROM item_links l WHERE l.item_uid = i.uid AND l.kind = 'file')
+          AND NOT EXISTS (SELECT 1 FROM item_events e WHERE e.item_uid = i.uid AND e.mail = 'owed')
         LIMIT 1`
     )
     .get(uid)
@@ -94,33 +101,18 @@ function readOpenOrOwedFileLinks(db: SyncDatabase): SqliteRow[] {
     const activeSet = new Set(activeRows.map((row) => text(row, 'uid')))
     return fileProbe.filter((row) => activeSet.has(text(row, 'item_uid')))
   }
-  const openProbe = db
-    .prepare(`SELECT uid FROM items WHERE status NOT IN ('done', 'canceled') LIMIT ?`)
-    .all(FILE_LINK_BRANCH_LIMIT)
-  if (openProbe.length < FILE_LINK_BRANCH_LIMIT) {
-    return db
-      .prepare(
-        `WITH open_or_owed AS (
-           SELECT uid FROM items WHERE status NOT IN ('done', 'canceled')
-           UNION
-           SELECT item_uid AS uid FROM item_events WHERE mail = 'owed'
-         )
-         SELECT l.item_uid, l.ref
-           FROM open_or_owed o
-           CROSS JOIN item_links l
-          WHERE l.item_uid = o.uid AND l.kind = 'file'`
-      )
-      .all()
-  }
+  // Dense file history (>=256 file links): always drive from open/owed items via partial indexes so 100k closed file links are never scanned.
   return db
     .prepare(
-      `SELECT l.item_uid, l.ref
-         FROM item_links l
-        WHERE l.kind = 'file'
-          AND (
-            EXISTS (SELECT 1 FROM items i WHERE i.uid = l.item_uid AND i.status NOT IN ('done', 'canceled'))
-            OR EXISTS (SELECT 1 FROM item_events e WHERE e.item_uid = l.item_uid AND e.mail = 'owed')
-          )`
+      `WITH open_or_owed AS (
+         SELECT uid FROM items WHERE status NOT IN ('done', 'canceled')
+         UNION
+         SELECT item_uid AS uid FROM item_events WHERE mail = 'owed'
+       )
+       SELECT l.item_uid, l.ref
+         FROM open_or_owed o
+         CROSS JOIN item_links l
+        WHERE l.item_uid = o.uid AND l.kind = 'file'`
     )
     .all()
 }

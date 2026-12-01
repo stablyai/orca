@@ -17,6 +17,9 @@ import { trackDispatchLinks } from '../../bots/bot-item-dispatch-link-refs'
 import type { BotItemsRemote } from '../../bots/bot-items-ops'
 import { BotItemsStore } from '../../bots/bot-items-store'
 import { hasUsageLimitWaitForWorktree } from './workspace-cleanup-bot-runtime-holds'
+import { selectBotPRBackfillIds } from './workspace-cleanup-bot-provenance'
+import { listAutomationRunsByAutomation } from '../../persistence/scheduling-automations/automation-run-operations'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import { updateSettings } from '../../persistence/applying-settings/settings-update'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
@@ -598,5 +601,200 @@ describe('Option 1: default-ON lossless auto-cleanup for dedicated bot worktrees
       )
       .all('["d-1"]') as { detail: string }[]
     expect(reportPlan.some((row) => row.detail.includes('idx_messages_unread_reports'))).toBe(true)
+  })
+
+  it('fails closed on corrupt orchestration under general merged, preserves awaiting-room/pinned/cursor/cache/run-index invariants', async () => {
+    // 1. Corrupt orchestration DB still blocks general merged rule on bot-placed checkouts.
+    const corruptFixture = makeBotCleanupGitFixture(resources, {
+      withRemote: true,
+      commitFeature: true,
+      pushFeature: true,
+      mergeIntoMain: true
+    })
+    const corruptPr = makeBotCleanupPRInfo({
+      number: 410,
+      state: 'merged',
+      headSha: corruptFixture.headOid,
+      url: 'https://github.com/org/app/pull/410'
+    })
+    const mergedRules = { ...getDefaultWorkspaceCleanupRules(), merged: { enabled: true } }
+    const corruptRes = await evaluateBotCleanupHarness({
+      fixture: corruptFixture,
+      orchestrationDbThrows: true,
+      globalRules: mergedRules,
+      prCache: {
+        [`${corruptFixture.repo.path}::bot/task-1`]: {
+          data: corruptPr,
+          fetchedAt: BOT_CLEANUP_IDLE_AT
+        }
+      },
+      summaryOverrides: {
+        bot: 'Eng Bot',
+        linkedPR: {
+          number: 410,
+          state: 'merged',
+          title: 'Merged 410',
+          url: corruptPr.url,
+          checksStatus: 'success'
+        }
+      }
+    })
+    expect(corruptRes.verdict).toMatchObject({ action: 'keep', cause: 'open-bot-item' })
+
+    // 2. Pinned bot worktree skips cold usage-limit reads (0 disk reads); live session with UI-suppressed usageLimitContinue checks cold state.
+    const readColdSpy = vi.fn(async () => ({
+      state: 'scheduled' as const,
+      resetsAt: BOT_CLEANUP_IDLE_AT + 60_000,
+      turnItemId: 't-room'
+    }))
+    structuredHostMock.host = makeStructuredHostStub({
+      workspaceSessionIds: ['sess-pinned'],
+      readColdUsageLimitContinue: readColdSpy
+    })
+    const pinnedFixture = makeBotCleanupGitFixture(resources)
+    const db = new OrchestrationDb(':memory:')
+    resources.openDbs.push(db)
+    seedBotWorkerDispatch(db, { dispatchId: 'd-pinned', worktreeId: pinnedFixture.worktreeId })
+    const pinnedRes = await evaluateBotCleanupHarness({
+      fixture: pinnedFixture,
+      db,
+      summaryOverrides: { bot: 'Eng Bot', isPinned: true }
+    })
+    expect(pinnedRes.verdict.action).toBe('keep')
+    expect(readColdSpy).toHaveBeenCalledTimes(0)
+
+    structuredHostMock.host = makeStructuredHostStub({
+      workspaceSessionIds: ['sess-room'],
+      readStatusSummary: () => ({ status: 'idle', usageLimitContinue: undefined }),
+      readColdUsageLimitContinue: readColdSpy
+    })
+    expect(
+      await hasUsageLimitWaitForWorktree({
+        summary: makeBotWorktreeSummary(pinnedFixture, { bot: 'Eng Bot' }),
+        dispatchSessions: undefined
+      })
+    ).toBe(true)
+    expect(readColdSpy).toHaveBeenCalledTimes(1)
+
+    // 3. Targeted recheck (advanceCursor: false) and empty eligible list do not reset fleet-wide PR backfill cursor.
+    const cursorStore = partialRuntimeStore({ getGitHubCache: () => ({ pr: {}, issue: {} }) })
+    const fleetSummaries = Array.from({ length: 20 }, (_, i) => {
+      const id = `wt-${String(i).padStart(2, '0')}`
+      return makeBotWorktreeSummary(pinnedFixture, {
+        worktreeId: id,
+        branch: `bot/b-${i}`,
+        bot: 'Eng Bot',
+        linkedPR: {
+          number: 500 + i,
+          state: 'open',
+          title: `PR ${i}`,
+          url: `https://github.com/org/app/pull/${500 + i}`,
+          checksStatus: 'pending'
+        }
+      })
+    })
+    const policyMap = new Map([
+      [
+        pinnedFixture.repo.id,
+        resolveWorkspaceCleanupPolicy(
+          { workspaceCleanupPolicy: getDefaultWorkspaceCleanupRules() },
+          undefined
+        )
+      ]
+    ])
+    const repoMap = new Map([[pinnedFixture.repo.id, pinnedFixture.repo]])
+    const firstBatch = selectBotPRBackfillIds({
+      summaries: fleetSummaries,
+      policies: policyMap,
+      repos: repoMap,
+      store: cursorStore,
+      isEligibleForPRBackfill: () => true,
+      localFolderKeyOf: () => null,
+      siblingsOf: () => []
+    })
+    expect(firstBatch).toHaveLength(16)
+    expect(firstBatch[0]).toBe('wt-00')
+    expect(
+      selectBotPRBackfillIds({
+        summaries: [fleetSummaries[0]!],
+        policies: policyMap,
+        repos: repoMap,
+        store: cursorStore,
+        isEligibleForPRBackfill: () => false,
+        localFolderKeyOf: () => null,
+        siblingsOf: () => [],
+        advanceCursor: false
+      })
+    ).toEqual([])
+    const secondBatch = selectBotPRBackfillIds({
+      summaries: fleetSummaries,
+      policies: policyMap,
+      repos: repoMap,
+      store: cursorStore,
+      isEligibleForPRBackfill: () => true,
+      localFolderKeyOf: () => null,
+      siblingsOf: () => []
+    })
+    expect(secondBatch[0]).toBe('wt-16')
+
+    // 4. BotItemsStore: reopening or adding a 2nd owed comment on a closed owed file-linked item does not bump cleanupFileLinkVersion.
+    const itemStore = BotItemsStore.open(':memory:')
+    resources.openItemStores.push(itemStore)
+    const botActor = { kind: 'bot' as const, botId: 'bot-1', chatId: 'chat-1' }
+    const ownerActor = { kind: 'owner' as const, surface: 'desktop' as const }
+    const fileLinkVersion = () =>
+      (itemStore as unknown as { cleanupFileLinkVersion: number }).cleanupFileLinkVersion
+    const owedFileItem = itemStore.add(
+      {
+        ownerBotId: 'bot-1',
+        chatId: 'chat-1',
+        source: { kind: 'home', title: 'Home Chat' },
+        title: 'Owed file item',
+        status: 'working',
+        links: [{ kind: 'file', ref: join(pinnedFixture.worktreePath, 'a.ts') }]
+      },
+      botActor,
+      BOT_CLEANUP_IDLE_AT
+    )
+    itemStore.close(
+      owedFileItem.uid,
+      'done',
+      undefined,
+      botActor,
+      undefined,
+      BOT_CLEANUP_IDLE_AT + 1
+    )
+    const vAfterClosed = fileLinkVersion()
+    itemStore.ownerComment(owedFileItem.uid, 'first owed', ownerActor, [], BOT_CLEANUP_IDLE_AT + 2)
+    const vAfterFirstOwed = fileLinkVersion()
+    expect(vAfterFirstOwed).toBeGreaterThan(vAfterClosed)
+    itemStore.ownerComment(owedFileItem.uid, 'second owed', ownerActor, [], BOT_CLEANUP_IDLE_AT + 3)
+    expect(fileLinkVersion()).toBe(vAfterFirstOwed)
+    itemStore.ownerStatus(
+      { uids: [owedFileItem.uid], to: 'working' },
+      ownerActor,
+      BOT_CLEANUP_IDLE_AT + 4
+    )
+    expect(fileLinkVersion()).toBe(vAfterFirstOwed)
+
+    // 5. listAutomationRunsByAutomation caches per immutable array and reflects array replacement.
+    const runA = {
+      id: 'r-a',
+      automationId: 'auto-a',
+      runNumber: 1,
+      status: 'completed',
+      createdAt: 100
+    } as unknown as AutomationRun
+    const runB = {
+      id: 'r-b',
+      automationId: 'auto-b',
+      runNumber: 1,
+      status: 'completed',
+      createdAt: 200
+    } as unknown as AutomationRun
+    const persisted = { automationRuns: [runA] } as unknown as PersistedState
+    expect(listAutomationRunsByAutomation(persisted, ['auto-a']).get('auto-a')?.[0]?.id).toBe('r-a')
+    persisted.automationRuns = [runA, runB]
+    expect(listAutomationRunsByAutomation(persisted, ['auto-b']).get('auto-b')?.[0]?.id).toBe('r-b')
   })
 })

@@ -47,10 +47,7 @@ import {
 import type { WorkspaceCleanupEvaluationInput } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import type { WorkspaceCleanupWorkspaceRef } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import type { WorkspaceCleanupPaneAgentStates } from './workspace-cleanup-terminal-activity'
-import {
-  collectWorkspaceCleanupBotIndex,
-  recheckScannedBotCleanupIndex
-} from './workspace-cleanup-bot-evidence'
+import { collectWorkspaceCleanupBotIndex } from './workspace-cleanup-bot-evidence'
 import {
   hasLiveHostWorkspaceBlocker,
   selectBotCleanupGitTargetIds,
@@ -204,7 +201,8 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       store,
       isEligibleForPRBackfill: botIndex.isEligibleForPRBackfill,
       localFolderKeyOf: membership.localFolderKeyOf,
-      siblingsOf: membership.siblingsOf
+      siblingsOf: membership.siblingsOf,
+      advanceCursor: scopedWorktreeId === undefined && folderKey === undefined
     })
     if (botBackfillIds.length > 0) {
       await backfillWorkspaceCleanupPRCache({ store, runtime, worktreeIds: botBackfillIds, signal })
@@ -247,15 +245,18 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
           botCandidateIds
         )
       : new Map()
-  const postScanBotIndex = await recheckScannedBotCleanupIndex({
-    store,
-    runtime,
-    summaries,
-    repos,
-    scannedBotIds: botGitTargetIds,
-    preScanLineage,
-    signal
-  })
+  const postScanBotIndex =
+    botGitTargetIds.size > 0 && !signal?.aborted
+      ? await collectWorkspaceCleanupBotIndex({
+          store,
+          runtime,
+          summaries: summaries.filter((s) => botGitTargetIds.has(s.worktreeId)),
+          repos,
+          loadBotItems: true,
+          preScanLineage,
+          signal
+        })
+      : null
   const scanned = new Set(gitTargets)
   const botResults = await Promise.all(
     summaries.map(async (summary) => {
