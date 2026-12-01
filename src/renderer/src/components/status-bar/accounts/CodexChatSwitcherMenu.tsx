@@ -95,32 +95,26 @@ export function CodexChatSwitcherMenu({
     return trigger
   }
 
-  const select = async (id: string | null) => {
+  const select = (id: string | null) => {
     setSwitching(true)
     setOpen(false)
-    try {
-      await callRuntimeRpc(LOCAL, 'accounts.selectForChat', {
-        sessionId,
-        turnItemId,
-        account: id ?? 'system'
-      })
-    } catch {
+    void callRuntimeRpc(LOCAL, 'accounts.selectForChat', {
+      sessionId,
+      turnItemId,
+      account: id ?? 'system'
+    })
       // The host writes the failure on the chat's timeline.
-    } finally {
-      setSwitching(false)
-    }
+      .catch(() => {})
+      .finally(() => setSwitching(false))
   }
 
-  const signIn = async (id: string) => {
+  const signIn = (id: string) => {
     setSigningIn(id)
-    try {
-      await window.api.codexAccounts.reauthenticate({ accountId: id })
-      await Promise.all([load(), refreshUsage()])
-    } catch (error) {
-      console.error('Failed to sign in to the Codex account:', error)
-    } finally {
-      setSigningIn(null)
-    }
+    void window.api.codexAccounts
+      .reauthenticate({ accountId: id })
+      .then(() => Promise.all([load(), refreshUsage()]))
+      .catch((error: unknown) => console.error('Failed to sign in to the Codex account:', error))
+      .finally(() => setSigningIn(null))
   }
 
   return (
@@ -158,14 +152,14 @@ export function CodexChatSwitcherMenu({
                 active={current}
                 disabled={busy || current || Boolean(signedOut || blocked)}
                 unavailableReason={blocked}
-                onSelect={() => void select(id)}
+                onSelect={() => select(id)}
                 action={
                   id !== null && signedOut ? (
                     <InlineUsageSignInAction
                       accountLabel={account.label}
                       isSigningIn={signingIn === id}
                       disabled={busy}
-                      onSignIn={() => void signIn(id)}
+                      onSignIn={() => signIn(id)}
                     />
                   ) : undefined
                 }
