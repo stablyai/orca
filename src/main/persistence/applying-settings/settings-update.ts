@@ -133,10 +133,12 @@ export function updateSettings(
     }
   }
   if ('workspaceCleanupPolicy' in updates) {
-    sanitizedUpdates.workspaceCleanupPolicy = mergeWorkspaceCleanupRulesInput(
+    const nextPolicy = mergeWorkspaceCleanupRulesInput(
       updates.workspaceCleanupPolicy,
       operations.state.settings.workspaceCleanupPolicy
     )
+    sanitizedUpdates.workspaceCleanupPolicy = nextPolicy
+    sanitizedUpdates.botWorkspaceAutoCleanupOptOut = !nextPolicy.botWorkspaces.enabled
   }
   sanitizeAgentLaunchProfileUpdates(sanitizedUpdates, updates)
   if ('nativeChatPermissionMode' in updates || 'agentPermissionDefault' in updates) {

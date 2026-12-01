@@ -62,6 +62,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   /** One-shot migration guard for the default-on rollout. Existing profiles
    *  without the guard are flipped on once; later explicit opt-outs stick. */
   autoRenameBranchFromWorkDefaultedOn?: boolean
+  /** Mirrors explicit opt-out of default-on bot worktree cleanup so downgrading to a 5-rule build and re-upgrading preserves it. */
+  botWorkspaceAutoCleanupOptOut?: boolean
   branchPrefix: BranchPrefixStrategy
   branchPrefixCustom: string
   /** Jira key casing for newly generated Jira-linked workspace and branch names.

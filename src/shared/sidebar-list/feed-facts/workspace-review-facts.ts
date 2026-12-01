@@ -36,15 +36,15 @@ type CachedPR = { number?: number; state?: string }
 
 /** The window's PR cache, or main's persisted copy of it. */
 export type PRCacheView<T extends CachedPR = CachedPR> = Readonly<
-  Record<string, { data: T | null } | undefined>
+  Record<string, { data: T | null; fetchedAt?: number } | undefined>
 >
 
-/** Cached PR for the workspace branch, excluding one the user unlinked. */
-export function readWorkspaceReviewPR<T extends CachedPR>(
+/** Cached PR entry (with fetchedAt when present) for the workspace branch, excluding one the user unlinked. */
+export function readWorkspaceReviewPREntry<T extends CachedPR>(
   worktree: Pick<Worktree, 'branch' | 'linkedPR' | 'suppressedGitHubPR'>,
   repo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'> | undefined,
   prCache: PRCacheView<T>
-): T | null {
+): { data: T; fetchedAt?: number } | null {
   const branch = worktree.branch.replace(/^refs\/heads\//, '')
   if (!repo || !branch) {
     return null
@@ -65,7 +65,16 @@ export function readWorkspaceReviewPR<T extends CachedPR>(
   ) {
     return null
   }
-  return pr
+  return { data: pr, ...(entry?.fetchedAt !== undefined ? { fetchedAt: entry.fetchedAt } : {}) }
+}
+
+/** Cached PR for the workspace branch, excluding one the user unlinked. */
+export function readWorkspaceReviewPR<T extends CachedPR>(
+  worktree: Pick<Worktree, 'branch' | 'linkedPR' | 'suppressedGitHubPR'>,
+  repo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'> | undefined,
+  prCache: PRCacheView<T>
+): T | null {
+  return readWorkspaceReviewPREntry(worktree, repo, prCache)?.data ?? null
 }
 
 export function readWorkspaceReviewFact(

@@ -22,10 +22,10 @@ export function getWorkspaceCleanupBotWorkspaceReasons(args: {
   dedicatedBotAutomationFinished: boolean
   merge: WorkspaceCleanupMergeEvidence | undefined
 }): WorkspaceCleanupReason[] {
-  if (args.dedicatedBotAutomationFinished) {
-    return ['bot-workspace']
-  }
-  if (args.dedicatedBotWorkerReleased && isWorkspaceCleanupHeadSettledForBot(args.merge)) {
+  if (
+    (args.dedicatedBotWorkerReleased || args.dedicatedBotAutomationFinished) &&
+    isWorkspaceCleanupHeadSettledForBot(args.merge)
+  ) {
     return ['bot-workspace']
   }
   return []

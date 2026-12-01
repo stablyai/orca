@@ -34,3 +34,18 @@ export function hasEnabledGeneralWorkspaceCleanupRules(store: RuntimeStore): boo
   }
   return false
 }
+
+/** False on human-only hosts with zero bots, zero bot automations, and no general cleanup rules enabled. */
+export function shouldEvaluateWorkspaceCleanup(
+  store: RuntimeStore,
+  enabledRules: ReadonlySet<string>
+): boolean {
+  if (enabledRules.size === 0) {
+    return false
+  }
+  return (
+    hasEnabledGeneralWorkspaceCleanupRules(store) ||
+    (store.getBots?.().length ?? 0) > 0 ||
+    (store.listAutomations?.() ?? []).some((automation) => automation.bot !== undefined)
+  )
+}

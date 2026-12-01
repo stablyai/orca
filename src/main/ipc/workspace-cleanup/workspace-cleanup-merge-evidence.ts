@@ -5,9 +5,10 @@ import { localBranchHasNoUnmergedChanges } from '../../git/refs/resolution/local
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
-  readWorkspaceReviewPR,
+  readWorkspaceReviewPREntry,
   type PRCacheView
 } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
+import { HOST_PR_CACHE_FRESHNESS_TTL_MS } from '../../github/pull-requests/refresh/host-pr-cache-recording'
 import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
 import {
   resolveWorktreeAddBaseRef,
@@ -118,7 +119,8 @@ async function readMergeEvidence(
       options: { signal }
     })
   const headInDefaultBranch = aheadOfDefault === 0 || (await headLandedIn(baseOid))
-  const review = readWorkspaceReviewPR(worktree, repo, prCache)
+  const reviewEntry = readWorkspaceReviewPREntry(worktree, repo, prCache)
+  const review = reviewEntry?.data ?? null
   const head = headOid.toLowerCase()
   const reviewContainsHead =
     review !== null &&
@@ -133,14 +135,18 @@ async function readMergeEvidence(
           containsHead: reviewContainsHead
         }
       : undefined
-  const closedReview =
-    review?.state === 'closed'
-      ? {
-          number: review.number,
-          provider: 'github' as const,
-          containsHead: reviewContainsHead
-        }
-      : undefined
+  // Closed PRs can be reopened; only treat a closed PR as verified when freshly fetched within TTL.
+  const closedIsFresh =
+    review?.state === 'closed' &&
+    typeof reviewEntry?.fetchedAt === 'number' &&
+    Date.now() - reviewEntry.fetchedAt <= HOST_PR_CACHE_FRESHNESS_TTL_MS
+  const closedReview = closedIsFresh
+    ? {
+        number: review.number,
+        provider: 'github' as const,
+        containsHead: reviewContainsHead
+      }
+    : undefined
   const openReview =
     review?.state === 'open' || review?.state === 'draft'
       ? {
@@ -148,7 +154,13 @@ async function readMergeEvidence(
           provider: 'github' as const,
           state: review.state
         }
-      : undefined
+      : review?.state === 'closed' && !closedIsFresh
+        ? {
+            number: review.number,
+            provider: 'github' as const,
+            state: 'open' as const
+          }
+        : undefined
   // Only worth proving when HEAD has not already landed another way.
   const coordinatorOid =
     coordinatorBranch && !headInDefaultBranch && mergedReview?.containsHead !== true

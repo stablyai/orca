@@ -12,6 +12,7 @@ import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   hasEnabledWorkspaceCleanupRule,
+  toLegacyWorkspaceCleanupRules,
   type WorkspaceCleanupRules
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type {
@@ -33,7 +34,8 @@ export type WorkspaceCleanupHostReport =
 /** What the selected host's runner did and would do now; refreshed when it finishes a run. */
 export function useWorkspaceCleanupHostActivity(
   owner: RuntimeClientTarget,
-  rules: WorkspaceCleanupRules | null
+  rules: WorkspaceCleanupRules | null,
+  supportsBotWorkspaces = true
 ): {
   hostReport: WorkspaceCleanupHostReport
   /** What the host's current rules match now; null until read or while no rule is on. */
@@ -161,10 +163,10 @@ export function useWorkspaceCleanupHostActivity(
       callRuntimeRpc<WorkspaceCleanupPreview>(
         owner,
         'workspaceCleanup.preview',
-        { rules: nextRules },
+        { rules: supportsBotWorkspaces ? nextRules : toLegacyWorkspaceCleanupRules(nextRules) },
         { timeoutMs: EVALUATE_TIMEOUT_MS }
       ),
-    [owner]
+    [owner, supportsBotWorkspaces]
   )
 
   return {

@@ -108,25 +108,23 @@ export class BotItemsReads extends BotItemsTables {
 
   /** Open items (and closed items with undelivered owed mail) with their links, for workspace cleanup holds. */
   openItemCleanupRefs(): BotItemCleanupRef[] {
+    // Uses partial indexes idx_items_open and idx_item_events_mail_owed without scanning closed-item history.
     const rows = this.db
       .prepare(
-        `SELECT i.uid, i.status,
-                EXISTS(SELECT 1 FROM item_events e WHERE e.item_uid = i.uid AND e.mail = 'owed') AS has_owed_mail,
-                l.kind AS link_kind, l.ref AS link_ref
-           FROM items i
-           LEFT JOIN item_links l ON l.item_uid = i.uid
-          WHERE i.status IN ('planned', 'working', 'waiting', 'needs_you')
-             OR EXISTS(SELECT 1 FROM item_events e WHERE e.item_uid = i.uid AND e.mail = 'owed')`
+        `WITH open_or_owed AS (
+           SELECT uid, status, 0 AS has_owed_mail FROM items WHERE status NOT IN ('done', 'canceled')
+           UNION ALL
+           SELECT i.uid, i.status, 1 AS has_owed_mail FROM items i
+            WHERE i.uid IN (SELECT DISTINCT item_uid FROM item_events WHERE mail = 'owed')
+         ),
+         grouped AS (SELECT uid, status, MAX(has_owed_mail) AS has_owed_mail FROM open_or_owed GROUP BY uid, status)
+         SELECT g.uid, g.status, g.has_owed_mail, l.kind AS link_kind, l.ref AS link_ref
+           FROM grouped g LEFT JOIN item_links l ON l.item_uid = g.uid`
       )
       .all()
     const byUid = new Map<
       string,
-      {
-        uid: string
-        status: BotItemStatus
-        hasOwedMail: boolean
-        links: { kind: BotItemLinkKind; ref: string }[]
-      }
+      BotItemCleanupRef & { links: { kind: BotItemLinkKind; ref: string }[] }
     >()
     for (const row of rows) {
       const uid = text(row, 'uid')

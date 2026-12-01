@@ -1,7 +1,54 @@
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 
+export type OrchestrationBotCleanupSnapshot = {
+  readFailed: boolean
+  workerCreatedAt: Map<string, number>
+  workerReleased: Set<string>
+  workerHeld: Set<string>
+  localBotStarterWorktrees: Set<string>
+  crossHostWorkerWorktrees: Set<string>
+  dispatchesByWorktree: Map<string, Set<string>>
+  sessionsByWorktree: Map<string, Set<string>>
+  itemUidsByWorktree: Map<string, Set<string>>
+  pendingQuestionDispatches: Set<string>
+  queuedReportDispatches: Set<string>
+  followUpParents: Map<string, string>
+}
+
+export function emptyOrchestrationBotCleanupSnapshot(
+  readFailed = false
+): OrchestrationBotCleanupSnapshot {
+  return {
+    readFailed,
+    workerCreatedAt: new Map(),
+    workerReleased: new Set(),
+    workerHeld: new Set(),
+    localBotStarterWorktrees: new Set(),
+    crossHostWorkerWorktrees: new Set(),
+    dispatchesByWorktree: new Map(),
+    sessionsByWorktree: new Map(),
+    itemUidsByWorktree: new Map(),
+    pendingQuestionDispatches: new Set(),
+    queuedReportDispatches: new Set(),
+    followUpParents: new Map()
+  }
+}
+
 const REPORT_MESSAGE_TYPES_SQL =
   "('worker_done', 'escalation', 'merge_ready', 'handoff', 'question', 'decision_gate')"
+
+export function addToOrchestrationSetMap(
+  map: Map<string, Set<string>>,
+  key: string,
+  value: string
+): void {
+  let set = map.get(key)
+  if (!set) {
+    set = new Set()
+    map.set(key, set)
+  }
+  set.add(value)
+}
 
 export function orchestrationTableExists(db: OrchestrationDb, name: string): boolean {
   return Boolean(
@@ -20,7 +67,7 @@ export function parseOrchestrationStringArray(raw: string): string[] {
   }
 }
 
-/** Collects dispatch IDs with pending owner/worker questions or unread/un-acked reports. */
+/** Collects dispatch IDs (scoped to matched dispatches) with pending questions or unread/un-acked reports. */
 export function collectOrchestrationPendingQuestionsAndReports(args: {
   db: OrchestrationDb
   localRows: readonly { dispatch_id: string; run_id: string | null }[]
@@ -39,32 +86,51 @@ export function collectOrchestrationPendingQuestionsAndReports(args: {
     pendingQuestionDispatches,
     queuedReportDispatches
   } = args
+  const dispatchIds = [
+    ...new Set([
+      ...localRows.map((row) => row.dispatch_id),
+      ...remoteRows.map((row) => row.dispatch_id)
+    ])
+  ]
+  if (dispatchIds.length === 0) {
+    return
+  }
+  const dispatchIdsJson = JSON.stringify(dispatchIds)
   for (const table of ['question_threads', 'remote_questions']) {
     if (!orchestrationTableExists(db, table)) {
       continue
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selects dispatch_id.
     const rows = db.db
-      .prepare(`SELECT DISTINCT dispatch_id FROM ${table} WHERE status = 'pending'`)
-      .all() as { dispatch_id: string }[]
+      .prepare(
+        `SELECT DISTINCT dispatch_id FROM ${table}
+          WHERE status = 'pending' AND dispatch_id IN (SELECT value FROM json_each(?))`
+      )
+      .all(dispatchIdsJson) as { dispatch_id: string }[]
     for (const row of rows) {
       pendingQuestionDispatches.add(row.dispatch_id)
     }
   }
   if (orchestrationTableExists(db, 'messages')) {
     const hasProvenance = orchestrationTableExists(db, 'message_dispatch_provenance')
+    const fromHandlesJson = JSON.stringify([...dispatchesByFromHandle.keys()])
     const sql = hasProvenance
       ? `SELECT m.from_handle, p.dispatch_id AS provenance_dispatch_id
            FROM messages m
            LEFT JOIN message_dispatch_provenance p ON p.message_id = m.id
-          WHERE m.read = 0 AND m.type IN ${REPORT_MESSAGE_TYPES_SQL}`
+          WHERE m.read = 0 AND m.type IN ${REPORT_MESSAGE_TYPES_SQL}
+            AND (p.dispatch_id IN (SELECT value FROM json_each(?))
+              OR m.from_handle IN (SELECT value FROM json_each(?)))`
       : `SELECT from_handle, NULL AS provenance_dispatch_id
-           FROM messages WHERE read = 0 AND type IN ${REPORT_MESSAGE_TYPES_SQL}`
+           FROM messages
+          WHERE read = 0 AND type IN ${REPORT_MESSAGE_TYPES_SQL}
+            AND from_handle IN (SELECT value FROM json_each(?))`
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selects from_handle and provenance_dispatch_id.
-    const unread = db.db.prepare(sql).all() as {
-      from_handle: string
-      provenance_dispatch_id: string | null
-    }[]
+    const unread = (
+      hasProvenance
+        ? db.db.prepare(sql).all(dispatchIdsJson, fromHandlesJson)
+        : db.db.prepare(sql).all(fromHandlesJson)
+    ) as { from_handle: string; provenance_dispatch_id: string | null }[]
     for (const msg of unread) {
       if (msg.provenance_dispatch_id) {
         queuedReportDispatches.add(msg.provenance_dispatch_id)
@@ -84,9 +150,10 @@ export function collectOrchestrationPendingQuestionsAndReports(args: {
         const dispatches = db.db
           .prepare(
             `SELECT DISTINCT dispatch_id FROM message_dispatch_provenance
-              WHERE message_id IN (SELECT value FROM json_each(?))`
+              WHERE dispatch_id IN (SELECT value FROM json_each(?))
+                AND message_id IN (SELECT value FROM json_each(?))`
           )
-          .all(JSON.stringify(messageIds)) as { dispatch_id: string }[]
+          .all(dispatchIdsJson, JSON.stringify(messageIds)) as { dispatch_id: string }[]
         for (const row of dispatches) {
           queuedReportDispatches.add(row.dispatch_id)
         }
@@ -94,14 +161,23 @@ export function collectOrchestrationPendingQuestionsAndReports(args: {
     }
   }
   if (orchestrationTableExists(db, 'federation_relay_items')) {
+    const relayKeys = new Set(dispatchIds)
+    for (const row of localRows) {
+      const convId = row.run_id ? peerRunConversationByRunId.get(row.run_id) : undefined
+      if (convId) {
+        relayKeys.add(convId)
+      }
+    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selects dispatch_id.
     const unacked = new Set(
       (
         db.db
           .prepare(
-            "SELECT DISTINCT dispatch_id FROM federation_relay_items WHERE direction = 'to_home' AND acked_at IS NULL"
+            `SELECT DISTINCT dispatch_id FROM federation_relay_items
+              WHERE direction = 'to_home' AND acked_at IS NULL
+                AND dispatch_id IN (SELECT value FROM json_each(?))`
           )
-          .all() as { dispatch_id: string }[]
+          .all(JSON.stringify([...relayKeys])) as { dispatch_id: string }[]
       ).map((row) => row.dispatch_id)
     )
     if (unacked.size > 0) {
@@ -111,8 +187,8 @@ export function collectOrchestrationPendingQuestionsAndReports(args: {
         }
       }
       for (const row of localRows) {
-        const conversationId = row.run_id ? peerRunConversationByRunId.get(row.run_id) : undefined
-        if (unacked.has(row.dispatch_id) || (conversationId && unacked.has(conversationId))) {
+        const convId = row.run_id ? peerRunConversationByRunId.get(row.run_id) : undefined
+        if (unacked.has(row.dispatch_id) || (convId && unacked.has(convId))) {
           queuedReportDispatches.add(row.dispatch_id)
         }
       }

@@ -10,6 +10,7 @@ import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestrati
 // Past the 1-hour grace window relative to real disk mtimes of freshly created temp git worktrees.
 export const BOT_CLEANUP_NOW = Date.now() + WORKSPACE_CLEANUP_RULE_GRACE_MS + 60_000
 export const BOT_CLEANUP_IDLE_AT = BOT_CLEANUP_NOW - WORKSPACE_CLEANUP_RULE_GRACE_MS - 120_000
+export const BOT_STARTER_SESSION_ID = '11111111-1111-4111-8111-111111111111'
 const WORKER_STARTED_ISO = new Date(BOT_CLEANUP_IDLE_AT + 5_000).toISOString()
 
 export type BotCleanupGitFixture = {
@@ -128,6 +129,7 @@ export function seedBotWorkerDispatch(
     releaseState?: string
     retainedReason?: string | null
     createdWorktree?: boolean
+    startedByBot?: boolean
     originRef?: string | null
     assigneeSessionId?: string | null
     followUpOf?: string | null
@@ -173,14 +175,16 @@ export function seedBotWorkerDispatch(
       .prepare(
         `INSERT INTO dispatch_contexts
            (id, run_id, task_id, contract_version, assignee_handle, assignee_orca_session_id,
-            status, failure_count, depth, dispatched_at, origin_ref, follow_up_of_dispatch_id)
-         VALUES (?, ?, ?, 1, 'term-1', ?, ?, 0, 1, ?, ?, ?)`
+            creator_orca_session_id, status, failure_count, depth, dispatched_at, origin_ref,
+            follow_up_of_dispatch_id)
+         VALUES (?, ?, ?, 1, 'term-1', ?, ?, ?, 0, 1, ?, ?, ?)`
       )
       .run(
         args.dispatchId,
         runId,
         taskId,
         args.assigneeSessionId ?? null,
+        args.startedByBot === false ? null : BOT_STARTER_SESSION_ID,
         args.dispatchStatus ?? 'completed',
         WORKER_STARTED_ISO,
         args.originRef ?? null,

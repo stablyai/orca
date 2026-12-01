@@ -20,16 +20,85 @@ import {
   type WorkspaceCleanupWorkspace
 } from './workspace-cleanup-run-evidence'
 import { decideWorkspaceCleanups } from './workspace-cleanup-removal-step'
-import { BOT_CLEANUP_IDLE_AT, BOT_CLEANUP_NOW } from './workspace-cleanup-bot-git-fixture'
+import {
+  BOT_CLEANUP_IDLE_AT,
+  BOT_CLEANUP_NOW,
+  BOT_STARTER_SESSION_ID
+} from './workspace-cleanup-bot-git-fixture'
 
 export {
   BOT_CLEANUP_IDLE_AT,
   BOT_CLEANUP_NOW,
+  BOT_STARTER_SESSION_ID,
   BotCleanupTestResources,
   makeBotCleanupGitFixture,
   seedBotWorkerDispatch,
   type BotCleanupGitFixture
 } from './workspace-cleanup-bot-git-fixture'
+
+export type StructuredHostStub = {
+  deps: {
+    store: {
+      getConversation: (id: string) => unknown
+      listConversations: () => unknown[]
+      getVisibleSessionTabIndex: () => { present: boolean; sessionIds: string[] }
+      listWorkspaceSessions: (location: {
+        executionHostId: string
+        wslDistro: string | null
+        workspaceId: string
+        workspaceKind: string
+      }) => { sessionIds: string[]; hasUnreadable: boolean }
+    }
+  }
+  readStatusSummary?: (
+    sessionId: string
+  ) =>
+    | { usageLimitContinue?: { state: 'scheduled' | 'off'; resetsAt: number; continueAt?: number } }
+    | undefined
+  readUsageLimitContinue?: (
+    sessionId: string
+  ) => Promise<{ state: 'scheduled' | 'off'; resetsAt: number; continueAt?: number } | undefined>
+}
+
+export function makeStructuredHostStub(
+  overrides: {
+    workspaceSessionIds?: string[]
+    hasUnreadable?: boolean
+    readStatusSummary?: StructuredHostStub['readStatusSummary']
+    readUsageLimitContinue?: StructuredHostStub['readUsageLimitContinue']
+  } = {}
+): StructuredHostStub {
+  const botRecord = {
+    sessionId: BOT_STARTER_SESSION_ID,
+    agent: 'codex',
+    title: 'Home Chat',
+    lastActivityAt: BOT_CLEANUP_IDLE_AT,
+    createdAt: BOT_CLEANUP_IDLE_AT,
+    location: {
+      executionHostId: 'local',
+      wslDistro: null,
+      workspaceId: 'folder:folder-bot-home',
+      workspaceKind: 'folder'
+    },
+    paneKey: 'chat:1',
+    closed: false
+  }
+  return {
+    deps: {
+      store: {
+        getConversation: (id: string) => (id === BOT_STARTER_SESSION_ID ? botRecord : null),
+        listConversations: () => [botRecord],
+        getVisibleSessionTabIndex: () => ({ present: true, sessionIds: [BOT_STARTER_SESSION_ID] }),
+        listWorkspaceSessions: () => ({
+          sessionIds: overrides.workspaceSessionIds ?? [],
+          hasUnreadable: overrides.hasUnreadable ?? false
+        })
+      }
+    },
+    readStatusSummary: overrides.readStatusSummary,
+    readUsageLimitContinue: overrides.readUsageLimitContinue
+  }
+}
 
 export function makeBotFixture(id = 'bot-1'): Bot {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal Bot fixture.
@@ -101,6 +170,7 @@ export async function evaluateBotCleanupHarness(args: {
   fixture: { repo: Repo; worktreeId: string; worktreePath: string; headOid: string }
   summaryOverrides?: Partial<RuntimeWorktreePsSummary>
   db?: OrchestrationDb | null
+  orchestrationDbThrows?: boolean
   itemStore?: BotItemsStore | null
   botItemsReadFails?: boolean
   prCache?: PersistedState['githubCache']['pr']
@@ -154,7 +224,12 @@ export async function evaluateBotCleanupHarness(args: {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal runtime double implementing cleanup seams.
   const runtime = {
     getWorktreePs: async () => ({ worktrees: [summary], truncated: false }),
-    getExistingOrchestrationDb: () => args.db ?? null,
+    getExistingOrchestrationDb: () => {
+      if (args.orchestrationDbThrows) {
+        throw new Error('SQLITE_CORRUPT')
+      }
+      return args.db ?? null
+    },
     getLocalProvider: () => ({ listProcesses: async () => [] }),
     listTerminals: async () => ({ terminals: [], truncated: false }),
     hostPRCache: {

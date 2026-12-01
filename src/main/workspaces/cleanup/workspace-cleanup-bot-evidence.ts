@@ -1,41 +1,54 @@
-import { isFinalAutomationRunStatus } from '../../../shared/automations/history/automation-run'
-import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { getWorkspaceCleanupBotWorkspaceReasons } from '../../../shared/workspace-cleanup/workspace-cleanup-bot-qualification'
 import type { WorkspaceCleanupEvaluationInput } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
+import type { ResolvedWorkspaceCleanupPolicy } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type {
   WorkspaceCleanupBlocker,
   WorkspaceCleanupMergeEvidence,
   WorkspaceCleanupReason
 } from '../../../shared/workspace-cleanup/workspace-cleanup'
-import type { ResolvedWorkspaceCleanupPolicy } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { BotItemCleanupRef } from '../../bots/bot-items-reads'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
+  buildBotItemHoldIndex,
   buildRecurringAutomationTargetSet,
   collectBotItemHoldBlockers,
   hasOpenPRHold,
   hasUsageLimitWaitForWorktree
 } from './workspace-cleanup-bot-holds'
-import { readOrchestrationBotCleanupSnapshot } from './workspace-cleanup-bot-orchestration-snapshot'
+import {
+  emptyOrchestrationBotCleanupSnapshot,
+  readOrchestrationBotCleanupSnapshot
+} from './workspace-cleanup-bot-orchestration-snapshot'
+import {
+  classifyDedicatedBotWorktree,
+  type DedicatedBotClassification
+} from './workspace-cleanup-bot-provenance'
 
-const MAX_FOLLOW_UP_DEPTH = 32
+const MAX_LINEAGE_DEPTH = 32
 
 export type WorkspaceCleanupBotIndex = {
   /** Fast pre-Git check: worktrees that belong to dedicated bot workflows. */
   isBotCandidate: (summary: RuntimeWorktreePsSummary) => boolean
+  /** True only when a bot candidate has no cheap non-Git hold or unsettled worker/automation state. */
+  needsGitScanForBot: (
+    summary: RuntimeWorktreePsSummary,
+    localFolderKey: string | null,
+    folderSiblings: readonly string[]
+  ) => boolean
   /** Full per-worktree bot qualification and safety-hold evidence, resolved after Git/PR evidence. */
   evaluate: (
     summary: RuntimeWorktreePsSummary,
     merge: WorkspaceCleanupMergeEvidence | undefined,
     localFolderKey: string | null,
-    folderSiblings: readonly string[]
-  ) => {
+    folderSiblings: readonly string[],
+    hasHostBlocker?: boolean
+  ) => Promise<{
     isBotWorkspace: boolean
     reasons: WorkspaceCleanupReason[]
     blockers: WorkspaceCleanupBlocker[]
-  }
+  }>
 }
 
 export function selectBotPRBackfillIds(
@@ -56,7 +69,7 @@ export function selectBotPRBackfillIds(
     .map((summary) => summary.worktreeId)
 }
 
-/** Collects bot worktree provenance and safety holds once per cleanup evaluation/recheck. */
+/** Collects bot worktree provenance and safety holds once per cleanup evaluation/recheck, scoped to `summaries`. */
 export async function collectWorkspaceCleanupBotIndex(args: {
   store: RuntimeStore
   runtime: OrcaRuntimeService
@@ -66,101 +79,48 @@ export async function collectWorkspaceCleanupBotIndex(args: {
 }): Promise<WorkspaceCleanupBotIndex> {
   const { store, runtime, summaries, now, loadBotItems } = args
   const bots = store.getBots?.() ?? []
+  const botHomeFolderKeys = new Set(bots.map((bot) => `folder:${bot.folderWorkspaceId}`))
+  const automations = store.listAutomations?.() ?? []
+  const hasBotSurface = bots.length > 0 || automations.some((a) => a.bot !== undefined)
+  if (!hasBotSurface || summaries.length === 0) {
+    return {
+      isBotCandidate: () => false,
+      needsGitScanForBot: () => false,
+      evaluate: async () => ({ isBotWorkspace: false, reasons: [], blockers: [] })
+    }
+  }
   const workspaceLineageByChildKey = store.getAllWorkspaceLineage?.() ?? {}
-  const automationsById = new Map((store.listAutomations?.() ?? []).map((a) => [a.id, a]))
+  const automationsById = new Map(automations.map((a) => [a.id, a]))
   const automationRunsById = new Map((store.listAutomationRuns?.() ?? []).map((r) => [r.id, r]))
   const recurringTargetWorktreeIds = buildRecurringAutomationTargetSet(store)
-  const orchestration = readOrchestrationBotCleanupSnapshot(
-    runtime.getExistingOrchestrationDb?.() ?? null,
-    bots
+  const scopedWorktreeIds = new Set(
+    summaries
+      .filter((s) => !s.isMainWorktree && !s.botHome && s.workspaceKind !== 'folder-workspace')
+      .map((s) => s.worktreeId)
   )
-
-  const getAutomationProvenance = (summary: RuntimeWorktreePsSummary) =>
-    store.getWorktreeMeta(summary.worktreeId)?.automationProvenance
-
-  const isHandedOverToBot = (summary: RuntimeWorktreePsSummary): boolean =>
-    workspaceLineageByChildKey[worktreeWorkspaceKey(summary.worktreeId)]?.capture?.source ===
-      'bot-hand-over' || summary.crossStoreParent?.capture.source === 'bot-hand-over'
-
-  const isDedicatedWorkerCreation = (summary: RuntimeWorktreePsSummary): boolean => {
-    const startedAt = orchestration.workerCreatedAt.get(summary.worktreeId)
-    return (
-      startedAt !== undefined &&
-      summary.createdAt !== undefined &&
-      summary.createdAt < startedAt + 1000
-    )
-  }
-
-  const classifyDedicatedBot = (
-    summary: RuntimeWorktreePsSummary
-  ): {
-    isBotWorkspace: boolean
-    isBotWorker: boolean
-    dedicatedBotAutomationFinished: boolean
-    crossHost: boolean
-    automationId?: string
-  } => {
-    if (
-      summary.isMainWorktree ||
-      summary.botHome ||
-      summary.workspaceKind === 'folder-workspace' ||
-      isHandedOverToBot(summary)
-    ) {
-      return {
-        isBotWorkspace: false,
-        isBotWorker: false,
-        dedicatedBotAutomationFinished: false,
-        crossHost: false
-      }
-    }
-    const provenance = getAutomationProvenance(summary)
-    const crossHost = Boolean(
-      summary.crossStoreParent ||
-      orchestration.crossHostWorkerWorktrees.has(summary.worktreeId) ||
-      provenance?.origin === 'client'
-    )
-    if (provenance?.kind === 'created-by-automation') {
-      if (provenance.origin === 'client') {
-        const isBot = Boolean(summary.bot) && !summary.botHome
-        return {
-          isBotWorkspace: isBot,
-          isBotWorker: false,
-          dedicatedBotAutomationFinished: false,
-          crossHost: true,
-          automationId: provenance.automationId
-        }
-      }
-      const automation = automationsById.get(provenance.automationId)
-      const isBot = Boolean(
-        automation?.bot !== undefined ||
-        (summary.bot && !summary.botHome && automation?.workspaceMode === 'new_per_run')
-      )
-      if (isBot) {
-        const run = automationRunsById.get(provenance.automationRunId)
-        const finished = Boolean(
-          run && isFinalAutomationRunStatus(run.status) && !run.terminalPtyId
+  const orchestration =
+    scopedWorktreeIds.size > 0
+      ? readOrchestrationBotCleanupSnapshot(
+          () => runtime.getExistingOrchestrationDb?.() ?? null,
+          bots,
+          scopedWorktreeIds
         )
-        return {
-          isBotWorkspace: true,
-          isBotWorker: false,
-          dedicatedBotAutomationFinished: !crossHost && finished,
-          crossHost,
-          automationId: provenance.automationId
-        }
-      }
-    }
-    const botOwnedWorker =
-      isDedicatedWorkerCreation(summary) &&
-      (orchestration.localBotStarterWorktrees.has(summary.worktreeId) || Boolean(summary.bot))
-    return {
-      isBotWorkspace: botOwnedWorker,
-      isBotWorker: botOwnedWorker,
-      dedicatedBotAutomationFinished: false,
-      crossHost
-    }
-  }
+      : emptyOrchestrationBotCleanupSnapshot(false)
 
-  const anyBotCandidates = summaries.some((summary) => classifyDedicatedBot(summary).isBotWorkspace)
+  const classifiedById = new Map(
+    summaries.map((summary) => [
+      summary.worktreeId,
+      classifyDedicatedBotWorktree({
+        summary,
+        store,
+        orchestration,
+        workspaceLineageByChildKey,
+        automationsById,
+        automationRunsById
+      })
+    ])
+  )
+  const anyBotCandidates = [...classifiedById.values()].some((c) => c.isBotWorkspace)
   let botItemsReadFailed = false
   let openBotItems: BotItemCleanupRef[] = []
   if (loadBotItems && anyBotCandidates && runtime.botItems?.openItemCleanupRefs) {
@@ -171,46 +131,97 @@ export async function collectWorkspaceCleanupBotIndex(args: {
       openBotItems = refs
     }
   }
+  const botItemIndex = buildBotItemHoldIndex(openBotItems)
 
   const expandDispatchChain = (dispatchIds: ReadonlySet<string>): Set<string> => {
-    const expanded = new Set<string>()
+    const chain = new Set<string>(dispatchIds)
     for (const id of dispatchIds) {
-      let current: string | undefined = id
-      let steps = 0
-      while (current && !expanded.has(current) && steps < MAX_FOLLOW_UP_DEPTH) {
-        expanded.add(current)
+      let current = orchestration.followUpParents.get(id)
+      let depth = 0
+      while (current && !chain.has(current) && depth < MAX_LINEAGE_DEPTH) {
+        chain.add(current)
         current = orchestration.followUpParents.get(current)
-        steps += 1
+        depth += 1
       }
     }
-    return expanded
+    return chain
+  }
+
+  const isInsideSharedFolder = (
+    localFolderKey: string | null,
+    folderSiblings: readonly string[]
+  ): boolean =>
+    Boolean(folderSiblings.length > 0 || (localFolderKey && !botHomeFolderKeys.has(localFolderKey)))
+
+  const preGitBlockers = (
+    summary: RuntimeWorktreePsSummary,
+    classified: DedicatedBotClassification,
+    merge: WorkspaceCleanupMergeEvidence | undefined
+  ): WorkspaceCleanupBlocker[] => {
+    const blockers: WorkspaceCleanupBlocker[] = []
+    if (classified.crossHost) {
+      blockers.push('unverified-cross-host-ownership')
+    }
+    if (orchestration.readFailed || botItemsReadFailed) {
+      blockers.push('open-bot-item')
+    }
+    if (recurringTargetWorktreeIds.has(summary.worktreeId)) {
+      blockers.push('recurring-automation-target')
+    }
+    if (hasOpenPRHold(summary, merge)) {
+      blockers.push('open-pr')
+    }
+    const dispatchIds = orchestration.dispatchesByWorktree.get(summary.worktreeId) ?? new Set()
+    const dispatchChain = expandDispatchChain(dispatchIds)
+    for (const id of dispatchChain) {
+      if (orchestration.pendingQuestionDispatches.has(id)) {
+        blockers.push('unanswered-question')
+      }
+      if (orchestration.queuedReportDispatches.has(id)) {
+        blockers.push('queued-report')
+      }
+    }
+    blockers.push(
+      ...collectBotItemHoldBlockers({
+        index: botItemIndex,
+        originItemUids: orchestration.itemUidsByWorktree.get(summary.worktreeId),
+        dispatchChain,
+        summary,
+        merge,
+        automationId: classified.automationId
+      })
+    )
+    return blockers
   }
 
   return {
-    isBotCandidate: (summary) => classifyDedicatedBot(summary).isBotWorkspace,
-    evaluate: (summary, merge, localFolderKey, folderSiblings) => {
-      const classified = classifyDedicatedBot(summary)
-      const blockers: WorkspaceCleanupBlocker[] = []
-      if (recurringTargetWorktreeIds.has(summary.worktreeId)) {
-        blockers.push('recurring-automation-target')
+    isBotCandidate: (summary) => classifiedById.get(summary.worktreeId)?.isBotWorkspace === true,
+    needsGitScanForBot: (summary, localFolderKey, folderSiblings) => {
+      const classified = classifiedById.get(summary.worktreeId)
+      if (!classified?.isBotWorkspace || isInsideSharedFolder(localFolderKey, folderSiblings)) {
+        return false
       }
-      if (!classified.isBotWorkspace || localFolderKey !== null || folderSiblings.length > 0) {
-        return { isBotWorkspace: false, reasons: [], blockers }
+      const workerHeld = orchestration.workerHeld.has(summary.worktreeId)
+      const workerReady =
+        classified.isBotWorker &&
+        !orchestration.readFailed &&
+        orchestration.workerReleased.has(summary.worktreeId) &&
+        !workerHeld
+      const automationReady =
+        !orchestration.readFailed && classified.dedicatedBotAutomationFinished && !workerHeld
+      return (
+        (workerReady || automationReady) &&
+        preGitBlockers(summary, classified, undefined).length === 0
+      )
+    },
+    evaluate: async (summary, merge, localFolderKey, folderSiblings, hasHostBlocker = false) => {
+      const classified = classifiedById.get(summary.worktreeId)
+      if (!classified?.isBotWorkspace || isInsideSharedFolder(localFolderKey, folderSiblings)) {
+        return { isBotWorkspace: false, reasons: [], blockers: [] }
       }
-      if (orchestration.readFailed) {
-        blockers.push('git-status-error')
-      }
-      if (botItemsReadFailed) {
-        blockers.push('open-bot-item')
-      }
-      if (classified.crossHost) {
-        blockers.push('unverified-cross-host-ownership')
-      }
-      if (hasOpenPRHold(summary, merge)) {
-        blockers.push('open-pr')
-      }
+      const blockers = preGitBlockers(summary, classified, merge)
       if (
-        hasUsageLimitWaitForWorktree({
+        await hasUsageLimitWaitForWorktree({
           summary,
           dispatchSessions: orchestration.sessionsByWorktree.get(summary.worktreeId),
           now
@@ -218,40 +229,25 @@ export async function collectWorkspaceCleanupBotIndex(args: {
       ) {
         blockers.push('usage-limit-waiting')
       }
-      const worktreeDispatches = orchestration.dispatchesByWorktree.get(summary.worktreeId)
-      const dispatchChain = worktreeDispatches
-        ? expandDispatchChain(worktreeDispatches)
-        : new Set<string>()
-      for (const dispatchId of dispatchChain) {
-        if (orchestration.pendingQuestionDispatches.has(dispatchId)) {
-          blockers.push('unanswered-question')
-        }
-        if (orchestration.queuedReportDispatches.has(dispatchId)) {
-          blockers.push('queued-report')
-        }
-      }
-      blockers.push(
-        ...collectBotItemHoldBlockers({
-          openBotItems,
-          originItemUids: orchestration.itemUidsByWorktree.get(summary.worktreeId),
-          dispatchChain,
-          summary,
-          merge,
-          automationId: classified.automationId
-        })
-      )
+      const workerHeld = orchestration.workerHeld.has(summary.worktreeId)
       const dedicatedBotWorkerReleased =
         classified.isBotWorker &&
         !orchestration.readFailed &&
         orchestration.workerReleased.has(summary.worktreeId) &&
-        !orchestration.workerHeld.has(summary.worktreeId)
+        !workerHeld
+      const dedicatedBotAutomationFinished =
+        !orchestration.readFailed && classified.dedicatedBotAutomationFinished && !workerHeld
       const reasons = getWorkspaceCleanupBotWorkspaceReasons({
         dedicatedBotWorkerReleased,
-        dedicatedBotAutomationFinished:
-          !orchestration.readFailed && classified.dedicatedBotAutomationFinished,
+        dedicatedBotAutomationFinished,
         merge
       })
-      if (classified.crossHost && !reasons.includes('bot-workspace')) {
+      if (
+        (classified.crossHost ||
+          ((dedicatedBotWorkerReleased || dedicatedBotAutomationFinished) &&
+            (blockers.length > 0 || hasHostBlocker))) &&
+        !reasons.includes('bot-workspace')
+      ) {
         reasons.push('bot-workspace')
       }
       return {
@@ -263,9 +259,28 @@ export async function collectWorkspaceCleanupBotIndex(args: {
   }
 }
 
+export async function recheckScannedBotCleanupIndex(args: {
+  store: RuntimeStore
+  runtime: OrcaRuntimeService
+  summaries: readonly RuntimeWorktreePsSummary[]
+  scannedBotIds: ReadonlySet<string>
+  now: number
+}): Promise<WorkspaceCleanupBotIndex | null> {
+  if (args.scannedBotIds.size === 0) {
+    return null
+  }
+  return collectWorkspaceCleanupBotIndex({
+    store: args.store,
+    runtime: args.runtime,
+    summaries: args.summaries.filter((s) => args.scannedBotIds.has(s.worktreeId)),
+    now: args.now,
+    loadBotItems: true
+  })
+}
+
 export function mergeWorkspaceCleanupBotEvidence(
   baseInput: WorkspaceCleanupEvaluationInput,
-  bot: ReturnType<WorkspaceCleanupBotIndex['evaluate']>
+  bot: Awaited<ReturnType<WorkspaceCleanupBotIndex['evaluate']>>
 ): WorkspaceCleanupEvaluationInput {
   return {
     ...baseInput,

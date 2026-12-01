@@ -73,8 +73,9 @@ export function WorkspaceCleanupSettingsPane({
     updateSettings
   )
   const rules = hostRules.state === 'ready' ? hostRules.rules : null
+  const supportsBotWorkspaces = hostRules.state === 'ready' ? hostRules.supportsBotWorkspaces : true
   const { hostReport, preview, cleaningUp, cleanUpNow, previewRules, adoptPreview } =
-    useWorkspaceCleanupHostActivity(owner, rules)
+    useWorkspaceCleanupHostActivity(owner, rules, supportsBotWorkspaces)
   const matches = useMemo(() => summarizeMatches(preview), [preview])
   const [pending, setPending] = useState<{
     key: WorkspaceCleanupRuleKey
@@ -361,6 +362,7 @@ export function WorkspaceCleanupSettingsPane({
       >
         <WorkspaceCleanupRuleRows
           rules={currentRules}
+          showBotWorkspaces={supportsBotWorkspaces}
           matches={matches}
           operation={{
             pending,

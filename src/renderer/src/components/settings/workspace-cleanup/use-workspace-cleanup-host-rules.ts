@@ -7,6 +7,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import {
   getDefaultWorkspaceCleanupRules,
   normalizeWorkspaceCleanupRules,
+  toLegacyWorkspaceCleanupRules,
   type WorkspaceCleanupRules
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { errorMessage } from '../../../../../shared/errors/error-message'
@@ -16,7 +17,7 @@ export type WorkspaceCleanupHostRules =
   | { state: 'loading' }
   | { state: 'unsupported' }
   | { state: 'error'; message: string }
-  | { state: 'ready'; rules: WorkspaceCleanupRules }
+  | { state: 'ready'; rules: WorkspaceCleanupRules; supportsBotWorkspaces: boolean }
 
 type HostSettings = { settings: Partial<GlobalSettings> }
 
@@ -24,9 +25,18 @@ const HOST_SETTINGS_TIMEOUT_MS = 15_000
 
 function readHostRules(settings: Partial<GlobalSettings>): WorkspaceCleanupHostRules {
   // Newer hosts always report the key; an older one would reject the strict settings.update.
-  return settings.workspaceCleanupPolicy
-    ? { state: 'ready', rules: normalizeWorkspaceCleanupRules(settings.workspaceCleanupPolicy) }
-    : { state: 'unsupported' }
+  if (!settings.workspaceCleanupPolicy) {
+    return { state: 'unsupported' }
+  }
+  const raw = settings.workspaceCleanupPolicy as Partial<WorkspaceCleanupRules>
+  const supportsBotWorkspaces = raw.botWorkspaces !== undefined
+  return {
+    state: 'ready',
+    rules: normalizeWorkspaceCleanupRules(
+      supportsBotWorkspaces ? raw : { ...raw, botWorkspaces: { enabled: false } }
+    ),
+    supportsBotWorkspaces
+  }
 }
 
 function readEnvironmentRules(environmentId: string): Promise<WorkspaceCleanupHostRules> {
@@ -94,7 +104,9 @@ export function useWorkspaceCleanupHostRules(
       ? (localSettings.workspaceCleanupPolicy ?? getDefaultWorkspaceCleanupRules())
       : null
     return {
-      hostRules: localRules ? { state: 'ready', rules: localRules } : { state: 'loading' },
+      hostRules: localRules
+        ? { state: 'ready', rules: localRules, supportsBotWorkspaces: true }
+        : { state: 'loading' },
       // The store follows this app's settings as they change, so its copy is current.
       readLatest: () => Promise.resolve(localRules),
       reload,
@@ -109,8 +121,11 @@ export function useWorkspaceCleanupHostRules(
       }
     }
   }
+  const activeRemote = remote?.environmentId === environmentId ? remote.hostRules : null
+  const supportsBotWorkspaces =
+    activeRemote?.state === 'ready' ? activeRemote.supportsBotWorkspaces : true
   return {
-    hostRules: remote?.environmentId === environmentId ? remote.hostRules : { state: 'loading' },
+    hostRules: activeRemote ?? { state: 'loading' },
     readLatest: async () => {
       const hostRules = await readEnvironmentRules(environmentId)
       setRemote({ environmentId, hostRules })
@@ -119,10 +134,11 @@ export function useWorkspaceCleanupHostRules(
     reload,
     update: async (rules) => {
       try {
+        const payload = supportsBotWorkspaces ? rules : toLegacyWorkspaceCleanupRules(rules)
         const result = await callRuntimeRpc<HostSettings>(
           { kind: 'environment', environmentId },
           'settings.update',
-          { workspaceCleanupPolicy: rules },
+          { workspaceCleanupPolicy: payload },
           { timeoutMs: HOST_SETTINGS_TIMEOUT_MS }
         )
         setRemote({ environmentId, hostRules: readHostRules(result.settings) })

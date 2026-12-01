@@ -2,8 +2,11 @@ import { useState } from 'react'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
+  normalizeWorkspaceCleanupRules,
+  toLegacyWorkspaceCleanupRules,
   withEveryRuleOff,
-  type RepoWorkspaceCleanupPolicy
+  type RepoWorkspaceCleanupPolicy,
+  type WorkspaceCleanupRules
 } from '../../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
@@ -55,13 +58,29 @@ export function RepositoryWorkspaceCleanupSection({
     return null
   }
   const globalRules = hostRules.rules
+  const supportsBotWorkspaces = hostRules.supportsBotWorkspaces
   const policy = repo.workspaceCleanupPolicy
+  const customRules: WorkspaceCleanupRules | null =
+    policy?.mode === 'custom'
+      ? normalizeWorkspaceCleanupRules(
+          supportsBotWorkspaces
+            ? policy.rules
+            : { ...policy.rules, botWorkspaces: { enabled: false } }
+        )
+      : null
   const choice: PolicyChoice = policy?.mode ?? 'global'
   const globalSummary = formatWorkspaceCleanupRuleSummary(globalRules, t)
 
   const save = (workspaceCleanupPolicy: RepoWorkspaceCleanupPolicy | null): void => {
+    const wirePolicy =
+      workspaceCleanupPolicy?.mode === 'custom' && !supportsBotWorkspaces
+        ? ({
+            mode: 'custom',
+            rules: toLegacyWorkspaceCleanupRules(workspaceCleanupPolicy.rules)
+          } as unknown as RepoWorkspaceCleanupPolicy)
+        : workspaceCleanupPolicy
     setSaving(true)
-    void Promise.resolve(updateRepo(repo.id, { workspaceCleanupPolicy })).finally(() =>
+    void Promise.resolve(updateRepo(repo.id, { workspaceCleanupPolicy: wirePolicy })).finally(() =>
       setSaving(false)
     )
   }
@@ -127,23 +146,20 @@ export function RepositoryWorkspaceCleanupSection({
             </SelectContent>
           </Select>
         </div>
-        {policy?.mode === 'custom' ? (
+        {customRules ? (
           <div className="ml-4 border-l border-border pl-4">
             <WorkspaceCleanupRuleRows
-              rules={policy.rules}
+              rules={customRules}
+              showBotWorkspaces={supportsBotWorkspaces}
               forceVisible
               disabled={saving}
               onToggle={(key) =>
                 save({
                   mode: 'custom',
-                  rules: setWorkspaceCleanupRuleEnabled(
-                    policy.rules,
-                    key,
-                    !policy.rules[key].enabled
-                  )
+                  rules: setWorkspaceCleanupRuleEnabled(customRules, key, !customRules[key].enabled)
                 })
               }
-              onChange={(change) => save({ mode: 'custom', rules: change(policy.rules) })}
+              onChange={(change) => save({ mode: 'custom', rules: change(customRules) })}
             />
           </div>
         ) : null}

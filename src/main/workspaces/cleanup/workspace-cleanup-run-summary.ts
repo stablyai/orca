@@ -69,7 +69,7 @@ export function shouldRecordWorkspaceCleanupRun(
   hasGeneralRules: boolean
 ): boolean {
   return !(
-    (run.trigger === 'startup' || run.trigger === 'hourly') &&
+    (run.trigger === 'startup' || run.trigger === 'hourly' || run.trigger === 'settings') &&
     run.rows.length === 0 &&
     !run.chatHistory &&
     !run.error &&

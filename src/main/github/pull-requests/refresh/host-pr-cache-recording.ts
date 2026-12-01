@@ -6,6 +6,9 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import { getGitHubPRCacheKeyCandidates } from '../../../../shared/github/cache/github-cache-key'
 import { withBoundedCacheEntry } from '../../../../shared/github/cache/bounded-cache-entries'
 
+// Matches the renderer's PR cache TTL: closed PRs can reopen, so refresh fetchedAt after this window.
+export const HOST_PR_CACHE_FRESHNESS_TTL_MS = 300_000
+
 export type HostPRCacheStore = {
   getGitHubCache(): PersistedState['githubCache']
   setGitHubCache(cache: PersistedState['githubCache']): void
@@ -45,12 +48,16 @@ export function recordHostPROutcome(
   const data = outcome.kind === 'found' ? outcome.pr : null
   const cache = store.getGitHubCache()
   const previous = cache.pr[key]
+  const closedNeedsFreshTimestamp =
+    data?.state === 'closed' &&
+    previous !== undefined &&
+    outcome.fetchedAt - previous.fetchedAt >= HOST_PR_CACHE_FRESHNESS_TTL_MS
   const keepsPrevious =
     (previous && previous.fetchedAt > outcome.fetchedAt) ||
     (outcome.kind === 'no-pr' &&
       preservesMergedPRForMiss(previous?.data, request, outcome.rejectedPRUrls)) ||
-    // Unchanged answers skip the write so repeated reads add no persistence churn.
-    (previous && isDeepStrictEqual(previous.data, data))
+    // Unchanged answers skip the write so repeated reads add no persistence churn, except revalidated closed PRs.
+    (previous && !closedNeedsFreshTimestamp && isDeepStrictEqual(previous.data, data))
   if (!keepsPrevious) {
     store.setGitHubCache({
       ...cache,

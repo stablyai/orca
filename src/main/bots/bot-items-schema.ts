@@ -138,6 +138,7 @@ const BOT_ITEMS_INDEX_SQL = `
     WHERE status = 'needs_you';
   CREATE INDEX IF NOT EXISTS idx_items_working ON items(uid) WHERE status = 'working';
   CREATE INDEX IF NOT EXISTS idx_items_waiting ON items(wait_event, uid) WHERE status = 'waiting';
+  CREATE INDEX IF NOT EXISTS idx_items_open ON items(uid) WHERE status NOT IN ('done', 'canceled');
 `
 
 /** Runs the steps a file lacks; false when a newer Orca wrote it, so it must stay read-only. */

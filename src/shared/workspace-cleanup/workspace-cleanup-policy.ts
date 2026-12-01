@@ -165,30 +165,58 @@ export function mergeWorkspaceCleanupRulesInput(
   existing: WorkspaceCleanupRules | undefined
 ): WorkspaceCleanupRules {
   const merged =
-    isRecord(incoming) && !('botWorkspaces' in incoming) && existing?.botWorkspaces
+    isRecord(incoming) && incoming.botWorkspaces === undefined && existing?.botWorkspaces
       ? { ...incoming, botWorkspaces: existing.botWorkspaces }
       : incoming
   return normalizeWorkspaceCleanupRules(merged)
 }
 
-/** Preserves a project's custom `botWorkspaces` opt-out when an older client sends only the five legacy rules. */
+/** Preserves a project's `botWorkspaces` opt-out when an older client sends only the five legacy rules. */
 export function mergeRepoWorkspaceCleanupPolicyInput(
   incoming: unknown,
-  existing: RepoWorkspaceCleanupPolicy | undefined
+  existing: RepoWorkspaceCleanupPolicy | undefined,
+  globalRules?: WorkspaceCleanupRules
 ): RepoWorkspaceCleanupPolicy | undefined {
   if (
     isRecord(incoming) &&
     incoming.mode === 'custom' &&
     isRecord(incoming.rules) &&
-    !('botWorkspaces' in incoming.rules) &&
-    existing?.mode === 'custom'
+    incoming.rules.botWorkspaces === undefined
   ) {
+    const inheritedBotRule =
+      existing?.mode === 'custom'
+        ? existing.rules.botWorkspaces
+        : existing?.mode === 'off'
+          ? { enabled: false }
+          : (globalRules?.botWorkspaces ?? getDefaultWorkspaceCleanupRules().botWorkspaces)
     return normalizeRepoWorkspaceCleanupPolicy({
       mode: 'custom',
-      rules: { ...incoming.rules, botWorkspaces: existing.rules.botWorkspaces }
+      rules: { ...incoming.rules, botWorkspaces: inheritedBotRule }
     })
   }
   return normalizeRepoWorkspaceCleanupPolicy(incoming)
+}
+
+/** Drops the sixth rule when writing back to an older host whose strict schema accepts only five rules. */
+export function toLegacyWorkspaceCleanupRules(
+  rules: WorkspaceCleanupRules
+): Omit<WorkspaceCleanupRules, 'botWorkspaces'> {
+  const { botWorkspaces: _botWorkspaces, ...legacy } = rules
+  return legacy
+}
+
+/** Restores an explicit bot-cleanup opt-out if a 5-rule downgrade stripped `botWorkspaces` from saved settings. */
+export function normalizeLoadedWorkspaceCleanupPolicy(
+  rawPolicy: unknown,
+  optOutMirror: boolean | undefined
+): WorkspaceCleanupRules {
+  if (optOutMirror === true && isRecord(rawPolicy) && rawPolicy.botWorkspaces === undefined) {
+    return normalizeWorkspaceCleanupRules({ ...rawPolicy, botWorkspaces: { enabled: false } })
+  }
+  if (optOutMirror === true && rawPolicy === undefined) {
+    return normalizeWorkspaceCleanupRules({ botWorkspaces: { enabled: false } })
+  }
+  return normalizeWorkspaceCleanupRules(rawPolicy)
 }
 
 /** The same rules with every rule off; thresholds and protections are kept. */

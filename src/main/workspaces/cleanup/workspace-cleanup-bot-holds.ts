@@ -1,12 +1,15 @@
-import { resolve, sep } from 'node:path'
-import { isOpenBotItemStatus } from '../../../shared/bots/bot-items'
+import {
+  botItemPrRefOfUrl,
+  isOpenBotItemStatus,
+  parseBotItemPrRef
+} from '../../../shared/bots/bot-items'
 import { usageLimitStopOf } from '../../../shared/bots/bot-usage-limit-stop'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-path'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
-import {
-  isWorkspaceCleanupHeadLanded,
-  type WorkspaceCleanupBlocker,
-  type WorkspaceCleanupMergeEvidence
+import type {
+  WorkspaceCleanupBlocker,
+  WorkspaceCleanupMergeEvidence
 } from '../../../shared/workspace-cleanup/workspace-cleanup'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import {
@@ -17,20 +20,113 @@ import type { BotItemCleanupRef } from '../../bots/bot-items-reads'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 
-function isPathInsideWorktree(filePath: string, worktreePath: string): boolean {
-  if (!filePath || !worktreePath) {
+type ParsedPrRef = { repo: string | null; number: number }
+
+export type BotItemHoldIndex = {
+  byUid: Map<string, BotItemCleanupRef>
+  byDispatch: Map<string, BotItemCleanupRef[]>
+  byPrNumber: Map<number, { item: BotItemCleanupRef; repo: string | null }[]>
+  byAutomation: Map<string, BotItemCleanupRef[]>
+  fileLinks: { item: BotItemCleanupRef; path: string }[]
+}
+
+function isAbsolutePathLike(value: string): boolean {
+  return value.startsWith('/') || value.startsWith('\\') || /^[A-Za-z]:[/\\]/.test(value)
+}
+
+/** Cross-platform & WSL-aware containment check; rejects relative paths and folds macOS APFS case. */
+export function isFilePathInsideWorktree(filePath: string, worktreePath: string): boolean {
+  if (
+    !filePath ||
+    !worktreePath ||
+    !isAbsolutePathLike(filePath) ||
+    !isAbsolutePathLike(worktreePath)
+  ) {
     return false
   }
-  const normalizedRoot = resolve(worktreePath)
-  const normalizedTarget = resolve(filePath)
-  if (process.platform === 'win32') {
-    const rootLower = normalizedRoot.toLowerCase()
-    const targetLower = normalizedTarget.toLowerCase()
-    return targetLower === rootLower || targetLower.startsWith(`${rootLower}${sep}`)
+  const worktreeWsl = parseWslUncPath(worktreePath)
+  if (worktreeWsl) {
+    const fileWsl = parseWslUncPath(filePath)
+    if (fileWsl) {
+      return (
+        fileWsl.distro.toLowerCase() === worktreeWsl.distro.toLowerCase() &&
+        isPathInsideOrEqual(worktreeWsl.linuxPath, fileWsl.linuxPath)
+      )
+    }
+    return filePath.startsWith('/') && isPathInsideOrEqual(worktreeWsl.linuxPath, filePath)
   }
-  return (
-    normalizedTarget === normalizedRoot || normalizedTarget.startsWith(`${normalizedRoot}${sep}`)
-  )
+  if (parseWslUncPath(filePath)) {
+    return false
+  }
+  if (process.platform === 'darwin') {
+    return isPathInsideOrEqual(worktreePath.toLowerCase(), filePath.toLowerCase())
+  }
+  return isPathInsideOrEqual(worktreePath, filePath)
+}
+
+function parseLinkPrRef(kind: string, ref: string): ParsedPrRef | null {
+  if (kind === 'pr') {
+    const canonical = parseBotItemPrRef(ref)
+    if (canonical) {
+      return { repo: canonical.repo.toLowerCase(), number: canonical.number }
+    }
+  }
+  if (kind === 'pr' || kind === 'url') {
+    const fromUrl = botItemPrRefOfUrl(ref)
+    if (fromUrl) {
+      const parsed = parseBotItemPrRef(fromUrl)
+      if (parsed) {
+        return { repo: parsed.repo.toLowerCase(), number: parsed.number }
+      }
+    }
+    if (kind === 'pr') {
+      const match = /\/pull\/(\d+)(?:$|[/?#])/.exec(ref.trim())
+      if (match) {
+        return { repo: null, number: Number(match[1]) }
+      }
+    }
+  }
+  return null
+}
+
+function addMapList<K, V>(map: Map<K, V[]>, key: K, value: V): void {
+  let list = map.get(key)
+  if (!list) {
+    list = []
+    map.set(key, list)
+  }
+  list.push(value)
+}
+
+/** Builds an O(items) lookup index once per cleanup evaluation so candidate hold checks are O(1). */
+export function buildBotItemHoldIndex(
+  openBotItems: readonly BotItemCleanupRef[]
+): BotItemHoldIndex {
+  const index: BotItemHoldIndex = {
+    byUid: new Map(),
+    byDispatch: new Map(),
+    byPrNumber: new Map(),
+    byAutomation: new Map(),
+    fileLinks: []
+  }
+  for (const item of openBotItems) {
+    index.byUid.set(item.uid, item)
+    for (const link of item.links) {
+      if (link.kind === 'dispatch') {
+        addMapList(index.byDispatch, link.ref, item)
+      } else if (link.kind === 'automation') {
+        addMapList(index.byAutomation, link.ref, item)
+      } else if (link.kind === 'file') {
+        index.fileLinks.push({ item, path: link.ref })
+      } else if (link.kind === 'pr' || link.kind === 'url') {
+        const parsed = parseLinkPrRef(link.kind, link.ref)
+        if (parsed) {
+          addMapList(index.byPrNumber, parsed.number, { item, repo: parsed.repo })
+        }
+      }
+    }
+  }
+  return index
 }
 
 /** Worktree IDs targeted by enabled `existing`-mode recurring automations that still need the checkout. */
@@ -49,36 +145,12 @@ export function buildRecurringAutomationTargetSet(store: RuntimeStore): Set<stri
   return targets
 }
 
-function prRefMatchesWorktree(
-  ref: string,
-  summary: RuntimeWorktreePsSummary,
-  merge: WorkspaceCleanupMergeEvidence | undefined
-): boolean {
-  const prNumbers = new Set<number>()
-  if (summary.linkedPR?.number !== undefined) {
-    prNumbers.add(summary.linkedPR.number)
-  }
-  if (merge?.openReview?.number !== undefined) {
-    prNumbers.add(merge.openReview.number)
-  }
-  if (merge?.mergedReview?.number !== undefined) {
-    prNumbers.add(merge.mergedReview.number)
-  }
-  if (merge?.closedReview?.number !== undefined) {
-    prNumbers.add(merge.closedReview.number)
-  }
-  if (summary.linkedPR?.url && ref === summary.linkedPR.url) {
-    return true
-  }
-  const match = ref.match(/\/pull\/(\d+)(?:$|[/?#])/)
-  return match !== null && prNumbers.has(Number(match[1]))
-}
-
-export function hasUsageLimitWaitForWorktree(args: {
+/** Checks both in-memory status summary and persisted journal usage-limit wait (survives restarts). */
+export async function hasUsageLimitWaitForWorktree(args: {
   summary: RuntimeWorktreePsSummary
   dispatchSessions: ReadonlySet<string> | undefined
   now: number
-}): boolean {
+}): Promise<boolean> {
   const host = getStructuredAgentSessionHost()
   if (!host) {
     return false
@@ -108,8 +180,19 @@ export function hasUsageLimitWaitForWorktree(args: {
     }
   }
   for (const sessionId of sessionIds) {
-    if (usageLimitStopOf(host.readStatusSummary?.(sessionId), args.now) !== null) {
+    const summary = host.readStatusSummary?.(sessionId)
+    if (usageLimitStopOf(summary, args.now) !== null) {
       return true
+    }
+    if (summary === undefined && host.readUsageLimitContinue) {
+      try {
+        const persisted = await host.readUsageLimitContinue(sessionId)
+        if (persisted && usageLimitStopOf({ usageLimitContinue: persisted }, args.now) !== null) {
+          return true
+        }
+      } catch {
+        return true
+      }
     }
   }
   return false
@@ -122,50 +205,88 @@ export function hasOpenPRHold(
   if (merge?.openReview) {
     return true
   }
+  // GitLab MR state is not verified against its target branch, so any linked GitLab MR stays held.
+  if (summary.linkedGitLabMR) {
+    return true
+  }
   const settledReview =
     merge?.mergedReview?.containsHead === true || merge?.closedReview?.containsHead === true
-  if (
+  return Boolean(
     !settledReview &&
     summary.linkedPR &&
     (summary.linkedPR.state === 'open' ||
       summary.linkedPR.state === 'draft' ||
       summary.linkedPR.state === UNCACHED_LINKED_PR_STATE)
-  ) {
-    return true
+  )
+}
+
+function worktreePrRefs(
+  summary: RuntimeWorktreePsSummary,
+  merge: WorkspaceCleanupMergeEvidence | undefined
+): { numbers: Set<number>; repo: string | null } {
+  const numbers = new Set<number>()
+  let repo: string | null = null
+  if (summary.linkedPR?.url) {
+    const canonical = botItemPrRefOfUrl(summary.linkedPR.url)
+    const parsed = canonical ? parseBotItemPrRef(canonical) : null
+    if (parsed) {
+      repo = parsed.repo.toLowerCase()
+      numbers.add(parsed.number)
+    }
   }
-  return Boolean(summary.linkedGitLabMR && !isWorkspaceCleanupHeadLanded(merge))
+  for (const num of [
+    summary.linkedPR?.number,
+    merge?.openReview?.number,
+    merge?.mergedReview?.number,
+    merge?.closedReview?.number
+  ]) {
+    if (num !== undefined) {
+      numbers.add(num)
+    }
+  }
+  return { numbers, repo }
 }
 
 export function collectBotItemHoldBlockers(args: {
-  openBotItems: readonly BotItemCleanupRef[]
+  index: BotItemHoldIndex
   originItemUids: ReadonlySet<string> | undefined
   dispatchChain: ReadonlySet<string>
   summary: RuntimeWorktreePsSummary
   merge: WorkspaceCleanupMergeEvidence | undefined
   automationId: string | undefined
 }): WorkspaceCleanupBlocker[] {
-  const blockers: WorkspaceCleanupBlocker[] = []
-  for (const item of args.openBotItems) {
-    const matchesItem =
-      Boolean(args.originItemUids?.has(item.uid)) ||
-      item.links.some((link) => {
-        if (link.kind === 'dispatch') {
-          return args.dispatchChain.has(link.ref)
-        }
-        if (link.kind === 'pr') {
-          return prRefMatchesWorktree(link.ref, args.summary, args.merge)
-        }
-        if (link.kind === 'file') {
-          return isPathInsideWorktree(link.ref, args.summary.path)
-        }
-        if (link.kind === 'automation') {
-          return args.automationId !== undefined && link.ref === args.automationId
-        }
-        return false
-      })
-    if (!matchesItem) {
-      continue
+  const matched = new Set<BotItemCleanupRef>()
+  for (const uid of args.originItemUids ?? []) {
+    const item = args.index.byUid.get(uid)
+    if (item) {
+      matched.add(item)
     }
+  }
+  for (const dispatchId of args.dispatchChain) {
+    for (const item of args.index.byDispatch.get(dispatchId) ?? []) {
+      matched.add(item)
+    }
+  }
+  if (args.automationId) {
+    for (const item of args.index.byAutomation.get(args.automationId) ?? []) {
+      matched.add(item)
+    }
+  }
+  const { numbers, repo } = worktreePrRefs(args.summary, args.merge)
+  for (const number of numbers) {
+    for (const candidate of args.index.byPrNumber.get(number) ?? []) {
+      if (!repo || !candidate.repo || candidate.repo === repo) {
+        matched.add(candidate.item)
+      }
+    }
+  }
+  for (const entry of args.index.fileLinks) {
+    if (!matched.has(entry.item) && isFilePathInsideWorktree(entry.path, args.summary.path)) {
+      matched.add(entry.item)
+    }
+  }
+  const blockers: WorkspaceCleanupBlocker[] = []
+  for (const item of matched) {
     if (item.status === 'needs_you') {
       blockers.push('unanswered-question')
     }

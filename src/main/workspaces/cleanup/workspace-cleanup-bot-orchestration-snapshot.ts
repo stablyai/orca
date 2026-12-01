@@ -21,9 +21,17 @@ import {
   type WorkerTerminalReleaseState
 } from '../../runtime/orchestration/terminal-authority/release/worker-terminal-ownership'
 import {
+  addToOrchestrationSetMap,
   collectOrchestrationPendingQuestionsAndReports,
+  emptyOrchestrationBotCleanupSnapshot,
   orchestrationTableExists,
-  parseOrchestrationStringArray
+  parseOrchestrationStringArray,
+  type OrchestrationBotCleanupSnapshot
+} from './workspace-cleanup-bot-orchestration-reports'
+
+export {
+  emptyOrchestrationBotCleanupSnapshot,
+  type OrchestrationBotCleanupSnapshot
 } from './workspace-cleanup-bot-orchestration-reports'
 
 type LocalWorkerRow = {
@@ -58,60 +66,25 @@ type WorkerTerminalRow = {
   release_state: WorkerTerminalReleaseState
 }
 
-export type OrchestrationBotCleanupSnapshot = {
-  readFailed: boolean
-  workerCreatedAt: Map<string, number>
-  workerReleased: Set<string>
-  workerHeld: Set<string>
-  localBotStarterWorktrees: Set<string>
-  crossHostWorkerWorktrees: Set<string>
-  dispatchesByWorktree: Map<string, Set<string>>
-  sessionsByWorktree: Map<string, Set<string>>
-  itemUidsByWorktree: Map<string, Set<string>>
-  pendingQuestionDispatches: Set<string>
-  queuedReportDispatches: Set<string>
-  followUpParents: Map<string, string>
-}
-
 const ORIGIN_ITEM_PREFIX = 'bot-item:'
 const MAX_LINEAGE_DEPTH = 32
 
-function emptySnapshot(readFailed = false): OrchestrationBotCleanupSnapshot {
-  return {
-    readFailed,
-    workerCreatedAt: new Map(),
-    workerReleased: new Set(),
-    workerHeld: new Set(),
-    localBotStarterWorktrees: new Set(),
-    crossHostWorkerWorktrees: new Set(),
-    dispatchesByWorktree: new Map(),
-    sessionsByWorktree: new Map(),
-    itemUidsByWorktree: new Map(),
-    pendingQuestionDispatches: new Set(),
-    queuedReportDispatches: new Set(),
-    followUpParents: new Map()
-  }
-}
-
-function addToSetMap(map: Map<string, Set<string>>, key: string, value: string): void {
-  let set = map.get(key)
-  if (!set) {
-    set = new Set()
-    map.set(key, set)
-  }
-  set.add(value)
-}
-
-/** Single-pass bulk read of orchestration worker, question, and queued-report state for bot cleanup. */
+/** Single-pass bulk read of orchestration worker, question, and queued-report state, scoped to `worktreeIds`. */
 export function readOrchestrationBotCleanupSnapshot(
-  db: OrchestrationDb | null,
-  bots: readonly Bot[]
+  openDb: () => OrchestrationDb | null,
+  bots: readonly Bot[],
+  worktreeIds: ReadonlySet<string>
 ): OrchestrationBotCleanupSnapshot {
-  if (!db) {
-    return emptySnapshot(false)
+  if (worktreeIds.size === 0) {
+    return emptyOrchestrationBotCleanupSnapshot(false)
   }
   try {
-    const snapshot = emptySnapshot(false)
+    const db = openDb()
+    if (!db) {
+      return emptyOrchestrationBotCleanupSnapshot(false)
+    }
+    const snapshot = emptyOrchestrationBotCleanupSnapshot(false)
+    const idsJson = JSON.stringify([...worktreeIds])
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selects exact columns.
     const localRows = db.db
       .prepare(
@@ -121,40 +94,56 @@ export function readOrchestrationBotCleanupSnapshot(
                 d.assignee_handle, d.assignee_orca_session_id, d.origin_ref
            FROM worker_dispatches w
            LEFT JOIN dispatch_contexts d ON d.id = w.dispatch_id
-          WHERE (${WORKER_DISPATCH_WORKTREE_EXPR}) IS NOT NULL`
+          WHERE (${WORKER_DISPATCH_WORKTREE_EXPR}) IN (SELECT value FROM json_each(?))`
       )
-      .all() as LocalWorkerRow[]
+      .all(idsJson) as LocalWorkerRow[]
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selects exact columns.
     const remoteRows = orchestrationTableExists(db, 'remote_dispatch_attachments')
       ? (db.db
           .prepare(
             `SELECT dispatch_id, state, effects, terminal_handle, worktree_id
-               FROM remote_dispatch_attachments WHERE worktree_id IS NOT NULL`
+               FROM remote_dispatch_attachments
+              WHERE worktree_id IN (SELECT value FROM json_each(?))`
           )
-          .all() as RemoteAttachmentRow[])
+          .all(idsJson) as RemoteAttachmentRow[])
       : []
     if (localRows.length === 0 && remoteRows.length === 0) {
       return snapshot
     }
+    const matchedDispatchIds = [
+      ...new Set([
+        ...localRows.map((row) => row.dispatch_id),
+        ...remoteRows.map((row) => row.dispatch_id)
+      ])
+    ]
+    const matchedRunIds = [
+      ...new Set(localRows.map((row) => row.run_id).filter((id): id is string => id !== null))
+    ]
     const peerRunConversationByRunId = new Map<string, string>()
-    if (orchestrationTableExists(db, 'peer_runs')) {
+    if (matchedRunIds.length > 0 && orchestrationTableExists(db, 'peer_runs')) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selects run_id and conversation_id.
-      const peerRuns = db.db.prepare('SELECT run_id, conversation_id FROM peer_runs').all() as {
-        run_id: string
-        conversation_id: string
-      }[]
+      const peerRuns = db.db
+        .prepare(
+          `SELECT run_id, conversation_id FROM peer_runs
+            WHERE run_id IN (SELECT value FROM json_each(?))`
+        )
+        .all(JSON.stringify(matchedRunIds)) as { run_id: string; conversation_id: string }[]
       for (const row of peerRuns) {
         peerRunConversationByRunId.set(row.run_id, row.conversation_id)
       }
     }
+    const matchedDispatchJson = JSON.stringify(matchedDispatchIds)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selects exact terminal columns.
     const terminalRows = db.db
       .prepare(
         `SELECT origin_dispatch_id, owner_dispatch_id, prior_owner_dispatch_ids, created_at,
                 host_scope, worktree_id, release_state
-           FROM worker_terminal_resources`
+           FROM worker_terminal_resources
+          WHERE worktree_id IN (SELECT value FROM json_each(?))
+             OR origin_dispatch_id IN (SELECT value FROM json_each(?))
+             OR owner_dispatch_id IN (SELECT value FROM json_each(?))`
       )
-      .all() as WorkerTerminalRow[]
+      .all(idsJson, matchedDispatchJson, matchedDispatchJson) as WorkerTerminalRow[]
     const startedAtByOrigin = new Map<string, number>()
     const owners = new Set<string>()
     const handedOff = new Set<string>()
@@ -178,7 +167,7 @@ export function readOrchestrationBotCleanupSnapshot(
     }
     const dispatchesByFromHandle = new Map<string, Set<string>>()
     const uses = new Map<string, { startedAt: number | null; held: boolean }>()
-    const sessionRecords = readAgentSessionRecordStore()
+    const sessionRecords = bots.length > 0 ? readAgentSessionRecordStore() : null
     const starterBotCache = new Map<string, boolean>()
     const isBotStarted = (dispatchId: string): boolean => {
       const cached = starterBotCache.get(dispatchId)
@@ -223,15 +212,23 @@ export function readOrchestrationBotCleanupSnapshot(
       uses.set(worktreeId, use)
     }
     for (const row of localRows) {
-      addToSetMap(snapshot.dispatchesByWorktree, row.worktree_id, row.dispatch_id)
-      addToSetMap(dispatchesByFromHandle, `dispatch:${row.dispatch_id}`, row.dispatch_id)
+      addToOrchestrationSetMap(snapshot.dispatchesByWorktree, row.worktree_id, row.dispatch_id)
+      addToOrchestrationSetMap(
+        dispatchesByFromHandle,
+        `dispatch:${row.dispatch_id}`,
+        row.dispatch_id
+      )
       if (row.assignee_handle) {
-        addToSetMap(dispatchesByFromHandle, row.assignee_handle, row.dispatch_id)
+        addToOrchestrationSetMap(dispatchesByFromHandle, row.assignee_handle, row.dispatch_id)
       }
       if (row.assignee_orca_session_id) {
-        addToSetMap(snapshot.sessionsByWorktree, row.worktree_id, row.assignee_orca_session_id)
+        addToOrchestrationSetMap(
+          snapshot.sessionsByWorktree,
+          row.worktree_id,
+          row.assignee_orca_session_id
+        )
         if (isOrcaSessionId(row.assignee_orca_session_id)) {
-          addToSetMap(
+          addToOrchestrationSetMap(
             dispatchesByFromHandle,
             formatOrcaSessionAddress(row.assignee_orca_session_id),
             row.dispatch_id
@@ -242,7 +239,7 @@ export function readOrchestrationBotCleanupSnapshot(
         snapshot.followUpParents.set(row.dispatch_id, row.follow_up_of_dispatch_id)
       }
       if (row.origin_ref?.startsWith(ORIGIN_ITEM_PREFIX)) {
-        addToSetMap(
+        addToOrchestrationSetMap(
           snapshot.itemUidsByWorktree,
           row.worktree_id,
           row.origin_ref.slice(ORIGIN_ITEM_PREFIX.length)
@@ -267,8 +264,12 @@ export function readOrchestrationBotCleanupSnapshot(
       )
     }
     for (const row of remoteRows) {
-      addToSetMap(snapshot.dispatchesByWorktree, row.worktree_id, row.dispatch_id)
-      addToSetMap(dispatchesByFromHandle, `dispatch:${row.dispatch_id}`, row.dispatch_id)
+      addToOrchestrationSetMap(snapshot.dispatchesByWorktree, row.worktree_id, row.dispatch_id)
+      addToOrchestrationSetMap(
+        dispatchesByFromHandle,
+        `dispatch:${row.dispatch_id}`,
+        row.dispatch_id
+      )
       snapshot.crossHostWorkerWorktrees.add(row.worktree_id)
       recordUse(row.worktree_id, row.dispatch_id, row.state, row.effects, row.terminal_handle)
     }
@@ -297,6 +298,6 @@ export function readOrchestrationBotCleanupSnapshot(
       '[workspace-cleanup] Failed reading orchestration bot evidence; failing closed',
       error
     )
-    return emptySnapshot(true)
+    return emptyOrchestrationBotCleanupSnapshot(true)
   }
 }

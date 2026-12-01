@@ -65,6 +65,8 @@ type RuleRowsProps = {
   /** Natively disables every control while a change is in flight. */
   disabled?: boolean
   forceVisible?: boolean
+  /** False when viewing an older remote host that does not support the botWorkspaces rule. */
+  showBotWorkspaces?: boolean
 }
 
 const ADVANCED_RULES: ReadonlySet<WorkspaceCleanupRuleKey> = new Set([
@@ -85,7 +87,8 @@ export function WorkspaceCleanupRuleRows({
   operation,
   inactiveDraftKey,
   disabled = false,
-  forceVisible = false
+  forceVisible = false,
+  showBotWorkspaces = true
 }: RuleRowsProps): React.JSX.Element {
   const t = useTranslate()
   const idPrefix = useId()
@@ -110,10 +113,11 @@ export function WorkspaceCleanupRuleRows({
   }
 
   const ruleRow = (key: WorkspaceCleanupRuleKey, description: string, badge?: string) => {
+    const enabled = Boolean(rules[key]?.enabled)
     const phase = operation?.pending?.key === key ? operation.pending.phase : null
-    const failed = operation?.failedKey === key && !rules[key].enabled
+    const failed = operation?.failedKey === key && !enabled
     const errorId = `${idPrefix}-${key}-check-failed`
-    const shownOn = phase === 'checking' || phase === 'enabling' ? true : rules[key].enabled
+    const shownOn = phase === 'checking' || phase === 'enabling' ? true : enabled
     // Every switch ignores a toggle while a change is in flight, the pending one included.
     const held = Boolean(operation?.busy) || phase !== null
     return (
@@ -145,7 +149,7 @@ export function WorkspaceCleanupRuleRows({
                     {t('components.settings.workspaceCleanup.retry', 'Try again')}
                   </button>
                 </span>
-              ) : matches?.[key] && rules[key].enabled ? (
+              ) : matches?.[key] && enabled ? (
                 <RuleMatchesLine matches={matches[key]} />
               ) : null}
             </>
@@ -155,7 +159,7 @@ export function WorkspaceCleanupRuleRows({
               ref={operation ? (element) => operation.switchRef(key, element) : undefined}
               // Shown On while its turn-on is checked or saved; screen readers hear the saved value.
               checked={shownOn}
-              aria-checked={rules[key].enabled}
+              aria-checked={enabled}
               aria-disabled={held ? true : undefined}
               aria-describedby={failed ? errorId : undefined}
               disabled={disabled}
@@ -189,11 +193,13 @@ export function WorkspaceCleanupRuleRows({
 
   return (
     <>
-      {ruleRow(
-        'botWorkspaces',
-        search.botWorkspaces.description,
-        t('components.settings.workspaceCleanup.rules.onByDefault', 'Default')
-      )}
+      {showBotWorkspaces && rules.botWorkspaces
+        ? ruleRow(
+            'botWorkspaces',
+            search.botWorkspaces.description,
+            t('components.settings.workspaceCleanup.rules.onByDefault', 'Default')
+          )
+        : null}
       {ruleRow(
         'merged',
         search.merged.description,

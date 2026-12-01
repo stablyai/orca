@@ -153,10 +153,16 @@ function closestWaiting(matches: RuleMatch[]): WorkspaceCleanupWaiting | undefin
 
 function protectionCause(
   input: WorkspaceCleanupEvaluationInput,
-  policy: ResolvedWorkspaceCleanupPolicy
+  policy: ResolvedWorkspaceCleanupPolicy,
+  reason: WorkspaceCleanupRuleReason
 ): WorkspaceCleanupKeepCause | null {
   for (const [blocker, cause] of PROTECTIONS) {
-    if (blocker === 'ignored-files' && policy.rules.keepWhen !== 'any-local-files') {
+    // Dedicated bot auto-cleanup is strictly lossless: ignored local files always stay protected.
+    if (
+      blocker === 'ignored-files' &&
+      reason !== 'bot-workspace' &&
+      policy.rules.keepWhen !== 'any-local-files'
+    ) {
       continue
     }
     if (input.blockers.includes(blocker)) {
@@ -206,7 +212,7 @@ export function evaluateWorkspaceCleanup(
   if (elapsedMs < WORKSPACE_CLEANUP_RULE_GRACE_MS) {
     return { action: 'keep', cause: 'recently-active', reason }
   }
-  const protection = protectionCause(input, policy)
+  const protection = protectionCause(input, policy, reason)
   if (protection) {
     return { action: 'keep', cause: protection, reason }
   }

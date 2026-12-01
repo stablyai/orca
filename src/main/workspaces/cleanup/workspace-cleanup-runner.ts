@@ -42,7 +42,8 @@ import {
 } from './workspace-cleanup-run-history'
 import {
   hasEnabledGeneralWorkspaceCleanupRules,
-  listEnabledWorkspaceCleanupRules
+  listEnabledWorkspaceCleanupRules,
+  shouldEvaluateWorkspaceCleanup
 } from './workspace-cleanup-enabled-rules'
 import { ChatHistorySweepSchedule } from './chat-history/chat-history-sweep-schedule'
 
@@ -121,9 +122,7 @@ export class WorkspaceCleanupRunner {
     this.abort.abort()
   }
 
-  isRunning(): boolean {
-    return this.current !== null
-  }
+  isRunning = (): boolean => this.current !== null
 
   /** Runs now, or joins the run already going: runs never overlap. */
   runNow(
@@ -281,9 +280,10 @@ export class WorkspaceCleanupRunner {
     let error: string | undefined
     try {
       const removals: (DecidedWorkspace & { reason: WorkspaceCleanupRuleReason })[] = []
-      // With no rule on every workspace is kept unwatched, so skip the Git reads behind that verdict.
-      const decided =
-        this.enabledRules.size > 0 ? await this.evaluate(this.globalRules(), startedAt) : []
+      // Skip all inventory/size/SQL work when no general rule is on and this host has no bots or bot automations.
+      const decided = shouldEvaluateWorkspaceCleanup(this.deps.store, this.enabledRules)
+        ? await this.evaluate(this.globalRules(), startedAt)
+        : []
       for (const { workspace, ref, evaluation } of decided) {
         if (evaluation.action === 'delete') {
           removals.push({ workspace, ref, evaluation, reason: evaluation.reason })
