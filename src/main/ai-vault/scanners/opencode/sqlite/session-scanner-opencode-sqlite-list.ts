@@ -58,6 +58,38 @@ function buildSessionListQuery(
           ${limited ? 'LIMIT ?' : ''}`
 }
 
+function isOpenCodeV1MigrationCompleted(db: SyncDatabase): boolean {
+  if (
+    !tableExists(db, 'kv') ||
+    !columnExists(db, 'kv', 'key') ||
+    !columnExists(db, 'kv', 'value')
+  ) {
+    return false
+  }
+  const row: unknown = db
+    .prepare("SELECT value FROM kv WHERE key = 'migration.v1-v2' LIMIT 1")
+    .get()
+  if (
+    typeof row !== 'object' ||
+    row === null ||
+    !('value' in row) ||
+    typeof row.value !== 'string'
+  ) {
+    return false
+  }
+  try {
+    const parsed: unknown = JSON.parse(row.value)
+    return (
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      'phase' in parsed &&
+      parsed.phase === 'completed'
+    )
+  } catch {
+    return false
+  }
+}
+
 function readSessionRows(
   db: SyncDatabase,
   agent: 'opencode' | 'zcode',
@@ -66,6 +98,11 @@ function readSessionRows(
   dbPath: string
 ): SessionRow[] {
   if (!canReadOpenCodeSessions(db)) {
+    return []
+  }
+  // OpenCode 2.x imports V1 rows into session_v2 but leaves the legacy table; once migrated,
+  // deleting a V2 row would otherwise resurrect the stale V1 copy. ZCode has no v2 scanner.
+  if (agent === 'opencode' && isOpenCodeV1MigrationCompleted(db)) {
     return []
   }
   const scoped = scopePaths !== undefined && scopePaths.length > 0

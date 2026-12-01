@@ -3,7 +3,7 @@ import { basename, dirname, join } from 'node:path'
 import { pathSegments } from './session-file-discovery'
 import { resolveAbsoluteDirOverride } from '../../../shared/file-access/absolute-dir-override'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import type { AiVaultDeletableAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
+import type { AiVaultFileDeletableAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import { resolveGrokSessionsDir } from '../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
 import { uniqueCodexSessionsDirs } from '../scanners/codex/session-scanner-codex-paths'
 import { clineMessagesPathForMetadata } from '../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
@@ -83,7 +83,7 @@ export type AiVaultAgentSource = {
 }
 
 type AiVaultAgentSourceTable = Record<
-  Exclude<AiVaultDeletableAgent, 'antigravity'>,
+  Exclude<AiVaultFileDeletableAgent, 'antigravity'>,
   AiVaultAgentSource
 > &
   Partial<Record<AiVaultAgent, AiVaultAgentSource>>
@@ -283,13 +283,13 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
   }
 }
 
-export function sessionDeleteAgentSource(agent: AiVaultDeletableAgent): AiVaultAgentSource {
+export function sessionDeleteAgentSource(agent: AiVaultFileDeletableAgent): AiVaultAgentSource {
   return agent === 'antigravity' ? ANTIGRAVITY_SESSION_SOURCE : AI_VAULT_AGENT_SOURCES[agent]
 }
 
 // The Pi walk labels the OMP transcripts it reads, so an OMP row can sit under Pi's roots too.
 export function sessionRowRootDirs(
-  agent: AiVaultDeletableAgent,
+  agent: AiVaultFileDeletableAgent,
   options: AiVaultScanOptions,
   wslHomeDirs: readonly string[]
 ): string[] {
