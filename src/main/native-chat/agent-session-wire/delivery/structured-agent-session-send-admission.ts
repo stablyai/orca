@@ -29,6 +29,7 @@ export type StructuredSendAdmissionParams = {
   userSend?: true
   personsMessage?: true
   usageLimitContinuationOfTurnItemId?: string
+  usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
   expectedContinuationLaunch?: JournalContinuationLaunch
   expectedEpoch?: string
   /** Asked inside the admission write, right before it commits; a throw refuses the send as itself. */
@@ -88,6 +89,9 @@ export async function admitStructuredAgentSessionSend(
           fence: ctx.fence,
           handoverRecorded: true,
           origin: params.userSend ? 'client' : 'host',
+          ...(params.usageLimitContinuation
+            ? { usageLimitContinuation: params.usageLimitContinuation }
+            : {}),
           ...(source ? { source } : {}),
           options: captured.options
         },

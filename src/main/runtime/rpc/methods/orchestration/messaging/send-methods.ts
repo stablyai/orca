@@ -194,7 +194,7 @@ export const ORCHESTRATION_SEND_METHODS = [
       if (!isGroupAddress(to)) {
         const passiveNote = recordWorkerStatusNoteIfOwnCoordinator(
           { db, dispatchId: routing.dispatchId, finished: Boolean(finished), from, senderPaneKey },
-          { to, params, recordMutationReceipt, withSendWarnings }
+          { to, params, forItem, recordMutationReceipt, withSendWarnings }
         )
         if (passiveNote) {
           return passiveNote
@@ -209,7 +209,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         assertFollowUpForItem(forItem, !federatedTarget)
         // Federated targets perform their own liveness check before relaying.
         if (addressedDispatchId && !federatedTarget) {
-          const plan = planWorkerFollowUp(db, addressedDispatchId, params.type ?? 'status')
+          const plan = planWorkerFollowUp(db, addressedDispatchId, params)
           assertFollowUpForItem(forItem, plan?.kind === 'start')
           // Only a settled worker awaits; mail to a working one stays synchronous until it is inserted.
           const followUp =

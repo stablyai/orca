@@ -30,6 +30,9 @@ export function resolveProviderUsagePolicy(
   const statusBarItems = ui?.statusBarItems ?? DEFAULT_STATUS_BAR_ITEMS
   const usageSurfaceShown =
     context.hasPairedViewer || (statusBarVisible && statusBarItems.includes(provider))
+  if (context.nativeChatPreview && !usageSurfaceShown) {
+    return 'disabled'
+  }
   const disabled = settings.disabledTuiAgents
 
   switch (provider) {
@@ -46,6 +49,10 @@ export function resolveProviderUsagePolicy(
         : 'disabled'
     case 'grok':
       return isTuiAgentEnabled('grok', disabled) ? 'enabled' : 'disabled'
+    case 'antigravity':
+      return isTuiAgentEnabled('antigravity', disabled) && usageSurfaceShown
+        ? 'enabled'
+        : 'disabled'
     case 'cursor':
       return isTuiAgentEnabled('cursor', disabled) || usageSurfaceShown ? 'enabled' : 'disabled'
     case 'muse':

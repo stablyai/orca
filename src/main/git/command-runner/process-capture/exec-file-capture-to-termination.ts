@@ -26,7 +26,7 @@ export async function execFileCaptureToTermination(
   let program: string
   try {
     assertCaptureEncoding(options.encoding)
-    program = resolveSelectedLocalCommand(command, {
+    program = await resolveSelectedLocalCommand(command, {
       env: options.env,
       cwd: typeof options.cwd === 'string' ? options.cwd : undefined
     })

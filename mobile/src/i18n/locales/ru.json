@@ -3523,7 +3523,6 @@
       "workflow": "Фоновый процесс"
     },
     "browserTabActionSheet": {
-      "title": "Браузер",
       "hardReload": "Полная перезагрузка"
     },
     "bulkCloseSheetActions": {
@@ -3762,8 +3761,7 @@
       "sourceControl": "Управление исходным кодом",
       "quickCommands": "Быстрые команды",
       "items": "Элементы",
-      "itemsNeedYou": "Элементы, вас ждут: {{count}}",
-      "textSize": "Размер текста"
+      "itemsNeedYou": "Элементы, вас ждут: {{count}}"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "История агентов",
@@ -3924,8 +3922,6 @@
       "discard": "Отменить изменения",
       "discardChanges": "Отменить изменения",
       "discardMessage": "Заменить черновик на телефоне последней версией файла с компьютера?",
-      "file": "Файл",
-      "markdown": "Markdown",
       "markdownNote": "Заметка Markdown",
       "newTab": "Новая вкладка",
       "notesCopied": "Заметки скопированы",
@@ -3944,6 +3940,9 @@
       "allowAutoClose": "Разрешить автоматическое закрытие",
       "agents": "Агенты",
       "renameTerminalFailed": "Не удалось переименовать терминал. {{reason}}",
+      "renameChat": "Переименовать чат",
+      "chatName": "Название чата",
+      "renameChatFailed": "Не удалось переименовать чат. {{reason}}",
       "cli": "CLI",
       "cliOnly": "Только CLI",
       "saveChangesTo": "Сохранить изменения в заметке «{{name}}»?",
@@ -4006,7 +4005,8 @@
     },
     "useCloseActions": {
       "closeFailed": "Не удалось закрыть вкладку. Попробуйте ещё раз.",
-      "closeFailedDesktopNotReady": "Не удалось закрыть вкладку. Orca на компьютере ещё загружается. Попробуйте ещё раз через минуту."
+      "closeFailedDesktopNotReady": "Не удалось закрыть вкладку. Orca на компьютере ещё загружается. Попробуйте ещё раз через минуту.",
+      "chatNameEmpty": "Название чата не может быть пустым"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "Не удалось выполнить команду браузера",
@@ -4062,7 +4062,6 @@
     },
     "useMarkdownActions": {
       "copyFailed": "Не удалось скопировать",
-      "copyPathFailed": "Не удалось скопировать путь",
       "markdownTitle": "Markdown",
       "pathCopied": "Путь скопирован",
       "saveFailed": "Не удалось сохранить",
@@ -4307,11 +4306,6 @@
       "closeFinishedTitle_other": "Закрыть {{count}} завершённой вкладки?"
     },
     "tabRows": {
-      "browser": "Браузер",
-      "markdown": "Заметка Markdown",
-      "file": "Файл",
-      "chat": "Чат",
-      "terminal": "Терминал",
       "asks": "Спрашивает",
       "allowTool": "Разрешить {{tool}}?"
     },
@@ -4372,14 +4366,6 @@
       "skip": "Пропустить",
       "stop": "Стоп",
       "yes": "Да"
-    },
-    "textSizeSheet": {
-      "chatTitle": "Текст чата",
-      "size": "Размер",
-      "moreChat": "Другие настройки текста",
-      "terminalTitle": "Текст терминала",
-      "pointsAndColumns": "{{points}} · столбцов: {{count}}",
-      "moreTerminal": "Другие настройки терминала"
     },
     "orcaCommands": {
       "desktopOnly": "Доступно в приложении на компьютере"
@@ -6175,6 +6161,7 @@
       "botsOff": "Боты выключены в настройках, поэтому Orca пропустил этот запуск.",
       "botMissing": "Бот, от имени которого работает эта автоматизация, больше не существует.",
       "botFolderMissing": "Папка бота больше недоступна.",
+      "runCancelled": "Отменено до того, как Orca увидела завершение.",
       "botPaused": "{{bot}} приостановлен, поэтому Orca пропустил этот запуск.",
       "earlierRunQueued": "Предыдущий запланированный запуск ещё ждал старта, поэтому Orca пропустила этот.",
       "precheckDidNotExit": "Предварительная проверка не завершилась за {{seconds}} с.",
@@ -6420,6 +6407,7 @@
           "kimiCredentialsUnreadable": "Не удалось прочитать учётные данные Kimi",
           "kimiUsageRequestFailed": "Запрос использования Kimi не выполнен",
           "grokUsageRequestFailed": "Запрос использования Grok не выполнен",
+          "grokBuild2UsageUnsupported": "Данные об использовании Grok пока недоступны при входе через Grok Build 2.0",
           "rpcTimeout": "Тайм-аут RPC",
           "rpcFailed": "Сбой RPC",
           "signInWithChatgpt": "Войти через ChatGPT",
@@ -7129,11 +7117,23 @@
       "lastTidied": "Последняя уборка",
       "tidying": "Наводим порядок…",
       "now": "Навести порядок сейчас",
-      "merged": "Объединено повторяющихся строк: {{count}}",
+      "merged_one": "Объединена {{count}} повторяющаяся строка",
+      "merged_few": "Объединены {{count}} повторяющиеся строки",
+      "merged_many": "Объединено {{count}} повторяющихся строк",
+      "merged_other": "Объединено {{count}} повторяющейся строки",
       "replaced": "Помечено как заменённое: {{fact}}",
-      "filed": "Строк внесено в memory/{{topic}}.md: {{count}}",
-      "moved": "Старых строк перенесено в архив: {{count}}",
-      "readChats": "прочитано чатов: {{count}}",
+      "filed_one": "{{count}} строка внесена в memory/{{topic}}.md",
+      "filed_few": "{{count}} строки внесены в memory/{{topic}}.md",
+      "filed_many": "{{count}} строк внесено в memory/{{topic}}.md",
+      "filed_other": "{{count}} строки внесено в memory/{{topic}}.md",
+      "moved_one": "{{count}} старая строка перенесена в архив",
+      "moved_few": "{{count}} старые строки перенесены в архив",
+      "moved_many": "{{count}} старых строк перенесено в архив",
+      "moved_other": "{{count}} старой строки перенесено в архив",
+      "readChats_one": "прочитан {{count}} чат",
+      "readChats_few": "прочитано {{count}} чата",
+      "readChats_many": "прочитано {{count}} чатов",
+      "readChats_other": "прочитано {{count}} чата",
       "took": "заняло {{value}} мин",
       "learned": "Узнано из чатов",
       "tidied": "Порядок наведён",
