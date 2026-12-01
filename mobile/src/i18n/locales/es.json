@@ -1784,6 +1784,8 @@
       "runArchiveTitle": "¿Ejecutar el script de archivado de {{repoName}}?",
       "archiveScriptChangedTitle": "El script de archivado de {{repoName}} ha cambiado",
       "archiveDescription": "El archivo orca.yaml de este repositorio se ejecuta antes de eliminar el espacio de trabajo. Ejecútalo solo si confías en este repositorio.",
+      "archiveSharedFolderDescription": "Todos los espacios de trabajo de este proyecto comparten la carpeta {{folder}}. El script de archivado del orca.yaml de este proyecto se ejecuta allí antes de eliminar el espacio de trabajo. Ejecútalo solo si confías en este proyecto.",
+      "archiveSharedFolderUnnamedDescription": "Todos los espacios de trabajo de este proyecto comparten una carpeta. El script de archivado del orca.yaml de este proyecto se ejecuta allí antes de eliminar el espacio de trabajo. Ejecútalo solo si confías en este proyecto.",
       "archiveScriptLabel": "Script de archivado",
       "newArchiveScriptLabel": "Nuevo script de archivado",
       "runOnce": "Ejecutar una vez",
@@ -5708,7 +5710,14 @@
       "openingWorkspace": "Abriendo espacio de trabajo",
       "renderProcessGone": "El espacio de trabajo dejó de responder.",
       "statusUnreadable": "No se pudo leer el estado de este host. Vuelve atrás y ábrelo de nuevo.",
-      "tryAgain": "Reintentar"
+      "tryAgain": "Reintentar",
+      "sameBuildFailed": "Tu ordenador sigue sirviendo la misma compilación de la aplicación. Actualiza Orca en tu ordenador o revisa el diagnóstico.",
+      "generationUnreadableDetail": "No se pudieron leer los archivos en caché de la aplicación.",
+      "pageFaultDetail": "La aplicación encontró un error al abrirse.",
+      "documentLoadTimeoutDetail": "La aplicación tardó demasiado en cargar.",
+      "pageReadyTimeoutDetail": "La aplicación se cargó, pero no terminó de iniciarse.",
+      "documentLoadFailedDetail": "No se pudo cargar la página.",
+      "diagnostics": "Diagnóstico"
     },
     "pageRouteUnavailable": {
       "updateTitle": "Actualiza Orca",
@@ -5716,6 +5725,11 @@
       "updateMessageNoHost": "Esta pantalla necesita una versión más reciente de Orca.",
       "serverTitle": "No se puede acceder a este servidor",
       "serverMessage": "Tu teléfono no puede acceder al servidor de este espacio de trabajo a través de {{host}}."
+    },
+    "iosTooOld": {
+      "update": "Orca necesita iOS {{version}} o posterior. Actualízalo en Ajustes > General > Actualización de software.",
+      "cannotUpdate": "Orca necesita iOS {{version}} o posterior, que este dispositivo no puede instalar.",
+      "noUpdateOffered": "Si no se ofrece ninguna actualización, Orca no puede ejecutarse en este dispositivo."
     }
   },
   "workspace": {
@@ -6694,7 +6708,11 @@
           "linked": "{{chat}} enlazó {{link}} a {{items}}"
         },
         "anotherChat": "Otro chat",
-        "anotherAgent": "Otro agente"
+        "anotherAgent": "Otro agente",
+        "forBotLead": "Para",
+        "forBot": "Para {{name}}",
+        "itemUpdate": "Actualización de elemento",
+        "itemUpdateForBot": "Actualización de elemento, para {{name}}"
       },
       "status": {
         "planned": "Planificado",
@@ -7270,6 +7288,7 @@
       "signInMissing": "{{agent}} no ha iniciado sesión",
       "signInHeld": "Gestionado por {{agent}}",
       "wontStart": "No se inicia",
+      "keyMissing": "Falta la clave guardada",
       "unconfirmed": "Sin confirmar",
       "checkAgain": "Verificar de nuevo",
       "uses": "Usa",
@@ -7981,6 +8000,7 @@
         "rateLimited": "Demasiados intentos. Espera un minuto y vuelve a intentarlo.",
         "slackUnavailable": "Slack no respondió. Vuelve a intentarlo.",
         "slackRefused": "Slack se negó a configurar la app.",
+        "slackRefusedReason": "Slack se negó a configurar la app: {{reason}}",
         "unknownBot": "Orca Cloud aún no conoce este bot. Vuelve a intentarlo en un minuto.",
         "wrongWorkspace": "La app de Slack de este bot está en otro espacio de trabajo. Primero quítala de Slack.",
         "notInstalled": "Primero añade este bot a Slack.",
@@ -8492,7 +8512,6 @@
     "fromPlugins": "De plugins",
     "inYourAgents": "En tus agentes",
     "needsSignIn": "Necesita iniciar sesión",
-    "wontStart": "No se inicia",
     "signIn": "Iniciar sesión",
     "projectsOnly": "Solo {{projects}}",
     "moreFor": "Más opciones de {{name}}",
@@ -8542,8 +8561,7 @@
     "workspacesCount": "{{count}} espacios de trabajo",
     "workspacesAllButCount": "Todos menos {{count}}",
     "headerMissing": "Rellena {{header}} para añadir este servidor.",
-    "servers": "Servidores",
-    "unreadable": "El inicio de sesión o la clave guardados no se pueden abrir. Vuelve a iniciar sesión."
+    "servers": "Servidores"
   },
   "hostFolders": {
     "chooseFolderTitle": "Elegir una carpeta",

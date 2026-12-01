@@ -244,6 +244,7 @@ export function ResourceUsageStatusSegment(): React.JSX.Element {
                 projectGroups={controller.projectGroups}
                 runtimePaneTitlesByTabId={controller.runtimePaneTitlesByTabId}
                 liveTabs={controller.resourceSessionBindings.tabsByWorktree}
+                activityStamps={controller.ptyActivityStamps}
                 onNavigate={navigateToTab}
                 onConfirmEndAll={setEndAllConfirmation}
               />

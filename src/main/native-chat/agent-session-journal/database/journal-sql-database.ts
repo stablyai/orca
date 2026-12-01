@@ -246,12 +246,10 @@ export class JournalSqlDatabase {
       }
       const target = { sessionId: identity.sessionId, epoch, ownerToken: randomUUID() }
       try {
-        const commit = await this.writer.write({
+        return {
           target,
-          operation: { kind: 'open', recover },
-          savedAt
-        })
-        return { target, commit }
+          commit: await this.writer.write({ target, operation: { kind: 'open', recover }, savedAt })
+        }
       } catch (error) {
         if (!this.writer.recordsPending) {
           throw error
@@ -264,17 +262,9 @@ export class JournalSqlDatabase {
       if (head.kind !== 'metadata') {
         throw new Error('journal reader returned no opening head')
       }
-      const commit: JournalWriterCommit = {
-        cursor: head.cursor,
-        queueRevision: head.queueRevision,
-        value: head.physicalCursor,
-        inputChanged: false,
-        items: [],
-        keys: [],
-        inputKeys: [],
-        effects: []
-      }
-      return { target, commit }
+      const { cursor, queueRevision, queueWaitingCount, physicalCursor: value } = head
+      const empty = { inputChanged: false, items: [], keys: [], inputKeys: [], effects: [] }
+      return { target, commit: { cursor, queueRevision, queueWaitingCount, value, ...empty } }
     })
   }
 

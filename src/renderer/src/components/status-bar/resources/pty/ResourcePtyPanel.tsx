@@ -62,7 +62,8 @@ export function ResourcePtyPanel({
   repos,
   projectGroups,
   runtimePaneTitlesByTabId,
-  liveTabs
+  liveTabs,
+  activityStamps
 }: Props) {
   const t = useTranslate()
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
@@ -79,10 +80,11 @@ export function ResourcePtyPanel({
             worktrees,
             repos,
             projectGroups,
+            activityStamps,
             sessions
           })
         : EMPTY_PTY_ROWS,
-    [active, sessions, bindings, worktrees, repos, projectGroups]
+    [active, sessions, bindings, worktrees, repos, projectGroups, activityStamps]
   )
   const groups = useMemo(() => groupResourcePtyRows(rows), [rows])
   const labelForRow = useCallback(
@@ -390,12 +392,9 @@ export function ResourcePtyPanel({
   )
 }
 
-function retainPresentKeys(
-  previous: ReadonlySet<string>,
-  currentKeys: Iterable<string>
-): ReadonlySet<string> {
-  const retained = new Set([...currentKeys].filter((key) => previous.has(key)))
-  return retained.size === previous.size ? previous : retained
+function retainPresentKeys(prev: ReadonlySet<string>, keys: Iterable<string>) {
+  const kept = new Set([...keys].filter((key) => prev.has(key)))
+  return kept.size === prev.size ? prev : kept
 }
 
 function toggledSet(previous: ReadonlySet<string>, key: string): ReadonlySet<string> {
