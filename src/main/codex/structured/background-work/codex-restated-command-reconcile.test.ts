@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CodexBackgroundTaskTracker } from './codex-background-task-tracker'
 import { reconcileRestatedCodexCommands } from './codex-restated-command-reconcile'
 import { restateKeptCodexBackgroundWork } from '../threads/codex-kept-turn-ordinals'
+import { createCodexJournalTranslator } from '../journal/codex-structured-journal-translation'
+import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   CodexAppServerTimeoutError,
   CodexAppServerUnsupportedError
@@ -10,39 +12,24 @@ import { ProviderRelayIdleStop } from '../../../daemon/provider-relay/provider-r
 import { readProviderRelayDetachPolicy } from '../../../daemon/provider-relay/provider-relay-detach-policy'
 import { CODEX_RELAY_WORK_MARKERS } from '../../app-server/codex-app-server-relay'
 
-type Lists = Record<string, string[] | Error>
+type Listed = { processId: string; itemId?: string }[]
 
-function rpc(lists: Lists) {
-  const asked: string[] = []
-  return {
-    asked,
-    request: async (method: string, params?: unknown) => {
-      const { threadId } = params as { threadId: string }
-      asked.push(`${method} ${threadId}`)
-      const listed = lists[threadId] ?? []
-      if (listed instanceof Error) {
-        throw listed
-      }
-      return { data: listed.map((processId) => ({ processId })), nextCursor: null }
-    }
-  }
+const DEV = {
+  type: 'commandExecution',
+  id: 'dev',
+  status: 'inProgress',
+  source: 'unifiedExecStartup',
+  processId: 'p-dev',
+  command: 'npm run dev'
 }
 
 /** A background command (with its process) that outlived turn-1, plus one the daemon carried
- *  from an earlier turn that history no longer returns (so without a process id). */
+ *  from an earlier turn that history no longer returns (so without a process id or turn). */
 function restated(): CodexBackgroundTaskTracker {
   const tracker = new CodexBackgroundTaskTracker('main')
-  const dev = {
-    type: 'commandExecution',
-    id: 'dev',
-    status: 'inProgress',
-    source: 'unifiedExecStartup',
-    processId: 'p-dev',
-    command: 'npm run dev'
-  }
   restateKeptCodexBackgroundWork(
     tracker,
-    [{ threadId: 'main', turnId: 'turn-1', status: 'completed', items: [dev] }],
+    [{ threadId: 'main', turnId: 'turn-1', status: 'completed', items: [DEV] }],
     [],
     [
       ['main', 'dev'],
@@ -50,6 +37,26 @@ function restated(): CodexBackgroundTaskTracker {
     ]
   )
   return tracker
+}
+
+const open = (tracker: CodexBackgroundTaskTracker) => tracker.relayOpenWork(false).command
+
+function reconcile(
+  tracker: CodexBackgroundTaskTracker,
+  listed: Listed | Error,
+  /** Runs as the list is read, before its answer lands. */
+  meanwhile?: () => void
+) {
+  const rpc = {
+    request: async () => {
+      meanwhile?.()
+      if (listed instanceof Error) {
+        throw listed
+      }
+      return { data: listed, nextCursor: null }
+    }
+  }
+  return reconcileRestatedCodexCommands(rpc, tracker, { timeoutMs: 1000, isCurrent: () => true })
 }
 
 const IDLE_STOP_MS = 15 * 60_000
@@ -80,24 +87,38 @@ async function idleStoppedAfterQuit(tracker: CodexBackgroundTaskTracker): Promis
   return stopped
 }
 
-const reconcile = (tracker: CodexBackgroundTaskTracker, lists: Lists, rootTurnRunning = false) =>
-  reconcileRestatedCodexCommands(rpc(lists), tracker, {
-    rootTurnRunning,
-    timeoutMs: 1000,
-    isCurrent: () => true
-  })
-
 describe('reconciling commands restated at a reattach', () => {
   afterEach(() => vi.useRealTimers())
 
-  it('ends rows whose process Codex no longer runs, so the idle stop can stop the agent', async () => {
+  it('ends rows and transcript cards Codex no longer runs, so the idle stop can stop the agent', async () => {
+    const rows = new Map<string, unknown>()
+    const translator = createCodexJournalTranslator({
+      sessionId: 's',
+      primaryThreadId: () => 'main',
+      sink: {
+        appendItem: (identity, body) => rows.set(agentJournalItemKey(identity), body),
+        appendTombstone: (identity) => rows.delete(agentJournalItemKey(identity)),
+        publish: () => {}
+      }
+    })
+    const [card] = translator.seedRunningItems('main', 'turn-1', [DEV])
     const tracker = restated()
     expect(await idleStoppedAfterQuit(tracker)).toBe(false)
 
-    expect(await reconcile(tracker, { main: [] })).toBe(true)
+    const ended = await reconcile(tracker, [])
+    translator.settleGoneCommands(ended)
 
-    expect(tracker.relayOpenWork(false).command).toEqual([])
+    expect(ended).toEqual([
+      { threadId: 'main', itemId: 'dev' },
+      { threadId: 'main', itemId: 'old' }
+    ])
+    expect(open(tracker)).toEqual([])
     expect(tracker.state).toBeNull()
+    expect(rows.get(agentJournalItemKey(card!))).toMatchObject({
+      kind: 'tool-call',
+      state: 'failed',
+      endedAs: 'interrupted'
+    })
     expect(await idleStoppedAfterQuit(tracker)).toBe(true)
     // A replayed start can't bring an ended row back.
     tracker.observe({
@@ -105,35 +126,65 @@ describe('reconciling commands restated at a reattach', () => {
       threadId: 'main',
       params: { item: { type: 'commandExecution', id: 'old', status: 'inProgress' } }
     })
-    expect(tracker.relayOpenWork(false).command).toEqual([])
+    expect(open(tracker)).toEqual([])
   })
 
-  it('ends a row by its process id while another terminal still runs, and keeps one it cannot tell', async () => {
-    const tracker = restated()
-    expect(await reconcile(tracker, { main: ['p-other'] })).toBe(true)
+  it('matches by the item Codex names, and by process id only when an older Codex names none', async () => {
+    const byItem = restated()
+    await reconcile(byItem, [{ processId: 'p-new', itemId: 'dev' }])
+    expect(open(byItem)).toEqual([['main', 'dev']])
+
+    const byProcess = restated()
+    await reconcile(byProcess, [{ processId: 'p-other' }])
     // `old` has no process id, and the thread still runs a terminal: it may be that one.
-    expect(tracker.relayOpenWork(false).command).toEqual([['main', 'old']])
+    expect(open(byProcess)).toEqual([['main', 'old']])
   })
 
   it('keeps every row when the list cannot prove a process gone', async () => {
-    const cases: [string, Lists, boolean][] = [
-      ['still listed', { main: ['p-dev', 'p-old'] }, false],
-      ['timed out', { main: new CodexAppServerTimeoutError('timeout') }, false],
-      ['unsupported', { main: new CodexAppServerUnsupportedError('method not found') }, false],
-      ['failed', { main: new Error('pipe closed') }, false],
-      ['turn running', { main: [] }, true]
+    const cases: [string, Listed | Error][] = [
+      [
+        'still listed',
+        [
+          { processId: 'p-dev', itemId: 'dev' },
+          { processId: 'p-old', itemId: 'old' }
+        ]
+      ],
+      ['timed out', new CodexAppServerTimeoutError('timeout')],
+      ['unsupported', new CodexAppServerUnsupportedError('method not found')],
+      ['failed', new Error('pipe closed')]
     ]
-    for (const [name, lists, rootTurnRunning] of cases) {
+    for (const [name, listed] of cases) {
       const tracker = restated()
-      const ended = await reconcile(tracker, lists, rootTurnRunning)
-      expect({ name, ended, open: tracker.relayOpenWork(false).command }).toEqual({
+      const ended = await reconcile(tracker, listed)
+      expect({ name, ended, open: open(tracker) }).toEqual({
         name,
-        ended: false,
+        ended: [],
         open: [
           ['main', 'dev'],
           ['main', 'old']
         ]
       })
     }
+  })
+
+  it('checks a command that outlived its turn while a new turn runs, but not one that may belong to it', async () => {
+    const startTurn = (tracker: CodexBackgroundTaskTracker) =>
+      tracker.observe({
+        method: 'turn/started',
+        threadId: 'main',
+        params: { turn: { id: 'turn-2' } }
+      })
+
+    const running = restated()
+    startTurn(running)
+    expect(await reconcile(running, [])).toEqual([{ threadId: 'main', itemId: 'dev' }])
+    expect(open(running)).toEqual([['main', 'old']])
+
+    // A turn that starts while the list is read is honoured as the answer lands.
+    const meanwhile = restated()
+    expect(await reconcile(meanwhile, [], () => startTurn(meanwhile))).toEqual([
+      { threadId: 'main', itemId: 'dev' }
+    ])
+    expect(open(meanwhile)).toEqual([['main', 'old']])
   })
 })

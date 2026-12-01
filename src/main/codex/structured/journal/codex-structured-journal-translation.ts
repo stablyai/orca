@@ -11,6 +11,7 @@ import {
   type CodexJournalTranslatorDeps
 } from './codex-structured-journal-contracts'
 import { settleCodexJournalSession } from './codex-structured-journal-settlement'
+import { codexKeptCommandTranslation } from './codex-structured-journal-kept-commands'
 import {
   restoreCodexHistoryItem,
   restoreCodexJournalThread
@@ -107,10 +108,7 @@ function createCodexTranslation(
   return {
     seedTurnOrdinals: (threadId, turnId, ids) =>
       ids.forEach((id) => items.ordinals.ordinalFor(threadId, turnId, id)),
-    seedRunningItems: (threadId, turnId, running, identities) =>
-      running.map((item, i) => items.seedRunning(threadId, turnId, item, identities?.[i])),
-    seedRunningOutput: (threadId, itemId, output) =>
-      items.streams.seedText(threadId, itemId, output),
+    ...codexKeptCommandTranslation(deps, items, attributionFor),
     seedKeptTurns: (threadId, turns) => turnBoundaries.seedKept(threadId, turns),
     restoreThread: (threadId, thread) => {
       if (threadId === (deps.primaryThreadId?.() ?? null)) {

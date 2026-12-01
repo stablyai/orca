@@ -49,6 +49,8 @@ export class CodexBackgroundTaskTracker {
   private readonly commands: CodexBackgroundCommandTracker
   private readonly childWork: CodexChildWorkEvidence
   private terminalStops: CodexTerminalStopSupport | 'probing' = 'unknown'
+  /** The chat's own turns Codex reported started and not yet ended. */
+  private readonly rootTurns = new Set<string>()
 
   constructor(
     readonly primaryThreadId: string,
@@ -97,29 +99,38 @@ export class CodexBackgroundTaskTracker {
     }
   }
 
-  /** Live commands on threads with no running turn: Codex lists each one while it still runs. */
-  idleThreadCommands(rootTurnRunning: boolean): CodexCommandLiveness[] {
-    return this.commands
-      .liveness()
-      .filter(({ threadId }) =>
-        threadId === this.primaryThreadId
-          ? !rootTurnRunning
-          : this.executions.find(threadId)?.execution?.state !== 'working'
-      )
+  /**
+   * Live commands Codex's background-terminal list can vouch for: one that outlived its turn, or
+   * any on a thread with no running turn. A command in a running turn may not be a terminal yet.
+   */
+  checkableCommands(): CodexCommandLiveness[] {
+    return this.commands.liveness().filter((command) => {
+      if (command.backgrounded) {
+        return true
+      }
+      return command.threadId === this.primaryThreadId
+        ? this.rootTurns.size === 0
+        : this.executions.find(command.threadId)?.execution?.state !== 'working'
+    })
   }
 
-  /** Ends commands a liveness check proved gone; when any ended, callers must publish child work. */
-  endGoneCommands(keys: readonly string[]): boolean {
-    const ended = this.commands.endGone(keys)
+  /**
+   * Ends the commands a liveness check proved gone that are still checkable now (a turn may have
+   * started while the list was read). Callers must then publish child work.
+   */
+  endGoneCommands(keys: readonly string[]): { threadId: string; itemId: string }[] {
+    const checkable = new Map(this.checkableCommands().map((command) => [command.key, command]))
+    const gone = keys.flatMap((key) => checkable.get(key) ?? [])
+    const ended = this.commands.endGone(gone.map((command) => command.key))
     if (ended.length === 0) {
-      return false
+      return []
     }
     // Queues each ended command's removal, as a live exit does.
     this.childWork.restateCommands(ended)
     if (this.updateProjection([], ended)) {
       this.refresh()
     }
-    return true
+    return gone.map(({ threadId, itemId }) => ({ threadId, itemId }))
   }
 
   backgroundProcesses(taskIds: readonly string[]): { threadId: string; processId: string }[] {
@@ -192,6 +203,13 @@ export class CodexBackgroundTaskTracker {
           ? [command]
           : [])
     ]
+    if (frame?.kind === 'turn' && frame.threadId === this.primaryThreadId) {
+      if (frame.state === 'working') {
+        this.rootTurns.add(frame.turnId)
+      } else {
+        this.rootTurns.delete(frame.turnId)
+      }
+    }
     observeCodexExecutionFrame(this.executions, frame, this.primaryThreadId)
     this.childWork.observe(event, frame, commands)
     // The journal may have dirtied this shared registry before admitting the frame.
@@ -204,6 +222,7 @@ export class CodexBackgroundTaskTracker {
     this.childWork.clear(this.commands.clear(), processExit)
     this.executions.clear()
     this.projectedTasks.clear()
+    this.rootTurns.clear()
     return this.refresh()
   }
 
