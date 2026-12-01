@@ -27,6 +27,7 @@ import { PLUGIN_HOST_API_1_11_SINCE } from '../workers/plugin-host-api-1-11'
 import { PLUGIN_HOST_API_1_12_SINCE } from '../workers/plugin-host-api-1-12'
 import { PLUGIN_HOST_API_1_13_SINCE } from '../workers/plugin-host-api-1-13'
 import { PLUGIN_HOST_API_1_14_SINCE } from '../workers/plugin-host-api-1-14'
+import { PLUGIN_HOST_API_1_15_SINCE } from '../workers/plugin-host-api-1-15'
 
 /** The newest "since" this build's schemas cite: everything up to it is readable here. */
 export const PLUGIN_SCHEMA_NEWEST_SINCE = [
@@ -56,6 +57,7 @@ export const PLUGIN_SCHEMA_NEWEST_SINCE = [
   PLUGIN_HOST_API_1_12_SINCE,
   PLUGIN_HOST_API_1_13_SINCE,
   PLUGIN_HOST_API_1_14_SINCE,
+  PLUGIN_HOST_API_1_15_SINCE,
   PLUGIN_MCP_SERVERS_SINCE
 ].reduce((newest, version) => (satisfiesOrcaEngineRange(version, `>=${newest}`) ? version : newest))
 
