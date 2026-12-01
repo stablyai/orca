@@ -60,7 +60,8 @@ export class CodexSharedServerRouter {
     /** Answers a server request no chat can take, so Codex doesn't wait on it. */
     private readonly refuse: (frame: CodexSharedServerFrame) => void,
     /** A relayed server's requests: a thread's wait for its chat, never refused. */
-    private readonly requestsOf: () => CodexSharedServerRequests | undefined = () => undefined
+    private readonly requestsOf: () => CodexSharedServerRequests | undefined = () => undefined,
+    private readonly onRequestResolved?: (id: number | string) => void
   ) {
     this.unrouted = new CodexSharedServerUnrouted(refuse, () =>
       [...leases()].some((lease) => lease.pendingOpens.size > 0)
@@ -119,6 +120,12 @@ export class CodexSharedServerRouter {
         this.discover(frame.method, frame.params)
       }
       lease.deliver(frame)
+      if (frame.kind === 'notification' && frame.method === 'serverRequest/resolved') {
+        const id = field(frame.params, 'requestId')
+        if (typeof id === 'number' || typeof id === 'string') {
+          this.onRequestResolved?.(id)
+        }
+      }
     }
     // Its early frames were dropped to bound memory: the chat reopens it from Codex's history
     // rather than run on with events missing.
@@ -184,6 +191,10 @@ export class CodexSharedServerRouter {
   onNotification(method: string, params: unknown): void {
     if (method === 'serverRequest/resolved') {
       this.requests?.resolved(params)
+      const id = field(params, 'requestId')
+      if (typeof id === 'number' || typeof id === 'string') {
+        this.onRequestResolved?.(id)
+      }
     }
     this.discover(method, params)
     this.route({ kind: 'notification', method, params })

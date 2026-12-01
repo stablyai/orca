@@ -52,6 +52,13 @@ export type CodexKeptServer = {
   readonly exited: boolean
   /** Re-judges the server once a chat left. */
   ended: () => void
+  readonly retirement: {
+    withRequestLease: <T>(
+      lease: CodexSharedServerLease,
+      run: () => T,
+      outerPromise?: Promise<unknown>
+    ) => T
+  }
   stop: () => Promise<boolean>
 }
 
@@ -99,42 +106,56 @@ export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexShared
    */
   limited(
     connection: CodexAppServerConnection,
-    { priority = 0, live = () => true }: { priority?: number; live?: () => boolean } = {}
+    {
+      priority = 0,
+      live = () => true,
+      lease
+    }: { priority?: number; live?: () => boolean; lease?: CodexSharedServerLease } = {}
   ): Pick<CodexAppServerConnection, 'request'> {
     return {
-      request: async (method, params, options) => {
-        const timeoutMs = typeof options?.timeoutMs === 'number' ? options.timeoutMs : null
-        const askedAt = Date.now()
-        const release = await this.readPermits
-          .acquire(priority, timeoutMs === null ? undefined : AbortSignal.timeout(timeoutMs))
-          .catch(() => {
-            throw new CodexAppServerTimeoutError(
-              `codex app-server ${method} waited past its timeout`
-            )
-          })
-        try {
-          if (!live()) {
-            throw new Error(`codex app-server connection is closed (${method})`)
+      request: (method, params, options) => {
+        let outer!: Promise<unknown>
+        outer = (async () => {
+          const timeoutMs = typeof options?.timeoutMs === 'number' ? options.timeoutMs : null
+          const askedAt = Date.now()
+          const release = await this.readPermits
+            .acquire(priority, timeoutMs === null ? undefined : AbortSignal.timeout(timeoutMs))
+            .catch(() => {
+              throw new CodexAppServerTimeoutError(
+                `codex app-server ${method} waited past its timeout`
+              )
+            })
+          try {
+            if (!live()) {
+              throw new Error(`codex app-server connection is closed (${method})`)
+            }
+            const remaining = timeoutMs === null ? null : timeoutMs - (Date.now() - askedAt)
+            if (remaining !== null && remaining <= 0) {
+              throw new CodexAppServerTimeoutError(
+                `codex app-server ${method} waited past its timeout`
+              )
+            }
+            const left = remaining === null ? {} : { timeoutMs: remaining }
+            const run = () => connection.request(method, params, { ...options, ...left })
+            return await (lease
+              ? this.server.retirement.withRequestLease(lease, run, outer)
+              : run())
+          } finally {
+            release()
           }
-          const remaining = timeoutMs === null ? null : timeoutMs - (Date.now() - askedAt)
-          if (remaining !== null && remaining <= 0) {
-            throw new CodexAppServerTimeoutError(
-              `codex app-server ${method} waited past its timeout`
-            )
-          }
-          const left = remaining === null ? {} : { timeoutMs: remaining }
-          return await connection.request(method, params, { ...options, ...left })
-        } finally {
-          release()
-        }
+        })()
+        return outer
       }
     }
   }
 
   /** A chat's thread-state reads on this server; `live` is whether the chat still waits on them. */
-  metadataReads = (live: () => boolean): Pick<CodexAppServerConnection, 'request'> | undefined => {
+  metadataReads = (
+    live: () => boolean,
+    lease?: CodexSharedServerLease
+  ): Pick<CodexAppServerConnection, 'request'> | undefined => {
     const connection = this.server.physicalConnection
-    return connection ? this.limited(connection, { live }) : undefined
+    return connection ? this.limited(connection, { live, ...(lease ? { lease } : {}) }) : undefined
   }
 
   /** Nothing is held back from the ack: Codex has every chat's content. */

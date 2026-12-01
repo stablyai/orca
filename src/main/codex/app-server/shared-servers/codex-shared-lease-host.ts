@@ -7,7 +7,30 @@ import type {
 import type { CodexSharedServerFrame } from './codex-shared-server-frames'
 import type { CodexSharedServerRouter } from './codex-shared-server-router'
 import type { CodexSharedServerLease } from './codex-shared-server-lease'
+import type { CodexSharedServerRetirement } from './codex-shared-server-safe-close'
 import { registerPooledProviderRelayChat } from '../../../provider-relay/app-provider-relays'
+
+/** Per-lease recovery state read synchronously by CodexSharedServerRetirement. */
+export class CodexSharedLeaseRecovery {
+  readonly unsettledInterrupts = new Set<string>()
+  readonly pendingServerRequests = new Set<string>()
+  hasUnconfirmedTurn = false
+  private protectedWorkloadCheck: (() => boolean) | null = null
+
+  get hasProtectedWorkload(): boolean {
+    return this.protectedWorkloadCheck?.() === true
+  }
+
+  setProtectedWorkload(check: () => boolean): void {
+    this.protectedWorkloadCheck = check
+  }
+
+  clear(): void {
+    this.pendingServerRequests.clear()
+    this.unsettledInterrupts.clear()
+    this.hasUnconfirmedTurn = false
+  }
+}
 
 /** A release's outcome: whether the chat's turns are proven over (else it stays on the server for
  *  a retry), and whether its commands are proven gone. */
@@ -34,6 +57,18 @@ export type CodexSharedLeaseHost = {
   hasRunningTurn: (threads: Iterable<string>) => boolean
   /** A thread open or turn start settled, so a wait on them can re-check. */
   turnsChanged: () => void
+  readonly retirement: Pick<
+    CodexSharedServerRetirement,
+    | 'withRequestLease'
+    | 'quarantineLease'
+    | 'clearLeaseQuarantine'
+    | 'clearLease'
+    | 'isRetiring'
+    | 'trackInterrupt'
+    | 'clearInterrupt'
+    | 'trackServerRequest'
+    | 'resolveServerRequest'
+  >
   /** Settles once a retried release could prove more: a turn ended, another chat left, or the
    *  server exited. */
   releaseMayProve: (lease: CodexSharedServerLease) => Promise<unknown>
@@ -62,7 +97,10 @@ export type CodexSharedLeaseRelay = {
    *  didn't answer wait for the thread's next chat. */
   leftQuietly: (lease: CodexSharedServerLease) => void
   /** The server's thread-state reads, shared by every chat and its own cleanup (a few at once). */
-  metadataReads: (live: () => boolean) => Pick<CodexAppServerConnection, 'request'> | undefined
+  metadataReads: (
+    live: () => boolean,
+    lease?: CodexSharedServerLease
+  ) => Pick<CodexAppServerConnection, 'request'> | undefined
   spawnSources: CodexThreadSpawnSources
 }
 
@@ -92,6 +130,18 @@ export function codexSharedLeaseRelayView(
     },
     heldByOther: (threadId) => lease.heldByOther(threadId),
     spawnSources: lease.host.relay.spawnSources
+  }
+}
+
+export function codexSharedLeaseRecoveryView(
+  lease: CodexSharedServerLease,
+  setProtectedWorkload: (check: () => boolean) => void
+): NonNullable<CodexAppServerConnection['sharedRecovery']> {
+  return {
+    quarantine: (canCloseSelf) => lease.host.retirement.quarantineLease(lease, canCloseSelf),
+    clearQuarantine: () => lease.host.retirement.clearLeaseQuarantine(lease),
+    setProtectedWorkload,
+    noteStateChanged: () => lease.host.turnsChanged()
   }
 }
 
@@ -140,7 +190,7 @@ export function dispatchCodexLeaseFrame(
 export function endCodexLeaseQuietly(lease: CodexSharedServerLease): void {
   lease.unregister()
   lease.queue.take()
-  for (const giveUp of lease.outstanding) {
+  for (const giveUp of lease.outstanding.values()) {
     giveUp(new Error('codex app-server connection closed'))
   }
   lease.host.relay?.leftQuietly(lease)

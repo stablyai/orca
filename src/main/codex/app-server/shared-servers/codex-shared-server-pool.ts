@@ -27,6 +27,14 @@ import {
 import { codexSharedRelayChatKey, onCodexSharedRelayChats } from './codex-shared-server-relay'
 import { codexPooledRunOf } from './codex-shared-server-kept-runs'
 import { CodexKeptServers } from './codex-shared-server-kept-servers'
+import {
+  abortError,
+  CodexSharedServerGenerationCredits,
+  countCodexSharedServerGenerations,
+  MAX_CODEX_SHARED_SERVER_GENERATIONS
+} from './codex-shared-server-generation-cap'
+
+export { MAX_CODEX_SHARED_SERVER_GENERATIONS }
 
 /** A server with no chats waits this long for the next one before it stops. */
 const IDLE_SERVER_STOP_MS = 60_000
@@ -39,6 +47,8 @@ export type CodexSharedServerOpenOptions = {
   skillRoots: readonly string[]
   /** What the launch's `codex --version` reported; part of the drain generation. */
   codexVersion?: string | null
+  /** Cancels waiting when both generation credits for this launch key are occupied. */
+  signal?: AbortSignal
 }
 
 /** One server per launch key serves every chat on it; a new one starts only once it drains. */
@@ -49,6 +59,8 @@ export class CodexSharedServerPool {
   private readonly stopping = new Set<CodexSharedServer>()
   /** Stops that couldn't prove an exit, retried when the next chat opens. */
   private readonly unproven = new Set<CodexSharedServer>()
+  /** Waiters blocked on the two-generation cap per launch key; woken on physical settlement. */
+  private readonly credits = new CodexSharedServerGenerationCredits()
   /** Windows: settles once the server's tree is proven held in its job, after it is ready. */
   private readonly contained = new WeakMap<CodexSharedServer, Promise<void>>()
   private readonly ceiling = new CodexSharedServerMemoryCeiling(
@@ -69,11 +81,7 @@ export class CodexSharedServerPool {
     private readonly createWindowsJob: () => CodexSharedServerWindowsJob | null | undefined = () =>
       process.platform === 'win32' ? CodexSharedServerWindowsJob.create() : undefined
   ) {
-    onProviderRelayQuit(() => {
-      for (const server of this.allServers()) {
-        server.keep.settleQuit()
-      }
-    })
+    onProviderRelayQuit(() => this.allServers().forEach((server) => server.keep.settleQuit()))
   }
 
   /** The daemon runs servers where it can (never on Windows, nor for an injected test spawn). */
@@ -92,14 +100,18 @@ export class CodexSharedServerPool {
     const spec =
       keepable || !this.relaying ? launchSpec : { ...launchSpec, key: `${launchSpec.key}:app` }
     this.ceiling.sampleIfStale()
-    for (const stale of this.unproven) {
-      this.stop(stale)
-    }
+    this.unproven.forEach((stale) => void this.stop(stale))
     // A kept run is reattached where it runs, and stays kept, even when this launch's tools would
     // end with the app (its thread is open there); only a new server is chosen by keepability.
     const run = this.relaying ? codexPooledRunOf(options.sessionId) : null
     const kept = run ? await this.kept.serverFor(options.sessionId, run, launchSpec) : null
-    const server = kept ?? this.liveServer(spec.key) ?? this.startServer(spec)
+    let server: CodexSharedServer
+    for (;;) {
+      server = kept ?? (await this.selectOrStartServer(spec, options.signal))
+      if (kept || (!server.draining && !server.exited && !server.retirement.isRecoveryGeneration)) {
+        break
+      }
+    }
     this.cancelIdleStop(server)
     if (kept) {
       // Its own commands keep their tag, and its threads come back with what they held.
@@ -119,7 +131,7 @@ export class CodexSharedServerPool {
     server.keep.endedChats.delete(options.sessionId)
     try {
       await (this.contained.get(server) ?? server.ready)
-      if (server.closed) {
+      if (server.closed || (!kept && (server.draining || server.retirement.isRecoveryGeneration))) {
         throw new Error('codex shared app-server exited before the chat joined it')
       }
       this.kept.placeRun(options.sessionId, server, lease)
@@ -146,7 +158,36 @@ export class CodexSharedServerPool {
   }
 
   private liveServer(key: string): CodexSharedServer | undefined {
-    return this.servers.get(key)?.find((server) => !server.draining)
+    return this.servers
+      .get(key)
+      ?.find(
+        (server) => !server.draining && !server.exited && !server.retirement.isRecoveryGeneration
+      )
+  }
+
+  private async selectOrStartServer(
+    spec: CodexSharedServer['spec'],
+    signal?: AbortSignal
+  ): Promise<CodexSharedServer> {
+    while (true) {
+      if (signal?.aborted) {
+        throw abortError(signal)
+      }
+      const live = this.liveServer(spec.key)
+      if (live) {
+        return live
+      }
+      const count = countCodexSharedServerGenerations(
+        { servers: this.servers, stopping: this.stopping, unproven: this.unproven },
+        spec.key
+      )
+      if (count < MAX_CODEX_SHARED_SERVER_GENERATIONS) {
+        const started = this.startServer(spec)
+        this.credits.notify(spec.key)
+        return started
+      }
+      await this.credits.wait(spec.key, signal)
+    }
   }
 
   private startServer(spec: CodexSharedServer['spec']): CodexSharedServer {
@@ -162,7 +203,8 @@ export class CodexSharedServerPool {
       this.sweep,
       this.relaying && !windowsJob && !spec.key.endsWith(':app')
         ? { chatKey: codexSharedRelayChatKey(spec.key) }
-        : undefined
+        : undefined,
+      (retiring) => this.stop(retiring)
     )
     this.track(server)
     if (windowsJob) {
@@ -179,7 +221,13 @@ export class CodexSharedServerPool {
   }
 
   private track(server: CodexSharedServer): CodexSharedServer {
-    server.ready.catch(() => this.remove(server))
+    server.ready.catch(() => {
+      if (server.physicalConnection && !server.treeSettled) {
+        void this.stop(server)
+      } else {
+        this.remove(server)
+      }
+    })
     const group = this.servers.get(server.spec.key) ?? []
     group.push(server)
     this.servers.set(server.spec.key, group)
@@ -191,9 +239,20 @@ export class CodexSharedServerPool {
   private onServerFreed(server: CodexSharedServer): void {
     if (server.exited) {
       this.remove(server)
-      this.stopping.delete(server)
-      this.unproven.delete(server)
+      if (server.treeSettled) {
+        this.stopping.delete(server)
+        this.unproven.delete(server)
+        this.credits.notify(server.spec.key)
+      } else if (server.reapDone) {
+        this.stopping.delete(server)
+        this.unproven.add(server)
+      } else {
+        this.stopping.add(server)
+      }
       return
+    }
+    if (!server.retirement.isRecoveryGeneration) {
+      this.credits.notify(server.spec.key)
     }
     server.keep.settleQuit()
     if (providerRelayQuitting() || server.leases.size > 0) {
@@ -210,11 +269,7 @@ export class CodexSharedServerPool {
         if (server.leases.size > 0 || providerRelayQuitting()) {
           return
         }
-        if (server.relay) {
-          void this.retireRelayed(server)
-        } else {
-          this.stop(server)
-        }
+        void (server.relay ? this.retireRelayed(server) : this.stop(server))
       }, IDLE_SERVER_STOP_MS)
       timer.unref?.()
       this.idleTimers.set(server, timer)
@@ -222,64 +277,56 @@ export class CodexSharedServerPool {
   }
 
   private cancelIdleStop(server: CodexSharedServer): void {
-    const timer = this.idleTimers.get(server)
-    if (timer) {
-      clearTimeout(timer)
-      this.idleTimers.delete(server)
-    }
+    clearTimeout(this.idleTimers.get(server))
+    this.idleTimers.delete(server)
   }
 
-  /** Goes back to its daemon with the work Codex reports, which stops it a minute after nothing
-   *  runs. Never stopped here: the read is a snapshot (a helper's start can reach Orca after its
-   *  parent's idle reply), and only the daemon counts every line after it (acks are held). */
   private async retireRelayed(server: CodexSharedServer): Promise<void> {
     const open = await server.keep.fencedOpenWork()
     if (server.leases.size > 0 || providerRelayQuitting() || server.exited) {
       server.keep.unfence()
       return
     }
-    this.handBack(server, open)
-  }
-
-  /** Its daemon idle-stops it once nothing runs; a later open of one of its chats reattaches it. */
-  private handBack(server: CodexSharedServer, open: Record<string, string[][]> | null): void {
     this.remove(server)
     void this.kept.handBack(server, open).then((handed) => {
       if (handed) {
         server.exitedWith(new Error('codex app-server handed back to its daemon'))
       } else if (!server.exited) {
-        this.stop(server)
+        void this.stop(server)
       }
     })
   }
 
-  private stop(server: CodexSharedServer): void {
+  private stop(server: CodexSharedServer): Promise<boolean> {
     this.remove(server)
     this.stopping.add(server)
     this.unproven.delete(server)
-    void server.stop().then((proven) => {
-      if (proven || server.exited || server.leases.size > 0) {
+    return server.stop().then((proven) => {
+      if (server.treeSettled) {
         this.stopping.delete(server)
-        return
+        this.unproven.delete(server)
+        this.credits.notify(server.spec.key)
+        return true
       }
+      if (proven && server.exited && !server.reapDone) {
+        return false
+      }
+      this.stopping.delete(server)
       // No timer: its exit clears it, and the next chat to open retries the stop.
       console.warn(`[codex-shared-server] pid ${server.pid ?? '?'} has not proven its exit`)
       this.unproven.add(server)
+      return false
     })
   }
 
   private remove(server: CodexSharedServer): void {
     this.cancelIdleStop(server)
     this.kept.forget(server)
-    const group = this.servers.get(server.spec.key)
-    if (!group) {
-      return
-    }
-    const remaining = group.filter((candidate) => candidate !== server)
-    if (remaining.length > 0) {
-      this.servers.set(server.spec.key, remaining)
-    } else {
+    const remaining = this.servers.get(server.spec.key)?.filter((c) => c !== server)
+    if (!remaining?.length) {
       this.servers.delete(server.spec.key)
+    } else {
+      this.servers.set(server.spec.key, remaining)
     }
   }
 }

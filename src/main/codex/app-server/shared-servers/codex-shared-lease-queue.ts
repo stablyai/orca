@@ -12,6 +12,8 @@ type QueueOwner = {
   backlog: (deltaBytes: number) => void
   /** Answers a request the chat will never see. */
   refuse: (frame: CodexSharedServerFrame) => void
+  /** Fires once when a non-empty queue finishes draining to empty. */
+  onDrained?: () => void
 }
 
 /** One chat's frames held while it is paused or catching up, in arrival order. */
@@ -23,9 +25,17 @@ export class CodexSharedLeaseQueue {
   private head = 0
   private heldBytes = 0
   private draining = false
-  private scheduled = false
+  private scheduled: NodeJS.Immediate | null = null
+  private generation = 0
 
   constructor(private readonly owner: QueueOwner) {}
+
+  private cancelScheduled(): void {
+    if (this.scheduled) {
+      clearImmediate(this.scheduled)
+      this.scheduled = null
+    }
+  }
 
   get bytes(): number {
     return this.heldBytes
@@ -46,6 +56,8 @@ export class CodexSharedLeaseQueue {
 
   /** Every held frame, in order, for another holder; nothing is refused. */
   take(): CodexSharedServerFrame[] {
+    this.generation += 1
+    this.cancelScheduled()
     const taken = this.frames.slice(this.head).flatMap((slot) => (slot ? [slot.frame] : []))
     const held = this.heldBytes
     this.frames = []
@@ -57,6 +69,8 @@ export class CodexSharedLeaseQueue {
 
   /** Drops every held frame; held requests are refused so Codex doesn't wait on them. */
   drop(): void {
+    this.generation += 1
+    this.cancelScheduled()
     for (const slot of this.frames.slice(this.head)) {
       if (slot?.frame.kind === 'request') {
         this.owner.refuse(slot.frame)
@@ -73,6 +87,11 @@ export class CodexSharedLeaseQueue {
     if (this.draining) {
       return
     }
+    this.cancelScheduled()
+    if (this.pending === 0 || !this.owner.canDispatch()) {
+      return
+    }
+    const startGeneration = this.generation
     this.draining = true
     let budget = DRAIN_CHUNK_BYTES
     let drained = 0
@@ -97,10 +116,16 @@ export class CodexSharedLeaseQueue {
       }
       this.draining = false
     }
-    if (!this.scheduled && this.pending > 0 && this.owner.canDispatch()) {
-      this.scheduled = true
-      setImmediate(() => {
-        this.scheduled = false
+    if (this.generation !== startGeneration) {
+      return
+    }
+    if (this.pending === 0) {
+      this.owner.onDrained?.()
+      return
+    }
+    if (this.owner.canDispatch()) {
+      this.scheduled = setImmediate(() => {
+        this.scheduled = null
         this.drain()
       })
     }

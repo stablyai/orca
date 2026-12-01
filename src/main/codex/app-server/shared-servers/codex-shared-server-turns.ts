@@ -11,10 +11,11 @@ export class CodexSharedServerTurns {
   /** Re-checked on every change; each leaves at its deadline, so retries on a turn that never
    *  ends hold nothing. */
   private readonly waiters = new Set<() => void>()
+  private readonly listeners = new Set<() => void>()
   private readonly pendingStarts = new Map<string, Set<Promise<unknown>>>()
   /** Threads whose turn/start timed out unanswered: Codex may still run it, so a Stop stays
    *  unproven until that turn is seen starting or the server exits. */
-  private readonly unansweredStarts = new Set<string>()
+  private readonly unansweredStarts = new Map<string, Set<Promise<unknown>>>()
 
   trackStart(threadId: string, request: Promise<unknown>): void {
     const pending = this.pendingStarts.get(threadId) ?? new Set()
@@ -29,7 +30,9 @@ export class CodexSharedServerTurns {
     }
     request.then(settle, (error: unknown) => {
       if (error instanceof CodexAppServerTimeoutError) {
-        this.unansweredStarts.add(threadId)
+        const unanswered = this.unansweredStarts.get(threadId) ?? new Set()
+        unanswered.add(request)
+        this.unansweredStarts.set(threadId, unanswered)
       }
       settle()
     })
@@ -60,10 +63,32 @@ export class CodexSharedServerTurns {
     return this.running.get(threadId)
   }
 
-  anyStartPending(threads: readonly string[]): boolean {
-    return threads.some(
-      (threadId) => this.pendingStarts.has(threadId) || this.unansweredStarts.has(threadId)
-    )
+  anyStartPending(threads: readonly string[], exclude?: ReadonlySet<Promise<unknown>>): boolean {
+    for (const threadId of threads) {
+      const pending = this.pendingStarts.get(threadId)
+      if (pending) {
+        if (!exclude) {
+          return true
+        }
+        for (const req of pending) {
+          if (!exclude.has(req)) {
+            return true
+          }
+        }
+      }
+      const unanswered = this.unansweredStarts.get(threadId)
+      if (unanswered) {
+        if (!exclude) {
+          return true
+        }
+        for (const req of unanswered) {
+          if (!exclude.has(req)) {
+            return true
+          }
+        }
+      }
+    }
+    return false
   }
 
   /** true once `done()` holds, false at the deadline (none when null); re-checked whenever a turn,
@@ -88,9 +113,19 @@ export class CodexSharedServerTurns {
     })
   }
 
+  onChanged(listener: () => void): () => void {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+
   changed(): void {
     for (const check of this.waiters) {
       check()
+    }
+    for (const listener of this.listeners) {
+      listener()
     }
   }
 

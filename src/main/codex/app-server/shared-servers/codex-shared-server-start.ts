@@ -39,7 +39,7 @@ export async function startCodexSharedServer(
 ): Promise<void> {
   const connection = await connect(server.spec.launch, {
     onNotification: (method, params) => {
-      server.turns.observe(method, params)
+      server.retirement.observeNotification(method, params)
       if (REBUILT_BY_RESUME.has(method) && replayed(server)) {
         return
       }

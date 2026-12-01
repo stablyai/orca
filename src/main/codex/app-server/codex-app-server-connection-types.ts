@@ -40,6 +40,13 @@ export type CodexAppServerConnection = {
   readonly closeResult?: ProviderProcessCloseResult | null
   /** The root exited, but the forced kill of its process tree could not prove the tree gone. */
   readonly processTreeUnproven?: boolean
+  /** Present on a shared-server lease: coordinates quarantine and safe retirement. */
+  readonly sharedRecovery?: {
+    quarantine: (canCloseSelf: () => boolean) => void
+    clearQuarantine: () => void
+    setProtectedWorkload: (check: () => boolean) => void
+    noteStateChanged: () => void
+  }
   /** Present when the terminal daemon runs this app-server for the chat. */
   readonly relay?: {
     /** It kept running from before this app started; its thread is already loaded and live. */
