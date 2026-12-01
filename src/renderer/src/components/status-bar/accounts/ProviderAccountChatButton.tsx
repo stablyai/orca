@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ComponentProps } from 'react'
-import { ArrowLeftRight } from 'lucide-react'
+import { ArrowLeftRight, UserPlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -21,7 +21,7 @@ export function ProviderAccountChatButton({
   onKeyDown,
   ...buttonProps
 }: ComponentProps<typeof Button> & {
-  provider: 'claude' | 'antigravity'
+  provider: 'claude' | 'codex' | 'antigravity'
   target: RuntimeClientTarget
   add?: boolean
   disabled: boolean
@@ -70,7 +70,11 @@ export function ProviderAccountChatButton({
           aria-disabled={disabled || undefined}
           aria-busy={busy || undefined}
         >
-          <ArrowLeftRight className="size-3.5" />
+          {provider === 'codex' && add ? (
+            <UserPlus className="size-3.5" />
+          ) : (
+            <ArrowLeftRight className="size-3.5" />
+          )}
         </Button>
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>
@@ -81,7 +85,7 @@ export function ProviderAccountChatButton({
 }
 
 export function providerChatAccountControl(
-  provider: 'claude' | 'antigravity',
+  provider: 'claude' | 'codex' | 'antigravity',
   action: ChatAccountAction | undefined,
   loaded: boolean,
   signedInCount: number,

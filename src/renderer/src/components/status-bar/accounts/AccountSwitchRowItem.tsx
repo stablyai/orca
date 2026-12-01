@@ -10,6 +10,7 @@ export function AccountSwitchRowItem({
   active,
   children,
   action,
+  unavailableReason,
   className,
   ...props
 }: Omit<React.ComponentProps<typeof DropdownMenuItem>, 'children'> & {
@@ -21,18 +22,21 @@ export function AccountSwitchRowItem({
   children?: React.ReactNode
   /** Rendered beside the item, not inside it, so its own menu item stays separately focusable. */
   action?: React.ReactNode
+  unavailableReason?: string
 }): React.JSX.Element {
   const t = useTranslate()
   return (
     // Why the wrapper owns the fill: the row and its action are two menu items that must hover as one.
     <div
       data-current={active ? 'true' : undefined}
+      title={unavailableReason}
       className="flex items-center rounded-[8px] data-[current=true]:bg-accent not-data-[current=true]:hover:has-[[role=menuitem]:not([data-disabled])]:bg-black/8 not-data-[current=true]:has-[[data-highlighted]]:bg-black/8 dark:not-data-[current=true]:hover:has-[[role=menuitem]:not([data-disabled])]:bg-white/14 dark:not-data-[current=true]:has-[[data-highlighted]]:bg-white/14"
     >
       <DropdownMenuItem
         title={detail ? `${label}\n${detail}` : label}
         {...props}
         aria-current={active ? 'true' : undefined}
+        aria-description={unavailableReason}
         data-current={active ? 'true' : undefined}
         variant="account-row"
         className={cn('min-w-0 flex-1', className)}

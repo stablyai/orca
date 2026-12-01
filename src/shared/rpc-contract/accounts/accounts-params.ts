@@ -2,7 +2,10 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 export const ListChatAccountsParams = lazyZodSchema(() =>
-  z.object({ sessionId: z.string().trim().min(1).max(500) })
+  z.object({
+    sessionId: z.string().trim().min(1).max(500),
+    turnItemId: z.string().min(1).max(500).optional()
+  })
 )
 
 export const SelectChatAccountParams = lazyZodSchema(() =>

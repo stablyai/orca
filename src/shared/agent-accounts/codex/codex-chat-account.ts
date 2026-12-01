@@ -6,6 +6,7 @@ export type CodexChatAccounts = {
   /** Null is the System default row. */
   chatAccountId: string | null
   followsHost: boolean
+  systemHistoryBlocked?: string
 }
 
 export type CodexChatAccountSelection = {

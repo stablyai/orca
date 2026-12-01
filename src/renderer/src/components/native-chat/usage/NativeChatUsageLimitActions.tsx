@@ -15,6 +15,7 @@ import { buildAgentSessionContinuationPrompt } from '../../../../../shared/agent
 import type { AgentSessionContinuationRequest } from '../../../../../shared/agent-session/conversation-context/agent-session-continuation'
 import { ClaudeSwitcherMenu } from '@/components/status-bar/accounts/ClaudeSwitcherMenu'
 import { AntigravityChatSwitcherMenu } from '@/components/status-bar/accounts/AntigravityChatSwitcherMenu'
+import { CodexChatSwitcherMenu } from '@/components/status-bar/accounts/CodexChatSwitcherMenu'
 import { ProviderAccountChatButton } from '@/components/status-bar/accounts/ProviderAccountChatButton'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
@@ -140,6 +141,16 @@ export function NativeChatUsageLimitActionsProvider({
     [active, pane.sessionId, pane.target]
   )
   const account = useMemo<ReactNode>(() => {
+    const turnItemId = view.usageLimitTurnItemId
+    if (pane.agent === 'codex' && pane.isVisible && pane.target.kind === 'local' && turnItemId) {
+      return (
+        <CodexChatSwitcherMenu
+          key={`${pane.sessionId}:${turnItemId}`}
+          sessionId={pane.sessionId}
+          turnItemId={turnItemId}
+        />
+      )
+    }
     if (
       pane.agent === 'antigravity' &&
       hasUsageLimitStop &&
@@ -189,9 +200,11 @@ export function NativeChatUsageLimitActionsProvider({
     hostId,
     pane.agent,
     pane.isVisible,
+    pane.sessionId,
     pane.target,
     recovery.canSwitchAntigravityAccount,
-    stillSwitchable
+    stillSwitchable,
+    view.usageLimitTurnItemId
   ])
   const openHandOff = useCallback(async (): Promise<void> => {
     if (!active || !canHandOff || !directory || !recovery.epoch || !isTuiAgent(pane.agent)) {

@@ -13,7 +13,7 @@ export function AccountSwitchList({
   heading,
   children
 }: {
-  heading: string
+  heading?: string
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
@@ -22,18 +22,20 @@ export function AccountSwitchList({
   )
   return (
     <div className="pb-1">
-      <DropdownMenuLabel>
-        <span className="flex items-center gap-2">
-          <span className="min-w-0 flex-1 truncate">{heading}</span>
-          <span className="flex shrink-0 items-end gap-1 text-right">
-            <span className="min-w-9 whitespace-nowrap">
-              {display === 'used'
-                ? t('auto.components.status.bar.AccountSwitchList.used', 'Used')
-                : t('auto.components.status.bar.AccountSwitchList.left', 'Left')}
+      {heading ? (
+        <DropdownMenuLabel>
+          <span className="flex items-center gap-2">
+            <span className="min-w-0 flex-1 truncate">{heading}</span>
+            <span className="flex shrink-0 items-end gap-1 text-right">
+              <span className="min-w-9 whitespace-nowrap">
+                {display === 'used'
+                  ? t('auto.components.status.bar.AccountSwitchList.used', 'Used')
+                  : t('auto.components.status.bar.AccountSwitchList.left', 'Left')}
+              </span>
             </span>
           </span>
-        </span>
-      </DropdownMenuLabel>
+        </DropdownMenuLabel>
+      ) : null}
       <div className="max-h-[min(300px,40vh)] overflow-y-auto scrollbar-sleek">{children}</div>
     </div>
   )
