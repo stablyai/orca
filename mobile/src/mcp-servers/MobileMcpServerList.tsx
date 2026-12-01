@@ -150,6 +150,7 @@ function McpServerRow(props: {
       subtitleColor={failed ? colors.statusRed : undefined}
       subtitleLines={ownWords ? 0 : 1}
       leading={<McpServerMark server={server} />}
+      leadingAlign={ownWords ? 'firstLine' : 'center'}
       // Sign in reads as the row's value; the row opens the server's page, which leads with Sign in.
       value={
         canOrcaSignIn
