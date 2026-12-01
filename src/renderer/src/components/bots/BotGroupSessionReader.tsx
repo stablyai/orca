@@ -2,14 +2,16 @@ import { memo, useEffect, useMemo } from 'react'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useStructuredAgentSession } from '../native-chat/session/structured/use-structured-agent-session'
 import {
-  botGroupOperationAdmitted,
   createBotGroupJournalIndexer,
   type indexBotGroupJournal,
   type BotGroupTurn
 } from '../../../../shared/bots/bot-group'
+import { useBotGroupSessionHistoryPaging } from './use-bot-group-session-history-paging'
+
 export type BotGroupSession = ReturnType<typeof useStructuredAgentSession> & {
   groupTurnItems: ReturnType<typeof indexBotGroupJournal>
 }
+
 export const BotGroupSessionReader = memo(function BotGroupSessionReader({
   target,
   turn,
@@ -38,34 +40,23 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
       ),
     [indexJournal, controller.journalItems, controller.submissions, turn.operationIds]
   )
-  const { readCurrent, hasOlder, loadingOlder, loadOlder } = controller
-  useEffect(() => {
-    if (
-      readCurrent &&
-      hasOlder &&
-      !loadingOlder &&
-      // Page only for a turn the session admitted; queued or refused ones have no older rows to find.
-      turn.operationIds.some(
-        (id) =>
-          groupTurnItems(id).length === 0 &&
-          botGroupOperationAdmitted(
-            { items: controller.journalItems, submissions: controller.submissions },
-            id
-          )
-      )
-    ) {
-      void loadOlder()
-    }
-  }, [
-    readCurrent,
-    hasOlder,
-    loadingOlder,
-    loadOlder,
-    turn.operationIds,
+  useBotGroupSessionHistoryPaging({
+    target,
+    sessionId: turn.sessionId,
+    operationIds: turn.operationIds,
+    visible,
+    epoch: controller.epoch,
+    readCurrent: controller.readCurrent,
+    hasOlder: controller.hasOlder,
+    loadingOlder: controller.loadingOlder,
+    olderHistoryGeneration: controller.olderHistoryGeneration,
+    journalItems: controller.journalItems,
+    submissions: controller.submissions,
     groupTurnItems,
-    controller.journalItems,
-    controller.submissions
-  ])
+    holdsQueuedMessage: controller.queuedMessages.holds,
+    loadOlder: controller.loadOlder,
+    retainHistory: controller.retainHistory
+  })
   const session = useMemo(() => ({ ...controller, groupTurnItems }), [controller, groupTurnItems])
   useEffect(() => {
     report(turn.sessionId, session)

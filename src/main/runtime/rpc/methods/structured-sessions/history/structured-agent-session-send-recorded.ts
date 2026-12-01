@@ -1,6 +1,9 @@
 // A client that lost a send's reply asks here instead of searching the history pages it loaded.
 
-import { SendRecordedParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-send-recorded-params'
+import {
+  EarlierOperationsParams,
+  SendRecordedParams
+} from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-send-recorded-params'
 import type { StructuredSendAnswer } from '../../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-send-answer'
 import { defineMethod } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
@@ -31,6 +34,22 @@ export const STRUCTURED_AGENT_SESSION_SEND_RECORDED_METHODS = [
       return {
         recorded: sendRecorded(await host.sendAnswer(params.sessionId, params.clientMessageId))
       }
+    }
+  }),
+  defineMethod({
+    name: 'agentSession.earlierOperations',
+    permission: 'workspace',
+    params: EarlierOperationsParams,
+    handler: async (params, ctx): Promise<{ earliestSequence: number | null }> => {
+      const host = await requireInstalledStructuredHost(ctx, params.sessionId)
+      const reads = await host.journalReads(params.sessionId)
+      const result = await reads.input({
+        kind: 'earlier-operations',
+        operationIds: params.operationIds,
+        beforeSequence: params.beforeSequence,
+        ...(params.epoch ? { epoch: params.epoch } : {})
+      })
+      return { earliestSequence: result.earliestSequence }
     }
   })
 ]

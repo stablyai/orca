@@ -2,6 +2,9 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { journalDomainContextHead } from './journal-sql-continuation-context'
+import { operationSends } from './journal-operation-window-sends'
 import { readJournalDomainSourceItems } from './journal-domain-source-items'
 import type { JournalSqlScope } from './journal-sql-scope'
 import { JOURNAL_ENDED_TURN_COUNTS } from './database/journal-ended-turn-counts'
@@ -127,6 +130,63 @@ export function readJournalDomainOperationSent(
       AND (message_id=? OR (CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.queuedMessageId') END)=?) LIMIT 1`)
       .get(...scope.prefix, operationId, operationId) !== undefined
   )
+}
+
+/** Earliest visible sequence of any accepted send in `operationIds` strictly before `beforeSequence`
+ *  (and above the latest `/clear` floor), found by index without scanning the conversation. */
+export function readJournalDomainEarliestAcceptedOperationSequence(
+  scope: JournalSqlScope,
+  operationIds: readonly string[],
+  beforeSequence: number,
+  epoch?: string
+): number | null {
+  if (operationIds.length === 0 || beforeSequence <= 1) {
+    return null
+  }
+  if (epoch !== undefined && journalDomainContextHead(scope.db, scope).epoch !== epoch) {
+    return null
+  }
+  const floor = Number(
+    scope.db
+      .prepare(`SELECT MAX(sequence) AS sequence FROM journal_items
+        INDEXED BY journal_items_context_clear WHERE session_id=? AND epoch=? AND hidden=0 AND context_clear=1`)
+      .get(...scope.prefix)?.sequence ?? 0
+  )
+  if (beforeSequence <= floor + 1) {
+    return null
+  }
+  const sends = operationSends(scope, { operationIds })
+  let earliest: number | null = null
+  const note = (sequence: number): void => {
+    if (
+      sequence > floor &&
+      sequence < beforeSequence &&
+      (earliest === null || sequence < earliest)
+    ) {
+      earliest = sequence
+    }
+  }
+  const openerStmt = scope.db
+    .prepare(`SELECT sequence FROM journal_items INDEXED BY journal_items_opener
+    WHERE session_id=? AND epoch=? AND hidden=0 AND opener_item_id=? AND root=1 AND turn_id IS NOT NULL`)
+  for (const send of sends) {
+    if (send.dispatchState !== 'accepted') {
+      continue
+    }
+    for (const position of send.positions) {
+      note(position)
+    }
+    const keys = [
+      agentJournalSubmissionKey(send.messageId),
+      ...(send.providerItemId ? [send.providerItemId] : [])
+    ]
+    for (const key of keys) {
+      for (const row of openerStmt.all(...scope.prefix, key)) {
+        note(Number(scope.examined(row).sequence))
+      }
+    }
+  }
+  return earliest
 }
 
 /** Each current send's message id and saved body fingerprint, in send order. */
