@@ -14747,7 +14747,8 @@
           "cancel": "Cancel",
           "confirm": "Restart",
           "terminalsUnknown": "Orca couldn’t confirm whether terminals are running on this host, so it didn’t restart Orca’s server.",
-          "terminalsRunning": "{{count}} terminals are still running on this host. Close them, then restart Orca’s server."
+          "terminalsRunning_one": "{{count}} terminal is still running on this host. Close it, then restart Orca’s server.",
+          "terminalsRunning_other": "{{count}} terminals are still running on this host. Close them, then restart Orca’s server."
         },
         "RuntimeRepairDialog": {
           "title": "Re-pair {{name}}",

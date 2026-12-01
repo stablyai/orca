@@ -14401,7 +14401,9 @@
           "title": "Redémarrer le serveur Orca",
           "description": "Orca redémarre son serveur sur cet hôte depuis votre connexion actuelle. Il ne redémarre que si aucun terminal n’est en cours d’exécution sur l’hôte, car les terminaux encore ouverts restent privés d’accès. Fermez-les d’abord.",
           "terminalsUnknown": "Orca n’a pas pu confirmer si des terminaux sont en cours d’exécution sur cet hôte, il n’a donc pas redémarré le serveur Orca.",
-          "terminalsRunning": "{{count}} terminaux sont toujours en cours d’exécution sur cet hôte. Fermez-les, puis redémarrez le serveur Orca.",
+          "terminalsRunning_one": "{{count}} terminal est toujours en cours d’exécution sur cet hôte. Fermez-le, puis redémarrez le serveur Orca.",
+          "terminalsRunning_many": "{{count}} terminaux sont toujours en cours d’exécution sur cet hôte. Fermez-les, puis redémarrez le serveur Orca.",
+          "terminalsRunning_other": "{{count}} terminaux sont toujours en cours d’exécution sur cet hôte. Fermez-les, puis redémarrez le serveur Orca.",
           "cancel": "Annuler",
           "confirm": "Redémarrer"
         },

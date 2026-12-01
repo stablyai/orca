@@ -14527,7 +14527,8 @@
           "cancel": "Abbrechen",
           "confirm": "Neu starten",
           "terminalsUnknown": "Orca konnte nicht feststellen, ob auf diesem Host Terminals laufen, und hat den Orca-Server daher nicht neu gestartet.",
-          "terminalsRunning": "Auf diesem Host laufen noch {{count}} Terminals. Diese schließen und anschließend den Orca-Server neu starten."
+          "terminalsRunning_one": "Auf diesem Host läuft noch {{count}} Terminal. Dieses schließen und anschließend den Orca-Server neu starten.",
+          "terminalsRunning_other": "Auf diesem Host laufen noch {{count}} Terminals. Diese schließen und anschließend den Orca-Server neu starten."
         },
         "RuntimeRepairDialog": {
           "title": "{{name}} erneut koppeln",

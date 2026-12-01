@@ -14530,7 +14530,8 @@
           "cancel": "İptal",
           "confirm": "Yeniden başlat",
           "terminalsUnknown": "Orca bu ana makinede çalışan terminal olup olmadığını doğrulayamadığı için sunucusunu yeniden başlatmadı.",
-          "terminalsRunning": "Bu ana makinede {{count}} terminal hâlâ çalışıyor. Onları kapatın, ardından Orca sunucusunu yeniden başlatın."
+          "terminalsRunning_one": "Bu ana makinede {{count}} terminal hâlâ çalışıyor. Onu kapatın, ardından Orca sunucusunu yeniden başlatın.",
+          "terminalsRunning_other": "Bu ana makinede {{count}} terminal hâlâ çalışıyor. Onları kapatın, ardından Orca sunucusunu yeniden başlatın."
         },
         "RuntimeRepairDialog": {
           "title": "{{name}} ile yeniden eşleştir",
