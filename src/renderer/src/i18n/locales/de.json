@@ -17878,7 +17878,9 @@
                 "e7a0d1897e": "Startbildschirm",
                 "6bd8dff42a": "Drehen",
                 "81b3571a07": "Verbinden",
-                "868c0f2938": "In Bearbeitung…"
+                "868c0f2938": "In Bearbeitung…",
+                "statusConnected": "Verbunden",
+                "statusNotConnected": "Nicht verbunden"
               }
             },
             "screen": {
