@@ -1,78 +1,27 @@
-import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
+import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 
-type Waiter = {
-  grant: () => void
-  cancel: () => void
+// Host-wide gates bound retained prepared imports (children, snapshots, payloads) and concurrent SDK/SQL work.
+const activeImportGate = new PrioritySemaphore(2)
+const preparationGate = new PrioritySemaphore(1)
+const installGate = new PrioritySemaphore(1)
+
+async function acquireChecked(gate: PrioritySemaphore, signal?: AbortSignal): Promise<() => void> {
+  const release = await gate.acquire(0, signal)
+  if (signal?.aborted) {
+    release()
+    throw signal.reason
+  }
+  return release
 }
 
-class AbortablePermitGate {
-  private active = 0
-  private readonly waiters: Waiter[] = []
-
-  constructor(private readonly maxConcurrent: number) {}
-
-  async acquire(signal?: AbortSignal): Promise<() => void> {
-    throwIfSignalAborted(signal)
-    if (this.active < this.maxConcurrent) {
-      this.active += 1
-      return this.releaseOnce()
-    }
-    return new Promise<() => void>((resolve, reject) => {
-      const waiter: Waiter = {
-        grant: () => {
-          signal?.removeEventListener('abort', onAbort)
-          if (signal?.aborted) {
-            this.releaseSlot()
-            reject(signal.reason)
-            return
-          }
-          resolve(this.releaseOnce())
-        },
-        cancel: () => {
-          reject(signal?.reason ?? new Error('The saved conversation import was cancelled.'))
-        }
-      }
-      const onAbort = () => {
-        const index = this.waiters.indexOf(waiter)
-        if (index !== -1) {
-          this.waiters.splice(index, 1)
-          waiter.cancel()
-        }
-      }
-      signal?.addEventListener('abort', onAbort, { once: true })
-      this.waiters.push(waiter)
-    })
-  }
-
-  private releaseOnce(): () => void {
-    let released = false
-    return () => {
-      if (released) {
-        return
-      }
-      released = true
-      this.releaseSlot()
-    }
-  }
-
-  private releaseSlot(): void {
-    const next = this.waiters.shift()
-    if (next) {
-      next.grant()
-      return
-    }
-    this.active = Math.max(0, this.active - 1)
-  }
+export function admitClaudeImportActive(signal?: AbortSignal): Promise<() => void> {
+  return acquireChecked(activeImportGate, signal)
 }
-
-// Host-wide gates bound concurrent SDK selection children and in-flight writer payloads.
-const preparationGate = new AbortablePermitGate(1)
-const installGate = new AbortablePermitGate(1)
 
 export function admitClaudeImportPreparation(signal?: AbortSignal): Promise<() => void> {
-  return preparationGate.acquire(signal)
+  return acquireChecked(preparationGate, signal)
 }
 
 export function admitClaudeImportInstall(signal?: AbortSignal): Promise<() => void> {
-  return installGate.acquire(signal)
+  return acquireChecked(installGate, signal)
 }

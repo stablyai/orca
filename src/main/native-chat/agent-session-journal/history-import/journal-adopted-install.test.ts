@@ -227,6 +227,34 @@ it('keeps original bodies, ids and order when a founding retry targets a populat
   expect(receiptCount()).toBe(1)
 })
 
+it('replaces orphaned uncommitted Claude journal rows when no record or receipt committed', async () => {
+  const initial = await command()
+  expect((await apply(initial)).outcomes[0]).toMatchObject({ committed: true })
+  // Simulate a pre-upgrade failed create that left journal rows without a committed record or receipt.
+  db.prepare(`DELETE FROM agent_session_records WHERE session_id='chat'`).run()
+  db.prepare(`DELETE FROM agent_session_command_receipts WHERE session_id='chat'`).run()
+  await writeFile(path, transcript('fresh active branch'))
+  const retry = await command()
+  if (retry.operation.kind !== 'epoch-replace' || !retry.operation.adoptedHistory) {
+    throw new Error('fixture requires an import')
+  }
+  const head = db
+    .prepare(
+      `SELECT last_sequence, context_boundary FROM journal_chat_state WHERE session_id='chat'`
+    )
+    .get()
+  retry.effects = undefined
+  retry.operation.adoptedHistory.cursor = {
+    epoch: journalContextEpoch(target.epoch, Number(head?.context_boundary ?? 0)),
+    sequence: Number(head?.last_sequence ?? 0)
+  }
+  const applied = await apply(retry)
+  expect(applied.outcomes[0]).toMatchObject({ committed: true })
+  expect(JSON.parse(String(rows()[1]?.payload_json)).body.blocks).toEqual([
+    { type: 'text', text: 'fresh active branch' }
+  ])
+})
+
 it('replaces orphaned uncommitted rows for non-Claude providers on create retry', async () => {
   const codexRoot = await mkdtemp(join(tmpdir(), 'orca-adopted-codex-'))
   const codexDb = await JournalSqlDatabase.open(codexRoot, {

@@ -6,6 +6,7 @@ import {
   readFile,
   rm,
   rmdir,
+  writeFile,
   type FileHandle
 } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -18,6 +19,8 @@ export type SnapshotMeta = {
   version: 1
   sourcePath: string
   snapshotRelPath: string
+  mismatchSize?: string
+  mismatchMtimeNs?: string
 }
 
 export async function reclaimClaudeImportSnapshots(
@@ -41,8 +44,9 @@ export async function reclaimClaudeImportSnapshots(
       if (job.isDirectory() && /^import-[A-Za-z0-9]{6}$/.test(job.name)) {
         const rootPath = join(directory, job.name)
         const info = await lstat(rootPath).catch(() => undefined)
+        const createdAt = info ? (info.birthtimeMs > 0 ? info.birthtimeMs : info.mtimeMs) : 0
         // A live capture can create its root after the writer is ready.
-        if (info?.isDirectory() && info.birthtimeMs > 0 && info.birthtimeMs < startupTime) {
+        if (info?.isDirectory() && createdAt > 0 && createdAt < startupTime) {
           await reclaimSnapshotRoot(rootPath, signal)
         }
       }
@@ -67,7 +71,7 @@ async function reclaimSnapshotRoot(rootPath: string, signal: AbortSignal): Promi
       } else if (snapInfo.isFile()) {
         const covered =
           snapInfo.size === 0 ||
-          (await filePrefixMatchesSnapshot(meta.sourcePath, snapshotPath, snapInfo.size, signal))
+          (await filePrefixMatchesSnapshot(meta, metaPath, snapshotPath, snapInfo.size, signal))
         if (covered && !signal.aborted) {
           await rm(snapshotPath, { force: true }).catch(() => {})
           await rm(metaPath, { force: true }).catch(() => {})
@@ -94,7 +98,13 @@ async function readSnapshotMeta(metaPath: string): Promise<SnapshotMeta | undefi
       return {
         version: 1,
         sourcePath: raw.sourcePath,
-        snapshotRelPath: raw.snapshotRelPath
+        snapshotRelPath: raw.snapshotRelPath,
+        ...('mismatchSize' in raw && typeof raw.mismatchSize === 'string'
+          ? { mismatchSize: raw.mismatchSize }
+          : {}),
+        ...('mismatchMtimeNs' in raw && typeof raw.mismatchMtimeNs === 'string'
+          ? { mismatchMtimeNs: raw.mismatchMtimeNs }
+          : {})
       }
     }
   } catch {
@@ -104,7 +114,8 @@ async function readSnapshotMeta(metaPath: string): Promise<SnapshotMeta | undefi
 }
 
 async function filePrefixMatchesSnapshot(
-  sourcePath: string,
+  meta: SnapshotMeta,
+  metaPath: string,
   snapshotPath: string,
   snapshotBytes: number,
   signal: AbortSignal
@@ -112,13 +123,35 @@ async function filePrefixMatchesSnapshot(
   let sourceHandle: FileHandle | undefined
   let snapHandle: FileHandle | undefined
   try {
-    sourceHandle = await open(sourcePath, 'r')
-    const sourceInfo = await sourceHandle.stat()
-    if (!sourceInfo.isFile() || sourceInfo.size < snapshotBytes) {
+    sourceHandle = await open(meta.sourcePath, 'r')
+    const sourceInfo = await sourceHandle.stat({ bigint: true })
+    if (!sourceInfo.isFile() || sourceInfo.size < BigInt(snapshotBytes)) {
+      return false
+    }
+    const sizeKey = sourceInfo.size.toString()
+    const mtimeKey = sourceInfo.mtimeNs.toString()
+    if (meta.mismatchSize === sizeKey && meta.mismatchMtimeNs === mtimeKey) {
       return false
     }
     snapHandle = await open(snapshotPath, 'r')
-    return await handlesMatchPrefix(sourceHandle, snapHandle, BigInt(snapshotBytes), signal)
+    const matched = await handlesMatchPrefix(
+      sourceHandle,
+      snapHandle,
+      BigInt(snapshotBytes),
+      signal
+    )
+    if (!matched && !signal.aborted) {
+      await writeFile(
+        metaPath,
+        JSON.stringify({
+          ...meta,
+          mismatchSize: sizeKey,
+          mismatchMtimeNs: mtimeKey
+        } satisfies SnapshotMeta),
+        { mode: 0o600 }
+      ).catch(() => {})
+    }
+    return matched
   } catch {
     return false
   } finally {

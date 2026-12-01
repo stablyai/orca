@@ -8,7 +8,10 @@ import { currentWorkerEntryLayout } from '../../../worker-threads/worker-thread-
 import { restoreJournalSqlFailure, type JournalSqlFailure } from '../journal-sql-failure'
 import type { AdoptedTranscriptSource } from './adopted-transcript-source'
 import type { AdoptedSourceWitness } from './journal-adopted-source-witness'
-import { admitClaudeImportPreparation } from './journal-claude-import-admission'
+import {
+  admitClaudeImportActive,
+  admitClaudeImportPreparation
+} from './journal-claude-import-admission'
 
 export type ClaudeImportWorkerInput = {
   path: string
@@ -44,9 +47,12 @@ export async function prepareClaudeImport(
   entries = claudeImportChildEntries()
 ): Promise<PreparedClaudeImport> {
   signal?.throwIfAborted()
-  const releasePreparation = await admitClaudeImportPreparation(signal)
+  const releaseActive = await admitClaudeImportActive(signal)
+  let releasePreparation: (() => void) | undefined
   let child: ReturnType<typeof forkProcess> | undefined
   try {
+    releasePreparation = await admitClaudeImportPreparation(signal)
+    signal?.throwIfAborted()
     child = forkProcess({
       modulePath: resolve(entries.child),
       execPath: process.execPath,
@@ -59,7 +65,8 @@ export async function prepareClaudeImport(
       }
     })
   } catch (error) {
-    releasePreparation()
+    releasePreparation?.()
+    releaseActive()
     throw error
   }
   const activeChild = child
@@ -86,9 +93,16 @@ export async function prepareClaudeImport(
     exited.resolve()
   })
   try {
+    if (signal?.aborted) {
+      abort()
+      throw signal.reason
+    }
     send({ type: 'start', ...input, selectionEntry: entries.selection })
     const prepared = await readReply(pending.promise, 'prepared')
     releasePreparation()
+    if (signal?.aborted) {
+      throw signal.reason
+    }
     return {
       encodedItems: prepared.encodedItems,
       async prove() {
@@ -110,9 +124,13 @@ export async function prepareClaudeImport(
   }
 
   async function close() {
-    if (!finished) {
-      send({ type: 'close' })
-      await exited.promise
+    try {
+      if (!finished) {
+        send({ type: 'close' })
+        await exited.promise
+      }
+    } finally {
+      releaseActive()
     }
   }
 }

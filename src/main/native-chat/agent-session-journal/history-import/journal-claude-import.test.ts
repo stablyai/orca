@@ -24,7 +24,10 @@ import {
   reclaimClaudeImportSnapshots
 } from './journal-claude-import-snapshot'
 import { decodeAdoptedReplacementItems } from './journal-adopted-source-witness'
-import { admitClaudeImportPreparation } from './journal-claude-import-admission'
+import {
+  admitClaudeImportActive,
+  admitClaudeImportPreparation
+} from './journal-claude-import-admission'
 import { prepareClaudeImport, type PreparedClaudeImport } from './journal-claude-import-worker'
 import { claudeImportTestEntries } from './journal-claude-import-worker-bundle.test-fixture'
 import { assertAdoptedSourceWitness } from '../journal-domain-adopted-witness'
@@ -457,6 +460,16 @@ it('removes proved snapshot after busy append between prove and close', async ()
   expect(await snapshotRoots()).toEqual([])
 })
 
+it('retains proved snapshot if source is rewritten in place between prove and close', async () => {
+  const original = `${[u, a].map((entry) => JSON.stringify(entry)).join('\n')}\n`
+  await writeFile(source, original)
+  const prepared = await prepare()
+  await prepared.prove()
+  await writeFile(source, original.replace('"text":"a"', '"text":"z"'))
+  await prepared.close()
+  expect(await snapshotRoots()).toHaveLength(1)
+})
+
 it('rejects same-size mtime-restored rewrite and rewrite+append before prove', async () => {
   const original = `${[u, a].map((entry) => JSON.stringify(entry)).join('\n')}\n`
   await writeFile(source, original)
@@ -541,7 +554,7 @@ it('reclaims verified crash-left snapshots on startup while preserving sole copi
   expect((await readdir(directory)).sort()).toEqual(['import-Sole01', 'keep-me'])
 })
 
-it('serializes concurrent preparations and aborts queued waiters immediately', async () => {
+it('serializes concurrent preparations, bounds retained imports to two, and aborts queued waiters', async () => {
   const releaseFirst = await admitClaudeImportPreparation()
   const controller = new AbortController()
   const queued = admitClaudeImportPreparation(controller.signal)
@@ -557,4 +570,19 @@ it('serializes concurrent preparations and aborts queued waiters immediately', a
   const releaseSecond = await second
   expect(secondGranted).toBe(true)
   releaseSecond()
+
+  const activeOne = await admitClaudeImportActive()
+  const activeTwo = await admitClaudeImportActive()
+  let thirdAdmitted = false
+  const thirdPromise = admitClaudeImportActive().then((release) => {
+    thirdAdmitted = true
+    return release
+  })
+  await Promise.resolve()
+  expect(thirdAdmitted).toBe(false)
+  activeOne()
+  const activeThree = await thirdPromise
+  expect(thirdAdmitted).toBe(true)
+  activeTwo()
+  activeThree()
 })

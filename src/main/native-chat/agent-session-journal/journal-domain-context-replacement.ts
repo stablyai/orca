@@ -36,9 +36,11 @@ import {
   journalDomainPublicCursor,
   readJournalDomainContextHead
 } from './journal-domain-context-head'
-import { assertAdoptedSourceWitness } from './journal-domain-adopted-witness'
 import {
-  ADOPTED_DESTINATION_CHANGED,
+  assertAdoptedDestinationReady,
+  assertAdoptedSourceWitness
+} from './journal-domain-adopted-witness'
+import {
   assertAdoptedImportActive,
   decodeAdoptedReplacementItems,
   type AdoptedHistoryInstall
@@ -89,15 +91,8 @@ export function replaceJournalDomainContext(
   assertJournalFence(operation.fence, head.highestFence)
   const adoptedHistory = operation.kind === 'epoch-replace' ? operation.adoptedHistory : undefined
   assertAdoptedImportActive(adoptedHistory)
-  if (
-    adoptedHistory &&
-    (head.lastSequence > 1 ||
-      head.lastSequence !== adoptedHistory.cursor.sequence ||
-      journalContextEpoch(target.epoch, head.contextBoundary) !== adoptedHistory.cursor.epoch)
-  ) {
-    throw Object.assign(new Error('The journal changed while its history was being imported.'), {
-      code: ADOPTED_DESTINATION_CHANGED
-    })
+  if (adoptedHistory) {
+    assertAdoptedDestinationReady(db, target, head, adoptedHistory)
   }
   const { fence } = operation
   const items =

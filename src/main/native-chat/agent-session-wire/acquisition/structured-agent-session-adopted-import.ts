@@ -31,7 +31,12 @@ export async function prepareCreateTranscript(
   }
   const database = context.deps.journalDatabase
   const sessionId = params.envelope.sessionId
-  if (params.agent === 'claude' && params.adopt && (await database.sessionEpoch(sessionId))) {
+  if (
+    params.agent === 'claude' &&
+    params.adopt &&
+    context.deps.store.getRecord(sessionId) &&
+    (await database.sessionEpoch(sessionId))
+  ) {
     const head = await database.readers.point({ sessionId, operation: { kind: 'metadata' } })
     if (head.kind === 'metadata' && head.cursor.sequence > 1) {
       return { ok: true as const, items: null, close: undefined }
@@ -179,8 +184,8 @@ export async function importAdoptedTranscript(
     return
   }
   if (params.agent === 'claude' && params.adopt) {
-    // Claude commits imported history atomically with founding; never overwrite committed rows.
-    if (attached.journal.cursor().sequence > 1) {
+    // Only skip committed sessions; uncommitted pre-upgrade orphan rows are checked atomically in SQL.
+    if (!options.uncommittedCreate && attached.journal.cursor().sequence > 1) {
       return
     }
     let owned = prepared && !Array.isArray(prepared) ? prepared : undefined

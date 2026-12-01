@@ -124,9 +124,30 @@ export async function openClaudeImportSnapshot(path: string, directory: string, 
     async function canSafelyRemoveSnapshot(signal: AbortSignal): Promise<boolean> {
       if (proof) {
         const current = await stat(path, { bigint: true }).catch(() => undefined)
-        return Boolean(
-          current?.isFile() && sameAdoptedInode(proof, current) && current.size >= cutoff
-        )
+        if (
+          !current?.isFile() ||
+          !sameAdoptedInode(proof, current) ||
+          current.size < proof.provedSize
+        ) {
+          return false
+        }
+        if (current.size === proof.provedSize && sameAdoptedTimes(proof, current)) {
+          return true
+        }
+        if (signal.aborted) {
+          return false
+        }
+        let snapHandle: FileHandle | undefined
+        try {
+          snapHandle = await open(snapshotPath, 'r')
+          const snapInfo = await snapHandle.stat({ bigint: true })
+          if (!snapInfo.isFile() || current.size < snapInfo.size) {
+            return false
+          }
+          return await handlesMatchPrefix(handle, snapHandle, snapInfo.size, signal)
+        } finally {
+          await snapHandle?.close().catch(() => {})
+        }
       }
       if (copiedBytes === 0n) {
         return true

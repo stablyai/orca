@@ -101,9 +101,6 @@ export async function prepareClaudeAdoption(
         while (true) {
           throwIfSignalAborted(signal)
           const cursor = journal.cursor()
-          if (cursor.sequence > 1) {
-            return undefined
-          }
           try {
             const witness = await prepared.prove().catch((error: unknown) => {
               if (failureCode(error) === ADOPTED_SOURCE_CHANGED) {

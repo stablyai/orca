@@ -22,6 +22,7 @@ import type {
 
 const abort = new AbortController()
 const signal = abort.signal
+process.once('disconnect', () => abort.abort())
 let snapshot: Awaited<ReturnType<typeof openClaudeImportSnapshot>> | undefined
 let work: Promise<void> = Promise.resolve()
 
