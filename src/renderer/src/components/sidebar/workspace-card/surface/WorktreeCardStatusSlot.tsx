@@ -347,7 +347,10 @@ export function WorktreeCardStatusSlot({
                 <span className="sr-only">{actionLabel}</span>
               )
             ) : showsUnreadBell ? (
-              <FilledBellIcon className="size-[13px] text-unread-bell drop-shadow-sm" />
+              <FilledBellIcon
+                className="size-[13px] text-unread-bell drop-shadow-sm"
+                data-status-glyph-ink="bell"
+              />
             ) : showStatus ? (
               <>
                 {vmState ? (
