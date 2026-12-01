@@ -1,4 +1,6 @@
+import { basename } from 'node:path'
 import type { AiVaultScanIssue } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { isOpenCodeV2DatabaseName } from '../../../../../shared/agent-session/lifecycle/provider-handles/opencode-database-name'
 import {
   buildOpenCodeSqliteCandidatePath,
   splitOpenCodeSqliteCandidate
@@ -12,6 +14,9 @@ import type SyncDatabase from '../../../../sqlite/sync-database'
 import { scopedSessionRows } from '../../session-scanner-sqlite-scope-rows'
 import { columnExists, tableExists } from '../../../../opencode-usage/schema-helpers'
 import { canReadOpenCode2Sessions } from '../../opencode2/session-scanner-opencode2-sqlite-list'
+
+// Keeps each IN list well under SQLite's bound-parameter limit.
+const SESSION_ID_LOOKUP_CHUNK = 500
 
 type SessionRow = {
   id: string
@@ -140,4 +145,37 @@ export async function listOpenCodeSqliteSessions(args: {
     }
   }
   return dedupeAndSortSqliteCandidates(candidates, agent)
+}
+
+/** The given IDs the listings' session tables hold, however far past the list limit they sit. */
+export function readStoredOpenCodeSessionIds(
+  dbPath: string,
+  sessionIds: readonly string[]
+): string[] {
+  return readOpenCodeDatabase({
+    dbPath,
+    read: (db) => {
+      // Unlike the listings, this skips the parent_id and time_archived filters, so legacy JSON
+      // for archived or child sessions is hidden too, as OpenCode hides them.
+      const v2Only = isOpenCodeV2DatabaseName(basename(dbPath))
+      const tables = [
+        ...(!v2Only && canReadOpenCodeSessions(db) ? ['session'] : []),
+        ...(canReadOpenCode2Sessions(db) ? ['session_v2'] : [])
+      ]
+      const stored: string[] = []
+      for (let start = 0; start < sessionIds.length; start += SESSION_ID_LOOKUP_CHUNK) {
+        const chunk = sessionIds.slice(start, start + SESSION_ID_LOOKUP_CHUNK)
+        const marks = chunk.map(() => '?').join(',')
+        for (const table of tables) {
+          const rows = db.prepare(`SELECT id FROM ${table} WHERE id IN (${marks})`).all(...chunk)
+          for (const row of rows) {
+            if (typeof row.id === 'string') {
+              stored.push(row.id)
+            }
+          }
+        }
+      }
+      return stored
+    }
+  })
 }
