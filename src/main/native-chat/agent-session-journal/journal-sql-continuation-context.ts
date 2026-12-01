@@ -14,17 +14,18 @@ import type { SqliteBindings, SqliteRow } from '../../sqlite/sqlite-statement'
 import { hydrateJournalStoredItem, readJournalStoredItem } from './journal-stored-output-rows'
 import { hasJournalStoredOutput, journalStoredRowRestoredBytes } from './journal-stored-output'
 import {
+  applySelectedSubmissionBudget,
   readAllContinuationSubmissions,
   readSelectedItemSubmissions
 } from './journal-sql-continuation-submissions'
 import {
-  CONTINUED_ROW_BYTES,
-  CONTINUED_TEXT_BYTES,
-  EXCERPT_BYTES,
   EXPORT_BOUNDED_PAYLOAD,
   EXPORT_PAYLOAD,
-  MESSAGE_CLIPPED_SQL,
-  fitOversizedMessageToBudget
+  ITEM_CLIPPED_SQL,
+  continuedPayload,
+  cutStoredContinuedField,
+  fitOversizedItemToBudget,
+  takeContinuedField
 } from './journal-sql-continuation-payload'
 
 const PAGE = 256
@@ -50,6 +51,7 @@ export function journalDomainContextHead(
 
 type JournalContinuationItemsPage = {
   items: AgentJournalRenderItem[]
+  itemSizes: number[]
   continued: JournalContinuedPayload[]
   truncated: boolean
   next: SqliteBindings | null
@@ -86,6 +88,7 @@ function readJournalDomainContinuationContext(
   boundary?: JournalContinuationBoundary
 ): JournalContinuationContext {
   const items: AgentJournalRenderItem[] = []
+  const itemSizes: number[] = []
   const continued: JournalContinuedPayload[] = []
   // One snapshot: the head and clear boundary hold for every page.
   const cursor = journalDomainContextHead(db, target)
@@ -95,8 +98,20 @@ function readJournalDomainContinuationContext(
       WHERE session_id=? AND epoch=? AND hidden=0 AND context_clear=1`)
       .get(target.sessionId, target.epoch)?.sequence ?? 0
   )
+  const baseEnvelopeBytes =
+    boundary?.maxReplyBytes !== undefined
+      ? Buffer.byteLength(
+          JSON.stringify({
+            kind: 'continuation-context',
+            context: { cursor, items: [], submissions: [], continued: [], truncated: false }
+          }),
+          'utf8'
+        )
+      : 0
   const budget =
-    boundary?.maxReplyBytes !== undefined ? { remainingBytes: boundary.maxReplyBytes } : undefined
+    boundary?.maxReplyBytes !== undefined
+      ? { remainingBytes: boundary.maxReplyBytes - baseEnvelopeBytes }
+      : undefined
   let truncated = false
   for (let after: SqliteBindings = []; ;) {
     const page = readJournalDomainContinuationItemsPage(
@@ -113,10 +128,24 @@ function readJournalDomainContinuationContext(
       continued.push({ ...part, index: part.index + items.length })
     }
     items.push(...page.items)
+    itemSizes.push(...page.itemSizes)
     if (!page.next) {
       break
     }
     after = page.next
+  }
+  let submissions: JournalContinuationContext['submissions']
+  if (boundary) {
+    const selected = readSelectedItemSubmissions(db, target, clear, boundary, items)
+    if (budget) {
+      const fitted = applySelectedSubmissionBudget(selected, items, itemSizes, continued, budget)
+      submissions = fitted.submissions
+      truncated ||= fitted.truncated
+    } else {
+      submissions = selected.map((entry) => entry.payload)
+    }
+  } else {
+    submissions = readAllContinuationSubmissions(db, target, clear)
   }
   if (budget) {
     items.reverse()
@@ -125,9 +154,6 @@ function readJournalDomainContinuationContext(
       part.index = items.length - 1 - part.index
     }
   }
-  const submissions = boundary
-    ? readSelectedItemSubmissions(db, target, clear, boundary, items)
-    : readAllContinuationSubmissions(db, target, clear)
   return { cursor, items, submissions, continued, truncated }
 }
 
@@ -160,7 +186,7 @@ function readJournalDomainContinuationItemsPage(
     : []
   const rows = db
     .prepare(`SELECT ${budget ? EXPORT_BOUNDED_PAYLOAD : EXPORT_PAYLOAD} AS payload_json,
-      ${budget ? MESSAGE_CLIPPED_SQL : '0'} AS clipped,
+      ${budget ? ITEM_CLIPPED_SQL : '0'} AS clipped,
       output_blob, item_owner_json, sequence, sequence_index, ordinal
     FROM journal_items INDEXED BY journal_items_visible_position
     WHERE session_id=? AND epoch=? AND hidden=0 AND sequence>?
@@ -169,6 +195,7 @@ function readJournalDomainContinuationItemsPage(
     ORDER BY sequence ${dir}, sequence_index ${dir}, ordinal ${dir} LIMIT ?`)
     .iterate(...prefix, clear, ...boundaryParams, ...after, PAGE)
   const items: AgentJournalRenderItem[] = []
+  const itemSizes: number[] = []
   let last: SqliteRow | undefined
   let count = 0
   let budgeted = false
@@ -183,15 +210,34 @@ function readJournalDomainContinuationItemsPage(
     const item = hydrateJournalStoredItem(db, prefix, parsed, row.output_blob, row.item_owner_json)
     const taken = stored ? cutStoredContinuedField(item, restoredBytes) : takeContinuedField(item)
     let itemBytes = Buffer.byteLength(stored ? JSON.stringify(item) : json, 'utf8')
+    const continuedBytes = taken
+      ? Buffer.byteLength(
+          JSON.stringify({
+            index: 999_999_999,
+            itemId: item.itemId,
+            revision: item.revision,
+            ...taken
+          }),
+          'utf8'
+        ) + 1
+      : 0
     const clipped = Number(row.clipped) === 1
     let trimmed = false
-    if (budget && prior + items.length === 0 && itemBytes > budget.remainingBytes) {
-      trimmed = fitOversizedMessageToBudget(item, budget.remainingBytes)
+    if (
+      budget &&
+      prior + items.length === 0 &&
+      itemBytes + 1 + continuedBytes > budget.remainingBytes
+    ) {
+      const available = budget.remainingBytes - 1 - continuedBytes
+      const targetBytes = available > 2048 ? available - 1024 : available
+      trimmed = fitOversizedItemToBudget(item, targetBytes)
       if (trimmed) {
         itemBytes = Buffer.byteLength(JSON.stringify(item), 'utf8')
       }
     }
-    if (!consumeReplyBudget(budget, itemBytes, prior + items.length > 0)) {
+    // Include 1 byte for the JSON array comma separator plus any continuation descriptor.
+    const totalItemBytes = itemBytes + 1 + continuedBytes
+    if (!consumeReplyBudget(budget, totalItemBytes, prior + items.length > 0)) {
       budgeted = true
       truncated = true
       break
@@ -204,61 +250,11 @@ function readJournalDomainContinuationItemsPage(
       continued.push({ index: items.length, itemId, revision, ...taken })
     }
     items.push(item)
+    itemSizes.push(totalItemBytes)
   }
   const tail = !budgeted && count === PAGE ? last : undefined
   const next: SqliteBindings = tail ? [tail.sequence, tail.sequence_index, tail.ordinal] : []
-  return { items, continued, truncated, next: next.length ? next : null }
-}
-
-function continuedPayload(item: AgentJournalRenderItem, field: 'output' | 'patch') {
-  const { body } = item
-  return field === 'patch'
-    ? body.kind === 'diff'
-      ? body.patch
-      : undefined
-    : body.kind === 'tool-call'
-      ? body.output
-      : undefined
-}
-
-/** A text restored from its row's blob is cut as EXPORT_PAYLOAD cuts an inline one. */
-function cutStoredContinuedField(
-  item: AgentJournalRenderItem,
-  /** The restored row's UTF-8 JSON, which is what octet_length measures for an inline row. */
-  restoredBytes: number | null
-): Pick<JournalContinuedPayload, 'field' | 'bytes'> | null {
-  if (restoredBytes !== null && restoredBytes <= CONTINUED_ROW_BYTES) {
-    return null
-  }
-  const field = item.body.kind === 'diff' ? 'patch' : 'output'
-  const payload = continuedPayload(item, field)
-  if (!payload) {
-    return null
-  }
-  const text = Buffer.from(payload.head, 'utf8')
-  // A marker from before recorded lengths is measured on the restored item.
-  if (
-    text.length <= CONTINUED_TEXT_BYTES ||
-    (restoredBytes === null &&
-      Buffer.byteLength(JSON.stringify(item), 'utf8') <= CONTINUED_ROW_BYTES)
-  ) {
-    return null
-  }
-  payload.head = `${text.subarray(0, EXCERPT_BYTES).toString('utf8')}\n…\n${text.subarray(-EXCERPT_BYTES).toString('utf8')}`
-  return { field, bytes: text.length }
-}
-
-function takeContinuedField(
-  item: AgentJournalRenderItem
-): Pick<JournalContinuedPayload, 'field' | 'bytes'> | null {
-  const { body } = item
-  const payload = body.kind === 'tool-call' ? body.output : body.kind === 'diff' ? body.patch : null
-  if (!payload || !('continued' in payload)) {
-    return null
-  }
-  const bytes = Number(payload.continued)
-  delete payload.continued
-  return { field: body.kind === 'diff' ? 'patch' : 'output', bytes }
+  return { items, itemSizes, continued, truncated, next: next.length ? next : null }
 }
 
 /**

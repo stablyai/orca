@@ -1,6 +1,8 @@
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { buildAgentSessionContinuationPrompt } from '../../../shared/agent-session/conversation-context/agent-session-continuation'
+import { BoundedMap } from '../../../shared/collections/bounded-map'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../shared/agent-session/journal/agent-session-turn-notice'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalPlainStatusItem
@@ -23,9 +25,30 @@ export function replacementOwingCatchUp(record: AgentSessionRecord | null | unde
     : undefined
 }
 
-type CatchUp = { clientMessageId: string; text: string | null }
+type CatchUp = {
+  sessionId: string
+  linkId: string
+  clientMessageId: string
+  text: string | null
+  failed?: true
+}
 
 const MAX_CATCH_UP_BYTES = 16 * 1024 * 1024
+const MAX_CATCH_UP_FAILURES = 3
+const MAX_TRACKED_FAILED_LINKS = 1_024
+const CATCH_UP_SKIPPED_WARNING_TEXT =
+  'Earlier messages could not be included right now. Restart Orca to retry loading them.'
+
+export function createReplacementCatchUpFailureTracker(): BoundedMap<string, number> {
+  return new BoundedMap<string, number>({ maxEntries: MAX_TRACKED_FAILED_LINKS })
+}
+
+// Per-app-run retry cap: reset on restart so transient reader failures never disable catch-up permanently.
+const inMemoryFailedAttempts = createReplacementCatchUpFailureTracker()
+
+function failureKey(sessionId: string, clientMessageId: string): string {
+  return `${sessionId}:${clientMessageId}`
+}
 
 export async function readReplacementCatchUp(
   journal: Pick<AgentSessionJournal, 'reads' | 'stateDirectory'>,
@@ -36,12 +59,17 @@ export async function readReplacementCatchUp(
     beforeFence: number
     submissionId: string
     signal?: AbortSignal
-  }
+  },
+  failedAttempts: BoundedMap<string, number> = inMemoryFailedAttempts
 ): Promise<CatchUp | null> {
   if (input.signal?.aborted) {
     return null
   }
   const clientMessageId = `history-catch-up:${input.linkId}`
+  const key = failureKey(input.sessionId, clientMessageId)
+  if ((failedAttempts.get(key) ?? 0) >= MAX_CATCH_UP_FAILURES) {
+    return null
+  }
   try {
     const receipt = await journal.reads.itemBody(agentJournalSubmissionKey(clientMessageId))
     if (input.signal?.aborted) {
@@ -57,6 +85,7 @@ export async function readReplacementCatchUp(
         return null
       }
       if (!previous || !refusedBeforeWrite(previous)) {
+        failedAttempts.delete(key)
         return null
       }
     }
@@ -84,6 +113,8 @@ export async function readReplacementCatchUp(
       return null
     }
     return {
+      sessionId: input.sessionId,
+      linkId: input.linkId,
       clientMessageId,
       text: buildAgentSessionContinuationPrompt(
         {
@@ -98,7 +129,15 @@ export async function readReplacementCatchUp(
       )
     }
   } catch {
-    return input.signal?.aborted ? null : { clientMessageId, text: null }
+    return input.signal?.aborted
+      ? null
+      : {
+          sessionId: input.sessionId,
+          linkId: input.linkId,
+          clientMessageId,
+          text: null,
+          failed: true
+        }
   }
 }
 
@@ -106,8 +145,31 @@ export async function markReplacementCaughtUp(
   journal: Pick<AgentSessionJournal, 'appendItem'>,
   catchUp: CatchUp,
   readWith: string,
-  fence: number
+  fence: number,
+  failedAttempts: BoundedMap<string, number> = inMemoryFailedAttempts
 ): Promise<void> {
+  const key = failureKey(catchUp.sessionId, catchUp.clientMessageId)
+  if (catchUp.failed) {
+    const attempts = (failedAttempts.get(key) ?? 0) + 1
+    failedAttempts.set(key, attempts)
+    if (attempts === MAX_CATCH_UP_FAILURES) {
+      const warning: AgentJournalPlainStatusItem = {
+        kind: 'status',
+        tone: 'warning',
+        presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
+        text: CATCH_UP_SKIPPED_WARNING_TEXT
+      }
+      await journal
+        .appendItem(
+          { provider: 'orca', clientMessageId: `history-catch-up-skipped:${catchUp.linkId}` },
+          warning,
+          { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+        )
+        .catch(() => undefined)
+    }
+    return
+  }
+  failedAttempts.delete(key)
   const body: AgentJournalPlainStatusItem & { readWith: string } = {
     kind: 'status',
     text: '',
