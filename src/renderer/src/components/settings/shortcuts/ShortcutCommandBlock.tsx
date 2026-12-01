@@ -19,6 +19,7 @@ import { ShortcutBindingSubRow } from './ShortcutBindingSubRow'
 import { ShortcutRecorderButton } from './ShortcutRecorderButton'
 import { ShortcutRemoveButton } from './ShortcutRemoveButton'
 import { ShortcutResetButton } from './ShortcutResetButton'
+import { ShortcutRowActionsMenu } from './ShortcutRowActionsMenu'
 import type { ShortcutTerminalStatus } from './shortcut-terminal-status'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -80,6 +81,12 @@ export function ShortcutCommandBlock({
   const showAppendSlot = isRecording && recordingBindingIndex >= effective.length
   const isDigitIndex = isDigitIndexActionId(item.id)
   const canEnable = isDisabled && previousBindings.length > 0
+  const canAppend = !clearOnly && hasBinding && !showAppendSlot
+  const canDisable = !clearOnly && hasBinding
+  const handleAppend = (): void => onAppendBinding(item.id)
+  const handleReset = (button: HTMLButtonElement): void => onResetAction(item.id, button)
+  const handleDisable = (): void => onDisableAction(item.id)
+  const handleRemovePrimary = (): void => onRemoveBindingAt(item.id, 0)
 
   const doubleTapHint = platform === 'darwin' ? '⇧⇧' : '⇧ ⇧'
   const recordingMessage = t(
@@ -129,7 +136,7 @@ export function ShortcutCommandBlock({
       forceVisible
       className="@container/shortcut-row flex max-w-none flex-col"
     >
-      <div className="group/shortcut -mx-2 flex flex-col gap-1 rounded-md px-2 py-1 transition-colors hover:bg-accent/40 focus-within:bg-accent/40 @max-[416px]/shortcut-row:py-1.5">
+      <div className="group/shortcut -mx-2 flex flex-col gap-1 rounded-md px-2 py-1 transition-colors hover:bg-accent/40 focus-within:bg-accent/40 has-[[data-state=open]]:bg-accent/40 @max-[416px]/shortcut-row:py-1.5">
         <div className="flex min-h-7 items-center gap-3 @max-[416px]/shortcut-row:flex-col @max-[416px]/shortcut-row:items-stretch @max-[416px]/shortcut-row:gap-1.5">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
             <TruncatedSidebarLabel
@@ -175,23 +182,16 @@ export function ShortcutCommandBlock({
             ) : null}
           </div>
 
-          <div
-            className={cn(
-              'flex shrink-0 items-center gap-1 @max-[416px]/shortcut-row:w-full @max-[416px]/shortcut-row:min-w-0 @max-[416px]/shortcut-row:shrink @max-[416px]/shortcut-row:items-start @max-[416px]/shortcut-row:justify-end',
-              clearOnly
-                ? '@max-[416px]/shortcut-row:flex-nowrap'
-                : '@max-[416px]/shortcut-row:flex-wrap'
-            )}
-          >
+          <div className="flex shrink-0 items-center gap-1 @max-[416px]/shortcut-row:w-full @max-[416px]/shortcut-row:min-w-0 @max-[416px]/shortcut-row:shrink @max-[416px]/shortcut-row:flex-nowrap @max-[416px]/shortcut-row:items-start @max-[416px]/shortcut-row:justify-end">
             {/* Show Reset for every modified action, including disabled actions; reveal controls on hover/focus. */}
             <div
               className={cn(
-                'flex shrink-0 items-center gap-0.5',
+                'flex shrink-0 items-center gap-0.5 empty:hidden',
                 !clearOnly &&
-                  'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 can-hover:group-hover/shortcut:pointer-events-auto can-hover:group-hover/shortcut:opacity-100 can-hover:group-focus-within/shortcut:pointer-events-auto can-hover:group-focus-within/shortcut:opacity-100 @max-[416px]/shortcut-row:order-last'
+                  'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 can-hover:group-hover/shortcut:pointer-events-auto can-hover:group-hover/shortcut:opacity-100 can-hover:group-focus-within/shortcut:pointer-events-auto can-hover:group-focus-within/shortcut:opacity-100 @max-[416px]/shortcut-row:hidden'
               )}
             >
-              {!clearOnly && hasBinding && !showAppendSlot ? (
+              {canAppend ? (
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
@@ -204,7 +204,7 @@ export function ShortcutCommandBlock({
                         'Add another shortcut for {{value0}}',
                         { value0: item.title }
                       )}
-                      onClick={() => onAppendBinding(item.id)}
+                      onClick={handleAppend}
                     >
                       <Plus className="size-3" />
                     </Button>
@@ -227,7 +227,7 @@ export function ShortcutCommandBlock({
                   onResetAction={onResetAction}
                 />
               ) : null}
-              {!clearOnly && hasBinding ? (
+              {canDisable ? (
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
@@ -240,7 +240,7 @@ export function ShortcutCommandBlock({
                         'Disable {{value0}}',
                         { value0: item.title }
                       )}
-                      onClick={() => onDisableAction(item.id)}
+                      onClick={handleDisable}
                     >
                       <Ban className="size-3" />
                     </Button>
@@ -262,6 +262,20 @@ export function ShortcutCommandBlock({
                 />
               ) : null}
             </div>
+
+            {!clearOnly ? (
+              <ShortcutRowActionsMenu
+                title={item.title}
+                canAppend={canAppend}
+                canReset={modified}
+                canDisable={canDisable}
+                canRemove={isMulti}
+                onAppend={handleAppend}
+                onReset={handleReset}
+                onDisable={handleDisable}
+                onRemove={handleRemovePrimary}
+              />
+            ) : null}
 
             {/* Keep Enable/Add visible for unbound actions so rows cannot appear empty; Enable restores remembered chords. */}
             {!clearOnly && !hasBinding && !showAppendSlot ? (
