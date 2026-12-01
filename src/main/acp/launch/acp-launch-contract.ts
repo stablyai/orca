@@ -47,10 +47,10 @@ export type AcpLaunchAccount = {
     accountKey: string | undefined
   ): string | undefined
   /** A chat's process spawned on `key` (none: on a login no saved account names); `prepared` when
-   *  its preparation said so. */
+   *  its preparation said so; `relayId` when a terminal host runs it. */
   spawned?(
     process: { onExit(listener: () => void): void },
-    chat: { sessionId: string; key?: string; prepared?: AcpPreparedLogin }
+    chat: { sessionId: string; key?: string; prepared?: AcpPreparedLogin; relayId?: string }
   ): void
 }
 
@@ -122,6 +122,13 @@ export type AcpLaunchSpec = {
    *  turns made outside it; absent, the replay is only dropped. */
   historyCatchUp?: AcpHistoryTurnIdentity
   modelDiscovery: AcpModelDiscovery
+  /** Config files whose edits can change what a listing in `directory` returns; read only when
+   *  the model catalog resolves. */
+  modelConfigFiles?(input: {
+    env: Readonly<Record<string, string>>
+    homePath: string
+    directory: string
+  }): string[]
   /** Loads Orca's visuals skill and linked projects' skills; absent loads none. */
   skillRoots?: AcpSkillRootsLoader
   /** The agent's own MCP servers, for an agent whose ACP mode connects only the client's; absent,

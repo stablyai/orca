@@ -13,6 +13,8 @@ import PinnedTabCloseDialog from './components/terminal-pane/layout/close/Pinned
 import RunningTerminalCloseDialog from './components/terminal-pane/layout/close/RunningTerminalCloseDialog'
 import WorktreeBaseFallbackDialog from './components/sidebar/workspace-creation/base-ref-update/WorktreeBaseFallbackDialog'
 import AccountSwitchDialog from './components/provider-accounts/account-switch/AccountSwitchDialog'
+import { UnreadDockBadgeSync } from './attention/unread/UnreadDockBadgeSync'
+import { isWebClientLocation } from './app-shell/platform/web-client-location'
 import { AppBackgroundServices } from './app-shell/AppBackgroundServices'
 import { AppRootSurfaces } from './app-shell/AppRootSurfaces'
 import { AppWorkspaceShell } from './app-shell/AppWorkspaceShell'
@@ -22,6 +24,7 @@ import {
   WINDOW_CONTROLS_HEIGHT,
   WINDOW_CONTROLS_WIDTH,
   hasCustomTitleBar,
+  isMac,
   supportsLinuxTilingWindowMode
 } from './app-shell/chrome/app-window-chrome'
 import { useAppChromeLayout } from './app-shell/chrome/use-app-chrome-layout'
@@ -50,6 +53,9 @@ import { checkoutPerforceFileBeforeWrite } from './lib/perforce-checkout-before-
 
 // Both the desktop and the web entry load App, so every save in either one passes this guard.
 setRuntimeFileWriteGuard(checkoutPerforceFileBeforeWrite)
+
+// Only the macOS desktop app has a Dock badge.
+const showsDockBadge = isMac && !isWebClientLocation()
 
 function App(): React.JSX.Element {
   const layout = useAppChromeLayout()
@@ -118,6 +124,9 @@ function App(): React.JSX.Element {
           <AddToChatPointMenuHost />
           <LinkRoutingPreferenceDialogProvider>
             <AppBackgroundServices />
+            {showsDockBadge && (
+              <UnreadDockBadgeSync floatingTerminalOpen={floatingWorkspace.open} />
+            )}
             <SpaceWindowStatePublisher />
             <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
             <AppRootSurfaces

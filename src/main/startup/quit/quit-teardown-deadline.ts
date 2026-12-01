@@ -1,30 +1,25 @@
 import { WILL_QUIT_TEARDOWN_DEADLINE_MS } from '../../../shared/app-lifecycle/shutdown/quit-teardown-deadline'
 
-// A Windows update exit must finish inside WINDOWS_UPDATE_INSTALL_EXIT_TIMEOUT_MS (8 s), whose
-// watchdog starts slightly before quit does: teardown plus the worker-store save stay 2 s under it.
-export const WINDOWS_UPDATE_QUIT_TEARDOWN_DEADLINE_MS = 4_000
-export const WINDOWS_UPDATE_WORKER_STORE_DEADLINE_MS = 2_000
+// An update exit on any platform must finish inside UPDATE_INSTALL_EXIT_TIMEOUT_MS (8 s), whose
+// watchdog starts slightly before quit does: teardown plus final store saves stay 2 s under it.
+export const UPDATE_QUIT_TEARDOWN_DEADLINE_MS = 4_000
+export const UPDATE_QUIT_STORE_CLOSE_DEADLINE_MS = 2_000
+export const UPDATE_QUIT_DIAGNOSTICS_DEADLINE_MS = 1_000
 
-function isWindowsUpdateQuit(updateQuit: boolean, platform: NodeJS.Platform): boolean {
-  return updateQuit && platform === 'win32'
+export function quitTeardownDeadlineMs(updateQuit: boolean): number {
+  return updateQuit ? UPDATE_QUIT_TEARDOWN_DEADLINE_MS : WILL_QUIT_TEARDOWN_DEADLINE_MS
 }
 
-export function quitTeardownDeadlineMs(
-  updateQuit: boolean,
-  platform: NodeJS.Platform = process.platform
-): number {
-  return isWindowsUpdateQuit(updateQuit, platform)
-    ? WINDOWS_UPDATE_QUIT_TEARDOWN_DEADLINE_MS
-    : WILL_QUIT_TEARDOWN_DEADLINE_MS
+export function quitWorkerStoreDeadlineMs(updateQuit: boolean): number {
+  return updateQuit ? UPDATE_QUIT_STORE_CLOSE_DEADLINE_MS : WILL_QUIT_TEARDOWN_DEADLINE_MS
 }
 
-export function quitWorkerStoreDeadlineMs(
-  updateQuit: boolean,
-  platform: NodeJS.Platform = process.platform
-): number {
-  return isWindowsUpdateQuit(updateQuit, platform)
-    ? WINDOWS_UPDATE_WORKER_STORE_DEADLINE_MS
-    : WILL_QUIT_TEARDOWN_DEADLINE_MS
+export function quitDataStoreDeadlineMs(updateQuit: boolean): number | null {
+  return updateQuit ? UPDATE_QUIT_STORE_CLOSE_DEADLINE_MS : null
+}
+
+export function quitDiagnosticsDeadlineMs(updateQuit: boolean): number | null {
+  return updateQuit ? UPDATE_QUIT_DIAGNOSTICS_DEADLINE_MS : null
 }
 
 export type NamedQuitTeardown = {
@@ -61,12 +56,14 @@ export async function settleTeardownWithinDeadline(
 export async function finishQuitTeardown(input: {
   teardowns: readonly NamedQuitTeardown[]
   deadlineMs: number
-  /** Unbounded, as their old synchronous will-quit saves were. */
+  /** Unbounded on normal quit; bounded during update quits so stalled extension storage cannot strand the installer. */
   closeDataStores: () => Promise<unknown>
+  dataStoreDeadlineMs?: number | null
   /** A worker that a stalled disk can wedge; bounded so quit cannot hang (#9447). */
   closeWorkerStores: () => Promise<unknown>
   workerStoreDeadlineMs: number
   shutdownDiagnostics: () => Promise<unknown>
+  diagnosticsDeadlineMs?: number | null
 }): Promise<{ teardownsFulfilled: boolean }> {
   const rejected = new Set<string>()
   const pendingTeardowns = await settleTeardownWithinDeadline(
@@ -82,16 +79,34 @@ export async function finishQuitTeardown(input: {
   if (pendingTeardowns.length > 0) {
     console.warn('[shutdown] Quit teardown deadline reached', { pendingTeardowns })
   }
+  const closeDataStores =
+    input.dataStoreDeadlineMs != null
+      ? settleWithinMs(input.closeDataStores(), input.dataStoreDeadlineMs).then((result) => {
+          if (result.outcome === 'timed-out') {
+            console.warn('[shutdown] Data store close deadline reached')
+          }
+        })
+      : input.closeDataStores().catch(() => {})
   await Promise.all([
     settleWithinMs(input.closeWorkerStores(), input.workerStoreDeadlineMs).then((result) => {
       if (result.outcome === 'timed-out') {
         console.warn('[shutdown] Worker store close deadline reached')
       }
     }),
-    input.closeDataStores().catch(() => {})
+    closeDataStores
   ])
   // Telemetry must never prevent app.quit().
-  await input.shutdownDiagnostics().catch(() => {})
+  if (input.diagnosticsDeadlineMs != null) {
+    const diagnostics = await settleWithinMs(
+      input.shutdownDiagnostics(),
+      input.diagnosticsDeadlineMs
+    )
+    if (diagnostics.outcome === 'timed-out') {
+      console.warn('[shutdown] Diagnostics shutdown deadline reached')
+    }
+  } else {
+    await input.shutdownDiagnostics().catch(() => {})
+  }
   // A rejected or unsettled teardown may have left a writer behind.
   return { teardownsFulfilled: pendingTeardowns.length === 0 && rejected.size === 0 }
 }

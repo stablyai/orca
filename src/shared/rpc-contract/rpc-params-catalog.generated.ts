@@ -58,7 +58,6 @@ import {
   WorkerDockSubscribe
 } from '../orchestration/dock/worker-dock'
 import {
-  CrewSubscribeParams,
   WorkerApprovalsSubscribeParams,
   WorkerApprovalsUnsubscribeParams
 } from '../orchestration/orchestration-crew'
@@ -122,7 +121,13 @@ import {
   AgentActivityOrchestrationParams,
   AgentActivitySetReadParams
 } from './agent-activity/agent-activity-params'
-import { AgentListParams, AgentReadParams, AgentShowParams } from './agent-conversation-params'
+import {
+  AgentListParams,
+  AgentReadParams,
+  AgentSendParams,
+  AgentShowParams,
+  AgentWaitParams
+} from './agent-conversation-params'
 import { AgentLaunch, AgentLaunchReplay } from './agent-launch/agent-launch-params'
 import { AgentLaunchSettingsMutation } from './agent-launch/agent-launch-settings-params'
 import {
@@ -1118,6 +1123,7 @@ import {
   FolderWorkspaceCreate,
   FolderWorkspaceDelete,
   FolderWorkspacePathStatus,
+  FolderWorkspaceSelector,
   FolderWorkspaceUpdate
 } from './workspaces/folder-workspace-params'
 import {
@@ -1233,7 +1239,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'agent.launchReplay': AgentLaunchReplay,
   'agent.list': AgentListParams,
   'agent.read': AgentReadParams,
+  'agent.send': AgentSendParams,
   'agent.show': AgentShowParams,
+  'agent.wait': AgentWaitParams,
   'agentActivity.clear': AgentActivityClearParams,
   'agentActivity.orchestration': AgentActivityOrchestrationParams,
   'agentActivity.setRead': AgentActivitySetReadParams,
@@ -1258,7 +1266,6 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.createSupport': CreateSupportParams,
   'agentSession.currentRequests': CurrentRequestsParams,
   'agentSession.delete': OptionsParams,
-  'agentSession.endHostChats': null,
   'agentSession.ensure': AttachParams,
   'agentSession.handoffStatus': HandoffStatusParams,
   'agentSession.history': HistoryParams,
@@ -1711,6 +1718,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'folderWorkspace.delete': FolderWorkspaceDelete,
   'folderWorkspace.getPathStatus': FolderWorkspacePathStatus,
   'folderWorkspace.list': null,
+  'folderWorkspace.show': FolderWorkspaceSelector,
   'folderWorkspace.update': FolderWorkspaceUpdate,
   'git.abortMerge': GitAbortOperation,
   'git.abortRebase': GitAbortOperation,
@@ -2051,7 +2059,6 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.ask': AskParams,
   'orchestration.callerShow': null,
   'orchestration.check': CheckParams,
-  'orchestration.crewSubscribe': CrewSubscribeParams,
   'orchestration.dispatch': DispatchParams,
   'orchestration.dispatchShow': DispatchShowParams,
   'orchestration.federationAck': FederationAckParams,

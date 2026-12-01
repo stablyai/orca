@@ -97,6 +97,23 @@ export class UtilityWorkerRelayBudget {
     this.pump()
   }
 
+  /** Main consumed a batch of delivered replies; release all charges before pumping once. */
+  ackBatch(seqs: readonly number[]): void {
+    let freed = false
+    for (const seq of seqs) {
+      const charge = this.charged.get(seq)
+      if (!charge) {
+        continue
+      }
+      this.charged.delete(seq)
+      this.outstanding -= charge.bytes
+      freed = true
+    }
+    if (freed) {
+      this.pump()
+    }
+  }
+
   private send(id: number, bytes: Uint8Array): void {
     const seq = ++this.nextSeq
     this.charged.set(seq, { id, bytes: bytes.byteLength })

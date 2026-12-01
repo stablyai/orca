@@ -5,6 +5,7 @@ import {
   type AgentJournalBotItemNoteItem,
   type BotItemNoteBy
 } from '../../shared/bots/bot-item-note'
+import { normalizeBotItemOwner, type BotItemOwner } from '../../shared/bots/bot-item-owner'
 import type { BotItemLinkView } from '../../shared/bots/bot-items'
 import { appendOrcaChatCard } from '../runtime/orca-chat-card'
 import type { BotItemsRemote } from './bot-items-ops'
@@ -20,12 +21,22 @@ type Change = {
 export function botItemNote(
   noteId: string,
   by: BotItemNoteBy,
-  changes: readonly Change[]
+  changes: readonly Change[],
+  owner?: BotItemOwner | null
 ): AgentJournalBotItemNoteItem | null {
   const entries = changes.flatMap(
     ({ event, item, links }) => botItemNoteEntry(event, item, links) ?? []
   )
-  return entries.length > 0 ? { kind: 'bot-item-note', noteId, by, entries } : null
+  const normalizedOwner = owner ? normalizeBotItemOwner(owner.botId, owner.name) : null
+  return entries.length > 0
+    ? {
+        kind: 'bot-item-note',
+        noteId,
+        by,
+        entries,
+        ...(normalizedOwner ? { owner: normalizedOwner } : {})
+      }
+    : null
 }
 
 /** Draws a note in `sessionId`'s chat, when this host runs it. */

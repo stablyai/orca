@@ -1,10 +1,8 @@
 import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
-import { pruneGitWorktrees } from '../../git/worktrees/removal/worktree-prune-guard'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import {
   assertWorktreeUnlockedForRemoval,
-  CheckoutIdentityRefusal,
-  differentCheckoutAtPathError
+  CheckoutIdentityRefusal
 } from '../../../shared/worktree/removal/removal'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import {
@@ -16,21 +14,20 @@ import {
   normalizeLocalBranchRef,
   type GitWorktreeExecOptions
 } from '../../git/worktrees/worktree-operation-options'
-import { deleteBranchOfUnregisteredWorktree } from '../../git/worktrees/removal/worktree-removal'
 import {
-  removeLocalWorktreePath,
-  toLocalWorktreeRuntimePaths,
-  type CheckoutMarkerState,
-  type CheckoutRootState,
-  type RemoveLocalWorktreeMarkerOptions
-} from './local-worktree-filesystem'
+  deleteBranchOfUnregisteredWorktree,
+  removeMissingWorktreeRegistration
+} from '../../git/worktrees/removal/worktree-removal'
+import { getLocalWorktreePathAccess, removeLocalWorktreePath } from './local-worktree-filesystem'
 import { readCheckoutMarkerState, readCheckoutRootState } from './worktree-removal-gitdir-identity'
-import { CLIENT_REMOVAL_HOME } from './worktree-removal-home-guard'
 import {
   assertWorktreeDoesNotContainRegisteredWorktree,
-  isDangerousWorktreeRemovalPath
+  isWorktreePathMissing
 } from './worktree-removal-safety'
-import { provesLocalOrphanedWorktree } from './local-orphaned-worktree-proof'
+import { removeHostTree } from '../../filesystem/host-tree-removal'
+import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
+import { renameDirectoryToWorktreeTrash } from './worktree-trash'
+import { assertRemainingMarkerBelongsToRepoWorktree } from './local-worktree-leftover-marker-proof'
 import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
 
 type LocalPartialRemovalRecoveryArgs = {
@@ -45,6 +42,8 @@ type LocalPartialRemovalRecoveryArgs = {
   signal?: AbortSignal
   /** Rechecks the folder is still the accepted checkout immediately before its files are deleted. */
   beforeLeftoverDelete?: () => Promise<void>
+  /** Persists the sibling trash path before recursive deletion starts. */
+  onTrashed?: (trashPath: string) => Promise<void>
   expectedMarker?: string
   forbidAnyMarker?: boolean
 }
@@ -56,6 +55,7 @@ type StaleLocalWorktreeRegistrationArgs = Omit<
   | 'closeWatcher'
   | 'signal'
   | 'beforeLeftoverDelete'
+  | 'onTrashed'
   | 'expectedMarker'
   | 'forbidAnyMarker'
 >
@@ -104,21 +104,37 @@ async function verifyGitWorktreeRegistrationRemoved(
   }
 }
 
+export function staleExistingWorktreeGuidance(worktreePath: string): string {
+  return `Worktree at ${worktreePath} still exists on disk without a valid .git link. Run 'git worktree repair', or 'git worktree prune' if the folder is no longer a worktree.`
+}
+
 export async function removeStaleLocalWorktreeRegistration(
   args: StaleLocalWorktreeRegistrationArgs
 ): Promise<RemoveWorktreeResult> {
   assertWorktreeUnlockedForRemoval(args.registeredWorktree)
 
+  const access = getLocalWorktreePathAccess(
+    args.localWorktreeGitOptions,
+    args.canonicalWorktreePath
+  )
+  if (!(await isWorktreePathMissing(args.canonicalWorktreePath, access.statPath))) {
+    throw new Error(staleExistingWorktreeGuidance(args.canonicalWorktreePath))
+  }
+
   let result: RemoveWorktreeResult | undefined
   let removalError: unknown
   try {
-    await pruneGitWorktrees({ cwd: args.repoPath, ...args.localWorktreeGitOptions })
+    await removeMissingWorktreeRegistration(
+      args.repoPath,
+      args.canonicalWorktreePath,
+      args.localWorktreeGitOptions
+    )
     result = preservedBranchResult(args.registeredWorktree, args.deleteBranch)
   } catch (error) {
     removalError = error
   }
 
-  // Successful prune can retain locked registrations; verify the row is gone.
+  // Targeted remove respects locks acquired after listing; verify the row is gone.
   try {
     await verifyGitWorktreeRegistrationRemoved(
       args.repoPath,
@@ -160,18 +176,33 @@ export async function recoverPartialLocalWorktreeRemoval(
   const verifiedMarkerOptions = await assertRemainingMarkerBelongsToRepoWorktree(args, leftover)
   if (verifiedMarkerOptions) {
     try {
-      await removeLocalWorktreePath(
-        args.canonicalWorktreePath,
-        args.localWorktreeGitOptions,
-        args.signal,
-        {
-          markerLast: true,
-          expectedMarker: args.expectedMarker ?? verifiedMarkerOptions.expectedMarker,
-          forbidAnyMarker: args.forbidAnyMarker || verifiedMarkerOptions.forbidAnyMarker,
+      const canRenameToTrash =
+        !args.localWorktreeGitOptions.wslDistro &&
+        !parseWslPath(args.canonicalWorktreePath) &&
+        verifiedMarkerOptions.expectedMarker !== undefined
+      if (canRenameToTrash) {
+        const trashPath = await renameDirectoryToWorktreeTrash(args.canonicalWorktreePath, {
           expectedRoot: verifiedMarkerOptions.expectedRoot,
-          requireMarker: verifiedMarkerOptions.requireMarker
+          expectedMarker: args.expectedMarker ?? verifiedMarkerOptions.expectedMarker
+        })
+        if (trashPath) {
+          await args.onTrashed?.(trashPath)
+          await removeHostTree(trashPath, { signal: args.signal })
         }
-      )
+      } else {
+        await removeLocalWorktreePath(
+          args.canonicalWorktreePath,
+          args.localWorktreeGitOptions,
+          args.signal,
+          {
+            markerLast: true,
+            expectedMarker: args.expectedMarker ?? verifiedMarkerOptions.expectedMarker,
+            forbidAnyMarker: args.forbidAnyMarker || verifiedMarkerOptions.forbidAnyMarker,
+            expectedRoot: verifiedMarkerOptions.expectedRoot,
+            requireMarker: verifiedMarkerOptions.requireMarker
+          }
+        )
+      }
     } catch (error) {
       throwIfSignalAborted(args.signal)
       if (error instanceof CheckoutIdentityRefusal) {
@@ -188,89 +219,6 @@ export async function recoverPartialLocalWorktreeRemoval(
     args.deleteBranch && branch ? { name: normalizeLocalBranchRef(branch), head } : null,
     args.localWorktreeGitOptions
   )
-}
-
-async function assertRemainingMarkerBelongsToRepoWorktree(
-  args: LocalPartialRemovalRecoveryArgs,
-  leftover: { root: CheckoutRootState; marker: CheckoutMarkerState }
-): Promise<Omit<RemoveLocalWorktreeMarkerOptions, 'markerLast'> | null> {
-  const { canonicalWorktreePath: path, repoPath, localWorktreeGitOptions: opts, signal } = args
-  const expectedMarker =
-    args.expectedMarker ?? (leftover.marker.kind === 'file' ? leftover.marker.identity : undefined)
-  const forbidAnyMarker = args.forbidAnyMarker || leftover.marker.kind === 'absent'
-  const [runtimePath, runtimeRepoPath] = await toLocalWorktreeRuntimePaths(
-    [path, repoPath],
-    opts,
-    signal
-  )
-  throwIfSignalAborted(signal)
-  if (isDangerousWorktreeRemovalPath(runtimePath, runtimeRepoPath, CLIENT_REMOVAL_HOME)) {
-    throw new Error(`Refusing to delete protected worktree path: ${path}`)
-  }
-  const rootBefore = await readCheckoutRootState(path, opts)
-  throwIfSignalAborted(signal)
-  if (rootBefore.kind === 'absent') {
-    return null
-  }
-  if (
-    rootBefore.kind !== 'directory' ||
-    leftover.root.kind !== 'directory' ||
-    (leftover.root.identity &&
-      rootBefore.identity &&
-      rootBefore.identity !== leftover.root.identity)
-  ) {
-    throw differentCheckoutAtPathError(path)
-  }
-  const before = await readCheckoutMarkerState(path, opts)
-  throwIfSignalAborted(signal)
-  if (before.kind === 'absent') {
-    return {
-      forbidAnyMarker: true,
-      // The folder cannot be told from one recreated in place: once a .git was accepted, only an empty one goes.
-      ...(expectedMarker !== undefined ? { requireMarker: true } : {}),
-      ...(rootBefore.identity ? { expectedRoot: rootBefore.identity } : {})
-    }
-  }
-  if (
-    forbidAnyMarker ||
-    before.kind !== 'file' ||
-    (expectedMarker !== undefined && before.identity !== expectedMarker)
-  ) {
-    throw differentCheckoutAtPathError(path)
-  }
-  const safe = await provesLocalOrphanedWorktree(path, repoPath, opts, CLIENT_REMOVAL_HOME, [
-    runtimePath,
-    runtimeRepoPath
-  ])
-  throwIfSignalAborted(signal)
-  if (!safe) {
-    throw differentCheckoutAtPathError(path)
-  }
-  const rootAfter = await readCheckoutRootState(path, opts)
-  throwIfSignalAborted(signal)
-  if (rootAfter.kind === 'absent') {
-    return null
-  }
-  const after = await readCheckoutMarkerState(path, opts)
-  throwIfSignalAborted(signal)
-  if (
-    rootAfter.kind !== 'directory' ||
-    (rootBefore.identity && rootAfter.identity && rootAfter.identity !== rootBefore.identity)
-  ) {
-    throw differentCheckoutAtPathError(path)
-  }
-  const expectedRoot = rootAfter.identity ?? rootBefore.identity
-  if (after.kind === 'absent') {
-    return { forbidAnyMarker: true, requireMarker: true, ...(expectedRoot ? { expectedRoot } : {}) }
-  }
-  if (after.kind !== 'file' || after.identity !== before.identity) {
-    throw differentCheckoutAtPathError(path)
-  }
-  return {
-    expectedMarker: before.identity,
-    requireMarker: true,
-    ...(expectedRoot ? { expectedRoot } : {})
-  }
 }
 
 async function isRecoverablePartialRemovalFailure(
