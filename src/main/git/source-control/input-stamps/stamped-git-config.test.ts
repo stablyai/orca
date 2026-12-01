@@ -314,6 +314,52 @@ it('retries legacy capability after expiry and leaves ordinary failures unmemoiz
   )
 })
 
+it('tracks a legacy config file across an empty read only in the checkout that observed it', async () => {
+  const systemFile = join(root, 'legacy-system-config')
+  await writeFile(systemFile, 'all')
+  settleWrites()
+  vi.stubEnv('GIT_CONFIG_NOSYSTEM', undefined)
+  observeGit(async (args, options, read) => {
+    if (args.includes('--show-scope')) {
+      throw Object.assign(new Error('Unsupported config scope'), {
+        code: 129,
+        stderr: "error: unknown option `show-scope'\n"
+      })
+    }
+    const result = await read()
+    const mode = await readFile(systemFile, 'utf8')
+    if (options.cwd !== repoA || !mode) {
+      return result
+    }
+    return {
+      ...result,
+      stdout:
+        configRecord(args, 'system', systemFile, `status.showuntrackedfiles\n${mode}`) +
+        result.stdout
+    }
+  })
+
+  const initial = await readStampedGitConfig(repoA, {})
+  expect(initial?.values.get('status.showuntrackedfiles')).toBe('all')
+  expect(initial?.files).toContain(systemFile)
+
+  await writeFile(systemFile, '')
+  settleWrites()
+  await readStampedGitConfig(repoA, {})
+  const empty = await readStampedGitConfig(repoA, {})
+  expect(empty?.values.has('status.showuntrackedfiles')).toBe(false)
+  expect(empty?.files).toContain(systemFile)
+
+  await writeFile(systemFile, 'no')
+  settleWrites()
+  expect((await readStampedGitConfig(repoA, {}))?.values.get('status.showuntrackedfiles')).toBe(
+    'no'
+  )
+  const unrelated = await readStampedGitConfig(repoB, {})
+  expect(unrelated).not.toBeNull()
+  expect(unrelated?.files).not.toContain(systemFile)
+})
+
 it('rejects truncated and incomplete frames without seeding discovery', async () => {
   vi.stubEnv('GIT_CONFIG_NOSYSTEM', undefined)
   const badSystemFile = join(root, 'incomplete-origin')

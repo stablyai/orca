@@ -31,6 +31,8 @@ it('accepts no records, Git subsection syntax and well-formed future scope label
   const file = join(cwd, 'config')
   const origin = `future-scope_2\0file:${file}\0`
   const records = [
+    '.tool.flag\nyes',
+    '..flag\nyes',
     'remote..url\nlocal',
     'remote.Dot. with spaces :é\u2028name.fetch\nlocal',
     'core.untrackedcache'

@@ -67,7 +67,7 @@ export function readGitConfigEnvironment(
   if (
     env.GIT_CONFIG !== undefined ||
     env.GIT_CONFIG_PARAMETERS !== undefined ||
-    env.GIT_CONFIG_COUNT !== undefined ||
+    (env.GIT_CONFIG_COUNT !== undefined && env.GIT_CONFIG_COUNT !== '0') ||
     env.GIT_DIR !== undefined ||
     env.GIT_COMMON_DIR !== undefined ||
     env.GIT_WORK_TREE !== undefined

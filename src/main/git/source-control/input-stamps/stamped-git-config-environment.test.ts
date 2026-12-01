@@ -9,6 +9,17 @@ const windowsEnv = {
   PATHEXT: '.COM;.EXE;.BAT;.CMD'
 }
 
+it('keeps file-backed config when the command-line config count is zero', () => {
+  const baseline = readGitConfigEnvironment(cwdA, windowsEnv, 'win32')
+  expect(baseline).not.toBeNull()
+  expect(readGitConfigEnvironment(cwdA, { ...windowsEnv, GIT_CONFIG_COUNT: '0' }, 'win32')).toEqual(
+    baseline
+  )
+  for (const GIT_CONFIG_COUNT of ['1', 'invalid']) {
+    expect(readGitConfigEnvironment(cwdA, { ...windowsEnv, GIT_CONFIG_COUNT }, 'win32')).toBeNull()
+  }
+})
+
 it('partitions default Windows executable lookup by checkout even with a fully qualified PATH', () => {
   const a = readGitConfigEnvironment(cwdA, windowsEnv, 'win32')
   const b = readGitConfigEnvironment(cwdB, windowsEnv, 'win32')

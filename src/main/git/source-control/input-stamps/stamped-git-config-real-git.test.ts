@@ -2,15 +2,12 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import {
-  countConfigListSpawns,
   git,
   observeGit,
   settleWrites,
   registerGitConfigFixture
 } from './stamped-git-config.test-fixture'
 import { readStampedGitConfig } from './stamped-git-config'
-import { readGitConfigEnvironment } from './stamped-git-config-environment'
-import * as stamps from './worktree-diff-stamp'
 
 const fixture = registerGitConfigFixture()
 
@@ -74,42 +71,4 @@ it('keeps real global conditional descendants and worktree includes out of disco
   expect(b).not.toBeNull()
   expect(b?.files).not.toContain(globalLeaf)
   expect(b?.files).not.toContain(worktreeLeaf)
-})
-
-it('does not cache attributes from an environment that changed during shared reuse', async () => {
-  const { root, repoA } = fixture()
-  const linked = join(root, 'linked')
-  git(repoA, 'worktree', 'add', '--quiet', '--detach', linked)
-  git(repoA, 'config', 'core.attributesFile', '~/fixture-attributes')
-  settleWrites()
-  const environment = readGitConfigEnvironment(repoA, process.env, process.platform)
-  expect(environment?.allowRepoSharing).toBe(true)
-  expect(readGitConfigEnvironment(linked, process.env, process.platform)?.key).toBe(
-    environment?.key
-  )
-  const countSpawns = countConfigListSpawns()
-  const expected = join(root, 'fixture-attributes')
-  expect((await readStampedGitConfig(repoA, {}))?.attributeFiles).toContain(expected)
-  expect(countSpawns()).toBe(1)
-
-  const { promise: stampStarted, resolve: markStarted } = Promise.withResolvers<void>()
-  const { promise: resumeStamp, resolve: resume } = Promise.withResolvers<void>()
-  const realStamp = stamps.readHostFilesStamp
-  vi.spyOn(stamps, 'readHostFilesStamp').mockImplementationOnce(async (files) => {
-    markStarted()
-    await resumeStamp
-    return realStamp(files)
-  })
-  const read = readStampedGitConfig(linked, {})
-  await stampStarted
-  vi.stubEnv('HOME', join(root, 'different-home'))
-  vi.stubEnv('XDG_CONFIG_HOME', join(root, 'different-xdg'))
-  resume()
-  expect(await read).toBeNull()
-  expect(countSpawns()).toBe(1)
-  // Keep the alternate home through completion to exercise rejection before the restored read.
-  vi.stubEnv('HOME', root)
-  vi.stubEnv('XDG_CONFIG_HOME', root)
-  expect((await readStampedGitConfig(linked, {}))?.attributeFiles).toContain(expected)
-  expect(countSpawns()).toBe(1)
 })

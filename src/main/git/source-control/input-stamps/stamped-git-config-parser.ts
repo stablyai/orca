@@ -106,8 +106,8 @@ export function parseStampedGitConfigList(
     }
     const newline = field.indexOf('\n')
     const rawKey = newline === -1 ? field : field.slice(0, newline)
-    // A subsection may be empty or contain arbitrary punctuation. Only its endpoints are fixed.
-    if (!/^[a-z0-9-]+(?:\.[^\n]*)?\.[a-z][a-z0-9-]*$/i.test(rawKey)) {
+    // Git permits a leading dot in section names and arbitrary punctuation in subsections.
+    if (!/^[a-z0-9.-][a-z0-9-]*(?:\.[^\n]*)?\.[a-z][a-z0-9-]*$/i.test(rawKey)) {
       return null
     }
     const rawValue = newline === -1 ? 'true' : field.slice(newline + 1)

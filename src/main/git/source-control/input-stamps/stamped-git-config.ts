@@ -45,6 +45,7 @@ export type StampedGitConfig = {
 
 type CachedConfig = {
   config: StampedGitConfig
+  legacy?: true
   /** Null when the read could not prove its files unchanged; the entry then only seeds the next stamp. */
   stamp: WorktreeDiffStamp | null
   atMs: number
@@ -161,27 +162,9 @@ async function readConfig(
   const repoKey = JSON.stringify([environment.key, configFileKey(locations.commonDir)])
   if (allowRepoSharing) {
     // Only await reuse when a shared entry exists so cold-start callers register sharedRepoReads without yielding.
-    if (cachedRepoConfigs.has(repoKey)) {
-      const reused = await tryReuseSharedRepoConfig(
-        worktreePath,
-        key,
-        locations,
-        environment,
-        repoKey,
-        worktreeConfigPath
-      )
-      if (reused) {
-        return reused
-      }
-    }
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      const inFlightRepoRead = sharedRepoReads.get(repoKey)
-      if (!inFlightRepoRead) {
-        break
-      }
-      await waitBounded(inFlightRepoRead, SHARED_REPO_READ_WAIT_MS)
+    for (let waits = 0; waits <= 2; waits += 1) {
       if (cachedRepoConfigs.has(repoKey)) {
-        const reusedAfterInFlight = await tryReuseSharedRepoConfig(
+        const reused = await tryReuseSharedRepoConfig(
           worktreePath,
           key,
           locations,
@@ -189,10 +172,15 @@ async function readConfig(
           repoKey,
           worktreeConfigPath
         )
-        if (reusedAfterInFlight) {
-          return reusedAfterInFlight
+        if (reused) {
+          return reused
         }
       }
+      const inFlightRepoRead = waits < 2 ? sharedRepoReads.get(repoKey) : undefined
+      if (!inFlightRepoRead) {
+        break
+      }
+      await waitBounded(inFlightRepoRead, SHARED_REPO_READ_WAIT_MS)
     }
   }
   const readPromise = readUncachedConfig(
@@ -233,7 +221,9 @@ async function readUncachedConfig(
     path.join(locations.commonDir, 'config'),
     worktreeConfigPath,
     ...environment.globalFiles,
-    ...environment.systemFiles
+    ...environment.systemFiles,
+    // Empty legacy configs disappear from Git's output, even when Git still reads them.
+    ...(cached?.legacy ? cached.config.files : [])
   ]
   const discoveredFiles = canRequestConfigScope(environment)
     ? (discoveredSystemConfigFiles.get(environment.key)?.values() ?? [])
@@ -242,7 +232,7 @@ async function readUncachedConfig(
   const stampedFiles = dedupeConfigFiles([
     ...candidates,
     ...discoveredFiles,
-    ...(cached?.config.files ?? [])
+    ...(cached && !cached.legacy ? cached.config.files : [])
   ])
   const worktreeConfigKey = configFileKey(worktreeConfigPath)
   const sharedStampedFiles = stampedFiles.filter(
@@ -294,6 +284,7 @@ async function readUncachedConfig(
   const atMs = performance.now()
   cachedConfigs.set(key, {
     config,
+    ...(list.scoped ? {} : { legacy: true }),
     stamp: provable ? stampBefore : null,
     atMs
   })

@@ -7,6 +7,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as gitRunner from '../../command-runner/git-exec-file'
 import { readStampedGitConfig } from './stamped-git-config'
+import { readGitConfigEnvironment } from './stamped-git-config-environment'
+import * as stamps from './worktree-diff-stamp'
 import {
   countConfigListSpawns,
   git,
@@ -57,6 +59,44 @@ afterEach(async () => {
 })
 
 describe('readStampedGitConfig fleet sharing and system-config stamping', () => {
+  it('does not cache attributes from an environment that changed during shared reuse', async () => {
+    const { repoPath, worktrees } = await createRepoWithWorktrees(1)
+    const linked = worktrees[1]!
+    const home = process.env.HOME!
+    git(repoPath, 'config', 'core.attributesFile', '~/fixture-attributes')
+    settleWrites()
+    const environment = readGitConfigEnvironment(repoPath, process.env, process.platform)
+    expect(environment?.allowRepoSharing).toBe(true)
+    expect(readGitConfigEnvironment(linked, process.env, process.platform)?.key).toBe(
+      environment?.key
+    )
+    const countSpawns = countConfigListSpawns()
+    const expected = join(home, 'fixture-attributes')
+    expect((await readStampedGitConfig(repoPath, {}))?.attributeFiles).toContain(expected)
+    expect(countSpawns()).toBe(1)
+
+    const { promise: stampStarted, resolve: markStarted } = Promise.withResolvers<void>()
+    const { promise: resumeStamp, resolve: resume } = Promise.withResolvers<void>()
+    const realStamp = stamps.readHostFilesStamp
+    vi.spyOn(stamps, 'readHostFilesStamp').mockImplementationOnce(async (files) => {
+      markStarted()
+      await resumeStamp
+      return realStamp(files)
+    })
+    const read = readStampedGitConfig(linked, {})
+    await stampStarted
+    vi.stubEnv('HOME', join(home, 'different-home'))
+    vi.stubEnv('XDG_CONFIG_HOME', join(home, 'different-xdg'))
+    resume()
+    expect(await read).toBeNull()
+    expect(countSpawns()).toBe(1)
+    // Keep the alternate home through completion to exercise rejection before the restored read.
+    vi.stubEnv('HOME', home)
+    vi.stubEnv('XDG_CONFIG_HOME', home)
+    expect((await readStampedGitConfig(linked, {}))?.attributeFiles).toContain(expected)
+    expect(countSpawns()).toBe(1)
+  })
+
   it('shares repo config across linked worktrees with a single git config spawn', async () => {
     const { root, worktrees } = await createRepoWithWorktrees(5)
     const globalCfg = join(root, 'global.gitconfig')
