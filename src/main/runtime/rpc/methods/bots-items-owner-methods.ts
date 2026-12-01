@@ -9,12 +9,14 @@ import {
 } from '../../../../shared/bots/bot-items'
 import {
   BotItemsOwnerList,
+  BotItemsOwnerMark,
   BotItemsOwnerOpened,
   BotItemsOwnerShow,
   BotItemsOwnerSnooze,
   BotItemsOwnerStatus
 } from '../../../../shared/rpc-contract/bots-items-params'
 import { BotItemError } from '../../../bots/bot-item-error'
+import { mergeBotItemActivityMarks } from '../../../../shared/bots/bot-item-activity-marks'
 import type { BotItemRecord } from '../../../bots/bot-items-schema'
 import type { BotItemsRemote } from '../../../bots/bot-items-ops'
 import { defineMethod } from '../core'
@@ -240,11 +242,26 @@ const OPENED = defineMethod({
   }
 })
 
+// Activity's read / clear / unread per item, kept on the bot so the desktop, a paired desktop and the phone agree.
+const MARK = defineMethod({
+  name: 'bots.items.owner.mark',
+  permission: 'workspace',
+  params: BotItemsOwnerMark,
+  handler: async (params, context) => {
+    botItemOwnerActor(context)
+    const bot = await context.runtime.bots.update(params.botId, (current) => ({
+      itemActivityMarks: mergeBotItemActivityMarks(current.itemActivityMarks, params.marks)
+    }))
+    return { marks: bot.itemActivityMarks ?? {} }
+  }
+})
+
 export const BOT_ITEMS_OWNER_METHODS = [
   LIST,
   SHOW,
   BOT_ITEM_OWNER_COMMENT_METHOD,
   STATUS,
   SNOOZE,
-  OPENED
+  OPENED,
+  MARK
 ]

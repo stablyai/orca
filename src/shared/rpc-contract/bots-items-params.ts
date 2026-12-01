@@ -228,5 +228,25 @@ export const BotItemsOwnerOpened = lazyZodSchema(() =>
   })
 )
 
+/** Activity's marks on the bot's items, by uid; null deletes one. The host keeps them for every device. */
+export const BotItemsOwnerMark = lazyZodSchema(() =>
+  z.object({
+    botId: requiredString('Missing bot'),
+    marks: z
+      .record(
+        z.string().min(1).max(200),
+        z
+          .object({
+            seen: z.number().int().positive().optional(),
+            cleared: z.number().int().positive().optional(),
+            unread: z.number().int().positive().optional()
+          })
+          .strict()
+          .nullable()
+      )
+      .refine((marks) => Object.keys(marks).length <= 500, { message: 'too_many_marks' })
+  })
+)
+
 export type BotItemsAddParams = z.infer<typeof BotItemsAdd>
 export type BotItemsListParams = z.infer<typeof BotItemsList>

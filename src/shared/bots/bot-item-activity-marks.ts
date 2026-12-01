@@ -50,3 +50,26 @@ export function normalizeBotItemActivityMarks(value: unknown): Record<string, Bo
   }
   return out
 }
+
+// A bot keeps marks for its Needs you items only; clients delete the rest as items leave, this bounds the record.
+export const BOT_ITEM_ACTIVITY_MARKS_PER_BOT = 500
+
+/** A bot's per-item marks after a device's changes (null deletes); the last write wins, as on every device. */
+export function mergeBotItemActivityMarks(
+  current: Readonly<Record<string, BotItemActivityMark>> | undefined,
+  changes: Readonly<Record<string, BotItemActivityMark | null>>
+): Record<string, BotItemActivityMark> {
+  const next: Record<string, BotItemActivityMark> = { ...current }
+  for (const [uid, mark] of Object.entries(changes)) {
+    delete next[uid]
+    const normalized = mark === null ? null : normalizeMark(mark)
+    if (normalized) {
+      next[uid] = normalized
+    }
+  }
+  const uids = Object.keys(next)
+  for (let index = 0; index < uids.length - BOT_ITEM_ACTIVITY_MARKS_PER_BOT; index++) {
+    delete next[uids[index]]
+  }
+  return next
+}
