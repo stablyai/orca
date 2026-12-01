@@ -20,6 +20,12 @@
       "words": "See A."
     },
     {
+      "name": "a destination spelled with a character reference or an escape",
+      "text": "See [A](item&#58;4) and [B](item\\:5).",
+      "linked": "See [A](https://o.test/4) and [B](https://o.test/5).",
+      "words": "See A and B."
+    },
+    {
       "name": "inline code",
       "text": "Write `[Header copy](item:9)` to link one.",
       "linked": "Write `[Header copy](item:9)` to link one.",

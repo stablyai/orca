@@ -8,6 +8,7 @@ import { findBotByWorkspace } from '@/components/bots/bot-workspace'
 import { openBotHome, useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { sayBotItemNotOpened } from '@/lib/bot-link-open'
+import { runBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import type { BotRef } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -54,8 +55,11 @@ function chatHome(
 }
 
 function openChatItem(home: { bot: BotRef; group: boolean }, number: number): void {
-  void openBotItemNumber(home, number, openBotHome).then((outcome) =>
-    sayBotItemNotOpened(outcome, home.bot.hostId)
+  // A newer click or navigation cancels it, so a slower read can't replace the item shown.
+  void runBotThreadOpen(JSON.stringify([home.bot.hostId, home.bot.id, 'item', number]), (signal) =>
+    openBotItemNumber(home, number, openBotHome, { signal }).then((outcome) =>
+      sayBotItemNotOpened(outcome, home.bot.hostId)
+    )
   )
 }
 
