@@ -3,9 +3,8 @@ import { useContext, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { publishBot, updateBot, useCardBot } from '@/lib/bot-catalog'
+import { refreshBotHost, updateBot, useCardBot } from '@/lib/bot-catalog'
 import { callBotRpc, type BotOnHost } from '@/lib/bot-hosts'
-import type { Bot } from '../../../../shared/bot-types'
 import {
   BOTS_OFFER_ANSWER_CLAIM_RUNTIME_CAPABILITY,
   BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY
@@ -61,7 +60,6 @@ function mayHaveReachedHost(error: unknown): boolean {
 type AtomicOfferAnswerResult = {
   sent: boolean
   alreadyAnswered?: boolean
-  bot?: Bot
 }
 
 async function callOfferAnswerRpc<T>(bot: BotOnHost, method: string, params: unknown): Promise<T> {
@@ -145,9 +143,8 @@ export function useNativeChatOffer(botId: string, cardId: string): NativeChatOff
             'bots.offer.answer',
             { botId, sessionId, text: atomicText, offerAnswer }
           )
-          if (result.bot) {
-            publishBot(ref.hostId, result.bot)
-          }
+          // Refresh the host list instead of publishing a reply snapshot that could lag behind concurrent edits.
+          await refreshBotHost(ref.hostId).catch(() => undefined)
           if (!result.alreadyAnswered && !result.sent) {
             toast.error(
               view?.sendBlockedReason() ??

@@ -363,8 +363,7 @@ function OfferCard({ offer, proposer, bots, messageId, state }: OfferCardProps):
           {open ? <ProposalDetails proposal={proposal} /> : null}
         </NativeChatExpandable>
       </NativeChatCardFrame>
-      {/* Keep mounted during template-install creation so a rollback preserves user edits; close on dismissal. */}
-      {editing && state.kind !== 'dismissed' ? (
+      {editing ? (
         <Suspense fallback={null}>
           <LazyNewBotDialog
             open

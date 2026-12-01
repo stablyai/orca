@@ -158,7 +158,7 @@ describe('bots.offer.answer', () => {
     expect(sends).toHaveLength(1)
   })
 
-  it('atomically claims and delivers Dismiss in one RPC so a lost reply never strands the offer with zero sends', async () => {
+  it('atomically claims and delivers Dismiss in one RPC without returning a stale bot snapshot', async () => {
     const cardId = agentJournalSubmissionKey(botCreateOfferCardId('offer-atomic-1'))
     const first = await BOT_OFFER_ANSWER_METHOD.handler(
       {
@@ -169,11 +169,11 @@ describe('bots.offer.answer', () => {
       },
       { caller: { kind: 'desktop' }, runtime }
     )
-    expect(first).toMatchObject({ sent: true })
+    expect(first).toEqual({ sent: true })
     expect(sends).toHaveLength(1)
     expect(botRecord.offerAnswers).toEqual([{ cardId, dismissed: true }])
 
-    // Even if the client missed the reply and retried, the host sends zero duplicates and returns the authoritative bot.
+    // Even if the client missed the reply and retried, the host sends zero duplicates.
     const retry = await BOT_OFFER_ANSWER_METHOD.handler(
       {
         botId: 'b1',
@@ -183,7 +183,7 @@ describe('bots.offer.answer', () => {
       },
       { caller: { kind: 'desktop' }, runtime }
     )
-    expect(retry).toEqual({ sent: false, alreadyAnswered: true, bot: botRecord })
+    expect(retry).toEqual({ sent: false, alreadyAnswered: true })
     expect(sends).toHaveLength(1)
   })
 
@@ -201,7 +201,7 @@ describe('bots.offer.answer', () => {
       },
       { caller: { kind: 'desktop' }, runtime }
     )
-    expect(refused).toMatchObject({ sent: false })
+    expect(refused).toEqual({ sent: false })
     expect(sends).toHaveLength(0)
     expect(botRecord.offerAnswers).toEqual([{ cardId }])
 
@@ -216,7 +216,7 @@ describe('bots.offer.answer', () => {
       },
       { caller: { kind: 'desktop' }, runtime }
     )
-    expect(ok).toMatchObject({ sent: true })
+    expect(ok).toEqual({ sent: true })
     expect(sends).toHaveLength(1)
     expect(botRecord.offerAnswers).toEqual([{ cardId, dismissed: true }])
   })
@@ -233,7 +233,7 @@ describe('bots.offer.answer', () => {
       },
       { caller: { kind: 'desktop' }, runtime }
     )
-    expect(result).toEqual({ sent: false, alreadyAnswered: true, bot: botRecord })
+    expect(result).toEqual({ sent: false, alreadyAnswered: true })
     expect(sends).toHaveLength(0)
   })
 })

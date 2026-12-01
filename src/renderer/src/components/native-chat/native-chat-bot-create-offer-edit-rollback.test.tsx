@@ -36,7 +36,7 @@ vi.mock('@/lib/bot-catalog', () => ({
   },
   createBot: vi.fn(),
   openBotHomeTabById: vi.fn(),
-  publishBot: vi.fn(),
+  refreshBotHost: vi.fn(),
   updateBot: vi.fn()
 }))
 
@@ -110,7 +110,7 @@ afterEach(() => {
   state.dialogUnmounts = 0
 })
 
-it('keeps the Edit dialog mounted with user edits across template-install rollback, but unmounts on dismissal', async () => {
+it('keeps the Edit dialog mounted with user edits across template-install and provisional dismissal rollbacks while hiding card actions when dismissed', async () => {
   const proposer = makeBot('proposer', 'Home')
   state.setBots([proposer])
 
@@ -150,7 +150,8 @@ it('keeps the Edit dialog mounted with user edits across template-install rollba
   expect(state.dialogMounts).toBe(1)
   expect(state.dialogUnmounts).toBe(0)
 
-  // Dismissing the offer from another device (`open -> dismissed`) closes/unmounts the Edit dialog.
+  // Remote dismissal hides card actions immediately while keeping an already-open Edit draft intact
+  // (and stale submission is still rejected by host botOfferCreation).
   act(() => {
     state.setBots([
       {
@@ -159,6 +160,9 @@ it('keeps the Edit dialog mounted with user edits across template-install rollba
       }
     ])
   })
-  expect(screen.queryByTestId('new-bot-dialog')).toBeNull()
-  expect(state.dialogUnmounts).toBe(1)
+  expect(screen.queryByRole('button', { name: 'Create bot' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Not now' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+  expect(screen.getByTestId('dialog-draft').textContent).toBe('edited-by-user')
+  expect(state.dialogUnmounts).toBe(0)
 })

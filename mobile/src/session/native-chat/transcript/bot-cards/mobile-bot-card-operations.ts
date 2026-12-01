@@ -2,7 +2,6 @@
 import * as z from 'zod'
 import { WEBHOOK_ADAPTERS } from '../../../../../../src/shared/connector-webhook-contract'
 import { GoogleSetupRunSchema } from '../../../../../../src/shared/google/google-setup-run'
-import { phoneBotSchema } from '../../../../bots/host-bots-operations'
 import {
   bindDeferredRpcOperation,
   defineRpcOperation
@@ -91,8 +90,7 @@ export const botOfferAnswerSend = bindDeferredRpcOperation(
       'bot-offer-answered',
       z.looseObject({
         sent: z.boolean(),
-        alreadyAnswered: z.boolean().optional(),
-        bot: phoneBotSchema.optional()
+        alreadyAnswered: z.boolean().optional()
       })
     )
   })

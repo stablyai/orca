@@ -37,7 +37,7 @@ vi.mock('@/lib/bot-catalog', () => ({
     bot: { id: 'bot', offerAnswers: card.answers },
     ref: { hostId: 'runtime:build-box', id: 'bot' }
   }),
-  publishBot: () => {},
+  refreshBotHost: async () => {},
   updateBot: async (_ref: unknown, updates: { offerAnswer: BotOfferAnswerUpdate }) => {
     try {
       card.answers = withBotOfferAnswer(card.answers, updates.offerAnswer)

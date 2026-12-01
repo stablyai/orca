@@ -206,20 +206,6 @@ export async function createBot(hostId: ExecutionHostId, params: BotCreateParams
   return stampBotHost(hostId, bot)
 }
 
-/** Applies an authoritative bot returned by a host RPC before the next list refresh lands. */
-export function publishBot(hostId: ExecutionHostId, bot: Bot): void {
-  const stamped = stampBotHost(hostId, bot)
-  const current = readHostBots(hostId)
-  if (!current.some((entry) => entry.id === stamped.id)) {
-    return
-  }
-  publish(
-    current.map((entry) => (entry.id === stamped.id ? stamped : entry)),
-    undefined,
-    hostId
-  )
-}
-
 /** Shown at once, so a second change made before the first lands builds on it. */
 export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
   const { hostId } = target

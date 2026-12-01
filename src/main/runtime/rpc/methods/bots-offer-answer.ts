@@ -1,6 +1,5 @@
 // An owner's press on a card, told to the agent as a hidden card answer: it queues behind a running
 // turn and draws as nothing, where a typed one could steer that turn under the owner's name.
-import type { Bot } from '../../../../shared/bot-types'
 import {
   BotOfferAnswerParams,
   isBotOfferAlreadyAnsweredError,
@@ -87,12 +86,11 @@ async function claimAndTellBotCardAnswer(
   sessionId: string | undefined,
   line: string,
   offerAnswer: BotOfferAnswerClaim
-): Promise<{ sent: boolean; alreadyAnswered?: true; bot?: Bot }> {
+): Promise<{ sent: boolean; alreadyAnswered?: true }> {
   await assertSessionBelongsToBot(runtime, botId, sessionId)
   let previousSent: BotOfferAnswer['sent']
-  let claimedBot: Bot
   try {
-    claimedBot = await runtime.bots.update(botId, (current) => {
+    await runtime.bots.update(botId, (current) => {
       previousSent = current.offerAnswers?.find(
         (entry) => entry.cardId === offerAnswer.cardId
       )?.sent
@@ -100,8 +98,7 @@ async function claimAndTellBotCardAnswer(
     })
   } catch (error) {
     if (isBotOfferAlreadyAnsweredError(error)) {
-      const current = runtime.bots.list().find((entry) => entry.id === botId)
-      return { sent: false, alreadyAnswered: true, ...(current ? { bot: current } : {}) }
+      return { sent: false, alreadyAnswered: true }
     }
     throw error
   }
@@ -112,7 +109,7 @@ async function claimAndTellBotCardAnswer(
       : previousSent
         ? { cardId: offerAnswer.cardId, sent: previousSent }
         : { cardId: offerAnswer.cardId, release: 'sent' }
-    const releasedBot = await runtime.bots
+    await runtime.bots
       .update(botId, (current) => {
         if (!offerAnswer.claim) {
           const existing = current.offerAnswers?.find(
@@ -125,9 +122,9 @@ async function claimAndTellBotCardAnswer(
         return { offerAnswer: rollback }
       })
       .catch(() => undefined)
-    return { sent: false, ...(releasedBot ? { bot: releasedBot } : {}) }
+    return { sent: false }
   }
-  return { sent: true, bot: claimedBot }
+  return { sent: true }
 }
 
 export const BOT_OFFER_ANSWER_METHOD = defineMethod({

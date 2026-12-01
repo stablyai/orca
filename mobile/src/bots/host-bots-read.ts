@@ -75,18 +75,65 @@ export function pairedHostIdOfBotsKey(key: string): string | undefined {
 }
 
 // Readers that ask while a list is out join it instead of sending their own.
-const botListFlights = new WeakMap<RpcClient, Map<string, Promise<RpcResponse>>>()
+type BotListFlight = { order: number; response: Promise<RpcResponse> }
+const botListFlights = new WeakMap<RpcClient, Map<string, BotListFlight>>()
+// Monotonic per-host publish guard so an older bots.list reply never overwrites a newer list.
+let nextBotListReadOrder = 0
+const lastPublishedReadOrder = new Map<string, number>()
 
-function joinBotsList(client: RpcClient, key: string): Promise<RpcResponse> {
-  const flights = botListFlights.get(client) ?? new Map<string, Promise<RpcResponse>>()
+type HostRefreshQueue = {
+  reading: Promise<void> | null
+  queued: Promise<void> | null
+}
+const hostRefreshQueues = new WeakMap<RpcClient, Map<string, HostRefreshQueue>>()
+
+function hostRefreshQueue(client: RpcClient, key: string): HostRefreshQueue {
+  let byKey = hostRefreshQueues.get(client)
+  if (!byKey) {
+    byKey = new Map()
+    hostRefreshQueues.set(client, byKey)
+  }
+  let queue = byKey.get(key)
+  if (!queue) {
+    queue = { reading: null, queued: null }
+    byKey.set(key, queue)
+  }
+  return queue
+}
+
+function joinBotsList(client: RpcClient, key: string): BotListFlight {
+  const flights = botListFlights.get(client) ?? new Map<string, BotListFlight>()
   botListFlights.set(client, flights)
   const out = flights.get(key)
   if (out) {
     return out
   }
-  const flight = botsListRead.request(client).finally(() => flights.delete(key))
+  const order = ++nextBotListReadOrder
+  const response = botsListRead.request(client).finally(() => flights.delete(key))
+  const flight = { order, response }
   flights.set(key, flight)
   return flight
+}
+
+/** Serialized host-bot refresh: one list read in flight per host key, coalescing later asks into one follow-up. */
+export function refreshHostBots(client: RpcClient, key: string): Promise<void> {
+  const queue = hostRefreshQueue(client, key)
+  if (!queue.reading) {
+    // Wait for any earlier list flight started before this mutation so the refresh always reads post-mutation state.
+    const existing = botListFlights.get(client)?.get(key)?.response
+    queue.reading = (existing ? existing.catch(() => undefined) : Promise.resolve())
+      .then(() => readHostBots(client, key))
+      .then(() => undefined)
+      .finally(() => {
+        queue.reading = null
+      })
+    return queue.reading
+  }
+  queue.queued ??= queue.reading.then(() => {
+    queue.queued = null
+    return refreshHostBots(client, key)
+  })
+  return queue.queued
 }
 
 /** The phone's one read of a host's bots, behind the connection's capability check; every reader
@@ -108,9 +155,14 @@ export async function readHostBots(
     if (!capabilities.includes(BOTS_MOBILE_RUNTIME_CAPABILITY)) {
       return { kind: 'no-capability' }
     }
-    const reply = botsListRead.interpret(
-      await (options ? botsListRead.request(client, undefined, options) : joinBotsList(client, key))
-    )
+    const flight = options
+      ? {
+          order: ++nextBotListReadOrder,
+          response: botsListRead.request(client, undefined, options)
+        }
+      : joinBotsList(client, key)
+    const readOrder = flight.order
+    const reply = botsListRead.interpret(await flight.response)
     if (!reply.accepted) {
       return { kind: 'unreadable' }
     }
@@ -127,8 +179,11 @@ export async function readHostBots(
       return { kind: 'unreadable' }
     }
     options?.beforeSend?.()
-    publishHostBots(key, read)
-    noteListedBots(client, key, read.bots)
+    if (readOrder >= (lastPublishedReadOrder.get(key) ?? 0)) {
+      lastPublishedReadOrder.set(key, readOrder)
+      publishHostBots(key, read)
+      noteListedBots(client, key, read.bots)
+    }
     return read
   } catch {
     return { kind: 'unreadable' }

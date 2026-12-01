@@ -3,6 +3,7 @@
 // stays warm (0 rebuilds on identical refreshes and unrelated bot updates at H=1,000 and H=10,000),
 // while genuine immutable dismissals/releases and host/bot switches invalidate immediately.
 import { describe, expect, it, vi } from 'vitest'
+import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
 import { agentJournalSubmissionKey } from '../../../src/shared/agent-session/journal/agent-session-journal-item-key'
 import { withBotOfferAnswer, type BotOfferAnswer } from '../../../src/shared/bots/bot-offer-answers'
 import {
@@ -10,6 +11,8 @@ import {
   botCreateOfferState,
   type BotCreateOffer
 } from '../../../src/shared/bots/bot-proposal'
+import { createFakeRpcClient } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
+import { readHostBots, refreshHostBots } from './host-bots-read'
 import { publishHostBot, publishHostBots, readHostBotsEntry } from './host-bot-store'
 import { phoneBotSchema } from './host-bots-operations'
 
@@ -164,6 +167,99 @@ describe('mobile host-bot-store refresh structural sharing performance contract'
       publishHostBots(hostKey, { bots: [], hideBotCreated: false })
       expect(readHostBotsEntry(hostKey)?.bots).toEqual([])
       publishHostBots(otherHostKey, { bots: [], hideBotCreated: false })
+    }
+  )
+
+  it.each([1_000, 10_000])(
+    'ignores out-of-order older bots.list replies and emits zero obsolete rebuilds when late refresh follows concurrent dismissal at H=%i',
+    async (historySize) => {
+      const hostKey = `host-order-${historySize}`
+      const baseHistory = makeHistory(historySize, `ord-${historySize}`)
+      const offerA = makeOffer('proposer', 0)
+      const offerB = makeOffer('proposer', 1)
+      const cardA = agentJournalSubmissionKey(botCreateOfferCardId(offerA.offerId))
+      const cardB = agentJournalSubmissionKey(botCreateOfferCardId(offerB.offerId))
+      const afterA = withBotOfferAnswer(baseHistory, { cardId: cardA, dismissed: true })
+      const afterAB = withBotOfferAnswer(afterA, { cardId: cardB, dismissed: true })
+
+      const client = createFakeRpcClient()
+      const statusOk = {
+        id: 'status',
+        ok: true as const,
+        result: { capabilities: [BOTS_MOBILE_RUNTIME_CAPABILITY] }
+      }
+      const listOk = (answers: readonly BotOfferAnswer[]) => ({
+        id: 'list',
+        ok: true as const,
+        result: {
+          botsEnabled: true,
+          hideBotCreatedWorkspaces: false,
+          bots: [makeRawPhoneBot('proposer', 'Home', answers)]
+        }
+      })
+      const nextListRequest = async (previousCount: number) => {
+        let index = previousCount
+        while (true) {
+          await vi.waitFor(() => expect(client.requests.length).toBeGreaterThan(index))
+          const req = client.requests[index]!
+          index += 1
+          if (req.method === 'status.get') {
+            req.resolve(statusOk)
+            continue
+          }
+          expect(req.method).toBe('bots.list')
+          return { req, nextIndex: index }
+        }
+      }
+
+      // Start an older read (with explicit options) that will resolve late with only A dismissed.
+      const controllerA = new AbortController()
+      const olderRead = readHostBots(client, hostKey, { signal: controllerA.signal })
+      const older = await nextListRequest(0)
+
+      // Newer refresh runs after B is also dismissed and publishes [A, B].
+      const newerRefresh = refreshHostBots(client, hostKey)
+      const newer = await nextListRequest(older.nextIndex)
+      newer.req.resolve(listOk(afterAB))
+      await newerRefresh
+
+      const botsAfterNewer = readHostBotsEntry(hostKey)!.bots
+      const proposerAfterNewer = botsAfterNewer[0]!
+      expect(botCreateOfferState(offerA, proposerAfterNewer, botsAfterNewer, cardA)).toEqual({
+        kind: 'dismissed'
+      })
+      expect(botCreateOfferState(offerB, proposerAfterNewer, botsAfterNewer, cardB)).toEqual({
+        kind: 'dismissed'
+      })
+
+      // Now the older list reply carrying only [A] arrives late: must be ignored (0 obsolete decodes, B stays dismissed).
+      older.req.resolve(listOk(afterA))
+      await olderRead
+
+      const obsoleteDecodes = countCreateOfferDecodes(() => {
+        const bots = readHostBotsEntry(hostKey)!.bots
+        const proposer = bots[0]!
+        expect(proposer).toBe(proposerAfterNewer)
+        expect(botCreateOfferState(offerA, proposer, bots, cardA)).toEqual({ kind: 'dismissed' })
+        expect(botCreateOfferState(offerB, proposer, bots, cardB)).toEqual({ kind: 'dismissed' })
+      })
+      expect(obsoleteDecodes).toBe(0)
+
+      // Late A completion triggers refreshHostBots returning authoritative [A, B]: 0 extra decodes, B stays dismissed.
+      const followUp = refreshHostBots(client, hostKey)
+      const third = await nextListRequest(newer.nextIndex)
+      third.req.resolve(listOk(afterAB))
+      await followUp
+
+      const followUpDecodes = countCreateOfferDecodes(() => {
+        const bots = readHostBotsEntry(hostKey)!.bots
+        const proposer = bots[0]!
+        expect(proposer).toBe(proposerAfterNewer)
+        expect(botCreateOfferState(offerB, proposer, bots, cardB)).toEqual({ kind: 'dismissed' })
+      })
+      expect(followUpDecodes).toBe(0)
+
+      publishHostBots(hostKey, { bots: [], hideBotCreated: false })
     }
   )
 })

@@ -38,7 +38,7 @@ const host = vi.hoisted(
     refusedClaims: number
     updateCalls: number
     atomic: boolean
-    publishedBots: { id: string; offerAnswers?: BotOfferAnswer[] }[]
+    refreshes: number
     holdSend: (() => void) | null
     holdNextSend: boolean
     toasts: number
@@ -53,7 +53,7 @@ const host = vi.hoisted(
     refusedClaims: 0,
     updateCalls: 0,
     atomic: false,
-    publishedBots: [],
+    refreshes: 0,
     holdSend: null,
     holdNextSend: false,
     toasts: 0,
@@ -65,9 +65,8 @@ vi.mock('@/lib/bot-catalog', () => ({
     bot: { id: 'bot', offerAnswers: host.answers },
     ref: { hostId: 'server', id: 'bot' }
   }),
-  publishBot: (_hostId: string, bot: { id: string; offerAnswers?: BotOfferAnswer[] }) => {
-    host.publishedBots.push(bot)
-    host.answers = bot.offerAnswers ?? []
+  refreshBotHost: async () => {
+    host.refreshes++
   },
   updateBot: async (_ref: unknown, updates: { offerAnswer: BotOfferAnswerUpdate }) => {
     host.updateCalls++
@@ -104,11 +103,7 @@ vi.mock('@/lib/bot-hosts', () => ({
         host.answers = withBotOfferAnswer(host.answers, params.offerAnswer)
       } catch {
         host.refusedClaims++
-        return {
-          sent: false,
-          alreadyAnswered: true,
-          bot: { id: 'bot', offerAnswers: host.answers }
-        }
+        return { sent: false, alreadyAnswered: true }
       }
     }
     host.told.push(params.text)
@@ -124,9 +119,7 @@ vi.mock('@/lib/bot-hosts', () => ({
         )
       )
     }
-    return params.offerAnswer
-      ? { sent: true, bot: { id: 'bot', offerAnswers: host.answers } }
-      : { sent: true }
+    return { sent: true }
   }
 }))
 vi.mock('../bots/bot-host-capability', () => ({
@@ -165,7 +158,7 @@ afterEach(() => {
   host.refusedClaims = 0
   host.updateCalls = 0
   host.atomic = false
-  host.publishedBots = []
+  host.refreshes = 0
   host.holdSend = null
   host.holdNextSend = false
   host.toasts = 0
@@ -264,7 +257,7 @@ it('uses one atomic bots.offer.answer RPC without bots.update on capable hosts a
   expect(host.updateCalls).toBe(0)
   host.holdSend?.()
 
-  await vi.waitFor(() => expect(host.publishedBots).toHaveLength(1))
+  await vi.waitFor(() => expect(host.refreshes).toBe(1))
   expect(host.updateCalls).toBe(0)
   expect(host.told).toEqual(['Dismiss'])
   expect(host.answers).toEqual([{ cardId: 'card', dismissed: true }])

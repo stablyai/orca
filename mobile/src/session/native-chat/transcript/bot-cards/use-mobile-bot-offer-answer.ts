@@ -12,6 +12,7 @@ import {
 } from '../../../../../../src/shared/bots/bot-offer-answers'
 import { errorMessage } from '../../../../../../src/shared/errors/error-message'
 import { botUpdate } from '../../../../bots/bot-sheet-operations'
+import { refreshHostBots } from '../../../../bots/host-bots-read'
 import { publishHostBot, useHostBotById } from '../../../../bots/host-bot-store'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { isRpcDeliveryUnknown } from '../../../../transport/rpc/rpc-delivery-ambiguity'
@@ -74,9 +75,8 @@ export function useMobileBotOfferAnswer(botId: string, cardId: string): MobileBo
             offerAnswer: { ...update, claim: true }
           })
         )
-        if (result.bot) {
-          publishHostBot(host.hostKey, result.bot)
-        }
+        // Refresh the host list instead of publishing a reply snapshot that could lag behind concurrent edits.
+        await refreshHostBots(client, host.hostKey).catch(() => undefined)
         if (!result.alreadyAnswered && !result.sent) {
           setError(t('chat.botCards.offer.notSent', "Couldn't send that to the bot. Try again."))
         }
