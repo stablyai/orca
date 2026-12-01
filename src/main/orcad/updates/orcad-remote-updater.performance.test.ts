@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Writable } from 'node:stream'
 import { afterEach, describe, expect, it } from 'vitest'
+import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import { streamAndHashDownload } from './orcad-release-archive'
 import { createOrcadRemoteUpdaterController } from './orcad-remote-updater'
@@ -140,6 +141,33 @@ describe('orcad remote updater performance contracts', () => {
       .filter((name) => name.startsWith('orcad-'))
       .sort()
     expect(afterRealGc).toEqual([`orcad-${activeVer}`, `orcad-${prevVer}`, 'orcad-active.json'])
+
+    // Real gcStandaloneOrcadSlots also removes unlocked incomplete mid-copy dirs while keeping active-locked installs.
+    for (let i = 0; i < 10; i += 1) {
+      const partialVer = `0.1.0+baad${i.toString(16).padStart(8, '0')}`
+      const partialDir = join(realRemote, `orcad-${partialVer}`)
+      await mkdir(partialDir, { recursive: true })
+      await writeFile(join(partialDir, 'partial.bin'), 'incomplete copy')
+    }
+    const lockedPartialVer = '0.1.0+10cc00000001'
+    const lockedPartialDir = join(realRemote, `orcad-${lockedPartialVer}`)
+    await mkdir(join(lockedPartialDir, RELAY_INSTALL_LOCK_NAME), { recursive: true })
+    await writeFile(join(lockedPartialDir, 'partial.bin'), 'in-progress copy')
+    await gcStandaloneOrcadSlots({
+      userDataPath: realUserData,
+      host: getRemoteHostPlatform('linux-x64'),
+      installRoot: realBase,
+      keepSlotDir: null
+    })
+    const afterPartialGc = (await readdir(realRemote))
+      .filter((name) => name.startsWith('orcad-'))
+      .sort()
+    expect(afterPartialGc).toEqual([
+      `orcad-${lockedPartialVer}`,
+      `orcad-${activeVer}`,
+      `orcad-${prevVer}`,
+      'orcad-active.json'
+    ])
   })
 
   it('retires superseded un-installed downloads across controller restarts at N and 10N', async () => {
@@ -194,7 +222,9 @@ describe('orcad remote updater performance contracts', () => {
               fullVersion,
               appVersion: release.version,
               buildHash: 'c'.repeat(64),
-              remoteDir: slotDir
+              remoteDir: slotDir,
+              daemonProtocol: { protocolVersion: 67, previousProtocolVersions: [66] },
+              liveDaemonProtocols: []
             }
           }
         })
@@ -248,7 +278,16 @@ describe('orcad remote updater performance contracts', () => {
           fullVersion: '0.1.0+abcdef123456',
           appVersion: '1.4.300',
           buildHash: 'c'.repeat(64),
-          remoteDir: join(userDataPath, '.orca-remote', 'orcad-0.1.0+abcdef123456')
+          remoteDir: join(userDataPath, '.orca-remote', 'orcad-0.1.0+abcdef123456'),
+          daemonProtocol: { protocolVersion: 67, previousProtocolVersions: [66] },
+          liveDaemonProtocols: []
+        }),
+        collectTerminalCensus: async () => ({
+          liveSessions: 0,
+          startedSinceActivation: 0,
+          daemonProtocolVersion: null,
+          daemonProtocolVersions: [],
+          inProcessSessions: 0
         }),
         gcUnpinnedSlots: async () => undefined,
         isSlotComplete: async () => {

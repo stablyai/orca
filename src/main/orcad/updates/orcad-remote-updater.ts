@@ -7,6 +7,7 @@ import type {
   RemoteServerUpdaterSnapshot,
   RemoteServerUpdateSupport
 } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
+import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import type { UpdateCheckOptions, UpdateStatus } from '../../../shared/updater/update-status-types'
 import { orcadUpdateNoticePath } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { createLocalOrcadHostTransport } from '../../managed-server/install/orcad-local-host-transport'
@@ -18,7 +19,6 @@ import type { downloadAndExtractOrcadRelease } from './orcad-release-archive'
 import { resolveOrcadReleaseTarget, type OrcadReleaseTarget } from './orcad-release-source'
 import {
   asLinuxServerArch,
-  cleanupStaleOrcadStagingDirs,
   createManualOrcadUpdaterController,
   defaultOrcadAppVersion,
   detectStandaloneOrcadInstall,
@@ -29,6 +29,7 @@ import {
   writePendingActivationIntent
 } from './orcad-remote-updater-eligibility'
 import {
+  assertOrcadTerminalRestartSafe,
   gcStandaloneOrcadSlots,
   stageAndPreflightOrcadRelease,
   type StagedOrcadCandidate
@@ -53,6 +54,7 @@ export type OrcadRemoteUpdaterSetupOptions = {
   stageRelease?: typeof stageAndPreflightOrcadRelease
   gcUnpinnedSlots?: typeof gcStandaloneOrcadSlots
   isSlotComplete?: (remoteDir: string) => Promise<boolean>
+  collectTerminalCensus?: () => Promise<OrcadTerminalCensus>
 }
 
 export async function createOrcadRemoteUpdaterController(
@@ -61,7 +63,6 @@ export async function createOrcadRemoteUpdaterController(
   advertisesCapability: boolean
   support: RemoteServerUpdateSupport
   adapter: Parameters<typeof configureRemoteServerUpdater>[0]
-  sweepUnpinnedArtifacts: () => Promise<void>
 }> {
   const platform = options.platform ?? process.platform
   const arch = asLinuxServerArch(platform, options.arch ?? process.arch)
@@ -77,10 +78,7 @@ export async function createOrcadRemoteUpdaterController(
     (await probeOrcadRemoteStoreWritable(options.userDataPath))
 
   if (!eligible || arch === null) {
-    return {
-      ...createManualOrcadUpdaterController(getAppVersion),
-      sweepUnpinnedArtifacts: async () => undefined
-    }
+    return createManualOrcadUpdaterController(getAppVersion)
   }
 
   const support: RemoteServerUpdateSupport = {
@@ -173,6 +171,7 @@ export async function createOrcadRemoteUpdaterController(
         host,
         release,
         downloadRelease: options.downloadRelease,
+        collectTerminalCensus: options.collectTerminalCensus,
         gcUnpinnedSlots: gcSlots,
         onPercent: (percent) => {
           if (generation === operationGeneration && activeOperation === 'downloading') {
@@ -207,13 +206,6 @@ export async function createOrcadRemoteUpdaterController(
   return {
     advertisesCapability: true,
     support,
-    sweepUnpinnedArtifacts: async () => {
-      if (activeOperation !== null) {
-        return
-      }
-      await cleanupStaleOrcadStagingDirs(options.userDataPath).catch(() => undefined)
-      await gcSupersededSlots(stagedCandidate?.remoteDir ?? null)
-    },
     adapter: {
       getSnapshot,
       check: (runtimeId, checkOptions) => {
@@ -241,7 +233,11 @@ export async function createOrcadRemoteUpdaterController(
       },
       install: async (runtimeId): Promise<RemoteServerUpdateInstallResult> => {
         assertIdle()
-        if (status.state !== 'downloaded' || !stagedCandidate) {
+        if (
+          !stagedCandidate ||
+          (status.state !== 'downloaded' &&
+            !(status.state === 'error' && status.failurePhase === 'install'))
+        ) {
           throw new Error('remote_update_not_downloaded')
         }
         const candidate = stagedCandidate
@@ -264,6 +260,13 @@ export async function createOrcadRemoteUpdaterController(
             }
             throw new Error('remote_update_not_downloaded')
           }
+          // Re-check live terminals right before shutdown so newly opened in-process or incompatible sessions are never killed.
+          await assertOrcadTerminalRestartSafe({
+            targetVersion: candidate.appVersion,
+            candidateDaemonProtocol: candidate.daemonProtocol,
+            hostDaemonProtocols: candidate.liveDaemonProtocols,
+            collectTerminalCensus: options.collectTerminalCensus
+          })
           status = { state: 'downloaded', version: candidate.appVersion, installing: true }
           await writePendingActivationIntent(options.userDataPath, {
             schemaVersion: 1,
@@ -276,7 +279,7 @@ export async function createOrcadRemoteUpdaterController(
           })
         } catch (error) {
           activeOperation = null
-          if (status.state !== 'error') {
+          if (stagedCandidate !== null) {
             status = {
               state: 'error',
               failurePhase: 'install',
@@ -299,15 +302,12 @@ export async function createOrcadRemoteUpdaterController(
 
 export async function configureOrcadRemoteUpdater(
   options: OrcadRemoteUpdaterSetupOptions
-): Promise<{ advertisesCapability: boolean; sweepUnpinnedArtifacts: () => Promise<void> }> {
+): Promise<boolean> {
   const controller = await createOrcadRemoteUpdaterController(options)
   configureRemoteServerUpdater(
     controller.adapter,
     controller.support.installMode,
     controller.advertisesCapability
   )
-  return {
-    advertisesCapability: controller.advertisesCapability,
-    sweepUnpinnedArtifacts: controller.sweepUnpinnedArtifacts
-  }
+  return controller.advertisesCapability
 }

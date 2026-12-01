@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import type { ChildProcess } from 'node:child_process'
 import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
@@ -13,11 +13,14 @@ import {
   parseOrcadUpdateFailureNotice
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { readOrcadActivationRecord } from '../../../../main/managed-server/activation/orcad-activation-record-store'
+import { writeOrcadActivationTransaction } from '../../../../main/managed-server/activation/orcad-activation-transaction-store'
+import { createOrcadActivationTransaction } from '../../../../main/managed-server/activation/orcad-activation-transaction-transitions'
 import { createLocalOrcadHostTransport } from '../../../../main/managed-server/install/orcad-local-host-transport'
 import type { ServeReadiness } from '../../../../main/server/serve-readiness'
 import { getRemoteHostPlatform } from '../../../../main/ssh/remote-host/ssh-remote-platform'
 import { superviseServeService } from '../supervision/serve-supervised-service'
 import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../../../shared/app-lifecycle/launch/single-instance-exit-code'
+import { RELAY_INSTALL_LOCK_NAME } from '../../../../shared/remote-runtime/relay/relay-install-lock-name'
 import { currentServeChild } from '../supervision/serve-supervised-stop'
 import { spawnAndJudgeForegroundCandidate } from './serve-orcad-candidate-launch'
 import { executeSupervisedOrcadCutover } from './serve-orcad-activation'
@@ -530,5 +533,84 @@ describe('supervised headless orcad cutover and rollback', () => {
     if (activatedResult.kind === 'activated') {
       await expect(activatedResult.runChild()).resolves.toBe(42)
     }
+  })
+
+  it('retries temporary pending activation recovery until the fence clears instead of exiting 0', async () => {
+    const root = await makeTempDir('orca-pending-recovery-')
+    const userDataPath = join(root, 'profile')
+    await mkdir(userDataPath, { recursive: true })
+    const fixture = await createTarballAndCandidateSlot(root, userDataPath)
+    const conn = createLocalOrcadHostTransport()
+    const host = getRemoteHostPlatform('linux-x64')
+
+    // Create a fresh activation fence + transaction (simulating a supervisor crash mid-activation).
+    const txDir = join(userDataPath, '.orca-remote', '.orcad-activation-transaction')
+    const lockDir = join(txDir, RELAY_INSTALL_LOCK_NAME)
+    await mkdir(lockDir, { recursive: true })
+    await writeOrcadActivationTransaction(
+      { conn, host, remoteHome: userDataPath },
+      createOrcadActivationTransaction({
+        transactionId: randomUUID(),
+        candidateVersion: fixture.candidateVersion,
+        appVersion: fixture.candidateAppVersion,
+        recordBefore: await readOrcadActivationRecord({ conn, host, remoteHome: userDataPath }),
+        snapshotDirName: 'snap-none',
+        now: new Date()
+      })
+    )
+
+    // Real recovery returns 'pending' (not 'fenced') while the fence is still fresh.
+    const logs: string[] = []
+    const pendingState = await recoverInterruptedSupervisorActivation({
+      appRoot: fixture.appRoot,
+      userDataPath,
+      conn,
+      host,
+      log: (line) => logs.push(line)
+    })
+    expect(pendingState, logs.join('\n')).toBe('pending')
+
+    // superviseServeService retries prepareStart on 'pending' and brings the server up once cleared.
+    let prepareCalls = 0
+    let runCalls = 0
+    let triggerStop: (() => void) | null = null
+    const sleepDelays: number[] = []
+    const exitCode = await superviseServeService({
+      userDataPath,
+      executable: process.execPath,
+      appRoot: fixture.appRoot,
+      force: false,
+      readInstallEvidence: async () => ({ kind: 'clear' }),
+      buildIdentity: () => 'test-build',
+      readBrake: () => null,
+      writeBrake: () => undefined,
+      clearBrake: () => undefined,
+      setTimer: (cb, ms) => {
+        sleepDelays.push(ms)
+        queueMicrotask(cb)
+        return () => undefined
+      },
+      onStopSignal: (listener) => {
+        triggerStop = listener
+        return () => undefined
+      },
+      log: () => undefined,
+      orcadUpdate: {
+        prepareStart: async () => {
+          prepareCalls += 1
+          return prepareCalls < 3 ? 'pending' : 'ready'
+        },
+        handlePendingActivation: async () => ({ kind: 'none' })
+      },
+      runOnce: async () => {
+        runCalls += 1
+        triggerStop?.()
+        return 0
+      }
+    })
+    expect(exitCode).toBe(0)
+    expect(prepareCalls).toBe(3)
+    expect(sleepDelays).toHaveLength(2)
+    expect(runCalls).toBe(1)
   })
 })

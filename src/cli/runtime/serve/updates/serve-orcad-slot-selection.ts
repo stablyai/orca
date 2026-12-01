@@ -209,7 +209,7 @@ export async function recoverInterruptedSupervisorActivation(options: {
   conn: OrcadHostTransport
   host: RemoteHostPlatform
   log?: (line: string) => void
-}): Promise<'ready' | 'fenced'> {
+}): Promise<'ready' | 'pending' | 'fenced'> {
   const baseVersion = await readBaseTarballVersion(options.appRoot)
   if (!baseVersion) {
     return 'ready'
@@ -239,6 +239,12 @@ export async function recoverInterruptedSupervisorActivation(options: {
       `[serve] Reconciled interrupted orcad activation (${recovery.resolution}, active=${recovery.activeVersion ?? 'base-tarball'}).`
     )
     return 'ready'
+  }
+  if (recovery.outcome === 'pending') {
+    options.log?.(
+      `[serve] Interrupted orcad activation recovery pending (${recovery.code}): ${recovery.reason}`
+    )
+    return 'pending'
   }
   options.log?.(
     `[serve] Cannot start orcad: interrupted activation requires recovery (${recovery.code}): ${recovery.reason}`

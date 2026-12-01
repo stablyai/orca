@@ -10,6 +10,7 @@ import { getRemoteHostPlatform } from '../../../../main/ssh/remote-host/ssh-remo
 import { findAppSpeechRecognizerDir } from '../../app-launch/serve-speech-recognizer'
 import { stripElectronRunAsNode } from '../../orca-app-executable'
 import { lastServeChildPid } from '../supervision/serve-supervised-stop'
+import { standbyDelayMs } from '../supervision/serve-supervisor-brake'
 import { executeSupervisedOrcadCutover } from './serve-orcad-activation'
 import {
   recoverInterruptedSupervisorActivation,
@@ -25,12 +26,38 @@ export type SupervisedOrcadCutoverResult =
   | { kind: 'fenced'; reason: string }
 
 export type SupervisedOrcadUpdate = {
-  prepareStart: (isStopped: () => boolean) => Promise<'ready' | 'fenced'>
+  prepareStart: (isStopped: () => boolean) => Promise<'ready' | 'pending' | 'fenced'>
   handlePendingActivation: (
     exitCode: number,
     isStopped: () => boolean,
     childPid?: number | null
   ) => Promise<SupervisedOrcadCutoverResult>
+}
+
+export async function waitForOrcadUpdateReady(
+  orcadUpdate: SupervisedOrcadUpdate,
+  isStopped: () => boolean,
+  sleep: (ms: number) => Promise<void>,
+  log: (line: string) => void,
+  random: () => number
+): Promise<'ready' | 'stop'> {
+  let pendingAttempt = 0
+  while (!isStopped()) {
+    const state = await orcadUpdate.prepareStart(isStopped)
+    if (state === 'ready') {
+      return 'ready'
+    }
+    if (state === 'fenced') {
+      return 'stop'
+    }
+    // Temporary contention (fresh fence from a crashed supervisor) retries until reclaim instead of exiting 0.
+    const delayMs = standbyDelayMs(pendingAttempt++, random)
+    log(
+      `[serve] Activation recovery is waiting for the previous activation fence to clear; retrying in ${Math.round(delayMs / 1000)}s.`
+    )
+    await sleep(delayMs)
+  }
+  return 'stop'
 }
 
 export async function resolveSupervisedOrcadCutoverOutcome(
@@ -80,7 +107,7 @@ export function createSupervisedOrcadUpdate(options: {
         host,
         log
       })
-      if (recovery === 'fenced' || isStopped()) {
+      if (recovery !== 'ready' || isStopped()) {
         return recovery
       }
       const activeSlot = await resolveSupervisedOrcadSlot({

@@ -28,6 +28,7 @@ import { createSupervisedParkWatch } from './serve-supervised-park-watch'
 import type { AppImageBuildState } from '../updates/serve-appimage-update'
 import {
   resolveSupervisedOrcadCutoverOutcome,
+  waitForOrcadUpdateReady,
   type SupervisedOrcadUpdate
 } from '../updates/serve-orcad-update-controller'
 
@@ -203,13 +204,11 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
   let appImageUpdate = options.appImageUpdate ?? null
   let nextRunOnce: (() => Promise<number>) | null = null
   try {
-    if (
-      options.orcadUpdate &&
-      (await options.orcadUpdate.prepareStart(() => stopped)) === 'fenced'
-    ) {
-      return 0
-    }
-    if (stopped) {
+    const ready =
+      !options.orcadUpdate ||
+      (await waitForOrcadUpdateReady(options.orcadUpdate, () => stopped, sleep, log, random)) ===
+        'ready'
+    if (!ready || stopped) {
       return 0
     }
     let standbyAttempt = 0

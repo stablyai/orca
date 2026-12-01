@@ -12,7 +12,8 @@ import { readOrcadActivationRecord } from '../../managed-server/activation/orcad
 import {
   assessOrcadLiveDaemonCrossing,
   CURRENT_ORCAD_DAEMON_PROTOCOL,
-  describeDaemonProtocols
+  describeDaemonProtocols,
+  type OrcadDaemonProtocolFacts
 } from '../../managed-server/activation/orcad-daemon-protocol-crossing'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import { createLocalOrcadHostTransport } from '../../managed-server/install/orcad-local-host-transport'
@@ -37,6 +38,49 @@ export type StagedOrcadCandidate = {
   appVersion: string
   buildHash: string
   remoteDir: string
+  daemonProtocol: OrcadDaemonProtocolFacts
+  liveDaemonProtocols?: readonly number[] | null
+}
+
+export async function assertOrcadTerminalRestartSafe(options: {
+  targetVersion: string
+  candidateDaemonProtocol: OrcadDaemonProtocolFacts
+  hostDaemonProtocols?: readonly number[] | null
+  collectTerminalCensus?: () => Promise<OrcadTerminalCensus>
+}): Promise<void> {
+  const collectCensus = options.collectTerminalCensus ?? (() => collectOrcadTerminalCensus(0))
+  const census = await collectCensus()
+  const inProcess = census.inProcessSessions ?? 0
+  if (inProcess > 0) {
+    throw new Error(
+      `${inProcess} terminal${inProcess === 1 ? ' runs' : 's run'} inside the orcad process ` +
+        'itself because its terminal daemon is degraded or not running. Any restart ends ' +
+        `${inProcess === 1 ? 'it' : 'them'}. Close ${inProcess === 1 ? 'it' : 'them'}, then update.`
+    )
+  }
+  const noDaemonStarted =
+    census.liveSessions === null &&
+    census.inProcessSessions === 0 &&
+    Array.isArray(options.hostDaemonProtocols) &&
+    options.hostDaemonProtocols.length === 0
+  if (noDaemonStarted) {
+    return
+  }
+  const crossing = assessOrcadLiveDaemonCrossing(
+    census,
+    options.candidateDaemonProtocol,
+    options.hostDaemonProtocols ?? undefined
+  )
+  if (crossing.state === 'strands-live-terminals') {
+    throw new Error(
+      `Update ${options.targetVersion} cannot attach live terminal daemon (${describeDaemonProtocols(crossing.unattachable)}). Close active terminals and retry.`
+    )
+  }
+  if (crossing.state === 'unverifiable') {
+    throw new Error(
+      `Cannot verify whether active terminal sessions would survive updating to ${options.targetVersion}. Retry once the terminal daemon is healthy or after closing active terminals.`
+    )
+  }
 }
 
 function slotVersionFromDir(
@@ -110,7 +154,8 @@ export async function gcStandaloneOrcadSlots(options: {
     currentDirAbsPath: options.keepSlotDir ?? options.installRoot,
     record,
     liveDaemonVersion,
-    nodeRuntimePins
+    nodeRuntimePins,
+    removeIncomplete: true
   })
   // When running from the base tarball with no slots in .orca-remote, sweep unreferenced runtimes.
   if (nodeRuntimePins.length === 0) {
@@ -197,35 +242,21 @@ export async function stageAndPreflightOrcadRelease(options: {
         runtimeVersion: extracted.nodeVersion
       }
     })
-    const census = await collectCensus()
-    const noDaemonStarted =
-      census.liveSessions === null &&
-      census.inProcessSessions === 0 &&
-      Array.isArray(preflight.liveDaemonProtocols) &&
-      preflight.liveDaemonProtocols.length === 0
-    if (!noDaemonStarted) {
-      const crossing = assessOrcadLiveDaemonCrossing(
-        census,
-        preflight.daemonProtocol ?? CURRENT_ORCAD_DAEMON_PROTOCOL,
-        preflight.liveDaemonProtocols ?? undefined
-      )
-      if (crossing.state === 'strands-live-terminals') {
-        throw new Error(
-          `Update ${options.release.version} cannot attach live terminal daemon (${describeDaemonProtocols(crossing.unattachable)}). Close active terminals and retry.`
-        )
-      }
-      if (crossing.state === 'unverifiable') {
-        throw new Error(
-          `Cannot verify whether active terminal sessions would survive updating to ${options.release.version}. Retry once the terminal daemon is healthy or after closing active terminals.`
-        )
-      }
-    }
+    const candidateDaemonProtocol = preflight.daemonProtocol ?? CURRENT_ORCAD_DAEMON_PROTOCOL
+    await assertOrcadTerminalRestartSafe({
+      targetVersion: options.release.version,
+      candidateDaemonProtocol,
+      hostDaemonProtocols: preflight.liveDaemonProtocols,
+      collectTerminalCensus: collectCensus
+    })
     const buildHash = await readBuildHash({ conn, host: options.host }, remoteDir)
     return {
       fullVersion: extracted.fullVersion,
       appVersion: extracted.appVersion,
       buildHash,
-      remoteDir
+      remoteDir,
+      daemonProtocol: candidateDaemonProtocol,
+      liveDaemonProtocols: preflight.liveDaemonProtocols
     }
   } catch (error) {
     if (installedSlotDir) {

@@ -265,6 +265,94 @@ describe('createOrcadRemoteUpdaterController capability gating', () => {
         })
       })
     ).rejects.toThrow(/Cannot verify/)
+
+    // Degraded server with in-process terminals is refused even when daemon protocol is compatible.
+    await expect(
+      stageAndPreflightOrcadRelease({
+        ...baseStageOpts,
+        preflight: async () => ({
+          ...basePreflight,
+          liveDaemonProtocols: [12]
+        }),
+        collectTerminalCensus: async () => ({
+          liveSessions: 2,
+          startedSinceActivation: 0,
+          daemonProtocolVersion: 12,
+          daemonProtocolVersions: [12],
+          inProcessSessions: 1
+        })
+      })
+    ).rejects.toThrow(/inside the orcad process/)
+  })
+
+  it('re-checks terminal census in install() right before shutdown and refuses live in-process sessions opened after download', async () => {
+    const root = await makeTempDir('orca-updater-install-census-')
+    const userDataPath = join(root, 'profile')
+    await mkdir(userDataPath, { recursive: true })
+    const { installRoot } = await createStandaloneTarballFixture(root)
+    const release = {
+      tag: 'v1.4.300',
+      version: '1.4.300',
+      assetName: 'orca-server-linux-x64.tar.gz',
+      tarballUrl: 'https://example.invalid/orca.tar.gz',
+      expectedSha256: 'a'.repeat(64)
+    }
+
+    let inProcessSessions = 0
+    let shutdownCalls = 0
+    const controller = await createOrcadRemoteUpdaterController({
+      userDataPath,
+      installRoot,
+      supervised: true,
+      managedActivationRoot: false,
+      appImagePath: false,
+      platform: 'linux',
+      arch: 'x64',
+      getAppVersion: () => '1.4.290',
+      getShutdownTrigger: () => () => {
+        shutdownCalls += 1
+        return true
+      },
+      resolveRelease: async () => ({ available: true, release }),
+      isSlotComplete: async () => true,
+      gcUnpinnedSlots: async () => undefined,
+      collectTerminalCensus: async () => ({
+        liveSessions: inProcessSessions,
+        startedSinceActivation: 0,
+        daemonProtocolVersion: null,
+        daemonProtocolVersions: [],
+        inProcessSessions
+      }),
+      stageRelease: async () => ({
+        fullVersion: '0.1.0+abcdef123456',
+        appVersion: '1.4.300',
+        buildHash: 'c'.repeat(64),
+        remoteDir: join(userDataPath, '.orca-remote', 'orcad-0.1.0+abcdef123456'),
+        daemonProtocol: { protocolVersion: 12, previousProtocolVersions: [11] },
+        liveDaemonProtocols: []
+      })
+    })
+
+    controller.adapter.check('rt-1')
+    while ((await controller.adapter.getSnapshot('rt-1')).status.state === 'checking') {
+      await new Promise((r) => setTimeout(r, 2))
+    }
+    controller.adapter.download('rt-1')
+    while ((await controller.adapter.getSnapshot('rt-1')).status.state === 'downloading') {
+      await new Promise((r) => setTimeout(r, 2))
+    }
+
+    // An in-process terminal opens after download completes: install() must refuse and not shut down.
+    inProcessSessions = 1
+    await expect(controller.adapter.install('rt-1')).rejects.toThrow(/inside the orcad process/)
+    expect(shutdownCalls).toBe(0)
+
+    // Once the in-process terminal closes, retrying install() succeeds without re-downloading.
+    inProcessSessions = 0
+    const accepted = await controller.adapter.install('rt-1')
+    expect(accepted.accepted).toBe(true)
+    await new Promise((r) => setTimeout(r, 180))
+    expect(shutdownCalls).toBe(1)
   })
 
   it('surfaces persisted rollback notice on startup and across new runtimeId in failure probe', async () => {

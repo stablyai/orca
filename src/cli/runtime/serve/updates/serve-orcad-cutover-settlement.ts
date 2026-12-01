@@ -153,7 +153,8 @@ function createPostCutoverGc(options: {
         currentDirAbsPath: options.currentDirAbsPath,
         record: options.record,
         liveDaemonVersion: options.liveDaemonVersion,
-        nodeRuntimePins: options.nodeRuntimePins
+        nodeRuntimePins: options.nodeRuntimePins,
+        removeIncomplete: true
       })
       if (options.nodeRuntimePins.length === 0) {
         await gcRemoteNodeRuntimeStore(
