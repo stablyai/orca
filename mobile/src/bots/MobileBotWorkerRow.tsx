@@ -29,6 +29,24 @@ export function botWorkerStateWord(state: BotChatTreeWorker['state'], t: Transla
   }
 }
 
+/** The label a resting or unreachable worker shows in place of its timer. */
+export function botWorkerRestLabel(
+  state: BotChatTreeWorker['state'],
+  botName: string,
+  t: Translate
+): string | null {
+  switch (state) {
+    case 'needs-you':
+      return t('bots.chats.needsYou', 'Needs you')
+    case 'asking-bot':
+      return t('bots.chats.askingBot', 'Asking {{name}}', { name: botName })
+    case 'unreachable':
+      return t('bots.chats.statusUnknown', 'Status unknown')
+    default:
+      return null
+  }
+}
+
 function WorkerIcon({ state }: { state: BotChatTreeWorker['state'] }) {
   switch (state) {
     case 'running':
@@ -71,15 +89,10 @@ export function MobileBotWorkerRow({
   const now = useNow(1_000, counting)
   const end = counting ? now : worker.settledAt
   const value =
-    worker.state === 'needs-you'
-      ? t('bots.chats.needsYou', 'Needs you')
-      : worker.state === 'asking-bot'
-        ? t('bots.chats.askingBot', 'Asking {{name}}', { name: bot.name })
-        : worker.state === 'unreachable'
-          ? t('bots.chats.statusUnknown', 'Status unknown')
-          : end === undefined
-            ? undefined
-            : formatNativeChatDuration(Math.max(0, (end - worker.startedAt) / 1000))
+    botWorkerRestLabel(worker.state, bot.name, t) ??
+    (end === undefined
+      ? undefined
+      : formatNativeChatDuration(Math.max(0, (end - worker.startedAt) / 1000)))
   const note =
     worker.note === 'handed-over'
       ? t('bots.chats.handedOver', 'Handed over')
