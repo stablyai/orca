@@ -12,7 +12,7 @@ import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-ch
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 
 import { listWorktreesStrict } from '../catalog/worktree-listing'
-import { removeWorktree } from './worktree-removal'
+import { removeMissingWorktreeRegistration, removeWorktree } from './worktree-removal'
 import {
   _queuedWorktreeDeletesForTests,
   runUnderWorktreeDeleteLimit,
@@ -22,6 +22,9 @@ import { assertWorktreeCleanForRemoval } from './worktree-removal-preflight'
 import { areWorktreePathsEqual } from '../catalog/worktree-path-comparison'
 import { isPrunableGitFileWorktree } from '../../../workspaces/removal/worktree-prunable-git-file'
 import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
+import * as worktreeRemovalSafety from '../../../workspaces/removal/worktree-removal-safety'
+
+vi.mock('../../../workspaces/removal/worktree-removal-safety', { spy: true })
 import {
   sweepStaleWorktreeTrash,
   WORKTREE_TRASH_DIR_NAME
@@ -280,6 +283,57 @@ describe('worktree removal against the real Git binary', () => {
     expect(await isRegistered(worktreePath)).toBe(false)
     expect(await isRegistered(otherWorktreePath)).toBe(true)
     expect(existsSync(otherAdminPath)).toBe(true)
+  })
+
+  it('keeps tracked and ignored files if a clean checkout reappears right after the missing check', async () => {
+    await writeFile(join(worktreePath, '.gitignore'), 'ignored.log\n')
+    await git(['add', '.gitignore'], worktreePath)
+    await git(['commit', '-qm', 'ignore log'], worktreePath)
+    const ignoredFile = join(worktreePath, 'ignored.log')
+    await writeFile(ignoredFile, 'local build artifact\n')
+    expect((await git(['status', '--porcelain'], worktreePath)).trim()).toBe('')
+
+    const missingSpy = vi
+      .spyOn(worktreeRemovalSafety, 'isWorktreePathMissing')
+      .mockResolvedValueOnce(true)
+    try {
+      await removeMissingWorktreeRegistration(repoPath, worktreePath)
+    } finally {
+      missingSpy.mockRestore()
+    }
+
+    expect(existsSync(worktreePath)).toBe(true)
+    expect(await readFile(join(worktreePath, 'seed.txt'), 'utf8')).toBe('seed\n')
+    expect(await readFile(ignoredFile, 'utf8')).toBe('local build artifact\n')
+    expect(await isRegistered(worktreePath)).toBe(false)
+  })
+
+  it('refuses to unregister a locked missing worktree', async () => {
+    const adminPath = (await readFile(join(worktreePath, '.git'), 'utf8'))
+      .trim()
+      .replace(/^gitdir: /, '')
+    await git(['worktree', 'lock', '--reason', 'on external drive', worktreePath], repoPath)
+    await removeTree(worktreePath)
+
+    await expect(removeMissingWorktreeRegistration(repoPath, worktreePath)).rejects.toThrow(
+      /cannot remove a locked working tree.*on external drive/
+    )
+    expect(await isRegistered(worktreePath)).toBe(true)
+    expect(existsSync(adminPath)).toBe(true)
+  })
+
+  it('allows reusing and deleting the branch after unregistering a missing worktree', async () => {
+    await removeTree(worktreePath)
+    await removeMissingWorktreeRegistration(repoPath, worktreePath)
+    expect(await isRegistered(worktreePath)).toBe(false)
+
+    const reusedPath = join(workspaceRoot, 'repo', 'feature-reused')
+    await git(['worktree', 'add', '-q', reusedPath, 'feature'], repoPath)
+    expect(await isRegistered(reusedPath)).toBe(true)
+
+    await git(['worktree', 'remove', reusedPath], repoPath)
+    await git(['branch', '-d', 'feature'], repoPath)
+    expect(await git(['branch', '--list', 'feature'], repoPath)).toBe('')
   })
 
   it('sweeps trash an older release left behind', async () => {

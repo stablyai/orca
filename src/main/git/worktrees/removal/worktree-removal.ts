@@ -1,13 +1,20 @@
-import { lstat } from 'node:fs/promises'
+import { lstat, rmdir } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { gitEnvWithoutYesNoPrompt } from '../../command-runner/git-environment/git-no-prompt-env'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import { assertWorktreeUnlockedForRemoval } from '../../../../shared/worktree/removal/removal'
 import { windowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import {
+  isMissingGitAdminEntry,
+  readGitAdminFile
+} from '../../../../shared/git/metadata/git-common-directory'
+import { findLinkedWorktreeGitDirectory } from '../../../../shared/git/worktrees/git-worktree-admin'
 import { removeUnregisteredHostCheckout } from '../../../filesystem/host-tree-removal'
 import { withSpan } from '../../../observability/tracer'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { pendingWslDriveCheckoutGitRouting } from '../../command-runner/host-routing/wsl-drive-checkout-git-routing'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import { deleteBranchAfterWorktreeRemoval } from './worktree-branch-removal'
 import { invalidateWslLinkedWorktreeGitRouting } from '../../command-runner/host-routing/wsl-linked-worktree-git-routing'
@@ -153,23 +160,53 @@ function deleteBranchOfRemovedWorktree(
   )
 }
 
-/** Unregisters one worktree whose path is already gone, without touching other worktrees, dirty files, or locks. */
+/** Unregisters one missing worktree by removing only its admin directory, never touching files at worktreePath. */
 export async function removeMissingWorktreeRegistration(
   repoPath: string,
   worktreePath: string,
   options: GitWorktreeExecOptions = {}
 ): Promise<void> {
-  const args = [...windowsLongPathGitArgs(repoPath), 'worktree', 'remove', '--', worktreePath]
-  const execOptions = {
-    ...gitExecOptions(repoPath, options),
-    ...gitEnvWithoutYesNoPrompt()
+  const adminOptions = {
+    ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
+    ...(options.signal ? { signal: options.signal } : {})
   }
-  await pendingWslDriveCheckoutGitRouting(args, execOptions)
+  const adminDir = await findLinkedWorktreeGitDirectory(repoPath, worktreePath, adminOptions)
+  if (!adminDir) {
+    return
+  }
+  const lockedPath = join(adminDir, 'locked')
+  let locked = false
+  try {
+    await waitForPromiseWithSignal(lstat(lockedPath), options.signal)
+    locked = true
+  } catch (error) {
+    if (!isMissingGitAdminEntry(error)) {
+      throw error
+    }
+  }
+  if (locked) {
+    const reason = (await readGitAdminFile(lockedPath, options.signal).catch(() => null))?.trim()
+    throw new Error(
+      reason
+        ? `cannot remove a locked working tree, lock reason: ${reason}`
+        : 'cannot remove a locked working tree'
+    )
+  }
   const access = getLocalWorktreePathAccess(options, worktreePath)
   if (!(await isWorktreePathMissing(worktreePath, access.statPath))) {
     throw new Error(`Worktree path appeared during deletion: ${worktreePath}. Retry deletion.`)
   }
-  await gitExecFileAsync(args, execOptions)
+  await removeTree(adminDir, { signal: options.signal })
+  await rmdir(dirname(adminDir)).catch(() => {})
+  invalidateSparseCheckoutState(repoPath, worktreePath)
+  bumpWorktreeScanGeneration(repoPath)
+  if (
+    (await listWorktreesStrict(repoPath, options)).some((row) =>
+      areWorktreePathsEqual(row.path, worktreePath)
+    )
+  ) {
+    throw new Error(`Git still reports the worktree registration after cleanup: ${worktreePath}`)
+  }
 }
 
 /** Unregister a stale worktree entry and clean up the branch only after the caller verifies the checkout is gone. */
