@@ -22,8 +22,8 @@ describe('cloud bot wait copy', () => {
     }
   })
 
-  it('words every publish_<code> the connector names, and any other code generally', () => {
-    const general = cloudBotPublishWaitCopy('something_sandbox_control_said', t)
+  it('words every publish_<code> the connector writes', () => {
+    const general = cloudBotPublishWaitCopy('refused', t)
     plain(general)
     for (const code of PUBLISH_WAIT_CODES) {
       const copy = cloudBotWaitCopy(`publish_${code}`, t)
@@ -35,17 +35,19 @@ describe('cloud bot wait copy', () => {
     }
   })
 
-  it('tells a person when Sandbox Control refuses a change only a person can publish', () => {
-    const general = cloudBotPublishWaitCopy('something_sandbox_control_said', t)
-    for (const code of [
+  it('never gives a needs-a-person or check-failed code the general wording', () => {
+    const general = cloudBotPublishWaitCopy('refused', t)
+    const blocking = PUBLISH_WAIT_CODES.filter((code) => /_needs_human$|_check_failed$/.test(code))
+    expect(blocking).toEqual([
       'workflow_change_needs_human',
       'lfs_change_needs_human',
       'lfs_check_failed'
-    ]) {
+    ])
+    for (const code of blocking) {
       const copy = cloudBotWaitCopy(`publish_${code}`, t)
       plain(copy)
-      expect(copy, code).toMatch(/needs a person to publish it/)
-      expect(copy).not.toBe(general)
+      expect(copy, code).not.toBe(general)
+      expect(copy, code).toMatch(/a person has to publish it\. The changes are saved\.$/)
     }
   })
 

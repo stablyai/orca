@@ -30,9 +30,10 @@ export const WAIT_REASONS = [
 ] as const
 
 /**
- * The codes after `publish_` that the connector names itself (claim refusals, publication outcomes,
- * swarm ancestry). Sandbox Control's own refusal codes also arrive as `publish_<code>`: the schema
- * accepts the whole family, and the desktop shows an unnamed code with general wording.
+ * Every code after `publish_` the connector writes: a closed set (bots-architect ruling). The connector
+ * names most of them itself (claim refusals, publication outcomes, swarm ancestry); Sandbox Control's
+ * refusal codes listed here pass through, and any other one is written as `publish_refused` (its own
+ * code goes to the operator log, never the wait reason).
  */
 export const PUBLISH_WAIT_CODES = [
   'approval',
@@ -53,20 +54,24 @@ export const PUBLISH_WAIT_CODES = [
   'stale_dependency',
   'unknown_run',
   'unknown_task',
-  'writer_changed'
+  'writer_changed',
+  'workflow_change_needs_human',
+  'lfs_change_needs_human',
+  'lfs_check_failed'
 ] as const
 
 const WAIT_TASK_KEY = '[a-z0-9][a-z0-9-]{0,47}'
 
 /**
- * A WAIT_REASONS value, `task:<key>[,<key>…]` (the tasks a run waits on), or `publish_<code>` (why
- * publication needs a person). Anything else reads as `unknown`.
+ * A WAIT_REASONS value, `task:<key>[,<key>…]` (the tasks a run waits on), or `publish_<code>` for a
+ * PUBLISH_WAIT_CODES code (why publication needs a person). Anything else reads as `unknown`: a safety
+ * net for an older client, since the connector writes only these.
  */
 export const WaitReason = z
   .string()
   .regex(
     new RegExp(
-      `^(${WAIT_REASONS.join('|')}|task:${WAIT_TASK_KEY}(,${WAIT_TASK_KEY}){0,15}|publish_[a-z][a-z0-9_]{0,63})$`
+      `^(${WAIT_REASONS.join('|')}|task:${WAIT_TASK_KEY}(,${WAIT_TASK_KEY}){0,15}|publish_(${PUBLISH_WAIT_CODES.join('|')}))$`
     )
   )
   .catch('unknown')

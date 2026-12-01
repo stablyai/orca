@@ -35134,7 +35134,9 @@
         "staleDependency": "An earlier task changed, so this change needs to catch up first",
         "writerChanged": "Someone else is editing this work right now",
         "failed": "Orca Cloud couldn’t open the pull request",
-        "needsPerson": "This change needs a person to publish it. The bot kept the change for you"
+        "workflowNeedsPerson": "This change edits workflow files, so a person has to publish it. The changes are saved.",
+        "lfsNeedsPerson": "This change touches Git LFS files, so a person has to publish it. The changes are saved.",
+        "lfsCheckFailed": "Orca Cloud couldn’t confirm whether this change touches Git LFS files, so a person has to publish it. The changes are saved."
       }
     },
     "error": {

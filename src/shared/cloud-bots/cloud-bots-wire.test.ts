@@ -97,7 +97,7 @@ describe('cloud bots wire versioning rules', () => {
     expect(parsed.me.capabilities).toEqual(['inspect', 'unknown'])
   })
 
-  it('wait reasons: every named reason, task lists and the publish_<code> family parse as themselves', () => {
+  it('wait reasons: every named reason, task lists and every publish_<code> parse as themselves', () => {
     const parse = (waitReason: string) => runWire.WaitReason.parse(waitReason)
     for (const reason of runWire.WAIT_REASONS) {
       expect(parse(reason)).toBe(reason)
@@ -105,8 +105,8 @@ describe('cloud bots wire versioning rules', () => {
     for (const code of runWire.PUBLISH_WAIT_CODES) {
       expect(parse(`publish_${code}`)).toBe(`publish_${code}`)
     }
-    // Sandbox Control's own refusal codes arrive as publish_<code> too.
-    expect(parse('publish_ref_unreachable')).toBe('publish_ref_unreachable')
+    // A closed set: the connector writes any other Sandbox Control code as publish_refused.
+    expect(parse('publish_ref_unreachable')).toBe('unknown')
     expect(parse('task:api')).toBe('task:api')
     expect(parse('task:api,ui-2')).toBe('task:api,ui-2')
     for (const bad of ['publish_', 'publish_Bad', 'task:', 'task:API', 'checks ', 'merge_maybe']) {

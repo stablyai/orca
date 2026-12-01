@@ -69,8 +69,8 @@ export function cloudBotWaitCopy(reason: string | null | undefined, t: Translate
 }
 
 /**
- * Why publication needs a person, for `publish_<code>`. Codes the connector names have their own
- * words; any other code (Sandbox Control's own refusal codes) reads as the general case.
+ * Why publication needs a person, for `publish_<code>` (PUBLISH_WAIT_CODES, a closed set). A generic
+ * refusal reads as the general case.
  */
 export function cloudBotPublishWaitCopy(code: string, t: Translate): string {
   switch (code) {
@@ -119,13 +119,21 @@ export function cloudBotPublishWaitCopy(code: string, t: Translate): string {
         'cloudBots.wait.publish.staleDependency',
         'An earlier task changed, so this change needs to catch up first'
       )
-    // Sandbox Control's blocking refusals: the change can't be published by the bot.
+    // Sandbox Control's blocking refusals: only a person can publish this change.
     case 'workflow_change_needs_human':
+      return t(
+        'cloudBots.wait.publish.workflowNeedsPerson',
+        'This change edits workflow files, so a person has to publish it. The changes are saved.'
+      )
     case 'lfs_change_needs_human':
+      return t(
+        'cloudBots.wait.publish.lfsNeedsPerson',
+        'This change touches Git LFS files, so a person has to publish it. The changes are saved.'
+      )
     case 'lfs_check_failed':
       return t(
-        'cloudBots.wait.publish.needsPerson',
-        'This change needs a person to publish it. The bot kept the change for you'
+        'cloudBots.wait.publish.lfsCheckFailed',
+        'Orca Cloud couldn’t confirm whether this change touches Git LFS files, so a person has to publish it. The changes are saved.'
       )
     case 'writer_changed':
       return t(
