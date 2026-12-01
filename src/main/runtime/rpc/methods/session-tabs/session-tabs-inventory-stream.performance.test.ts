@@ -699,4 +699,104 @@ describe('session.tabs.subscribeAll stream coalescing and delta scoping', () => 
     await vi.advanceTimersByTimeAsync(SESSION_TABS_INVENTORY_COALESCE_INTERVAL_MS * 2)
     expect(vi.getTimerCount()).toBe(0)
   })
+
+  it('seeds desktop fast-gate metadata when a status/PTY update overtakes initial census so later unchanged ticks do 0 projections at N and 10N', async () => {
+    vi.useFakeTimers()
+    const runScale = async (worktreeCount: number, tabsPerWorktree: number) => {
+      const { runtime } = await seedFleetRuntime(worktreeCount, tabsPerWorktree)
+      const desktopEvents: StreamEventRecord[] = []
+      const mobileEvents: StreamEventRecord[] = []
+      const desktopAbort = new AbortController()
+      const mobileAbort = new AbortController()
+
+      await subscribeSessionTabsInventory(
+        {
+          runtime,
+          connectionId: `conn-overtake-m-${String(worktreeCount)}`,
+          requestId: `req-overtake-m-${String(worktreeCount)}`,
+          pairedDeviceId: 'phone-overtake',
+          clientKind: 'mobile',
+          signal: mobileAbort.signal,
+          clientCapabilities: [SESSION_TABS_AUTHORITATIVE_INVENTORY_RUNTIME_CAPABILITY]
+        },
+        (event) => mobileEvents.push(asEventRecord(event))
+      )
+      mobileEvents.length = 0
+
+      let releaseCensus: (() => void) | undefined
+      const censusCaptured = new Promise<void>((resolve) => {
+        const original = runtime.listAllMobileSessionTabsInventoryWithChangeSequence.bind(runtime)
+        vi.spyOn(
+          runtime,
+          'listAllMobileSessionTabsInventoryWithChangeSequence'
+        ).mockImplementationOnce(async (pairedDeviceId, signal) => {
+          const captured = await original(pairedDeviceId, signal)
+          resolve()
+          await new Promise<void>((done) => {
+            releaseCensus = done
+          })
+          return captured
+        })
+      })
+
+      const subscribePromise = subscribeSessionTabsInventory(
+        {
+          runtime,
+          connectionId: `conn-overtake-d-${String(worktreeCount)}`,
+          requestId: `req-overtake-d-${String(worktreeCount)}`,
+          signal: desktopAbort.signal,
+          clientCapabilities: [SESSION_TABS_AUTHORITATIVE_INVENTORY_RUNTIME_CAPABILITY]
+        },
+        (event) => desktopEvents.push(asEventRecord(event)),
+        'agent-sessions'
+      )
+      await censusCaptured
+
+      // Status + PTY update overtakes initial census while mobile is subscribed.
+      runtime.ptyTitleOverrideByTabId.set('term-0-0', 'Busy Shell')
+      runtime.touchMobileSessionTabsForWorktree('repo::/wt-0', {
+        statusPaneKeys: ['chat:session-0-0']
+      })
+      runtime.flushCoalescer()
+      await runtime.drainDeliveries()
+      releaseCensus?.()
+      await subscribePromise
+
+      // Census emits only snapshots (no redundant updated frame) and seeds fast-gate metadata.
+      expect(desktopEvents.map((event) => event.type)).toEqual(['snapshots'])
+      desktopEvents.length = 0
+
+      const projectSpy = vi.spyOn(agentSessionProjection, 'projectAgentSessionTabsSnapshot')
+      for (let tick = 0; tick < 20; tick += 1) {
+        runtime.touchMobileSessionTabsForWorktree('repo::/wt-0', {
+          statusPaneKeys: ['chat:session-0-0']
+        })
+        runtime.touchMobileSessionTabsForWorktree('repo::/wt-0', { terminalOnly: true })
+        runtime.flushCoalescer()
+        await runtime.drainDeliveries()
+      }
+      await vi.advanceTimersByTimeAsync(SESSION_TABS_INVENTORY_COALESCE_INTERVAL_MS * 2)
+      const unchangedFrames = desktopEvents.length
+      const unchangedProjections = projectSpy.mock.calls.length
+      projectSpy.mockRestore()
+
+      // Subsequent real chat change still delivers.
+      runtime.addChatTab('repo::/wt-0', 'chat-0-new', 'session-0-new', 'New Chat')
+      runtime.flushCoalescer()
+      await runtime.drainDeliveries()
+      await vi.advanceTimersByTimeAsync(SESSION_TABS_INVENTORY_COALESCE_INTERVAL_MS)
+      const realChatFrames = desktopEvents.length - unchangedFrames
+
+      desktopAbort.abort()
+      mobileAbort.abort()
+      await vi.advanceTimersByTimeAsync(SESSION_TABS_INVENTORY_COALESCE_INTERVAL_MS * 2)
+      return { unchangedFrames, unchangedProjections, realChatFrames }
+    }
+
+    const small = await runScale(10, 2)
+    const large = await runScale(100, 10)
+    expect(small).toEqual({ unchangedFrames: 0, unchangedProjections: 0, realChatFrames: 1 })
+    expect(large).toEqual({ unchangedFrames: 0, unchangedProjections: 0, realChatFrames: 1 })
+    expect(vi.getTimerCount()).toBe(0)
+  })
 })

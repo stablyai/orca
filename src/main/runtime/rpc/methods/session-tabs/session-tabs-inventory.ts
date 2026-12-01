@@ -123,6 +123,9 @@ export async function subscribeSessionTabsInventory(
       projected.navigationIntent === undefined &&
       isDeepStrictEqual(publishedContentByWorktree.get(snapshot.worktree), content)
     ) {
+      if (publishedMeta === undefined && snapshot.removed !== true) {
+        recordPublishedWorktreeMeta(publishedMetaByWorktree, snapshot, contentRevision)
+      }
       deliveredChangeSequenceByWorktree.set(snapshot.worktree, changeSequence)
       return false
     }
