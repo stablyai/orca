@@ -5,7 +5,11 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { BOT_HOME_NAME, ownerHomeName } from '../../../shared/bots/bot-home-of'
+import {
+  BOT_HOME_NAME,
+  BOT_TEAMMATE_FALLBACK_NAME,
+  ownerHomeName
+} from '../../../shared/bots/bot-home-of'
 import { HOME_CHAT_TITLE } from '../../../shared/bots/bot-chat-tree-model'
 import { NO_HOME_CHAT_ID } from '../../../shared/bots/bot-chat-tree-homes'
 import { sessionTabPaneKey } from '../../../shared/remote-runtime/session-graph/session-tab-pane-key'
@@ -156,6 +160,30 @@ it('finds every chat for a teammate’s search, with Homes named as their tree n
     [O]: ownerHomeName(null)
   })
   expect(await search('owner-desk')).toMatchObject({ [O]: HOME_CHAT_TITLE })
+})
+
+it('names an unnamed teammate to another by no email, in the chat tree and its search', async () => {
+  const r = await rig()
+  const bot = r.runtime.bots.list()[0]!
+  // Mate has no name; B and C are Mate's chats, read by Other.
+  r.profile.saveBot({
+    ...bot,
+    shares: bot.shares?.map((share) =>
+      share.kind === 'account' && share.accountId === TEAMMATE.accountId
+        ? { ...share, name: undefined }
+        : share
+    )
+  })
+  const read = async (method: string, params: Record<string, unknown>) =>
+    JSON.stringify(await r.call('other-desk', method, { botId: TEAMMATE.botId, ...params }))
+  const tree = await read('bots.chatTree', {})
+  const found = await read('bots.chats.search', { query: 'Chat' })
+  for (const answer of [tree, found]) {
+    expect(answer).not.toContain('@example.com')
+  }
+  expect(tree).toContain(
+    JSON.stringify({ accountId: TEAMMATE.accountId, name: BOT_TEAMMATE_FALLBACK_NAME })
+  )
 })
 
 it('marks the host’s unread chats only on an owner’s phone reading its own list', async () => {

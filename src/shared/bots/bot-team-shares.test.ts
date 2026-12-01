@@ -151,7 +151,7 @@ describe('a Home Chat for each person, as the bot file keeps them', () => {
 })
 
 describe('a teammate share stored before names', () => {
-  it('reads by its email until a repeat resolve names it; a repeat never clears or rewrites', () => {
+  it('reads as a teammate, never by its email, until a repeat resolve names it; a repeat never clears or rewrites', () => {
     // A row an older build wrote: an account share with no name.
     const stored = BotSharesSchema.parse([
       {
@@ -162,10 +162,8 @@ describe('a teammate share stored before names', () => {
         addedAt: 1
       }
     ])
-    expect(botSharePersonName({ shares: stored }, 'acct-alice')).toBe('alice@example.com')
-    expect(botHomeName({ shares: stored }, { accountId: 'acct-alice' })).toBe(
-      'alice@example.com’s Home'
-    )
+    expect(botSharePersonName({ shares: stored }, 'acct-alice')).toBe('Teammate')
+    expect(botHomeName({ shares: stored }, { accountId: 'acct-alice' })).toBe('Teammate’s Home')
 
     const again = { shareId: 'a', email: 'alice@example.com', accountId: 'acct-alice' }
     expect(withBotShareResolved(stored, again)).toBe(stored)

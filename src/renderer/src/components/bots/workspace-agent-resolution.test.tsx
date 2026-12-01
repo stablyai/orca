@@ -24,6 +24,7 @@ import type { NewTabAgentMenuModel } from '../agent/launch-menu/new-tab-agent-me
 import { canCloseChatPane } from '../native-chat/pane/actions/use-structured-chat-pane-actions'
 import BotChatsPanel from './BotChatsPanel'
 import { BotHomeChat } from './BotHomeChat'
+import { useViewedTeammateName } from './people/use-viewed-teammate-name'
 import { displayedTabOrder, homeBotLookupFor } from './bot-home-tab-order'
 import { openBotSession } from './bot-session-open'
 import { findBotByWorkspace, isBotChatTab } from './bot-workspace'
@@ -367,6 +368,25 @@ afterEach(() => {
 })
 
 describe('workspace-scoped agent resolution', () => {
+  it('names a viewed teammate with no name as a teammate, never blank and never by email', () => {
+    useAppStore.setState(useAppStore.getInitialState(), true)
+    const unnamed = makeAgent().shares!.map((share) => ({ ...share, name: undefined }))
+    // The owner's copy (their share row has no name), then a teammate's (its host sent a blank one).
+    publishBots([makeAgent({ shares: unnamed })])
+    expect(renderHook(() => useViewedTeammateName(VIEW)).result.current).toBe('Teammate')
+    publishBots([
+      makeAgent({
+        shares: undefined,
+        shareViewer: {
+          accountId: 'acct-me',
+          ownerName: 'Jo',
+          teammates: [{ accountId: MATE_ACCOUNT_ID, name: '', joined: true }]
+        }
+      })
+    ])
+    expect(renderHook(() => useViewedTeammateName(VIEW)).result.current).toBe('Teammate')
+  })
+
   it('never auto-opens owner Home when mounting BotHomeChat in an empty teammate workspace', async () => {
     seedOwnerHomeInStore()
     const runtimeCall = vi.fn(async (request: { method: string; params?: unknown }) => {

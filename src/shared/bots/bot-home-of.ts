@@ -136,8 +136,12 @@ export function sameBotHome(left: BotHomeOf, right: BotHomeOf): boolean {
   return botHomeKey(left) === botHomeKey(right)
 }
 
-/** A teammate as their share row names them (name, else email); on a teammate's copy, which has no
- *  share list, as its host named them (`shareViewer`); else by account id. */
+/** A teammate with no name of their own, as anyone sees them. */
+export const BOT_TEAMMATE_FALLBACK_NAME = 'Teammate'
+
+/** A teammate by name alone, as their share row names them; on a teammate's copy, which has no
+ *  share list, as its host named them (`shareViewer`). Never their email, which other teammates may
+ *  read wherever this name goes: unnamed, `BOT_TEAMMATE_FALLBACK_NAME`. */
 export function botSharePersonName(
   bot: Pick<Bot, 'shares'> & Partial<Pick<Bot, 'shareViewer'>>,
   accountId: string
@@ -146,10 +150,9 @@ export function botSharePersonName(
     (entry): entry is BotAccountShare => entry.kind === 'account' && entry.accountId === accountId
   )
   return (
-    share?.name ??
-    share?.email ??
-    bot.shareViewer?.teammates.find((person) => person.accountId === accountId)?.name ??
-    accountId
+    share?.name ||
+    bot.shareViewer?.teammates.find((person) => person.accountId === accountId)?.name ||
+    BOT_TEAMMATE_FALLBACK_NAME
   )
 }
 

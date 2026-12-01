@@ -310,10 +310,11 @@ describe('a Home Chat for each person', () => {
     search: name
   })
 
-  it('shows an older build’s email-named Home by the name that arrives, writing nothing', async () => {
+  it('shows an older build’s email-named Home by no email, then by the name that arrives, writing nothing', async () => {
     const { bot, bots } = await setup('alice@example.com’s Home')
     await unnamed(bots)
-    expect(await shown(bot)).toEqual(everywhere('alice@example.com’s Home'))
+    // Searching "alice" finds no unnamed teammate's Home: it is named by no email.
+    expect(await shown(bot)).toEqual({ ...everywhere('Teammate’s Home'), search: undefined })
     const stored = raw(ALICE_HOME)
     await nameArrives(bots, 'Alice Lee')
     expect(await shown(bot)).toEqual(everywhere('Alice Lee’s Home'))

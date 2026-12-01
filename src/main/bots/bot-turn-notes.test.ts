@@ -28,6 +28,7 @@ const KIM_SHARE = {
   kind: 'account' as const,
   shareId: 'share-2',
   accountId: 'acct-2',
+  name: 'Kim',
   email: 'kim@example.com',
   addedAt: 1
 }
@@ -146,7 +147,7 @@ async function turnText(
 
 it("tells a teammate's turn who asks, and lists each person only their own items", async () => {
   const teammate = await turnText(TEAMMATE_CHAT)
-  expect(teammate).toContain('"kim@example.com"')
+  expect(teammate).toContain('"Kim"')
   expect(teammate).toContain('not your owner')
   expect(teammate).toContain('Teammate report draft')
   for (const owners of ['Owner invite delay', 'Owner debugging chat']) {
@@ -165,7 +166,7 @@ it("tells a teammate's turn who asks, and lists each person only their own items
 it('names the typist of a message that is not whom the chat is for', async () => {
   const kim = { by: 'device' as const, deviceId: 'kim-desk', accountId: 'acct-2', own: false }
   const inOwners = await turnText(OWNER_CHAT, kim)
-  expect(inOwners).toContain('this message is from "kim@example.com"')
+  expect(inOwners).toContain('this message is from "Kim"')
   expect(inOwners).toContain('not your owner')
 
   // The owner at the host's window, or on a phone or computer of their own account.
@@ -177,11 +178,11 @@ it('names the typist of a message that is not whom the chat is for', async () =>
   }
   for (const owner of [{ by: 'host' as const }, ownPhone]) {
     const ownerInKims = await turnText(TEAMMATE_CHAT, owner)
-    expect(ownerInKims).toContain('this message is from your owner, in "kim@example.com"\'s chat')
+    expect(ownerInKims).toContain('this message is from your owner, in "Kim"\'s chat')
     expect(ownerInKims).not.toContain('Messages here are from')
   }
 
   // Kim in her own chat, and an unstamped message: the chat's own line, as before.
-  expect(await turnText(TEAMMATE_CHAT, kim)).toContain('Messages here are from "kim@example.com"')
+  expect(await turnText(TEAMMATE_CHAT, kim)).toContain('Messages here are from "Kim"')
   expect(await turnText(OWNER_CHAT)).not.toContain('not your owner')
 })

@@ -69,7 +69,7 @@ describe('the share device file', () => {
     })
     // An older build requires a string name on every row.
     const written = () => JSON.parse(readFileSync(path, 'utf-8')).devices[0].name
-    expect(written()).toBe('pat@example.com')
+    expect(written()).toBe('Teammate')
     shares =
       withBotShareResolved(shares, {
         shareId: 's1',

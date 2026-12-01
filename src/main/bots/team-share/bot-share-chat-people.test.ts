@@ -6,7 +6,7 @@ import type { BotRequestAsker } from '../../../shared/bots/bot-acts-for'
 import type { BotChatTreeChat } from '../../../shared/bots/bot-chat-tree'
 import { BotChatTreeReadSchema } from '../../../shared/bots/bot-chat-tree-schema'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import { botHomePlaceholderId } from '../../../shared/bots/bot-home-of'
+import { BOT_TEAMMATE_FALLBACK_NAME, botHomePlaceholderId } from '../../../shared/bots/bot-home-of'
 import { botHomeOfChat, botHomesOfChats } from '../bot-conversation-acts-for'
 import { withBotChatPeople } from './bot-share-chats'
 import { NO_HOME_CHAT_ID } from '../../../shared/bots/bot-chat-tree-model'
@@ -86,11 +86,11 @@ describe('whose chat each of the owner’s chats is', () => {
       (entry) => entry.person
     )
 
-  it('names a teammate by their share (name, else email), and no one else', () => {
+  it('names a teammate by their share’s name alone, never its email, and no one else', () => {
     expect(people(SHARES)).toEqual([
       undefined,
       { accountId: 'acc-alice', name: 'Alice Park' },
-      { accountId: 'acc-bo', name: 'bo@x.dev' },
+      { accountId: 'acc-bo', name: BOT_TEAMMATE_FALLBACK_NAME },
       undefined,
       undefined,
       undefined
@@ -116,7 +116,7 @@ describe('whose chat each of the owner’s chats is', () => {
     )
     expect(read.chats.map((entry) => entry.person)).toEqual([
       undefined,
-      { accountId: 'acc-bo', name: 'bo@x.dev' },
+      { accountId: 'acc-bo', name: BOT_TEAMMATE_FALLBACK_NAME },
       undefined
     ])
   })
@@ -137,7 +137,7 @@ describe('whose chat each of the owner’s chats is', () => {
     expect(read.chats.map((entry) => entry.person)).toEqual([
       { accountId: 'acc-alice', name: 'Alice Park' },
       undefined,
-      { accountId: 'acc-bo', name: 'bo@x.dev' }
+      { accountId: 'acc-bo', name: BOT_TEAMMATE_FALLBACK_NAME }
     ])
   })
 
