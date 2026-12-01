@@ -944,7 +944,7 @@
         "gitBlameKeywordAuthor": "author",
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "Show the author and age of the cursor line. Click it to open the commit.",
-        "antigravityToggleDescription": "Off by default. Not officially supported by Antigravity; turn on at your own discretion."
+        "antigravityToggleDescription": "Show Antigravity subscription usage for the active workspace."
       },
       "menuBarIcon": {
         "description": "Keep an Orca shortcut and activity indicator in the macOS menu bar.",
@@ -6790,10 +6790,6 @@
           "UsageDisplayToggle": {
             "showRemaining": "Show remaining usage",
             "showUsed": "Show used usage"
-          },
-          "AntigravityUsageNoticeRow": {
-            "aboutAria": "About Antigravity usage",
-            "whyOptIn": "Usage checking is off by default. Antigravity still works normally in Orca with this off."
           }
         }
       },
@@ -11716,7 +11712,7 @@
             "e8d2710689": "Muse usage",
             "aff6e6afdf": "IDE font",
             "ba1f9d39a6": "Antigravity usage",
-            "antigravityUsageDescription": "Show Antigravity usage in the status bar (off by default, optional).",
+            "antigravityUsageDescription": "Show Antigravity subscription usage in the status bar.",
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google"
           }
@@ -26052,10 +26048,6 @@
         "unsavedLogin": "agy's earlier login",
         "freshRestarts_one": "{{count}} starts a new conversation, because Orca doesn't know which one it was in.",
         "freshRestarts_other": "{{count}} start new conversations, because Orca doesn't know which ones they were in."
-      },
-      "usageMeter": {
-        "title": "Show Antigravity usage",
-        "description": "Not officially supported by Antigravity. Turn on at your own discretion."
       }
     },
     "claude": {
@@ -31945,26 +31937,6 @@
     "progressNote": {
       "earlierSuffix": "(earlier note)",
       "fromSuffix": "(note from {{clock}})"
-    }
-  },
-  "antigravity": {
-    "usage": {
-      "toast": {
-        "enabledTitle": "Antigravity usage enabled",
-        "enabledDescription": "Turn off anytime from the usage menu.",
-        "disabledTitle": "Antigravity usage turned off",
-        "disabledDescription": "Antigravity still works normally in Orca."
-      },
-      "disclaimer": {
-        "title": "Show Antigravity usage on this device?",
-        "body": "Checking Antigravity usage from outside apps isn't officially supported, so this is off by default. Turning it on saves this choice on this device and checks the agy account signed in here; remote hosts keep their own setting.",
-        "reassure": "Antigravity still works normally in Orca with this off.",
-        "cancel": "Cancel",
-        "confirm": "Turn on"
-      },
-      "submenuNote": "Not officially supported. Enabled at your discretion.",
-      "turnOff": "Turn off usage",
-      "turnOnAction": "Turn on…"
     }
   }
 }

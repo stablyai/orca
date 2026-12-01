@@ -14,7 +14,6 @@ import {
   type ClaudeAuthPreparationResolver,
   type OpenCodeGoRateLimitConfig,
   type MiniMaxRateLimitConfig,
-  type AntigravityUsageEnabledResolver,
   type ClaudeOAuthUsageEnabledResolver,
   type MuseUsageEnabledResolver,
   type ProviderUsagePolicyResolver,
@@ -127,6 +126,9 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     const { nextState, stateChanged, reEnabled, configuredOnlyChanged } =
       this.providerUsageGate.reconcileState(this.state, this.usageViewers > 0, (provider) => {
         this.activeFailureStreakByProvider[provider] = 0
+        if (provider === 'antigravity') {
+          this.antigravityFetchQueued = null
+        }
       })
 
     if (stateChanged) {
@@ -150,10 +152,6 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     return reEnabled
   }
 
-  setAntigravityUsageEnabledResolver(resolver: AntigravityUsageEnabledResolver): void {
-    this.antigravityUsageEnabledResolver = resolver
-  }
-
   setAntigravityFetchTarget(target: LocalAccountRuntimeTarget): void {
     const changed =
       localAccountRuntimeTargetKey(this.antigravityFetchTarget) !==
@@ -165,17 +163,12 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.abortAntigravityUsageFetch()
     this.antigravityFetchGeneration += 1
     this.activeFailureStreakByProvider.antigravity = 0
-    if (this.state.antigravity !== null) {
-      this.updateState({ ...this.state, antigravity: null })
-    }
-  }
-
-  discardAntigravityUsage(): void {
-    this.abortAntigravityUsageFetch()
-    this.antigravityFetchGeneration += 1
-    this.activeFailureStreakByProvider.antigravity = 0
-    if (this.state.antigravity !== null) {
-      this.updateState({ ...this.state, antigravity: null })
+    this.providerUsageGate.clearSuspendedReading('antigravity')
+    const nextAntigravity = this.isProviderUsageEnabled('antigravity')
+      ? null
+      : providerDisabledUsageSnapshot('antigravity')
+    if (this.state.antigravity !== nextAntigravity) {
+      this.updateState({ ...this.state, antigravity: nextAntigravity })
     }
   }
 
