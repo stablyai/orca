@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { EMPTY_TAIL_LINE_RING, type TerminalLineRing } from './terminal-line-ring'
 import { appendNormalizedToTailBuffer } from './terminal-tail-buffer'
 import { MAX_TAIL_CHARS, MAX_TAIL_LINES } from './terminal-tail-limits'
 import {
@@ -9,13 +8,13 @@ import {
 import type { RetainedTailRedrawCursor } from './terminal-tail-redraw-buffer'
 
 type TailSim = {
-  lines: TerminalLineRing
+  lines: string[]
   partialLine: string
   redrawCursor: RetainedTailRedrawCursor | null
 }
 
 function newSim(): TailSim {
-  return { lines: EMPTY_TAIL_LINE_RING, partialLine: '', redrawCursor: null }
+  return { lines: [], partialLine: '', redrawCursor: null }
 }
 
 function feed(sim: TailSim, chunk: string): void {

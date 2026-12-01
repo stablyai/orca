@@ -30,20 +30,3 @@ export type TerminalHandleRecord = Readonly<{
   /** Issue-time stamp of the pane main bound a terminal handle for; read only by recoverTerminalPane. */
   issuedForPaneKey?: string
 }>
-
-export function sameTerminalHandleRecord(
-  a: TerminalHandleRecord,
-  b: TerminalHandleRecord
-): boolean {
-  return (
-    a.handle === b.handle &&
-    a.runtimeId === b.runtimeId &&
-    a.rendererGraphEpoch === b.rendererGraphEpoch &&
-    a.worktreeId === b.worktreeId &&
-    a.tabId === b.tabId &&
-    a.leafId === b.leafId &&
-    a.ptyId === b.ptyId &&
-    a.ptyGeneration === b.ptyGeneration &&
-    a.issuedForPaneKey === b.issuedForPaneKey
-  )
-}
