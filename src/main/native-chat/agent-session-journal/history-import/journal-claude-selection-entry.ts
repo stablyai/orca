@@ -12,7 +12,7 @@ export type ClaudeSelectionWorkerData = {
   positions: Map<string, ClaudeRecordLocation>
   queuedPositions: Map<string, ClaudeRecordLocation>
   parentByUuid: Map<string, string>
-  stopHookUuids: Set<string>
+  preservedMetaUuids: Set<string>
 }
 
 export type ClaudeSelectedMessage = {
@@ -48,7 +48,7 @@ async function selectAndProject({
   positions,
   queuedPositions,
   parentByUuid,
-  stopHookUuids
+  preservedMetaUuids
 }: ClaudeSelectionWorkerData): Promise<Uint8Array> {
   const { getSessionMessages } = await import('@anthropic-ai/claude-agent-sdk')
   // With CLAUDE_CODE_DISABLE_PRECOMPACT_SKIP=1, Node reports ERR_FS_FILE_TOO_LARGE at 2 GiB or more.
@@ -60,10 +60,18 @@ async function selectAndProject({
   const selected: ClaudeSelectedMessage[] = []
   const locations: ClaudeRecordLocation[] = []
   const sdkMessages: ((typeof messages)[number] | undefined)[] = []
-  const hasStopHooks = stopHookUuids.size > 0
-  const allSelectedUuids = hasStopHooks ? new Set(messages.map((row) => row.uuid)) : undefined
-  const seenSelected = hasStopHooks ? new Set<string>() : undefined
-  const emittedStopHooks = hasStopHooks ? new Set<string>() : undefined
+  const hasPreservedMeta = preservedMetaUuids.size > 0
+  const allSelectedUuids = hasPreservedMeta ? new Set(messages.map((row) => row.uuid)) : undefined
+  const walked = hasPreservedMeta ? new Set<string>() : undefined
+  const emittedMeta = hasPreservedMeta ? new Set<string>() : undefined
+  const chain: string[] = []
+
+  function appendMeta(uuid: string) {
+    selected.push({ uuid })
+    locations.push(positions.get(uuid)!)
+    sdkMessages.push(undefined)
+  }
+
   for (const row of messages) {
     const queued = asRecord(row)?.isQueuedCommand === true
     const entry: ClaudeSelectedMessage = queued
@@ -74,32 +82,58 @@ async function selectAndProject({
     if (!location) {
       throw new Error('The saved conversation has an unreadable selected message.')
     }
-    if (seenSelected && emittedStopHooks && allSelectedUuids) {
-      const chain: string[] = []
-      const visited = new Set<string>([row.uuid])
+    if (walked && emittedMeta && allSelectedUuids && !walked.has(row.uuid)) {
+      // Earlier selected rows have already emitted any meta records on their shared ancestry.
+      walked.add(row.uuid)
       let cur = parentByUuid.get(row.uuid)
-      while (cur !== undefined && !seenSelected.has(cur) && !visited.has(cur)) {
-        visited.add(cur)
-        if (stopHookUuids.has(cur) && !emittedStopHooks.has(cur) && !allSelectedUuids.has(cur)) {
+      while (cur !== undefined && !walked.has(cur)) {
+        walked.add(cur)
+        if (preservedMetaUuids.has(cur) && !allSelectedUuids.has(cur)) {
           chain.push(cur)
         }
         cur = parentByUuid.get(cur)
       }
-      for (let index = chain.length - 1; index >= 0; index--) {
-        const uuid = chain[index]!
-        const stopHookLocation = positions.get(uuid)
-        if (stopHookLocation) {
-          emittedStopHooks.add(uuid)
-          selected.push({ uuid })
-          locations.push(stopHookLocation)
-          sdkMessages.push(undefined)
-        }
+      while (chain.length > 0) {
+        const uuid = chain.pop()!
+        emittedMeta.add(uuid)
+        appendMeta(uuid)
       }
-      seenSelected.add(row.uuid)
     }
     selected.push(entry)
     locations.push(location)
     sdkMessages.push(row)
+  }
+  if (emittedMeta && allSelectedUuids) {
+    const lastUuid = messages.at(-1)!.uuid
+    const memo = new Map<string, boolean>()
+    const descendsFromLastSelected = (uuid: string): boolean => {
+      const visiting = new Set<string>()
+      let cur: string | undefined = uuid
+      while (
+        cur !== undefined &&
+        !allSelectedUuids.has(cur) &&
+        !memo.has(cur) &&
+        !visiting.has(cur)
+      ) {
+        visiting.add(cur)
+        cur = parentByUuid.get(cur)
+      }
+      const descends = cur !== undefined && (cur === lastUuid || memo.get(cur) === true)
+      for (const node of visiting) {
+        memo.set(node, descends)
+      }
+      return descends
+    }
+    const trailing: string[] = []
+    for (const uuid of preservedMetaUuids) {
+      if (!emittedMeta.has(uuid) && !allSelectedUuids.has(uuid) && descendsFromLastSelected(uuid)) {
+        trailing.push(uuid)
+      }
+    }
+    trailing.sort((a, b) => positions.get(a)!.lineIndex - positions.get(b)!.lineIndex)
+    for (const uuid of trailing) {
+      appendMeta(uuid)
+    }
   }
   // Apply the 16 MiB window inside the worker so discarded normalized bodies never cross IPC.
   const items = await projectClaudeImportTailFirst(

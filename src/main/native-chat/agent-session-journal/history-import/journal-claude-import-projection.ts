@@ -3,7 +3,7 @@ import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import {
   decodeClaudeTranscriptRecord,
-  isClaudeStopHookFeedbackRecord
+  isClaudePreservedMetaUserRecord
 } from '../../transcript-decoding/transcript-line-decoders-claude'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
 import {
@@ -46,7 +46,7 @@ export function observeClaudeImport(
   const positions = new Map<string, ClaudeRecordLocation>()
   const queuedPositions = new Map<string, ClaudeRecordLocation>()
   const parentByUuid = new Map<string, string>()
-  const stopHookUuids = new Set<string>()
+  const preservedMetaUuids = new Set<string>()
   const toolIds = new Set<string>()
   let hostTransforms = false
   let lineIndex = 0
@@ -89,8 +89,10 @@ export function observeClaudeImport(
       } else {
         parentByUuid.delete(row.uuid)
       }
-      if (row.type === 'user' && isClaudeStopHookFeedbackRecord(row)) {
-        stopHookUuids.add(row.uuid)
+      if (isClaudePreservedMetaUserRecord(row)) {
+        preservedMetaUuids.add(row.uuid)
+      } else if (preservedMetaUuids.size > 0) {
+        preservedMetaUuids.delete(row.uuid)
       }
     }
     const attachment = asRecord(row.attachment)
@@ -173,7 +175,7 @@ export function observeClaudeImport(
       }
     },
     hostTools: () => (hostTransforms ? [...toolIds] : []),
-    locationMaps: () => ({ positions, queuedPositions, parentByUuid, stopHookUuids })
+    locationMaps: () => ({ positions, queuedPositions, parentByUuid, preservedMetaUuids })
   }
 }
 

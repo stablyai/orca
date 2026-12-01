@@ -63,7 +63,6 @@ async function prepare(command: Extract<ClaudeImportChildCommand, { type: 'start
     const observed = observeClaudeImport(command.path, command.source, signal)
     await snapshot.copy(observed.write, signal)
     await observed.end()
-    const { positions, queuedPositions, parentByUuid, stopHookUuids } = observed.locationMaps()
     const encodedItems = await runSelectionWorker(
       command.selectionEntry,
       snapshot.root,
@@ -72,10 +71,7 @@ async function prepare(command: Extract<ClaudeImportChildCommand, { type: 'start
         sessionId: command.sessionId,
         snapshotPath: snapshot.path,
         hostTools: observed.hostTools(),
-        positions,
-        queuedPositions,
-        parentByUuid,
-        stopHookUuids
+        ...observed.locationMaps()
       },
       signal
     )

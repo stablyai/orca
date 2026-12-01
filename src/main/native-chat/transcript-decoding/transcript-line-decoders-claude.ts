@@ -234,10 +234,16 @@ function queuedPromptImageAsDataUrl(item: unknown): unknown {
   return { ...record, source: { url: `data:${mediaType};base64,${data}` } }
 }
 
-export function isClaudeStopHookFeedbackRecord(record: Record<string, unknown>): boolean {
+export function isClaudePreservedMetaUserRecord(record: Record<string, unknown>): boolean {
+  if (record.type !== 'user' || !isClaudeInjectedUserMessage(record)) {
+    return false
+  }
+  const normalized = claudeMessageWithoutSyntheticText(record)
+  const decodedBlocks = claudeContentBlocks(asRecord(normalized?.message)?.content)
   return (
-    isClaudeInjectedUserMessage(record) &&
-    claudeStopHookFeedbackMessage(claudeContentBlocks(asRecord(record.message)?.content)) !== null
+    claudeStopHookFeedbackMessage(decodedBlocks) !== null ||
+    isImageSourceRecord(decodedBlocks) ||
+    decodedBlocks.some((block) => block.type === 'tool-result')
   )
 }
 
