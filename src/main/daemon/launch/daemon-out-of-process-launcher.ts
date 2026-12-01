@@ -40,6 +40,7 @@ import { ensureDaemonSocketDir } from '../endpoint/publication/daemon-socket-end
 import { inspectDaemonHostImage } from '../executable-host/linux/daemon-host-image'
 import { noteSeveredDaemon } from '../providers/lifecycle/daemon-host-image-state'
 import { readDaemonPidRecord } from '../endpoint/identity/daemon-endpoint-incarnation'
+import { tryLaunchRustDaemon } from './rust-daemon-launch'
 
 // Carry the adapter's cause into launch reporting even if the outgoing daemon self-retires first.
 let attributedReplaceReason: DaemonReplaceReason | null = null
@@ -173,6 +174,26 @@ export function createOutOfProcessLauncher(
       }
       const launchGeneration = generation && 'launch' in generation ? generation.launch : null
       const userDataPath = environment.getPath('userData')
+      const rustLaunched = await tryLaunchRustDaemon({
+        entryPath,
+        userDataPath,
+        socketPath,
+        tokenPath,
+        pidPath,
+        launchNonce,
+        macosLoginSessionWatch,
+        ...(spawnAdmission ? { spawnAdmission } : {})
+      })
+      if (rustLaunched) {
+        releaseAdoptionClient()
+        adoptionClient = rustLaunched.client
+        try {
+          return await preserveDaemon()
+        } catch (error) {
+          await terminateLaunchedDaemonChild(rustLaunched.child)
+          throw error
+        }
+      }
       const macHandle = await launchMacDaemonFromStableBundle(
         {
           entryPath,

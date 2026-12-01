@@ -1,3 +1,4 @@
+import type { AgentSessionIdleConfirmation } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { ACP_UNKNOWN_WORK, acpRelayOpenWork } from '../process/acp-relay-work-markers'
 import { isAcpReadySession, type AcpStructuredChild } from './children/acp-structured-child'
 
@@ -29,6 +30,31 @@ export function acpChildRelayOpenWork(
       translator.subagents.anyStarted ||
       (session.connection.kept?.openWork(ACP_UNKNOWN_WORK).length ?? 0) > 0)
   return droidUnknown ? { ...work, [ACP_UNKNOWN_WORK]: [['subagent']] } : work
+}
+
+/** See `StructuredAgentSessionAdapter.confirmIdle`. */
+export function acpChildConfirmIdle(
+  session: AcpStructuredChild | undefined
+): Promise<AgentSessionIdleConfirmation> | undefined {
+  if (
+    !session ||
+    session.ended ||
+    session.journalClosed !== null ||
+    session.connection.exited ||
+    session.connection.closed
+  ) {
+    return undefined
+  }
+  // OMP cannot prove that a finished parent has no background work or pending results.
+  if (session.spec.agent === 'omp') {
+    return Promise.resolve('unknown')
+  }
+  // A call that outran its turn is hidden from child work, but stopping the agent can end it.
+  const translator = session.lane?.translator
+  return translator?.backgroundTasks.runningIds.some(translator.isSyntheticBackgroundTask) ||
+    translator?.agentTurnCalls()?.running
+    ? Promise.resolve('busy')
+    : undefined
 }
 
 /** See `StructuredAgentSessionAdapter.keptLaunchOutgrown`; only a ready chat's kept agent answers. */

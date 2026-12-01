@@ -7,7 +7,6 @@ import type {
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import type { Bot } from '../../shared/bot-types'
 import {
-  cloudConversation,
   CONNECTOR_CLIENT_LIMITS,
   type ConnectorBotPostAnswer,
   type ConnectorTurnFor
@@ -27,6 +26,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   alertBotCouldNotStart,
   BOT_COULD_NOT_FINISH_COPY,
+  botRunNotLaunchedAlerts,
   botRunRefusalAlerts,
   notifyBotCouldNotFinish,
   runtimeBotOwnerNotice,
@@ -35,6 +35,7 @@ import {
 import { chatThatTookIt } from './bot-automation-sessions'
 import { requireStructuredHost, runtimeBotChats } from './bot-chat-session'
 import { runtimeBotRunNotStarted, showBotRunNotStarted } from './bot-run-not-started'
+import { runtimeReplyInThread } from './bot-run-thread-reply'
 import { isQuietBotResult } from '../../shared/bot-quiet-result'
 import { structuredAgentSessionRefusalLine } from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
 import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent-display-names'
@@ -277,6 +278,12 @@ export function runtimeBotRunRefusals(
   return botRunRefusalAlerts(runtimeBotOwnerNotice(runtime), () => runtime.bots.list())
 }
 
+export function runtimeBotRunsNotLaunched(
+  runtime: OrcaRuntimeService
+): (automation: Pick<Automation, 'name' | 'bot'>) => void {
+  return botRunNotLaunchedAlerts(runtimeBotOwnerNotice(runtime), () => runtime.bots.list())
+}
+
 export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults {
   const chats = runtimeBotChats(runtime)
   return {
@@ -308,14 +315,7 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
               noteId,
               { kind: 'status', text }
             ),
-          replyInThread: (key, replyId, text, turnFor) => {
-            const conversation = cloudConversation(key)
-            return conversation
-              ? (runtime
-                  .getConnectorCloud()
-                  ?.reply({ replyId, conversation, turnId: Date.now(), text, turnFor }) ?? null)
-              : null
-          },
+          replyInThread: runtimeReplyInThread(runtime),
           // The host delivers the run's own result: no request to verify.
           turnForOf: (sessionId) => botTurnFor(runtime, sessionId, 'host'),
           ...runtimeBotOwnerNotice(runtime)

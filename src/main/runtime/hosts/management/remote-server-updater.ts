@@ -1,4 +1,5 @@
 import type {
+  RemoteServerUpdateInstallMode,
   RemoteServerUpdateInstallResult,
   RemoteServerUpdaterSnapshot
 } from '../../../../shared/remote-runtime/host-catalog/remote-server-update'
@@ -16,11 +17,13 @@ type RemoteServerUpdaterAdapter = {
   install: (runtimeId: string) => MaybePromise<RemoteServerUpdateInstallResult>
 }
 
+let configuredInstallMode: RemoteServerUpdateInstallMode = 'unsupported-headless-serve'
+
 const unavailableSnapshot = (runtimeId: string): RemoteServerUpdaterSnapshot => ({
   appVersion: process.env.ORCA_APP_VERSION ?? '0.0.0-dev',
   runtimeId,
   support: {
-    installMode: 'unsupported-headless-serve',
+    installMode: configuredInstallMode,
     automatic: false,
     reason: 'updater-unavailable'
   },
@@ -28,6 +31,7 @@ const unavailableSnapshot = (runtimeId: string): RemoteServerUpdaterSnapshot => 
 })
 
 let configured = false
+let warnedSnapshotUnavailable = false
 let adapter: RemoteServerUpdaterAdapter = {
   getSnapshot: unavailableSnapshot,
   check: () => {
@@ -41,8 +45,12 @@ let adapter: RemoteServerUpdaterAdapter = {
   }
 }
 
-export function configureRemoteServerUpdater(next: RemoteServerUpdaterAdapter): void {
+export function configureRemoteServerUpdater(
+  next: RemoteServerUpdaterAdapter,
+  installMode: RemoteServerUpdateInstallMode
+): void {
   adapter = next
+  configuredInstallMode = installMode
   configured = true
 }
 
@@ -51,10 +59,20 @@ export function isRemoteServerUpdaterConfigured(): boolean {
   return configured
 }
 
+// Why: status.get and updater.getStatus await this; an updater that fails to load (#53031) must degrade to unavailable, not fail them.
 export async function getRemoteServerUpdaterSnapshot(
   runtimeId: string
 ): Promise<RemoteServerUpdaterSnapshot> {
-  return await adapter.getSnapshot(runtimeId)
+  try {
+    return await adapter.getSnapshot(runtimeId)
+  } catch (error) {
+    // Why: the updater import rejection is cached, so this would repeat on every status read until restart.
+    if (!warnedSnapshotUnavailable) {
+      warnedSnapshotUnavailable = true
+      console.warn('[updater] updater snapshot unavailable:', error)
+    }
+    return unavailableSnapshot(runtimeId)
+  }
 }
 
 export async function checkRemoteServerUpdater(

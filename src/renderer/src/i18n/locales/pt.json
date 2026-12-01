@@ -1710,7 +1710,8 @@
         "gitBlameKeywordBlame": "blame",
         "gitBlameKeywordAuthor": "autor",
         "gitBlameKeywordCommit": "commit",
-        "gitBlameToggleDescription": "Mostrar o autor e a idade da linha do cursor. Clique para abrir o commit."
+        "gitBlameToggleDescription": "Mostrar o autor e a idade da linha do cursor. Clique para abrir o commit.",
+        "antigravityToggleDescription": "Desativado por padrão. Não tem suporte oficial do Antigravity; ative a seu critério."
       },
       "menuBarIcon": {
         "description": "Mantém um atalho do Orca e um indicador de atividade na barra de menus do macOS.",
@@ -3193,8 +3194,7 @@
         "add": "Adicionar um servidor para este repositório",
         "files": "Dos arquivos deste repositório",
         "open": "Abrir {{file}}"
-      },
-      "unreadable": "O login ou a chave salvos não podem ser abertos neste computador"
+      }
     }
   },
   "auto": {
@@ -4728,7 +4728,6 @@
             "946d9f94d0": "Cancelar",
             "67c4ecda49": "Força o encerramento deste terminal. Qualquer trabalho não salvo no painel é perdido. Isso não pode ser desfeito.",
             "92924a14e3": "Limpar espaços de trabalho",
-            "27a74f91f0": "Nada em execução agora",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "Nome",
             "e7cf14ec78": "Sessões de terminal indisponíveis. A lista pode estar desatualizada.",
@@ -4756,16 +4755,9 @@
             "0f9e50eb07": "Outro",
             "d406915b78": "Renderer",
             "81cd37af99": "Principal",
-            "fa6d36758d": "Encerrar sessão {{value0}}",
             "e9a5d3c2b1f0": "Encerrar {{value0}}?",
             "8a0472ab54": "Não foi possível acessar {{value0}}; seus recursos são desconhecidos.",
-            "1ea066b73f": "Atualize {{value0}} para ver seus recursos.",
-            "endOrphanTerminals_one": "Encerrar {{count}} terminal órfão",
-            "endOrphanTerminals_other": "Encerrar {{count}} terminais órfãos",
-            "endOrphanTerminals_many": "Encerrar {{count}} terminais órfãos",
-            "orphanCount_one": "{{count}} órfão",
-            "orphanCount_other": "{{count}} órfãos",
-            "orphanCount_many": "{{count}} órfãos"
+            "1ea066b73f": "Atualize {{value0}} para ver seus recursos."
           },
           "SshStatusSegment": {
             "3ad70e0365": "Gerenciar Hosts Remotos…",
@@ -4851,7 +4843,8 @@
             "museUsageMenu": "Uso do Muse",
             "staleCodexSessions_many": "{{count}} sessões do Codex ainda estão na conta antiga.",
             "signedOutAccounts": "Desconectado",
-            "addAnotherAccount": "Adicionar outra conta…"
+            "addAnotherAccount": "Adicionar outra conta…",
+            "antigravityUsageMenu": "Uso do Antigravity"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Conectar uma conta",
@@ -4887,7 +4880,6 @@
             "c361440dc0": "Beta",
             "8ff597593d": "Espaço",
             "0582df6d2e": "Verificar",
-            "f5e1a84d79": "Atualizar",
             "2af2174d6d": "Cancelar",
             "5691353a21": "Interrompendo",
             "0583c806ac": "O uso de disco dos espaços de trabalho não foi verificado.",
@@ -5302,6 +5294,10 @@
           "UsageDisplayToggle": {
             "showRemaining": "Mostrar uso restante",
             "showUsed": "Mostrar uso consumido"
+          },
+          "AntigravityUsageNoticeRow": {
+            "aboutAria": "Sobre o uso do Antigravity",
+            "whyOptIn": "Desativado por padrão. O Antigravity continua funcionando normalmente no Orca com isso desativado."
           }
         }
       },
@@ -6071,7 +6067,11 @@
               "format": "formato",
               "template": "modelo",
               "placeholder": "marcador"
-            }
+            },
+            "ba1f9d39a6": "Uso do Antigravity",
+            "antigravityUsageDescription": "Mostrar uso do Antigravity na barra de status (desativado por padrão, opcional).",
+            "antigravityKeyword": "antigravity",
+            "51b0ccd6a2": "google"
           }
         },
         "repository": {
@@ -9523,7 +9523,8 @@
           "b4e9d3f2a1c5": "{{value0}} cookies importados de {{value1}} para {{value2}}.",
           "c5a273a809": "De {{value0}}",
           "80bffd32bf": "Importar Cookies",
-          "bd7d68f138": "De um Arquivo…"
+          "bd7d68f138": "De um Arquivo…",
+          "removeProfile": "Remover perfil"
         },
         "GhosttyImportModal": {
           "f96688b6bc": "Cancelar",
@@ -11572,7 +11573,7 @@
             "reset": "tempo até a redefinição, por exemplo, 3h 15m",
             "resetAt": "horário da redefinição, por exemplo, 20:50",
             "optional": "omitido quando um marcador dentro do grupo está vazio",
-            "namedUsagePools": "cotas de uso nomeadas, como as do plano do Cursor"
+            "namedUsagePools": "pools de uso nomeados, ex.: pools de plano do Antigravity e Cursor"
           }
         },
         "RepositoryRemoveProjectSection": {
@@ -13088,7 +13089,8 @@
             "selectedCount_other": "{{count}} selecionados",
             "selectedCount_many": "{{count}} selecionados",
             "stageCount": "Adicionar ao stage ({{count}})",
-            "unstageCount": "Remover do stage ({{count}})"
+            "unstageCount": "Remover do stage ({{count}})",
+            "clearSelection": "Limpar seleção"
           },
           "AiVaultSessionDeleteDialog": {
             "description": "\"{{value0}}\" será excluída. Depois de excluída, ela também não poderá mais ser retomada pela própria linha de comando de {{value1}}.",
@@ -13978,6 +13980,8 @@
           "vmRecipeChangedBody": "<code>orca.yaml</code> mudou desde sua última aprovação. Revise novamente antes da execução que antecede o provisionamento de uma VM.",
           "setupRunBody": "O <code>orca.yaml</code> deste repositório é executado na sua máquina ao criar este espaço de trabalho. Execute somente se você confiar em <repo/>.",
           "archiveRunBody": "O <code>orca.yaml</code> deste repositório é executado na sua máquina ao remover este espaço de trabalho. Execute somente se você confiar em <repo/>.",
+          "archiveSharedFolderRunBody": "Todos os espaços de trabalho deste projeto compartilham a pasta <folder/>. O script de arquivamento do <code>orca.yaml</code> deste projeto é executado nela ao remover este espaço de trabalho. Execute somente se você confiar em <repo/>.",
+          "archiveSharedFolderChangedBody": "<code>orca.yaml</code> mudou desde sua última aprovação. Todos os espaços de trabalho deste projeto compartilham a pasta <folder/>, e o script de arquivamento é executado nela ao remover este espaço de trabalho.",
           "issueCommandRunBody": "O <code>orca.yaml</code> deste repositório é executado na sua máquina ao iniciar este espaço de trabalho com uma issue vinculada. Execute somente se você confiar em <repo/>.",
           "vmRecipeRunBody": "O <code>orca.yaml</code> deste repositório é executado na sua máquina antes de provisionar uma VM. Execute somente se você confiar em <repo/>.",
           "newSetupScript": "Novo script de configuração",
@@ -14300,7 +14304,9 @@
           "inputLabel": "Filtro ou caminho",
           "fileHint": "Arquivos não podem ser abertos como projeto",
           "invalidPathRepeatedSeparators": "Caminho inválido: separadores repetidos",
-          "invalidPathControlCharacters": "Caminho inválido: caracteres de controle não são permitidos"
+          "invalidPathControlCharacters": "Caminho inválido: caracteres de controle não são permitidos",
+          "parentFolder": "Pasta pai",
+          "homeFolder": "Pasta pessoal"
         },
         "SetupScriptPromptCard": {
           "ff1e819a11": "Adicionar um script de configuração",
@@ -15100,8 +15106,12 @@
           "docLinkAmbiguous": "O link do documento é ambíguo",
           "docLinkNotFound": "Documento não encontrado"
         },
+        "MarkdownImageCarousel": {
+          "label": "Carrossel de imagens",
+          "roledescription": "carrossel",
+          "unavailable": "Imagem indisponível"
+        },
         "EditorPanelHeader": {
-          "fb8331694e": "Abrir Pré-visualização ao Lado",
           "4157f3cbf3": "Abrir Pré-visualização de Markdown",
           "269ce4842b": "Copiar Caminho Relativo",
           "7c08a1f990": "Copiar Caminho",
@@ -20536,6 +20546,7 @@
         "9abc59f814": "Atualização Disponível",
         "aad383aecc": "Notas da versão",
         "b1d867f4fb": "Suas sessões de terminal não serão interrompidas durante a atualização.",
+        "2d6c3703a9": "Suas sessões de terminal e a maioria dos chats não serão interrompidas durante a atualização.",
         "09a55c39b5": "Instalando...",
         "ea2a41adbe": "Você está na versão mais recente.",
         "ba5ffc949c": "Verificando atualizações...",
@@ -22202,7 +22213,15 @@
         "ownershipUnknownShort": "Ainda não está pronto para retomar.",
         "notAttachedShort": "Não reconectou.",
         "dispatchRejectedShort": "O agente se recusou a continuar.",
-        "unsupportedShort": "O Orca não pode retomar este agente."
+        "unsupportedShort": "O Orca não pode retomar este agente.",
+        "mayStillRunShort": "O agente pode ainda estar em execução.",
+        "notSignedInShort": "Sem sessão iniciada.",
+        "notInstalledShort": "O agente não está instalado.",
+        "conversationGoneShort": "A conversa salva não existe mais.",
+        "otherAccountShort": "A conversa está em outra conta.",
+        "folderGoneShort": "A pasta não existe mais.",
+        "startFailedShort": "O agente não iniciou.",
+        "commandNotRunnableShort": "O comando nas Configurações não iniciou o agente."
       }
     },
     "startup": {
@@ -22393,12 +22412,16 @@
         "historyItemTooLarge": "Esta parte do chat era grande demais para ser exibida.",
         "continuedOutside": "Continuou fora deste chat.",
         "continuedOutsideRewound": "Continuou fora deste chat. As respostas anteriores acima não fazem mais parte do histórico desta conversa.",
+        "antigravityOutdated": "Sua Antigravity CLI é anterior à versão 1.5.15. Um subagente em segundo plano pode ser interrompido quando este chat fica ocioso, e um comando em segundo plano concluído pode não aparecer até a sua próxima mensagem. Execute \"agy update\" e inicie um novo chat.",
+        "antigravityUpdated": "Antigravity CLI atualizada. Inicie um novo chat para usar a nova versão.",
         "stoppedBeforeStart": "Interrompido manualmente",
         "dismiss": "Dispensar",
         "copyError": "Copiar erro",
         "orcaStopUpdate": "O Orca em {{machine}} reiniciou para uma atualização enquanto esta resposta estava em andamento.",
         "orcaStopQuit": "O Orca em {{machine}} foi fechado enquanto esta resposta estava em andamento.",
         "orcaStopCrash": "O Orca em {{machine}} parou inesperadamente enquanto esta resposta estava em andamento.",
+        "orcaStopReboot": "{{machine}} reiniciou enquanto esta resposta estava em andamento.",
+        "orcaStopRebootUnnamed": "O servidor remoto reiniciou enquanto esta resposta estava em andamento.",
         "orcaStopRemote": "O Orca em {{machine}} parou enquanto esta resposta estava em andamento.",
         "orcaStopCanContinue": "Você pode continuar nesta conversa.",
         "orcaStopUnnamedServer": "o servidor remoto",
@@ -23768,7 +23791,8 @@
       "offerCard": {
         "notNow": "Agora não",
         "dismiss": "Dispensar",
-        "notSent": "Não foi possível enviar isso ao bot. Tente novamente."
+        "notSent": "Não foi possível enviar isso ao bot. Tente novamente.",
+        "maybeSent": "Não foi possível confirmar se o bot recebeu isso, mas ele pode já ter recebido."
       },
       "memoryUpdated": {
         "added": "Adicionado",
@@ -24060,22 +24084,12 @@
         "statusCanContinueAtAuto": "Você pode continuar em {{time}}. O Orca continuará este chat em {{autoTime}}.",
         "statusCanContinueAtNoAuto": "Você pode continuar em {{time}}. O Orca não continuará este chat automaticamente.",
         "statusCanContinueAt": "Você pode continuar em {{time}}.",
-        "resetUnknown": "Horário de redefinição desconhecido",
-        "continuesAt": "Continua em {{time}}",
-        "autoContinuesAt": "Continua automaticamente em {{time}}",
         "srSummary": "{{sentence}} {{status}}",
         "accountOutOfQuota": "{{account}} está sem cota até {{time}}",
         "statusAccountOutOfQuota": "{{account}} está sem cota até {{time}}.",
         "unnamedAccountOutOfQuota": "Essa conta está sem cota até {{time}}",
         "statusUnnamedAccountOutOfQuota": "Essa conta está sem cota até {{time}}.",
-        "canContinueAt": "Pode continuar em {{time}}",
-        "titleWeeklyReached": "{{agent}} atingiu o limite semanal",
-        "titleExtraUsageReached": "{{agent}} atingiu o limite de uso extra",
-        "titleUsageReached": "{{agent}} atingiu o limite de uso",
-        "statusHasUsageAuto": "{{agent}} tem uso disponível novamente. O Orca continuará este chat em {{time}}.",
         "statusHasUsage": "{{agent}} tem uso disponível novamente.",
-        "titleHasUsage": "{{agent}} tem uso disponível novamente",
-        "statusCanContinueNowAuto": "{{agent}} já pode continuar. O Orca continuará este chat em {{time}}.",
         "statusCanContinueNow": "{{agent}} já pode continuar.",
         "titleCanContinueNow": "{{agent}} já pode continuar",
         "turnOnAutoContinue": "Continuar automaticamente na redefinição"
@@ -24285,7 +24299,6 @@
         "close": "Fechar",
         "loading": "Carregando…",
         "notRunning": "Conectam ao enviar sua próxima mensagem",
-        "unsupported": "Atualize o Orca no host deste chat para gerenciá-los aqui",
         "readFailed": "Erro ao carregar",
         "retry": "Recarregar",
         "empty": "Nenhum configurado para este chat",
@@ -25427,6 +25440,11 @@
       "TerminalRendering": {
         "boldBrightTitle": "Texto em negrito com cores brilhantes",
         "boldBrightDescription": "Desenha o texto em negrito com a variante brilhante das oito cores ANSI básicas. Desative para manter as cores normais."
+      },
+      "terminalThemes": {
+        "serverDescription": "Temas de terminal usados por {{host}} para celulares e terminais sem interface.",
+        "serverLoadFailed": "Não foi possível carregar os temas de terminal de {{host}}.",
+        "retry": "Tentar novamente"
       }
     },
     "jiraIssueAssigneeField": {
@@ -26208,6 +26226,10 @@
         "freshRestarts_many": "{{count}} sessões iniciam novas conversas, porque o Orca não sabe em quais elas estavam.",
         "bodyFreshCount_many": "{{count}} delas iniciam novas conversas, porque o Orca não sabe em quais elas estavam.",
         "body_many": "{{count}} sessões do Antigravity ainda estão em execução em {{previous}}. Ao reiniciar, cada conversa continua em {{next}}. As sessões ocupadas interrompem o que estão fazendo e reiniciam agora."
+      },
+      "usageMeter": {
+        "title": "Mostrar uso do Antigravity",
+        "description": "Não tem suporte oficial do Antigravity. Ative a seu critério."
       }
     },
     "claude": {
@@ -27026,15 +27048,14 @@
     "sharedAgentProcesses": "Processos de agentes compartilhados",
     "countUnavailable": "contagem de terminais indisponível",
     "openToObserve": "Abra Recursos para observar as sessões de terminal.",
-    "killAllLocal": "Encerrar todas as sessões locais",
     "ptys": "PTYs",
     "memory": "Memória",
-    "trackedMemoryOfCapacity": "{{tracked}} contabilizados de um total de {{capacity}} de RAM física",
-    "restartLocal": "Reiniciar daemon local"
+    "trackedMemoryOfCapacity": "{{tracked}} contabilizados de um total de {{capacity}} de RAM física"
   },
   "browserTab": {
     "agentDriving": "Um agente está usando esta página",
-    "controlledByHost": "Controlada por {{host}}"
+    "controlledByHost": "Controlada por {{host}}",
+    "pendingPrompt": "A página aguarda uma resposta"
   },
   "quitAndStopAllSessions": {
     "title": "Sair Completamente",
@@ -27831,7 +27852,12 @@
       "botsOffByTeam": "Os bots foram desativados pela sua equipe, então o Orca ignorou esta execução.",
       "botMissing": "O bot com que esta automação é executada não existe mais.",
       "botFolderMissing": "A pasta do bot não está mais disponível.",
-      "botPaused": "{{bot}} está pausado, então o Orca pulou esta execução."
+      "botPaused": "{{bot}} está pausado, então o Orca pulou esta execução.",
+      "earlierRunQueued": "Uma execução agendada anterior ainda aguardava para iniciar, então o Orca pulou esta.",
+      "precheckDidNotExit": "A pré-verificação não terminou em {{seconds}} s.",
+      "newWorkspaceDidNotStart": "O novo espaço de trabalho e seu agente não iniciaram em {{seconds}} s.",
+      "chatDidNotTakeRun": "O chat do agente não recebeu esta execução em {{seconds}} s.",
+      "terminalDidNotStart": "O terminal do agente não iniciou em {{seconds}} s."
     },
     "extraAgentArgs": {
       "errors": {
@@ -27913,6 +27939,8 @@
       "subject": "em {{subject}}",
       "contains": "contendo “{{text}}”",
       "from": "de {{people}}",
+      "except": "exceto de {{people}}",
+      "project": "no projeto {{projects}}",
       "you": "você",
       "onOwnerMessage": "em suas mensagens",
       "slackThread": "em uma thread em {{channel}}",
@@ -27931,6 +27959,9 @@
         "githubRepo_many": "{{count}} repositórios",
         "linearTeam_one": "uma equipe do Linear",
         "linearTeam_other": "{{count}} equipes do Linear",
+        "linearProject_one": "um projeto do Linear",
+        "linearProject_other": "{{count}} projetos do Linear",
+        "linearProject_many": "{{count}} projetos do Linear",
         "linearTeam_many": "{{count}} equipes do Linear",
         "githubSubject": "uma issue ou pull request",
         "linearSubject": "uma issue do Linear",
@@ -29517,6 +29548,14 @@
       },
       "activity": {
         "linked": "vinculou {{links}}",
+        "setWait": "definiu a espera {{name}}",
+        "waitWokeOn": "A espera {{name}} foi acionada: {{event}}",
+        "waitWoke": "A espera {{name}} foi acionada",
+        "waitWokeAtDeadline": "A espera {{name}} foi acionada no prazo",
+        "waitExpired": "A espera {{name}} expirou sem ser acionada",
+        "waitCancelled": "A espera {{name}} foi cancelada",
+        "openChat": "Abrir chat",
+        "onPr": "no PR #{{number}}",
         "anotherAgent": "Outro agente",
         "you": "Você",
         "waitingOn": "Aguardando",
@@ -29551,6 +29590,7 @@
         "changeAnswer": "{{question}}: {{answer}}. Alterar resposta",
         "heldImagesLimit": "Suas respostas vão como um único comentário, que aceita até {{max}} imagens. Envie primeiro as respostas guardadas até agora ou remova algumas.",
         "heldSkillsLimit": "Suas respostas vão como um único comentário, que aceita até {{max}} habilidades. Envie primeiro as respostas guardadas até agora ou remova algumas.",
+        "heldTextLimit": "Suas respostas vão como um único comentário, que aceita até {{max}} caracteres. Encurte uma resposta e tente novamente.",
         "recommended": "Recomendado",
         "suggested": "Sugerida"
       },
@@ -29592,7 +29632,11 @@
           "linkedMany": "{{chat}} vinculou {{count}} links a {{items}}",
           "linked": "{{chat}} vinculou {{link}} a {{items}}"
         },
-        "anotherChat": "Outro chat"
+        "anotherChat": "Outro chat",
+        "forBotLead": "Para",
+        "forBot": "Para {{name}}",
+        "itemUpdate": "Atualização do item",
+        "itemUpdateForBot": "Atualização do item, para {{name}}"
       },
       "comment": {
         "add": "Adicione um comentário…",
@@ -29619,13 +29663,13 @@
       "link": {
         "automation": "Automação",
         "automationOn": "Vai despertar o agente para este item",
-        "automationEnded": "Encerrada",
         "fileIsFolder": "{{path}} é uma pasta",
         "fileOutside": "{{path}} não está na pasta deste bot",
         "issue": "Issue #{{number}}",
         "notRead": "Ainda não lido",
         "pr": "PR #{{number}}",
-        "serverPr": "PR ainda não exibido para trabalho em servidor"
+        "serverPr": "PR ainda não exibido para trabalho em servidor",
+        "watchingPr": "Acompanhando o PR #{{number}}"
       },
       "menu": {
         "waiting": "Aguardando…"
@@ -30177,6 +30221,7 @@
         "rateLimited": "Tentativas demais. Espere um minuto e tente de novo.",
         "slackUnavailable": "O Slack não respondeu. Tente de novo.",
         "slackRefused": "O Slack se recusou a configurar o app.",
+        "slackRefusedReason": "O Slack se recusou a configurar o app: {{reason}}",
         "unknownBot": "O Orca Cloud ainda não viu este bot. Tente de novo em um minuto.",
         "wrongWorkspace": "O app deste bot no Slack está em outro workspace. Remova-o do Slack primeiro.",
         "notInstalled": "Adicione este bot ao Slack primeiro.",
@@ -31431,7 +31476,9 @@
       "updateHost": "Atualize o Orca em {{host}} para entrar em apps",
       "updateServer": "Atualize o Orca no servidor para entrar em apps",
       "updateHostShort": "Atualize o Orca em {{host}}",
-      "updateServerShort": "Atualize o Orca no servidor"
+      "updateServerShort": "Atualize o Orca no servidor",
+      "keyMissing": "A chave salva está faltando",
+      "enterKey": "Inserir chave"
     },
     "workspaces": {
       "showMore": "Mostrar mais {{count}}",
@@ -32038,5 +32085,25 @@
     "itemNeedsYou": "Precisa de você",
     "accessContextExpires": "Solicitação de acesso · {{source}} · Expira em {{left}}",
     "toDo": "A fazer"
+  },
+  "antigravity": {
+    "usage": {
+      "toast": {
+        "enabledTitle": "Uso do Antigravity ativado",
+        "enabledDescription": "Desative quando quiser no menu de uso.",
+        "disabledTitle": "Uso do Antigravity desativado",
+        "disabledDescription": "O Antigravity continua funcionando normalmente no Orca."
+      },
+      "disclaimer": {
+        "title": "Mostrar uso do Antigravity?",
+        "body": "Consultar o uso do Antigravity por aplicativos externos não tem suporte oficial, por isso fica desativado por padrão. Ative apenas se estiver confortável com isso.",
+        "reassure": "O Antigravity continua funcionando normalmente no Orca com isso desativado.",
+        "cancel": "Cancelar",
+        "confirm": "Ativar"
+      },
+      "submenuNote": "Sem suporte oficial. Ativado a seu critério.",
+      "turnOff": "Desativar uso",
+      "turnOnAction": "Ativar…"
+    }
   }
 }

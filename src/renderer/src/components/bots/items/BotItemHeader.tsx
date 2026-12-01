@@ -61,7 +61,7 @@ export function BotItemHeader({
     <div
       ref={header}
       className={cn(
-        'sticky top-0 z-10 flex shrink-0 flex-col gap-1.5 border-b border-border/60 bg-sidebar pt-1 pb-2',
+        'sticky top-0 z-10 flex shrink-0 flex-col gap-1.5 border-b border-border/60 bg-[var(--bot-item-surface,var(--sidebar))] pt-1 pb-2',
         BOT_ITEM_GUTTER
       )}
     >

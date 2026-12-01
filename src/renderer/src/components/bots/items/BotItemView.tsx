@@ -395,7 +395,7 @@ export function BotItemBody({
                     {/* A soft edge over the comment box: activity scrolling under it reads as more below. */}
                     <div
                       aria-hidden
-                      className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-linear-to-b from-transparent to-sidebar"
+                      className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-linear-to-b from-transparent to-[var(--bot-item-surface,var(--sidebar))]"
                     />
                     <NativeChatJumpToLatest visible={showJump} onJump={jumpToLatest} />
                   </div>

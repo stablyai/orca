@@ -12,6 +12,7 @@ import {
   connectorNoAccessView
 } from '../../../../../../src/shared/connectors/connector-message-asker-view'
 import { MobileConnectorSourceIcon } from '../../../../bots/MobileConnectorSourceIcon'
+import { resolveBotItemOwnerName } from '../../../../../../src/shared/bots/bot-item-owner'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
 import { pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
@@ -115,15 +116,31 @@ function MobileTypedMessageTags({
   message: NativeChatMessage
 }): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
   const mirror = useMobileSlackMirrorContext()
   const posted = mirror?.link.mirrorPosts?.[message.id]?.state === 'posted'
   const typist = message.typedByOther
-  if (!posted && !typist) {
+  const itemOwnerName = resolveBotItemOwnerName(message.itemOwner)
+  if (!posted && !typist && !itemOwnerName) {
     return null
   }
   return (
     <View style={[styles.marks, styles.marksEnd, styles.marksFull]}>
       <View style={styles.tagRow}>
+        {itemOwnerName ? (
+          <View
+            style={[styles.tag, styles.typistTag]}
+            accessible
+            accessibilityLabel={t('bots.items.chat.forBot', 'For {{name}}', {
+              name: itemOwnerName
+            })}
+          >
+            <Text style={styles.tagText}>{t('bots.items.chat.forBotLead', 'For')}</Text>
+            <Text numberOfLines={1} style={[styles.tagText, styles.name, styles.shrink]}>
+              {itemOwnerName}
+            </Text>
+          </View>
+        ) : null}
         {typist ? <MobileNativeChatTypedByTag typist={typist} /> : null}
         {posted && mirror ? (
           <MobileNativeChatConnectorAskerTag

@@ -1173,6 +1173,32 @@ body[data-modal-overlay-open]
   scrollbar-color: auto;
 }
 
+/* Resources popover lists: a 4px bar in the list's reserved 4px end gutter, so rows keep one right edge. */
+.resource-list-scrollbar {
+  scrollbar-gutter: stable;
+  /* Chromium ignores ::-webkit-scrollbar while either standard property is set. */
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+
+.resource-list-scrollbar::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.resource-list-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.resource-list-scrollbar::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--muted-foreground, #737373) 28%, transparent);
+  border-radius: 4px;
+}
+
+.resource-list-scrollbar:hover::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--muted-foreground, #737373) 48%, transparent);
+}
+
 @utility rail-page-row-gutter {
   padding-inline-start: var(--rail-page-gutter);
   padding-inline-end: var(--rail-page-row-end, var(--rail-page-gutter));
@@ -2021,8 +2047,12 @@ html.native-shell .app-layout {
   text-align: left;
 }
 
+/* The folder prefix gives up its space first; the file name only ellipsizes once the prefix is gone. */
+/* Only the folder prefix shrinks; the file name keeps its full width (capped at the row) and ellipsizes
+   only once the prefix is gone. */
 .path-display-prefix,
 .editor-header-path-prefix {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2032,7 +2062,24 @@ html.native-shell .app-layout {
 .path-display-file,
 .editor-header-path-file {
   flex: 0 0 auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A narrow diff header gives its line counts (also in the file list and gutter) to the file name, then
+   tightens spacing. The unsaved marker, actions and chevron stay; the header height is fixed. */
+@container (width < 16rem) {
+  .diff-section-header-counts {
+    display: none;
+  }
+}
+
+@container (width < 10rem) {
+  .diff-section-header-actions {
+    margin-left: 0.25rem;
+  }
 }
 
 .editor-header-path:hover,
