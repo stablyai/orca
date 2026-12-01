@@ -11,6 +11,8 @@ const CHECKPOINT_PINNED_RETRY_MS = 1000
 const STOP_TIMEOUT_MS = 5000
 // Saves never wait on the worker: past this, an unanswered check lets writes past the WAL ceiling.
 const WORKER_STALL_MS = 5000
+// Wait longer before pulling the writer into inline checkpoints while a live worker is flushing.
+const WRITER_FALLBACK_STALL_MS = 30_000
 const RESTART_DELAY_MS = 10_000
 const RESTART_MAX_DELAY_MS = 5 * 60_000
 
@@ -85,6 +87,7 @@ type JournalCheckpointWorkerHooks = {
   factory?: () => WorkerRequestTransport
   restartDelayMs?: number
   stallMs?: number
+  writerFallbackStallMs?: number
   idleTeardownMs?: number
 }
 
@@ -124,6 +127,14 @@ export class JournalCheckpointWorkerController {
   stalled(): boolean {
     const stallMs = this.hooks.stallMs ?? WORKER_STALL_MS
     return this.asking && performance.now() - this.askedAt >= stallMs
+  }
+
+  /** Only fall back to inline writer checkpoints after a longer silence from a live worker. */
+  writerFallbackStalled(): boolean {
+    const fallbackMs =
+      this.hooks.writerFallbackStallMs ??
+      Math.max(WRITER_FALLBACK_STALL_MS, this.hooks.stallMs ?? WORKER_STALL_MS)
+    return this.asking && performance.now() - this.askedAt >= fallbackMs
   }
 
   /** One request at a time: a slow checkpoint never queues more behind it. */

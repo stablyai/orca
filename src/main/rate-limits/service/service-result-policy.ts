@@ -9,6 +9,7 @@ import {
 } from '../../../shared/agent-usage/status-copy/usage-waiting-for-cli'
 import { RateLimitServiceFetchControl } from './service-fetch-control'
 import {
+  INDIVIDUALLY_REFRESHABLE_PROVIDERS,
   LONG_STALE_THRESHOLD_MS,
   MAX_ACTIVE_FAILURE_STREAK,
   STALE_THRESHOLD_MS,
@@ -22,6 +23,19 @@ export function hasUsageWindows(limits: ProviderRateLimits): boolean {
     limits.fableWeekly ||
     limits.monthly ||
     (limits.buckets && limits.buckets.length > 0)
+  )
+}
+
+export function hasKnownProvenanceChange(
+  previous: ProviderRateLimits | null,
+  fresh: ProviderRateLimits
+): boolean {
+  const previousProvenance = previous?.usageMetadata?.authProvenance
+  const freshProvenance = fresh.usageMetadata?.authProvenance
+  return (
+    previousProvenance !== undefined &&
+    freshProvenance !== undefined &&
+    previousProvenance !== freshProvenance
   )
 }
 
@@ -105,6 +119,9 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
     fresh: ProviderRateLimits
   ): void {
     if (fresh.status === 'error') {
+      if (!INDIVIDUALLY_REFRESHABLE_PROVIDERS.has(provider)) {
+        this.lastActiveFailureRetryAtByProvider[provider] = Date.now()
+      }
       this.activeFailureStreakByProvider[provider] = Math.min(
         this.activeFailureStreakByProvider[provider] + 1,
         MAX_ACTIVE_FAILURE_STREAK

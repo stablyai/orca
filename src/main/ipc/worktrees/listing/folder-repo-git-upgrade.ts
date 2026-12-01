@@ -3,20 +3,15 @@ import { join } from 'node:path'
 import type { BrowserWindow } from 'electron'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Store } from '../../../persistence/loading-store/store'
-import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { findExtraFolderWorkspaceIds } from '../../../workspaces/catalog/folder-workspace-meta-presence'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { inspectFolderToGitConversion } from '../../../workspaces/catalog/folder-repo-git-conversion'
 import { prepareLocalWorktreeRootForRepo } from '../../../workspaces/creation/worktree-root-preparation'
 import { invalidateAuthorizedRootsCache } from '../removal/registered-worktree-roots-cache'
 import { notifyReposChanged } from '../../repos/repos-changed-notification'
 import { notifyWorktreesChanged } from '../worktree-remote'
 import { setFolderRepoGitUpgradeWakeListener } from './folder-repo-git-upgrade-wake'
+import { isFolderRepoGitUpgradeCandidate } from './lazy-folder-repo-git-upgrade'
 import {
   createWorktreePollerWindowVisibility,
   WORKTREE_BASE_POLL_INTERVAL_MS,
@@ -53,15 +48,7 @@ const untrustedMarkers = new Map<
   { signature: string; retryAtMs: number; retryDelayMs: number }
 >()
 
-// Local stat cannot observe SSH roots; WSL UNC roots follow their existing runtime watch policy.
-function isUpgradeCandidate(repo: Repo): boolean {
-  return (
-    isFolderRepo(repo) &&
-    !repo.connectionId &&
-    getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
-    !isWslUncPath(repo.path)
-  )
-}
+const isUpgradeCandidate = isFolderRepoGitUpgradeCandidate
 
 // The repo write would refuse upgrades hiding extra folder workspaces; skip without logging an error.
 function hasExtraFolderWorkspaces(store: Store, repo: Repo): boolean {

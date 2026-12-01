@@ -14,6 +14,7 @@ import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { TOOL_ROW_HEIGHT, toolType } from './mobile-native-chat-tool-styles'
 import { nativeChatEditFileBaseName } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-model'
+import { visibleWithOverflow } from '../../../../../../src/shared/list-overflow'
 
 function FileRow({
   file,
@@ -87,8 +88,10 @@ export function MobileNativeChatTurnDiffRollup({
   const turnKey = diff.files[0]?.edits[0]?.target.messageId
   const [open, setOpen] = useMobileNativeChatDisclosure(`turn-diff-open:${turnKey}`, false)
   const [showAll, setShowAll] = useMobileNativeChatDisclosure(`turn-diff-files:${turnKey}`, false)
-  const files = showAll ? diff.files : diff.files.slice(0, NATIVE_CHAT_TURN_DIFF_FILE_LIMIT)
-  const remaining = diff.files.length - files.length
+  const { visible: files, hiddenCount: remaining } = visibleWithOverflow(
+    diff.files,
+    showAll ? diff.files.length : NATIVE_CHAT_TURN_DIFF_FILE_LIMIT
+  )
   const type = toolType(fontScale)
   return (
     <View style={styles.rollup}>

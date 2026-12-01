@@ -68,6 +68,12 @@ export function hostBotsKey(
   return `${pairedHostId}\n${executionHostId}`
 }
 
+/** The paired host a `hostBotsKey` names; a bare id (one paired computer's own screen) is undefined. */
+export function pairedHostIdOfBotsKey(key: string): string | undefined {
+  const newline = key.indexOf('\n')
+  return newline === -1 ? undefined : key.slice(0, newline)
+}
+
 // Readers that ask while a list is out join it instead of sending their own.
 const botListFlights = new WeakMap<RpcClient, Map<string, Promise<RpcResponse>>>()
 
@@ -144,7 +150,9 @@ const botHomeChatOpen = bindDeferredRpcOperation(
 export async function ensureBotHomeChat(
   client: RpcClient,
   botId: string,
-  options?: SendRequestOptions
+  options?: SendRequestOptions,
+  /** The computer's shared update line, so a refusal only an update fixes names it. */
+  hostUpdate?: string
 ): Promise<string | null> {
   try {
     botHomeChatOpen.interpret(await botHomeChatOpen.request(client, { botId }, options))
@@ -152,7 +160,7 @@ export async function ensureBotHomeChat(
   } catch (error) {
     // Opening the workspace without the chat beats not opening it.
     const refusal = readAgentSessionErrorRefusal(error)
-    return refusal ? mobileAgentSessionRefusalText(refusal, translate) : null
+    return refusal ? mobileAgentSessionRefusalText(refusal, translate, hostUpdate) : null
   }
 }
 

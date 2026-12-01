@@ -26,6 +26,8 @@ import {
   savedChatAuthUsesGeminiApiKey
 } from '../../../../antigravity/antigravity-chat-route'
 import { readyAntigravityHostAcpVersion } from '../../../../antigravity/antigravity-host-acp'
+import { antigravityChatSignIn } from '../../../../antigravity/antigravity-chat-account'
+import { agentModelCatalogStore } from '../../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import {
   cancelAntigravityChatSignIn,
   completeAntigravityChatSignIn,
@@ -56,6 +58,8 @@ import { acpHostBackendInput } from '../../../../acp/launch/acp-launch-command'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../../antigravity/antigravity-acp-launch-spec'
 import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storage-paths'
 import type { AntigravityChatSignInHost } from '../../../../antigravity/antigravity-chat-sign-in'
+import { ANTIGRAVITY_LOGIN_METHODS } from './antigravity-login-methods'
+import { agyGoogleSignInEnv } from '../../../../antigravity/antigravity-chat-credential'
 
 const stopLiveChats = () => stopStructuredAgentChats('antigravity', 'Antigravity')
 
@@ -105,27 +109,31 @@ const agySignInHost = (runtime: OrcaRuntimeService): AntigravityChatSignInHost =
     if (!input || !isAbsolute(input.command)) {
       throw new Error('agy is not installed on this host. Install it, then sign in again.')
     }
-    const env = { ...input.env }
-    for (const key of input.envToDelete) {
-      delete env[key]
-    }
-    return { command: input.command, env }
+    return { command: input.command, env: agyGoogleSignInEnv(input.env, input.envToDelete) }
   },
-  signedIn: async (intent) => {
+  beforeSignedIn: () => {
     forgetAgyLogin(runtime)
     // A new login with no new selection: idle chats start again on it.
     restartIdleAgyChats({ runtime: 'host' })
+  },
+  signedIn: async (intent) => {
     if (intent === 'changeAccount') {
       await saveCurrentAgyLogin()
     }
   }
 })
 
+// The selected account the accepted sign-in replaces in agy's login, which the new login takes over
+// so launches don't restore the one signed in over.
+let selectionSignedInOver: { flowId: string; replacing: string | null } | null = null
+
 /** Keeps agy's current login among the saved accounts, so adding another can't lose it; a host
  *  signed out has nothing to save. */
 async function saveCurrentAgyLogin(): Promise<void> {
+  const replacing = selectionSignedInOver?.replacing ?? undefined
+  selectionSignedInOver = null
   try {
-    await (await getAntigravityAccountService({ runtime: 'host' })).addCurrentAccount()
+    await (await getAntigravityAccountService({ runtime: 'host' })).addCurrentAccount({ replacing })
   } catch (error) {
     console.warn("[antigravity] agy's current login wasn't saved:", error)
   }
@@ -202,13 +210,32 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     params: AntigravityChatSignInStartParams,
     handler: async ({ intent }, ctx) => {
       const owner = signInOwner(ctx)
-      // Adding an account replaces agy's login, so the one it has is saved first; a failed save
-      // refuses the sign-in rather than lose that login.
+      // Adding an account replaces agy's login, so the one it has is saved first, without an email
+      // when Google won't name it; a failed save refuses the sign-in rather than lose that login.
       if (intent === 'changeAccount') {
         const accounts = await getAntigravityAccountService({ runtime: 'host' })
-        if ((await accounts.listAccounts()).currentAccount) {
-          await accounts.addCurrentAccount()
+        let held = await accounts.listAccounts()
+        const current = held.currentAccount
+        // One Google won't name that expired with nothing to renew it can't sign in again: kept, it
+        // would only be a row that never works. Already saved, it is still the one replaced.
+        const dead =
+          current &&
+          !current.identityKnown &&
+          current.cannotRefresh &&
+          current.expiredAt !== undefined
+        if (current && !dead) {
+          held = await accounts.addCurrentAccount({ keepUnidentified: true })
         }
+        const replacing =
+          current && held.activeAccountId && held.activeAccountId === held.selectedAccountId
+            ? held.activeAccountId
+            : null
+        const started = startAntigravityChatSignIn(agySignInHost(ctx.runtime), owner, intent)
+        // A refused request throws above, and one that rejoins the running flow keeps its record.
+        if (selectionSignedInOver?.flowId !== started.flowId) {
+          selectionSignedInOver = { flowId: started.flowId, replacing }
+        }
+        return started
       }
       return startAntigravityChatSignIn(agySignInHost(ctx.runtime), owner, intent)
     }
@@ -232,6 +259,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       readAgySignInInBackground(ctx.runtime)
     }
   }),
+  ...ANTIGRAVITY_LOGIN_METHODS,
   defineMethod({
     name: 'accounts.antigravityChatSignInCancel',
     permission: 'accounts-admin',
@@ -280,6 +308,8 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     handler: async ({ apiKey }, ctx) => {
       await storeAntigravityChatApiKey(apiKey)
       onAntigravityChatApiKeyChanged()
+      agentModelCatalogStore.clearAgentUnavailable('antigravity', 'notSignedIn')
+      antigravityChatSignIn.set({ ...antigravityChatSignIn.get().value })
       await restartLiveKeyChats(ctx.runtime)
       return apiKeyStatus(ctx.runtime)
     }
@@ -291,6 +321,8 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     handler: async (_, ctx) => {
       await clearAntigravityChatApiKey()
       onAntigravityChatApiKeyChanged()
+      agentModelCatalogStore.clearAgentUnavailable('antigravity', 'notSignedIn')
+      antigravityChatSignIn.set({ ...antigravityChatSignIn.get().value })
       await restartLiveKeyChats(ctx.runtime)
       return apiKeyStatus(ctx.runtime)
     }
