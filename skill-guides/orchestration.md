@@ -79,9 +79,10 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
 - To talk to a worker, use
   `ORCA orchestration send --to dispatch:<dispatch_id> --subject "<topic>" --body "<message>"`
   in any state: a working worker gets it when its current turn ends; add
-  `--interrupt` to stop a busy chat worker's current turn so the message arrives
-  as its next turn after any prompts already queued (an idle worker gets normal mail);
-  a finished or closed one
+  `--interrupt` to stop a busy supported chat worker's (Claude/Codex) current
+  turn so the message arrives as its next turn after any prompts already queued
+  (an idle worker or a provider-refused interrupt gets normal mail; unsupported
+  agents and terminal workers refuse `--interrupt`); a finished or closed one
   gets it as a follow-up Task and reports with `worker_done` (do not pass `--on`
   for a Dispatch follow-up). The receipt says which.
   If a legacy paired-server attachment refuses `send --to dispatch:<id>` with

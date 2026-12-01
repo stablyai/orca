@@ -215,7 +215,8 @@ describe('orchestration.send --interrupt (chat workers)', () => {
 
   it('delivers when the turn finishes if the provider refuses interruptTurn and never holds the mailbox', async () => {
     rig = await createQueuedMessageTestRig({ restartable: true })
-    rig.interruptTurn.mockResolvedValue({ cancelled: false })
+    const refusal = Promise.withResolvers<{ cancelled: boolean }>()
+    rig.interruptTurn.mockImplementationOnce(() => refusal.promise)
     setStructuredAgentSessionHost(rig.host)
     const { db, runtime, ctx } = harness.setup()
 
@@ -245,13 +246,16 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     )
     expect(receipt).toMatchObject({ message: { id: expect.any(String) } })
     await eventually(() => expect(rig!.interruptTurn).toHaveBeenCalledTimes(1))
-    await eventually(async () => {
-      const drafts = await rig!.drafts()
-      expect(drafts).toHaveLength(1)
-      expect(drafts[0]).toMatchObject({ state: 'waiting' })
-    })
 
+    // Remove the idle-edge subscriber before the turn finishes so delivery depends on the refusal nudge itself.
+    unsub()
     await providerTurn(rig, working, 'completed')
+    await eventually(() =>
+      expect(rig!.host.readStatusSummary(HOST_TEST_SESSION)?.status).not.toBe('working')
+    )
+    expect(rig.dispatch.mock.calls.length).toBe(dispatchedBefore)
+
+    refusal.resolve({ cancelled: false })
 
     await eventually(() => {
       expect(rig!.dispatch.mock.calls.length).toBeGreaterThan(dispatchedBefore)
