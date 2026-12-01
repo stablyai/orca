@@ -2511,6 +2511,10 @@
       "keywordSignIn": "sign in"
     },
     "native-chat": {
+      "agentMessage": {
+        "foldedCount_one": "{{count}} messages",
+        "foldedCount_other": "{{count}} messages"
+      },
       "approval": {
         "allow": "Allow",
         "deny": "Deny",
