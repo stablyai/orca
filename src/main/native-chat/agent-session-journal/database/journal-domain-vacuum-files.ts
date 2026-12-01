@@ -157,7 +157,11 @@ export function removeAbandonedCompactionFiles(
  */
 export function recoverInterruptedVacuumCompaction(
   dbPath: string,
-  options: { platform?: NodeJS.Platform; rename?: (from: string, to: string) => void } = {}
+  options: {
+    platform?: NodeJS.Platform
+    rename?: (from: string, to: string) => void
+    verifyBeforeRemovingBackup?: (dbPath: string) => boolean
+  } = {}
 ): void {
   const dbDir = dirname(dbPath)
   const platform = options.platform ?? process.platform
@@ -173,7 +177,10 @@ export function recoverInterruptedVacuumCompaction(
     console.warn('[agent-session-journal] restored journal database from interrupted swap backup')
   } else if (dbExists && bakExists) {
     try {
-      if (statSync(dbPath).size > 0) {
+      if (
+        statSync(dbPath).size > 0 &&
+        (!options.verifyBeforeRemovingBackup || options.verifyBeforeRemovingBackup(dbPath))
+      ) {
         rmSync(bakPath, { force: true })
       }
     } catch (error) {
@@ -226,22 +233,25 @@ export function checkJournalVacuumDiskSpace(
   }
 
   const tempDirectory = options.tempDirectory ?? resolveSqliteTempDirectory(options.platform)
+  let separateTempDevice = false
   try {
-    if (stat(tempDirectory).dev !== stat(stateDirectory).dev) {
-      const tempFs = statfs(tempDirectory)
-      const tempFreeBytes = Number(tempFs.bavail) * Number(tempFs.bsize)
-      if (tempFreeBytes < requiredBytes) {
-        return {
-          ok: false,
-          directory: tempDirectory,
-          currentDbBytes,
-          requiredBytes,
-          freeBytes: tempFreeBytes
-        }
+    separateTempDevice = stat(tempDirectory).dev !== stat(stateDirectory).dev
+  } catch {
+    // If temp directory cannot be statted, do not falsely block same-volume VACUUM INTO.
+  }
+  if (separateTempDevice) {
+    // Once a distinct volume is established, statfs failure must fail closed rather than bypass headroom.
+    const tempFs = statfs(tempDirectory)
+    const tempFreeBytes = Number(tempFs.bavail) * Number(tempFs.bsize)
+    if (tempFreeBytes < requiredBytes) {
+      return {
+        ok: false,
+        directory: tempDirectory,
+        currentDbBytes,
+        requiredBytes,
+        freeBytes: tempFreeBytes
       }
     }
-  } catch {
-    // If temp directory cannot be statted/statfs'd, do not falsely block same-volume VACUUM INTO.
   }
 
   return { ok: true, currentDbBytes, requiredBytes, freeBytes: dbFreeBytes }

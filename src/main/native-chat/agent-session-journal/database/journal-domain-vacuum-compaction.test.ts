@@ -24,12 +24,15 @@ import {
   readJournalVacuumCompactionEligibility
 } from './journal-domain-vacuum-compaction'
 import {
+  checkJournalVacuumDiskSpace,
   journalDomainCompactionBackupPath,
   journalDomainCompactionTempPath,
   recoverInterruptedVacuumCompaction
 } from './journal-domain-vacuum-files'
 import { JournalSqlActivity } from '../journal-sql-activity'
 import { JournalVacuumCompactionPass } from '../journal-vacuum-compaction-pass'
+import { runJournalSqlWorkerVacuum } from '../journal-sql-worker-vacuum'
+import type { JournalSqlResponse } from '../journal-sql-protocol'
 import { writeJournalDomainCurrentItem } from '../journal-domain-current-item'
 import {
   journalSqlReaderPath,
@@ -258,6 +261,23 @@ describe('journal domain one-time VACUUM INTO compaction and atomic swap', () =>
     if (lowTempDir.status === 'low-disk') {
       expect(lowTempDir.directory).toBe('/fake-separate-tmp')
     }
+
+    // Separate temp-volume statfs error must fail closed rather than bypass the headroom gate.
+    expect(() =>
+      checkJournalVacuumDiskSpace(dbPath, stateDirectory, {
+        tempDirectory: '/fake-unreadable-tmp',
+        stat: (target) =>
+          target === '/fake-unreadable-tmp'
+            ? { size: 0, dev: 999_999 }
+            : { size: statSync(target).size, dev: 1 },
+        statfs: (target) => {
+          if (target === '/fake-unreadable-tmp') {
+            throw Object.assign(new Error('EIO'), { code: 'EIO' })
+          }
+          return { bavail: Math.floor(dbBytes * 10), bsize: 1 }
+        }
+      })
+    ).toThrow('EIO')
   })
 
   it('recovers from crash before swap, dead-PID temp files, Windows mid-swap crash, and Windows swap failure', async () => {
@@ -375,6 +395,78 @@ describe('journal domain one-time VACUUM INTO compaction and atomic swap', () =>
     recoverInterruptedVacuumCompaction(dbPath3, { platform: 'win32' })
     expect(existsSync(bakPath3)).toBe(false)
     expect(existsSync(dbPath3)).toBe(true)
+
+    // 5. Windows double-rename failure: db -> .bak succeeds, compact -> db AND .bak -> db both fail.
+    // Worker must fault without creating an empty DB over `.bak`, preserving user history for next boot.
+    const dir4 = tempStateDir()
+    const dbPath4 = await initializeJournalDomainDatabase(dir4)
+    const opened4 = openJournalDomainDatabase(dbPath4)
+    let liveDb4: Database.Database | undefined = opened4.db
+    const maxRowId4 = seedBloatedStore(liveDb4, 25)
+    setBackfillCursors(liveDb4, maxRowId4, maxRowId4)
+    const before4 = snapshotStore(liveDb4)
+
+    let workerFault: unknown
+    let reopenCalls = 0
+    const replies: JournalSqlResponse[] = []
+    let renameAttempt = 0
+    await runJournalSqlWorkerVacuum(
+      {
+        filename: dbPath4,
+        getDb: () => liveDb4,
+        getReadOnly: () => false,
+        getFault: () => workerFault,
+        setFault: (error) => {
+          workerFault = error
+        },
+        isClosing: () => false,
+        hasActiveWork: () => false,
+        closeCheckpoint: async () => {},
+        closeLiveDb: () => {
+          liveDb4?.close()
+          liveDb4 = undefined
+        },
+        restoreCheckpoint: () => {},
+        reopenWriter: () => {
+          reopenCalls++
+        },
+        closePort: () => {},
+        reply: (response) => {
+          replies.push(response)
+        }
+      },
+      1,
+      { type: 'compact-vacuum', now: 1_700_000_002_000 },
+      {
+        hooks: {
+          platform: 'win32',
+          rename: (from, to) => {
+            renameAttempt++
+            if (renameAttempt >= 2) {
+              throw Object.assign(new Error('EPERM'), { code: 'EPERM' })
+            }
+            renameSync(from, to)
+          }
+        },
+        recover: () => {
+          // Simulate backup remaining locked during immediate worker reopen attempt.
+        }
+      }
+    )
+
+    expect(reopenCalls).toBe(0)
+    expect(workerFault).toBeInstanceOf(Error)
+    expect(replies[0]?.type === 'failed' && replies[0].fatal).toBe(true)
+    expect(existsSync(dbPath4)).toBe(false)
+    expect(existsSync(journalDomainCompactionBackupPath(dbPath4))).toBe(true)
+
+    // Next boot restores `.bak` cleanly with zero data loss.
+    await initializeJournalDomainDatabase(dir4)
+    expect(existsSync(dbPath4)).toBe(true)
+    expect(existsSync(journalDomainCompactionBackupPath(dbPath4))).toBe(false)
+    const restored4 = openJournalDomainDatabase(dbPath4)
+    cleanups.push(() => restored4.db.close())
+    expect(snapshotStore(restored4.db)).toEqual(before4)
   })
 
   it('aborts cleanly as busy when another SQLite connection holds the database open', async () => {
@@ -445,6 +537,10 @@ describe('journal domain one-time VACUUM INTO compaction and atomic swap', () =>
     // Readers and writers continue working transparently against the swapped DB.
     expect(await database.sessionEpoch('chat-1')).toBe('epoch-1')
     expect(await database.sessionEpoch('chat-2')).toBe('epoch-2')
+    // Synchronous admission check: a read started right before suspendForSwap blocks suspension atomically.
+    const inFlightRead = database.sessionEpoch('chat-1')
+    expect(await database.readers.suspendForSwap()).toBeNull()
+    expect(await inFlightRead).toBe('epoch-1')
     const reopenedSession = await database.openSession({
       sessionId: 'chat-3',
       workspaceId: 'ws-1',
@@ -501,7 +597,7 @@ describe('journal domain one-time VACUUM INTO compaction and atomic swap', () =>
     expect(compactCalls).toBe(0)
     expect(pass.pendingShutdown).toBe(true)
 
-    // Verify swapped DB opens cleanly under v1.4.265's exact open & migration invariants.
+    // Verify finishClose() itself compacts the store at shutdown when never manually compacted.
     const database = await JournalSqlDatabase.open(stateDirectory, {
       writerPath: journalSqlWorkerPath(),
       readerPath: journalSqlReaderPath(),
@@ -510,7 +606,8 @@ describe('journal domain one-time VACUUM INTO compaction and atomic swap', () =>
       },
       vacuumIdleQuiesceMs: 0
     })
-    expect((await database.runVacuumCompaction()).status).toBe('compacted')
+    database.setSessionActive('chat-1', true)
+    expect(await database.sessionEpoch('chat-1')).toBe('epoch-1')
     await database.close()
 
     expect(statSync(dbPath).size).toBeLessThan(beforeSize / 2)
@@ -519,6 +616,11 @@ describe('journal domain one-time VACUUM INTO compaction and atomic swap', () =>
     cleanups.push(() => v265Db.close())
     expect(v265Db.pragma('user_version', { simple: true })).toBe(2)
     expect(v265Db.pragma('auto_vacuum', { simple: true })).toBe(2)
+    expect(
+      v265Db
+        .prepare('SELECT value FROM agent_session_store_meta WHERE key=?')
+        .get(JOURNAL_COMPACTION_V1_DONE)
+    ).toBeDefined()
     v265Db.pragma('foreign_keys = ON')
     v265Db.pragma('journal_mode = WAL')
     expect(v265Db.prepare('PRAGMA quick_check').all()).toEqual([{ quick_check: 'ok' }])

@@ -29,12 +29,15 @@ import {
 import { JOURNAL_LEGACY_SOURCE_RECEIPT } from './journal-legacy-source-receipt'
 import { captureJournalLegacySourceReceipt } from './journal-legacy-source-capture'
 import { isProcessDead, recoverInterruptedVacuumCompaction } from './journal-domain-vacuum-files'
+import { hasCompactedDatabaseMarker } from './journal-domain-vacuum-verify'
 
 /** Run once on the writer worker, before opening its steady-state writable connection. */
 export async function initializeJournalDomainDatabase(stateDirectory: string): Promise<string> {
   const destination = journalDomainDatabasePath(stateDirectory)
   mkdirSync(stateDirectory, { recursive: true })
-  recoverInterruptedVacuumCompaction(destination)
+  recoverInterruptedVacuumCompaction(destination, {
+    verifyBeforeRemovingBackup: hasCompactedDatabaseMarker
+  })
   try {
     removeAbandonedInitializers(stateDirectory)
   } catch (error) {

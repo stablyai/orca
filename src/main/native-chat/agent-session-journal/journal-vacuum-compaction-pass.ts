@@ -9,11 +9,14 @@ const LOW_DISK_INITIAL_BACKOFF_MS = 10 * MINUTE
 export const DEFAULT_VACUUM_IDLE_QUIESCE_MS = 45_000
 
 /**
- * Coordinates the one-time post-backfill `VACUUM INTO` + atomic swap from the maintenance owner.
- * Never runs while sessions or foreground work are active; defers to shutdown if kept busy.
+ * Tracks eligibility for the one-time post-backfill `VACUUM INTO` + atomic swap from the
+ * maintenance owner. Periodic ticks observe completion of both backfill cursors without blocking
+ * live foreground typing, streaming, or chat opens; execution runs at shutdown once sessions and
+ * readers are closed (or when explicitly triggered via `runWhenIdle`).
  */
 export class JournalVacuumCompactionPass {
   private done = false
+  private checked = false
   private readyRowId: number | undefined
   private lowDiskSkipped = false
   private retryAt = 0
@@ -41,6 +44,10 @@ export class JournalVacuumCompactionPass {
     )
   }
 
+  get needsShutdownCheck(): boolean {
+    return !this.done && !this.lowDiskSkipped && !this.checked
+  }
+
   get minCursorRowId(): number | undefined {
     return this.readyRowId
   }
@@ -49,9 +56,13 @@ export class JournalVacuumCompactionPass {
     this.done = true
   }
 
-  /** Cheap O(1) meta/rowid eligibility check called on periodic ticks; no-ops once done. */
-  async checkEligibility(): Promise<boolean> {
-    if (this.done || this.stopped.aborted || performance.now() < this.retryAt) {
+  /** Cheap O(1) meta/rowid eligibility check; no-ops once done. */
+  async checkEligibility(options: { ignoreStopped?: boolean } = {}): Promise<boolean> {
+    if (
+      this.done ||
+      (!options.ignoreStopped && this.stopped.aborted) ||
+      performance.now() < this.retryAt
+    ) {
       return false
     }
     if (this.readyRowId !== undefined) {
@@ -66,6 +77,7 @@ export class JournalVacuumCompactionPass {
     ) {
       throw new Error('journal writer returned no vacuum compaction state')
     }
+    this.checked = true
     if (state.status === 'done') {
       this.done = true
       return false
@@ -109,6 +121,12 @@ export class JournalVacuumCompactionPass {
         this.lowDiskSkipped = true
         this.retryAt = performance.now() + this.lowDiskRetryDelayMs
         this.lowDiskRetryDelayMs = Math.min(this.lowDiskRetryDelayMs * 2, MAX_BACKOFF_MS)
+        return
+      }
+      if (
+        this.stopped.aborted ||
+        (result.status === 'busy' && result.reason === 'closed-or-compacting')
+      ) {
         return
       }
       this.backoff()
@@ -175,10 +193,16 @@ export async function runShutdownJournalVacuumCompaction(
   compactVacuum: JournalVacuumSwapHost['compactVacuum'],
   onError: (error: unknown) => void
 ): Promise<void> {
-  if (!pass?.pendingShutdown) {
+  if (!pass) {
     return
   }
   try {
+    if (pass.needsShutdownCheck) {
+      await pass.checkEligibility({ ignoreStopped: true })
+    }
+    if (!pass.pendingShutdown) {
+      return
+    }
     const result = await compactVacuum({
       allowTrailingNewRows: true,
       minCursorRowId: pass.minCursorRowId

@@ -5,6 +5,23 @@ import { JOURNAL_DOMAIN_SCHEMA_VERSION } from './journal-domain-migrations'
 /** Meta stamp written inside the compacted copy once verified so compaction runs at most once. */
 export const JOURNAL_COMPACTION_V1_DONE = 'journal.compaction.v1_done'
 
+/** Defense-in-depth check before deleting a leftover Windows `.bak` on startup. */
+export function hasCompactedDatabaseMarker(dbPath: string): boolean {
+  try {
+    const db = new Database(dbPath, { readonly: true, fileMustExist: true })
+    try {
+      const row = db
+        .prepare('SELECT value FROM agent_session_store_meta WHERE key=?')
+        .get(JOURNAL_COMPACTION_V1_DONE)
+      return typeof row?.value === 'string' && row.value.length > 0
+    } finally {
+      db.close()
+    }
+  } catch {
+    return false
+  }
+}
+
 export type ExpectedParityCounts = { journalItems: number; records: number; chatState: number }
 
 export function readJournalParityCounts(db: Database.Database): ExpectedParityCounts {

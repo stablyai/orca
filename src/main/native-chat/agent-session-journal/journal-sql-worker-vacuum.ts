@@ -1,9 +1,12 @@
+import { existsSync } from 'node:fs'
 import type Database from '../../sqlite/sync-database'
 import { openJournalDomainDatabase } from './database/journal-domain-database'
 import {
   compactAndSwapJournalDomainDatabase,
-  type JournalVacuumCompactionResult
+  type JournalVacuumCompactionResult,
+  type JournalVacuumSwapHooks
 } from './database/journal-domain-vacuum-compaction'
+import { recoverInterruptedVacuumCompaction } from './database/journal-domain-vacuum-files'
 import { journalSqlFailure } from './journal-sql-failure'
 import type { JournalSqlRequest, JournalSqlResponse } from './journal-sql-protocol'
 
@@ -27,7 +30,8 @@ export type JournalSqlWorkerVacuumHost = {
 export async function runJournalSqlWorkerVacuum(
   host: JournalSqlWorkerVacuumHost,
   id: number,
-  command: Extract<JournalSqlRequest['command'], { type: 'compact-vacuum' }>
+  command: Extract<JournalSqlRequest['command'], { type: 'compact-vacuum' }>,
+  options: { hooks?: JournalVacuumSwapHooks; recover?: (dbPath: string) => void } = {}
 ): Promise<void> {
   const initialDb = host.getDb()
   if (host.getFault() || !initialDb) {
@@ -76,7 +80,7 @@ export async function runJournalSqlWorkerVacuum(
       },
       allowTrailingNewRows: command.allowTrailingNewRows,
       minCursorRowId: command.minCursorRowId,
-      hooks: { now: command.now }
+      hooks: { now: command.now, ...options.hooks }
     })
   } catch (error) {
     compactionError = error
@@ -84,6 +88,16 @@ export async function runJournalSqlWorkerVacuum(
 
   if (closedLiveDb) {
     try {
+      // Never open a missing path: on Windows double-rename failure, creating an empty DB
+      // would cause next-boot recovery to discard the real database preserved in `.bak`.
+      if (!existsSync(host.filename)) {
+        ;(options.recover ?? recoverInterruptedVacuumCompaction)(host.filename)
+      }
+      if (!existsSync(host.filename)) {
+        throw new Error(
+          'journal database missing after swap; backup preserved for next-boot recovery'
+        )
+      }
       host.reopenWriter(openJournalDomainDatabase(host.filename))
     } catch (reopenError) {
       host.setFault(reopenError)

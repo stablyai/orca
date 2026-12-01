@@ -141,7 +141,6 @@ export class JournalSqlBackgroundMaintenance {
           this.report(error)
         }
       }
-      await this.vacuumCompaction?.runWhenIdle()
     }
   }
 
