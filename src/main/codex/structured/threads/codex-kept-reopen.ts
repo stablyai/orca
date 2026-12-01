@@ -43,6 +43,7 @@ export async function reopenKeptCodexState(input: {
     reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'itemBody' | 'visitItems'>
   } | null
   timeoutMs: number
+  signal?: AbortSignal
   /** Present for a run rebuilt from Codex: its helpers are rebuilt too. */
   helpers?: {
     leads: KeptCodexHelperLeads
@@ -57,7 +58,7 @@ export async function reopenKeptCodexState(input: {
     chatKey: input.sessionId,
     helpersLater: helpers !== undefined
   })
-  if (!helpers) {
+  if (!helpers || input.signal?.aborted) {
     return kept
   }
   // Read before the import rewrites rows: live output continues what was saved, as on a replay.
@@ -81,6 +82,7 @@ export async function reopenKeptCodexState(input: {
     ...(helpers.leads.turnStarts ? { primaryTurnStarts: helpers.leads.turnStarts } : {}),
     ...(helpers.executions ? { executions: helpers.executions } : {}),
     catchUp: helpers.catchUp,
+    ...(input.signal ? { signal: input.signal } : {}),
     onError: input.onError
   })
   const read = new Set(kept.turns.map(({ threadId }) => threadId))
@@ -89,6 +91,7 @@ export async function reopenKeptCodexState(input: {
     translator: input.translator,
     threadIds: rebuilt.filter((threadId) => !read.has(threadId)),
     timeoutMs: input.timeoutMs,
+    ...(input.signal ? { signal: input.signal } : {}),
     onError: input.onError
   })
   // Seeded from the rows the rebuild just repaired, so live output continues what Codex had.

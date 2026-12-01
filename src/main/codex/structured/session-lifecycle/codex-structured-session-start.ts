@@ -186,14 +186,24 @@ export async function openCodexStructuredSession(
             threadId: opened.threadId,
             journal: events?.journalHistory?.() ?? null,
             timeoutMs: deps.requestTimeoutMs ?? DEFAULT_CODEX_REQUEST_TIMEOUT_MS,
+            signal: openInput.signal,
             // A shared server's helpers are rebuilt from Codex's history as the chat's thread was.
             ...(rebuilt && events
               ? {
                   helpers: {
                     leads,
                     executions: start.subagentExecutions,
-                    catchUp: (threadId, helper, onSpawn, onTurnIds) =>
-                      catchUp(events, threadId, { liveTurns: true, helper, onSpawn, onTurnIds })
+                    catchUp: (threadId, helper, onSpawn, onTurnIds, timeoutMs) =>
+                      catchUp(events, threadId, {
+                        liveTurns: true,
+                        helper,
+                        onSpawn,
+                        onTurnIds,
+                        timeoutMs:
+                          deps.requestTimeoutMs !== undefined
+                            ? Math.min(deps.requestTimeoutMs, timeoutMs)
+                            : timeoutMs
+                      })
                   }
                 }
               : {}),

@@ -81,14 +81,15 @@ export async function readBounded<T, R>(
   items: readonly T[],
   limit: number,
   deadline: number,
-  read: (item: T, remainingMs: number) => Promise<R>
+  read: (item: T, remainingMs: number) => Promise<R>,
+  signal?: AbortSignal
 ): Promise<(R | undefined)[]> {
   const results: (R | undefined)[] = Array.from({ length: items.length }, () => undefined)
   let next = 0
   const worker = async (): Promise<void> => {
     for (let at = next++; at < items.length; at = next++) {
       const remainingMs = deadline - Date.now()
-      if (remainingMs <= 0) {
+      if (signal?.aborted || remainingMs <= 0) {
         return
       }
       results[at] = await read(items[at]!, remainingMs)

@@ -185,7 +185,11 @@ export async function catchUpCodexThread(input: {
       }
       const expectedCursor = view.physicalCursor
       const missing = paginate
-        ? await discoverCodexHistory(read, view)
+        ? await discoverCodexHistory(
+            read,
+            view,
+            input.helper ? { stopAtCovered: true, stopAtSettled: true } : undefined
+          )
         : {
             pages: [],
             order: [...seen],

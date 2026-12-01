@@ -105,3 +105,97 @@ it("restores only a helper's changed turn, however long its history", async () =
     expect(restores).toHaveBeenCalledTimes(1)
   }
 })
+
+it('bounds helper summary page scans at inherited or settled history instead of walking every page', async () => {
+  const makeTurns = (prefix: string, count: number, startSec: number) =>
+    Array.from({ length: count }, (_, at) => ({
+      id: `${prefix}-${at}`,
+      status: 'completed',
+      itemsView: 'full',
+      startedAt: startSec + at,
+      completedAt: startSec + at,
+      items: [{ type: 'agentMessage', id: `m-${prefix}-${at}`, text: `answer ${prefix}-${at}` }]
+    }))
+
+  for (const parentTurnCount of [200, 1_000]) {
+    const c = await chat({ now: 1_700_000_000_000 })
+    const parentTurns = makeTurns('p', parentTurnCount, 1_700_000_000)
+    const helperTurns = makeTurns('h', 5, 1_700_010_000)
+    const base = codexWith([...parentTurns, ...helperTurns])
+    let summaryPages = 0
+    const connection = {
+      request: async (method: string, params?: Record<string, unknown>) => {
+        if (method === 'thread/turns/list' && params?.itemsView === 'summary') {
+          summaryPages++
+        }
+        return base.request(method, params)
+      }
+    }
+    await catchUpCodexThread({
+      connection,
+      threadId: 'helper-inherited',
+      sessionId: SESSION,
+      sink: c.deferred.sink,
+      liveTurns: true,
+      helper: {
+        turnScope: () => AGENT_JOURNAL_THREAD_SCOPE,
+        linkage: () => ({ agentId: 'helper-inherited', producerKind: 'agent' }),
+        inherited: new Set(parentTurns.map((t) => t.id))
+      }
+    })
+    await c.deferred.drained()
+    expect(summaryPages).toBe(1)
+  }
+
+  for (const ownTurnCount of [250, 600]) {
+    const c = await chat({ now: 1_700_000_000_000 })
+    const ownTurns = makeTurns('s', ownTurnCount, 1_700_000_000)
+    await catchUpCodexThread({
+      connection: codexWith(ownTurns),
+      threadId: 'helper-settled',
+      sessionId: SESSION,
+      sink: c.deferred.sink,
+      liveTurns: true,
+      helper: {
+        turnScope: () => AGENT_JOURNAL_THREAD_SCOPE,
+        linkage: () => ({ agentId: 'helper-settled', producerKind: 'agent' })
+      }
+    })
+    await c.deferred.drained()
+
+    const updated = [
+      ...ownTurns,
+      {
+        id: 's-new',
+        status: 'completed',
+        itemsView: 'full',
+        startedAt: 1_700_020_000,
+        completedAt: 1_700_020_000,
+        items: [{ type: 'agentMessage', id: 'm-s-new', text: 'latest' }]
+      }
+    ]
+    const base = codexWith(updated)
+    let summaryPages = 0
+    const connection = {
+      request: async (method: string, params?: Record<string, unknown>) => {
+        if (method === 'thread/turns/list' && params?.itemsView === 'summary') {
+          summaryPages++
+        }
+        return base.request(method, params)
+      }
+    }
+    await catchUpCodexThread({
+      connection,
+      threadId: 'helper-settled',
+      sessionId: SESSION,
+      sink: c.deferred.sink,
+      liveTurns: true,
+      helper: {
+        turnScope: () => AGENT_JOURNAL_THREAD_SCOPE,
+        linkage: () => ({ agentId: 'helper-settled', producerKind: 'agent' })
+      }
+    })
+    await c.deferred.drained()
+    expect(summaryPages).toBeLessThanOrEqual(2)
+  }
+})

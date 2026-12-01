@@ -90,14 +90,25 @@ export function codexTurnStarts(turns: readonly Record<string, unknown>[]): Map<
   )
 }
 
+/** Hard ceiling on summary pages walked in one catch-up (3,200 turns at limit=100). */
+export const CODEX_HISTORY_MAX_DISCOVERY_PAGES = 32
+
 /** Known identities exclude themselves, never the older gaps behind them. */
 export async function discoverCodexHistory(
   input: CodexHistoryRead,
-  anchor: CodexHistoryJournalView
+  anchor: CodexHistoryJournalView,
+  options?: {
+    /** Stop paging once a covered (inherited parent) turn is reached. */
+    stopAtCovered?: boolean
+    /** Stop paging after a full settled page once every open-tool turn has been seen. */
+    stopAtSettled?: boolean
+    maxPages?: number
+  }
 ) {
   if (anchor.unresolvedOrigin) {
     throw new Error('no-legacy-origin')
   }
+  const maxPages = options?.maxPages ?? CODEX_HISTORY_MAX_DISCOVERY_PAGES
   const pages: MissingPage[] = []
   const seen = new Set<string>()
   /** Codex's start (seconds) of each turn it lists. */
@@ -106,21 +117,33 @@ export async function discoverCodexHistory(
   let cursor: string | null = null
   let count = 0
   let knownNewer = false
+  let openToolsSeen = 0
   do {
     if (cursors.has(cursor)) {
       throw new Error('invalid-cursor')
     }
+    if (cursors.size >= maxPages) {
+      throw new Error('too-large')
+    }
     cursors.add(cursor)
     const page = await readPage(input, cursor, 'summary')
     const selected = new Set<string>()
+    let hitCovered = false
     for (const turn of page.turns) {
       const id = turnId(turn)
       if (seen.has(id)) {
         throw new Error('repeated-turn')
       }
       seen.add(id)
+      if (anchor.openTools?.has(id)) {
+        openToolsSeen++
+      }
       if (typeof turn.startedAt === 'number') {
         starts.set(id, turn.startedAt)
+      }
+      if (options?.stopAtCovered && anchor.covered?.has(id)) {
+        hitCovered = true
+        continue
       }
       const missingAnswer =
         !anchor.assistants?.has(id) &&
@@ -143,6 +166,15 @@ export async function discoverCodexHistory(
     }
     if (selected.size) {
       pages.push({ cursor, ids: page.ids, selected, next: page.next })
+    }
+    if (
+      hitCovered ||
+      (options?.stopAtSettled &&
+        selected.size === 0 &&
+        knownNewer &&
+        openToolsSeen >= (anchor.openTools?.size ?? 0))
+    ) {
+      break
     }
     cursor = page.next
     await setImmediate()
