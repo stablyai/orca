@@ -114,7 +114,7 @@ function stageSlot(templateDir, target, slotDir) {
     )
   }
   // Hashed like a desktop slot without the optional browser, which this tarball omits.
-  const version = computeOrcadFullVersion(slotDir, { target })
+  const version = computeOrcadFullVersion(slotDir, { target, agentBrowserFilename: null })
   writeFileSync(join(slotDir, ORCAD_VERSION_FILENAME), `${version}\n`)
   return version
 }

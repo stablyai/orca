@@ -10,8 +10,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServiceState
       !this.grokOnlyFetchQueued &&
       !this.cursorOnlyFetchQueued &&
       !this.openCodeGoOnlyFetchQueued &&
-      !this.zcodeOnlyFetchQueued &&
-      !this.antigravityOnlyFetchQueued
+      !this.zcodeOnlyFetchQueued
     ) {
       return Promise.resolve()
     }
@@ -30,8 +29,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServiceState
       this.grokOnlyFetchQueued ||
       this.cursorOnlyFetchQueued ||
       this.openCodeGoOnlyFetchQueued ||
-      this.zcodeOnlyFetchQueued ||
-      this.antigravityOnlyFetchQueued
+      this.zcodeOnlyFetchQueued
     ) {
       return
     }
@@ -40,6 +38,33 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServiceState
     for (const resolve of resolvers) {
       resolve()
     }
+  }
+
+  protected waitForAntigravityFetchIdle(): Promise<void> {
+    if (!this.isAntigravityFetching && !this.antigravityFetchQueued) {
+      return Promise.resolve()
+    }
+    return new Promise((resolve) => {
+      this.antigravityFetchIdleResolvers.push(resolve)
+    })
+  }
+
+  protected resolveAntigravityFetchIdleWaiters(): void {
+    if (this.isAntigravityFetching || this.antigravityFetchQueued) {
+      return
+    }
+    const resolvers = this.antigravityFetchIdleResolvers
+    this.antigravityFetchIdleResolvers = []
+    for (const resolve of resolvers) {
+      resolve()
+    }
+  }
+
+  protected abortAntigravityUsageFetch(): void {
+    this.antigravityUsageAbortController.abort()
+    this.antigravityUsageAbortController = new AbortController()
+    this.antigravityFetchQueued = null
+    this.antigravityFetchStartedAt = 0
   }
 
   protected beginFetchCycle(): AbortController {
@@ -69,6 +94,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServiceState
       controller.abort()
     }
     this.activeFetchAbortControllers.clear()
+    this.abortAntigravityUsageFetch()
   }
 
   protected clearQueuedFetches(): void {
@@ -79,13 +105,18 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServiceState
     this.cursorOnlyFetchQueued = false
     this.openCodeGoOnlyFetchQueued = false
     this.zcodeOnlyFetchQueued = false
-    this.antigravityOnlyFetchQueued = false
+    this.antigravityFetchQueued = null
   }
 
   protected resolveAndClearFetchIdleWaiters(): void {
     const resolvers = this.fetchIdleResolvers
     this.fetchIdleResolvers = []
     for (const resolve of resolvers) {
+      resolve()
+    }
+    const antigravityResolvers = this.antigravityFetchIdleResolvers
+    this.antigravityFetchIdleResolvers = []
+    for (const resolve of antigravityResolvers) {
       resolve()
     }
   }

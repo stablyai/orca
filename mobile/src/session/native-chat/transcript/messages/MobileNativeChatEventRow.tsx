@@ -1,13 +1,17 @@
 import type { ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronRight, X } from 'lucide-react-native'
-import { AGENT_WORKING_COLOR, WorkingRing } from '../../../../agents/presentation/AgentStateDot'
+import { WorkingRing } from '../../../../agents/presentation/AgentStateDot'
 import { radii, spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
 import { useMobileNativeChatMessageTimeLabel } from './MobileNativeChatMessageTime'
-import { scaledType } from './mobile-native-chat-message-styles'
+import {
+  scaledType,
+  TRANSCRIPT_GLYPH_SLOT,
+  TRANSCRIPT_TEXT_INDENT
+} from './mobile-native-chat-message-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 
 const ROW_SIZE = 13
@@ -39,7 +43,7 @@ function MobileNativeChatEventIcon({
       {badge ? (
         <View style={styles.badge}>
           {badge === 'running' ? (
-            <WorkingRing color={AGENT_WORKING_COLOR} style={styles.spinner} />
+            <WorkingRing color={colors.agentWorking} style={styles.spinner} />
           ) : (
             <View style={styles.failed}>
               <X size={6} color={colors.bgBase} strokeWidth={4} />
@@ -127,7 +131,7 @@ export function MobileNativeChatEventRow({
           pointerEvents="none"
           accessible={!toggles && state !== null}
           accessibilityLabel={!toggles && state ? state : undefined}
-          style={[styles.icon, line]}
+          style={[styles.icon, styles.glyphSlot, line]}
         >
           <MobileNativeChatEventIcon badge={badge} wide={wideIcon}>
             {icon}
@@ -181,7 +185,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     position: 'relative',
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 6
+    gap: spacing.xsm
   },
   toggle: {
     position: 'absolute',
@@ -193,6 +197,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   pressed: { backgroundColor: colors.translucentFill },
   icon: { flexShrink: 0, justifyContent: 'center' },
+  // The transcript's 24 pt glyph slot; with the row's 6 pt gap its words start 8 past it.
+  glyphSlot: {
+    width: TRANSCRIPT_GLYPH_SLOT,
+    alignItems: 'center',
+    marginRight: spacing.sm - spacing.xsm
+  },
   chevronOpen: { transform: [{ rotate: '90deg' }] },
   wordsBox: { flexShrink: 1, minWidth: 0 },
   stack: { flex: 1, minWidth: 0 },
@@ -203,9 +213,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   action: { flexShrink: 0, justifyContent: 'center' },
   spacer: { flex: 1, minWidth: spacing.sm },
   time: { flexShrink: 0, color: colors.textMuted, fontVariant: ['tabular-nums'] },
-  // Indented under the words, past the 14pt mark and its gap.
+  // Indented under the words, on the transcript's text column.
   details: {
-    marginLeft: ICON + 6,
+    marginLeft: TRANSCRIPT_TEXT_INDENT,
     marginTop: spacing.xxs,
     marginBottom: spacing.xs,
     paddingHorizontal: spacing.sm,

@@ -17,14 +17,15 @@ import {
   type AntigravityUsageEnabledResolver,
   type ClaudeOAuthUsageEnabledResolver,
   type MuseUsageEnabledResolver,
-  type InternalRateLimitState,
   type ProviderUsagePolicyResolver,
   type ZcodePlanRateLimitConfig,
   type InactiveCodexAccountInfo
 } from './service-types'
-import { GATED_PROVIDER_STATE_SLOTS } from './provider-usage-gate'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
-import type { LocalAccountRuntimeTarget } from '../../../shared/agent-accounts/local-account-runtime'
+import {
+  localAccountRuntimeTargetKey,
+  type LocalAccountRuntimeTarget
+} from '../../../shared/agent-accounts/local-account-runtime'
 import {
   type ClaudeAccountSelectionTarget,
   normalizeClaudeAccountSelectionTarget
@@ -123,43 +124,13 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   }
 
   reconcileProviderUsage(options: { triggerRefresh?: boolean } = {}): boolean {
-    const nextState: InternalRateLimitState = { ...this.state }
-    let stateChanged = false
-    let reEnabled = false
-
-    for (const [provider, slot] of GATED_PROVIDER_STATE_SLOTS) {
-      const policy = this.getProviderUsagePolicy(provider)
-      const previousPolicy = this.providerUsageGate.recordPolicyTransition(provider, policy)
-      const disabledSnapshot = providerDisabledUsageSnapshot(provider)
-      if (policy === 'disabled') {
-        if (this.state[slot] !== disabledSnapshot) {
-          this.providerUsageGate.suspendReading(provider, this.state[slot])
-          this.abortProviderUsage(provider)
-          this.activeFailureStreakByProvider[provider] = 0
-          nextState[slot] = disabledSnapshot
-          stateChanged = true
-        }
-        continue
+    const { nextState, stateChanged, reEnabled } = this.providerUsageGate.reconcileState(
+      this.state,
+      this.usageViewers > 0,
+      (provider) => {
+        this.activeFailureStreakByProvider[provider] = 0
       }
-      if (policy === 'configured-only' && previousPolicy === 'enabled') {
-        this.abortProviderUsage(provider)
-      }
-      if (policy === 'enabled' && (provider === 'opencode-go' || provider === 'zcode')) {
-        this.providerUsageGate.clearConfiguredOnlySkipped(provider)
-      }
-      if (
-        policy === 'configured-only' &&
-        (provider === 'opencode-go' || provider === 'zcode') &&
-        this.providerUsageGate.isConfiguredOnlySkipped(provider)
-      ) {
-        continue
-      }
-      if (this.state[slot] === disabledSnapshot) {
-        nextState[slot] = this.providerUsageGate.takeSuspendedReading(provider)
-        stateChanged = true
-        reEnabled = true
-      }
-    }
+    )
 
     if (stateChanged) {
       this.updateState(nextState)
@@ -181,14 +152,24 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   }
 
   setAntigravityFetchTarget(target: LocalAccountRuntimeTarget): void {
+    const changed =
+      localAccountRuntimeTargetKey(this.antigravityFetchTarget) !==
+      localAccountRuntimeTargetKey(target)
     this.antigravityFetchTarget = target
+    if (!changed) {
+      return
+    }
+    this.abortAntigravityUsageFetch()
+    this.antigravityFetchGeneration += 1
+    this.activeFailureStreakByProvider.antigravity = 0
+    if (this.state.antigravity !== null) {
+      this.updateState({ ...this.state, antigravity: null })
+    }
   }
 
   discardAntigravityUsage(): void {
-    this.antigravityUsageAbortController.abort()
-    this.antigravityUsageAbortController = new AbortController()
+    this.abortAntigravityUsageFetch()
     this.antigravityFetchGeneration += 1
-    this.antigravityOnlyFetchQueued = false
     this.activeFailureStreakByProvider.antigravity = 0
     if (this.state.antigravity !== null) {
       this.updateState({ ...this.state, antigravity: null })

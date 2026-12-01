@@ -30,8 +30,6 @@ export function buildFullCycleStartState(options: {
   miniMaxDisabled: boolean
   miniMaxConfigChanged: boolean
   grokDisabled: boolean
-  antigravityEnabled: boolean
-  antigravityFetchGated: boolean
   cursorDisabled: boolean
   zcodeSkipped: boolean
   zcodeConfigChanged: boolean
@@ -74,11 +72,6 @@ export function buildFullCycleStartState(options: {
       options.miniMaxConfigChanged
     ),
     grok: startSlot(options.grokDisabled, 'grok', previousState.grok),
-    antigravity: !options.antigravityEnabled
-      ? null
-      : options.antigravityFetchGated
-        ? previousState.antigravity
-        : withFetchingStatus(previousState.antigravity, 'antigravity'),
     cursor: startSlot(options.cursorDisabled, 'cursor', previousState.cursor),
     zcode: startSlot(options.zcodeSkipped, 'zcode', previousState.zcode, options.zcodeConfigChanged)
   }

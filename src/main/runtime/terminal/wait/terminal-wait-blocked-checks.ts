@@ -8,6 +8,7 @@ import {
   resetWaitBlockedCarry,
   type WaitBlockedCheckState
 } from './wait-blocked-check-state'
+import { readTerminalTailPreview } from '../output/tail/terminal-tail-state'
 import {
   computeTerminalTailWaitState,
   tailGainedNewerBlockedReason
@@ -81,10 +82,8 @@ export abstract class OrcaRuntimeWithScheduleWaitBlockedCheck extends OrcaRuntim
       resetWaitBlockedCarry(state.appended)
       return
     }
-    const nextWaitState = computeTerminalTailWaitState(
-      pty.tailBuffer,
-      pty.tailPartialLine,
-      pty.preview
+    const nextWaitState = computeTerminalTailWaitState(pty.tailBuffer, pty.tailPartialLine, () =>
+      readTerminalTailPreview(pty)
     )
     const previousWaitState = state.lastWaitState ?? {
       waitText: '',
@@ -136,10 +135,8 @@ export abstract class OrcaRuntimeWithScheduleWaitBlockedCheck extends OrcaRuntim
       this.waitBlockedCheckStateByPtyId.set(ptyId, state)
     }
     if (state.lastWaitState === null) {
-      state.lastWaitState = computeTerminalTailWaitState(
-        pty.tailBuffer,
-        pty.tailPartialLine,
-        pty.preview
+      state.lastWaitState = computeTerminalTailWaitState(pty.tailBuffer, pty.tailPartialLine, () =>
+        readTerminalTailPreview(pty)
       )
     }
   }

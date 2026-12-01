@@ -20,7 +20,7 @@ const TARGET_USAGE_READ_TIMEOUT_MS = 30_000
 
 const PROVIDERS: readonly RuntimeTargetUsageProvider[] = ['claude', 'codex']
 
-type ProviderRead = { reading: ProviderRateLimits | null; readingAccountId?: string }
+type ProviderRead = { reading: ProviderRateLimits | null; readingAccountId?: string | null }
 
 export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAccountRefresh {
   /** A WSL distro's selected-account readings; never switches this desktop's fetch target or publishes state (#42644). */
@@ -45,7 +45,11 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
       const { reading, readingAccountId } = reads[index]
       // Why: the resolver's own account wins; otherwise only an unchanged selection proves whose reading it is.
       const accountId =
-        readingAccountId ?? (before[provider] === after[provider] ? after[provider] : undefined)
+        readingAccountId !== undefined
+          ? readingAccountId
+          : before[provider] === after[provider]
+            ? after[provider]
+            : undefined
       if (accountId !== undefined) {
         result[provider] = { accountId, reading }
       }

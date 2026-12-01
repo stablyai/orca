@@ -1,10 +1,11 @@
 import { themedStyleSheet } from '../theme/themed-styles'
 import { COMPOSER_TEXT_SIZE } from '../components/composer-input/composer-input-styles'
 import { LIST_ROW_PADDING } from '../components/list/ListGroup'
-import { radii, spacing, typography } from '../theme/mobile-theme'
+import { layout, radii, spacing, typography } from '../theme/mobile-theme'
 
 export const automationStylesSheet = themedStyleSheet((colors) => ({
-  screen: { flex: 1, backgroundColor: colors.bgBase },
+  // Grey under white groups in light, as Settings and MCP do.
+  screen: { flex: 1, backgroundColor: colors.groupedPage },
   // Inset like Source Control's switch under its bar.
   tabs: { marginHorizontal: spacing.md, marginTop: spacing.sm, backgroundColor: colors.bgPanel },
   // Settings-style pages: sections carry their own spacing, as SettingsScreen's do.
@@ -15,10 +16,10 @@ export const automationStylesSheet = themedStyleSheet((colors) => ({
     paddingBottom: spacing.xl
   },
   bottomBar: {
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: layout.screenInset,
     paddingTop: spacing.sm,
     paddingBottom: spacing.md,
-    backgroundColor: colors.bgBase
+    backgroundColor: colors.groupedPage
   },
   meta: { color: colors.textSecondary, fontSize: typography.metaSize, lineHeight: 18 },
   error: { color: colors.statusRed, fontSize: typography.bodySize, lineHeight: 21 },

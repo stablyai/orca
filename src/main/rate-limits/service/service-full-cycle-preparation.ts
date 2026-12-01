@@ -1,5 +1,4 @@
 import { RateLimitServiceFetchPolicy } from './service-fetch-policy'
-import { prepareAntigravityUsageFetch } from './service-antigravity-usage-fetch'
 import type { FetchAllCyclePrepared } from './full-cycle-prepared'
 import type { GatedUsageProvider } from './service-types'
 import { buildFullCycleStartState, resolveZcodePlanCredential } from './full-cycle-start-state'
@@ -154,11 +153,6 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       this.zcodeFetchGeneration
     ]
     const zcodePlanCredential = resolveZcodePlanCredential(zcodePlanConfigResult)
-    const antigravityEnabled = this.isAntigravityUsageEnabled()
-    const antigravityGeneration = this.antigravityFetchGeneration
-    const antigravityFetchGated =
-      !antigravityEnabled ||
-      (!options?.force && this.shouldSkipAutomatedFetch('antigravity', previousState.antigravity))
     this.updateState(
       buildFullCycleStartState({
         previousState,
@@ -171,22 +165,12 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
         miniMaxDisabled,
         miniMaxConfigChanged,
         grokDisabled,
-        antigravityEnabled,
-        antigravityFetchGated,
         cursorDisabled,
         zcodeSkipped,
         zcodeConfigChanged,
         withFetchingStatus: (limits, provider) => this.withFetchingStatus(limits, provider)
       })
     )
-    const antigravityResultPromise = prepareAntigravityUsageFetch({
-      signal: this.antigravityUsageFetchSignal(signal),
-      enabled: antigravityEnabled,
-      gated: antigravityFetchGated,
-      previous: previousState.antigravity,
-      target: this.antigravityFetchTarget,
-      networkProxySettings: this.networkProxySettingsResolver?.()
-    })
     const missingWslCodexHome =
       codexFetchGated || codexHomePath ? null : this.getMissingWslCodexHomeResult(codexTarget)
     // Live display does not waive automated Retry-After gates.
@@ -290,16 +274,12 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       zcodeConfigChanged,
       zcodeGeneration,
       zcodeSkipped,
-      antigravityGeneration,
-      antigravityEnabled,
-      antigravityFetchGated,
       claudeFetchGated,
       providerSignals,
       results: [claudeResult, codexResult, opencodeGoResult, kimiResult, miniMaxResult],
       grokResultPromise,
       cursorResultPromise,
-      zcodeResultPromise,
-      antigravityResultPromise
+      zcodeResultPromise
     }
   }
 }

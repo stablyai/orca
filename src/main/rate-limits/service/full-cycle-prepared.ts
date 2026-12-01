@@ -29,9 +29,6 @@ export type FetchAllCyclePrepared = {
   zcodeConfigChanged: boolean
   zcodeGeneration: number
   zcodeSkipped: boolean
-  antigravityGeneration: number
-  antigravityEnabled: boolean
-  antigravityFetchGated: boolean
   claudeFetchGated: boolean
   providerSignals: Record<GatedUsageProvider, AbortSignal>
   results: [
@@ -44,5 +41,4 @@ export type FetchAllCyclePrepared = {
   grokResultPromise: Promise<SettledProviderResult>
   cursorResultPromise: Promise<SettledProviderResult>
   zcodeResultPromise: Promise<SettledProviderResult>
-  antigravityResultPromise: Promise<SettledProviderResult> | null
 }

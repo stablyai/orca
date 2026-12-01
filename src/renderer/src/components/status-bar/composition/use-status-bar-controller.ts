@@ -7,7 +7,12 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { isStatusBarItemAvailable } from './status-bar-agent-gating'
-import { getVisibleUsageProvider, isUsageEmptyState } from './status-bar-provider-visibility'
+import {
+  getVisibleUsageProvider,
+  isAntigravityStatusBarToggleChecked,
+  isAnyUsageProviderFetching,
+  isUsageEmptyState
+} from './status-bar-provider-visibility'
 import {
   getUsageProviderAccountsSectionId,
   usageRowSignInOpensSettings
@@ -80,6 +85,12 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   useEffect(() => {
     void ensureDetectedAgents()
   }, [ensureDetectedAgents])
+  useEffect(() => {
+    // Why: a consent prompt opened on a local workspace must not reappear after visiting a remote one.
+    if (remoteOwned) {
+      setAntigravityDisclaimerOpen(false)
+    }
+  }, [remoteOwned])
 
   const refreshDetectedAgents = useAppStore((s) => s.refreshDetectedAgents)
   const handleRefresh = useCallback(async () => {
@@ -107,8 +118,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     return null
   }
 
-  const { claude, codex, opencodeGo, kimi, antigravity, minimax, grok, cursor, zcode } = rateLimits
-  const muse = rateLimits.muse
+  const { claude, codex, opencodeGo, kimi, antigravity, minimax, grok, cursor, zcode, muse } =
+    rateLimits
   const antigravityUsageEnabled = settings?.antigravityUsageEnabled === true
 
   // Opt-in Antigravity usage requires explicit consent plus the status-bar toggle and detected CLI.
@@ -149,8 +160,11 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const showKimi = showCliProvider('kimi', visibleKimi)
   const showAntigravity =
     visibleAntigravity !== null &&
-    (remoteOwned || antigravityUsageEnabled) &&
-    statusBarItems.includes('antigravity') &&
+    isAntigravityStatusBarToggleChecked({
+      remoteOwned,
+      antigravityUsageEnabled,
+      itemVisible: statusBarItems.includes('antigravity')
+    }) &&
     isStatusBarItemAvailable('antigravity', detectedAgentIds)
   // MiniMax supports cookie/API-key usage without an installed CLI.
   const showMiniMax = visibleMiniMax !== null && statusBarItems.includes('minimax')
@@ -175,39 +189,6 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const showGitBlame = statusBarItems.includes('git-blame')
   const showFloatingTerminalToggle =
     floatingTerminalEnabled && floatingTerminalTriggerLocation === 'status-bar'
-  const hasVisibleUsageMeters = [
-    showClaude,
-    showCodex,
-    showOpencodeGo,
-    showKimi,
-    showAntigravity,
-    showMiniMax,
-    showGrok,
-    showCursor,
-    showZcode,
-    showMuse
-  ].some(Boolean)
-  const anyVisible = hasVisibleUsageMeters || showResourceUsage
-  const isEmptyUsageState = isUsageEmptyState(rateLimits, usageSettings)
-  const showEmptyUsageCta = isEmptyUsageState && !usageEmptyStateDismissed
-  const anyFetching = [
-    claude,
-    codex,
-    opencodeGo,
-    kimi,
-    antigravity,
-    minimax,
-    grok,
-    cursor,
-    zcode,
-    muse
-  ].some((provider) => provider?.status === 'fetching')
-
-  const floatingTerminalActionLabel = floatingTerminalOpen
-    ? t('auto.components.status.bar.floatingWorkspace.minimize', 'Minimize Floating Workspace')
-    : t('auto.components.status.bar.floatingWorkspace.show', 'Show Floating Workspace')
-  const showFloatingWorkspaceAttentionDot = !floatingTerminalOpen && hasFloatingUnread
-
   // Respect per-item visibility in the roster so its trigger cannot bypass hidden status items.
   const rosterProviders = [
     showClaude ? visibleClaude : null,
@@ -224,6 +205,16 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     .filter((p): p is ProviderRateLimits => p !== null)
     // Why: the usage row clips from the end, so placeholders give way first.
     .sort((a, b) => Number(isOwnerNotSetUpPlaceholder(a)) - Number(isOwnerNotSetUpPlaceholder(b)))
+  const hasVisibleUsageMeters = rosterProviders.length > 0
+  const anyVisible = hasVisibleUsageMeters || showResourceUsage
+  const isEmptyUsageState = isUsageEmptyState(rateLimits, usageSettings)
+  const showEmptyUsageCta = isEmptyUsageState && !usageEmptyStateDismissed
+  const anyFetching = isAnyUsageProviderFetching(rateLimits)
+
+  const floatingTerminalActionLabel = floatingTerminalOpen
+    ? t('auto.components.status.bar.floatingWorkspace.minimize', 'Minimize Floating Workspace')
+    : t('auto.components.status.bar.floatingWorkspace.show', 'Show Floating Workspace')
+  const showFloatingWorkspaceAttentionDot = !floatingTerminalOpen && hasFloatingUnread
 
   const hostScope = getUsageOwnerHostScope(remoteOwner)
   const handleUsageDetails = (): void => {
@@ -263,20 +254,27 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   }
 
   const handleRequestEnableAntigravityUsage = (): void => {
+    if (remoteOwned) {
+      return
+    }
     setUsageMenuOpen(false)
     setMenuOpen(false)
     setAntigravityDisclaimerOpen(true)
   }
   const handleConfirmEnableAntigravityUsage = (): void => {
+    if (remoteOwned) {
+      return
+    }
     enableAntigravityUsageMeter(t)
   }
   const handleDisableAntigravityUsage = (): void => {
     setUsageMenuOpen(false)
+    setMenuOpen(false)
     disableAntigravityUsageMeter(t)
   }
 
   return {
-    antigravityDisclaimerOpen,
+    antigravityDisclaimerOpen: antigravityDisclaimerOpen && !remoteOwned,
     antigravityUsageEnabled,
     anyFetching,
     anyVisible,

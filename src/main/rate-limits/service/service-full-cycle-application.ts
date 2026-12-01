@@ -2,10 +2,7 @@ import { RateLimitServiceFullCyclePreparation } from './service-full-cycle-prepa
 import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-credentials'
 import { settleSiblingProviderResult } from './service-sibling-provider-result'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
-import {
-  hasKnownProvenanceChange,
-  resolveAntigravityCycleState
-} from './service-antigravity-usage-fetch'
+import { hasKnownProvenanceChange } from './service-result-policy'
 import { resolveMuseCycleState, startMuseUsageFetch } from './service-muse-usage-fetch'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
@@ -51,16 +48,12 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       zcodeConfigChanged,
       zcodeGeneration,
       zcodeSkipped,
-      antigravityGeneration,
-      antigravityEnabled,
-      antigravityFetchGated,
       claudeFetchGated,
       providerSignals,
       results: [claudeResult, codexResult, opencodeGoResult, kimiResult, miniMaxResult],
       grokResultPromise,
       cursorResultPromise,
-      zcodeResultPromise,
-      antigravityResultPromise
+      zcodeResultPromise
     } = prepared
     if (signal.aborted) {
       return
@@ -255,10 +248,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     })
 
     // Published separately so slow CLI probes never delay the sibling batch above.
-    const [museSettled, antigravitySettled] = await Promise.all([
-      museResultPromise,
-      antigravityResultPromise
-    ])
+    const museSettled = await museResultPromise
     if (signal.aborted) {
       return
     }
@@ -273,18 +263,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       applyStalePolicy: (fresh, prev) => this.applyStalePolicy(fresh, prev),
       onSettled: (reading) => this.trackActiveFailureStreak('muse', reading)
     })
-    const antigravity = resolveAntigravityCycleState({
-      antigravityEnabled,
-      antigravityFetchGated,
-      antigravitySettled,
-      isEnabledNow: this.isAntigravityUsageEnabled(),
-      generationMatches: antigravityGeneration === this.antigravityFetchGeneration,
-      previous: previousState.antigravity,
-      current: this.state.antigravity,
-      hasProvenanceChange: hasKnownProvenanceChange,
-      applyStalePolicy: (fresh, prev) => this.applyStalePolicy(fresh, prev),
-      onSettled: (reading) => this.trackActiveFailureStreak('antigravity', reading)
-    })
     this.lastCodexFullGate =
       !codexDisabled && latestCodexHome.skip
         ? {
@@ -294,6 +272,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
             reading: codexReading
           }
         : null
-    this.updateState({ ...this.state, muse, antigravity })
+    this.updateState({ ...this.state, muse })
   }
 }

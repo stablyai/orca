@@ -173,3 +173,50 @@ export function isUsageEmptyState(
     !isProviderConfigured(providers.muse)
   )
 }
+
+export function isAnyUsageProviderFetching(providers: UsageProviderSnapshots): boolean {
+  return [
+    providers.claude,
+    providers.codex,
+    providers.opencodeGo,
+    providers.kimi,
+    providers.antigravity,
+    providers.minimax,
+    providers.grok,
+    providers.cursor,
+    providers.zcode,
+    providers.muse
+  ].some((provider) => provider?.status === 'fetching')
+}
+
+export type AntigravityStatusBarToggleState = {
+  remoteOwned: boolean
+  antigravityUsageEnabled: boolean
+  itemVisible: boolean
+}
+
+export type AntigravityStatusBarToggleAction = 'toggle-item' | 'request-enable' | 'disable-and-hide'
+
+// Remote hosts enforce their own opt-in; local workspaces require this device's opt-in too.
+export function isAntigravityStatusBarToggleChecked({
+  remoteOwned,
+  antigravityUsageEnabled,
+  itemVisible
+}: AntigravityStatusBarToggleState): boolean {
+  return (remoteOwned || antigravityUsageEnabled) && itemVisible
+}
+
+// Remote visibility toggles never mutate local polling; hiding locally also stops local polling.
+export function getAntigravityStatusBarToggleAction({
+  remoteOwned,
+  antigravityUsageEnabled,
+  itemVisible
+}: AntigravityStatusBarToggleState): AntigravityStatusBarToggleAction {
+  if (remoteOwned) {
+    return 'toggle-item'
+  }
+  if (!antigravityUsageEnabled) {
+    return 'request-enable'
+  }
+  return itemVisible ? 'disable-and-hide' : 'toggle-item'
+}

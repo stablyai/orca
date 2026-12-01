@@ -1,4 +1,5 @@
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import type {
   ActiveRateLimitProvider,
   GatedUsageProvider,
@@ -200,5 +201,51 @@ export class ProviderUsageGate {
       controller.abort()
     }
     this.abortControllers.set(provider, new AbortController())
+  }
+
+  reconcileState(
+    state: InternalRateLimitState,
+    hasPairedViewer: boolean,
+    onDisabled: (provider: GatedUsageProvider) => void
+  ): { nextState: InternalRateLimitState; stateChanged: boolean; reEnabled: boolean } {
+    const nextState: InternalRateLimitState = { ...state }
+    let stateChanged = false
+    let reEnabled = false
+
+    for (const [provider, slot] of GATED_PROVIDER_STATE_SLOTS) {
+      const policy = this.getPolicy(provider, hasPairedViewer)
+      const previousPolicy = this.recordPolicyTransition(provider, policy)
+      const disabledSnapshot = providerDisabledUsageSnapshot(provider)
+      if (policy === 'disabled') {
+        if (state[slot] !== disabledSnapshot) {
+          this.suspendReading(provider, state[slot])
+          this.abort(provider)
+          onDisabled(provider)
+          nextState[slot] = disabledSnapshot
+          stateChanged = true
+        }
+        continue
+      }
+      if (policy === 'configured-only' && previousPolicy === 'enabled') {
+        this.abort(provider)
+      }
+      if (policy === 'enabled' && (provider === 'opencode-go' || provider === 'zcode')) {
+        this.clearConfiguredOnlySkipped(provider)
+      }
+      if (
+        policy === 'configured-only' &&
+        (provider === 'opencode-go' || provider === 'zcode') &&
+        this.isConfiguredOnlySkipped(provider)
+      ) {
+        continue
+      }
+      if (state[slot] === disabledSnapshot) {
+        nextState[slot] = this.takeSuspendedReading(provider)
+        stateChanged = true
+        reEnabled = true
+      }
+    }
+
+    return { nextState, stateChanged, reEnabled }
   }
 }
