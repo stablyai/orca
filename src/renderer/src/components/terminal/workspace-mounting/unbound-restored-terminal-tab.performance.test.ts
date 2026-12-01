@@ -5,6 +5,7 @@ import {
 } from '../provider-snapshots/terminal-provider-gone-sessions'
 import {
   planColdActivationTabDeferral,
+  pruneClosedBackgroundMountTabs,
   revealActivationDeferredTabs,
   shouldMountBackgroundWorktreeTab
 } from './background-terminal-worktree-mount'
@@ -29,6 +30,8 @@ it('defers never-viewed restored tabs with gone PTYs across N and 10N workspaces
 
     const restrictions = new Map<string, ReadonlySet<string>>()
     const deferred = new Map<string, ReadonlySet<string>>()
+    const mountedWorktreeIds = new Set<string>()
+    const rawTabsByWorktree: Record<string, readonly { id: string }[]> = {}
     const state: UnboundRestoredTabState = {
       ptyIdsByTabId: {},
       terminalLayoutsByTabId: {},
@@ -40,6 +43,8 @@ it('defers never-viewed restored tabs with gone PTYs across N and 10N workspaces
       const worktreeId = `wt-${i}`
       const tabId = `tab-${i}`
       const ptyId = goneIds[i]
+      mountedWorktreeIds.add(worktreeId)
+      rawTabsByWorktree[worktreeId] = [{ id: tabId }]
       state.ptyIdsByTabId[tabId] = [ptyId]
       state.terminalLayoutsByTabId[tabId] = {
         root: { type: 'leaf', leafId: 'leaf-1' },
@@ -83,6 +88,42 @@ it('defers never-viewed restored tabs with gone PTYs across N and 10N workspaces
       }
     }
 
+    // Prime the prune cache, then confirm unchanged renders read zero buckets across retained workspaces.
+    let bucketReads = 0
+    const trackedTabsByWorktree = new Proxy(rawTabsByWorktree, {
+      get(target, prop) {
+        if (typeof prop === 'string') {
+          bucketReads += 1
+          return target[prop]
+        }
+        return undefined
+      }
+    })
+    pruneClosedBackgroundMountTabs(
+      restrictions,
+      mountedWorktreeIds,
+      trackedTabsByWorktree,
+      deferred
+    )
+    bucketReads = 0
+    const changedOnUnchangedRender = pruneClosedBackgroundMountTabs(
+      restrictions,
+      mountedWorktreeIds,
+      trackedTabsByWorktree,
+      deferred
+    )
+    const unchangedBucketReads = bucketReads
+
+    // Closing one tab updates only that owner while preserving other deferred workspaces.
+    const afterCloseTabs = { ...rawTabsByWorktree, 'wt-1': [] }
+    const changedOnTabClose = pruneClosedBackgroundMountTabs(
+      restrictions,
+      mountedWorktreeIds,
+      afterCloseTabs,
+      deferred
+    )
+    const closedTabPruned = !restrictions.has('wt-1') && !deferred.has('wt-1')
+
     // First view of a deferred tab (switching the group's active unified tab to the terminal) admits it immediately.
     const firstViewImmediate = collectImmediateActivationTerminalTabIds({
       worktreeId: 'wt-0',
@@ -125,7 +166,15 @@ it('defers never-viewed restored tabs with gone PTYs across N and 10N workspaces
       state
     )
 
-    return { mountedIdleCount, admittedOnFirstView, liveIsUnbound }
+    return {
+      mountedIdleCount,
+      unchangedBucketReads,
+      changedOnUnchangedRender,
+      changedOnTabClose,
+      closedTabPruned,
+      admittedOnFirstView,
+      liveIsUnbound
+    }
   }
 
   const atN = await simulateWorkspaceVisits(20)
@@ -133,6 +182,14 @@ it('defers never-viewed restored tabs with gone PTYs across N and 10N workspaces
 
   expect(atN.mountedIdleCount).toBe(0)
   expect(at10N.mountedIdleCount).toBe(0)
+  expect(atN.unchangedBucketReads).toBe(0)
+  expect(at10N.unchangedBucketReads).toBe(0)
+  expect(atN.changedOnUnchangedRender).toBe(false)
+  expect(at10N.changedOnUnchangedRender).toBe(false)
+  expect(atN.changedOnTabClose).toBe(true)
+  expect(at10N.changedOnTabClose).toBe(true)
+  expect(atN.closedTabPruned).toBe(true)
+  expect(at10N.closedTabPruned).toBe(true)
   expect(atN.admittedOnFirstView).toBe(true)
   expect(at10N.admittedOnFirstView).toBe(true)
   expect(atN.liveIsUnbound).toBe(false)
