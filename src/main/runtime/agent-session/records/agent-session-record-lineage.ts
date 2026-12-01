@@ -17,28 +17,41 @@ export function agentSessionRecordPredecessorIds(
   return rows.flatMap((row) => (typeof row.session_id === 'string' ? [row.session_id] : []))
 }
 
-/** Reverse /clear edges, loaded once and kept by committed record changes. */
-export class AgentSessionClearIndex {
-  private readonly latestPredecessor = new Map<string, string>()
+type PredecessorNode = { prev: string | null; next: string | null }
+type PredecessorBucket = {
+  head: string | null
+  tail: string | null
+  nodes: Map<string, PredecessorNode>
+}
 
-  constructor(private readonly predecessors: Map<string, Set<string>>) {
+/** Reverse /clear edges, loaded once and kept by committed record changes with O(1) tail updates. */
+export class AgentSessionClearIndex {
+  private readonly buckets = new Map<string, PredecessorBucket>()
+
+  constructor(predecessors: ReadonlyMap<string, ReadonlySet<string>>) {
     for (const [successor, ids] of predecessors) {
-      let last: string | undefined
       for (const id of ids) {
-        last = id
-      }
-      if (last !== undefined) {
-        this.latestPredecessor.set(successor, last)
+        this.append(successor, id)
       }
     }
   }
 
   list(sessionId: string): string[] {
-    return [...(this.predecessors.get(sessionId) ?? [])]
+    const bucket = this.buckets.get(sessionId)
+    if (!bucket) {
+      return []
+    }
+    const result: string[] = []
+    let current = bucket.head
+    while (current !== null) {
+      result.push(current)
+      current = bucket.nodes.get(current)?.next ?? null
+    }
+    return result
   }
 
   latest(sessionId: string): string | null {
-    return this.latestPredecessor.get(sessionId) ?? null
+    return this.buckets.get(sessionId)?.tail ?? null
   }
 
   applyCommitted(
@@ -57,25 +70,52 @@ export class AgentSessionClearIndex {
         continue
       }
       if (oldSuccessor !== null) {
-        const ids = this.predecessors.get(oldSuccessor)
-        ids?.delete(sessionId)
-        if (!ids || ids.size === 0) {
-          this.predecessors.delete(oldSuccessor)
-          this.latestPredecessor.delete(oldSuccessor)
-        } else if (this.latestPredecessor.get(oldSuccessor) === sessionId) {
-          let last: string | undefined
-          for (const id of ids) {
-            last = id
-          }
-          if (last !== undefined) {
-            this.latestPredecessor.set(oldSuccessor, last)
-          }
-        }
+        this.unlink(oldSuccessor, sessionId)
       }
       if (newSuccessor !== null) {
-        addClearPredecessor(this.predecessors, sessionId, newSuccessor)
-        this.latestPredecessor.set(newSuccessor, sessionId)
+        this.append(newSuccessor, sessionId)
       }
+    }
+  }
+
+  private append(successor: string, sessionId: string): void {
+    let bucket = this.buckets.get(successor)
+    if (!bucket) {
+      bucket = { head: null, tail: null, nodes: new Map() }
+      this.buckets.set(successor, bucket)
+    }
+    if (bucket.nodes.has(sessionId)) {
+      return
+    }
+    const prev = bucket.tail
+    bucket.nodes.set(sessionId, { prev, next: null })
+    if (prev !== null) {
+      bucket.nodes.get(prev)!.next = sessionId
+    } else {
+      bucket.head = sessionId
+    }
+    bucket.tail = sessionId
+  }
+
+  private unlink(successor: string, sessionId: string): void {
+    const bucket = this.buckets.get(successor)
+    const node = bucket?.nodes.get(sessionId)
+    if (!bucket || !node) {
+      return
+    }
+    bucket.nodes.delete(sessionId)
+    if (node.prev !== null) {
+      bucket.nodes.get(node.prev)!.next = node.next
+    } else {
+      bucket.head = node.next
+    }
+    if (node.next !== null) {
+      bucket.nodes.get(node.next)!.prev = node.prev
+    } else {
+      bucket.tail = node.prev
+    }
+    if (bucket.nodes.size === 0) {
+      this.buckets.delete(successor)
     }
   }
 }
