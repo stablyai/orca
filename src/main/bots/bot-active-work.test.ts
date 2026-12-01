@@ -6,7 +6,12 @@ import {
 } from '../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
 import type { BotItemLinkView } from '../../shared/bots/bot-items'
-import { botActiveWorkSection, botIdleItemsNote } from './bot-active-work'
+import {
+  botActiveWorkSection,
+  botIdleItemsNote,
+  joinedTurnSections,
+  type TurnSectionsMemo
+} from './bot-active-work'
 import { botNeedsYouInChatNote } from './bot-unanswered-question-note'
 import { createBotIdleItemChatRouter } from './bot-idle-item-chat'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -188,5 +193,42 @@ describe('an owner chat whose own items are in Needs you', () => {
     expect(say([asking(4, 'chat-home'), asking(5, 'chat-side')])).toBeNull()
     expect(say([asking(4, 'chat-home', 'e11')])).toContain('#4')
     expect(say([asking(5, 'chat-side')])).toBeNull()
+  })
+})
+
+describe('joined turn sections', () => {
+  const section = (key: string, text: string) => ({ key, text })
+
+  it('sends a list only when that list differs from the key last delivered', () => {
+    const memo: TurnSectionsMemo = new Map()
+    const recent = section('recent-a', 'RECENT_A')
+    const work = section('work-a', 'WORK_A')
+    const first = joinedTurnSections(memo, 'home', [recent, work], null)
+    expect(first?.text).toBe('RECENT_A\n\nWORK_A')
+
+    const recentChanged = joinedTurnSections(
+      memo,
+      'home',
+      [section('recent-b', 'RECENT_B'), work],
+      first?.key ?? null
+    )
+    expect(recentChanged?.text).toBe('RECENT_B')
+
+    const workCleared = joinedTurnSections(
+      memo,
+      'home',
+      [section('recent-b', 'RECENT_B'), { key: '[]', text: 'NONE' }],
+      recentChanged?.key ?? null
+    )
+    expect(workCleared?.text).toBe('NONE')
+
+    expect(
+      joinedTurnSections(
+        memo,
+        'home',
+        [section('recent-b', 'RECENT_B'), { key: '[]', text: 'NONE' }],
+        workCleared?.key ?? null
+      )
+    ).toBeNull()
   })
 })

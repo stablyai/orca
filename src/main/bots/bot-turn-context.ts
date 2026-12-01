@@ -68,7 +68,8 @@ export function createBotTurnContext(
   /** What the bot's other chats did lately, as this turn's message may hear of it. */
   recentChats: (
     botId: string,
-    sessionId: string
+    sessionId: string,
+    deliveredKey?: string | null
   ) => Promise<BotRecentChatsSection | null> = async () => null,
   /** Every fifth turn of an owner chat, whoever started it: questions the owner left unanswered; and
    *  In progress items nothing runs for, each said once until it changes. */
@@ -167,7 +168,7 @@ export function createBotTurnContext(
         readBotHomeFiles(fs, stored.folder),
         workNote(sessionId, message).catch(() => null),
         readTopics(stored.folder),
-        recentChats(stored.botId, sessionId).catch(() => null),
+        recentChats(stored.botId, sessionId, stored.recentChats).catch(() => null),
         unansweredQuestionNote(sessionId, stored.botId, clientMessageId).catch(() => null)
       ])
       const soul = fingerprint(files.soul)
