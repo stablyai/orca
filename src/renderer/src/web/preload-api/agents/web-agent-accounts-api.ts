@@ -1,5 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { PreloadApi } from '../../../../../preload/api-types'
+import { UNSUPPORTED_CURSOR_ACCOUNT_POOL } from '../../../../../shared/cursor-accounts/cursor-account-pool-state'
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
@@ -51,6 +52,15 @@ export function createZcodePlanCredentialsApi(): PreloadApi['zcodePlanCredential
 }
 
 export function createCursorAccountsApi(): NonNullable<Partial<PreloadApi>['cursorAccounts']> {
+  const hostOnly = () =>
+    Promise.reject(
+      new Error(
+        translate(
+          'auto.components.web.preloadApi.cursorAccounts.hostOnly',
+          'Cursor sign-in details are only readable on the computer running Orca.'
+        )
+      )
+    )
   // Cursor auth is host-owned and unreadable here; claiming signed-out would contradict the host-provided usage meter.
   return {
     getStatus: () =>
@@ -65,7 +75,14 @@ export function createCursorAccountsApi(): NonNullable<Partial<PreloadApi>['curs
           'auto.components.web.preloadApi.cursorAccounts.hostOnly',
           'Cursor sign-in details are only readable on the computer running Orca.'
         )
-      })
+      }),
+    list: () => Promise.resolve(UNSUPPORTED_CURSOR_ACCOUNT_POOL),
+    reorder: hostOnly,
+    logout: hostOnly,
+    remove: hostOnly,
+    add: hostOnly,
+    cancelAdd: () => Promise.resolve(),
+    refresh: hostOnly
   }
 }
 

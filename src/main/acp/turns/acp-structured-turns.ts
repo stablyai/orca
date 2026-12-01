@@ -69,12 +69,8 @@ export class AcpStructuredTurns {
 
   /** Interactive requests wait for the person, including in turns the agent began itself, unless Stop or a steer cuts them short. */
   get acceptsRequests(): boolean {
-    return (
-      this.stopAt === null &&
-      !this.steerCancel.is('recycling') &&
-      (this.active === null || !this.steerCancel.isCancelled(this.active)) &&
-      !this.ended
-    )
+    const live = this.stopAt === null && !this.ended && !this.steerCancel.is('recycling')
+    return live && (this.active === null || !this.steerCancel.isCancelled(this.active))
   }
 
   get heldSends(): ReadonlySet<string> {
@@ -262,6 +258,9 @@ export class AcpStructuredTurns {
         )
         this.accept(send.clientMessageId)
         this.finishAndRetireIfLost(send, lane.translator.failures.takeSessionLoss())
+        if (!cancelled) {
+          this.deps.onPromptSettled?.(send)
+        }
       },
       (error: unknown) => {
         if (this.active !== send || error instanceof AcpConnectionClosedError) {

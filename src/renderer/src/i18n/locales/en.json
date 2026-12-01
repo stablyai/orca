@@ -6556,7 +6556,8 @@
             "notChecked": "Not checked",
             "modelWeeklyLimit": "{{model}} weekly limit: {{usage}}",
             "resetsIn": "Resets in {{duration}}",
-            "resetsNow": "Resets now"
+            "resetsNow": "Resets now",
+            "cursorSoonestReset": "Soonest reset {{when}}"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Updating {{value0}}/{{value1}}",
@@ -14363,6 +14364,7 @@
           },
           "title": "Cursor",
           "subtitle": "Shows your Cursor plan usage from the sign-in already on this computer. Orca only reads it — it never changes your Cursor login.",
+          "poolSubtitle": "Orca uses accounts from top to bottom and signs cursor-agent in as the one it is spending.",
           "dashboardLink": "Cursor dashboard",
           "loading": "Loading…",
           "signedIn": "Signed in",
@@ -14378,7 +14380,17 @@
           "resets": "Resets {{when}}",
           "usageLabel": "Usage",
           "noAllowance": "Cursor reported no usage allowance for this account.",
-          "staleUsage": "Last known usage — the latest refresh failed: {{reason}}"
+          "staleUsage": "Last known usage — the latest refresh failed: {{reason}}",
+          "logOut": "Log out",
+          "remove": "Remove",
+          "addAccount": "Add account",
+          "cancelAdd": "Cancel",
+          "inUse": "In use",
+          "dragLabel": "Drag to reorder",
+          "spending": "In use for new Cursor calls.",
+          "saved": "Saved for when the accounts above run out.",
+          "loggedOut": "Signed out. This card stays until you remove it.",
+          "sharedPool": "These sign-ins share one pool, so Orca does not rotate them."
         },
         "UnsealedCredentialNotice": {
           "body": "{{credential}} is stored unencrypted — this system has no OS keyring Orca can use. Anyone who can read your disk or a backup of it can read the credential. Install and unlock gnome-keyring or kwallet, then save it again to seal it."

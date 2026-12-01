@@ -33,6 +33,7 @@ import { withAcpSessionOpen } from '../../launch/acp-instructions'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
+import { watchCursorQuotaRetry } from '../../../cursor-accounts/cursor-quota-retry-watch'
 import { acpNoModelSelected } from '../../turns/acp-model-command'
 import { applyAcpHandshakePermissionMode } from '../../options/acp-live-permission-mode'
 import {
@@ -296,7 +297,9 @@ export async function initializeAcpStructuredSession(
     sessionLost: input.onSessionLost,
     cancelGraceMs: deps.stopGraceMs,
     onCancelTimeout: input.onCancelTimeout,
-    modelRefusal: (error) => acpNoModelSelected(spec.dialect, options, error)
+    modelRefusal: (error) => acpNoModelSelected(spec.dialect, options, error),
+    onPromptSettled: (send) =>
+      watchCursorQuotaRetry(spec.agent, sessionId, send, reading.translator.failures)
   })
   if (deferredPermission !== undefined) {
     deferAcpPermissionMode(child, deferredPermission, acpDeferredPermissionHooks(child, deps))

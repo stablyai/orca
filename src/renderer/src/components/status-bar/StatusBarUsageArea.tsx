@@ -6,7 +6,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { UsageRosterPanel } from './usage/UsageRosterPanel'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
@@ -15,6 +15,7 @@ import { StatusBarUsageChangeNotices } from './usage/StatusBarUsageChangeNotices
 import { ClaudeSwitcherMenu } from './accounts/ClaudeSwitcherMenu'
 import { CodexSwitcherMenu } from './accounts/CodexSwitcherMenu'
 import { AntigravityUsageMenu } from './usage/AntigravityUsageMenu'
+import { CursorUsageAccountsMenu } from './usage/CursorUsageAccountsMenu'
 import { ProviderDetailsMenu } from './usage/ProviderDetailsMenu'
 import {
   ClippedRowProviderSegment,
@@ -33,6 +34,7 @@ import { useUsageRowWidths } from './composition/use-usage-row-widths'
 import { UsageUnitLabel, usageChipShowsPercentage } from './usage/usage-unit-label'
 import type { useStatusBarController } from './composition/use-status-bar-controller'
 import { isOwnerNotSetUpPlaceholder } from './usage/owner-usage-rate-limits'
+import { useCursorAccountPool } from '../settings/accounts/providers/use-cursor-account-pool'
 
 type StatusBarController = NonNullable<ReturnType<typeof useStatusBarController>>
 
@@ -69,6 +71,25 @@ export function StatusBarUsageArea({
     usageMenuOpen,
     usagePercentageDisplay
   } = controller
+  const cursorPool = useCursorAccountPool()
+  const intlLocale = useIntlLocale()
+  const refreshUsage = (): void => {
+    void cursorPool.reload()
+    handleRefresh()
+  }
+  const soonestResetAtMs = cursorPool.state?.supported ? cursorPool.state.soonestResetAtMs : null
+  const cursorResetCaption = soonestResetAtMs
+    ? t(
+        'auto.components.status.bar.UsageRosterPanel.cursorSoonestReset',
+        'Soonest reset {{when}}',
+        {
+          when: new Date(soonestResetAtMs).toLocaleDateString(intlLocale, {
+            month: 'short',
+            day: 'numeric'
+          })
+        }
+      )
+    : null
   const levelMode = (level: number) =>
     USAGE_ROW_LEVELS[level]?.tightestOnly ? 'compact' : statusBarUsageMode
   const chipFacts: UsageChipFacts[] = rosterProviders.map((p) => ({
@@ -187,12 +208,13 @@ export function StatusBarUsageArea({
                   statusBarUsageMode={statusBarUsageMode}
                   onStatusBarUsageModeChange={setStatusBarUsageMode}
                   isRefreshing={isRefreshing || anyFetching}
-                  onRefresh={handleRefresh}
+                  onRefresh={refreshUsage}
                   onOpenProvider={handleOpenProviderAccounts}
                   onSignIn={handleOpenProviderAccounts}
                   canSignIn={canSignInFromUsageRow}
                   onManageAccounts={handleManageAccounts}
                   onUsageDetails={handleUsageDetails}
+                  cursorResetCaption={cursorResetCaption}
                   renderRow={(p, rowNode) => {
                     // Why: a placeholder has nothing to drill into; its row opens the host's accounts.
                     if (isOwnerNotSetUpPlaceholder(p)) {
@@ -229,6 +251,15 @@ export function StatusBarUsageArea({
                         />
                       )
                     }
+                    if (p.provider === 'cursor' && cursorPool.state?.supported) {
+                      return (
+                        <CursorUsageAccountsMenu
+                          pool={cursorPool.state}
+                          triggerContent={rowNode}
+                          onManageAccounts={() => handleOpenProviderAccounts('cursor')}
+                        />
+                      )
+                    }
                     return (
                       <ProviderDetailsMenu
                         provider={p}
@@ -251,7 +282,7 @@ export function StatusBarUsageArea({
             <TooltipTrigger asChild>
               <button
                 data-usage-refresh=""
-                onClick={handleRefresh}
+                onClick={refreshUsage}
                 disabled={isRefreshing}
                 className="p-0.5 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors disabled:opacity-40"
                 aria-label={t(

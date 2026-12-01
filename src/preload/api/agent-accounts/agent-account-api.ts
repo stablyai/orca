@@ -11,6 +11,7 @@ import type {
   CursorAccountStatus,
   GrokAccountStatus
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { CursorAccountPoolState } from '../../../shared/cursor-accounts/cursor-account-pool-state'
 import type { ZcodePlanCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import type { MiniMaxCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/minimax-credentials-status'
 
@@ -96,6 +97,13 @@ export type GrokAccountsApi = {
 
 export type CursorAccountsApi = {
   getStatus: () => Promise<CursorAccountStatus>
+  list: () => Promise<CursorAccountPoolState>
+  reorder: (ids: string[]) => Promise<CursorAccountPoolState>
+  logout: (id: string) => Promise<CursorAccountPoolState>
+  remove: (id: string) => Promise<CursorAccountPoolState>
+  add: () => Promise<CursorAccountPoolState>
+  cancelAdd: () => Promise<void>
+  refresh: (id?: string) => Promise<CursorAccountPoolState>
 }
 
 export type MinimaxCredentialsApi = {

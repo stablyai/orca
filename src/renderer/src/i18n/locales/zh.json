@@ -5620,7 +5620,8 @@
             "notChecked": "未检查",
             "modelWeeklyLimit": "{{model}} 每周上限：{{usage}}",
             "resetsIn": "{{duration}}后重置",
-            "resetsNow": "现在重置"
+            "resetsNow": "现在重置",
+            "cursorSoonestReset": "最近 {{when}}重置"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "正在更新 {{value0}}/{{value1}}",
@@ -13393,10 +13394,21 @@
           },
           "staleUsage": "上次已知用量 — 最近一次刷新失败：{{reason}}",
           "subtitle": "显示来自此电脑上已有登录的 Cursor 套餐用量。Orca 仅读取，不会更改你的 Cursor 登录",
+          "poolSubtitle": "按列表从上到下使用还有额度的账号。Orca 把正在消耗的那个放进 cursor-agent 的登录。",
           "title": "Cursor",
           "usageDescription": "Cursor 按两个随账单周期重置的额度池计费，用完后按需计费",
           "usageLabel": "用量",
-          "usageTitle": "套餐用量"
+          "usageTitle": "套餐用量",
+          "logOut": "登出",
+          "remove": "移除",
+          "addAccount": "新增账号",
+          "cancelAdd": "取消",
+          "inUse": "当前消耗",
+          "dragLabel": "拖动排序",
+          "spending": "正在用于新的 Cursor 调用。",
+          "saved": "已保存，上面的账号额度用尽后使用。",
+          "loggedOut": "已登出。卡片会保留，直到移除。",
+          "sharedPool": "这些登录共用一个额度池，Orca 不会把它们当成多份额度轮流使用。"
         },
         "ZcodeCliSetupSection": {
           "title": "通过 ZCode 使用 GLM",

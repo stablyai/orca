@@ -36,4 +36,9 @@ it("fails the turn on cursor-agent's billing notices, and only on them", () => {
     outcome: 'success',
     status: undefined
   })
+  expect(endingOf('You have hit your usage limit')).toMatchObject({ outcome: 'failure' })
+  expect(endingOf('The notes say you have hit your usage limit')).toEqual({
+    outcome: 'success',
+    status: undefined
+  })
 })

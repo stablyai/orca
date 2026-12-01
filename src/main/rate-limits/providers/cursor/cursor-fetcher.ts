@@ -2,8 +2,10 @@ import { createHash } from 'node:crypto'
 import { getMainHttpClient } from '../../../network/http-client'
 import type {
   ProviderRateLimits,
+  UsageRateLimitMetadata,
   UsageRateLimitSource
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { cursorUsageSharesOnePool } from '../../../../shared/cursor-accounts/cursor-consumption'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import {
   readCursorAuthSession,
@@ -222,7 +224,7 @@ export async function fetchCursorRateLimits(
   }
   const session = readResult.session
   const source = usageSource(session)
-  const metadata = {
+  const metadata: UsageRateLimitMetadata = {
     source,
     credentialSource: session.source,
     authProvenance: accountFingerprint(session)
@@ -232,6 +234,9 @@ export async function fetchCursorRateLimits(
     const outcome = await fetchDashboardJson(USAGE_SUMMARY_URL, session, options.signal)
     if (outcome.kind === 'result') {
       return outcome.result
+    }
+    if (cursorUsageSharesOnePool(outcome.data)) {
+      metadata.sharedPool = true
     }
     const mapped = mapCursorUsageSummary(parseCursorUsageSummary(outcome.data))
 

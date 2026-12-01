@@ -136,7 +136,8 @@ export function UsageRow({
   state,
   showSignInAction,
   now,
-  mode = 'verbose'
+  mode = 'verbose',
+  resetCaption = null
 }: {
   p: ProviderRateLimits
   display: UsagePercentageDisplay
@@ -144,6 +145,7 @@ export function UsageRow({
   showSignInAction: boolean
   now: number
   mode?: StatusBarUsageMode
+  resetCaption?: string | null
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -153,7 +155,9 @@ export function UsageRow({
   const plan = formatPlanLabel(p.planType, p.provider)
   // Why: Detailed lists every window below, so a top-right summary would repeat one of them.
   const showDetails = hasUsage && mode === 'verbose'
-  const soonestReset = showDetails ? soonestResetLabel(sections, now, intlLocale, t) : null
+  const soonestReset = showDetails
+    ? (resetCaption ?? soonestResetLabel(sections, now, intlLocale, t))
+    : null
   const poolContext = showDetails
     ? {
         poolLabels: createPoolGroupLabelIndex(p.buckets ?? []),
@@ -240,7 +244,8 @@ export function UsageRosterPanel({
   actionsAvailable = true,
   showAntigravityNotice = false,
   onEnableAntigravityUsage,
-  renderRow
+  renderRow,
+  cursorResetCaption = null
 }: {
   providers: ProviderRateLimits[]
   display: UsagePercentageDisplay
@@ -259,6 +264,8 @@ export function UsageRosterPanel({
   onEnableAntigravityUsage?: () => void
   // Return null to use the default row instead of a host-supplied detail/account wrapper.
   renderRow?: (p: ProviderRateLimits, row: React.ReactNode) => React.ReactNode
+  /** Soonest reset across Cursor accounts, already worded for the Cursor row. */
+  cursorResetCaption?: string | null
 }): React.JSX.Element {
   const t = useTranslate()
   // Why: one boundary-scheduled clock keeps every open row current without per-provider timers.
@@ -346,6 +353,7 @@ export function UsageRosterPanel({
             showSignInAction={showSignInAction}
             now={now}
             mode={statusBarUsageMode}
+            resetCaption={p.provider === 'cursor' ? cursorResetCaption : null}
           />
         )
         if (showSignInAction) {

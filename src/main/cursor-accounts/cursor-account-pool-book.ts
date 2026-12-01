@@ -1,0 +1,239 @@
+import {
+  includedPercents,
+  isIncludedQuotaExhausted,
+  selectConsumingAccount,
+  soonestResetAt,
+  type CursorConsumptionAccount,
+  type CursorUsageInput
+} from '../../shared/cursor-accounts/cursor-consumption'
+import type {
+  CursorAccountPoolState,
+  CursorAccountUsageView
+} from '../../shared/cursor-accounts/cursor-account-pool-state'
+import { CURSOR_ON_DEMAND_BUCKET_NAME } from '../../shared/agent-usage/rate-limits/cursor-usage-buckets'
+import { cursorAuthText, cursorLoginSubject, type CursorLoginSnapshot } from './cursor-credential'
+import { noteCursorLoginSelection } from './cursor-login-selection'
+import type { CursorStoredAccount, CursorStoredVault } from './cursor-account-vault'
+import type { CursorAccountPoolDeps } from './cursor-account-pool'
+
+type Reading = {
+  includedExhausted: boolean
+  sharedPool: boolean
+  view: CursorAccountUsageView
+}
+
+export function cursorAccountError(error: unknown): string {
+  const message = error instanceof Error ? error.message : ''
+  if (
+    message.startsWith('Cursor ') ||
+    message.startsWith('The Cursor ') ||
+    message.startsWith('Could not ') ||
+    message.startsWith('Saved Cursor ')
+  ) {
+    return message
+  }
+  return 'Could not update the Cursor accounts.'
+}
+
+export function cursorAccountSubject(accessToken: string): string | null {
+  try {
+    return cursorLoginSubject(accessToken)
+  } catch {
+    return null
+  }
+}
+
+export function createCursorAccountBook(
+  deps: Pick<
+    CursorAccountPoolDeps,
+    'now' | 'fetchUsage' | 'writeVault' | 'writeLogin' | 'clearLogin' | 'readLogin'
+  >
+) {
+  const readings = new Map<string, Reading>()
+
+  const entries = (vault: CursorStoredVault): CursorConsumptionAccount[] =>
+    vault.accounts.map((account) => {
+      const reading = readings.get(account.id)
+      return {
+        id: account.id,
+        hasSession: account.session !== null,
+        includedExhausted: account.quotaHeld || reading?.includedExhausted === true,
+        sharedPool: reading?.sharedPool === true
+      }
+    })
+
+  const view = (vault: CursorStoredVault, error: string | null = null): CursorAccountPoolState => {
+    const consumingId = selectConsumingAccount(entries(vault))
+    return {
+      supported: true,
+      accounts: vault.accounts.map((account) => ({
+        id: account.id,
+        email: account.email,
+        displayName: account.displayName,
+        hasSession: account.session !== null,
+        consuming: account.id === consumingId,
+        usage: readings.get(account.id)?.view ?? null
+      })),
+      consumingId,
+      soonestResetAtMs: soonestResetAt(
+        vault.accounts.map((account) => readings.get(account.id)?.view.resetsAtMs),
+        deps.now?.()
+      ),
+      sharedPool: entries(vault).some((account) => account.hasSession && account.sharedPool),
+      error
+    }
+  }
+
+  const applyReading = (account: CursorStoredAccount, input: CursorUsageInput): void => {
+    const sharedPool = input.sharedPool === true
+    const includedExhausted = isIncludedQuotaExhausted({ ...input, sharedPool })
+    const reported = includedPercents({ ...input, sharedPool })
+    if (sharedPool || (input.status === 'ok' && !includedExhausted && reported.length > 0)) {
+      account.quotaHeld = false
+    }
+    readings.set(account.id, {
+      includedExhausted,
+      sharedPool,
+      view: {
+        buckets: (input.buckets ?? []).map((bucket) => ({
+          name: bucket.name,
+          usedPercent: bucket.usedPercent
+        })),
+        monthlyPercent: input.monthly?.usedPercent ?? null,
+        resetsAtMs: soonestResetAt(
+          [
+            input.monthly?.resetsAt,
+            ...(input.buckets ?? [])
+              .filter((bucket) => bucket.name !== CURSOR_ON_DEMAND_BUCKET_NAME)
+              .map((bucket) => bucket.resetsAt)
+          ],
+          deps.now?.()
+        ),
+        error: input.status === 'ok' ? null : (input.error ?? 'Could not read Cursor usage.')
+      }
+    })
+  }
+
+  const readUsage = async (vault: CursorStoredVault, ids: readonly string[]): Promise<void> => {
+    await Promise.all(
+      vault.accounts.map(async (account) => {
+        if (!account.session || !ids.includes(account.id)) {
+          return
+        }
+        try {
+          applyReading(account, await deps.fetchUsage(account.session))
+        } catch {
+          readings.set(account.id, {
+            includedExhausted: false,
+            sharedPool: false,
+            view: {
+              buckets: [],
+              monthlyPercent: null,
+              resetsAtMs: null,
+              error: 'Could not read Cursor usage.'
+            }
+          })
+        }
+      })
+    )
+  }
+
+  const absorb = (vault: CursorStoredVault, login: CursorLoginSnapshot | null): boolean => {
+    if (!login) {
+      return false
+    }
+    const id = cursorAccountSubject(login.accessToken)
+    if (!id) {
+      return false
+    }
+    const email = cursorAuthText(login.authInfo, 'email')
+    const displayName = cursorAuthText(login.authInfo, 'displayName')
+    const existing = vault.accounts.find((account) => account.id === id)
+    if (!existing) {
+      vault.accounts.push({ id, email, displayName, session: login, quotaHeld: false })
+      return true
+    }
+    const changed =
+      existing.session?.accessToken !== login.accessToken ||
+      existing.session?.refreshToken !== login.refreshToken ||
+      existing.session?.apiKey !== login.apiKey ||
+      (email !== null && existing.email !== email) ||
+      (displayName !== null && existing.displayName !== displayName)
+    existing.session = login
+    if (email) {
+      existing.email = email
+    }
+    if (displayName) {
+      existing.displayName = displayName
+    }
+    return changed
+  }
+
+  const install = async (
+    vault: CursorStoredVault,
+    login: CursorLoginSnapshot | null,
+    notify: boolean
+  ): Promise<void> => {
+    const id = selectConsumingAccount(entries(vault))
+    const loginId = login ? cursorAccountSubject(login.accessToken) : null
+    if (loginId !== id) {
+      if (id === null) {
+        if (login) {
+          await deps.clearLogin(login.accessToken)
+        }
+      } else {
+        const session = vault.accounts.find((account) => account.id === id)?.session
+        if (session) {
+          await deps.writeLogin(session, login?.accessToken ?? null)
+        }
+      }
+    }
+    noteCursorLoginSelection(
+      id,
+      new Map(vault.accounts.map((account) => [account.id, account.email])),
+      notify && loginId !== id
+    )
+  }
+
+  return {
+    entries,
+    view,
+    absorb,
+    install,
+    forget: (id: string) => readings.delete(id),
+    readUsage,
+    async settle(
+      vault: CursorStoredVault,
+      login: CursorLoginSnapshot | null,
+      notify: boolean,
+      fetchIds: readonly string[] | 'all' | null
+    ): Promise<CursorAccountPoolState> {
+      const absorbed = absorb(vault, login)
+      const ids = fetchIds === 'all' ? vault.accounts.map((account) => account.id) : fetchIds
+      if (ids !== null) {
+        await readUsage(vault, ids)
+      }
+      if (absorbed || ids !== null) {
+        await deps.writeVault(vault)
+      }
+      try {
+        await install(vault, login, notify)
+      } catch (error) {
+        return view(vault, cursorAccountError(error))
+      }
+      return view(vault)
+    },
+    async restore(before: CursorLoginSnapshot | null): Promise<void> {
+      const now = await deps.readLogin()
+      if (!before) {
+        if (now) {
+          await deps.clearLogin(now.accessToken)
+        }
+        return
+      }
+      if (now?.accessToken !== before.accessToken) {
+        await deps.writeLogin(before, now?.accessToken ?? null)
+      }
+    }
+  }
+}
