@@ -21,7 +21,11 @@ import { MacosLoginSessionDeathWatch } from './process-scopes/macos-login-sessio
 import { readCurrentProcessMacSystemResolverHealth } from '../network/macos-system-resolver-health'
 import { readCurrentDaemonReadyIdentity } from './endpoint/identity/daemon-ready-identity'
 import { publishDaemonPidFile } from './launch/daemon-spawner'
-import { initializeTerminalScopes } from './process-scopes/terminal-scopes-runtime'
+import {
+  initializeTerminalScopes,
+  wrapProviderOwnerInTerminalScope
+} from './process-scopes/terminal-scopes-runtime'
+import { installProviderOwnerScope } from '../provider-process/provider-process-spawn'
 import {
   isNativePtyException,
   uncaughtExceptionLogDetails
@@ -61,6 +65,8 @@ async function main(): Promise<void> {
   const log = (event: string, details?: Record<string, unknown>): void =>
     daemonLog.log(event, details)
   const processCeiling = initializeTerminalScopes(daemonScope, log)
+  // Relayed chat agents join the terminal slice too, so a heavy one cannot starve the daemon.
+  installProviderOwnerScope((file, args, env) => wrapProviderOwnerInTerminalScope(file, args, env))
   startDaemonScopeDeathWatch({ daemonScope, log })
   void warmPwshAvailabilityCache()
 
