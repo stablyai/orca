@@ -6827,7 +6827,10 @@
       "connectorFix": "Sign in or fix it",
       "questions": "{{count}} questions",
       "signInApps": "Sign in to {{count}} apps",
-      "listSeparator": ", "
+      "listSeparator": ", ",
+      "sent": "Sent “{{answer}}”",
+      "answer": "Answer…",
+      "changed": "It changed before your answer went. Check it again."
     },
     "chat": {
       "nothingToReport": "Nothing to report",

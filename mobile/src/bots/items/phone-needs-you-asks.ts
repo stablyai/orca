@@ -25,7 +25,8 @@ import {
 } from '../connectors/phone-connector-needs'
 import type { RouteBot } from '../use-route-bot'
 import type { PhoneBotItems } from './use-phone-bot-items'
-import { useChatPrompts, type PhoneChatPrompt } from './use-phone-chat-prompts'
+import { chatSessionId, useChatPrompts, type PhoneChatPrompt } from './use-phone-chat-prompts'
+import { useNeedsYouAnswered } from './needs-you-held-answers'
 
 export type PhoneAsk = {
   key: string
@@ -44,7 +45,8 @@ export type PhoneAsk = {
   /** What a tap opens; null when the phone can't reach it. */
   open:
     | { chat: BotChatTreeChat }
-    | { worker: BotChatTreeWorker }
+    /** `coordinator`: the session of the chat it works for, whose approvals stream lists its prompts. */
+    | { worker: BotChatTreeWorker; coordinator: string }
     | { access: ConnectorAccessRequest }
     /** Every connector that needs a sign-in or fix, one row for them all. */
     | { connectors: readonly PhoneConnectorNeed[] }
@@ -114,7 +116,10 @@ export function phoneNeedsYouAsks(
         // The time its Activity row shows, else when the tree says it started.
         at: seen?.at || worker.startedAt || null,
         // A handed agent with no Dispatch opens only where the tree placed it.
-        open: worker.dispatchId || worker.worktreeId ? { worker } : null
+        open:
+          worker.dispatchId || worker.worktreeId
+            ? { worker, coordinator: chatSessionId(chat) }
+            : null
       })
     }
   }
@@ -167,6 +172,8 @@ export type PhoneAskOpeners = {
   chat: (chat: BotChatTreeChat) => void
   worker: (worker: BotChatTreeWorker) => void
   access: (request: ConnectorAccessRequest) => void
+  /** Declines a request; resolves whether the host took it. Absent where no request is listed. */
+  decline?: (request: ConnectorAccessRequest) => Promise<boolean>
   /** Absent where no connector is listed, as in a group. */
   connector?: (page: ConnectorPage) => void
 }
@@ -189,6 +196,20 @@ export function openPhoneAsk(ask: PhoneAsk, openers: PhoneAskOpeners): void {
     // Its card waits docked in the Home chat.
     openers.chat(ask.open.pairedAsk.home)
   }
+}
+
+/** The ask a row shows, as an answer given here names it: a later ask of the same chat, worker or item
+ *  starts at another time or question, so it shows again. */
+export function needsYouAskIdentity(ask: PhoneAsk): string {
+  return String(ask.at ?? '')
+}
+
+export function needsYouItemKey(item: Pick<BotItem, 'uid'>): string {
+  return `item:${item.uid}`
+}
+
+export function needsYouItemIdentity(item: Pick<BotItem, 'question'>): string {
+  return item.question?.eventId ?? ''
 }
 
 const NO_CONNECTORS: readonly PhoneConnectorNeed[] = []
@@ -239,7 +260,13 @@ export function usePhoneNeedsYouAsks({
       pairedAsks
     )
   }, [chats, workers, items, chatPrompt, connectors, accessRequests, pairedAsks])
-  return { asks: all, count: botNeedsYouCount(all.length, itemCount) }
+  // Answered here: gone from the list and its count while its answer waits and until the reads catch up.
+  const answered = useNeedsYouAnswered()
+  const asks = useMemo(
+    () => all.filter((ask) => !answered(ask.key, needsYouAskIdentity(ask))),
+    [all, answered]
+  )
+  return { asks, count: botNeedsYouCount(asks.length, itemCount) }
 }
 
 /** The bot panel's asks and Items tab count, with its connectors. */
@@ -268,12 +295,17 @@ export function usePhonePanelNeedsYouAsks({
   now: number
 }): { asks: readonly PhoneAsk[]; count: number } {
   const { routeBot, hostName } = panel
-  const read = items.read?.items
+  const answered = useNeedsYouAnswered()
+  const listed = items.read?.items
+  const read = useMemo(
+    () => listed?.filter((item) => !answered(needsYouItemKey(item), needsYouItemIdentity(item))),
+    [listed, answered]
+  )
   return usePhoneNeedsYouAsks({
     client,
     chats,
     workers: routeBot.activity?.workers,
-    items: read,
+    items: listed,
     access: panel.accessRequests,
     connectors: usePhoneConnectorNeeds({ client, hostName, ...routeBot }),
     pairedAsks: useMobilePairedServerAsks({

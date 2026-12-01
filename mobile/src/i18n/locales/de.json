@@ -6771,7 +6771,10 @@
       "connectorFix": "Anmelden oder Problem beheben",
       "questions": "{{count}} Fragen",
       "signInApps": "Bei {{count}} Apps anmelden",
-      "listSeparator": ", "
+      "listSeparator": ", ",
+      "sent": "„{{answer}}“ gesendet",
+      "answer": "Antworten…",
+      "changed": "Es hat sich geändert, bevor deine Antwort ankam. Sieh es dir noch einmal an."
     },
     "access": {
       "titleOne": "{{person}} Zugriff auf {{name}} geben?",

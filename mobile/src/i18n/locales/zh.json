@@ -7134,7 +7134,10 @@
       "connectorFix": "登录或修复",
       "questions": "{{count}} 个问题",
       "signInApps": "登录 {{count}} 个应用",
-      "listSeparator": "、"
+      "listSeparator": "、",
+      "sent": "已发送“{{answer}}”",
+      "answer": "回答…",
+      "changed": "你的回答发送前内容已变更。请再确认一次。"
     },
     "chat": {
       "nothingToReport": "没有需要汇报的内容",
