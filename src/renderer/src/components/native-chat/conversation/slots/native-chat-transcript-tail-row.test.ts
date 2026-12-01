@@ -40,14 +40,12 @@ it('skips scanning shownRows when deliveryNotices only contain historical stalle
         dispatchState: 'unknown',
         reason: AGENT_SESSION_STALLED_TURN_SEND_REASON,
         fence: 1,
-        origin: 'user',
+        origin: 'client',
         body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'hi' }] },
         createdAt: 1,
         updatedAt: 1,
-        rejection: null,
         answeredInTurn: null,
-        providerIdentity: null,
-        queuedMessageId: null
+        providerIdentity: null
       }
     ],
     agentName: 'Codex',
