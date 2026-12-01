@@ -47,7 +47,8 @@ const diff = {
 
 beforeAll(async () => {
   worktreePath = await mkdtemp(join(tmpdir(), 'orca-fs-repo-path-'))
-  await mkdir(join(worktreePath, 'pkg', 'sub'), { recursive: true })
+  // The named directory must be a repository root, not a plain subdirectory of the worktree.
+  await mkdir(join(worktreePath, 'pkg', 'sub', '.git'), { recursive: true })
   // The helper answers the resolved location, which differs from the temp root on macOS.
   nestedRepoPath = await realpath(join(worktreePath, 'pkg', 'sub'))
 })

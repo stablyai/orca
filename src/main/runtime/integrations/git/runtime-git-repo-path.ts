@@ -1,4 +1,4 @@
-import { realpath } from 'node:fs/promises'
+import { realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join, normalize, sep } from 'node:path'
 
 /**
@@ -10,12 +10,15 @@ import { isAbsolute, join, normalize, sep } from 'node:path'
  * here keeps the containment rule in one place instead of at each command.
  *
  * Containment is checked twice, on both sides resolved: a symlink inside the workspace can point
- * outside it, and Git would then read the target's repository — file contents included. The
- * resolution is asynchronous because this runs on the Electron main thread.
+ * outside it, and Git would then read the target's repository — file contents included. The named
+ * directory must also be a repository root: Git run from a plain subdirectory walks up to the
+ * enclosing repository, so the diff would silently report that repository's view of the subpath.
+ * The resolution is asynchronous because this runs on the Electron main thread.
  *
  * @param worktreePath the resolved worktree root
  * @param repoPath root-relative repository path; absent or empty reads the worktree itself
- * @throws when the path is absolute, climbs out of the worktree, is missing, or escapes it through a symlink
+ * @throws when the path is absolute, climbs out of the worktree, is missing, escapes it through a
+ *   symlink, or is not the top level of its own repository
  */
 export async function gitRepoRootFor(
   worktreePath: string,
@@ -38,6 +41,9 @@ export async function gitRepoRootFor(
   if (real !== root && !real.startsWith(`${root}${sep}`)) {
     throw new Error('invalid_repo_path')
   }
+  if (!(await isRepositoryRoot(real))) {
+    throw new Error('invalid_repo_path')
+  }
   return real
 }
 
@@ -47,5 +53,18 @@ async function canonicalWorktreePath(path: string): Promise<string> {
     return await realpath(path)
   } catch {
     throw new Error('invalid_repo_path')
+  }
+}
+
+/**
+ * Whether `dir` is the top level of its own repository: a `.git` directory, or a `.git` file
+ * naming a linked worktree's or a submodule's gitdir.
+ */
+async function isRepositoryRoot(dir: string): Promise<boolean> {
+  try {
+    const info = await stat(join(dir, '.git'))
+    return info.isDirectory() || info.isFile()
+  } catch {
+    return false
   }
 }

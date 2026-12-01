@@ -30,7 +30,8 @@ let nestedRepoPath = ''
 
 beforeAll(async () => {
   worktreePath = await mkdtemp(join(tmpdir(), 'orca-runtime-git-remotes-ws-'))
-  await mkdir(join(worktreePath, 'pkg', 'sub'), { recursive: true })
+  // The named directory must be a repository root, not a plain subdirectory of the worktree.
+  await mkdir(join(worktreePath, 'pkg', 'sub', '.git'), { recursive: true })
   nestedRepoPath = await realpath(join(worktreePath, 'pkg', 'sub'))
 })
 
