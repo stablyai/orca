@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildSubmatchRegex,
   createAccumulator,
+  finalize,
   ingestGitGrepLine,
   ingestRgJsonLine
 } from './text-search'
@@ -32,6 +33,18 @@ describe('ingestRgJsonLine', () => {
     const file = Array.from(acc.fileMap.values())[0]
     expect(file.matchCount).toBe(1)
     expect(file.matches).toEqual([{ line: 4, column: 1, matchLength: 1, lineContent: 'foobar' }])
+  })
+
+  it('lists matching files by natural path order whatever order rg reports them in', () => {
+    const acc = createAccumulator()
+    for (const path of ['/root/notes/note-10.md', '/root/notes/note-2.md']) {
+      ingestRgJsonLine(makeMatch(path, 1, [], 'checklist'), '/root', acc, 100)
+    }
+
+    expect(finalize(acc).files.map((file) => file.relativePath)).toEqual([
+      'notes/note-2.md',
+      'notes/note-10.md'
+    ])
   })
 
   it('keeps empty-line rg matches navigable when rg omits submatch ranges', () => {
