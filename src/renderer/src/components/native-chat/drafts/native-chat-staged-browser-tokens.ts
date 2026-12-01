@@ -25,13 +25,34 @@ class StagedUploadUnreadable extends Error {
   }
 }
 
-/** Paths `text` names: ordinary `@` references, and browser files by the outbound guards' own scan. */
+/** A bare browser reference ending right against an enclosing quote (`@"draft @<file>"`) keeps that quote. */
+const withoutClosingQuote = (token: string): string | undefined =>
+  /["']$/.test(token) ? token.slice(0, -1) : undefined
+
+/**
+ * The staged file a browser reference means: itself, or, when it isn't staged, the staged file named as it is
+ * without a trailing quote. The scan stays stateless (a name like `bob's.pdf` stays whole); staged keys decide.
+ */
+export function stagedBrowserReference(token: string, staged: (path: string) => boolean): string {
+  const unquoted = withoutClosingQuote(token)
+  return !staged(token) && unquoted !== undefined && staged(unquoted) ? unquoted : token
+}
+
+/**
+ * Paths `text` names: ordinary `@` references, and browser files by the outbound guards' own scan, each also
+ * as it is without a trailing quote, so a staged file named that way counts (see `stagedBrowserReference`).
+ */
 export function stagedTextReferences(text: string, accept: (path: string) => boolean): string[] {
   return [
     ...nativeChatTextAttachmentParts(text, true, accept).flatMap((part) =>
       part.path ? [part.path] : []
     ),
-    ...browserAttachmentTokensIn({ text }).references.filter(accept)
+    ...browserAttachmentTokensIn({ text })
+      .references.flatMap((token) => {
+        const unquoted = withoutClosingQuote(token)
+        return unquoted === undefined ? [token] : [token, unquoted]
+      })
+      .filter(accept)
   ]
 }
 

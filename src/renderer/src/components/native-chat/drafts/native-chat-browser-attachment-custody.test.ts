@@ -370,7 +370,10 @@ it.each(['refuses', 'is too old'])(
 
 it.each([
   ["an earlier @'s", (reference: string) => `@'s note @${reference} isn't ready`],
-  ['an earlier @"…" span', (reference: string) => `@"draft @${reference} later" and more`]
+  ['an earlier @"…" span', (reference: string) => `@"draft @${reference} later" and more`],
+  // Ending right against the enclosing quote: the scan keeps the quote, the staged name resolves it.
+  ['an earlier @" that closes right after it', (reference: string) => `@"draft @${reference}"`],
+  ["an earlier @' that closes right after it", (reference: string) => `@'draft @${reference}'`]
 ])(
   'keeps a browser file named after %s: staged, uploaded and rewritten, never called unreadable',
   async (_, around) => {

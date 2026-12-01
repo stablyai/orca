@@ -8,6 +8,7 @@ import {
 } from '@/lib/files/drop/browser-attachment-files'
 import {
   browserTokenAttempt,
+  stagedBrowserReference,
   stagedTextReferences,
   findDeadBrowserTokens,
   indexStagedUploadResult,
@@ -214,7 +215,9 @@ export function captureNativeChatStagedInput(scope: string, input?: NativeChatSt
       active: () => boolean = () => true
     ): Promise<T> => {
       const { images, references } = browserAttachmentTokensIn(input)
-      const tokens = [...new Set([...images, ...references])]
+      const staged = (path: string): boolean => !!files && currentFiles(files).paths.has(path)
+      const named = references.map((token) => stagedBrowserReference(token, staged))
+      const tokens = [...new Set([...images, ...named])]
       const { settled, refuse } = browserTokenAttempt(
         () => (files ? currentFiles(files) : undefined),
         tokens,

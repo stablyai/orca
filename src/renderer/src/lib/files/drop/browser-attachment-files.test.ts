@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest'
 import {
   browserAttachmentTokensIn,
-  browserAttachmentTokensInBody
+  browserAttachmentTokensInBody,
+  replaceBrowserAttachmentReferences
 } from './browser-attachment-files'
 import { nativeChatTextAttachmentParts } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 
@@ -57,4 +58,36 @@ it('reads an escaped quote inside a quoted name as part of it, and a token witho
     browserAttachmentTokensIn({ text: 'orca-browser-file:q/a.pdf and "orca-browser-file:q/b.pdf"' })
       .references
   ).toEqual([])
+})
+
+it('never opens a second reference inside the one before it, and still finds the next', () => {
+  // The first name ends in "@" right before its closing quote, and a prefix follows: that is not a reference.
+  const first = 'orca-browser-file:o/foo@'
+  const text = `@"${first}"orca-browser-file:id/a.txt" then @orca-browser-file:id/b.txt`
+  expect(browserAttachmentTokensIn({ text }).references).toEqual([
+    first,
+    'orca-browser-file:id/b.txt'
+  ])
+  expect(replaceBrowserAttachmentReferences(text, (token) => `@<${token.slice(-5)}>`)).toBe(
+    '@</foo@>orca-browser-file:id/a.txt" then @<b.txt>'
+  )
+  // An ordinary "@"…"@" span before one: the reference after it is found whole.
+  expect(
+    browserAttachmentTokensIn({ text: '@"foo@"orca-browser-file:id/a.txt' }).references
+  ).toEqual(['orca-browser-file:id/a.txt'])
+})
+
+it('rewrites a bare reference ending against a quote only through the token without it, quote kept', () => {
+  const token = 'orca-browser-file:id/notes.pdf'
+  const stored = (path: string) => (path === token ? '@/paired/notes.pdf' : undefined)
+  expect(replaceBrowserAttachmentReferences(`@"draft @${token}" more`, stored)).toBe(
+    '@"draft @/paired/notes.pdf" more'
+  )
+  expect(replaceBrowserAttachmentReferences(`@'draft @${token}'`, stored)).toBe(
+    "@'draft @/paired/notes.pdf'"
+  )
+  // A name that really ends in a quote, or has one inside, is never cut by the scan.
+  expect(
+    browserAttachmentTokensIn({ text: "@orca-browser-file:id/bob's.pdf now" }).references
+  ).toEqual(["orca-browser-file:id/bob's.pdf"])
 })

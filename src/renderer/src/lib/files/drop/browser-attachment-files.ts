@@ -41,11 +41,13 @@ function browserTokenReferences(text: string): { start: number; end: number; tok
   // A quote with no close after one reference has none after any later one: never scan for it twice.
   const unclosed = new Set<string>()
   let from = 0
+  let previousEnd = 0
   for (let at = text.indexOf(TOKEN_PREFIX); at !== -1; at = text.indexOf(TOKEN_PREFIX, from)) {
     const quote = text[at - 1] === '"' || text[at - 1] === "'" ? text[at - 1] : ''
     from = at + TOKEN_PREFIX.length
     const start = at - 1 - quote.length
-    if (text[start] !== '@') {
+    // An "@" inside the previous reference (a name ending in "@" right before its closing quote) opens nothing.
+    if (text[start] !== '@' || start < previousEnd) {
       continue
     }
     const closed = quote && !unclosed.has(quote) ? closingQuote(text, at, quote) : -1
@@ -56,17 +58,23 @@ function browserTokenReferences(text: string): { start: number; end: number; tok
       const path = text.slice(at, closed)
       from = closed + 1
       found.push({ start, end: from, token: quote === '"' ? path.replace(/\\"/g, '"') : path })
+      previousEnd = from
       continue
     }
     const whitespace = /\s/g
     whitespace.lastIndex = at
     from = whitespace.exec(text)?.index ?? text.length
     found.push({ start, end: from, token: text.slice(at, from) })
+    previousEnd = from
   }
   return found
 }
 
-/** `text` with each browser reference `replacement` answers for written as that instead; others stay. */
+/**
+ * `text` with each browser reference `replacement` answers for written as that instead; others stay. A bare
+ * reference ending right against an enclosing quote (`@"draft @<token>"`) keeps that quote when only the
+ * token without it is answered for: the answer replaces the token and the quote stays in the text.
+ */
 export function replaceBrowserAttachmentReferences(
   text: string,
   replacement: (token: string) => string | undefined
@@ -74,10 +82,15 @@ export function replaceBrowserAttachmentReferences(
   let out = ''
   let kept = 0
   for (const { start, end, token } of browserTokenReferences(text)) {
-    const replaced = replacement(token)
+    let replaced = replacement(token)
+    let until = end
+    if (replaced === undefined && /["']$/.test(token) && text.endsWith(token, end)) {
+      replaced = replacement(token.slice(0, -1))
+      until = end - 1
+    }
     if (replaced !== undefined) {
       out += text.slice(kept, start) + replaced
-      kept = end
+      kept = until
     }
   }
   return out + text.slice(kept)
