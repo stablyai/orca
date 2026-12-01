@@ -8,6 +8,7 @@ import {
 } from '../dispatch-context/worker-follow-up-lineage'
 import { readWorkerPresence, type WorkerPresence } from '../worker-presence/worker-presence-store'
 import type { OrchestrationDb } from '../orchestration-db'
+import { noteQuestionEdge } from '../messages/question-edges'
 
 /** Marks a Dispatch whose worker was resumed after a restart; a second loss is not resumed again. */
 export const WORKER_RESTART_RESUMED_STAGE = 'restart_resumed'
@@ -252,6 +253,8 @@ export function rebindRestartedWorkerTerminal(
     db.db.exec('ROLLBACK')
     throw error
   }
+  // A question waiting on this worker now watches its new terminal.
+  noteQuestionEdge({ kind: 'dispatch', id: params.dispatchId })
   // Committed: open islands that count this worker from another chat look at its new pane. Outside
   // the transaction's error path, and a listener's error never undoes the committed rebind.
   try {

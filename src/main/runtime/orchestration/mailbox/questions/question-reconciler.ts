@@ -1,7 +1,8 @@
 // Runs the agent-question decision on every edge that can change it: a take, mail leaving a
 // mailbox a taker was waiting on, a delivery pass or typed pointer ending, a Dispatch or worker
 // start changing, a chat's status observed or closed, a terminal agent's phase, and the database
-// opening. No timers: each edge decides with fresh facts, one decision per taker at a time.
+// opening. Each edge decides with fresh facts, one decision per taker at a time; the one timer
+// ends the hold of a linked worker Orca never sees attach.
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { listenForQuestionEdges, type QuestionEdge } from '../../db/messages/question-edges'
 import {
@@ -9,6 +10,7 @@ import {
   awaitingTakers,
   dispatchCreatorSessions,
   linkedDispatches,
+  nextUnobservedHoldEnd,
   ownSessionsFor,
   reconcileQuestions,
   remoteAskTakers,
@@ -46,6 +48,8 @@ export class QuestionReconciler {
   /** What changed while each running decision read its facts (`party:`, `mailbox:`, `dispatch:`). */
   private readonly changing = new Set<Set<string>>()
   private readonly chains = new Map<string, Promise<void>>()
+  /** Takers held by a worker Orca can't observe yet, decided again when that hold's bound ends. */
+  private readonly bounds = new Map<string, ReturnType<typeof setTimeout>>()
 
   constructor(
     private readonly db: OrchestrationDb,
@@ -56,7 +60,11 @@ export class QuestionReconciler {
   start(decide: (taker: string) => boolean = () => true): () => void {
     const stop = listenForQuestionEdges((edge) => this.onEdge(edge))
     this.decideAll(decide)
-    return stop
+    return () => {
+      stop()
+      this.bounds.forEach((timer) => clearTimeout(timer))
+      this.bounds.clear()
+    }
   }
 
   /** Every taker still awaiting: at open, when a chat host installs, and on pause or delete. */
@@ -185,6 +193,8 @@ export class QuestionReconciler {
 
   private forget(taker: string): void {
     this.awaiting.delete(taker)
+    clearTimeout(this.bounds.get(taker))
+    this.bounds.delete(taker)
     for (const map of [this.linked, this.watched]) {
       for (const [key, takers] of map) {
         takers.delete(taker)
@@ -204,15 +214,17 @@ export class QuestionReconciler {
       return
     }
     const sessions = (party: string) => chatSessionIds(this.deps.reads, party)
-    const dispatches = [
+    const linked = () => [
       ...new Set(
         candidates.flatMap(({ messageId, kind }) =>
           linkedDispatches(this.db, messageId, ownSessionsFor(kind, taker, sessions))
         )
       )
     ]
-    const workers = dispatches.flatMap((id) => dispatchParty(this.db, id) ?? [])
-    const parties = [taker, ...workers]
+    const workersOf = (ids: readonly string[]) =>
+      ids.flatMap((id) => dispatchParty(this.db, id) ?? [])
+    const dispatches = linked()
+    const parties = [taker, ...workersOf(dispatches)]
     // Wording first, so nothing is awaited between the facts and the write.
     const write = await this.deps.notices(taker, questions)
     const changes = new Set<string>()
@@ -235,13 +247,30 @@ export class QuestionReconciler {
             ]
           : [])
       ].some((key) => changes.has(key))
-    if (changedWhileRead('party')) {
+    // A worker that started or attached while it read has no facts read: decided again with them.
+    const unread = workersOf(linked()).some((party) => !parties.includes(party))
+    if (unread || changedWhileRead('party')) {
       this.request(taker)
     } else if (!changedWhileRead('running')) {
       this.record(taker, parties, facts, this.tell(taker, facts, write))
+      this.bound(taker, linked())
       return
     }
     this.record(taker, parties, facts, questions)
+  }
+
+  /** Decides again when the hold of a linked worker Orca can't observe yet ends. */
+  private bound(taker: string, dispatches: readonly string[]): void {
+    const end = this.awaiting.has(taker) ? nextUnobservedHoldEnd(this.db, dispatches) : null
+    if (end === null) {
+      return
+    }
+    const timer = setTimeout(() => {
+      this.bounds.delete(taker)
+      this.request(taker)
+    }, end - Date.now())
+    timer.unref?.()
+    this.bounds.set(taker, timer)
   }
 
   /** Tells what is owed now; the ids still held. */

@@ -6,6 +6,8 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { selectOrchestrationPointerBatch } from '../terminal-pointer/mailbox-pointer-eligibility'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
+import { exposeUtcTimestamp } from '../../db/utc-timestamp'
+import { dispatchParty } from './question-party-facts'
 
 /** What a decision reads about a party (a taker key, or a linked worker's), read fresh by the caller. */
 export type QuestionPartyFacts = {
@@ -58,30 +60,41 @@ function busy(db: OrchestrationDb, facts: QuestionPartyFacts, party: string): bo
   return !NEVER_RUNS.test(party) && (facts.running(party) || wakePending(db, facts, party))
 }
 
-/** The open Dispatches started `--for` this question, or by `ownSessions` (a bot taker's chats), and
- *  every open helper below them. */
+/** The open Dispatches started `--for` this question, or below a Dispatch `ownSessions` (a bot
+ *  taker's chats) started, open or settled, and every open helper below them. */
 export function linkedDispatches(
   db: OrchestrationDb,
   messageId: string,
   ownSessions: readonly string[] = []
 ): string[] {
-  // Only its open ones: a chat's settled history would walk every old helper on each decision.
-  const own =
-    ownSessions.length > 0
-      ? ` OR (creator_orca_session_id IN (${ownSessions.map(() => '?').join(',')})
-         AND status IN ('pending', 'dispatched'))`
-      : ''
-  return db.db
+  const forQuestion = db.db
     .prepare(
       `WITH RECURSIVE linked(id) AS (
-         SELECT id FROM dispatch_contexts WHERE for_message_id = ?${own}
+         SELECT id FROM dispatch_contexts WHERE for_message_id = ?
          UNION SELECT d.id FROM dispatch_contexts d JOIN linked l ON d.creator_dispatch_id = l.id
        )
        SELECT d.id FROM dispatch_contexts d JOIN linked l ON d.id = l.id
        WHERE d.status IN ('pending', 'dispatched')`
     )
-    .all(messageId, ...ownSessions)
-    .flatMap(({ id }) => (typeof id === 'string' ? [id] : []))
+    .all(messageId)
+  // Climbed from open work, so neither a chat's settled history nor another chat's branch is walked.
+  const own =
+    ownSessions.length === 0
+      ? []
+      : db.db
+          .prepare(
+            `WITH RECURSIVE up(open_id, id) AS (
+               SELECT id, id FROM dispatch_contexts WHERE status IN ('pending', 'dispatched')
+               UNION SELECT up.open_id, d.creator_dispatch_id FROM up
+               JOIN dispatch_contexts d ON d.id = up.id WHERE d.creator_dispatch_id IS NOT NULL
+             )
+             SELECT DISTINCT up.open_id AS id FROM up JOIN dispatch_contexts a ON a.id = up.id
+             WHERE a.creator_orca_session_id IN (${ownSessions.map(() => '?').join(',')})`
+          )
+          .all(...ownSessions)
+  return [
+    ...new Set([...forQuestion, ...own].flatMap(({ id }) => (typeof id === 'string' ? [id] : [])))
+  ]
 }
 
 /** The chats a bot question's taker started workers from: bots skip `--for`, and a handoff waits on
@@ -94,6 +107,43 @@ export function ownSessionsFor(
   return kind === 'bot' ? chatSessions(taker) : []
 }
 
+/** How long a linked worker Orca can't observe yet holds a question: one that never attaches, or
+ *  whose start stays unsettled, would otherwise hold it forever. The answer still lands later. */
+export const UNOBSERVED_WORKER_HOLD_MS = 10 * 60 * 1000
+
+/** A linked worker with no terminal or chat bound yet, or whose start hasn't settled. */
+function unobserved(db: OrchestrationDb, party: string | null, dispatchId: string): boolean {
+  return !party || db.getWorkerDispatch(dispatchId)?.state === 'starting'
+}
+
+/** When an unobserved worker stops holding: the bound after its Dispatch or its start last moved. */
+function unobservedHoldEnd(db: OrchestrationDb, dispatchId: string): number {
+  const row = db.db
+    .prepare(
+      `SELECT d.created_at AS created, w.updated_at AS updated FROM dispatch_contexts d
+       LEFT JOIN worker_dispatches w ON w.dispatch_id = d.id WHERE d.id = ?`
+    )
+    .get(dispatchId)
+  const times = [row?.created, row?.updated].flatMap((at) =>
+    typeof at === 'string' ? [Date.parse(exposeUtcTimestamp(at) ?? at)] : []
+  )
+  const last = Math.max(...times.filter(Number.isFinite))
+  return Number.isFinite(last) ? last + UNOBSERVED_WORKER_HOLD_MS : 0
+}
+
+/** The earliest moment an unobserved worker among these stops holding, when one still does. */
+export function nextUnobservedHoldEnd(
+  db: OrchestrationDb,
+  dispatchIds: readonly string[]
+): number | null {
+  const now = Date.now()
+  const ends = dispatchIds
+    .filter((id) => unobserved(db, dispatchParty(db, id), id))
+    .map((id) => unobservedHoldEnd(db, id))
+    .filter((end) => end > now)
+  return ends.length > 0 ? Math.min(...ends) : null
+}
+
 function linkedWorking(
   db: OrchestrationDb,
   facts: QuestionPartyFacts,
@@ -103,9 +153,10 @@ function linkedWorking(
   return linkedDispatches(db, messageId, ownSessions).some((dispatchId) => {
     const party = facts.dispatchParty(dispatchId)
     // A worker still starting has no turn to observe yet; its start settles through E5.
-    return (
-      !party || db.getWorkerDispatch(dispatchId)?.state === 'starting' || busy(db, facts, party)
-    )
+    if (!party || unobserved(db, party, dispatchId)) {
+      return Date.now() < unobservedHoldEnd(db, dispatchId)
+    }
+    return busy(db, facts, party)
   })
 }
 
