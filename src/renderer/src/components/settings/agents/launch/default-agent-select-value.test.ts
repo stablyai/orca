@@ -21,7 +21,7 @@ describe('default-agent-select-value', () => {
     expect(defaultTuiAgentToSelectValue('blank')).toBe(DEFAULT_AGENT_BLANK_VALUE)
     expect(defaultTuiAgentToSelectValue('claude')).toBe('claude')
     expect(defaultTuiAgentToSelectValue('codex')).toBe('codex')
-    expect(defaultTuiAgentToSelectValue('removed-agent' as never)).toBe(DEFAULT_AGENT_AUTO_VALUE)
+    expect(defaultTuiAgentToSelectValue('removed-agent')).toBe(DEFAULT_AGENT_AUTO_VALUE)
   })
 
   it('maps select values back to persisted defaultTuiAgent values', () => {

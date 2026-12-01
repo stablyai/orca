@@ -15,9 +15,7 @@ export type DefaultAgentSelectValue =
   | typeof DEFAULT_AGENT_BLANK_VALUE
   | TuiAgent
 
-export function defaultTuiAgentToSelectValue(
-  value: GlobalSettings['defaultTuiAgent'] | undefined
-): DefaultAgentSelectValue {
+export function defaultTuiAgentToSelectValue(value: unknown): DefaultAgentSelectValue {
   const normalized = normalizeDefaultTuiAgent(value)
   if (normalized === null) {
     return DEFAULT_AGENT_AUTO_VALUE
