@@ -7,20 +7,6 @@ import { workerDockWorkerCount } from './worker-dock-labels'
 import { ActivityRowButton } from '@/components/bots/ActivityRowButton'
 import { cn } from '@/lib/class-names'
 
-/** Up to this many chats show as rows; with more, three rows and "+N more chats". */
-const ALL_ROWS = 4
-const CAPPED_ROWS = 3
-
-/** The delegated chat rows to draw and how many chats they leave out. */
-export function workerDockElsewhereShown(entries: readonly WorkerDockElsewhereEntry[]): {
-  shown: readonly WorkerDockElsewhereEntry[]
-  more: number
-} {
-  return entries.length <= ALL_ROWS
-    ? { shown: entries, more: 0 }
-    : { shown: entries.slice(0, CAPPED_ROWS), more: entries.length - CAPPED_ROWS }
-}
-
 /** Whether a row can open its chat: only one whose workspace is known. */
 export function workerDockElsewhereOpenable(entry: { workspaceId?: string }): boolean {
   return Boolean(entry.workspaceId)
@@ -42,25 +28,24 @@ export function workerDockElsewhereRunning(entries: readonly WorkerDockElsewhere
   return entries.reduce((sum, entry) => sum + entry.running, 0)
 }
 
-/** The delegated chat rows the card draws: their ids in keyboard order, how many run, and how many
- * list lines they take. */
+/** The delegated chat rows the card draws, every one in the card's scrolling list: their ids in
+ * keyboard order, how many run, and how many list lines they take. */
 export function useWorkerDockElsewhere(
   entries: readonly WorkerDockElsewhereEntry[] = NO_ELSEWHERE
 ) {
-  const view = useMemo(() => workerDockElsewhereShown(entries), [entries])
   // Only rows that can open their chat take focus; the rest are read-only text.
   const ids = useMemo(
     () =>
-      view.shown
+      entries
         .filter(workerDockElsewhereOpenable)
         .map((entry) => ({ id: workerDockElsewhereRowId(entry) })),
-    [view]
+    [entries]
   )
   return {
     entries,
     ids,
     running: workerDockElsewhereRunning(entries),
-    lines: view.shown.length + (view.more ? 1 : 0)
+    lines: entries.length
   }
 }
 
@@ -111,7 +96,6 @@ export function WorkerDockElsewhereRows({
   if (!entries.length) {
     return null
   }
-  const { shown, more } = workerDockElsewhereShown(entries)
   return (
     <div
       data-worker-dock-elsewhere=""
@@ -119,7 +103,7 @@ export function WorkerDockElsewhereRows({
       aria-label={t('components.native-chat.workerDock.otherChats', 'Other chats')}
       className={cn(divided && 'mt-0.5 border-t border-border pt-1')}
     >
-      {shown.map((entry) => {
+      {entries.map((entry) => {
         const id = workerDockElsewhereRowId(entry)
         const title = workerDockElsewhereTitle(t, entry)
         const openable = workerDockElsewhereOpenable(entry)
@@ -178,14 +162,6 @@ export function WorkerDockElsewhereRows({
           </div>
         )
       })}
-      {more ? (
-        <p className="flex h-6 items-center pl-8 text-xs text-muted-foreground">
-          {t('components.native-chat.workerDock.moreChats', '+{{count}} more chats', {
-            count: more,
-            defaultValue_one: '+{{count}} more chat'
-          })}
-        </p>
-      ) : null}
     </div>
   )
 }

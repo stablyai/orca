@@ -22753,7 +22753,6 @@
         "elsewhereRow_other": "{{chat}}，{{count}} 個工作者正在執行，開啟聊天",
         "elsewhereRowStatic_other": "{{chat}}，{{count}} 個工作者正在執行",
         "elsewhereSpoken_other": "其他聊天中有 {{count}} 個工作者正在執行",
-        "moreChats_other": "還有 {{count}} 個聊天",
         "otherChats": "其他聊天",
         "untitledChat": "未命名聊天"
       },

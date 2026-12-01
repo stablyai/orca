@@ -22337,7 +22337,6 @@
         "elsewhereRow_other": "{{chat}}, 워커 {{count}}개 실행 중, 채팅 열기",
         "elsewhereRowStatic_other": "{{chat}}, 워커 {{count}}개 실행 중",
         "elsewhereSpoken_other": "다른 채팅에서 워커 {{count}}개 실행 중",
-        "moreChats_other": "채팅 {{count}}개 더",
         "otherChats": "다른 채팅",
         "untitledChat": "제목 없는 채팅"
       },

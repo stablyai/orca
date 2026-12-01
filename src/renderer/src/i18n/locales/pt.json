@@ -24201,9 +24201,6 @@
         "elsewhereSpoken_one": "{{count}} worker em execução em outros chats",
         "elsewhereSpoken_other": "{{count}} workers em execução em outros chats",
         "elsewhereSpoken_many": "{{count}} workers em execução em outros chats",
-        "moreChats_one": "+{{count}} chat",
-        "moreChats_other": "+{{count}} chats",
-        "moreChats_many": "+{{count}} chats",
         "otherChats": "Outros chats",
         "untitledChat": "Chat sem título"
       },

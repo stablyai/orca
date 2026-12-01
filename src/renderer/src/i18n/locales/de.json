@@ -23059,8 +23059,6 @@
         "elsewhereRowStatic_other": "{{chat}}, {{count}} Worker laufen",
         "elsewhereSpoken_one": "{{count}} Worker läuft in anderen Chats",
         "elsewhereSpoken_other": "{{count}} Worker laufen in anderen Chats",
-        "moreChats_one": "+{{count}} weiterer Chat",
-        "moreChats_other": "+{{count}} weitere Chats",
         "otherChats": "Andere Chats",
         "untitledChat": "Unbenannter Chat"
       },

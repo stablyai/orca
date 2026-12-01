@@ -22931,9 +22931,6 @@
         "elsewhereSpoken_one": "{{count}} worker en cours dans d’autres discussions",
         "elsewhereSpoken_other": "{{count}} workers en cours dans d’autres discussions",
         "elsewhereSpoken_many": "{{count}} workers en cours dans d’autres discussions",
-        "moreChats_one": "+{{count}} autre discussion",
-        "moreChats_other": "+{{count}} autres discussions",
-        "moreChats_many": "+{{count}} autres discussions",
         "otherChats": "Autres discussions",
         "untitledChat": "Discussion sans titre"
       },
