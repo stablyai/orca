@@ -4,7 +4,7 @@ const SLOT_SELECTOR = '[data-tab-strip-slot]'
 const DOCK_SELECTOR = '[data-active-tab-dock]'
 const DOCK_DISABLED_ATTRIBUTE = 'data-active-tab-dock-disabled'
 
-export type ActiveTabDockSide = 'start' | 'end'
+type ActiveTabDockSide = 'start' | 'end'
 
 function getSlots(strip: HTMLElement): HTMLElement[] {
   return Array.from(strip.querySelectorAll<HTMLElement>(`:scope > ${SLOT_SELECTOR}`))
@@ -20,12 +20,14 @@ function getActiveTabDock(strip: HTMLElement): HTMLElement | null {
     : strip.querySelector<HTMLElement>(`:scope > ${DOCK_SELECTOR}`)
 }
 
-export function updateTabStripDockAvailability(strip: HTMLElement): void {
+export function updateTabStripDockAttributes(strip: HTMLElement): void {
   const dock = strip.querySelector<HTMLElement>(`:scope > ${DOCK_SELECTOR}`)
   // Leave room for another tab beside the dock, or inactive tabs become unreachable.
+  const disabled = dock !== null && strip.clientWidth < dock.getBoundingClientRect().width * 2
+  strip.toggleAttribute(DOCK_DISABLED_ATTRIBUTE, disabled)
   strip.toggleAttribute(
-    DOCK_DISABLED_ATTRIBUTE,
-    dock !== null && strip.clientWidth < dock.getBoundingClientRect().width * 2
+    'data-active-tab-docked-at-end',
+    dock !== null && !disabled && getSlotOffscreenSide(strip, dock) === 'end'
   )
 }
 
@@ -65,11 +67,6 @@ function getSlotOffscreenSide(strip: HTMLElement, slot: HTMLElement): ActiveTabD
     return 'end'
   }
   return null
-}
-
-export function getActiveTabDockSide(strip: HTMLElement): ActiveTabDockSide | null {
-  const dock = getActiveTabDock(strip)
-  return dock ? getSlotOffscreenSide(strip, dock) : null
 }
 
 /** True when `el` belongs to the active tab and is drawn docked at an edge instead of its real spot. */

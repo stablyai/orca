@@ -27,27 +27,32 @@ import type { StructuredAgentSessionRequestFailure } from '../native-chat/agent-
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { createBotIdleItemChatRouter } from './bot-idle-item-chat'
 
-/** A bot session's turn ended: settle the request it answered, and raise its group room. */
+/** A bot session's turn ended, its work too: settle the request it answered. */
 export function botTurnEnded(
   runtime: OrcaRuntimeService,
   sessionId: string,
   turnId: string,
   ended?: TurnEndedVerdict
 ): void {
+  void import('../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')
+    .then(({ settleBotRequestTurn }) => settleBotRequestTurn(runtime, sessionId, turnId, ended))
+    .catch((error: unknown) => console.warn('[bots] could not settle a bot request turn', error))
+}
+
+/** A bot session's reply is final: raise its group room and note the reply there. */
+function botTurnReplied(runtime: OrcaRuntimeService, sessionId: string, turnId: string): void {
   markBotGroupRoomUnread(runtime, sessionId)
   void import('./bot-group-latest')
     .then(({ noteBotGroupMemberReply }) => noteBotGroupMemberReply(runtime, sessionId, turnId))
     .catch((error: unknown) =>
       console.warn('[bot-groups] could not note a reply for the sidebar', error)
     )
-  void import('../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')
-    .then(({ settleBotRequestTurn }) => settleBotRequestTurn(runtime, sessionId, turnId, ended))
-    .catch((error: unknown) => console.warn('[bots] could not settle a bot request turn', error))
 }
 
 /** Bot session work the runtime base needs but only the whole runtime can do. */
 export type BotSessionHooks = {
   turnEnded: (sessionId: string, turnId: string, ended?: TurnEndedVerdict) => void
+  turnReplied: (sessionId: string, turnId: string) => void
   /** A chat's request failed; only a bot's tells its senders why. */
   requestFailed: (failure: StructuredAgentSessionRequestFailure) => void
   groupRoomOf: (sessionId: string) => BotGroupRoomOfSession | null
@@ -106,6 +111,7 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
   const routeIdleItem = createBotIdleItemChatRouter()
   return {
     turnEnded: (sessionId, turnId, ended) => botTurnEnded(runtime, sessionId, turnId, ended),
+    turnReplied: (sessionId, turnId) => botTurnReplied(runtime, sessionId, turnId),
     requestFailed: (failure) =>
       void import('../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')
         .then(({ settleBotRequestFailure }) => settleBotRequestFailure(runtime, failure))

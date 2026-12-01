@@ -131,8 +131,8 @@ function serversInBlocks(
 
 async function readLocationText(location: AgentMcpConfigLocation): Promise<string | null> {
   try {
-    // Through the publisher's reader: a config Orca holds aside is waited for or put back.
-    return await readAgentConfigText(location.path)
+    // Orca only publishes user-level configs, never project configs; skip held-file recovery on project paths.
+    return await readAgentConfigText(location.path, { recoverHeld: location.scope === 'user' })
   } catch (error) {
     console.warn(`[mcp-servers] Couldn't read ${location.path}:`, error)
     return null
@@ -167,6 +167,37 @@ export async function readAgentProjectMcpServers(
     agentMcpProjectConfigLocations(agent, projectPath).map((location) => readLocation(location))
   )
   return read.flat()
+}
+
+/**
+ * Every server name the agent's own files in `projectPath`'s repo define, whether or not Orca can
+ * carry the entry (e.g. `${VAR}` or SSE entries); its user files go unread.
+ */
+export async function readAgentProjectMcpServerNames(
+  agent: McpConfigAgent,
+  projectPath: string
+): Promise<Set<string>> {
+  const locations = agentMcpProjectConfigLocations(agent, projectPath)
+  const read = await Promise.all(
+    locations.map(async (location) => {
+      const text = await readLocationText(location)
+      const parsed = text === null ? null : parseAgentMcpConfigText(text, location.format)
+      if (!parsed) {
+        if (text !== null) {
+          warnUnparsed(location)
+        }
+        return []
+      }
+      const blocks = agentMcpServerBlocks(location, parsed, () => false)
+      return blocks.flatMap((block) =>
+        Object.entries(record(valueAtKeyPath(parsed, block.path)) ?? {}).flatMap(([name, raw]) => {
+          const entry = agentMcpConfigEntry(name, raw, block.dialect)
+          return entry && isOrcaOwnedAgentMcpServer(entry.server) ? [] : [name]
+        })
+      )
+    })
+  )
+  return new Set(read.flat())
 }
 
 /**

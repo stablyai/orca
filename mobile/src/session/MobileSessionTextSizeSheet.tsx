@@ -181,7 +181,7 @@ function TerminalTextSheet({
           key="font"
           title={t('app.terminalSettings.font', 'Font')}
           value={terminalFontLabel(terminalFontStyle.font, t)}
-          navigates
+          picker
           onPress={() => setFontPickerOpen(true)}
         />
         <ListRow

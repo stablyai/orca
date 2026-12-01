@@ -1,6 +1,6 @@
 // Which MCP servers a new chat session gets from Orca, decided on the host that runs it: a bot's own
 // tools in its home folder, and the host's list for every session (a bot only when it opts in),
-// filtered by the session's agent and workspace. With the host's switch off, only a bot's own.
+// filtered by the session's agent and workspace.
 import { mcpServerWorkspaceKeyOf } from '../../shared/mcp-servers/mcp-servers'
 import type { Bot } from '../../shared/bot-types'
 import { currentBotToolsRevision, readBotLaunchServers } from '../bots/bot-tools-file'
@@ -18,7 +18,6 @@ import {
 } from './mcp-host-list-launch'
 import { mcpHostListFolder } from './mcp-host-list-folder'
 import { botHostMcpAccess } from './bot-host-mcp-access'
-import { isMcpServersFeatureEnabled } from './mcp-servers-feature'
 import { SessionMcpTools, type SessionHostMcpServers } from './session-mcp-tools'
 
 // An Orca sign-in to a host-list server is a list change its chats compare: only one whose server
@@ -45,17 +44,13 @@ export type SessionLaunchedTools = { bot: BotLaunchedTools | null; host: HostLau
 
 type HostRead = { host: SessionHostMcpServers; launched: HostLaunchedTools }
 
-/** The host list's servers for this launch, maybe none; undefined with the switch off, or when the
- *  list can't be read. */
+/** The host list's servers for this launch, maybe none; undefined when the list can't be read. */
 async function hostServersFor(
   agent: string,
   workspace: HostWorkspace,
   given: string | undefined,
   read?: (folder: string, epoch: number) => ReturnType<McpHostListRead>
 ): Promise<HostRead | undefined> {
-  if (!isMcpServersFeatureEnabled()) {
-    return undefined
-  }
   const folder = given ?? mcpHostListFolder()
   // Read before the list: a write in between makes this launch look stale, never current.
   const epoch = botToolsEpoch(folder)
@@ -83,13 +78,19 @@ async function hostServersFor(
 /**
  * The session's servers. `bot` is the bot whose home the session runs in, or null. `launched` is
  * what the session's next turns compare against to pick up a change to the servers it got; null
- * when it got none from Orca (a chat with the switch off, or no server on for it).
+ * when the host list couldn't be read.
  */
 export async function sessionMcpLaunchTools(
   bot: Pick<Bot, 'id' | 'hostMcpServers'> | null,
   record: LaunchRecord,
   launchDirectory: string,
-  deps: { relay?: Pick<BotToolRelay, 'grant'>; hostFolder?: string; relays?: boolean } = {}
+  deps: {
+    relay?: Pick<BotToolRelay, 'grant'> & Partial<Pick<BotToolRelay, 'hostRevocationGeneration'>>
+    hostFolder?: string
+    relays?: boolean
+    /** Live check for whether the bot is still opted in to host MCP right before granting. */
+    isHostMcpEnabled?: () => boolean
+  } = {}
 ): Promise<{ tools: SessionMcpTools; launched: SessionLaunchedTools | null }> {
   const relay = deps.relay ?? botToolRelay
   // Only an agent the terminal daemon runs may outlive the app, so only its tools reach a front.
@@ -98,23 +99,33 @@ export async function sessionMcpLaunchTools(
       ? { keepFor: { chatKey: record.sessionId, cwd: launchDirectory } }
       : {}
   if (bot) {
+    const hostGen = relay.hostRevocationGeneration?.(bot.id)
     const own = await readBotLaunchServers(launchDirectory)
-    // A bot's home isn't one of the user's workspaces: it takes every server on for its agent.
+    // A bot's home isn't one of the user's workspaces: it follows the "later" workspace default.
     const read = bot.hostMcpServers
-      ? await hostServersFor(record.provider, 'any', deps.hostFolder)
+      ? await hostServersFor(record.provider, { key: null }, deps.hostFolder)
       : undefined
+    // Re-check opt-in and revocation right before granting so a concurrent disable cannot be undone.
+    const stillEnabled =
+      bot.hostMcpServers === true &&
+      (deps.isHostMcpEnabled ? deps.isHostMcpEnabled() : true) &&
+      (hostGen === undefined || relay.hostRevocationGeneration?.(bot.id) === hostGen)
     // A list it can't read keeps the token's reach, so the bot's running chats keep theirs.
-    const host = read?.host ?? botHostMcpAccess(bot.hostMcpServers === true, deps.hostFolder)
+    const host = stillEnabled ? (read?.host ?? botHostMcpAccess(true, deps.hostFolder)) : undefined
     const tools = await SessionMcpTools.for(
       relay,
       {
         bot: { botId: bot.id, folder: launchDirectory },
         agent: record.provider,
-        ...keep
+        ...keep,
+        ...(hostGen === undefined ? {} : { hostRevocationGeneration: hostGen })
       },
       { own: own.servers, ...(host ? { host } : {}) }
     )
-    return { tools, launched: { bot: own.launched, host: read?.launched ?? null } }
+    return {
+      tools,
+      launched: { bot: own.launched, host: stillEnabled ? (read?.launched ?? null) : null }
+    }
   }
   const key = mcpServerWorkspaceKeyOf(record.location.workspaceId)
   const read = await hostServersFor(record.provider, { key }, deps.hostFolder)
@@ -175,16 +186,16 @@ export async function sessionLaunchToolsChanged(
     return false
   }
   const now = await hostServersFor(host.agent, host.workspace, host.folder, mcpHostListAtEpoch)
-  if (!now && isMcpServersFeatureEnabled()) {
+  if (!now) {
     // The list can't be read now: the next turn compares again, so a change isn't lost.
     return false
   }
   // Not knowing what it got, count every server it launched with as its own.
   const got = delivered ?? new Set(Object.keys(host.digests))
-  if (now && touchesSession(host.digests, now.launched.digests, got)) {
+  if (touchesSession(host.digests, now.launched.digests, got)) {
     return true
   }
-  // Not this session's, or the switch went off: nothing to act on.
+  // Not this session's: nothing to act on.
   host.epoch = epoch
   return false
 }

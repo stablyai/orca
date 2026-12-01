@@ -9,7 +9,7 @@ import {
   type JournalHistoryPrompt
 } from './journal-history-items'
 import { journalDomainHistoryOpeners, journalDomainUserItemIds } from './journal-sql-history-items'
-import { readItemsByKindPage } from './journal-items-by-kind-page'
+import { readItemsByKind } from './journal-items-by-kind-page'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
@@ -45,8 +45,11 @@ export type JournalSqlItemRead =
   | {
       kind: 'items-by-kind'
       kinds: readonly AgentJournalItemBody['kind'][]
+      running?: boolean
+      agentId?: string
       afterOrdinal: number
       limit: number
+      outputs?: 'preview'
     }
   | { kind: 'history-items'; itemIds: readonly string[]; options?: JournalHistoryReadOptions }
   | { kind: 'claude-history-prompts'; sessionId: string; uuids: readonly string[] }
@@ -178,21 +181,8 @@ export function readJournalDomainItems(
         }
       }
     }
-    case 'items-by-kind': {
-      const kinds = [...new Set(operation.kinds)]
-      const headers = kinds
-        .flatMap((kind) =>
-          db
-            .prepare(`SELECT item_id,ordinal FROM journal_items INDEXED BY journal_items_kind
-          WHERE session_id=? AND epoch=? AND hidden=0 AND kind=? AND ordinal>?
-          ORDER BY ordinal LIMIT ?`)
-            .all(...prefix, kind, operation.afterOrdinal, operation.limit + 1)
-        )
-        .sort((a, b) => Number(a.ordinal) - Number(b.ordinal))
-      const chosen = headers.slice(0, operation.limit)
-      const next = headers.length > operation.limit ? Number(chosen.at(-1)!.ordinal) : null
-      return { kind: 'items-by-kind', ...readItemsByKindPage(db, prefix, chosen, next) }
-    }
+    case 'items-by-kind':
+      return { kind: 'items-by-kind', ...readItemsByKind(db, prefix, operation) }
     case 'context-floor': {
       const row = db
         .prepare(`SELECT sequence FROM journal_items INDEXED BY journal_items_context_clear

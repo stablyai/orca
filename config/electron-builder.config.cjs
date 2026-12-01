@@ -22,6 +22,9 @@ const {
   verifyPackagedMacTerminalHostBoots
 } = require('./scripts/desktop-distribution/runtime-verification/verify-packaged-daemon-entry.cjs')
 const {
+  verifyPackagedMainChunks
+} = require('./scripts/desktop-distribution/runtime-verification/verify-packaged-main-chunks.cjs')
+const {
   buildMacTerminalHost,
   macTerminalHostSignIgnore,
   verifyMacTerminalHost
@@ -36,6 +39,7 @@ const {
   readPackage,
   verifyPackagedMainRuntimeDeps
 } = require('./packaged-runtime-node-modules.cjs')
+const { minifyPackagedRuntimeNodeModules } = require('./minify-packaged-runtime-node-modules.cjs')
 const { copyPackagedTranscribeCpp } = require('./packaged-transcribe-cpp.cjs')
 const {
   assertNoWindowsExecutablesInRuntimeNodeModules
@@ -57,6 +61,9 @@ const {
 const {
   writeMacBuildCompatibility
 } = require('./scripts/desktop-distribution/macos/mac-build-compatibility.cjs')
+const {
+  createUpdateManifestReleaseInfo
+} = require('./scripts/release/publication/update-manifest-release-info.cjs')
 const {
   MOBILE_WEB_BUNDLE_DIR,
   assertMobileWebBundleBuilt
@@ -117,6 +124,9 @@ const {
 const {
   buildMacNativeAddon
 } = require('./scripts/desktop-distribution/macos/build-macos-native-addon.cjs')
+const {
+  thinMacFatResourceBinaries
+} = require('./scripts/desktop-distribution/macos/thin-macos-fat-binaries.cjs')
 
 // Dev channels need release bundle ID/signature/notarization so Squirrel.Mac accepts updates and macOS retains app identity.
 const isMacHourly = process.env.ORCA_MAC_HOURLY === '1'
@@ -182,11 +192,23 @@ const emojiShortcodeDatasetResource = {
 }
 // The native dependency rebuild runs after beforePack and replaces node-pty/build.
 const journalFileLockBuildDir = 'native/journal-file-lock/.build'
+const orcaSidecarBuildDir = 'native/orca-sidecar/.build'
+const orcaTerminalHostBuildDir = 'native/orca-terminal-host/.build'
 const commonExtraResources = [
   {
     from: `${journalFileLockBuildDir}/\${arch}`,
     to: 'bin',
     filter: ['journal-file-lock', 'journal-file-lock.exe']
+  },
+  {
+    from: `${orcaSidecarBuildDir}/\${arch}`,
+    to: 'bin',
+    filter: ['orca-sidecar', 'orca-sidecar.exe']
+  },
+  {
+    from: `${orcaTerminalHostBuildDir}/\${arch}`,
+    to: 'bin',
+    filter: ['orca-terminal-host', 'orca-terminal-host.exe']
   },
   relayExtraResource,
   orcadTemplateExtraResource,
@@ -281,6 +303,7 @@ module.exports = {
   appId,
   productName: 'Orca',
   protocols: [{ name: 'Orca', schemes: ['orca'] }],
+  releaseInfo: createUpdateManifestReleaseInfo(),
   toolsets: { appimage: '1.0.3' },
   ...(devChannelBuildVersion
     ? { extraMetadata: { version: devChannelBuildVersion } }
@@ -424,7 +447,9 @@ module.exports = {
     'out/main/orcad/orcad-local-serve-selection-entry.js',
     'out/main/orcad/instance-lock/orcad-stale-lock-reclaim.js',
     'out/main/orcad/profile-state/orcad-host-identity-reset.js',
-    'out/main/chunks/**',
+    // Unpack plain-Node/CLI/daemon shared chunks and non-JS ?asset&asarUnpack assets; desktop main JS chunks stay inside app.asar.
+    'out/main/chunks/node-*.js',
+    'out/main/chunks/!(*.js)',
     'out/renderer/**',
     'out/mobile-web/**',
     'resources/**'
@@ -456,16 +481,48 @@ module.exports = {
     if (context.electronPlatformName !== 'win32') {
       ensureProviderExec(context.electronPlatformName, context.arch)
     }
-    return import('./scripts/native-build/build-journal-file-lock.mjs').then(
-      ({ buildJournalFileLock }) => {
-        const lockName =
-          context.electronPlatformName === 'win32' ? 'journal-file-lock.exe' : 'journal-file-lock'
+    return Promise.all([
+      import('./scripts/native-build/build-journal-file-lock.mjs').then(
+        ({ buildJournalFileLock }) => {
+          const lockName =
+            context.electronPlatformName === 'win32' ? 'journal-file-lock.exe' : 'journal-file-lock'
+          const arch = normalizeElectronArchitecture(context.arch)
+          buildJournalFileLock(
+            join(__dirname, '..', journalFileLockBuildDir, arch, lockName),
+            arch,
+            {
+              glibcFloor: context.electronPlatformName === 'linux' ? 'desktop' : false
+            }
+          )
+        }
+      ),
+      import('./scripts/native-build/build-orca-sidecar.mjs').then(({ buildOrcaSidecar }) => {
+        const sidecarName =
+          context.electronPlatformName === 'win32' ? 'orca-sidecar.exe' : 'orca-sidecar'
         const arch = normalizeElectronArchitecture(context.arch)
-        buildJournalFileLock(join(__dirname, '..', journalFileLockBuildDir, arch, lockName), arch, {
-          glibcFloor: context.electronPlatformName === 'linux' ? 'desktop' : false
+        buildOrcaSidecar(join(__dirname, '..', orcaSidecarBuildDir, arch, sidecarName), arch, {
+          platform: context.electronPlatformName,
+          optional: true
         })
-      }
-    )
+      }),
+      import('./scripts/native-build/build-orca-terminal-host.mjs').then(
+        ({ buildOrcaTerminalHost }) => {
+          const binName =
+            context.electronPlatformName === 'win32'
+              ? 'orca-terminal-host.exe'
+              : 'orca-terminal-host'
+          const arch = normalizeElectronArchitecture(context.arch)
+          buildOrcaTerminalHost(
+            join(__dirname, '..', orcaTerminalHostBuildDir, arch, binName),
+            arch,
+            {
+              platform: context.electronPlatformName,
+              optional: true
+            }
+          )
+        }
+      )
+    ])
   },
   afterPack: async (context) => {
     if (context.electronPlatformName === 'win32') {
@@ -535,6 +592,7 @@ module.exports = {
       normalizeElectronArchitecture(context.arch)
     )
     prunePackagedRuntimeNodeModules(resourcesDir, context.electronPlatformName, context.arch)
+    minifyPackagedRuntimeNodeModules(resourcesDir)
     prunePackagedUnusedSharedFiles(resourcesDir)
     // Platform-specific app icons: macOS uses -mac variants; Windows/Linux use the standard tile.
     if (context.electronPlatformName === 'darwin') {
@@ -563,6 +621,7 @@ module.exports = {
       verifyLinuxGlibcFloor(context.appOutDir, { targetArch })
     }
     verifyPackagedMainRuntimeDeps(resourcesDir)
+    verifyPackagedMainChunks(resourcesDir)
     // Smoke only host-runnable slices: daemon JS loads target-arch node-pty. Arch enum ia32=0, x64=1, armv7l=2, arm64=3, universal=4.
     const archEnumByNodeArch = { ia32: 0, x64: 1, armv7l: 2, arm64: 3 }
     const hostArchEnum = archEnumByNodeArch[process.arch]
@@ -619,11 +678,20 @@ module.exports = {
         )
       }
     }
-    await finalizePackagedOrcadTemplate(resourcesDir, {
+    const { signedDarwinRipgrep } = await finalizePackagedOrcadTemplate(resourcesDir, {
       platform: context.electronPlatformName,
       signMacBinary: (path) =>
         signMacStandaloneHelper(path, 'orcad template binary', context.packager)
     })
+    // Local builds without an orcad template still need signed darwin ripgrep (ignored by outer app signIgnore).
+    if (context.electronPlatformName === 'darwin' && !signedDarwinRipgrep) {
+      for (const rgArch of ['darwin-x64', 'darwin-arm64']) {
+        const rgPath = join(resourcesDir, 'ripgrep', rgArch, 'rg')
+        if (existsSync(rgPath)) {
+          await signMacStandaloneHelper(rgPath, `ripgrep-${rgArch}`, context.packager)
+        }
+      }
+    }
     chmodUnixCliLaunchers(resourcesDir, context.electronPlatformName)
     if (context.electronPlatformName === 'darwin') {
       await signMacStandaloneHelper(
@@ -631,6 +699,16 @@ module.exports = {
         'journal file lock',
         context.packager
       )
+      const orcaSidecarBin = join(resourcesDir, 'bin', 'orca-sidecar')
+      if (existsSync(orcaSidecarBin)) {
+        await signMacStandaloneHelper(orcaSidecarBin, 'orca sidecar', context.packager)
+      }
+      const orcaTerminalHostBin = join(resourcesDir, 'bin', 'orca-terminal-host')
+      if (existsSync(orcaTerminalHostBin)) {
+        await signMacStandaloneHelper(orcaTerminalHostBin, 'orca terminal host', context.packager)
+      }
+      // Strip unreachable foreign CPU slices from host-macOS fat binaries before signing.
+      thinMacFatResourceBinaries(resourcesDir, macSliceArch(context.arch, 'macOS binary thinning'))
       await signMacComputerUseHelper(join(resourcesDir, 'Orca Computer Use.app'), context.packager)
       const menuBarApp = join(resourcesDir, 'Orca Menu Bar.app')
       if (!existsSync(join(menuBarApp, 'Contents', 'MacOS', 'orca-menu-bar'))) {
@@ -915,7 +993,9 @@ module.exports = {
     afterInstall: 'resources/linux/packaging/after-install.sh',
     afterRemove: 'resources/linux/packaging/after-remove.sh',
     // Why: only an AppImage's files can vanish under a running daemon (see appimage-node-runtime.cjs).
-    fpm: appImageNodeRuntimeFpmArgs
+    // Why: Electron's prebuilt ELFs share build-ids with every app on the same Electron version, so
+    // rpmbuild's /usr/lib/.build-id links conflict with those apps' RPMs (e.g. Slack) on install.
+    fpm: [...appImageNodeRuntimeFpmArgs, '--rpm-rpmbuild-define=_build_id_links none']
   },
   beforeBuild: electronBuilderNativeRebuild,
   // Dual-arch builds need target node-pty rebuilds or Intel Macs get arm64 binaries and posix_spawnp failure.

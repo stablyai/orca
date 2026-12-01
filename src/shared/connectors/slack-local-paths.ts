@@ -2,7 +2,7 @@
 
 const SEGMENT = String.raw`[^\s\\/()<>\[\]{}\x60"'|*]+`
 // A root ends at a separator, the end, a non-word character, or a sentence's full stop.
-const END = String.raw`(?=[\\/]|$|[^\w.-]|\.(?![\w-]))`
+const END = String.raw`(?=[\\/]|$|[^\p{L}\p{N}_.-]|\.(?![\p{L}\p{N}_-]))`
 const HOME = String.raw`(?:~|\$HOME|\/root|\/(?:Users|home)\/${SEGMENT}|\/mnt\/[A-Za-z]\/Users\/${SEGMENT}|[A-Za-z]:[\\/]Users[\\/]${SEGMENT})`
 const FILE_SCHEME = String.raw`[fF][iI][lL][eE]:`
 const ROOT = String.raw`(?:${FILE_SCHEME}\/\/(?:\/(?=[A-Za-z]:))?)?(?:${HOME}|\/(?:Users|home|tmp|private|var\/folders|var\/tmp)|\/mnt\/[A-Za-z]\/Users|[A-Za-z]:[\\/]Users)${END}`
@@ -20,9 +20,9 @@ const REFERENCE = new RegExp(
     String.raw`(?<remote>(?<![\w.+-])(?!${FILE_SCHEME})[A-Za-z][A-Za-z0-9+.-]{0,31}:\/\/)`,
     String.raw`(?<bare>(?<![\w./:~$%-])${ROOT}${PATH_CHARS})`
   ].join('|'),
-  'g'
+  'gu'
 )
-const STARTS_LOCAL = new RegExp(String.raw`^${ROOT}`)
+const STARTS_LOCAL = new RegExp(String.raw`^${ROOT}`, 'u')
 const HOME_PREFIX = new RegExp(String.raw`^${HOME}(?=[\\/]|$)`)
 const URL_STOP = /[\s<>"'\x60]/
 const MARKDOWN_URL_STOP = /\s/

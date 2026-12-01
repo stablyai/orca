@@ -31,6 +31,7 @@ export type UtilityWorkerHostRequest =
   | { type: 'budget'; bytes: number }
   /** Main consumed the reply relayed with this seq; on this channel, since a worker's port closes at exit. */
   | { type: 'ack'; seq: number }
+  | { type: 'ack'; seqs: number[] }
 
 /** Committed heap of the host isolate and of each worker by its spawn id; null when unknown. */
 export type UtilityWorkerHeapReport = {
