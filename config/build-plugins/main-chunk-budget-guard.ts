@@ -90,7 +90,8 @@ const LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS: Readonly<
  * - Unpacked plain-Node/CLI/daemon entries may only reach `chunks/node-*.js` chunks.
  * - Unpacked chunk count, pre-whenReady static chunk count, and total chunk count stay within budget.
  * - Deferred `chunks/main-lazy-*.js` chunks stay out of `index.js`'s synchronous startup closure.
- * - Short-lived lightweight workers stay small instead of pulling in large CLI/daemon chunks.
+ * - Short-lived lightweight workers stay small instead of pulling in large CLI/daemon chunks
+ *   (byte budgets are sized for minified output, so unminified `'dce-only'` builds skip them).
  */
 export function createMainChunkBudgetGuardPlugin(): Plugin {
   return {
@@ -98,7 +99,7 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
     buildStart(options: NormalizedInputOptions) {
       assertGuardedEntryNamesAreInputs(options.input)
     },
-    generateBundle(_options, bundle: OutputBundle) {
+    generateBundle(options, bundle: OutputBundle) {
       if (this.meta.watchMode) {
         return
       }
@@ -185,21 +186,23 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
         }
       }
 
-      for (const workerName of LIGHTWEIGHT_WORKER_ENTRY_NAMES) {
-        const workerEntry = entryByName.get(workerName)
-        if (!workerEntry) {
-          continue
-        }
-        const budgetBytes = LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS[workerName]
-        const workerBytes = collectChunkClosure(workerEntry, byFileName, false).reduce(
-          (sum, chunk) => sum + Buffer.byteLength(chunk.code, 'utf8'),
-          0
-        )
-        if (workerBytes > budgetBytes) {
-          throw new Error(
-            `[main-chunk-budget-guard] lightweight worker "${workerName}" static closure is ` +
-              `${workerBytes} bytes (budget ${budgetBytes})`
+      if (options.minify !== 'dce-only') {
+        for (const workerName of LIGHTWEIGHT_WORKER_ENTRY_NAMES) {
+          const workerEntry = entryByName.get(workerName)
+          if (!workerEntry) {
+            continue
+          }
+          const budgetBytes = LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS[workerName]
+          const workerBytes = collectChunkClosure(workerEntry, byFileName, false).reduce(
+            (sum, chunk) => sum + Buffer.byteLength(chunk.code, 'utf8'),
+            0
           )
+          if (workerBytes > budgetBytes) {
+            throw new Error(
+              `[main-chunk-budget-guard] lightweight worker "${workerName}" static closure is ` +
+                `${workerBytes} bytes (budget ${budgetBytes})`
+            )
+          }
         }
       }
 
