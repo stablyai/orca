@@ -4,7 +4,10 @@
 import type { Bot } from '../../shared/bot-types'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
-import { makeItemTurnReplyNote, type BotItemTurnReplyNote } from '../../shared/bots/bot-item-turn-note'
+import {
+  makeItemTurnReplyNote,
+  type BotItemTurnReplyNote
+} from '../../shared/bots/bot-item-turn-note'
 import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
@@ -52,8 +55,8 @@ export type ItemTurnReadResult = {
   messageIds: string[]
 }
 
-export type BotItemTurnRouterDeps = {
-  resolveHomeBot: (sessionId: string) => { bot: Bot; homeSessionId: string } | null
+export type BotItemTurnRouterDeps<TBot extends Pick<Bot, 'id' | 'paused'> = Bot> = {
+  resolveHomeBot: (sessionId: string) => { bot: TBot; homeSessionId: string } | null
   isGroupMember: (sessionId: string) => boolean
   isConnectorBound: (sessionId: string) => boolean
   readItem: (
@@ -61,7 +64,7 @@ export type BotItemTurnRouterDeps = {
   ) => Promise<Pick<BotItemRecord, 'uid' | 'ownerBotId' | 'number' | 'title'> | null>
   readSnapshot: (itemUid: string, oweOwnerReply: boolean) => Promise<string | null>
   startItemSession: (
-    bot: Bot,
+    bot: TBot,
     item: Pick<BotItemRecord, 'uid' | 'number' | 'title'>
   ) => Promise<string>
   isSessionAlive: (sessionId: string) => boolean
@@ -80,12 +83,12 @@ export type BotItemTurnRouterDeps = {
   noteRetryDelaysMs?: readonly number[]
 }
 
-export class BotItemTurnRouter {
+export class BotItemTurnRouter<TBot extends Pick<Bot, 'id' | 'paused'> = Bot> {
   private readonly activeByItem = new Map<string, ActiveItemSession>()
   private readonly activeBySession = new Map<string, ActiveItemSession>()
   private readonly itemLocks = new Map<string, Promise<void>>()
 
-  constructor(private readonly deps: BotItemTurnRouterDeps) {}
+  constructor(private readonly deps: BotItemTurnRouterDeps<TBot>) {}
 
   mayRoute(db: OrchestrationDb, message: MessageRow): boolean {
     return mayRouteItemTurnMessage(db, message)
@@ -253,7 +256,11 @@ export class BotItemTurnRouter {
     }
     if (active.inFlight.size === 0) {
       const pending = await this.deps.hasPendingWork(sessionId).catch(() => false)
-      if (!pending && this.activeBySession.get(sessionId) === active && active.inFlight.size === 0) {
+      if (
+        !pending &&
+        this.activeBySession.get(sessionId) === active &&
+        active.inFlight.size === 0
+      ) {
         this.forgetActive(active)
         await this.deps.releaseSession(sessionId).catch(() => undefined)
       }
@@ -306,8 +313,11 @@ export class BotItemTurnRouter {
   }
 
   private forgetActive(active: ActiveItemSession): void {
-    if (this.activeByItem.get(active.itemKey) === active) this.activeByItem.delete(active.itemKey)
-    if (this.activeBySession.get(active.sessionId) === active)
+    if (this.activeByItem.get(active.itemKey) === active) {
+      this.activeByItem.delete(active.itemKey)
+    }
+    if (this.activeBySession.get(active.sessionId) === active) {
       this.activeBySession.delete(active.sessionId)
+    }
   }
 }

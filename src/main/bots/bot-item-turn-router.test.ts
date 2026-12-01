@@ -9,7 +9,6 @@ import '../runtime/orchestration/db/dispatch-row-writer'
 import type { StructuredSendAnswer } from '../native-chat/agent-session-journal/journal-mail-observation'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
-import type { Bot } from '../../shared/bot-types'
 import type { BotItemTurnReplyNote } from '../../shared/bots/bot-item-turn-note'
 import {
   itemTurnHomeNoteBody,
@@ -25,13 +24,10 @@ const BOT_ID = 'bot_test_1'
 const ITEM_UID = 'item_uid_42'
 const ITEM_2_UID = 'item_uid_43'
 
-const TEST_BOT: Bot = {
+const TEST_BOT = {
   id: BOT_ID,
   name: 'Helper',
-  agent: 'claude',
-  folderWorkspaceId: 'ws_bot_home',
-  chatSessionId: HOME_SESSION,
-  createdAt: 1_700_000_000_000
+  paused: false
 }
 
 type SentCard = {
@@ -190,12 +186,14 @@ describe('item-scoped work turns', () => {
     db.close()
   })
 
-  function createHarness(overrides?: Partial<ConstructorParameters<typeof BotItemTurnRouter>[0]>) {
+  function createHarness(
+    overrides?: Partial<ConstructorParameters<typeof BotItemTurnRouter<typeof TEST_BOT>>[0]>
+  ) {
     const items = new Map([
       [ITEM_UID, { uid: ITEM_UID, ownerBotId: BOT_ID, number: 42, title: 'Fix query' }],
       [ITEM_2_UID, { uid: ITEM_2_UID, ownerBotId: BOT_ID, number: 43, title: 'Update UI' }]
     ])
-    const router = new BotItemTurnRouter({
+    const router = new BotItemTurnRouter<typeof TEST_BOT>({
       resolveHomeBot: (sessionId) =>
         sessionId === HOME_SESSION ? { bot: TEST_BOT, homeSessionId: HOME_SESSION } : null,
       isGroupMember: () => false,
@@ -271,7 +269,7 @@ describe('item-scoped work turns', () => {
       id: 'msg_generic_1',
       from: 'agent_other',
       to: HOME_MAILBOX,
-      type: 'status',
+      type: 'question',
       subject: 'Hello',
       body: 'General update'
     })

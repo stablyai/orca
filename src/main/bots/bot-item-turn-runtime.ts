@@ -37,7 +37,8 @@ export function runtimeBotItemTurnRouter(
       const bot = runtime.bots
         .list()
         .find(
-          (entry) => entry.chatSessionId && runtime.botItems.chatRootOf(entry.chatSessionId) === root
+          (entry) =>
+            entry.chatSessionId && runtime.botItems.chatRootOf(entry.chatSessionId) === root
         )
       return bot && bot.chatSessionId ? { bot, homeSessionId: bot.chatSessionId } : null
     },
