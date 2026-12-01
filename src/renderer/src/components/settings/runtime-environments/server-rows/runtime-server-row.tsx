@@ -18,6 +18,7 @@ import {
   formatRuntimeEndpointAddress,
   getRuntimeServerAvailableUpdateText,
   getRuntimeServerNewerThanAppText,
+  getRuntimeServerRowName,
   getRuntimeServerStatusIndicator,
   getRuntimeServerVersionText,
   isRemoteServerUpdateInFlight
@@ -32,10 +33,7 @@ import {
   ServerRowDetailsToggle,
   type ServerRowStatus
 } from '../../host-rows/ServerListRow'
-import {
-  PairedHostServerAccessSwitches,
-  usePairedHostServers
-} from '../pairing/PairedHostServerAccessSwitches'
+import { useRuntimeServerRowHostSwitches } from './runtime-server-row-host-switches'
 import { RuntimeSshAccessControl } from '../ssh-access/RuntimeSshAccessControl'
 import { RuntimeSshAccessDialog } from '../ssh-access/runtime-ssh-access-dialog'
 import {
@@ -124,8 +122,6 @@ export function RuntimeServerRow({
   const [sshDialogOpen, setSshDialogOpen] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const row = useRuntimeServerRowState(environment, details)
-  // A server that runs agents here is paired to servers of its own; their switches show on its row.
-  const hostServers = usePairedHostServers(environment.id)
   const managedForgettable = managed ? managedServerForgettable(managed, row.serverReplaced) : false
   const actionBusy = connecting || switching || disconnecting || removing
   const repairable = row.repairRoute === 'access-link'
@@ -295,12 +291,11 @@ export function RuntimeServerRow({
     ) : null
 
   const showSshAccess = sshAccessApi !== null && !deployment && !pendingSshAccess
-  const name = deployment
-    ? (sshTargets.find((target) => target.id === deployment.sshTargetId)?.label ?? environment.name)
-    : row.title
+  const name = getRuntimeServerRowName(environment, sshTargets, row.title)
+  const hostSwitches = useRuntimeServerRowHostSwitches(environment.id, name)
   const footer =
     agentAccess ||
-    hostServers.length > 0 ||
+    hostSwitches ||
     pendingSshAccess ||
     expanded ||
     (managed && managedServerHasConfirmation(managed, managedForgettable)) ? (
@@ -319,13 +314,7 @@ export function RuntimeServerRow({
             onCheckedChange={(allowed) => onAgentAccessChange?.(environment.id, allowed)}
           />
         ) : null}
-        {hostServers.length > 0 ? (
-          <PairedHostServerAccessSwitches
-            environmentId={environment.id}
-            hostName={name}
-            servers={hostServers}
-          />
-        ) : null}
+        {hostSwitches}
         {pendingSshAccess && sshAccessApi ? (
           <RuntimeSshAccessControl
             api={sshAccessApi}
