@@ -311,6 +311,8 @@ export type ProviderRelayInfo = {
   nextSeq: number
   ackedSeq: number
   pendingCount: number
+  /** A close on this relay failed to prove its descendant tree exited; keep for retry. */
+  treeCloseUnproven?: true
   /** Its agent's tool grants are held by this start's front (a newer daemon only). */
   toolGrants?: true
   /**

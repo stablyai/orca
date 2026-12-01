@@ -44,11 +44,9 @@ type RelayHostOptions = {
 /** Agents this daemon owns for chats; nothing here runs until a client's first `relaySpawn`. */
 export class ProviderRelayHost {
   private readonly relays = new Map<string, ProviderRelay>()
-  private readonly retention = new ProviderRelayEndedRetention<ProviderRelay>((relay) => {
-    if (!relay.live) {
-      this.remove(relay)
-    }
-  })
+  private readonly retention = new ProviderRelayEndedRetention<ProviderRelay>(
+    (relay) => void (!relay.live && relay.closeState.settled && this.remove(relay))
+  )
   private readonly cap = new ProviderRelayDetachedCap((event, details) =>
     this.options.log(event, details)
   )
@@ -128,7 +126,8 @@ export class ProviderRelayHost {
         allowHost: false,
         platform: this.platform,
         inheritedEnv: {},
-        ownerExecutable: spec.ownerExecutable
+        ownerExecutable: spec.ownerExecutable,
+        acceptClose: (result) => result.root === 'exited' && result.tree === 'exited'
       }
     )
     const failure: { error: (Error & { code?: unknown }) | null } = { error: null }
@@ -249,11 +248,12 @@ export class ProviderRelayHost {
     return acked
   }
 
-  /** A closed chat wants nothing more from its agent; remove the relay only when root and tree are proven exited. */
+  /** Remove only when root+tree exit is proven, or root had already exited with no prior unproven close. */
   async close(relayId: unknown, grace: unknown): Promise<boolean> {
     const relay = this.requireRelay(relayId)
+    const [wasLive, wasUnproven] = [relay.live, relay.closeState.treeCloseUnproven]
     const { root, tree } = await relay.close(grace === 'brief' ? 'brief' : undefined)
-    if (root !== 'exited' || tree !== 'exited') {
+    if ((root !== 'exited' || tree !== 'exited') && (root !== 'exited' || wasLive || wasUnproven)) {
       return false
     }
     this.remove(relay)

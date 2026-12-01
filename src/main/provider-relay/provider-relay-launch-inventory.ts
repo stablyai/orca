@@ -99,6 +99,7 @@ export function providerRelayAgentOpensEnded(agent: string | null): boolean {
 export function keptProviderRelayOutstanding(info: ProviderRelayInfo): boolean {
   return (
     info.exit === null ||
+    info.treeCloseUnproven === true ||
     (providerRelayAgentOpensEnded(info.agent) && keptProviderRelayUnread(info))
   )
 }

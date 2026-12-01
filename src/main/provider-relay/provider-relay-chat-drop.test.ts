@@ -24,7 +24,12 @@ const liveRelayInfo = (chatKey: string, relayId: string): ProviderRelayInfo => (
 })
 
 function fakeDaemonClient(
-  options: { closeLeavesLive?: boolean; closeResult?: Record<string, unknown> } = {}
+  options: {
+    closeLeavesLive?: boolean
+    closeResult?: Record<string, unknown>
+    closeThrows?: boolean
+    listThrows?: boolean
+  } = {}
 ) {
   const relays = new Map<string, ProviderRelayInfo>()
   const closeCalls: string[] = []
@@ -35,12 +40,19 @@ function fakeDaemonClient(
     request: async (type: string, payload?: { relayId?: string; relayIds?: string[] }) => {
       if (type === 'relayClose' && payload?.relayId) {
         closeCalls.push(payload.relayId)
-        if (!options.closeLeavesLive && options.closeResult?.closed !== false) {
+        if (options.closeThrows) {
+          throw new Error('Relay not found')
+        }
+        const result = options.closeResult ?? { closed: !options.closeLeavesLive }
+        if (!options.closeLeavesLive && result.closed !== false) {
           relays.delete(payload.relayId)
         }
-        return options.closeResult ?? {}
+        return result
       }
       if (type === 'relayList') {
+        if (options.listThrows) {
+          throw new Error('Daemon disconnected')
+        }
         const listed = payload?.relayIds
           ? payload.relayIds.flatMap((id) => {
               const found = relays.get(id)
@@ -61,6 +73,9 @@ afterEach(() => {
   forgetListedProviderRelayChat('chat-first-attempt')
   forgetListedProviderRelayChat('chat-unproven-stop')
   forgetListedProviderRelayChat('chat-unproven-tree')
+  forgetListedProviderRelayChat('chat-older-daemon')
+  forgetListedProviderRelayChat('chat-stale-missing')
+  forgetListedProviderRelayChat('chat-stale-unreachable')
 })
 
 describe('stopListedDedicatedProviderRelay', () => {
@@ -109,5 +124,36 @@ describe('stopListedDedicatedProviderRelay', () => {
     expect(await stopListedDedicatedProviderRelay(chatKey)).toBe(false)
     expect(closeCalls).toEqual(['relay-tree-live'])
     expect(keptProviderRelay(chatKey)?.info.relayId).toBe('relay-tree-live')
+  })
+
+  it('fails closed when an older daemon returns {} without explicit closed proof', async () => {
+    const chatKey = 'chat-older-daemon'
+    const info = liveRelayInfo(chatKey, 'relay-old-daemon')
+    const { client, relays } = fakeDaemonClient({ closeResult: {} })
+    relays.set(info.relayId, info)
+    rememberKeptProviderRelay(chatKey, { channel: providerRelayChannel(client), info })
+
+    expect(await stopListedDedicatedProviderRelay(chatKey)).toBe(false)
+  })
+
+  it('recovers from a stale live snapshot when relayClose throws and relayList proves the relay gone', async () => {
+    const chatKey = 'chat-stale-missing'
+    const info = liveRelayInfo(chatKey, 'relay-already-gone')
+    const { client } = fakeDaemonClient({ closeThrows: true })
+    rememberKeptProviderRelay(chatKey, { channel: providerRelayChannel(client), info })
+
+    expect(await stopListedDedicatedProviderRelay(chatKey)).toBe(true)
+    expect(keptProviderRelay(chatKey)).toBeUndefined()
+  })
+
+  it('re-asks the run gate when a stale live relay daemon is unreachable', async () => {
+    const chatKey = 'chat-stale-unreachable'
+    const info = liveRelayInfo(chatKey, 'relay-old-daemon-dead')
+    const { client } = fakeDaemonClient({ closeThrows: true, listThrows: true })
+    rememberKeptProviderRelay(chatKey, { channel: providerRelayChannel(client), info })
+    installProviderRelayRunGate(async () => 'gone')
+
+    expect(await stopListedDedicatedProviderRelay(chatKey)).toBe(true)
+    expect(keptProviderRelay(chatKey)).toBeUndefined()
   })
 })

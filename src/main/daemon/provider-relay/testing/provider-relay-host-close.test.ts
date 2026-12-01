@@ -6,6 +6,7 @@ import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { ManagedProviderProcess } from '../../../provider-process/managed-provider-process'
 import type { ProviderProcessCloseResult } from '../../../provider-process/provider-process-close'
+import { keptProviderRelayOutstanding } from '../../../provider-relay/provider-relay-launch-inventory'
 import { ProviderRelayHost } from '../provider-relay-host'
 
 const tempDirs: string[] = []
@@ -130,6 +131,8 @@ describe('ProviderRelayHost.close', () => {
     const afterLive = host.list([relayId]).relays
     expect(afterLive).toHaveLength(1)
     expect(afterLive[0].exit).not.toBeNull()
+    expect(afterLive[0].treeCloseUnproven).toBe(true)
+    expect(keptProviderRelayOutstanding(afterLive[0])).toBe(true)
 
     // Attempt 2: root exited, descendant tree unverifiable -> must still fail closed and keep relay registered.
     await expect(host.close(relayId, undefined)).resolves.toBe(false)
@@ -139,6 +142,67 @@ describe('ProviderRelayHost.close', () => {
     await expect(host.close(relayId, undefined)).resolves.toBe(true)
     expect(host.list([relayId]).relays).toHaveLength(0)
 
+    await host.dispose()
+  })
+
+  it('removes a relay whose root had already exited before any close was attempted', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-relay-host-close-dead-'))
+    tempDirs.push(dir)
+
+    let triggerExit = (): void => {}
+    const host = new ProviderRelayHost({
+      runtimeDir: dir,
+      appVersion: '1.0.0',
+      entryPath: null,
+      platform: 'linux',
+      acceptsWork: () => true,
+      onLiveCountChanged: () => {},
+      log: () => {},
+      prepareDirectory: async () => ({
+        directory: dir,
+        spawn: () => {
+          const proc = fakeManagedProcess(() => ({ root: 'exited', tree: 'unverifiable' }))
+          const origOnExit = proc.onExit.bind(proc)
+          const listeners: Parameters<ManagedProviderProcess['onExit']>[0][] = []
+          proc.onExit = (listener) => {
+            listeners.push(listener)
+            origOnExit(listener)
+          }
+          triggerExit = () => {
+            for (const listener of listeners) {
+              listener({ code: 137, signal: null, processless: false })
+            }
+          }
+          return proc
+        },
+        reaper: () => ({
+          capture: async () => {},
+          reap: async () => 'unverifiable',
+          treeVerdict: 'unverifiable',
+          forcedReapAttempted: false
+        })
+      })
+    })
+
+    const spawned = await host.spawn(
+      {
+        command: '/usr/bin/codex',
+        args: ['app-server'],
+        cwd: dir,
+        env: {},
+        ownerExecutable: '/usr/local/bin/orca-provider-exec'
+      },
+      'chat-already-dead',
+      undefined,
+      'codex-app-server'
+    )
+    expect('relayId' in spawned).toBe(true)
+    if (!('relayId' in spawned)) {
+      return
+    }
+    triggerExit()
+    await expect(host.close(spawned.relayId, undefined)).resolves.toBe(true)
+    expect(host.list([spawned.relayId]).relays).toHaveLength(0)
     await host.dispose()
   })
 })

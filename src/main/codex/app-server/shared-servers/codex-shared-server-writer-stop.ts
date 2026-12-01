@@ -214,10 +214,6 @@ export function stopUnopenedKeptCodexChat(
   server: CodexSharedServer,
   input: { sessionId: string; workload: string; rootThreadIds: readonly string[] }
 ): Promise<boolean> {
-  if (server.exited) {
-    server.keep.partEnded(input.sessionId, input.workload)
-    return Promise.resolve(true)
-  }
   const key = `${input.sessionId}\0${input.workload}`
   let active = inFlightKeptDeletes.get(server)
   if (!active) {
@@ -242,6 +238,10 @@ async function runUnopenedKeptDelete(
   input: { sessionId: string; workload: string; rootThreadIds: readonly string[] }
 ): Promise<boolean> {
   if (server.exited) {
+    await server.afterReap()
+    if (server.workloadVerdict() !== 'exited') {
+      return false
+    }
     server.keep.partEnded(input.sessionId, input.workload)
     return true
   }

@@ -1,4 +1,4 @@
-import type { ProviderProcessCloseResult } from '../../provider-process/provider-process-close'
+import { ProviderRelayCloseState } from './provider-relay-close-state'
 import type { ProviderRelayOptions as RelayOptions } from './provider-relay-options'
 import type {
   ProviderRelayAttachResult,
@@ -44,6 +44,7 @@ export class ProviderRelay {
   private exitDelivered = false
   /** The attachment the exit last went to, so one client never gets it twice. */
   private exitSentTo: ProviderRelayAttachment | null = null
+  readonly closeState = new ProviderRelayCloseState()
   private readonly idleStop: ProviderRelayIdleStop
   /** What a paused relay asks its client to ack: only while streaming live, never mid-replay. */
   private readonly askedSeq = () => (this.spool.streaming ? this.spool.nextSeq - 1 : null)
@@ -135,6 +136,7 @@ export class ProviderRelay {
    */
   get finished(): boolean {
     return (
+      this.closeState.settled &&
       this.exitDelivered &&
       this.stdoutEnded &&
       this.spool.drained &&
@@ -241,9 +243,9 @@ export class ProviderRelay {
     return { ackedThrough, truncatedThrough: this.spool.truncatedThrough }
   }
 
-  close(grace?: 'brief'): Promise<ProviderProcessCloseResult> {
+  close(grace?: 'brief') {
     this.input.flush()
-    return this.options.managed.close(this.options.tree, grace === 'brief' ? { grace } : undefined)
+    return this.closeState.close(this.live, this.options.managed, this.options.tree, grace)
   }
 
   info(): ProviderRelayInfo {
@@ -257,17 +259,16 @@ export class ProviderRelay {
       exit: this.exitStatus,
       nextSeq: this.spool.nextSeq,
       ackedSeq: this.spool.ackedSeq,
-      pendingCount: this.pending.size
+      pendingCount: this.pending.size,
+      ...(this.closeState.treeCloseUnproven ? { treeCloseUnproven: true as const } : {})
     }
   }
 
   async dispose(): Promise<void> {
     this.idleStop.disarm()
     this.release()
-    if (this.live) {
-      // stdin end starts provider-exec's own close ladder; owner death would start the same one.
-      void this.close().catch(() => {})
-    }
+    // stdin end starts provider-exec's own close ladder; owner death would start the same one.
+    void (this.live && this.close().catch(() => {}))
     await Promise.all([this.spool.dispose(), this.lines.dispose()])
   }
 
@@ -286,9 +287,7 @@ export class ProviderRelay {
     this.stdoutEnded = true
     this.announceExitIfDone()
     // A trailing line flushed after exit may have reopened the spool.
-    if (!this.live && !this.attachment) {
-      this.spool.closeHandle()
-    }
+    void (!this.live && !this.attachment && this.spool.closeHandle())
     // Exit usually lands first; the ended relay is only settled once its output has ended too.
     this.options.onSettled()
   }
