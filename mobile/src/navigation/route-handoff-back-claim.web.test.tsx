@@ -168,3 +168,53 @@ it('prevents a hidden underlying screen from claiming Back over the pushed scree
   expect(onHiddenGuard).toHaveBeenCalledTimes(1)
   expect(routerBack).not.toHaveBeenCalled()
 })
+
+function Sheet({ onClose }: { onClose: () => void }) {
+  useBackClaim(() => {
+    onClose()
+    return true
+  })
+  return null
+}
+
+function GuardedScreen({
+  sheet,
+  onGuard,
+  onClose
+}: {
+  sheet: boolean
+  onGuard: () => void
+  onClose: () => void
+}) {
+  useBackClaim(() => {
+    onGuard()
+    return true
+  })
+  return sheet ? <Sheet onClose={onClose} /> : null
+}
+
+it('keeps a later-opened sheet above its screen leave guard after the screen was covered', () => {
+  const { client, pressBack } = connectedPage()
+  const onGuard = vi.fn()
+  const onClose = vi.fn()
+  const render = (shown: boolean, sheet: boolean) => (
+    <RpcClientProvider client={client}>
+      <BackClaimScopeContext value="under">
+        <RouteShownContext value={shown}>
+          <GuardedScreen sheet={sheet} onGuard={onGuard} onClose={onClose} />
+        </RouteShownContext>
+      </BackClaimScopeContext>
+    </RpcClientProvider>
+  )
+
+  act(() => {
+    tree = create(render(true, false))
+  })
+  act(() => tree?.update(render(true, true)))
+  act(() => tree?.update(render(false, true)))
+  act(() => tree?.update(render(true, true)))
+  pressBack()
+
+  expect(onClose).toHaveBeenCalledTimes(1)
+  expect(onGuard).not.toHaveBeenCalled()
+})
