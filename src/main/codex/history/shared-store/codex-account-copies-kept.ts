@@ -32,28 +32,50 @@ export const keptKey = (copyKey: string, original: string, originalKey: string):
   `${copyKey}|${original}|${originalKey}`
 
 export function readKeptCopies(accountHome: string): KeptRecord {
-  const record = readRecord(accountHome)
+  const recordPath = join(accountHome, KEPT_COPIES_FILE)
+  const addedPath = join(accountHome, ADDED_FILE)
+  const oversizedPath = join(accountHome, OVERSIZED_FILE)
+  // Combined limit across record and additions: two large files together would exhaust the worker heap.
+  const notesTooLarge = sizeOf(recordPath) + sizeOf(addedPath) > MAX_NOTES_BYTES
+  if (notesTooLarge) {
+    rmSync(recordPath, { force: true })
+    rmSync(addedPath, { force: true })
+  }
+  const record = notesTooLarge ? { differs: {}, oversized: [] } : readRecord(recordPath)
   try {
-    const names: unknown = JSON.parse(readNotes(join(accountHome, OVERSIZED_FILE)))
+    const names: unknown = JSON.parse(readNotes(oversizedPath))
     record.oversized = Array.isArray(names)
       ? names.filter((name): name is string => typeof name === 'string')
       : []
   } catch {
     // Missing (or from before this file): what the record held, else found again by a walk.
   }
-  try {
-    for (const line of readNotes(join(accountHome, ADDED_FILE)).split('\n')) {
-      try {
-        const entry: unknown = JSON.parse(line)
-        if (Array.isArray(entry) && typeof entry[0] === 'string' && typeof entry[1] === 'string') {
-          record.differs[entry[0]] = entry[1]
+  if (!notesTooLarge) {
+    try {
+      const raw = readNotes(addedPath)
+      for (let start = 0; start < raw.length;) {
+        const end = raw.indexOf('\n', start)
+        const line = end === -1 ? raw.slice(start) : raw.slice(start, end)
+        start = end === -1 ? raw.length : end + 1
+        if (!line) {
+          continue
         }
-      } catch {
-        // A torn last line: that copy is compared again.
+        try {
+          const entry: unknown = JSON.parse(line)
+          if (
+            Array.isArray(entry) &&
+            typeof entry[0] === 'string' &&
+            typeof entry[1] === 'string'
+          ) {
+            record.differs[entry[0]] = entry[1]
+          }
+        } catch {
+          // A torn last line: that copy is compared again.
+        }
       }
+    } catch {
+      // Nothing added.
     }
-  } catch {
-    // Nothing added.
   }
   return record
 }
@@ -76,8 +98,16 @@ export function addKeptCopies(accountHome: string, noted: KeptCopies): void {
  * all launches stay proportional to the notes ever added.
  */
 export function foldKeptCopies(accountHome: string): void {
-  const added = sizeOf(join(accountHome, ADDED_FILE))
-  if (added > 0 && added >= sizeOf(join(accountHome, KEPT_COPIES_FILE))) {
+  const recordPath = join(accountHome, KEPT_COPIES_FILE)
+  const addedPath = join(accountHome, ADDED_FILE)
+  const record = sizeOf(recordPath)
+  const added = sizeOf(addedPath)
+  if (record + added > MAX_NOTES_BYTES) {
+    rmSync(recordPath, { force: true })
+    rmSync(addedPath, { force: true })
+    return
+  }
+  if (added > 0 && added >= record) {
     writeKeptCopies(accountHome, readKeptCopies(accountHome))
   }
 }
@@ -99,9 +129,9 @@ function sizeOf(path: string): number {
   }
 }
 
-function readRecord(accountHome: string): KeptRecord {
+function readRecord(recordPath: string): KeptRecord {
   try {
-    const parsed: unknown = JSON.parse(readNotes(join(accountHome, KEPT_COPIES_FILE)))
+    const parsed: unknown = JSON.parse(readNotes(recordPath))
     if (parsed && typeof parsed === 'object') {
       const differs = 'differs' in parsed ? parsed.differs : null
       const oversized = 'oversized' in parsed ? parsed.oversized : null

@@ -45,12 +45,21 @@ export async function cleanUpCodexAccountCopies(
   const lockHoldMs = args.lockHoldMs ?? LOCK_HOLD_MS
   const lockSlackMs = args.lockSlackMs ?? LOCK_SLACK_MS
   const stepWaitMs = args.stepWaitMs ?? STEP_WAIT_MS
-  const pause =
-    args.pause ??
-    ((ms: number) =>
-      new Promise<void>((resolve) => {
-        setTimeout(resolve, ms).unref?.()
-      }))
+  const pause = (ms: number): Promise<void> =>
+    args.shouldStop() || args.stopSignal?.aborted
+      ? Promise.resolve()
+      : args.pause
+        ? args.pause(ms)
+        : new Promise<void>((resolve) => {
+            const done = (): void => {
+              clearTimeout(timer)
+              args.stopSignal?.removeEventListener('abort', done)
+              resolve()
+            }
+            const timer = setTimeout(done, ms)
+            timer.unref?.()
+            args.stopSignal?.addEventListener('abort', done, { once: true })
+          })
   // A step that never answers ends this launch's run (the worker too); the next launch puts back
   // whatever it left in the trash.
   const settle = async <T>(work: Promise<T>, by = Date.now()): Promise<{ value: T } | null> => {
