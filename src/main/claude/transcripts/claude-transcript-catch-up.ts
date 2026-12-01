@@ -116,16 +116,11 @@ export async function catchUpClaudeTranscript(input: {
           // Only first-turn catch-up without a saved leaf needs to know whether 1 or >1 root turn exists.
           if (input.leafUuid === '' && !covered && input.fromFirstPrompt) {
             const stop = new AbortController()
-            const visitSignal = AbortSignal.any([signal, stop.signal])
             try {
               await history.reads.visitItems(
-                { kinds: ['turn'], signal: visitSignal },
+                { kinds: ['turn'], signal: AbortSignal.any([signal, stop.signal]) },
                 (_key, _sequence, _body, linkage) => {
-                  if (!isRootAgentJournalItem(linkage)) {
-                    return
-                  }
-                  turns += 1
-                  if (turns > 1) {
+                  if (isRootAgentJournalItem(linkage) && ++turns > 1) {
                     stop.abort()
                   }
                 }
@@ -274,7 +269,19 @@ export async function catchUpClaudeTranscript(input: {
           await yieldTurn()
         }
       } else {
-        await recoverClaudeTranscript({ filePath, signal, restore, yieldTurn })
+        await recoverClaudeTranscript({
+          filePath,
+          signal,
+          beforeChunk: async (rows) => {
+            check()
+            const uncovered = rows.filter((row) => !planned.covered?.has(String(row.uuid)))
+            if (uncovered.length) {
+              await items.loadRows(uncovered, input.providerSessionId)
+            }
+          },
+          restore,
+          yieldTurn
+        })
       }
       complete = true
       const plans = await staging.finish()

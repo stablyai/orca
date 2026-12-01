@@ -131,8 +131,12 @@ export async function createClaudeTranscriptItemReader(
     }
     return scope
   }
-  const loadRow = async (row: Record<string, unknown>, providerSessionId: string) => {
-    const unchecked = claudeTranscriptPromptUuids(row).filter((uuid) => !checkedPrompts.has(uuid))
+  const loadRows = async (rows: readonly Record<string, unknown>[], providerSessionId: string) => {
+    const unchecked = [
+      ...new Set(
+        rows.flatMap(claudeTranscriptPromptUuids).filter((uuid) => !checkedPrompts.has(uuid))
+      )
+    ]
     const prompts = unchecked.length
       ? await reads.claudeHistoryPrompts(sessionId, unchecked, signal)
       : []
@@ -143,8 +147,10 @@ export async function createClaudeTranscriptItemReader(
       localPrompts.set(uuid, itemId)
     }
     const keys = [
-      ...claudeTranscriptItemKeys(row, providerSessionId),
-      ...prompts.map(({ itemId }) => itemId)
+      ...new Set([
+        ...rows.flatMap((row) => claudeTranscriptItemKeys(row, providerSessionId)),
+        ...prompts.map(({ itemId }) => itemId)
+      ])
     ]
     const missing = keys.filter((key) => !loaded.has(key))
     if (missing.length) {
@@ -155,7 +161,9 @@ export async function createClaudeTranscriptItemReader(
       }
     }
   }
-  return { saved, localPrompt, scopeOf, promptScope, dependencies, load, loadRow }
+  const loadRow = (row: Record<string, unknown>, providerSessionId: string) =>
+    loadRows([row], providerSessionId)
+  return { saved, localPrompt, scopeOf, promptScope, dependencies, load, loadRow, loadRows }
 }
 
 export type ClaudeTranscriptItemReader = Awaited<

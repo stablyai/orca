@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -19,6 +20,9 @@ import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routi
 import type { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
 import { catchUpClaudeGoneRun } from './claude-gone-run-catch-up'
 import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
+import { createClaudeTranscriptItemReader } from './claude-transcript-item-reader'
+import { ReaderSlot } from '../../native-chat/agent-session-journal/journal-sql-reader-slot'
+import * as readerSpawn from '../../native-chat/agent-session-journal/journal-sql-reader-spawn'
 import { createDeferredStructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { testEventSinkLogging } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
 import type { StructuredAgentRegistration } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
@@ -623,4 +627,90 @@ it('cancels queued SQL reads before and during readInOrder without running furth
   const afterCursor = await journal.readInOrder((reads) => reads.physicalCursor())
   expect(afterCursor.sequence).toBeGreaterThanOrEqual(0)
   deferred.close()
+})
+
+it('batches whole-transcript recovery chunks into one prompt lookup per chunk instead of per prompt', async () => {
+  const promptCalls: string[][] = []
+  const reader = await createClaudeTranscriptItemReader(
+    {
+      claudeHistoryPrompts: async (_sessionId, uuids) => {
+        promptCalls.push([...uuids])
+        return []
+      },
+      historyItems: async (itemIds) =>
+        itemIds.map((key) => ({ key, canonicalItemId: key, item: null, removed: false }))
+    },
+    'session-recover-batch',
+    [],
+    []
+  )
+  // No initial prompt scan when starting a whole-transcript recovery with no tail batch.
+  expect(promptCalls).toEqual([])
+  const chunk: Record<string, unknown>[] = []
+  let parent: string | null = null
+  for (let index = 0; index < 100; index++) {
+    const u = `rec-u-${index}`
+    const a = `rec-a-${index}`
+    chunk.push(prompt(u, parent, index * 2, `prompt ${index}`))
+    chunk.push(reply(a, u, index * 2 + 1, `reply ${index}`, 'end_turn'))
+    parent = a
+  }
+  await reader.loadRows(chunk, PROVIDER)
+  for (const entry of chunk) {
+    await reader.loadRow(entry, PROVIDER)
+  }
+  expect(promptCalls).toHaveLength(1)
+  expect(promptCalls[0]).toHaveLength(100)
+})
+
+it('rejects a posted SQL reader request immediately when its signal aborts behind slow worker work', async () => {
+  const posted: { id: number }[] = []
+  const worker = Object.assign(new EventEmitter(), {
+    postMessage: (message: { id: number }) => {
+      posted.push(message)
+    },
+    ref: () => {},
+    unref: () => {},
+    terminate: async () => {
+      worker.emit('exit', 0)
+      return 0
+    }
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: controlled worker stub for ReaderSlot cancellation test.
+  vi.spyOn(readerSpawn, 'spawnJournalSqlReader').mockReturnValue(
+    worker as unknown as readerSpawn.JournalSqlReaderWorker
+  )
+  const slot = new ReaderSlot('/tmp/test.sqlite', '/tmp/test.sqlite', '/tmp/worker.js')
+  closers.push(() => slot.close())
+  worker.emit('message', { type: 'ready' })
+
+  const first = slot.request({
+    kind: 'point',
+    request: { sessionId: 's1', operation: { kind: 'has-items' } }
+  })
+  const controller = new AbortController()
+  const second = slot.request(
+    { kind: 'point', request: { sessionId: 's1', operation: { kind: 'has-items' } } },
+    { signal: controller.signal }
+  )
+  // Wait for both requests to be admitted and posted to the worker.
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(posted).toHaveLength(2)
+
+  // Abort the second request while the first reply is still withheld: it must reject immediately.
+  controller.abort(new Error('posted-read-cancelled'))
+  await expect(second).rejects.toThrow('posted-read-cancelled')
+
+  // Later replies for both requests settle cleanly without crashing or leaking.
+  worker.emit('message', {
+    id: posted[1]!.id,
+    type: 'point',
+    result: { kind: 'has-items', hasItems: true }
+  })
+  worker.emit('message', {
+    id: posted[0]!.id,
+    type: 'point',
+    result: { kind: 'has-items', hasItems: true }
+  })
+  await expect(first).resolves.toMatchObject({ type: 'point' })
 })

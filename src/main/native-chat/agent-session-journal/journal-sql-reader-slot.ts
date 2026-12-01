@@ -6,7 +6,10 @@ import { spawnJournalSqlReader, type JournalSqlReaderWorker } from './journal-sq
 
 import { restoreJournalSqlFailure } from './journal-sql-failure'
 import { AgentSessionJournalError } from './writing/journal-write-guards'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import {
+  abortSignalReason,
+  waitForPromiseWithSignal
+} from '../../../shared/concurrency/abort-signal-reason'
 import {
   claimJournalReaderRecord,
   describeJournalReaderOperation,
@@ -202,6 +205,9 @@ export class ReaderSlot {
     if (this.failed) {
       return { id, result: Promise.reject(this.failure ?? new Error('journal SQL reader failed')) }
     }
+    if (signal?.aborted) {
+      return { id, result: Promise.reject(abortSignalReason(signal)) }
+    }
     this.worker.ref()
     const admits = journalReaderOperationAdmitted(operation)
     // A request rejected by slot failure or close leaves the admission queue at once.
@@ -209,10 +215,24 @@ export class ReaderSlot {
     const admissionSignal = signal ? AbortSignal.any([signal, settled.signal]) : settled.signal
     const result = new Promise<JournalSqlReaderResult>((resolve, reject) => {
       let ticket: JournalReaderTicket | undefined
+      const onAbort = () => {
+        const entry = this.pending.get(id)
+        if (!entry) {
+          return
+        }
+        this.pending.delete(id)
+        this.recordRunning()
+        if (this.pending.size === 0) {
+          this.worker.unref()
+        }
+        entry.reject(abortSignalReason(signal!))
+      }
+      signal?.addEventListener('abort', onAbort, { once: true })
       this.pending.set(id, {
         operation,
         chat,
         resolve: (reply, release) => {
+          signal?.removeEventListener('abort', onAbort)
           const bytes = reply.bytes ?? 0
           ticket?.received(bytes)
           resolve(reply)
@@ -226,6 +246,7 @@ export class ReaderSlot {
           })
         },
         reject: (error) => {
+          signal?.removeEventListener('abort', onAbort)
           ticket?.consumed()
           settled.abort(error)
           reject(error)
