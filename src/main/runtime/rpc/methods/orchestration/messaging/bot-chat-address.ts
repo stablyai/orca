@@ -52,7 +52,17 @@ export async function routeBotMail(
     callerSessionId
   )
   assertNoStatusFiles(statusSender, input.params.files)
-  const chat = await chatForItem(context.runtime, input.to, input.params, statusSender)
+  const { item, type } = input.params
+  const itemHandoff = input.params.chat === BOT_NEW_CHAT && item !== undefined && type === 'handoff'
+  if (itemHandoff && (input.params.files?.length || input.attachments?.length)) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      'Attach files to the item before handing it to a new chat. Nothing was sent.'
+    )
+  }
+  const chat = itemHandoff
+    ? BOT_NEW_CHAT
+    : await chatForItem(context.runtime, input.to, input.params, statusSender)
   const mail = await withItemMailFiles(context.runtime, input, chat)
   const newChat = chat === BOT_NEW_CHAT
   let to = mail.to

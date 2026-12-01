@@ -91,6 +91,25 @@ export class BotItemsEdits extends BotItemsReads {
     return this.transaction(() => this.applySet(uid, changes, actor, now))
   }
 
+  moveChat(
+    uid: string,
+    expectedVersion: number,
+    actor: BotItemBotActor,
+    chat: { id: string; title: string },
+    now = Date.now()
+  ): void {
+    this.transaction(() => {
+      const item = this.requireItem(uid)
+      this.requireOwnerWrite(item, actor)
+      assertBotItemVersion(item, expectedVersion)
+      this.db
+        .prepare(
+          'UPDATE items SET chat_id = ?, source = ?, version = version + 1, updated_at = ? WHERE uid = ?'
+        )
+        .run(chat.id, JSON.stringify({ kind: 'chat', title: chat.title }), now, uid)
+    })
+  }
+
   private applySet(
     uid: string,
     changes: BotItemSetInput,

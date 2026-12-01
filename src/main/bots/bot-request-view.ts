@@ -20,6 +20,8 @@ export type BotRequestRecord = {
   group?: BotGroupPeerScope
   /** The uid of the item `send --item` named: an ask about it stops waiting once it is closed or gone. */
   item?: string
+  /** The local number displayed when this handoff moved its item to the receiving chat. */
+  itemHandoff?: number
   fromBotId: string | null
   fromBotName: string | null
   /** Sent by an agent on a computer paired with this one, either side of the pairing ('' when
@@ -205,11 +207,10 @@ export function botRequestView(
 ): Record<string, string> {
   const sender = senderOf(record, from)
   const askers = askersOf(record)
+  const details = { from: sender, for: askers, ...originLine(record) }
   if (record.purpose === 'status') {
     return {
-      from: sender,
-      for: askers,
-      ...originLine(record),
+      ...details,
       kind: 'status: for your information; there is no job to take and nothing to answer',
       next: `Use it in your own work if it bears on it. If it needs nothing from you, stay silent with ${BOT_QUIET_MARKER}.`
     }
@@ -219,12 +220,18 @@ export function botRequestView(
     record.purpose === 'handoff'
       ? 'handoff: the job is yours now'
       : 'question: answer it; the job stays theirs'
+  if (record.itemHandoff !== undefined) {
+    const item = record.itemHandoff
+    return {
+      ...details,
+      kind,
+      next: `This chat owns item ${item}. Read it with \`orca bot item show ${item}\`. Start any workers here with \`orca orchestration worker-start --item ${item}\` and post the result with \`orca bot item comment ${item} --text "..."\`.`
+    }
+  }
   const ref = botRequestAnswerRef(record)
   if (ref) {
     return {
-      from: sender,
-      for: askers,
-      ...originLine(record),
+      ...details,
       kind,
       answer: `orca slack post ${ref} "<your answer>", then ${reply('Posted in the thread.')}`,
       answerAppears: `the Slack thread where ${askers} asked, as you`,
@@ -232,9 +239,7 @@ export function botRequestView(
     }
   }
   return {
-    from: sender,
-    for: askers,
-    ...originLine(record),
+    ...details,
     kind,
     answer: reply('<your answer>'),
     answerAppears:
@@ -249,6 +254,9 @@ export function botRequestView(
 /** The sender's receipt line once the request is sent. */
 export function botRequestSentNext(record: BotRequestRecord): string {
   const bot = record.toBotName
+  if (record.itemHandoff !== undefined) {
+    return `The new chat owns item ${record.itemHandoff} and posts its result on that item.`
+  }
   if (record.purpose === 'status') {
     return `${bot} has this as information; nothing comes back.`
   }
@@ -351,18 +359,4 @@ export function botRequestUnansweredText(
   return record.fromWorker
     ? `${what}, so do it yourself or tell ${record.fromBotName} that ${bot} couldn't take it.`
     : `${what}, so do it yourself or tell ${askersOf(record)} that ${bot} couldn't take it.`
-}
-
-/** A bot request's mail payload: its view, and any store images claimed for the receiving chat
- *  (`send --item --file`), delivered as that chat's image blocks. */
-export function botRequestPayload(
-  record: BotRequestRecord,
-  messageId: string,
-  from: string,
-  images: readonly string[] = []
-): string {
-  return JSON.stringify({
-    botRequest: botRequestView(record, messageId, from),
-    ...(images.length > 0 ? { images } : {})
-  })
 }

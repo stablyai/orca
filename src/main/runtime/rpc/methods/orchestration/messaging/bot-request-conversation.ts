@@ -22,7 +22,7 @@ async function requestConversation(
   record: BotRequestRecord,
   from: string,
   subject: string
-): Promise<string> {
+): Promise<{ id: string; title: string }> {
   const sessionId = await startBotSession(runtime, bot, {
     background: true,
     actsFor: {
@@ -36,7 +36,7 @@ async function requestConversation(
   )
     .setUserConversationName(sessionId, title, 'rename')
     .catch((error: unknown) => console.warn('[bots] could not name a request conversation', error))
-  return sessionId
+  return { id: sessionId, title }
 }
 
 /** Admits a reserved request into a chat of its own; when it goes nowhere the chat is closed again
@@ -49,24 +49,27 @@ export async function admitInNewChat(
   from: string,
   subject: string,
   reservation: {
-    admit: (address: string) => { sent: boolean; receipt: unknown }
+    admit: (chat: {
+      id: string
+      title: string
+    }) => { sent: boolean; receipt: unknown } | Promise<{ sent: boolean; receipt: unknown }>
     release: () => void
   }
 ): Promise<unknown> {
-  let sessionId: string
+  let chat: { id: string; title: string }
   try {
-    sessionId = await requestConversation(runtime, bot, record, from, subject)
+    chat = await requestConversation(runtime, bot, record, from, subject)
   } catch (error) {
     reservation.release()
     throw error
   }
   const close = () =>
-    closeBotSession(runtime, sessionId).catch((error: unknown) =>
+    closeBotSession(runtime, chat.id).catch((error: unknown) =>
       console.warn('[bots] could not close an unused request conversation', error)
     )
   let admitted: { sent: boolean; receipt: unknown }
   try {
-    admitted = reservation.admit(sessionAddress(sessionId))
+    admitted = await reservation.admit(chat)
   } catch (error) {
     reservation.release()
     await close()
@@ -77,7 +80,7 @@ export async function admitInNewChat(
     await close()
     return admitted.receipt
   }
-  await showConversationTab(runtime, bot, sessionId)
+  await showConversationTab(runtime, bot, chat.id)
   return admitted.receipt
 }
 

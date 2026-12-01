@@ -102,6 +102,11 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   a status to it is refused: reply to it instead. A reply can follow an earlier
   acceptance, and each reply wakes the asker.
 
+For multi-step work on a bot item, you can hand it to a new chat of your own
+with `ORCA orchestration send --to bot:<your name> --type handoff --subject <title> --chat new --item <n>`.
+That chat owns the item, starts its workers, and answers comments on the item.
+Home stays available for your owner.
+
 Never:
 
 - Poll or run watch scripts: a script's plain `check` takes your mail, so it is
