@@ -17,13 +17,15 @@ afterEach(() => {
 
 function makeRig(extraTabs: number, retired = false) {
   const mail = new OrchestrationDb(':memory:')
-  const bot = {
+  const botFields = {
     id: 'bot-1',
     name: 'Bot 1',
     folderWorkspaceId: 'bot-home',
     agent: 'claude',
     chatSessionId: HOME
-  } as unknown as Bot
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal Bot fields read by botHomeMailSession.
+  const bot = botFields as unknown as Bot
   const chats = new Map<string, ReturnType<typeof agentSessionConversationView>>()
   chats.set(
     HOME,
@@ -59,18 +61,19 @@ function makeRig(extraTabs: number, retired = false) {
     isSessionTabRetired: (id: string) => retiredIds.has(id),
     isSessionTabVisible: (id: string) => chats.has(id) && !retiredIds.has(id)
   }
-  const host = { deps: { store } } as unknown as StructuredAgentSessionHost
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: exercises botHomeMailSession against the read-side store seam.
+  const host = { deps: { store } } as unknown as StructuredAgentSessionHost
   setStructuredAgentSessionHost(host)
   const ensureHost = vi.fn(async () => host)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtime stub for botHomeMailSession perf contract.
-  const runtime = {
+  const runtimeFields = {
     bots: { list: () => [bot], setChatSession: vi.fn() },
     getOrchestrationDb: () => mail,
     lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
     publishStructuredAgentSessionTab: publishTab,
     ensureStructuredAgentSessionHost: ensureHost
-  } as unknown as OrcaRuntimeService
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtime stub for botHomeMailSession perf contract.
+  const runtime = runtimeFields as unknown as OrcaRuntimeService
   return { bot, chats, mail, publishTab, listConversations, ensureHost, runtime }
 }
 
