@@ -637,9 +637,9 @@ mod windows_tests {
         assert_eq!(read_line_bytes(&mut ctrl)["ok"], true);
 
         // Must receive binary-v1 DATA_FRAME without deadlocking on Windows synchronous named pipe.
-        let mut saw_ok = false;
+        let mut collected = String::new();
         let mut hdr = [0u8; 5];
-        for _ in 0..64 {
+        for _ in 0..256 {
             stream.read_exact(&mut hdr).expect("read binary frame hdr");
             let kind = hdr[0];
             let body_len = u32::from_be_bytes(hdr[1..5].try_into().unwrap()) as usize;
@@ -648,13 +648,21 @@ mod windows_tests {
             if kind == 2 {
                 let meta_len = u16::from_be_bytes(body[0..2].try_into().unwrap()) as usize;
                 let data = String::from_utf8_lossy(&body[2 + meta_len..]);
-                if data.contains("ORCA_WIN_OK") {
-                    saw_ok = true;
+                collected.push_str(&data);
+                if collected.contains("ORCA_WIN_OK") {
+                    break;
+                }
+            } else if kind == 1 {
+                let ev: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+                if ev["event"] == "exit" {
                     break;
                 }
             }
         }
-        assert!(saw_ok, "expected ORCA_WIN_OK over Windows binary-v1 pipe");
+        assert!(
+            collected.contains("ORCA_WIN_OK"),
+            "expected ORCA_WIN_OK over Windows binary-v1 pipe, got: {collected:?}"
+        );
 
         let sd = format!(
             "{}\n",
