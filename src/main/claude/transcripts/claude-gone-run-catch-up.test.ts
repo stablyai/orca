@@ -18,6 +18,9 @@ import { crashCutResumeMarker } from '../../native-chat/agent-session-wire/recov
 import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
 import { catchUpClaudeGoneRun } from './claude-gone-run-catch-up'
+import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
+import { createDeferredStructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
+import { testEventSinkLogging } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
 import type { StructuredAgentRegistration } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 
 // A Claude run kept by the terminal host while Orca was closed, then ended before Orca came back.
@@ -56,6 +59,15 @@ const reply = (uuid: string, parent: string, second: number, text: string, stop:
   })
 const turnEnded = (uuid: string, parent: string, second: number) =>
   row(uuid, parent, second, { type: 'system', subtype: 'turn_duration', durationMs: 4000 })
+const taskNotification = (uuid: string, parent: string, second: number, summary: string) =>
+  row(uuid, parent, second, {
+    type: 'user',
+    origin: { kind: 'task-notification', producer: 'session-task', runId: 'bg-run-1' },
+    message: {
+      role: 'user',
+      content: `<task-notification><status>completed</status><summary>${summary}</summary></task-notification>`
+    }
+  })
 
 // The turn before ends at the saved leaf; the cut turn's prompt and first reply were saved live.
 const before = [
@@ -318,4 +330,297 @@ it('probes known homes before enumerating profiles and discovers fallbacks async
   expect(miss.state).toBe('completed')
   expect(syncHomes).not.toHaveBeenCalled()
   expect(asyncHomes).toHaveBeenCalledTimes(1)
+})
+
+it('a task-notification provider cycle after an interrupted user turn does not falsely complete the user turn', async () => {
+  const wake = taskNotification('tn1', 'a1', 5, 'Background task finished')
+  const wakeReply = reply('a2', 'tn1', 6, 'Background task summary', 'end_turn')
+  const relaunched = await relaunchAfter([
+    ...before,
+    asked,
+    firstPart,
+    wake,
+    wakeReply,
+    turnEnded('d2', 'a2', 7)
+  ])
+  expect(relaunched.warnings).toEqual([])
+  expect(relaunched.state).toBe('interrupted')
+  expect(relaunched.stopRows.length).toBeGreaterThan(0)
+  // Both the interrupted user turn's partial reply and the internal wake reply are preserved.
+  expect(relaunched.replies.some((text) => text.endsWith('300'))).toBe(true)
+  expect(relaunched.replies.some((text) => text.includes('Background task summary'))).toBe(true)
+  // The internal wake reply does not attach to the unfinished external user turn.
+  const wakeItem = relaunched.assistantItems.find(
+    (item) =>
+      item.body.kind === 'message' &&
+      item.body.blocks.some((b) => 'text' in b && b.text.includes('Background task summary'))
+  )
+  expect(wakeItem?.turnScope).not.toEqual({ kind: 'turn', turnItemId: relaunched.turnItemId })
+})
+
+it('a task-notification or external follow-up prompt after a completed user turn preserves its completion', async () => {
+  const wake = taskNotification('tn1', 'd1', 8, 'Background task finished')
+  const wakePartial = reply('a3', 'tn1', 9, 'Still processing wake', null)
+  const withWake = await relaunchAfter([
+    ...before,
+    asked,
+    firstPart,
+    lastPart,
+    turnEnded('d1', 'a2', 7),
+    wake,
+    wakePartial
+  ])
+  expect(withWake.warnings).toEqual([])
+  expect(withWake.state).toBe('completed')
+  expect(withWake.offer).toBeNull()
+
+  const followUp = prompt('u2', 'a2', 8, 'Follow-up outside Orca')
+  const followUpReply = reply('a3', 'u2', 9, 'Follow-up answer', null)
+  const withFollowUp = await relaunchAfter([
+    ...before,
+    asked,
+    firstPart,
+    lastPart,
+    followUp,
+    followUpReply
+  ])
+  expect(withFollowUp.warnings).toEqual([])
+  expect(withFollowUp.state).toBe('completed')
+  expect(withFollowUp.offer).toBeNull()
+})
+
+it('an external follow-up prompt that finishes does not complete an earlier interrupted user turn', async () => {
+  const followUp = prompt('u2', 'a1', 5, 'Follow-up outside Orca')
+  const followUpReply = reply('a2', 'u2', 6, 'Follow-up answer', 'end_turn')
+  const relaunched = await relaunchAfter([
+    ...before,
+    asked,
+    firstPart,
+    followUp,
+    followUpReply,
+    turnEnded('d2', 'a2', 7)
+  ])
+  expect(relaunched.warnings).toEqual([])
+  expect(relaunched.state).toBe('interrupted')
+  expect(relaunched.stopRows.length).toBeGreaterThan(0)
+})
+
+it('keeps catch-up SQL scans O(1) across N and 10N history turns and tail rows', async () => {
+  async function measure(turns: number, tailPairs: number) {
+    const root = await mkdtemp(join(tmpdir(), 'orca-claude-catchup-bounds-'))
+    roots.push(root)
+    const configDir = join(root, 'claude')
+    await mkdir(join(configDir, 'projects', '-workspace'), { recursive: true })
+    const transcript: Record<string, unknown>[] = [...before]
+    let parent = 'd0'
+    for (let index = 0; index < tailPairs; index++) {
+      const u = `tu-${index}`
+      const a = `ta-${index}`
+      transcript.push(prompt(u, parent, 10 + index * 2, `tail prompt ${index}`))
+      transcript.push(reply(a, u, 11 + index * 2, `tail reply ${index}`, 'end_turn'))
+      parent = a
+    }
+    const filePath = join(configDir, 'projects', '-workspace', `${PROVIDER}.jsonl`)
+    await writeFile(filePath, `${transcript.map((entry) => JSON.stringify(entry)).join('\n')}\n`)
+    const base = claudeRecord('a0', PROVIDER)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture record with test home.
+    const record = {
+      ...base,
+      accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: configDir }
+    } as AgentSessionRecord
+    const view = agentSessionConversationView(record)
+    const journalDatabase = await openTestAgentSessionDatabase(join(root, 'state'))
+    const { logger } = recordingStructuredAgentSessionLogger()
+    const journal = (
+      await openStructuredAgentSessionConversationJournal({ journalDatabase, logger }, view, {
+        acquisition: true
+      })
+    ).session.journal
+    closers.push(() => journal.close())
+    for (let index = 0; index < turns; index++) {
+      const user = await journal.appendItem(
+        { provider: 'orca', clientMessageId: `seed-u-${index}` },
+        { kind: 'message', role: 'user', blocks: [{ type: 'text', text: `seed ${index}` }] },
+        { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+      await journal.appendItem(
+        { provider: 'orca', clientMessageId: `seed-t-${index}` },
+        {
+          kind: 'turn',
+          turnId: `seed-turn-${index}`,
+          state: 'completed',
+          outcome: 'success',
+          userItemId: user.itemId
+        },
+        { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+    }
+    const visitSpy = vi.spyOn(journal.reads, 'visitItems')
+    const promptSpy = vi.spyOn(journal.reads, 'claudeHistoryPrompts')
+    const deferred = createDeferredStructuredAgentSessionEventSink(testEventSinkLogging())
+    deferred.bind({ journal, fence: 1, publish: () => {} })
+    const caughtUp = await catchUpClaudeTranscript({
+      sessionId: record.sessionId,
+      providerSessionId: PROVIDER,
+      leafUuid: 'a0',
+      claudeConfigDir: configDir,
+      transcriptPath: filePath,
+      sink: deferred.sink,
+      logger
+    })
+    deferred.close()
+    expect(caughtUp).toBe(true)
+    return {
+      visitCalls: visitSpy.mock.calls.length,
+      promptCalls: promptSpy.mock.calls.length
+    }
+  }
+
+  const small = await measure(20, 10)
+  const large = await measure(200, 100)
+  // Saved-leaf catch-up never scans journal turns, and resolves tail prompts in one batch (not R+1).
+  expect(small.visitCalls).toBe(0)
+  expect(large.visitCalls).toBe(0)
+  expect(small.promptCalls).toBe(1)
+  expect(large.promptCalls).toBe(1)
+
+  // Assistant-only tail (zero user/attachment rows) skips prompt scans completely.
+  const root = await mkdtemp(join(tmpdir(), 'orca-claude-catchup-assistant-only-'))
+  roots.push(root)
+  const configDir = join(root, 'claude')
+  await mkdir(join(configDir, 'projects', '-workspace'), { recursive: true })
+  const filePath = join(configDir, 'projects', '-workspace', `${PROVIDER}.jsonl`)
+  await writeFile(
+    filePath,
+    `${[...before, reply('a-only-1', 'd0', 10, 'only assistant', 'end_turn')]
+      .map((entry) => JSON.stringify(entry))
+      .join('\n')}\n`
+  )
+  const base = claudeRecord('a0', PROVIDER)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture record with test home.
+  const record = {
+    ...base,
+    accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: configDir }
+  } as AgentSessionRecord
+  const journalDatabase = await openTestAgentSessionDatabase(join(root, 'state'))
+  const { logger } = recordingStructuredAgentSessionLogger()
+  const journal = (
+    await openStructuredAgentSessionConversationJournal(
+      { journalDatabase, logger },
+      agentSessionConversationView(record),
+      { acquisition: true }
+    )
+  ).session.journal
+  closers.push(() => journal.close())
+  const promptSpy = vi.spyOn(journal.reads, 'claudeHistoryPrompts')
+  const deferred = createDeferredStructuredAgentSessionEventSink(testEventSinkLogging())
+  deferred.bind({ journal, fence: 1, publish: () => {} })
+  const assistantOnly = await catchUpClaudeTranscript({
+    sessionId: record.sessionId,
+    providerSessionId: PROVIDER,
+    leafUuid: 'a0',
+    claudeConfigDir: configDir,
+    transcriptPath: filePath,
+    sink: deferred.sink,
+    logger
+  })
+  deferred.close()
+  expect(assistantOnly).toBe(true)
+  expect(promptSpy).not.toHaveBeenCalled()
+})
+
+it('cancels queued SQL reads before and during readInOrder without running further scans', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-claude-catchup-cancel-'))
+  roots.push(root)
+  const configDir = join(root, 'claude')
+  await mkdir(join(configDir, 'projects', '-workspace'), { recursive: true })
+  const filePath = join(configDir, 'projects', '-workspace', `${PROVIDER}.jsonl`)
+  await writeFile(
+    filePath,
+    `${[...before, asked, firstPart, lastPart].map((entry) => JSON.stringify(entry)).join('\n')}\n`
+  )
+  const base = claudeRecord('a0', PROVIDER)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture record with test home.
+  const record = {
+    ...base,
+    accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: configDir }
+  } as AgentSessionRecord
+  const view = agentSessionConversationView(record)
+  const journalDatabase = await openTestAgentSessionDatabase(join(root, 'state'))
+  const { logger } = recordingStructuredAgentSessionLogger()
+  const journal = (
+    await openStructuredAgentSessionConversationJournal({ journalDatabase, logger }, view, {
+      acquisition: true
+    })
+  ).session.journal
+  closers.push(() => journal.close())
+  const deferred = createDeferredStructuredAgentSessionEventSink(testEventSinkLogging())
+  deferred.bind({ journal, fence: 1, publish: () => {} })
+
+  // 1) Abort while queued behind an earlier readInOrder: zero SQL reads execute after release.
+  const origHasItems = journal.reads.hasItems.bind(journal.reads)
+  const cursorSpy = vi.spyOn(journal.reads, 'physicalCursor')
+  const hasItemsSpy = vi.spyOn(journal.reads, 'hasItems')
+  const promptSpy = vi.spyOn(journal.reads, 'claudeHistoryPrompts')
+  let releaseGate!: () => void
+  const gate = new Promise<void>((resolve) => {
+    releaseGate = resolve
+  })
+  let enteredGate!: () => void
+  const gateReady = new Promise<void>((resolve) => {
+    enteredGate = resolve
+  })
+  const blocking = journal.readInOrder(async () => {
+    enteredGate()
+    await gate
+  })
+  await gateReady
+
+  const beforeController = new AbortController()
+  const queuedCatchUp = catchUpClaudeTranscript({
+    sessionId: record.sessionId,
+    providerSessionId: PROVIDER,
+    leafUuid: 'a0',
+    claudeConfigDir: configDir,
+    transcriptPath: filePath,
+    sink: deferred.sink,
+    signal: beforeController.signal,
+    logger
+  })
+  // Give catch-up a tick to enqueue behind the blocking readInOrder.
+  await new Promise((resolve) => setTimeout(resolve, 25))
+  beforeController.abort(new Error('cancelled-before-sql'))
+  releaseGate()
+  await blocking
+  expect(await queuedCatchUp).toBe(false)
+  expect(cursorSpy).not.toHaveBeenCalled()
+  expect(hasItemsSpy).not.toHaveBeenCalled()
+  expect(promptSpy).not.toHaveBeenCalled()
+
+  // 2) Abort while a SQL read is in flight inside readInOrder: stops before subsequent SQL reads.
+  const duringController = new AbortController()
+  hasItemsSpy.mockImplementationOnce(async (signal) => {
+    const result = await origHasItems(signal)
+    duringController.abort(new Error('cancelled-after-first-sql'))
+    return result
+  })
+  const originSpy = vi.spyOn(journal.reads, 'historyOrigin')
+  const abortedMidway = await catchUpClaudeTranscript({
+    sessionId: record.sessionId,
+    providerSessionId: PROVIDER,
+    leafUuid: 'a0',
+    claudeConfigDir: configDir,
+    transcriptPath: filePath,
+    sink: deferred.sink,
+    signal: duringController.signal,
+    logger
+  })
+  expect(abortedMidway).toBe(false)
+  expect(originSpy).not.toHaveBeenCalled()
+  expect(promptSpy).not.toHaveBeenCalled()
+
+  // Subsequent journal operations on the same chat proceed immediately.
+  const afterCursor = await journal.readInOrder((reads) => reads.physicalCursor())
+  expect(afterCursor.sequence).toBeGreaterThanOrEqual(0)
+  deferred.close()
 })

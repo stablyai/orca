@@ -23,7 +23,7 @@ export type JournalHistoryItemSource = {
   turnsOpenedBy?: (key: string) => Iterable<string>
 }
 
-export type JournalHistoryReadOptions = { includeOpeners?: boolean }
+export type JournalHistoryReadOptions = { includeOpeners?: boolean; signal?: AbortSignal }
 export type JournalHistoryPrompt = { uuid: string; itemId: string }
 
 /** One bounded observation includes the named rows and their saved placement dependencies. */

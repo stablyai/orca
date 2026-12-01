@@ -125,15 +125,17 @@ export function journalSqlReads(
   sessionId: string
 ): JournalSqlReads {
   const read = async <K extends PointKind>(
-    operation: JournalSqlPointRead['operation'] & { kind: K }
+    operation: JournalSqlPointRead['operation'] & { kind: K },
+    signal?: AbortSignal
   ): Promise<Extract<JournalSqlPointReadResult, { kind: K }>> => {
-    const result = await readers.point({ sessionId, operation })
+    signal?.throwIfAborted()
+    const result = await readers.point({ sessionId, operation }, signal)
     if (!answered(result, operation.kind)) {
       throw new Error(`journal reader answered ${result.kind} for ${operation.kind}`)
     }
     return result
   }
-  const metadata = () => read({ kind: 'metadata' })
+  const metadata = (signal?: AbortSignal) => read({ kind: 'metadata' }, signal)
   const input: JournalInputReader = async <K extends JournalInputRead['kind']>(
     operation: Extract<JournalInputRead, { kind: K }>
   ) => {
@@ -244,9 +246,9 @@ export function journalSqlReads(
     outgrownChild: async (input) => (await read({ kind: 'outgrown-child', input })).child,
     contextFloor: async () => (await read({ kind: 'context-floor' })).floor,
     cursor: async () => (await metadata()).cursor,
-    physicalCursor: async () => (await metadata()).physicalCursor,
+    physicalCursor: async (signal) => (await metadata(signal)).physicalCursor,
     lastActivityAt: async () => (await metadata()).lastActivityAt,
-    historyOrigin: async () => (await metadata()).historyOrigin,
+    historyOrigin: async (signal) => (await metadata(signal)).historyOrigin,
     item,
     itemDetail: async (itemId) => (await read({ kind: 'item-detail', itemId })).item,
     itemBody: async (itemId) => (await item(itemId))?.body ?? null,
@@ -256,16 +258,20 @@ export function journalSqlReads(
     },
     itemProvenance: provenance,
     hasRecordedItem: async (itemId) => (await read({ kind: 'has-recorded-item', itemId })).recorded,
-    hasItems: async () => (await read({ kind: 'has-items' })).hasItems,
+    hasItems: async (signal) => (await read({ kind: 'has-items' }, signal)).hasItems,
     presentationRemoved: async (itemId) =>
       (await read({ kind: 'presentation-removed', itemId })).removed,
     canonicalItemId: async (itemId) => (await read({ kind: 'canonical-item-id', itemId })).itemId,
     canonicalItemIds: async (itemIds) =>
       (await read({ kind: 'canonical-item-ids', itemIds })).items,
-    historyItems: async (itemIds, options) =>
-      (await read({ kind: 'history-items', itemIds, options })).items,
-    claudeHistoryPrompts: async (sessionId, uuids) =>
-      (await read({ kind: 'claude-history-prompts', sessionId, uuids })).prompts,
+    historyItems: async (itemIds, { signal, includeOpeners } = {}) => {
+      const options = includeOpeners === undefined ? undefined : { includeOpeners }
+      return (
+        await read({ kind: 'history-items', itemIds, ...(options ? { options } : {}) }, signal)
+      ).items
+    },
+    claudeHistoryPrompts: async (sessionId, uuids, signal) =>
+      (await read({ kind: 'claude-history-prompts', sessionId, uuids }, signal)).prompts,
     submission: async (clientMessageId) =>
       (await read({ kind: 'submission', clientMessageId })).submission,
     submissionBody: async (clientMessageId, options) =>
@@ -284,18 +290,21 @@ export function journalSqlReads(
     claudeSnapshot: async () => (await read({ kind: 'claude-snapshot' })).snapshot,
     contextUsage: async () => (await read({ kind: 'context-usage' })).usage,
     visitItems: async (filter, visit) => {
-      let afterOrdinal = -1
-      for (;;) {
-        filter.signal?.throwIfAborted()
-        const page = await read({
-          kind: 'items-by-kind',
-          kinds: filter.kinds,
-          ...(filter.running ? { running: true } : {}),
-          ...(filter.agentId !== undefined ? { agentId: filter.agentId } : {}),
-          afterOrdinal,
-          limit: VISIT_PAGE,
-          ...(filter.outputs ? { outputs: filter.outputs } : {})
-        })
+      const { signal, kinds, running, agentId, outputs } = filter
+      for (let afterOrdinal = -1; ;) {
+        const page = await read(
+          {
+            kind: 'items-by-kind',
+            kinds,
+            afterOrdinal,
+            limit: VISIT_PAGE,
+            ...(running ? { running: true } : {}),
+            ...(agentId !== undefined ? { agentId } : {}),
+            ...(outputs ? { outputs } : {})
+          },
+          signal
+        )
+        signal?.throwIfAborted()
         for (const entry of page.items) {
           visit(entry.itemId, entry.sequence, entry.body, entry, entry)
         }
