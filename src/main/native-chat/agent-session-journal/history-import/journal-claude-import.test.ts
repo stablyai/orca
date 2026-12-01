@@ -470,7 +470,7 @@ it.each(['empty recapture', 'reader exit', 'loader failure'] as const)(
       await writeFile(
         worker,
         `const { parentPort } = require('node:worker_threads')
-parentPort.prependOnceListener('message', (message) => {
+parentPort.once('message', (message) => {
   if (message === 'prove') process.exit(1)
 })
 require(${JSON.stringify(entries.worker)})`
