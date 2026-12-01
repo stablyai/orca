@@ -43,7 +43,7 @@ export type BotItemSheet =
   | BotItemSnoozeSheet
 
 export function botItemChatName(item: BotItem, t: Translate): string {
-  return item.chat.kind === 'home'
+  return item.chat.kind === 'home' || item.chat.gone === true
     ? t('bots.items.homeChat', 'Home Chat')
     : (item.chat.title ?? t('bots.items.chatFallback', 'Chat'))
 }
@@ -133,7 +133,7 @@ export function MobileBotItemSheets({
         {
           id: 'chat',
           label: t('bots.items.menu.openChat', 'Open {{chat}}', { chat: botItemChatName(row, t) }),
-          icon: row.chat.kind === 'home' ? House : MessageSquare,
+          icon: row.chat.kind === 'home' || row.chat.gone === true ? House : MessageSquare,
           closeBeforePress: true,
           onPress: () => onOpenChat(row)
         },

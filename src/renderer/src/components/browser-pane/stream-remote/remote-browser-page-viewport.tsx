@@ -27,8 +27,6 @@ import {
 import { RemoteBrowserLinkStatusBubble } from './remote-browser-link-status-bubble'
 import BrowserFind from '../assemble-chrome/find/BrowserFind'
 import type { RemoteBrowserPageFind } from './use-remote-browser-page-find'
-import { MarkupOverlay } from '../annotate/MarkupOverlay'
-import type { MarkupModeController } from '../annotate/capture/useMarkupMode'
 import { BrowserLoadFailureOverlay } from '../navigate/browser-load-failure-overlay'
 import { ReopenBrowserPageOnServerButton } from '../navigate/reopen-on-server/ReopenBrowserPageOnServerButton'
 import { resolveActiveBrowserLoadFailure } from '../navigate/browser-load-failure-for-url'
@@ -66,7 +64,8 @@ export function RemoteBrowserPageViewport({
   pagePointer,
   pageDriver,
   busy,
-  markup,
+  markupActive,
+  onMarkupPortalContainerChange,
   browserTab,
   remoteError,
   streamStatus,
@@ -105,7 +104,8 @@ export function RemoteBrowserPageViewport({
   /** Who drives the page on its host; null from hosts that don't report it. */
   pageDriver: RemoteBrowserPageDriver | null
   busy: boolean
-  markup: MarkupModeController
+  markupActive: boolean
+  onMarkupPortalContainerChange: (container: HTMLDivElement | null) => void
   browserTab: BrowserPageState
   remoteError: string | null
   streamStatus: RemoteBrowserStreamStatus
@@ -200,17 +200,6 @@ export function RemoteBrowserPageViewport({
         onClose={find.closeFind}
         webviewRef={find.findTargetRef}
       />
-      {markup.isActive && markup.baseImage ? (
-        // Why the frame's own box: markup draws over the letterboxed page, not the whole pane.
-        <div className="absolute top-0 left-0" style={remoteFrameStyle}>
-          <MarkupOverlay
-            baseImage={markup.baseImage}
-            busy={markup.state === 'composing'}
-            onComplete={(input) => void markup.complete(input)}
-            onCancel={markup.cancel}
-          />
-        </div>
-      ) : null}
       {frameUrl ? (
         <>
           <img
@@ -219,8 +208,8 @@ export function RemoteBrowserPageViewport({
             src={frameUrl}
             alt=""
             tabIndex={0}
-            // Keys and paste reach the page through the proxy, so the phone's lock takes its focus too.
-            inert={phoneDriven}
+            // Keys and paste reach the page through the proxy, so the phone's lock and Draw take its focus too.
+            inert={phoneDriven || markupActive}
             style={remoteImageStyle}
             className="absolute top-0 left-0 max-w-none bg-white outline-none"
             onPointerDown={handleRemotePointerDown}
@@ -236,7 +225,7 @@ export function RemoteBrowserPageViewport({
           <ComposingKeyboardProxy
             ref={attachKeyboardProxy}
             data-browser-keyboard-proxy=""
-            inert={phoneDriven}
+            inert={phoneDriven || markupActive}
             aria-label={t('auto.components.browser.pane.BrowserPane.572046436a', 'Remote browser')}
             onKeyDown={(event) => {
               // An Escape that cancels a composition belongs to the input method.
@@ -274,6 +263,15 @@ export function RemoteBrowserPageViewport({
           </div>
         </div>
       )}
+      {/* Why the frame's own box: markup draws over the letterboxed page, not the whole pane. */}
+      <div
+        ref={onMarkupPortalContainerChange}
+        className={cn(
+          'absolute top-0 left-0',
+          markupActive ? 'pointer-events-auto' : 'pointer-events-none'
+        )}
+        style={remoteFrameStyle}
+      />
       {showNewTabPage ? (
         <BrowserNewTabPage worktreeId={worktreeId} onOpenUrl={onNavigateToUrl} />
       ) : null}

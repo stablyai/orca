@@ -10,6 +10,7 @@ import {
   SquareTerminal
 } from 'lucide-react-native'
 import { queuedMessageCardSteers } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
+import { resolveBotItemOwnerName } from '../../../../../../src/shared/bots/bot-item-owner'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
@@ -78,7 +79,7 @@ export function MobileQueuedMessageCardRow({
           actions.onRowHeight?.(event.nativeEvent.layout.height)
         }}
       >
-        <MobileQueuedMessageComposer editor={editor} from={card.from} />
+        <MobileQueuedMessageComposer editor={editor} from={card.from} itemOwner={card.itemOwner} />
       </View>
     )
   }
@@ -129,6 +130,17 @@ function QueuedMessageCardContents({
               <View style={styles.metaSenders}>
                 <MobileAgentMessageSenders queued bare from={card.from} />
               </View>
+            ) : card.itemOwner && resolveBotItemOwnerName(card.itemOwner) ? (
+              <>
+                <Text style={styles.metaText} numberOfLines={1}>
+                  {t('bots.items.chat.forBot', 'For {{name}}', {
+                    name: resolveBotItemOwnerName(card.itemOwner)
+                  })}
+                </Text>
+                {card.typedByOther ? (
+                  <MobileQueuedTypedByLine typist={card.typedByOther} textStyle={styles.metaText} />
+                ) : null}
+              </>
             ) : card.typedByOther ? (
               <MobileQueuedTypedByLine typist={card.typedByOther} textStyle={styles.metaText} />
             ) : (

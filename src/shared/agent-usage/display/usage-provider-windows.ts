@@ -28,6 +28,7 @@ const PROVIDER_DISPLAY_NAMES: Readonly<Record<string, string>> = {
   kimchi: 'Kimchi',
   minimax: 'MiniMax',
   grok: 'Grok',
+  antigravity: 'Antigravity',
   zcode: 'ZCode',
   cursor: 'Cursor',
   muse: 'Muse'

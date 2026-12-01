@@ -15,6 +15,8 @@ export function getUsageProviderAccountsSectionId(
       return 'accounts-minimax'
     case 'grok':
       return 'accounts-grok'
+    case 'antigravity':
+      return 'accounts-antigravity'
     case 'cursor':
       return 'accounts-cursor'
     case 'kimi':

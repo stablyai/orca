@@ -10,6 +10,7 @@ export function createEmptyRateLimitState(overrides: Partial<RateLimitState> = {
     kimchi: null,
     minimax: null,
     grok: null,
+    antigravity: null,
     cursor: null,
     zcode: null,
     muse: null,

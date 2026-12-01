@@ -38,6 +38,10 @@ export type ExtraUsageBalance = CurrencyExtraUsageBalance | CreditExtraUsageBala
 
 export type RateLimitBucket = RateLimitWindow & {
   name: string
+  /** Named quota pool shared by sibling models (e.g. Antigravity model groups). */
+  group?: string
+  /** Window label reported by the provider when the duration is unknown. */
+  windowName?: string
 }
 
 export type UsageRateLimitSource = 'oauth' | 'cli' | 'web' | 'live-session'
@@ -101,6 +105,7 @@ export type ProviderRateLimits = {
     | 'kimchi'
     | 'minimax'
     | 'grok'
+    | 'antigravity'
     | 'cursor'
     | 'zcode'
     | 'muse'
@@ -185,6 +190,7 @@ export type RateLimitState = {
   kimchi: ProviderRateLimits | null
   minimax: ProviderRateLimits | null
   grok: ProviderRateLimits | null
+  antigravity: ProviderRateLimits | null
   cursor: ProviderRateLimits | null
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
