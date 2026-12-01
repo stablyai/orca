@@ -88,7 +88,7 @@ export function useMobileBrowserPageMenu({
     ? [
         {
           id: 'proceedUnsafe',
-          label: t('browser.loadFailure.proceedUnsafe', 'Proceed Anyway (Unsafe)'),
+          label: t('browser.loadFailure.proceedUnsafe', 'Proceed anyway (unsafe)'),
           icon: ShieldAlert,
           destructive: true,
           onPress: proceedUnsafe

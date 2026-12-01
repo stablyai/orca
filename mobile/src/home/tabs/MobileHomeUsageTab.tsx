@@ -1,14 +1,19 @@
 import { Gauge, RefreshCw } from 'lucide-react-native'
-import { useCallback, useState } from 'react'
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Animated as ScrollAnimated, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
-import type { ProviderKey } from '../../accounts/usage/usage-selectors'
 import type { AccountsSnapshot } from '../../accounts/accounts-snapshot'
+import type { ProviderKey } from '../../accounts/usage/usage-selectors'
 import { selectProviderUsage } from '../../composer-usage/agent-usage-provider'
+import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
+import { MobileStateView } from '../../components/feedback/MobileStateView'
+import { MOTION_ROLES } from '../../components/motion/motion-roles'
+import { NavBarButton } from '../../components/nav-bar/NavBarButton'
+import { hostPickerOptions } from '../../host-catalog/selection/use-connected-host-picker'
 import { useNow } from '../../hooks/use-now'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
-import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import type { HomeStatsSummary } from '../../stats/home-stats-total'
 import { spacing } from '../../theme/mobile-theme'
 import { useThemedStyles } from '../../theme/themed-styles'
@@ -23,8 +28,12 @@ import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import { MobileHomeStats } from '../MobileHomeStats'
 import { selectHomeUsageSections } from './home-usage-cards'
 import { MobileHomeUsageCard } from './MobileHomeUsageCard'
-import { MobileHomeHostPill, useHomeTabHost } from './MobileHomeHostPill'
-import { MobileHomeTabHeader, MobileHomeTabHeaderButton } from './MobileHomeTabHeader'
+import { useHomeTabComputer, useHomeTabHost } from './MobileHomeTabComputer'
+import {
+  MobileHomeTabHeader,
+  MobileHomeTabTitle,
+  useMobileHomeTabTitle
+} from './MobileHomeTabHeader'
 import { mobileHomeUsageStylesSheet } from './mobile-home-usage-styles'
 
 const PROVIDER_TITLES: Record<ProviderKey, string> = { claude: 'Claude Code', codex: 'Codex' }
@@ -63,15 +72,35 @@ export function MobileHomeUsageTab(props: {
     }
   }, [client, host, refreshing])
 
+  const tabTitle = useMobileHomeTabTitle()
+  const title = t('home.tabs.usage', 'Usage')
+  const hostTitle = useHostDisplay(host).title
+  const computerOptions = useMemo(() => hostPickerOptions([...props.hosts]), [props.hosts])
+  const { computer, picker } = useHomeTabComputer({
+    label: hostTitle,
+    state: host ? (props.hostStates[host.id] ?? 'disconnected') : null,
+    pickerTitle: t('home.usage.showUsageFor', 'Show usage for'),
+    options: computerOptions,
+    selected: host?.id ?? '',
+    onPick: pick,
+    chooseLabel: t('home.tabs.chooseComputer', '{{desktop}}, choose another computer', {
+      desktop: hostTitle
+    })
+  })
+  // A wait shorter than the spinner delay shows nothing, so a quick refresh never flashes.
+  const showSpinner = useShownAfter(refreshing, MOTION_ROLES.contentSwap.spinnerDelayMs)
+
   return (
     <View style={styles.screen}>
       <MobileHomeTabHeader
-        title={t('home.tabs.usage', 'Usage')}
+        title={title}
+        tabTitle={tabTitle}
+        computer={host ? computer : null}
         trailing={
           host ? (
-            <MobileHomeTabHeaderButton
-              icon={RefreshCw}
-              spinning={refreshing}
+            <NavBarButton
+              icon={showSpinner ? RefreshSpinner : RefreshCw}
+              busy={refreshing}
               disabled={!connected || !client}
               accessibilityLabel={t('home.usage.refresh', 'Refresh usage')}
               onPress={() => void refresh()}
@@ -79,39 +108,53 @@ export function MobileHomeUsageTab(props: {
           ) : undefined
         }
       />
-      <ScrollView
+      <ScrollAnimated.ScrollView
+        {...tabTitle.scrollProps}
         contentContainerStyle={[
-          styles.content,
           { paddingBottom: spacing.xl + props.bottomInset },
           isWideLayout && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' }
         ]}
       >
-        {host ? (
-          <MobileHomeHostPill
-            hosts={props.hosts}
-            host={host}
-            state={props.hostStates[host.id]}
-            pickerTitle={t('home.usage.showUsageFor', 'Show usage for')}
-            onPick={pick}
-          />
-        ) : null}
-        {props.stats ? <MobileHomeStats stats={props.stats} first /> : null}
-        {host ? (
-          <HostUsage
-            host={host}
-            connected={connected}
-            snapshot={props.accountsByHost[host.id] ?? null}
-            first={!props.stats}
-            onOpenAccounts={props.onOpenAccounts}
-          />
-        ) : (
-          <UsageEmpty
-            message={t('home.usage.pairComputer', 'Pair a computer to see agent account usage.')}
-          />
-        )}
-      </ScrollView>
+        <MobileHomeTabTitle title={title} tabTitle={tabTitle} computer={host ? computer : null} />
+        <View style={styles.content}>
+          {props.stats ? <MobileHomeStats stats={props.stats} first /> : null}
+          {host ? (
+            <HostUsage
+              host={host}
+              connected={connected}
+              snapshot={props.accountsByHost[host.id] ?? null}
+              first={!props.stats}
+              onOpenAccounts={props.onOpenAccounts}
+            />
+          ) : (
+            <UsageEmpty
+              message={t('home.usage.pairComputer', 'Pair a computer to see agent account usage.')}
+            />
+          )}
+        </View>
+      </ScrollAnimated.ScrollView>
+      {picker}
     </View>
   )
+}
+
+function RefreshSpinner({ size, color }: { size?: number; color?: string }) {
+  const colors = useMobileColors()
+  return <LoadingSpinner size={size ?? 18} color={color ?? colors.textPrimary} />
+}
+
+/** `active`, once it has stayed true for `delayMs`. */
+function useShownAfter(active: boolean, delayMs: number): boolean {
+  const [shown, setShown] = useState(false)
+  useEffect(() => {
+    if (!active) {
+      setShown(false)
+      return undefined
+    }
+    const timer = setTimeout(() => setShown(true), delayMs)
+    return () => clearTimeout(timer)
+  }, [active, delayMs])
+  return active && shown
 }
 
 function HostUsage(props: {
@@ -121,11 +164,9 @@ function HostUsage(props: {
   first: boolean
   onOpenAccounts: (hostId: string) => void
 }) {
-  const styles = useThemedStyles(mobileHomeUsageStylesSheet)
   const t = useMobileTranslation()
-  const colors = useMobileColors()
   const homeListStyles = useThemedStyles(homeListStylesSheet)
-  const reducedMotion = useReducedMotionEnabled() === true
+  const reducedMotion = useReduceMotion()
   const desktop = useHostDisplay(props.host).title
   // Why: the reset countdowns and "Updated" note only flip on minute boundaries.
   const now = useNow(60_000, props.connected)
@@ -143,9 +184,7 @@ function HostUsage(props: {
   }
   if (!props.snapshot) {
     return (
-      <View style={styles.loading}>
-        <ActivityIndicator size="small" color={colors.textSecondary} />
-      </View>
+      <MobileStateView loading title={t('accounts.screen.loadingAccounts', 'Loading accounts…')} />
     )
   }
   const snapshot = props.snapshot
@@ -205,16 +244,12 @@ function HostUsage(props: {
 }
 
 function UsageEmpty(props: { message: string }) {
-  const styles = useThemedStyles(mobileHomeUsageStylesSheet)
   const t = useMobileTranslation()
-  const colors = useMobileColors()
   return (
-    <View style={styles.empty}>
-      <Gauge size={28} color={colors.textMuted} />
-      <Text style={styles.emptyTitle} accessibilityRole="header">
-        {t('home.usage.emptyTitle', 'No usage yet')}
-      </Text>
-      <Text style={styles.emptyBody}>{props.message}</Text>
-    </View>
+    <MobileStateView
+      icon={Gauge}
+      title={t('home.usage.emptyTitle', 'No usage yet')}
+      message={props.message}
+    />
   )
 }

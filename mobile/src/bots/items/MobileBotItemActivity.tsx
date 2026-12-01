@@ -396,7 +396,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingVertical: spacing.sm,
     paddingHorizontal: LIST_ROW_PADDING
   },
-  eventIcon: { width: 16, height: 20, alignItems: 'center', justifyContent: 'center' },
+  // The glyph sits on the rows' text edge; its words start 8 after it.
+  eventIcon: { width: ICON, height: 20, alignItems: 'center', justifyContent: 'center' },
   eventBody: { flex: 1, minWidth: 0 },
   line: { fontSize: typography.bodySize, lineHeight: 20, color: colors.textMuted },
   none: { paddingHorizontal: LIST_ROW_PADDING, paddingTop: spacing.xs },
