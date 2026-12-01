@@ -50,8 +50,9 @@ function chatHome(
   if (bot) {
     return { bot, group: false }
   }
-  const group = botOfHomeWorkspace(groups, workspaceId)
-  return group && (!hostId || group.hostId === hostId) ? { bot: group, group: true } : null
+  const onHost = hostId ? groups.filter((group) => group.hostId === hostId) : groups
+  const group = botOfHomeWorkspace(onHost, workspaceId)
+  return group ? { bot: group, group: true } : null
 }
 
 function openChatItem(home: { bot: BotRef; group: boolean }, number: number): void {
