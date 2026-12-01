@@ -1,9 +1,7 @@
-import { usableJournalHistoryOrigin } from '../../agent-session-journal/context-epochs/journal-history-origin'
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { JournalOperationReceipt } from '../../agent-session-journal/writing/journal-row-writer'
 import type {
   AgentSessionRewindParams,
-  AgentSessionRewindRecord,
   AgentSessionRewindResult
 } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionMutationResult } from '../../../../shared/agent-session/agent-session-wire'
@@ -21,13 +19,10 @@ import { readHostStructuredAgentSessionWork } from '../observations/structured-a
 import { conversationCommandBlocked } from '../operations/structured-conversation-command-admission'
 import { completedStructuredRewind } from './structured-rewind-replay'
 import { rewindRefusal, rewindRefusalBehindClear } from './structured-rewind-refusal'
-import {
-  isStructuredRewindTarget,
-  providerItemIdOf,
-  structuredRewindCut
-} from './structured-rewind-cut'
+import { isStructuredRewindTarget, structuredRewindCut } from './structured-rewind-cut'
 import { recoverStructuredRewind } from './structured-rewind-recovery'
 import { persistRewindRecord } from './structured-rewind-record'
+import { recordPreparedStructuredRewind } from './structured-rewind-prepare'
 
 import {
   rewindInDoubt,
@@ -158,48 +153,24 @@ export async function rewindStructuredAgentSession(
           if ('beforeTurnId' in cut && !proof?.ok) {
             return rewindRefusal(proof?.reason ?? 'unsupported')
           }
-          const contextFloor = (await ctx.journal.reads.rewindTarget(params.itemId)).floor
-          const prepared: AgentSessionRewindRecord = {
-            operationId: clientOperationId,
-            callerKey: caller.callerKey,
-            itemId: params.itemId,
-            providerItemId: await providerItemIdOf(ctx.journal, params.itemId),
-            expectedEpoch: params.expectedEpoch,
-            phase: 'prepared',
-            ...(fork?.ok
-              ? {
-                  providerFork: {
-                    ...fork.fork,
-                    ...(usableJournalHistoryOrigin(await ctx.journal.reads.historyOrigin())
-                      ?.kind === 'native_copy'
-                      ? {}
-                      : { coverage: undefined })
-                  }
-                }
-              : {}),
-            ...(proof?.ok ? { providerRevert: proof.revert } : {}),
-            ...(contextFloor && record.providerContextBoundary
-              ? {
-                  contextClearOperationId: record.providerContextBoundary.operationId,
-                  contextClearSequence: contextFloor.sequence
-                }
-              : {})
-          }
-          try {
-            await persistRewindRecord(store, sessionId, ctx.fence, prepared)
-          } catch (error) {
-            // The chat stays on its source, so stop a child that may already sit on the unrecorded fork.
-            if (fork?.ok) {
-              await stopForFork(context, sessionId).catch((cause: unknown) =>
-                context.deps.logger.warn('agent was not stopped after an unrecorded rewind fork', {
-                  scope: 'rewind-fork',
-                  sessionId,
-                  error: cause
-                })
-              )
-            }
-            throw error
-          }
+          // Once forked, a failed read or save stops the agent, so it never runs on an unrecorded fork.
+          const { prepared, contextFloor } = await recordPreparedStructuredRewind({
+            store,
+            journal: ctx.journal,
+            logger: context.deps.logger,
+            sessionId,
+            fence: ctx.fence,
+            record,
+            rewind: {
+              operationId: clientOperationId,
+              callerKey: caller.callerKey,
+              itemId: params.itemId,
+              expectedEpoch: params.expectedEpoch
+            },
+            fork: fork?.ok ? fork.fork : undefined,
+            revert: proof?.ok ? proof.revert : undefined,
+            stopForkedAgent: () => stopForFork(context, sessionId)
+          })
           ctx.publish()
           store.requireWritableRecord(sessionId)
           const provider =
