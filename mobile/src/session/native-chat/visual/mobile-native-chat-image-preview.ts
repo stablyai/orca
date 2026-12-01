@@ -142,7 +142,7 @@ export async function readHostChatImage(
     }
   }
   let entry = cache.inFlight.get(cacheKey)
-  if (!entry) {
+  if (!entry || entry.controller.signal.aborted) {
     const controller = new AbortController()
     const sharedSignal = controller.signal
     const promise = (async (): Promise<string | null> => {
@@ -173,7 +173,9 @@ export async function readHostChatImage(
       } catch {
         return null
       } finally {
-        cache.inFlight.delete(cacheKey)
+        if (cache.inFlight.get(cacheKey)?.controller === controller) {
+          cache.inFlight.delete(cacheKey)
+        }
       }
     })()
     entry = { promise, controller, waiters: 0 }
