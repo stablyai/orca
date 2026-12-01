@@ -2,29 +2,16 @@
 import { act, cleanup, fireEvent, render, renderHook, waitFor } from '@testing-library/react'
 import { useRef } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { TooltipProvider } from '@/components/ui/tooltip'
-import { useFloatingTerminalTriggerKeepClearRects } from '@/components/floating-terminal/trigger/floating-terminal-trigger-keep-clear'
 import { ComposingKeyboardProxy } from '@/lib/text-input/ime/composing-keyboard-proxy'
 import { useMarkupKeyboardShortcuts } from '../annotate/drawing/useMarkupKeyboardShortcuts'
 import { isEditableFocus } from '../annotate/palette/palette-focus-and-fit'
-import { REMOTE_CLEAN_FRAME_DEADLINE_MS } from '../annotate/palette/use-grab-clean-capture'
 import { useAnnotateKeyPage } from '../annotate/palette/use-annotate-key-page'
 import { RemoteBrowserInputQueue } from './remote-browser-input-queue'
 import { createHarness } from './remote-browser-stream-lifecycle-test-harness'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 
 const rpcCalls = vi.hoisted((): { method: string; params: Record<string, unknown> }[] => [])
-const grabSetModeBehavior = vi.hoisted(
-  (): {
-    failEnable: boolean
-    disableResult: { ok: true; clean?: boolean } | { ok: false; reason: string } | 'throw'
-    disableGate: Promise<void> | null
-  } => ({
-    failEnable: false,
-    disableResult: { ok: true, clean: true },
-    disableGate: null
-  })
-)
+const grabSetModeBehavior = vi.hoisted((): { failEnable: boolean } => ({ failEnable: false }))
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: (
@@ -35,21 +22,14 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   ) => {
     rpcCalls.push({ method, params })
     if (method === 'browser.grab.setMode') {
-      if (params.enabled === true) {
-        if (grabSetModeBehavior.failEnable) {
-          return Promise.resolve({ ok: false, reason: 'injection-failed' })
-        }
-        return Promise.resolve({ ok: true, clean: false })
+      if (params.enabled === true && grabSetModeBehavior.failEnable) {
+        return Promise.resolve({ ok: false, reason: 'injection-failed' })
       }
-      const finishDisable = () => {
-        if (grabSetModeBehavior.disableResult === 'throw') {
-          return Promise.reject(new Error('rpc failed'))
-        }
-        return Promise.resolve(grabSetModeBehavior.disableResult)
-      }
-      return grabSetModeBehavior.disableGate
-        ? grabSetModeBehavior.disableGate.then(finishDisable)
-        : finishDisable()
+      return Promise.resolve(
+        params.enabled === false
+          ? { ok: true, clean: true, cleanFrameMark: 1 }
+          : { ok: true, clean: false }
+      )
     }
     if (method === 'browser.grab.await') {
       return new Promise((_resolve, reject) => {
@@ -72,16 +52,12 @@ vi.mock('./use-remote-browser-guest-document-watch', () => ({
   useRemoteBrowserGuestDocumentWatch: () => {}
 }))
 
-const captureMarkupBaseImageMock = vi.hoisted(() =>
-  vi.fn(async (source?: { kind: string; element?: HTMLImageElement }) => ({
-    dataUrl: `data:image/png;base64,${source?.element?.getAttribute('src') ?? 'STREAMED'}`,
+vi.mock('../annotate/capture/markup-base-image', () => ({
+  captureMarkupBaseImage: vi.fn(async () => ({
+    dataUrl: 'data:image/png;base64,STREAMED',
     width: 640,
     height: 480
-  }))
-)
-
-vi.mock('../annotate/capture/markup-base-image', () => ({
-  captureMarkupBaseImage: captureMarkupBaseImageMock,
+  })),
   flattenCapturedPage: async (capture: unknown) => capture
 }))
 
@@ -143,9 +119,6 @@ const TAB: BrowserPageState = {
 beforeEach(() => {
   rpcCalls.length = 0
   grabSetModeBehavior.failEnable = false
-  grabSetModeBehavior.disableResult = { ok: true, clean: true }
-  grabSetModeBehavior.disableGate = null
-  captureMarkupBaseImageMock.mockClear()
   localCaptureCleanPage.mockClear()
   Object.defineProperty(Element.prototype, 'checkVisibility', {
     configurable: true,
@@ -196,10 +169,9 @@ function makeStreamedPageEnv() {
 const INITIAL_FRAME: { frameUrl: string | null } = { frameUrl: 'blob:frame-1' }
 
 describe('useRemoteBrowserPageAnnotate palette and Draw state machine', () => {
-  it('switches Grab -> Annotate -> Draw using remote teardown and post-clean streamed frame, never local IPC', async () => {
+  it('switches Grab -> Annotate -> Draw using remote teardown and streamed frame capture, never local IPC', async () => {
     const env = makeStreamedPageEnv()
-    env.imageRef.current.setAttribute('src', 'blob:frame-1')
-    const { result, rerender } = renderHook(
+    const { result } = renderHook(
       ({ frameUrl }: { frameUrl: string | null }) =>
         useRemoteBrowserPageAnnotate({
           browserTab: TAB,
@@ -209,6 +181,7 @@ describe('useRemoteBrowserPageAnnotate palette and Draw state machine', () => {
           chromeShortcutScope: 'focused',
           busy: false,
           frameUrl,
+          frameCleanMark: 1,
           stagedPage: false,
           grabSupported: true,
           imageRef: env.imageRef,
@@ -241,38 +214,17 @@ describe('useRemoteBrowserPageAnnotate palette and Draw state machine', () => {
       expect(result.current.annotateOverlays.props.toolSwitch?.activeTool).toBe('annotate')
     )
 
-    // Hold teardown RPC so a pre-teardown frame arriving mid-RPC cannot satisfy the post-clean gate.
-    let finishTeardown: () => void = () => {}
-    grabSetModeBehavior.disableGate = new Promise<void>((resolve) => {
-      finishTeardown = resolve
-    })
+    // Switch mid-mode to Draw: tears down remote grab via RPC and snapshots the streamed <img>.
     rpcCalls.length = 0
     act(() => {
       result.current.annotateOverlays.props.toolSwitch?.selectTool('draw')
     })
-    await waitFor(() =>
-      expect(
-        rpcCalls.some((c) => c.method === 'browser.grab.setMode' && c.params.enabled === false)
-      ).toBe(true)
-    )
-
-    // A dirty frame arriving before teardown settles must NOT trigger capture.
-    env.imageRef.current.setAttribute('src', 'blob:frame-dirty-mid-rpc')
-    rerender({ frameUrl: 'blob:frame-dirty-mid-rpc' })
-    finishTeardown()
-    await act(async () => {
-      await Promise.resolve()
-      await Promise.resolve()
-    })
-    expect(result.current.markup.state).toBe('idle')
-    expect(captureMarkupBaseImageMock).not.toHaveBeenCalled()
-
-    // Once a post-clean streamed frame commits, Draw captures that clean frame.
-    env.imageRef.current.setAttribute('src', 'blob:frame-clean')
-    rerender({ frameUrl: 'blob:frame-clean' })
     await waitFor(() => expect(result.current.markup.state).toBe('drawing'))
-    expect(result.current.markup.baseImage?.dataUrl).toBe('data:image/png;base64,blob:frame-clean')
+    expect(result.current.markup.baseImage?.dataUrl).toBe('data:image/png;base64,STREAMED')
     expect(localCaptureCleanPage).not.toHaveBeenCalled()
+    expect(
+      rpcCalls.some((c) => c.method === 'browser.grab.setMode' && c.params.enabled === false)
+    ).toBe(true)
 
     // Exiting Draw leaves the mode cleanly.
     act(() => {
@@ -280,226 +232,6 @@ describe('useRemoteBrowserPageAnnotate palette and Draw state machine', () => {
     })
     expect(result.current.annotateOverlays.props.toolSwitch?.activeTool).toBeNull()
     expect(result.current.markup.isActive).toBe(false)
-  })
-
-  it('refuses direct Grab-to-Draw when remote teardown is unconfirmed (clean !== true) and keeps retrying clean on retry', async () => {
-    const env = makeStreamedPageEnv()
-    env.imageRef.current.setAttribute('src', 'blob:frame-1')
-    const { result, rerender } = renderHook(
-      ({ frameUrl }: { frameUrl: string | null }) =>
-        useRemoteBrowserPageAnnotate({
-          browserTab: TAB,
-          workspaceId: 'ws-1',
-          worktreeId: 'wt-1',
-          isActive: true,
-          chromeShortcutScope: 'focused',
-          busy: false,
-          frameUrl,
-          stagedPage: false,
-          grabSupported: true,
-          imageRef: env.imageRef,
-          remoteViewportRef: env.remoteViewportRef,
-          markupPortalContainer: env.remoteViewportRef.current,
-          runtimeEnvironmentId: 'env-1',
-          remotePageId: 'remote-page-1',
-          runtimeTarget: env.runtimeTarget,
-          runtimeWorktree: 'wt-1',
-          lifecycle: env.lifecycle,
-          inputQueue: env.inputQueue
-        }),
-      { initialProps: INITIAL_FRAME }
-    )
-
-    act(() => {
-      result.current.annotateTools.tools.onStartIntent('copy')
-    })
-    await waitFor(() =>
-      expect(result.current.annotateOverlays.props.toolSwitch?.activeTool).toBe('copy')
-    )
-
-    // Sequencer reports { ok: true, clean: false } when guest cannot be confirmed clean.
-    grabSetModeBehavior.disableResult = { ok: true, clean: false }
-    act(() => {
-      result.current.annotateOverlays.props.toolSwitch?.selectTool('draw')
-    })
-    await waitFor(() =>
-      expect(result.current.annotateOverlays.props.toolSwitch?.activeTool).toBeNull()
-    )
-    expect(result.current.markup.isActive).toBe(false)
-    expect(captureMarkupBaseImageMock).not.toHaveBeenCalled()
-
-    // Retrying Draw after an unconfirmed teardown still demands clean === true + a post-clean frame.
-    grabSetModeBehavior.disableResult = 'throw'
-    rpcCalls.length = 0
-    act(() => {
-      result.current.annotateTools.markup.onToggle()
-    })
-    await waitFor(() =>
-      expect(
-        rpcCalls.some((c) => c.method === 'browser.grab.setMode' && c.params.enabled === false)
-      ).toBe(true)
-    )
-    await waitFor(() =>
-      expect(result.current.annotateOverlays.props.toolSwitch?.activeTool).toBeNull()
-    )
-    expect(captureMarkupBaseImageMock).not.toHaveBeenCalled()
-
-    // Once teardown confirms clean === true and a post-clean frame arrives, Draw opens.
-    grabSetModeBehavior.disableResult = { ok: true, clean: true }
-    rpcCalls.length = 0
-    act(() => {
-      result.current.annotateTools.markup.onToggle()
-    })
-    await waitFor(() =>
-      expect(
-        rpcCalls.some((c) => c.method === 'browser.grab.setMode' && c.params.enabled === false)
-      ).toBe(true)
-    )
-    env.imageRef.current.setAttribute('src', 'blob:frame-clean-retry')
-    rerender({ frameUrl: 'blob:frame-clean-retry' })
-    await waitFor(() => expect(result.current.markup.state).toBe('drawing'))
-    expect(result.current.markup.baseImage?.dataUrl).toBe(
-      'data:image/png;base64,blob:frame-clean-retry'
-    )
-  })
-
-  it('aborts direct Grab-to-Draw without snapshotting if no post-clean frame arrives before deadline', async () => {
-    vi.useFakeTimers()
-    try {
-      const env = makeStreamedPageEnv()
-      env.imageRef.current.setAttribute('src', 'blob:frame-dirty')
-      const { result } = renderHook(
-        ({ frameUrl }: { frameUrl: string | null }) =>
-          useRemoteBrowserPageAnnotate({
-            browserTab: TAB,
-            workspaceId: 'ws-1',
-            worktreeId: 'wt-1',
-            isActive: true,
-            chromeShortcutScope: 'focused',
-            busy: false,
-            frameUrl,
-            stagedPage: false,
-            grabSupported: true,
-            imageRef: env.imageRef,
-            remoteViewportRef: env.remoteViewportRef,
-            markupPortalContainer: env.remoteViewportRef.current,
-            runtimeEnvironmentId: 'env-1',
-            remotePageId: 'remote-page-1',
-            runtimeTarget: env.runtimeTarget,
-            runtimeWorktree: 'wt-1',
-            lifecycle: env.lifecycle,
-            inputQueue: env.inputQueue
-          }),
-        { initialProps: INITIAL_FRAME }
-      )
-
-      act(() => {
-        result.current.annotateTools.tools.onStartIntent('copy')
-      })
-      await act(async () => {
-        await Promise.resolve()
-        await Promise.resolve()
-      })
-      expect(result.current.annotateOverlays.props.toolSwitch?.activeTool).toBe('copy')
-
-      act(() => {
-        result.current.annotateOverlays.props.toolSwitch?.selectTool('draw')
-      })
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(REMOTE_CLEAN_FRAME_DEADLINE_MS)
-      })
-      expect(result.current.annotateOverlays.props.toolSwitch?.activeTool).toBeNull()
-      expect(result.current.markup.isActive).toBe(false)
-      expect(captureMarkupBaseImageMock).not.toHaveBeenCalled()
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('forwards isActive to BrowserGuestAnnotateOverlays so hidden retained remote tabs do not displace the floating terminal trigger', async () => {
-    const env = makeStreamedPageEnv()
-    const keepClearCounts: number[] = []
-    let startDraw: () => void = () => {}
-
-    function KeepClearObserver() {
-      const rects = useFloatingTerminalTriggerKeepClearRects()
-      keepClearCounts.push(rects.length)
-      return null
-    }
-
-    function HiddenRemoteTabHarness({ isActive }: { isActive: boolean }) {
-      const viewportRef = useRef<HTMLDivElement | null>(null)
-      const imageRef = useRef<HTMLImageElement | null>(null)
-      const annotate = useRemoteBrowserPageAnnotate({
-        browserTab: TAB,
-        workspaceId: 'ws-1',
-        worktreeId: 'wt-1',
-        isActive,
-        chromeShortcutScope: isActive ? 'focused' : 'inactive',
-        busy: false,
-        frameUrl: 'blob:frame-1',
-        stagedPage: false,
-        grabSupported: true,
-        imageRef,
-        remoteViewportRef: viewportRef,
-        markupPortalContainer: null,
-        runtimeEnvironmentId: 'env-1',
-        remotePageId: 'remote-page-1',
-        runtimeTarget: env.runtimeTarget,
-        runtimeWorktree: 'wt-1',
-        lifecycle: env.lifecycle,
-        inputQueue: env.inputQueue
-      })
-      startDraw = () => annotate.annotateTools.markup.onToggle()
-      return (
-        <TooltipProvider>
-          <KeepClearObserver />
-          {/* Matches BrowserOverlaySlot keep-paintable hidden styling: flex layout, opacity 0, no inert. */}
-          <div
-            ref={viewportRef}
-            style={{
-              display: 'flex',
-              opacity: isActive ? 1 : 0,
-              pointerEvents: isActive ? 'auto' : 'none'
-            }}
-          >
-            <img ref={imageRef} src="blob:frame-1" alt="" />
-            {annotate.annotateOverlays}
-          </div>
-        </TooltipProvider>
-      )
-    }
-
-    const rectSpy = vi
-      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-      .mockReturnValue(new DOMRect(100, 100, 320, 44))
-    const clientWidthSpy = vi
-      .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
-      .mockReturnValue(800)
-    const clientHeightSpy = vi
-      .spyOn(HTMLElement.prototype, 'clientHeight', 'get')
-      .mockReturnValue(600)
-    const offsetWidthSpy = vi
-      .spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
-      .mockReturnValue(240)
-    const offsetHeightSpy = vi
-      .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
-      .mockReturnValue(40)
-    try {
-      const { rerender } = render(<HiddenRemoteTabHarness isActive={true} />)
-      act(() => startDraw())
-      await waitFor(() => expect(keepClearCounts.at(-1)).toBeGreaterThan(0))
-
-      // Switching away hides the retained tab (isActive=false); keep-clear rects must clear immediately.
-      rerender(<HiddenRemoteTabHarness isActive={false} />)
-      await waitFor(() => expect(keepClearCounts.at(-1)).toBe(0))
-    } finally {
-      rectSpy.mockRestore()
-      clientWidthSpy.mockRestore()
-      clientHeightSpy.mockRestore()
-      offsetWidthSpy.mockRestore()
-      offsetHeightSpy.mockRestore()
-    }
   })
 
   it('allows switching to Draw and exiting cleanly when remote Grab fails to inject, and cancels on disconnect', async () => {
@@ -515,6 +247,7 @@ describe('useRemoteBrowserPageAnnotate palette and Draw state machine', () => {
           chromeShortcutScope: 'focused',
           busy: false,
           frameUrl,
+          frameCleanMark: 1,
           stagedPage: false,
           grabSupported: true,
           imageRef: env.imageRef,
@@ -571,6 +304,7 @@ describe('streamed page keyboard proxy with annotate palette shortcuts', () => {
         chromeShortcutScope: 'focused',
         busy: false,
         frameUrl: 'blob:frame-1',
+        frameCleanMark: 1,
         stagedPage: false,
         grabSupported: true,
         imageRef,

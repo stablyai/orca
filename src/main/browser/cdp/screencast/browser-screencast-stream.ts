@@ -282,10 +282,10 @@ export async function startBrowserScreencast(
       }
       return reemulate()
     },
-    emitSnapshotFrame: () => {
+    emitCleanFrame: (cleanMark) => {
       if (!closed && !stopping) {
-        for (const lane of Array.from(lanes)) {
-          void lane.emitSnapshotFrame().catch(() => {})
+        for (const lane of lanes) {
+          void lane.emitCleanFrame(cleanMark).catch(() => {})
         }
       }
     },

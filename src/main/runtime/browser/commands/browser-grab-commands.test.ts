@@ -128,7 +128,7 @@ it("an id-less wait given up mid-wait leaves a newer request's enable arming", a
   await expect(newer).resolves.toEqual({ ok: false, reason: 'not-ready' })
 })
 
-it('notifies onCleanTeardown only after confirmed clean disable, not on enable or missing guest', async () => {
+it('returns a clean frame mark only for a confirmed clean disable, not for an enable or a missing guest', async () => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only identity and lifecycle listeners are touched by grabDocumentScope.
   const guest = {
     on: () => {},
@@ -137,7 +137,7 @@ it('notifies onCleanTeardown only after confirmed clean disable, not on enable o
     isDestroyed: () => false
   } as unknown as Electron.WebContents
   let liveGuest: Electron.WebContents | null = guest
-  const refreshed: string[] = []
+  const marked: string[] = []
   const grab = new RuntimeBrowserGrab(
     {
       resolveBrowserCommandTarget: async () => ({ worktreeId: 'wt', browserPageId: 'page-clean' }),
@@ -149,24 +149,25 @@ it('notifies onCleanTeardown only after confirmed clean disable, not on enable o
       }
     },
     { resolveClientHostedBrowserPage: async () => undefined },
-    (pageId) => refreshed.push(pageId)
+    (pageId) => marked.push(pageId) + 40
   )
 
   await expect(grab.browserGrabSetMode({ page: 'page-clean', enabled: true })).resolves.toEqual({
     ok: true,
     clean: false
   })
-  expect(refreshed).toEqual([])
+  expect(marked).toEqual([])
 
   await expect(grab.browserGrabSetMode({ page: 'page-clean', enabled: false })).resolves.toEqual({
     ok: true,
-    clean: true
+    clean: true,
+    cleanFrameMark: 41
   })
-  expect(refreshed).toEqual(['page-clean'])
+  expect(marked).toEqual(['page-clean'])
 
   liveGuest = null
   await expect(grab.browserGrabSetMode({ page: 'page-clean', enabled: false })).rejects.toThrow(
     'gone'
   )
-  expect(refreshed).toEqual(['page-clean'])
+  expect(marked).toEqual(['page-clean'])
 })

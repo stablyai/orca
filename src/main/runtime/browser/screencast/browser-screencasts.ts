@@ -46,6 +46,7 @@ import {
 export class RuntimeBrowserScreencasts {
   private readonly activeScreencastsByPageId = new Map<string, ActiveBrowserScreencastPage>()
   readonly guestSwaps = new BrowserScreencastGuestReplacements(this.activeScreencastsByPageId)
+  private cleanFrameMarks = 0
 
   constructor(
     private readonly host: Pick<RuntimeBrowserCommandHost, 'getAvailableAuthoritativeWindowId'>,
@@ -59,11 +60,15 @@ export class RuntimeBrowserScreencasts {
     >
   ) {}
 
-  emitFreshFrame(browserPageId: string): void {
+  /** Streams the page's viewers a frame captured from now on; frames carry the returned mark from that one on. */
+  emitCleanFrame(browserPageId: string): number | undefined {
     const active = this.activeScreencastsByPageId.get(browserPageId)
-    if (active && !active.stopping) {
-      active.session?.emitSnapshotFrame?.()
+    if (!active?.session || active.stopping) {
+      return undefined
     }
+    const cleanMark = ++this.cleanFrameMarks
+    active.session.emitCleanFrame(cleanMark)
+    return cleanMark
   }
 
   async browserScreencast(

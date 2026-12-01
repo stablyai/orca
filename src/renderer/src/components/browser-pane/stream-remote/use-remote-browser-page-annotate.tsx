@@ -29,6 +29,7 @@ export function useRemoteBrowserPageAnnotate({
   chromeShortcutScope,
   busy,
   frameUrl,
+  frameCleanMark,
   stagedPage,
   grabSupported,
   imageRef,
@@ -48,6 +49,8 @@ export function useRemoteBrowserPageAnnotate({
   chromeShortcutScope: BrowserChromeShortcutScope
   busy: boolean
   frameUrl: string | null
+  /** The shown frame's `cleanMark`; hosts that predate it send none. */
+  frameCleanMark: number | undefined
   stagedPage: boolean
   grabSupported: boolean
   imageRef: React.RefObject<HTMLImageElement | null>
@@ -103,7 +106,7 @@ export function useRemoteBrowserPageAnnotate({
   const drawCapture = useRemoteStreamedDrawCapture(
     transport,
     grabActiveRef,
-    frameUrl,
+    { url: frameUrl, cleanMark: frameCleanMark },
     remoteDocumentKey
   )
   const toolSwitch = useBrowserPageAnnotateTools({

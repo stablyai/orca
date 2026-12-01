@@ -122,8 +122,10 @@ export function useGrabCleanCapture(): {
   return { waitForCleanPage, captureCleanPage, cancelClean }
 }
 
-/** Bounds how long remote Draw waits for a post-teardown streamed frame before failing cleanly. */
+/** How long Draw waits for the frame a host promised after its teardown before failing. */
 export const REMOTE_CLEAN_FRAME_DEADLINE_MS = 5_000
+/** Hosts that promise no frame get this long to stream the repaint; a still page sends none. */
+export const REMOTE_UNMARKED_FRAME_GRACE_MS = 1_000
 
 type RemoteCleanCaptureRequest = CleanCaptureRequest & {
   rpcSettled: boolean
@@ -131,50 +133,57 @@ type RemoteCleanCaptureRequest = CleanCaptureRequest & {
   abortWait: (() => void) | null
 }
 type PendingRemoteCleanCapture = { current: RemoteCleanCaptureRequest | null }
-type RemoteFrameWaiter = (hasFrame: boolean) => void
+type RemoteStreamedFrames = {
+  url: string | null
+  cleanMark: number | undefined
+  epoch: number
+  waiters: Set<() => void>
+}
 
-function waitForPostCleanRemoteFrame(
+/**
+ * Waits for a frame captured after the teardown: the one carrying the host's mark, or from a host
+ * that sends no mark, the next frame, or the one already shown once the grace passes.
+ */
+function waitForCleanRemoteFrame(
   request: RemoteCleanCaptureRequest,
   pending: PendingRemoteCleanCapture,
-  epochAfterClean: number,
-  latestFrameUrlRef: RefObject<string | null>,
-  frameEpochRef: RefObject<number>,
-  frameWaitersRef: RefObject<Set<RemoteFrameWaiter>>
+  frames: RemoteStreamedFrames,
+  cleanFrameMark: number | undefined
 ): Promise<boolean> {
-  if (pending.current !== request || latestFrameUrlRef.current === null) {
-    return Promise.resolve(false)
+  const epochAtClean = frames.epoch
+  const check = (): boolean | null => {
+    if (pending.current !== request || frames.url === null) {
+      return false
+    }
+    const clean =
+      cleanFrameMark === undefined
+        ? frames.epoch > epochAtClean
+        : (frames.cleanMark ?? 0) >= cleanFrameMark
+    return clean ? true : null
   }
-  if (frameEpochRef.current > epochAfterClean) {
-    return Promise.resolve(true)
+  const ready = check()
+  if (ready !== null) {
+    return Promise.resolve(ready)
   }
   return new Promise<boolean>((resolve) => {
-    let settled = false
-    let timer: ReturnType<typeof setTimeout> | undefined
     const settle = (ok: boolean): void => {
-      if (settled) {
-        return
-      }
-      settled = true
       clearTimeout(timer)
-      frameWaitersRef.current.delete(onFrame)
-      if (request.abortWait === abort) {
-        request.abortWait = null
-      }
+      frames.waiters.delete(onFrame)
+      request.abortWait = null
       resolve(ok)
     }
-    const abort = (): void => settle(false)
-    const onFrame: RemoteFrameWaiter = (hasFrame) => {
-      if (!hasFrame || pending.current !== request) {
-        settle(false)
-        return
-      }
-      if (frameEpochRef.current > epochAfterClean) {
-        settle(true)
+    const onFrame = (): void => {
+      const result = check()
+      if (result !== null) {
+        settle(result)
       }
     }
-    request.abortWait = abort
-    frameWaitersRef.current.add(onFrame)
-    timer = setTimeout(abort, REMOTE_CLEAN_FRAME_DEADLINE_MS)
+    request.abortWait = () => settle(false)
+    frames.waiters.add(onFrame)
+    const timer = setTimeout(
+      () => settle(cleanFrameMark === undefined),
+      cleanFrameMark === undefined ? REMOTE_UNMARKED_FRAME_GRACE_MS : REMOTE_CLEAN_FRAME_DEADLINE_MS
+    )
   })
 }
 
@@ -182,9 +191,7 @@ async function settleRemoteCleanCapture(
   transport: Pick<BrowserGuestToolsTransport, 'setGrabMode'>,
   request: RemoteCleanCaptureRequest,
   pending: PendingRemoteCleanCapture,
-  latestFrameUrlRef: RefObject<string | null>,
-  frameEpochRef: RefObject<number>,
-  frameWaitersRef: RefObject<Set<RemoteFrameWaiter>>
+  frames: RemoteStreamedFrames
 ): Promise<boolean> {
   try {
     const result = await transport.setGrabMode({
@@ -196,14 +203,11 @@ async function settleRemoteCleanCapture(
     if (pending.current !== request || !result.ok || result.clean !== true) {
       return false
     }
-    const epochAfterClean = frameEpochRef.current
-    const gotCleanFrame = await waitForPostCleanRemoteFrame(
+    const gotCleanFrame = await waitForCleanRemoteFrame(
       request,
       pending,
-      epochAfterClean,
-      latestFrameUrlRef,
-      frameEpochRef,
-      frameWaitersRef
+      frames,
+      result.cleanFrameMark
     )
     return pending.current === request && gotCleanFrame
   } catch {
@@ -217,38 +221,36 @@ async function settleRemoteCleanCapture(
 
 /**
  * Draw's clean-teardown adapter for a streamed page: tears down an active remote picker over RPC,
- * requires `clean: true` plus a post-teardown streamed frame before snapshotting `<img>`, and skips
- * the round trip when no picker was active (idle or failed arm).
+ * requires `clean: true` plus a frame captured after the teardown before markup snapshots `<img>`,
+ * and skips the round trip when no picker was active (idle or failed arm).
  */
 export function useRemoteStreamedDrawCapture(
   transport: Pick<BrowserGuestToolsTransport, 'setGrabMode' | 'cancelGrab'>,
   grabActiveRef: RefObject<boolean>,
-  frameUrl: string | null,
-  resetKey?: string
+  frame: { url: string | null; cleanMark: number | undefined },
+  resetKey: string
 ): DrawCleanCapture {
   const pending = useRef<RemoteCleanCaptureRequest | null>(null)
-  // Retains failed teardown state after cancelPendingBrowserCapture resets grab.state to idle.
+  // A failed teardown resets grab.state to idle while the host's picker may still be up.
   const unconfirmedTeardownRef = useRef(false)
-  const latestFrameUrlRef = useRef<string | null>(frameUrl)
-  const frameEpochRef = useRef(0)
-  const frameWaitersRef = useRef(new Set<RemoteFrameWaiter>())
+  const framesRef = useRef<RemoteStreamedFrames>({
+    url: frame.url,
+    cleanMark: frame.cleanMark,
+    epoch: 0,
+    waiters: new Set()
+  })
 
   useEffect(() => {
-    if (frameUrl === null) {
-      latestFrameUrlRef.current = null
-      for (const notify of frameWaitersRef.current) {
-        notify(false)
-      }
-      return
+    const frames = framesRef.current
+    if (frame.url !== frames.url) {
+      frames.epoch += 1
     }
-    if (frameUrl !== latestFrameUrlRef.current) {
-      latestFrameUrlRef.current = frameUrl
-      frameEpochRef.current += 1
-      for (const notify of frameWaitersRef.current) {
-        notify(true)
-      }
+    frames.url = frame.url
+    frames.cleanMark = frame.cleanMark
+    for (const notify of Array.from(frames.waiters)) {
+      notify()
     }
-  }, [frameUrl])
+  }, [frame.url, frame.cleanMark])
 
   useEffect(() => {
     unconfirmedTeardownRef.current = false
@@ -291,9 +293,7 @@ export function useRemoteStreamedDrawCapture(
         transport,
         request,
         pending,
-        latestFrameUrlRef,
-        frameEpochRef,
-        frameWaitersRef
+        framesRef.current
       )
       if (confirmed) {
         unconfirmedTeardownRef.current = false

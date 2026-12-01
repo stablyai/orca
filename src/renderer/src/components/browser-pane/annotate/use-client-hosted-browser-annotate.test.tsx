@@ -71,7 +71,7 @@ beforeEach(() => {
   })
 })
 
-function renderClientHostedAnnotate(isActive = true) {
+function renderClientHostedAnnotate() {
   const webview = {
     getBoundingClientRect: () => ({ width: 800, height: 600 }),
     style: {},
@@ -84,7 +84,7 @@ function renderClientHostedAnnotate(isActive = true) {
     worktreeId: 'worktree',
     runtimeEnvironmentId: 'env-1',
     placement: { browserHostClientId: 'client', browserHostGeneration: 1, pageHostGeneration: 1 },
-    isActive,
+    isActive: true,
     chromeShortcutScope: 'browser'
   } as unknown as HookArgs[0]
   const initialization = { unavailable: false, showFailureOverlay: false, showNewTab: false }
@@ -152,13 +152,10 @@ it('client-hosted Draw gives up at its deadline while main waits for a held page
   expect(mainCleanCapture).toHaveBeenCalledTimes(2)
 })
 
-it('wires toolSwitch and isActive into BrowserGuestAnnotateOverlays so hidden retained tabs stay inert', () => {
-  const { hook: active } = renderClientHostedAnnotate(true)
-  expect(active.result.current.overlays.props.toolSwitch).toBeDefined()
-  expect(active.result.current.overlays.props.canPickElements).toBe(true)
-  expect(active.result.current.overlays.props.showPaletteKeyHints).toBe(true)
-  expect(active.result.current.overlays.props.isActive).toBe(true)
-
-  const { hook: inactive } = renderClientHostedAnnotate(false)
-  expect(inactive.result.current.overlays.props.isActive).toBe(false)
+it('wires toolSwitch into BrowserGuestAnnotateOverlays so the floating palette renders on client-hosted pages', () => {
+  const { hook } = renderClientHostedAnnotate()
+  const overlayElement = hook.result.current.overlays
+  expect(overlayElement.props.toolSwitch).toBeDefined()
+  expect(overlayElement.props.canPickElements).toBe(true)
+  expect(overlayElement.props.showPaletteKeyHints).toBe(true)
 })

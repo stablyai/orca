@@ -90,8 +90,9 @@ export async function flattenCapturedPage(capture: {
 }
 
 async function captureFromImage(element: HTMLImageElement): Promise<MarkupBaseImage> {
-  if (!element.complete && element.currentSrc && typeof element.decode === 'function') {
-    await element.decode().catch(() => {})
+  // A frame committed just now is still loading, and a newer one replacing it rejects the decode.
+  for (let attempt = 0; attempt < 2 && !element.complete; attempt += 1) {
+    await element.decode?.().catch(() => {})
   }
   const width = element.naturalWidth || element.width
   const height = element.naturalHeight || element.height
