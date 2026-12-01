@@ -152,4 +152,6 @@ export type NewWorkspaceComposerCardProps = {
   onAddProjectOverride?: () => void
   onAddProjectEntryRequest?: (request: AddRepoDialogEntryRequest) => void
   onNestedDialogOpenChange?: (open: boolean) => void
+  onManageProjects?: (repoId: string | null) => void
+  onManageHosts?: () => void
 }

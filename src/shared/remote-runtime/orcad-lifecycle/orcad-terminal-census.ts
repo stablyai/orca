@@ -17,8 +17,6 @@ export const OrcadTerminalCensusSchema = lazyZodSchema(() =>
     daemonProtocolVersions: z.array(z.number().int().positive()).optional(),
     /** In-process fallback sessions end with orcad, unlike daemon sessions; absent on older hosts. */
     inProcessSessions: CountSchema.optional(),
-    /** Of liveSessions, chat agents the daemon keeps across a restart; absent on older hosts. */
-    liveRelays: CountSchema.optional(),
     /** Native chats with a live provider, which a stop ends; absent on older hosts, so unknown. */
     chatSessions: CountSchema.optional(),
     /** Admission-fence expiry, epoch ms; 0 means reopened. Absence never proves older servers fenced admission. */
@@ -31,19 +29,6 @@ export type OrcadTerminalCensus = z.infer<typeof OrcadTerminalCensusSchema> & {
   answered?: true
   /** Client-side, never on the wire: the check that left an unanswered census uncounted. */
   unansweredBecause?: string
-}
-
-/** Live terminals and the chats a daemon keeps both survive on it; names both, e.g. "2 live terminals". */
-export function describeOrcadLiveWork(
-  liveSessions: number,
-  liveRelays: number | undefined | null
-): string {
-  const chats = Math.min(liveRelays ?? 0, liveSessions)
-  const terminals = liveSessions - chats
-  return [
-    ...(terminals > 0 ? [`${terminals} live terminal${terminals === 1 ? '' : 's'}`] : []),
-    ...(chats > 0 ? [`${chats} live chat${chats === 1 ? '' : 's'}`] : [])
-  ].join(' and ')
 }
 
 /** A daemon that could not answer: unknown, never zero. */

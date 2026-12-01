@@ -49,8 +49,10 @@ export function MobileNativeChatRowOverlaysHost({
   const overlays = useMemo(
     () => ({
       openImage: (image: MobileNativeChatViewedImage) => setShown({ image }),
-      openActions: (actionsFor: NativeChatMessage) => {
-        triggerMediumImpact()
+      openActions: (actionsFor: NativeChatMessage, via: 'longPress' | 'press' = 'longPress') => {
+        if (via === 'longPress') {
+          triggerMediumImpact()
+        }
         setShown({ actionsFor })
       },
       openRewind,

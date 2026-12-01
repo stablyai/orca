@@ -221,6 +221,8 @@ export function detectLanguage(filePath: string, content?: string): string {
     detectMonacoFilenameLanguage(filename) ??
     // Pipeline variants like Jenkinsfile.release; a known extension (Jenkinsfile.md) still wins.
     (lowerName.startsWith('jenkinsfile.') ? 'groovy' : undefined) ??
+    // Build variants like Dockerfile.dev; Dockerfile.dockerignore is an ignore file, not a Dockerfile.
+    (lowerName.startsWith('dockerfile.') && ext !== '.dockerignore' ? 'dockerfile' : undefined) ??
     (lowerName === '.env' || lowerName.startsWith('.env.') ? 'dotenv' : 'plaintext')
   // Why: only extensionless names fall back to the shebang; unmapped extensions like .txt stay plaintext.
   if (language === 'plaintext' && ext === '' && content !== undefined) {

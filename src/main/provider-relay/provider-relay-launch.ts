@@ -14,6 +14,8 @@ export type ProviderRelayLaunch = {
   only?: 'spawn' | 'reattach'
   /** Session state the daemon keeps for the next attach; only a daemon that can keep it relays. */
   keep?: ProviderRelayKeepSpec
+  /** Right before the daemon spawns a fresh agent (none kept to reattach); a throw refuses it. */
+  beforeSpawn?: () => Promise<void>
   /** An agent serving several chats: acks wait on all of theirs, not on one chat's journal. */
   durable?: (force: boolean) => Promise<boolean>
   /** Its chats work in folders other than its own cwd, so a folder probe can't vouch for them. */

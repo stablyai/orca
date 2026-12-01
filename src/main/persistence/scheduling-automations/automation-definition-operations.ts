@@ -42,12 +42,18 @@ import {
   type AutomationStorageAuthority
 } from './automation-owner-projection'
 
+import type { AutomationRunsDelta } from '../loading-store/automation-state/automation-runs-change-tracker'
+
 export type AutomationDefinitionOperations = {
   state: PersistedState
   storageAuthority: AutomationStorageAuthority
   flush: () => void
   recordCreated: () => void
-  recordAutomationRunsMutation?: (runs: readonly AutomationRun[]) => void
+  recordAutomationRunsDelta?: (
+    delta: AutomationRunsDelta | null,
+    previousRuns: readonly AutomationRun[] | undefined,
+    nextRuns: readonly AutomationRun[]
+  ) => void
 }
 
 export function listAutomations(state: PersistedState): Automation[] {
