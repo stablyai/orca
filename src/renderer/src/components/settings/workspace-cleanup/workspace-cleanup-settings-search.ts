@@ -161,6 +161,7 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
           'What each cleanup run removed and kept.'
         ),
         keywords: [
+          'activity',
           ...translateSearchKeyword(
             'components.settings.workspaceCleanup.search.history',
             'history'
