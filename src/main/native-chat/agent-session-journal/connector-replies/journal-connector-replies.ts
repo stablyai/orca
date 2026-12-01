@@ -2,6 +2,7 @@ import type { ConnectorFailure } from '../../../../shared/connectors/connector-c
 import type Database from '../../../sqlite/sync-database'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalConnectorDelivery } from '../../../../shared/agent-session/journal/agent-journal-bot-message-fields'
 import {
   answersThroughOutbox,
   type JournalConnectorReplyCut,
@@ -258,20 +259,55 @@ export function clearRewoundJournalConnectorReplies(
   }
 }
 
-/** A queue-withdraw transaction: requests whose cards it withdrew were never run. */
+/** A queue-withdraw transaction: requests whose cards it withdrew were never run. `joins`: a
+ *  stopped turn's head deliveries. A row of the same conversation joins that turn's reply (one
+ *  notice for both): it takes the head's fill, now or when the head is filled (the schema's
+ *  joined-fill trigger), or is withdrawn under the head's key once the head was sent. */
 export function withdrawJournalConnectorReplies(
   db: Database.Database,
   target: Target,
   messageIds: readonly string[],
-  now: number
+  now: number,
+  joins: readonly AgentJournalConnectorDelivery[] = []
 ): void {
+  const rows = `session_id=? AND epoch=? AND message_id=? AND outcome IS NULL
+    AND answer_delivery_id IS NULL AND account=? AND source=? AND external_id=? AND delivery_id<>?`
+  const head = `SELECT 1 FROM journal_connector_replies AS head
+    WHERE head.account=journal_connector_replies.account AND head.delivery_id=?`
+  const join = db.prepare(`UPDATE journal_connector_replies SET answer_delivery_id=?
+    WHERE ${rows} AND EXISTS(${head} AND head.outcome IS NULL)`)
+  const copy = db.prepare(`UPDATE journal_connector_replies SET
+    (outcome,answer_delivery_id,turn_item_id,prose,failure_json,links_json,took_ms,turn_started_at,
+      tools_ran,filled_at)=(SELECT outcome,answer_delivery_id,turn_item_id,prose,failure_json,
+      links_json,took_ms,turn_started_at,tools_ran,filled_at FROM journal_connector_replies AS head
+      WHERE head.account=journal_connector_replies.account AND head.delivery_id=?)
+    WHERE ${rows} AND EXISTS(${head} AND head.outcome IS NOT NULL)`)
+  const afterSent = db.prepare(`UPDATE journal_connector_replies
+    SET outcome='withdrawn',answer_delivery_id=?,failure_json=NULL,filled_at=?
+    WHERE ${rows} AND NOT EXISTS(${head})`)
   const withdraw = db.prepare(`UPDATE journal_connector_replies
     SET outcome='withdrawn',answer_delivery_id=delivery_id,failure_json=NULL,filled_at=?
-    WHERE session_id=? AND epoch=? AND message_id=? AND outcome IS NULL`)
+    WHERE session_id=? AND epoch=? AND message_id=? AND outcome IS NULL
+      AND answer_delivery_id IS NULL`)
   // A withdrawn queued continuation never runs: the rows it claimed are their cut's again.
   const release = db.prepare(`UPDATE journal_connector_replies SET claim_message_id=NULL
     WHERE session_id=? AND epoch=? AND claim_message_id=? AND outcome IS NULL`)
   for (const messageId of messageIds) {
+    for (const stamp of joins) {
+      const where = [
+        target.sessionId,
+        target.epoch,
+        messageId,
+        stamp.account,
+        stamp.conversation.source,
+        stamp.conversation.externalId,
+        stamp.deliveryId,
+        stamp.deliveryId
+      ]
+      join.run(stamp.deliveryId, ...where)
+      copy.run(stamp.deliveryId, ...where)
+      afterSent.run(stamp.deliveryId, now, ...where)
+    }
     withdraw.run(now, target.sessionId, target.epoch, messageId)
     release.run(target.sessionId, target.epoch, messageId)
   }

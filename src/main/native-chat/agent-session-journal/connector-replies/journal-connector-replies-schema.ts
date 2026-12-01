@@ -71,4 +71,20 @@ export function ensureJournalConnectorRepliesSchema(db: {
     ON journal_connector_replies(session_id, epoch, message_id) WHERE outcome IS NULL;
   CREATE INDEX IF NOT EXISTS journal_connector_replies_claim
     ON journal_connector_replies(claim_message_id) WHERE claim_message_id IS NOT NULL`)
+  // An open row naming an answer delivery joined that delivery's turn (a message a person's Stop
+  // took back while it waited behind the turn): every write that fills the head fills it alike, so
+  // both go in one reply. An older build only fills heads, which this still follows.
+  db.exec(`CREATE INDEX IF NOT EXISTS journal_connector_replies_joined
+    ON journal_connector_replies(answer_delivery_id) WHERE outcome IS NULL;
+  CREATE TRIGGER IF NOT EXISTS journal_connector_replies_joined_fill
+  AFTER UPDATE OF outcome ON journal_connector_replies
+  WHEN OLD.outcome IS NULL AND NEW.outcome IS NOT NULL
+  BEGIN
+    UPDATE journal_connector_replies SET outcome=NEW.outcome,
+      answer_delivery_id=NEW.answer_delivery_id,turn_item_id=NEW.turn_item_id,prose=NEW.prose,
+      failure_json=NEW.failure_json,links_json=NEW.links_json,took_ms=NEW.took_ms,
+      turn_started_at=NEW.turn_started_at,tools_ran=NEW.tools_ran,filled_at=NEW.filled_at
+    WHERE account=NEW.account AND answer_delivery_id=NEW.delivery_id AND outcome IS NULL
+      AND delivery_id<>NEW.delivery_id;
+  END`)
 }

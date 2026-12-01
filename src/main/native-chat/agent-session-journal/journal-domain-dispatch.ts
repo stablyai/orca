@@ -1,6 +1,9 @@
 import type Database from '../../sqlite/sync-database'
 import { JournalSqlScope } from './journal-sql-scope'
-import { withdrawStopRejectedConnectorReplies } from './connector-replies/journal-connector-stop-withdrawal'
+import {
+  stopRejectedCard,
+  withdrawStopRejectedConnectorReplies
+} from './connector-replies/journal-connector-stop-withdrawal'
 import { journalDomainSubmission } from './journal-domain-status-inputs'
 import { refreshJournalDomainAcceptedHandover } from './journal-domain-input-ends'
 import {
@@ -36,7 +39,6 @@ import {
   queuedHandOffOutcome
 } from './projection/journal-dispatch-settlement'
 import { foldQueuedHandOffInDoubt } from './submissions/journal-submission-fold'
-import { rejectedCardTransition } from './queued-messages/journal-queue-fold'
 import {
   journalDomainDispatchInput,
   settledJournalDomainSubmission,
@@ -153,7 +155,7 @@ export function applyJournalDomainDispatch(
             ...prefix,
             agentJournalItemKey(structuredAgentSessionCommandTurnIdentity(input.clientMessageId))
           ) !== undefined
-      const settled = rejectedCardTransition(linkedCard.card, next, reported)
+      const settled = stopRejectedCard(db, target, linkedCard.card, next, reported)
       if (settled !== linkedCard.card) {
         replaceJournalDomainQueueRow(db, target, linkedCard, settled)
         result.cards.push(settled)
