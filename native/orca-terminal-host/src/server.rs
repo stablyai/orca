@@ -1,7 +1,6 @@
-use crate::endpoint::{
-    write_pid_record, write_secret_file, DaemonListener, DaemonStream, DaemonStreamCloser,
-    DaemonWriteHalf,
-};
+#[cfg(unix)]
+use crate::endpoint::{write_pid_record, write_secret_file};
+use crate::endpoint::{DaemonListener, DaemonStream, DaemonStreamCloser, DaemonWriteHalf};
 use crate::framing::{
     encode_stream_data, encode_stream_event, read_bounded_line, write_ndjson_line, StreamFraming,
     MAX_FRAME_BYTES, MAX_HELLO_LINE_BYTES,
