@@ -133,10 +133,7 @@ export function McpServerWorkspacesGroup({
         checked={chosen.later}
         // Only lock out while workspaces are still loading; a host with zero workspaces can still flip it.
         disabled={loading}
-        onChange={(later) => {
-          if (loading) {
-            return
-          }
+        onChange={(later) =>
           save(
             withMcpWorkspacesLater(
               chosen,
@@ -144,7 +141,7 @@ export function McpServerWorkspacesGroup({
               later
             )
           )
-        }}
+        }
       >
         {t('settings.mcpServers.workspaces.later', 'Workspaces added later')}
       </CheckRow>

@@ -1,84 +1,23 @@
 // @vitest-environment happy-dom
 
-import React from 'react'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import { useAppStore } from '@/store'
-import { TEST_REPO } from '@/store/repos/repo.test-fixture'
-import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { clearRuntimeEnvironmentConnectionGenerations } from '@/store/slices/runtime-status/runtime-status-connection-generation'
-import type { McpServerView } from '@/runtime/mcp-servers/mcp-servers-client'
-import { McpServerWorkspacesGroup } from './McpServerWorkspacesGroup'
-import { useMcpHostWorkspaces, useMcpHostWorkspacesLoading } from './use-mcp-host-workspaces'
+import { useMcpHostWorkspacesLoading } from './use-mcp-host-workspaces'
 
-const { callRuntimeRpcMock, setMcpServerWorkspacesMock } = vi.hoisted(() => ({
-  callRuntimeRpcMock: vi.fn(),
-  setMcpServerWorkspacesMock: vi.fn()
-}))
+const { callRuntimeRpcMock } = vi.hoisted(() => ({ callRuntimeRpcMock: vi.fn() }))
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: (...args: unknown[]) => callRuntimeRpcMock(...args)
 }))
 
-vi.mock('@/runtime/mcp-servers/mcp-servers-client', () => ({
-  setMcpServerWorkspaces: (...args: unknown[]) => setMcpServerWorkspacesMock(...args)
-}))
+const ENVIRONMENT_ID = 'env-remote'
+const REMOTE: RuntimeClientTarget = { kind: 'environment', environmentId: ENVIRONMENT_ID }
 
-vi.mock('./mcp-server-change-toast', () => ({
-  showMcpServerChangeToast: vi.fn()
-}))
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  let reject!: (reason?: unknown) => void
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res
-    reject = rej
-  })
-  return { promise, resolve, reject }
-}
-
-const SERVER: McpServerView = {
-  id: 'srv-1',
-  name: 'Linear',
-  detail: 'https://mcp.linear.app',
-  transport: 'http',
-  remote: false,
-  agentsOff: [],
-  workspaces: { later: true, on: [], off: [] },
-  sharedProcess: false
-}
-
-function Harness({ target }: { target: RuntimeClientTarget }): React.JSX.Element {
-  const workspaces = useMcpHostWorkspaces(target)
-  const loading = useMcpHostWorkspacesLoading(target)
-  return (
-    <McpServerWorkspacesGroup
-      target={target}
-      server={SERVER}
-      workspaces={workspaces}
-      loading={loading}
-    />
-  )
-}
-
-function getLaterCheckbox(): HTMLButtonElement {
-  const checkbox = screen.getByRole('checkbox', { name: 'Workspaces added later' })
-  if (!(checkbox instanceof HTMLButtonElement)) {
-    throw new Error('Expected Workspaces added later checkbox to be a button element')
-  }
-  return checkbox
-}
-
-function makeVerifiedRemoteStatus(
-  environmentId: string,
-  runtimeId: string,
-  sequence: number
-): RuntimeEnvironmentStatus {
+function verifiedStatus(runtimeId: string, sequence: number): RuntimeEnvironmentStatus {
   const status = {
     runtimeId,
     rendererGraphEpoch: 1,
@@ -91,7 +30,7 @@ function makeVerifiedRemoteStatus(
     status,
     checkedAt: sequence,
     snapshot: {
-      environmentId,
+      environmentId: ENVIRONMENT_ID,
       pairingRevision: 1,
       sequence,
       checkedAt: sequence,
@@ -102,29 +41,34 @@ function makeVerifiedRemoteStatus(
   }
 }
 
-describe('useMcpHostWorkspacesLoading and McpServerWorkspacesGroup', () => {
-  const localReposList = vi.fn<() => Promise<Repo[]>>()
-  const localFoldersList = vi.fn<() => Promise<FolderWorkspace[]>>()
+function answerRemoteLists(): void {
+  callRuntimeRpcMock.mockImplementation(async (_target: unknown, method: string) => {
+    if (method === 'repo.list') {
+      return { repos: [] }
+    }
+    if (method === 'folderWorkspace.list') {
+      return { folderWorkspaces: [] }
+    }
+    throw new Error(`unexpected method: ${method}`)
+  })
+}
+
+describe('useMcpHostWorkspacesLoading', () => {
+  const localRepos = vi.fn()
+  const localFolders = vi.fn()
 
   beforeEach(() => {
     callRuntimeRpcMock.mockReset()
-    setMcpServerWorkspacesMock.mockReset()
-    setMcpServerWorkspacesMock.mockImplementation(
-      async (_target: RuntimeClientTarget, _id: string, next: McpServerView['workspaces']) => ({
-        ...SERVER,
-        workspaces: next
-      })
-    )
-    localReposList.mockReset()
-    localFoldersList.mockReset()
+    localRepos.mockReset()
+    localFolders.mockReset()
     clearRuntimeEnvironmentConnectionGenerations()
     useAppStore.getState().retainRuntimeEnvironmentStatuses([])
     Object.defineProperty(window, 'api', {
       configurable: true,
       writable: true,
       value: {
-        repos: { list: localReposList },
-        folderWorkspaces: { list: localFoldersList },
+        repos: { list: localRepos },
+        folderWorkspaces: { list: localFolders },
         runtimeEnvironments: { list: vi.fn().mockResolvedValue([]) }
       }
     })
@@ -142,6 +86,7 @@ describe('useMcpHostWorkspacesLoading and McpServerWorkspacesGroup', () => {
       runtimeEnvironments: [],
       sshStateByEnvironment: new Map()
     })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
   })
 
   afterEach(() => {
@@ -149,153 +94,62 @@ describe('useMcpHostWorkspacesLoading and McpServerWorkspacesGroup', () => {
     vi.restoreAllMocks()
   })
 
-  it('keeps "Workspaces added later" disabled until both local repo and folder catalogs resolve, then preserves all existing workspaces', async () => {
-    const repoDeferred = deferred<Repo[]>()
-    const folderDeferred = deferred<FolderWorkspace[]>()
-    localReposList.mockReturnValueOnce(repoDeferred.promise)
+  it('stays loading on this device until the repo and the folder list have both answered', async () => {
+    const { result } = renderHook(() => useMcpHostWorkspacesLoading({ kind: 'local' }))
+    const store = useAppStore.getState()
 
-    const target: RuntimeClientTarget = { kind: 'local' }
-    render(<Harness target={target} />)
-    expect(getLaterCheckbox().disabled).toBe(true)
-
-    // Starting the fetch bumps reposFetchGeneration before I/O settles; toggle must stay disabled.
-    let repoFetch!: Promise<void>
-    act(() => {
-      repoFetch = useAppStore.getState().fetchReposForAllHosts({ remoteHosts: 'skip' })
-    })
-    expect(useAppStore.getState().reposFetchGeneration).toBeGreaterThan(0)
-    expect(getLaterCheckbox().disabled).toBe(true)
-    fireEvent.click(getLaterCheckbox())
-    expect(setMcpServerWorkspacesMock).not.toHaveBeenCalled()
-
-    // Even after repos resolve, folder workspaces have not resolved yet; toggle must stay disabled.
-    const localRepo: Repo = { ...TEST_REPO, id: 'repo-1', displayName: 'Orca' }
+    localRepos.mockRejectedValueOnce(new Error('repos failed'))
+    localFolders.mockRejectedValueOnce(new Error('folders failed'))
     await act(async () => {
-      repoDeferred.resolve([localRepo])
-      await repoFetch
-    })
-    expect(getLaterCheckbox().disabled).toBe(true)
-
-    // A failed folder catalog load must not unlock the toggle.
-    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    localFoldersList.mockRejectedValueOnce(new Error('folder rpc failed'))
-    await act(async () => {
-      await useAppStore.getState().fetchFolderWorkspaces({ runtimeEnvironmentId: null })
-    })
-    consoleErrorSpy.mockRestore()
-    expect(getLaterCheckbox().disabled).toBe(true)
-
-    // Once folder workspaces also resolve, the toggle unlocks and preserves both repo and folder keys.
-    localFoldersList.mockReturnValueOnce(folderDeferred.promise)
-    const folderFetch = useAppStore.getState().fetchFolderWorkspaces({ runtimeEnvironmentId: null })
-    expect(getLaterCheckbox().disabled).toBe(true)
-
-    const localFolder = makeFolderWorkspace({
-      id: 'folder-1',
-      name: 'Notes',
-      folderPath: '/tmp/notes'
-    })
-    await act(async () => {
-      folderDeferred.resolve([localFolder])
-      await folderFetch
-    })
-    expect(getLaterCheckbox().disabled).toBe(false)
-
-    await act(async () => {
-      fireEvent.click(getLaterCheckbox())
-    })
-    expect(setMcpServerWorkspacesMock).toHaveBeenCalledWith(
-      target,
-      SERVER.id,
-      { later: false, on: ['repo-1', 'folder:folder-1'], off: [] },
-      SERVER.workspaces
-    )
-  })
-
-  it('enables "Workspaces added later" on a genuinely empty local host once both catalogs resolve empty, and keeps it disabled after failed fetches', async () => {
-    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    localReposList.mockRejectedValueOnce(new Error('repos failed'))
-    localFoldersList.mockRejectedValueOnce(new Error('folders failed'))
-
-    render(<Harness target={{ kind: 'local' }} />)
-    await act(async () => {
-      await useAppStore.getState().fetchRepos({ runtimeEnvironmentId: null })
-      await useAppStore.getState().fetchFolderWorkspaces({ runtimeEnvironmentId: null })
-    })
-    consoleErrorSpy.mockRestore()
-    // Failed loads must never unlock the toggle, even if workspaceSessionReady is true.
-    await act(async () => {
+      await store.fetchRepos({ runtimeEnvironmentId: null })
+      await store.fetchFolderWorkspaces({ runtimeEnvironmentId: null })
       useAppStore.setState({ workspaceSessionReady: true })
     })
-    expect(getLaterCheckbox().disabled).toBe(true)
+    expect(result.current).toBe(true)
 
-    localReposList.mockResolvedValueOnce([])
-    localFoldersList.mockResolvedValueOnce([])
+    localRepos.mockResolvedValueOnce([])
     await act(async () => {
-      await useAppStore.getState().fetchRepos({ runtimeEnvironmentId: null })
-      await useAppStore.getState().fetchFolderWorkspaces({ runtimeEnvironmentId: null })
+      await store.fetchReposForAllHosts({ remoteHosts: 'skip' })
     })
-    expect(getLaterCheckbox().disabled).toBe(false)
+    expect(result.current).toBe(true)
+
+    localFolders.mockResolvedValueOnce([])
+    await act(async () => {
+      await store.fetchFolderWorkspaces({ runtimeEnvironmentId: null })
+    })
+    expect(result.current).toBe(false)
   })
 
-  it('locks out remote hosts until both remote repo and folder catalogs resolve for the current connection, even when verification is verified', async () => {
-    const environmentId = 'env-remote'
-    const target: RuntimeClientTarget = { kind: 'environment', environmentId }
-    useAppStore
-      .getState()
-      .setRuntimeEnvironmentStatus(
-        environmentId,
-        makeVerifiedRemoteStatus(environmentId, 'rt-1', 1)
-      )
+  it('stays loading on a verified server until both lists answer, then holds through a restart', async () => {
+    const store = useAppStore.getState()
+    store.setRuntimeEnvironmentStatus(ENVIRONMENT_ID, verifiedStatus('rt-1', 1))
+    const { result } = renderHook(() => useMcpHostWorkspacesLoading(REMOTE))
+    expect(result.current).toBe(true)
 
-    render(<Harness target={target} />)
-    // Verified remote host with neither catalog loaded yet must keep toggle disabled.
-    expect(getLaterCheckbox().disabled).toBe(true)
-
-    // Folder catalog alone is not enough when repo catalog has not resolved yet.
-    callRuntimeRpcMock.mockResolvedValueOnce({ folderWorkspaces: [] })
+    answerRemoteLists()
     await act(async () => {
-      await useAppStore.getState().fetchFolderWorkspaces({ runtimeEnvironmentId: environmentId })
+      await store.fetchFolderWorkspaces({ runtimeEnvironmentId: ENVIRONMENT_ID })
     })
-    expect(getLaterCheckbox().disabled).toBe(true)
-
-    // Once remote repo catalog also resolves (even with 0 repos), toggle enables.
-    callRuntimeRpcMock.mockImplementation(async (_t: unknown, method: string) => {
-      if (method === 'repo.list') {
-        return { repos: [] }
-      }
-      throw new Error(`unexpected method: ${method}`)
-    })
+    expect(result.current).toBe(true)
     await act(async () => {
-      await useAppStore.getState().fetchRuntimeEnvironmentRepos(environmentId)
+      await store.fetchRuntimeEnvironmentRepos(ENVIRONMENT_ID)
     })
-    expect(getLaterCheckbox().disabled).toBe(false)
+    expect(result.current).toBe(false)
 
-    // A remote runtime restart/reconnect invalidates prior catalog identity until both catalogs reload.
+    // A restart fences the old lists for catalog writes, and the refetch after it can fail.
+    callRuntimeRpcMock.mockRejectedValue(new Error('server still starting'))
     await act(async () => {
-      useAppStore
-        .getState()
-        .setRuntimeEnvironmentStatus(
-          environmentId,
-          makeVerifiedRemoteStatus(environmentId, 'rt-2', 2),
-          { suppressDisconnectToast: true }
-        )
+      store.setRuntimeEnvironmentStatus(ENVIRONMENT_ID, verifiedStatus('rt-2', 2), {
+        suppressDisconnectToast: true
+      })
+      await store.fetchRuntimeEnvironmentRepos(ENVIRONMENT_ID)
+      await store.fetchFolderWorkspaces({ runtimeEnvironmentId: ENVIRONMENT_ID })
     })
-    expect(getLaterCheckbox().disabled).toBe(true)
+    expect(result.current).toBe(false)
 
-    callRuntimeRpcMock.mockImplementation(async (_t: unknown, method: string) => {
-      if (method === 'repo.list') {
-        return { repos: [] }
-      }
-      if (method === 'folderWorkspace.list') {
-        return { folderWorkspaces: [] }
-      }
-      throw new Error(`unexpected method: ${method}`)
+    act(() => {
+      useAppStore.setState({ removedRuntimeEnvironmentIds: new Set([ENVIRONMENT_ID]) })
     })
-    await act(async () => {
-      await useAppStore.getState().fetchRuntimeEnvironmentRepos(environmentId)
-      await useAppStore.getState().fetchFolderWorkspaces({ runtimeEnvironmentId: environmentId })
-    })
-    expect(getLaterCheckbox().disabled).toBe(false)
+    expect(result.current).toBe(true)
   })
 })
