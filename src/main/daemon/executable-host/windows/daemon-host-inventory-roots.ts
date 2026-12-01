@@ -1,5 +1,6 @@
 import { access, readFile } from 'node:fs/promises'
-import { join, win32 as winPath } from 'node:path'
+import { join } from 'node:path'
+import { resolveDaemonEntryClosureAsync } from './daemon-host-closure'
 import {
   buildDaemonHostManifest,
   daemonHostProcessPackageDir,
@@ -60,20 +61,26 @@ type InventoryPlan = {
   optional: CodeFileSource[]
 }
 
-function inventoryPlan(sources: DaemonHostSources): InventoryPlan {
+function inventoryPlan(
+  sources: DaemonHostSources,
+  daemonChunkPaths: readonly string[] = []
+): InventoryPlan {
   const processHostDir = daemonHostProcessPackageDir(sources)
   const packageRel = toPosixRelative(sources.appDir, processHostDir)
   const registryDir = daemonHostWindowsRegistryDir(sources)
   const registryRel = toPosixRelative(sources.appDir, registryDir)
-  const chunksDir = join(winPath.dirname(sources.entrySourcePath), 'chunks')
   const outManifest = join(sources.resourcesPath, 'app.asar.unpacked', 'out', 'package.json')
   return {
-    required: buildDaemonHostManifest(sources)
+    required: buildDaemonHostManifest(sources, daemonChunkPaths)
       .filter((op) => !op.optional)
       .map((op) => op.sourcePath),
     processHostDir,
     roots: [
       { sourcePath: sources.entrySourcePath, destRel: sources.entryRelPath },
+      ...daemonChunkPaths.map((chunkPath) => ({
+        sourcePath: chunkPath,
+        destRel: toPosixRelative(sources.appDir, chunkPath)
+      })),
       { sourcePath: join(processHostDir, 'package.json'), destRel: `${packageRel}/package.json` },
       { sourcePath: join(processHostDir, 'dist'), destRel: `${packageRel}/dist` },
       ...WINDOWS_REGISTRY_REQUIRED.map((relative) => ({
@@ -81,7 +88,7 @@ function inventoryPlan(sources: DaemonHostSources): InventoryPlan {
         destRel: `${registryRel}/${relative}`
       }))
     ],
-    optional: [chunksDir, outManifest].map((sourcePath) => ({
+    optional: [outManifest].map((sourcePath) => ({
       sourcePath,
       destRel: toPosixRelative(sources.appDir, sourcePath)
     }))
@@ -110,11 +117,22 @@ export async function processHostExportsPresentAsync(packageDir: string): Promis
   return exportPaths !== null && (await allExist(exportPaths))
 }
 
-/** Code roots the fingerprint covers; null when the install cannot host a relocated daemon. */
-export async function inventoryRootsAsync(
+export type DaemonHostInventoryRootsWithClosure = {
+  roots: CodeFileSource[]
+  daemonChunkPaths: string[]
+}
+
+/** Code roots and daemon chunk closure; null when the install cannot host a relocated daemon. */
+export async function inventoryRootsWithClosureAsync(
   sources: DaemonHostSources
-): Promise<CodeFileSource[] | null> {
-  const plan = inventoryPlan(sources)
+): Promise<DaemonHostInventoryRootsWithClosure | null> {
+  let daemonChunkPaths: string[]
+  try {
+    daemonChunkPaths = await resolveDaemonEntryClosureAsync(sources.entrySourcePath)
+  } catch {
+    return null
+  }
+  const plan = inventoryPlan(sources, daemonChunkPaths)
   // Every fingerprint root (e.g. the registry addon) must exist, or a cold copy would publish an unusable build.
   if (!(await allExist([...plan.required, ...plan.roots.map((root) => root.sourcePath)]))) {
     return null
@@ -127,15 +145,29 @@ export async function inventoryRootsAsync(
     DAEMON_HOST_FS_CONCURRENCY,
     (root) => pathExists(root.sourcePath)
   )
-  return [...plan.roots, ...plan.optional.filter((_, index) => present[index])]
+  return {
+    roots: [...plan.roots, ...plan.optional.filter((_, index) => present[index])],
+    daemonChunkPaths
+  }
+}
+
+/** Code roots the fingerprint covers; null when the install cannot host a relocated daemon. */
+export async function inventoryRootsAsync(
+  sources: DaemonHostSources
+): Promise<CodeFileSource[] | null> {
+  const result = await inventoryRootsWithClosureAsync(sources)
+  return result?.roots ?? null
 }
 
 /**
  * Matches copy destRels under any fingerprint root, optional ones included even when absent,
  * so a root an update creates mid-copy still counts as code.
  */
-export function daemonHostCodeMatcher(sources: DaemonHostSources): (destRel: string) => boolean {
-  const plan = inventoryPlan(sources)
+export function daemonHostCodeMatcher(
+  sources: DaemonHostSources,
+  daemonChunkPaths: readonly string[] = []
+): (destRel: string) => boolean {
+  const plan = inventoryPlan(sources, daemonChunkPaths)
   const rels = [...plan.roots, ...plan.optional].map((root) => root.destRel)
   return (destRel) => rels.some((rel) => destRel === rel || destRel.startsWith(`${rel}/`))
 }

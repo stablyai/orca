@@ -62,9 +62,14 @@ export function BotGroupChat({
   const t = useTranslate()
   const groups = useBotGroups()
   const place = findBotGroupRoom(groups, roomId)
+  const placeGroup = place?.group
   const threadId = place?.threadId
-  const found = place ? botGroupRoom(place.group, threadId) : undefined
-  const roomName = place ? botGroupRoomLabel(place.group, threadId) : undefined
+  // Thread rooms derive a `{ ...group, members }` view; memoize so `readers` stays stable while transcript data is loading.
+  const found = useMemo(
+    () => (placeGroup ? botGroupRoom(placeGroup, threadId) : undefined),
+    [placeGroup, threadId]
+  )
+  const roomName = placeGroup ? botGroupRoomLabel(placeGroup, threadId) : undefined
   useEffect(() => {
     if (roomName) {
       useAppStore.getState().setTabLabel(tabId, roomName)

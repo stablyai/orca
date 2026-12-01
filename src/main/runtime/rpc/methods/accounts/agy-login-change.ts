@@ -33,6 +33,7 @@ export function forgetAgyLogin(runtime: OrcaRuntimeService): void {
   // Orca's homes list with agy's Google login too (Enterprise, the retired server's chats).
   const own = [...antigravityHostCatalogFingerprints(), ...antigravityOrcaHomeCatalogFingerprints()]
   agentModelCatalogStore.forgetSeenRows(own)
+  agentModelCatalogStore.clearAgentUnavailable('antigravity', 'notSignedIn')
   // A listing started after the change, such as a Refresh, is already the new login's.
   const before = agentModelCatalogStore.runningListings()
   void launchHome.then((home) => {

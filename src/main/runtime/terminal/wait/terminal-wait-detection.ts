@@ -4,6 +4,7 @@ import { detectAgentStatusFromTitle } from '../../../../shared/agent-status/titl
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import type { RuntimeTerminalWaitBlockedReason } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { TerminalCursorContext } from '../../../../shared/terminal/input/terminal-composer-draft'
 import {
   evaluateAgentStateRules,
   hasQuietReadyRules,
@@ -55,10 +56,11 @@ export function isKnownReadyPromptBody(
   waitText: string,
   agent: TuiAgent | null,
   readScreenLines: () => readonly string[] | null,
-  hasOutputClock: boolean
+  hasOutputClock: boolean,
+  readCursor?: (rowsAroundCursor: number) => TerminalCursorContext | null
 ): boolean {
   if (agent === 'qoder' || agent === 'qoder-cn') {
-    return isQoderComposerReady(readScreenLines())
+    return isQoderComposerReady(readScreenLines(), readCursor)
   }
   // With an output clock, this agent settles only after quiet.
   if (hasOutputClock && holdsReadyTextToQuiet(agent)) {

@@ -74,7 +74,7 @@ export async function withDeliveryHoldWarning<T>(
   takenByWaiter: boolean
 ): Promise<T | (T & { warnings: unknown[] })> {
   const held =
-    takenByWaiter || isLifecycleRejection(sent)
+    takenByWaiter || isLifecycleRejection(sent) || isRecordedStatusNote(sent)
       ? null
       : await sendDeliveryHoldWarning(runtime, db, recipient)
   if (!held || typeof sent !== 'object' || sent === null) {
@@ -96,6 +96,10 @@ function isLifecycleRejection(sent: unknown): boolean {
     'action' in sent.lifecycle &&
     sent.lifecycle.action === 'rejected'
   )
+}
+
+function isRecordedStatusNote(sent: unknown): boolean {
+  return typeof sent === 'object' && sent !== null && 'recorded' in sent
 }
 
 /** A paired server's worker: this Orca sees only that the relay took the mail. */

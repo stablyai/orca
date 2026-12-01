@@ -8,6 +8,8 @@ import {
 } from './structured-agent-session-usage-limit-chain'
 import { isUsageLimitChatOpen } from './structured-agent-session-usage-limit-disposition'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import { structuredAgentSessionChildHasOpenWork } from '../termination/structured-agent-session-idle-sweep'
+import { retainedStructuredAgentSessionWork } from '../delivery/structured-agent-session-outgrown-retirement'
 
 export function start(
   context: StructuredAgentSessionMutationContext,
@@ -20,6 +22,13 @@ export function start(
     readLoadedCut: delivery.readUsageLimitCut,
     readSavedCut: (id) => readSavedUsageLimitCut(context.deps.journalDatabase, id),
     serialize: context.serialize,
+    agentHasOpenWork: async (id, fence) => {
+      if (context.sessions.get(id)?.child?.fence !== fence) {
+        return false
+      }
+      const work = retainedStructuredAgentSessionWork(context, id)
+      return structuredAgentSessionChildHasOpenWork(work, await work.currentWork())
+    },
     send: (params) => host.send({ callerKey: 'trusted-local:usage-limit-continue' }, params),
     publish: delivery.publishStatus,
     now: context.now

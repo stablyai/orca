@@ -43,8 +43,14 @@ class RuntimeKeyboardTest(unittest.TestCase):
             child_pid = root / "child.pid"
             stand_in = root / "xdotool"
             stand_in.write_text(
-                f"#!{sys.executable}\nimport os, time\n"
-                f"open({str(child_pid)!r}, 'w').write(str(os.getpid()))\ntime.sleep(60)\n"
+                f"#!{sys.executable}\n"
+                "import os, time\n"
+                "from pathlib import Path\n"
+                f"pid_file = Path({str(child_pid)!r})\n"
+                "pending = pid_file.with_suffix('.tmp')\n"
+                "pending.write_text(str(os.getpid()))\n"
+                "pending.replace(pid_file)\n"
+                "time.sleep(60)\n"
             )
             stand_in.chmod(0o700)
             operation = root / "operation.json"

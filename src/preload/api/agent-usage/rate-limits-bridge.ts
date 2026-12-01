@@ -10,7 +10,8 @@ import type { PreloadApi } from '../../api-types'
 
 export const rateLimitsApi = {
   get: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:get'),
-  refresh: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refresh'),
+  refresh: (displayedAccounts?: readonly RuntimeTargetUsageProvider[]): Promise<RateLimitState> =>
+    ipcRenderer.invoke('rateLimits:refresh', displayedAccounts),
   refreshOnOwnerReturn: (): Promise<void> => ipcRenderer.invoke('rateLimits:refreshOnOwnerReturn'),
   refreshCodexForTarget: (target: RateLimitRuntimeTarget): Promise<RateLimitState> =>
     ipcRenderer.invoke('rateLimits:refreshCodexForTarget', target),
@@ -18,16 +19,21 @@ export const rateLimitsApi = {
     ipcRenderer.invoke('rateLimits:consumeCodexResetCredit'),
   refreshClaudeForTarget: (target: RateLimitRuntimeTarget): Promise<RateLimitState> =>
     ipcRenderer.invoke('rateLimits:refreshClaudeForTarget', target),
-  fetchInactiveClaudeAccounts: (): Promise<void> =>
-    ipcRenderer.invoke('rateLimits:fetchInactiveClaudeAccounts'),
+  fetchInactiveClaudeAccounts: (nativeChatPreview?: boolean): Promise<void> =>
+    ipcRenderer.invoke('rateLimits:fetchInactiveClaudeAccounts', nativeChatPreview),
   fetchInactiveCodexAccounts: (): Promise<void> =>
     ipcRenderer.invoke('rateLimits:fetchInactiveCodexAccounts'),
   refreshGrok: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshGrok'),
+  refreshCursor: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshCursor'),
+  refreshOpenCodeGo: (): Promise<RateLimitState> =>
+    ipcRenderer.invoke('rateLimits:refreshOpenCodeGo'),
+  refreshZcode: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshZcode'),
   readUsageForRuntimeTarget: (
     target: RateLimitRuntimeTarget,
-    providers: RuntimeTargetUsageProvider[]
+    providers: RuntimeTargetUsageProvider[],
+    explicit?: boolean
   ): Promise<RuntimeTargetUsageRead | null> =>
-    ipcRenderer.invoke('rateLimits:readUsageForRuntimeTarget', target, providers),
+    ipcRenderer.invoke('rateLimits:readUsageForRuntimeTarget', target, providers, explicit),
   onUpdate: (callback: (state: RateLimitState) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, state: RateLimitState) => callback(state)
     ipcRenderer.on('rateLimits:update', listener)
