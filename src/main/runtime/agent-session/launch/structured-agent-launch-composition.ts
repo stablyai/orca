@@ -74,6 +74,7 @@ export type StructuredAgentLaunchSources = {
 export type StructuredAgentLaunchBasis = {
   /** Exists, belongs to this agent, runs on this host, and pins what this agent drives. */
   record: AgentSessionRecord
+  signal?: AbortSignal
   launchDirectory(): Promise<string>
   baseEnvironment(): Promise<Record<string, string>>
   /** The user's overlay for this agent; empty when none. */
@@ -108,6 +109,7 @@ export type StructuredLaunchRequest = {
   /** The reservation's token, which the seal hands the child. */
   spawnToken: string
   permissionMode?: AgentChatPermissionChoice
+  signal?: AbortSignal
 }
 
 /** What the composition sets on a launch; an agent's part never does. */
@@ -189,10 +191,11 @@ async function composedPart<L>(
   sources: StructuredAgentLaunchSources,
   part: StructuredAgentLaunchPartResolver<L>,
   identity: AgentSessionJournalIdentity,
-  permissionMode?: AgentChatPermissionChoice,
+  request?: Pick<StructuredLaunchRequest, 'permissionMode' | 'signal'>,
   /** A read of the launch (a conversation copy): no front, and the chat's own launch's pin stays. */
   read = false
 ): Promise<StructuredAgentLaunchPart<L> & { cwd: string }> {
+  const { permissionMode, signal } = request ?? {}
   const record = admittedRecord(definition, sources.store, identity.sessionId)
   const launchEnv = once(() => sources.resolveAgentLaunchEnv?.(definition.agent) ?? {})
   const launchDirectory = once(() => resolveAgentSessionLaunchDirectory(sources, record))
@@ -209,6 +212,7 @@ async function composedPart<L>(
   const toolFree = toolFreeSession(readOnly)
   const basis: StructuredAgentLaunchBasis = {
     record,
+    signal,
     launchDirectory,
     baseEnvironment: () => environments.base(),
     launchEnv,
@@ -279,9 +283,9 @@ export function composeStructuredLaunch<L>(
   sources: StructuredAgentLaunchSources,
   part: StructuredAgentLaunchPartResolver<L>
 ): StructuredAgentLaunchResolver<L> {
-  return async ({ identity, spawnToken, permissionMode }) => {
+  return async ({ identity, spawnToken, permissionMode, signal }) => {
     const { launch, cwd, env, inheritedEnvToDelete, cliRuntimeCommand, commandEnv } =
-      await composedPart(definition, sources, part, identity, permissionMode)
+      await composedPart(definition, sources, part, identity, { permissionMode, signal })
     const child = await sealStructuredSessionChildAsync({
       sessionId: identity.sessionId,
       spawnToken,

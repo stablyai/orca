@@ -2,6 +2,7 @@ import { link, mkdtemp, mkdir, readFile, rm, stat, unlink, writeFile } from 'nod
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import * as transcriptFs from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import {
   assertCodexThreadAccountDestination,
   moveCodexThreadIntoAccountHome
@@ -9,10 +10,49 @@ import {
 
 let fixtureDirectory: string | undefined
 afterEach(async () => {
+  vi.restoreAllMocks()
   vi.unstubAllEnvs()
   if (fixtureDirectory) {
     await rm(fixtureDirectory, { recursive: true, force: true })
   }
+})
+
+it('aborts a scoped move during the history walk before creating a destination copy', async () => {
+  fixtureDirectory = await mkdtemp(join(tmpdir(), 'orca-account-history-'))
+  vi.stubEnv('ORCA_USER_DATA_PATH', fixtureDirectory)
+  const fromHome = join(fixtureDirectory, 'a')
+  const toHome = join(fixtureDirectory, 'b')
+  const threadId = '20698035-7f6e-4be6-a355-71782f09b3dd'
+  const relative = join('sessions', '2026', '12', '01', `rollout-${threadId}.jsonl`)
+  const source = join(fromHome, relative)
+  await mkdir(dirname(source), { recursive: true })
+  await mkdir(toHome)
+  await writeFile(source, '{"first":true}\n')
+
+  const controller = new AbortController()
+  const reason = new Error('stopped while starting')
+  const readDirectory = transcriptFs.wslGatedReaddir
+  vi.spyOn(transcriptFs, 'wslGatedReaddir').mockImplementation(async (path, priority, signal) => {
+    const entries = await readDirectory(path, priority, signal)
+    if (path === dirname(source)) {
+      controller.abort(reason)
+      vi.spyOn(entries[0]!, 'isDirectory').mockImplementation(() => {
+        throw new Error('walk continued after cancellation')
+      })
+    }
+    return entries
+  })
+
+  await expect(
+    moveCodexThreadIntoAccountHome({
+      fromHome,
+      toHome,
+      threadId,
+      scoped: true,
+      signal: controller.signal
+    })
+  ).rejects.toBe(reason)
+  await expect(stat(join(toHome, relative))).rejects.toMatchObject({ code: 'ENOENT' })
 })
 
 it('keeps private writer domains separate and refuses an older copy on a return move', async () => {

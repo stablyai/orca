@@ -187,7 +187,8 @@ export function codexStructuredLaunchPart(
         fromHome: recordHome.path,
         toHome: accountHome.path,
         scoped,
-        supersedeIfUnsaved
+        supersedeIfUnsaved,
+        signal: basis.signal
       })
     }
     const linkedSkills = await basis.linkedSkills()

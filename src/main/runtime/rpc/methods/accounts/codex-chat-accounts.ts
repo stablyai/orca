@@ -153,6 +153,7 @@ export const CODEX_CHAT_ACCOUNT_METHODS = [
           threadId: head,
           fromHome: sourcePath,
           toHome: destinationPath,
+          signal: ctx.signal,
           requireSource: record.lastTurn !== undefined && record.lastTurn.state !== 'open'
         })
       }
@@ -171,6 +172,7 @@ export const CODEX_CHAT_ACCOUNT_METHODS = [
           sessionId,
           { kind: 'account-override', account: override, now: Date.now() },
           () => {
+            ctx.signal?.throwIfAborted()
             if (!stillCurrent()) {
               throw new Error('The chat or its accounts changed. Try switching again.')
             }
