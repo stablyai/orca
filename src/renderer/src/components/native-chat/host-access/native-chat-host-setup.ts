@@ -219,7 +219,8 @@ function useNativeChatSignIn(
     account: input.account,
     remote: input.target.kind !== 'local',
     shell,
-    commandOverride
+    commandOverride,
+    platform: input.target.kind === 'local' ? getRendererAppPlatform() : undefined
   })
   const { agent } = input
   const viaTerminal = useMemo(

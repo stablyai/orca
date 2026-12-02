@@ -22799,6 +22799,7 @@
         "opensAntigravitySettings": "Ouvre Paramètres → Comptes → Antigravity",
         "signIn": "Se connecter",
         "signsInClaudeAccount": "Connecte ce compte Claude",
+        "signsInCodexAccount": "Connecte ce compte Codex",
         "runsCommand": "Exécute {{command}} dans un terminal",
         "thenSlashCommand": "Connectez-vous, puis saisissez {{slashCommand}}.",
         "signsInAgy": "Connecte agy avec Google dans votre navigateur"

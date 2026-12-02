@@ -35,6 +35,24 @@ describe('sign-in honors the Command setting', () => {
     )
     expect(signIn('codex', 'C:\\tools\\codex.exe', 'cmd')).toBe('C:\\tools\\codex.exe login')
     expect(signIn('codex', '"C:\\My Tools\\codex.exe"', null)).toBeNull()
+    expect(signIn('codex', 'C:/tools/codex.exe', 'cmd')).toBe('"C:/tools/codex.exe" login')
+    expect(signIn('codex', 'mise exec -- codex', 'powershell')).toBe("mise exec '--' codex login")
+  })
+
+  it('falls back to the stock line where a Windows shell would change the Command', () => {
+    expect(signIn('codex', '~/bin/codex.exe', 'cmd')).toBe('codex login')
+    expect(signIn('codex', 'node ~/codex.js', 'powershell')).toBe('codex login')
+    expect(signIn('codex', `codex.exe -c 'a="b"'`, 'powershell')).toBe('codex login')
+  })
+
+  it('parses a Windows Command on Windows even in Git Bash', () => {
+    const line = agentSessionSignInCommand('codex', {
+      remote: false,
+      shell: 'posix',
+      platform: 'win32',
+      commandOverride: 'node "C:\\My Tools\\codex.js"'
+    })
+    expect(line).toBe(`node 'C:'"\\\\"'My Tools'"\\\\"'codex.js' login`)
   })
 
   it('runs the configured Claude for a system sign-in in every shell', () => {
@@ -46,7 +64,9 @@ describe('sign-in honors the Command setting', () => {
       /& "C:\\My Tools\\claude\.exe" auth login$/
     )
     // A bare `claude` keeps PowerShell's lookup past the selected-profile function.
-    expect(signIn('claude', 'claude', 'powershell', 'system')).toContain('Get-Command claude')
+    expect(signIn('claude', 'CLAUDE --verbose', 'powershell', 'system')).toContain(
+      'Select-Object -First 1).Source --verbose auth login }'
+    )
   })
 
   it.skipIf(process.platform === 'win32')('POSIX sh runs the quoted program and args', () => {

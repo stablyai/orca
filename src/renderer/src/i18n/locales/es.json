@@ -22431,6 +22431,7 @@
         "opensAntigravitySettings": "Abre Ajustes → Cuentas → Antigravity",
         "signIn": "Iniciar sesión",
         "signsInClaudeAccount": "Inicia sesión en esta cuenta de Claude",
+        "signsInCodexAccount": "Inicia sesión en esta cuenta de Codex",
         "runsCommand": "Ejecuta {{command}} en un terminal",
         "thenSlashCommand": "Inicia sesión y luego escribe {{slashCommand}}.",
         "signsInAgy": "Inicia sesión en agy con Google en tu navegador"

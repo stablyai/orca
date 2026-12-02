@@ -139,7 +139,7 @@ export function agentSessionSetupFor(agent: string | undefined) {
 }
 
 /** The terminal command that signs `agent` in on its chat host; `remote` when the user watches from another device.
- *  `commandOverride` is the agent's Command setting, run as chat runs it; `shell: null` is an unknown Windows shell. */
+ *  `commandOverride` is the agent's Command setting, parsed as chat parses it on `platform`; `shell: null` is an unknown Windows shell. */
 export function agentSessionSignInCommand(
   agent: string | undefined,
   options: {
@@ -147,6 +147,7 @@ export function agentSessionSignInCommand(
     remote: boolean
     shell?: AgentStartupShell | null
     commandOverride?: string
+    platform?: NodeJS.Platform
   }
 ): string | null {
   const entry = agentSessionSetupFor(agent)
@@ -154,13 +155,7 @@ export function agentSessionSignInCommand(
   if (!entry || (options.account === 'managed' && entry.agent !== 'claude')) {
     return null
   }
-  const plan = options.commandOverride?.trim()
-    ? structuredAgentCommandPlan(
-        options.commandOverride,
-        options.shell === undefined || options.shell === 'posix' ? undefined : 'win32'
-      )
-    : null
-  const head = plan ? [plan.program, ...plan.prefixArgs] : null
+  const head = signInOverrideHead(options)
   if (entry.agent === 'claude' && options.account === 'system') {
     return options.shell === null ? null : claudeSystemSignInCommand(options.shell ?? 'posix', head)
   }
@@ -176,11 +171,40 @@ export function agentSessionSignInCommand(
   return renderSignInArgv(head ? [...head, ...argv.slice(1)] : argv, options.shell)
 }
 
+/** The Command's program and leading args, or null for the stock CLI when this shell can't type them as chat runs them. */
+function signInOverrideHead(options: {
+  shell?: AgentStartupShell | null
+  commandOverride?: string
+  platform?: NodeJS.Platform
+}): string[] | null {
+  const { shell } = options
+  const platform =
+    options.platform ?? (shell === undefined || shell === 'posix' ? undefined : 'win32')
+  const plan = options.commandOverride?.trim()
+    ? structuredAgentCommandPlan(options.commandOverride, platform)
+    : null
+  const head = plan ? [plan.program, ...plan.prefixArgs] : null
+  // Why: cmd and PowerShell don't expand `~` as chat does, and Windows PowerShell drops native args' quotes and empties.
+  const typeable = head?.every(
+    (word) =>
+      (shell !== 'cmd' && shell !== 'powershell') ||
+      (!word.startsWith('~') && (shell === 'cmd' || (word !== '' && !word.includes('"'))))
+  )
+  return typeable ? head : null
+}
+
 const SAFE_SHELL_WORD = /^[A-Za-z0-9_./:\\-]+$/
 
 /** A bare word reads alike in POSIX, PowerShell and cmd, so the stock line stays as users would type it. */
 function isSafeSignInWord(word: string, shell: AgentStartupShell | null | undefined): boolean {
-  return SAFE_SHELL_WORD.test(word) && !(word.includes('\\') && (shell ?? 'posix') === 'posix')
+  if (!SAFE_SHELL_WORD.test(word)) {
+    return false
+  }
+  if ((shell ?? 'posix') === 'posix') {
+    return !word.includes('\\')
+  }
+  // cmd reads `/` as a switch; PowerShell keeps a bare `--` for itself.
+  return (shell === 'powershell' || !word.includes('/')) && (shell === 'cmd' || word !== '--')
 }
 
 function quoteSignInWord(word: string, shell: AgentStartupShell): string {
@@ -218,7 +242,6 @@ function claudeSystemSignInCommand(
   shell: AgentStartupShell,
   head: readonly string[] | null
 ): string {
-  // Why a bare `claude` keeps the stock line: PowerShell's lookup must skip the selected-profile function.
   const login =
     head && head.join(' ') !== 'claude' ? renderSignInArgv([...head, 'auth', 'login'], shell) : null
   if (shell === 'powershell') {
@@ -229,9 +252,10 @@ function claudeSystemSignInCommand(
       'if ($env:ORCA_CLAUDE_USER_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR = $env:ORCA_CLAUDE_USER_CONFIG_DIR }',
       'else { Remove-Item Env:CLAUDE_CONFIG_DIR -ErrorAction SilentlyContinue } };',
       'Remove-Item Env:ORCA_CLAUDE_INJECTED_CONFIG_DIR, Env:ORCA_CLAUDE_PROFILE_POINTER -ErrorAction SilentlyContinue;',
-      !login
-        ? '& (Get-Command claude -CommandType Application,ExternalScript -ErrorAction Stop | Select-Object -First 1).Source auth login'
-        : login.startsWith('& ')
+      // Why: a bare `claude` would reach the selected-profile function, so resolve the program past it.
+      !head || /^claude$/i.test(head[0])
+        ? `& (Get-Command claude -CommandType Application,ExternalScript -ErrorAction Stop | Select-Object -First 1).Source ${[...(head?.slice(1) ?? []), 'auth', 'login'].map((word) => quoteSignInWord(word, shell)).join(' ')}`
+        : login?.startsWith('& ')
           ? login
           : `& ${login}`,
       '} finally { foreach ($name in $names) { if ($null -eq $saved[$name]) {',

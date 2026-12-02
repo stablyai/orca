@@ -108,7 +108,10 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     )
   const startFailures = useStructuredAgentSessionStartFailureFacts(
     controller.journalItems,
-    needsFailureFacts || activeAgent === 'claude' || activeAgent === 'antigravity',
+    needsFailureFacts ||
+      activeAgent === 'claude' ||
+      activeAgent === 'codex' ||
+      activeAgent === 'antigravity',
     controller.submissions
   )
   const deliveryNotices = useStructuredAgentSessionDeliveryNotices({

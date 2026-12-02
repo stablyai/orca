@@ -22951,6 +22951,7 @@
         "opensAntigravitySettings": "Ayarlar → Hesaplar → Antigravity bölümünü açar",
         "signIn": "Oturum aç",
         "signsInClaudeAccount": "Bu Claude hesabında oturum açar",
+        "signsInCodexAccount": "Bu Codex hesabında oturum açar",
         "runsCommand": "Terminalde {{command}} komutunu çalıştırır",
         "thenSlashCommand": "Oturum açtıktan sonra {{slashCommand}} yazın.",
         "signsInAgy": "agy oturumunu tarayıcınızda Google ile açar"

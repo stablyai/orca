@@ -22196,6 +22196,7 @@
         "opensAntigravitySettings": "설정 → 계정 → Antigravity를 엽니다",
         "signIn": "로그인",
         "signsInClaudeAccount": "이 Claude 계정으로 로그인합니다",
+        "signsInCodexAccount": "이 Codex 계정으로 로그인합니다",
         "runsCommand": "터미널에서 {{command}}을(를) 실행합니다",
         "thenSlashCommand": "로그인한 뒤 {{slashCommand}}을(를) 입력하세요.",
         "signsInAgy": "브라우저에서 Google로 agy에 로그인합니다"
