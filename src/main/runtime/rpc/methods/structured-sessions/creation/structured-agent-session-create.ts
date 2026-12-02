@@ -201,8 +201,8 @@ export async function commitStructuredAgentSessionCreate(args: {
             // A chat closed while it was being made gets no tab to show before main closes it.
             publishTab: () => {
               const sessionId = prepared.attachParams.envelope.sessionId
-              const tableId =
-                prepared.attachParams.surfaceTabId ?? structuredAgentSessionTabId(sessionId)
+              const reservedTabId = prepared.attachParams.surfaceTabId
+              const tableId = reservedTabId ?? structuredAgentSessionTabId(sessionId)
               args.capture?.({ tableId, presentation: { raw: null, saved: [] } })
               if (
                 ORCA_LAYOUT_OWNER_IS_MAIN &&
@@ -216,9 +216,7 @@ export async function commitStructuredAgentSessionCreate(args: {
                 agent: tab.agent,
                 activate: args.activate,
                 ...tabPlace,
-                ...(prepared.attachParams.surfaceTabId
-                  ? { tabId: prepared.attachParams.surfaceTabId }
-                  : {})
+                ...(reservedTabId ? { tabId: reservedTabId } : {})
               })
             }
           }

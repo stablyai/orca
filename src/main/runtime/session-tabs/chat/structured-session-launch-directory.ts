@@ -1,7 +1,7 @@
 import { relativePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { isFloatingWorkspaceSelector } from '../../../../shared/workspace/identity/floating-workspace-worktree'
-import { hasDotPathSegment } from '../../../../shared/agent-task-groups/agent-task-groups'
+import { hasDotPathSegment } from '../../../../shared/agent-task-groups/agent-task-group-folder-path'
 
 /** A floating workspace, or a create that names a folder, runs where this resolves; others need no pin. */
 export async function launchDirectoryForCreate(

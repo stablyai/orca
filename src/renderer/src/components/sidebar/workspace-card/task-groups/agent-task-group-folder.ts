@@ -1,5 +1,5 @@
 import { relativePathInsideRoot } from '../../../../../../shared/file-access/cross-platform-path'
-import { hasDotPathSegment } from '../../../../../../shared/agent-task-groups/agent-task-groups'
+import { hasDotPathSegment } from '../../../../../../shared/agent-task-groups/agent-task-group-folder-path'
 
 export type TaskGroupFolderCheck =
   | { kind: 'root' }

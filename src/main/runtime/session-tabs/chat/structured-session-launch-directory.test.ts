@@ -24,6 +24,8 @@ describe('launchDirectoryInsideWorkspace', () => {
     expect(() =>
       launchDirectoryInsideWorkspace('C:\\Users\\me\\repo', 'C:\\Users\\me\\repo\\..\\x', false)
     ).toThrow()
-    expect(() => launchDirectoryInsideWorkspace('/home/me/repo', '/home/me/repo/./a', false)).toThrow()
+    expect(() =>
+      launchDirectoryInsideWorkspace('/home/me/repo', '/home/me/repo/./a', false)
+    ).toThrow()
   })
 })
