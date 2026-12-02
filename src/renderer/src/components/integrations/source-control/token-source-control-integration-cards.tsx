@@ -7,6 +7,7 @@ import {
 import { usePreflightCardStatuses } from './source-control-preflight-card-status'
 import { useTranslate } from '@/i18n/use-translate'
 import { tokenProviderStatusLabel } from './token-source-control-status'
+import { GiteaServerUrlForm } from './GiteaServerUrlForm'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 export function AzureDevOpsIntegrationCard(): React.JSX.Element {
@@ -182,6 +183,11 @@ export function GiteaIntegrationCard(): React.JSX.Element {
         t
       )}
     >
+      {status !== 'checking' && configured ? (
+        <IntegrationCardDetails>
+          <GiteaServerUrlForm onSaved={refresh} />
+        </IntegrationCardDetails>
+      ) : null}
       {status !== 'checking' && !configured ? (
         <IntegrationCardDetails>
           <p className="text-xs text-muted-foreground">
@@ -191,32 +197,57 @@ export function GiteaIntegrationCard(): React.JSX.Element {
                 'Gitea status is not available in this runtime yet.'
               )
             ) : status === 'not-configured' ? (
-              <>
-                {t(
-                  'auto.components.settings.token.source.control.integration.cards.fcbe0469fd',
-                  'Public repositories are detected from their git remote. Set'
-                )}{' '}
-                <span className="font-mono text-[11px]">
+              statuses.giteaTokenConfigured && !statuses.giteaBaseUrl ? (
+                <>
+                  <span className="font-mono text-[11px]">
+                    {t(
+                      'auto.components.settings.token.source.control.integration.cards.6d5c2a3005',
+                      'ORCA_GITEA_TOKEN'
+                    )}
+                  </span>{' '}
                   {t(
-                    'auto.components.settings.token.source.control.integration.cards.6d5c2a3005',
-                    'ORCA_GITEA_TOKEN'
-                  )}
-                </span>{' '}
-                {t(
-                  'auto.components.settings.token.source.control.integration.cards.6da9dfa5de',
-                  'for private repositories, and set'
-                )}{' '}
-                <span className="font-mono text-[11px]">
+                    'settings.integrations.gitea.tokenNeedsServerUrl',
+                    'is set. Enter your Gitea server URL below (or set'
+                  )}{' '}
+                  <span className="font-mono text-[11px]">
+                    {t(
+                      'auto.components.settings.token.source.control.integration.cards.709057ad91',
+                      'ORCA_GITEA_API_BASE_URL'
+                    )}
+                  </span>
                   {t(
-                    'auto.components.settings.token.source.control.integration.cards.709057ad91',
-                    'ORCA_GITEA_API_BASE_URL'
+                    'settings.integrations.gitea.tokenNeedsServerUrlSuffix',
+                    ') so Orca only sends your token to your Gitea host.'
                   )}
-                </span>{' '}
-                {t(
-                  'auto.components.settings.token.source.control.integration.cards.60708f23da',
-                  'only when Orca cannot derive the API URL from the remote.'
-                )}
-              </>
+                </>
+              ) : (
+                <>
+                  {t(
+                    'auto.components.settings.token.source.control.integration.cards.fcbe0469fd',
+                    'Public repositories are detected from their git remote. Set'
+                  )}{' '}
+                  <span className="font-mono text-[11px]">
+                    {t(
+                      'auto.components.settings.token.source.control.integration.cards.6d5c2a3005',
+                      'ORCA_GITEA_TOKEN'
+                    )}
+                  </span>{' '}
+                  {t(
+                    'settings.integrations.gitea.configureServerUrlPrompt',
+                    'and enter your Gitea server URL below (or set'
+                  )}{' '}
+                  <span className="font-mono text-[11px]">
+                    {t(
+                      'auto.components.settings.token.source.control.integration.cards.709057ad91',
+                      'ORCA_GITEA_API_BASE_URL'
+                    )}
+                  </span>
+                  {t(
+                    'settings.integrations.gitea.configureServerUrlPromptSuffix',
+                    ') for private repositories.'
+                  )}
+                </>
+              )
             ) : (
               t(
                 'auto.components.settings.token.source.control.integration.cards.19fb419c12',
@@ -224,6 +255,7 @@ export function GiteaIntegrationCard(): React.JSX.Element {
               )
             )}
           </p>
+          {status !== 'unavailable' ? <GiteaServerUrlForm onSaved={refresh} /> : null}
           <div className="flex items-center gap-2">
             <Button
               variant="outline"

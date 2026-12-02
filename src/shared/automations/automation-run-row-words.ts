@@ -55,7 +55,7 @@ export function automationRunLabel(run: AutomationRunMessage, say: SayAutomation
   return run.trigger === 'event' ? say(automationRunEventSourceKey(run)) : say('scheduled')
 }
 
-function whatKey(event: AutomationRunMessageEvent): string {
+function whatKey(event: { source: string; event: string }): string {
   return `what.${event.source}.${event.event}`
 }
 
@@ -74,7 +74,8 @@ function isCopyKey(key: string): key is AutomationRunCopyKey {
   return Object.hasOwn(AUTOMATION_RUN_COPY, key)
 }
 
-function eventWhat(event: AutomationRunMessageEvent, say: SayAutomationRun): string {
+/** What happened, as a run's row names it ("CI finished", "Review"); Event when this build can't. */
+export function eventWhat(event: { source: string; event: string }, say: SayAutomationRun): string {
   const key = whatKey(event)
   return say(isCopyKey(key) ? key : 'what.other')
 }
@@ -114,7 +115,7 @@ function eventPhrase(
 }
 
 // Acronyms ("CI", "PR") and words next to a caseless script ("Issue 作成") keep their capitals.
-function lowerFirst(text: string): string {
+export function lowerFirst(text: string): string {
   return /^\p{Lu}{2}|\p{Lo}/u.test(text) ? text : text.charAt(0).toLocaleLowerCase() + text.slice(1)
 }
 

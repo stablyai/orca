@@ -8,6 +8,7 @@ import {
   pairedOrchestrationPeers,
   type OrchestrationEnvironmentTransport
 } from '../../../runtime/orchestration/federation/environment-transport'
+import { onRuntimeEnvironmentRemoved } from '../catalog/runtime-environment-removal-hooks'
 
 /** Dials this host's paired servers for cross-server orchestration; host-free, so desktop and orcad share it. */
 export function createOrchestrationEnvironmentTransport(): OrchestrationEnvironmentTransport {
@@ -33,9 +34,26 @@ export function createOrchestrationEnvironmentTransport(): OrchestrationEnvironm
       (await listEnvironments(registryRoot())).some(
         (environment) => environment.id === environmentId
       ),
+    onEnvironmentRemoved: onRuntimeEnvironmentRemoved,
     // Loaded on first dial: the routing graph is large and most hosts never place remote workers.
-    call: async (selector, method, params, timeoutMs, envelope, expectedPairingRevision, send) =>
-      (await import('./runtime-environment-transport-routing')).callRuntimeEnvironment(
+    call: async (selector, method, params, timeoutMs, envelope, expectedPairingRevision, send) => {
+      if (send?.readyOnly) {
+        const environment = await resolveEnvironment(registryRoot(), selector)
+        const connection = getPreferredPairedRuntimeConnection(environment)
+        const { isRemoteRuntimeConnectionReady } =
+          await import('../connections/runtime-environment-request-connections')
+        if (!isRemoteRuntimeConnectionReady(environment.id, connection)) {
+          return {
+            id: '',
+            ok: false,
+            error: {
+              code: 'runtime_unavailable',
+              message: 'Paired server is not currently connected.'
+            }
+          }
+        }
+      }
+      return (await import('./runtime-environment-transport-routing')).callRuntimeEnvironment(
         registryRoot(),
         selector,
         method,
@@ -48,8 +66,12 @@ export function createOrchestrationEnvironmentTransport(): OrchestrationEnvironm
           ...(send.prepareGuard ? { prepareGuard: send.prepareGuard } : {}),
           ...(send.expectedRuntimeId === undefined
             ? {}
-            : { expectedEnvironmentRuntimeId: send.expectedRuntimeId })
+            : { expectedEnvironmentRuntimeId: send.expectedRuntimeId }),
+          ...(send.readyOnly
+            ? { background: true, preparation: { wslStart: 'never' as const, background: true } }
+            : {})
         }
       )
+    }
   }
 }

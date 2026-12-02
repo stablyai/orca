@@ -7,8 +7,13 @@ import {
   createAcpAgentConnection,
   type AcpAgentConnection
 } from '../acp/process/acp-agent-connection'
+import { ORCA_ACP_CLIENT_INFO } from '../acp/launch/acp-client-info'
 import type { InitializeResponse } from '../acp/generated/acp-protocol.generated'
 import { runAgentModelCatalogSession } from '../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
+import { waitForProviderExitUntil } from '../provider-process/provider-process-exit-deadline'
+
+// A close can return before agy's exit is seen; a check that answered still waits for that proof.
+const EXIT_PROOF_WAIT_MS = 5_000
 
 type ProbeLaunch = {
   command: string
@@ -42,7 +47,10 @@ async function initializeFromDisposableFolder(
   try {
     outcome.initialized = await runAgentModelCatalogSession(
       () => {
-        connection = createAcpAgentConnection({ ...launch(folder), cwd: folder })
+        connection = createAcpAgentConnection(
+          { ...launch(folder), cwd: folder },
+          { clientInfo: ORCA_ACP_CLIENT_INFO }
+        )
         return connection
       },
       async (started) => {
@@ -55,6 +63,9 @@ async function initializeFromDisposableFolder(
   } catch (error) {
     outcome.failed = true
     outcome.failure = error
+  }
+  if (connection && !connection.exited) {
+    await waitForProviderExitUntil(connection, EXIT_PROOF_WAIT_MS)
   }
   if (connection && !connection.exited) {
     outcome.failure = new Error(

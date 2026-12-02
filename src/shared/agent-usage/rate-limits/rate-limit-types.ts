@@ -38,9 +38,9 @@ export type ExtraUsageBalance = CurrencyExtraUsageBalance | CreditExtraUsageBala
 
 export type RateLimitBucket = RateLimitWindow & {
   name: string
-  /** Model-group name the pool belongs to (Antigravity), when the provider groups pools. */
+  /** Named quota pool shared by sibling models (e.g. Antigravity model groups). */
   group?: string
-  /** Provider's own window name for the pool, e.g. agy's "Weekly Limit Remaining". */
+  /** Window label reported by the provider when the duration is unknown. */
   windowName?: string
 }
 
@@ -70,9 +70,9 @@ export type OwnerNotSetUpPlaceholder =
   /** The host reports Claude on API-key billing and with no login alike, so it cannot say which. */
   | { kind: 'claude-unknown'; ownerLabel: string }
 
-/** The saved account and runtime slot whose credentials a successful reading used. */
+/** The account and runtime slot whose credentials a reading used; a null id is System default. */
 export type UsageReadingAccount = {
-  accountId: string
+  accountId: string | null
   runtime: 'host' | 'wsl'
   wslDistro: string | null
 }
@@ -90,12 +90,12 @@ export type UsageRateLimitMetadata = {
   unverifiableOwner?: boolean
   /** Renderer-only: set up on this device but not on the remote host that owns usage. Hosts never set it. */
   ownerNotSetUp?: OwnerNotSetUpPlaceholder
-  /** Antigravity: the native login verified before and after the read; id is null for an unsaved login. */
-  account?: { id: string | null; email: string | null }
-  /** Claude/Codex: set only on a successful reading of one saved account; older hosts omit it. */
+  /** Claude/Codex: set only on a successful reading of one account slot; older hosts omit it. */
   readingAccount?: UsageReadingAccount
+  /** Claude/Codex: the slot this fetch tried, so a failure names its account like a success does. */
+  attemptedAccount?: UsageReadingAccount
   /** Codex: the managed login this auth rejection actually came from. */
-  authFailureAccount?: UsageReadingAccount
+  authFailureAccount?: UsageReadingAccount & { accountId: string }
 }
 
 export type ProviderRateLimits = {
@@ -120,7 +120,7 @@ export type ProviderRateLimits = {
   monthly?: RateLimitWindow | null
   /** Overage / pay-as-you-go balance the plan spends into once its windows cap. */
   extraUsage?: ExtraUsageBalance | null
-  /** Named per-model buckets (Antigravity models, Cursor plan pools). */
+  /** Named per-model buckets (Cursor plan pools). */
   buckets?: RateLimitBucket[]
   /** Available earned Codex rate-limit reset credits, if reported. */
   rateLimitResetCredits?: {
@@ -164,16 +164,6 @@ export type InactiveAccountUsage = {
   isFetching: boolean
 }
 
-/** One saved Antigravity account's last verified reading on the runtime the meter reads. */
-export type AntigravityAccountUsage = {
-  accountId: string
-  email: string | null
-  /** True when this account is the native agy login right now. */
-  active: boolean
-  /** Null until a reading verified as this account succeeded; `updatedAt` is when it was read. */
-  rateLimits: ProviderRateLimits | null
-}
-
 export type GrokAccountStatus = {
   signedIn: boolean
   email: string | null
@@ -198,9 +188,9 @@ export type RateLimitState = {
   codex: ProviderRateLimits | null
   opencodeGo: ProviderRateLimits | null
   kimi: ProviderRateLimits | null
-  antigravity: ProviderRateLimits | null
   minimax: ProviderRateLimits | null
   grok: ProviderRateLimits | null
+  antigravity: ProviderRateLimits | null
   cursor: ProviderRateLimits | null
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
@@ -220,8 +210,8 @@ export type RateLimitState = {
   codexTarget: RateLimitRuntimeTarget
   inactiveClaudeAccounts: InactiveAccountUsage[]
   inactiveCodexAccounts: InactiveAccountUsage[]
-  /** Saved Antigravity accounts; agy has one shared login, so only the active one is ever read. */
-  antigravityAccounts: AntigravityAccountUsage[]
+  /** Retired with Antigravity usage and always empty; older clients read it unguarded. */
+  antigravityAccounts?: []
 }
 
 export type RuntimeTargetUsageProvider = 'claude' | 'codex'

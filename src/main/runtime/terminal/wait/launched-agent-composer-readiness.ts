@@ -22,6 +22,10 @@ import {
 } from './launched-agent-exit-watch'
 import { showsHoldAnchor } from '../../agent-state-rules/agent-state-text-anchors'
 import { detectTerminalWaitBlockedReason } from './terminal-wait-detection'
+import {
+  waitForLaunchTuiIdle,
+  type AntigravityAnnouncementDismissRuntime
+} from './antigravity-announcement-dismiss'
 
 export type LaunchedAgentReadinessLane = 'composer-marker' | 'tui-idle'
 
@@ -34,8 +38,12 @@ export type LaunchedAgentReadinessRuntime = Pick<
   'waitForTerminal' | 'waitForFreshWorkerComposer'
 > &
   Partial<
-    Pick<OrcaRuntimeService, 'getPtyLivenessVerdict' | 'readExitedLaunchOutput'> &
-      LaunchedAgentExitRuntime
+    Pick<
+      OrcaRuntimeService,
+      'getPtyLivenessVerdict' | 'readExitedLaunchOutput' | 'wakeSleptAgentHandle'
+    > &
+      LaunchedAgentExitRuntime &
+      AntigravityAnnouncementDismissRuntime
   >
 
 export type TerminalReadinessCreation = Pick<
@@ -145,12 +153,7 @@ export async function waitForWorkerStartComposer(
       : runtime.waitForFreshWorkerComposer(handle, agent, timeoutMs)
   }
   if (!workerStartReadsComposerMarker(agent)) {
-    return runtime.waitForTerminal(handle, {
-      condition: 'tui-idle',
-      timeoutMs,
-      launchReadiness: true,
-      ...abort
-    })
+    return waitForLaunchTuiIdle(runtime, handle, agent, timeoutMs, signal)
   }
   const stop = new AbortController()
   const lanes = signal ? AbortSignal.any([signal, stop.signal]) : stop.signal
@@ -222,6 +225,13 @@ export async function waitForWorkerAgentReady(
 ): Promise<RuntimeTerminalWait> {
   const { agent } = args
   try {
+    if (args.reusesTerminal) {
+      // A reused slept agent resumes in place first, so its authority is read from the woken process.
+      await runtime.wakeSleptAgentHandle?.(handle, {
+        timeoutMs: args.timeoutMs,
+        ...(args.signal ? { signal: args.signal } : {})
+      })
+    }
     const result = await (agent && !args.reusesTerminal
       ? waitWatchingForAgentExit(runtime, handle, agent, args.creation, args.signal, (signal) =>
           waitForWorkerStartComposer(runtime, handle, agent, args.timeoutMs, signal)

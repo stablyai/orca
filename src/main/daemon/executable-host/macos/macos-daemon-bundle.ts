@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, realpath, rename } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, realpath, rename } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { cloneMacTree } from '../../../filesystem/macos-tree-clone'
@@ -11,6 +11,10 @@ import { inspectMacProcessCodeIdentity } from './daemon-mac-code-identity'
 export const MAC_TERMINAL_HOST_BUNDLE = 'Orca Agents.app'
 export const MAC_TERMINAL_HOST_EXECUTABLE = 'Orca Agents'
 export const MAC_DAEMON_COPY_PREFIX = 'terminal-host-'
+/** Rust helper packaged by config/scripts/macos/terminal-host-bundle/macos-rust-terminal-host-bundle.cjs. */
+export const MAC_RUST_TERMINAL_HOST_BUNDLE = 'Orca Terminal Host.app'
+export const MAC_RUST_TERMINAL_HOST_EXECUTABLE = 'Orca Terminal Host'
+export const MAC_RUST_DAEMON_COPY_PREFIX = 'rust-terminal-host-'
 
 export type MacDaemonBundle = {
   directory: string
@@ -28,12 +32,15 @@ export function macDaemonCopyBundlePath(directory: string): string {
   return join(directory, 'app.noindex', MAC_TERMINAL_HOST_BUNDLE)
 }
 
-function describeCopy(directory: string): MacDaemonBundle {
+function describeCopy(
+  directory: string,
+  entryFileName: 'daemon-entry.js' | 'daemon-relay-entry.js' = 'daemon-entry.js'
+): MacDaemonBundle {
   const contents = join(macDaemonCopyBundlePath(directory), 'Contents')
   return {
     directory,
     execPath: join(contents, 'MacOS', MAC_TERMINAL_HOST_EXECUTABLE),
-    entryPath: join(contents, 'Resources', 'daemon', 'out', 'main', 'daemon-entry.js')
+    entryPath: join(contents, 'Resources', 'daemon', 'out', 'main', entryFileName)
   }
 }
 
@@ -73,7 +80,8 @@ async function readCodesignField(
 
 export async function materializeMacDaemonBundle(
   root: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
 ): Promise<MacDaemonBundle> {
   // After an update, process.execPath may name the new bundle instead of the running one.
   const running = await inspectMacProcessCodeIdentity(process.pid)
@@ -87,7 +95,13 @@ export async function materializeMacDaemonBundle(
     throw new Error('The macOS terminal host has an unexpected CDHash')
   }
   const name = `${MAC_DAEMON_COPY_PREFIX}${cdhash}`
-  const copy = describeCopy(join(root, name))
+  const resolvedEntry =
+    entryFileName && entryFileName !== 'daemon-entry.js'
+      ? await access(join(source, 'Contents', 'Resources', 'daemon', 'out', 'main', entryFileName))
+          .then(() => entryFileName)
+          .catch(() => 'daemon-entry.js' as const)
+      : 'daemon-entry.js'
+  const copy = describeCopy(join(root, name), resolvedEntry)
   // Only verified copies are published, so later launches can reuse them without re-verification.
   if (existsSync(copy.directory)) {
     return copy
@@ -121,6 +135,75 @@ export async function materializeMacDaemonBundle(
       }
     })
     return copy
+  } finally {
+    await rm(staging, { recursive: true, force: true }).catch(() => {})
+  }
+}
+
+export type MacRustDaemonBundle = {
+  directory: string
+  execPath: string
+}
+
+/** Clones and verifies `Orca Terminal Host.app` against the running app's designated requirement so launchd preserves Orca's TCC grants. */
+export async function materializeMacRustDaemonBundle(
+  root: string,
+  signal: AbortSignal
+): Promise<MacRustDaemonBundle> {
+  const running = await inspectMacProcessCodeIdentity(process.pid)
+  if (!running.executablePath) {
+    throw new Error('Could not resolve the running macOS app bundle')
+  }
+  const appBundle = await realpath(appBundleForMainExecutable(running.executablePath))
+  const source = join(appBundle, 'Contents', 'Helpers', MAC_RUST_TERMINAL_HOST_BUNDLE)
+  const cdhash = await readCodesignField(['-dvvv', source], 'CDHash=', signal)
+  if (!/^[0-9a-f]{40,64}$/.test(cdhash)) {
+    throw new Error('The macOS Rust terminal host has an unexpected CDHash')
+  }
+  const name = `${MAC_RUST_DAEMON_COPY_PREFIX}${cdhash}`
+  const directory = join(root, name)
+  const execPath = join(
+    directory,
+    'app.noindex',
+    MAC_RUST_TERMINAL_HOST_BUNDLE,
+    'Contents',
+    'MacOS',
+    MAC_RUST_TERMINAL_HOST_EXECUTABLE
+  )
+  const pathExists = (p: string): Promise<boolean> =>
+    access(p).then(
+      () => true,
+      () => false
+    )
+  if (await pathExists(directory)) {
+    return { directory, execPath }
+  }
+  await mkdir(root, { recursive: true, mode: 0o700 })
+  const staging = await mkdtemp(join(root, `${name}.staging-${process.pid}-`))
+  try {
+    const stagedBundle = join(staging, 'app.noindex', MAC_RUST_TERMINAL_HOST_BUNDLE)
+    await mkdir(dirname(stagedBundle))
+    await cloneMacTree(source, stagedBundle, signal)
+    const requirement = await readCodesignField(
+      ['--display', '-r-', appBundle],
+      'designated => ',
+      signal
+    )
+    const verified = await runProcess({
+      program: '/usr/bin/codesign',
+      args: ['--verify', '--strict', '-R', `=${requirement}`, stagedBundle],
+      maxOutputBytes: 8192,
+      signal
+    })
+    if (verified.code !== 0 || verified.timedOut) {
+      throw new Error("The macOS Rust terminal host copy does not satisfy the app's signature")
+    }
+    await rename(staging, directory).catch(async (error: unknown) => {
+      if (!(await pathExists(directory))) {
+        throw error
+      }
+    })
+    return { directory, execPath }
   } finally {
     await rm(staging, { recursive: true, force: true }).catch(() => {})
   }

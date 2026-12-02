@@ -112,6 +112,7 @@ export async function recoverUnavailableRuntimeBrowserClientPages(options: {
           lease: options.lease,
           page,
           url: previous?.currentUrl ?? page.url,
+          deferred: true,
           ...(previous ? { previous } : {}),
           resolveExecutionHostKey:
             options.resolveExecutionHostKey ??

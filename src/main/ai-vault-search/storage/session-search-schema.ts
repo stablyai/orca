@@ -3,8 +3,11 @@ import { randomUUID } from 'node:crypto'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { openVersionedCacheDatabase } from '../../sqlite/versioned-cache-database'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
+import { MAX_TEXT_TASK_REQUEST_MESSAGES } from '../../ai-vault/parsing/text-task-request-sessions'
 import { PARTIAL_FILE_CURSOR } from './session-search-file-cursor'
+import { quoteFtsTerm } from '../query/session-search-query-planner'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import { TEXT_TASK_PROMPT_OPENINGS } from '../../../shared/text-generation/text-task-prompt-openings'
 
 // Cache transcript content verbatim; outbound snippet policy belongs at the transport boundary.
 
@@ -73,23 +76,62 @@ CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
 // Reread transcripts indexed before a parser fix once, without a schema bump. A partial cursor
 // forces a whole read without counting as due, so unreachable roots cannot hold the index in
 // indexing. The pending gate is the outer loop, so later opens skip the sessions lookup.
-function filesRepairSql(versionKey: string, agent: AiVaultAgent): string {
+function filesRepairSql(versionKey: string, agent: AiVaultAgent, pathGlob?: string): string {
+  return sessionFilesRepairSql(versionKey, `sessions.agent = '${agent}'`, pathGlob)
+}
+
+function sessionFilesRepairSql(
+  versionKey: string,
+  sessionsWhere: string,
+  pathGlob?: string
+): string {
   return `
-UPDATE files SET byte_offset = ${PARTIAL_FILE_CURSOR} WHERE session_row_id IN (
+UPDATE files SET byte_offset = ${PARTIAL_FILE_CURSOR} WHERE ${pathGlob ? `path GLOB '${pathGlob}' AND ` : ''}session_row_id IN (
   SELECT sessions.id
   FROM (SELECT 1 WHERE NOT EXISTS (
     SELECT 1 FROM meta WHERE key = '${versionKey}' AND value = '1'
   )) AS pending CROSS JOIN sessions
-  WHERE sessions.agent = '${agent}'
+  WHERE ${sessionsWhere}
 );
 INSERT OR REPLACE INTO meta(key, value) VALUES ('${versionKey}', '1');
 `
 }
+// ^ anchors each phrase to the column start, so the FTS index finds the runs without a scan.
+const TEXT_TASK_OPENING_MATCH = `user_text: (${TEXT_TASK_PROMPT_OPENINGS.map(
+  (opening) => `^${quoteFtsTerm(opening)}`
+).join(' OR ')})`
 const FILES_REPAIR_SQL =
   // Grok transcripts indexed before the synthetic-turn filter.
   filesRepairSql('grok_files_version', 'grok') +
+  // Grok transcripts whose prompt was cut by an İ before <user_query>.
+  filesRepairSql('grok_query_unicode_files_version', 'grok') +
   // Pi transcripts indexed before session_info names became titles.
-  filesRepairSql('pi_title_files_version', 'pi')
+  filesRepairSql('pi_title_files_version', 'pi') +
+  // CodeBuddy transcripts indexed before first-prompt titles were normalized.
+  filesRepairSql('codebuddy_title_files_version', 'codebuddy') +
+  // Pi and OMP transcripts indexed before thinking block text was searchable.
+  filesRepairSql('pi_thinking_files_version', 'pi') +
+  filesRepairSql('omp_thinking_files_version', 'omp') +
+  // Legacy JSON message bodies were omitted before their separate part files were read.
+  filesRepairSql('opencode_json_parts_files_version', 'opencode', '*.json') +
+  // Orca journal FTS captures before the messageCount fix saved message_count = 0.
+  sessionFilesRepairSql(
+    'orca_journal_message_count_files_version',
+    'sessions.message_count = 0',
+    '*#orca-journal:*'
+  ) +
+  // One-shot text task runs indexed before search skipped them; the reread drops them. Match the
+  // first user message, not the title: agents such as OpenCode store a generated title.
+  sessionFilesRepairSql(
+    'text_task_files_version',
+    `sessions.message_count <= ${MAX_TEXT_TASK_REQUEST_MESSAGES} AND sessions.id IN (
+    SELECT messages.session_row_id FROM messages_fts JOIN messages ON messages.id = messages_fts.rowid
+    WHERE messages_fts MATCH '${TEXT_TASK_OPENING_MATCH.replaceAll("'", "''")}' AND messages.id = (
+      SELECT min(id) FROM messages AS first
+      WHERE first.session_row_id = messages.session_row_id AND first.role = 'user'
+    )
+  )`
+  )
 
 export function openSessionSearchDatabase(path: string): SyncDatabase {
   return openVersionedCacheDatabase(path, {

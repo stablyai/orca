@@ -1,7 +1,10 @@
 // Remove when every supported release reads Waiting (BOTS_ITEM_WAITING_CAPABILITY).
 // A client from before Waiting drops an item whose status it can't parse, so it is shown that item,
 // its counts and its moves as In progress, the status it had before Waiting existed.
-import { BOTS_ITEM_WAITING_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
+import {
+  ITEM_WAIT_ENDED_CAPABILITY,
+  BOTS_ITEM_WAITING_CAPABILITY
+} from '../../../../shared/bot-runtime-capabilities'
 import type { BotItem, BotItemEvent, BotItemStatus } from '../../../../shared/bots/bot-items'
 import type { RpcContext } from '../core'
 
@@ -37,10 +40,19 @@ export function botItemCountsForClient(
   return { ...rest, working: (rest.working ?? 0) + waiting }
 }
 
+/** Whether the client draws `wait_ended` events, which an older one draws blank. */
+function readsWaitEnded(ctx: WaitingReader): boolean {
+  return (
+    ctx.clientKind === undefined ||
+    ctx.clientCapabilities?.includes(ITEM_WAIT_ENDED_CAPABILITY) === true
+  )
+}
+
 export function botItemEventsForClient(
-  events: readonly BotItemEvent[],
+  all: readonly BotItemEvent[],
   ctx: WaitingReader
 ): BotItemEvent[] {
+  const events = readsWaitEnded(ctx) ? all : all.filter((event) => event.kind !== 'wait_ended')
   return readsWaiting(ctx)
     ? [...events]
     : events.map((event) =>

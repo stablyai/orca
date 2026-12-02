@@ -1,5 +1,8 @@
 // Follows a bot's Dispatches from the chats that started them through the workers they started in turn.
-import type { BotChatTreeDispatch } from '../../shared/bots/bot-chat-tree-model'
+import {
+  botChatTreeDispatchIds,
+  type BotChatTreeDispatch
+} from '../../shared/bots/bot-chat-tree-model'
 import type { DispatchCreatorLink } from '../runtime/orchestration/db/dispatch-context/dispatch-links-by-id'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 
@@ -37,7 +40,12 @@ export class BotDispatchPlacement {
     return this
   }
 
-  private walkFrom(db: OrchestrationDb, creators: Creators, fromDepth: number): void {
+  private walkFrom(
+    db: OrchestrationDb,
+    creators: Creators,
+    fromDepth: number,
+    added?: (id: string) => void
+  ): void {
     let frontier = creators
     for (let depth = fromDepth; depth < WORKER_CHAIN_MAX_DEPTH; depth += 1) {
       const next: Creators = { orcaSessionIds: [], paneKeys: [] }
@@ -46,6 +54,7 @@ export class BotDispatchPlacement {
           continue
         }
         this.place(link, depth, this.creditedChat(link, depth), next)
+        added?.(link.id)
       }
       if (next.orcaSessionIds.length === 0 && next.paneKeys.length === 0) {
         break
@@ -96,10 +105,18 @@ export class BotDispatchPlacement {
     return this.found.has(dispatchId)
   }
 
+  dispatchIds(): Iterable<string> {
+    return this.found.keys()
+  }
+
   /** A Dispatch re-read after a change: a known one takes its new state (and its new worker's
    *  Dispatches), a new one of the bot's joins. `none` when it is none of the bot's; `same` when it
    *  shows nothing new. */
-  apply(db: OrchestrationDb, link: DispatchCreatorLink): 'none' | 'same' | 'changed' {
+  apply(
+    db: OrchestrationDb,
+    link: DispatchCreatorLink,
+    added: (id: string) => void
+  ): 'none' | 'same' | 'changed' {
     const known = this.found.get(link.id)
     const depth = known?.depth ?? this.depthOf(link)
     if (depth === null) {
@@ -108,8 +125,11 @@ export class BotDispatchPlacement {
     const chatId = known ? known.dispatch.chatId : this.creditedChat(link, depth)
     const next: Creators = { orcaSessionIds: [], paneKeys: [] }
     this.place(link, depth, chatId, next)
+    if (!known) {
+      added(link.id)
+    }
     if (next.orcaSessionIds.length > 0 || next.paneKeys.length > 0) {
-      this.walkFrom(db, next, depth + 1)
+      this.walkFrom(db, next, depth + 1, added)
       return 'changed'
     }
     const placed = this.found.get(link.id)?.dispatch
@@ -152,7 +172,10 @@ function dispatchOf(link: DispatchCreatorLink, chatId: string | null): BotChatTr
     at: link.at,
     ...(settled && !link.completedAtKnown ? { undated: true as const } : {}),
     worktreeId: link.worktreeId,
-    ...(link.title ? { title: link.title } : {})
+    ...(link.title ? { title: link.title } : {}),
+    ...(link.serverEnvironmentId ? { serverEnvironmentId: link.serverEnvironmentId } : {}),
+    ...(link.serverAgent ? { agent: link.serverAgent } : {}),
+    ...(link.assigneeOrcaSessionId ? { workerSessionId: link.assigneeOrcaSessionId } : {})
   }
 }
 
@@ -164,4 +187,15 @@ export function botDispatches(
   creators: Creators
 ): BotChatTreeDispatch[] {
   return new BotDispatchPlacement(chatOfSession, chatOfPaneKey, creators).walk(db).dispatches()
+}
+
+/** The Dispatches whose worker records a tree read needs. A paired server's own Dispatch has none
+ *  here (its row is its Dispatch's), so asking would defeat the settled-worker cache every read. */
+export function workerRecordDispatchIds(
+  ...args: Parameters<typeof botChatTreeDispatchIds>
+): string[] {
+  const serverOwned = new Set(
+    args[1].flatMap((entry) => (entry.dispatch.serverEnvironmentId ? [entry.dispatch.id] : []))
+  )
+  return botChatTreeDispatchIds(...args).filter((id) => !serverOwned.has(id))
 }
