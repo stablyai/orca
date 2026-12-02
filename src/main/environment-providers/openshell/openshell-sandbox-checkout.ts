@@ -6,7 +6,7 @@ import path from 'node:path'
 import type { EphemeralVmRecipeResult } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
-import { findSystemSsh } from '../../ssh/system-transport/system-ssh-binary'
+import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
 import {
   OpenShellStepError,
   TRANSFER_TIMEOUT_MS,
@@ -27,7 +27,10 @@ export async function checkOutRepoInSandbox(
   args: SandboxCheckoutArgs
 ): Promise<EphemeralVmRecipeResult> {
   const { name, openshell, repoPath, run } = args
-  const ssh = findSystemSsh()
+  // Same override Orca's SSH transport honours; otherwise the ssh on PATH (macOS/Linux only).
+  const ssh =
+    process.env.ORCA_SYSTEM_SSH_PATH ||
+    (await resolveCommandOnLocalPath('ssh', { env: process.env, cwd: repoPath }))
   if (!ssh) {
     throw new OpenShellStepError({ error: 'OpenSSH (ssh) was not found on this computer.' })
   }

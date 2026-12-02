@@ -15500,10 +15500,7 @@
         },
         "openShell": {
           "imageLabel": "Sandbox image",
-          "imageHint": "Required. The image needs git, Node.js 18 or later, and npm.",
           "gatewayLabel": "Gateway",
-          "gatewayPlaceholder": "Active gateway",
-          "gatewayHint": "A gateway name from openshell gateway list. Leave empty to use the active one.",
           "policyLabel": "Policy file",
           "policyPlaceholder": "Default policy",
           "policyHint": "Path to a sandbox policy YAML; it must allow read-write /dev/pts and /dev/ptmx for terminals. Orca’s default allows those and blocks all outbound network access.",
@@ -15517,13 +15514,23 @@
             "keywordNvidia": "nvidia",
             "keywordPolicy": "policy"
           },
-          "imagePlaceholder": "localhost/orca-openshell:latest",
           "providersPlaceholder": "claude-code github",
           "accessRequestsTitle": "Access requests",
           "accessRequestsEmpty": "No pending requests. When a sandbox blocks a connection, OpenShell drafts a rule for it here.",
           "accessRequestsNoSandboxes": "No OpenShell sandbox is running.",
           "reject": "Reject",
-          "approve": "Approve"
+          "approve": "Approve",
+          "accessRequestsReadFailed": "Could not read access requests: {{error}}",
+          "accessRequestsLoading": "Reading access requests…",
+          "imageDefaultHint": "Optional. The default already has git, Node.js and npm; the first sandbox downloads it. A custom image needs the same.",
+          "checking": "Checking OpenShell…",
+          "cliMissing": "The openshell CLI was not found on PATH. Install OpenShell, then check again.",
+          "cliFound": "OpenShell {{version}}",
+          "gatewayConnected": "Gateway {{name}} is connected",
+          "gatewayDisconnected": "The gateway is not connected: {{error}}",
+          "installGuide": "Install guide",
+          "checkAgain": "Check again",
+          "activeGateway": "Active gateway ({{name}})"
         }
       },
       "right": {

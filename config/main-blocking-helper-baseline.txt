@@ -472,6 +472,7 @@
 9 src/main/emulator/serve-sim-runtime-materializer.ts
 1 src/main/emulator/simctl-simulator-devices.ts
 2 src/main/environment-doctor/environment-doctor-host.ts
+3 src/main/environment-providers/openshell/openshell-access-request-commands.ts # reads the VM runtime store only after a runtimes-changed event; access-request polls are served from memory
 4 src/main/environment-providers/shell-recipe-driver.ts
 2 src/main/ephemeral-vm/failed-start-cleanup.ts
 6 src/main/ephemeral-vm/owned-runtime-cleanup.ts
@@ -571,6 +572,7 @@
 7 src/main/ipc/ephemeral-vm/ephemeral-vm-runtime-handlers.ts
 7 src/main/ipc/ephemeral-vm/ephemeral-vm.ts
 2 src/main/ipc/ephemeral-vm/lazy-ephemeral-vm-handlers.ts # one-shot startup reconcile (only when VM state files exist) and first-invoke handler load; nothing blocks an empty boot
+2 src/main/ipc/ephemeral-vm/openshell-access-request-handlers.ts # via the OpenShell access-request commands above; invoke-only, never at boot
 15 src/main/ipc/filesystem/access/filesystem-auth.ts
 20 src/main/ipc/filesystem/access/local-file-access-resolution.ts
 3 src/main/ipc/filesystem/filesystem.ts

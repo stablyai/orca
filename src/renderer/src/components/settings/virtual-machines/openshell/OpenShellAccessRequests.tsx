@@ -9,16 +9,38 @@ import {
 } from '@/runtime/ephemeral-vm/openshell-access-request-poller'
 import { decideOpenShellAccessRequest } from '@/runtime/ephemeral-vm/openshell-access-request-notifier'
 
+// Module level: React Compiler does not support try/finally inside a component.
+async function decideThenSettle(
+  runtimeId: string,
+  chunkId: string,
+  decision: 'approve' | 'reject',
+  settle: () => void
+): Promise<void> {
+  try {
+    await decideOpenShellAccessRequest({ runtimeId }, { chunkId }, decision)
+  } finally {
+    settle()
+  }
+}
+
 /** Pending network rules OpenShell drafted for blocked connections in Orca's running sandboxes. */
 export function OpenShellAccessRequests(): React.JSX.Element {
   const t = useTranslate()
   const [list, setList] = useState<OpenShellAccessRequestList | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
+  const [readError, setReadError] = useState<string | null>(null)
   const pollerRef = useRef<OpenShellAccessRequestPoller | null>(null)
 
   // Owned by the effect: a stopped poller never restarts, so a remount needs a fresh one.
   useEffect(() => {
-    const poller = createOpenShellAccessRequestPoller(setList, () => true)
+    const poller = createOpenShellAccessRequestPoller(
+      (next) => {
+        setList(next)
+        setReadError(null)
+      },
+      () => true,
+      setReadError
+    )
     pollerRef.current = poller
     poller.refresh()
     const unsubscribe = window.api.ephemeralVm.onRuntimesChanged?.(poller.refresh)
@@ -29,18 +51,12 @@ export function OpenShellAccessRequests(): React.JSX.Element {
     }
   }, [])
 
-  const decide = async (
-    runtimeId: string,
-    chunkId: string,
-    decision: 'approve' | 'reject'
-  ): Promise<void> => {
+  const decide = (runtimeId: string, chunkId: string, decision: 'approve' | 'reject'): void => {
     setBusy(chunkId)
-    try {
-      await decideOpenShellAccessRequest({ runtimeId }, { chunkId }, decision)
-    } finally {
+    void decideThenSettle(runtimeId, chunkId, decision, () => {
       setBusy(null)
       pollerRef.current?.refresh()
-    }
+    })
   }
 
   const requests = list?.requests ?? []
@@ -49,7 +65,24 @@ export function OpenShellAccessRequests(): React.JSX.Element {
       <Label>
         {t('auto.components.settings.openShell.accessRequestsTitle', 'Access requests')}
       </Label>
-      {requests.length === 0 ? (
+      {readError ? (
+        <p className="text-xs text-destructive">
+          {t(
+            'auto.components.settings.openShell.accessRequestsReadFailed',
+            'Could not read access requests: {{error}}',
+            { error: readError }
+          )}
+        </p>
+      ) : null}
+      {list === null && !readError ? (
+        <p className="text-xs text-muted-foreground">
+          {t(
+            'auto.components.settings.openShell.accessRequestsLoading',
+            'Reading access requests…'
+          )}
+        </p>
+      ) : null}
+      {list !== null && requests.length === 0 ? (
         <p className="text-xs text-muted-foreground">
           {list?.hasSandboxes
             ? t(
@@ -85,7 +118,7 @@ export function OpenShellAccessRequests(): React.JSX.Element {
                 variant="outline"
                 size="sm"
                 disabled={busy !== null}
-                onClick={() => void decide(request.runtimeId, rule.chunkId, 'reject')}
+                onClick={() => decide(request.runtimeId, rule.chunkId, 'reject')}
               >
                 {t('auto.components.settings.openShell.reject', 'Reject')}
               </Button>
@@ -93,7 +126,7 @@ export function OpenShellAccessRequests(): React.JSX.Element {
                 type="button"
                 size="sm"
                 disabled={busy !== null}
-                onClick={() => void decide(request.runtimeId, rule.chunkId, 'approve')}
+                onClick={() => decide(request.runtimeId, rule.chunkId, 'approve')}
               >
                 {t('auto.components.settings.openShell.approve', 'Approve')}
               </Button>

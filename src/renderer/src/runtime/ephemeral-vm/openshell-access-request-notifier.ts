@@ -80,14 +80,28 @@ export function registerOpenShellAccessRequestNotifier(unsubs: (() => void)[]): 
     return
   }
   const notified = new Set<string>()
+  // Open toasts by request id, with the sandbox each came from.
+  const shown = new Map<string, string>()
   const poller = createOpenShellAccessRequestPoller(
     (list) => {
+      const pending = new Set<string>()
       for (const request of list.requests) {
         for (const rule of request.rules) {
+          pending.add(rule.chunkId)
           if (!notified.has(rule.chunkId)) {
             notified.add(rule.chunkId)
+            shown.set(rule.chunkId, request.sandboxName)
             showAccessRequestToast(request, rule)
           }
+        }
+      }
+      // Drop toasts for requests that were decided elsewhere or whose sandbox is gone; keep those
+      // whose sandbox could not be read this time.
+      const unreadable = new Set(list.errors.map((entry) => entry.sandboxName))
+      for (const [chunkId, sandboxName] of shown) {
+        if (!pending.has(chunkId) && !unreadable.has(sandboxName)) {
+          shown.delete(chunkId)
+          toast.dismiss(`openshell-access-${chunkId}`)
         }
       }
     },

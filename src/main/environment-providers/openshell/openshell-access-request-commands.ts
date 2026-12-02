@@ -3,6 +3,7 @@
 import { homedir } from 'node:os'
 import { runProcess } from '@orca/process-host'
 import { listEphemeralVmRuntimes } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+import { onEphemeralVmRuntimesChanged } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-events'
 import type { EphemeralVmRuntimeRecord } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import {
   parseOpenShellRuleChunks,
@@ -17,6 +18,7 @@ import {
 } from './openshell-command-runner'
 
 const CHUNK_ID = /^[A-Za-z0-9-]{1,128}$/
+const SANDBOX_NOT_FOUND = /sandbox not found|requested entity was not found/i
 // Statuses whose sandbox still exists; a suspended one keeps running because OpenShell cannot pause.
 const LIVE_STATUSES = new Set(['running', 'suspended', 'suspend_failed', 'resume_failed'])
 
@@ -44,11 +46,22 @@ function toSandboxRef(runtime: EphemeralVmRuntimeRecord): OpenShellSandboxRef | 
   }
 }
 
+// Polls read this snapshot; the store file is re-read only after a runtime record changes.
+let cachedSandboxes: { userDataPath: string; refs: OpenShellSandboxRef[] } | null = null
+let stopWatchingRuntimes: (() => void) | null = null
+
 function listOpenShellSandboxes(userDataPath: string): OpenShellSandboxRef[] {
-  return listEphemeralVmRuntimes(userDataPath).flatMap((runtime) => {
-    const ref = toSandboxRef(runtime)
-    return ref ? [ref] : []
+  stopWatchingRuntimes ??= onEphemeralVmRuntimesChanged(() => {
+    cachedSandboxes = null
   })
+  if (cachedSandboxes?.userDataPath !== userDataPath) {
+    const refs = listEphemeralVmRuntimes(userDataPath).flatMap((runtime) => {
+      const ref = toSandboxRef(runtime)
+      return ref ? [ref] : []
+    })
+    cachedSandboxes = { userDataPath, refs }
+  }
+  return cachedSandboxes.refs
 }
 
 async function runOpenShell(
@@ -76,19 +89,22 @@ export async function listOpenShellAccessRequests(
         ])
         if (result.code !== 0) {
           const error = (result.stderr || result.stdout).trim() || 'rule get failed'
-          return { sandbox, rules: [], error }
+          // Deleted outside Orca: nothing to review, and not worth a standing error.
+          return SANDBOX_NOT_FOUND.test(error)
+            ? { sandbox, rules: [], error: null, gone: true }
+            : { sandbox, rules: [], error, gone: false }
         }
         const rules = parseOpenShellRuleChunks(result.stdout).filter(
           (rule) => rule.status === 'pending'
         )
-        return { sandbox, rules, error: null }
+        return { sandbox, rules, error: null, gone: false }
       } catch (error) {
-        return { sandbox, rules: [], error: toStepFailure(error).error }
+        return { sandbox, rules: [], error: toStepFailure(error).error, gone: false }
       }
     })
   )
   return {
-    hasSandboxes: sandboxes.length > 0,
+    hasSandboxes: results.some((result) => !result.gone),
     requests: results.flatMap((result) =>
       result.rules.length > 0
         ? [

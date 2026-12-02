@@ -46,5 +46,6 @@ export const ephemeralVmApi = {
   },
   listOpenShellAccessRequests: () => ipcRenderer.invoke('ephemeralVm:listOpenShellAccessRequests'),
   decideOpenShellAccessRequest: (args) =>
-    ipcRenderer.invoke('ephemeralVm:decideOpenShellAccessRequest', args)
+    ipcRenderer.invoke('ephemeralVm:decideOpenShellAccessRequest', args),
+  checkOpenShellSetup: (args) => ipcRenderer.invoke('ephemeralVm:checkOpenShellSetup', args)
 } satisfies PreloadApi['ephemeralVm']

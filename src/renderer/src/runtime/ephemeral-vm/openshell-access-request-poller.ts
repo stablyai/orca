@@ -13,7 +13,9 @@ export type OpenShellAccessRequestPoller = {
  *  none do, and stopped when no sandbox runs or `isEnabled` turns false until `refresh` re-arms it. */
 export function createOpenShellAccessRequestPoller(
   onList: (list: OpenShellAccessRequestList) => void,
-  isEnabled: () => boolean
+  isEnabled: () => boolean,
+  /** A failed read is not an empty list: callers keep what they last showed. */
+  onError: (message: string) => void = () => {}
 ): OpenShellAccessRequestPoller {
   let timer: ReturnType<typeof setTimeout> | null = null
   let delay = FAST_POLL_MS
@@ -35,8 +37,14 @@ export function createOpenShellAccessRequestPoller(
     let list: OpenShellAccessRequestList
     try {
       list = await api.listOpenShellAccessRequests()
-    } catch {
-      list = { hasSandboxes: true, requests: [], errors: [] }
+    } catch (error) {
+      if (stopped || current !== generation) {
+        return
+      }
+      onError(error instanceof Error ? error.message : String(error))
+      delay = Math.min(delay * 2, SLOW_POLL_MS)
+      timer = setTimeout(() => void tick(current), delay)
+      return
     }
     if (stopped || current !== generation) {
       return

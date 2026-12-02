@@ -26,7 +26,8 @@ export const EPHEMERAL_VM_IPC_CHANNELS = [
   'ephemeralVm:forgetRuntime',
   'ephemeralVm:getCleanupCommand',
   'ephemeralVm:listOpenShellAccessRequests',
-  'ephemeralVm:decideOpenShellAccessRequest'
+  'ephemeralVm:decideOpenShellAccessRequest',
+  'ephemeralVm:checkOpenShellSetup'
 ] as const
 
 async function hasPersistedEphemeralVmState(userDataPath: string): Promise<boolean> {

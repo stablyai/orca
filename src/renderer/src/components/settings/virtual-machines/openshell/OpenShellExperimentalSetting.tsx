@@ -1,5 +1,6 @@
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import {
+  DEFAULT_OPENSHELL_IMAGE,
   normalizeOpenShellSettings,
   type OpenShellSettings
 } from '../../../../../../shared/remote-runtime/openshell/openshell-recipe'
@@ -10,13 +11,14 @@ import { getExperimentalSearchEntry } from '../../advanced/experimental-search'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { DebouncedSettingsTextInput } from '../../form-controls/DebouncedSettingsTextInput'
 import { OpenShellAccessRequests } from './OpenShellAccessRequests'
+import { OpenShellSetupStatus } from './OpenShellSetupStatus'
 
 type OpenShellExperimentalSettingProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
 }
 
-type TextField = Exclude<keyof OpenShellSettings, 'enabled'>
+type TextField = Exclude<keyof OpenShellSettings, 'enabled' | 'gateway'>
 
 export function OpenShellExperimentalSetting({
   settings,
@@ -32,22 +34,10 @@ export function OpenShellExperimentalSetting({
     {
       key: 'image',
       label: t('auto.components.settings.openShell.imageLabel', 'Sandbox image'),
-      placeholder: t(
-        'auto.components.settings.openShell.imagePlaceholder',
-        'localhost/orca-openshell:latest'
-      ),
+      placeholder: DEFAULT_OPENSHELL_IMAGE,
       hint: t(
-        'auto.components.settings.openShell.imageHint',
-        'Required. The image needs git, Node.js 18 or later, and npm.'
-      )
-    },
-    {
-      key: 'gateway',
-      label: t('auto.components.settings.openShell.gatewayLabel', 'Gateway'),
-      placeholder: t('auto.components.settings.openShell.gatewayPlaceholder', 'Active gateway'),
-      hint: t(
-        'auto.components.settings.openShell.gatewayHint',
-        'A gateway name from openshell gateway list. Leave empty to use the active one.'
+        'auto.components.settings.openShell.imageDefaultHint',
+        'Optional. The default already has git, Node.js and npm; the first sandbox downloads it. A custom image needs the same.'
       )
     },
     {
@@ -99,6 +89,10 @@ export function OpenShellExperimentalSetting({
       </div>
       {openShell.enabled ? (
         <div className="grid max-w-3xl gap-4">
+          <OpenShellSetupStatus
+            gateway={openShell.gateway}
+            onGatewayChange={(gateway) => update({ gateway })}
+          />
           {fields.map((field) => (
             <div key={field.key} className="grid gap-1.5">
               <Label htmlFor={`openshell-${field.key}`}>{field.label}</Label>
