@@ -6,6 +6,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import { widenSavedExecutionHostIds } from '../../../../../../shared/execution-host/managed-orcad-execution-host'
 import { useSidebarHostScopeOptions } from '../controls/use-sidebar-host-scope-options'
+import { usePublishedSidebarHostOptions } from '../controls/sidebar-host-cycle'
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 
@@ -16,6 +17,7 @@ export function SavedHostScopeWidenGate(): null {
   const workspaceHostScope = useAppStore((s) => s.workspaceHostScope)
   const agentsVisibleHostIds = useAppStore((s) => s.agentsVisibleHostIds)
   const { setVisibleWorkspaceHostIds, setAgentsVisibleHostIds } = getAppStoreState()
+  usePublishedSidebarHostOptions(hostOptions)
 
   useEffect(() => {
     const sidebarScope: readonly ExecutionHostId[] | null =

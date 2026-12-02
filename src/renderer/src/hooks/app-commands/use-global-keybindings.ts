@@ -235,11 +235,10 @@ export function useGlobalKeybindings(args: {
       }
 
       const handlers = createAppCommandHandlers(state, input, context)
-      if (
-        matchAppShortcut('sidebar.childWorkspaces.toggle') &&
-        handlers.get('sidebar.childWorkspaces.toggle')?.()
-      ) {
-        return
+      for (const actionId of ['sidebar.childWorkspaces.toggle', 'sidebar.hosts.cycle'] as const) {
+        if (matchAppShortcut(actionId) && handlers.get(actionId)?.()) {
+          return
+        }
       }
       if (
         input.key !== 'Dead' &&
