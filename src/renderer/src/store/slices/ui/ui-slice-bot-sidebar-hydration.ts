@@ -21,6 +21,7 @@ export function hydrateBotSidebarState(
   | 'botChatFolds'
   | 'botItemActivityMarks'
   | 'sidebarBotsHeight'
+  | 'sidebarWorkspaceTab'
   | 'sidebarProjectsFirst'
 > {
   return {
@@ -29,6 +30,7 @@ export function hydrateBotSidebarState(
     botChatFolds: normalizeBotChatFolds(ui.botChatFolds),
     botItemActivityMarks: hydrateBotItemActivityMarks(ui.botItemActivityMarks, localMarks),
     sidebarBotsHeight: normalizeSidebarBotsHeight(ui.sidebarBotsHeight),
+    sidebarWorkspaceTab: ui.sidebarWorkspaceTab === 'bots' ? 'bots' : 'projects',
     sidebarProjectsFirst: ui.sidebarProjectsFirst === true
   }
 }

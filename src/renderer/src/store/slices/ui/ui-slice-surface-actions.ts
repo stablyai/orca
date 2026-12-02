@@ -10,7 +10,7 @@ import {
 import { clampPetSize } from './ui-slice-hydration-sanitizers'
 import { readPersistedFloatingTerminalPanelViewState } from '../../../components/floating-terminal/state/floating-terminal-panel-view-state'
 
-export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Partial<UISlice> {
+export function createUiSurfaceActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
   return {
     workspacePortScan: null,
     workspacePortScansByKey: {},
@@ -166,19 +166,23 @@ export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Parti
               }
             }
       ),
-    revealSidebarRow: (rowKey, options) =>
-      set((state) =>
-        state.sidebarBody === 'agents'
-          ? state
-          : {
-              pendingRevealWorktree: null,
-              pendingRevealSidebarRow: {
-                rowKey,
-                behavior: options?.behavior ?? 'smooth',
-                ...(options?.highlight === false ? {} : { highlight: true })
-              }
-            }
-      ),
+    revealSidebarRow: (rowKey, options) => {
+      const state = get()
+      if (state.sidebarBody === 'agents') {
+        return
+      }
+      if (state.sidebarWorkspaceTab !== 'projects') {
+        state.setSidebarWorkspaceTab('projects')
+      }
+      set({
+        pendingRevealWorktree: null,
+        pendingRevealSidebarRow: {
+          rowKey,
+          behavior: options?.behavior ?? 'smooth',
+          ...(options?.highlight === false ? {} : { highlight: true })
+        }
+      })
+    },
     clearPendingRevealWorktreeId: (expected) =>
       set((state) =>
         expected !== undefined && state.pendingRevealWorktree !== expected
