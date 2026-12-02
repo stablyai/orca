@@ -4,7 +4,8 @@ import type {
   NestedRepoCandidate,
   NestedRepoScanResult
 } from '../../shared/project/groups/project-group-types'
-import { inspectGitRepoAccessAsync } from '../git/repositories/discovery/repo-detection'
+import { inspectGitRepoForRegistrationAsync } from '../git/repositories/discovery/repo-detection'
+import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import { awaitWindowsHostGitEnvironmentReady } from '../git/command-runner/host-routing/windows-host-git-environment'
 import { parseWslUncPath } from '../../shared/file-access/wsl-paths'
 import {
@@ -131,10 +132,26 @@ export async function scanNestedRepos(args: {
     joinPath: join,
     basename,
     hasGitMarker,
-    isSelectedPathGitRepo: async (path: string) =>
-      (await mayNeedGitDiscovery(path, args.signal)) &&
-      !args.signal?.aborted &&
-      ((await inspectGitRepoAccessAsync(path)).isRepo || (await hasGitMarker(path)))
+    isSelectedPathGitRepo: async (path: string) => {
+      if (!(await mayNeedGitDiscovery(path, args.signal)) || args.signal?.aborted) {
+        return false
+      }
+      if (await hasGitMarker(path)) {
+        return true
+      }
+      const info = await inspectGitRepoForRegistrationAsync(path)
+      if (!info.isRepo) {
+        return false
+      }
+      const [resolvedSelected, resolvedRoot] = await Promise.all([
+        realpath(path).catch(() => resolve(path)),
+        realpath(info.rootPath).catch(() => resolve(info.rootPath))
+      ])
+      return (
+        normalizeRuntimePathForComparison(resolvedRoot) ===
+        normalizeRuntimePathForComparison(resolvedSelected)
+      )
+    }
   }
   const buildResult = (selectedPathKind: NestedRepoScanResult['selectedPathKind']) => ({
     selectedPath: args.path,
