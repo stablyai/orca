@@ -102,7 +102,7 @@ describe('sidebar batch worktree deletion', () => {
     useAppStore.setState({
       worktreesByRepo: { [repoId]: worktrees },
       removeWorktree: async ({ id, executionHostId }) => {
-        useAppStore.getState().clearWorktreeDeleteState(id, executionHostId)
+        useAppStore.getState().clearWorktreeDeleteState(id, executionHostId ?? undefined)
         return failures.has(composeWorktreeHostIdentity(executionHostId ?? undefined, id))
           ? { ok: false, error: 'Removal failed' }
           : { ok: true }
