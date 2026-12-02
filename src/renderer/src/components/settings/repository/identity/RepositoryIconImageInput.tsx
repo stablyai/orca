@@ -11,7 +11,7 @@ export function RepositoryIconImageInput({
   onImage
 }: {
   disabled?: boolean
-  onImage: (icon: RepoIcon) => void | Promise<boolean>
+  onImage: (icon: RepoIcon) => Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
   const mounted = useMountedRef()
@@ -29,10 +29,12 @@ export function RepositoryIconImageInput({
     setBusy(true)
     setError(false)
     void repositoryIconFromImage(file)
-      .then((icon) => (mounted.current ? onImage(icon) : undefined))
-      .then((saved) => {
-        if (mounted.current && saved === false) {
-          setError(true)
+      .then(async (icon) => {
+        if (mounted.current) {
+          const saved = await onImage(icon)
+          if (mounted.current && !saved) {
+            setError(true)
+          }
         }
       })
       .catch(() => {
@@ -89,7 +91,8 @@ export function RepositoryIconImageInput({
         type="button"
         variant="outline"
         disabled={disabled || busy}
-        className="h-auto min-h-12 w-full justify-start gap-2.5 border-dashed py-2"
+        size="lg"
+        className="w-full justify-start"
         onClick={() => inputRef.current?.click()}
         onDragOver={(event) => {
           if (event.dataTransfer.types.includes('Files')) {

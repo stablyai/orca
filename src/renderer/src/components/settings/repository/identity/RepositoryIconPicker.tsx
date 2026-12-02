@@ -54,7 +54,7 @@ export function RepositoryIconPicker({
   updateRepo
 }: {
   repo: Repo
-  updateRepo: (repoId: string, updates: RepoAppearanceUpdate) => void | Promise<boolean>
+  updateRepo: (repoId: string, updates: RepoAppearanceUpdate) => Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
   const actions = useRepositoryIconActions(repo, updateRepo)

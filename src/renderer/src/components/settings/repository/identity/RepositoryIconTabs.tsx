@@ -26,7 +26,7 @@ type RepositoryIconTabsProps = {
   selectedLucideName: string | null
   selectedEmoji: string
   loadingGitHub: boolean
-  onSetIcon: (repoIcon: RepoIcon | null) => void | Promise<boolean>
+  onSetIcon: (repoIcon: RepoIcon | null) => Promise<boolean>
   onUseGitHubAvatar: () => void
 }
 
@@ -48,7 +48,7 @@ export function RepositoryIconTabs({
   }
 
   return (
-    <Tabs defaultValue={initialTab} className="gap-3" data-project-icon-paste="">
+    <Tabs defaultValue={initialTab} data-project-icon-paste="">
       <TabsList variant="line" className="h-8">
         <TabsTrigger value="letters" className="h-7">
           {t('auto.components.repo.ProjectPeek.styleLetters', 'Letters')}
