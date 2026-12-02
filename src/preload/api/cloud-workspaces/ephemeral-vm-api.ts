@@ -10,6 +10,7 @@ import type {
 import type { EphemeralVmFailure } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import type { PendingVmCheckout } from '../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
 import type { OpenShellAccessRequestList } from '../../../shared/remote-runtime/openshell/openshell-access-requests'
+import type { OpenShellSetupStatus } from '../../../shared/remote-runtime/openshell/openshell-setup-status'
 
 export type EphemeralVmApi = {
   listRecipes: (args: { repoId: string }) => Promise<{
@@ -102,4 +103,6 @@ export type EphemeralVmApi = {
     decision: 'approve' | 'reject'
     reason?: string
   }) => Promise<{ ok: true } | { ok: false; error: string }>
+  /** CLI, gateways and connection state for the OpenShell settings; `gateway` empty = active. */
+  checkOpenShellSetup: (args: { gateway: string }) => Promise<OpenShellSetupStatus>
 }

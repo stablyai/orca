@@ -34,4 +34,23 @@ describe('OpenShell known_hosts entries', () => {
     await forgetKnownHost(ALIAS, file)
     expect(await readFile(file, 'utf8')).toBe(`${USER_ENTRIES}\n`)
   })
+
+  // Two workspaces starting and one being deleted at once must not drop each other's keys.
+  it('keeps every key when records and removals run concurrently', async () => {
+    dir = await mkdtemp(path.join(tmpdir(), 'openshell-known-hosts-'))
+    const file = path.join(dir, 'known_hosts')
+    const alias = (kind: string, index: number): string => `openshell-orca-${kind}${index}.default`
+    const indexes = Array.from({ length: 10 }, (_, index) => index)
+    await writeFile(file, indexes.map((i) => `${alias('old', i)} ssh-ed25519 AAAAold\n`).join(''))
+
+    await Promise.all(
+      indexes.flatMap((i) => [
+        forgetKnownHost(alias('old', i), file),
+        recordKnownHostEntries(alias('new', i), [`${alias('new', i)} ssh-ed25519 AAAAnew`], file)
+      ])
+    )
+
+    const lines = (await readFile(file, 'utf8')).trim().split('\n').sort()
+    expect(lines).toEqual(indexes.map((i) => `${alias('new', i)} ssh-ed25519 AAAAnew`).sort())
+  })
 })
