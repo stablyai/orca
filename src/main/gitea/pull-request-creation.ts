@@ -17,14 +17,10 @@ import { hostedReviewCreateErrorText } from '../source-control/hosted-review-cre
 import type { ForgeReviewCreationOptions } from '../source-control/forge-provider'
 import { getHostedReviewLocalGitOptions } from '../source-control/hosted-review-git-options'
 import { readHostedPullRequestTemplate } from '../source-control/pull-request-template'
-import {
-  getGiteaAuthConfig,
-  giteaApiBaseUrlForRepo,
-  giteaAuthHeadersForBaseUrl
-} from './auth-config'
 import { getGiteaPullRequestForBranch, invalidateGiteaPullRequestScanForRepo } from './client'
 import { mapGiteaPullRequest, type RawGiteaPullRequest } from './pull-request-mappers'
-import { getGiteaRepoRef, type GiteaRepoRef } from './repository-ref'
+import { getGiteaRepoRef, type GiteaLocalGitOptions, type GiteaRepoRef } from './repository-ref'
+import { giteaApiUrl, resolveGiteaAuth } from './requests/gitea-request'
 
 const CREATE_REQUEST_TIMEOUT_MS = 60_000
 
@@ -187,7 +183,7 @@ export async function createGiteaPullRequest(
   try {
     const targetBaseUrl = await giteaApiBaseUrlForRepo(repo)
     const raw = await requestHostedReviewJson<RawGiteaPullRequest>(
-      apiUrl(targetBaseUrl, `/repos/${encodedRepoPath(repo)}/pulls`),
+      giteaApiUrl(auth.apiBaseUrl, `/repos/${encodedRepoPath(repo)}/pulls`),
       {
         method: 'POST',
         headers: {
@@ -195,6 +191,8 @@ export async function createGiteaPullRequest(
           'Content-Type': 'application/json',
           ...giteaAuthHeadersForBaseUrl(targetBaseUrl, await getGiteaAuthConfig())
         },
+        // A token never follows a redirect, like every other Gitea request.
+        redirect: auth.token ? 'error' : 'follow',
         body: JSON.stringify(requestBody)
       },
       CREATE_REQUEST_TIMEOUT_MS
