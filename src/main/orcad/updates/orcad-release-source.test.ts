@@ -172,6 +172,31 @@ describe('orcad release source', () => {
     ).toThrow(/Conflicting SHA-256/)
   })
 
+  it('cancels a checksum manifest when the streamed bytes exceed 64 KiB', async () => {
+    const encoder = new TextEncoder()
+    const oversized = encoder.encode(`#${' '.repeat(40 * 1024)}\n`)
+    let cancelled = false
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(oversized)
+        controller.enqueue(oversized)
+        controller.enqueue(encoder.encode(`${digest}  ${asset}\n`))
+        controller.close()
+      },
+      cancel() {
+        cancelled = true
+      }
+    })
+    await expect(
+      resolveOrcadReleaseTarget({
+        arch: 'x64',
+        targetTag: 'v1.4.300',
+        fetcher: async () => new Response(body)
+      })
+    ).rejects.toThrow(/65536 byte limit/)
+    expect(cancelled).toBe(true)
+  })
+
   it('downloads the exact pinned release and keeps unpinned lookup on the stable release', async () => {
     const baseUrl = await startServer((req, res) => {
       switch (req.url ?? '') {
