@@ -1,3 +1,4 @@
+import { once } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -5,10 +6,12 @@ import WebSocket from 'ws'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createDefaultLocalOrcaProfile } from '../../../../../shared/orca-profiles/orca-profiles'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
+import { createPairedE2EEClientHandshake } from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
 import { pairedRuntimeConnectionFromOffer } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { parsePairingCode } from '../../../../../shared/remote-runtime/pairing/pairing'
+import { WEB_RUNTIME_CLIENT_CAPABILITIES } from '../../../../../shared/remote-runtime/protocol/web-runtime-client-capabilities'
 import { RemoteRuntimeRequestConnection } from '../../../../../shared/remote-runtime/requests/remote-runtime-request-connection'
-import { WebRuntimeConnectionTransport } from '../../../../../renderer/src/web/runtime/client/web-runtime-connection-transport'
 import { ArtifactCloudService } from '../../../../artifacts/artifact-cloud-service'
 import { initializeActiveTeamProfile } from '../../../../orca-profiles/cloud-auth/active-team-capabilities'
 import { Store } from '../../../../persistence/loading-store/store'
@@ -42,7 +45,6 @@ beforeEach(() => {
 
 afterEach(async () => {
   initializeActiveTeamProfile(directory, createDefaultLocalOrcaProfile(1))(undefined)
-  vi.unstubAllGlobals()
   await closeTestStores()
   rmSync(directory, { recursive: true, force: true })
 })
@@ -75,6 +77,16 @@ function makeHost() {
   }
 }
 
+async function exchange(socket: WebSocket, message: string): Promise<string> {
+  const reply = once(socket, 'message', { signal: AbortSignal.timeout(5_000) })
+  socket.send(message)
+  const [data]: unknown[] = await reply
+  if (!Buffer.isBuffer(data)) {
+    throw new Error('Expected a WebSocket message')
+  }
+  return data.toString('utf8')
+}
+
 it('refuses publishing changes from a browser and persists paired desktop consent', async () => {
   const { runtime, startArtifacts, readPersistedGrant, call } = makeHost()
   await expect(call(paired, 'settings.update', patch)).resolves.toMatchObject({
@@ -103,25 +115,37 @@ it('refuses publishing changes from a browser and persists paired desktop consen
       throw new Error('Test pairing unavailable')
     }
     const connection = pairedRuntimeConnectionFromOffer(pairing)
-    vi.stubGlobal(
-      'WebSocket',
-      class extends WebSocket {
-        constructor(url: string) {
-          super(url, { origin: 'https://orca.example.test' })
-        }
-      }
-    )
-    const browser = new WebRuntimeConnectionTransport(connection, {
-      now: Date.now,
-      isDocumentVisible: () => true
+    const handshake = createPairedE2EEClientHandshake({
+      primitives: NODE_PAIRED_E2EE_PRIMITIVES,
+      hostPublicKeyB64: connection.hostPublicKeyB64,
+      framing: 'v2',
+      transport: 'direct',
+      v2TokenCapabilities: true
     })
+    const browser = new WebSocket(connection.endpoint, { origin: 'https://orca.example.test' })
     const desktop = new RemoteRuntimeRequestConnection(connection)
     try {
-      await expect(browser.call('settings.get')).resolves.toMatchObject({
+      await once(browser, 'open', { signal: AbortSignal.timeout(5_000) })
+      expect(handshake.acceptReadyText(await exchange(browser, handshake.helloText()))).toBe(
+        'accepted'
+      )
+      const auth = await handshake.sealAuth(connection.credential, {
+        clientCapabilities: WEB_RUNTIME_CLIENT_CAPABILITIES
+      })
+      const authentication = handshake.channel.openText(await exchange(browser, auth))
+      expect(handshake.classifyAuthReply(authentication ?? '')).toMatchObject({
+        kind: 'authenticated'
+      })
+
+      async function callBrowser(method: string, params?: unknown): Promise<unknown> {
+        const request = handshake.channel.sealText(JSON.stringify({ id: method, method, params }))
+        return JSON.parse(handshake.channel.openText(await exchange(browser, request)) ?? '')
+      }
+      await expect(callBrowser('settings.get')).resolves.toMatchObject({
         ok: true,
         result: { settings: { artifactSharingEnabled: false, artifactSharingBlockedByTeam: false } }
       })
-      await expect(browser.call('settings.update', patch)).resolves.toMatchObject({
+      await expect(callBrowser('settings.update', patch)).resolves.toMatchObject({
         ok: false,
         error: {
           code: 'invalid_argument',
