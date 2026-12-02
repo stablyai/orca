@@ -112,8 +112,9 @@ function stringArrayEqual(a: readonly string[], b: readonly string[]): boolean {
 
 /** Compares collection fields by value so hydration does not produce redundant persistence writes from new identities. */
 function writeFieldEqual(field: keyof PersistedUIWriteBaseline, a: unknown, b: unknown): boolean {
-  if (field === 'gitGraphFiltersByWorktree') {
-    // Same equality as hydration, so a key-order-only difference is never unsaved.
+  if (field === 'gitGraphFiltersByWorktree' || field === 'agentTaskGroupsByWorkspace') {
+    // Same equality as hydration, so a key-order-only difference is never unsaved, and a hydrated
+    // copy with new references but the same groups never writes them again.
     return persistedUIValuesEqual(a, b)
   }
   if (

@@ -8,6 +8,7 @@ import {
   setAgentTaskGroupCollapsed,
   setAgentTaskGroupFolder,
   setAgentTaskGroupsListCollapsed,
+  MAX_AGENT_TASK_GROUP_WORKSPACES,
   type AgentTaskGroupsByWorkspace,
   type WorkspaceAgentTaskGroups
 } from '../../../../../shared/agent-task-groups/agent-task-groups'
@@ -53,6 +54,35 @@ export function createAgentTaskGroupActions(
       return { agentTaskGroupsByWorkspace: map }
     })
 
+  /** Whether each workspace's host last confirmed keeping groups, and its writes still in flight. */
+  const hostConfirmedKeepsGroups = new Map<string, boolean>()
+  const pendingHostWrites = new Map<string, number>()
+  const showSaveRefused = (): void => {
+    toast.error(
+      translate(
+        'auto.store.slices.ui.agentTaskGroupActions.saveRefused',
+        "Couldn't save the task group change on this workspace's host."
+      )
+    )
+  }
+  /** A refused edit kept on this device, unless that would exceed the device's workspace cap. */
+  const keepRefusedOnThisDevice = (
+    workspaceKey: string,
+    next: WorkspaceAgentTaskGroups | null
+  ): void => {
+    const map = get().agentTaskGroupsByWorkspace
+    if (
+      next &&
+      !(workspaceKey in map) &&
+      Object.keys(map).length >= MAX_AGENT_TASK_GROUP_WORKSPACES
+    ) {
+      // Normalization would drop this entry on the next load, so say so instead of keeping it.
+      showSaveRefused()
+      return
+    }
+    setOnThisDevice(workspaceKey, next)
+  }
+
   /** Saves the workspace's whole set with its host; true when the update changed anything. */
   const apply = (
     workspaceKey: string,
@@ -79,7 +109,21 @@ export function createAgentTaskGroupActions(
       setOnThisDevice(workspaceKey, next)
       return true
     }
-    const hostKeepsGroups = hostRow.agentTaskGroups !== undefined
+    // Why: the meta update writes the row at once, so a second edit in flight must not read that
+    // optimistic value as the host keeping groups. Use what the host confirmed before any pending write.
+    const pending = pendingHostWrites.get(workspaceKey) ?? 0
+    if (pending === 0) {
+      hostConfirmedKeepsGroups.set(workspaceKey, hostRow.agentTaskGroups !== undefined)
+    }
+    pendingHostWrites.set(workspaceKey, pending + 1)
+    const settleWrite = (): void => {
+      const left = (pendingHostWrites.get(workspaceKey) ?? 1) - 1
+      if (left > 0) {
+        pendingHostWrites.set(workspaceKey, left)
+      } else {
+        pendingHostWrites.delete(workspaceKey)
+      }
+    }
     // The meta update shows the change at once and reverts it itself if the host refuses.
     void state
       .updateWorktreeMeta(
@@ -88,24 +132,21 @@ export function createAgentTaskGroupActions(
         executionHostId ? { executionHostId } : undefined
       )
       .then((result) => {
+        settleWrite()
         if (result.ok) {
           // The host's copy now stands for this device's.
+          hostConfirmedKeepsGroups.set(workspaceKey, true)
           setOnThisDevice(workspaceKey, null)
           return
         }
-        if (hostKeepsGroups) {
+        if (hostConfirmedKeepsGroups.get(workspaceKey)) {
           // Why: the sidebar shows the host's groups, so a device copy of a refused edit would stay hidden.
-          toast.error(
-            translate(
-              'auto.store.slices.ui.agentTaskGroupActions.saveRefused',
-              "Couldn't save the task group change on this workspace's host."
-            )
-          )
+          showSaveRefused()
           return
         }
         // A host too old to keep groups leaves them on this device.
-        setOnThisDevice(workspaceKey, next)
-      })
+        keepRefusedOnThisDevice(workspaceKey, next)
+      }, settleWrite)
     return true
   }
 

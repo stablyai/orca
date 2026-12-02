@@ -50,6 +50,8 @@ export function moveDeviceAgentTaskGroupsToHosts(store: GroupStore): void {
       )
       .then((result) => {
         if (!result.ok) {
+          // The device copy stays; a later call may offer it again.
+          offeredToHost.delete(workspaceKey)
           return
         }
         store.setState((s) => {
@@ -61,5 +63,6 @@ export function moveDeviceAgentTaskGroupsToHosts(store: GroupStore): void {
           return { agentTaskGroupsByWorkspace: map }
         })
       })
+      .catch(() => offeredToHost.delete(workspaceKey))
   }
 }

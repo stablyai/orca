@@ -13,10 +13,17 @@ function fakeState(fields: Record<string, unknown>): AppState {
 }
 const WORKTREE = 'repo-1::/work/courses'
 
-function harness(options: { listed: boolean; hostSaves: boolean }) {
+function harness(options: { listed: boolean; hostSaves: boolean; showsBeforeRefusing?: boolean }) {
   const updateWorktreeMeta = vi.fn(
     async (_id: string, updates: Record<string, unknown>, _options?: unknown) => {
       if (!options.hostSaves) {
+        if (options.showsBeforeRefusing) {
+          // Like the meta update: the row shows the change until the host's refusal reverts it.
+          const listed = state.worktreesByRepo
+          state.worktreesByRepo = { 'repo-1': [{ ...listed['repo-1'][0], ...updates }] }
+          await Promise.resolve()
+          state.worktreesByRepo = listed
+        }
         return { ok: false as const, error: 'old host' }
       }
       // Mirrors the meta update's optimistic write onto the listed row.
@@ -66,6 +73,16 @@ describe('task groups kept with the workspace on its host', () => {
     const h = harness({ listed: true, hostSaves: false })
     h.actions.createAgentTaskGroup(KEY, 'stage4', null)
     await vi.waitFor(() => expect(h.deviceGroups()[KEY]?.groups).toHaveLength(1))
+  })
+
+  it('keeps rapid edits on this device when an old host refuses each of them', async () => {
+    const h = harness({ listed: true, hostSaves: false, showsBeforeRefusing: true })
+    h.actions.createAgentTaskGroup(KEY, 'stage4', null)
+    h.actions.createAgentTaskGroup(KEY, 'PA5', null)
+    await vi.waitFor(() => expect(h.updateWorktreeMeta).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() =>
+      expect(h.deviceGroups()[KEY]?.groups.map((group) => group.name)).toEqual(['stage4', 'PA5'])
+    )
   })
 
   it('keeps groups on this device for a workspace no host lists', () => {
