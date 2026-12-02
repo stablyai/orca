@@ -41,8 +41,8 @@ import { BotTidyUpSlots, TidyUpReads } from './bot-tidy-up-slots'
 import { readTidyUpHome } from './bot-memory-tidy-up-home-reads'
 import {
   readTidyUpChats,
+  settleTidyUpWindow,
   tearDownTidyUp,
-  throughWait,
   tidyUpWindow,
   type TidyUpWindow
 } from './bot-memory-tidy-up-window'
@@ -234,19 +234,19 @@ export class BotTidyUpRunner {
       // the run, and only its end frees the slot, so no cut-off run can start late beside others.
       reads = new TidyUpReads(this.deps.power, TIDY_UP_RUN_LIMIT_MS)
       // Memory is read with the slot held, so a long wait never works from an old copy.
-      const home = await readTidyUpHome(reads, this.deps, folder, window.pilot)
+      const home = await readTidyUpHome(reads, this.deps, folder)
       const { memory, files, names } = home
+      // The marker read under the slot settles the mode: a flip while waiting re-selects that
+      // mode's window, so a draft or a pending pilot window is never overwritten unread.
       pilot = home.pilot
-      // A Tidy now that waited reads again, so chats spoken while it waited are in it.
-      if (waiting.now && this.deps.now() > readAt) {
-        readAt = this.deps.now()
-        window = throughWait(window, readAt)
-        chats = await reads.read(readTidyUpChats(this.deps, bot, window))
-        if (chats === null) {
-          return stop(TIDY_UP_FAILURES.unreadChats)
-        }
-        chatCount = chats.length
+      const waited = waiting.now && this.deps.now() > readAt ? this.deps.now() : null
+      readAt = waited ?? readAt
+      window = settleTidyUpWindow(at, window, scanStart, startedAt, pilot, waited)
+      chats = await reads.read(readTidyUpChats(this.deps, bot, window))
+      if (chats === null) {
+        return stop(TIDY_UP_FAILURES.unreadChats)
       }
+      chatCount = chats.length
       sessionIds = chats.map((chat) => chat.sessionId)
       reads.end()
       // The bot as it is after the wait and every read, as near the start as it can be: an owner

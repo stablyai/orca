@@ -47,6 +47,20 @@ export function throughWait(window: TidyUpWindow, now: number): TidyUpWindow {
   return window.pending ? window : { ...window, until: now }
 }
 
+/** The window a run reads once the marker read under its slot settles the mode: a flip while
+ *  waiting re-selects that mode's window, and a Tidy now that waited reads to `waited`. */
+export function settleTidyUpWindow(
+  at: BotTidyUpState,
+  window: TidyUpWindow,
+  scanStart: number,
+  startedAt: number,
+  pilot: boolean,
+  waited: number | null
+): TidyUpWindow {
+  const settled = window.pilot === pilot ? window : tidyUpWindow(at, scanStart, startedAt, pilot)
+  return waited === null ? settled : throughWait(settled, waited)
+}
+
 /** The window's chats; null when they could not be read, so the watermark stays for a later run. */
 export function readTidyUpChats(
   deps: Pick<BotTidyUpRunnerDeps, 'newChats'>,
