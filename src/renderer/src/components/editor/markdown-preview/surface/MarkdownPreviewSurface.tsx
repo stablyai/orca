@@ -119,6 +119,9 @@ export function MarkdownPreviewSurface({
     <div className="markdown-preview-shell">
       {showTableOfContents ? (
         <MarkdownTableOfContentsPanel
+          key={scrollCacheKey}
+          stateKey={scrollCacheKey}
+          itemsReady={!largePreview || documentState.status === 'ready'}
           virtualized={largePreview}
           items={
             largePreview
