@@ -4,6 +4,7 @@ import type {
   AccountDeletionPreviewResult,
   AccountDeletionStartResult
 } from '../../../shared/orca-profiles/account-deletion'
+import type { OrcaProfileAuthStatus } from '../../../shared/orca-profiles/orca-profiles'
 
 const mockState = vi.hoisted(
   (): {
@@ -43,8 +44,22 @@ function createFakeWindow(options: { visible?: boolean; minimized?: boolean } = 
   } as unknown as BrowserWindow
 }
 
+const SIGNED_IN_AUTH_STATUS: OrcaProfileAuthStatus = {
+  activeProfileId: 'local-default',
+  configured: true,
+  state: 'connected',
+  persistence: 'encrypted',
+  cloud: {
+    cloudProfileId: 'prof_1',
+    userId: 'usr_1',
+    email: 'Jane@Example.com',
+    linkedAt: 1
+  }
+}
+
 describe('orcaProfiles account deletion IPC security boundary', () => {
   let handlers: Map<string, Handler>
+  let getAuthStatus: ReturnType<typeof vi.fn<() => OrcaProfileAuthStatus>>
   let accountDeletionPreview: ReturnType<typeof vi.fn<() => Promise<AccountDeletionPreviewResult>>>
   let accountDeletionStart: ReturnType<
     typeof vi.fn<(email: string) => Promise<AccountDeletionStartResult>>
@@ -54,12 +69,13 @@ describe('orcaProfiles account deletion IPC security boundary', () => {
 
   beforeEach(() => {
     handlers = new Map<string, Handler>()
+    getAuthStatus = vi.fn<() => OrcaProfileAuthStatus>(() => SIGNED_IN_AUTH_STATUS)
     accountDeletionPreview = vi.fn<() => Promise<AccountDeletionPreviewResult>>()
     accountDeletionStart = vi.fn<(email: string) => Promise<AccountDeletionStartResult>>()
     mockState.senderWindow = createFakeWindow()
     mockState.showMessageBox.mockReset()
     registerOrcaProfileAccountDeletionHandlers(
-      { accountDeletionPreview, accountDeletionStart },
+      { getAuthStatus, accountDeletionPreview, accountDeletionStart },
       {
         handle: (channel, handler) => {
           handlers.set(channel, handler)
@@ -90,7 +106,21 @@ describe('orcaProfiles account deletion IPC security boundary', () => {
     expect(accountDeletionStart).not.toHaveBeenCalled()
   })
 
-  it('passes only the trimmed email to main-process start after native confirmation succeeds', async () => {
+  it('rejects renderer-supplied email that differs from the signed-in account before showing a native dialog', async () => {
+    const start = handlers.get('orcaProfiles:accountDeletionStart')!
+
+    const result = await start(fakeEvent, { email: 'someone-else@example.com' })
+
+    expect(result).toEqual({
+      status: 'failed',
+      error: 'email_mismatch',
+      errorCode: 'email_mismatch'
+    })
+    expect(mockState.showMessageBox).not.toHaveBeenCalled()
+    expect(accountDeletionStart).not.toHaveBeenCalled()
+  })
+
+  it('shows and submits the canonical signed-in email after native confirmation succeeds', async () => {
     mockState.showMessageBox.mockResolvedValue({ response: 0, checkboxChecked: false })
     accountDeletionStart.mockResolvedValue({ status: 'deleting' })
     const start = handlers.get('orcaProfiles:accountDeletionStart')!
@@ -101,7 +131,13 @@ describe('orcaProfiles account deletion IPC security boundary', () => {
     })
 
     expect(result).toEqual({ status: 'deleting' })
-    expect(accountDeletionStart).toHaveBeenCalledWith('jane@example.com')
+    expect(mockState.showMessageBox).toHaveBeenCalledWith(
+      mockState.senderWindow,
+      expect.objectContaining({
+        message: 'Delete Orca account Jane@Example.com?'
+      })
+    )
+    expect(accountDeletionStart).toHaveBeenCalledWith('Jane@Example.com')
   })
 
   it('rejects missing email before showing a native dialog', async () => {

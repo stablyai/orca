@@ -1,6 +1,5 @@
 import type React from 'react'
 import {
-  AlertCircle,
   BookOpen,
   Bot,
   Cloud,
@@ -23,20 +22,7 @@ import type {
 import { Button } from '@/components/ui/button'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-
-export const ACCOUNT_DELETION_SUPPORT_EMAIL = 'help@stably.ai'
-export const ACCOUNT_DELETION_SUPPORT_MAILTO = `mailto:${ACCOUNT_DELETION_SUPPORT_EMAIL}`
-
-export function SupportEmailLink(): React.JSX.Element {
-  return (
-    <a
-      href={ACCOUNT_DELETION_SUPPORT_MAILTO}
-      className="text-foreground underline underline-offset-2 transition-opacity hover:opacity-80"
-    >
-      {ACCOUNT_DELETION_SUPPORT_EMAIL}
-    </a>
-  )
-}
+import { ACCOUNT_DELETION_SUPPORT_MAILTO, SupportEmailLink } from './DeleteAccountErrorNotices'
 
 export function AccountDeletionCheckingBox(): React.JSX.Element {
   const t = useTranslate()
@@ -283,27 +269,6 @@ export function AccountDeletionSummaryBox({
             )}
           />
         </div>
-      </div>
-    </div>
-  )
-}
-
-export function AccountDeletionErrorNotice({
-  title,
-  detail
-}: {
-  title: string
-  detail: React.ReactNode
-}): React.JSX.Element {
-  return (
-    <div
-      role="alert"
-      className="flex items-start gap-3 rounded-lg border border-border bg-muted/20 px-3.5 py-3"
-    >
-      <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
-      <div className="min-w-0 flex-1">
-        <p className="text-[13px] font-medium leading-5">{title}</p>
-        <p className="mt-0.5 text-xs leading-[18px] text-muted-foreground">{detail}</p>
       </div>
     </div>
   )

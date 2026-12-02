@@ -22,18 +22,20 @@ import { useAppStore } from '@/store/index'
 import {
   AccountDeletionBlockersBox,
   AccountDeletionCheckingBox,
-  AccountDeletionErrorNotice,
-  AccountDeletionSummaryBox,
-  SupportEmailLink
+  AccountDeletionSummaryBox
 } from './DeleteAccountDialogContent'
+import {
+  AccountDeletionPreviewErrorNotice,
+  AccountDeletionSubmitFailureNotice,
+  type AccountDeletionPreviewErrorReason,
+  type AccountDeletionSubmitFailure
+} from './DeleteAccountErrorNotices'
 
 type PreviewPhase =
   | { kind: 'loading' }
   | { kind: 'blocked'; preview: AccountDeletionPreview }
   | { kind: 'ready'; preview: AccountDeletionPreview }
-  | { kind: 'preview-error'; reason: 'rate-limited' | 'reconnect-required' | 'failed' }
-
-type SubmitFailure = 'rate-limited' | 'before-freeze' | 'after-freeze'
+  | { kind: 'preview-error'; reason: AccountDeletionPreviewErrorReason }
 
 function emailsMatch(typed: string, accountEmail: string): boolean {
   const normalizedTyped = typed.trim().toLowerCase()
@@ -77,78 +79,28 @@ async function openBlockingTeamConsole(
   }
 }
 
-function PreviewErrorNotice({
-  reason
-}: {
-  reason: 'rate-limited' | 'reconnect-required' | 'failed'
-}): React.JSX.Element {
-  const t = useTranslate()
-  const title =
-    reason === 'rate-limited'
-      ? t('settings.deleteAccount.error.rateLimitedTitle', 'Too many requests')
-      : reason === 'reconnect-required'
-        ? t('settings.deleteAccount.error.expiredTitle', 'Your session expired')
-        : t('settings.deleteAccount.error.previewTitle', 'Couldn’t check your account')
-  const detail =
-    reason === 'rate-limited' ? (
-      t('settings.deleteAccount.error.rateLimitedDetail', 'Wait a minute and try again.')
-    ) : reason === 'reconnect-required' ? (
-      t('settings.deleteAccount.error.expiredDetail', 'Sign in again to delete your account.')
-    ) : (
-      <Trans
-        i18n={i18n}
-        i18nKey="settings.deleteAccount.error.previewDetail"
-        defaults="Try again, or email <mail>help@stably.ai</mail>."
-        components={{ mail: <SupportEmailLink /> }}
-      />
-    )
-  return <AccountDeletionErrorNotice title={title} detail={detail} />
-}
-
-function SubmitFailureNotice({ failure }: { failure: SubmitFailure }): React.JSX.Element {
-  const t = useTranslate()
-  if (failure === 'rate-limited') {
-    return (
-      <AccountDeletionErrorNotice
-        title={t('settings.deleteAccount.error.rateLimitedTitle', 'Too many requests')}
-        detail={t(
-          'settings.deleteAccount.error.startRateLimitedDetail',
-          'Nothing was changed. Wait a minute and try again.'
-        )}
-      />
+function previewAnnouncementText(phase: PreviewPhase, t: Translate): string {
+  if (phase.kind === 'loading') {
+    return t('settings.deleteAccount.checking', 'Checking what’s tied to your account…')
+  }
+  if (phase.kind === 'blocked') {
+    return phase.preview.teams.length > 0
+      ? t(
+          'settings.deleteAccount.teamBlockedDescription',
+          'Self-serve deletion is for accounts that aren’t in a team.'
+        )
+      : t(
+          'settings.deleteAccount.blocker.manualTitle',
+          'We can’t delete this account automatically'
+        )
+  }
+  if (phase.kind === 'ready') {
+    return t(
+      'settings.deleteAccount.readyAnnouncement',
+      'Account check finished. Review what will be deleted and type your email to confirm.'
     )
   }
-  if (failure === 'after-freeze') {
-    return (
-      <AccountDeletionErrorNotice
-        title={t(
-          'settings.deleteAccount.error.afterFreezeTitle',
-          'Deletion started, but something went wrong'
-        )}
-        detail={
-          <Trans
-            i18n={i18n}
-            i18nKey="settings.deleteAccount.error.afterFreezeDetail"
-            defaults="Your account is locked. We’ve been notified and will finish it. Questions: <mail>help@stably.ai</mail>."
-            components={{ mail: <SupportEmailLink /> }}
-          />
-        }
-      />
-    )
-  }
-  return (
-    <AccountDeletionErrorNotice
-      title={t('settings.deleteAccount.error.startTitle', 'Couldn’t start the deletion')}
-      detail={
-        <Trans
-          i18n={i18n}
-          i18nKey="settings.deleteAccount.error.startDetail"
-          defaults="Nothing was changed. Try again, or email <mail>help@stably.ai</mail>."
-          components={{ mail: <SupportEmailLink /> }}
-        />
-      }
-    />
-  )
+  return ''
 }
 
 function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React.JSX.Element {
@@ -163,7 +115,7 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
   const [phase, setPhase] = useState<PreviewPhase>({ kind: 'loading' })
   const [typedEmail, setTypedEmail] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  const [submitFailure, setSubmitFailure] = useState<SubmitFailure | null>(null)
+  const [submitFailure, setSubmitFailure] = useState<AccountDeletionSubmitFailure | null>(null)
   const [openingTeamId, setOpeningTeamId] = useState<string | null>(null)
   const previewRequestIdRef = useRef(0)
   // After a post-freeze failure, keep the dialog open to read, then sign out on dismiss/unmount.
@@ -174,7 +126,7 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
       return
     }
     signOutOnDismissRef.current = false
-    void signOutCurrentOrcaProfile({ silent: true })
+    void signOutCurrentOrcaProfile({ suppressSuccessToast: true })
   }, [signOutCurrentOrcaProfile])
 
   useEffect(() => () => finishPendingSignOut(), [finishPendingSignOut])
@@ -238,14 +190,16 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
   const activePreview = phase.kind === 'ready' || phase.kind === 'blocked' ? phase.preview : null
   const displayEmail = activePreview?.email || fallbackEmail
   const isPostFreezeFailure = submitFailure === 'after-freeze'
+  const isUnknownOutcome = submitFailure === 'unknown-outcome'
+  const deleteLocked = isPostFreezeFailure || isUnknownOutcome
   const canDelete =
     phase.kind === 'ready' &&
     !submitting &&
-    !isPostFreezeFailure &&
+    !deleteLocked &&
     emailsMatch(typedEmail, phase.preview.email)
 
   const handleConfirmDelete = async (): Promise<void> => {
-    if (phase.kind !== 'ready' || submitting || isPostFreezeFailure) {
+    if (phase.kind !== 'ready' || submitting || deleteLocked) {
       return
     }
     const confirmedEmail = phase.preview.email
@@ -261,22 +215,33 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
       if (!mountedRef.current) {
         return
       }
-      setSubmitting(false)
       if (result.status === 'cancelled') {
+        setSubmitting(false)
         return
       }
       if (result.status === 'deleting') {
-        onClose()
-        void signOutCurrentOrcaProfile({ silent: true })
+        const signOutResult = await signOutCurrentOrcaProfile({ suppressSuccessToast: true })
+        if (mountedRef.current) {
+          setSubmitting(false)
+          onClose()
+        }
+        const signedOut = Boolean(signOutResult && signOutResult.auth.state !== 'connected')
         toast.success(t('settings.deleteAccount.toast.title', 'Deleting your Orca account'), {
-          description: t(
-            'settings.deleteAccount.toast.description',
-            'You’re signed out. We’ve emailed {{email}}. It finishes within a couple of hours.',
-            { email: confirmedEmail }
-          )
+          description: signedOut
+            ? t(
+                'settings.deleteAccount.toast.description',
+                'You’re signed out. We’ve emailed {{email}}. It finishes within a couple of hours.',
+                { email: confirmedEmail }
+              )
+            : t(
+                'settings.deleteAccount.toast.descriptionSignOutFailed',
+                'We’ve emailed {{email}}. It finishes within a couple of hours. Sign out manually to clear this device.',
+                { email: confirmedEmail }
+              )
         })
         return
       }
+      setSubmitting(false)
       if (result.status === 'started_with_problem') {
         setSubmitFailure('after-freeze')
         signOutOnDismissRef.current = true
@@ -286,20 +251,28 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
         void loadPreview()
         return
       }
+      if (result.errorCode === 'unknown_outcome') {
+        setSubmitFailure('unknown-outcome')
+        return
+      }
       setSubmitFailure(result.errorCode === 'rate_limited' ? 'rate-limited' : 'before-freeze')
     } catch {
       if (mountedRef.current) {
         setSubmitting(false)
-        setSubmitFailure('before-freeze')
+        setSubmitFailure('unknown-outcome')
       }
     }
   }
 
   const isTeamBlocked = phase.kind === 'blocked' && phase.preview.teams.length > 0
+  const statusAnnouncement = previewAnnouncementText(phase, t)
 
   return (
     <Dialog open onOpenChange={(nextOpen) => (!nextOpen ? requestClose() : undefined)}>
       <DialogContent surface="security" scrollable busy={submitting} className="sm:max-w-[520px]">
+        <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+          {statusAnnouncement}
+        </div>
         <DialogHeader>
           <DialogTitle>
             {t('settings.deleteAccount.dialogTitle', 'Delete your Orca account?')}
@@ -335,7 +308,9 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
             onOpenTeam={handleOpenTeam}
           />
         ) : null}
-        {phase.kind === 'preview-error' ? <PreviewErrorNotice reason={phase.reason} /> : null}
+        {phase.kind === 'preview-error' ? (
+          <AccountDeletionPreviewErrorNotice reason={phase.reason} />
+        ) : null}
 
         {phase.kind === 'ready' ? (
           <form
@@ -367,11 +342,11 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
                 autoFocus
                 placeholder={phase.preview.email}
                 value={typedEmail}
-                disabled={submitting || isPostFreezeFailure}
+                disabled={submitting || deleteLocked}
                 onChange={(event) => setTypedEmail(event.target.value)}
               />
             </div>
-            {submitFailure ? <SubmitFailureNotice failure={submitFailure} /> : null}
+            {submitFailure ? <AccountDeletionSubmitFailureNotice failure={submitFailure} /> : null}
           </form>
         ) : null}
 
@@ -381,7 +356,7 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
               ? t('settings.deleteAccount.close', 'Close')
               : t('settings.deleteAccount.cancel', 'Cancel')}
           </Button>
-          {phase.kind === 'blocked' ? (
+          {phase.kind === 'blocked' || isUnknownOutcome ? (
             <Button type="button" variant="outline" onClick={() => void loadPreview()}>
               {t('settings.deleteAccount.checkAgain', 'Check again')}
             </Button>

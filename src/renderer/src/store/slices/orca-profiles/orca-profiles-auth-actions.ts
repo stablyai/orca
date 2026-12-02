@@ -18,7 +18,7 @@ export type OrcaProfilesAuthActions = {
   connectCurrentOrcaProfile: () => Promise<ConnectCurrentOrcaProfileResult | null>
   refreshCurrentOrcaProfileAuth: () => Promise<RefreshCurrentOrcaProfileAuthResult | null>
   signOutCurrentOrcaProfile: (options?: {
-    silent?: boolean
+    suppressSuccessToast?: boolean
   }) => Promise<SignOutCurrentOrcaProfileResult | null>
   selectOrcaProfileOrg: (orgId: string) => Promise<SelectOrcaProfileOrgResult | null>
 }
@@ -190,7 +190,7 @@ export const createOrcaProfilesAuthActions: StateCreator<
           orcaProfiles: result.profiles,
           orcaProfileAuthStatus: result.auth
         })
-        if (!options?.silent && result.auth.state !== 'connected') {
+        if (!options?.suppressSuccessToast && result.auth.state !== 'connected') {
           toast.success(
             translate('auto.store.slices.orca.profiles.a37b5e6d37', 'Signed out of Orca')
           )
@@ -198,14 +198,9 @@ export const createOrcaProfilesAuthActions: StateCreator<
         return result
       } catch (err) {
         console.error('Failed to sign out of Orca profile:', err)
-        if (!options?.silent) {
-          toast.error(
-            translate('auto.store.slices.orca.profiles.83600521e7', 'Failed to sign out'),
-            {
-              description: err instanceof Error ? err.message : String(err)
-            }
-          )
-        }
+        toast.error(translate('auto.store.slices.orca.profiles.83600521e7', 'Failed to sign out'), {
+          description: err instanceof Error ? err.message : String(err)
+        })
         return null
       }
     },

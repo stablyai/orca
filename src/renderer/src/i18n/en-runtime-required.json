@@ -3779,7 +3779,8 @@
       "error": {
         "afterFreezeDetail": "Your account is locked. We’ve been notified and will finish it. Questions: <mail>help@stably.ai</mail>.",
         "previewDetail": "Try again, or email <mail>help@stably.ai</mail>.",
-        "startDetail": "Nothing was changed. Try again, or email <mail>help@stably.ai</mail>."
+        "startDetail": "Nothing was changed. Try again, or email <mail>help@stably.ai</mail>.",
+        "unknownOutcomeDetail": "The connection dropped before Orca got an answer. Check your email or check your account status before trying again. Questions: <mail>help@stably.ai</mail>."
       },
       "summary": {
         "artifactsDetail_one": "Its link stops working",

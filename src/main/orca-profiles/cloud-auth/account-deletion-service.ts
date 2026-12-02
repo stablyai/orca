@@ -3,9 +3,17 @@ import type {
   AccountDeletionStartResult
 } from '../../../shared/orca-profiles/account-deletion'
 import { ensureActiveOrcaProfile } from '../profile-index-store'
-import { runWithFreshOrcaCloudSession } from '../cloud-session/profile-cloud-session-refresh'
-import { getOrcaCloudAuthConfig, isOrcaCloudDevAuthEnabled } from './profile-cloud-auth-config'
+import {
+  runWithFreshOrcaCloudSession,
+  type CloudSessionOperationResult
+} from '../cloud-session/profile-cloud-session-refresh'
+import {
+  getOrcaCloudAuthConfig,
+  isOrcaCloudDevAuthEnabled,
+  type OrcaCloudAuthConfig
+} from './profile-cloud-auth-config'
 import { OrcaCloudRequestError } from './profile-cloud-client'
+import type { OrcaCloudSession } from '../cloud-session/profile-cloud-session-store'
 import {
   AccountDeletionRequestError,
   fetchOrcaAccountDeletionPreview,
@@ -20,10 +28,16 @@ function shouldRetryAfterAccessTokenRefresh(error: unknown): boolean {
   )
 }
 
-export async function previewCurrentOrcaAccountDeletion(
+type AccountDeletionSessionCallResult<T> =
+  | { status: 'unconfigured' }
+  | { status: 'reconnect-required' }
+  | { status: 'ok'; value: T }
+  | { status: 'request-error'; error: OrcaCloudRequestError }
+
+async function runAccountDeletionSessionCall<T>(
   userDataPath: string,
-  fetchImpl: typeof fetch = fetch
-): Promise<AccountDeletionPreviewResult> {
+  call: (config: OrcaCloudAuthConfig, session: OrcaCloudSession) => Promise<T>
+): Promise<AccountDeletionSessionCallResult<T>> {
   const active = ensureActiveOrcaProfile(userDataPath)
   if (isOrcaCloudDevAuthEnabled()) {
     return { status: 'unconfigured' }
@@ -32,39 +46,49 @@ export async function previewCurrentOrcaAccountDeletion(
   if (!configState.configured) {
     return { status: 'unconfigured' }
   }
-  try {
-    const operation = await runWithFreshOrcaCloudSession(
-      configState.config,
-      active,
-      userDataPath,
-      async (session) => {
-        try {
-          return {
-            ok: true as const,
-            preview: await fetchOrcaAccountDeletionPreview(configState.config, session, fetchImpl)
-          }
-        } catch (error) {
-          if (
-            error instanceof OrcaCloudRequestError &&
-            !shouldRetryAfterAccessTokenRefresh(error)
-          ) {
-            return { ok: false as const, error }
-          }
-          throw error
+  const operation: CloudSessionOperationResult<
+    { ok: true; value: T } | { ok: false; error: OrcaCloudRequestError }
+  > = await runWithFreshOrcaCloudSession(
+    configState.config,
+    active,
+    userDataPath,
+    async (session) => {
+      try {
+        return { ok: true as const, value: await call(configState.config, session) }
+      } catch (error) {
+        if (error instanceof OrcaCloudRequestError && !shouldRetryAfterAccessTokenRefresh(error)) {
+          return { ok: false as const, error }
         }
+        throw error
       }
+    }
+  )
+  if (operation.status !== 'ok') {
+    return { status: 'reconnect-required' }
+  }
+  return operation.value.ok
+    ? { status: 'ok', value: operation.value.value }
+    : { status: 'request-error', error: operation.value.error }
+}
+
+export async function previewCurrentOrcaAccountDeletion(
+  userDataPath: string,
+  fetchImpl: typeof fetch = fetch
+): Promise<AccountDeletionPreviewResult> {
+  try {
+    const result = await runAccountDeletionSessionCall(userDataPath, (config, session) =>
+      fetchOrcaAccountDeletionPreview(config, session, fetchImpl)
     )
-    if (operation.status !== 'ok') {
-      return { status: 'reconnect-required' }
+    if (result.status === 'unconfigured' || result.status === 'reconnect-required') {
+      return { status: result.status }
     }
-    if (operation.value.ok) {
-      return { status: 'ok', preview: operation.value.preview }
+    if (result.status === 'ok') {
+      return { status: 'ok', preview: result.value }
     }
-    const requestError = operation.value.error
-    if (requestError.statusCode === 429) {
+    if (result.error.statusCode === 429) {
       return { status: 'rate-limited' }
     }
-    return { status: 'failed', error: requestError.errorCode ?? requestError.message }
+    return { status: 'failed', error: result.error.errorCode ?? result.error.message }
   } catch (error) {
     return { status: 'failed', error: error instanceof Error ? error.message : String(error) }
   }
@@ -96,49 +120,28 @@ export async function startCurrentOrcaAccountDeletion(
   if (!trimmedEmail) {
     return { status: 'failed', error: 'email_mismatch', errorCode: 'email_mismatch' }
   }
-  const active = ensureActiveOrcaProfile(userDataPath)
-  if (isOrcaCloudDevAuthEnabled()) {
-    return { status: 'failed', error: 'unconfigured', errorCode: 'unconfigured' }
-  }
-  const configState = getOrcaCloudAuthConfig()
-  if (!configState.configured) {
-    return { status: 'failed', error: 'unconfigured', errorCode: 'unconfigured' }
-  }
+  let startSent = false
   try {
-    const operation = await runWithFreshOrcaCloudSession(
-      configState.config,
-      active,
-      userDataPath,
-      async (session) => {
-        try {
-          return {
-            ok: true as const,
-            response: await startOrcaAccountDeletion(
-              configState.config,
-              session,
-              trimmedEmail,
-              fetchImpl
-            )
-          }
-        } catch (error) {
-          if (
-            error instanceof OrcaCloudRequestError &&
-            !shouldRetryAfterAccessTokenRefresh(error)
-          ) {
-            return { ok: false as const, error }
-          }
-          throw error
-        }
-      }
-    )
-    if (operation.status !== 'ok') {
+    const result = await runAccountDeletionSessionCall(userDataPath, (config, session) => {
+      startSent = true
+      return startOrcaAccountDeletion(config, session, trimmedEmail, fetchImpl)
+    })
+    if (result.status === 'unconfigured') {
+      return { status: 'failed', error: 'unconfigured', errorCode: 'unconfigured' }
+    }
+    if (result.status === 'reconnect-required') {
       return { status: 'failed', error: 'reconnect_required', errorCode: 'reconnect_required' }
     }
-    if (operation.value.ok) {
-      return { status: operation.value.response.status }
+    if (result.status === 'ok') {
+      return { status: result.value.status }
     }
-    return mapStartRequestError(operation.value.error)
+    return mapStartRequestError(result.error)
   } catch (error) {
-    return { status: 'failed', error: error instanceof Error ? error.message : String(error) }
+    // Without an HTTP verdict after sending POST, the server may already have frozen the account.
+    return {
+      status: 'failed',
+      error: error instanceof Error ? error.message : String(error),
+      ...(startSent ? { errorCode: 'unknown_outcome' } : {})
+    }
   }
 }

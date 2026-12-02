@@ -36,6 +36,8 @@ import {
   startCurrentOrcaAccountDeletion
 } from './account-deletion-service'
 
+const FIXED_NOW_MS = 1_700_000_000_000
+
 function jsonReply(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -45,6 +47,8 @@ function jsonReply(status: number, body: unknown): Response {
 
 describe('account-deletion-service', () => {
   beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(FIXED_NOW_MS)
     installFakeAppEnvironment({ isPackaged: () => true })
     state.profile = {
       id: 'local-default',
@@ -64,13 +68,14 @@ describe('account-deletion-service', () => {
     state.session = {
       accessToken: 'access-live',
       refreshToken: 'refresh-stored-in-main',
-      expiresAt: Date.now() + 3_600_000,
-      capabilities: { flags: { 'account.selfDelete': true }, refreshedAt: Date.now() },
+      expiresAt: FIXED_NOW_MS + 3_600_000,
+      capabilities: { flags: { 'account.selfDelete': true }, refreshedAt: FIXED_NOW_MS },
       identity: { userId: 'usr_1', cloudProfileId: 'prof_1' }
     }
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     installFakeAppEnvironment()
   })
 
@@ -118,7 +123,7 @@ describe('account-deletion-service', () => {
     })
   })
 
-  it('attaches stored refreshToken and maps blocked, already_frozen, rate_limited, deleting, started_with_problem, and invalid_grant', async () => {
+  it('attaches stored refreshToken and maps blocked, already_frozen, rate_limited, deleting, started_with_problem, invalid_grant, and lost responses', async () => {
     const deletingFetch = vi.fn<typeof fetch>(async () => jsonReply(202, { status: 'deleting' }))
     await expect(
       startCurrentOrcaAccountDeletion('/tmp/orca', 'jane@example.com', deletingFetch)
@@ -163,5 +168,16 @@ describe('account-deletion-service', () => {
     })
     // invalid_grant must not trigger a second POST via refresh retry.
     expect(invalidGrantFetch).toHaveBeenCalledTimes(1)
+
+    const droppedFetch = vi.fn<typeof fetch>(async () => {
+      throw new Error('network_timeout')
+    })
+    await expect(
+      startCurrentOrcaAccountDeletion('/tmp/orca', 'jane@example.com', droppedFetch)
+    ).resolves.toEqual({
+      status: 'failed',
+      error: 'network_timeout',
+      errorCode: 'unknown_outcome'
+    })
   })
 })
