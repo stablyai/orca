@@ -3,6 +3,9 @@ import type {
   ProviderProcessCloseResult,
   ProviderProcessTree
 } from '../../provider-process/provider-process-close'
+import type { ProviderRelay } from './provider-relay'
+
+export type RelayCloseGuard = (relay: ProviderRelay) => boolean
 
 /** Tracks in-flight closes and unproven descendant-tree teardown so a relay stays retryable. */
 export class ProviderRelayCloseState {
@@ -47,4 +50,19 @@ export class ProviderRelayCloseState {
       }
     }
   }
+}
+
+export async function closeRelayForRemoval(
+  relay: ProviderRelay,
+  grace: unknown,
+  guard?: RelayCloseGuard
+): Promise<boolean> {
+  if (guard && !guard(relay)) {
+    return false
+  }
+  const wasLive = relay.live
+  const result = await relay.close(grace === 'brief' ? 'brief' : undefined)
+  const removable = () =>
+    !relay.live && relay.closeState.canRemove(wasLive, result) && (guard?.(relay) ?? true)
+  return removable() && (await relay.drainExitForClose(undefined, !!guard)) && removable()
 }

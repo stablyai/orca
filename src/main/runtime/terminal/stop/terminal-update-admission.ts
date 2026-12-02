@@ -28,6 +28,7 @@ async function listLiveDaemonSessionIds(): Promise<string[] | null> {
 export class TerminalUpdateAdmission {
   private closedUntilMs = 0
   private fenceId: string | undefined
+  private permitsStop: (() => boolean) | undefined
   private heldUntilExit = false
   private spawnsInFlight = 0
   private settledWaiters: (() => void)[] = []
@@ -38,7 +39,7 @@ export class TerminalUpdateAdmission {
   ) {}
 
   /** Closes admission for `durationMs` (0 reopens); returns when it reopens on its own. */
-  close(durationMs: number, fenceId?: string): number {
+  close(durationMs: number, fenceId?: string, permitsStop?: () => boolean): number {
     // A legacy close or release cannot replace a live fence owned by another operation.
     if (this.fenceId && this.isClosed() && this.fenceId !== fenceId) {
       return 0
@@ -47,12 +48,18 @@ export class TerminalUpdateAdmission {
       return 0
     }
     this.fenceId = durationMs > 0 ? fenceId : undefined
+    this.permitsStop = durationMs > 0 ? permitsStop : undefined
     this.closedUntilMs = durationMs > 0 ? this.now() + durationMs : 0
     return this.closedUntilMs
   }
 
   ownsFence(id: string, deadline: number): boolean {
-    return this.fenceId === id && this.closedUntilMs === deadline && deadline > this.now()
+    return (
+      this.fenceId === id &&
+      this.closedUntilMs === deadline &&
+      deadline > this.now() &&
+      (this.permitsStop?.() ?? true)
+    )
   }
 
   isClosed(): boolean {
@@ -61,6 +68,7 @@ export class TerminalUpdateAdmission {
     }
     // Once admission reopens, a clock adjustment cannot make its old census valid again.
     this.fenceId = undefined
+    this.permitsStop = undefined
     return false
   }
 

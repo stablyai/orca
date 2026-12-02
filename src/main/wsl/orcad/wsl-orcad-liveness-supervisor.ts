@@ -75,13 +75,13 @@ export class WslOrcadLivenessSupervisor {
         // Arming would dial into the distro; liveness, not the refused poll, gives the verdict.
         this.trigger(entry, { source: 'verify' })
       } else if (incumbent && entry.generation === generation) {
-        await this.arm(entry, incumbent)
+        await this.armRecovery(incumbent, entry)
       }
       throw error
     }
     if (entry.generation === generation) {
       entry.backoff.reset()
-      await this.arm(entry, connection)
+      await this.armRecovery(connection, entry)
       if (reportReady && entry.generation === generation) {
         this.publish(entry, { state: 'ready', census: null })
       }
@@ -96,7 +96,7 @@ export class WslOrcadLivenessSupervisor {
     }
   }
 
-  async stop(distro: string): Promise<void> {
+  async stop(distro: string, closeBridge = true): Promise<void> {
     const key = wslDistroHolderKey(distro)
     const entry = this.supervised.get(key)
     if (entry) {
@@ -104,7 +104,7 @@ export class WslOrcadLivenessSupervisor {
       disarmSupervised(entry)
       this.supervised.delete(key)
     }
-    await this.deps.manager.close(distro)
+    return closeBridge ? this.deps.manager.close(distro) : undefined
   }
 
   async dispose(): Promise<void> {
@@ -135,7 +135,7 @@ export class WslOrcadLivenessSupervisor {
   }
 
   /** Records who this orcad is and holds the watch; that identity anchors every later verdict. */
-  private async arm(entry: Supervised, connection: WslOrcadConnection): Promise<void> {
+  async armRecovery(connection: WslOrcadConnection, entry = this.entryFor(connection.distro)) {
     const generation = entry.generation
     const identity = await this.deps.readIdentity(entry.distro, connection.pid)
     if (entry.generation !== generation) {
@@ -325,7 +325,7 @@ export class WslOrcadLivenessSupervisor {
         publish: (status) => this.publish(entry, status),
         ensure: (options) => this.deps.manager.ensure(entry.distro, { ...options, requireRunning }),
         collectCensus: this.deps.collectCensus,
-        arm: (connection) => this.arm(entry, connection),
+        arm: (connection) => this.armRecovery(connection, entry),
         readRunning: () => this.deps.readRunning({ distro: entry.distro })
       },
       reason

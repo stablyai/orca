@@ -91,6 +91,28 @@ afterEach(() => {
   transport.exec = null
 })
 
+it('refuses a replacement runtime before acquiring admission or dispatching', async () => {
+  const { host, phases } = fakeDeployment(() => {})
+  const record = await readOrcadActivationRecord(slot)
+  await expect(
+    decommissionRemoteOrcad({
+      ...slot,
+      record,
+      census: idle,
+      expectedRuntimeId: 'replaced-serving-runtime',
+      requireFencedStop: true,
+      fencedCensus: async () => {
+        throw new Error('A replacement runtime must stay untouched')
+      }
+    })
+  ).resolves.toMatchObject({
+    outcome: 'refused',
+    code: 'orcad_wsl_host_serving_instance_unproven'
+  })
+  expect(phases).toEqual([])
+  expect(host.alive.has(OLD)).toBe(true)
+})
+
 it('restores prepared intent after a stale journal write and releases only its admission fence', async () => {
   let now = 0
   const { host, phases } = fakeDeployment(() => {

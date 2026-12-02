@@ -70,12 +70,14 @@ export async function connectWslHostForUser(
   } finally {
     port.removing.delete(environmentId)
   }
-  // The stop closed the bridge even when it refused: reconnect, so the host is never left off.
   if (!refused) {
     await port.connector.connect(distro)
     return
   }
-  await port.connector.connect(distro).catch(() => {})
+  // A reachable refusal keeps this bridge. Deploying again could run automatic relaunch.
+  if (!port.connector.get(distro)) {
+    await port.connector.connect(distro).catch(() => {})
+  }
   throw refused
 }
 

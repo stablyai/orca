@@ -2,6 +2,7 @@
  * (docs/reference/ssh-execution-boundary.md). */
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { OrcadWslExplicitStopSchema } from './orcad-wsl-explicit-stop'
 
 const CountSchema = lazyZodSchema(() => z.number().int().nonnegative().nullable())
 
@@ -61,6 +62,7 @@ export const OrcadTerminalCensusParamsSchema = lazyZodSchema(() =>
     activatedAt: z.number().finite().nonnegative(),
     /** Managed decommission can release only the fence its transaction acquired. */
     admissionFenceId: z.uuid().optional(),
+    wslExplicitStop: OrcadWslExplicitStopSchema.optional(),
     /** Before restart, release unused finished automation terminals; older servers ignore this optional request. */
     releaseFinishedAutomationTerminals: z.literal(true).optional(),
     /** Fence new terminals before the final census/stop; 0 reopens. Older servers ignore this optional request. */

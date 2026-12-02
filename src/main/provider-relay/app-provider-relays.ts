@@ -1,4 +1,4 @@
-import { connectedRelayClient } from './provider-relay-connected-client'
+import { connectedRelayClient, connectKeptRelay } from './provider-relay-connected-client'
 import { traceProviderRelayLaunchFallback } from './provider-relay-capability-fallback'
 import { settleUnansweredSpawn, spawnSettlingUnanswered } from './provider-relay-unanswered-spawn'
 export {
@@ -188,7 +188,7 @@ async function reattachListed(launch: ProviderRelayLaunch): Promise<RelayedProvi
   }
   const { channel, info } = relay
   let [endedSince, newerRefused] = [false, false]
-  if (keptProviderRelayAttachable(info) && (await connectedRelayClient(channel.client))) {
+  if (keptProviderRelayAttachable(info) && (await connectKeptRelay(relay, launch.chatKey))) {
     const child = relayedChild(channel, info.relayId, info.pid, launch, launch.passWhileHeld)
     const attach = await child.start(info.ackedSeq).catch(() => null)
     // An agent that ended can't answer the chat's open, unless its integration opens ended ones.

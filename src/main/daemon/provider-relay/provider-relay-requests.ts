@@ -9,6 +9,7 @@ import {
 } from '../protocol/daemon-provider-relay-protocol'
 import { jsonObject } from '../../../shared/json-stream/json-value-property'
 import type { ProviderRelayHost } from './provider-relay-host'
+import type { ProviderRelay } from './provider-relay'
 import { answerToolRelayFrontRequest } from '../tool-relay-front/daemon-tool-relay-front-requests'
 
 function isRelayRequest(request: DaemonRequest): request is ProviderRelayRequest {
@@ -84,6 +85,10 @@ export function answerProviderRelayRequest(
       return Promise.resolve(ackEach(relays, clientId, payload.acks))
     case 'relayClose':
       return relays.close(relayId, payload.grace).then((closed) => ({ closed }))
+    case 'relayCloseDrained':
+      return relays.daemonInstance && payload.daemonInstance === relays.daemonInstance
+        ? relays.close(relayId, undefined, relayOutputDrained).then((closed) => ({ closed }))
+        : Promise.resolve({ closed: false })
     case 'relayList':
       return Promise.resolve({
         ...relays.list(namedRelays(payload.relayIds), payload.chatKeys),
@@ -93,6 +98,11 @@ export function answerProviderRelayRequest(
     case 'relayDetach':
       return relays.detach(clientId, relayId, payload.policy).then(() => ({}))
   }
+}
+
+function relayOutputDrained(relay: ProviderRelay): boolean {
+  const { attached, ackedSeq, nextSeq, pendingCount } = relay.info()
+  return !attached && ackedSeq >= nextSeq - 1 && pendingCount === 0
 }
 
 /** Each ack on its own: one refused (its relay gone or taken over) doesn't fail the rest. */

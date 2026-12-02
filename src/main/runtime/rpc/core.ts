@@ -206,6 +206,7 @@ export type RpcContext = {
   // Authenticated runtime devices see which other desktops share this server.
   peerDesktops?: {
     list(callerClientInstanceId?: string): OrcadPeerDesktopsResult
+    isDeclared?(clientInstanceId: string): boolean
     /** Tags this socket with the caller's installation until it closes. */
     declare(clientInstanceId: string): void
   }

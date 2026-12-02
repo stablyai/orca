@@ -33,6 +33,10 @@ export class DeclaredDesktopClients {
     this.reconnecting.delete(clientInstanceId)
   }
 
+  isDeclared(connectionId: string, clientInstanceId: string): boolean {
+    return this.byConnection.get(connectionId)?.clientInstanceId === clientInstanceId
+  }
+
   declareAccount(connectionId: string, declaration: AccountDeclaration): void {
     this.accounts.set(connectionId, declaration)
   }

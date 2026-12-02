@@ -66,7 +66,7 @@ export function warnWslHostServerStop(serverStop: WslHostServerStop | undefined)
     toast.warning(
       translate(
         'auto.components.sidebar.wslHostRemoval.pending',
-        'Orca didn’t remove the host yet: {{value0}} Remove it again to retry; if Orca still can’t stop its server, it removes the host anyway. Or connect it to keep it.',
+        'Orca didn’t remove the host yet. {{value0}} Remove again to retry, or connect to keep the host. If Orca still can’t reach the server, Remove drops the host from this desktop.',
         { value0: wslHostStopReasonMessage(serverStop) }
       ),
       { duration: Infinity }

@@ -244,11 +244,11 @@ export class ProviderRelay {
    * After a close ends the agent, drains any paused unread stdout to the attached client and waits
    * for `relayExit` delivery. Returns false if delivery is still pending so the host keeps the relay.
    */
-  async drainExitForClose(waitMs?: number): Promise<boolean> {
+  async drainExitForClose(waitMs?: number, waitForStdout = false): Promise<boolean> {
     const ready = (): boolean =>
       this.live ||
       this.disposed ||
-      this.attachment === null ||
+      (this.attachment === null && (!waitForStdout || this.stdoutEnded)) ||
       (this.exitAnnounced && this.exitSentTo === this.attachment)
     return this.stdoutPipe.drainForClose(ready, waitMs)
   }

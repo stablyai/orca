@@ -13,8 +13,15 @@ import { readRemoteOrcadManagedStopTarget } from '../../managed-server/lifecycle
 import { managedOrcadSlot } from '../../managed-server/lifecycle/orcad-managed-runtime-context'
 import { resolveOrcadRemoteContext } from '../../managed-server/install/orcad-remote-context'
 import { decommissionRemoteOrcad } from '../../managed-server/install/orcad-remote-decommission'
+import type { OrcadTerminalCensusRequestOptions } from '../../managed-server/lifecycle/orcad-terminal-census-client'
+import {
+  ORCAD_SETTLE_WSL_CHATS_METHOD,
+  OrcadSettleWslChatsResultSchema
+} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-wsl-explicit-stop'
+import { ORCAD_WSL_EXPLICIT_STOP_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import type { WslOrcadHostTarget } from '../orcad/wsl-orcad-host-target'
 import { readWslHostPeerDesktops, type WslHostPeerDesktops } from './wsl-host-peer-desktops'
+import { wslHostClientInstanceId } from './wsl-host-client-instance'
 
 const CENSUS_ATTEMPTS = 20
 const CENSUS_INTERVAL_MS = 250
@@ -27,6 +34,8 @@ export type WslHostServerStopSteps = {
   peerDesktops: () => Promise<WslHostPeerDesktops>
   /** Closes every terminal orcad runs; returns the ones that refused instead of stopping. */
   endTerminals: () => Promise<WslHostTerminalLeftover[]>
+  /** Installed only by an explicit desktop stop against a host that supports it. */
+  settleChats?: () => Promise<ReturnType<typeof OrcadSettleWslChatsResultSchema.parse>>
   census: () => Promise<OrcadTerminalCensus>
   /** The runtime id of the orcad the bridge is serving; read before the bridge closes. */
   servingRuntimeId: () => Promise<string | null>
@@ -36,6 +45,8 @@ export type WslHostServerStopSteps = {
     census: OrcadTerminalCensus,
     servingRuntimeId: string | null
   ) => Promise<OrcadDecommissionResult>
+  /** Keep this stop's paired bridge available during the final fenced recount and release. */
+  keepBridgeThroughStop?: boolean
   sleep?: (ms: number) => Promise<void>
   /** A census that already waits on its own needs no retries; default 20, 250 ms apart. */
   censusAttempts?: number
@@ -73,11 +84,47 @@ export async function stopWslHostServer(steps: WslHostServerStopSteps): Promise<
       '[wsl-hosts] This WSL host’s server predates the shared-host check; removing it ends its terminals for every Orca using it.'
     )
   }
+  if (peers.kind === 'none' && steps.settleChats) {
+    const chats = await steps.settleChats().catch(() => null)
+    if (chats?.peers.length) {
+      return { stopped: true, keptForOtherDesktops: chats.peers.map(({ name }) => name) }
+    }
+    if (chats?.leftover !== 0) {
+      return {
+        stopped: false,
+        verdict: chats?.leftover ? 'live' : 'unverifiable',
+        reason: 'Orca could not finish closing this host’s chats. Its server kept running.'
+      }
+    }
+    const rechecked = await steps.peerDesktops().catch(() => null)
+    if (rechecked?.kind !== 'none') {
+      return rechecked?.kind === 'shared'
+        ? { stopped: true, keptForOtherDesktops: rechecked.names }
+        : {
+            stopped: false,
+            verdict: 'unverifiable',
+            ...wslHostServerStopReason('peerCheckFailed', { detail: 'The peer check changed.' })
+          }
+    }
+  }
   let leftovers: WslHostTerminalLeftover[] = []
   try {
     leftovers = await steps.endTerminals()
   } catch (error) {
     problems.push(`Orca couldn’t list the host’s terminals: ${errorMessage(error)}`)
+  }
+  if (steps.keepBridgeThroughStop && peers.kind === 'none') {
+    const rechecked = await steps.peerDesktops().catch(() => null)
+    if (rechecked?.kind === 'shared') {
+      return { stopped: true, keptForOtherDesktops: rechecked.names }
+    }
+    if (rechecked?.kind !== 'none') {
+      return {
+        stopped: false,
+        verdict: 'unverifiable',
+        ...wslHostServerStopReason('peerCheckFailed', { detail: 'The peer check changed.' })
+      }
+    }
   }
   // PTY close is not shell-exit proof; wait for zero-session census.
   let census = await steps.census()
@@ -87,7 +134,9 @@ export async function stopWslHostServer(steps: WslHostServerStopSteps): Promise<
     census = await steps.census()
   }
   const servingRuntimeId = await steps.servingRuntimeId().catch(() => null)
-  await steps.closeBridge()
+  if (!steps.keepBridgeThroughStop) {
+    await steps.closeBridge()
+  }
   if (leftovers.length > 0) {
     provenLive = true
     problems.push(`Terminals that refused to close: ${describeLeftovers(leftovers)}`)
@@ -102,12 +151,15 @@ export async function stopWslHostServer(steps: WslHostServerStopSteps): Promise<
         : `${census.liveSessions} terminal session${census.liveSessions === 1 ? '' : 's'} kept running.`
     )
   }
-  // Decommission still verifies/refuses live sessions; retain its evidence.
-  const result = await steps.decommission(census, servingRuntimeId)
-  if (result.outcome === 'refused') {
+  // Once an explicit stop has unproven work, a clean census cannot replace that evidence.
+  const result =
+    steps.keepBridgeThroughStop && problems.length > 0
+      ? null
+      : await steps.decommission(census, servingRuntimeId)
+  if (result?.outcome === 'refused') {
     provenLive ||= result.verdict === 'live'
     problems.push(`Orca’s server kept running: ${result.reason}`)
-  } else if (result.retirement !== 'retired') {
+  } else if (result && result.retirement !== 'retired') {
     provenLive ||= result.retirement === 'live'
     problems.push('Orca’s server stopped, but its terminal daemon is still running.')
   }
@@ -125,6 +177,19 @@ export type WslHostRuntimeAccess = {
   isReady?: (environmentId: string) => boolean | Promise<boolean>
   call: (environmentId: string, method: string, params: unknown) => Promise<unknown>
   census: (environmentId: string) => Promise<OrcadTerminalCensus>
+  openStop: (
+    environmentId: string,
+    localPort: number,
+    current: () => boolean
+  ) => Promise<WslHostStopConnection>
+}
+
+export type WslHostStopConnection = {
+  runtimeId: string
+  capabilities: readonly string[]
+  call: (method: string, params: unknown, timeoutMs?: number) => Promise<unknown>
+  census: (options?: OrcadTerminalCensusRequestOptions) => Promise<OrcadTerminalCensus>
+  close: () => void
 }
 
 // Only what removal reads from each live terminal.
@@ -141,7 +206,7 @@ const RuntimeIdSchema = lazyZodSchema(() => z.object({ runtimeId: z.string().min
 
 /** Closing terminals, counting what is left and naming the serving orcad, all through its RPC. */
 export function wslHostRuntimeStopSteps(
-  access: WslHostRuntimeAccess,
+  access: Pick<WslHostRuntimeAccess, 'call' | 'census'>,
   environmentId: string
 ): Pick<WslHostServerStopSteps, 'peerDesktops' | 'endTerminals' | 'census' | 'servingRuntimeId'> {
   return {
@@ -168,10 +233,43 @@ export function wslHostRuntimeStopSteps(
   }
 }
 
-/** After bridge close, decommission via wsl.exe only if recorded active orcad matches the previously serving runtime; re-add may have adopted another instance. */
+export function wslHostExplicitStopSteps(connection: WslHostStopConnection, environmentId: string) {
+  const steps = wslHostRuntimeStopSteps(
+    {
+      call: (_id, method, params) => connection.call(method, params),
+      census: () => connection.census()
+    },
+    environmentId
+  )
+  const modern = connection.capabilities.includes(ORCAD_WSL_EXPLICIT_STOP_RUNTIME_CAPABILITY)
+  return {
+    ...steps,
+    peerDesktops: () =>
+      readWslHostPeerDesktops(connection.call, undefined, connection.capabilities),
+    servingRuntimeId: async () => connection.runtimeId,
+    ...(modern
+      ? {
+          settleChats: async () =>
+            OrcadSettleWslChatsResultSchema.parse(
+              await connection.call(
+                ORCAD_SETTLE_WSL_CHATS_METHOD,
+                {
+                  runtimeId: connection.runtimeId,
+                  clientInstanceId: wslHostClientInstanceId()
+                },
+                45_000
+              )
+            )
+        }
+      : {})
+  }
+}
+
+/** Decommission only the instance the bridge served. The lock rechecks it immediately before dispatch. */
 export function decommissionWslHostOrcad(
   target: WslOrcadHostTarget,
-  transport: OrcadHostTransport
+  transport: OrcadHostTransport,
+  paired?: WslHostStopConnection
 ): WslHostServerStopSteps['decommission'] {
   return async (census, servingRuntimeId) => {
     const context = await resolveOrcadRemoteContext(target, transport)
@@ -190,6 +288,19 @@ export function decommissionWslHostOrcad(
         }
       }
     }
-    return decommissionRemoteOrcad({ ...slot, record: context.activationRecord, census })
+    return decommissionRemoteOrcad({
+      ...slot,
+      record: context.activationRecord,
+      census,
+      ...(paired && servingRuntimeId
+        ? {
+            fencedCensus: paired.census,
+            expectedRuntimeId: servingRuntimeId,
+            requireFencedStop: paired.capabilities.includes(
+              ORCAD_WSL_EXPLICIT_STOP_RUNTIME_CAPABILITY
+            )
+          }
+        : {})
+    })
   }
 }

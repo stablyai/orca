@@ -1,4 +1,6 @@
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
+import type { KeptProviderRelay } from './provider-relay-launch-inventory'
+import { assertProviderRelayRebindCurrent } from './provider-relay-kept-rebind'
 
 const CONNECT_TIMEOUT_MS = 1_000
 
@@ -15,4 +17,13 @@ export async function connectedRelayClient(
   } catch {
     return null
   }
+}
+
+export async function connectKeptRelay(
+  relay: KeptProviderRelay,
+  chatKey: string
+): Promise<boolean> {
+  const client = await connectedRelayClient(relay.channel.client)
+  assertProviderRelayRebindCurrent(chatKey)
+  return client !== null
 }

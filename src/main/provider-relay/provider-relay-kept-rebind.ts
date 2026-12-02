@@ -58,14 +58,32 @@ export class KeptProviderRelayEndedError extends Error {
 }
 
 /** Chats being reattached at launch: a proven-gone agent ends the rebind instead of starting anew. */
-const rebinding = new Set<string>()
+const rebinding = new Map<string, Set<() => boolean>>()
 
-export async function withProviderRelayRebind<T>(chatKey: string, run: () => Promise<T>) {
-  rebinding.add(chatKey)
+export async function withProviderRelayRebind<T>(
+  chatKey: string,
+  run: () => Promise<T>,
+  current: () => boolean = () => true
+) {
+  const guards = rebinding.get(chatKey) ?? new Set()
+  const guard = () => current()
+  guards.add(guard)
+  rebinding.set(chatKey, guards)
   try {
     return await run()
   } finally {
-    rebinding.delete(chatKey)
+    guards.delete(guard)
+    if (guards.size === 0) {
+      rebinding.delete(chatKey)
+    }
+  }
+}
+
+export function assertProviderRelayRebindCurrent(chatKey: string): void {
+  for (const current of rebinding.get(chatKey) ?? []) {
+    if (!current()) {
+      throw new KeptProviderRelayUnreachableError(chatKey)
+    }
   }
 }
 

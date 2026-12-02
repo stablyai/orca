@@ -62,8 +62,9 @@ export async function removeWslHostServer(
       )
     }
     await connector.disconnect(record.distro)
-    // Without its holder the distro stops once nothing started in it (a peer's orcad, user jobs) runs.
-    await connector.releaseHolder(record.distro)
+    if (serverStop.stopped || !serverStop.kept) {
+      await connector.releaseHolder(record.distro)
+    }
   }
   serverStop = noteServerKeptForPeers(userDataPath, record.environmentId, serverStop)
   if (!serverStop.stopped && (forget || (record.pendingStop && mayForgetOnRetry(serverStop)))) {
@@ -89,7 +90,11 @@ export async function removeWslHostServer(
 
 /** A repeated Remove drops the host only when Orca couldn't reach it, never past proven live work. */
 function mayForgetOnRetry(serverStop: Extract<WslHostServerStop, { stopped: false }>): boolean {
-  return serverStop.verdict !== 'live' && serverStop.reasonCode !== 'removalUnrecorded'
+  return (
+    !serverStop.kept &&
+    serverStop.verdict !== 'live' &&
+    serverStop.reasonCode !== 'removalUnrecorded'
+  )
 }
 
 /** R39: undo of a move onto this host must not read a server kept for another Orca as stopped. */

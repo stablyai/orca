@@ -7,7 +7,10 @@ import {
   type KeptProviderRelay
 } from '../../../provider-relay/app-provider-relays'
 import { providerRelayRunGate } from '../../../provider-relay/provider-relay-run-liveness'
-import { providerRelayRebinding } from '../../../provider-relay/provider-relay-kept-rebind'
+import {
+  assertProviderRelayRebindCurrent,
+  providerRelayRebinding
+} from '../../../provider-relay/provider-relay-kept-rebind'
 import {
   providerRelayPlacedRun,
   providerRelayPlacedRunOf
@@ -44,6 +47,7 @@ export function codexPooledRunOf(sessionId: string): CodexPooledRun | null {
  */
 export async function codexPooledRunGate(sessionId: string): Promise<KeptProviderRelay | null> {
   const verdict = await providerRelayRunGate(sessionId, 'gone')
+  assertProviderRelayRebindCurrent(sessionId)
   if (verdict === 'gone') {
     if (providerRelayRebinding(sessionId)) {
       throw new KeptProviderRelayEndedError(sessionId)

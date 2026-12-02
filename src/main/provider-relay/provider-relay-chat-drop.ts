@@ -12,6 +12,12 @@ import {
 } from './provider-relay-shared-agents'
 import { dropUnattachedProviderRelaySpawn } from './provider-relay-unattached-spawns'
 
+export function providerRelayCloseProven(result: unknown): boolean {
+  return (
+    typeof result === 'object' && result !== null && 'closed' in result && result.closed === true
+  )
+}
+
 /** Awaits closing an unopened dedicated kept relay before chat deletion commits. */
 export async function stopListedDedicatedProviderRelay(chatKey: string): Promise<boolean> {
   let relay = keptProviderRelay(chatKey)
@@ -40,12 +46,7 @@ export async function stopListedDedicatedProviderRelay(chatKey: string): Promise
   }
   if (!closeFailed) {
     // Require explicit affirmative tree-close proof; older daemons returning `{}` fail closed.
-    if (
-      typeof closeResult !== 'object' ||
-      closeResult === null ||
-      !('closed' in closeResult) ||
-      closeResult.closed !== true
-    ) {
+    if (!providerRelayCloseProven(closeResult)) {
       return false
     }
   }

@@ -19,6 +19,7 @@ vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-
 }))
 
 const { removeWslHostServer } = await import('./wsl-host-removal')
+const { stopWslHostServer } = await import('./wsl-host-server-stop')
 
 const record: WslHostDeploymentRecord = {
   kind: 'wsl',
@@ -87,6 +88,37 @@ describe('removing a WSL host whose server Orca cannot reach', () => {
     const again = await removeWslHostServer(userDataPath, connector, { ...record, pendingStop })
     expect(again.removed).toBe(false)
     expect(store.removed).toEqual([])
+  })
+
+  it('keeps an unanswered chat close and the holder across Remove retries', async () => {
+    const connector = unreachableConnector()
+    connector.releaseHolder = async () => {
+      throw new Error('A refused stop must keep the holder')
+    }
+    connector.stopServer = async () => {
+      const unexpected = async (): Promise<never> => {
+        throw new Error('An unanswered chat close must stop teardown')
+      }
+      const result = await stopWslHostServer({
+        peerDesktops: async () => ({ kind: 'none' }),
+        settleChats: async () => ({ peers: [], leftover: null }),
+        endTerminals: unexpected,
+        census: unexpected,
+        closeBridge: unexpected,
+        servingRuntimeId: unexpected,
+        decommission: unexpected,
+        keepBridgeThroughStop: true
+      })
+      return result.stopped ? result : { ...result, kept: true }
+    }
+    const pendingStop = { since: 2, reason: 'unanswered', verdict: 'unverifiable' as const }
+    expect(
+      await removeWslHostServer(userDataPath, connector, { ...record, pendingStop })
+    ).toMatchObject({
+      removed: false,
+      serverStop: { stopped: false, kept: true, verdict: 'unverifiable' }
+    })
+    expect(store).toEqual({ removed: [], pending: [record.environmentId] })
   })
 
   it("stops a renamed distro as the record's account, even after a records re-read", async () => {

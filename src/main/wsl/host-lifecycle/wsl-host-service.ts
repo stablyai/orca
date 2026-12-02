@@ -145,8 +145,8 @@ export class WslHostService {
   /** `forget` drops the host without contacting its distro (CLI `environment forget`). */
   async remove(environmentId: string, forget = false): Promise<WslHostServerStop> {
     const record = await this.recordForEnvironment(environmentId)
-    if (!record) {
-      throw new Error('This server is not a WSL host.')
+    if (!record || this.removing.has(environmentId)) {
+      throw new Error(record ? 'WSL host is stopping.' : 'This server is not a WSL host.')
     }
     // Block reconnect from visible work, liveness and calls before stopping; a failed removal
     // must leave the host usable and allow another attempt.
