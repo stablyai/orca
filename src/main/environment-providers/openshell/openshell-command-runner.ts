@@ -5,6 +5,7 @@ import {
   type EphemeralVmFailure
 } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
+import { parseOpenShellStatus } from '../../../shared/remote-runtime/openshell/openshell-cli-output'
 
 export const SANDBOX_CREATE_TIMEOUT_MS = 10 * 60_000
 export const TRANSFER_TIMEOUT_MS = 10 * 60_000
@@ -89,6 +90,19 @@ export async function resolveOpenShell(env: NodeJS.ProcessEnv, cwd: string): Pro
     })
   }
   return openshell
+}
+
+/** The active gateway's name; fails early with a clear message when it is not connected. */
+export async function readConnectedGateway(run: CommandRunner, openshell: string): Promise<string> {
+  const result = await run(openshell, ['status'], { quiet: true })
+  const status = parseOpenShellStatus(result.stdout)
+  if (!status || !status.connected) {
+    const detail = (result.stderr || result.stdout).trim().split('\n')[0] ?? ''
+    throw new OpenShellStepError({
+      error: `The OpenShell gateway is not connected${detail ? ` (${detail})` : ''}. Run \`openshell status\`.`
+    })
+  }
+  return status.gateway
 }
 
 export function toStepFailure(error: unknown, signal?: AbortSignal): EphemeralVmFailure {
