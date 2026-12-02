@@ -8,6 +8,7 @@ import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { basename } from '@/lib/path'
 import { Input } from '@/components/ui/input'
 import { TabHoverCard } from '../strip/TabHoverCard'
+import { TabColorDot } from '../TabColorDot'
 import type { SortableTabProps } from './sortable-tab-props'
 
 import { useAppStore } from '../../../store/index'
@@ -280,13 +281,7 @@ export default function SortableTab({
           {titleNode}
         </span>
       )}
-      {tab.color && !isEditing && (
-        <span
-          data-tab-color-dot=""
-          className="mr-1.5 size-2 rounded-full shrink-0"
-          style={{ backgroundColor: tab.color }}
-        />
-      )}
+      {!isEditing && <TabColorDot color={tab.color} className="mr-1.5" />}
       {isExpanded && !isEditing && (
         <button
           className={`mr-1 flex items-center justify-center w-4 h-4 rounded-sm shrink-0 ${
