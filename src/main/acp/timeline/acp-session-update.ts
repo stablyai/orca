@@ -31,6 +31,8 @@ export function acpSessionUpdate(
     failures: AcpTurnFailures
     messageKey?: string
     scope?: AgentJournalTurnScope
+    /** The model the turn runs on; its usage report belongs to it. */
+    model?: string
   }
 ): ProviderTimelineEvent[] {
   const update = notification.update
@@ -116,7 +118,7 @@ export function acpSessionUpdate(
         }
       ]
     case 'usage_update':
-      return [{ type: 'context.usage', usage: acpWindowUsage(update, at), ...join }]
+      return [{ type: 'context.usage', usage: acpWindowUsage(update, at, context.model), ...join }]
     case 'available_commands_update':
     case 'current_mode_update':
     case 'config_option_update':

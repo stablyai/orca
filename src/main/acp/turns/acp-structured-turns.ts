@@ -177,6 +177,7 @@ export class AcpStructuredTurns {
         throw new Error(`${this.deps.agentName} is still working`)
       }
     }
+    const { turnId } = command
     const send: Send = {
       clientMessageId: command.clientMessageId,
       prompt: acpCompactPrompt(command.instructions, this.deps.compactCommand),
@@ -185,15 +186,12 @@ export class AcpStructuredTurns {
     lane.beginCommand(command)
     this.stopAt = null
     try {
-      const opened = lane.translator.openPrompt(
-        send.clientMessageId,
-        send.requestedAt,
-        command.turnId
-      )
+      lane.translator.setModel(this.deps.currentModel?.())
+      const opened = lane.translator.openPrompt(send.clientMessageId, send.requestedAt, turnId)
       this.active = send
       this.run(send, opened.promptId)
     } catch (error) {
-      lane.forgetCommand(command.turnId)
+      lane.forgetCommand(turnId)
       throw error
     }
     return { state: 'accepted', providerIdentity: null }
@@ -236,6 +234,7 @@ export class AcpStructuredTurns {
     this.stopAt = null
     this.active = send
     lane.agentTurn.end()
+    lane.translator.setModel(this.deps.currentModel?.())
     const opened = lane.translator.openPrompt(send.clientMessageId, send.requestedAt)
     lane.apply(opened.events)
     this.run(send, opened.promptId)

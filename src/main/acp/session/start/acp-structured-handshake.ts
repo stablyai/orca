@@ -293,7 +293,8 @@ export async function initializeAcpStructuredSession(
       !child.resumed && spec.dialect.sessionLossNeedsResume?.(error) === true,
     cancelGraceMs: deps.stopGraceMs,
     onCancelTimeout: input.onCancelTimeout,
-    modelRefusal: (error) => acpNoModelSelected(spec.dialect, options, error)
+    modelRefusal: (error) => acpNoModelSelected(spec.dialect, options, error),
+    currentModel: () => options.read().current.model
   })
   if (deferredPermission !== undefined) {
     deferAcpPermissionMode(child, deferredPermission, acpDeferredPermissionHooks(child, deps))

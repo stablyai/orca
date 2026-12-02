@@ -9,6 +9,8 @@ import type { AgentSessionOptionChoice } from '../../../shared/agent-session/age
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { AgentSessionOptionsResult } from '../../../shared/agent-session/options/protocol/agent-session-options-result'
 import type { SessionConfigOption, SessionModelState } from '../generated/acp-protocol.generated'
+import { acpCatalogModelWindow, acpProtocolModelWindow } from './acp-model-window'
+import type { AcpModelWindowCatalog } from './acp-model-window'
 
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 
@@ -19,8 +21,10 @@ export function acpModelMenuModels(input: {
   effortOption: SelectOption | null
   state: SessionModelState | null
   currentModel: string | undefined
+  /** The agent's own catalog of model windows; absent when the agent states none. */
+  modelWindows?: AcpModelWindowCatalog
 }): AgentSessionModelOption[] {
-  const { dialect, modelOption, effortOption, state, currentModel } = input
+  const { dialect, modelOption, effortOption, state, currentModel, modelWindows } = input
   const sessionEfforts: AgentSessionOptionChoice[] = effortOption
     ? acpSelectChoices(effortOption).map((choice) => ({
         value: choice.value,
@@ -51,9 +55,13 @@ export function acpModelMenuModels(input: {
         : (modelOption || effortOption) && !advertised
           ? { efforts: [], effortsKnown: false as const }
           : { efforts: [] }
+    // The agent's own protocol metadata outranks its catalog; neither states a window as a guess.
+    const contextWindowTokens =
+      acpProtocolModelWindow(info) ?? acpCatalogModelWindow(modelWindows, model.id)
     return {
       ...model,
       isDefault: false,
+      ...(contextWindowTokens ? { contextWindowTokens } : {}),
       // Fall back to the running session's menu when the advertised menu is empty.
       ...(advertised && (advertised.efforts.length > 0 || model.id !== currentModel)
         ? advertised
@@ -277,6 +285,8 @@ export function buildAcpOptionsMenu(
   >,
   configOptions: readonly SessionConfigOption[],
   state: SessionModelState | null,
+  /** The agent's own catalog of model windows; absent when the agent states none. */
+  modelWindows: AcpModelWindowCatalog | undefined,
   forkSupport: AgentSessionOptionsResult['forkSupport']
 ): Pick<AgentSessionOptionsResult, 'models' | 'current' | 'forkSupport' | 'fastModeSupport'> {
   const modelOption = selectByCategory(configOptions, 'model')
@@ -287,7 +297,8 @@ export function buildAcpOptionsMenu(
     modelOption,
     effortOption,
     state,
-    currentModel: current.model
+    currentModel: current.model,
+    modelWindows
   })
   const confirmed = [
     ...(current.model ? ['model'] : []),

@@ -43,14 +43,23 @@ const Used = lazyZodSchema(() =>
         .max(MAX_CONTEXT_CATEGORIES),
       capturedAt: CapturedAt
     }),
-    z.object({ kind: z.literal('estimate'), usage: TokenUsage, capturedAt: CapturedAt }),
+    z.object({
+      kind: z.literal('estimate'),
+      usage: TokenUsage,
+      capturedAt: CapturedAt,
+      // The model that produced the usage, and the window it was measured under.
+      model: ModelId.optional(),
+      windowTokens: WindowTokens.optional()
+    }),
     z.object({ kind: z.literal('unknown'), capturedAt: CapturedAt })
   ])
 )
 
 export const AgentSessionContextUsageSchema = lazyZodSchema(() =>
   z.object({
-    window: z.object({ tokens: WindowTokens, capturedAt: CapturedAt }).optional(),
+    window: z
+      .object({ tokens: WindowTokens, capturedAt: CapturedAt, model: ModelId.optional() })
+      .optional(),
     used: Used.optional()
   })
 )

@@ -22,6 +22,7 @@ import { NO_ACP_CHILD_STOPS } from '../turns/acp-structured-child-stop'
 import { prepareAcpStructuredLaunch } from '../launch/acp-structured-launch-preparation'
 import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
+import { readAcpModelWindowCatalog } from '../options/acp-model-window-catalog'
 import { disposeAcpPermissionMode } from '../options/acp-deferred-permission-mode'
 import { AcpStructuredPrompts } from '../requests/acp-structured-prompts'
 import { acpToolFreeRun, stopAtToolWork } from './acp-tool-free-run'
@@ -86,6 +87,14 @@ export async function acquireAcpStructuredSession(input: {
     history: AcpLoadHistory | null
   } = { lane: null, reattaching: false, history: null }
   const options = new AcpStructuredOptions(spec.dialect)
+  // The account's own catalog states each model's window before the first send.
+  options.adoptModelWindows(
+    await readAcpModelWindowCatalog({
+      agent: spec.agent,
+      env: launch.env,
+      directory: launch.cwd
+    })
+  )
   const prompts = new AcpStructuredPrompts(
     () => slot.lane,
     () => childState.isAcpReadySession(session) && session.turns?.acceptsRequests === true

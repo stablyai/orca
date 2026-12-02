@@ -234,10 +234,12 @@ export function nativeChatSessionOptionDescriptors(args: {
   // Callers reconcile tracked models into choices first; the trigger must never show an unlisted selection.
   // Legacy rows fold away like the launch picker's; a picker opens the section when the chat is on one.
   const { legacy, hidden } = classifyAgentModels(agent, args.legacyInventory ?? models)
-  const modelChoices = models.map(({ id, label, description }) => ({
+  const modelChoices = models.map(({ id, label, description, contextWindowTokens }) => ({
     value: id,
     label,
     ...(description ? { description } : {}),
+    // The listing states the window; the picker shows it before the next turn runs.
+    ...(contextWindowTokens ? { contextWindowTokens } : {}),
     ...(legacy.has(id) ? { legacy: true as const } : {}),
     ...(hidden.has(id) && id !== model.currentId ? { hidden: true as const } : {})
   }))

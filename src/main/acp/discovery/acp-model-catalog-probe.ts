@@ -44,6 +44,7 @@ import {
 import { AcpAgentExitedError } from '../transport/acp-errors'
 import { signedOutAsUnavailable } from './acp-listing-signed-out'
 import { acpListingSessionDiscard } from './acp-listing-session-discard'
+import { withAcpModelWindows } from '../options/acp-model-window-catalog'
 import { sealSharedToolProcessChild } from '../../runtime/agent-session/environment/structured-session-child-env'
 import { usesModelSpecificAcpEfforts } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 
@@ -277,6 +278,8 @@ export function createAcpModelCatalogProbe(
           throw new Error(`${spec.agent} listed no models`)
         }
         spec.onAuthObserved?.(true, { antigravityChatAuth, env, envToDelete })
+        // The account's own catalog states each model's window; the listing does not.
+        models = await withAcpModelWindows(models, spec.agent, env, workspace || cwd)
         const fastModeSupport = models.some((model) => model.supportsFastMode === true)
           ? { supported: true as const }
           : undefined

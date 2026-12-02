@@ -13,6 +13,8 @@ export function NativeChatSessionOptionPickerTrigger({
   agentIcon?: string | null
   agentLabel?: string | null
   modelLabel: string
+  /** The selected model's window, where the listing states it. */
+  modelWindowLabel?: string | null
   /** The options' values, shown after the model; empty when there are none to show. */
   optionsLabel: string
   accessibleName: string
@@ -35,7 +37,11 @@ export function NativeChatSessionOptionPickerTrigger({
             type="button"
             variant="ghost"
             size="xs"
-            aria-label={props.accessibleName}
+            aria-label={
+              props.modelWindowLabel
+                ? `${props.accessibleName}, ${props.modelWindowLabel}`
+                : props.accessibleName
+            }
             aria-disabled={props.disabled || undefined}
             className={props.agentIcon ? 'max-w-72' : 'max-w-64'}
             onClick={(event) => {
@@ -60,6 +66,11 @@ export function NativeChatSessionOptionPickerTrigger({
                 </span>
               ) : null}
               <span className="truncate text-chat-foreground">{props.modelLabel}</span>
+              {props.modelWindowLabel ? (
+                <span className="shrink-0 tabular-nums text-muted-foreground">
+                  · {props.modelWindowLabel}
+                </span>
+              ) : null}
               {showAgentSuffix ? <span className="shrink-0">· {props.agentLabel}</span> : null}
               {props.optionsLabel ? (
                 <span className="shrink-0">
@@ -74,7 +85,11 @@ export function NativeChatSessionOptionPickerTrigger({
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>
         <div className="space-y-0.5">
-          <div className="line-clamp-2 max-w-64 break-words">{props.tooltipLabel}</div>
+          <div className="line-clamp-2 max-w-64 break-words">
+            {props.modelWindowLabel
+              ? `${props.tooltipLabel} · ${props.modelWindowLabel}`
+              : props.tooltipLabel}
+          </div>
           {props.pendingSwitchHint ? <div>{props.pendingSwitchHint}</div> : null}
           {props.disabledReason ? <div>{props.disabledReason}</div> : null}
           {props.dispatched ? (

@@ -29,6 +29,7 @@ import type {
   SessionConfigOption,
   SessionModelState
 } from '../generated/acp-protocol.generated'
+import type { AcpModelWindowCatalog } from './acp-model-window'
 
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 
@@ -43,6 +44,8 @@ export class AcpStructuredOptions {
   /** As the agent last reported them; replace through `adoptConfigOptions`. */
   configOptions: SessionConfigOption[] = []
   private models: SessionModelState | null = null
+  /** The agent's own catalog of model windows, read from the account the chat runs with. */
+  private modelWindows: AcpModelWindowCatalog | undefined
   private commands: AgentSessionSlashCommand[] | undefined
   private reportedCommands: readonly AvailableCommand[] | undefined
   private isBuiltin: ReturnType<NonNullable<AcpDialect['builtinCommands']>> = () => false
@@ -110,6 +113,11 @@ export class AcpStructuredOptions {
     this.appliedInput.clear()
     this.unobservedCurrent.clear()
     this.selectorProof = null
+  }
+
+  /** The agent's own catalog of model windows; the picker shows what it states, and nothing else. */
+  adoptModelWindows(modelWindows: AcpModelWindowCatalog | undefined): void {
+    this.modelWindows = modelWindows
   }
 
   /** The session runs a model the launch line applied, so sends need not write it again. */
@@ -269,7 +277,14 @@ export class AcpStructuredOptions {
   }
 
   /** Native choices never establish an unobserved model's capability or configured default. */
-  read = () => buildAcpOptionsMenu(this.dialect, this.configOptions, this.models, this.forkSupport)
+  read = () =>
+    buildAcpOptionsMenu(
+      this.dialect,
+      this.configOptions,
+      this.models,
+      this.modelWindows,
+      this.forkSupport
+    )
 
   /** Unpicked new-session default: null if unlisted, undefined if the session cannot establish it. */
   configuredDefault(): AgentModelCatalogConfiguredChoice | null | undefined {

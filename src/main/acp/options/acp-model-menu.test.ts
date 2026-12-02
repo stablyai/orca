@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { SessionConfigOption } from '../generated/acp-protocol.generated'
-import { acpChatModel } from './acp-model-menu'
+import type { SessionConfigOption, SessionModelState } from '../generated/acp-protocol.generated'
+import { acpChatModel, acpModelMenuModels } from './acp-model-menu'
 
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 
@@ -36,5 +36,44 @@ describe('acpChatModel', () => {
     ]
   ])('%s', (_name, dialect, value, option, expected) => {
     expect(acpChatModel(dialect, value, option)).toBe(expected)
+  })
+})
+
+describe('acpModelMenuModels', () => {
+  const state: SessionModelState = {
+    availableModels: [
+      { modelId: 'p/m', name: 'M', _meta: { contextWindow: 400000 } },
+      { modelId: 'p/n', name: 'N' },
+      { modelId: 'p/u', name: 'U' }
+    ],
+    currentModelId: 'p/m'
+  }
+  const models = (modelWindows?: ReadonlyMap<string, number>) =>
+    acpModelMenuModels({
+      dialect: {},
+      modelOption: null,
+      effortOption: null,
+      state,
+      currentModel: 'p/m',
+      ...(modelWindows ? { modelWindows } : {})
+    })
+
+  it('shows the window the agent states for the picked model', () => {
+    expect(models().find((model) => model.id === 'p/m')?.contextWindowTokens).toBe(400000)
+  })
+
+  it('falls back to the account catalog for a model the agent states no window for', () => {
+    const catalog = new Map([['p/n', 200000]])
+    expect(models(catalog).find((model) => model.id === 'p/n')?.contextWindowTokens).toBe(200000)
+  })
+
+  it('keeps the agent stated window ahead of the catalog', () => {
+    const catalog = new Map([['p/m', 100000]])
+    expect(models(catalog).find((model) => model.id === 'p/m')?.contextWindowTokens).toBe(400000)
+  })
+
+  it('states no window for a model neither source names', () => {
+    const catalog = new Map([['p/n', 200000]])
+    expect(models(catalog).find((model) => model.id === 'p/u')?.contextWindowTokens).toBeUndefined()
   })
 })

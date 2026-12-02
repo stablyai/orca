@@ -20,6 +20,7 @@ import {
   nativeChatModelSearchMatcher,
   nativeChatModelSearchText
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-model-search'
+import { formatContextTokenCount } from '../../../../../../../shared/native-chat/native-chat-context-usage-summary'
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import { NativeChatSessionOptionChoiceBody } from './NativeChatSessionOptionChoiceBody'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
@@ -109,8 +110,14 @@ export function NativeChatModelCombobox({
           label={label}
           description={nativeChatModelDescription(choice.value, choice.description, t)}
         />
+        {/* The listing states the window; the picker shows the limit a pick would move to. */}
+        {choice.contextWindowTokens ? (
+          <span className="ml-auto shrink-0 tabular-nums text-2xs text-muted-foreground">
+            {formatContextTokenCount(choice.contextWindowTokens)}
+          </span>
+        ) : null}
         {/* Reserve the check slot so selecting a model cannot rewrap its label. */}
-        <span className="ml-auto flex size-3.5 shrink-0 items-center justify-center">
+        <span className="flex size-3.5 shrink-0 items-center justify-center">
           {current ? <Check className="size-3.5 text-muted-foreground" /> : null}
         </span>
       </CommandItem>

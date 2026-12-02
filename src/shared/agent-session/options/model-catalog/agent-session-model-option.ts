@@ -6,6 +6,8 @@ export type AgentSessionModelOption = {
   id: string
   label: string
   description?: string
+  /** Tokens the model's window holds, where the host's listing states it. */
+  contextWindowTokens?: number
   isDefault: boolean
   defaultEffort?: string
   /** Transient display declaration; null is observed unknown, absence supplies no evidence. */

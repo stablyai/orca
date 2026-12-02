@@ -99,7 +99,7 @@ export function NativeChatContextUsageRing({
   usage: NativeChatContextUsageSummary
 }): React.JSX.Element {
   const t = useTranslate()
-  const { filled, critical, used, window } = contextUsageRingReadout(usage)
+  const { filled, critical, overLimit, used, window } = contextUsageRingReadout(usage)
   const label = t(
     'components.native-chat.contextUsage.label',
     'Context {{used}} of {{window}} tokens, {{percent}}% used',
@@ -133,6 +133,7 @@ export function NativeChatContextUsageRing({
             aria-expanded={open}
             data-native-chat-context-usage={usage.percentage}
             data-native-chat-context-usage-estimated={usage.estimated ? 'true' : undefined}
+            data-native-chat-context-usage-over-limit={overLimit ? 'true' : undefined}
             className={cn(
               'flex size-7 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11',
               critical && 'text-destructive'
@@ -192,9 +193,28 @@ export function NativeChatContextUsageRing({
               </span>
               <span className="tabular-nums text-muted-foreground">
                 {used}/{window}
+                {/* Past the window the fill is full either way, so the reading states the share. */}
+                {overLimit ? ` ${usage.percentage}%` : ''}
               </span>
             </div>
             <Progress value={filled} aria-label={label} className="mt-2 h-1.5" />
+            {overLimit ? (
+              <p className="mt-2 text-2xs text-destructive">
+                {t(
+                  'components.native-chat.contextUsage.overLimit',
+                  'Past this model’s context window.'
+                )}
+              </p>
+            ) : null}
+            {usage.model ? (
+              <p className="mt-2 text-2xs text-muted-foreground">
+                {t(
+                  'components.native-chat.contextUsage.measuredUnder',
+                  'Measured under {{model}}',
+                  { model: usage.model }
+                )}
+              </p>
+            ) : null}
             {counted.length > 0 ? <ContextUsageRowList rows={counted} className="mt-3" /> : null}
             {deferred.length > 0 ? (
               <div className="mt-3 border-t border-border pt-3">
