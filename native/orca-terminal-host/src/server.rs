@@ -89,6 +89,7 @@ struct DaemonState {
     control_clients: Mutex<HashMap<String, u64>>,
     stream_clients: Mutex<HashMap<String, Arc<StreamClient>>>,
     next_conn_id: AtomicU64,
+    #[cfg_attr(windows, allow(dead_code))]
     pending_listener: Mutex<Option<DaemonListener>>,
     shutdown: AtomicBool,
 }
