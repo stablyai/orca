@@ -6,7 +6,10 @@ import {
   ClaudeTranscriptChangedError,
   readClaudeActiveBranch
 } from './journal-claude-active-branch'
-import { LEGACY_IMPORT_BLOCK_LIMITS } from './journal-transcript-import-limits'
+import {
+  LEGACY_IMPORT_BLOCK_LIMITS,
+  MAX_LEGACY_IMPORT_RECORD_BYTES
+} from './journal-transcript-import-limits'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -50,6 +53,14 @@ const assistant = (
 })
 const toolUse = (id: string) => [{ type: 'tool_use', id, name: 'Bash', input: { command: id } }]
 const toolResult = (id: string) => [{ type: 'tool_result', tool_use_id: id, content: 'ok' }]
+const compact = (uuid: string, logicalParentUuid: string, extra = {}) => ({
+  ...base,
+  type: 'system',
+  subtype: 'compact_boundary',
+  uuid,
+  logicalParentUuid,
+  ...extra
+})
 
 async function branch(filePath: string, check?: () => void) {
   const read = await readClaudeActiveBranch(
@@ -124,6 +135,190 @@ describe('readClaudeActiveBranch', () => {
       assistant('a2', 'u2')
     ])
     expect(await branch(messages)).toEqual(['s1', 'u1', 'a1', 'u2', 'a2'])
+  })
+
+  it('keeps ancestry across multiple compactions on a rewound branch', async () => {
+    const filePath = transcript([
+      user('start', null),
+      assistant('common', 'start'),
+      user('abandoned', 'common'),
+      assistant('old-tip', 'abandoned'),
+      user('rewound', 'common'),
+      assistant('first-tip', 'rewound'),
+      compact('first-compact', 'first-tip', { parentUuid: null }),
+      user('between', 'first-compact'),
+      assistant('second-tip', 'between'),
+      compact('second-compact', 'second-tip'),
+      user('after', 'second-compact'),
+      assistant('new-tip', 'after'),
+      compact('explicit-parent', 'old-tip', { parentUuid: 'new-tip' }),
+      user('latest', 'explicit-parent')
+    ])
+    expect(await branch(filePath)).toEqual([
+      'start',
+      'common',
+      'rewound',
+      'first-tip',
+      'between',
+      'second-tip',
+      'after',
+      'new-tip',
+      'latest'
+    ])
+  })
+
+  it('follows the original ancestry through a preserved segment without duplicating it', async () => {
+    const rows = [
+      user('start', null),
+      assistant('before-keep', 'start'),
+      user('kept-user', 'before-keep'),
+      assistant('kept-assistant', 'kept-user'),
+      compact('boundary', 'kept-assistant', {
+        parentUuid: null,
+        compactMetadata: {
+          preservedMessages: { anchorUuid: 'summary', uuids: ['kept-user', 'kept-assistant'] }
+        }
+      }),
+      user('summary', 'boundary', 'summary', { isCompactSummary: true })
+    ]
+    const kept = ['start', 'before-keep', 'kept-user', 'kept-assistant']
+    expect(await branch(transcript(rows))).toEqual(kept)
+    expect(await branch(transcript([...rows, user('after', 'summary')]))).toEqual([
+      ...kept,
+      'after'
+    ])
+  })
+
+  it('retains earlier preserved history when a later compaction supplies a logical parent', async () => {
+    const earlier = [
+      user('kept-user', null),
+      assistant('kept-assistant', 'kept-user'),
+      {
+        ...base,
+        type: 'system',
+        subtype: 'compact_boundary',
+        uuid: 'first-boundary',
+        parentUuid: null,
+        compactMetadata: {
+          preservedSegment: {
+            headUuid: 'kept-user',
+            tailUuid: 'kept-assistant',
+            anchorUuid: 'summary'
+          }
+        }
+      },
+      user('summary', 'first-boundary'),
+      user('middle', 'summary')
+    ]
+    const retained = ['summary', 'kept-user', 'kept-assistant']
+    expect(await branch(transcript([...earlier, compact('second-boundary', 'middle')]))).toEqual([
+      ...retained,
+      'middle'
+    ])
+
+    const filePath = transcript([
+      ...earlier,
+      compact('second-boundary', 'middle', {
+        compactMetadata: { preservedMessages: { anchorUuid: 'second-summary', uuids: ['middle'] } }
+      }),
+      user('second-summary', 'second-boundary', 'summary', { isCompactSummary: true }),
+      user('last', 'second-summary')
+    ])
+    expect(await branch(filePath)).toEqual([...retained, 'middle', 'last'])
+  })
+
+  it('rejects a cyclic logical ancestry instead of returning a partial branch', async () => {
+    const filePath = transcript([
+      compact('boundary', 'ancestor'),
+      user('ancestor', 'boundary'),
+      assistant('tip', 'ancestor')
+    ])
+    await expect(branch(filePath)).rejects.toThrow('incomplete compaction history')
+  })
+
+  it('imports recent history when a compaction points to an oversized skipped row', async () => {
+    const first = user('first', null)
+    const large = user('large', 'first', 'x'.repeat(MAX_LEGACY_IMPORT_RECORD_BYTES + 1))
+    const boundary = compact('boundary', 'large', { parentUuid: null })
+    const recent = user('recent', 'boundary')
+
+    expect(await branch(transcript([first, large, boundary, recent]))).toEqual(['recent'])
+    await expect(branch(transcript([first, boundary, recent]))).rejects.toThrow(
+      'incomplete compaction history'
+    )
+  })
+
+  it('replays noncontiguous preserved messages in their original ancestry order', async () => {
+    const filePath = transcript([
+      user('first', null),
+      user('keep', 'first'),
+      user('middle', 'keep'),
+      user('tip', 'middle'),
+      compact('b1', 'tip', {
+        parentUuid: null,
+        compactMetadata: { preservedMessages: { anchorUuid: 's1', uuids: ['keep', 'tip'] } }
+      }),
+      user('s1', 'b1', 'summary', { isCompactSummary: true }),
+      user('recent', 's1')
+    ])
+    expect(await branch(filePath)).toEqual(['first', 'keep', 'middle', 'tip', 'recent'])
+  })
+
+  describe.each([
+    {
+      format: 'preservedMessages',
+      compactMetadata: { preservedMessages: { anchorUuid: 'summary', uuids: ['keep', 'tip'] } }
+    },
+    {
+      format: 'preservedSegment',
+      compactMetadata: {
+        preservedSegment: { anchorUuid: 'summary', headUuid: 'keep', tailUuid: 'tip' }
+      }
+    }
+  ])('compaction with $format', ({ compactMetadata }) => {
+    it('selects a newly compacted rewind even before the next turn arrives', async () => {
+      const filePath = transcript([
+        user('first', null),
+        user('keep', 'first'),
+        user('tip', 'keep'),
+        user('abandoned', 'first'),
+        user('old-tip', 'abandoned'),
+        compact('boundary', 'tip', { parentUuid: null, compactMetadata }),
+        user('summary', 'boundary', 'summary', { isCompactSummary: true })
+      ])
+      expect(await branch(filePath)).toEqual(['first', 'keep', 'tip'])
+    })
+
+    it('restores only the active ancestry when a turn rewinds into the preserved segment', async () => {
+      const rows = [
+        user('first', null),
+        user('keep', 'first'),
+        user('tip', 'keep'),
+        user('compressed', 'tip'),
+        compact('boundary', 'compressed', { parentUuid: null, compactMetadata }),
+        user('summary', 'boundary', 'summary', { isCompactSummary: true })
+      ]
+      expect(await branch(transcript([...rows, user('replacement', 'keep')]))).toEqual([
+        'first',
+        'keep',
+        'replacement'
+      ])
+      expect(await branch(transcript([...rows, user('recent', 'summary')]))).toEqual([
+        'first',
+        'keep',
+        'tip',
+        'compressed',
+        'recent'
+      ])
+    })
+  })
+
+  it('rejects a broken final compaction before a new turn can identify the branch', async () => {
+    const filePath = transcript([
+      user('earlier-branch', null),
+      compact('boundary', 'missing-ancestor')
+    ])
+    await expect(branch(filePath)).rejects.toThrow('incomplete compaction history')
   })
 
   it('recovers parallel tool-call fragments and their results off the resumed chain', async () => {
