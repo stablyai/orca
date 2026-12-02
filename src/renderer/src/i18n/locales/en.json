@@ -21945,6 +21945,7 @@
         "moreControls": "More chat controls",
         "exitPlanMode": "Exit plan mode",
         "alternateSteerHint": "{{shortcut}} to steer",
+        "alternateInterruptHint": "{{shortcut}} to interrupt & send",
         "previewQueue": "Queue",
         "previewSteer": "Steer",
         "previewSteerQueued": "Steer queued",
@@ -22598,6 +22599,7 @@
       "addSelectionToChat": "Add to chat",
       "messageNotSent": "Message not sent",
       "messageSending": "Sending…",
+      "messageReceivedBy": "Received · {{agent}} is responding…",
       "userMessage": {
         "showFull": "Show full message",
         "showLess": "Show less"
@@ -22609,6 +22611,8 @@
         "steer": "Steer",
         "send": "Send",
         "steerHint": "Send now, while the agent keeps working",
+        "interrupt": "Interrupt & send",
+        "interruptHint": "Stop the agent's current turn and send this message now",
         "sendHint": "Send this message now",
         "delete": "Delete",
         "moveChanged": "The queue changed before this move. Try dragging the message again.",
@@ -32152,6 +32156,11 @@
     "progressNote": {
       "earlierSuffix": "(earlier note)",
       "fromSuffix": "(note from {{clock}})"
+    }
+  },
+  "workspaceCleanup": {
+    "removal": {
+      "replacementCheckoutKept": "A new checkout now uses this folder, so it was kept"
     }
   }
 }
