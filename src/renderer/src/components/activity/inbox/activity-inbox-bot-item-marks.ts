@@ -80,20 +80,22 @@ export function clearBotItemMarkPatch(
 // A mark key is `hostId\0botId\0uid`; its bot is the `botRefKey` before the last separator.
 const markBotKey = (key: string): string => key.slice(0, key.lastIndexOf('\u0000'))
 
-/** Whether an item of a counted bot (by `botRefKey`) is re-marked unread, as the dot's bot signal counts. */
-export function hasBotItemMarkedUnread(
+/** The counted bots (by `botRefKey`) with an item re-marked unread, as the dot's bot signal counts them. */
+export function botsWithItemMarkedUnread(
   marks: BotItemActivityMarks,
   countedBotKeys: ReadonlySet<string>
-): boolean {
+): string[] {
+  const bots = new Set<string>()
   if (countedBotKeys.size === 0) {
-    return false
+    return []
   }
   for (const key in marks) {
-    if (marks[key].unread !== undefined && countedBotKeys.has(markBotKey(key))) {
-      return true
+    const botKey = markBotKey(key)
+    if (marks[key].unread !== undefined && countedBotKeys.has(botKey)) {
+      bots.add(botKey)
     }
   }
-  return false
+  return [...bots]
 }
 
 /** Every mark key grouped by its bot's `botRefKey`, in one pass, so each bot's prune reads only its own. */
@@ -111,18 +113,26 @@ export function botItemMarkKeysByBot(marks: BotItemActivityMarks): Map<string, s
   return byBot
 }
 
-/** Drops marks for items that left Needs you, and manual unread overrides superseded by newer events. */
+/**
+ * Drops marks for items that left Needs you, manual unread overrides superseded by newer events or on an item
+ * not listed (snoozed or stale: it has no row to show, so it must not light the dot), and `seen`-only marks the
+ * bot's cursor already covers. A snoozed or stale item keeps its other marks until it leaves Needs you.
+ */
 export function pruneBotItemMarksPatch(
   marks: BotItemActivityMarks,
   bot: BotRef,
+  /** The bot's items still in Needs you, listed or not. */
   liveItems: readonly Pick<BotItem, 'uid' | 'othersLastEventId'>[],
   /** This bot's mark keys, from `botItemMarkKeysByBot`; found by scanning every mark when omitted. */
-  botKeys?: readonly string[]
+  botKeys?: readonly string[],
+  /** The items listed and the cursor they're told against (null: an older host); omitted, all are listed. */
+  view?: { listed: readonly Pick<BotItem, 'uid'>[]; seen: number | null }
 ): Record<string, BotItemActivityMark | null> | null {
   const prefix = botItemActivityMarkPrefix(bot.hostId, bot.id)
   const live = new Map(
     liveItems.map((item) => [botItemMarkKey(bot, item), botItemOthersLast(item)])
   )
+  const listed = view ? new Set(view.listed.map((item) => botItemMarkKey(bot, item))) : null
   let patch: Record<string, BotItemActivityMark | null> | null = null
   for (const key of botKeys ?? Object.keys(marks).filter((key) => key.startsWith(prefix))) {
     const othersLast = live.get(key)
@@ -130,10 +140,25 @@ export function pruneBotItemMarksPatch(
     if (othersLast === undefined) {
       patch ??= {}
       patch[key] = null
-    } else if (mark.unread !== undefined && othersLast > mark.unread) {
+      continue
+    }
+    let next = mark
+    if (mark.unread !== undefined && (othersLast > mark.unread || (listed && !listed.has(key)))) {
       const { unread: _unread, ...rest } = mark
+      next = rest
+    }
+    // Unread is `othersLast > seen && othersLast > mark.seen`: a mark.seen at or below the cursor decides nothing.
+    if (
+      next.cleared === undefined &&
+      next.unread === undefined &&
+      view?.seen != null &&
+      (next.seen ?? 0) <= view.seen
+    ) {
+      next = {}
+    }
+    if (next !== mark) {
       patch ??= {}
-      patch[key] = Object.keys(rest).length > 0 ? rest : null
+      patch[key] = Object.keys(next).length > 0 ? next : null
     }
   }
   return patch

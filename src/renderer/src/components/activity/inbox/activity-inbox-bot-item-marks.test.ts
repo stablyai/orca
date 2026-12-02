@@ -3,7 +3,7 @@ import type { BotItem } from '../../../../../shared/bots/bot-items'
 import {
   botItemMarkKeysByBot,
   clearBotItemMarkPatch,
-  hasBotItemMarkedUnread,
+  botsWithItemMarkedUnread,
   isBotItemCleared,
   isBotItemUnread,
   pruneBotItemMarksPatch,
@@ -71,13 +71,36 @@ describe('bot item activity marks', () => {
     expect(patch).toEqual({ [key]: { seen: 5, cleared: 3 } })
     const pruned = patch?.[key] ?? undefined
     const counted = new Set(['local\u0000b1'])
-    expect(hasBotItemMarkedUnread(pruned ? { [key]: pruned } : {}, counted)).toBe(false)
+    expect(botsWithItemMarkedUnread(pruned ? { [key]: pruned } : {}, counted)).toEqual([])
     // An unread mark lights the dot only for a bot the inbox lists.
-    expect(hasBotItemMarkedUnread(marks, counted)).toBe(true)
-    expect(hasBotItemMarkedUnread(marks, new Set(['local\u0000b2']))).toBe(false)
+    expect(botsWithItemMarkedUnread(marks, counted)).toEqual(['local\u0000b1'])
+    expect(botsWithItemMarkedUnread(marks, new Set(['local\u0000b2']))).toEqual([])
     expect(isBotItemUnread(at7, 5, pruned)).toBe(true)
     expect(pruneBotItemMarksPatch({ [key]: { unread: 5 } }, bot, [at7])).toEqual({
       [key]: null
     })
+  })
+
+  it("keeps a snoozed item's marks but not its unread, and drops a read mark the cursor covers", () => {
+    const snoozed = item('snoozed', 5)
+    const listed = item('listed', 6)
+    const marks = {
+      'local\u0000b1\u0000snoozed': { cleared: 5, unread: 5 },
+      'local\u0000b1\u0000listed': { seen: 6 }
+    }
+    // Cursor below the read mark: the mark still decides the row, so it stays.
+    expect(
+      pruneBotItemMarksPatch(marks, bot, [snoozed, listed], undefined, {
+        listed: [listed],
+        seen: 5
+      })
+    ).toEqual({ 'local\u0000b1\u0000snoozed': { cleared: 5 } })
+    // Cursor at the read mark: the row reads the same without it.
+    expect(
+      pruneBotItemMarksPatch(marks, bot, [snoozed, listed], undefined, {
+        listed: [listed],
+        seen: 6
+      })
+    ).toEqual({ 'local\u0000b1\u0000snoozed': { cleared: 5 }, 'local\u0000b1\u0000listed': null })
   })
 })

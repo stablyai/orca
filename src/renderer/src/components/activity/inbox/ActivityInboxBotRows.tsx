@@ -67,7 +67,12 @@ export function useActivityInboxBotSources(): ActivityInboxBotSources {
  * this visit opened, or null when its host is too old to keep one (every item is a to-do). `items` is null until
  * its list has been read.
  */
-export type BotItemsNeedingYou = { items: BotItem[] | null; seen: number | null }
+export type BotItemsNeedingYou = {
+  items: BotItem[] | null
+  /** Every item still in Needs you, snoozed and stale too, so their marks outlive the snooze; null with `items`. */
+  open: BotItem[] | null
+  seen: number | null
+}
 
 /**
  * Reads one bot's items while Activity is open, through the same shared read as its Items tab (one read per
@@ -75,10 +80,13 @@ export type BotItemsNeedingYou = { items: BotItem[] | null; seen: number | null 
  */
 export const ActivityInboxBotItemsReader = React.memo(function ActivityInboxBotItemsReader({
   bot,
-  onItems
+  onItems,
+  offerRetry = true
 }: {
   bot: Bot
   onItems: (key: string, value: BotItemsNeedingYou | undefined) => void
+  /** Off where nothing is shown, like the rail's pruner: a failed read just waits for the next notice. */
+  offerRetry?: boolean
 }): React.JSX.Element | null {
   const { read, state, landed, retry } = useBotItems(bot, INBOX_ITEMS_KINDS)
   const key = botRefKey(bot)
@@ -101,11 +109,13 @@ export const ActivityInboxBotItemsReader = React.memo(function ActivityInboxBotI
     deadlineTick: number
     deadline: number | null
     items: BotItem[] | null
+    open: BotItem[] | null
   } | null>(null)
   useEffect(() => {
     const cached = cachedItemsRef.current
     const now = Date.now()
     let items: BotItem[] | null
+    let open: BotItem[] | null
     let deadline: number | null
     if (
       cached &&
@@ -115,27 +125,27 @@ export const ActivityInboxBotItemsReader = React.memo(function ActivityInboxBotI
       (cached.deadline === null || cached.deadline > now)
     ) {
       items = cached.items
+      open = cached.open
       deadline = cached.deadline
     } else {
       // Grouped as the list lands (staleness reads the clock), not during render.
       items = read
         ? read.items.filter((item) => botItemGroupOf(item, staleDays, now) === 'needs_you')
         : null
+      open = read ? read.items.filter((item) => item.status === 'needs_you') : null
       const { staleInMs } = botItemsNeedingOwnerByBot(
-        (read?.items ?? [])
-          .filter((item) => item.status === 'needs_you')
-          .map((item) => ({
-            botId: key,
-            lastActivityAt: item.lastActivityAt,
-            snoozedUntil: item.snoozedUntil
-          })),
+        (open ?? []).map((item) => ({
+          botId: key,
+          lastActivityAt: item.lastActivityAt,
+          snoozedUntil: item.snoozedUntil
+        })),
         [{ id: key, itemsStale: bot.itemsStale }],
         now
       )
       deadline = staleInMs === undefined ? null : now + staleInMs
-      cachedItemsRef.current = { read, staleDays, deadlineTick, deadline, items }
+      cachedItemsRef.current = { read, staleDays, deadlineTick, deadline, items, open }
     }
-    onItems(key, { items, seen })
+    onItems(key, { items, open, seen })
     if (deadline === null) {
       return
     }
@@ -146,5 +156,7 @@ export const ActivityInboxBotItemsReader = React.memo(function ActivityInboxBotI
     return () => clearTimeout(timer)
   }, [key, read, staleDays, bot.itemsStale, deadlineTick, seen, onItems])
   useEffect(() => () => onItems(key, undefined), [key, onItems])
-  return read === null && state === 'failed' ? <BotItemsReadFailed onRetry={retry} /> : null
+  return offerRetry && read === null && state === 'failed' ? (
+    <BotItemsReadFailed onRetry={retry} />
+  ) : null
 })

@@ -26,6 +26,32 @@ import { isBotDroppedByLiveHost } from './activity-inbox'
 export type ItemEntry = Extract<ActivityInboxEntry, { kind: 'item' }>
 export type BotItemsByBot = ReadonlyMap<string, BotItemsNeedingYou>
 
+/** `previous` with one bot's reported items; the same map when nothing a reader uses changed. */
+export function withBotItemsNeedingYou(
+  previous: BotItemsByBot,
+  key: string,
+  value: BotItemsNeedingYou | undefined
+): BotItemsByBot {
+  const current = previous.get(key)
+  if (
+    current === value ||
+    (current !== undefined &&
+      value !== undefined &&
+      current.items === value.items &&
+      current.open === value.open &&
+      current.seen === value.seen)
+  ) {
+    return previous
+  }
+  const next = new Map(previous)
+  if (value) {
+    next.set(key, value)
+  } else {
+    next.delete(key)
+  }
+  return next
+}
+
 export const itemEntryKey = (bot: Bot, item: BotItem): string =>
   `item:${botRefKey(bot)}:${item.uid}`
 
@@ -127,7 +153,7 @@ export function markBotItemEntriesUnread(entries: readonly ItemEntry[]): void {
 }
 
 /**
- * Prunes departed items' marks and superseded manual unread overrides from each bot's read list, and every mark
+ * Prunes each counted bot's marks against its items still in Needs you (see `pruneBotItemMarksPatch`), and every mark
  * of a bot its live host no longer lists (the inbox reads no list for it). One pass over the marks.
  */
 export function pruneBotItemMarks(
@@ -140,9 +166,12 @@ export function pruneBotItemMarks(
   const keysByBot = botItemMarkKeysByBot(marks)
   for (const [botKey, keys] of keysByBot) {
     const bot = countedBotsByKey.get(botKey)
-    const items = bot && itemsByBot.get(botKey)?.items
-    if (bot && items) {
-      Object.assign(patch, pruneBotItemMarksPatch(marks, bot, items, keys))
+    const state = bot && itemsByBot.get(botKey)
+    if (bot && state?.open && state.items) {
+      // The older of the visit's cursor and the bot's: a row read only by its mark must not flip mid-visit.
+      const seen = state.seen === null ? null : Math.min(state.seen, readBotItemsSeen(bot))
+      const view = { listed: state.items, seen }
+      Object.assign(patch, pruneBotItemMarksPatch(marks, bot, state.open, keys, view))
     } else if (botsEnabled && !bot) {
       const [hostId, botId] = botKey.split('\u0000')
       if (isBotDroppedByLiveHost(hostId, botId)) {

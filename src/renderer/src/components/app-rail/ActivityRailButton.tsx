@@ -1,13 +1,23 @@
-import React, { useId } from 'react'
+import React, { Suspense, useId, useSyncExternalStore } from 'react'
 import { Bell } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { useActivityInboxDot } from '@/components/activity/inbox/use-activity-inbox-dot'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { useActivityInboxAttention } from '@/components/activity/inbox/use-activity-inbox-dot'
+import {
+  readActivityInboxOpen,
+  subscribeActivityInboxOpen
+} from '@/components/activity/inbox/activity-inbox-open'
 import {
   APP_RAIL_ICON_SIZE,
   APP_RAIL_ICON_STROKE_WIDTH,
   AppRailButton,
   RailItem
 } from './AppRailButton'
+
+// Loaded only once an unread mark exists, so the rail pays nothing for it otherwise.
+const ActivityInboxUnreadMarkPruner = lazyWithRetry(
+  () => import('@/components/activity/inbox/ActivityInboxUnreadMarkPruner')
+)
 
 /** Activity's rail button, right under Workspaces: a bell, with the unread dot when the inbox has something. */
 export function ActivityRailButton({
@@ -58,9 +68,16 @@ const ActivityRailDot = React.memo(function ActivityRailDot({
   id: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const hasActivity = useActivityInboxDot()
+  const { agents, bots, unreadMarkBotKeys } = useActivityInboxAttention()
+  const hasActivity = agents || bots
+  const inboxOpen = useSyncExternalStore(subscribeActivityInboxOpen, readActivityInboxOpen)
   return (
     <>
+      {unreadMarkBotKeys && !inboxOpen ? (
+        <Suspense fallback={null}>
+          <ActivityInboxUnreadMarkPruner botKeys={unreadMarkBotKeys} />
+        </Suspense>
+      ) : null}
       {/* Always present, so the button's aria-describedby never names a missing element; empty without activity. */}
       <span id={id} className="sr-only">
         {hasActivity ? t('appRail.activityNew', 'New activity') : ''}

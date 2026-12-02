@@ -49,8 +49,10 @@ import {
   advanceBotItemCursors,
   buildBotItemEntries,
   pruneBotItemMarks,
+  withBotItemsNeedingYou,
   type ItemEntry
 } from './activity-inbox-bot-item-reads'
+import { holdActivityInboxOpen } from './activity-inbox-open'
 import { isActivityInboxEntryNews, needsActivityInboxAttention } from './activity-inbox-entry-state'
 import {
   createActivityInboxSelection,
@@ -77,7 +79,7 @@ export default function ActivityInbox({
   setReadFilter: (filter: ThreadReadFilter) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const { storeData, allThreads } = useAllAgentPaneThreads()
+  const { storeData, allThreads } = useAllAgentPaneThreads({ inbox: true })
   const allBots = useSyncExternalStore(subscribeToBotChanges, readBots)
   const botsEnabled = useAppStore(selectBotsEnabled)
   const bots = botsEnabled ? allBots : NO_BOTS
@@ -107,26 +109,10 @@ export default function ActivityInbox({
     () => new Map()
   )
   const onItems = useCallback((key: string, value: BotItemsNeedingYou | undefined) => {
-    setItemsByBot((previous) => {
-      const current = previous.get(key)
-      if (
-        current === value ||
-        (current !== undefined &&
-          value !== undefined &&
-          current.items === value.items &&
-          current.seen === value.seen)
-      ) {
-        return previous
-      }
-      const next = new Map(previous)
-      if (value) {
-        next.set(key, value)
-      } else {
-        next.delete(key)
-      }
-      return next
-    })
+    setItemsByBot((previous) => withBotItemsNeedingYou(previous, key, value))
   }, [])
+  // The rail's mark pruner stands down while this one prunes.
+  useEffect(holdActivityInboxOpen, [])
 
   // Which bot a workspace belongs to reads its nesting and its host's status: recompute when either changes.
   const lineage = useAppStoreWithHostStatuses((s, statuses) =>

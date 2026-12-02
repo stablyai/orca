@@ -2,7 +2,8 @@ import type { PersistedUIState } from '../../../../../shared/orca-profiles/persi
 import { normalizeSidebarBotsHeight } from '../../../../../shared/sidebar-bots-height'
 import { normalizeBotSidebarView } from '../../../../../shared/bots/bot-sidebar-view'
 import { normalizeBotChatFolds } from '../../../../../shared/bots/bot-chat-tree'
-import { normalizeBotItemActivityMarks } from '../../../../../shared/bots/bot-item-activity-marks'
+import type { BotItemActivityMark } from '../../../../../shared/bots/bot-item-activity-marks'
+import { hydrateBotItemActivityMarks } from './bot-item-activity-marks-write'
 import type { UISlice } from './ui-slice-contract'
 import { hydrateAgentReadState } from './ui-slice-hydration-values'
 
@@ -10,7 +11,8 @@ import { hydrateAgentReadState } from './ui-slice-hydration-values'
 export { hydrateOneShotNoticesSeen, sanitizeTaskResumeState } from './ui-slice-hydration-values'
 
 export function hydrateBotSidebarState(
-  ui: PersistedUIState
+  ui: PersistedUIState,
+  localMarks: Record<string, BotItemActivityMark>
 ): Pick<
   UISlice,
   | 'hideBotCreatedWorkspaces'
@@ -24,13 +26,16 @@ export function hydrateBotSidebarState(
     hideBotCreatedWorkspaces: ui.hideBotCreatedWorkspaces !== false,
     botSidebarView: normalizeBotSidebarView(ui.botSidebarView),
     botChatFolds: normalizeBotChatFolds(ui.botChatFolds),
-    botItemActivityMarks: normalizeBotItemActivityMarks(ui.botItemActivityMarks),
+    botItemActivityMarks: hydrateBotItemActivityMarks(ui.botItemActivityMarks, localMarks),
     sidebarBotsHeight: normalizeSidebarBotsHeight(ui.sidebarBotsHeight),
     sidebarProjectsFirst: ui.sidebarProjectsFirst === true
   }
 }
 
 /** Agents' read state with the bots sidebar's, so hydration stays one spread. */
-export function hydrateReadAndBotState(ui: PersistedUIState) {
-  return { ...hydrateAgentReadState(ui), ...hydrateBotSidebarState(ui) }
+export function hydrateReadAndBotState(
+  ui: PersistedUIState,
+  localMarks: Record<string, BotItemActivityMark>
+) {
+  return { ...hydrateAgentReadState(ui), ...hydrateBotSidebarState(ui, localMarks) }
 }

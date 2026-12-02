@@ -10,6 +10,7 @@ import {
 } from './use-agent-pane-thread-store-data'
 import {
   getActivityThreadInputs,
+  readActivityInboxThreadSnapshot,
   readActivityThreadSnapshot,
   subscribeActivityThreads,
   type ActivityThreadSnapshot
@@ -52,8 +53,13 @@ const selectPairedHostStatusesIfFiltered = (s: AppState, statuses: RuntimeStatus
 
 /** Every Activity thread before any view filter, read from the window's shared projection. */
 export function useAllAgentPaneThreads({
-  badgeOnly = false
-}: { badgeOnly?: boolean } = {}): ActivityThreadSnapshot {
+  badgeOnly = false,
+  inbox = false
+}: {
+  badgeOnly?: boolean
+  /** Also read panes past the history budget, which only the inbox lists. */
+  inbox?: boolean
+} = {}): ActivityThreadSnapshot {
   const mode = badgeOnly ? 'live' : 'all'
   const subscribe = useCallback(
     (listener: () => void) => subscribeActivityThreads(mode, listener),
@@ -61,7 +67,9 @@ export function useAllAgentPaneThreads({
   )
   const getInputs = useCallback(() => getActivityThreadInputs(mode), [mode])
   const inputs = useSyncExternalStore(subscribe, getInputs)
-  return readActivityThreadSnapshot(mode, inputs)
+  return inbox && mode === 'all'
+    ? readActivityInboxThreadSnapshot(inputs)
+    : readActivityThreadSnapshot(mode, inputs)
 }
 
 /** Shared Activity/sidebar pipeline: store data to events, threads, filters and groups. */
