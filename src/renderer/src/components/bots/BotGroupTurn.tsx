@@ -171,7 +171,8 @@ function BotGroupTurnBody({
     [openId, subagentKey]
   )
   const scope = useNativeChatSubagentScope({
-    view: subagentView,
+    // A standalone answer can outlive the provisional wake's selected child.
+    view: joined ? undefined : subagentView,
     conversation: messages,
     subagentRows: projected.subagentRows,
     roster: session?.subagentRoster,
