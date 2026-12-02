@@ -14,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { DialogCancel } from '@/components/ui/dialog-parts'
 import { Input } from '@/components/ui/input'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { i18n } from '@/i18n/i18n'
@@ -255,7 +256,7 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
 
   return (
     <Dialog open onOpenChange={(nextOpen) => (!nextOpen ? requestClose() : undefined)}>
-      <DialogContent surface="security" scrollable busy={submitting} className="sm:max-w-[460px]">
+      <DialogContent size="form" surface="security" scrollable busy={submitting}>
         <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
           {statusAnnouncement}
         </div>
@@ -347,18 +348,18 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
         ) : null}
 
         <DialogFooter>
-          <Button type="button" variant="ghost" disabled={submitting} onClick={requestClose}>
+          <DialogCancel>
             {isPostFreezeFailure
               ? t('settings.deleteAccount.close', 'Close')
               : t('settings.deleteAccount.cancel', 'Cancel')}
-          </Button>
+          </DialogCancel>
           {phase.kind === 'blocked' || isUnknownOutcome ? (
-            <Button type="button" variant="outline" onClick={() => void loadPreview()}>
+            <Button type="button" variant="outline" size="sm" onClick={() => void loadPreview()}>
               {t('settings.deleteAccount.checkAgain', 'Check again')}
             </Button>
           ) : null}
           {phase.kind === 'preview-error' ? (
-            <Button type="button" variant="outline" onClick={() => void loadPreview()}>
+            <Button type="button" variant="outline" size="sm" onClick={() => void loadPreview()}>
               {t('settings.deleteAccount.tryAgain', 'Try again')}
             </Button>
           ) : null}
@@ -367,6 +368,7 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
               type="submit"
               form="orca-delete-account-form"
               variant="destructive"
+              size="sm"
               disabled={!canDelete}
               aria-busy={submitting || undefined}
             >

@@ -8,10 +8,10 @@ import { ACCOUNT_DELETION_SUPPORT_MAILTO } from './DeleteAccountErrorNotices'
 export function AccountDeletionCheckingBox(): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="flex items-center gap-2.5 rounded-lg border border-border bg-muted/20 px-3.5 py-4 text-[13px] text-muted-foreground">
-      <Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
+    <p className="flex items-center gap-2 py-1 text-[13px] text-muted-foreground">
+      <Loader2 aria-hidden="true" className="size-3.5 animate-spin motion-reduce:animate-none" />
       <span>{t('settings.deleteAccount.checking', 'Checking your account…')}</span>
-    </div>
+    </p>
   )
 }
 

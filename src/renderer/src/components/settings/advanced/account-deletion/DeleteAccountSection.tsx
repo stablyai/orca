@@ -10,7 +10,7 @@ export function DeleteAccountSection(): React.JSX.Element {
 
   return (
     <>
-      <div data-settings-row="" className="flex items-start justify-between gap-4 py-3">
+      <div data-settings-row="" className="flex items-center justify-between gap-4 py-3">
         <div className="min-w-0 space-y-1">
           <p className="text-sm">{t('settings.deleteAccount.title', 'Delete Orca account')}</p>
           <p className="text-xs text-muted-foreground">
