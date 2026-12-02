@@ -8,7 +8,6 @@ import {
   CommandItem,
   CommandList
 } from '@/components/ui/command'
-import { nativeChatModelDescription } from './native-chat-model-description'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
   SessionOptionsCliUpdate,
@@ -21,7 +20,6 @@ import {
   nativeChatModelSearchText
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-model-search'
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
-import { NativeChatSessionOptionChoiceBody } from './NativeChatSessionOptionChoiceBody'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
 import { AgentPickerLegacyModelsToggle } from '../../../../agent/AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from '../../../../agent/use-legacy-models-expanded'
@@ -95,7 +93,7 @@ export function NativeChatModelCombobox({
       <CommandItem
         key={choice.value}
         value={choice.value}
-        keywords={[label, choice.description ?? '']}
+        keywords={[label]}
         selection="palette"
         disabled={readOnly}
         aria-current={current || undefined}
@@ -105,10 +103,7 @@ export function NativeChatModelCombobox({
           }
         }}
       >
-        <NativeChatSessionOptionChoiceBody
-          label={label}
-          description={nativeChatModelDescription(choice.value, choice.description, t)}
-        />
+        <span className="min-w-0 flex-1 truncate py-0.5">{label}</span>
         {/* Reserve the check slot so selecting a model cannot rewrap its label. */}
         <span className="ml-auto flex size-3.5 shrink-0 items-center justify-center">
           {current ? <Check className="size-3.5 text-muted-foreground" /> : null}
