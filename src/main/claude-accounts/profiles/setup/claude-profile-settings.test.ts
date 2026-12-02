@@ -11,6 +11,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Worker } from 'node:worker_threads'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { writeHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-write'
 import {
@@ -249,4 +250,52 @@ it('keeps an account edit saved while a pass merges, and still applies the Syste
   )
   expect(report.warnings).toEqual([])
   expect(read(target)).toEqual({ model: 'two', effort: 'high', verbose: true })
+})
+
+// Claude's own save: read (missing reads as empty), add its key, write a temp file and rename it over.
+const CLAUDE_STYLE_SAVER = `
+const { workerData, parentPort } = require('node:worker_threads')
+const fs = require('node:fs')
+const flag = new Int32Array(workerData.flag)
+let missing = 0
+for (let n = 1; Atomics.load(flag, 0) === 0; n++) {
+  let value = {}
+  try {
+    value = JSON.parse(fs.readFileSync(workerData.target, 'utf8'))
+  } catch (error) {
+    if (error.code !== 'ENOENT') continue
+    missing++
+  }
+  fs.writeFileSync(workerData.target + '.claude.tmp', JSON.stringify({ ...value, saved: n }))
+  try {
+    fs.renameSync(workerData.target + '.claude.tmp', workerData.target)
+  } catch {}
+}
+parentPort.postMessage(missing)
+`
+
+it('never lets a running Claude read the account copy as missing while passes write it', async () => {
+  const profile = preparedProfile()
+  const target = join(profile.home, 'settings.json')
+  const own = { model: 'm', permissions: { deny: ['X'] } }
+  writeFileSync(join(base, 'settings.json'), JSON.stringify({ ...own, v: 0 }))
+  sync(profile.home)
+  const flag = new Int32Array(new SharedArrayBuffer(4))
+  const saver = new Worker(CLAUDE_STYLE_SAVER, {
+    eval: true,
+    workerData: { target, flag: flag.buffer }
+  })
+  const missing = new Promise<unknown>((resolve) => saver.once('message', resolve))
+  for (let v = 1; v <= 2_000; v++) {
+    writeFileSync(join(base, 'settings.json'), JSON.stringify({ ...own, v }))
+    try {
+      sync(profile.home, undefined, true)
+    } catch {
+      // A save landed after the read; the next pass merges it.
+    }
+  }
+  Atomics.store(flag, 0, 1)
+  expect(await missing).toBe(0)
+  await saver.terminate()
+  expect(read(target)).toMatchObject(own)
 })

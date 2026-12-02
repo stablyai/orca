@@ -1,10 +1,7 @@
 import { createHash } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import {
-  writeFileAtomically,
-  writeFileAtomicallyIfUnchanged
-} from '../../../filesystem/atomic-file-publication'
+import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { CLAUDE_ORCA_THEME_SETTING } from '../../../claude/theme-sync/claude-code-theme-setting'
 import { readClaudeProfileObject, type ClaudeProfileRead } from '../claude-profile-paths'
 import { lstatIfPresent } from './claude-profile-prompt-history'
@@ -165,20 +162,31 @@ export function syncClaudeProfileSettings(
       ? JSON.stringify(settings) === JSON.stringify(current.value)
       : current.kind === 'absent' && input.kind === 'absent'
   let outcome: ClaudeProfileSurfaceOutcome = 'unchanged'
+  // The account copy first, then its record.
+  const writes: { path: string; text: string; mode: number }[] = []
   if (!unchanged) {
     // Never wider than either file: the account copy can hold its own keys, the System one its own.
     const sourceMode = source.mode === undefined ? 0o600 : source.mode & 0o777
     const mode = existing ? existing.mode & 0o777 & sourceMode : 0o600 & sourceMode
-    // Only over the bytes merged from: an edit saved after the read is never replaced.
-    const expected = current.kind === 'absent' ? null : (current.text ?? null)
     const contents = `${JSON.stringify(settings, null, 2)}\n`
-    if (!writeFileAtomicallyIfUnchanged(target, expected, contents, { mode })) {
+    // Only over the bytes merged from, re-read here and renamed over, never moved aside: a running
+    // Claude that reads the copy missing saves over every key. A save landing between this re-read
+    // and the rename is still replaced; Node has no compare-and-rename, so that pair is the window.
+    const now = readClaudeProfileObject(target)
+    if (
+      (now.kind === 'absent' ? null : now.text) !==
+      (current.kind === 'absent' ? null : current.text)
+    ) {
       throw new ClaudeProfileSettingsChangedError()
     }
+    writes.push({ path: target, text: contents, mode })
     outcome = 'synced'
   }
   if (JSON.stringify(digests) !== JSON.stringify(last)) {
-    writeFileAtomically(record, `${JSON.stringify(digests)}\n`, { mode: 0o600 })
+    writes.push({ path: record, text: `${JSON.stringify(digests)}\n`, mode: 0o600 })
+  }
+  for (const write of writes) {
+    writeFileAtomically(write.path, write.text, { mode: write.mode })
   }
   return outcome
 }
