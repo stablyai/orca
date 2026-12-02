@@ -107,20 +107,6 @@
       "keptTitle": "New cards are on",
       "keptBody": "Change it here, under Card style."
     },
-    "defaultBranchHiddenNotice": {
-      "defaultHidden": "Default branch hidden",
-      "show": "show",
-      "dismissAriaLabel": "Got it, keep the default branch hidden",
-      "dismissTooltip": "Got it",
-      "shownTitle": "Showing default branch",
-      "shownBody": "Hide it again here, under Filters.",
-      "hideMenuItem": "Hide Default Branch",
-      "hiddenToast": "Default branch hidden",
-      "hiddenToastDescription": "Show it again from Workspace options, under Filters.",
-      "revealedToast": "Showing default branch",
-      "revealedToastDescription": "Hide it again from Workspace options, under Filters.",
-      "undo": "Undo"
-    },
     "revealFiltered": {
       "title": "Reveal hidden workspace?",
       "description": "The active workspace is hidden in the sidebar. Revealing it will adjust only the filters hiding it.",
@@ -3347,7 +3333,8 @@
             "totalTooLarge": "{{fileName}} would bring the attachments over {{maxSize}} in total.",
             "dimensionsTooLarge": "{{fileName}} has dimensions that are too large to preview safely.",
             "invalidImage": "{{fileName}} is not a valid supported image.",
-            "additionalErrors": "{{count}} additional images could not be attached.",
+            "additionalErrors_one": "{{count}} additional image could not be attached.",
+            "additionalErrors_other": "{{count}} additional images could not be attached.",
             "compressed": "{{fileName}} was compressed from {{originalSize}} to {{size}} to fit the attachment limit."
           }
         }
@@ -3593,7 +3580,9 @@
           "kimiCredentialsUnreadable": "Unable to read Kimi credentials",
           "kimiNotSignedIn": "Not signed in to Kimi Code",
           "kimiQuotaWindowsMissing": "Kimi usage response did not include quota windows",
-          "kimiSessionExpired": "Kimi session expired — run kimi {{where}}, then retry usage.",
+          "kimiSessionExpiredLocal": "Kimi session expired — run kimi on the computer running Orca, then retry usage.",
+          "kimiSessionExpiredWsl": "Kimi session expired — run kimi inside WSL ({{distro}}), then retry usage.",
+          "kimiSessionExpiredWslDefault": "Kimi session expired — run kimi in the default WSL distro, then retry usage.",
           "kimiUsageFailedHttp": "Kimi usage request failed (HTTP {{status}})",
           "kimiUsageRequestFailed": "Kimi usage request failed",
           "kimiUsageUnauthorizedHttp": "Kimi usage request unauthorized (HTTP {{status}})",
@@ -7805,14 +7794,14 @@
           "removeBatchMixed_other": "Remove <target>{{count}} workspaces</target> from Orca. Git worktrees will also be removed from git and disk; folder workspaces will only remove the Orca workspace entry.",
           "removeBatchGit_one": "Deletes {{count}} worktree and its branch (kept if unmerged).",
           "removeBatchGit_other": "Deletes {{count}} worktrees and their branches (kept if unmerged).",
-          "removeWithChildrenFolder_one": "Remove <target/> and <descendants>{{count}} child workspace</descendants> from Orca. Project folders on disk will not be deleted.",
-          "removeWithChildrenFolder_other": "Remove <target/> and <descendants>{{count}} child workspaces</descendants> from Orca. Project folders on disk will not be deleted.",
-          "removeWithChildrenMixed_one": "Remove <target/> and <descendants>{{count}} child workspace</descendants> from Orca. Git worktrees will also be removed from git and disk; folder workspaces will only remove the Orca workspace entry.",
-          "removeWithChildrenMixed_other": "Remove <target/> and <descendants>{{count}} child workspaces</descendants> from Orca. Git worktrees will also be removed from git and disk; folder workspaces will only remove the Orca workspace entry.",
-          "removeWithChildrenGit_one": "Remove <target/> and <descendants>{{count}} child workspace</descendants> from git and delete their workspace folders.",
-          "removeWithChildrenGit_other": "Remove <target/> and <descendants>{{count}} child workspaces</descendants> from git and delete their workspace folders.",
+          "removeWithChildrenFolder_one": "Removes this workspace and {{count}} child from Orca. Folders on disk are kept.",
+          "removeWithChildrenFolder_other": "Removes this workspace and {{count}} children from Orca. Folders on disk are kept.",
+          "removeWithChildrenMixed_one": "Removes this workspace and {{count}} child from Orca. Git worktrees and merged branches are deleted from disk; folder workspaces stay on disk.",
+          "removeWithChildrenMixed_other": "Removes this workspace and {{count}} children from Orca. Git worktrees and merged branches are deleted from disk; folder workspaces stay on disk.",
+          "removeWithChildrenGit_one": "Deletes this workspace and {{count}} child from disk. Merged branches are deleted too.",
+          "removeWithChildrenGit_other": "Deletes this workspace and {{count}} children from disk. Merged branches are deleted too.",
           "removeSingleFolderFromOrca": "Removes it from Orca. The folder on disk is kept.",
-          "deleteSingleWorktreeAndBranch": "Deletes the worktree, local changes, and its branch if merged."
+          "deleteSingleWorktreeAndBranch": "Deletes this workspace from disk. Merged branches are deleted too."
         },
         "DeleteWorktreeDirtyChangeHint": {
           "showLoadedPaths": "Show loaded paths",
@@ -23882,7 +23871,9 @@
           "checkingDetails": "Checking…",
           "unavailableDetails": "Details unavailable",
           "none": "No uncommitted changes",
-          "noUnsaved": "No unsaved files"
+          "noUnsaved": "No unsaved files",
+          "noneLower": "no uncommitted changes",
+          "checkingShort": "Checking…"
         },
         "unsavedEdits": {
           "discarded_one": "Unsaved edits in {{count}} file will be discarded:",
@@ -23897,19 +23888,22 @@
           "line_one": "Unsaved edits in {{count}} file will be discarded: {{files}}",
           "line_other": "Unsaved edits in {{count}} files will be discarded: {{files}}"
         },
-        "ignoredFilesUnchecked": "Ignored files could not be fully checked",
-        "ignoredFiles": {
-          "none": "No ignored local files",
-          "unavailable": "Ignored files not checked",
-          "checking": "Checking ignored files…",
-          "lost_one": "{{count}} ignored file will be lost",
-          "lost_other": "{{count}} ignored files will be lost",
-          "lostIncomplete": "{{count}}+ ignored files will be lost",
-          "showPaths": "Show ignored paths",
-          "morePaths_one": "and {{count}} more ignored path",
-          "morePaths_other": "and {{count}} more ignored paths",
-          "listLabel": "Ignored local files that will be lost",
-          "incompleteNotice": "Check stopped early; more ignored files in this worktree may also be deleted."
+        "localOnlyFiles": {
+          "countPlus": "{{count}}+ local-only files",
+          "count_one": "{{count}} local-only file",
+          "count_other": "{{count}} local-only files",
+          "unavailable": "Local-only files not checked",
+          "unchecked": "Local-only files could not be fully checked",
+          "checking": "Checking local-only files…",
+          "sectionTitle": "Local-only files",
+          "shortPlus": "{{count}}+ local-only",
+          "short": "{{count}} local-only",
+          "none": "No local-only files",
+          "showPaths": "Show local-only paths",
+          "morePaths_one": "and {{count}} more local-only path",
+          "morePaths_other": "and {{count}} more local-only paths",
+          "incompleteNotice": "Check stopped early; more local-only files in this worktree may also be deleted.",
+          "listLabel": "Local-only files that will be deleted"
         }
       },
       "atRiskLocalFiles": {
@@ -25673,8 +25667,10 @@
       "checking": "Checking…",
       "error": "Could not check status. Retrying…",
       "unavailable": "Search is not available on this computer right now.",
-      "unreadable": "{{failed}} sessions could not be read and will be retried.",
-      "roots": "{{roots}} session folders could not be checked.",
+      "unreadable_one": "{{count}} session could not be read and will be retried.",
+      "unreadable_other": "{{count}} sessions could not be read and will be retried.",
+      "roots_one": "{{count}} session folder could not be checked.",
+      "roots_other": "{{count}} session folders could not be checked.",
       "searchable": "{{sessions}} sessions · {{messages}} messages searchable",
       "searchableSessions": "{{sessions}} sessions searchable",
       "catchingUp": "{{indexed}} of {{total}} sessions · {{messages}} messages searchable",
@@ -26279,8 +26275,6 @@
     "setupTerminalTitle": "Setup",
     "delete": {
       "detachingChildren": "Detaching children...",
-      "childrenPreservedDescription": "Direct children will become top-level workspaces. Their files, terminals, and nested children will be kept.",
-      "detachChildren": "Detach and keep child workspaces",
       "nestedChildrenCannotBeKept": "Child workspace folders inside this workspace must be moved outside it before they can be kept.",
       "childrenChanged": "Child workspaces changed. Review the workspace list and try again.",
       "childrenChangedClearPreserve": "Child workspaces changed. Clear this option to review deletion.",
@@ -26293,9 +26287,15 @@
         "unsavedFiles_other": "{{count}} unsaved files",
         "both": "{{changes}} and {{files}} will be lost",
         "one": "{{what}} will be lost",
-        "all": "{{changes}}, {{files}} and ignored files will be lost",
-        "withIgnored": "{{what}} and ignored files will be lost",
-        "ignoredOnly": "Ignored files will be lost"
+        "allLocalOnly": "{{changes}}, {{files}} and local-only files will be lost",
+        "withLocalOnly": "{{what}} and local-only files will be lost",
+        "localOnlyOnly": "Local-only files will be deleted",
+        "uncommittedShort": "{{count}} uncommitted",
+        "uncountedShort": "Uncommitted",
+        "unsavedShort": "{{count}} unsaved",
+        "uncommittedPlusShort_one": "{{count}}+ uncommitted",
+        "uncommittedPlusShort_other": "{{count}}+ uncommitted",
+        "uncommittedPlusShort": "{{count}}+ uncommitted"
       },
       "unsavedSuffix": "(unsaved)",
       "onHost": "On {{host}}",
@@ -26304,17 +26304,36 @@
       "forceDelete": "Force delete",
       "alwaysForceDelete": "Always force delete",
       "batchTitle": "Delete {{count}} workspaces?",
-      "withChildrenTitle_one": "Delete {{name}} and {{count}} child workspace?",
-      "withChildrenTitle_other": "Delete {{name}} and {{count}} child workspaces?",
       "allVerb": "Delete all",
       "singleTitle": "Delete {{name}}?",
-      "forceExplanation": "Git couldn’t delete it because it has changes. Force delete removes them anyway.",
+      "forceExplanation": "Git couldn't delete it because it has uncommitted changes.",
       "errorDetails": "Details",
       "changesIncomplete": "Some changes couldn’t be fully checked.",
-      "parentWorkspace": "Parent workspace",
       "workspacesToReview": "Workspaces to review",
-      "workspaceDetails": "Selected workspace details",
-      "workspaceKept": "Will be kept"
+      "showDetails": "Show details",
+      "workspaceCount_one": "{{count}} workspace",
+      "workspaceCount_other": "{{count}} workspaces",
+      "keptShort": "Kept",
+      "childrenPreservedShort": "Will become a top-level workspace.",
+      "keepChildren": "Keep children",
+      "forceReason": {
+        "runningAgentSession": "Couldn't delete because an agent session is still running.",
+        "unstoppedPty": "Couldn't delete because a terminal process is still running.",
+        "submodules": "Contains submodules. Force delete permanently removes their unpushed commits, local branches, and stashes.",
+        "orphanDirectory": "Workspace folder remains on disk without Git registration.",
+        "missingRegistration": "Worktree is no longer registered with Git."
+      },
+      "uncountedDirtyDetail": "Uncommitted changes (file list unavailable)",
+      "grandchildPreservedShort": "Will stay nested under its parent workspace.",
+      "notCheckedShort": "Not checked",
+      "notCheckedCount_one": "{{count}} not checked",
+      "notCheckedCount_other": "{{count}} not checked",
+      "notCheckedCount": "{{count}} not checked",
+      "lockedWithReason": "Locked by Git ({{reason}}). Run git worktree unlock <worktree-path>, then retry.",
+      "lockedNoReason": "Locked by Git. Run git worktree unlock <worktree-path>, then retry.",
+      "reason": {
+        "submodulesNoForce": "This workspace has submodules."
+      }
     }
   },
   "projectBoard": {
@@ -31329,6 +31348,7 @@
       "removeServer": "Remove {{server}}"
     },
     "failures": {
+      "itemsReadOnly": "This Orca is older than the one that last changed your items. Update Orca to edit them.",
       "lookUnfinished": "The last look didn't finish.",
       "lookTimedOut": "The last look was stopped after {{minutes}} min.",
       "lookInterrupted": "Orca stopped during the last look.",

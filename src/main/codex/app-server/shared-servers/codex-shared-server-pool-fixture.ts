@@ -1,7 +1,8 @@
 import { expect } from 'vitest'
 import {
   CodexAppServerTimeoutError,
-  CodexAppServerUnsupportedError
+  CodexAppServerUnsupportedError,
+  toCodexAppServerResponseError
 } from '../codex-app-server-request-error'
 import type {
   CodexAppServerConnection,
@@ -52,6 +53,8 @@ export function fakeCodex(
     let closed = false
     let closeResult: CodexAppServerConnection['closeResult'] = null
     const held: (() => void)[] = []
+    const loadedThreads = new Set<string>()
+    const materializedThreads = new Set<string>()
     const server: FakeServer = {
       pid: 5000 + servers.length,
       handlers,
@@ -122,6 +125,30 @@ export function fakeCodex(
         if (method === 'thread/unsubscribe' && codex.unsubscribeFails) {
           throw new Error('codex app-server thread/unsubscribe failed')
         }
+        if (method === 'thread/unsubscribe') {
+          loadedThreads.delete(threadId)
+        }
+        if (method === 'thread/loaded/list') {
+          const result = { data: [...loadedThreads], nextCursor: null }
+          options?.onReply?.(result)
+          return result
+        }
+        if (method === 'thread/turns/list') {
+          if (loadedThreads.has(threadId) && !materializedThreads.has(threadId)) {
+            throw toCodexAppServerResponseError('thread/turns/list', {
+              code: -32600,
+              message: `thread ${threadId} is not materialized yet; thread/turns/list is unavailable before first user message`
+            })
+          }
+          const result = { data: [], nextCursor: null }
+          options?.onReply?.(result)
+          return result
+        }
+        if (method === 'thread/read') {
+          const result = { thread: { id: threadId, source: null } }
+          options?.onReply?.(result)
+          return result
+        }
         if (method === 'thread/backgroundTerminals/list') {
           const running = [...(server.terminals.get(threadId) ?? [])]
           const result = { data: running.map((processId) => ({ processId })), nextCursor: null }
@@ -131,13 +158,21 @@ export function fakeCodex(
         if (method === 'thread/backgroundTerminals/terminate' && terminateWorks) {
           server.terminals.get(threadId)?.delete(String(params?.processId))
         }
+        if (method === 'turn/start' && threadId) {
+          materializedThreads.add(threadId)
+        }
         let result: unknown = {}
         if (method === 'thread/start') {
           const id = `thread-${nextThread++}`
+          loadedThreads.add(id)
           // Codex announces the thread before it answers the start.
           handlers.onNotification?.('thread/started', { thread: { id } })
           result = { thread: { id } }
         } else if (method === 'thread/resume') {
+          if (typeof params?.threadId === 'string') {
+            loadedThreads.add(params.threadId)
+            materializedThreads.add(params.threadId)
+          }
           // History naming helpers that ran on an earlier server.
           const helpers = typeof params?.historyHelpers === 'number' ? params.historyHelpers : 0
           const items = Array.from({ length: helpers }, (_, index) => ({

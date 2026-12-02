@@ -73,6 +73,8 @@ pub struct DaemonPidRecord {
     pub linux_start_ticks: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub boot_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cgroup_unit: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
