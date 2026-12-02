@@ -84,7 +84,9 @@ export const TerminalChatAgentState = lazyZodSchema(() =>
       paneKey: z.string().min(1).max(512).optional(),
       terminal: z.string().min(1).max(512).optional(),
       // The user's Stop retrying: no further automatic resume until the agent runs again.
-      cancelRestart: z.literal(true).optional()
+      cancelRestart: z.literal(true).optional(),
+      // Restart with history after the session file is gone: also return Orca's saved history of the chat.
+      history: z.literal(true).optional()
     })
     .refine((params) => params.paneKey !== undefined || params.terminal !== undefined, {
       message: 'Missing pane key or terminal'

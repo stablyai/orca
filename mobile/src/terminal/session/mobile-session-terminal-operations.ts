@@ -3,6 +3,7 @@ import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reade
 import {
   terminalAgentRestartSchema,
   terminalAgentRunningSchema,
+  terminalChatSavedHistorySchema,
   terminalComposerDraftSchema,
   terminalSendAcceptedSchema
 } from '../host-operations/terminal-reply-schema'
@@ -49,6 +50,17 @@ export const nativeChatAgentRestartsStop = bindDeferredRpcOperation(
     acceptance: 'success-result-or-skip',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('terminal-chat-agent-state', sessionWriteUnreadReplySchema)
+  })
+)
+
+// Restart with history after the session file is gone: also stops automatic resumes, like Stop retrying.
+export const nativeChatAgentSavedHistoryRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'terminal.native-chat-agent-saved-history',
+    method: 'terminal.chatAgentState',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('terminal-chat-saved-history', terminalChatSavedHistorySchema)
   })
 )
 

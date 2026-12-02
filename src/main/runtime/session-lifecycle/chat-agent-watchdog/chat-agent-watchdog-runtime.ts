@@ -9,7 +9,6 @@ import { heldLaunchConfig } from '../../terminal/launch/launch-evidence'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import type { ChatAgentWatchdogState } from '../../../../shared/native-chat/agent-presence/chat-agent-watchdog-policy'
 import type { RuntimeTerminalAgentStatus } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { ChatAgentWatchdog } from './chat-agent-watchdog'
 import type {
   ChatAgentRestartOutcome,
@@ -17,7 +16,7 @@ import type {
   ChatAgentWatchdogRecord
 } from './chat-agent-watchdog-types'
 import { readKernelOomKillSince } from './chat-agent-oom-probe'
-import { withSessionFileCheck } from './chat-agent-session-file-check'
+import { ChatAgentHistoryKeeper } from './chat-agent-history-keeper'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import type {
   PaneAgentRestartReply,
@@ -35,6 +34,7 @@ const WINDOW_RESTART_TIMEOUT_MS = 15_000
  *  killed agent with no window or phone attached. */
 export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRelayHostNotices {
   private chatAgentWatchdogInstance: ChatAgentWatchdog | null = null
+  private chatAgentHistory: ChatAgentHistoryKeeper | null = null
   private chatAgentHeartbeat: ReturnType<typeof setTimeout> | null = null
   /** Settles once the last run's records are loaded, so no read or send answers before them. */
   private chatAgentWatchdogLoaded: Promise<void> = Promise.resolve()
@@ -67,7 +67,7 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRe
     if (!record) {
       return null
     }
-    const state = await withSessionFileCheck(record.state)
+    const state = (await this.chatAgentHistory?.describe(paneKey, record.state)) ?? record.state
     return record.launchConfig
       ? { ...state, launchConfig: { ...record.launchConfig, agentEnv: {} } }
       : state
@@ -76,22 +76,26 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRe
   async chatAgentStateForHandle(handle: string): Promise<ChatAgentWatchdogState | null> {
     const paneKey = this.chatAgentPaneKeyForHandle(handle)
     const state = paneKey ? this.chatAgentWatchdogInstance?.recordOf(paneKey)?.state : null
-    return state ? withSessionFileCheck(state) : null
+    return state && paneKey
+      ? ((await this.chatAgentHistory?.describe(paneKey, state)) ?? state)
+      : null
+  }
+
+  /** Orca's saved history of a chat, for a restart that carries it into a new session. */
+  async chatAgentSavedHistory(target: {
+    paneKey?: string
+    terminal?: string
+  }): Promise<string | null> {
+    const paneKey = target.terminal
+      ? this.chatAgentPaneKeyForHandle(target.terminal)
+      : target.paneKey
+    return paneKey ? ((await this.chatAgentHistory?.text(paneKey)) ?? null) : null
   }
 
   /** What a Resume of this chat's agent names when the caller knows no session: the saved one and its recipe. */
-  chatAgentResumeRecord(
-    handle: string
-  ): { agent: string; sessionId: string | null; launchConfig?: SleepingAgentLaunchConfig } | null {
+  chatAgentResumeRecord(handle: string): ChatAgentWatchdogRecord | null {
     const paneKey = this.chatAgentPaneKeyForHandle(handle)
-    const record = paneKey ? this.chatAgentWatchdogInstance?.recordOf(paneKey) : null
-    return record
-      ? {
-          agent: record.state.agent,
-          sessionId: record.state.sessionId,
-          ...(record.launchConfig ? { launchConfig: record.launchConfig } : {})
-        }
-      : null
+    return (paneKey ? this.chatAgentWatchdogInstance?.recordOf(paneKey) : null) ?? null
   }
 
   private chatAgentPaneKeyForHandle(handle: string): string | null {
@@ -139,6 +143,8 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRe
       // No app environment (unit tests): nothing to watch or persist.
       return null
     }
+    const history = new ChatAgentHistoryKeeper(userDataPath)
+    this.chatAgentHistory = history
     const watchdog = new ChatAgentWatchdog({
       listChatPanes: () => this.listChatAgentPanes(),
       readForeground: (ptyId, agent) => this.readLaunchedAgentForeground(ptyId, agent),
@@ -146,7 +152,7 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRe
       restart: (pane, record) => this.restartChatAgentPane(pane, record),
       autoRestartEnabled: () => this.store?.getSettings?.()?.nativeChatAgentAutoRestart !== false,
       save: (records) => saveChatAgentWatchdogRecords(userDataPath, records),
-      publish: () => {},
+      publish: (paneKey, state) => history.noteState(paneKey, state),
       now: () => Date.now(),
       schedule: (run, delayMs) => {
         const timer = setTimeout(run, delayMs)

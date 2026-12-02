@@ -44,6 +44,8 @@ export type ChatAgentWatchdogState = {
   nextAttemptAt?: number
   /** The session's history file is gone, so the agent cannot resume it; set on reads while it is not running. */
   sessionFileMissing?: true
+  /** Orca kept this chat's history (first request and latest turns), so a new session can carry it. */
+  savedHistory?: true
   /** The recipe the agent was launched with, without its env, so a Resume keeps its model and flags after Orca
    *  restarted. Only a read by pane key carries it. */
   launchConfig?: SleepingAgentLaunchConfig

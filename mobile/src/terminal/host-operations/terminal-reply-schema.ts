@@ -67,12 +67,18 @@ const chatAgentWatchdogSchema = z
     lastFailure: z.string().optional(),
     sessionId: z.string().nullable().optional(),
     transcriptPath: z.string().optional(),
-    sessionFileMissing: z.literal(true).optional()
+    sessionFileMissing: z.literal(true).optional(),
+    savedHistory: z.literal(true).optional()
   })
   .optional()
   .catch(undefined)
 
 export type MobileChatAgentWatchdog = NonNullable<z.infer<typeof chatAgentWatchdogSchema>>
+
+// Orca's saved history of a chat, for Restart with history once the agent's session file is gone.
+export const terminalChatSavedHistorySchema = z
+  .looseObject({ history: z.string().nullable().optional() })
+  .transform((reply) => reply.history ?? null)
 
 export const terminalAgentRunningSchema = z
   .looseObject({

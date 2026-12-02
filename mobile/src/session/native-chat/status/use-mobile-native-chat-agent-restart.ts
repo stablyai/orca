@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {
   nativeChatAgentRestartsStop,
+  nativeChatAgentSavedHistoryRead,
   nativeChatTerminalAgentRestart,
   sessionTerminalClose
 } from '../../../terminal/session/mobile-session-terminal-operations'
@@ -42,6 +43,8 @@ export type MobileNativeChatAgentRestart = {
   stopRetrying: () => void
   /** Closes the chat's terminal, and with it the chat. */
   close: () => void
+  /** Orca's saved history of the chat (stopping automatic resumes); null when the host kept none. */
+  fetchSavedHistory: () => Promise<string | null>
 }
 
 /** Asks the host to restart the chat's agent in its own terminal, then waits for it to run. */
@@ -165,14 +168,28 @@ export function useMobileNativeChatAgentRestart(args: {
         .then(readNow, () => {})
     }
   }, [client, terminal, readNow])
+  const fetchSavedHistory = useCallback(async (): Promise<string | null> => {
+    if (!client || !terminal) {
+      return null
+    }
+    const response = await nativeChatAgentSavedHistoryRead
+      .request(
+        client,
+        { terminal, cancelRestart: true, history: true },
+        { timeoutMs: AGENT_RESTART_REQUEST_TIMEOUT_MS }
+      )
+      .catch(() => null)
+    const verdict = response ? nativeChatAgentSavedHistoryRead.interpret(response) : null
+    return verdict?.accepted ? verdict.value : null
+  }, [client, terminal])
   const close = useCallback(() => {
     if (client && terminal) {
       void sessionTerminalClose.request(client, { terminal }).catch(() => {})
     }
   }, [client, terminal])
   return useMemo(
-    () => ({ phase, canResume, restart, stopRetrying, close }),
-    [phase, canResume, restart, stopRetrying, close]
+    () => ({ phase, canResume, restart, stopRetrying, close, fetchSavedHistory }),
+    [phase, canResume, restart, stopRetrying, close, fetchSavedHistory]
   )
 }
 
