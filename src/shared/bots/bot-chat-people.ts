@@ -41,7 +41,7 @@ function pickHas(pick: BotChatPersonPick, whose: BotChatWhose): boolean {
 }
 
 /** The chat as the pick shows it: only the pick's workers (each by its own Run's starter), under the
- *  chat when the chat or any of them is the pick's; null when none is. */
+ *  chat when the chat or any of its workers, sent or not (`workPeople`), is the pick's; null when none is. */
 export function botChatOfPick(
   pick: BotChatPersonPick,
   chat: BotChatTreeChat
@@ -53,7 +53,9 @@ export function botChatOfPick(
   const has = (worker: BotChatTreeChat['running'][number]) => pickHas(pick, worker.whose ?? whose)
   const running = chat.running.filter(has)
   const finished = chat.finished.filter(has)
-  if (!pickHas(pick, whose) && running.length === 0 && finished.length === 0) {
+  // A worker of theirs the rows leave out (an older finished one) still keeps the chat.
+  const theirsUnder = chat.workPeople?.some((person) => pickHas(pick, person)) ?? false
+  if (!pickHas(pick, whose) && !theirsUnder && running.length === 0 && finished.length === 0) {
     return null
   }
   if (running.length === chat.running.length && finished.length === chat.finished.length) {

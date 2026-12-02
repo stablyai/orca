@@ -205,17 +205,24 @@ export function emptyChatReusableBy(
   }
 }
 
+/** What the host tree knows of each chat beyond the rows it sends, by host chat id: whose Home it is,
+ *  and every Dispatch placed under it (the sent rows keep only the newest finished ones). */
+export type BotChatHostWork = {
+  homes: ReadonlyMap<string, BotHomeOf>
+  dispatches: ReadonlyMap<string, readonly string[]>
+}
+
 /** Each chat's and worker's person (`readWorkPeople`, the one rule an agent's status reads too): a
- *  teammate's chat names them, a chat for several people or someone Orca cannot name is `noOne`, and a
- *  worker whose Run another person started says whose (`whose`). The one place the desktop and the
- *  phone learn whose a chat is. `read` is as `viewer` reads it (`viewerChatId`); `whoseHomes` holds
- *  each Home's person by host chat id, as the host tree has them. */
+ *  teammate's chat names them, a chat for several people or someone Orca cannot name is `noOne`, a
+ *  worker whose Run another person started says whose (`whose`), and `workPeople` names everyone else
+ *  with a worker under the chat, sent or not. The one place the desktop and the phone learn whose a
+ *  chat is. `read` is as `viewer` reads it (`viewerChatId`). */
 export function withBotChatPeople<T extends { chats: BotChatTreeChat[] }>(
   sources: BotConversationActsForSources,
   bot: Pick<Bot, 'shares'> | undefined,
   read: T,
   viewer: BotHomeOf = 'owner',
-  whoseHomes: ReadonlyMap<string, BotHomeOf> = new Map()
+  work: BotChatHostWork = { homes: new Map(), dispatches: new Map() }
 ): T {
   if (!bot?.shares?.some((share) => share.kind === 'account')) {
     return read
@@ -224,7 +231,7 @@ export function withBotChatPeople<T extends { chats: BotChatTreeChat[] }>(
   const homeOf = (hostId: string): BotHomeOf | undefined => {
     const placeholder = botHomePlaceholderAccount(hostId)
     return (
-      whoseHomes.get(hostId) ??
+      work.homes.get(hostId) ??
       (placeholder !== null
         ? { accountId: placeholder }
         : hostId === NO_HOME_CHAT_ID
@@ -232,14 +239,21 @@ export function withBotChatPeople<T extends { chats: BotChatTreeChat[] }>(
           : undefined)
     )
   }
+  const sentDispatches = (chat: BotChatTreeChat) =>
+    [...chat.running, ...chat.finished].flatMap((worker) => worker.dispatchId ?? [])
   const people = readWorkPeople(sources, {
     chats: read.chats.map((chat) => {
       const whoseHome = homeOf(hostIdOf(chat))
       return { chatId: hostIdOf(chat), ...(whoseHome ? { whoseHome } : {}) }
     }),
-    dispatchIds: read.chats.flatMap((chat) =>
-      [...chat.running, ...chat.finished].flatMap((worker) => worker.dispatchId ?? [])
-    )
+    dispatchIds: [
+      ...new Set(
+        read.chats.flatMap((chat) => [
+          ...sentDispatches(chat),
+          ...(work.dispatches.get(hostIdOf(chat)) ?? [])
+        ])
+      )
+    ]
   })
   const named = (person: WorkPerson): BotChatWhose =>
     person === 'owner' || person === 'no-one' ? person : botChatPerson(bot, person.accountId)
@@ -247,16 +261,28 @@ export function withBotChatPeople<T extends { chats: BotChatTreeChat[] }>(
     ...read,
     chats: read.chats.map((chat) => {
       const person = people.chats.get(hostIdOf(chat)) ?? 'owner'
+      const runOf = (dispatchId: string) => {
+        const run = people.dispatches.get(dispatchId)
+        return run && !sameWorkPerson(run, person) ? run : null
+      }
       const workers = (list: BotChatTreeChat['running']) =>
         list.map((worker) => {
-          const run = worker.dispatchId ? people.dispatches.get(worker.dispatchId) : undefined
-          return run && !sameWorkPerson(run, person) ? { ...worker, whose: named(run) } : worker
+          const run = worker.dispatchId ? runOf(worker.dispatchId) : null
+          return run ? { ...worker, whose: named(run) } : worker
         })
+      const others = new Map<string, WorkPerson>()
+      for (const id of [...sentDispatches(chat), ...(work.dispatches.get(hostIdOf(chat)) ?? [])]) {
+        const run = runOf(id)
+        if (run) {
+          others.set(run === 'owner' || run === 'no-one' ? run : run.accountId, run)
+        }
+      }
       const whose = named(person)
       return {
         ...chat,
         ...(typeof whose === 'object' ? { person: whose } : {}),
         ...(whose === 'no-one' ? { noOne: true as const } : {}),
+        ...(others.size > 0 ? { workPeople: [...others.values()].map(named) } : {}),
         running: workers(chat.running),
         finished: workers(chat.finished)
       }
@@ -275,13 +301,13 @@ export function botChatsOfPerson(
   bot: Pick<Bot, 'shares'> | undefined,
   viewer: BotHomeOf,
   person: string | null | undefined,
-  whoseHomes?: ReadonlyMap<string, BotHomeOf>
+  work?: BotChatHostWork
 ): (chats: BotChatTreeChat[]) => BotChatTreeChat[] {
   const pick = botChatPickOfParam(person)
   return (chats) =>
     pick.kind === 'everyone'
       ? chats
-      : withBotChatPeople(sources, bot, { chats }, viewer, whoseHomes).chats.flatMap(
+      : withBotChatPeople(sources, bot, { chats }, viewer, work).chats.flatMap(
           (chat) => botChatOfPick(pick, chat) ?? []
         )
 }

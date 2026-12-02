@@ -277,17 +277,24 @@ function withoutWorkerChats<T extends { chatId: string }>(
   return chats.filter((chat) => !workerChats.has(chat.chatId) || starters.has(chat.chatId))
 }
 
-const sharedTreeBuilds = createSharedBotBuilds<BotChatHostTree>()
+const sharedTreeBuilds = createSharedBotBuilds<BotChatTreeParts>()
 
 /** A full read is shared by every caller asking at once; a page read is one caller's own. */
-export function readSharedBotChatTree(
+export function readSharedBotChatTreeParts(
+  runtime: OrcaRuntimeService,
+  params: BotChatTreeParams
+): Promise<BotChatTreeParts> {
+  const host = runtimeBotChatTreeHost(runtime)
+  return params.chatId === undefined
+    ? sharedTreeBuilds(runtime, params.botId, () => readBotChatTreeParts(host, params))
+    : readBotChatTreeParts(host, params)
+}
+
+export async function readSharedBotChatTree(
   runtime: OrcaRuntimeService,
   params: BotChatTreeParams
 ): Promise<BotChatHostTree> {
-  const host = runtimeBotChatTreeHost(runtime)
-  return params.chatId === undefined
-    ? sharedTreeBuilds(runtime, params.botId, () => readBotChatTree(host, params))
-    : readBotChatTree(host, params)
+  return (await readSharedBotChatTreeParts(runtime, params)).tree
 }
 
 export function runtimeBotChatTreeHost(runtime: OrcaRuntimeService): BotChatTreeHost {

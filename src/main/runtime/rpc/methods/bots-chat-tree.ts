@@ -4,7 +4,11 @@ import {
   BotChatsOwn,
   BotChatTreeRead
 } from '../../../../shared/rpc-contract/bots-params'
-import { readSharedBotChatTree, runtimeBotChatTreeHost } from '../../../bots/bot-chat-tree-host'
+import {
+  readSharedBotChatTreeParts,
+  runtimeBotChatTreeHost,
+  type BotChatTreeParts
+} from '../../../bots/bot-chat-tree-host'
 import { readBotOwnWork } from '../../../bots/bot-own-chat-panes'
 import { runtimeBotChatSearchHost, searchBotChats } from '../../../bots/bot-chat-search-host'
 import { defineMethod } from '../core'
@@ -20,14 +24,22 @@ import {
   type BotChatTreeViewer
 } from '../../../bots/bot-chat-tree-viewer'
 import type { RpcContext } from '../core'
-import type { BotChatHostTree } from '../../../../shared/bots/bot-chat-tree-homes'
-import type { BotHomeOf } from '../../../../shared/bots/bot-home-of'
+import type { BotChatHostWork } from '../../../bots/team-share/bot-share-chats'
 
-/** Each Home's person by its host chat id, as the host tree routes them. */
-function whoseHomesOf(tree: BotChatHostTree): Map<string, BotHomeOf> {
-  return new Map(
-    tree.chats.flatMap((chat) => (chat.whoseHome ? [[chat.chatId, chat.whoseHome] as const] : []))
-  )
+/** Each Home's person and every Dispatch under each chat, by host chat id, as the host tree has them. */
+function hostWorkOf(parts: BotChatTreeParts): BotChatHostWork {
+  const dispatches = new Map<string, string[]>()
+  for (const { chatId, dispatch } of parts.placed) {
+    dispatches.set(chatId, [...(dispatches.get(chatId) ?? []), dispatch.id])
+  }
+  return {
+    homes: new Map(
+      parts.tree.chats.flatMap((chat) =>
+        chat.whoseHome ? [[chat.chatId, chat.whoseHome] as const] : []
+      )
+    ),
+    dispatches
+  }
 }
 
 /** Who reads an agent's chats: the owner, or a teammate, who reaches every chat as the owner does
@@ -60,9 +72,9 @@ export const BOT_CHAT_TREE_METHODS = [
         params.chatId === undefined
           ? params
           : { ...params, chatId: hostChatId(params.chatId, viewer.person) }
-      const tree = await readSharedBotChatTree(runtime, read)
-      const view = botChatTreeForViewer(tree, viewer, { page: params.chatId !== undefined })
-      return withBotChatPeople(runtime, bot, view, viewer.person, whoseHomesOf(tree))
+      const parts = await readSharedBotChatTreeParts(runtime, read)
+      const view = botChatTreeForViewer(parts.tree, viewer, { page: params.chatId !== undefined })
+      return withBotChatPeople(runtime, bot, view, viewer.person, hostWorkOf(parts))
     }
   }),
   // Each bot's own side chats, pane and title, so its row's line says what any of them is doing.
@@ -95,10 +107,10 @@ export const BOT_CHAT_TREE_METHODS = [
       const bot = context.runtime.bots.list().find((entry) => entry.id === params.botId)
       const host = runtimeBotChatSearchHost(context.runtime)
       // The same tree read the search makes (`recentBotChatTreeParts` keeps it), for its Homes.
-      const homes = await host
+      const work = await host
         .treeParts(params.botId)
-        .then((parts) => whoseHomesOf(parts.tree))
-        .catch(() => new Map<string, BotHomeOf>())
+        .then(hostWorkOf)
+        .catch(() => undefined)
       return withBotChatPeople(
         context.runtime,
         bot,
@@ -106,10 +118,10 @@ export const BOT_CHAT_TREE_METHODS = [
           host,
           params,
           viewer,
-          botChatsOfPerson(context.runtime, bot, viewer.person, params.person, homes)
+          botChatsOfPerson(context.runtime, bot, viewer.person, params.person, work)
         ),
         viewer.person,
-        homes
+        work
       )
     }
   })

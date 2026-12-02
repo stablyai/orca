@@ -81,6 +81,9 @@ export type BotChatTreeChat = {
   person?: BotChatPerson
   /** For several people, or someone Orca cannot name: no one's own. Absent from older hosts. */
   noOne?: true
+  /** Everyone else with a worker under it, by each Run's starter, finished ones the rows leave out
+   *  included. Absent from older hosts and when there is no one else. */
+  workPeople?: BotChatWhose[]
   /** Needs-you first, then newest; up to the page the host was asked for. */
   running: BotChatTreeWorker[]
   runningTotal: number
