@@ -143,7 +143,11 @@ export class AcpPendingSteers {
       const reply = steeringReply.safeParse(
         await this.deps.connection.requestExtension('_session/steering', { sessionId, prompt })
       )
-      outcome = reply.success ? reply.data.outcome : 'failed'
+      if (reply.success) {
+        outcome = reply.data.outcome
+      } else if (mode === 'mail') {
+        outcome = 'failed'
+      }
     } catch (error) {
       // Only the agent's own refusal proves the send was not injected; a lost reply may have been.
       outcome = error instanceof AcpAgentError ? 'failed' : 'unknown'
@@ -156,7 +160,7 @@ export class AcpPendingSteers {
       this.accept(clientMessageId, turn)
     } else if (outcome === 'unknown') {
       // Resending could deliver it twice.
-      this.unknown(clientMessageId, 'ACP steering reply was lost')
+      this.unknown(clientMessageId, 'ACP steering delivery could not be confirmed')
     } else if (stop !== this.stopped) {
       this.reject(
         clientMessageId,
