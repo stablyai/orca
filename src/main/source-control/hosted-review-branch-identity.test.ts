@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vite
 import { createHostedReview } from './hosted-review-creation'
 import { getPullRequestDraftContext } from '../text-generation/pull-request-context/pull-request-context'
 
+const forgeRemoteUrl = 'https://codeberg.org/fixture/repo.git'
 let root: string
 let repoPath: string
 let remotePath: string
@@ -41,7 +42,7 @@ beforeAll(() => {
     '-m',
     'Review change'
   )
-  git('remote', 'add', 'origin', 'https://codeberg.org/fixture/repo.git')
+  git('remote', 'add', 'origin', forgeRemoteUrl)
   git('update-ref', 'refs/remotes/origin/published-head', 'HEAD')
   git('update-ref', 'refs/remotes/origin/feature', 'HEAD')
   git('update-ref', 'refs/remotes/origin/main', 'HEAD')
@@ -119,11 +120,19 @@ it.each(['refs/heads/origin/topic', 'refs/remotes/origin/origin/topic'])(
   async (base) => {
     const context = await getPullRequestDraftContext(
       async (args) => ({
-        stdout: execFileSync('git', ['-c', `remote.origin.url=${remotePath}`, ...args], {
-          cwd: repoPath,
-          encoding: 'utf8',
-          stdio: 'pipe'
-        })
+        stdout: execFileSync(
+          'git',
+          [
+            '-c',
+            'protocol.allow=never',
+            '-c',
+            'protocol.file.allow=always',
+            '-c',
+            `url.${remotePath}.insteadOf=${forgeRemoteUrl}`,
+            ...args
+          ],
+          { cwd: repoPath, encoding: 'utf8', stdio: 'pipe' }
+        )
       }),
       { base, currentTitle: '', currentBody: '', currentDraft: false }
     )
