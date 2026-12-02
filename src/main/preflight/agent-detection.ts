@@ -299,7 +299,10 @@ async function executePreflightCheck(
   if (process.platform === 'win32' && !wslTarget) {
     await mergePersistedWindowsPathAsync(process.env, { forceRefresh: force })
   } else if (process.platform !== 'win32') {
-    await hydrateShellPathForAgentDetection(context, force)
+    // A CLI installer may have added its directory to the login shell since the last probe.
+    const retryUnavailableCli =
+      previousLocalStatus?.gh.installed === false || previousLocalStatus?.glab?.installed === false
+    await hydrateShellPathForAgentDetection(context, force || retryUnavailableCli)
   }
 
   if (force) {
