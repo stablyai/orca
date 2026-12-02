@@ -59,7 +59,7 @@ export function ConfirmContent({
         <Text style={[styles.title, styles.text, media ? styles.centred : null]}>{title}</Text>
         {messages.map((line, index) => (
           <Text
-            key={`${index}:${line}`}
+            key={`line-${index}`}
             style={[styles.message, styles.text, media ? styles.centred : null]}
           >
             {line}
