@@ -44,6 +44,7 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
   abstract getTerminalPtyIdForHandle(handle: string): string | null
   protected abstract getPtyRecordForPaneKey(paneKey: string): RuntimePtyWorktreeRecord | null
   protected abstract hasPaneStatusListeners(paneKey: string): boolean
+  protected abstract hasTerminalStatusListeners(): boolean
 
   abstract getTerminalWorktreeIdForPaneKey(
     ...args: Parameters<GetTerminalInteractiveWaitMethods['getTerminalWorktreeIdForPaneKey']>
@@ -56,9 +57,7 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
 
   /** Republish only worktrees whose sender scope differs from the one their last frame carried. */
   async refreshAgentSenderAssociations(): Promise<void> {
-    const listeners = this.selectMobileSessionTabsListeners().filter(
-      (subscription) => subscription.clientKind !== 'mobile'
-    )
+    const listeners = this.selectMobileSessionTabsListeners()
     if (listeners.length === 0) {
       return
     }
@@ -88,7 +87,11 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
    *  immediate), and clients discard re-emits at the same version. */
   touchSessionTabList(
     list: TabListRef,
-    options: { immediate?: boolean; statusPaneKeys?: readonly string[] } = {}
+    options: {
+      immediate?: boolean
+      statusPaneKeys?: readonly string[]
+      terminalOnly?: boolean
+    } = {}
   ): void {
     const worktreeId = tabListOfPty({ worktreeId: list.workspaceId, holder: list.holder })
     const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
@@ -96,14 +99,20 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
       return
     }
     if (!options.immediate && snapshot.worktree === worktreeId) {
-      const listened = options.statusPaneKeys
-        ? options.statusPaneKeys.some((paneKey) => this.hasPaneStatusListeners(paneKey))
-        : this.mobileSessionTabListeners.size > 0
+      const listened = options.terminalOnly
+        ? this.hasTerminalStatusListeners()
+        : options.statusPaneKeys
+          ? options.statusPaneKeys.some((paneKey) => this.hasPaneStatusListeners(paneKey))
+          : this.mobileSessionTabListeners.size > 0
       touchMobileSessionStatus(worktreeId, listened, {
         heartbeat: this.mobileSessionTabsAgentStatusHeartbeat,
         snapshots: this.mobileSessionTabsByWorktree,
         schedule: (id) => this.scheduleMobileSessionTabsChanged(id)
       })
+      return
+    }
+    if (options.terminalOnly && !this.hasTerminalStatusListeners()) {
+      this.mobileSessionTabsByWorktree.oweUnpublishedVersion(worktreeId)
       return
     }
     this.mobileSessionTabsAgentStatusHeartbeat.observeWorktreeRefresh(worktreeId)

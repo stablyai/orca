@@ -41,7 +41,8 @@ async function openStore(teammateHomeBots: TeammateHomeBots): Promise<AgentSessi
       operations: new Map(),
       retiredClaimKeys: [],
       unreadableRecords: new Map(),
-      sessionTabs: null
+      sessionTabs: null,
+      clearPredecessors: new Map()
     },
     hostId: 'local',
     legacySessionTabIds: [],

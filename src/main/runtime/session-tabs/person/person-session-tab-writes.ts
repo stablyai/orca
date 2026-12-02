@@ -14,7 +14,7 @@ import {
   type TeammateTabListKey
 } from '../../../bots/team-share/teammate-rules'
 import type { Automation } from '../../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../../shared/automations/history/automation-run'
+import type { ReadonlyAutomationRun } from '../../../../shared/automations/history/automation-run'
 import type {
   StructuredSessionRawPublicationInput,
   StructuredSessionTabPublicationInput
@@ -33,7 +33,7 @@ import type { OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSessio
 export type PersonChatTabPublication = StructuredSessionTabPublicationInput & { person: TabPerson }
 
 export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeWithPersonSessionTabs {
-  abstract listAutomationRuns(): AutomationRun[]
+  abstract listAutomationRuns(): readonly ReadonlyAutomationRun[]
   abstract showAutomation(id: string): Automation
   abstract restoreStructuredAgentSessionTabs(): Promise<void>
   abstract notifyMobileSessionTabsChanged(worktreeId?: string): void

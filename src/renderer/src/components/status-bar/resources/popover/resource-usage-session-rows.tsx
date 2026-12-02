@@ -22,6 +22,8 @@ import { ChatRows } from './resource-usage-chat-row'
 import { firstRuntimePaneTitle } from '../workspace-attribution/resource-session-labels'
 import { useAppStore } from '@/store/index'
 import { ConnectorAvatar } from '@/components/ConnectorAvatar'
+import { readLiveRuntimePaneTitles } from '@/store/keyed-subscriptions/live-tab-title-store'
+import { useLiveRuntimePaneTitles } from '@/store/keyed-subscriptions/use-keyed-store-hooks'
 
 type SessionRowProps = {
   session: UnifiedSessionRow
@@ -57,7 +59,9 @@ function LiveTitleLabel({
   tabId: string
   fallback: string
 }): React.JSX.Element {
-  const label = firstRuntimePaneTitle(React.useContext(RuntimePaneTitlesContext)[tabId]) || fallback
+  const baseline = React.useContext(RuntimePaneTitlesContext)[tabId]
+  const liveTitles = useLiveRuntimePaneTitles(tabId, baseline)
+  const label = firstRuntimePaneTitle(liveTitles) || fallback
   return (
     <span className={ROW_NAME_CLS} title={label}>
       {label}
@@ -69,7 +73,9 @@ function LiveTitleLabel({
 function currentLabel(session: UnifiedSessionRow): string {
   const tabId = session.liveTitleTabId
   const liveTitle = tabId
-    ? firstRuntimePaneTitle(useAppStore.getState().runtimePaneTitlesByTabId[tabId])
+    ? firstRuntimePaneTitle(
+        readLiveRuntimePaneTitles(useAppStore.getState().runtimePaneTitlesByTabId, tabId)
+      )
     : undefined
   return liveTitle || session.label
 }

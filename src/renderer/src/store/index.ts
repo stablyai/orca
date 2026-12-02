@@ -1,5 +1,6 @@
 import { logActiveWorkspaceChanges } from './active-workspace-change-log'
 import { bindAppRuntimeStatusStore } from './slices/runtime-status/views/app-runtime-status-binding'
+import { bindAppKeyedStores } from './keyed-subscriptions/keyed-store-sync'
 import { withStatusTransaction } from './status-transaction/status-transaction-boundary'
 import { withBrowserInitializationPresentations } from './slices/browser/hosts/browser-initialization-presentation-store'
 import { registerTerminalNoticeShutdownReader } from '@/components/terminal-pane/pty-transport/delivery/pty-notice-exit'
@@ -178,6 +179,7 @@ export const useAppStore = create<AppState>()(
 )
 
 bindAppRuntimeStatusStore(useAppStore)
+bindAppKeyedStores(useAppStore)
 
 registerTerminalNoticeShutdownReader(
   (ptyId) => (useAppStore.getState().pendingPtyShutdownIds[ptyId] ?? 0) > 0

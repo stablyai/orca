@@ -22,6 +22,7 @@ import type {
 import type { RuntimeBrowserCommandTargets } from '../commands/browser-command-targets'
 import type { RuntimeBrowserTabCatalog } from './browser-tab-catalog'
 import { findListedBrowserTab, readBrowserTabAnnotations } from './browser-tab-annotations'
+import { resolveBrowserPageReference } from './browser-page-alias'
 
 export class RuntimeBrowserTabQueries {
   constructor(
@@ -34,7 +35,8 @@ export class RuntimeBrowserTabQueries {
       | 'notifyHeadlessBrowserSessionTabsChanged'
       | 'notifyBrowserPageList'
       | 'readBrowserPageAnnotations'
-    >,
+    > &
+      Partial<Pick<RuntimeBrowserCommandHost, 'readBrowserTabBar' | 'resolveWorkspaceSelector'>>,
     private readonly targets: Pick<
       RuntimeBrowserCommandTargets,
       | 'requireAgentBrowserBridge'
@@ -85,13 +87,15 @@ export class RuntimeBrowserTabQueries {
   }
 
   async browserTabShow(params: { page: string; worktree?: string }): Promise<BrowserTabShowResult> {
-    const clientPage = this.host.getRuntimeBrowserPageRegistry().getPage(params.page)
+    const page =
+      (await resolveBrowserPageReference(this.host, params.page, params.worktree)) ?? params.page
+    const clientPage = this.host.getRuntimeBrowserPageRegistry().getPage(page)
     if (clientPage) {
       await this.catalog.assertClientPageWorkspace(clientPage, params.worktree)
       return { tab: this.catalog.describeClientHostedBrowserTab(clientPage) }
     }
-    const target = await this.targets.resolveBrowserCommandTarget(params)
-    return { tab: this.catalog.describeBrowserTab(params.page, target.worktreeId) }
+    const target = await this.targets.resolveBrowserCommandTarget({ ...params, page })
+    return { tab: this.catalog.describeBrowserTab(target.browserPageId ?? page, target.worktreeId) }
   }
 
   async browserTabAnnotations(params: {
@@ -102,8 +106,10 @@ export class RuntimeBrowserTabQueries {
       return readBrowserTabAnnotations(this.host, (await this.browserTabCurrent(params)).tab)
     }
     // A named page's notes are saved state: list the tab bar as saved rather than waking a browser.
-    const tabs = await this.tabsOf(params)
-    return readBrowserTabAnnotations(this.host, findListedBrowserTab(tabs, params.page))
+    const page =
+      (await resolveBrowserPageReference(this.host, params.page, params.worktree)) ?? params.page
+    const tabs = await this.tabsOf({ worktree: params.worktree, page })
+    return readBrowserTabAnnotations(this.host, findListedBrowserTab(tabs, page))
   }
 
   async browserTabCurrent(params: { worktree?: string }): Promise<BrowserTabCurrentResult> {
@@ -120,9 +126,18 @@ export class RuntimeBrowserTabQueries {
       focus?: boolean
     } & BrowserCommandTargetParams
   ): Promise<BrowserTabSwitchResult> {
-    const listed = { tabs: await this.tabsOf(params) }
-    const switchedIndex = params.page
-      ? listed.tabs.findIndex((tab) => tab.browserPageId === params.page)
+    const resolvedPage = params.page
+      ? ((await resolveBrowserPageReference(this.host, params.page, params.worktree)) ??
+        params.page)
+      : undefined
+    const listed = { tabs: await this.tabsOf({ worktree: params.worktree, page: resolvedPage }) }
+    const byPageId = resolvedPage
+      ? listed.tabs.findIndex((tab) => tab.browserPageId === resolvedPage)
+      : -1
+    const switchedIndex = resolvedPage
+      ? byPageId >= 0
+        ? byPageId
+        : listed.tabs.findIndex((tab) => tab.unifiedTabId === resolvedPage)
       : (params.index ?? -1)
     const selected = listed.tabs[switchedIndex]
     if (!selected) {

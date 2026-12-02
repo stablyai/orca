@@ -7,13 +7,18 @@ import { BoldMatches } from './MobileBotPreviewMatches'
 import type { Worktree, WorktreeRowView } from '../worktree/workspace-list/workspace-list-types'
 import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
 import {
+  mobileBotGroupLine,
   mobileBotRowLimitText,
   mobileBotRowLine,
   mobileBotRowLineText,
   mobileBotRowNeedsYou
 } from './mobile-bot-row-line'
 import { useMobileBotUsageLimitStop } from './use-mobile-bot-usage-limit-stop'
-import { feedback, spacing } from '../theme/mobile-theme'
+import { MotionView } from '../components/motion/css-transition'
+import { pressFeedbackStyle } from '../components/controls/press-feedback'
+import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
+import { triggerMediumImpact } from '../platform/haptics/haptics'
+import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { AgentSpinner } from '../agents/presentation/AgentSpinner'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
@@ -189,7 +194,11 @@ export function MobileBotGroupRow({
 }) {
   const t = useMobileTranslation()
   const now = useSharedNow(30_000)
-  const line = botGroupRowLine(facts.group, facts.members, t('bots.groups.you', 'You'))
+  const line = mobileBotGroupLine(
+    facts.group,
+    facts.members.length + (facts.group.remoteMembers?.length ?? 0),
+    t
+  )
   return (
     <MobileBotRowView
       avatar={
@@ -206,7 +215,14 @@ export function MobileBotGroupRow({
       divider={divider}
       disabled={isReadOnly}
       onPress={onPress}
-      onLongPress={onLongPress}
+      onLongPress={
+        onLongPress
+          ? () => {
+              triggerMediumImpact()
+              onLongPress()
+            }
+          : undefined
+      }
     />
   )
 }
@@ -254,6 +270,8 @@ export function MobileBotRowView({
   titleMark?: React.ReactNode
 }) {
   const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
+  const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
   return (
     <Pressable
@@ -265,42 +283,55 @@ export function MobileBotRowView({
       accessibilityLabel={[title, preview, unread ? t('bots.chats.unread', 'Unread') : '']
         .filter(Boolean)
         .join(', ')}
-      style={({ pressed }) => [
-        styles.row,
-        active && styles.active,
-        dimmed && styles.dimmed,
-        pressed && styles.pressed
-      ]}
+      style={active ? styles.active : undefined}
     >
-      {divider ? <View style={styles.divider} /> : null}
-      <View style={styles.avatar}>{avatar}</View>
-      <View style={styles.main}>
-        <View style={styles.titleRow}>
-          <Text
-            numberOfLines={1}
-            style={[styles.title, titleMark ? styles.titleMarked : null, unread && styles.unread]}
-          >
-            {title}
-          </Text>
-          {titleMark ? (
-            <>
-              {titleMark}
-              <View style={styles.fill} />
-            </>
-          ) : null}
-          {titleTrailing}
-        </View>
-        <View style={styles.activity}>
-          {previewLeading}
-          <Text
-            numberOfLines={1}
-            style={[styles.preview, unread && styles.previewUnread, asking && styles.previewAsking]}
-          >
-            {previewBold ? <BoldMatches text={preview} ranges={previewBold} /> : preview}
-          </Text>
-          {age ? <Text style={styles.age}>{age}</Text> : null}
-        </View>
-      </View>
+      {({ pressed }) => (
+        <MotionView
+          style={[
+            styles.row,
+            pressFeedbackStyle('row', pressed, { fill: colors.translucentFill, reduceMotion })
+          ]}
+        >
+          {divider ? <View style={styles.divider} /> : null}
+          <View style={styles.avatar}>{avatar}</View>
+          <View style={styles.main}>
+            <View style={styles.titleRow}>
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.title,
+                  titleMark ? styles.titleMarked : null,
+                  unread && styles.unread,
+                  dimmed && styles.titleDimmed
+                ]}
+              >
+                {title}
+              </Text>
+              {titleMark ? (
+                <>
+                  {titleMark}
+                  <View style={styles.fill} />
+                </>
+              ) : null}
+              {titleTrailing}
+            </View>
+            <View style={styles.activity}>
+              {previewLeading}
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.preview,
+                  dimmed && styles.previewDimmed,
+                  asking && styles.previewAsking
+                ]}
+              >
+                {previewBold ? <BoldMatches text={preview} ranges={previewBold} /> : preview}
+              </Text>
+              {age ? <Text style={styles.age}>{age}</Text> : null}
+            </View>
+          </View>
+        </MotionView>
+      )}
     </Pressable>
   )
 }
@@ -322,14 +353,16 @@ const stylesSheet = themedStyleSheet((colors) => ({
     // The title's edge: the row's padding, the 32 pt picture and its gap.
     left: spacing.lg + 32 + spacing.md,
     height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.borderSubtle
+    backgroundColor: colors.separator
   },
   main: { flex: 1, minWidth: 0 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  title: { flex: 1, fontSize: 15, color: colors.textPrimary, fontWeight: '500' },
+  title: { ...type.rowTitle, flex: 1, fontWeight: '500', color: colors.textPrimary },
   titleMarked: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto' },
   fill: { flex: 1 },
-  unread: { fontWeight: '700' },
+  unread: { fontWeight: '600' },
+  // Paused or offline: greyer text at full opacity, the line naming the state.
+  titleDimmed: { color: colors.textSecondary },
   fold: {
     minWidth: 44,
     minHeight: 44,
@@ -339,13 +372,11 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     justifyContent: 'flex-end'
   },
-  count: { fontSize: 13, color: colors.textMuted },
-  activity: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: 3 },
-  preview: { flex: 1, fontSize: 13, color: colors.textMuted },
-  previewUnread: { color: colors.textSecondary },
+  count: { ...type.meta, color: colors.textMuted },
+  activity: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xxs },
+  preview: { ...type.rowSubtitle, flex: 1, color: colors.textSecondary },
+  previewDimmed: { color: colors.textMuted },
   previewAsking: { color: colors.agentQuestion },
-  age: { fontSize: 11, color: colors.textMuted },
-  active: { backgroundColor: colors.bgPanel },
-  dimmed: { opacity: 0.6 },
-  pressed: { opacity: feedback.pressedOpacity }
+  age: { ...type.meta, color: colors.textMuted },
+  active: { backgroundColor: colors.bgPanel }
 }))

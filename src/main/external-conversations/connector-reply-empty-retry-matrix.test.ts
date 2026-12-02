@@ -5,6 +5,9 @@ import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
+import { journalItemHasSideEffects } from '../../shared/agent-session/requests/tool-call-side-effects'
+import { codexImageItemBody } from '../codex/structured/items/codex-image-item-translation'
 
 import type { EmptyRetrySend } from './external-conversation-reply-empty-retry'
 
@@ -92,6 +95,76 @@ describe('an empty turn is asked once more, from its live end only', () => {
     await liveEnd(p, 'item:t1', 'm1', true)
     expect(asks).toHaveLength(0)
     expect(p.outcomes()).toEqual({ d1: { outcome: 'no_answer', head: 'd1', toolsRan: true } })
+  })
+
+  it.each([null, 'Write', 'Read'])(
+    'answers with the saved image without retrying (trailing tool: %s)',
+    async (trailingTool) => {
+      const p = asking('accepted')
+      admit(p.db, 'm1', asked('d1'))
+      const key = 'item:t1'
+      const image: AgentJournalRenderItem = {
+        ...tool(key, 40),
+        itemId: 'image-1',
+        body: codexImageItemBody({
+          id: 'image-1',
+          type: 'imageGeneration',
+          status: 'completed',
+          savedPath: '/workspace/generated.png'
+        })
+      }
+      const trailing = trailingTool
+        ? [{ ...tool(key, 41), body: { ...call, name: trailingTool } }]
+        : []
+      const [turn] = p.turn(key, 'm1', 'completed')
+      p.show([p.message('m1'), image, ...trailing, { ...turn!, sequence: 42, observedAt: 42 }])
+      const { prose, botProse, toolsRan } = structuredAgentSessionTurnReply(p.items(), key)
+      await p.fillTurn({
+        ...solo,
+        ...end('m1', key, toolsRan),
+        prose: botProse,
+        earlierProse: prose
+      })
+      expect([asks.length, p.outcomes()]).toEqual([
+        0,
+        { d1: { outcome: 'answered', prose: 'Generated image', head: 'd1' } }
+      ])
+    }
+  )
+
+  it('requires a completed generated image with a file path', () => {
+    const path = '/workspace/image.png'
+    const generation = { id: 'image-1', type: 'imageGeneration', status: 'completed' }
+    const attachment: AgentJournalMessageItem = {
+      kind: 'message',
+      role: 'assistant',
+      blocks: [{ type: 'image-ref', path }]
+    }
+    const displayOnly = [
+      codexImageItemBody({ id: 'view-1', type: 'imageView', path }),
+      codexImageItemBody({ ...generation, status: 'failed', savedPath: path }),
+      codexImageItemBody({ ...generation, status: 'in_progress', savedPath: path }),
+      codexImageItemBody(generation),
+      codexImageItemBody({ ...generation, result: 'cG5n', savedPath: ' ' }),
+      attachment,
+      { ...attachment, role: 'user' as const },
+      {
+        ...attachment,
+        blocks: [{ type: 'text' as const, text: '::orca-visual{file="chart.html"}' }]
+      }
+    ]
+    const saved = codexImageItemBody({ ...generation, savedPath: path })
+    expect([saved, ...displayOnly].map(journalItemHasSideEffects)).toEqual([
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ])
   })
 
   it('never asks for a turn found at boot; its words before its last tool still answer', async () => {

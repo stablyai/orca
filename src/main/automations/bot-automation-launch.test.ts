@@ -17,7 +17,8 @@ import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wi
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { withCallerHome } from '../runtime/rpc/methods/automations/runs-in-caller-chat'
-import type { BotRunFields } from '../bots/bot-chat-session'
+import { createAutomationLaunchGate } from './launch/automation-launch-gate'
+import type { BotRunFields } from '../bots/bot-run-message-body'
 import { readBotActingTurn } from '../bots/bot-request-asker'
 import { firstMessageActsFor } from '../bots/first-message-acts-for'
 import { deliverBotRunResult, type BotRunDeliveryDependencies } from '../bots/bot-run-results'
@@ -134,7 +135,8 @@ async function launch(target: AutomationBotTarget) {
   await dispatch({
     automation,
     run,
-    target: { ok: true, cwd: '/', bot, workspaceId: 'w1', runsIn: target.runsIn }
+    target: { ok: true, cwd: '/', bot, workspaceId: 'w1', runsIn: target.runsIn },
+    gate: createAutomationLaunchGate(() => true)
   })
   return sent
 }

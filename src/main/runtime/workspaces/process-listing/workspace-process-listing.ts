@@ -1,4 +1,5 @@
 import type { StructuredAgentSessionHostRequest } from '../../agent-session/installation/structured-agent-session-runtime'
+import { backfillInstalledBotBackgroundChats } from '../../../bots/bot-background-chat-backfill'
 import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
 import { resolveWorktreeHostRouting } from '../catalog/worktree-launch-host-repo'
@@ -73,6 +74,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
     const ptysById = this.ptysVisibleTo(viewer)
     const getSummary = worktreePsView(viewer, summaries, platformByRepoId)
     const session = this.store?.getWorkspaceSession?.()
+    const readStructuredSummary = getStructuredAgentSessionHost()?.readStatusSummary
     const countedPtyIds = new Set<string>()
     const terminalTitleEvidenceByRow = applyRuntimeWorktreePsTerminalActivity({
       freshPtyLiveness,
@@ -102,13 +104,14 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
         tabs: this.tabs,
         paneOf: (pty) => this.paneOfPty(pty),
         getTerminalHandlesForPty: (ptyId) => this.getExistingTerminalHandlesForPtyId(ptyId),
+        readChatStatus: readStructuredSummary,
         getSummary
       })
     const rowSources = collectRuntimeWorktreeAgentSources({
       mirroredWorktreeIdByTabId,
       connectedPtyEvidence,
       hookSnapshots: this.paneAgentStatuses(undefined, savedAgentRecords),
-      readStructuredSummary: getStructuredAgentSessionHost()?.readStatusSummary
+      readStructuredSummary
     })
     attachRuntimeWorktreeAgentRows({
       summaries,
@@ -260,7 +263,10 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
         reconcileStructuredPromptAttention: (state) =>
           this.mobileNotifications.reconcileStructuredPromptAttention(state),
         workerTurnStopReportDeps: this.workerTurnStopReportDeps,
-        backfillBotBackgroundChats: () => this.backfillBotBackgroundChats()
+        // Gives installed bots' older background chats their rows once the chat host is up.
+        backfillBotBackgroundChats: () =>
+          backfillInstalledBotBackgroundChats(() => this.wiredBots()),
+        redriveRestoredStructuredMail: () => this.redriveRestoredStructuredMail()
       },
       request
     )

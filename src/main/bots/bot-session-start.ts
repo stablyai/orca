@@ -1,7 +1,7 @@
 // What a new chat in a bot's Home starts with.
 import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
-import type { StructuredAgentSessionCreateOptions } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-create-options'
-import type { BotRunFields } from './bot-chat-session'
+import type { InProcessCreateOptions } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-create-options'
+import type { BotRunFields } from './bot-run-message-body'
 
 export type BotSessionStart = {
   sessionId?: string
@@ -17,4 +17,4 @@ export type BotSessionStart = {
   // A chat with a tab names whom it acts for before it starts, which names whose tab it is.
   | { background?: undefined; actsFor: BotConversationActsFor }
 ) &
-  Pick<StructuredAgentSessionCreateOptions, 'beforeFirstMessage' | 'beforeDelivery'>
+  InProcessCreateOptions

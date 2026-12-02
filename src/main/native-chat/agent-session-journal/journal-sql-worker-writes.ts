@@ -3,6 +3,7 @@ import { journalSqlFailure } from './journal-sql-failure'
 import type { JournalSqlResponse } from './journal-sql-protocol'
 import {
   applyJournalSqlWriteRequest,
+  journalSqlLeavesForksAlone,
   journalSqlWriteDurability,
   type JournalSqlCommitResponse,
   type JournalSqlWriteContext,
@@ -27,11 +28,20 @@ export async function runJournalSqlWorkerWrites(
   options: { urgent: boolean; readOnly: boolean; fault: unknown }
 ): Promise<JournalSqlWorkerWriteResult> {
   let { fault } = options
+  const readOnlyEffects = list.every(journalSqlLeavesForksAlone)
   try {
     if (fault) {
       throw fault
     }
     assertJournalWritable(options.readOnly, 'database')
+    // Custody reads and handle teardown need no destination write lock or WAL room.
+    if (readOnlyEffects) {
+      const responses: JournalSqlCommitResponse[] = []
+      for (const request of list) {
+        responses.push(await applyJournalSqlWriteRequest(context, request))
+      }
+      return { responses, rolledBack: false, fault }
+    }
     const result = await writer.run(
       list,
       (request) => applyJournalSqlWriteRequest(context, request),
@@ -55,7 +65,9 @@ export async function runJournalSqlWorkerWrites(
       )
     }
   } catch (error) {
-    context.forks.rollback()
+    if (!readOnlyEffects) {
+      context.forks.rollback()
+    }
     const outcome = error instanceof JournalSqlBatchError ? error.outcome : 'not-dispatched'
     fault ??= writer.fault
     return {

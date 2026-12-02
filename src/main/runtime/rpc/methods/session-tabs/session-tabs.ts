@@ -16,7 +16,12 @@ import { SESSION_TAB_MARKDOWN_METHODS } from './session-tab-markdown-methods'
 import { SESSION_TAB_MUTATION_METHODS } from './session-tab-mutation-methods'
 import { SESSION_TAB_SHELL_CHOICE_METHODS } from './session-tab-shell-choice-methods'
 import { SESSION_TAB_CREATE_TERMINAL_METHOD } from './session-tab-create-terminal-method'
-import { createSessionTabsStreamDelta } from './session-tabs-sender-delta'
+import { createSessionTabsRetirementProofDelta } from './session-tabs-retirement-proof-delta'
+import { createSessionTabsSenderDelta } from './session-tabs-sender-delta'
+import {
+  budgetMobileSessionTabsReply,
+  MOBILE_SESSION_TABS_STREAM_FRAME_BUDGET_BYTES
+} from './session-tabs-mobile-sender-budget'
 import {
   projectSessionTabUnreadForClient,
   sessionTabsShowAnyPane,
@@ -39,20 +44,22 @@ export const SESSION_TAB_METHODS = [
     params: SessionTabListRead,
     handler: async (
       params,
-      { runtime, pairedDeviceId, clientKind, clientCapabilities, callerScope }
+      {
+        runtime,
+        requestId,
+        pairedDeviceId,
+        pairedDeviceParentId,
+        clientKind,
+        clientCapabilities,
+        callerScope
+      }
     ) => {
       await prepareStructuredTabsIfSupported({ runtime, clientKind, clientCapabilities })
-      const includeAgentSenders = clientKind !== 'mobile'
       // A watched list (another person's) is read as it is: no device's pick, no page observation.
       const raw = params.person
-        ? (
-            await runtime.listViewedSessionTabs(params.worktree, params.person, {
-              includeAgentSenders
-            })
-          ).frame
+        ? (await runtime.listViewedSessionTabs(params.worktree, params.person)).frame
         : await runtime.listMobileSessionTabs(params.worktree, pairedDeviceId, {
-            includeInitialSurfaceLaunch: true,
-            includeAgentSenders
+            includeInitialSurfaceLaunch: true
           })
       const result = projectSessionTabUnreadForClient(
         runtime,
@@ -62,7 +69,13 @@ export const SESSION_TAB_METHODS = [
       if (!params.person) {
         runtime.observeClientHostedPageSnapshots?.([result], pairedDeviceId)
       }
-      return result
+      return budgetMobileSessionTabsReply(
+        result,
+        clientKind,
+        requestId,
+        clientCapabilities,
+        pairedDeviceParentId
+      )
     }
   }),
   defineMethod({
@@ -152,7 +165,10 @@ export const SESSION_TAB_METHODS = [
         }
       }
       let currentSnapshot: Awaited<ReturnType<typeof runtime.listMobileSessionTabs>> | undefined
-      const withProofDelta = createSessionTabsStreamDelta(clientCapabilities)
+      const proofDelta = createSessionTabsRetirementProofDelta(clientCapabilities)
+      const senderDelta = createSessionTabsSenderDelta(
+        clientKind === 'mobile' ? MOBILE_SESSION_TABS_STREAM_FRAME_BUDGET_BYTES : undefined
+      )
       const tabDelta = createSessionTabsTabDeltaEncoder(clientCapabilities)
       const project = (
         snapshot: NonNullable<typeof currentSnapshot>,
@@ -176,12 +192,11 @@ export const SESSION_TAB_METHODS = [
           : ''
         const launch = readCreatedWorkspaceLaunch(runtime, projected.worktree)
         const launchAware = launch ? { ...projected, initialSurfaceLaunch: launch } : projected
-        emit({
-          type,
-          ...(type === 'snapshot'
-            ? tabDelta.full(withProofDelta(launchAware))
-            : tabDelta.update(withProofDelta(launchAware)))
-        })
+        const encoded =
+          type === 'snapshot'
+            ? tabDelta.full(proofDelta(launchAware))
+            : tabDelta.update(proofDelta(launchAware))
+        emit(senderDelta.applyFrame({ type, ...encoded }))
         if (!released && !watching) {
           runtime.observeClientHostedPageSnapshots?.([projected], pairedDeviceId, observation)
         }
@@ -229,15 +244,11 @@ export const SESSION_TAB_METHODS = [
         if (released) {
           return
         }
-        const includeAgentSenders = clientKind !== 'mobile'
         const viewed = watching
-          ? await runtime.listViewedSessionTabs(params.worktree, watching, { includeAgentSenders })
+          ? await runtime.listViewedSessionTabs(params.worktree, watching)
           : null
         const initial =
-          viewed?.frame ??
-          (await runtime.listMobileSessionTabs(params.worktree, pairedDeviceId, {
-            includeAgentSenders
-          }))
+          viewed?.frame ?? (await runtime.listMobileSessionTabs(params.worktree, pairedDeviceId))
         if (released) {
           return
         }

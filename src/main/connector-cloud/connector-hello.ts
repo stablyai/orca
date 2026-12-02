@@ -23,6 +23,7 @@ import {
   CONNECTOR_SHARE_NAMES_FEATURE
 } from '../../shared/connector-cloud-features'
 import type { ConnectorResult } from './connector-cloud-request'
+import { ITEM_LINKS_FEATURE } from '../../../cloud/packages/connector-contract/src/item-links'
 import type { ConnectorMachine, ConnectorTransport } from './connector-machine'
 import { jsonBytes } from './connector-snapshot'
 
@@ -36,6 +37,8 @@ import { jsonBytes } from './connector-snapshot'
 // continues a chat whose newest turn failed (external-conversation-resume.ts). bots.shares: it
 // handles every share delivery (share_resolved, share_accept, share_send); said whether or not
 // sharing is on, since while it is off each one is answered unsupported and the cloud keeps it.
+// answers.itemLinks: an agent's item link reaches the cloud only for an item this machine has
+// (connector-item-links.ts).
 const FEATURES = [
   'answer',
   CONNECTOR_ANSWER_TEXT_FEATURE,
@@ -53,7 +56,8 @@ const FEATURES = [
   CONNECTOR_WAKE_FEATURE,
   CONNECTOR_RESUME_FEATURE,
   CONNECTOR_CLOUD_BOT_SHARES_FEATURE,
-  CONNECTOR_SHARE_NAMES_FEATURE
+  CONNECTOR_SHARE_NAMES_FEATURE,
+  ITEM_LINKS_FEATURE
 ]
 const PROMPT_KINDS = ['approval', 'question']
 // Listed by hand: a source joins only once this build's seam handles its conversations.

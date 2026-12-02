@@ -9,6 +9,7 @@ import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/
 import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
 import { resolveHostAgentStartupShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
+import { readLocalGitBashAvailability } from '@/runtime/hosts/capabilities/local-git-bash-availability'
 import type { AppState } from '@/store/types'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
 import type { AgentStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
@@ -168,7 +169,9 @@ export function resolveAgentResumeLaunchTarget(
         ? args.connectionId
           ? null
           : args.runtimeHostTerminalWindowsShell
-        : args.terminalWindowsShell
+        : args.terminalWindowsShell,
+      // A paired server already reports its shell with a missing Git Bash resolved.
+      gitBashAvailable: isRemote ? undefined : readLocalGitBashAvailability()
     })
   }
 }

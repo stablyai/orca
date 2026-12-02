@@ -9,7 +9,7 @@ import { isSharedBotNewChatId } from '../../../../src/shared/bots/shared-bot-hos
 import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../../navigation/route-handoff'
-import { MobileNativeChatOverlay } from '../../session/native-chat/MobileNativeChatOverlay'
+import { MobileNativeChatOverlay } from '../../session/native-chat/MobileNativeChatOverlayVisibility'
 import {
   MobileNativeChatDeliveryContext,
   type MobileNativeChatDeliveryNotice
@@ -28,7 +28,6 @@ import { sharedAgentChatHref } from './MobileSharedAgentPage'
 import { sharedAgentChatInputLock, sharedAgentChatTranscriptHeld } from './shared-agent-chat-held'
 import { SHARED_AGENT_CHAT_CONNECTION, useSharedAgentChat } from './use-shared-agent-chat'
 import { useSharedAgentDictation } from './use-shared-agent-dictation'
-import { MobileSharedAgentChatMenu } from './MobileSharedAgentChatMenu'
 import { MobileChatViewerAccountContext } from '../../session/native-chat/transcript/messages/MobileNativeChatUserMessageMarks'
 import { MobileDictationSetupSheet } from '../../dictation/setup/MobileDictationSetupSheet'
 import { useSharedAgentPage } from './use-shared-agent-page'
@@ -145,7 +144,6 @@ export function MobileSharedAgentChat() {
         })}
         onBack={back}
         link={page.live ? 'connected' : 'disconnected'}
-        trailing={<MobileSharedAgentChatMenu />}
       />
       <View style={styles.chat}>
         {page.client ? (

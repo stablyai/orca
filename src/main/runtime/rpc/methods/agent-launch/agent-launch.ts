@@ -14,6 +14,7 @@ import {
 import { executeAgentLaunch } from '../../../../agent-launch/agent-launch-executor'
 import { trackTerminalSpawnDispatch } from '../../../../agent-launch/agent-launch-not-started'
 import { defineMethod, type RpcContext } from '../../core'
+import type { HostLaunchContext } from './agent-launch-host-context'
 import {
   admitAgentLaunchOperation,
   agentLaunchOperationCallerKey,
@@ -57,10 +58,6 @@ import {
 import { legacyAgentLaunchCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
 import { activeAgentLaunchesFor } from './agent-launch-active'
 
-type HostLaunchContext = RpcContext & {
-  agentLaunchPolicy?: { onSurfacePublished?: (surface: AgentLaunchResult) => void }
-}
-
 async function runAgentLaunch(
   { intent, decidedMode }: Awaited<ReturnType<typeof resolveUnlaunchedIntent>>,
   context: HostLaunchContext,
@@ -72,6 +69,7 @@ async function runAgentLaunch(
     runtime: context.runtime,
     intent,
     decidedMode,
+    ...(context.agentLaunchPolicy?.signal && { signal: context.agentLaunchPolicy.signal }),
     surfaces: agentLaunchSurfaceFactory(
       context,
       replaySafe?.attachOperationId,

@@ -34,10 +34,12 @@ import { googleCallerAccount } from '../google-caller-api'
 import { botGoogleAccess } from '../../../../shared/google/google-bot-accounts'
 import { tellBotCardAnswer } from './bots-offer-answer'
 
+const GOOGLE_UNAVAILABLE = 'Google is not available on this computer. Update Orca on it.'
+
 async function google(): Promise<GoogleConnect> {
   const installed = await resolveGoogleConnect()
   if (!installed) {
-    throw new Error('Google is not available on this computer. Update Orca on it.')
+    throw new Error(GOOGLE_UNAVAILABLE)
   }
   return installed
 }
@@ -269,12 +271,26 @@ export const GOOGLE_METHODS = [
         throw new InvalidArgumentError(GOOGLE_OWNER_ONLY)
       }
       ctx.runtime.bots.assertEnabled()
-      const connect = await google()
-      if (!(await connect.accounts()).some((entry) => entry.email === account)) {
-        throw new InvalidArgumentError(`${account} isn't connected on this computer.`)
+      // Nothing reaches the bot before tellBotCardAnswer, so a failure here is a refusal: the card can
+      // be pressed again.
+      let line: string
+      try {
+        const connect = await resolveGoogleConnect()
+        if (!connect) {
+          throw new InvalidArgumentError(GOOGLE_UNAVAILABLE)
+        }
+        if (!(await connect.accounts()).some((entry) => entry.email === account)) {
+          throw new InvalidArgumentError(`${account} isn't connected on this computer.`)
+        }
+        // Read now, not at the click: the sign-in can take minutes.
+        line = googleConnectedLine(account, await connect.defaultAccount())
+      } catch (error) {
+        if (error instanceof InvalidArgumentError) {
+          throw error
+        }
+        console.warn('[google] Connected card answer not sent:', error)
+        return { sent: false }
       }
-      // Read now, not at the click: the sign-in can take minutes.
-      const line = googleConnectedLine(account, await connect.defaultAccount())
       return tellBotCardAnswer(ctx.runtime, botId, sessionId, line)
     }
   })

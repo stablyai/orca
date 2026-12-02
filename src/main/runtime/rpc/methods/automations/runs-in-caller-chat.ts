@@ -5,7 +5,7 @@ import { runtimeBotGroups } from '../../../../bots/bot-group-runtime'
 import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import { runtimeChatHost } from '../../../../external-conversations/external-conversation-chat'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { readBotChats } from '../bots-chats'
+import { callerBotChat } from '../bots-chats'
 import { botHomeOfChat } from '../../../../bots/bot-conversation-acts-for'
 
 /** An automation made from a teammate's chat of its agent is theirs, whatever it runs in: stamped with
@@ -51,16 +51,18 @@ export async function targetInCallerChat(
   if (bot?.id !== target.botId) {
     return target
   }
-  const self = (await readBotChats(runtime, bot, caller)).find((chat) => chat.self)
-  if (!self || self.home) {
+  const chat = await callerBotChat(runtime, bot, caller)
+  if (!chat) {
     return target
   }
   const toConversation =
     once &&
-    runtime.getExternalConversationSeam()?.conversationTurn(runtimeChatHost(runtime), self.id)
+    runtime
+      .getExternalConversationSeam()
+      ?.conversationTurn(runtimeChatHost(runtime), chat.sessionId)
   return {
     ...target,
     runsIn: 'chat',
-    chat: { sessionId: self.id, homeIfGone: true, ...(toConversation ? { toConversation } : {}) }
+    chat: { sessionId: chat.id, homeIfGone: true, ...(toConversation ? { toConversation } : {}) }
   }
 }

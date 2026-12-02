@@ -11,6 +11,7 @@ import {
 } from './session-tab-browser-placement-projection'
 import { projectSessionTabsForClient } from './session-tabs-inventory'
 import { resolveSessionTabTarget, type SessionTabTarget } from './session-tab-target'
+import { stripAgentSenderAssociations } from './session-tabs-mobile-sender-budget'
 import {
   BotLinkActivateTab,
   MovePaneToNewTab,
@@ -43,6 +44,8 @@ export const SESSION_TAB_MUTATION_METHODS = [
       }
       const result = await runtime.activateMobileSessionTab(params.worktree, tabId, params.leafId, {
         person: tabTarget.person,
+        // Mobile tab switching never consumes sender metadata; list and subscribe own sender sync.
+        ...(clientKind === 'mobile' ? { includeAgentSenders: false } : {}),
         ...(botLinkTarget
           ? {
               beforeActivate: (target: { sessionId?: string; worktreeId: string }) => {
@@ -60,7 +63,6 @@ export const SESSION_TAB_MUTATION_METHODS = [
               }
             }
           : {}),
-        includeAgentSenders: clientKind !== 'mobile',
         notifyClients: params.notifyClients !== false,
         clientNavigationId: tabTarget.clientNavigationId,
         ...(params.intent ? { intent: params.intent } : {}),
@@ -78,9 +80,10 @@ export const SESSION_TAB_MUTATION_METHODS = [
         tabTarget.watched
       )
       // One reply's answer, outside the projection: the fallback is never part of the tab snapshot.
-      return result.startupCwdFallback
+      const reply = result.startupCwdFallback
         ? { ...projected, startupCwdFallback: result.startupCwdFallback }
         : projected
+      return clientKind === 'mobile' ? stripAgentSenderAssociations(reply) : reply
     }
   }),
   defineMethod({

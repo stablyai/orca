@@ -2,6 +2,7 @@
 // Closed. Rows changed since the owner last opened the tab come first, then the latest change; Snoozed,
 // soonest back first.
 import type { BotItemsStale } from '../bot-types'
+import { shownRowCount } from '../list-overflow'
 import {
   BOT_ITEM_DEFAULT_STALE_DAYS,
   botItemActivityAt,
@@ -14,6 +15,28 @@ import {
 
 /** Rows a group shows before "Show N more". */
 export const BOT_ITEM_GROUP_ROWS = 5
+
+/** The desktop's Show more step: first the rest of the loaded rows, then a loaded page's worth. */
+export function botItemGroupPageStep(shown: number, loaded: number): number {
+  return shown < loaded ? loaded - shown : Math.max(BOT_ITEM_GROUP_ROWS, loaded)
+}
+
+/** A group's "Show N more": the rows it shows next, and whether the host must send more first,
+ *  counting the row the never-hide-one rule adds past the step. */
+export function botItemGroupNextStep({
+  shown,
+  step,
+  loaded,
+  total
+}: {
+  shown: number
+  step: number
+  loaded: number
+  total: number
+}): { shown: number; read: boolean } {
+  const next = shown + step
+  return { shown: next, read: shownRowCount(total, next) > loaded }
+}
 
 export const BOT_ITEM_GROUP_IDS = [
   'needs_you',

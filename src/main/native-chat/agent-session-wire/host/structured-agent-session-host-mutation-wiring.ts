@@ -5,6 +5,10 @@ import {
   setStructuredAgentSessionOption,
   changeStructuredAgentSessionThreadGoal
 } from '../operations/structured-agent-session-host-mutations'
+import {
+  switchStructuredAgentSessionProvider,
+  type SwitchStructuredAgentSessionProviderParams
+} from '../operations/structured-agent-session-provider-switch'
 
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { RemovedStatusSession } from '../observations/structured-agent-session-status-feed-deps'
@@ -19,6 +23,10 @@ import type { StructuredAgentSessionOptionsReader } from '../options/structured-
 import { IN_PROCESS_OPTIONS_READER } from '../options/structured-agent-session-option-observation'
 import { approveStructuredAutoReviewDenial } from '../operations/structured-auto-review-approval'
 import { settleStructuredAgentSessionLateDispatch } from '../operations/structured-agent-session-late-dispatch'
+import {
+  interruptStructuredSessionTurn,
+  structuredSessionSupportsTurnInterrupt
+} from '../operations/structured-agent-session-turn-interrupt'
 import * as agentStart from '../startup/structured-agent-session-agent-start'
 import { joinClosingStructuredAgentSessionChild } from '../termination/structured-agent-session-child-close'
 import type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'
@@ -111,6 +119,26 @@ export function structuredAgentSessionMutationDelegates(
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof cancelStructuredAgentSessionTurn>[2]
     ) => cancelStructuredAgentSessionTurn(context(), caller, params),
+    supportsTurnInterrupt: (sessionId: string): boolean => {
+      const { deps } = context()
+      return structuredSessionSupportsTurnInterrupt(deps.store, deps.adapter, sessionId)
+    },
+    interruptTurn: (
+      sessionId: string,
+      currentWork: Parameters<typeof interruptStructuredSessionTurn>[0]['currentWork'],
+      turnId?: string,
+      acknowledgedTurnId?: string
+    ) => {
+      const { sessions, deps } = context()
+      return interruptStructuredSessionTurn({
+        sessions,
+        adapter: deps.adapter,
+        currentWork,
+        sessionId,
+        turnId,
+        acknowledgedTurnId
+      })
+    },
     respondToPrompt: (
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof respondToStructuredAgentSessionPrompt>[2]
@@ -121,6 +149,10 @@ export function structuredAgentSessionMutationDelegates(
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof setStructuredAgentSessionOption>[2]
     ) => setStructuredAgentSessionOption(context(), caller, params),
+    switchProvider: (
+      caller: StructuredAgentSessionCaller,
+      params: SwitchStructuredAgentSessionProviderParams
+    ) => switchStructuredAgentSessionProvider(context(), caller, params),
     changeThreadGoal: (
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof changeStructuredAgentSessionThreadGoal>[2]
